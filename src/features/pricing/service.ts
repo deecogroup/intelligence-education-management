@@ -1,9 +1,9 @@
 // The price calculator (issue #111): what a student's enrolment in a course costs today, with the
 // promotions that apply. Rules: ./quote.ts (pure, shared with the enrol form). Rows: defaults 33, 36,
-// 56, 194-198.
+// 56, 199-203.
 // - The branch is the student's and the day is today in the tenant's zone, both decided here (AC1).
 // - Owner, branch managers and sales of the branch may ask; the accountant, HR and teachers get an
-//   audited 403 (AC6, row 198). A student the user cannot see is not_found.
+//   audited 403 (AC6, row 203). A student the user cannot see is not_found.
 // - Only promotions of kind `standard` can be applied; the others are listed as needs_conditions (#112).
 // - Read-only: no locks and no audit entry; the saved enrolment is audited.
 import { and, eq, sql } from "drizzle-orm";
@@ -22,7 +22,7 @@ export type PriceQuote = {
   studentId: string;
   branchId: string;
   courseId: string;
-  /** Tenant zone; promotions valid today (row 196). */
+  /** Tenant zone; promotions valid today (row 201). */
   today: string;
   /** null: the course has no fee, so no promotions (the owner types a price). */
   feeVnd: number | null;
@@ -119,7 +119,7 @@ export async function quotePrice(deps: PricingDeps, ctx: PermissionContext, raw:
 /**
  * For createEnrolment, inside its transaction (it authorizes already): the quote of the chosen
  * promotions on a list price, from the promotions applicable today. The database checks every line
- * again (enrolment_discount_guard, 0081).
+ * again (enrolment_discount_guard, 0084).
  */
 export async function priceDecision(
   tx: Tx,

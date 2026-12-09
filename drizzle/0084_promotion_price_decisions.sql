@@ -1,8 +1,10 @@
 -- Price decisions with promotions (issue #111, the price calculator; follow-up of 0051 and 0021).
 -- No table, column, policy or audit action changes: three functions and one trigger. Hand-written
--- only (drizzle-kit sees nothing; its snapshot is 0079's, chained). Journal idx 68, after
--- 0079_promotions. Rollback: drizzle/down/0081_promotion_price_decisions.sql (reversible; it
--- refuses while a non-owner's first price with discount lines exists, see there).
+-- only (drizzle-kit sees nothing; its snapshot is 0082's, chained). Journal idx 69, after
+-- 0082_makeup_credits (0080, 0081 and 0083 are held by other branches). Builds on 0021's and
+-- 0051's functions; 0082 touches neither. Rollback:
+-- drizzle/down/0084_promotion_price_decisions.sql (reversible; it refuses while a non-owner's
+-- first price with discount lines exists, see there).
 --
 -- Until now a non-owner's revision 1 of a manual enrolment had to equal the course fee
 -- (enrolment_price_fee_guard, 0021), so only the owner could record discount lines (0051's
@@ -31,6 +33,13 @@
 --    fixed here (portable: the database does not read the JSON setting); a line may be up to
 --    999 đồng above the exact percent value, and the total is still held by
 --    enrolment_discount_agreed_price. Amount promotions are unchanged (least(amount_vnd, list)).
+-- 4. enrolment_discount_guard also refuses a promotion whose kind is not 'standard' (sibling,
+--    early_renewal) with check_violation enrolment_discount_promotion_unavailable, for every
+--    role including the owner. Their conditions (a sibling enrolled, a renewal before the end)
+--    are #112's and not checked anywhere yet; 0051 left them to the owner only, but since (1)
+--    and (2) a non-owner with tuition write rights could otherwise apply one without its
+--    conditions straight through SQL. The app already offers them as not selectable
+--    (needs_conditions). #112 relaxes this check when it adds the conditions.
 --    Everything else in the function is 0051's text, unchanged.
 --
 -- Role of the deferred check: it reads app_current_role() at commit, the same request context
@@ -80,7 +89,7 @@ BEGIN
       RAISE EXCEPTION 'only the owner may price an enrolment in a course without a fee'
         USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'enrolment_price_fee_required';
     END IF;
-    -- 0081: from 0 to the fee; below the fee only with discount lines (checked at commit,
+    -- 0084: from 0 to the fee; below the fee only with discount lines (checked at commit,
     -- enrolment_price_agreed_fee).
     IF NEW.agreed_price_vnd < 0 OR NEW.agreed_price_vnd > v_fee THEN
       RAISE EXCEPTION 'only the owner may set an agreed price other than the course fee'
@@ -139,7 +148,7 @@ CREATE CONSTRAINT TRIGGER enrolment_price_agreed_fee AFTER INSERT ON enrolment_p
 --> statement-breakpoint
 
 -- 3. -------------------------------------------------------------------------------------------
--- 0051's function; only the percent cap (v_cap) changes, see the header.
+-- 0051's function; only the kind check and the percent cap (v_cap) change, see the header.
 CREATE OR REPLACE FUNCTION enrolment_discount_guard() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
@@ -184,7 +193,9 @@ BEGIN
     FROM public.promotion p
    WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.promotion_id
      FOR UPDATE;
-  IF NOT FOUND OR v_promo.status <> 'active'
+  -- 0084: only standard promotions. A sibling or early-renewal promotion has conditions (#112)
+  -- that nothing checks yet, so it cannot be applied by anyone, the owner included.
+  IF NOT FOUND OR v_promo.status <> 'active' OR v_promo.kind <> 'standard'
      OR v_today < v_promo.valid_from OR (v_promo.valid_to IS NOT NULL AND v_today > v_promo.valid_to)
      OR NOT EXISTS (SELECT 1 FROM public.promotion_branch pb
                      WHERE pb.tenant_id = NEW.tenant_id AND pb.promotion_id = NEW.promotion_id
@@ -200,7 +211,7 @@ BEGIN
     RAISE EXCEPTION 'the promotion''s usage limit is reached'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'enrolment_discount_usage_limit';
   END IF;
-  -- list < 10^12 and percent_bp <= 10^4: the product (plus 10^7) fits a bigint. 0081: a percent
+  -- list < 10^12 and percent_bp <= 10^4: the product (plus 10^7) fits a bigint. 0084: a percent
   -- line rounded up to the next 1,000 đồng (the coarsest money.rounding_unit_vnd), at most the list.
   v_cap := CASE v_promo.discount_type
              WHEN 'amount' THEN least(v_promo.amount_vnd, v_list)

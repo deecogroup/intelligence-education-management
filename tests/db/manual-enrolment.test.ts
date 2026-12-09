@@ -4,7 +4,7 @@
 // * Revision 1 of a manual enrolment: list price = the course's current fee at the branch (or
 //   NULL without a fee); non-owners need a fee and may not go above it (trigger
 //   enrolment_price_fee_guard). Imported enrolments keep their rules (import suites).
-// * Since 0081 (#111, price calculator): a non-owner's agreed price below the fee is accepted by
+// * Since 0084 (#111, price calculator): a non-owner's agreed price below the fee is accepted by
 //   the insert and decided at commit (enrolment_price_agreed_fee, deferred): without discount
 //   lines it is refused (42501 enrolment_price_owner_override); with lines 0051's
 //   enrolment_discount_agreed_price holds it to fee - lines. The commit is simulated with
@@ -17,7 +17,9 @@ import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { DOWN_0081, ROLLBACK_0081, UP_0081 } from "./rollback-0081";
+import { REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
+import { REAPPLY_0082, ROLLBACK_0082 } from "./rollback-0082";
+import { DOWN_0084, ROLLBACK_0084, UP_0084 } from "./rollback-0084";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -71,7 +73,7 @@ async function fails(tx: Tx, q: ReturnType<typeof sql>): Promise<PgFailure> {
   throw new Error("expected the statement to fail");
 }
 
-/** The two commit-time checks of a price decision (0081, 0051). */
+/** The two commit-time checks of a price decision (0084, 0051). */
 const AT_COMMIT = sql`set constraints enrolment_price_agreed_fee, enrolment_discount_agreed_price immediate`;
 const BACK_TO_DEFERRED = sql`set constraints enrolment_price_agreed_fee, enrolment_discount_agreed_price deferred`;
 /** Runs `qs` and the commit-time checks inside a savepoint; returns the error (the savepoint is undone). */
@@ -169,7 +171,7 @@ describe("revision 1 of a manual enrolment (0021 enrolment_price_fee_guard, defa
   });
 
   it.each(["branch_manager", "sales"] as const)(
-    "%s: a price below the fee without promotion lines is refused at commit (42501, 0081)",
+    "%s: a price below the fee without promotion lines is refused at commit (42501, 0084)",
     async (role) => {
       await inRollback(ctx(role, [B1]), async (tx) => {
         for (const agreed of [FEE - 100_000, FEE - 1, 0]) {
@@ -224,7 +226,7 @@ describe("revision 1 of a manual enrolment (0021 enrolment_price_fee_guard, defa
       await tx.execute(insertPrice(free, FEE, 0));
       const above = await enrol(tx);
       await tx.execute(insertPrice(above, FEE, FEE + 300_000));
-      // The owner's override needs no promotion line at commit either (0081).
+      // The owner's override needs no promotion line at commit either (0084).
       await passesAtCommit(tx);
       const wrongList = await enrol(tx);
       expect(await fails(tx, insertPrice(wrongList, FEE + 1, FEE))).toMatchObject({ code: "23514" });
@@ -310,7 +312,7 @@ describe("revision 1 of a manual enrolment (0021 enrolment_price_fee_guard, defa
   });
 });
 
-describe("price decisions with promotions (0081, #111 AC4)", () => {
+describe("price decisions with promotions (0084, #111 AC4)", () => {
   /** As the owner: an active percent promotion for every course at branch 1; returns its id. */
   async function percentPromotion(tx: Tx, bp: number, o: { combinable?: boolean; limit?: number } = {}): Promise<string> {
     const [p] = (await tx.execute(sql`insert into promotion (tenant_id, name, discount_type, percent_bp, all_courses, valid_from,
@@ -417,7 +419,7 @@ describe("price decisions with promotions (0081, #111 AC4)", () => {
   });
 });
 
-describe("rollback of 0081 (drizzle/down/0081_promotion_price_decisions.sql)", () => {
+describe("rollback of 0084 (drizzle/down/0084_promotion_price_decisions.sql)", () => {
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: T | Error = new Error("not run");
@@ -452,27 +454,36 @@ describe("rollback of 0081 (drizzle/down/0081_promotion_price_decisions.sql)", (
       await tx.unsafe(`ALTER TABLE enrolment_price NO FORCE ROW LEVEL SECURITY`);
       await tx`update enrolment_price set created_by = ${userId("sales")} where enrolment_id = ${d.enrolmentId} and revision = 1`;
       await tx.unsafe(`ALTER TABLE enrolment_price FORCE ROW LEVEL SECURITY`);
-      await tx.unsafe(DOWN_0081);
+      await tx.unsafe(DOWN_0084);
       return "ran";
     });
-    expect((err as Error).message).toMatch(/priced with promotions by a non-owner exist; remove or re-price them by hand before rolling back 0081/);
+    expect((err as Error).message).toMatch(/priced with promotions by a non-owner exist; remove or re-price them by hand before rolling back 0084/);
   });
 
-  it("restores 0021's and 0051's guards and drops the commit check; the up file restores 0081", async () => {
+  it("restores 0021's and 0051's guards and drops the commit check; the up file restores 0084", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0081); // the seed's discounted prices are the owner's
+      await tx.unsafe(ROLLBACK_0084); // the seed's discounted prices are the owner's
       const down = await state(tx);
-      await tx.unsafe(UP_0081);
+      await tx.unsafe(UP_0084);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
     expect(out.before).toMatchObject({ trg: 1, fn: 1 });
     expect(out.before.fee).toMatch(/NEW\.agreed_price_vnd < 0 OR NEW\.agreed_price_vnd > v_fee/);
     expect(out.before.disc).toMatch(/\+ 9999999\) \/ 10000000\) \* 1000/);
+    expect(out.before.disc).toMatch(/v_promo\.kind <> 'standard'/);
+    expect(out.down.disc).not.toMatch(/v_promo\.kind/);
     expect(out.down).toMatchObject({ trg: 0, fn: 0 });
     expect(out.down.fee).toMatch(/IF NEW\.agreed_price_vnd <> v_fee THEN/);
     expect(out.down.disc).toMatch(/\(v_list \* v_promo\.percent_bp \+ 9999\) \/ 10000, v_list\)/);
     expect(out.up).toEqual(out.before);
+  });
+
+  it("is rolled back first by ROLLBACK_0082 (newest first) and re-applied last by REAPPLY_0082", () => {
+    expect(ROLLBACK_0082.startsWith(`${ROLLBACK_0084}\n`)).toBe(true);
+    expect(REAPPLY_0082.endsWith(`\n${UP_0084}`)).toBe(true);
+    expect(ROLLBACK_0079.startsWith(`${ROLLBACK_0084}\n`)).toBe(true);
+    expect(REAPPLY_0079.endsWith(`\n${UP_0084}`)).toBe(true);
   });
 });

@@ -124,7 +124,7 @@ describe("quotePrice (AC1, AC6)", () => {
     }
   });
 
-  it("HR, teachers and the accountant get an audited 403 (AC6, defaults row 198)", async () => {
+  it("HR, teachers and the accountant get an audited 403 (AC6, defaults row 203)", async () => {
     for (const role of ["hr", "teacher", "accountant"] as const) {
       await inRollback(role, async (tx) => {
         await expect(quotePrice({ tx }, ctx(role), { studentId: LEAD1.id, courseId: SHARED.id }), role).rejects.toBeInstanceOf(ForbiddenError);

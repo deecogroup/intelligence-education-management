@@ -374,9 +374,9 @@ names below are the plan, not yet migrated, unless marked (v1).
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0081`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -1242,7 +1242,7 @@ app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scop
   is left to the row policy. Errors, with `constraint_name` set so the app can tell them apart:
   `23514` `enrolment_price_list_price_fee` (list price is not the current fee), `42501`
   `enrolment_price_fee_required` (non-owner, no fee) and `42501`
-  `enrolment_price_owner_override` (non-owner, agreed price other than the fee; since `0081`:
+  `enrolment_price_owner_override` (non-owner, agreed price other than the fee; since `0084`:
   above the fee at the insert, below it without discount lines at commit). The fee is read
   without a lock, so the price is the fee as the inserting statement saw it.
 - Audit: `enrolment.created` (entity type `enrolment`), metadata ids, start date,
@@ -3369,7 +3369,8 @@ definer that reads tuition since `0050`), then refuses with 23514 and a constrai
 `enrolment_discount_price_decision` (revision not written by this transaction),
 `enrolment_discount_no_list_price` (the revision has no list price),
 `enrolment_discount_promotion_unavailable` (not active, not valid today in the tenant zone, not at
-the branch or not for the course, or not readable by the caller), `enrolment_discount_usage_limit`,
+the branch or not for the course, or not readable by the caller; since `0084` also a kind other
+than `standard`, for every role, until #112), `enrolment_discount_usage_limit`,
 `enrolment_discount_over_promotion_value` (DETAIL `amount_vnd=<n> max_vnd=<n>`: an amount
 promotion gives at most `least(amount_vnd, list)`; a percent promotion at most
 `ceil(list × percent_bp / 10000)` capped at the list, i.e. the exact value rounded up to whole
@@ -3387,14 +3388,14 @@ discounts_vnd=<n>`) when a price revision that has discount lines does not satis
 `agreed_price_vnd = list_price_vnd − Σ amount_vnd`. Revisions without lines are not checked (the
 owner's override, imports). Services that want the error at the statement run
 `SET CONSTRAINTS enrolment_discount_agreed_price IMMEDIATE` after the last line.
-- **Who records discount lines (until `0081`): the owner only, as a consequence.** Since `0081`
+- **Who records discount lines (until `0084`): the owner only, as a consequence.** Since `0084`
   (#111) owner, branch manager and sales do; see "Migrated: price decisions with promotions". `enrolment_price_fee_guard`
   (`0021`) is unchanged: a non-owner's revision 1 of a manual enrolment must equal the fee, so with
   a line it fails the commit check, and `agreed = list − lines` fails the fee guard
   (`enrolment_price_owner_override`). Chosen over a separate "owner only" rule because the
   invariant then holds for every role, including the owner, and #111 only has to relax the fee
   guard (tested both ways).
-- **Follow-up for #111 (price calculator), done in `0081`** for (1) and (2) (the cap uses a fixed
+- **Follow-up for #111 (price calculator), done in `0084`** for (1) and (2) (the cap uses a fixed
   1,000-đồng unit instead of reading the setting); (3) is still open. The deferred check (`enrolment_discount_agreed_price`)
   is in place since `0051`. #111 needs a migration that (1) relaxes `enrolment_price_fee_guard`
   (`0021`) so a non-owner's revision 1 may have `agreed = fee − Σ lines` when the same transaction
@@ -4661,9 +4662,10 @@ the missed session's start.
   then corrects the mark (the rule above counts the session once). Expired credits never block.
   `makeup_credit_missed` and this guard share the advisory lock `'makeup_mark:' || tenant ||
   ':' || session || ':' || student`, so a credit and a correction made at the same time cannot
-  both pass. **#125 contract:** the service that corrects attendance maps 23514
-  `attendance_makeup_credit` to "this absence has a make-up; expire it first"; the credits
-  service never creates an exception for an excused mark.
+  both pass. **#125 contract (revised by `0082`):** an `available` credit no longer freezes its
+  mark: a status change cancels it (§ "Migrated: make-up credits from attendance"); a `scheduled`
+  or `used` one still does, and the attendance service maps 23514 `attendance_makeup_credit` to
+  `attendance.makeup_booked`; the credits service never creates an exception for an excused mark.
 - **Definers reading `makeup_credit` check the caller's role themselves.** Inside any SECURITY
   DEFINER function (current user `iem_owner`), `makeup_credit_owner_select` admits a teacher for
   the credits of sessions they teach, which the app role never shows them. A definer that
@@ -5694,36 +5696,258 @@ their branches (active, scheduled, expired, used up, withdrawn), because discoun
 past promotion's terms, never a draft's. Tightening the policy to "active today" would hide the
 promotion name on past enrolments' discount lines (defaults row 191).
 
-### Migrated: price decisions with promotions (issue #111, `drizzle/0081_promotion_price_decisions.sql`)
+### Migrated: make-up credits from attendance (issue #125, `drizzle/0082_makeup_credits.sql`)
 
-Journal idx 68, tag `0081_promotion_price_decisions` (`when` 1796782000000, after
-`0079_promotions`; snapshot `0081_snapshot.json` chained after `0079_snapshot.json`, identical
-schema: nothing is Drizzle-visible). 0080 is not used here. A migration that merges after this
+Journal idx 68, tag `0082_makeup_credits` (`when` 1796780000000, after `0079_promotions`;
+snapshot `0082_snapshot.json` chained after `0079_snapshot.json`; first written as 0078 before
+0079 merged, renumbered; 0080 and 0081 are held by other open branches). Builds on 0079's audit action
+list and `app_audit_action_category` (the union of both) and on 0063's make-up credit functions;
+its down script restores those verbatim. A migration that lands after this one and changes the
+audit action list or `app_audit_action_category` rechains after it, as a union of both.
+Drizzle-visible: `makeup_credit_withheld`; `makeup_credit.cancelled_at` with
+`makeup_credit_cancelled_check`; the status `cancelled`; the unique key on (tenant, enrolment,
+missed session) replaced by the partial unique index `makeup_credit_tenant_enrolment_session_live_key`
+(`WHERE status <> 'cancelled'`); `makeup_credit_tenant_available_expires_idx` (tenant,
+expires_at) `WHERE status = 'available' AND expires_at IS NOT NULL`; the audit action list (0079's
+plus five). Hand-written: settings readers, `app_makeup_credit_expires_at`, the lifecycle
+(`app_makeup_credit_transition_ok`, `makeup_credit_guard`), `attendance_makeup_credit_guard`,
+`app_makeup_credit_sync_marks`, `app_makeup_credit_expire_due`, the withheld table's row security
+and the category function. No backfill: excused marks saved before 0082 never earn a credit
+(defaults row 195). Rollback `drizzle/down/0082_makeup_credits.sql` refuses while `audit_log` holds
+a `makeup_credit.*` entry or a credit is `cancelled`; withheld rows do not block (each decision is
+also an audit entry) and are dropped with the table. `ROLLBACK_0082` (`tests/db/rollback-0082.ts`)
+clears both first (after `ROLLBACK_0084`, the newer #111 migration, which it runs first;
+`REAPPLY_0082` = `UP_0082` + `UP_0084`); `ROLLBACK_0079` now runs it before 0079's own rollback
+and `REAPPLY_0079` (= `UP_0079` + `REAPPLY_0082`) re-applies it; `ROLLBACK_0077` runs `ROLLBACK_0079` and `REAPPLY_0077`
+(= `UP_0077` + `REAPPLY_0079`), so every older chain inherits it (`REAPPLY_0075` uses
+`REAPPLY_0077`). Tests: `tests/db/makeup-credits.test.ts`; `tests/db/student-care-v4.test.ts`
+(frozen-mark case revised); settings probes in `tests/db/tenant-settings.test.ts`; definer
+inventory in `tests/db/portal-sign-in.test.ts`.
+
+**Decisions** (defaults rows 5, 162, 163 revised, 194-198):
+
+- **Creation is a definer called by the attendance save, not a trigger.** Only `saveAttendance`
+  writes marks; teachers save them and have no write on `makeup_credit` (0063). A trigger would
+  also fire for the seed and for every test that writes marks by hand, and could not tell the
+  service what it did. `app_makeup_credit_sync_marks` runs in the save's savepoint, so a refused
+  save leaves no credit, and it switches to the `system` actor for its own writes only (0027
+  precedent), so `created_by` is NULL ("system creates", issue roles) and the audit entry names
+  the user who saved.
+- **Decided when a mark becomes excused** (inserted as excused or changed to excused), once per
+  change; an unchanged excused mark re-saved never gets a credit later (row 195). Idempotent: a
+  live credit on (enrolment, session) gives `existing`.
+- **A corrected mark cancels its unused credit** (row 163 revised). 0063 froze any mark with a
+  live credit; with credits created at save time that would refuse a teacher's ordinary
+  correction (a child pre-marked excused turns up late). Now an `available` credit is set
+  `cancelled` (new final status, never counted anywhere) by `attendance_makeup_credit_guard` as the
+  system actor; a `scheduled` or `used` credit still freezes the mark (23514
+  `attendance_makeup_credit`), and deleting a mark with any live credit is still refused. A mark
+  changed back to excused earns a new credit (the partial unique index allows it; the cancelled
+  one stays as history). An exception on an absent mark is cancelled the same way when the mark
+  leaves `absent`. Only the system inside a definer may cancel (42501 `makeup_credit_role`
+  otherwise); a manager who wants to withdraw a credit expires it (which counts the session).
+- **Why not (AC2)**: `makeup_credit_withheld`, one row per (enrolment, missed session), the latest
+  decision: `disabled` (setting off) or `limit_reached` (with `held_count`, `max_held`). Shown on
+  the profile only while the mark is still excused and no live credit stands on it.
+- **Limit** (row 197): unused = `available` + `scheduled` credits of the **enrolment**, any kind;
+  counted under the advisory lock `'makeup_enrolment:' || tenant || ':' || enrolment`.
+  Exceptions ignore the limit (and take no lock) but count towards it.
+- **Expiry** (row 194): `expires_at` = start of the local day after (missed session's local date
+  + `makeup.credit_valid_days`), from `app_makeup_credit_expires_at(session)`; NULL = never.
+  Shown as "valid until" = `(expires_at AT TIME ZONE tenant.time_zone)::date - 1`. The daily job
+  expires **available** credits only; a booked make-up is honoured past the date (row 196).
+- **Excused without a credit is not a used session** (row 29, row 198 asks the owner); the
+  counting functions (`app_enrolment_sessions_left`, `app_earned_tuition_inputs`) are unchanged:
+  present, late, absent, plus expired credits whose mark is still excused. An available or
+  cancelled credit does not reduce sessions left (AC5).
+- **Audit category `tuition`** for the five actions: the tuition readers (owner, branch manager,
+  accountant, sales of the branch) are exactly the credit readers, so HR and teachers read none,
+  like `renewal.*`. A teacher's save writes `makeup_credit.created` entries it cannot read back
+  (allowed: `audit_log_insert` is tenant-only).
+
+**Database contract.**
+
+```
+app_makeup_credit_sync_marks(p_class_session_id uuid, p_student_ids uuid[])   -- SECURITY DEFINER
+  -> (student_id, enrolment_id, attendance_id, credit_id, outcome, kind, valid_until date, withheld_reason)
+  outcome: 'created' | 'existing' | 'withheld' | 'not_eligible' | 'cancelled'
+  caller: user owner | branch_manager (branch held) | teacher (app_attendance_teacher_may_write);
+          else 42501 makeup_credit_sync_role. Cancelled session: no rows.
+  'cancelled' rows: credits on this session cancelled in this transaction (cancelled_at = now()),
+          for the listed students: call it ONCE per save (a second call in the same transaction
+          reports them again).
+  'not_eligible': the place has no enrolment, or the enrolment is at another branch.
+app_makeup_credit_expire_due() -> (credit_id, branch_id, enrolment_id, student_id,
+          missed_class_session_id, kind, expires_at)     -- system actor only (42501 makeup_credit_expire_role)
+app_makeup_credit_expires_at(p_class_session_id uuid) -> timestamptz   -- invoker
+app_makeup_credit_for_excused() -> boolean               -- setting readers (db: "sql"), 22023 on a bad value
+app_makeup_credit_valid_days() -> integer | NULL
+app_makeup_max_credits_held() -> integer | NULL
+app_makeup_credit_transition_ok(from, to)                -- 0063's moves + available -> cancelled
+```
+
+| Table | Scope | Read | Write |
+|---|---|---|---|
+| `makeup_credit_withheld` | branch (the enrolment's) | student-records roles, `system` | only the `system` actor inside a definer (`app_makeup_credit_sync_marks`); app role SELECT only; no DELETE |
+
+New constraint and error names: `makeup_credit_tenant_enrolment_session_live_key` (23505),
+`makeup_credit_cancelled_check`, `makeup_credit_withheld_reason_check`,
+`makeup_credit_withheld_limit_check`, `makeup_credit_sync_role`, `makeup_credit_expire_role`
+(42501). `makeup_credit_role` (42501) now also refuses a cancel outside the definer;
+`makeup_credit_final` covers `cancelled`.
+
+**Permission resource** (`src/lib/permissions/map.ts`, roles.md "Student care"; the builder adds it):
+`makeup_credits`: read `OFFICE` (owner all; branch manager, accountant, sales `branch`); write
+owner `all`, branch manager `branch` (grant an exception). HR and teachers: none (403, audited
+`permission.denied`). #126 adds scheduling for sales (its own resource or a write scope).
+Database twins: read = `makeup_credit_select` / `makeup_credit_withheld_select`
+(`app_can_see_student_records`); grant = `makeup_credit_insert` + `makeup_credit_guard`
+(`makeup_credit_exception_role`). Teachers see a credit only as #126's roster tag; #125 shows them
+nothing (the attendance sheet carries no credit information).
+
+**Contract for the #125 service** (slice B, `src/features/makeup-credits/`: `service.ts`
+(profile list, grant), `sync.ts` (no `server-only`: the save's call and its audit mapping, the
+expiry run and its audit mapping, shared with the job), `types.ts`, `schemas.ts`; server actions in
+`src/app/staff/students/[studentId]/actions.ts`; the `run()` pattern). Every function:
+`authorize()` first, then `withTenant`; the database checks again. Inputs are zod `strictObject`s;
+text trimmed, NFC, whitespace collapsed, empty = absent.
+
+1. **Attendance save** (`src/features/attendance/service.ts`, `saveAttendance`), inside the
+   existing savepoint, after the inserts, corrections and the taught update and before the audit
+   entries: `changed` = students of `plan.inserts` plus students of `plan.corrections` whose
+   **status** changed (`c.previous.status !== c.status`; a note-only correction is not passed).
+   If non-empty, `select * from app_makeup_credit_sync_marks(${s.id}, ${changed}::uuid[])` once,
+   through `syncMakeupMarks(tx, ctx, { sessionId, classId, branchId, missedOn }, changed,
+   request)` in `sync.ts`, which writes per row (entity type `makeup_credit`, entity = the credit;
+   `withheld`: entity type `attendance`, entity = `attendance_id`; branch = the session's):
+   `created` -> `makeup_credit.created` {enrolmentId, studentId, classId, missedOn, validUntil};
+   `withheld` -> `makeup_credit.withheld` {enrolmentId, studentId, classId, missedOn, reason}
+   (`heldCount` / `maxHeld` are not returned to the save: omit them); `cancelled` ->
+   `makeup_credit.cancelled` {enrolmentId, studentId, classId, missedOn, kind}; `existing` and
+   `not_eligible` -> nothing. `missedOn` = the session's local date (already computed for the
+   sheet). The save's result and the teacher's screen show nothing about credits.
+   `writeFailure` must test `constraint === "attendance_makeup_credit"` **before** the generic
+   23514 mapping: -> new code `attendance.makeup_booked` (409, "this absence has a booked or used
+   make-up; unbook it first"). 22023 from a settings reader is rethrown (500). 42501
+   `makeup_credit_sync_role` can only mean the teacher's window closed between the check and the
+   call, which the existing 42501 -> `attendance.closed` mapping already says.
+2. **Profile section** "Make-up credits" (AC2, AC5): `listMakeupCredits(tx, ctx, studentId):
+   Promise<MakeupCreditsView | null>`; `authorize(read, makeup_credits, student.branch_id)` after
+   reading the student under row security (missing -> `not_found`). Returns:
+   - `credits: MakeupCreditRow[]`: `makeup_credit m` (student's, under row security) JOIN
+     `class_session ms` (missed) JOIN `class c` JOIN `enrolment e` JOIN `course co` LEFT JOIN
+     `class_session ss` (scheduled) LEFT JOIN `app_user g` (granted_by), ordered live first
+     (`available`, `scheduled`), then by missed session start descending. Row: `{ id, version,
+     enrolmentId, courseName, kind, status, missedOn, className, classCode, validUntil: string |
+     null, expired: boolean (status), scheduledOn: string | null, usedAt, expiredAt, cancelledAt
+     (ISO UTC), exceptionReason (owner and branch managers only; null for accountant and sales),
+     grantedByName }`. Index `makeup_credit_tenant_student_idx`.
+   - `withheld: WithheldRow[]`: `makeup_credit_withheld w` JOIN `attendance a` ON (tenant,
+     session, student) AND `a.status = 'excused'` JOIN `class_session cs` (not `cancelled`)
+     WHERE NOT EXISTS a live credit on (tenant, enrolment, session) (`status <> 'cancelled'`).
+     Row: `{ enrolmentId, courseName, missedOn, className, reason, heldCount, maxHeld,
+     decidedAt }`. Index `makeup_credit_withheld_tenant_student_idx`.
+   - `held: { enrolmentId, unused: number, maxHeld: number | null }[]` per enrolment shown
+     (`app_makeup_max_credits_held()`), so staff see "3 of 3 held".
+   - `sessionsLeft`: from the existing `getSessionsLeft` (`app_enrolment_sessions_left`); no
+     new rule (unused credits do not reduce it).
+   - `canGrant = can(write, makeup_credits, branch)` and, only when true, `grantable`: the
+     student's `absent` marks (session not `cancelled`, `starts_at` in the last 120 days, newest
+     first, at most 50) on places of an enrolment at the student's branch with no live credit:
+     `{ attendanceId, enrolmentId, courseName, missedOn, className }`.
+   No audit entry of its own (the profile load writes `student.viewed`).
+3. **Grant an exception** (AC4): `grantMakeupException(deps, ctx, { attendanceId, reason })`
+   -> `Result<{ creditId }>`: reason required (1..500 after normalising; `makeup.reason_required`
+   / `validation.too_long`). Read the mark under row security with its place's enrolment and the
+   session (missing -> `not_found`), `authorize(write, makeup_credits, mark.branch_id)`; the mark
+   must be `absent` (`makeup.not_absent`, 422, also for `excused`: an excused absence earns an
+   excused credit, never an exception, row 162). Insert `makeup_credit (tenant_id, branch_id,
+   enrolment_id, student_id, missed_class_session_id, kind 'exception', exception_reason,
+   expires_at = app_makeup_credit_expires_at(session))`. Map: 23505
+   `makeup_credit_tenant_enrolment_session_live_key` -> `makeup.already_granted` (409); 23514
+   `makeup_credit_not_missed` -> `makeup.not_absent`; 23503 on `makeup_credit_enrolment_fk` /
+   `makeup_credit_missed_session_fk` (enrolment at another branch) -> `makeup.not_absent`; 42501
+   `makeup_credit_exception_role` -> `auth.forbidden`. The limit is not applied (row 197); the UI
+   shows the held count next to the button. Audit `makeup_credit.granted` {enrolmentId,
+   studentId, classId, missedOn, validUntil, reasonSet: true}; the reason text never goes to the
+   log.
+4. **Daily expiry job** (AC3): queue `makeup.expire` in `src/lib/messaging/queue/queues.ts`
+   (`MAKEUP_EXPIRE_QUEUE`, `MAKEUP_EXPIRE_CRON = "40 0 * * *"`, `MAKEUP_EXPIRE_TZ =
+   "Asia/Ho_Chi_Minh"`: after the overdue sync (00:30) and **before** the renewal sync (00:45),
+   so sessions left already count the day's expiries; `QUEUES` entry like the renewal sync's:
+   `singleton`, `retryLimit: 1`, `retryDelay: 300`, `expireInSeconds: 1800`,
+   `deleteAfterSeconds: 7 days`; no job data). Worker `src/jobs/makeup-expiry.ts` modelled on
+   `src/jobs/renewal-sync.ts`: `expireMakeupTenant(tenantId)` -> `withSystemActor`, `select x.*,
+   ((x.expires_at at time zone t.time_zone)::date - 1)::text as valid_until from
+   app_makeup_credit_expire_due() x cross join tenant t where t.id = app_current_tenant_id()`,
+   one `makeup_credit.expired` per row (actor system; {enrolmentId, studentId, kind,
+   validUntil}) in the same transaction; `expireMakeupTenants(ids, onError)`, a failing tenant
+   logged by class name and the next one runs; `TenantNotActiveError` -> 0. Register `boss.work` +
+   `boss.schedule` in `src/jobs/message-worker.ts`. Idempotent (a second run expires nothing).
+   The time zone is already in `expires_at` (a local midnight), so the cron's zone only sets how
+   soon after midnight it runs.
+5. **Settings**: `makeup.credit_for_excused`, `makeup.credit_valid_days`, `makeup.max_credits_held`
+   are now `db: "sql"`, `usedBy: [125]` (registry); the settings screen already lists them.
+   Changing them affects only marks saved afterwards (row 195); existing credits keep their
+   expiry (a manager may change one credit's `expires_at`, 0063, not in #125's UI).
+
+**Error codes** (`src/lib/errors.ts` + `messages/vi.json`): `attendance.makeup_booked` (409),
+`makeup.not_absent` (422), `makeup.already_granted` (409), `makeup.reason_required` (422).
+Statuses for ux-content (glossary "Học bù"): available "Chưa dùng", scheduled "Đã xếp lịch",
+used "Đã học bù", expired "Hết hạn", cancelled "Đã huỷ"; withheld reasons `disabled` "Trung tâm
+không cấp buổi học bù cho nghỉ có phép", `limit_reached` "Đã giữ tối đa {max} buổi học bù" are
+proposals.
+
+**Tests the builder adds**: unit (schemas, the audit mapping of each outcome, validUntil
+formatting); DB through the services (real database): a teacher's save with an excused student
+creates one credit and a `makeup_credit.created` entry (actor the teacher) that the teacher cannot
+read; re-save no-op; excused -> late cancels with `makeup_credit.cancelled`; a booked credit
+refuses the correction with `attendance.makeup_booked`; setting off and limit reached give a
+withheld row shown on the profile; grant by a branch manager (absent mark; excused refused; second
+grant 409; sales, accountant 403; HR and teacher 403 audited); profile list per role (owner,
+branch manager, accountant, sales of the branch: rows; exception reason hidden from accountant and
+sales; HR, teacher 403); expiry job (expires available only, audit rows, second run no-op, one
+failing tenant does not stop the next); tenant isolation. Playwright at 375 and 1280 px: front desk
+(sales) sees the credits with status and expiry; a branch manager grants an exception with a
+reason; a teacher saves attendance and sees no credit information; HR gets 403.
+
+### Migrated: price decisions with promotions (issue #111, `drizzle/0084_promotion_price_decisions.sql`)
+
+Journal idx 69, tag `0084_promotion_price_decisions` (`when` 1796782000000, after
+`0082_makeup_credits`; snapshot `0084_snapshot.json` chained after `0082_snapshot.json`, identical
+schema: nothing is Drizzle-visible). First written as 0081 at idx 68, renumbered when 0082 merged
+first; 0080, 0081 and 0083 are not used here. 0082 does not touch the price or discount guards or
+the audit functions; 0084 does not touch the audit functions. A migration that merges after this
 one takes a `when` above 1796782000000, the next idx and a snapshot chained after
-`0081_snapshot.json`. No table, column, policy or audit action changes; no new audit action.
-Rollback `drizzle/down/0081_promotion_price_decisions.sql` refuses while a revision-1 price of a
+`0084_snapshot.json`. No table, column, policy or audit action changes; no new audit action.
+Rollback `drizzle/down/0084_promotion_price_decisions.sql` refuses while a revision-1 price of a
 manual enrolment that has discount lines was created by anyone but an owner (`created_by` not an
 `owner` app user), then drops the commit check and restores 0021's `enrolment_price_fee_guard`
-and 0051's `enrolment_discount_guard` verbatim (existing lines are not re-checked).
-`ROLLBACK_0079` (`tests/db/rollback-0079.ts`) runs `ROLLBACK_0081` first and `REAPPLY_0079`
-re-applies `UP_0079`, then `UP_0081`; `REAPPLY_0077` uses `REAPPLY_0079`, so every older chain
-rolls 0081 back first and re-applies it last. Tested as `iem_app` in
+and 0051's `enrolment_discount_guard` verbatim (existing lines are not re-checked; the owner may
+again apply sibling and early-renewal promotions, as before). The creator is classified by their
+`app_user` role at rollback time (no table keeps the role at insert time): a salesperson promoted
+to owner since is missed, a demoted owner is refused (conservative); check role changes by hand.
+`ROLLBACK_0082` (`tests/db/rollback-0082.ts`) runs `ROLLBACK_0084` first and `REAPPLY_0082`
+re-applies `UP_0082`, then `UP_0084`; `ROLLBACK_0079` runs `ROLLBACK_0082` first and
+`REAPPLY_0079` re-applies `UP_0079`, then `REAPPLY_0082`; `REAPPLY_0077` uses `REAPPLY_0079`, so
+every older chain rolls 0084 back first and re-applies it last. Tested as `iem_app` in
 `tests/db/manual-enrolment.test.ts` (role matrix, commit-time refusals including a real commit,
 rollback) and `tests/db/leads-promotions.test.ts` (cap with the 1,000-đồng unit, non-owner lines,
 two salespeople racing for the last use on two connections). Defaults rows 21, 33, 36, 56,
-194-198.
+199-203.
 
 **What changed in the database.**
 
-| Object | Before (0021 / 0051) | 0081 |
+| Object | Before (0021 / 0051) | 0084 |
 |---|---|---|
 | `enrolment_price_fee_guard` (BEFORE INSERT, invoker) | non-owner revision 1 of a manual enrolment: agreed = fee, else 42501 `enrolment_price_owner_override` | non-owner: 0 ≤ agreed ≤ fee at the insert (above the fee or below 0: same 42501); every other rule unchanged (`enrolment_price_list_price_fee`, `enrolment_price_fee_required`) |
 | `enrolment_price_agreed_fee` (new constraint trigger, `DEFERRABLE INITIALLY DEFERRED`, AFTER INSERT, `WHEN revision = 1 AND list_price_vnd IS NOT NULL AND agreed_price_vnd <> list_price_vnd`; function `enrolment_price_agreed_fee_check()`, invoker) | – | at commit: a manual enrolment's revision 1 priced by a caller other than the owner, below its list price, must have discount lines on that revision; otherwise 42501 `enrolment_price_owner_override` (DETAIL `list_price_vnd=<n> agreed_price_vnd=<n>`). Skipped for the owner, imports, a caller without `app_can_write_tuition(branch)` and a price no longer visible (enrolment deleted later in the transaction) |
 | `enrolment_discount_agreed_price` (0051, deferred) | unchanged | with lines, agreed = list − Σ lines (23514) |
-| `enrolment_discount_guard` (0051, definer) | percent cap `least(ceil(list × bp / 10000), list)` (whole đồng) | percent cap `least(ceil(list × bp / (10000 × 1000)) × 1000, list)`; amount cap unchanged `least(amount_vnd, list)`; every other check unchanged |
+| `enrolment_discount_guard` (0051, definer) | percent cap `least(ceil(list × bp / 10000), list)` (whole đồng); any kind of promotion | percent cap `least(ceil(list × bp / (10000 × 1000)) × 1000, list)`; amount cap unchanged `least(amount_vnd, list)`; a promotion whose `kind` is not `standard` (`sibling`, `early_renewal`) is refused for every role, the owner included, with 23514 `enrolment_discount_promotion_unavailable` (their conditions are #112's and checked nowhere yet; without this a non-owner tuition writer could apply one through SQL now that non-owners record lines; #112 relaxes it); every other check unchanged |
 
 Together: a non-owner's first price is the fee, or the fee less valid promotion lines (each
-active today, at the branch, for the course, within its usage limit, combinable, within its cap),
+a standard promotion, active today, at the branch, for the course, within its usage limit,
+combinable, within its cap),
 and nothing else. The owner keeps the free override (no lines). The cap unit is fixed at
 1,000 đồng, not read from the setting: `money.rounding_unit_vnd` allows 1, 100, 500 or 1,000, all
 divisors of 1,000, so any unit and mode of the shared rounding stays within it (portable: the
@@ -5740,7 +5964,7 @@ the failure at once (the action rolls back), as the service does today for the f
 
 | Postgres error | When | `Result` |
 |---|---|---|
-| 23514 `enrolment_discount_promotion_unavailable` | expired, withdrawn, not at the branch / course since the quote (AC5) | `enrolments.promotion_unavailable` (409; UI refreshes the quote) |
+| 23514 `enrolment_discount_promotion_unavailable` | expired, withdrawn, not at the branch / course since the quote (AC5); a sibling / early-renewal promotion (never offered by the app) | `enrolments.promotion_unavailable` (409; UI refreshes the quote) |
 | 23514 `enrolment_discount_usage_limit` | last use taken by someone else | `enrolments.promotion_used_up` (409; refresh) |
 | 23514 `enrolment_discount_not_combinable` | combinable flag changed since the quote | `enrolments.promotions_not_combinable` (409; refresh) |
 | 23514 `enrolment_price_list_price_fee` | fee changed since the read (unchanged) | `conflict.stale` |
@@ -5788,10 +6012,10 @@ export function computeQuote(input: {
 }): { ok: true; quote: Quote } | { ok: false; error: QuoteError; promotionId: string };
 ```
 
-Rules (defaults rows 33, 56, 194-197):
-1. Value of each promotion on the **list price** (not compounding, row 194): amount →
+Rules (defaults rows 33, 56, 199-202):
+1. Value of each promotion on the **list price** (not compounding, row 199): amount →
    `min(amountVnd, list)`, not rounded (a fixed amount is already whole đồng); percent →
-   `min(roundVnd(list × percentBp, 10000, rounding), list)` (row 195, AC3).
+   `min(roundVnd(list × percentBp, 10000, rounding), list)` (row 200, AC3).
 2. Lines follow the order of `promotions` (ending soonest, then name), not the order of ticking,
    so the same selection always gives the same lines. Line = `min(value, list − Σ earlier lines)`;
    a selected promotion whose line would be 0 is an error (`no_value` / `nothing_left`).
@@ -5812,7 +6036,7 @@ disabled reasons, unknown id.
 ```ts
 export type PriceQuote = {
   studentId: string; branchId: string; courseId: string;
-  today: string;                       // tenant zone; promotions valid today (row 196)
+  today: string;                       // tenant zone; promotions valid today (row 201)
   feeVnd: number | null;               // null: no fee, no promotions (owner types a price)
   rounding: VndRoundingRule;           // for computeQuote on the client
   promotions: QuotePromotion[];        // empty when feeVnd is null
@@ -5835,7 +6059,7 @@ export async function priceDecision(
   client sends neither.
 - `quotePrice`: read the student under row security (hidden → `not_found`), then
   `authorize(ctx, "write", "enrolments", student.branchId)`: owner, branch manager and sales of
-  the branch pass; accountant, HR and teacher get the audited 403 (AC6, row 198). The course must
+  the branch pass; accountant, HR and teacher get the audited 403 (AC6, row 203). The course must
   be active and offered at the branch (`enrolments.course_not_offered`). Fee from `course_fee`;
   promotions only through `app_promotions_applicable(branch, course)` (via
   `listApplicablePromotions`' query, without its `read promotions` check, already covered);
@@ -5853,7 +6077,7 @@ export async function priceDecision(
   → `validation.invalid`) and `expectedAgreedPriceVnd` (VND integer, optional: the price the form
   showed).
 - `agreedPriceVnd` (owner override) together with a non-empty `promotionIds` →
-  `invalid({ agreedPriceVnd: "enrolments.override_with_promotions" })` (row 197). A course
+  `invalid({ agreedPriceVnd: "enrolments.override_with_promotions" })` (row 202). A course
   without a fee and promotions → `invalid({ courseId: "enrolments.course_has_no_fee" })`.
 - **Order and locks** (unchanged prefix, then): (1) student `FOR NO KEY UPDATE`; (2) reads and
   the overdue check as today; (3) `priceDecision(tx, {branchId, courseId, listPriceVnd: fee,
@@ -5883,7 +6107,7 @@ export async function priceDecision(
   `enrolments.promotions_not_combinable` (409), `enrolments.quote_changed` (409),
   `enrolments.override_with_promotions` (422).
 
-**Not in 0081 (follow-ups).** `app_registration_form_detail` (0049) does not list the discount
+**Not in 0084 (follow-ups).** `app_registration_form_detail` (0049) does not list the discount
 lines yet (the form shows list and agreed price); itemising them needs a migration, request it
 when the registration form story wants it. `enrolment_discount` policies are PUBLIC with no
 owner-role twin: portal and system definers cannot read lines (0051 note in #111), unchanged.
@@ -5898,7 +6122,7 @@ scope.
 - **Renewal leaving reasons** (`0063`, #127): a fixed `CHECK` list (`renewal_lost_check`), while
   the glossary says the reasons are a tenant setting. Same fix as lead lost reasons if the owner
   wants per-center reasons.
-- **Price decisions with promotions** (`0051`, #111): done in `0081` (§ "Migrated: price
+- **Price decisions with promotions** (`0051`, #111): done in `0084` (§ "Migrated: price
   decisions with promotions"). Still open: itemised discounts on the registration form
   (`app_registration_form_detail`), and portal reads of discount lines.
 - **Draft promotions' branch rows** (`0051`): accountants and sales read every `promotion_branch`
@@ -6046,10 +6270,12 @@ scope.
   - **The `renewal_reminder` render** (`0033`) still computes sessions left as purchased minus
     attendance; it should read `app_enrolment_sessions_left` (expired credits, cancelled
     sessions) when #127's reminders ship.
-  - **#125 / #126 need definers**: creating credits when an excused absence is saved by a teacher,
-    and marking a credit used when the make-up is attended. Teachers have no write path on
-    `makeup_credit`; those stories add owner-role twins reviewed by the architect, plus make-up
-    roster places (`class_enrolment.tag`) and the home-branch counting rule (8b in the migration).
+  - **#126 needs a definer**: marking a credit used when the make-up is attended (teachers have no
+    write path on `makeup_credit`; follow `app_makeup_credit_sync_marks`, 0082, which switches to
+    the system actor for its writes), plus make-up roster places (`class_enrolment.tag`) and the
+    home-branch counting rule (8b in the migration). #125's part (credits from saved attendance)
+    landed with `0082`. #126 also decides what happens to a `scheduled` credit whose make-up is
+    cancelled after its expiry date (back to `available`, then expired by the next job run).
   - **#135 needs a definer to match guardians** by phone or Zalo id (the `system` actor reads no
     guardian row today), and the system cannot check that the student it proposes for a
     conversation is the guardian's (staff resolution does).

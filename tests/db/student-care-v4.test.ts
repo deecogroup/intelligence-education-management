@@ -986,12 +986,20 @@ describe("each missed session counts once, whatever happens to its mark or sessi
     expect(r.cancelled.earned).toBe(r.expired.earned - 1);
   });
 
-  it("a mark with a live or used credit cannot be changed or deleted, also by the session's teacher; expiring the credit first allows it", async () => {
+  it("a mark with a booked credit cannot be changed or deleted, also by the session's teacher; unbooked, a correction cancels it (0082)", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const [m] = await freshMarks(tx, 1, true);
       await tx.execute(sql`update attendance set status = 'excused' where id = ${m.id}`);
       const credit = await addCredit(tx, m, "excused");
       const out: Record<string, unknown> = {};
+      // Available: deleting the mark is refused (0063); a status change would cancel it (0082, below).
+      const f0 = await attempt(tx, sql`delete from attendance where id = ${m.id}`);
+      out.deleteAvailable = f0 === "ok" ? "ok" : f0.constraint;
+      const slot = await one<{ id: string }>(
+        tx,
+        sql`select id from class_session where branch_id = ${B1} and status = 'scheduled' and starts_at > now() and id <> ${m.class_session_id} order by starts_at limit 1`,
+      );
+      await tx.execute(sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${slot.id} where id = ${credit.id}`);
       const f1 = await attempt(tx, sql`update attendance set status = 'present' where id = ${m.id}`);
       out.ownerUpdate = f1 === "ok" ? "ok" : f1.constraint;
       const f2 = await attempt(tx, sql`delete from attendance where id = ${m.id}`);
@@ -1007,11 +1015,24 @@ describe("each missed session counts once, whatever happens to its mark or sessi
       const f3 = await attempt(tx, sql`update attendance set status = 'present' where id = ${m.id}`);
       out.teacher = f3 === "ok" ? "ok" : f3.constraint;
       await as(tx, ctx("owner"));
-      await expire(tx, credit.id);
-      out.afterExpiry = await attempt(tx, sql`update attendance set status = 'present' where id = ${m.id}`);
+      await tx.execute(sql`update makeup_credit set status = 'available' where id = ${credit.id}`);
+      await as(tx, ctx("teacher"));
+      out.afterUnbook = await attempt(tx, sql`update attendance set status = 'present' where id = ${m.id}`);
+      await as(tx, ctx("owner"));
+      out.credit = (await one<{ status: string }>(tx, sql`select status from makeup_credit where id = ${credit.id}`)).status;
       return out;
     });
-    expect(r).toEqual({ ownerUpdate: "attendance_makeup_credit", ownerDelete: "attendance_makeup_credit", noteOnly: "ok", moveSession: "ok", canWrite: true, teacher: "attendance_makeup_credit", afterExpiry: "ok" });
+    expect(r).toEqual({
+      deleteAvailable: "attendance_makeup_credit",
+      ownerUpdate: "attendance_makeup_credit",
+      ownerDelete: "attendance_makeup_credit",
+      noteOnly: "ok",
+      moveSession: "ok",
+      canWrite: true,
+      teacher: "attendance_makeup_credit",
+      afterUnbook: "ok",
+      credit: "cancelled",
+    });
   });
 
   it("an expired credit counts on the day it was marked expired, never earlier; expiry is not before the missed session", async () => {

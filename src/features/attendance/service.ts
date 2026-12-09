@@ -35,6 +35,7 @@ import { toLocal } from "@/features/classes/plan";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format/date";
+import { syncMakeupMarks } from "@/features/makeup-credits/sync";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
@@ -341,6 +342,9 @@ const pgError = (e: unknown): PgError => {
 /** The database's refusals of an attendance write, as this module's codes (others rethrow). */
 function writeFailure(e: unknown): Result<never> | null {
   const c = pgError(e);
+  // attendance_makeup_credit_guard (0082): a booked or used make-up stands on the mark. Before the
+  // generic 23514 mapping below.
+  if (c.code === "23514" && c.constraint_name === "attendance_makeup_credit") return fail("attendance.makeup_booked");
   // A teacher's window closed between the check and the write (policy or class_session_guard).
   // Only a teacher can reach this: the owner's and branch managers' writes are not bound to the
   // window (policies), and other roles are refused before any write.
@@ -456,6 +460,17 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
           .set({ status: "taught", version: sql`${classSession.version} + 1` })
           .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.id, s.id)));
       }
+      // Make-up credits (#125, architecture.md §4): decided when a mark becomes excused, so only
+      // marks inserted or whose status changed go to the database (a note-only correction does
+      // not), once per save, in this savepoint: a refused save leaves no credit. A corrected mark
+      // cancels its unused credit; a booked or used one refuses the change (attendance_makeup_credit).
+      const changed = [...plan.inserts.map((m) => m.studentId), ...plan.corrections.filter((c) => c.previous.status !== c.status).map((c) => c.studentId)];
+      await syncMakeupMarks(
+        sp,
+        { sessionId: s.id, classId: s.class_id, branchId: s.branch_id, missedOn: toLocal(new Date(s.starts_ms), timeZone).date },
+        changed,
+        deps.request,
+      );
       // Absent notice (#98 AC1, AC2; defaults rows 51, 97): one request per student newly marked
       // absent, in this savepoint. The message's unique key (session, student, type, recipient)
       // makes a repeat a no-op, and a notice already cancelled or sent stays as it is. A change

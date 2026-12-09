@@ -17,6 +17,7 @@ import {
   updateStudent,
   type StudentDeps,
 } from "@/features/students/service";
+import { grantMakeupException } from "@/features/makeup-credits/service";
 import { createEnrolment } from "@/features/enrolments/service";
 import { quotePrice } from "@/features/pricing/service";
 import { savePaymentSchedule } from "@/features/payment-schedules/service";
@@ -105,6 +106,11 @@ export async function lookupParentPhoneAction(phone: unknown) {
     if (!normalized) return ok({ guardian: null, children: [] });
     return ok(await lookupParentPhone(deps, ctx, normalized));
   }, phone);
+}
+
+/** Issue #125: grant a make-up credit as an exception for an absent mark, with a reason (owner, branch manager). */
+export async function grantMakeupExceptionAction(input: unknown) {
+  return run(grantMakeupException, input);
 }
 
 /** Issue #96: record an announced absence (merged with overlapping ones). */

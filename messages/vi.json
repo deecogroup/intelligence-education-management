@@ -677,7 +677,14 @@
       "incomplete": "Còn {count} học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu lại.",
       "roster_changed": "Danh sách học viên của buổi học vừa thay đổi. Vui lòng tải lại trang rồi điểm danh lại.",
       "reason_required": "Vui lòng chọn lý do sửa điểm danh rồi lưu lại.",
-      "session_cancelled": "Buổi học này đã hủy nên không điểm danh được."
+      "session_cancelled": "Buổi học này đã hủy nên không điểm danh được.",
+      "makeup_booked": "Buổi vắng này đã có lượt học bù được xếp lịch hoặc đã học bù nên chưa đổi được điểm danh. Vui lòng nhờ nhân viên văn phòng hủy lịch học bù trước."
+    },
+    "makeup": {
+      "not_absent": "Chỉ cấp ngoại lệ cho buổi vắng không phép chưa có lượt học bù.",
+      "already_granted": "Buổi vắng này đã có lượt học bù.",
+      "reason_required": "Vui lòng nhập lý do cấp lượt học bù.",
+      "expired": "Thời hạn học bù của buổi vắng này đã hết nên không cấp được lượt học bù."
     },
     "syllabus": {
       "lesson_taught": "Có bài học đã được dạy nên không xóa được. Hãy giữ lại bài học đó.",
@@ -4599,5 +4606,55 @@
     },
     "percentType": "Giảm theo phần trăm",
     "amountType": "Giảm số tiền"
+  },
+  "makeupCredits": {
+    "title": "Lượt học bù",
+    "intro": "Buổi vắng có phép được cấp lượt học bù. Lượt chưa dùng không làm giảm số buổi còn lại.",
+    "empty": "Học viên chưa có lượt học bù nào.",
+    "missedOn": "Vắng ngày {date} · {className}",
+    "validUntil": "Dùng đến hết {date}",
+    "noExpiry": "Không giới hạn thời gian dùng",
+    "status": {
+      "available": "Chưa dùng",
+      "scheduled": "Đã xếp lịch",
+      "used": "Đã học bù",
+      "expired": "Hết hạn",
+      "cancelled": "Đã hủy"
+    },
+    "kind": {
+      "excused": "Vắng có phép",
+      "exception": "Ngoại lệ"
+    },
+    "scheduledOn": "Học bù ngày {date}",
+    "usedOn": "Đã học bù ngày {date}",
+    "expiredOn": "Hết hạn ngày {date}",
+    "cancelledOn": "Đã hủy ngày {date}",
+    "grantedBy": "Cấp bởi {name}",
+    "exceptionReason": "Lý do: {reason}",
+    "expiredCounts": "Lượt hết hạn được tính là đã học một buổi.",
+    "withheldTitle": "Vắng có phép nhưng chưa có lượt học bù",
+    "withheldRow": "{course} · ngày {date} · {className}",
+    "withheld": {
+      "disabled": "Trung tâm không cấp lượt học bù cho buổi vắng có phép",
+      "limit_reached": "Đã giữ tối đa {max} lượt học bù"
+    },
+    "held": "{course}: đang giữ {unused} lượt chưa dùng",
+    "heldMax": "{course}: đang giữ {unused} trên {max} lượt chưa dùng",
+    "sessionsLeft": "Còn {left} buổi",
+    "grant": {
+      "title": "Cấp lượt học bù ngoại lệ",
+      "intro": "Dành cho buổi vắng không phép. Lượt cấp thêm không bị giới hạn số lượt được giữ.",
+      "none": "Không có buổi vắng không phép nào trong {days} ngày qua cần cấp lượt học bù.",
+      "mark": "Buổi vắng",
+      "markPlaceholder": "Chọn buổi vắng",
+      "markOption": "{date} · {className} · {course}",
+      "reason": "Lý do cấp lượt học bù",
+      "reasonHint": "Bắt buộc, tối đa 500 ký tự.",
+      "submit": "Cấp lượt học bù",
+      "submitting": "Đang cấp…",
+      "done": "Đã cấp lượt học bù.",
+      "markRequired": "Vui lòng chọn buổi vắng.",
+      "forbidden": "Bạn không có quyền cấp lượt học bù."
+    }
   }
 }

@@ -1,4 +1,4 @@
-// The price calculator's rule (issue #111; defaults rows 33, 56, 194-197). Pure: no database and no
+// The price calculator's rule (issue #111; defaults rows 33, 56, 199-202). Pure: no database and no
 // `server-only`, so the server (quotePrice, createEnrolment) and the enrol form (live updates, AC2)
 // run the very same code. Integers only; percent discounts round with the shared `roundVnd`.
 import type { PromotionDiscountType, PromotionKind } from "@/db";

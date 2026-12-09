@@ -152,7 +152,7 @@ const pgError = (e: unknown) => {
   const err = e as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
   return err.cause ?? err;
 };
-/** Discount-line errors of migration 0081 / 0051 (see architecture.md, "error codes the app maps"). */
+/** Discount-line errors of migration 0084 / 0051 (see architecture.md, "error codes the app maps"). */
 const DISCOUNT_ERRORS: Record<string, ErrorCode> = {
   enrolment_discount_promotion_unavailable: "enrolments.promotion_unavailable",
   enrolment_discount_usage_limit: "enrolments.promotion_used_up",
@@ -367,13 +367,13 @@ export async function createEnrolment(
       return invalid({ salespersonUserId: "enrolments.salesperson_invalid" });
   }
 
-  // Price (defaults row 21). The database checks the same rules again (0021, 0081).
+  // Price (defaults row 21). The database checks the same rules again (0021, 0084).
   const fee = c.feeVnd ?? null;
   const owner = ctx.role === "owner";
   if (new Set(input.promotionIds).size !== input.promotionIds.length) {
     return invalid({ promotionIds: "validation.invalid" });
   }
-  // Promotions and a price of the owner's own do not mix (defaults row 197).
+  // Promotions and a price of the owner's own do not mix (defaults row 202).
   if (input.promotionIds.length > 0 && input.agreedPriceVnd !== null && input.agreedPriceVnd !== fee) {
     return invalid({ agreedPriceVnd: "enrolments.override_with_promotions" });
   }
@@ -430,7 +430,7 @@ export async function createEnrolment(
   }
 
   // The price with the ticked promotions, recomputed here from the promotions valid today (#111,
-  // defaults rows 194-196), before anything is written (a failed Result does not roll back).
+  // defaults rows 199-201), before anything is written (a failed Result does not roll back).
   // The owner's own price (a different agreed price) takes no promotions.
   let lines: { promotionId: string; amountVnd: number }[] = [];
   if (fee !== null && agreed === fee) {

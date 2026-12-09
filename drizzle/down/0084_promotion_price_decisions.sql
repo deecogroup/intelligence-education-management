@@ -1,4 +1,4 @@
--- Rollback of 0081_promotion_price_decisions (#111). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0084_promotion_price_decisions (#111). Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while a revision-1 price of a manual enrolment that has discount lines was entered by
 -- anyone but an owner (enrolment_price.created_by whose app_user role is not 'owner', or none):
 -- under 0021's guard such a price could not exist (a non-owner's first price must equal the fee,
@@ -7,9 +7,15 @@
 -- re-prices them by hand); nothing is changed automatically. Then drops the commit check
 -- (enrolment_price_agreed_fee and its function) and restores enrolment_price_fee_guard (0021) and
 -- enrolment_discount_guard (0051) verbatim: non-owners again price at the fee only, and a percent
--- line is again capped at the exact value rounded up to whole đồng. Existing lines are not
--- re-checked (a line rounded to 1,000 đồng under 0081 stays as written). Deploy the previous app
--- first: the price calculator saves non-owner prices below the fee.
+-- line is again capped at the exact value rounded up to whole đồng; 0051's guard again lets the
+-- owner (the only role that records lines under 0021) apply a sibling or early-renewal
+-- promotion, as before 0084. Existing lines are not re-checked (a line rounded to 1,000 đồng
+-- under 0084 stays as written). Deploy the previous app first: the price calculator saves
+-- non-owner prices below the fee.
+-- Limit of the refusal: the creator is classified by their app_user role at rollback time, not
+-- at the time of the insert (neither enrolment_price nor audit_log keeps the actor's role). A
+-- salesperson promoted to owner since then is missed (their prices pass); an owner demoted since
+-- then is refused too (conservative). Check role changes by hand if any happened since 0084.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
 ALTER TABLE "enrolment_price" NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE "enrolment_discount" NO FORCE ROW LEVEL SECURITY;
@@ -26,7 +32,7 @@ BEGIN
                                AND d.price_revision = p.revision)
                 AND NOT EXISTS (SELECT 1 FROM "app_user" u
                                  WHERE u.tenant_id = p.tenant_id AND u.id = p.created_by AND u.role = 'owner')) THEN
-    RAISE EXCEPTION 'enrolments priced with promotions by a non-owner exist; remove or re-price them by hand before rolling back 0081';
+    RAISE EXCEPTION 'enrolments priced with promotions by a non-owner exist; remove or re-price them by hand before rolling back 0084';
   END IF;
 END $$;
 ALTER TABLE "enrolment_price" FORCE ROW LEVEL SECURITY;

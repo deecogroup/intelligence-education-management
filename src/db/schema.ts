@@ -450,17 +450,26 @@ export type RenewalDueReason = (typeof RENEWAL_DUE_REASONS)[number];
 export const RENEWAL_LOST_REASONS = ["finished", "moved", "unhappy", "price", "schedule", "other"] as const;
 export type RenewalLostReason = (typeof RENEWAL_LOST_REASONS)[number];
 /**
- * Make-up credit lifecycle (spec 01, migration 0063): `available` -> `scheduled` -> `used`, or
- * `expired` (from available or scheduled; counts as a used session while its missed session is
+ * Make-up credit lifecycle (spec 01, migrations 0063, 0082): `available` -> `scheduled` -> `used`,
+ * or `expired` (from available or scheduled; counts as a used session while its missed session is
  * still marked excused and not cancelled). A scheduled credit may go
- * back to `available` (slot cancelled, or the student was absent at the make-up). `used` and
- * `expired` are final. Allowed moves: app_makeup_credit_transition_ok(from, to).
+ * back to `available` (slot cancelled, or the student was absent at the make-up). `cancelled`
+ * (0082, #125): an available credit whose attendance mark was corrected (no longer excused, or no
+ * longer absent for an exception); set only by attendance_makeup_credit_guard, never counted.
+ * `used`, `expired` and `cancelled` are final. Allowed moves: app_makeup_credit_transition_ok.
  */
-export const MAKEUP_CREDIT_STATUSES = ["available", "scheduled", "used", "expired"] as const;
+export const MAKEUP_CREDIT_STATUSES = ["available", "scheduled", "used", "expired", "cancelled"] as const;
 export type MakeupCreditStatus = (typeof MAKEUP_CREDIT_STATUSES)[number];
 /** `excused`: earned by an excused absence; `exception`: granted by a manager (reason required). */
 export const MAKEUP_CREDIT_KINDS = ["excused", "exception"] as const;
 export type MakeupCreditKind = (typeof MAKEUP_CREDIT_KINDS)[number];
+/**
+ * Why an excused absence earned no make-up credit (migration 0082, #125 AC2): `disabled` (setting
+ * makeup.credit_for_excused off when the mark was saved) or `limit_reached` (the enrolment already
+ * held makeup.max_credits_held unused credits).
+ */
+export const MAKEUP_WITHHELD_REASONS = ["disabled", "limit_reached"] as const;
+export type MakeupWithheldReason = (typeof MAKEUP_WITHHELD_REASONS)[number];
 /** Assessment kinds (spec 01; test names and scales per center are open, defaults row 73). */
 export const ASSESSMENT_KINDS = ["placement", "mid_course", "end_of_course"] as const;
 export type AssessmentKind = (typeof ASSESSMENT_KINDS)[number];
@@ -5629,8 +5638,10 @@ export const commissionLine = pgTable(
  * sales) and the `system` actor; inserted by the owner, branch managers and the `system` actor;
  * scheduled by them and sales. Status moves only along the lifecycle (makeup_credit_guard with
  * app_makeup_credit_transition_ok). HR and teachers read nothing (teachers see the roster tag).
- * While a credit is available, scheduled or used, the attendance mark it stands on does not
- * change or go (attendance_makeup_credit_guard); a manager expires the credit first.
+ * Excused credits are created by app_makeup_credit_sync_marks when attendance is saved (0082,
+ * #125). While a credit is scheduled or used, the attendance mark it stands on does not change or
+ * go; a status change of the mark cancels an available credit instead (attendance_makeup_credit_guard,
+ * 0082); a mark with any live credit is never deleted.
  */
 export const makeupCredit = pgTable(
   "makeup_credit",
@@ -5658,6 +5669,8 @@ export const makeupCredit = pgTable(
     scheduledBy: uuid("scheduled_by"),
     usedAt: timestamp("used_at", { withTimezone: true }),
     expiredAt: timestamp("expired_at", { withTimezone: true }),
+    /** When the mark it stood on was corrected (0082); stamped by the database. */
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     /** Stamped from the context; NULL when created by the system. */
     createdBy: uuid("created_by"),
     version: version(),
@@ -5666,7 +5679,10 @@ export const makeupCredit = pgTable(
   },
   (t) => [
     unique("makeup_credit_tenant_id_id_key").on(t.tenantId, t.id),
-    unique("makeup_credit_tenant_enrolment_session_key").on(t.tenantId, t.enrolmentId, t.missedClassSessionId),
+    // One live credit per enrolment and missed session; cancelled ones stay as history (0082).
+    uniqueIndex("makeup_credit_tenant_enrolment_session_live_key")
+      .on(t.tenantId, t.enrolmentId, t.missedClassSessionId)
+      .where(sql`${t.status} <> 'cancelled'`),
     foreignKey({
       name: "makeup_credit_enrolment_fk",
       columns: [t.tenantId, t.enrolmentId, t.branchId, t.studentId],
@@ -5700,6 +5716,10 @@ export const makeupCredit = pgTable(
     index("makeup_credit_tenant_student_idx").on(t.tenantId, t.studentId),
     index("makeup_credit_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.expiresAt),
     index("makeup_credit_tenant_missed_session_idx").on(t.tenantId, t.missedClassSessionId),
+    // The daily expiry's scan (app_makeup_credit_expire_due, 0082): available credits with an expiry.
+    index("makeup_credit_tenant_available_expires_idx")
+      .on(t.tenantId, t.expiresAt)
+      .where(sql`${t.status} = 'available' and ${t.expiresAt} is not null`),
     index("makeup_credit_tenant_scheduled_session_idx")
       .on(t.tenantId, t.scheduledClassSessionId)
       .where(sql`${t.scheduledClassSessionId} is not null`),
@@ -5728,6 +5748,59 @@ export const makeupCredit = pgTable(
     ),
     check("makeup_credit_used_check", sql`(${t.status} = 'used') = (${t.usedAt} is not null)`),
     check("makeup_credit_expired_check", sql`(${t.status} = 'expired') = (${t.expiredAt} is not null)`),
+    check("makeup_credit_cancelled_check", sql`(${t.status} = 'cancelled') = (${t.cancelledAt} is not null)`),
+  ],
+);
+
+/**
+ * Why an excused absence earned no make-up credit (migration 0082, issue #125 AC2; defaults row
+ * 5): one row per enrolment and missed session, the latest decision of app_makeup_credit_sync_marks
+ * when the mark became excused. Written only by that definer (as the `system` actor); read by the
+ * student-records roles. Shown on the profile only while the mark is still excused and no live
+ * credit stands on it. HR and teachers read nothing. No DELETE.
+ */
+export const makeupCreditWithheld = pgTable(
+  "makeup_credit_withheld",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    enrolmentId: uuid("enrolment_id").notNull(),
+    studentId: uuid("student_id").notNull(),
+    missedClassSessionId: uuid("missed_class_session_id").notNull(),
+    reason: text("reason").$type<MakeupWithheldReason>().notNull(),
+    /** limit_reached only: unused credits held then, and the limit then. */
+    heldCount: integer("held_count"),
+    maxHeld: integer("max_held"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("makeup_credit_withheld_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("makeup_credit_withheld_tenant_enrolment_session_key").on(t.tenantId, t.enrolmentId, t.missedClassSessionId),
+    foreignKey({
+      name: "makeup_credit_withheld_enrolment_fk",
+      columns: [t.tenantId, t.enrolmentId, t.branchId, t.studentId],
+      foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
+    }),
+    foreignKey({
+      name: "makeup_credit_withheld_missed_session_fk",
+      columns: [t.tenantId, t.missedClassSessionId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.branchId],
+    }),
+    index("makeup_credit_withheld_tenant_student_idx").on(t.tenantId, t.studentId),
+    index("makeup_credit_withheld_tenant_missed_session_idx").on(t.tenantId, t.missedClassSessionId),
+    check("makeup_credit_withheld_reason_check", sql`${t.reason} in (${inList(MAKEUP_WITHHELD_REASONS)})`),
+    check(
+      "makeup_credit_withheld_limit_check",
+      sql`(${t.reason} = 'limit_reached') = (${t.maxHeld} is not null)
+          and (${t.maxHeld} is null) = (${t.heldCount} is null)
+          and (${t.maxHeld} is null or (${t.maxHeld} >= 1 and ${t.heldCount} >= ${t.maxHeld}))`,
+    ),
   ],
 );
 

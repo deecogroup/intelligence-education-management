@@ -481,8 +481,15 @@
     {
       "idx": 68,
       "version": "7",
+      "when": 1796780000000,
+      "tag": "0082_makeup_credits",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
       "when": 1796782000000,
-      "tag": "0081_promotion_price_decisions",
+      "tag": "0084_promotion_price_decisions",
       "breakpoints": true
     }
   ]
