@@ -4622,7 +4622,7 @@
       "mark": "Buổi vắng",
       "markPlaceholder": "Chọn buổi vắng",
       "markOption": "{date} · {className} · {course}",
-      "reason": "Lý do",
+      "reason": "Lý do cấp lượt học bù",
       "reasonHint": "Bắt buộc, tối đa 500 ký tự.",
       "submit": "Cấp lượt học bù",
       "submitting": "Đang cấp…",

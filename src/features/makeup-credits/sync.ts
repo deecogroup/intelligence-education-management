@@ -6,7 +6,7 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@/db";
 import type { MakeupCreditKind, MakeupWithheldReason } from "@/db/schema";
-import { writeAudit, type AuditActor, type AuditRequest } from "@/lib/audit";
+import { writeAudit, type AuditActor, type AuditRequest } from "@/lib/audit/write";
 
 export type MakeupSyncOutcome = "created" | "existing" | "withheld" | "not_eligible" | "cancelled";
 

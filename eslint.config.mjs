@@ -2,9 +2,11 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-function restrictedImports(blockFakeData, blockPlatform = true) {
+function restrictedImports(blockFakeData, blockPlatform = true, workerPath = false) {
   return {
     paths: [
+      // Worker guard: the audit index has "server-only" and crashes the worker (tsx, outside Next).
+      ...(workerPath ? [{ name: "@/lib/audit", message: 'Import from "@/lib/audit/write": the index is server-only and crashes the worker.' }] : []),
       { name: "postgres", message: "Use withTenant() from @/db." },
       { name: "drizzle-orm/postgres-js", message: "Use withTenant() from @/db." },
     ],
@@ -71,7 +73,12 @@ const eslintConfig = defineConfig([
   },
   {
     files: ["src/jobs/**/*.{ts,tsx}"],
-    rules: { "no-restricted-imports": ["error", restrictedImports(true, false)] },
+    rules: { "no-restricted-imports": ["error", restrictedImports(true, false, true)] },
+  },
+  {
+    // Files shared by a job and the app (no "server-only" marker) follow the same worker guard.
+    files: ["src/features/*/sync.ts"],
+    rules: { "no-restricted-imports": ["error", restrictedImports(true, true, true)] },
   },
   {
     files: ["src/**/*.{ts,tsx,mts,js,mjs}", "scripts/**/*.{ts,tsx,mts,js,mjs}"],

@@ -32,7 +32,7 @@ test("the branch manager records an announced absence and deletes it before it s
   await expect(page.getByRole("heading", { level: 1, name: "Ghi nhận vắng có báo trước" })).toBeVisible();
 
   await page.getByLabel("Từ ngày").fill(day);
-  await page.getByLabel("Lý do").fill(reason);
+  await page.getByLabel("Lý do", { exact: true }).fill(reason);
   await page.getByRole("button", { name: "Lưu", exact: true }).click();
   await expect(page.getByTestId("absence-saved")).toContainText("Có 1 buổi học");
   const item = page.getByTestId("absence-item").filter({ hasText: reason });
