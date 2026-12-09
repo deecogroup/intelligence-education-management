@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -76,7 +75,6 @@ function PauseAction({
   const t = useTranslations("pauses.actions");
   const te = useTranslations("errors");
   const id = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -124,7 +122,6 @@ function PauseAction({
       }
       if (result.ok) {
         setOpen(false);
-        router.refresh();
         return;
       }
       const code = result.error.fields?.endsOn;

@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckCircle2Icon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -61,7 +60,6 @@ export function RequestRefundDialog({
   const tf = useTranslations("refunds.form");
   const te = useTranslations("errors");
   const ids = useId();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const inFlight = useRef(false);
@@ -174,7 +172,6 @@ export function RequestRefundDialog({
       }
       if (result.ok) {
         setDone(result.data);
-        router.refresh();
         return;
       }
       const error = result.error;

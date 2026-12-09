@@ -143,7 +143,6 @@ export function StudentForm({
       }
       toast.success(t("form.saved"));
       router.push(`/staff/students/${result.data.id}`);
-      router.refresh();
     });
   }
 

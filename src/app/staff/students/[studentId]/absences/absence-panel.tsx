@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,7 +28,6 @@ type Absence = {
 // with the sessions it covers (AC1). Upcoming ones can be deleted (AC5).
 export function AbsencePanel({ studentId, today, timeZone, absences }: { studentId: string; today: string; timeZone: string; absences: Absence[] }) {
   const t = useTranslations("students.absences");
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<AppError | null>(null);
   const [saved, setSaved] = useState<{ count: number; merged: boolean } | null>(null);
@@ -70,7 +68,6 @@ export function AbsencePanel({ studentId, today, timeZone, absences }: { student
                 setError(null);
                 setSaved({ count: r.data.sessions.length, merged: r.data.merged });
                 setFormKey((k) => k + 1);
-                router.refresh();
               });
             }}
           >
@@ -124,7 +121,6 @@ export function AbsencePanel({ studentId, today, timeZone, absences }: { student
                       startTransition(async () => {
                         const r = await deleteAbsenceAction({ id: a.id, studentId, version: a.version });
                         if (!r.ok) setError(r.error);
-                        else router.refresh();
                       });
                     }}
                   >

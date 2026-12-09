@@ -16,7 +16,7 @@ import type { GuardianRelationship, MessageError, MessageRetryableError, Message
 import { addDays } from "@/features/message-log/params";
 import { localMidnightUtc } from "@/features/commission/form";
 import { tenantTimeZone } from "@/features/teachers/timetable";
-import { writeAudit, type AuditRequest } from "@/lib/audit";
+import { auditPageView, writeAudit, type PageViewRequest } from "@/lib/audit";
 import { formatDateTime } from "@/lib/format/date";
 import { appJobSender, type JobSender } from "@/lib/messaging/queue/jobs";
 import { deliverPayload } from "@/lib/messaging/queue/queues";
@@ -40,7 +40,7 @@ import {
  * `tx` runs the call in a caller-owned transaction (tests that roll back, a page that loads
  * several things at once); without it the service opens its own `withTenant` transaction.
  */
-export type MessageLogDeps = { tx?: Tx; request?: AuditRequest };
+export type MessageLogDeps = { tx?: Tx; request?: PageViewRequest };
 
 const run = <T>(ctx: PermissionContext, deps: MessageLogDeps, fn: (tx: Tx) => Promise<T>): Promise<T> =>
   deps.tx ? fn(deps.tx) : withTenant({ ...ctx, branchIds: [...ctx.branchIds] }, fn);
@@ -236,13 +236,12 @@ export async function getMessage(
     authorize(ctx, "read", "message_log", r.branch_id);
     const tz = await tenantTimeZone(tx, ctx.tenantId);
     const related = await resolveRelated(tx, ctx, r, tz);
-    await writeAudit(tx, {
+    await auditPageView(tx, deps.request, {
       action: "message.viewed",
       entityType: "message",
       entityId: id,
       branchId: r.branch_id,
       metadata: { source },
-      request: deps.request,
     });
     const base = toRow(r);
     return {

@@ -3,6 +3,7 @@
 // Student form, parents and consent (issue #33): Server Actions. 0007 order: requireStaff, then
 // the service (zod, authorize on the re-read row, one withTenant transaction, audit). A refusal
 // is `auth.forbidden` with a permission.denied audit entry (handleStaffAction).
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
 import { deleteAbsence, recordAbsence } from "@/features/absences/service";
@@ -33,14 +34,38 @@ import type { PermissionContext } from "@/lib/permissions";
 import { handleStaffAction } from "@/lib/permissions";
 import { normalizeVnPhone } from "@/lib/phone";
 
+/**
+ * Issue #314: a write that the open screen shows revalidates the student pages. Next then renders the
+ * page again inside this Server Action response (a render that page-view.ts does not count as a
+ * view), so the client must not call router.refresh() (a client refresh is a plain GET and writes a
+ * second view audit entry). Only a success revalidates; a refusal leaves the screen as it is.
+ */
+function revalidateStudents() {
+  revalidatePath("/staff/students", "layout");
+}
+
+/**
+ * The same revalidation on request, for the dialogs that keep their success message on screen until
+ * the user closes them (the payment's or refund's buttons leave the list once it is done), so the
+ * write itself must not revalidate. Called when such a dialog closes.
+ */
+export async function refreshStudentPagesAction(): Promise<void> {
+  await handleStaffAction(async () => {
+    await requireStaff();
+    revalidateStudents();
+  });
+}
+
 type Command<T> = (deps: StudentDeps, ctx: PermissionContext, raw: unknown) => Promise<Result<T>>;
 
-async function run<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
-  return handleStaffAction(async () => {
+async function run<T>(command: Command<T>, input: unknown, revalidate = false): Promise<Result<T>> {
+  const result = await handleStaffAction(async () => {
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => command({ tx, request }, session, input));
   });
+  if (revalidate && result.ok) revalidateStudents();
+  return result;
 }
 
 /**
@@ -51,40 +76,42 @@ async function run<T>(command: Command<T>, input: unknown): Promise<Result<T>> {
  * the enrolment is no longer overdue (and opens again when it is). Only those enrolments, no
  * tenant-wide lock. A failure there never undoes the command: the daily job does the same work.
  */
-async function runPayment<T>(command: Command<T>, input: unknown, enrolmentIds: (value: T) => readonly string[]): Promise<Result<T>> {
-  return handleStaffAction(async () => {
+async function runPayment<T>(command: Command<T>, input: unknown, enrolmentIds: (value: T) => readonly string[], revalidate = true): Promise<Result<T>> {
+  const result = await handleStaffAction(async () => {
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, async (tx) => {
       return runThenSyncOverdue({ tx, request }, session, () => command({ tx, request }, session, input), enrolmentIds);
     });
   });
+  if (revalidate && result.ok) revalidateStudents();
+  return result;
 }
 
 export async function createStudentAction(input: unknown) {
-  return run(createStudent, input);
+  return run(createStudent, input, true);
 }
 export async function updateStudentAction(input: unknown) {
-  return run(updateStudent, input);
+  return run(updateStudent, input, true);
 }
 export async function addGuardianAction(input: unknown) {
-  return run(addGuardian, input);
+  return run(addGuardian, input, true);
 }
 export async function removeGuardianAction(input: unknown) {
-  return run(removeGuardian, input);
+  return run(removeGuardian, input, true);
 }
 export async function updateGuardianLinkAction(input: unknown) {
-  return run(updateGuardianLink, input);
+  return run(updateGuardianLink, input, true);
 }
 export async function updateGuardianAction(input: unknown) {
-  return run(updateGuardian, input);
+  return run(updateGuardian, input, true);
 }
 export async function recordConsentAction(input: unknown) {
-  return run(recordConsent, input);
+  return run(recordConsent, input, true);
 }
 /** Enrol a student in a course (issue #34). */
 export async function createEnrolmentAction(input: unknown) {
-  return run(createEnrolment, input);
+  return run(createEnrolment, input, true);
 }
 
 /**
@@ -110,16 +137,16 @@ export async function lookupParentPhoneAction(phone: unknown) {
 
 /** Issue #125: grant a make-up credit as an exception for an absent mark, with a reason (owner, branch manager). */
 export async function grantMakeupExceptionAction(input: unknown) {
-  return run(grantMakeupException, input);
+  return run(grantMakeupException, input, true);
 }
 
 /** Issue #96: record an announced absence (merged with overlapping ones). */
 export async function recordAbsenceAction(input: unknown) {
-  return run(recordAbsence, input);
+  return run(recordAbsence, input, true);
 }
 /** Issue #96 AC5: delete an announced absence before it starts. */
 export async function deleteAbsenceAction(input: unknown) {
-  return run(deleteAbsence, input);
+  return run(deleteAbsence, input, true);
 }
 
 /**
@@ -140,12 +167,12 @@ export async function recordPaymentAction(input: unknown) {
 
 /** Issue #86: void a payment with a required reason (the payment stays, shown struck through). */
 export async function voidPaymentAction(input: unknown) {
-  return runPayment(voidEnrolmentPayment, input, (v) => [v.enrolmentId]);
+  return runPayment(voidEnrolmentPayment, input, (v) => [v.enrolmentId], false);
 }
 
 /** Issue #86: correct a payment (void plus a new linked payment); the dialog's idempotency key makes a resend a replay. */
 export async function correctPaymentAction(input: unknown) {
-  return runPayment(correctEnrolmentPayment, input, (v) => [v.enrolmentId]);
+  return runPayment(correctEnrolmentPayment, input, (v) => [v.enrolmentId], false);
 }
 
 /** Issue #121: request a refund of an enrolment (recorded at once when the center needs no approval). */
@@ -155,7 +182,7 @@ export async function requestRefundAction(input: unknown) {
 
 /** Issue #121: approve (record) or reject a requested refund. */
 export async function decideRefundAction(input: unknown) {
-  return runPayment(decideEnrolmentRefund, input, (v) => [v.enrolmentId]);
+  return runPayment(decideEnrolmentRefund, input, (v) => [v.enrolmentId], false);
 }
 
 /** Issue #121 AC1: the proposed refund for another effective date. */
@@ -169,7 +196,7 @@ export async function refundProposalAction(input: unknown) {
  * no money row; the refund that ended the enrolment already synced it.
  */
 export async function markStudentLeftAction(input: unknown) {
-  return run(markStudentLeft, input);
+  return run(markStudentLeft, input, true);
 }
 
 /**
@@ -178,7 +205,7 @@ export async function markStudentLeftAction(input: unknown) {
  * enrolment ended (and may owe), the new one has a schedule to follow.
  */
 export async function transferEnrolmentAction(input: unknown) {
-  return runPayment(transferEnrolmentCommand, input, (v) => [...inputEnrolment(input), v.toEnrolmentId]);
+  return runPayment(transferEnrolmentCommand, input, (v) => [...inputEnrolment(input), v.toEnrolmentId], false);
 }
 
 /** Issue #122 AC1: the proposed transfer for another transfer date. */
@@ -197,7 +224,7 @@ export async function placementClassesAction(input: unknown) {
  * three pause changes below sync its overdue task afterwards (#257).
  */
 export async function pauseEnrolmentAction(input: unknown) {
-  return runPayment(pauseEnrolment, input, (v) => [v.enrolmentId]);
+  return runPayment(pauseEnrolment, input, (v) => [v.enrolmentId], false);
 }
 
 /** Issue #123: a new end date for a pause, longer or shorter. */

@@ -5,6 +5,8 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import {
   auditEntriesOf,
+  auditEntriesTagged,
+  auditMarker,
   deleteStudentReportFixture,
   insertStudentReportFixture,
   SEED,
@@ -12,7 +14,7 @@ import {
   tenantToday,
   type StudentReportFixture,
 } from "./db";
-import { signIn } from "./sign-in";
+import { signIn, signInTagged } from "./sign-in";
 
 // Reports > Students (issue #169) on the seeded fake center A, at 375 px and 1280 px.
 // Fixtures (fake students, dated today in the center's calendar) at branch 1 and branch 2: one new
@@ -600,4 +602,29 @@ test("the owner's branch filter limits the summary to one branch; a malformed li
   );
   await expect(page.getByTestId("student-report-list-problem")).toBeVisible();
   await noOverflow(page);
+});
+
+test("a drill-down load writes exactly one student_report.list_viewed entry per branch in scope (issue #314)", async ({ browser, baseURL }, info) => {
+  const viewport = info.project.use.viewport ?? null;
+  for (const [role, branches] of [
+    ["owner", [B1.id, B2.id]],
+    ["branch_manager", seedUser(A, "branch_manager").branchIds],
+  ] as const) {
+    const ua = auditMarker();
+    const since = new Date(Date.now() - 2000);
+    const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, role, ua, viewport);
+    const entries = async () => (await auditEntriesTagged(A, "student_report.list_viewed", ua, since)).map((e) => e.entity_id).sort();
+    try {
+      await page.goto(url(baseURL, "/staff/reports/students/list", "?kind=new"));
+      await expect(page.getByTestId("student-report-back")).toBeVisible();
+      await page.waitForTimeout(700);
+      expect(await entries()).toEqual([...branches].sort());
+      await page.reload();
+      await expect(page.getByTestId("student-report-back")).toBeVisible();
+      await page.waitForTimeout(700);
+      expect(await entries()).toEqual([...branches, ...branches].sort());
+    } finally {
+      await context.close();
+    }
+  }
 });

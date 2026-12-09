@@ -1,6 +1,5 @@
 import { ArrowLeftIcon } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
@@ -9,7 +8,7 @@ import { withTenant } from "@/db";
 import { monthOf, parseStudentReportListParams, studentReportQuery } from "@/features/student-reports/params";
 import { listStudentReportItems, recordStudentReportListView, studentReportBranchIds, STUDENT_REPORT_LIST_PAGE_MAX } from "@/features/student-reports/service";
 import { tenantTimeZone } from "@/features/teachers/timetable";
-import { auditRequestFromHeaders } from "@/lib/audit";
+import { beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
 import { checkPageAccess, getBranchScope } from "@/lib/permissions";
@@ -62,7 +61,7 @@ async function StudentReportListContent({ searchParams }: Pick<PageProps<"/staff
   const scope = await getBranchScope();
   const branchIds = studentReportBranchIds(session, params.branchId, scope.branchIds);
   const query = { branchIds, from: params.from, to: params.to, kind, month: params.month ?? undefined, leavingReason: params.leavingReason ?? undefined };
-  const audit = auditRequestFromHeaders(await headers());
+  const audit = await beginPageView();
   const result = await withTenant(session.ctx, async (tx) => {
     const r = await listStudentReportItems(tx, session.ctx, query);
     await recordStudentReportListView(tx, session.ctx, query, r.items, audit);

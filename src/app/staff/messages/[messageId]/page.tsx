@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
@@ -10,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { withTenant } from "@/db";
 import { getMessage } from "@/features/message-log/service";
 import { tenantToday } from "@/features/students/service";
-import { auditRequestFromHeaders } from "@/lib/audit";
+import { beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
@@ -38,7 +37,7 @@ async function MessagePageContent({ params, searchParams }: Pick<PageProps<"/sta
   if (!id.success) notFound();
   const from = (await searchParams).from;
   const source = from === "student" ? ("student_profile" as const) : ("log" as const);
-  const request = auditRequestFromHeaders(await headers());
+  const request = await beginPageView();
   const data = await withTenant(session.ctx, async (tx) => {
     const message = await getMessage(session, id.data.toLowerCase(), source, { tx, request });
     if (!message) return null;

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +10,6 @@ import { retryMessageAction } from "../actions";
 /** The retry by hand of a failed message (issue #131 AC4): a confirmation, then one action; once only. */
 export function RetryButton({ messageId }: { messageId: string }) {
   const t = useTranslations("messageLog.retry");
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [problem, setProblem] = useState<string | null>(null);
@@ -23,12 +21,10 @@ export function RetryButton({ messageId }: { messageId: string }) {
       if (result.ok) {
         setOpen(false);
         toast.success(t("done"));
-        router.refresh();
-        return;
+        return; // the action revalidated the page: the fresh render arrives with the response (no view entry, #314)
       }
       setProblem("reason" in result ? t(`result.${result.reason}`) : t("result.error"));
-      // A refusal means the screen is stale (already retried): show the current state.
-      if ("reason" in result) router.refresh();
+      // A refusal means the screen is stale (already retried): the action revalidated the page too.
     });
 
   return (

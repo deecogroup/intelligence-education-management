@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -87,7 +86,6 @@ export function RenewalActions({ row, choices }: { row: RenewalRow; choices: Ren
 function ActionDialog({ kind, row, choices, name, onClose }: { kind: Kind; row: RenewalRow; choices: RenewalChoices; name: string; onClose: () => void }) {
   const t = useTranslations("renewals");
   const te = useTranslations("errors");
-  const router = useRouter();
   const ids = useId();
   const inFlight = useRef(false);
   const [pending, startTransition] = useTransition();
@@ -118,7 +116,6 @@ function ActionDialog({ kind, row, choices, name, onClose }: { kind: Kind; row: 
       if (result.ok) {
         toast.success(done);
         onClose();
-        router.refresh();
         return;
       }
       setError(result.error);

@@ -105,7 +105,6 @@ export function LeadForm({
       if (result.data.autoAssignEmpty) toast.warning(t("form.autoAssignEmpty"));
       else toast.success(t("form.saved"));
       router.push("/staff/leads");
-      router.refresh();
     });
   }
 

@@ -118,7 +118,6 @@ export function ScheduleEditor({
         return;
       }
       toast.success(result.data.changed ? t("saved") : t("unchanged"));
-      router.refresh();
     });
   }
 

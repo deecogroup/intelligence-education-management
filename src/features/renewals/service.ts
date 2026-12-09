@@ -16,7 +16,7 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { renewal, followUpTask, type Tx } from "@/db";
 import type { RenewalLostReason, RenewalStatus } from "@/db/schema";
-import { writeAudit, type AuditRequest } from "@/lib/audit";
+import { auditPageView, writeAudit, type AuditRequest, type PageViewRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { allowedBranchIdsFor, authorize, type PermissionContext } from "@/lib/permissions/map";
 import {
@@ -113,7 +113,7 @@ export type ListRenewalsParams = Pick<RenewalListParams, "branchId" | "status" |
  * app_enrolment_sessions_left for the page's enrolments (null for courses sold by months), the end
  * date from the sync's own rule. Writes `renewal.list_viewed` (one entry per load).
  */
-export async function listRenewals(tx: Tx, ctx: PermissionContext, params: ListRenewalsParams, request?: AuditRequest): Promise<RenewalList> {
+export async function listRenewals(tx: Tx, ctx: PermissionContext, params: ListRenewalsParams, request?: PageViewRequest): Promise<RenewalList> {
   // HR and teachers are refused before anything is looked up.
   authorize(ctx, "read", "renewals", null, { entity: { type: "tenant" } });
   let branchIds: string[];
@@ -187,13 +187,12 @@ export async function listRenewals(tx: Tx, ctx: PermissionContext, params: ListR
     };
   });
 
-  await writeAudit(tx, {
+  await auditPageView(tx, request, {
     action: "renewal.list_viewed",
     entityType: branchIds.length === 1 ? "branch" : "tenant",
     entityId: branchIds.length === 1 ? branchIds[0] : ctx.tenantId,
     branchId: branchIds.length === 1 ? branchIds[0] : null,
     metadata: { rows: items.length, filtered: hasRenewalFilters({ ...params, salesperson: params.salesperson ?? null }) },
-    request,
   });
   const last = page.at(-1);
   return { items, nextCursor: more && last ? encodeRenewalCursor({ dueOn: last.due_on, id: last.id }) : null };
