@@ -396,6 +396,23 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
+  it("money.rounding_unit_vnd and money.rounding_mode (0087, hourly pay lines)", async () => {
+    agree(
+      await probe(
+        "money.rounding_unit_vnd",
+        [1, 100, 500, 1000, 1.0, 0, 10, 250, 1.5, "100", true, [], {}],
+        sql`select app_vnd_rounding_unit()`,
+      ),
+    );
+    agree(
+      await probe(
+        "money.rounding_mode",
+        ["nearest", "up", "down", "NEAREST", "", 1, true, ["up"], {}],
+        sql`select app_vnd_rounding_mode()`,
+      ),
+    );
+  });
+
   it("students.code_prefix", async () => {
     const values = [
       "HV",

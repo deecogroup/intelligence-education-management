@@ -310,6 +310,31 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "linked students (and, for a student account, to portal.students_see_payments); the tuition " +
       "family's restrictive owner policy admits the anonymous actor only for this; never applies to iem_app",
   },
+  "pay_statement.pay_statement_own_select": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(status = 'approved'::text)", "app_can_read_own_pay(teacher_id)"],
+    withCheckIncludes: null,
+    reason:
+      "teacher pay (0087, #116, defaults row 210): applies only to the definer role iem_owner, never to iem_app; " +
+      "read only by app_my_pay_statements / app_my_pay_statement_lines, which return the caller's own APPROVED " +
+      "statements also at branches no longer in their list (architecture.md §5); app_can_read_own_pay is true only " +
+      "for the teacher role and the active profile linked to the login (app_current_teacher_id()), so no other " +
+      "role and no other teacher's row ever matches",
+  },
+  "pay_statement_line.pay_statement_line_own_select": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: [
+      "(tenant_id = app_current_tenant_id())",
+      "app_can_read_own_pay(teacher_id)",
+      "(s.status = 'approved'::text)",
+    ],
+    withCheckIncludes: null,
+    reason:
+      "teacher pay (0087, #116, defaults row 210): the lines of pay_statement_own_select's statements (own " +
+      "teacher, statement approved, any branch of the center); iem_owner only, read only by app_my_pay_statement_lines",
+  },
 };
 
 type Conn = Db | Tx;

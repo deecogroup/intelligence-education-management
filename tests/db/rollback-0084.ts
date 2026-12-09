@@ -5,9 +5,10 @@
  * would (newest first). Journal idx 70, after 0083_commission_kind_tiebreak (0080 and 0081 are
  * not used); its down script restores 0021's and 0051's functions verbatim. 0085 (portal
  * attendance, #133; tests/db/rollback-0085.ts, idx 71) and 0086 (availability, leave and room
- * bookings, #76; tests/db/rollback-0086.ts, idx 72) are newer, so ROLLBACK_0084 runs
- * ROLLBACK_0085 first (which runs ROLLBACK_0086 first) and REAPPLY_0084 (= UP_0084 +
- * REAPPLY_0085, i.e. 0084, 0085, then 0086) re-applies them (neither touches 0084's objects);
+ * bookings, #76; tests/db/rollback-0086.ts, idx 72) and 0087 (pay and waiting lists, #116; idx 73)
+ * are newer, so ROLLBACK_0084 runs ROLLBACK_0085 first (which runs ROLLBACK_0086, which runs
+ * ROLLBACK_0087, first) and REAPPLY_0084 (= UP_0084 + REAPPLY_0085, i.e. 0084, 0085, 0086, then
+ * 0087) re-applies them (neither touches 0084's objects);
  * DOWN_0084 and UP_0084 are 0084's own files only. ROLLBACK_0083
  * (tests/db/rollback-0083.ts) runs ROLLBACK_0084 first and REAPPLY_0083 re-applies REAPPLY_0084
  * after UP_0083; ROLLBACK_0082 / REAPPLY_0082 use those,

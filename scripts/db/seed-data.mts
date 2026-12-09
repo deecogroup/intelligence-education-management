@@ -347,6 +347,31 @@ export type SeedRecords = {
   portalAccount: SeedPortalAccount;
   schedule: SeedSchedule;
   week4: SeedWeek4;
+  pay: SeedPay;
+};
+/**
+ * Teacher pay and waiting lists (#116, 0087), in both branches. Rates: the login teacher at both
+ * branches (a center-wide rate is one row per branch), the other two at their branch (one by level,
+ * one by course). Two far-past periods, so they never overlap a period that tests or a dev center
+ * open: 2020-01, approved, with approved statements; 2020-02, open, with draft statements. Each
+ * statement has one adjustment line (session lines need taught sessions in the period; the DB
+ * tests build those). One waiting entry per branch.
+ */
+export type SeedPay = {
+  rates: {
+    id: string;
+    branchId: string;
+    teacherId: string;
+    unit: "per_session" | "per_hour";
+    amountVnd: number;
+    courseId: string | null;
+    level: string | null;
+    effectiveFrom: string;
+  }[];
+  periods: { id: string; startsOn: string; endsOn: string; approve: boolean }[];
+  statements: { id: string; branchId: string; periodId: string; teacherId: string; approve: boolean }[];
+  lines: { id: string; branchId: string; statementId: string; teacherId: string; amountVnd: number; note: string }[];
+  waitingList: { id: string; branchId: string; classId: string; studentId: string; note: string | null }[];
 };
 /**
  * Refunds, transfers, pauses and follow-up tasks (#114, 0050), in both branches. Two extra
@@ -945,8 +970,10 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
     enrolments,
   );
   const week4 = makeWeek4(t, [b1, b2], users, courses, guardians, students, studentGuardians, enrolments, payments);
+  const pay = makePay(t, [b1, b2], courses, students, schedule);
   return {
     week4,
+    pay,
     growth: {
       promotions,
       discounts,
@@ -1197,3 +1224,53 @@ export const SEED_SETTINGS: Record<string, unknown> = {
   "schedule.travel_buffer_minutes": 30,
   "makeup.credit_valid_days": 90,
 };
+
+/** Teacher pay and waiting lists (#116, 0087); see SeedPay. */
+function makePay(t: "a" | "b", [b1, b2]: string[], courses: SeedCourse[], students: SeedStudent[], schedule: SeedSchedule): SeedPay {
+  const payId = (n: number) => `00000000-0000-4000-800e-0001000${t}${String(n).padStart(4, "0")}`;
+  const [t1, t2, t3] = schedule.teachers;
+  const courseAtB2 = courses.find((c) => c.branchIds.includes(b2))!;
+  const rates: SeedPay["rates"] = [
+    ...[b1, b2].map((b, i) => ({
+      id: payId(1 + i),
+      branchId: b,
+      teacherId: t1.id,
+      unit: "per_session" as const,
+      amountVnd: 250_000,
+      courseId: null,
+      level: null,
+      effectiveFrom: "2020-01-01",
+    })),
+    { id: payId(3), branchId: b1, teacherId: t2.id, unit: "per_hour", amountVnd: 180_000, courseId: null, level: t2.levels[0], effectiveFrom: "2020-01-01" },
+    { id: payId(4), branchId: b2, teacherId: t3.id, unit: "per_session", amountVnd: 220_000, courseId: courseAtB2.id, level: null, effectiveFrom: "2020-01-01" },
+  ];
+  const periods: SeedPay["periods"] = [
+    { id: payId(11), startsOn: "2020-01-01", endsOn: "2020-01-31", approve: true },
+    { id: payId(12), startsOn: "2020-02-01", endsOn: "2020-02-29", approve: false },
+  ];
+  const statements: SeedPay["statements"] = [
+    { id: payId(21), branchId: b1, periodId: periods[0].id, teacherId: t1.id, approve: true },
+    { id: payId(22), branchId: b2, periodId: periods[0].id, teacherId: t1.id, approve: true },
+    { id: payId(23), branchId: b1, periodId: periods[0].id, teacherId: t2.id, approve: true },
+    { id: payId(24), branchId: b2, periodId: periods[0].id, teacherId: t3.id, approve: true },
+    { id: payId(25), branchId: b1, periodId: periods[1].id, teacherId: t1.id, approve: false },
+    { id: payId(26), branchId: b2, periodId: periods[1].id, teacherId: t3.id, approve: false },
+  ];
+  const notes = ["Thưởng chuyên cần (mẫu)", "Phụ cấp đi lại (mẫu)", "Trừ đi muộn (mẫu)"];
+  const lines: SeedPay["lines"] = statements.map((s, i) => ({
+    id: payId(31 + i),
+    branchId: s.branchId,
+    statementId: s.id,
+    teacherId: s.teacherId,
+    amountVnd: i % 3 === 2 ? -50_000 : 100_000 * (1 + (i % 2)),
+    note: notes[i % 3],
+  }));
+  const waitingList: SeedPay["waitingList"] = [b1, b2].map((b, i) => ({
+    id: payId(41 + i),
+    branchId: b,
+    classId: schedule.classes.find((c) => c.branchId === b)!.id,
+    studentId: students.find((s) => s.branchId === b && s.status !== "left")!.id,
+    note: i === 0 ? "Chờ lớp buổi tối (mẫu)" : null,
+  }));
+  return { rates, periods, statements, lines, waitingList };
+}
