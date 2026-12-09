@@ -1304,6 +1304,11 @@ describe("SECURITY DEFINER inventory", () => {
       "app_message_recipient_rate(p_message_id uuid, p_at timestamp with time zone)",
       "app_message_related_belongs(p_related_type text, p_related_id uuid, p_student_id uuid, p_branch_id uuid)",
       "app_message_render_values(p_message_id uuid)",
+      // 0087_pay_and_waiting_lists (#116 AC3, defaults row 199): a signed-in teacher's own approved
+      // pay statements and their lines at every branch, also branches no longer theirs (refuses
+      // anyone but a teacher with a linked active profile; reads through the pay owner-role policies).
+      "app_my_pay_statement_lines(p_period_id uuid)",
+      "app_my_pay_statements()",
       // 0029_next_session_day: the exercise due date default (same gate and switch as the pre-fill).
       "app_next_session_day(p_class_session_id uuid)",
       "app_next_student_codes(p_count integer)",

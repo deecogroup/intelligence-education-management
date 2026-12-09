@@ -77,9 +77,14 @@ import {
   userBranch,
   userCredential,
   pause,
+  payRate,
+  payrollPeriod,
+  payStatement,
+  payStatementLine,
   transfer,
   transferAmount,
   voucher,
+  waitingListEntry,
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
@@ -151,6 +156,7 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
         await seedSchedule(tx, t);
         await seedWeek4(tx, t);
         await seedStudentCare(tx, t);
+        await seedPay(tx, t);
         await seedMessages(tx, t);
       },
       db,
@@ -691,6 +697,31 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
  * (a planner; attendance rows are therefore recorded by the owner). Busy slots are written by
  * the class_session trigger.
  */
+/**
+ * Teacher pay and waiting lists (#116, 0087), as the owner (who holds every branch, so the
+ * period can be approved). Statements and periods are inserted as drafts and open by the guards,
+ * then approved the way the app approves them: statements first, then the period (open ->
+ * in_review -> approved).
+ */
+async function seedPay(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const p = t.records.pay;
+  await tx.insert(payRate).values(p.rates.map((r) => ({ ...r, tenantId })));
+  await tx.insert(payrollPeriod).values(p.periods.map((x) => ({ id: x.id, tenantId, startsOn: x.startsOn, endsOn: x.endsOn })));
+  await tx
+    .insert(payStatement)
+    .values(p.statements.map((x) => ({ id: x.id, tenantId, branchId: x.branchId, periodId: x.periodId, teacherId: x.teacherId })));
+  await tx.insert(payStatementLine).values(p.lines.map((l) => ({ ...l, tenantId, kind: "adjustment" as const })));
+  for (const s of p.statements.filter((x) => x.approve)) {
+    await tx.execute(sql`update pay_statement set status = 'approved', version = version + 1 where id = ${s.id}`);
+  }
+  for (const x of p.periods.filter((y) => y.approve)) {
+    await tx.execute(sql`update payroll_period set status = 'in_review', version = version + 1 where id = ${x.id}`);
+    await tx.execute(sql`update payroll_period set status = 'approved', version = version + 1 where id = ${x.id}`);
+  }
+  await tx.insert(waitingListEntry).values(p.waitingList.map((w) => ({ ...w, tenantId })));
+}
+
 async function seedSchedule(tx: Tx, t: SeedTenant): Promise<void> {
   const tenantId = t.id;
   const sc = t.records.schedule;

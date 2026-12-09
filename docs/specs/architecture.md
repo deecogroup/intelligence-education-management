@@ -375,7 +375,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
@@ -5988,6 +5988,171 @@ branch manager, and the rollback showing 0055's rule got it wrong). The test bac
 replacing `payment_guard` inside its own rolled-back transaction (no table lock, nothing other
 sessions can see).
 
+### Migrated: pay and waiting lists (issue #116, `drizzle/0087_pay_and_waiting_lists.sql`)
+
+Journal idx 70, tag `0087_pay_and_waiting_lists` (`when` 1796782000000, after
+`0083_commission_kind_tiebreak`; snapshot `0087_snapshot.json` chained after `0083_snapshot.json`).
+Numbers 0084-0086 are held by other open migrations (one of them is #76, availability, leave,
+substitutions and room bookings); whichever merges first, the other rechains. Serves #141 (rates),
+#142 (calculation), #143 (review, approval, the teacher's phone view), #170 (pay in finance reports)
+and the waiting list of spec 03. Defaults rows 8, 13, 33, 40, 64 and 199-202.
+
+**Tables** (all with `tenant_id`, composite foreign keys, forced RLS, an index per lookup path;
+money `bigint` đồng; dates are days in the tenant's time zone, timestamps UTC):
+
+| Table | Scope | What |
+|---|---|---|
+| `pay_rate` | branch, pay family | `teacher_id`, `branch_id`, `unit` (`per_session`, `per_hour`), `amount_vnd` (1 to 999 999 999 999), optional `course_id` **or** `level` (never both; `level` is compared with `course.level`), `effective_from`. Unique per (teacher, branch, course, level, day), nulls equal. A center-wide rate is one row per branch. |
+| `payroll_period` | tenant-level, no figures | `starts_on`, `ends_on` (inclusive, under a year), `status` `open` / `in_review` / `approved`, `approved_by`/`at`. Periods of a center never overlap. |
+| `pay_statement` | branch, pay family | One per (period, teacher, branch): `status` `draft` / `approved`, `approved_by`/`at`. No stored total. |
+| `pay_statement_line` | branch, pay family | `statement_id` (same branch and teacher: composite foreign key, `ON DELETE CASCADE`), `teacher_id`, `kind` `session` / `adjustment`, `class_session_id`, `pay_rate_id`, `unit`, `quantity` (sessions for `per_session`, **minutes** for `per_hour`), `rate_vnd`, `amount_vnd`, `corrects_line_id`, `note`. |
+| `waiting_list_entry` | branch, student records | `class_id` (the class's branch; `ON DELETE CASCADE` with the class), `student_id`, `status` `waiting` / `placed` / `withdrawn`, `note`, `added_by`, `added_at`, `status_changed_at`. One `waiting` entry per class and student. |
+
+**Per-branch statements (ADR `0006` §2, kept).** The spec's "one pay statement per teacher per
+month across branches, each line showing its branch" is the set of a teacher's `pay_statement` rows
+for a period, one per branch; its total is the sum of their lines. Each row is approved on its own
+by a pay writer of its branch (defaults row 200): the service of #143 approves every draft part of
+the teacher's period that the caller may approve; a part at a branch the approver does not hold
+waits for someone who does. A single cross-branch header was rejected: its status would have to be
+readable by managers of every branch with lines (so either readable center-wide or recursive with
+the line policies), and the approver could not see the lines of branches they do not hold.
+
+**Who reads and writes** (`roles.md` "Teacher pay"; `src/lib/permissions/map.ts` `teacher_pay`
+already says the same and `tests/db/pay-waiting-lists.test.ts` compares the two):
+
+| | owner | branch manager | accountant | HR | teacher | sales, portal, `anonymous`, `system` |
+|---|---|---|---|---|---|---|
+| `pay_rate` | read, write | read (their branches) | read, write (their branches) | read, write (their branches) | read own (their branches) | nothing |
+| `pay_statement`, `pay_statement_line` | read, write | read (their branches, drafts too) | read, write | read, write | own **approved** only (any branch through the definers below) | nothing |
+| `payroll_period` | read, write | read | read, write | read, write | read | nothing |
+| `waiting_list_entry` | read, write | read, write | read | nothing | nothing | sales: read, write (their branches); others nothing |
+
+Helpers (all `STABLE`, revoked from `PUBLIC`, `EXECUTE` to `iem_app`):
+- `app_can_read_pay(p_branch_id uuid, p_teacher_id uuid)`: the branch is allowed, a `user` actor, and
+  the role is owner, branch manager, accountant or HR, or `teacher` with `p_teacher_id =
+  app_current_teacher_id()` (the active profile linked to the login, `0005`).
+- `app_can_write_pay(p_branch_id uuid)`: the branch is allowed, a `user` actor, owner, accountant or HR.
+- `app_can_read_own_pay(p_teacher_id uuid)`: a signed-in teacher and their own profile, **no branch
+  check**; used only together with `status = 'approved'`.
+- `app_can_read_payroll_period()`, `app_can_write_payroll_period()` (the latter also needs at least
+  one branch).
+
+**Change to ADR `0006` §2 (amended):** pay rows carry `teacher_id` (the `teacher` profile), not a
+copied `teacher_user_id`. A rate is often set before the teacher has a login, and the profile's
+login can change; `app_current_teacher_id()` is one indexed lookup. A teacher whose profile is
+deactivated (`is_active = false`) or not linked reads no own pay row.
+
+Policies: `pay_rate`, `pay_statement` and `pay_statement_line` have `tenant_branch_isolation` plus
+restrictive `restricted_pay_select` / `_insert` / `_update` / `_delete` (only the verbs granted).
+`restricted_pay_select` on statements is `(status = 'approved' AND app_can_read_own_pay(teacher_id))
+OR (app_current_role() IS DISTINCT FROM 'teacher' AND app_can_read_pay(branch_id, teacher_id))`; on
+lines the first part asks for an approved statement through a subquery on `pay_statement` (whose
+policies never read lines: no recursion). `payroll_period` has `tenant_isolation` plus restrictive
+policies on the two period helpers. `waiting_list_entry` has `tenant_branch_isolation` plus
+`app_can_see_student_records()` (read) and `app_can_write_student_records()` (writes), as `student`.
+
+Grants: `pay_rate` `SELECT, INSERT, DELETE` + `UPDATE (unit, amount_vnd, effective_from, version,
+updated_at)`; `payroll_period` and `pay_statement` `SELECT, INSERT, DELETE` + `UPDATE (status,
+version, updated_at)`; `pay_statement_line` `SELECT, INSERT, DELETE` (never `UPDATE`; also
+`pay_statement_line_no_update` `USING (false)`); `waiting_list_entry` `SELECT, INSERT, DELETE` +
+`UPDATE (status, note, version, updated_at)`.
+
+**Approved means locked (#116 AC5; defaults row 201).** Guards (`BEFORE` triggers, `SECURITY
+INVOKER`, pinned `search_path`):
+- `pay_statement_guard`: insert is a `draft` with `created_by`, into a period that is not approved
+  (55000 `pay_statement_period_locked`); branch, period and teacher never change
+  (`pay_statement_immutable`); an approved statement never changes (`pay_statement_locked`) and is
+  never deleted (also the delete policy: drafts only). `draft -> approved` refuses a session line
+  without a rate (`pay_statement_unpriced`, #142 AC2) and a line whose rate was changed since it was
+  built or does not apply on the session's day (`pay_statement_rate_stale`: rebuild); it first locks
+  the period and the rates it uses `FOR SHARE`. Stamps `approved_by` / `approved_at`.
+- `pay_statement_line_guard`: lines are added only to a draft (`pay_statement_line_locked`; the
+  statement is locked `FOR SHARE`, so a line and an approval of its statement run one after the
+  other), never updated (`pay_statement_line_immutable`) and removed only from a draft. A `session`
+  line needs a `taught` session (`pay_statement_line_untaught`, row 8) whose effective teacher
+  (`coalesce(substitute_teacher_id, teacher_id)`, row 40) is the statement's
+  (`pay_statement_line_teacher`) on a day of the period (`pay_statement_line_period`); a session is
+  paid on at most one session line (unique index). A rate is copied as it is
+  (`pay_statement_line_rate_mismatch`) and must apply on the session's day
+  (`pay_statement_line_rate_not_effective`); the rate, the corrected line and the statement have the
+  line's branch and teacher (composite foreign keys). A **correction** is an `adjustment` (note
+  required, amount not zero; positive bonus, negative deduction) on a draft of a later period with
+  `corrects_line_id` naming a line of an approved statement of an earlier period
+  (`pay_statement_line_correction`).
+- `pay_rate_guard`: teacher, branch, course and level never change (`pay_rate_immutable`, and no
+  grant); unit, amount and start day change only while no approved statement uses the rate
+  (`pay_rate_locked`). A rate any line uses cannot be deleted (foreign key).
+- `payroll_period_guard`: insert is `open`; no overlap (23P01 `payroll_period_overlap`, inserts of a
+  tenant serialised by a transaction advisory lock); dates never change; `approved` only from
+  `in_review` (55000 `payroll_period_not_in_review`), by a caller holding **every** branch (42501
+  `payroll_period_approve_scope`, so the check cannot miss drafts it cannot see), with no draft
+  statement in the period (55000 `payroll_period_draft_statements`); an approved period is locked.
+  An open period without statements may be deleted.
+- `waiting_list_entry_guard`: insert is `waiting`, stamps `added_by` / `added_at`, and the student
+  must be readable by the caller (42501 `waiting_list_entry_student_hidden`: the foreign key alone
+  would take any student id of the center); class, student and who added it never change;
+  `status_changed_at` is stamped when the status changes. Not limited to `planned` classes (the
+  list is described for planned classes; the service decides, row 202).
+
+Deletes that cascade (tenant offboarding, a discarded draft's lines) pass the guards
+(`pg_trigger_depth() > 1`, as in `0063`); row security does not apply to them either.
+
+**A teacher's own statements from a former branch (§5 item, decided; defaults row 199).** A
+teacher keeps seeing their own **approved** statements and lines of every branch of the center,
+including branches no longer in their list, through two `SECURITY DEFINER` functions (pinned
+`search_path`, `EXECUTE` to `iem_app` only, refused with 42501 `pay_own_teacher_only` unless the
+caller is a signed-in teacher with a linked active profile):
+
+```sql
+app_my_pay_statements()
+  RETURNS TABLE (statement_id uuid, period_id uuid, starts_on date, ends_on date, branch_id uuid,
+                 approved_at timestamptz, line_count integer, total_vnd bigint)   -- newest period first
+app_my_pay_statement_lines(p_period_id uuid)
+  RETURNS TABLE (line_id uuid, statement_id uuid, branch_id uuid, kind text, class_session_id uuid,
+                 unit text, quantity integer, rate_vnd bigint, amount_vnd bigint, corrects_line_id uuid,
+                 note text, created_at timestamptz)                                 -- by branch, then added
+```
+
+They read through two owner-role permissive policies (`pay_statement_own_select`,
+`pay_statement_line_own_select`, `TO iem_owner`, listed in `BRANCHLESS_PERMISSIVE_POLICIES`); the
+app role's own policies stay branch-scoped (the isolation suite refuses a branchless permissive
+policy for `iem_app`), so a direct query by a teacher shows only their current branches. Rates are
+not widened (a teacher sees their rates at their current branches). The teacher's phone view (#143
+AC3) reads through these two functions; branch names come from `branch` (tenant-level), and a session
+at a former branch is shown by date and branch only (its `class_session` row is not readable there).
+
+**Contract for the builders.**
+- #141: rates are rows; "all branches" inserts one row per branch the caller holds. The applicable
+  rate for a session is the most specific with `effective_from <= ` the session's day: course, then
+  level (`course.level`), then general (row 64); resolved in slice C's service (no SQL function).
+  A rate used by an approved statement is replaced by a new row from a later day.
+- #142: one statement per (period, teacher, branch); recalculation deletes the draft's `session`
+  lines and inserts them again (adjustments stay); `amount_vnd` comes from the shared rounding
+  function (row 33), `quantity` is 1 or the minutes taught (`ends_at - starts_at`). A session with
+  no rate is inserted unpriced (rate, unit and amount NULL) so the statement shows the flag. Monthly
+  periods are the calendar month (row 13); a tenant setting for period start and payday can come
+  with #142 without a migration (periods store their dates).
+- #143: approve = `UPDATE pay_statement SET status = 'approved'` on each draft part; export follows
+  read. Audit actions for rates, statements and periods are not added yet: #141 and #143 ask the
+  architect for them, in the `pay` category of `app_audit_action_category` (already read by owner,
+  branch managers, accountants and HR of the entry's branch, `0034`).
+- #170: approved pay per month and branch = sum of `pay_statement_line.amount_vnd` of approved
+  statements, read as the caller (HR and accountants their branches); drafts are provisional.
+- Substitutions (#76, being migrated separately): `class_session.substitute_teacher_id` stays the
+  single source of who taught a session (#76 AC4); this migration does not reference `substitution`.
+  If #142 needs the link, it is added later (#142 / follow-up), not by changing these tables' keys.
+
+Rollback `drizzle/down/0087_pay_and_waiting_lists.sql` refuses while any row of the five tables
+exists (pay history and waiting lists are never dropped by a rollback; removing approved rows by
+hand also means disabling `pay_statement_guard` and `pay_statement_line_guard` around the deletes),
+then drops the tables, the guards, the definers and the helpers; it restores nothing (0087 changes
+no earlier object). In tests `ROLLBACK_0087` (`CLEAR_0087`, then the down script) and
+`REAPPLY_0087` (`tests/db/rollback-0087.ts`); `ROLLBACK_0083` runs `ROLLBACK_0087` first and
+`REAPPLY_0083` re-applies it last, so every older chain does too. Seed (`makePay`): rates for the
+three teachers, an approved period 2020-01 and an open one 2020-02 (far past, so they never overlap
+a period a test or dev center opens), four approved and two draft statements with one adjustment
+each, one waiting entry per branch, in both centers. Tests: `tests/db/pay-waiting-lists.test.ts`.
+
 ## 5. Open items
 
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
@@ -6084,9 +6249,28 @@ sessions can see).
   session cancel/move (slice C) whether a session with a report may leave `taught`.
 - **Make-up and trial roster tags**: `class_enrolment.tag` allows `regular` only; make-up and
   trial stories add values (and a one-day roster row per make-up).
-- **Own statements from former branches** (`0006` §2): teachers and sales see their own pay or
-  commission rows only for branches currently in their list. Decide with the first pay story
-  whether to add an own-rows clause to the select policy.
+- **Own statements from former branches** (`0006` §2): decided for pay by `0087` (#116, defaults row
+  199): a teacher reads their own approved statements and lines of every branch through
+  `app_my_pay_statements` / `app_my_pay_statement_lines` (owner-role own-rows policies; the app role's
+  policies stay branch-scoped). Sales still see their own commission statements only for branches
+  in their list; the same pattern applies if the owner wants it for commission.
+- **Follow-ups of `0087`** (#116):
+  - **Audit actions for pay** (#141 AC5, #143 AC2): not added yet; the stories ask for them
+    (category `pay`).
+  - **Who relinks a teacher profile sees its pay**: `app_current_teacher_id()` follows
+    `teacher.app_user_id`, which the owner, HR and the home branch's managers may change (`0005`).
+    Relinking a profile to another teacher login gives that login the profile's own approved pay,
+    at every branch through the definers. Same trust as editing the profile; the teacher-profile
+    audit (`teacher.updated`) records the change.
+  - **A paid session set back from `taught`**: nothing stops the owner or a branch manager from
+    setting a session whose pay line is approved back to `scheduled`, or cancelling it; the approved
+    line stays (history), and deleting the session is refused (`pay_statement_line_class_session_fk`).
+    Decide with session cancel/move (slice C) whether that should be refused or produce a deduction.
+  - **Import undo and waiting lists**: `app_import_used_records` (0019) does not list
+    `waiting_list_entry` among the references that keep an imported student; undoing an import whose
+    student was put on a waiting list then fails on `waiting_list_entry_student_fk` when the student
+    is deleted (nothing half done). Add it to the undo's checks when the waiting-list screen ships.
+  - **Substitution link** (#76, #142): see the 0087 contract.
 - **Message approval and retry** (ADR `0011`): `waiting_approval` messages need an UPDATE path
   for owners and branch managers (week 4, with the template editor and log screen), and a manual
   retry of a `failed` message needs `message_guard` relaxed for that transition. The log screen

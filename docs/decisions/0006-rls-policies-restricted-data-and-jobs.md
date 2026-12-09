@@ -47,6 +47,19 @@ overdue definers, never by the app. The owner-role `follow_up_task` policies adm
 task at a branch where the caller writes tuition, so the per-enrolment sync of a salesperson's
 payment reaches a task assigned to someone else; the app-role policies are unchanged.
 
+2026-12-09, `drizzle/0087_pay_and_waiting_lists.sql` (issue #116; details in `architecture.md` §4
+"Migrated: pay and waiting lists"). §2 **pay family** created: `pay_rate`, `pay_statement`,
+`pay_statement_line` (per branch; statements stay one per teacher, period and branch, the spec's
+cross-branch statement being their sum) and the tenant-level `payroll_period` (dates and status, no
+figures; read by the pay roles and teachers). Pay rows carry `teacher_id` (the `teacher` profile)
+instead of `teacher_user_id`, so the helpers are `app_can_read_pay(p_branch_id uuid, p_teacher_id
+uuid)` (own = `app_current_teacher_id()`) and `app_can_write_pay(p_branch_id uuid)`, neither naming
+`system`. The known limitation below (own rows from a former branch) is lifted for teacher pay
+(defaults row 199): a teacher reads their own **approved** statements and lines of every branch through
+the definers `app_my_pay_statements` / `app_my_pay_statement_lines` and owner-role own-rows policies
+(`TO iem_owner`, the portal-read pattern); the app role's permissive policies stay branch-scoped.
+Commission keeps the limitation.
+
 ## Context
 
 `0003` decided the mechanism (forced RLS, `iem_owner`/`iem_app`, `withTenant`, composite
