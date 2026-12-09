@@ -385,12 +385,14 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `payStatement` | Phiếu lương | Bảng lương | One per teacher per month. "Bảng lương" is the payroll list. |
 | `payroll` | Bảng lương | | Menu entry and screen listing the payroll periods (#142). |
 | `openPayrollPeriod` | Mở kỳ lương | Tạo kỳ lương | Creates a payroll period; the form proposes the next calendar month (defaults row 13). |
-| `payrollPeriodStatus` | Đang mở / Đang xem xét / Đã duyệt | Nháp, Đã khóa | Status of a payroll period (#142). Approval is #143. |
+| `payrollPeriodStatus` | Đang mở / Đang xem xét / Đã duyệt | Nháp, Đã khóa | Status of a payroll period (#142, #143). |
 | `calculatePayroll` | Tính lương | Chạy lương | Builds the draft pay statements of a period from the sessions taught. "Tính lại" for one teacher or a second run; approved statements never change. |
 | `unpricedLine` | Chưa có đơn giá | Chưa có mức lương, Thiếu lương | A statement line for a session with no pay rate; the statement cannot be approved until a rate is added and the period is recalculated (#142). |
 | `substituteLine` | Dạy thay | | Mark on a statement line for a session the teacher covered for another (`substituteTeacher`, defaults row 40). |
 | `adjustment` | Điều chỉnh | | |
-| `bonus` / `deduction` | Thưởng / Khấu trừ | Phạt | |
+| `bonus` / `deduction` | Thưởng / Khấu trừ | Phạt | Added with a required note to a draft pay statement part by HR, the accountant or the owner (#143, defaults row 64). Stored as a signed adjustment line; the teacher sees the note. |
+| `approvePayStatement` | Duyệt phiếu lương | Chốt lương, Khóa phiếu | Approves the draft parts of a teacher's statement that the approver holds (a branch's part by the owner, accountant or HR of that branch, defaults row 211). The part is then locked and the teacher sees it. "Duyệt kỳ lương" approves the period once every statement is approved (#143). |
+| `myPay` | Lương của tôi | Lương cá nhân | The teacher's own approved pay statements on the phone (#143). |
 | `fullTime` / `partTime` | Toàn thời gian / Bán thời gian | | |
 | `employmentType` | Hình thức làm việc | Loại hợp đồng | Teacher profile: full time or part time. |
 | `branchesTaught` | Chi nhánh dạy | | Branches a teacher teaches at; always includes the home branch. |

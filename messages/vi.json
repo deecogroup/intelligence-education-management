@@ -829,10 +829,17 @@
       "period_dates_invalid": "Ngày kết thúc phải từ ngày bắt đầu trở đi và kỳ lương không dài quá một năm.",
       "period_not_found": "Không tìm thấy kỳ lương này.",
       "period_locked": "Kỳ lương đã duyệt hoặc không còn ở trạng thái đang mở nên không thay đổi được.",
-      "period_in_use": "Kỳ lương đã có phiếu lương nên không xóa được."
+      "period_in_use": "Kỳ lương đã có phiếu lương nên không xóa được.",
+      "period_not_in_review": "Chỉ duyệt được kỳ lương đang ở trạng thái xem xét.",
+      "period_approve_scope": "Cần người phụ trách tất cả chi nhánh để duyệt kỳ lương.",
+      "period_has_drafts": "Kỳ lương còn phiếu lương nháp. Hãy duyệt hết các phiếu lương rồi duyệt kỳ lương."
     },
     "pay_statement": {
-      "not_found": "Không tìm thấy phiếu lương này."
+      "not_found": "Không tìm thấy phiếu lương này.",
+      "locked": "Bảng lương đã duyệt; điều chỉnh vào kỳ sau.",
+      "unpriced": "Phiếu lương còn buổi dạy chưa có đơn giá nên chưa duyệt được. Hãy thêm đơn giá dạy rồi tính lại.",
+      "needs_recalculation": "Đơn giá hoặc buổi dạy đã thay đổi từ lần tính lương gần nhất. Hãy tính lại phiếu lương rồi duyệt.",
+      "adjustment_invalid": "Khoản thưởng hoặc khấu trừ không hợp lệ. Hãy nhập số tiền lớn hơn 0 và ghi chú lý do."
     },
     "commission": {
       "month_invalid": "Tháng không hợp lệ. Vui lòng chọn tháng từ danh sách.",
@@ -3927,7 +3934,8 @@
         "approvedKept": "{count, plural, other {# phiếu}} đã duyệt giữ nguyên, không tính lại.",
         "unpaid": "{count, plural, other {# buổi}} dạy sau khi phiếu được duyệt chưa nằm trong phiếu nào; sẽ được điều chỉnh ở kỳ sau.",
         "unpriced": "{count, plural, other {# dòng}} chưa có đơn giá."
-      }
+      },
+      "downloadExcel": "Tải Excel"
     },
     "statement": {
       "title": "Phiếu lương của {name}",
@@ -3945,7 +3953,8 @@
         "class": "Lớp",
         "quantity": "Số lượng",
         "rate": "Đơn giá",
-        "amount": "Thành tiền"
+        "amount": "Thành tiền",
+        "actions": "Thao tác"
       },
       "minutes": "{count} phút",
       "sessionsCount": "{count} buổi",
@@ -3956,7 +3965,120 @@
       "unpriced": "Chưa có đơn giá",
       "unpricedFix": "Thêm đơn giá dạy",
       "unpricedWarning": "{count, plural, other {# buổi}} chưa có đơn giá nên chưa tính được tiền. Hãy thêm đơn giá dạy cho giáo viên rồi tính lại.",
-      "payRatesLink": "Đơn giá dạy của giáo viên"
+      "payRatesLink": "Đơn giá dạy của giáo viên",
+      "downloadPdf": "Tải PDF"
+    },
+    "adjust": {
+      "add": "Thêm thưởng / khấu trừ",
+      "title": "Thêm thưởng hoặc khấu trừ",
+      "intro": "Khoản này được ghi thành một dòng điều chỉnh trên phiếu lương nháp của giáo viên tại chi nhánh đã chọn. Giáo viên sẽ thấy ghi chú khi phiếu lương được duyệt.",
+      "kind": "Loại",
+      "kinds": {
+        "bonus": "Thưởng",
+        "deduction": "Khấu trừ"
+      },
+      "branch": "Chi nhánh",
+      "choose": "Chọn chi nhánh",
+      "amount": "Số tiền",
+      "amountHelp": "Nhập số tiền dương, ví dụ 500.000. Khấu trừ sẽ được trừ vào tổng tiền.",
+      "note": "Ghi chú",
+      "noteHelp": "Bắt buộc. Ghi rõ lý do để giáo viên và người duyệt hiểu.",
+      "cancel": "Hủy",
+      "save": "Thêm",
+      "saving": "Đang lưu...",
+      "added": "Đã thêm khoản điều chỉnh.",
+      "remove": "Xóa",
+      "removeLabel": "Xóa dòng {kind}",
+      "removeTitle": "Xóa khoản điều chỉnh này?",
+      "removeIntro": "Dòng sẽ bị xóa khỏi phiếu lương nháp. Việc này được ghi vào nhật ký.",
+      "removeConfirm": "Xóa khoản điều chỉnh",
+      "removed": "Đã xóa khoản điều chỉnh."
+    },
+    "approve": {
+      "button": "Duyệt",
+      "title": "Duyệt phiếu lương?",
+      "intro": "Sau khi duyệt, phiếu lương bị khóa và giáo viên xem được trên điện thoại. Không sửa được nữa; điều chỉnh vào kỳ sau.",
+      "limited": "Chỉ duyệt phần ở chi nhánh của bạn. Phần ở chi nhánh khác do người phụ trách chi nhánh đó duyệt.",
+      "confirm": "Duyệt phiếu lương",
+      "approving": "Đang duyệt...",
+      "cancel": "Hủy",
+      "done": "Đã duyệt {count, plural, other {# phần phiếu lương}}.",
+      "blocked": "Chưa duyệt được: còn buổi dạy chưa có đơn giá ở {branches}. Hãy thêm đơn giá dạy rồi tính lại.",
+      "atBranch": "(Chi nhánh {branch}.)",
+      "recalculate": "Tính lại"
+    },
+    "periodApprove": {
+      "button": "Duyệt kỳ lương",
+      "title": "Duyệt kỳ lương?",
+      "intro": "Mọi phiếu lương của kỳ này đã được duyệt. Sau khi duyệt kỳ lương, không tính lại hay sửa được nữa.",
+      "confirm": "Duyệt kỳ lương",
+      "cancel": "Hủy",
+      "done": "Đã duyệt kỳ lương.",
+      "blocked": "Chưa duyệt được kỳ lương: còn {count, plural, other {# phiếu lương}} nháp.",
+      "scopeNote": "Chỉ người phụ trách tất cả chi nhánh mới duyệt được kỳ lương."
+    },
+    "export": {
+      "title": "Bảng lương kỳ {period}",
+      "statementTitle": "Phiếu lương kỳ {period}",
+      "draftMark": "Nháp",
+      "status": {
+        "draft": "Nháp",
+        "approved": "Đã duyệt"
+      },
+      "sheets": {
+        "summary": "Tổng hợp",
+        "detail": "Chi tiết"
+      },
+      "fields": {
+        "center": "Trung tâm",
+        "period": "Kỳ lương",
+        "teacher": "Giáo viên",
+        "branch": "Chi nhánh",
+        "status": "Trạng thái",
+        "approvedAt": "Ngày duyệt",
+        "lineCount": "Số dòng",
+        "total": "Tổng cộng",
+        "branchTotal": "Tổng chi nhánh"
+      },
+      "columns": {
+        "teacher": "Giáo viên",
+        "branch": "Chi nhánh",
+        "status": "Trạng thái",
+        "taughtLines": "Số buổi",
+        "adjustments": "Thưởng / khấu trừ",
+        "total": "Tổng tiền",
+        "date": "Ngày",
+        "time": "Giờ",
+        "class": "Lớp",
+        "unit": "Đơn vị",
+        "quantity": "Số lượng",
+        "rate": "Đơn giá",
+        "amount": "Thành tiền",
+        "kind": "Loại",
+        "note": "Ghi chú"
+      },
+      "kinds": {
+        "session": "Buổi dạy",
+        "bonus": "Thưởng",
+        "deduction": "Khấu trừ"
+      },
+      "units": {
+        "per_session": "Theo buổi",
+        "per_hour": "Theo giờ"
+      },
+      "teacherTotalRow": "Tổng của giáo viên",
+      "grandTotalRow": "Tổng cộng",
+      "unpriced": "Chưa có đơn giá",
+      "substitute": "Dạy thay",
+      "limitedNote": "Chỉ gồm các chi nhánh bạn được xem; giáo viên có thể còn phiếu lương ở chi nhánh khác.",
+      "rate": {
+        "per_session": "{amount} / buổi",
+        "per_hour": "{amount} / giờ"
+      },
+      "quantity": {
+        "per_session": "{count} buổi",
+        "per_hour": "{count} phút"
+      }
     }
   },
   "payRates": {
@@ -5119,5 +5241,24 @@
     },
     "capacity": "{count} chỗ",
     "classValue": "{code} · {name}"
+  },
+  "teacherMe": {
+    "title": "Cá nhân",
+    "pay": "Lương của tôi",
+    "payHint": "Phiếu lương đã duyệt theo từng tháng",
+    "payRates": "Đơn giá dạy của tôi",
+    "payRatesHint": "Đơn giá dạy tại các chi nhánh bạn đang dạy"
+  },
+  "myPay": {
+    "title": "Lương của tôi",
+    "intro": "Các phiếu lương đã duyệt của bạn, theo từng tháng và từng chi nhánh. Phiếu chưa duyệt chưa hiển thị.",
+    "emptyTitle": "Chưa có phiếu lương đã duyệt",
+    "emptyBody": "Khi trung tâm duyệt phiếu lương của bạn, phiếu sẽ hiện ở đây.",
+    "period": "Kỳ lương {period}",
+    "periodTitle": "Lương kỳ {period}",
+    "total": "Tổng cộng",
+    "back": "Quay lại lương của tôi",
+    "caption": "Các dòng phiếu lương của bạn tại {branch}",
+    "sessionTaught": "Buổi dạy"
   }
 }

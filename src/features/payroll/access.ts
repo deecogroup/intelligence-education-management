@@ -11,3 +11,12 @@ const entityOf = (branchId?: string | null, teacherId?: string): ForbiddenEntity
 export function authorizePayroll(ctx: PermissionContext, action: PermissionAction, branchId?: string | null, teacherId?: string): void {
   authorize(ctx, action, "teacher_pay", branchId ?? null, { entity: entityOf(branchId, teacherId) });
 }
+
+/**
+ * A teacher's own pay (#143): `own` scope decided by the row's owner, the caller (`subjectUserId`), never by "own
+ * rows" (OWN_ROWS_FORBIDDEN). Which teacher profile that login is, and that only approved statements are shown, is
+ * decided by the database (app_my_pay_statements and app_my_pay_statement_lines).
+ */
+export function authorizeOwnPay(ctx: PermissionContext): void {
+  authorize(ctx, "read", "teacher_pay", null, { subjectUserId: ctx.userId, entity: { type: "tenant", id: null } });
+}

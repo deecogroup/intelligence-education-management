@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowLeftIcon, DownloadIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -7,19 +7,26 @@ import { z } from "zod";
 import { PeriodStatusBadge } from "@/components/payroll/status-badge";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { STACKED_ON_PHONE, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withTenant } from "@/db";
+import { adjustmentKindOf } from "@/features/payroll/form";
 import { getPayStatement, type StatementLine } from "@/features/payroll/service";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, formatDateRange } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
 import { CalculateButton } from "../../../calculate-button";
+import { AdjustmentDialog } from "./adjustment-dialog";
+import { ApproveStatementButton } from "./approve-button";
+import { RemoveAdjustmentButton } from "./remove-adjustment-button";
 
 // Payroll → period → one teacher's statement (issue #142): the parts by branch with one line per taught session
 // (date, time, class, units, rate, amount), substitute sessions marked, lines with no rate flagged with a link to
 // the teacher's pay rates, adjustments last, and the totals (a part's total is the sum of its lines, the teacher's the
 // sum of the parts). Branch managers see only their branches' parts. A statement the caller may not see is a 404.
+// Issue #143: owner, accountants and HR add bonuses and deductions (a note is required) to draft parts, remove them,
+// approve the parts they hold (a confirmation lists each branch) and everyone who reads downloads the PDF.
 export default function PayrollStatementPage({ params }: PageProps<"/staff/payroll/[periodId]/teachers/[teacherId]">) {
   return (
     <Suspense>
@@ -52,6 +59,9 @@ async function PayrollStatementContent({ params }: Pick<PageProps<"/staff/payrol
   const range = formatDateRange(s.period.startsOn, s.period.endsOn);
   const quantityText = (l: StatementLine) =>
     l.kind === "adjustment" || l.quantity === null ? "" : l.unit === "per_hour" ? t("statement.minutes", { count: l.quantity }) : t("statement.sessionsCount", { count: l.quantity });
+  const draftWritable = s.parts.filter((p) => p.canWrite && p.status === "draft");
+  const unpricedNames = draftWritable.filter((p) => p.unpricedLineCount > 0).map((p) => p.branchName);
+  const adjustmentLabel = (l: StatementLine) => t(`adjust.kinds.${adjustmentKindOf(l.amountVnd)}` as never);
   const rateText = (l: StatementLine) =>
     l.rateVnd === null || l.unit === null ? "" : t(l.unit === "per_hour" ? "statement.perHour" : "statement.perSession", { amount: formatVnd(l.rateVnd) });
   return (
@@ -70,7 +80,25 @@ async function PayrollStatementContent({ params }: Pick<PageProps<"/staff/payrol
         </p>
         <p className="max-w-prose text-sm text-muted-foreground">{t("statement.intro")}</p>
       </div>
-      {s.canCalculate && <CalculateButton periodId={s.period.id} teacherId={s.teacher.id} label={t("statement.recalculate")} variant="outline" testId="payroll-calculate-teacher" />}
+      <div className="flex flex-wrap items-start gap-3" data-testid="statement-actions">
+        {draftWritable.length > 0 && (
+          <ApproveStatementButton
+            periodId={s.period.id}
+            teacherId={s.teacher.id}
+            parts={draftWritable.map((p) => ({ statementId: p.statementId, version: p.version, branchId: p.branchId, branchName: p.branchName, totalVnd: p.totalVnd, lineCount: p.lines.length }))}
+            unpricedBranchNames={unpricedNames}
+            limited={s.limitedToOwnBranches}
+          />
+        )}
+        {s.adjustmentBranches.length > 0 && <AdjustmentDialog periodId={s.period.id} teacherId={s.teacher.id} branches={s.adjustmentBranches} />}
+        {s.canCalculate && <CalculateButton periodId={s.period.id} teacherId={s.teacher.id} label={t("statement.recalculate")} variant="outline" testId="payroll-calculate-teacher" />}
+        <Button asChild variant="outline" size="lg" className="md:h-10 md:px-4 md:text-sm">
+          <a href={`/api/payroll/periods/${s.period.id}/teachers/${s.teacher.id}/pdf`} download data-testid="statement-pdf">
+            <DownloadIcon aria-hidden />
+            {t("statement.downloadPdf")}
+          </a>
+        </Button>
+      </div>
       {s.limitedToOwnBranches && (
         <p role="note" className="rounded-md border border-dashed p-3 text-sm" data-testid="payroll-limited-note">
           {t("limitedNote")}
@@ -106,6 +134,7 @@ async function PayrollStatementContent({ params }: Pick<PageProps<"/staff/payrol
                   <TableHead className="text-right">{t("statement.columns.quantity")}</TableHead>
                   <TableHead className="text-right">{t("statement.columns.rate")}</TableHead>
                   <TableHead className="text-right">{t("statement.columns.amount")}</TableHead>
+                  {part.canWrite && part.status === "draft" && <TableHead className="text-right">{t("statement.columns.actions")}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -127,7 +156,9 @@ async function PayrollStatementContent({ params }: Pick<PageProps<"/staff/payrol
                     ) : (
                       <>
                         <TableCell className="whitespace-normal max-md:w-full max-md:font-medium" colSpan={3}>
-                          <span className="font-medium">{t("statement.adjustment")}</span>
+                          <span className="font-medium" data-testid="payroll-line-kind">
+                            {adjustmentLabel(l)}
+                          </span>
                           {l.note ? `: ${l.note}` : ""}
                         </TableCell>
                       </>
@@ -143,6 +174,11 @@ async function PayrollStatementContent({ params }: Pick<PageProps<"/staff/payrol
                         formatVnd(l.amountVnd)
                       )}
                     </TableCell>
+                    {part.canWrite && part.status === "draft" && (
+                      <TableCell className="whitespace-nowrap text-right">
+                        {l.kind === "adjustment" && <RemoveAdjustmentButton lineId={l.id} version={part.version} label={t("adjust.removeLabel", { kind: adjustmentLabel(l) })} />}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>

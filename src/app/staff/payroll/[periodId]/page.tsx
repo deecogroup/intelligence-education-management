@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowLeftIcon, DownloadIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -16,6 +16,7 @@ import { requireStaff } from "@/lib/auth";
 import { formatDateRange } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
+import { ApprovePeriodButton } from "../approve-period-button";
 import { CalculateButton } from "../calculate-button";
 import { StatusButton } from "../status-button";
 
@@ -66,11 +67,27 @@ async function PayrollPeriodContent({ params }: Pick<PageProps<"/staff/payroll/[
         </div>
         <p className="max-w-prose text-sm text-muted-foreground">{s.period.status === "approved" ? t("period.approvedNote") : s.canEdit ? t("period.introWrite") : t("period.introRead")}</p>
       </div>
-      {s.canEdit && s.period.status !== "approved" && (
-        <div className="flex flex-wrap items-start gap-3">
-          {s.canCalculate && <CalculateButton periodId={s.period.id} />}
-          <StatusButton periodId={s.period.id} version={s.period.version} status={s.period.status} />
-        </div>
+      <div className="flex flex-wrap items-start gap-3" data-testid="period-actions">
+        {s.canEdit && s.period.status !== "approved" && (
+          <>
+            {s.canCalculate && <CalculateButton periodId={s.period.id} />}
+            <StatusButton periodId={s.period.id} version={s.period.version} status={s.period.status} />
+          </>
+        )}
+        {s.canApprovePeriod && <ApprovePeriodButton periodId={s.period.id} version={s.period.version} draftCount={s.draftPartCount} />}
+        {s.teachers.length > 0 && (
+          <Button asChild variant="outline">
+            <a href={`/api/payroll/periods/${s.period.id}/export`} download data-testid="period-export">
+              <DownloadIcon aria-hidden />
+              {t("period.downloadExcel")}
+            </a>
+          </Button>
+        )}
+      </div>
+      {s.canEdit && s.period.status === "in_review" && s.limitedToOwnBranches && (
+        <p role="note" className="rounded-md border border-dashed p-3 text-sm" data-testid="period-approve-scope-note">
+          {t("periodApprove.scopeNote")}
+        </p>
       )}
       {s.limitedToOwnBranches && (
         <p role="note" className="rounded-md border border-dashed p-3 text-sm" data-testid="payroll-limited-note">

@@ -176,7 +176,7 @@ describe("periods", () => {
       const same = await setPayrollPeriodStatus({ tx }, HR, { periodId: id, version: 3, status: "open" });
       const approvedPeriod = await setPayrollPeriodStatus({ tx }, HR, { periodId: PERIOD_APPROVED, version: 1, status: "open" });
       const missing = await setPayrollPeriodStatus({ tx }, HR, { periodId: "00000000-0000-4000-8000-0000000000ff", version: 1, status: "open" });
-      const badStatus = await setPayrollPeriodStatus({ tx }, HR, { periodId: id, version: 3, status: "approved" });
+      const badStatus = await setPayrollPeriodStatus({ tx }, HR, { periodId: id, version: 3, status: "locked" });
       return { id, review, stale, back, same, approvedPeriod, missing, badStatus, audit: await audits(tx, "payroll_period.status_changed") };
     });
     expect(okData(r.review)).toMatchObject({ version: 2, status: "in_review" });
