@@ -433,6 +433,63 @@ describe("visibility attacks (contract section 7)", () => {
   });
 });
 
+describe("month boundary in the center's time zone and ids of another center (contract section 7)", () => {
+  const lastDay = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+  it("a payment just after local midnight belongs to the local month, not the UTC one; just before midnight stays in the month", async () => {
+    const before = addMonths(PREV, -1);
+    const r = await inRollback(OWNER, async (tx) => {
+      await extraSales(tx, S2, B2, "Tư vấn Ranh Giới (Mẫu)");
+      // (A lead's created_at is stamped by the database, so the lead cohort boundary is covered in the e2e spec and by monthUtcBounds' unit test.)
+      // Payments, one enrolment each (first payment month decides): 17:30Z on the day before is 00:30 local on day 1.
+      const e1 = await newEnrolment(tx, A, B2, S2);
+      await pay(tx, e1.id, 1_000_000, `${PREV}-01 00:30:00+07`);
+      const e2 = await newEnrolment(tx, A, B2, S2);
+      await pay(tx, e2.id, 2_000_000, `${PREV}-${lastDay(PREV)} 23:30:00+07`);
+      const e3 = await newEnrolment(tx, A, B2, S2);
+      await pay(tx, e3.id, 4_000_000, `${before}-${lastDay(before)} 23:30:00+07`);
+      await accrue(tx, A, OWNER);
+      return { prev: await dash(tx, OWNER, { month: PREV }), before: await dash(tx, OWNER, { month: before }), cur: await dash(tx, OWNER, { month: THIS }) };
+    });
+    expect(personOf(r.prev, B2, S2)).toMatchObject({ revenueVnd: 3_000_000, enrolments: 2 });
+    expect(personOf(r.before, B2, S2)).toMatchObject({ revenueVnd: 4_000_000, enrolments: 1 });
+    expect(personOf(r.cur, B2, S2)?.revenueVnd ?? 0).toBe(0);
+  });
+
+  it("ids of another center find nothing: its branch is refused or empty, its salesperson is invalid, and the reverse", async () => {
+    const tbOwner = TB.users.find((u) => u.role === "owner")!;
+    const tbCtx: Ctx = { tenantId: TB.id, userId: tbOwner.id, role: "owner", branchIds: TB.branches.map((b) => b.id) };
+    const tbSales = TB.users.find((u) => u.role === "sales")!;
+    const tbBranch = TB.branches[0].id;
+    const bm = ctx("branch_manager");
+    const r = await inRollback(OWNER, async (tx) => {
+      await extraSales(tx, S2, B2, "Tư vấn Đối Thủ (Mẫu)");
+      await as(tx, bm);
+      const bmBranch = await refused(() => getSalesDashboard({ tx }, bm, { month: THIS, branchId: tbBranch }));
+      const bmPerson = await getSalesDashboard({ tx }, bm, { month: THIS, salesUserId: tbSales.id });
+      const ownerBranch = await getSalesDashboard({ tx }, OWNER, { month: THIS, branchId: tbBranch }).catch((e) => e);
+      const ownerPerson = await getSalesDashboard({ tx }, OWNER, { month: THIS, salesUserId: tbSales.id });
+      // Tenant B's owner holding tenant A's ids.
+      await as(tx, tbCtx);
+      const tbBranchA = await getSalesDashboard({ tx }, tbCtx, { month: THIS, branchId: B2 }).catch((e) => e);
+      const tbPersonA = await getSalesDashboard({ tx }, tbCtx, { month: THIS, salesUserId: SALES });
+      return { bmBranch, bmPerson, ownerBranch, ownerPerson, tbBranchA, tbPersonA };
+    });
+    expect(r.bmBranch).toBeInstanceOf(ForbiddenError);
+    expect(r.bmPerson).toMatchObject({ ok: false, error: { code: "sales_dashboard.sales_user_invalid" } });
+    expect(r.ownerPerson).toMatchObject({ ok: false, error: { code: "sales_dashboard.sales_user_invalid" } });
+    expect(r.tbPersonA).toMatchObject({ ok: false, error: { code: "sales_dashboard.sales_user_invalid" } });
+    // A refusal, or an empty result: never a row of the other center.
+    for (const [res, other] of [[r.ownerBranch, TB.id], [r.tbBranchA, A.id]] as const) {
+      if (res instanceof Error) continue;
+      const text = JSON.stringify(res);
+      expect(text).not.toContain(other);
+      expect(text).not.toContain("Đối Thủ");
+      const d = (res as { ok: boolean; data?: SalesDashboard }).data;
+      for (const b of d?.branches ?? []) expect(b.people.length + b.leaderboard.length).toBe(0);
+    }
+  });
+});
+
 describe("input", () => {
   it("rejects a bad month and unknown fields; the current month is the default; the setting defaults to new and renewal", async () => {
     const r = await inRollback(OWNER, async (tx) => ({

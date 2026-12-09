@@ -58,7 +58,7 @@ const PROJECT = {
     s1Target: 9_000_000,
   },
   desktop: {
-    month: "2025-04",
+    month: "2025-06",
     s2: { id: "00000000-0000-4000-8000-0000000f1653", name: "Tư Vấn Hai Máy Tính (Mẫu)" },
     s1: { id: "00000000-0000-4000-8000-0000000f1654", name: "Tư Vấn Một Máy Tính (Mẫu)" },
     mine: { first: 1_345_000, renewal: 600_000 },
@@ -126,10 +126,10 @@ test.beforeAll(async ({}, info) => {
   await insertSalesTargetFixture(A, { branchId: A1.id, month, personId: p.s1.id, revenueVnd: p.s1Target, enrolments: 3 });
   // Leads created and closed in the month.
   const at = `${month}-05T05:00:00Z`;
-  const lead = async (label: string, branchId: string, assignee: string | null, sourceKey: string, stage: "enquiry" | "enrolled" | "lost") => {
+  const lead = async (label: string, branchId: string, assignee: string | null, sourceKey: string, stage: "enquiry" | "enrolled" | "lost", when = at) => {
     const name = `Khách Tiềm Năng ${label}${tag} (mẫu)`;
     leadNames.push(name);
-    await insertLeadAtFixture(A, { name, branchId, assignee, sourceKey, stage, at });
+    await insertLeadAtFixture(A, { name, branchId, assignee, sourceKey, stage, at: when });
   };
   await lead("M1", A2.id, SALES.id, "facebook", "enrolled");
   await lead("M2", A2.id, SALES.id, "facebook", "lost");
@@ -137,6 +137,14 @@ test.beforeAll(async ({}, info) => {
   await lead("O1", A2.id, p.s2.id, "zalo", "enrolled");
   await lead("B1", A1.id, p.s1.id, "website", "enrolled");
   await lead("B2", A1.id, null, "phone", "lost");
+  // Month boundary in the center's zone (UTC+7): 00:30 on day 1 is still the previous day in UTC, 23:30 on the last
+  // day is the same day. Two leads belong to the month; one at 23:30 on the last day of the month before does not.
+  const [y, m] = month.split("-").map(Number);
+  const prevLast = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);
+  const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  await lead("X1", A2.id, SALES.id, "phone", "enquiry", `${month}-01T00:30:00+07:00`);
+  await lead("X2", A2.id, SALES.id, "phone", "enquiry", `${last}T23:30:00+07:00`);
+  await lead("X3", A2.id, SALES.id, "phone", "enquiry", `${prevLast}T23:30:00+07:00`);
 });
 
 async function cleanup(info: TestInfo) {
@@ -185,6 +193,8 @@ test("AC1: sales see their own targets, new against renewal, pipeline, conversio
     await expect(page.getByTestId("sd-conversion-row").filter({ hasText: "Facebook" })).toContainText("1/2 · 50%");
     await expect(page.getByTestId("sd-conversion-row").filter({ hasText: "Đến trực tiếp" })).toContainText("0/1 · 0%");
     await expect(page.getByTestId("sd-conversion-row").filter({ hasText: "Zalo" })).toHaveCount(0);
+    // Month boundary: the leads at 00:30 on day 1 and 23:30 on the last day (local) count, the one before midnight does not.
+    await expect(page.getByTestId("sd-conversion-row").filter({ hasText: "Điện thoại" })).toContainText("0/2 · 0%");
     // Rank: names and ranks, no amount; the other salesperson ranks first.
     const board = page.getByTestId("sd-leaderboard");
     const rows = page.getByTestId("sd-leaderboard-row");
@@ -202,6 +212,27 @@ test("AC1: sales see their own targets, new against renewal, pipeline, conversio
     await noOverflow(page);
     await shot(page, info, "sales");
   });
+});
+
+test("AC1: the HTML and the data stream sent to sales carry no other person's amount, target or name", async ({ page, baseURL }, info) => {
+  const p = P(info);
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  const target = url(baseURL, `?month=${p.month}`);
+  const response = await page.goto(target);
+  const html = await response!.text();
+  // The browser resolves *.localhost, the test runner's own HTTP client does not: fetch the data stream from the page.
+  const flight = await page.evaluate(async (u) => (await fetch(u, { headers: { RSC: "1" }, credentials: "include" })).text(), target);
+  expect(flight.length).toBeGreaterThan(100);
+  const rendered = await page.content();
+  // Own figures are there (so the check is not vacuous); the others' are in none of the three.
+  expect(html).toContain(dots(p.mine.first + p.mine.renewal));
+  const secrets = [p.s2Amount, p.s2Target, p.s1Amount, p.s1Target].flatMap((n) => [String(n), dots(n), n.toLocaleString("en-US")]);
+  secrets.push(p.s1.name, p.s1.id);
+  for (const [where, body] of [["html", html], ["flight", flight], ["rendered", rendered]] as const) {
+    for (const secret of secrets) expect(body, `${where}: ${secret}`).not.toContain(secret);
+  }
+  // The other salesperson may appear by name and rank in the leaderboard, never with an amount.
+  for (const body of [html, flight, rendered]) expect(body).not.toContain(`"revenueVnd":${p.s2Amount}`);
 });
 
 test("AC1: the month filter changes the figures; a bad month is dropped with a notice", async ({ page, baseURL }, info) => {
