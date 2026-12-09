@@ -183,8 +183,6 @@ export async function listRenewals(tx: Tx, ctx: PermissionContext, params: ListR
       lostNote: r.lost_note,
       renewedEnrolmentId: r.renewed_enrolment_id,
       task,
-      // Sales read only the tasks assigned to them: when none shows, it may belong to someone else.
-      taskVisible: task !== null || ctx.role !== "sales",
       linkOptions: options.get(r.id) ?? [],
     };
   });
@@ -402,6 +400,16 @@ async function updateRenewalRow(
   }
 }
 
+/** A refusal that ends a multi-statement write: the savepoint rolls back and the answer is returned. */
+class RenewalAbort extends Error {
+  constructor(readonly result: Result<never>) {
+    super("aborted");
+  }
+}
+
+/** The task guard's refusals of marking a task done that mean "the task is not in a state to close". */
+const KNOWN_TASK_REFUSALS = new Set(["follow_up_task_final", "follow_up_task_immutable", "follow_up_task_not_yet_overdue", "follow_up_task_renewal_closed", "follow_up_task_assignee"]);
+
 // ----- recordRenewalContact ---------------------------------------------------------------------
 
 /**
@@ -425,36 +433,44 @@ export async function recordRenewalContact(deps: RenewalDeps, ctx: PermissionCon
   if (current.version !== input.version) return fail("conflict.stale");
   if (!isOpen(current.status)) return fail(current.status === "closed" ? "renewals.closed" : "renewals.not_open");
 
-  // The task goes first, in a savepoint: a guard refusal then leaves nothing else written.
+  // All or nothing: the task and the renewal change in one savepoint. Any refusal after the task
+  // update aborts it, so a done task never stays without its contact (withTenant commits on a
+  // returned failure).
   let taskDone = false;
-  if (input.markTaskDone) {
-    // Only the tasks the caller sees (sales: their own); the guard checks the rest.
-    try {
-      const done = await tx.transaction((sp) =>
-        sp
-          .update(followUpTask)
-          .set({ status: "done", ...(input.note ? { outcome: input.note } : {}), version: sql`${followUpTask.version} + 1` })
-          .where(and(eq(followUpTask.tenantId, ctx.tenantId), eq(followUpTask.renewalId, current.id), eq(followUpTask.status, "open")))
-          .returning({ id: followUpTask.id }),
-      );
-      taskDone = done.length > 0;
-    } catch (e) {
-      const c = pgError(e);
-      if (c.constraint_name?.startsWith("follow_up_task_")) {
-        return fail(c.code === "42501" ? "auth.forbidden" : "conflict.stale");
+  let result: Result<{ version: number; unlinkedEnrolmentId: string | null }>;
+  try {
+    result = await tx.transaction(async (sp) => {
+      if (input.markTaskDone) {
+        // Only the tasks the caller sees (sales: their own); the guard checks the rest.
+        try {
+          const done = await sp
+            .update(followUpTask)
+            .set({ status: "done", ...(input.note ? { outcome: input.note } : {}), version: sql`${followUpTask.version} + 1` })
+            .where(and(eq(followUpTask.tenantId, ctx.tenantId), eq(followUpTask.renewalId, current.id), eq(followUpTask.status, "open")))
+            .returning({ id: followUpTask.id });
+          taskDone = done.length > 0;
+        } catch (e) {
+          const c = pgError(e);
+          if (c.constraint_name === "follow_up_task_sales" || c.code === "42501") throw new RenewalAbort(fail("auth.forbidden"));
+          // The guard's known refusals of this change (already final, not yet due, immutable...).
+          if (c.constraint_name && KNOWN_TASK_REFUSALS.has(c.constraint_name)) throw new RenewalAbort(fail("conflict.stale"));
+          throw e;
+        }
       }
-      throw e;
-    }
+      const r = await updateRenewalRow(
+        sp,
+        ctx,
+        current,
+        { lastContactAt: input.contactedAt ?? sql`now()`, lastContactNote: input.note ?? null },
+        (c) => (c.constraint_name === "renewal_last_contact_future" ? fail("renewals.contact_in_future", { fields: { contactedAt: "renewals.contact_in_future" } }) : null),
+      );
+      if (!r.ok) throw new RenewalAbort(r);
+      return r;
+    });
+  } catch (e) {
+    if (e instanceof RenewalAbort) return e.result;
+    throw e;
   }
-
-  const result = await updateRenewalRow(
-    tx,
-    ctx,
-    current,
-    { lastContactAt: input.contactedAt ?? sql`now()`, lastContactNote: input.note ?? null },
-    (c) => (c.constraint_name === "renewal_last_contact_future" ? fail("renewals.contact_in_future", { fields: { contactedAt: "renewals.contact_in_future" } }) : null),
-  );
-  if (!result.ok) return result;
 
   await writeAudit(tx, {
     action: "renewal.contacted",

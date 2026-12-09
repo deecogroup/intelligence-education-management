@@ -62,8 +62,6 @@ export type RenewalRow = {
   renewedEnrolmentId: string | null;
   /** Newest renewal task the caller may see (sales see only tasks assigned to them). */
   task: RenewalTask | null;
-  /** False when the caller cannot see tasks that exist (sales see their own only). */
-  taskVisible: boolean;
   /** For an open renewal: later enrolments of the student that staff may link by hand. */
   linkOptions: RenewalLinkOption[];
 };

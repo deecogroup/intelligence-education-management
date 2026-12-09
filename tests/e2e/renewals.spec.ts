@@ -102,8 +102,11 @@ test("sales: the list shows the renewal; record a contact with the task done; ma
   await shot(page, info, "renewals-contact");
   await contact.getByTestId("renewal-contact-note").fill("Gọi điện, phụ huynh hẹn tuần sau (mẫu)");
   await contact.getByTestId("renewal-contact-task-done").check();
+  // A past time, in the center's time zone (the field is local time).
+  await contact.getByTestId("renewal-contact-at").fill("2025-03-04T09:30");
   await contact.getByTestId("renewal-submit").click();
   await expect(contact).toHaveCount(0);
+  await expect(row(page, f.name)).toContainText("04/03/2025 09:30");
   await expect(row(page, f.name)).toContainText("Gọi điện, phụ huynh hẹn tuần sau (mẫu)");
   await expect(row(page, f.name)).not.toContainText("Chưa liên hệ");
   expect((await renewalStateOf(A, f.renewalId)).last_contact_note).toBe("Gọi điện, phụ huynh hẹn tuần sau (mẫu)");

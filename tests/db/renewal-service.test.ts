@@ -165,7 +165,6 @@ describe("listRenewals: who sees what, filters, paging (#127 AC3, AC5)", () => {
         salespersonUserId: userId("owner"),
         lastContactAt: null,
         version: s.version,
-        taskVisible: true,
       });
       expect(row.task).toMatchObject({ status: "open" });
       const log = await rows<{ data: Record<string, unknown>; entity_type: string; branch_id: string }>(tx, sql`select data, entity_type, branch_id from audit_log where action = 'renewal.list_viewed' order by occurred_at desc limit 1`);
@@ -214,8 +213,12 @@ describe("listRenewals: who sees what, filters, paging (#127 AC3, AC5)", () => {
       expect(await listRenewalSalespeople(tx, sales, [B1])).toEqual([]);
       expect(await listRenewalCourses(tx, sales, [B1])).toEqual([]);
       // A mix keeps only the caller's own branch.
-      expect((await listRenewalSalespeople(tx, sales, [B1, B2])).every((p) => p.branchId === B2)).toBe(true);
-      expect((await listRenewalCourses(tx, sales, [B1, B2])).every((c) => c.branchIds.every((b) => b === B2))).toBe(true);
+      const people = await listRenewalSalespeople(tx, sales, [B1, B2]);
+      expect(people.length).toBeGreaterThan(0);
+      expect(people.every((p) => p.branchId === B2)).toBe(true);
+      const courses = await listRenewalCourses(tx, sales, [B1, B2]);
+      expect(courses.length).toBeGreaterThan(0);
+      expect(courses.every((c) => c.branchIds.every((b) => b === B2))).toBe(true);
       const owner = await act(tx, "owner");
       expect((await listRenewalSalespeople(tx, owner, [B1])).length).toBeGreaterThan(0);
     });
@@ -295,7 +298,7 @@ describe("listRenewals: who sees what, filters, paging (#127 AC3, AC5)", () => {
     });
   });
 
-  it("hides a task assigned to someone else from sales: taskVisible is false and the task columns are empty", async () => {
+  it("hides a task assigned to someone else from sales: the task is empty", async () => {
     await inRollback(async (tx) => {
       await rule(tx, B2, STARTERS.id, { next: null });
       const s = await enrol(tx, B2, STARTERS.id, { salesperson: userId("owner") });
@@ -306,11 +309,9 @@ describe("listRenewals: who sees what, filters, paging (#127 AC3, AC5)", () => {
       const sales = await act(tx, "sales");
       const row = (await listRenewals(tx, sales, params({ branchId: B2 }))).items.find((i) => i.id === r.id)!;
       expect(row.task).toBeNull();
-      expect(row.taskVisible).toBe(false);
       const bm = await act(tx, "owner");
       const seen = (await listRenewals(tx, bm, params({ branchId: B2 }))).items.find((i) => i.id === r.id)!;
       expect(seen.task).not.toBeNull();
-      expect(seen.taskVisible).toBe(true);
     });
   });
 });
@@ -347,6 +348,21 @@ describe("recordRenewalContact", () => {
       expect(entry.data).toMatchObject({ taskDone: true });
       const again = await syncAsSystem(tx);
       expect(again.filter((c) => c.renewalId === s.renewalId)).toEqual([]);
+    });
+  });
+
+  it("is all or nothing: a refusal of the contact after the task update leaves the task open and no audit row", async () => {
+    await inRollback(async (tx) => {
+      const s = await dueAtB1(tx);
+      const owner = await act(tx, "owner");
+      // The app clock runs two hours ahead, so the service lets the time through and the DB guard refuses it.
+      const ahead = new Date(Date.now() + 2 * 3600_000);
+      const contactedAt = new Date(Date.now() + 3600_000).toISOString();
+      const r = await recordRenewalContact({ tx, now: () => ahead }, owner, { renewalId: s.renewalId, version: s.version, contactedAt, note: "x (mẫu)", markTaskDone: true });
+      expect(r).toMatchObject({ ok: false, error: { code: "renewals.contact_in_future" } });
+      expect((await taskOf(tx, s.renewalId)).status).toBe("open");
+      expect(await auditOf(tx, "renewal.contacted", s.renewalId)).toEqual([]);
+      expect((await renewalOf(tx, s.enrolmentId)).version).toBe(s.version);
     });
   });
 
