@@ -4657,6 +4657,14 @@ export type PromotionDiscountType = (typeof PROMOTION_DISCOUNT_TYPES)[number];
 /** `draft`: proposed (a branch manager's draft, #110 AC4), never applied; `withdrawn`: ended early, kept for history. */
 export const PROMOTION_STATUSES = ["draft", "active", "withdrawn"] as const;
 export type PromotionStatus = (typeof PROMOTION_STATUSES)[number];
+/**
+ * What a promotion is on a given day (#110 AC3, AC5; migration 0079): the stored status plus its
+ * dates and usage in the tenant's time zone. `scheduled`: active, starts later; `expired`: active,
+ * its end date has passed; `used_up`: active, its usage limit is reached; `active`: may be applied
+ * today. Must list exactly the values of app_promotion_state() (tests/db/promotions.test.ts).
+ */
+export const PROMOTION_STATES = ["draft", "scheduled", "active", "expired", "used_up", "withdrawn"] as const;
+export type PromotionState = (typeof PROMOTION_STATES)[number];
 export const PROMOTION_NAME_MAX = 200;
 
 /**

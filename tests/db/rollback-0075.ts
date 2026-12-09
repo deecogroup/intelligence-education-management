@@ -6,17 +6,18 @@
  * cleared first (owner role, inside the test's rolled-back transaction), and restores 0072's
  * definitions and 0055's guard. 0077 (students report, #169; tests/db/rollback-0077.ts, idx 66)
  * is newer and rebuilds the audit action list and function as 0075's plus its own, so
- * ROLLBACK_0075 runs ROLLBACK_0077 first and REAPPLY_0075 re-applies UP_0077 after UP_0075.
+ * ROLLBACK_0075 runs ROLLBACK_0077 (which rolls 0079 back first) and REAPPLY_0075 re-applies
+ * REAPPLY_0077 (0077, then 0079) after UP_0075.
  * tests/db/rollback-0073.ts folds these in (ROLLBACK_0073 runs ROLLBACK_0075 before 0073's own
  * rollback, REAPPLY_0073 re-applies REAPPLY_0075 after UP_0073), ROLLBACK_0072 / REAPPLY_0072 use
  * those, and ROLLBACK_0070 / REAPPLY_0070 use those, so every older chain (ROLLBACK_0068,
  * ROLLBACK_0067, ROLLBACK_0064, ... ROLLBACK_0059 and older) rolls 0077 and 0075 back first and
  * re-applies them last. DOWN_0075 and UP_0075 are 0075's own files only: a test that runs them on
- * their own runs ROLLBACK_0077 before and UP_0077 after. A test that runs an older down script on
+ * their own runs ROLLBACK_0077 before and REAPPLY_0077 after. A test that runs an older down script on
  * its own (DOWN_0073, DOWN_0072, DOWN_0070, ...) runs ROLLBACK_0075 first and REAPPLY_0075 last.
  */import { readFileSync } from "node:fs";
 import path from "node:path";
-import { ROLLBACK_0077, UP_0077 } from "./rollback-0077";
+import { REAPPLY_0077, ROLLBACK_0077 } from "./rollback-0077";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -29,5 +30,5 @@ export const DOWN_0075 = readFileSync(path.join(DIR, "down", "0075_sales_targets
 export const UP_0075 = readFileSync(path.join(DIR, "0075_sales_targets.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
 /** Newest first: 0077 (students report entries cleared), then 0075 (target entries cleared, then its down script). */
 export const ROLLBACK_0075 = `${ROLLBACK_0077}\n${CLEAR_0075}\n${DOWN_0075}`;
-/** Back after ROLLBACK_0075: 0075, then 0077. */
-export const REAPPLY_0075 = `${UP_0075}\n${UP_0077}`;
+/** Back after ROLLBACK_0075: 0075, then 0077 and 0079. */
+export const REAPPLY_0075 = `${UP_0075}\n${REAPPLY_0077}`;

@@ -264,7 +264,9 @@ carries a tuition, pay or commission figure are read only by that family's reade
 `AUDIT_RESTRICTED_ACTIONS` in `src/lib/audit/actions.ts`; the RESTRICTIVE policy
 `audit_log_restricted_read` hides them from teacher, HR, portal, anonymous and system contexts.
 A new action whose metadata has a money key (`...Vnd`) or a figure-like key must be classified
-(unit test `src/lib/audit/actions.test.ts`) and needs a migration. Details in §4.
+(unit test `src/lib/audit/actions.test.ts`) and needs a migration. Details in §4. Since `0079`
+there is a fourth family, `promotion` (owner only; `promotion.*` entries carry a promotion's value
+and have no branch).
 
 Data migrations on `audit_log` must lift `FORCE ROW LEVEL SECURITY` for their UPDATEs inside
 the migration transaction (`NO FORCE` ... `FORCE`): the owner role is subject to RLS too, and
@@ -374,7 +376,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits`, `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry`, `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `teacher_busy_slot` (projection), `payroll_period`, `pay_rate`, `pay_statement` and `pay_statement_line` (restricted, per branch) | `listSessions`, `checkClashes` (center-wide), `getTeacherTimetable`, `getPayStatement` (restricted) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice`, `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -3279,8 +3281,8 @@ Journal idx 48, tag `0051_leads_promotions` (`when` 1796744000000, after
 `0050_refunds_transfers_pauses`; snapshot `0051_snapshot.json` chained after `0050_snapshot.json`).
 Rollback `drizzle/down/0051_leads_promotions.sql` refuses while any lead, promotion or
 discount exists or a center changed its lead sources (tested). No audit action is added: #108-#112
-add theirs (promotion changes carrying values go into the `tuition` category of
-`app_audit_action_category`). Tested as `iem_app` per role in `tests/db/leads-promotions.test.ts`.
+add theirs (promotion changes went into their own owner-only `promotion` family instead of
+`tuition`: `0079`, "Migrated: promotion setup"). Tested as `iem_app` per role in `tests/db/leads-promotions.test.ts`.
 
 | Table | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|
@@ -5537,6 +5539,118 @@ zone for leavers, a returned leaver still counted, distinct per student, reason 
 matrix (owner, branch manager, accountant, sales of the branch: 200; HR, teacher: 403 audited;
 another branch: 403); sales and the accountant see the same numbers as the owner for the same
 branch; tenant isolation; Playwright at 375 and 1280 px (summary, drill-down, download).
+
+### Migrated: promotion setup (issue #110, `drizzle/0079_promotions.sql`)
+
+Journal idx 67, tag `0079_promotions` (`when` 1796779000000, after `0077_student_leaving`;
+snapshot `0079_snapshot.json` chained after `0077_snapshot.json`). 0078 is not used here. A
+migration that merges after this one takes a `when` above 1796779000000, the next idx and a
+snapshot chained after `0079_snapshot.json`; if it changes the audit action list,
+`app_audit_action_category` or `app_can_read_audit_category`, it rebuilds them as the union with
+0079's. No table or column changes: 0051 already created `promotion`, `promotion_branch`,
+`promotion_course`, their policies (see "Migrated: leads, lead sources and promotions") and the
+usage counter. Drizzle-visible: the audit action list (0077's plus the five `promotion.*`
+actions). Hand-written: the audit family `promotion`, three read helpers and the fee check.
+Rollback `drizzle/down/0079_promotions.sql` refuses while a `promotion.*` audit entry exists,
+restores 0077's action list and category function and 0034's `app_can_read_audit_category`
+verbatim, and drops the helpers and triggers; promotions stay. `ROLLBACK_0077`
+(`tests/db/rollback-0077.ts`) now runs `ROLLBACK_0079` first and `REAPPLY_0077` re-applies
+`UP_0077`, then `UP_0079`; `REAPPLY_0075` uses `REAPPLY_0077`, so every older chain rolls 0079
+back first and re-applies it last. Tested as `iem_app` in `tests/db/promotions.test.ts` (0051's
+role matrix stays in `tests/db/leads-promotions.test.ts`). Defaults rows 33, 36, 56, 126, 189-191.
+
+**How each #110 acceptance criterion is held.**
+
+| AC | Where |
+|---|---|
+| 1 Form fields | `promotion` columns (0051): `name`, `discount_type` + `percent_bp` (basis points, 1-10000) or `amount_vnd`, `all_courses` or `promotion_course` rows, `promotion_branch` rows, `valid_from` / `valid_to` (inclusive, tenant zone), `combinable`, `usage_limit` (NULL = none). "All branches" = one row per branch existing at save time (defaults row 126: a branch opened later is not added); "all courses" = `all_courses = true` (courses added later are included). The screen shows "all branches" when the rows cover every open branch |
+| 2 Percent > 100, amount > a course's fee | percent: 0051's `promotion_value_check` (23514). Amount: deferred constraint triggers `promotion_amount_within_fees` (below), 23514 `promotion_amount_over_fee` |
+| 3 Disappears when expired or used up | `app_promotions_applicable` filters on `app_promotion_state(...) = 'active'`; 0051's `enrolment_discount_guard` refuses the same cases when a line is saved (`enrolment_discount_promotion_unavailable`, `enrolment_discount_usage_limit`). Nothing is stored or scheduled: the state is computed from today's date in the tenant zone |
+| 4 Branch manager drafts, owner activates | 0051's policies: insert/update `WITH CHECK` owner, or branch manager with `status = 'draft'`; `app_can_manage_promotion` lets a branch manager touch only a draft whose branches are all theirs; branch rows only at their own branches. Activation and withdrawal (`status` to `active` / `withdrawn`) are owner-only (42501 otherwise) |
+| 5 List with state and times used | `app_promotion_state(status, valid_from, valid_to, usage_limit, times_used, app_tenant_today())` per row; `times_used` is the database's counter (0051) |
+| 6 Sales active only; HR and teachers nothing; accountant read only | 0051's `app_can_read_promotion`: sales never read drafts, HR, teachers, the portal and jobs read nothing, the accountant has no write policy. "Active only" for sales: the list service shows sales `app_promotions_applicable` rows (state `active` today) only; see "Sales and non-draft promotions" below |
+| 7 Audit | `promotion.created`, `promotion.updated`, `promotion.activated`, `promotion.withdrawn`, `promotion.deleted`, family `promotion` (owner only) |
+
+**Read helpers (all `SECURITY INVOKER`, granted to `iem_app`).**
+- `app_tenant_today() → date`: today in the current center's `time_zone`; NULL without a tenant.
+  Generic (not promotion-specific); use it wherever "today for the center" is needed in SQL.
+- `app_promotion_state(status text, valid_from date, valid_to date, usage_limit int, times_used int, today date) → text`
+  (IMMUTABLE): `draft`, `withdrawn`, then for `active` rows `expired` (today > valid_to),
+  `used_up` (times_used >= usage_limit), `scheduled` (today < valid_from), else `active`. NULL
+  when status or today is NULL. Values = `PROMOTION_STATES` (`src/db/schema.ts`, tested).
+- `app_promotions_applicable(branch_id uuid, course_id uuid DEFAULT NULL)` →
+  `(promotion_id, name, kind, discount_type, percent_bp, amount_vnd, all_courses, combinable,
+  valid_from, valid_to, usage_limit, times_used)`: promotions whose state is `active` today,
+  offered at the branch, and for the course (or `all_courses`; NULL course = any course). Empty
+  for a branch outside the caller's branches, and for every role that reads no promotion. All
+  kinds are returned (`sibling` and `early_renewal` carry conditions #112 checks). Order: ending
+  soonest, then name. **#111's price calculator lists offers only through this function**; the
+  discount guard re-checks the same rule when the line is saved, so a promotion that expires or is
+  used up between quote and save is refused there.
+
+**Fee check (#110 AC2).** `app_promotion_check_fees()` behind three constraint triggers named
+`promotion_amount_within_fees` (`DEFERRABLE INITIALLY DEFERRED`): AFTER INSERT or UPDATE OF
+`discount_type`, `amount_vnd`, `all_courses`, `status` on `promotion` (only when
+`discount_type = 'amount'`), AFTER INSERT on `promotion_branch` and on `promotion_course`. At
+commit it refuses (23514, `promotion_amount_over_fee`, DETAIL `course_id=<uuid> branch_id=<uuid>`,
+never the fee) when a `course_fee` row at one of the promotion's branches, for one of its courses
+(with `all_courses`: any `active` course), has `fee_vnd < amount_vnd`. A course without a fee at
+a branch is not checked there. Activation re-checks against today's fees; a later fee cut does
+not re-check (the discount line is capped at the list price by `enrolment_discount_guard`).
+Services run `SET CONSTRAINTS promotion_amount_within_fees IMMEDIATE` after the last row to get
+the error at the statement and map it to the form.
+- **How it works for a branch manager.** `course_fee` is tuition-restricted, read with
+  `app_can_read_tuition(branch_id)`, which includes branch managers at their own branches. The
+  check runs as the caller (no definer), and a branch manager can only write a draft whose branches
+  are all theirs, so every fee that matters is visible to them; the DETAIL names the course and
+  branch, never the figure. The owner sees every branch. When the owner activates a branch
+  manager's draft, the check re-runs with the owner's view.
+
+**Audit (`promotion` family).** Entity `promotion`, `branch_id` NULL (a promotion spans
+branches). `app_audit_action_category` maps the five actions to `promotion`;
+`app_can_read_audit_category('promotion', NULL)` is true for the owner only (holding at least one
+branch, as 0034's rule for branch-less entries). Rationale: entries carry the value of drafts,
+which sales must not read, and a branch-less entry would otherwise reach branch managers and
+accountants of branches the promotion is not offered at (defaults row 190). Metadata allowlists
+(`src/lib/audit/metadata.ts`): `created` / `updated` carry the terms after the write (status,
+kind, type, `percentBp`, `amountVnd`, `allCourses`, `courseCount`, `branchIds`, dates,
+`combinable`, `usageLimit`; `updated` adds `fields` from `PROMOTION_AUDIT_FIELDS` and `version`),
+never the name; `activated` `{previousStatus, timesUsed, version}`; `withdrawn` `{timesUsed,
+version}`; `deleted` `{status, discountType, percentBp, amountVnd, timesUsed}`.
+
+**Service contract for slice D (#110).** `src/features/promotions/`:
+- `listPromotions(ctx, {branchId?, state?})`: rows read under row security with
+  `app_promotion_state(...)` and `times_used`; for sales only rows whose state is `active`
+  (through `app_promotions_applicable` per branch, or the same filter), never drafts.
+- `createPromotion(ctx, input)`: one transaction: insert `promotion` (branch managers:
+  `status = 'draft'` only), its `promotion_branch` rows ("all branches" = the caller's allowed
+  branches that are open, one row each), its `promotion_course` rows unless `all_courses`;
+  `SET CONSTRAINTS promotion_amount_within_fees IMMEDIATE`; `promotion.created`.
+- `updatePromotion(ctx, id, version, input)`: optimistic `version`; branch and course rows are
+  replaced by delete + insert; `promotion.updated` with the changed fields. 23514
+  `promotion_usage_check` when the new limit is below `times_used`.
+- `activatePromotion` / `withdrawPromotion` (owner only): status change with `version`;
+  `promotion.activated` / `promotion.withdrawn`.
+- `deletePromotion`: only when no discount line uses it (otherwise 23503 on
+  `enrolment_discount_promotion_fk`: offer "withdraw" instead); `promotion.deleted`.
+- Error codes to map: 42501 (row security: not allowed), `promotion_value_check`,
+  `promotion_valid_dates_check`, `promotion_usage_check`, `promotion_amount_over_fee`,
+  `promotion_name_check`.
+
+**Permission resource (needed; platform plumbing in `src/lib/permissions/map.ts`).**
+`promotions`: read owner `all`, branch manager, accountant and sales `branch`; write owner `all`,
+branch manager `branch` (drafts only; the database refuses anything else); HR and teacher none.
+`STAFF_SECTION_PERMISSIONS.promotions` becomes `{ action: "read", resource: "promotions" }`
+(today `null`), so HR and teachers get the audited 403. Activation is owner-only: check
+`ctx.role === "owner"` in the action (or a resource `promotion_activation`, write owner only),
+the database refuses it anyway.
+
+**Sales and non-draft promotions.** Row security lets sales read every non-draft promotion at
+their branches (active, scheduled, expired, used up, withdrawn), because discount lines they read
+(tuition family) name their promotion. AC6's "active only" is applied by the list service and
+`app_promotions_applicable`; a sales user querying `promotion` directly can see a scheduled or
+past promotion's terms, never a draft's. Tightening the policy to "active today" would hide the
+promotion name on past enrolments' discount lines (defaults row 189).
 
 ## 5. Open items
 
