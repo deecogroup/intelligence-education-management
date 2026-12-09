@@ -183,15 +183,16 @@ describe("student_former_branch: who the old branch's money was for (#167 QA, 00
     });
   });
 
-  it("a deleted student takes the copy along", async () => {
-    await inRollback(ctx("owner"), async (tx) => {
-      const c = `SFB-LEAD-${Date.now().toString(36)}`;
-      const [st] = await rows<{ id: string }>(tx, sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${A.id}, ${B1}, ${c}, 'Khách Hỏi Thông Tin (Mẫu)') returning id`);
-      await tx.execute(sql`update student set branch_id = ${B2} where id = ${st.id}::uuid`);
-      expect(await copies(tx, st.id)).toHaveLength(1);
-      await tx.execute(sql`delete from student where id = ${st.id}::uuid`);
-      expect(await copies(tx, st.id)).toEqual([]);
+  it("a deleted student would take the copy along; a moved student keeps enrolments, so the app cannot delete them", async () => {
+    await movedStudent(async (tx, s) => {
+      // Since 0062 a copy exists only after a branch transfer, which leaves enrolments behind.
+      expect(await code(tx, sql`delete from student where id = ${s.studentId}::uuid`)).not.toBe("ok");
+      expect(await copies(tx, s.studentId)).toHaveLength(1);
     });
+    const fk = await inRollback(ctx("owner"), (tx) =>
+      rows<{ d: string }>(tx, sql`select confdeltype::text as d from pg_constraint where conname = 'student_former_branch_student_fk'`),
+    );
+    expect(fk).toEqual([{ d: "c" }]); // ON DELETE CASCADE (referential actions run without row security)
   });
 });
 

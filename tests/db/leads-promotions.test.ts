@@ -184,7 +184,16 @@ describe("lead and lead_stage_event: who reads", () => {
 
   it("history follows the lead: moved to another branch with its student, it is read there", async () => {
     await inRollback(ctx("owner"), async (tx) => {
-      await tx.execute(sql`update student set branch_id = ${B1}, version = version + 1 where id = ${LEAD2}`);
+      // A student changes branch only by a branch transfer (0062, #273): the lead's student enrols
+      // at branch 2 and is transferred to branch 1 (the app then moves the lead, below).
+      expect(await fails(tx, sql`update student set branch_id = ${B1} where id = ${LEAD2}`)).toMatchObject({ constraint: "student_branch_transfer_only" });
+      const [e] = await rows<{ id: string }>(
+        tx,
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased)
+            values (${A.id}, ${B2}, ${LEAD2}, ${course0.id}, '2026-11-02', 10) returning id`,
+      );
+      await tx.execute(sql`select * from app_transfer_enrolment(${e.id}::uuid, ${course0.id}::uuid, ${B1}::uuid, '2026-11-09'::date, '2026-11-09'::date,
+                             null::integer, 1000000::bigint, null::uuid, 0::bigint, 0::bigint, 0::integer, 'Chuyển cơ sở (mẫu)', ${crypto.randomUUID()}::uuid)`);
       // Its salesperson does not work at branch 1: the lead cannot follow until it is unassigned.
       expect(await fails(tx, sql`update lead set branch_id = ${B1} where student_id = ${LEAD2}`)).toMatchObject({ constraint: "lead_assignee" });
       await tx.execute(assign(LEAD2, null));

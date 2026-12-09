@@ -398,7 +398,7 @@ Notes on the hub:
 
 | Table | Scope (RLS) | Extra restriction | App grants |
 |---|---|---|---|
-| `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()`; on `student`, writes also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I U D |
+| `student`, `import_mapping`, `import_row` | branch | `app_can_see_student_records()`; on `student`, writes also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`); `student.branch_id` changes only inside `app_transfer_enrolment()` (trigger `student_branch_transfer_only`, `0062`) | S I U D |
 | `import_job` | branch | `app_can_see_student_records()`; life cycle enforced by trigger `import_job_status_guard`; committed or undone jobs deleted by the owner only | S I U D |
 | `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner, the transaction that wrote it, and the undo of the import that created it (`0019`) (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
 | `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I D, U on `relationship`, `is_primary` (`0019`: a link moves only by delete and insert) |
@@ -4266,12 +4266,14 @@ on leaving** and nothing else (defaults row 152, an owner question: name or code
 - Written only by `app_student_former_branch_track()` (SECURITY DEFINER, pinned `search_path`, no
   EXECUTE for anyone), fired `AFTER UPDATE OF branch_id ON student` when the branch changes, in the
   mover's context: upserts the row at the old branch, deletes the row at the new branch (back at a
-  branch they left, the live row is visible again). Covers every way `branch_id` changes, not only
-  `app_transfer_enrolment`.
+  branch they left, the live row is visible again). Since `0062` the only way `branch_id` changes
+  is `app_transfer_enrolment` (see "Migrated: a student changes branch only by a transfer"), and
+  the copy holds the OLD code and name.
 - Read: restrictive `SELECT TO iem_app` on `app_can_read_finance(branch_id)` (owner, branch
   manager, accountant of that branch). The app has SELECT only. Sales, HR, teachers, the portal
   and jobs read nothing (`tests/db/student-former-branch.test.ts`).
-- A deleted student takes their rows (FK `ON DELETE CASCADE`). A later change of name or code at the
+- A deleted student takes their rows (FK `ON DELETE CASCADE`; since `0062` a student with a copy
+  always keeps the transfer's enrolments, so the app cannot delete them). A later change of name or code at the
   new branch does **not** reach the copy (the old branch's view is as on leaving). A future erasure
   or anonymisation feature must clear this table too.
 - Backfill: every (student, branch) where the student has an enrolment at a branch other than their
@@ -4286,9 +4288,64 @@ enrolment would still lose the name.
 **Readers.** `getCashReport` (`src/features/finance-reports/cash-service.ts`): drill-downs
 `left join student` and `left join student_former_branch` on the money row's own branch,
 `coalesce` live first; `movedAway` tells the screen not to link to a profile the user cannot open.
-The tuition ledger (`app_tuition_ledger`, `0044`) left-joins `student`, so an old-branch
-enrolment of a moved student shows there without a name; it can read the copy the same way (open
-item, not changed by `0060`).
+The tuition ledger reads the copy the same way since `0062` (`app_tuition_ledger_rows`).
+
+### Migrated: a student changes branch only by a transfer (issue #273, `drizzle/0062_student_branch_move.sql`)
+
+Journal idx 57, tag `0062_student_branch_move` (`when` 1796755000000, after
+`0060_student_former_branch`; snapshot `0062_snapshot.json` chained after `0060_snapshot.json`;
+0061 unused here). Follow-ups of the #167 review. Rolled back before 0060: `DOWN_0060` in
+`tests/db/rollback-0060.ts` runs `DOWN_0062` (`tests/db/rollback-0062.ts`) first and `UP_0060`
+re-applies `UP_0062` after it (`UP_0060_ALONE` for a test that skips 0052/0053 on the way back).
+
+**Problem.** `iem_app` could `UPDATE student.branch_id` wherever `app_can_write_student_records`
+held (owner, branch manager, sales, at both branches through the row policy), moving the student
+while their enrolments, money, lead and messages stayed at the old branch (defaults row 39: to
+study at another branch the student is transferred).
+
+**Decision.**
+
+- Trigger `student_branch_transfer_only` (`BEFORE UPDATE ON student`, `WHEN` the branch changes;
+  function `app_student_branch_transfer_only()`, SECURITY INVOKER, pinned `search_path`) refuses
+  the change (42501, constraint `student_branch_transfer_only`) unless **both** hold:
+  `current_user` is the owner of `student` (the migration owner: the change runs inside a SECURITY
+  DEFINER function, or an owner session), and the transaction-local marker
+  `app.student_branch_move` names this student. Only `app_transfer_enrolment()` sets the marker,
+  just before its `UPDATE`, and clears it just after. The app role can set the marker itself but is
+  never the table owner; no other definer writes `student.branch_id`. Fail closed: a lead (no
+  enrolment) cannot change branch either (owner question below).
+- Not chosen: a column grant (`REVOKE UPDATE (branch_id)`): every later column of `student` would
+  need its own grant, and the definer path would be no tighter.
+- No app path changed: the student form has no branch field after creation, imports and the other
+  services insert students or update other columns only. The transfer service
+  (`src/modules/records/transfers.ts`) moves the lead after the definer, as before.
+- `app_student_former_branch_track()` copies `OLD.student_code` / `OLD.full_name` (as on
+  leaving): with `NEW`, one `UPDATE` that renamed and moved planted, at the branch left, a name the
+  student never had there.
+- `app_tuition_ledger_rows()` (`0044`; `app_tuition_ledger` and `_totals` read it) left-joins
+  `student_former_branch` on the enrolment's branch, live row first (`coalesce`), for the code,
+  the name and the sort key. Read under that table's policy (SECURITY INVOKER): the owner, branch
+  managers and accountants of the old branch see the name; sales of that branch, who read the
+  ledger, still get none. The row still links to the enrolment page, which answers not-found for a
+  user who cannot see the student (as before).
+- Index `transfer_amount_tenant_branch_on_idx (tenant_id, branch_id, transfer_on)` for the cash
+  report's transfers per branch and month (#167).
+- Seed: per center, two more students (one per branch, nothing paid) are moved to the other branch
+  by `app_transfer_enrolment()` itself (`week4.moves`; old price released in full, nothing
+  carried); the seed no longer writes `student_former_branch`. Tests that compare the database
+  with the seed use `studentsAfterMoves` (`scripts/db/seed-data.mts`) and `enrolmentsAfterMoves`
+  (`tests/db/seed-moves.ts`: the transfer creates the new enrolment, so its id is not fixed).
+
+**Tests.** `tests/db/student-branch-move.test.ts` (as `iem_app`: owner, branch manager and sales
+refused, even with the marker set and in one rename-and-move `UPDATE`; tenant B; the transfer
+moves the student, keeps OLD values and clears the marker; the owner role with the marker keeps
+OLD values; the seed's copies are all explained by branch transfers; the ledger names a moved
+student for the old branch's finance roles only; rollback round trip restoring the exact previous
+bodies). `tests/db/branch-isolation.test.ts` counts the guard's refusal as the `student` move check.
+
+**Rollback.** `drizzle/down/0062_student_branch_move.sql` drops the trigger, its function and the
+index and restores the bodies of `app_transfer_enrolment` (`0053`), `app_student_former_branch_track`
+(`0060`) and `app_tuition_ledger_rows` (`0044`). No data changes.
 
 ## 5. Open items
 

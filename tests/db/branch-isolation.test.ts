@@ -356,6 +356,9 @@ const PRIVILEGE_ERROR = "42501";
 // teacher (seed: the part-time teachers) varies with the heap order other tests and e2e runs leave
 // behind, so a row refused this way is skipped and the next candidate row is tried.
 const GUARD_FIRST = /does not teach at this branch/;
+// A student changes branch only inside app_transfer_enrolment (0062, #273): the app role is refused
+// every move by student_branch_transfer_only, before row-level security; that refusal is the check.
+const BRANCH_FIXED = /a student changes branch only by a branch transfer/;
 
 /** INSERT ... SELECT copying the row at `ctid` with its branch_id replaced by `branchId`. */
 function copyInto(table: string, columns: string[], ctid: string, branchId: string) {
@@ -429,7 +432,10 @@ describe("a user restricted to one branch cannot write into another branch, in a
                 const control = await attempt(ctx, moveTo(table, ctid, own.id));
                 if (passedRls(control) && control.rows <= 1) {
                   const denied = await attempt(ctx, moveTo(table, ctid, other.id));
-                  if (!GUARD_FIRST.test(denied.message ?? "")) {
+                  if (BRANCH_FIXED.test(denied.message ?? "")) {
+                    if (table !== "student" || denied.code !== PRIVILEGE_ERROR) failures.push(`${label}: move into the other branch ${JSON.stringify(denied)}`);
+                    proven.move.add(table);
+                  } else if (!GUARD_FIRST.test(denied.message ?? "")) {
                     if (denied.ok || !RLS_ERROR.test(denied.message ?? "")) failures.push(`${label}: move into the other branch ${JSON.stringify(denied)}`);
                     proven.move.add(table);
                   }

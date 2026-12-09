@@ -24,6 +24,7 @@ import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { ROLLBACK_0055 } from "./rollback-0055";
+import { DOWN_0062 } from "./rollback-0062";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -158,26 +159,29 @@ describe("row security of the new tables (as iem_app)", () => {
   const counts = (c: RequestContext) =>
     inRollback(c, async (tx) => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await count(tx, t)] as const))));
 
+  // Seed: per center, two course transfers (one per branch, week4.transfers) and two branch
+  // transfers (#273, week4.moves: branch 1 to 2 and 2 to 1); a branch transfer's row is at the old
+  // branch, its `out` amount at the old branch and its `in` amount at the new one.
   it("the seed has rows in both branches of both tenants (isolation suite)", async () => {
-    expect(await counts(seeded("owner"))).toEqual({ refund: 2, transfer: 2, transfer_amount: 4, pause: 2, follow_up_task: 2 });
-    expect(await counts(seeded("owner", B))).toEqual({ refund: 2, transfer: 2, transfer_amount: 4, pause: 2, follow_up_task: 2 });
+    expect(await counts(seeded("owner"))).toEqual({ refund: 2, transfer: 4, transfer_amount: 8, pause: 2, follow_up_task: 2 });
+    expect(await counts(seeded("owner", B))).toEqual({ refund: 2, transfer: 4, transfer_amount: 8, pause: 2, follow_up_task: 2 });
   });
 
   it("HR and teachers: no refunds, amounts, pauses or tasks; transfers (no money) of their branches", async () => {
     for (const role of ["hr", "teacher"] as const) {
-      expect(await counts(seeded(role)), role).toEqual({ refund: 0, transfer: 2, transfer_amount: 0, pause: 0, follow_up_task: 0 });
+      expect(await counts(seeded(role)), role).toEqual({ refund: 0, transfer: 4, transfer_amount: 0, pause: 0, follow_up_task: 0 });
     }
   });
 
   it("a branch manager sees branch 1 only; the accountant both", async () => {
-    expect(await counts(seeded("branch_manager"))).toEqual({ refund: 1, transfer: 1, transfer_amount: 2, pause: 1, follow_up_task: 1 });
-    expect(await counts(seeded("accountant"))).toEqual({ refund: 2, transfer: 2, transfer_amount: 4, pause: 2, follow_up_task: 2 });
+    expect(await counts(seeded("branch_manager"))).toEqual({ refund: 1, transfer: 2, transfer_amount: 4, pause: 1, follow_up_task: 1 });
+    expect(await counts(seeded("accountant"))).toEqual({ refund: 2, transfer: 4, transfer_amount: 8, pause: 2, follow_up_task: 2 });
   });
 
   it("sales see the tuition rows of their branch, and only the tasks assigned to them", async () => {
     // Pauses: none since 0054 (#123: owner, branch managers and accountants; sales get the dates
     // through app_enrolment_pause_periods, tests/db/pause-effects.test.ts).
-    expect(await counts(seeded("sales"))).toEqual({ refund: 1, transfer: 1, transfer_amount: 2, pause: 0, follow_up_task: 1 });
+    expect(await counts(seeded("sales"))).toEqual({ refund: 1, transfer: 2, transfer_amount: 4, pause: 0, follow_up_task: 1 });
     const r = await inRollback(seeded("owner"), async (tx) => {
       // Another task at branch 2, assigned to the accountant.
       await tx.execute(sql`insert into follow_up_task (tenant_id, branch_id, enrolment_id, student_id, kind, assigned_user_id, due_on)
@@ -1230,6 +1234,7 @@ describe("rollback of 0053 (owner role, rolled back)", () => {
     let out: { before: Awaited<ReturnType<typeof state>>; down: Awaited<ReturnType<typeof state>>; up: Awaited<ReturnType<typeof state>> } | undefined;
     await pg
       .begin(async (tx) => {
+        await tx.unsafe(DOWN_0062); // newest first: 0062 replaces app_transfer_enrolment again
         const before = await state(tx);
         await tx.unsafe(downSql);
         const down = await state(tx);

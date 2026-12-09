@@ -8,7 +8,8 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import type { RequestContext, UserContext } from "@/db/context";
 import { contextCanSeeTuition, listCourses, listStudentEnrolments } from "@/modules/records";
-import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { type SeedEnrolment, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { enrolmentsAfterMoves, studentsAfterMoves } from "./seed-moves";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -70,6 +71,9 @@ const failsIn = (c: RequestContext, q: ReturnType<typeof sql>) =>
 
 // Seed rows used below (deterministic ids, see scripts/db/seed-data.mts).
 const rec = A.records;
+/** At the end of the seed: its branch transfers (#273) moved two students and created two enrolments. */
+const STUDENTS_NOW = studentsAfterMoves(A);
+let ENROLMENTS_NOW: SeedEnrolment[] = [];
 const studentIn = (branchId: string) => rec.students.find((s) => s.branchId === branchId)!;
 const studentBranch = (studentId: string) => rec.students.find((s) => s.id === studentId)!.branchId;
 const enrolmentIn = (branchId: string) => rec.enrolments.find((e) => e.branchId === branchId)!;
@@ -84,8 +88,9 @@ const systemJob = (): RequestContext => ({
   branchIds: allBranchIds(),
 });
 
-beforeAll(() => {
+beforeAll(async () => {
   app = createDb(process.env.DATABASE_URL!, { max: 1 });
+  ENROLMENTS_NOW = await enrolmentsAfterMoves(A);
 });
 afterAll(async () => {
   await app?.close();
@@ -220,13 +225,16 @@ describe("branch-scoped tables (criterion 2): a branch-1 user and branch 2", () 
           sql`update ${sql.identifier(t)} set branch_id = ${B2} where branch_id = ${B1}`,
         ),
         // enrolment.branch_id is not updatable at all (column-level grant); the branch-1 import
-        // job is committed, so its guard answers before the row policy.
+        // job is committed, so its guard answers before the row policy; a student changes branch
+        // only by a branch transfer (0062, #273), so its guard answers before the row policy too.
       ).toMatch(
         t === "enrolment"
           ? /permission denied/
           : t === "import_job"
             ? /a committed import job can only be undone/
-            : /row-level security/,
+            : t === "student"
+              ? /a student changes branch only by a branch transfer/
+              : /row-level security/,
       );
       if (t === "import_job") {
         const moved = await firstErrorIn(
@@ -302,7 +310,7 @@ describe("student records are closed to teacher and HR", () => {
     it(`${role} reads students of its branches`, async () => {
       const c = ctx(role);
       const n = await withTenant(c, (tx) => count(tx, sql`select count(*)::int as n from student`), app.db);
-      const expected = rec.students.filter((s) => c.branchIds.includes(s.branchId)).length;
+      const expected = STUDENTS_NOW.filter((s) => c.branchIds.includes(s.branchId)).length;
       expect(n).toBe(expected);
       expect(n).toBeGreaterThan(0);
     });
@@ -314,7 +322,7 @@ describe("enrolments are readable by every staff role in its branches (ADR 0006 
     it(`${role} lists enrolments of its branches but cannot write them`, async () => {
       const c = ctx(role);
       const n = await withTenant(c, (tx) => count(tx, sql`select count(*)::int as n from enrolment`), app.db);
-      expect(n).toBe(rec.enrolments.filter((e) => c.branchIds.includes(e.branchId)).length);
+      expect(n).toBe(ENROLMENTS_NOW.filter((e) => c.branchIds.includes(e.branchId)).length);
       expect(n).toBeGreaterThan(0);
       const e = enrolmentIn(B1);
       expect(
@@ -403,7 +411,7 @@ describe("restricted money: course fees and agreed prices (criterion 8)", () => 
               allowed ? offered.map((x) => x.feeVnd).sort() : offered.map(() => null),
             );
           }
-          const visible = rec.enrolments.filter((e) => c.branchIds.includes(e.branchId));
+          const visible = ENROLMENTS_NOW.filter((e) => c.branchIds.includes(e.branchId));
           expect(await count(tx, sql`select count(*)::int as n from enrolment_price`)).toBe(visible.length);
           const e = visible[0];
           const list = await listStudentEnrolments(tx, e.studentId);
@@ -1132,7 +1140,7 @@ describe("B3: consent, guardian links and guardians follow the student's branch"
   const guardiansSeenFrom = (branchIds: string[]) =>
     new Set(
       rec.studentGuardians
-        .filter((l) => branchIds.includes(rec.students.find((s) => s.id === l.studentId)!.branchId))
+        .filter((l) => branchIds.includes(STUDENTS_NOW.find((s) => s.id === l.studentId)!.branchId))
         .map((l) => l.guardianId),
     );
   const consentInsert = (studentId: string, guardianId: string | null, by = user("branch_manager").id) =>
@@ -1422,7 +1430,7 @@ describe("B4: sign-in tables", () => {
   it("staff see portal accounts and links only for students and guardians they can see", async () => {
     const visibleGuardians = (branchIds: string[]) =>
       rec.studentGuardians
-        .filter((l) => branchIds.includes(rec.students.find((s) => s.id === l.studentId)!.branchId))
+        .filter((l) => branchIds.includes(STUDENTS_NOW.find((s) => s.id === l.studentId)!.branchId))
         .map((l) => l.guardianId);
     for (const c of [branchOneOnly(), ctx("sales")]) {
       // Other suites (portal sign-in, Playwright) may have committed accounts of their own, so

@@ -25,7 +25,7 @@ import { dropAuditRowsOutside } from "./audit-rollback";
 import { ROLLBACK_0055, UP_0055 } from "./rollback-0055";
 import { UP_0057 } from "./rollback-0057";
 import { UP_0059 } from "./rollback-0059";
-import { UP_0060 } from "./rollback-0060";
+import { UP_0060_ALONE } from "./rollback-0060";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -1430,7 +1430,7 @@ describe("rollback of 0045", () => {
         await tx.unsafe(up56);
         await tx.unsafe(UP_0057);
         await tx.unsafe(UP_0059); // 0056, 0057 and 0059 add audit actions: back to the state before
-        await tx.unsafe(UP_0060);
+        await tx.unsafe(UP_0060_ALONE); // not 0062: 0052 and 0053, which it needs, are not rolled back and re-applied here
         seen.push(await state(tx));
         throw new Done();
       });

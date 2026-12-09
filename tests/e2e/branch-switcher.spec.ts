@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { deniedEntriesOf, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { studentsAfterMoves } from "../../scripts/db/seed-data.mts";
 
 // Issue #6: branch switcher in the staff shell, and role checks on staff sections.
 // Seed center A: the accountant works at both branches, the branch manager at branch 1 only.
@@ -76,8 +77,10 @@ test("a branch cookie naming a same-center branch the user is not assigned to sh
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students"));
   await expect(page.getByRole("heading", { level: 1, name: "Học viên" })).toBeVisible();
   const list = isPhone(info) ? page.getByTestId("student-cards") : page.getByTestId("student-table");
-  const own = A.records.students.filter((x) => x.branchId === BRANCH_1.id).slice(0, 3);
-  const other = A.records.students.filter((x) => x.branchId === BRANCH_2.id);
+  // Where each student is at the end of the seed (two moved by its branch transfers, #273).
+  const now = studentsAfterMoves(A);
+  const own = now.filter((x) => x.branchId === BRANCH_1.id).slice(0, 3);
+  const other = now.filter((x) => x.branchId === BRANCH_2.id);
   expect(own.length).toBeGreaterThan(0);
   expect(other.length).toBeGreaterThan(0);
   for (const st of own) await expect(list.getByRole("link").filter({ hasText: st.fullName })).toHaveCount(1);

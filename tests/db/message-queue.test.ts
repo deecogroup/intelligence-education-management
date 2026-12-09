@@ -106,6 +106,21 @@ function recipientIn(branchId: string, t = A, enrolled?: boolean) {
   return { studentId: link.studentId, guardianId: link.guardianId };
 }
 
+/**
+ * A student of branch 2 with no enrolment at branch 1, never moved: not branch 1's to message. A
+ * student who moved away keeps their old enrolment there (a branch transfer is the only move, 0062).
+ */
+function awayFromB1() {
+  const r = A.records;
+  const link = r.studentGuardians.find(
+    (l) =>
+      r.students.find((s) => s.id === l.studentId)?.branchId === B2 &&
+      !r.week4.moves.some((m) => m.studentId === l.studentId) &&
+      !r.enrolments.some((e) => e.studentId === l.studentId && e.branchId === B1),
+  )!;
+  return { studentId: link.studentId, guardianId: link.guardianId };
+}
+
 const MADE_UP_ID = "00000000-0000-4000-8000-0000000f0009";
 /** The seed teacher's profile id (tenant A). */
 const myTeacherId = (t = A) => t.records.schedule.teachers.find((x) => x.appUserId === userOf("teacher", t).id)!.id;
@@ -390,17 +405,27 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
   });
 
   it("after a transfer, the old branch may still message the student about its enrolment there", async () => {
-    // A student of branch 1 with an enrolment there moves to branch 2 (enrolments keep their branch).
-    // Not the student the seed already sent a consent request (seedMessages: the first link).
-    const moved = A.records.studentGuardians.find(
+    // A student of branch 1 with one enrolment there moves to branch 2 by a branch transfer (the
+    // only way, 0062; enrolments keep their branch). Not the student the seed already sent a
+    // consent request (seedMessages: the first link), nor one of the seed's own transfers.
+    const r1 = A.records;
+    const moved = r1.studentGuardians.find(
       (l) =>
         l.studentId !== recipientIn(B1).studentId &&
-        A.records.students.find((s) => s.id === l.studentId)?.branchId === B1 &&
-        A.records.enrolments.some((e) => e.studentId === l.studentId && e.branchId === B1),
+        r1.students.find((s) => s.id === l.studentId)?.branchId === B1 &&
+        r1.enrolments.filter((e) => e.studentId === l.studentId && e.branchId === B1).length === 1 &&
+        r1.courses.find((c) => c.id === r1.enrolments.find((e) => e.studentId === l.studentId && e.branchId === B1)!.courseId)!.branchIds.includes(B2) &&
+        !r1.week4.transfers.some((t) => r1.enrolments.find((e) => e.id === t.fromEnrolmentId)?.studentId === l.studentId) &&
+        !r1.week4.moves.some((m) => m.studentId === l.studentId),
     )!;
-    const enrolmentThere = A.records.enrolments.find((e) => e.studentId === moved.studentId && e.branchId === B1)!;
+    const enrolmentThere = r1.enrolments.find((e) => e.studentId === moved.studentId && e.branchId === B1)!;
     const r = await inRolledBack(staff("owner"), async (tx) => {
-      await tx.execute(sql`update student set branch_id = ${B2} where id = ${moved.studentId}`);
+      expect((await pgError(tx.transaction((sp) => sp.execute(sql`update student set branch_id = ${B2} where id = ${moved.studentId}`)))).message).toMatch(
+        /a student changes branch only by a branch transfer/,
+      );
+      await tx.execute(sql`select * from app_transfer_enrolment(${enrolmentThere.id}::uuid, ${enrolmentThere.courseId}::uuid, ${B2}::uuid,
+                             '2026-11-09'::date, '2026-11-09'::date, null::integer, 1000000::bigint, null::uuid, 0::bigint, 0::bigint,
+                             0::integer, 'Chuyển cơ sở (mẫu)', ${crypto.randomUUID()}::uuid)`);
       await setRequestContext(tx, staff("branch_manager")); // branch 1 only
       const oldBranch = await affected(
         tx,
@@ -415,11 +440,10 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
       return { oldBranch, newBranch };
     });
     expect(r).toEqual({ oldBranch: 1, newBranch: 1 });
-    // Without an enrolment at branch 1, a moved student is no longer branch 1's to message.
-    const unenrolled = recipientIn(B1, A, false);
+    // Without an enrolment at branch 1, a student of branch 2 is not branch 1's to message.
+    const unenrolled = awayFromB1();
     const refused = await pgError(
       inRolledBack(staff("owner"), async (tx) => {
-        await tx.execute(sql`update student set branch_id = ${B2} where id = ${unenrolled.studentId}`);
         await setRequestContext(tx, staff("branch_manager"));
         await tx.execute(enqueue(A, "branch_manager", B1, { type: "overdue_reminder", recipient: unenrolled }));
       }),
@@ -811,6 +835,7 @@ describe("app_message_recipient (system actor only)", () => {
   async function recipientsAfter(
     change: (tx: Tx, studentId: string, guardianId: string) => Promise<unknown>,
     who = recipientIn(B1),
+    db: Db = app.db,
   ) {
     const { studentId, guardianId } = who;
     const ids = ["00000000-0000-4000-800c-000000000001", "00000000-0000-4000-800c-000000000002"];
@@ -842,7 +867,7 @@ describe("app_message_recipient (system actor only)", () => {
             from unnest(array[${ids[0]}, ${ids[1]}]::uuid[]) as m(id) cross join lateral app_message_recipient(m.id) r order by 1`,
       );
       return { got, phones };
-    });
+    }, db);
   }
 
   it("reports a guardian no longer linked, and gives no phone for it", async () => {
@@ -913,10 +938,17 @@ describe("app_message_recipient (system actor only)", () => {
   });
 
   it("reports a student who left the message's branch, and gives no phone", async () => {
-    // A student of branch 1 without an enrolment there (else that enrolment keeps them in it).
+    // A student of branch 1 without an enrolment there (else that enrolment keeps them in it). Since
+    // 0062 a student changes branch only by a branch transfer, which leaves an enrolment behind, so
+    // the app cannot reach this state; it is made as the owner role, with the transfer's marker
+    // (app_message_recipient is a definer: it answers the same for either role).
     const { got } = await recipientsAfter(
-      (tx, studentId) => tx.execute(sql`update student set branch_id = ${B2} where id = ${studentId}`),
+      async (tx, studentId) => {
+        await tx.execute(sql`select set_config('app.student_branch_move', ${studentId}, true)`);
+        await tx.execute(sql`update student set branch_id = ${B2} where id = ${studentId}`);
+      },
       recipientIn(B1, A, false),
+      owner.db,
     );
     expect(got.map((x) => [x.recipient_kind, x.in_branch, x.phone])).toEqual([
       ["guardian", false, null],
