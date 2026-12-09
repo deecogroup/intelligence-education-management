@@ -179,9 +179,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `studentReport` | Học viên theo tháng | | Report title and menu entry. |
 | `newEnrolments` | Ghi danh mới | Đăng ký mới | An enrolment that is neither a renewal nor a re-enrolment of a returning student. Follows `enrolment` = Ghi danh (Q5). |
 | `renewals` | Gia hạn | Tái tục | Enrolments that renewed a renewal task (#127). |
-| `returningStudents` | Ghi danh lại | Học lại | A further enrolment of a student who already has an earlier one and is not a renewal. |
-| `leavers` | Nghỉ học | | Students whose status became "Đã nghỉ" in the month; counted once per student, branch and month. |
-| `leavingReasonNone` | Chưa ghi lý do | | Leavers with no leaving reason recorded. |
+| `returningStudents` | Quay lại học | Ghi danh lại (reads like a renewal), Học lại | A further enrolment of a student who already has an earlier one and is not a renewal. |
+| `leavers` | Nghỉ học | Bỏ học | Students whose status became "Đã nghỉ" in the month; counted once per student, branch and month. |
+| `leavingReasonNone` | Chưa ghi lý do | Không rõ lý do | Leavers with no leaving reason recorded. |
+| `studentReportSheets` | Tổng hợp / Ghi danh / Nghỉ học | Đăng ký | Excel sheet names of the students report; the middle one follows `enrolment` (Q5). |
 
 ## 4. Classes, sessions and rooms
 

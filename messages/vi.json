@@ -3544,7 +3544,7 @@
   },
   "studentReport": {
     "title": "Học viên theo tháng",
-    "intro": "Số ghi danh mới, gia hạn, ghi danh lại và học viên nghỉ học theo từng tháng và chi nhánh, kèm lý do nghỉ học. Ghi danh tính theo ngày bắt đầu học, không gồm ghi danh đã hủy và ghi danh do chuyển chi nhánh hoặc chuyển khóa. Học viên nghỉ học tính theo ngày chuyển sang trạng thái Đã nghỉ, mỗi học viên một lần trong tháng. Báo cáo này không có số tiền.",
+    "intro": "Số ghi danh mới, gia hạn, học viên quay lại học và học viên nghỉ học theo từng tháng và chi nhánh, kèm lý do nghỉ học. Ghi danh tính theo ngày bắt đầu học, không gồm ghi danh đã hủy và ghi danh do chuyển chi nhánh hoặc chuyển khóa. Học viên nghỉ học tính theo ngày chuyển sang trạng thái Đã nghỉ, mỗi học viên một lần trong tháng. Báo cáo này không có số tiền.",
     "filters": {
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
@@ -3564,7 +3564,7 @@
       "label": "Tổng của báo cáo",
       "new": "Ghi danh mới",
       "renewal": "Gia hạn",
-      "returning": "Ghi danh lại",
+      "returning": "Quay lại học",
       "left": "Nghỉ học"
     },
     "columns": {
@@ -3572,7 +3572,7 @@
       "branch": "Chi nhánh",
       "new": "Ghi danh mới",
       "renewal": "Gia hạn",
-      "returning": "Ghi danh lại",
+      "returning": "Quay lại học",
       "left": "Nghỉ học",
       "none": "Chưa ghi lý do",
       "kind": "Loại",
@@ -3597,7 +3597,7 @@
     "kinds": {
       "new": "Ghi danh mới",
       "renewal": "Gia hạn",
-      "returning": "Ghi danh lại",
+      "returning": "Quay lại học",
       "left": "Nghỉ học"
     },
     "sections": {
@@ -3626,7 +3626,7 @@
     },
     "export": {
       "summarySheet": "Tổng hợp",
-      "enrolmentsSheet": "Đăng ký",
+      "enrolmentsSheet": "Ghi danh",
       "leaversSheet": "Nghỉ học",
       "totals": "Tổng cộng",
       "stillLeft": "Chưa quay lại"

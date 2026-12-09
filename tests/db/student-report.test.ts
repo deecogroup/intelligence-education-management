@@ -373,7 +373,7 @@ describe("lists, audit and the file", () => {
       const zip = unzipSync(bytes);
       const text = strFromU8(zip["xl/sharedStrings.xml"]);
       expect(Object.keys(zip).filter((k) => k.startsWith("xl/worksheets/sheet"))).toHaveLength(3);
-      for (const name of ["Tổng hợp", "Đăng ký", "Nghỉ học"]) expect(strFromU8(zip["xl/workbook.xml"])).toContain(name);
+      for (const name of ["Tổng hợp", "Ghi danh", "Nghỉ học"]) expect(strFromU8(zip["xl/workbook.xml"])).toContain(name);
       expect(text).not.toMatch(/Số tiền|Giá|Hoa hồng/);
       expect(e.enrolmentId).toBeTruthy();
       const entries = await rows<{ branch_id: string; data: Record<string, unknown> }>(tx, sql`select branch_id, data from audit_log where action = 'student_report.exported' order by branch_id`);

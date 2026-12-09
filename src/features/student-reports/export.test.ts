@@ -34,7 +34,7 @@ describe("studentReportSheets", () => {
     labels,
   );
   it("has the three sheets in order", () => {
-    expect(sheets.map((s) => s.name)).toEqual(["Tổng hợp", "Đăng ký", "Nghỉ học"]);
+    expect(sheets.map((s) => s.name)).toEqual(["Tổng hợp", "Ghi danh", "Nghỉ học"]);
   });
   it("sheet 1 has a header, branch rows, a combined row per month for several branches and a total", () => {
     const rows = sheets[0].rows;

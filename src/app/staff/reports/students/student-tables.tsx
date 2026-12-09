@@ -8,7 +8,7 @@ import { studentReportListQuery, type LeavingReasonKey } from "@/features/studen
 
 // Reports > Students (issue #169): two small tables per month and branch (enrolments; leavers with
 // reasons), so none needs a horizontal scroll at 1280 px; a table from lg up and one card per row
-// below. Every non-zero count links to the student list behind it. No money anywhere.
+// below (cards skip all-zero months and zero reasons, so a phone screen stays short). Every non-zero count links to the student list behind it. No money anywhere.
 type Line = { key: string; month: string | null; branchId: string | null; branchName: string; combined: boolean; figures: StudentReportFigures };
 type Col = { key: string; label: string; kind: StudentReportKind; reason?: LeavingReasonKey; value: (f: StudentReportFigures) => number };
 
@@ -98,11 +98,11 @@ export function StudentReportTables({ report, from, to, selectedBranchId, showBr
             </Table>
           </div>
           <ul className="flex flex-col gap-3 lg:hidden" data-testid={`student-report-cards-${set.id}`}>
-            {[...lines, totalLine].map((l) => (
+            {[...lines, totalLine].filter((l) => l === totalLine || set.cols.some((c) => c.value(l.figures) > 0)).map((l) => (
               <li key={l.key} className="min-w-0 rounded-lg border p-3" data-testid={`student-report-card-${set.id}`}>
                 <div className="font-medium break-words">{l.month === null ? t("totalRow") : `${monthText(l.month)} · ${lineName(l)}`}</div>
                 <dl className="mt-2 grid grid-cols-1 gap-1 text-sm">
-                  {set.cols.map((c) => (
+                  {set.cols.filter((c) => !c.reason || c.value(l.figures) > 0).map((c) => (
                     <div key={c.key} className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">{c.label}</dt>
                       <dd className="text-right tabular-nums">{cellOf(set.id, l, c)}</dd>
