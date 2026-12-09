@@ -1838,3 +1838,27 @@ export async function ensureDraftStatement(t: SeedCenter, branchId: string, mont
     return r.id;
   });
 }
+
+/**
+ * Removes the sales targets of `month` (`YYYY-MM`) at the seed center, and the audit entries that
+ * wrote them (issue #150 end-to-end tests set targets in a month the seed leaves empty).
+ */
+export async function deleteSalesTargetsOf(t: SeedCenter, month: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove sales targets (see .env.example)");
+  await withRlsLifted(ownerUrl, ["sales_target", "audit_log"], async (q) => {
+    const ids = (await q`select id from sales_target where tenant_id = ${t.id} and month = ${`${month}-01`}::date`) as unknown as { id: string }[];
+    await q`delete from audit_log where tenant_id = ${t.id} and entity_type = 'sales_target' and data->>'month' = ${`${month}-01`}`;
+    if (ids.length > 0) await q`delete from sales_target where tenant_id = ${t.id} and id in ${q(ids.map((r) => r.id))}`;
+  });
+}
+
+/** The sales targets of `month` at `branchId` as the audit log sees them: the action of each entry, oldest first. */
+export async function salesTargetAuditActions(t: SeedCenter, branchId: string, month: string): Promise<string[]> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(
+      sql`select action from audit_log where entity_type = 'sales_target' and branch_id = ${branchId} and data->>'month' = ${`${month}-01`} order by occurred_at, id`,
+    )) as unknown as { action: string }[];
+    return rows.map((r) => r.action);
+  });
+}

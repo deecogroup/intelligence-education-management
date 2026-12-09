@@ -341,6 +341,28 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["commission/approvals"]).toEqual({ action: "read", resource: "commission_statement_approval" });
   });
 
+  it("sales targets (issue #150, defaults rows 141, 181): owner and branch managers write, readers are owner, branch managers, accountants and own-row sales; HR and teachers 403", () => {
+    expect(allowed("sales_targets", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    // Branch managers are in the write list; authorizeSalesTargetWrite() then needs the tenant setting.
+    expect(allowed("sales_targets", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of ["hr", "teacher"] as const) {
+      expect(can(ctx(role), "read", "sales_targets", X)).toBe(false);
+      expect(() => authorize(ctx(role), "read", "sales_targets", X)).toThrow(ForbiddenError);
+      expect(can(ctx(role), "write", "sales_targets", X)).toBe(false);
+    }
+    for (const role of ["accountant", "sales"] as const) expect(can(ctx(role), "write", "sales_targets", X)).toBe(false);
+    for (const role of ["branch_manager", "accountant"] as const) expect(can(ctx(role), "read", "sales_targets", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "sales_targets", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "sales_targets", X)).toBe(true);
+    expect(can(ctx("owner"), "write", "sales_targets", Y)).toBe(true);
+    // Sales read `own` rows only: a subject is required, and it must be themselves.
+    expect(() => authorize(ctx("sales"), "read", "sales_targets", X)).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "read", "sales_targets", X, { ownRows: true })).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "read", "sales_targets", X, { subjectUserId: ctx("sales").userId })).not.toThrow();
+    expect(() => authorize(ctx("sales"), "read", "sales_targets", X, { subjectUserId: "00000000-0000-4000-8000-0000000000ff" })).toThrow(ForbiddenError);
+    expect(STAFF_SECTION_PERMISSIONS["commission/targets"]).toEqual({ action: "read", resource: "sales_targets" });
+  });
+
   it("unassigned commission payments (issue #152, defaults rows 165, 168): owner, branch managers and accountants of the branch read; nobody writes; sales, HR and teachers 403", () => {
     expect(allowed("commission_unassigned", "read")).toEqual(["owner", "branch_manager", "accountant"]);
     expect(allowed("commission_unassigned", "write")).toEqual([]);
