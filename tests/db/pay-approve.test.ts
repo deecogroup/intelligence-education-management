@@ -1,4 +1,4 @@
-// Pay statement review, adjustments and approval (issue #143, drizzle/0095_pay_statement_approve.sql;
+// Pay statement review, adjustments and approval (issue #143, drizzle/0097_pay_statement_approve.sql;
 // defaults rows 64, 211, 212, 226): adjustments (bonus or deduction, signed amount, a note) on
 // drafts only; app_pay_approve_statements approves several parts at once, locking them in id
 // order, checking versions, all or nothing, naming the refused part; approval refuses a line whose
@@ -25,7 +25,8 @@ import { REAPPLY_0087, ROLLBACK_0087 } from "./rollback-0087";
 import { REAPPLY_0092, ROLLBACK_0092 } from "./rollback-0092";
 import { CLEAR_0093, DOWN_0093, REAPPLY_0093, ROLLBACK_0093 } from "./rollback-0093";
 import { CLEAR_0094, DOWN_0094, REAPPLY_0094, ROLLBACK_0094, UP_0094 } from "./rollback-0094";
-import { ACTIONS_0095, CLEAR_0095, DOWN_0095, REAPPLY_0095, ROLLBACK_0095, UP_0095 } from "./rollback-0095";
+import { CLEAR_0096, DOWN_0096, REAPPLY_0096, ROLLBACK_0096, UP_0096 } from "./rollback-0096";
+import { ACTIONS_0097, CLEAR_0097, DOWN_0097, REAPPLY_0097, ROLLBACK_0097, UP_0097 } from "./rollback-0097";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -488,11 +489,11 @@ describe("pay_statement approval, adjustment and export entries are restricted a
     const cats = await inRollback(ctx("owner"), (tx) =>
       rows<{ action: string; cat: string }>(
         tx,
-        sql`select a as action, app_audit_action_category(a) as cat from unnest(${sql.raw(`ARRAY[${ACTIONS_0095.map((a) => `'${a}'`).join(", ")}]`)}) a order by a collate "C"`,
+        sql`select a as action, app_audit_action_category(a) as cat from unnest(${sql.raw(`ARRAY[${ACTIONS_0097.map((a) => `'${a}'`).join(", ")}]`)}) a order by a collate "C"`,
       ),
     );
-    expect(cats).toEqual([...ACTIONS_0095].sort().map((action) => ({ action, cat: "pay" })));
-    for (const a of ACTIONS_0095) expect(AUDIT_RESTRICTED_ACTIONS[a]).toBe("pay");
+    expect(cats).toEqual([...ACTIONS_0097].sort().map((action) => ({ action, cat: "pay" })));
+    for (const a of ACTIONS_0097) expect(AUDIT_RESTRICTED_ACTIONS[a]).toBe("pay");
   });
 
   it("are read by the pay readers of their branch only", async () => {
@@ -524,7 +525,7 @@ describe("pay_statement approval, adjustment and export entries are restricted a
 
 // ===== Rollback =======================================================================================
 
-describe("rollback of 0095 (drizzle/down/0095_pay_statement_approve.sql)", () => {
+describe("rollback of 0097 (drizzle/down/0097_pay_statement_approve.sql)", () => {
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: T | Error = new Error("not run");
@@ -561,27 +562,30 @@ describe("rollback of 0095 (drizzle/down/0095_pay_statement_approve.sql)", () =>
     const err = await ownerRolledBack(async (tx) => {
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await insertEntry(tx);
-      await tx.unsafe(DOWN_0095);
+      await tx.unsafe(DOWN_0097);
       return "ran";
     });
-    expect((err as Error).message).toMatch(/audit_log has pay statement approval, adjustment or export entries; remove them by hand before rolling back 0095/);
+    expect((err as Error).message).toMatch(/audit_log has pay statement approval, adjustment or export entries; remove them by hand before rolling back 0097/);
   });
 
-  it("drops the approve function, restores 0087's guard, 0094's list and 0093's category; the up file restores them; older chains roll 0095 back first", async () => {
+  it("drops the approve function, restores 0087's guard, 0096's list and 0093's category; the up file restores them; older chains roll 0097 back first", async () => {
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await insertEntry(tx);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       const before = await state(tx);
-      await tx.unsafe(CLEAR_0095);
-      await tx.unsafe(DOWN_0095);
+      await tx.unsafe(CLEAR_0097);
+      await tx.unsafe(DOWN_0097);
       const down = await state(tx);
       const guard0087 = (await tx<{ h: string }[]>`select md5(${GUARD_0087}) as h`)[0].h;
-      await tx.unsafe(UP_0095);
+      await tx.unsafe(UP_0097);
       const up = await state(tx);
-      await tx.unsafe(ROLLBACK_0095);
+      await tx.unsafe(ROLLBACK_0097);
       const again = await state(tx);
-      await tx.unsafe(REAPPLY_0095);
+      await tx.unsafe(REAPPLY_0097);
+      await tx.unsafe(ROLLBACK_0096);
+      const at0094 = await state(tx);
+      await tx.unsafe(REAPPLY_0096);
       await tx.unsafe(ROLLBACK_0094);
       const at0093 = await state(tx);
       await tx.unsafe(REAPPLY_0094);
@@ -593,7 +597,7 @@ describe("rollback of 0095 (drizzle/down/0095_pay_statement_approve.sql)", () =>
       await tx.unsafe(ROLLBACK_0087);
       const at0086 = await state(tx);
       await tx.unsafe(REAPPLY_0087);
-      return { before, down, guard0087, up, again, at0093, at0092, at0086, last: await state(tx) };
+      return { before, down, guard0087, up, again, at0094, at0093, at0092, at0086, last: await state(tx) };
     });
     if (out instanceof Error) throw out;
     expect(out.before).toMatchObject({ fns: 1, cat: "pay", built: "pay" });
@@ -601,11 +605,15 @@ describe("rollback of 0095 (drizzle/down/0095_pay_statement_approve.sql)", () =>
     expect(out.down).toMatchObject({ fns: 0, cat: null, built: "pay", guard: out.guard0087 });
     expect(out.down.actions).not.toContain("pay_statement.approved");
     expect(out.down.actions).toContain("'pay_statement.discarded'");
-    // 0094 (#154, trial lessons) is older: its actions stay.
+    // 0094 (#154, trial lessons) and 0096 (#131, message log) are older: their actions stay.
     expect(out.down.actions).toContain("'trial.cancelled'");
+    expect(out.down.actions).toContain("'message.retried'");
     expect(out.before.guard).not.toBe(out.guard0087);
     expect(out.up).toEqual(out.before);
     expect(out.again).toEqual(out.down);
+    expect(out.at0094).toMatchObject({ fns: 0, cat: null, built: "pay", guard: out.guard0087 });
+    expect(out.at0094.actions).not.toContain("message.viewed");
+    expect(out.at0094.actions).toContain("'trial.cancelled'");
     expect(out.at0093).toMatchObject({ fns: 0, cat: null, built: "pay", guard: out.guard0087 });
     expect(out.at0093.actions).not.toContain("trial.");
     expect(out.at0093.actions).toContain("'pay_statement.discarded'");
@@ -614,15 +622,17 @@ describe("rollback of 0095 (drizzle/down/0095_pay_statement_approve.sql)", () =>
     expect(out.last).toEqual(out.before);
   });
 
-  it("is chained newest first: ROLLBACK_0094 starts with ROLLBACK_0095 and REAPPLY_0094 ends with REAPPLY_0095, and every older chain inherits it", () => {
-    expect(ROLLBACK_0094).toBe(`${ROLLBACK_0095}\n${CLEAR_0094}\n${DOWN_0094}`);
-    expect(REAPPLY_0094).toBe(`${UP_0094}\n${REAPPLY_0095}`);
+  it("is chained newest first: ROLLBACK_0096 starts with ROLLBACK_0097 and REAPPLY_0096 ends with REAPPLY_0097, and every older chain inherits it", () => {
+    expect(ROLLBACK_0096).toBe(`${ROLLBACK_0097}\n${CLEAR_0096}\n${DOWN_0096}`);
+    expect(REAPPLY_0096).toBe(`${UP_0096}\n${REAPPLY_0097}`);
+    expect(ROLLBACK_0094).toBe(`${ROLLBACK_0096}\n${CLEAR_0094}\n${DOWN_0094}`);
+    expect(REAPPLY_0094).toBe(`${UP_0094}\n${REAPPLY_0096}`);
     expect(ROLLBACK_0093).toBe(`${ROLLBACK_0094}\n${CLEAR_0093}\n${DOWN_0093}`);
-    expect(ROLLBACK_0093.startsWith(`${ROLLBACK_0095}\n`)).toBe(true);
-    expect(REAPPLY_0093.endsWith(`\n${REAPPLY_0095}`)).toBe(true);
-    expect(ROLLBACK_0092.startsWith(`${ROLLBACK_0095}\n`)).toBe(true);
-    expect(REAPPLY_0092.endsWith(`\n${REAPPLY_0095}`)).toBe(true);
-    expect(ROLLBACK_0087.startsWith(`${ROLLBACK_0095}\n`)).toBe(true);
-    expect(REAPPLY_0087.endsWith(`\n${REAPPLY_0095}`)).toBe(true);
+    expect(ROLLBACK_0093.startsWith(`${ROLLBACK_0097}\n`)).toBe(true);
+    expect(REAPPLY_0093.endsWith(`\n${REAPPLY_0097}`)).toBe(true);
+    expect(ROLLBACK_0092.startsWith(`${ROLLBACK_0097}\n`)).toBe(true);
+    expect(REAPPLY_0092.endsWith(`\n${REAPPLY_0097}`)).toBe(true);
+    expect(ROLLBACK_0087.startsWith(`${ROLLBACK_0097}\n`)).toBe(true);
+    expect(REAPPLY_0087.endsWith(`\n${REAPPLY_0097}`)).toBe(true);
   });
 });

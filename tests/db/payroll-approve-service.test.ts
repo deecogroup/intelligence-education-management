@@ -373,7 +373,7 @@ describe("approvePayStatements (AC2)", () => {
     expect(okData(r.approved).approved[0].totalVnd).toBe(8 * 260_000);
   });
 
-  it("a negative total can be approved (defaults row 235); an unknown part is not found; duplicates and an empty list are invalid", async () => {
+  it("a negative total can be approved (defaults row 239); an unknown part is not found; duplicates and an empty list are invalid", async () => {
     const r = await inRollback(HR, async (tx) => {
       const b = await built(tx);
       const made = okData(await addPayAdjustment({ tx }, HR, bonus(b, { teacherId: T2, branchId: B2, statementVersion: null, kind: "deduction", amountVnd: 90_000 })));

@@ -1091,7 +1091,7 @@ and triggers use). No audit actions. Tested as `iem_app` in
 | `message_template_default` | Platform (integrations, content from ux-content #82) | none: platform data, no `tenant_id`, RLS forced | read by any app context with a tenant; written only by the owner role with no tenant context (`message_template_default_sync`, the template sync); trigger `message_template_default_guard`: a stored revision only switches `active` | S |
 | `message_template` | Platform | tenant | INSERT, UPDATE by the owner (`user` actor), INSERT stamped `created_by` = self; no DELETE (restrictive `USING (false)`); trigger `message_template_guard` (every role, incl. `iem_owner`): a stored revision only switches `active` | S I, U on `active`, `updated_at` |
 | `message_setting` | Platform | tenant | INSERT, UPDATE, DELETE by the owner only, stamped `updated_by` = self | S I D, U on `sending_mode`, `enabled`, `version`, `updated_by`, `updated_at` |
-| `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher, each only for the types of its role (`app_message_type_allowed`, `MESSAGE_TYPES_BY_ROLE`, ADR `0011` §3: no tuition messages from teachers), with `requested_by` = self and only a queued request (`params = '{}'`, `occasion = ''`; no text, status, channel, template, cost, provider id, error, attempt); for every actor the recipient belongs to the branch (`app_message_recipient_in_branch`: student's home branch or an enrolment there; a guardian linked to the student, and only for owner, branch manager, accountant, sales or `system`, so a teacher enqueues student recipients only); for staff the related record exists, is in the branch and belongs to the student (`app_message_related_belongs`); `related_type` in `MESSAGE_RELATED_TYPES`, the related type the message type's own (`message_type_related_check`, `MESSAGE_RELATED_TYPE_OF`) and a consent request only to a guardian (CHECKs, every actor); UPDATE: `system` only; DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
+| `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher, each only for the types of its role (`app_message_type_allowed`, `MESSAGE_TYPES_BY_ROLE`, ADR `0011` §3: no tuition messages from teachers), with `requested_by` = self and only a queued request (`params = '{}'`, `occasion = ''`; no text, status, channel, template, cost, provider id, error, attempt); for every actor the recipient belongs to the branch (`app_message_recipient_in_branch`: student's home branch or an enrolment there; a guardian linked to the student, and only for owner, branch manager, accountant, sales or `system`, so a teacher enqueues student recipients only); for staff the related record exists, is in the branch and belongs to the student (`app_message_related_belongs`); `related_type` in `MESSAGE_RELATED_TYPES`, the related type the message type's own (`message_type_related_check`, `MESSAGE_RELATED_TYPE_OF`) and a consent request only to a guardian (CHECKs, every actor); UPDATE: `system` only (since `0096` also the owner's or a branch manager's one retry of a `failed` row, see "Migrated: message log"); DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
 | `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE: `anonymous` only (since `0040` also `system` when `current_user` is the owner role, i.e. inside `app_portal_link_create`); DELETE: `anonymous`, used or expired links only (cleanup); INSERT: `system` only (plain INSERT, no `RETURNING`); since `0040` these policies bind only the definers `app_portal_link_create`/`app_portal_link_redeem` (the app role keeps DELETE and SELECT of `tenant_id` and `expires_at`, see "Migrated: signed portal links"); `expires_at` at most 30 days after `created_at` (CHECK); trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | D, S on `tenant_id`, `expires_at` (since `0040`; was S I D, U on `used_at`, `expires_at`) |
 
 - **Idempotency** (#80 AC6): `message_idempotency_key`, `UNIQUE NULLS NOT DISTINCT (tenant_id,
@@ -6774,7 +6774,7 @@ each, one waiting entry per branch, in both centers. Tests: `tests/db/pay-waitin
 
 Journal idx 74, tag `0089_pay_rate_pick` (`when` 1796789000000, after
 `0087_pay_and_waiting_lists`, idx 73; snapshot `0089_snapshot.json` chained after
-`0087_snapshot.json`). 0088 is held by another branch: whichever of the two merges second
+`0087_snapshot.json`). 0088 is held by another branch (#131; it landed as 0096): whichever of the two merges second
 rechains after the other, its audit action list and `app_audit_action_category` the union of
 both. No table, column, index, policy or grant changes: 0087's `pay_rate` (one row per branch, its
 guards and row security) is used as it is. Defaults rows 13 and 64.
@@ -6888,7 +6888,7 @@ family and readers, rollback), `src/lib/audit/metadata.test.ts`, `src/lib/audit/
 Journal idx 75, tag `0090_room_bookings` (`when` 1796790000000, after `0089_pay_rate_pick`,
 idx 74; snapshot `0090_snapshot.json` chained after `0089_snapshot.json`; rechained after #141
 landed first: the audit action list is 0089's plus `room_booking.*`, and
-`app_audit_action_category` stays 0089's. 0088 is assigned to another branch: if it lands later it
+`app_audit_action_category` stays 0089's. 0088 is assigned to another branch (#131; it landed as 0096): if it lands later it
 rechains after 0090 and, if it changes the audit action list, writes the union). Slice C's room calendar and booking dialog on the
 `room_booking` table of 0086 (#76). Rollback `drizzle/down/0090_room_bookings.sql` refuses while a
 `room_booking.*` audit entry exists, then restores 0086's `room_booking_guard`, the app's `DELETE`
@@ -7254,7 +7254,7 @@ landed first); renumbered 0093 and rechained after 0092 (#100) when that landed 
 sorts above every snapshot on main (drizzle-kit diffs against the highest-numbered snapshot file).
 0091 is a retired number. The audit action list is 0092's (0090's plus `class.clash_overridden`)
 plus the six actions below, and `app_audit_action_category` is 0092's (= 0089's: neither 0090 nor
-0092 changes it) plus them. 0088 is held by another branch: if it lands later it takes a number
+0092 changes it) plus them. 0088 is held by another branch (#131; it landed as 0096): if it lands later it takes a number
 above 0093, rechains after 0093 and writes the union of the audit action list and
 `app_audit_action_category`. No table, column, index, policy or grant changes: 0087's
 `payroll_period`, `pay_statement` and `pay_statement_line` (rows, guards, row security) are used as
@@ -7427,8 +7427,9 @@ writes them again), then restores everything below verbatim (0093's audit action
 message type CHECKs, `app_message_rules` and `app_message_type_allowed`, 0043's
 `app_message_render_values` and `app_message_obsolete`, 0054's `app_message_related_holds` and
 `app_class_roster`, 0051's lead policies for every role). Trial places and the stages they moved
-stay. `ROLLBACK_0094` (`tests/db/rollback-0094.ts`) runs `ROLLBACK_0095` (#143, newer) first and
-`REAPPLY_0094` (= `UP_0094` + `REAPPLY_0095`) re-applies it last; it clears those rows first; `ROLLBACK_0093`
+stay. `ROLLBACK_0094` (`tests/db/rollback-0094.ts`) runs `ROLLBACK_0096` (#131, newer, which runs
+`ROLLBACK_0097`, #143, first) first and `REAPPLY_0094` (= `UP_0094` + `REAPPLY_0096`) re-applies it
+last; it clears those rows first; `ROLLBACK_0093`
 (`tests/db/rollback-0093.ts`, #142) runs it first and `REAPPLY_0093` (= `UP_0093` +
 `REAPPLY_0094`) re-applies it last, so every older chain (`ROLLBACK_0092`, `ROLLBACK_0090`, ...)
 inherits it. Tests: `tests/db/trial-booking.test.ts`
@@ -7678,18 +7679,153 @@ on and off; consent yes/no; cancel before and after attendance; attendance save 
 the lead and writes `lead.moved`), unit tests of the pure rules, and a Playwright test of booking and
 the roster tag at 375 and 1280 px.
 
-### Migrated: pay statement review and approval (issue #143, `drizzle/0095_pay_statement_approve.sql`)
+### Migrated: message log and the retry by hand (issue #131, `drizzle/0096_message_log.sql`, ADR `0011` §3e)
 
-Journal idx 79, tag `0095_pay_statement_approve` (`when` 1796795000000, after
-`0094_trial_booking` (#154), idx 78, `when` 1796794000000; snapshot `0095_snapshot.json` chained
-after `0094_snapshot.json`). First chained after `0093_pay_statement_build` (idx 77); rechained
-after 0094 when #154 merged first. Drizzle-visible: the audit action list (0094's, i.e. 0093's plus
-`trial.booked` / `trial.cancelled`, plus the four actions below). Hand-written:
-`app_audit_action_category` (0093's, which 0094 left unchanged, plus the four),
-`pay_statement_guard` (0087's plus one approval check) and `app_pay_approve_statements`. No other
-object is touched by both 0094 and 0095. No table, column, index, policy or grant changes:
-adjustments, approval and the teacher's view use 0087's rows, row security and guards. Defaults
-rows 13, 33, 64, 210, 211, 212, 226 and 235 (new, a guess: a negative total).
+The owner and branch managers see every message (sent, held, skipped, failed with its reason)
+with its cost, open one to read its text and related record, and retry a failed one once.
+Journal idx 79, tag `0096_message_log` (`when` 1796796000000, after `0094_trial_booking`, idx
+78; snapshot `0096_snapshot.json` chained after 0094's; first written as 0088 at idx 72 after
+0085, renumbered 0096 when 0086-0094 merged first; 0095 was held by another branch, #143, which
+landed as 0097 and rechained after this one). A migration that merges after this
+one takes a `when` above 1796796000000, the next idx and a snapshot chained after
+`0096_snapshot.json`; one that changes the audit action list, `app_audit_action_category`,
+`message_guard` or `message_update` starts from 0096's versions. 0096 restates the audit action
+list as 0094's plus `message.viewed` and `message.retried` (`app_audit_action_category` is
+unchanged: 0093's, not restated), and `message_guard` / `message_update` as 0045's / 0030's plus
+the retry (no migration from 0086 to 0094 touched them, nor the log indexes). Rollback
+`drizzle/down/0096_message_log.sql`: refuses while a message was retried or `audit_log` holds
+`message.viewed` / `message.retried`; otherwise exact (the audit list back to 0094's verbatim),
+except that `recipient_phone_masked` values go with the column (display only). `ROLLBACK_0096`
+(`tests/db/rollback-0096.ts`) = `CLEAR_0096` (those entries and retried rows) + the down script;
+`ROLLBACK_0094` now runs it first and `REAPPLY_0094` (= `UP_0094` + `REAPPLY_0096`) re-applies it
+last (and `ROLLBACK_0096` runs `ROLLBACK_0097`, #143, first; `REAPPLY_0096` = `UP_0096` +
+`REAPPLY_0097`), so `ROLLBACK_0093` / `REAPPLY_0093` and every older chain inherit it. Older tests that run a
+down script restoring `message_guard`, the message CHECKs or the audit list on their own (0033,
+0037 and 0082 rollback tests) go through those chains (`ROLLBACK_0094` / `ROLLBACK_0089`) and call
+`dropAuditRowsOutside` with the down scripts they run. Tests: `tests/db/message-log.test.ts`.
+
+**Schema** (`message`, no new table):
+
+| Column / object | Meaning |
+|---|---|
+| `recipient_phone_masked text` | `*******123` (`maskPhone()`, CHECK `message_recipient_phone_masked_check`, the `MASKED_PHONE_PATTERN` of `message_send_log`): the number of the last channel call. Set by the worker with `sending` (a delivery column: system only). NULL before any call and on older rows |
+| `retried_at`, `retried_by` (FK `app_user`, index `message_tenant_retried_by_idx`), `retry_error_code` | The retry by hand: set together, once (`message_retry_check`; `retry_error_code` in `MESSAGE_RETRYABLE_ERRORS` = `MESSAGE_ERRORS` without `send_unknown`) |
+| `message_tenant_created_idx (tenant_id, created_at DESC, id DESC)` | Owner's all-branches log page |
+| `message_tenant_branch_created_idx`, `message_tenant_student_created_idx` | Now end in `id DESC` (keyset pages per branch and per student) |
+| `message_update` (restrictive) | `system`, OR a signed-in owner or branch manager on a row that is `failed`, not retried, not `send_unknown`, making it `queued` with `retried_by` = self |
+| `message_guard` | 0045's plus: `failed` -> `queued` only as that retry (send_after = retried_at = now(), retried_by = caller, retry_error_code = old code, last_error_code NULL, nothing else changes); the retry columns never change otherwise; `recipient_phone_masked` joins the delivery columns |
+| Grants | `iem_app` UPDATE on the four new columns |
+| Audit | `message.viewed` (metadata `source`: `log` / `student_profile`), `message.retried` (metadata `errorCode`); entity `message`, branch = the message's; not restricted (no recipient, phone, text or type) |
+
+**Who** (defaults rows 235-238): reads are the existing `message_select` (owner, branch managers
+of the branch, `system`); accountant, HR, sales and teacher read no row (tested), and get 403 from
+the app before any query. No definer: everything runs as the caller (`withTenant`).
+
+#### Contract for the builder (slice B)
+
+1. **Permission resource** `message_log` (`src/lib/permissions/map.ts`): read and write = owner
+   `all`, branch manager `branch`; nobody else. Add it to `PERMISSION_RESOURCES`, `roles.md`
+   (bullet added) and `map.test.ts`. Nav: staff segment `messages` (label "Tin nhắn", ux-content
+   decides; `requires: { action: "read", resource: "message_log" }`) and
+   `STAFF_SECTION_PERMISSIONS`. A refused request is `authorize()`'s audited 403.
+2. **Feature** `src/features/message-log/` (`service.ts` with `import "server-only"`, `types.ts`,
+   `params.ts` for the URL filters with unit tests):
+   - `listMessages(ctx, filters: MessageLogFilters, cursor: MessageLogCursor | null, limit = 50):
+     Promise<{ rows: MessageLogRow[]; totals: { count: number; costVnd: number }; nextCursor:
+     MessageLogCursor | null }>`. `MessageLogFilters = { from: string; to: string /* local
+     YYYY-MM-DD, inclusive; default the last 30 days */; branchId: string | null; types:
+     MessageType[]; statuses: MessageStatus[] /* empty = every status but forwarded, row 235 */;
+     studentId: string | null }`. The local days become UTC bounds with the tenant's time zone
+     (`created_at >= from 00:00 local`, `< to + 1 day 00:00 local`). A `branchId` outside the
+     caller's branches is a 403 (`authorize` with that branch), never an empty page.
+   - Row query (as the caller; RLS keeps the branch and role rules):
+     `... from message m join branch b ... join student s ... left join guardian g on g.id =
+     m.guardian_id left join student_guardian sg on (sg.student_id, sg.guardian_id) =
+     (m.student_id, m.guardian_id) where <filters> and (m.created_at, m.id) < ($cursorAt,
+     $cursorId) order by m.created_at desc nulls last, m.id desc nulls last limit $limit + 1`
+     (that exact order matches the indexes; EXPLAIN shows an index scan without a sort per
+     branch). Totals: `count(*)` and `coalesce(sum(cost_vnd), 0)` over the same filters without
+     the cursor, one query. Never select `rendered_text` in the list.
+   - `MessageLogRow = { id, createdAt, sentAt: Date | null, branchId, branchName, studentId,
+     studentName, recipientKind: "guardian" | "student", recipientName, relationship:
+     GuardianRelationship | null, recipientPhoneMasked: string | null, messageType, channel:
+     MessageChannel | null, status: MessageStatus, errorCode: MessageError | null,
+     retryErrorCode: MessageRetryableError | null, retried: boolean, costVnd: number | null }`.
+     Money as integer đồng (`cost_vnd` is bigint `mode: "number"`), shown with `formatVnd`.
+   - `listStudentMessages(ctx, studentId, cursor, limit = 20)`: the same rows for one student
+     (index `message_tenant_student_created_idx`), every status but forwarded, no date filter.
+     The student profile shows the section only when `can(session, "read", "message_log",
+     student.branchId)`; for other roles it is absent (not a 403 on the profile).
+   - `getMessage(ctx, id, source: MessageViewSource): Promise<MessageDetail | null>`: the row
+     plus `renderedText`, `attempts`, `lastAttemptAt`, `sendAfter`, `requestedByName`,
+     `retriedAt`, `retriedByName`, `related` and `canRetry` (= status `failed`, not retried, code
+     not `send_unknown`, and `can(session, "write", "message_log", branchId)`). In the same
+     transaction, `writeAudit(tx, { action: "message.viewed", entityType: "message", entityId: id,
+     branchId, metadata: { source } })`. Null (unknown id, another branch or tenant) answers 404
+     and writes nothing.
+   - `related`: `{ type, id, label, href }` read as the caller: `class_session` ->
+     `/staff/classes/<classId>/sessions/<id>` (class name, local date and time);
+     `lesson_report` -> `/staff/classes/<classId>/sessions/<sessionId>/report`; `exercise` -> its
+     session page; `enrolment` (payment, overdue and renewal reminders: the "payment" of AC3) ->
+     `/staff/students/<studentId>/enrolments/<id>` (course name); `absence_report` ->
+     `/staff/students/<studentId>/absences`; `student` -> `/staff/students/<id>`. A record the
+     caller cannot read or that is gone: label "no longer exists", `href` null.
+   - `retryMessage(ctx, id, jobs = appJobSender()): Promise<{ ok: true } | { ok: false; reason:
+     "not_found" | "not_failed" | "send_unknown" | "already_retried" }>`, after `authorize(session,
+     "write", "message_log", branchId)`. In one `withTenant` transaction: `select status,
+     last_error_code, retried_at, branch_id from message where id = $1` (plain SELECT, not `FOR
+     UPDATE`: RLS applies `message_update`'s USING to a locking read, so a sent row would look
+     missing; not found -> 404); the reason checks; then exactly
+     `update message set status = 'queued', send_after = now(), last_error_code = null,
+     retried_at = now(), retried_by = app_current_user_id(), retry_error_code = last_error_code
+     where id = $1 and status = 'failed' and retried_at is null and last_error_code <>
+     'send_unknown'` (0 rows -> `already_retried`: a double click or a concurrent retry);
+     `writeAudit(... "message.retried", metadata: { errorCode: <old code> })`;
+     `jobs.sendDeliver(tx, deliverPayload(tenantId, id))`. Idempotent: the second call answers
+     `already_retried` and writes nothing. Server action in `src/app/staff/messages/actions.ts`
+     (zod-parsed id, `revalidatePath`).
+3. **Worker** (`src/lib/messaging/queue/deliver.ts`): `setSending` also sets
+   `recipient_phone_masked = maskPhone(phone)` (the phone of the call; import from
+   `@/lib/phone`, no `server-only`). Keep `@/lib/audit/write` for any audit import there. No other
+   worker change: a retried row is an ordinary due `queued` row.
+4. **Routes**: `/staff/messages` (log: filters, totals line, table at 1280 px, cards at 375 px,
+   "Xem thêm" keyset paging with `?before=`), `/staff/messages/[messageId]` (detail; `?from=student`
+   sets `source` to `student_profile`), the student profile's "Tin nhắn" section (latest 20 with a
+   link to the log filtered by the student).
+5. **i18n** (`messages/vi.json`, namespace `messageLog`; glossary terms; ux-content owns wording):
+   the nine statuses (`queued`, `waiting_approval`, `held_quiet_hours`, `sending`, `sent`,
+   `failed`, `skipped_no_consent`, `skipped_disabled`, `cancelled`; `forwarded` only under the
+   status filter), every `MESSAGE_ERRORS` reason (including `send_unknown`, `rate_limited` and
+   `internal_error`, ADR 0011 §8a), the twelve message types (with 0094's `trial_confirmation`), the three channels, recipient
+   relation, filter labels, totals ("{count} tin nhắn · {cost}"), retry button, confirm and
+   results (`already_retried`, `send_unknown` explained), "Đã gửi lại lúc {time} bởi {name}" with
+   the earlier reason, empty states.
+
+**Tests the builder adds**: unit (filter parsing, local-day bounds, cursor, row mapping, status and
+error labels complete); DB through the services: owner sees both branches, the branch manager one
+(a `branchId` of the other branch is 403), accountant, HR, sales and teacher 403 from the services,
+totals equal the rows' count and cost sum across pages, `getMessage` writes one `message.viewed`
+and 404s for another branch or tenant, `retryMessage` once then `already_retried`, refuses
+`send_unknown` and non-failed rows, writes `message.retried` and one job; the worker sets
+`recipient_phone_masked`. Playwright at 375 and 1280 px: owner filters by status and sees totals,
+opens a message (text and related link), retries a failed one; a sales user gets 403 on
+`/staff/messages` and no Messages section on the profile.
+
+### Migrated: pay statement review and approval (issue #143, `drizzle/0097_pay_statement_approve.sql`)
+
+Journal idx 80, tag `0097_pay_statement_approve` (`when` 1796797000000, after
+`0096_message_log` (#131), idx 79, `when` 1796796000000; snapshot `0097_snapshot.json` chained
+after `0096_snapshot.json`). First numbered 0095 (chained after `0093_pay_statement_build`, idx 77,
+then rechained after `0094_trial_booking`, #154, when that landed first); renumbered 0097 and
+rechained after 0096 (#131) when that landed first, so its tag sorts above every snapshot on main
+(drizzle-kit diffs against the highest-numbered snapshot file). 0095 is a retired number.
+Drizzle-visible: the audit action list (0096's, i.e. 0094's plus `message.viewed` /
+`message.retried`, plus the four actions below). Hand-written: `app_audit_action_category`
+(0093's, which neither 0094 nor 0096 changes, plus the four), `pay_statement_guard` (0087's plus
+one approval check) and `app_pay_approve_statements`. Neither 0094 nor 0096 touches any other
+object 0097 changes. No table, column, index, policy or grant changes: adjustments, approval and the
+teacher's view use 0087's rows, row security and guards. Defaults rows 13, 33, 64, 210, 211, 212,
+226 and 239 (new, a guess: a negative total).
 
 **What it adds.**
 - Audit actions in the `pay` family (`app_audit_action_category`, `AUDIT_RESTRICTED_ACTIONS`;
@@ -7719,7 +7855,7 @@ rows 13, 33, 64, 210, 211, 212, 226 and 235 (new, a guess: a negative total).
 app_pay_approve_statements(p_statement_ids uuid[], p_versions integer[])
   RETURNS TABLE (statement_id uuid, period_id uuid, branch_id uuid, teacher_id uuid,
                  line_count integer, session_line_count integer, adjustment_line_count integer,
-                 total_vnd bigint,            -- sum of amount_vnd (may be negative, row 235)
+                 total_vnd bigint,            -- sum of amount_vnd (may be negative, row 239)
                  version integer,             -- after approval (the version given + 1)
                  approved_at timestamptz)
 -- one row per approved part, ordered by statement id
@@ -7857,14 +7993,15 @@ that approves parts and then the period in one transaction locks the period `FOR
   (only their lines), and sales / another teacher getting 403 / 404; Playwright covers the statement
   actions, both exports and the teacher's phone view at 375 px and 1280 px.
 
-Rollback `drizzle/down/0095_pay_statement_approve.sql` refuses while `audit_log` holds an entry of the
+Rollback `drizzle/down/0097_pay_statement_approve.sql` refuses while `audit_log` holds an entry of the
 four actions, then drops `app_pay_approve_statements` and restores 0087's `pay_statement_guard`,
-0094's audit action list and 0093's `app_audit_action_category` (unchanged by 0094) verbatim
-(statements, lines and approvals stay). In tests `ROLLBACK_0095` (`CLEAR_0095`, then the down
-script) and `REAPPLY_0095` (`tests/db/rollback-0095.ts`); `ROLLBACK_0094` now runs `ROLLBACK_0095`
-first and `REAPPLY_0094` (= `UP_0094` + `REAPPLY_0095`) re-applies it last, so every older chain
-(`ROLLBACK_0093`, which runs `ROLLBACK_0094` first, and so on) does too. A test that runs
-`DOWN_0094` on its own calls `dropAuditRowsOutside()` with it, which removes 0095's entries too.
+0096's audit action list and 0093's `app_audit_action_category` (unchanged by 0094 and 0096)
+verbatim (statements, lines and approvals stay). In tests `ROLLBACK_0097` (`CLEAR_0097`, then the
+down script) and `REAPPLY_0097` (`tests/db/rollback-0097.ts`); `ROLLBACK_0096` now runs
+`ROLLBACK_0097` first and `REAPPLY_0096` (= `UP_0096` + `REAPPLY_0097`) re-applies it last, so every
+older chain (`ROLLBACK_0094`, which runs `ROLLBACK_0096` first, then `ROLLBACK_0093`, and so on)
+does too. A test that runs `DOWN_0096` or `DOWN_0094` on its own calls `dropAuditRowsOutside()`
+with it, which removes 0097's entries too.
 
 ## 5. Open items
 
@@ -7980,13 +8117,13 @@ first and `REAPPLY_0094` (= `UP_0094` + `REAPPLY_0095`) re-applies it last, so e
   in their list; the same pattern applies if the owner wants it for commission.
 - **Follow-ups of `0087`** (#116):
   - **Audit actions for pay** (#143 AC2): done: rates by `0089` (#141, `pay_rate.*`), periods and
-    builds by `0093` (#142), approval, adjustments and exports by `0095` (#143).
-  - **A rate added after a draft was built** (#142, #143): done by `0095`: approval also refuses a
+    builds by `0093` (#142), approval, adjustments and exports by `0097` (#143; first numbered 0095).
+  - **A rate added after a draft was built** (#142, #143): done by `0097`: approval also refuses a
     line whose rate is no longer the one `app_pay_rate_pick` chooses, or an hourly amount the
     current rounding rule would not give (`pay_statement_rate_stale`: calculate again). A rate
     committed while the approval runs is not seen.
   - **Approval by home-branch HR** (#143 AC2, defaults row 211, open business question): built per
-    branch part (see the 0095 contract); a home-branch rule can be added without undoing anything.
+    branch part (see the 0097 contract); a home-branch rule can be added without undoing anything.
   - **A teacher's session details from a former branch** (#143, row 210): `app_my_pay_statement_lines`
     returns the session id only, and the teacher reads sessions at their current branches only, so a
     line from a former branch shows without day and class. If the owner wants them, extend the

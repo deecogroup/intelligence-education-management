@@ -22,6 +22,7 @@ import {
   LEAD_STAGES,
   LESSON_COVERAGES,
   MESSAGE_CHANNELS,
+  MESSAGE_RETRYABLE_ERRORS,
   SYLLABUS_IMPORT_MODES,
   MESSAGE_RECIPIENTS,
   PAYMENT_METHODS,
@@ -52,6 +53,7 @@ import {
   IMPORT_FILLABLE_FIELDS,
   LESSON_REPORT_AUDIT_FIELDS,
   MESSAGE_SEND_RESOLVED_OUTCOMES,
+  MESSAGE_VIEW_SOURCES,
   OVERRIDE_REASON_CODES,
   CLASH_OVERRIDE_REASON_CODES,
   CLASH_OVERRIDE_VIA,
@@ -156,7 +158,7 @@ const PAY_STATEMENT_BUILD_METADATA = {
   version: COUNT,
 } as const;
 
-/** pay_statement.adjustment_added / .adjustment_removed (#143 AC1, migration 0095). */
+/** pay_statement.adjustment_added / .adjustment_removed (#143 AC1, migration 0097). */
 const PAY_ADJUSTMENT_METADATA = {
   periodId: z.uuid(),
   teacherId: z.uuid(),
@@ -656,6 +658,15 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** The cap (messaging.max_per_recipient) and the window (messaging.recipient_window_hours). */
     maxCount: COUNT,
     windowHours: z.number().int().min(1).max(168),
+  },
+  // Message log (0096, #131): no recipient, phone, text or message type.
+  "message.viewed": {
+    /** Where the message was opened: the message log, or the student profile's Messages section. */
+    source: z.enum(MESSAGE_VIEW_SOURCES),
+  },
+  "message.retried": {
+    /** The error the message had when it was retried (message.retry_error_code). */
+    errorCode: z.enum(MESSAGE_RETRYABLE_ERRORS),
   },
   "setting.changed": {
     setting: z.enum(SETTING_KEYS),
@@ -1222,7 +1233,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     trialOn: DATE,
     startsAt: INSTANT,
   },
-  // Review, approval and export (#143, migration 0095): restricted as pay. Never the adjustment's
+  // Review, approval and export (#143, migration 0097): restricted as pay. Never the adjustment's
   // note ("note" is a forbidden key token; the text stays on the line), names or line contents.
   "pay_statement.approved": {
     periodId: z.uuid(),

@@ -1,16 +1,19 @@
 ALTER TABLE "audit_log" DROP CONSTRAINT "audit_log_action_check";--> statement-breakpoint
-ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported', 'promotion.created', 'promotion.updated', 'promotion.activated', 'promotion.withdrawn', 'promotion.deleted', 'makeup_credit.created', 'makeup_credit.withheld', 'makeup_credit.granted', 'makeup_credit.expired', 'makeup_credit.cancelled', 'pay_rate.created', 'pay_rate.changed', 'pay_rate.deleted', 'room_booking.created', 'room_booking.updated', 'room_booking.cancelled', 'class.clash_overridden', 'payroll_period.created', 'payroll_period.status_changed', 'payroll_period.deleted', 'pay_statement.built', 'pay_statement.rebuilt', 'pay_statement.discarded', 'trial.booked', 'trial.cancelled', 'pay_statement.approved', 'pay_statement.adjustment_added', 'pay_statement.adjustment_removed', 'pay_statement.exported'));
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_log"."action" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'message.viewed', 'message.retried', 'setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported', 'promotion.created', 'promotion.updated', 'promotion.activated', 'promotion.withdrawn', 'promotion.deleted', 'makeup_credit.created', 'makeup_credit.withheld', 'makeup_credit.granted', 'makeup_credit.expired', 'makeup_credit.cancelled', 'pay_rate.created', 'pay_rate.changed', 'pay_rate.deleted', 'room_booking.created', 'room_booking.updated', 'room_booking.cancelled', 'class.clash_overridden', 'payroll_period.created', 'payroll_period.status_changed', 'payroll_period.deleted', 'pay_statement.built', 'pay_statement.rebuilt', 'pay_statement.discarded', 'trial.booked', 'trial.cancelled', 'pay_statement.approved', 'pay_statement.adjustment_added', 'pay_statement.adjustment_removed', 'pay_statement.exported'));
 
 -- ===== #143 hand-written part ==================================================================
 -- HR reviews, adjusts and approves pay statements; teachers see their own (issue #143, slice C;
--- spec 04 "Pay"; defaults rows 13, 33, 64, 210, 211, 212, 226, 235; architecture.md §4 "Migrated:
+-- spec 04 "Pay"; defaults rows 13, 33, 64, 210, 211, 212, 226, 239; architecture.md §4 "Migrated:
 -- pay statement review and approval (#143)"). Above: generated by drizzle-kit from src/db/schema.ts
--- (the audit action list = 0094's plus pay_statement.approved / .adjustment_added /
--- .adjustment_removed / .exported). Below: hand-written. Journal idx 79 (`when` 1796795000000),
--- tag 0095_pay_statement_approve, after 0094_trial_booking (#154, idx 78, `when` 1796794000000;
--- snapshot chained after 0094's). 0094 landed first, so this migration was rechained after it: the
--- audit list is the union (0094's plus the four); 0094 left app_audit_action_category as 0093's,
--- so the category below is 0093's plus the four. No table,
+-- (the audit action list = 0096's plus pay_statement.approved / .adjustment_added /
+-- .adjustment_removed / .exported). Below: hand-written. Journal idx 80 (`when` 1796797000000),
+-- tag 0097_pay_statement_approve, after 0096_message_log (#131, idx 79, `when` 1796796000000;
+-- snapshot chained after 0096's). First numbered 0095 (chained after 0093_pay_statement_build,
+-- then rechained after 0094_trial_booking, #154, when that landed first); renumbered 0097 when
+-- #131 landed 0096 first, so the tag sorts above every snapshot on main (0095 is retired). The
+-- audit list is the union (0096's, i.e. 0094's plus message.viewed / message.retried, plus the
+-- four); neither 0094 nor 0096 changes app_audit_action_category, so the category below is
+-- 0093's plus the four. No table,
 -- column, index, policy or grant changes: 0087's pay_statement and pay_statement_line (rows, row
 -- security, line guard) are used as they are. Adjustments are plain INSERT / DELETE of
 -- `adjustment` lines on a draft (0087's shape check: a note, a non-zero signed amount).
@@ -24,15 +27,15 @@ ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_check" CHECK ("audit_lo
 -- 3. app_pay_approve_statements(ids, versions): approves several statement parts in one call,
 --    locking them in id order (the build's order) and checking each version.
 --
--- Rollback: drizzle/down/0095_pay_statement_approve.sql. It refuses while audit_log holds an entry
+-- Rollback: drizzle/down/0097_pay_statement_approve.sql. It refuses while audit_log holds an entry
 -- of one of the four actions (audit history is never deleted by a rollback), then drops the
--- function and restores 0087's pay_statement_guard, 0094's audit list and 0093's category (unchanged
--- by 0094) verbatim.
+-- function and restores 0087's pay_statement_guard, 0096's audit list and 0093's category (unchanged
+-- by 0094 and 0096) verbatim.
 -- Approved statements stay approved.
 
 -- ===== 1. Restricted audit actions =============================================================
 -- Mirrors AUDIT_RESTRICTED_ACTIONS (src/lib/audit/actions.ts); tests/db/audit-restricted.test.ts
--- keeps the two equal. 0093's function (unchanged by 0094) plus the review, approval and export actions in `pay`
+-- keeps the two equal. 0093's function (unchanged by 0094 and 0096) plus the review, approval and export actions in `pay`
 -- (app_can_read_audit_category, 0079: the owner, branch managers, accountants and HR of the
 -- entry's branch; sales, teachers, the portal and jobs never).
 CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
@@ -68,7 +71,7 @@ CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text) RETURNS text
 --> statement-breakpoint
 
 -- ===== 2. Approval refuses a line another rate now applies to (#143 AC2) =======================
--- 0087's pay_statement_guard, verbatim, plus the check marked "0095" after the stale-session check:
+-- 0087's pay_statement_guard, verbatim, plus the check marked "0097" after the stale-session check:
 -- on draft -> approved, every priced session line's pay_rate_id must equal
 -- app_pay_rate_pick(statement's teacher, line's branch, the class's course, the session's local
 -- day).id, and every hourly line's amount_vnd must equal app_round_vnd(quantity x rate, 60, the
@@ -182,7 +185,7 @@ BEGIN
       RAISE EXCEPTION 'a session on this statement changed since it was calculated; calculate it again'
         USING ERRCODE = 'check_violation', CONSTRAINT = 'pay_statement_session_stale';
     END IF;
-    -- 0095 (#143; architecture.md §5, follow-ups of 0087): each priced session line's rate is
+    -- 0097 (#143, first numbered 0095; architecture.md §5, follow-ups of 0087): each priced session line's rate is
     -- still the one app_pay_rate_pick (0089) chooses for the session's teacher, branch, course and
     -- local day (a more specific or backdated rate added after the draft was calculated would
     -- otherwise be missed), and an hourly line's amount still follows the center's rounding rule

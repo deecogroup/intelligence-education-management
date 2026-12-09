@@ -1,12 +1,13 @@
 /**
  * Rolling back an older migration inside a test: 0094 (trial lessons, #154; first numbered 0093)
- * is journal idx 78, after 0093_pay_statement_build. 0095 (pay statement approval, #143;
- * tests/db/rollback-0095.ts, idx 79) is newer and sets the audit action list on top of 0094's, so
- * ROLLBACK_0094 runs ROLLBACK_0095 first and REAPPLY_0094 (= UP_0094 + REAPPLY_0095) re-applies it
- * last (DOWN_0094 and UP_0094 are 0094's own files only). Every older chain rolls them back first,
- * as `pnpm db:rollback` would (newest first): ROLLBACK_0093 (tests/db/rollback-0093.ts, #142) runs
- * ROLLBACK_0094 first and REAPPLY_0093 re-applies REAPPLY_0094 last; every older chain goes through
- * ROLLBACK_0093 / REAPPLY_0093 (ROLLBACK_0092 runs ROLLBACK_0093 first, and so on). 0094 sets the audit action list (0093's plus trial.booked
+ * is journal idx 78, after 0093_pay_statement_build. 0096 (message log, #131;
+ * tests/db/rollback-0096.ts, idx 79) is newer and sets the audit action list on top of 0094's, so
+ * ROLLBACK_0094 runs ROLLBACK_0096 first and REAPPLY_0094 (= UP_0094 + REAPPLY_0096) re-applies it
+ * last (DOWN_0094 and UP_0094 are 0094's own files only). Every older chain rolls 0096 and 0094
+ * back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0093
+ * (tests/db/rollback-0093.ts, #142) runs ROLLBACK_0094 first and REAPPLY_0093 re-applies
+ * REAPPLY_0094 last; every older chain goes through ROLLBACK_0093 / REAPPLY_0093 (ROLLBACK_0092
+ * runs ROLLBACK_0093 first, and so on). 0094 sets the audit action list (0093's plus trial.booked
  * and trial.cancelled; the category function stays 0093's), adds the message type
  * trial_confirmation to the five message CHECKs and redefines five message functions, splits four
  * lead policies into app-role and owner-role twins, adds app_trial_sync_done /
@@ -17,12 +18,12 @@
  * rolled-back transaction); the built-in trial_confirmation templates are deleted by the down
  * script itself (the template sync writes them again). A test that runs DOWN_0094 on its own calls
  * dropAuditRowsOutside(tx, DOWN_0094) (tests/db/audit-rollback.ts) instead of CLEAR_0094's audit
- * delete (and, while 0095 is applied, removes 0095's entries the same way: DOWN_0094 restores
- * 0093's audit action list, which lacks them).
+ * delete (and, while 0096 and 0097 are applied, removes their entries the same way: DOWN_0094
+ * restores 0093's audit action list, which lacks them).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { REAPPLY_0095, ROLLBACK_0095 } from "./rollback-0095";
+import { REAPPLY_0096, ROLLBACK_0096 } from "./rollback-0096";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -42,7 +43,7 @@ export const CLEAR_0094 = [
 ].join("\n");
 export const DOWN_0094 = readFileSync(path.join(DIR, "down", "0094_trial_booking.sql"), "utf8");
 export const UP_0094 = readFileSync(path.join(DIR, "0094_trial_booking.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0095 (ROLLBACK_0095), then 0094's audit entries and messages cleared, then its down script. */
-export const ROLLBACK_0094 = `${ROLLBACK_0095}\n${CLEAR_0094}\n${DOWN_0094}`;
-/** Back after ROLLBACK_0094 (the cleared rows stay gone; the test's transaction is rolled back): 0094, then 0095. */
-export const REAPPLY_0094 = `${UP_0094}\n${REAPPLY_0095}`;
+/** Newest first: 0096 (ROLLBACK_0096), then 0094's audit entries and messages cleared, then its down script. */
+export const ROLLBACK_0094 = `${ROLLBACK_0096}\n${CLEAR_0094}\n${DOWN_0094}`;
+/** Back after ROLLBACK_0094 (the cleared rows stay gone; the test's transaction is rolled back): 0094, then 0096. */
+export const REAPPLY_0094 = `${UP_0094}\n${REAPPLY_0096}`;

@@ -21,6 +21,7 @@ import { MAX_ABSENCE_DAYS } from "@/features/absences/schema";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0094, REAPPLY_0094, ROLLBACK_0094 } from "./rollback-0094";
+import { DOWN_0096 } from "./rollback-0096";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -1025,7 +1026,7 @@ describe("rollback of 0037", () => {
         seen.push(await state(tx));
         // 0094 (#154) redefines app_message_render_values and app_message_obsolete again: rolled
         // back first and re-applied last.
-        await dropAuditRowsOutside(tx, [DOWN_0094, down45, down43, downSql]);
+        await dropAuditRowsOutside(tx, [DOWN_0096, DOWN_0094, down45, down43, downSql]);
         await tx.unsafe(ROLLBACK_0094);
         await tx.unsafe(down45);
         await tx.unsafe(down43);

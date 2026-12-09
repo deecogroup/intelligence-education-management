@@ -2728,3 +2728,64 @@ export async function deleteTrialFixtures(t: SeedCenter, f: { leadNames: string[
   }
   await deleteLeadAssignmentFixtures(t, { studentNames: f.leadNames, userIds: [] });
 }
+
+export type MessageLogRowInput = {
+  branchId: string;
+  studentId: string;
+  /** The enrolment the message is about (payment, overdue and renewal reminders). */
+  enrolmentId: string;
+  messageType: "payment_reminder" | "overdue_reminder" | "renewal_reminder";
+  status: "sent" | "failed" | "skipped_no_consent";
+  /** Days before now (the row's created_at). */
+  daysAgo?: number;
+  costVnd?: number | null;
+  text?: string | null;
+  lastErrorCode?: string | null;
+  phone?: string;
+};
+
+/**
+ * Message log fixture (issue #131): messages of a fixture student (it needs one guardian, see addGuardiansTo),
+ * inserted as the database owner with FORCE RLS lifted on `message` (the app role cannot insert them). Returns
+ * the new ids in input order. Remove with deleteMessageLogRows.
+ */
+export async function insertMessageLogRows(t: SeedCenter, rows: MessageLogRowInput[]): Promise<string[]> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to insert test messages (see .env.example)");
+  return withRlsLifted(ownerUrl, ["message", "student_guardian"], async (q) => {
+    const ids: string[] = [];
+    for (const r of rows) {
+      const [g] = await q`select guardian_id as id from student_guardian where student_id = ${r.studentId} and tenant_id = ${t.id} limit 1`;
+      const sent = r.status === "sent";
+      const masked = r.phone ? `*******${r.phone.slice(-3)}` : null;
+      const [m] = await q`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id,
+          status, channel, rendered_text, attempts, last_error_code, last_attempt_at, cost_vnd, sent_at, recipient_phone_masked, created_at)
+        values (${t.id}, ${r.branchId}, ${r.messageType}, 'guardian', ${r.studentId}, ${g.id}, 'enrolment', ${r.enrolmentId},
+          ${r.status}, ${r.status === "skipped_no_consent" ? null : "sms"}, ${r.text ?? null}, ${r.status === "skipped_no_consent" ? 0 : 1},
+          ${r.status === "failed" ? (r.lastErrorCode ?? "send_failed") : null}, ${r.status === "skipped_no_consent" ? null : new Date()},
+          ${r.costVnd ?? null}, ${sent ? new Date() : null}, ${masked}, ${new Date(Date.now() - (r.daysAgo ?? 0) * 86_400_000)})
+        returning id`;
+      ids.push(m.id as string);
+    }
+    return ids;
+  });
+}
+
+/** Removes fixture messages (retried ones too) and the message.* audit entries written about them. */
+export async function deleteMessageLogRows(t: SeedCenter, studentIds: string[]): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test messages (see .env.example)");
+  if (studentIds.length === 0) return;
+  await withRlsLifted(ownerUrl, ["message", "audit_log"], async (q) => {
+    const ids = (await q`select id from message where tenant_id = ${t.id} and student_id in ${q(studentIds)}`).map((r) => r.id as string);
+    if (ids.length > 0) {
+      await q`delete from audit_log where tenant_id = ${t.id} and action like 'message.%' and entity_id in ${q(ids)}`;
+      await q`delete from message where id in ${q(ids)}`;
+    }
+  });
+}
+
+/** The status and retry columns of a message as stored. */
+export async function messageStateOf(t: SeedCenter, id: string): Promise<{ status: string; retried_at: Date | null; retry_error_code: string | null }> {
+  return asOwner(t, async (tx) => ((await tx.execute(sql`select status, retried_at, retry_error_code from message where id = ${id}`)) as unknown as { status: string; retried_at: Date | null; retry_error_code: string | null }[])[0]);
+}

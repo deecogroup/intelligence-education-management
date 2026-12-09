@@ -584,8 +584,9 @@ describe("rollback of 0093 (drizzle/down/0093_pay_statement_build.sql)", () => {
       await insertEntry(tx);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       const before = await state(tx);
-      // 0094 (#154) and 0095 (#143) are newer: rolled back first (ROLLBACK_0094 runs ROLLBACK_0095
-      // first), re-applied last (REAPPLY_0094 ends with REAPPLY_0095).
+      // 0094 (#154), 0096 (#131) and 0097 (#143) are newer: rolled back first (ROLLBACK_0094 runs
+      // ROLLBACK_0096, which runs ROLLBACK_0097, first), re-applied last (REAPPLY_0094 ends with
+      // REAPPLY_0096, which ends with REAPPLY_0097).
       await tx.unsafe(ROLLBACK_0094);
       await tx.unsafe(CLEAR_0093);
       await tx.unsafe(DOWN_0093);

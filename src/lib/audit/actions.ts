@@ -310,6 +310,20 @@ export const AUDIT_ACTIONS = [
    * the count found, the cap and the window in hours.
    */
   "message.rate_limited",
+  // Message log (#131, migration 0096, ADR 0011 §3e). Actor = the owner or a branch manager;
+  // entity = the `message`, branch = its branch. Metadata: no recipient, phone, text or message
+  // type (as above), so not restricted; opening the message needs `message` read rights.
+  /**
+   * Staff opened one message in the log or on the student profile: its rendered text names a
+   * minor (#131 AC3). One entry per opening. Metadata: where it was opened.
+   */
+  "message.viewed",
+  /**
+   * The owner or a branch manager retried a `failed` message (#131 AC4): the row went back to
+   * `queued` once (retried_at/retried_by/retry_error_code) and the worker runs it again through
+   * every check. Metadata: the error code it had.
+   */
+  "message.retried",
   /**
    * The owner changed a center rule on Settings → Center rules (issue #78, ADR 0013). One entry
    * per changed setting. Entity = `tenant_setting`, id = the setting key; no branch (center-wide).
@@ -563,7 +577,7 @@ export const AUDIT_ACTIONS = [
   "trial.booked",
   /** A trial place without attendance was cancelled (the row is deleted; this entry keeps it). */
   "trial.cancelled",
-  // Reviewing, approving and exporting pay statements (#143, migration 0095). Entity = the
+  // Reviewing, approving and exporting pay statements (#143, migration 0097). Entity = the
   // `pay_statement` (a period export: the `payroll_period`), branch = the statement's branch (a
   // period export writes one entry per branch in the file, like ledger.exported). Metadata: ids,
   // the adjustment's kind and amount, counts and VND; never the note text, names or the lines
@@ -586,6 +600,10 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
  */
 export const MESSAGE_SEND_RESOLVED_OUTCOMES = ["sent", "invalid_phone", "fake_phone_refused", "send_failed", "rejected"] as const;
 export type MessageSendResolvedOutcome = (typeof MESSAGE_SEND_RESOLVED_OUTCOMES)[number];
+
+/** `message.viewed` sources (#131): the message log, or the student profile's Messages section. */
+export const MESSAGE_VIEW_SOURCES = ["log", "student_profile"] as const;
+export type MessageViewSource = (typeof MESSAGE_VIEW_SOURCES)[number];
 
 /**
  * Restricted families of ADR 0006 §2 (roles.md): tuition (prices, fees, payments), teacher pay
@@ -675,7 +693,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "pay_statement.built": "pay",
   "pay_statement.rebuilt": "pay",
   "pay_statement.discarded": "pay",
-  // Pay statement review, approval and export (migration 0095): the pay readers of the
+  // Pay statement review, approval and export (migration 0097): the pay readers of the
   // statement's branch.
   "pay_statement.approved": "pay",
   "pay_statement.adjustment_added": "pay",

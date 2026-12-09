@@ -94,6 +94,9 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // (read; only owner and branch managers set rules); HR and teachers are refused (AC5).
   "/staff/renewals": { action: "read", resource: "renewals" },
   "/staff/courses/[courseId]/renewal": { action: "read", resource: "renewal_rules" },
+  // Message log and one message (issue #131): owner and branch managers; accountant, HR, sales and teachers are refused (AC6).
+  "/staff/messages": { action: "read", resource: "message_log" },
+  "/staff/messages/[messageId]": { action: "read", resource: "message_log" },
   // Teacher shell (issue #40): the timetable screens are for teachers, the owner and branch
   // managers (who get a pointer to the teacher list); sales, accountant and HR are refused.
   // Teacher pages not listed here (the placeholder sections) are open to all staff.
@@ -162,6 +165,9 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   // An approved statement of branch 1 (issue #153), also made by the database helper before the tests run: sales
   // (branch 2) get the 404 page for it, the other office roles open it.
   "/staff/commission/statements/[statementId]": STATEMENT_PLACEHOLDER,
+  // The seeded absent notice of center A (branch 1): the other branch's manager gets the 404 page, the
+  // roles without the permission are refused before any lookup.
+  "/staff/messages/[messageId]": `00000000-0000-4000-800b-${SEED.A.id.slice(-12)}`, // scripts/db/seed-lib.mts sentMessageSeedId
 };
 
 type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };

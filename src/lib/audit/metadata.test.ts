@@ -521,7 +521,7 @@ describe("payroll_period.* and pay_statement.* metadata (#142, migration 0093)",
   });
 });
 
-describe("pay_statement approval, adjustment and export metadata (#143, migration 0095)", () => {
+describe("pay_statement approval, adjustment and export metadata (#143, migration 0097)", () => {
   const periodId = "00000000-0000-4000-8000-000000000001";
   const teacherId = "00000000-0000-4000-8000-000000000002";
   const lineId = "00000000-0000-4000-8000-000000000003";
