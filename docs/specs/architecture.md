@@ -5526,9 +5526,12 @@ export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: Stude
   `status = 'renewed'` (the #127 list's meaning, defaults row 158; month = the new enrolment's start
   month, not `renewed_at`).
 - *Returning* (other re-enrolment): not a renewal, and the student has another enrolment that is
-  not cancelled and started earlier, `(o.start_date, o.created_at, o.id) < (e.start_date,
-  e.created_at, e.id)` (the "renewal" test of `app_commission_enrolment_kind`, 0055 / defaults row
-  140, which commission uses).
+  not cancelled and comes earlier in the commission's order (the "renewal" test of
+  `app_commission_enrolment_kind`, defaults row 140): `(o.start_date, o.created_at, o_first_paid,
+  o.id) < (e.start_date, e.created_at, e_first_paid, e.id)`, where `first_paid` is the earliest
+  `payment.created_at` of the enrolment's desk payments (`import_job_id IS NULL`), voided ones
+  included, `'infinity'` when it has none (0083, #290; was `(start_date, created_at, id)` in 0055
+  and 0077).
 - *New* (Ghi danh mới): every other counted enrolment. New + renewal + returning = enrolments counted.
 - *Leavers* (Nghỉ học): `student_leaving` rows of the query's branches with
   `left_at >= ($start::timestamp at time zone $tz) and left_at < ($end::timestamp at time zone $tz)`;
@@ -5716,9 +5719,10 @@ and the category function. No backfill: excused marks saved before 0082 never ea
 (defaults row 195). Rollback `drizzle/down/0082_makeup_credits.sql` refuses while `audit_log` holds
 a `makeup_credit.*` entry or a credit is `cancelled`; withheld rows do not block (each decision is
 also an audit entry) and are dropped with the table. `ROLLBACK_0082` (`tests/db/rollback-0082.ts`)
-clears both first (after `ROLLBACK_0084`, the newer #111 migration, which it runs first;
-`REAPPLY_0082` = `UP_0082` + `UP_0084`); `ROLLBACK_0079` now runs it before 0079's own rollback
-and `REAPPLY_0079` (= `UP_0079` + `REAPPLY_0082`) re-applies it; `ROLLBACK_0077` runs `ROLLBACK_0079` and `REAPPLY_0077`
+clears both first (after `ROLLBACK_0083`, which rolls back the newer 0084, #111, and 0083, #290,
+first; `REAPPLY_0082` = `UP_0082` + `REAPPLY_0083`, i.e. 0083 then 0084, see both sections below);
+`ROLLBACK_0079` now runs it before 0079's own rollback and `REAPPLY_0079`
+(= `UP_0079` + `REAPPLY_0082`) re-applies it; `ROLLBACK_0077` runs `ROLLBACK_0079` and `REAPPLY_0077`
 (= `UP_0077` + `REAPPLY_0079`), so every older chain inherits it (`REAPPLY_0075` uses
 `REAPPLY_0077`). Tests: `tests/db/makeup-credits.test.ts`; `tests/db/student-care-v4.test.ts`
 (frozen-mark case revised); settings probes in `tests/db/tenant-settings.test.ts`; definer
@@ -5911,13 +5915,95 @@ failing tenant does not stop the next); tenant isolation. Playwright at 375 and 
 (sales) sees the credits with status and expiry; a branch manager grants an exception with a
 reason; a teacher saves attendance and sees no credit information; HR gets 403.
 
+### Migrated: commission new/renewal tie-break (issue #290, `drizzle/0083_commission_kind_tiebreak.sql`)
+
+Journal idx 69, tag `0083_commission_kind_tiebreak` (`when` 1796781000000, after
+`0082_makeup_credits`; snapshot `0083_snapshot.json` chained after `0082_snapshot.json`, identical
+apart from `id` / `prevId`: the change is one function). First written as 0080 before 0079 and
+0082 merged, renumbered; neither redefines `app_commission_enrolment_kind` or touches `payment`,
+`enrolment` or `transfer`, so the down script still restores 0055's definition. Found in the PR #289 review (#164 sales
+dashboard), which shows the stamped kind.
+
+**The problem.** `app_commission_enrolment_kind` (0055, defaults row 140) ordered a student's
+enrolments by `(start_date, created_at, id)`. Two enrolments saved in one transaction (one
+`created_at`, since `now()` is the transaction's start) were ordered by their random uuids, so the
+enrolment paid first could be stamped `renewal` and the other `new`, depending on the ids.
+
+**The order now** ("earlier" for row 140; total, and stable once a line is stamped):
+1. `start_date`;
+2. `created_at` of the enrolment (as before: of two enrolments saved at different times, the one
+   saved first is the earlier, whatever is paid first);
+3. when its first desk payment was recorded: `min(payment.created_at)` over the enrolment's
+   payments with `import_job_id IS NULL` (`created_at` set by `payment_guard`), voided ones
+   included, `'infinity'` when it has none;
+4. `id`, only when enrolments were saved together and first paid in one transaction.
+
+**Why desk payments only.** The order must never change once a line is stamped, so it may only use
+rows that are never deleted or changed. A desk payment is never deleted (the app role has no DELETE
+grant and `append_only_delete` refuses it; a void or correction keeps the row) and never changed
+(`payment_immutable` covers `created_at` and `import_job_id`). An imported payment can be deleted:
+`app_import_undo_payments` (0048) deletes the payments of an undone payment import, the only path
+that deletes payment rows (`append_only_delete` admits nothing else, `payment_enrolment_fk` is
+`NO ACTION`, so nothing cascades from enrolment; only deleting a tenant cascades). Had imported
+payments counted, this would stamp both enrolments `renewal`: import a payment on E1; a desk payment
+on E2 is stamped `renewal` (E1 ranks first); undo the import; a desk payment on E1 is stamped
+`renewal` too (E2 now ranks first). Imported payments never accrue commission (no accrual request,
+0048), so the job loses nothing by ignoring them; an enrolment paid only through an import counts as
+not yet paid in this order.
+
+Stable for the accrual: a line is only stamped once its enrolment has a desk payment. A same-day
+sibling saved in the same transaction with no desk payment yet is after it then, and its first one
+comes later (a later `created_at`), so it stays after; a sibling already paid at the desk stays as
+it was. A void does not move an enrolment back (voided payments count). Known limit, as for the accrual `seq`:
+`payment.created_at` is the recording transaction's start, so two payments recorded concurrently
+on two same-day siblings can commit in the other order and both lines may be stamped `new`.
+
+**Who uses it.** The accrual job (via the helper; the job itself is unchanged) and the students
+report's *returning* kind (`src/features/student-reports/service.ts`, row 181), which runs the same
+order as the signed-in user under row security. A sibling enrolment at a branch the reader cannot
+see is not seen at all (as before #290, since `enrolment` is branch-filtered), and the payments of a
+visible enrolment are always visible: a payment carries its enrolment's branch
+(`payment_enrolment_fk` includes `branch_id`) and every role that reads the report (owner, branch
+manager, accountant, sales) reads the payments of its branches (`app_can_read_tuition`). The renewal list (0063, `src/features/renewals/service.ts`, row 158)
+keeps `(start_date, created_at, id)` on purpose: it links a later enrolment to one that is
+finishing, usually before any payment, so payments do not belong in its order.
+
+**No backfill.** `commission_line` is append-only (`commission_line_guard`, 0055 / 0072), and the
+kind chose the rule and therefore the amount: rewriting the kind of a stamped line would leave its
+amount from the other rule, and correcting it means reversal and re-accrual lines, an owner
+decision. Only lines whose enrolment shared `start_date` and `created_at` with a non-cancelled
+sibling of the same student can differ; to list them (as the owner role):
+
+```sql
+SELECT l.tenant_id, l.id, l.enrolment_id, l.enrolment_kind, l.statement_id
+  FROM commission_line l JOIN enrolment e ON e.tenant_id = l.tenant_id AND e.id = l.enrolment_id
+ WHERE EXISTS (SELECT 1 FROM enrolment o
+                WHERE o.tenant_id = e.tenant_id AND o.student_id = e.student_id AND o.id <> e.id
+                  AND o.status <> 'cancelled' AND o.start_date = e.start_date AND o.created_at = e.created_at);
+```
+
+Rollback `drizzle/down/0083_commission_kind_tiebreak.sql` (no precondition) restores 0055's
+function verbatim; lines stamped meanwhile keep their kind. In tests, `ROLLBACK_0083` /
+`REAPPLY_0083` (`tests/db/rollback-0083.ts`; since #111 `ROLLBACK_0083` runs `ROLLBACK_0084`
+first and `REAPPLY_0083` = `UP_0083` + `UP_0084`, see the next section); `ROLLBACK_0082` runs
+`ROLLBACK_0083` first and `REAPPLY_0082` (= `UP_0082` + `REAPPLY_0083`) re-applies it last; `REAPPLY_0079` uses `REAPPLY_0082`,
+`ROLLBACK_0077` / `REAPPLY_0077` use `ROLLBACK_0079` / `REAPPLY_0079`, and `REAPPLY_0075` uses
+`REAPPLY_0077`, so every older chain rolls 0083 back first and re-applies it last. Tested in
+`tests/db/commission-kind.test.ts` (both payment orders, a void, an earlier start, a cancelled
+sibling, neither paid, an import undone between two desk payments, the report as owner, sales and
+branch manager, and the rollback showing 0055's rule got it wrong). The test backdates a payment by
+replacing `payment_guard` inside its own rolled-back transaction (no table lock, nothing other
+sessions can see).
+
 ### Migrated: price decisions with promotions (issue #111, `drizzle/0084_promotion_price_decisions.sql`)
 
-Journal idx 69, tag `0084_promotion_price_decisions` (`when` 1796782000000, after
-`0082_makeup_credits`; snapshot `0084_snapshot.json` chained after `0082_snapshot.json`, identical
-schema: nothing is Drizzle-visible). First written as 0081 at idx 68, renumbered when 0082 merged
-first; 0080, 0081 and 0083 are not used here. 0082 does not touch the price or discount guards or
-the audit functions; 0084 does not touch the audit functions. A migration that merges after this
+Journal idx 70, tag `0084_promotion_price_decisions` (`when` 1796782000000, after
+`0083_commission_kind_tiebreak`, idx 69, `when` 1796781000000; snapshot `0084_snapshot.json`
+chained after `0083_snapshot.json`, identical schema: nothing is Drizzle-visible). First written as
+0081 at idx 68, renumbered to 0084 when 0082 merged first, then moved after 0083 (#290) when that
+merged first; 0080 and 0081 are not used. Neither 0082 nor 0083 touches the price or discount
+guards or the audit functions (0083 replaces only `app_commission_enrolment_kind`); 0084 does not
+touch the audit functions or 0083's function. A migration that merges after this
 one takes a `when` above 1796782000000, the next idx and a snapshot chained after
 `0084_snapshot.json`. No table, column, policy or audit action changes; no new audit action.
 Rollback `drizzle/down/0084_promotion_price_decisions.sql` refuses while a revision-1 price of a
@@ -5927,8 +6013,9 @@ and 0051's `enrolment_discount_guard` verbatim (existing lines are not re-checke
 again apply sibling and early-renewal promotions, as before). The creator is classified by their
 `app_user` role at rollback time (no table keeps the role at insert time): a salesperson promoted
 to owner since is missed, a demoted owner is refused (conservative); check role changes by hand.
-`ROLLBACK_0082` (`tests/db/rollback-0082.ts`) runs `ROLLBACK_0084` first and `REAPPLY_0082`
-re-applies `UP_0082`, then `UP_0084`; `ROLLBACK_0079` runs `ROLLBACK_0082` first and
+`ROLLBACK_0083` (`tests/db/rollback-0083.ts`) runs `ROLLBACK_0084` first and `REAPPLY_0083`
+re-applies `UP_0083`, then `UP_0084`; `ROLLBACK_0082` runs `ROLLBACK_0083` first and
+`REAPPLY_0082` re-applies `UP_0082`, then `REAPPLY_0083`; `ROLLBACK_0079` runs `ROLLBACK_0082` first and
 `REAPPLY_0079` re-applies `UP_0079`, then `REAPPLY_0082`; `REAPPLY_0077` uses `REAPPLY_0079`, so
 every older chain rolls 0084 back first and re-applies it last. Tested as `iem_app` in
 `tests/db/manual-enrolment.test.ts` (role matrix, commit-time refusals including a real commit,

@@ -19,6 +19,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
 import { REAPPLY_0082, ROLLBACK_0082 } from "./rollback-0082";
+import { DOWN_0083, REAPPLY_0083, ROLLBACK_0083, UP_0083 } from "./rollback-0083";
 import { DOWN_0084, ROLLBACK_0084, UP_0084 } from "./rollback-0084";
 
 const [A] = SEED_TENANTS;
@@ -480,7 +481,12 @@ describe("rollback of 0084 (drizzle/down/0084_promotion_price_decisions.sql)", (
     expect(out.up).toEqual(out.before);
   });
 
-  it("is rolled back first by ROLLBACK_0082 (newest first) and re-applied last by REAPPLY_0082", () => {
+  it("is rolled back first by ROLLBACK_0083 / ROLLBACK_0082 (newest first) and re-applied last by REAPPLY_0083 / REAPPLY_0082", () => {
+    // 0084 (idx 70) is newer than 0083 (idx 69, #290): 0084 down, then 0083 down; 0083 up, then 0084 up.
+    expect(ROLLBACK_0083).toBe(`${ROLLBACK_0084}\n${DOWN_0083}`);
+    expect(REAPPLY_0083).toBe(`${UP_0083}\n${UP_0084}`);
+    expect(ROLLBACK_0082.startsWith(`${ROLLBACK_0083}\n`)).toBe(true);
+    expect(REAPPLY_0082.endsWith(`\n${REAPPLY_0083}`)).toBe(true);
     expect(ROLLBACK_0082.startsWith(`${ROLLBACK_0084}\n`)).toBe(true);
     expect(REAPPLY_0082.endsWith(`\n${UP_0084}`)).toBe(true);
     expect(ROLLBACK_0079.startsWith(`${ROLLBACK_0084}\n`)).toBe(true);

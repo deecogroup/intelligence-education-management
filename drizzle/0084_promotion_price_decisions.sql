@@ -1,8 +1,8 @@
 -- Price decisions with promotions (issue #111, the price calculator; follow-up of 0051 and 0021).
 -- No table, column, policy or audit action changes: three functions and one trigger. Hand-written
--- only (drizzle-kit sees nothing; its snapshot is 0082's, chained). Journal idx 69, after
--- 0082_makeup_credits (0080, 0081 and 0083 are held by other branches). Builds on 0021's and
--- 0051's functions; 0082 touches neither. Rollback:
+-- only (drizzle-kit sees nothing; its snapshot is 0083's, chained). Journal idx 70, after
+-- 0083_commission_kind_tiebreak (0080 and 0081 are not used). Builds on 0021's and 0051's
+-- functions; neither 0082 nor 0083 touches them. Rollback:
 -- drizzle/down/0084_promotion_price_decisions.sql (reversible; it refuses while a non-owner's
 -- first price with discount lines exists, see there).
 --
