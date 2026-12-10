@@ -50,6 +50,7 @@ test("owner sees entries newest first with time, user, action, record and branch
   await expect(mine(page)).toContainText("Hệ thống");
   // Newest first across the default range.
   await page.goto(url(baseURL));
+  await expect(visibleRows(page).first()).toBeVisible();
   const times = await visibleRows(page).evaluateAll((els) => els.map((e) => (e.textContent ?? "").match(/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/)?.[0] ?? ""));
   const key = (s: string) => s.replace(/(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})/, "$3$2$1$4$5");
   expect(times.length).toBeGreaterThan(0);

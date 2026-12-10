@@ -23,7 +23,13 @@ function staff(role: StaffRole): PermissionContext & RequestContext {
   const u = userOf(role);
   return { tenantId: A.id, userId: u.id, role, branchIds: role === "owner" ? [B1, B2] : u.branchIds };
 }
-const platform: RequestContext = { actorType: "platform", tenantId: A.id, userId: null, role: null, platformAdminId: "00000000-0000-4000-8000-0000000c1800", branchIds: [B1, B2] };
+// withTenant() refuses platform contexts until the platform-admin issue (ADR 0006 §5), so the platform
+// actor is simulated: a system context whose transaction-local actor type is switched to `platform`.
+const system: RequestContext = { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] };
+async function asPlatform(tx: Tx, as: (c: RequestContext) => Promise<void>) {
+  await as(system);
+  await tx.execute(sql`select set_config('app.actor_type', 'platform', true)`);
+}
 
 let app: { db: Db; close: () => Promise<void> };
 beforeAll(() => {
@@ -61,7 +67,7 @@ const FILTERS = (over: Partial<AuditLogFilters> = {}): AuditLogFilters => ({
 async function seedEntries(tx: Tx, as: (c: RequestContext) => Promise<void>) {
   await as(staff("owner"));
   await writeAudit(tx, { action: "course.fee_changed", entityType: "course", entityId: "c1800001", branchId: null, metadata: { oldFeeVnd: 1_000_000, newFeeVnd: 1_200_000 } });
-  await as(platform);
+  await asPlatform(tx, as);
   await writeAudit(tx, { action: "room.updated", entityType: "room", entityId: "c1800002", branchId: B1 });
   await as(staff("owner"));
 }
@@ -114,17 +120,18 @@ describe("audit log viewer service", () => {
     await scenario(async (tx, as) => {
       await seedEntries(tx, as);
       const f = FILTERS();
-      const all = (await listAuditLog(staff("owner"), f, null, 1000, { tx })).rows.map((r) => r.id);
+      const real = (rows: { id: string; action: string }[]) => rows.filter((r) => r.action !== "audit_log.viewed").map((r) => r.id);
+      const all = real((await listAuditLog(staff("owner"), f, null, 1000, { tx })).rows);
       const seen: string[] = [];
       let cursor = null as Awaited<ReturnType<typeof listAuditLog>>["nextCursor"];
       for (let i = 0; i < 1000; i++) {
         const p = await listAuditLog(staff("owner"), f, cursor, 3, { tx });
-        seen.push(...p.rows.map((r) => r.id));
+        seen.push(...real(p.rows));
         if (!p.nextCursor) break;
         cursor = p.nextCursor;
       }
-      // Each call also wrote an `audit_log.viewed` row after reading, which later pages may include.
-      expect(seen.slice(0, all.length)).toEqual(all);
+      // Each call also writes an `audit_log.viewed` row (newest), so the check ignores those rows.
+      expect(seen).toEqual(all);
       expect(new Set(seen).size).toBe(seen.length);
     });
   });
