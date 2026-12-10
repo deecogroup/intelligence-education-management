@@ -55,7 +55,7 @@ export type NavItem = {
   /** Other sections of the shell whose pages light this item up too (portal "Thêm" holds absence and attendance). */
   alsoActiveFor?: string[];
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -129,6 +129,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "settings/users", labelKey: "users", icon: UserCogIcon, requires: { action: "read", resource: "users" } },
     // Audit log (issue #180): the owner only.
     { segment: "settings/audit-log", labelKey: "auditLog", icon: ScrollTextIcon, requires: { action: "read", resource: "settings" } },
+    // Usage (issue #182): the owner only.
+    { segment: "settings/usage", labelKey: "usage", icon: ChartColumnIcon, requires: { action: "read", resource: "usage" } },
   ],
   // Bottom navigation: four items for teachers; the portal has a fifth, "Thêm" (#176), which holds the
   // absence form (#97) and the other pages (BOTTOM_NAV_MAX).
