@@ -1,4 +1,4 @@
-// Active-student usage counts (issue #182, drizzle/0121_usage_counts.sql; defaults rows 256, 257):
+// Active-student usage counts (issue #182, drizzle/0121_usage_counts.sql; defaults rows 261, 262):
 // who reads active_student_count (the owner and the `system` actor only), that nobody but
 // app_usage_recalculate_month() writes it, the function's guards, the counting rule's edge cases
 // (start or end mid-month, finished without an end date, cancelled, paused, two enrolments, a
@@ -16,6 +16,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0121, DOWN_0121, REAPPLY_0121, ROLLBACK_0121, UP_0121 } from "./rollback-0121";
 import { REAPPLY_0119, ROLLBACK_0119 } from "./rollback-0119";
+import { REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -228,7 +229,7 @@ describe("app_usage_recalculate_month guards", () => {
   });
 });
 
-describe("counting rule (#182 AC1; defaults row 256)", () => {
+describe("counting rule (#182 AC1; defaults row 261)", () => {
   it("counts students enrolled at any time in the month, per branch, once each", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       await recalc(tx, "2025-06-01");
@@ -347,6 +348,8 @@ describe("rollback of 0121 (owner role, rolled back)", () => {
         const down = await state(tx);
         await tx.unsafe(UP_0121);
         const up = await state(tx);
+        await tx.unsafe(ROLLBACK_0120);
+        await tx.unsafe(REAPPLY_0120);
         await tx.unsafe(ROLLBACK_0119);
         await tx.unsafe(REAPPLY_0119);
         out = { before, refused, down, up, last: await state(tx) };
@@ -365,5 +368,8 @@ describe("rollback of 0121 (owner role, rolled back)", () => {
     expect(out!.last).toEqual(on);
     expect(ROLLBACK_0121).toBe(`${CLEAR_0121}\n${DOWN_0121}`);
     expect(REAPPLY_0121).toBe(UP_0121);
+    // 0121 is the newest: ROLLBACK_0120 (#144) runs it first and REAPPLY_0120 re-applies it last.
+    expect(ROLLBACK_0120.startsWith(`${ROLLBACK_0121}\n`)).toBe(true);
+    expect(REAPPLY_0120.endsWith(`\n${REAPPLY_0121}`)).toBe(true);
   });
 });

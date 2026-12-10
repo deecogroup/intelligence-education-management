@@ -13,6 +13,8 @@ import {
   type RosterCandidate,
   type StudentsAdded,
 } from "@/features/classes/roster";
+import { listMoveTargets, moveStudentToClass, previewStudentMove, type MovePreview, type MoveTarget, type StudentMoved } from "@/features/classes/move";
+import { studentMoveEnabled } from "@/features/classes/move-flag";
 import { relinkLessonsOfClass } from "@/features/classes/lessons";
 import { addSession, cancelSession, moveSession, previewSessionChange, type SessionChangePreview, type SessionChangeSaved, type SessionRef } from "@/features/classes/session-changes";
 import { sessionChangesEnabled } from "@/features/classes/session-changes-flag";
@@ -43,6 +45,43 @@ export async function removeStudentFromClassAction(input: unknown): Promise<Resu
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => removeStudentFromClass({ tx, request }, session, input));
+  });
+}
+
+// Moving a student to another class of the same course (issue #144). Behind FEATURE_STUDENT_MOVE
+// (off: not found). After a save the class detail and the list are revalidated.
+
+/** The dialog's target list (read only). */
+export async function listMoveTargetsAction(
+  input: unknown,
+): Promise<Result<{ targets: MoveTarget[]; defaultMovedOn: string; movedOnMin: string; movedOnMax: string }>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!studentMoveEnabled()) return fail("not_found");
+    return withTenant(session.ctx, (tx) => listMoveTargets(tx, session, input));
+  });
+}
+
+/** The dialog's preview: the same checks as the save, nothing written. */
+export async function previewStudentMoveAction(input: unknown): Promise<Result<MovePreview>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!studentMoveEnabled()) return fail("not_found");
+    return withTenant(session.ctx, (tx) => previewStudentMove(tx, session, input));
+  });
+}
+
+export async function moveStudentToClassAction(input: unknown): Promise<Result<StudentMoved>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!studentMoveEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => moveStudentToClass({ tx, request }, session, input));
+    if (result.ok) {
+      revalidatePath(CLASS_PAGE, "page");
+      revalidatePath("/staff/classes", "page");
+    }
+    return result;
   });
 }
 

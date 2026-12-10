@@ -24,7 +24,7 @@ test("owner sees the total, the 12-month chart per branch with the current month
   await expect(total).toBeVisible();
   expect(Number(await total.getAttribute("data-value"))).toBeGreaterThanOrEqual(0);
   await expect(page.getByTestId("usage-kpi-change")).toBeVisible();
-  await expect(page.getByTestId("usage-current-month-note")).toHaveText("Số của tháng này là tạm tính, có thể tăng thêm khi có ghi danh mới trước khi hết tháng.");
+  await expect(page.getByTestId("usage-current-month-note")).toHaveText("Số của tháng này là tạm tính, có thể thay đổi đến hết tháng.");
 
   // One series per branch: legend entries named by code, bars for each of the 12 months.
   for (const b of A.branches) {

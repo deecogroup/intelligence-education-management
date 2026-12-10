@@ -18,7 +18,8 @@ import { anonymousContext, type RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { REAPPLY_0119, ROLLBACK_0119 } from "./rollback-0119";
+import { DOWN_0119, REAPPLY_0119, ROLLBACK_0119, UP_0119 } from "./rollback-0119";
+import { REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -336,5 +337,8 @@ describe("rollback of 0119 (owner role, rolled back)", () => {
     }
     const on = { fns: 2, tuition: true, payments: true };
     expect(out).toEqual({ before: on, down: { fns: 0, tuition: false, payments: false }, up: on });
+    // 0120 (#144) is newer: ROLLBACK_0119 rolls it back first and REAPPLY_0119 re-applies it last.
+    expect(ROLLBACK_0119).toBe(`${ROLLBACK_0120}\n${DOWN_0119}`);
+    expect(REAPPLY_0119).toBe(`${UP_0119}\n${REAPPLY_0120}`);
   });
 });

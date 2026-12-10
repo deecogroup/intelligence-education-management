@@ -60,7 +60,14 @@ export type RosterMember = {
   leftOn: string | null;
   /** `trial` marks a lead's trial place (one day, #154); office roles only (a teacher's class roster leaves them out). */
   tag: ClassEnrolmentTag;
+  /** "Moved from class X on D" (#144): set on a place that started with a move; office roles only. */
+  movedFrom?: MoveNote | null;
+  /** "Moved to class Y from D" (#144): set on a place the student was moved out of. */
+  movedTo?: MoveNote | null;
 };
+
+/** The other class of a move (code and name) and the first day in the new class. */
+export type MoveNote = { classId: string; classCode: string; className: string; date: string };
 
 export type ClassRoster = {
   /** On the roster today or joining later. */
@@ -85,7 +92,7 @@ export type RosterCandidate = { enrolmentId: string; studentCode: string; fullNa
 export type RosterDeps = { tx: Tx; request?: AuditRequest; now?: () => Date };
 
 /** Refusals name the class (the denial log has no roster-row entity). */
-const entity = (classId?: string) => ({ entity: { type: "class" as const, id: classId } });
+export const entity = (classId?: string) => ({ entity: { type: "class" as const, id: classId } });
 
 type PgError = { code?: string; constraint_name?: string; message?: string };
 const pgError = (e: unknown): PgError => {
@@ -94,7 +101,7 @@ const pgError = (e: unknown): PgError => {
 };
 
 /** The database's refusals of a roster write, as this module's codes (others rethrow). */
-function rosterGuardFailure(e: unknown): Result<never> | null {
+export function rosterGuardFailure(e: unknown): Result<never> | null {
   const c = pgError(e);
   // One open row per enrolment, or overlapping rows of one enrolment (trigger, 23P01).
   if (c.code === "23P01" || (c.code === "23505" && c.constraint_name === "class_enrolment_tenant_enrolment_open_key")) {
@@ -160,6 +167,13 @@ export async function getClassRoster(
       .orderBy(asc(student.fullName), asc(student.studentCode));
   }
   const bounds = joinedDateBounds({ today, startDate: cls.startDate, plannedEndDate: cls.plannedEndDate, role: ctx.role });
+  if (!namesOnly) {
+    const notes = await moveNotes(tx, ctx.tenantId, cls.id);
+    for (const m of [...current, ...past]) {
+      m.movedFrom = notes.from.get(m.id) ?? null;
+      m.movedTo = notes.to.get(m.id) ?? null;
+    }
+  }
   return {
     current,
     past,
@@ -170,6 +184,29 @@ export async function getClassRoster(
     joinedOnMax: bounds.max,
     canOverride: canOverrideMaximum(ctx.role),
   };
+}
+
+/**
+ * The move notes of a class's places (#144): where each place came from, and where it went. One
+ * query over the unique index on moved_from_id (both directions), under the caller's row security.
+ */
+async function moveNotes(tx: Tx, tenantId: string, classId: string): Promise<{ from: Map<string, MoveNote>; to: Map<string, MoveNote> }> {
+  const rows = (await tx.execute(sql`
+    select 'from' as dir, ce.id::text as id, oc.id::text as class_id, oc.code as class_code, oc.name as class_name, ce.joined_on::text as day
+      from class_enrolment ce
+      join class_enrolment o on o.tenant_id = ce.tenant_id and o.id = ce.moved_from_id
+      join class oc on oc.tenant_id = o.tenant_id and oc.id = o.class_id
+     where ce.tenant_id = ${tenantId} and ce.class_id = ${classId}::uuid and ce.moved_from_id is not null
+    union all
+    select 'to', o.id::text, nc.id::text, nc.code, nc.name, n.joined_on::text
+      from class_enrolment o
+      join class_enrolment n on n.tenant_id = o.tenant_id and n.moved_from_id = o.id
+      join class nc on nc.tenant_id = n.tenant_id and nc.id = n.class_id
+     where o.tenant_id = ${tenantId} and o.class_id = ${classId}::uuid
+  `)) as unknown as { dir: "from" | "to"; id: string; class_id: string; class_code: string; class_name: string; day: string }[];
+  const out = { from: new Map<string, MoveNote>(), to: new Map<string, MoveNote>() };
+  for (const r of rows) out[r.dir].set(r.id, { classId: r.class_id, classCode: r.class_code, className: r.class_name, date: r.day });
+  return out;
 }
 
 const searchSchema = z.strictObject({
@@ -189,7 +226,7 @@ const placedCondition = (tenantId: string, classId: string, day: string): SQL =>
     and (ce.class_id = ${classId} or ce.left_on is null or ce.left_on >= ${day}::date))`;
 
 /** A planner's class (locked when `lock`), or a refusal: 403 for a role that cannot plan, 404 for a class they cannot see. */
-async function plannersClass(tx: Tx, ctx: PermissionContext, classId: string, lock: boolean) {
+export async function plannersClass(tx: Tx, ctx: PermissionContext, classId: string, lock: boolean) {
   authorize(ctx, "write", "classes", null, entity(classId));
   const q = tx
     .select(classColumns)

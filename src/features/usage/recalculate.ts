@@ -1,5 +1,5 @@
 // Recalculating a month's active-student counts (issue #182, architecture.md §4 "Migrated:
-// active-student usage counts", defaults rows 256-257). Calls app_usage_recalculate_month() (the
+// active-student usage counts", defaults rows 261-262). Calls app_usage_recalculate_month() (the
 // only writer of active_student_count; system actor only) and writes `usage.recalculated`. No
 // "server-only" marker: the daily job (src/jobs/usage-count.ts, run by tsx outside Next) and the
 // platform script's manual job share this file, like src/features/renewals/sync.ts.

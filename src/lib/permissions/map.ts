@@ -235,7 +235,7 @@ export const PERMISSION_RESOURCES = [
   /** Center settings (branding, rules, templates). */
   "settings",
   /**
-   * Active-student usage counts per branch and month (issue #182, defaults rows 256-257), shown on
+   * Active-student usage counts per branch and month (issue #182, defaults rows 261-262), shown on
    * Settings → Usage: the owner only (`usage.view` in the issue; actions are read/write, so the key
    * is `usage.read`). Same as active_student_count_select (migration 0121). Counts, no money.
    */

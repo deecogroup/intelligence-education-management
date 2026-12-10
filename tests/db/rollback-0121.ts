@@ -1,14 +1,13 @@
 /**
  * Rolling back an older migration inside a test: 0121 (active-student usage counts, #182: the
  * table active_student_count, app_usage_recalculate_month and the usage.recalculated audit action)
- * is the newest migration (journal idx 95, after 0119_portal_payments, #132; 0120 is claimed by
- * another open PR and whichever merges second rechains), so every older chain rolls it back first,
- * as `pnpm db:rollback` would (newest first): ROLLBACK_0119 (tests/db/rollback-0119.ts) runs
- * ROLLBACK_0121 first and REAPPLY_0119 (= UP_0119 + REAPPLY_0121) re-applies it last, and every
- * older chain goes through them. Its down script refuses while usage.recalculated audit entries
- * exist, so CLEAR_0121 removes them first (owner role, inside the test's rolled-back transaction).
- * The stored counts go with the table; re-applying leaves it empty (the seed's rows come back only
- * because the test's transaction is rolled back).
+ * is the newest migration (journal idx 96, after 0120_class_move, #144), so every older chain
+ * rolls it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0120
+ * (tests/db/rollback-0120.ts) runs ROLLBACK_0121 first and REAPPLY_0120 (= UP_0120 + REAPPLY_0121)
+ * re-applies it last, and every older chain goes through them. Its down script refuses while
+ * usage.recalculated audit entries exist, so CLEAR_0121 removes them first (owner role, inside the
+ * test's rolled-back transaction). The stored counts go with the table; re-applying leaves it
+ * empty (the seed's rows come back only because the test's transaction is rolled back).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

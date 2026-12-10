@@ -114,6 +114,11 @@ export const ERROR_CODES = [
   "classes.left_before_joined",
   "classes.left_before_attendance",
   "classes.left_after_current",
+  // Moving a student to another class (#144)
+  "classes.move_same_class",
+  "classes.move_other_course",
+  "classes.move_before_joined",
+  "classes.move_lesson_gap_unconfirmed",
   // One-off session changes (#101)
   "class_sessions.taught",
   "class_sessions.has_attendance",
@@ -492,6 +497,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "classes.room_full": 409,
   "classes.override_reason_required": 422,
   "classes.student_already_left": 409,
+  "classes.move_same_class": 422,
+  "classes.move_other_course": 422,
+  "classes.move_before_joined": 422,
+  "classes.move_lesson_gap_unconfirmed": 409,
   "classes.left_before_joined": 422,
   "classes.left_before_attendance": 422,
   "classes.left_after_current": 422,

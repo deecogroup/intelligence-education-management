@@ -363,6 +363,9 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
   await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('class.student_added', 'class.student_updated', 'class.student_removed')
         and entity_type = 'class_enrolment' and data->>'classId' = ${f.classId}`;
+      // Moves of a student between classes (#144) name both classes.
+      await q`delete from audit_log where tenant_id = ${t.id} and action = 'class.student_moved'
+        and (data->>'fromClassId' = ${f.classId} or data->>'toClassId' = ${f.classId})`;
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('attendance.recorded', 'attendance.corrected')
         and data->>'classId' = ${f.classId}`;
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('lesson_report.saved', 'lesson_report.corrected')
@@ -419,6 +422,24 @@ export async function insertTimetableFixture(
     return ids;
   });
   return { ...f, sessionIds };
+}
+
+/**
+ * Sessions for a roster fixture's class (#144): `day` is a local date, the session meets at 18:00 to 19:30
+ * (UTC+7) and is linked to the syllabus lesson `lessonNo` of the class's course (null: not linked).
+ * Numbered in order. The sessions go with the class (deleteRosterFixture).
+ */
+export async function insertClassSessions(t: SeedCenter, classId: string, sessions: { day: string; lessonNo: number | null }[]): Promise<void> {
+  await asOwner(t, async (tx) => {
+    for (const [i, s] of sessions.entries()) {
+      await tx.execute(
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, syllabus_lesson_id)
+            select c.tenant_id, c.branch_id, c.id, ${i + 1}, (${s.day}::date + time '11:00') at time zone 'UTC', (${s.day}::date + time '12:30') at time zone 'UTC', c.room_id, c.teacher_id,
+                   (select l.id from syllabus_lesson l where l.tenant_id = c.tenant_id and l.course_id = c.course_id and l.sequence_no = ${s.lessonNo})
+              from class c where c.id = ${classId}`,
+      );
+    }
+  });
 }
 
 /** Attendance saved for a fixture session, as the owner (who may write at any time). */

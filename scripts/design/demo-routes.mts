@@ -15,6 +15,7 @@ export type RoleRoutes = {
 export const ROLES: Record<Role, RoleRoutes> = {
   // Screens behind a feature flag (the demo build turns the flags on, see .github/workflows/demo.yml):
   //   FEATURE_SESSION_CHANGES (#101): the session editor on /staff/classes/:id, reached from the class list.
+  //   FEATURE_STUDENT_MOVE (#144): the "Chuyển lớp" row action on the roster tab of /staff/classes/:id and its dialog (target list, move date, preview with the clash panel and the skipped or repeated lessons). The dialog is not a route of its own, so the crawl shows the page; the PR screenshots show the dialog.
   //   FEATURE_WEEKLY_CALENDAR (#140): /staff/schedule (menu "Lịch học"), the weekly calendar; the crawl keeps no query, so it captures the default (room) view; the PR screenshots show all three.
   //   FEATURE_TEACHER_AVAILABILITY (#103): /teacher/availability, /staff/teachers/availability and
   //     /staff/teachers/:id/availability.
