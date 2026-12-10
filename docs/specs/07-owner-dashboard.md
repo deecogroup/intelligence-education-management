@@ -17,6 +17,8 @@ No new data source: every figure comes from the other modules. Optional new data
 
 ## Views
 
+Every view leads with charts and follows `reports.md` (issues #156-#160): figure cards with change against last month and the same month last year, 12-month trend bars (cash collected and revenue earned as separate labelled series), breakdowns (leavers by reason, leads by source, costs by type), rates as progress bars, margin per branch and course as ranked bars with drafts provisional, branch comparison as a ranked bar chart on a chosen figure (best and worst marked by label and pattern), and the tables folded underneath. Restricted series (teacher pay, commission, margin) appear only for roles allowed to see them.
+
 This month vs last month and same month last year, 12-month trend; branch comparison sortable by any figure with highlights; by course or level; drill-down from every figure to the underlying list.
 
 ## Alerts and weekly summary
