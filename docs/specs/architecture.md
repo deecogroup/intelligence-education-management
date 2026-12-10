@@ -375,7 +375,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`) |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions, `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
 Notes on the hub:
@@ -8214,6 +8214,222 @@ app_earned_tuition_inputs_months(p_branch_ids uuid[], p_from date, p_to date)  -
 Rollback `drizzle/down/0103_earned_tuition_months.sql` drops the function. In tests `ROLLBACK_0103`
 and `REAPPLY_0103` (`tests/db/rollback-0103.ts`); `ROLLBACK_0099` now runs `ROLLBACK_0103` first and
 `REAPPLY_0099` (= `UP_0099` + `REAPPLY_0103`) re-applies it last, so every older chain does too.
+
+### Migrated: teacher weekly availability (issue #103, `drizzle/0105_teacher_availability.sql`)
+
+Journal idx 83, tag `0105_teacher_availability` (`when` 1796805000000, after
+`0103_earned_tuition_months`, idx 82; snapshot `0105_snapshot.json` chained after
+`0103_snapshot.json`; only the audit action list changed). 0104 is reserved by open PR #341 (#101,
+`0104_schedule_change`); whichever lands second rechains as in "Renumbering a migration" and, if both
+change the audit action list, writes the union. Slice C, on 0086's (#76) `teacher_availability`:
+table, branch policy, column grants and `app_can_write_availability()` are **unchanged** (they
+already give AC1, AC3 and AC5: per-branch rows per ISO weekday, `available` ranges or a whole-day
+`day_off`, `valid_from`/`valid_to`; written by the teacher (own), the owner, HR and branch managers
+at branches they hold; read by every staff role of the branch, a teacher only their own). What was
+missing, and is all 0105 adds:
+
+1. **Audit action `availability.saved`** (CHECK `audit_log_action_check`; not restricted, so
+   `app_audit_action_category` is untouched). TypeScript: `AUDIT_ACTIONS` and its metadata shape
+   are in this commit.
+2. **`app_teacher_availability_elsewhere(p_teacher_id uuid, p_branch_id uuid, p_from date)`**,
+   `SECURITY DEFINER`, pinned `search_path`, `EXECUTE` to `iem_app` only. AC2 needs the teacher's
+   ranges at the *other* branches, which a branch-1 manager or HR cannot read under the branch
+   policy. Returns `(branch_id, weekday, start_time, end_time, valid_from, valid_to)` for the
+   teacher's `available` rows at branches other than `p_branch_id` with `valid_to` NULL or `>=
+   p_from`; `branch_id` is NULL unless the caller holds that branch (owner and the teacher get it).
+   Never kind, id, version or anything else. Refusals: 42501 `availability_elsewhere_role` unless a
+   signed-in user with `app_can_write_availability(p_teacher_id, p_branch_id)` (sales, accountant,
+   another branch, another teacher, portal, jobs); 23514 `availability_teacher_branch` when the
+   teacher does not teach at `p_branch_id`; 22023 `availability_elsewhere_from` for a NULL date.
+3. **Policy `teacher_availability_reader`** (`FOR SELECT TO iem_owner`, `tenant_id =
+   app_current_tenant_id() AND current_setting('app.availability_reader', true) = 'on'`): the 0086
+   `leave_request_part_reader` pattern. The definer sets the marker for its one query and puts the
+   caller's value back; the policy never applies to `iem_app`. Listed in
+   `BRANCHLESS_PERMISSIVE_POLICIES` (`tests/db/catalog.ts`) and the definer inventory
+   (`tests/db/portal-sign-in.test.ts`).
+
+Rollback `drizzle/down/0105_teacher_availability.sql` refuses while an `availability.saved` entry
+exists, then drops the function and the policy and restores 0099's audit action list verbatim (no
+table change; availability rows stay). `ROLLBACK_0105` / `REAPPLY_0105`
+(`tests/db/rollback-0105.ts`) clear those entries first; `ROLLBACK_0103` now runs `ROLLBACK_0105`
+first and `REAPPLY_0103` (= `UP_0103` + `REAPPLY_0105`) re-applies it last, so every older chain
+does too. Tests: `tests/db/teacher-availability.test.ts` (as `iem_app`: branch hidden from a
+branch-1 manager and HR, shown to the owner and the teacher; day-off and ended rows left out; every
+refused caller incl. another tenant's owner; the marker neither widens the app role's reads nor
+leaks out of the call; definer shape and grants; the action in the CHECK and unrestricted;
+rollback refuses with an entry, then down, up and the 0103 chain).
+
+**Decisions.**
+
+- **Saving replaces the week from a date; history stays.** A save is the whole week of one teacher
+  at one branch from `validFrom` (default today in the tenant zone; never earlier than today,
+  defaults row 242). In one transaction: rows of that teacher and branch with `valid_from >=
+  validFrom` are deleted (a later planned week is replaced; the screen says so beforehand), rows
+  that started earlier and are still valid on `validFrom` get `valid_to = validFrom - 1`, then the
+  new rows are inserted with `valid_to` NULL. Rows never change teacher or branch (column grants).
+  An empty week is allowed (the teacher clears their hours; the clash check then gives no warning,
+  defaults row 225). A weekday with no row while the week has some `available` row is "not
+  available" (the clash checker's `outside_hours`, #100).
+- **Day off** is a `day_off` row with no times (the editor never writes partial-day `day_off`
+  rows; the schema allows them and `availabilityProblem` handles them). A weekday cannot have both
+  a `day_off` and `available` ranges at the same branch (validation). Per branch (defaults row 242);
+  "all my branches" in the editor is one save per branch the caller may write, each its own
+  transaction and audit entry.
+- **Cross-branch overlap and travel buffer (AC2, defaults rows 12 and 243).** Refused (never
+  overridable) when a new `available` range and a range from `app_teacher_availability_elsewhere`
+  share the weekday, their validity dates intersect (`[valid_from, coalesce(valid_to, ∞)]`, new
+  rows `[validFrom, ∞)`), and the gap between the time ranges is **less than**
+  `schedule.travel_buffer_minutes` (overlap counts as a negative gap; exactly the buffer is
+  allowed; one center-wide value, read with `getTenantSettings`, the same setting as #100). Ranges
+  at the same branch must not overlap (back to back is fine): validation. The check reuses the
+  semantics of `teacherConflict` in `src/features/clashes/rules.ts` on local times; a pure
+  `rangeConflict` lives in `src/features/availability/rules.ts`.
+- **No database backstop for AC2; the service serialises per teacher.** Before reading, the save
+  takes `pg_advisory_xact_lock(hashtextextended('availability:' || tenant || ':' || teacher, 0))`
+  (plain Postgres, held to commit), so two saves for one teacher at two branches run one after the
+  other and the second (READ COMMITTED) sees the first's rows through the definer. A database
+  trigger was rejected: it would read a tenant setting and other branches' rows on every write and
+  duplicate the rule; every writer is this service (the seed and tests write directly on purpose).
+- **Conflicting sessions are a warning, never a change (AC4).** After writing (same transaction),
+  the service lists the teacher's sessions at **that branch** from `max(validFrom start, now)` that
+  are not cancelled, where the teacher is the effective teacher (`teacher_id` with no substitute, or
+  `substitute_teacher_id`), and that `availabilityProblem` (`src/features/clashes/rules.ts`, the
+  #100 rule, on the session's local date, weekday and times) flags against the **new** rows (the
+  week just saved plus earlier rows still valid on those dates). Read under the caller's row
+  security (planners of the branch; a teacher reads sessions they teach or cover). At most 50
+  listed by start, with the total count; one statement. `previewAvailability` runs the same
+  validation, AC2 check and conflict list without writing, so the screen can warn before saving.
+- **Week grid (AC3).** One branch, one week (Monday, tenant zone). Rows: the active teachers linked
+  to the branch (`teacher_branch`), at most 200. Per teacher and day: `available` ranges and `off`
+  from that branch's rows valid on that date, and `busy` intervals from `app_teacher_timetable`
+  (one statement: `unnest(teacher ids) CROSS JOIN LATERAL app_teacher_timetable(id, weekStart,
+  weekEnd)`), **every** item reduced to `busy` with local times only (no class, room, branch or
+  kind; cancelled sessions and `replaced` ones are dropped first). An approved leave shows as busy
+  for the whole day (0086's known limit). Statements: teachers (1), availability (1), busy (1),
+  zone (1); indexes `teacher_availability_tenant_branch_idx`, `teacher_branch` key and the 0086
+  timetable indexes. No N+1.
+- **Permissions.** New resource `teacher_availability` in `src/lib/permissions/map.ts`
+  (builder): `read: { owner: "all", branch_manager: "branch", hr: "branch", accountant: "branch",
+  sales: "branch", teacher: "own" }`, `write: { owner: "all", branch_manager: "branch", hr:
+  "branch", teacher: "own" }`; same as `app_can_write_availability()` and the 0086 read policy.
+  Update `docs/specs/roles.md` row "Availability" with the resource name. A teacher's `own`: the
+  service resolves `app_current_teacher_id()` (or `getOwnTeacher`) and refuses another `teacherId`
+  with `ForbiddenError` before any query; row security refuses it too.
+
+**Module and contract** (`src/features/availability/`, slice C: `types.ts`, `rules.ts` (pure,
+unit-tested), `service.ts`, `actions.ts`; pages `src/app/teacher/availability/` (phone editor, the
+teacher's own branches) and `src/app/staff/teachers/availability/` (desktop grid; a teacher's editor
+reached from a grid row)):
+
+```ts
+// types.ts
+export const AVAILABILITY_KINDS = ["available", "day_off"] as const;   // = TEACHER_AVAILABILITY_KINDS
+export const MAX_RANGES_PER_DAY = 6;
+export const MAX_CONFLICTS_LISTED = 50;
+export const MAX_GRID_TEACHERS = 200;
+export type LocalTime = string;                 // "HH:MM", 00:00-23:59, minutes only
+export type AvailabilityDay =
+  | { weekday: 1|2|3|4|5|6|7; kind: "available"; ranges: { start: LocalTime; end: LocalTime }[] } // 1..MAX_RANGES_PER_DAY, end > start, no overlap
+  | { weekday: 1|2|3|4|5|6|7; kind: "day_off" };
+export type AvailabilityWeekInput = {
+  teacherId: string; branchId: string;
+  validFrom: string;                            // YYYY-MM-DD, >= today (tenant zone), <= today + 366
+  days: AvailabilityDay[];                      // weekdays unique; a missing weekday = not available
+  revision: string | null;                      // from getAvailability; null when none existed
+};
+export type AvailabilityPlan = { validFrom: string; validTo: string | null; days: AvailabilityDay[] };
+export type TeacherAvailability = {
+  teacherId: string; branchId: string;
+  current: AvailabilityPlan | null;             // valid today
+  upcoming: AvailabilityPlan[];                 // valid_from > today, by date
+  revision: string;                             // `${rowCount}:${max(updated_at, created_at) ISO}` of the teacher-branch rows
+  travelBufferMinutes: number;
+};
+export type AvailabilityConflict = {            // AC4, sessions at the branch only
+  classSessionId: string; classId: string; classCode: string; className: string;
+  startsAt: string; endsAt: string;             // ISO UTC
+  date: string;                                 // local date
+  reason: "day_off" | "outside_hours";
+};
+export type AvailabilitySaved = {
+  revision: string;
+  conflicts: AvailabilityConflict[];            // <= MAX_CONFLICTS_LISTED, by startsAt
+  conflictTotal: number;
+};
+export type OtherBranchClash = {                // AC2 refusal detail
+  weekday: number; start: LocalTime; end: LocalTime;  // the new range
+  other: { branchId: string | null; start: LocalTime; end: LocalTime; validFrom: string; validTo: string | null };
+  travel: boolean;                              // no overlap, gap < buffer
+};
+export type ElsewhereRow = { branchId: string | null; weekday: number; startTime: LocalTime; endTime: LocalTime;
+                              validFrom: string; validTo: string | null };   // app_teacher_availability_elsewhere
+export type GridCell = { date: string; off: boolean; available: { start: LocalTime; end: LocalTime }[];
+                         busy: { start: LocalTime; end: LocalTime }[] };   // busy clipped to the day; no detail
+export type AvailabilityGrid = {
+  branchId: string; weekStart: string; days: string[];   // 7 local dates
+  teachers: { teacherId: string; fullName: string; hasAvailability: boolean; cells: GridCell[] }[];
+  travelBufferMinutes: number;
+};
+
+// rules.ts (pure; unit tests next to it)
+validateWeek(days: AvailabilityDay[]): null | { field: string; code: "availability.ranges_overlap" | "availability.day_conflict" | "validation.invalid" }
+rangeConflict(a: { start: LocalTime; end: LocalTime }, b: { start: LocalTime; end: LocalTime },
+              bufferMinutes: number): null | { travel: boolean }      // exactly bufferMinutes apart: null
+datesIntersect(aFrom: string, aTo: string | null, bFrom: string, bTo: string | null): boolean
+otherBranchClashes(days: AvailabilityDay[], validFrom: string, elsewhere: ElsewhereRow[], bufferMinutes: number): OtherBranchClash[]
+toRows(days: AvailabilityDay[]): { weekday: number; kind: "available" | "day_off"; startTime: string | null; endTime: string | null }[]
+// conflicts reuse availabilityProblem() from src/features/clashes/rules.ts (same slice; do not copy it)
+
+// service.ts (every function: one withTenant by the caller; Result<T> errors from src/lib/errors.ts)
+getAvailability(tx: Tx, ctx: PermissionContext, raw: { teacherId: string; branchId: string })
+  : Promise<Result<TeacherAvailability>>
+  // authorize(ctx, "read", "teacher_availability", branchId, { entity: { type: "teacher", id }, ownRows: true })
+  // + own-teacher check for the teacher role; the teacher must teach at the branch (else not_found)
+previewAvailability(tx, ctx, raw: AvailabilityWeekInput)
+  : Promise<Result<{ otherBranch: OtherBranchClash[]; conflicts: AvailabilityConflict[]; conflictTotal: number }>>
+  // write authorization as below; reads only, no lock, no audit
+saveAvailabilityWeek(deps: { tx: Tx; request?: AuditRequest; now?: () => Date }, ctx, raw: AvailabilityWeekInput)
+  : Promise<Result<AvailabilitySaved>>
+  // 1. parse (zod), validateWeek; 2. authorize(ctx, "write", "teacher_availability", branchId,
+  //    { entity: { type: "teacher", id: teacherId }, ownRows: true }) + own-teacher check;
+  // 3. teacher active and linked to the branch; 4. advisory lock (above); 5. revision check (409
+  //    availability.stale); 6. app_teacher_availability_elsewhere(teacherId, branchId, validFrom) +
+  //    otherBranchClashes → 409 availability.other_branch_clash with details.clashes; 7. delete /
+  //    end / insert (above); 8. conflicts; 9. audit availability.saved in the same transaction.
+getAvailabilityGrid(tx, ctx, raw: { branchId: string; week?: string })   // week: any date in it; default this week
+  : Promise<Result<AvailabilityGrid>>
+  // authorize(ctx, "read", "teacher_availability", branchId) WITHOUT ownRows: teachers get 403
+  // (their own week is the editor and the timetable); sales and accountant read (AC5)
+```
+
+**Audit metadata** (`availability.saved`, entity `teacher` = the teacher, branch = the saved
+branch; in `src/lib/audit/metadata.ts`): `validFrom`, `rangeCount`, `dayOffWeekdays` (1-7),
+`endedCount` (earlier rows closed), `replacedCount` (rows from `validFrom` on deleted),
+`conflictCount` (the total, AC4). Never times of another branch, names or free text. Reads are not
+audited (no personal data beyond a staff member's working hours).
+
+| Error code | HTTP | When |
+|---|---|---|
+| `validation.invalid` | 400 | bad input (time format, weekday twice, `validFrom` in the past or too far, more than `MAX_RANGES_PER_DAY`) |
+| `availability.ranges_overlap` | 400 | two ranges of one weekday at the branch overlap (field `days.<i>.ranges`) |
+| `availability.day_conflict` | 400 | a weekday is both a day off and available |
+| `forbidden` | 403 | not a writer (sales, accountant; another teacher; a branch not held); the grid for a teacher |
+| `not_found` | 404 | the teacher is unknown, inactive or not at the branch (23514 `availability_teacher_branch` maps here) |
+| `availability.other_branch_clash` | 409 | AC2; `details: { clashes: OtherBranchClash[]; travelBufferMinutes }` (branch id NULL when not held: "another branch") |
+| `availability.stale` | 409 | `revision` does not match (someone saved meanwhile); reload |
+
+**Builder checklist (#103).** Registry: `usedBy: [100, 103]` on `schedule.travel_buffer_minutes`;
+the `teacher_availability` permission resource and `roles.md`; errors and i18n (editor, grid legend
+available / busy / off, the warning list, the two refusals; glossary terms via `ux-content`).
+Tests: `src/features/availability/rules.test.ts` (overlap; buffer at 29, 30 and 31 minutes; same
+branch back to back allowed; date windows that do not intersect; day off plus ranges refused),
+`tests/db/availability-service.test.ts` as the app role (teacher own at both branches and refused
+for another teacher; branch-1 manager and HR edit teacher 1 at branch 1 and are refused at branch 2;
+sales and accountant read the grid and get `forbidden` on save; a branch-1 manager's AC2 refusal
+names no branch while the owner's names it; history: earlier row ended, later plan replaced;
+conflicts listed and sessions unchanged; one audit entry per save with no times; the grid shows
+another branch's session only as busy; two concurrent saves at two branches: the second is
+refused), and Playwright at 375 px (editor) and 1280 px (grid).
 
 ## 5. Open items
 

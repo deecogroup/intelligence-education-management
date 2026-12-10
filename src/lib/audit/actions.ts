@@ -600,6 +600,12 @@ export const AUDIT_ACTIONS = [
   "pay_report.exported",
   /** The commission section of Reports → Pay and commission was exported (#170 AC4). Restricted as `commission`. */
   "commission_report.exported",
+  // Teacher weekly availability (#103, migration 0105). Entity = the `teacher`, branch = the
+  // branch whose week was saved. One entry per save (a save replaces the teacher's week at that
+  // branch from a date). Metadata: the date, counts and weekdays only; never times of another
+  // branch, names or free text. Not restricted.
+  /** A teacher's weekly hours and days off at a branch were saved from a date (#103 AC1, AC3). */
+  "availability.saved",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

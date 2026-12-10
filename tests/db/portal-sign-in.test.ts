@@ -1379,6 +1379,11 @@ describe("SECURITY DEFINER inventory", () => {
       "app_student_leaving_track()",
       // 0063 (#115 AC3): true/false only; the signed-in teacher's class and its roster, past the
       // TO iem_app teacher restriction on class_enrolment (tenant and branch policies still apply).
+      // 0105 (#103): the teacher's `available` ranges at the other branches, for the cross-branch
+      // overlap and travel-buffer check of a save; only for app_can_write_availability(teacher,
+      // branch) callers (teacher_availability_reader, marker on for that query only); a branch the
+      // caller does not hold comes back NULL; times and dates only.
+      "app_teacher_availability_elsewhere(p_teacher_id uuid, p_branch_id uuid, p_from date)",
       "app_teacher_class_student(p_class_id uuid, p_student_id uuid)",
       "app_teacher_teaches_student(p_student_id uuid)",
       // 0005, a definer since 0086 (#76): reads teacher_busy_slot.source_type/source_id, which the

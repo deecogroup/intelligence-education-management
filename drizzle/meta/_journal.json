@@ -582,6 +582,13 @@
       "when": 1796803000000,
       "tag": "0103_earned_tuition_months",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796805000000,
+      "tag": "0105_teacher_availability",
+      "breakpoints": true
     }
   ]
 }
