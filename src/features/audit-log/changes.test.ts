@@ -52,13 +52,57 @@ describe("kinds of value", () => {
       previousRoomId: X,
       roomId: Y,
       newTeacherId: Y,
-      previousMasked: "090****123",
-      masked: "090****456",
     });
     expect(changes).toEqual([
       { field: "startsAt", before: "2026-12-08T03:00:00.000Z", after: "2026-12-09T05:00:00.000Z", kind: "instant" },
-      { field: "masked", before: "090****123", after: "090****456", kind: "plain" },
     ]);
+  });
+
+  describe("phone and status pairs as the writers store them", () => {
+    it("student.updated with a phone change pairs previousMasked with currentMasked", () => {
+      expect(extractChanges({ fields: ["phone"], previousMasked: "090****123", currentMasked: "090****456" })).toEqual([
+        { field: "masked", before: "090****123", after: "090****456", kind: "plain" },
+      ]);
+    });
+    it("student.updated with no phone change shows no phone line", () => {
+      expect(extractChanges({ fields: ["fullName"], previousMasked: null, currentMasked: null })).toEqual([]);
+    });
+    it("shows a phone that was added or removed", () => {
+      expect(extractChanges({ previousMasked: null, currentMasked: "090****456" })).toEqual([{ field: "masked", before: null, after: "090****456", kind: "plain" }]);
+      expect(extractChanges({ previousMasked: "090****123", currentMasked: null })).toEqual([{ field: "masked", before: "090****123", after: null, kind: "plain" }]);
+    });
+    it("student.updated with a status and recipient change", () => {
+      const changes = extractChanges({
+        fields: ["status", "messageRecipient"],
+        previousMasked: null,
+        currentMasked: null,
+        statusFrom: "enrolled",
+        statusTo: "left",
+        recipientFrom: "parent",
+        recipientTo: "both",
+      });
+      expect(changes).toEqual([
+        { field: "status", before: "enrolled", after: "left", kind: "plain" },
+        { field: "recipient", before: "parent", after: "both", kind: "plain" },
+      ]);
+    });
+    it("student left (refunds service) shows only the status", () => {
+      expect(
+        extractChanges({ fields: ["status", "leavingReason", "leavingNote"], previousMasked: null, currentMasked: null, statusFrom: "enrolled", statusTo: "left" }),
+      ).toEqual([{ field: "status", before: "enrolled", after: "left", kind: "plain" }]);
+    });
+    it("portal.phone_moved pairs previousMasked with recipientMasked", () => {
+      expect(extractChanges({ method: "zalo", previousMasked: "090****123", recipientMasked: "091****456" })).toEqual([
+        { field: "masked", before: "090****123", after: "091****456", kind: "plain" },
+      ]);
+    });
+    it("portal.account_detached keeps a lone previousMasked", () => {
+      expect(extractChanges({ previousMasked: "090****123" })).toEqual([{ field: "masked", before: "090****123", after: null, kind: "plain" }]);
+    });
+    it("labels student status and recipient values", () => {
+      expect(valueLabelNamespace("student", "status")).toBe("students.status");
+      expect(valueLabelNamespace("student", "recipient")).toBe("students.profile.messageRecipient");
+    });
   });
 
   it("finds the label table of a status-like value, or none", () => {

@@ -34,6 +34,7 @@ const VALUE_LABELS: Record<string, string> = {
   "payroll_period.status": "payroll.status",
   "promotion.status": "promotions.states",
   "student.status": "students.status",
+  "student.recipient": "students.profile.messageRecipient",
   "enrolment.status": "students.profile.enrolmentStatus",
   "class.status": "classes.status",
   "class_session.status": "timetable.status",
@@ -61,6 +62,10 @@ export function auditActorOf(r: { actor_type: "user" | "anonymous" | "system" | 
   }
   return { type: r.actor_type };
 }
+
+// Where the new value of a `previousX` pair is stored when it is not `x`: a phone change on a
+// student or guardian writes `currentMasked`, a moved portal number writes `recipientMasked`.
+const AFTER_ALIASES: Record<string, string[]> = { masked: ["currentMasked", "recipientMasked"] };
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -90,7 +95,7 @@ export function orderChanges(changes: AuditChange[]): AuditChange[] {
 }
 
 /**
- * The old/new pairs in an entry's data. `oldX`/`newX` and `previousX`/`x` make one pair named `x`;
+ * The old/new pairs in an entry's data. `oldX`/`newX`, `previousX`/`x` and `xFrom`/`xTo` make one pair named `x` (a phone's `previousMasked` pairs with `currentMasked` or `recipientMasked`; a pair empty on both sides is left out);
  * a lone `oldX` or `previousX` pairs with nothing ("no new value"). For `setting.changed` the pair
  * is named by the setting key.
  */
@@ -104,13 +109,28 @@ export function extractChanges(data: Record<string, unknown> | null): AuditChang
     if (!m) continue;
     const field = lowerFirst(m[2]);
     if (ID_KEY.test(field)) continue;
-    const afterKey = m[1] === "old" ? `new${m[2]}` : field;
+    const candidates = m[1] === "old" ? [`new${m[2]}`] : [field, ...(AFTER_ALIASES[field] ?? [])];
+    const afterKey = candidates.find((k) => Object.hasOwn(data, k) && !used.has(k)) ?? null;
     used.add(key);
-    const hasAfter = Object.hasOwn(data, afterKey);
-    if (hasAfter) used.add(afterKey);
+    if (afterKey) used.add(afterKey);
     const before = plain(raw) ?? null;
-    const after = hasAfter ? (plain(data[afterKey]) ?? null) : null;
+    const after = afterKey ? (plain(data[afterKey]) ?? null) : null;
+    // `previousMasked: null, currentMasked: null` is written when the phone did not change.
+    if (before === null && after === null && afterKey !== null) continue;
     out.push({ field: field === "value" && settingKey ? settingKey : field, before, after, kind: kindOf(field, before, after) });
+  }
+  // `xFrom` with `xTo` (student.updated: statusFrom/statusTo, recipientFrom/recipientTo).
+  for (const [key, raw] of Object.entries(data)) {
+    const m = /^([a-z][A-Za-z0-9]*)From$/.exec(key);
+    if (!m || used.has(key) || ID_KEY.test(m[1])) continue;
+    const toKey = `${m[1]}To`;
+    if (!Object.hasOwn(data, toKey)) continue;
+    used.add(key);
+    used.add(toKey);
+    const before = plain(raw) ?? null;
+    const after = plain(data[toKey]) ?? null;
+    if (before === null && after === null) continue;
+    out.push({ field: m[1], before, after, kind: kindOf(m[1], before, after) });
   }
   // A `newX` with no old counterpart (a row created): shown with an empty "before".
   for (const [key, raw] of Object.entries(data)) {
