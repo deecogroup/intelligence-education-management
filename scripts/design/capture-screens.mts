@@ -5,7 +5,7 @@
 // build running at http://localhost:3000 with these variables (all local, fake, public values):
 //   PORT=3000 APP_ROOT_DOMAIN=localhost:3000 TRUSTED_PROXY_HOPS=1 DEPLOY_ENV=test OTP_CHANNEL=fake
 //   AUTH_EMAIL_HMAC_KEY=<any 32+ characters> FILE_STORAGE_DIR=<any directory>
-//   FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on
+//   FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on
 // Run: pnpm exec tsx --env-file-if-exists=.env.local scripts/design/capture-screens.mts [--only=<name>]
 // Optional: CAPTURE_BASE_URL (default http://localhost:3000), PLAYWRIGHT_CHROMIUM_PATH.
 import { mkdirSync } from "node:fs";
@@ -104,7 +104,7 @@ const flows: Flow[] = [
   },
   {
     name: "teacher",
-    names: ["teacher-today", "teacher-timetable", "teacher-attendance"],
+    names: ["teacher-today", "teacher-timetable", "teacher-attendance", "teacher-availability"],
     async run({ page, shot }) {
       await staffSignIn(page, "teacher");
       await page.goto(url("/teacher"));
@@ -115,6 +115,57 @@ const flows: Flow[] = [
       await shot("teacher-timetable");
       await page.goto(url(`${session}/attendance`));
       await shot("teacher-attendance");
+      await page.goto(url("/teacher/availability"));
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await shot("teacher-availability");
+    },
+  },
+  {
+    // Leave decisions (#105). The inbox shows the seeded pending requests. For the cover list the
+    // flow, in the local fake database only, has the seed teacher request leave for next week and the
+    // owner approve the branch 1 part (the seed's own leave is in January, beyond the 28-day window).
+    name: "leave",
+    names: ["staff-leave-inbox", "staff-leave-cover"],
+    async run({ page, width, shot }) {
+      await staffSignIn(page, "owner");
+      await page.goto(url("/staff/leave"));
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await shot("staff-leave-inbox");
+      if (width === "phone") {
+        // The desktop run (first) already requested and approved the leave; the cover list is as it left it.
+        await page.goto(url("/staff/leave/cover"));
+        await page.getByRole("heading", { level: 1 }).waitFor();
+        await shot("staff-leave-cover");
+        return;
+      }
+      const day = (n: number) => new Date(Date.now() + 7 * 3600_000 + n * 86400_000).toISOString().slice(0, 10);
+      const browser = page.context().browser()!;
+      const tctx = await newContext(browser, width);
+      try {
+        const t = await tctx.newPage();
+        await staffSignIn(t, "teacher");
+        await t.goto(url("/teacher/leave/new"));
+        await t.getByLabel("Từ ngày").fill(day(7));
+        await t.getByLabel("Đến ngày").fill(day(13));
+        await t.getByLabel("Lý do (không bắt buộc)").fill("Việc gia đình (mẫu)");
+        await t.getByTestId("leave-preview-button").click();
+        await t.getByTestId("leave-preview").waitFor();
+        await t.getByTestId("leave-submit").click();
+        await t.getByTestId("leave-request").first().waitFor();
+      } finally {
+        await tctx.close();
+      }
+      await page.goto(url("/staff/leave"));
+      const label = `${day(7).slice(8)}/${day(7).slice(5, 7)}`;
+      const mine = page.getByTestId("leave-inbox-item").filter({ hasText: "Cơ sở 1" }).filter({ hasText: label }).filter({ hasText: /[1-9]\d* buổi dạy bị ảnh hưởng/ }).first();
+      await mine.getByTestId("leave-inbox-open").click();
+      await page.waitForURL(/\/staff\/leave\/parts\//);
+      await page.getByRole("button", { name: "Duyệt", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Duyệt đơn" }).click();
+      await page.getByText("Đã duyệt").first().waitFor();
+      await page.goto(url("/staff/leave/cover"));
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await shot("staff-leave-cover");
     },
   },
   {

@@ -13,8 +13,21 @@ export type RoleRoutes = {
 };
 
 export const ROLES: Record<Role, RoleRoutes> = {
-  owner: { seeds: ["/staff"], prefixes: ["/staff"] },
-  teacher: { seeds: ["/teacher"], prefixes: ["/teacher"] },
+  // Screens behind a feature flag (the demo build turns the flags on, see .github/workflows/demo.yml):
+  //   FEATURE_SESSION_CHANGES (#101): the session editor on /staff/classes/:id, reached from the class list.
+  //   FEATURE_TEACHER_AVAILABILITY (#103): /teacher/availability, /staff/teachers/availability and
+  //     /staff/teachers/:id/availability.
+  //   FEATURE_LEAVE_REQUESTS (#104, #105): /teacher/leave, /teacher/leave/new, /teacher/notifications,
+  //     /staff/leave (inbox), /staff/leave/:id, /staff/leave/parts/:id, /staff/leave/cover, /staff/notifications.
+  // Seeds below are the entry points that no seed page links to; detail pages are reached from them.
+  owner: {
+    seeds: ["/staff", "/staff/leave", "/staff/leave/cover", "/staff/teachers/availability", "/staff/notifications"],
+    prefixes: ["/staff"],
+  },
+  teacher: {
+    seeds: ["/teacher", "/teacher/availability", "/teacher/leave", "/teacher/leave/new", "/teacher/notifications"],
+    prefixes: ["/teacher"],
+  },
   parent: { seeds: ["/portal"], prefixes: ["/portal"] },
 };
 

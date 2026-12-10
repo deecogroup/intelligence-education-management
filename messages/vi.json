@@ -6289,7 +6289,7 @@
       "teacher": "Giáo viên nghỉ: {name}",
       "openRequest": "Xem đơn xin nghỉ",
       "needsLabel": "Cần dạy thay",
-      "back": "Về danh sách đơn xin nghỉ"
+      "back": "Quay lại danh sách đơn"
     },
     "detail": {
       "title": "Đơn xin nghỉ của {name}",
