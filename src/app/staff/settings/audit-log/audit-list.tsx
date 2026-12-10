@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { AuditChange, AuditLogRow, AuditValue, AuditValueKind } from "@/features/audit-log/types";
 import { valueLabelNamespace } from "@/features/audit-log/changes";
+import { isSettingKey, settingLabelKey } from "@/lib/settings/registry";
 import { formatDate, formatDateTime } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 
@@ -54,6 +55,7 @@ function Value({ value, kind, timeZone, namespace }: { value: AuditValue; kind: 
 
 function Changes({ row, view }: { row: AuditLogRow; view: AuditListView }) {
   const t = useTranslations("auditLog");
+  const all = useTranslations();
   if (row.masked) {
     return (
       <p className="text-xs text-muted-foreground" data-testid="audit-masked">
@@ -62,7 +64,13 @@ function Changes({ row, view }: { row: AuditLogRow; view: AuditListView }) {
     );
   }
   if (row.changes.length === 0) return null;
-  const label = (c: AuditChange) => (FIELD_LABEL.test(c.field) && t.has(`fields.${c.field}`) ? t(`fields.${c.field}`) : c.field);
+  const label = (c: AuditChange) => {
+    if (row.action === "setting.changed" && isSettingKey(c.field)) {
+      return all.has(settingLabelKey(c.field)) ? all(settingLabelKey(c.field)) : `${t("fields.otherSetting")}: ${c.field}`;
+    }
+    if (row.action === "setting.changed") return `${t("fields.otherSetting")}: ${c.field}`;
+    return FIELD_LABEL.test(c.field) && t.has(`fields.${c.field}`) ? t(`fields.${c.field}`) : c.field;
+  };
   return (
     <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs" data-testid="audit-changes">
       {row.changes.map((c) => (

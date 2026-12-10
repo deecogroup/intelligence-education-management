@@ -73,6 +73,22 @@ function plain(v: unknown): AuditValue | undefined {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text;
 }
 
+const START_WORDS = new Set(["start", "starts", "from", "begin", "begins", "open", "opens"]);
+const END_WORDS = new Set(["end", "ends", "to", "until", "close", "closes"]);
+
+/** 0 = a start/from field, 2 = an end/to field, 1 = anything else (kept in its stored order). */
+export function fieldRank(field: string): 0 | 1 | 2 {
+  const words = field.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[\s._-]+/);
+  if (words.some((w) => START_WORDS.has(w))) return 0;
+  if (words.some((w) => END_WORDS.has(w))) return 2;
+  return 1;
+}
+
+/** Start before end, otherwise the order the data had (the sort is stable). */
+export function orderChanges(changes: AuditChange[]): AuditChange[] {
+  return [...changes].sort((a, b) => fieldRank(a.field) - fieldRank(b.field));
+}
+
 /**
  * The old/new pairs in an entry's data. `oldX`/`newX` and `previousX`/`x` make one pair named `x`;
  * a lone `oldX` or `previousX` pairs with nothing ("no new value"). For `setting.changed` the pair
@@ -105,7 +121,7 @@ export function extractChanges(data: Record<string, unknown> | null): AuditChang
     const after = plain(raw) ?? null;
     out.push({ field, before: null, after, kind: kindOf(field, null, after) });
   }
-  return out;
+  return orderChanges(out);
 }
 
 /**

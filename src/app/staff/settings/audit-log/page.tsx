@@ -64,16 +64,16 @@ async function AuditLogPageContent({ searchParams }: Pick<PageProps<"/staff/sett
       {heading}
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
 
-      <form method="get" action="/staff/settings/audit-log" role="search" aria-label={t("filters.label")} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] lg:items-end" data-testid="audit-filters">
-        <div className="flex flex-col gap-1.5">
+      <form method="get" action="/staff/settings/audit-log" role="search" aria-label={t("filters.label")} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end" data-testid="audit-filters">
+        <div className="flex flex-col gap-1.5 lg:col-span-3">
           <Label htmlFor="audit-from">{t("filters.from")}</Label>
           <input id="audit-from" type="date" name="from" defaultValue={f.from} className={nativeSelect} />
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 lg:col-span-3">
           <Label htmlFor="audit-to">{t("filters.to")}</Label>
           <input id="audit-to" type="date" name="to" defaultValue={f.to} className={nativeSelect} />
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 lg:col-span-3">
           <Label htmlFor="audit-user">{t("filters.user")}</Label>
           <select id="audit-user" name="user" defaultValue={f.userId ?? ""} className={nativeSelect}>
             <option value="">{t("filters.userAny")}</option>
@@ -84,7 +84,7 @@ async function AuditLogPageContent({ searchParams }: Pick<PageProps<"/staff/sett
             ))}
           </select>
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 lg:col-span-3">
           <Label htmlFor="audit-action">{t("filters.action")}</Label>
           <select id="audit-action" name="action" defaultValue={f.action ?? ""} className={nativeSelect}>
             <option value="">{t("filters.actionAny")}</option>
@@ -95,7 +95,7 @@ async function AuditLogPageContent({ searchParams }: Pick<PageProps<"/staff/sett
             ))}
           </select>
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 lg:col-span-4">
           <Label htmlFor="audit-branch">{t("filters.branch")}</Label>
           <select id="audit-branch" name="branch" defaultValue={f.branchId ?? ""} className={nativeSelect}>
             <option value="">{t("filters.branchAny")}</option>
@@ -106,7 +106,7 @@ async function AuditLogPageContent({ searchParams }: Pick<PageProps<"/staff/sett
             ))}
           </select>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 lg:col-span-8">
           <Button type="submit" className="h-touch md:h-10">
             {t("filters.apply")}
           </Button>

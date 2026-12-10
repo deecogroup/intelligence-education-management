@@ -79,9 +79,9 @@ test("owner filters by action, user and dates, and sees old and new values", asy
   await page.goto(url(baseURL, "?action=class_session.moved&from=2020-01-01"));
   const moved = mine(page);
   await expect(moved).toHaveCount(1);
-  // Start 03:00 UTC -> 10:00 local, 05:30 UTC -> 12:30; end 04:30 UTC -> 11:30, 07:00 UTC -> 14:00.
-  await expect(moved.locator('[data-testid="audit-old"]')).toContainText(["08/12/2026 11:30", "08/12/2026 10:00"]);
-  await expect(moved.locator('[data-testid="audit-new"]')).toContainText(["09/12/2026 14:00", "09/12/2026 12:30"]);
+  // Start first, then end: start 03:00 UTC -> 10:00 local, end 04:30 UTC -> 11:30; new start 05:30 -> 12:30, new end 07:00 -> 14:00.
+  await expect(moved.locator('[data-testid="audit-old"]')).toContainText(["08/12/2026 10:00", "08/12/2026 11:30"]);
+  await expect(moved.locator('[data-testid="audit-new"]')).toContainText(["09/12/2026 12:30", "09/12/2026 14:00"]);
   await expect(moved).not.toContainText("T03:00");
   await expect(moved).not.toContainText("a1801803-0000-4000-8000-0000000000aa");
   await shot(page, "old-new-times");

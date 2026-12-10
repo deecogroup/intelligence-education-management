@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { AUDIT_ACTIONS, AUDIT_RESTRICTED_ACTIONS, auditActionCategory } from "@/lib/audit/actions";
 import type { PermissionContext } from "@/lib/permissions/map";
 import type { StaffRole } from "@/db/schema";
-import { auditActorOf, canReadAuditFamily, changesFor, extractChanges, kindOf, valueLabelNamespace } from "./changes";
+import vi from "../../../messages/vi.json";
+import { SETTING_KEYS, settingLabelKey } from "@/lib/settings/registry";
+import { fieldRank, orderChanges, auditActorOf, canReadAuditFamily, changesFor, extractChanges, kindOf, valueLabelNamespace } from "./changes";
 
 const X = "0a1b2c3d-1111-4222-8333-444455556666";
 const Y = "0a1b2c3d-1111-4222-8333-444455556667";
@@ -112,5 +114,29 @@ describe("masking of restricted values (AC2)", () => {
       if (family) expect(typeof canReadAuditFamily(ctx("owner", [X, Y]), family, null)).toBe("boolean");
     }
     expect(Object.keys(AUDIT_RESTRICTED_ACTIONS).length).toBeGreaterThan(0);
+  });
+});
+
+describe("field order", () => {
+  it("puts start before end, and keeps the stored order otherwise", () => {
+    expect(extractChanges({ oldEndsAt: "a", newEndsAt: "b", oldStartsAt: "c", newStartsAt: "d", oldNote: "x", newNote: "y" }).map((c) => c.field)).toEqual(["startsAt", "note", "endsAt"]);
+    expect(orderChanges([{ field: "toMonth" }, { field: "effectiveFrom" }, { field: "b" }, { field: "a" }].map((f) => ({ ...f, before: null, after: null, kind: "plain" as const }))).map((c) => c.field)).toEqual(["effectiveFrom", "b", "a", "toMonth"]);
+    expect([fieldRank("startsAt"), fieldRank("status"), fieldRank("endsAt")]).toEqual([0, 1, 2]);
+  });
+});
+
+describe("setting labels in the viewer", () => {
+  it("every known setting key has a Vietnamese label", () => {
+    const centerRules = vi.centerRules as unknown as Record<string, Record<string, { label?: string }>>;
+    for (const key of SETTING_KEYS) {
+      const [, area, name] = /^(centerRules)\.(.+)$/.exec(settingLabelKey(key).replace(/\.label$/, "")) ?? [];
+      void area;
+      const [group, ...rest] = (name ?? "").split(".");
+      const entry = centerRules[group]?.[rest.join(".")];
+      expect(entry?.label, key).toBeTruthy();
+    }
+  });
+  it("has a fallback label for unknown settings", () => {
+    expect(vi.auditLog.fields.otherSetting).toBe("Cài đặt khác");
   });
 });

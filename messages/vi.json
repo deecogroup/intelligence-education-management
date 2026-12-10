@@ -6299,6 +6299,7 @@
       "enrolmentTarget": "Chỉ tiêu ghi danh",
       "startsAt": "Bắt đầu",
       "endsAt": "Kết thúc",
+      "otherSetting": "Cài đặt khác",
       "masked": "Số điện thoại"
     },
     "empty": {
