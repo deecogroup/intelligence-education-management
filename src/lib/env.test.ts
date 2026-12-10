@@ -191,4 +191,28 @@ describe("parseEnv", () => {
       expect(() => parseEnv({ OTP_MAX_PER_PHONE: "0" })).toThrow();
     });
   });
+
+  describe("monitoring (#183)", () => {
+    it("works with nothing set: log drivers, thresholds 20 / 60 / 15, metrics off", () => {
+      const e = parseEnv({});
+      expect([e.ERROR_REPORTER, e.ALERT_CHANNEL]).toEqual(["log", "log"]);
+      expect([e.ALERT_FAILED_MESSAGES_THRESHOLD, e.ALERT_FAILED_MESSAGES_WINDOW_MINUTES, e.ALERT_QUEUE_BACKLOG_MINUTES]).toEqual([20, 60, 15]);
+      expect(e.METRICS_TOKEN).toBeUndefined();
+      expect(e.WORKER_HEALTH_MAX_AGE_SECONDS).toBe(180);
+    });
+
+    it("needs a URL for a webhook driver, and https", () => {
+      expect(() => parseEnv({ ERROR_REPORTER: "webhook" })).toThrow(/ERROR_REPORTER_URL/);
+      expect(() => parseEnv({ ALERT_CHANNEL: "webhook" })).toThrow(/ALERT_WEBHOOK_URL/);
+      expect(() => parseEnv({ ALERT_CHANNEL: "webhook", ALERT_WEBHOOK_URL: "http://hooks.example.test/x" })).toThrow(/https/);
+      expect(parseEnv({ ALERT_CHANNEL: "webhook", ALERT_WEBHOOK_URL: "https://hooks.example.test/x" }).ALERT_CHANNEL).toBe("webhook");
+      expect(parseEnv({ ERROR_REPORTER: "webhook", ERROR_REPORTER_URL: "http://localhost:9999/x" }).ERROR_REPORTER).toBe("webhook");
+      expect(() => parseEnv({ ERROR_REPORTER: "sentry" })).toThrow();
+    });
+
+    it("requires a long metrics token", () => {
+      expect(() => parseEnv({ METRICS_TOKEN: "short" })).toThrow(/32/);
+      expect(parseEnv({ METRICS_TOKEN: "x".repeat(32) }).METRICS_TOKEN).toHaveLength(32);
+    });
+  });
 });
