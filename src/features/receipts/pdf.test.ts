@@ -56,6 +56,16 @@ const hasPdftotext = (() => {
   }
 })();
 
+describe("receiptDisplay for the portal (#132)", () => {
+  it("leaves the recorded-by line out when asked, and keeps it otherwise", () => {
+    const keys = (d: ReturnType<typeof receiptDisplay>) => d.rows.map((r) => r.key);
+    expect(keys(receiptDisplay(view(), labels))).toContain("recordedBy");
+    const portal = receiptDisplay(view({ recordedBy: { id: null, fullName: null } }), labels, { showRecordedBy: false });
+    expect(keys(portal)).not.toContain("recordedBy");
+    expect(JSON.stringify(portal)).not.toContain("—");
+  });
+});
+
 describe("receiptDisplay", () => {
   it("shows the amount in figures and in words with a capital letter, in the tenant's time zone", () => {
     const d = receiptDisplay(view(), labels);

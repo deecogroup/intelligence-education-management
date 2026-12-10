@@ -2654,6 +2654,60 @@
       "noExpiry": "Không giới hạn thời gian dùng"
     }
   },
+  "portalPayments": {
+    "metaTitle": "Học phí",
+    "titleChild": "Học phí của {name}",
+    "titleSelf": "Học phí của bạn",
+    "titleMany": "Học phí",
+    "switcherLabel": "Đang xem học phí của",
+    "agreedPrice": "Học phí áp dụng",
+    "paid": "Số tiền đã đóng",
+    "balance": "Còn phải đóng",
+    "credit": "Đóng dư",
+    "released": "Học phí không còn phải đóng",
+    "nextDue": "Hạn đóng tiếp theo",
+    "nextDueValue": "{amount} trước {date}",
+    "overdue": "Quá hạn {amount}, từ {date} ({days, plural, other {# ngày}})",
+    "status": {
+      "unpaid": "Chưa đóng",
+      "partly_paid": "Đóng một phần",
+      "paid": "Đã đóng đủ",
+      "overdue": "Quá hạn",
+      "no_price": "Chưa có học phí áp dụng"
+    },
+    "noPrice": "Trung tâm chưa nhập học phí áp dụng cho ghi danh này. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
+    "enrolmentMeta": "{branch} · từ {date}",
+    "instalments": {
+      "title": "Các đợt đóng học phí",
+      "row": "Đợt {sequence}",
+      "due": "Hạn {date}",
+      "paidOf": "Đã đóng {paid}",
+      "status": {
+        "unpaid": "Chưa đóng",
+        "partly_paid": "Đóng một phần",
+        "paid": "Đã đóng đủ"
+      }
+    },
+    "history": {
+      "title": "Lịch sử thanh toán",
+      "empty": "Chưa có khoản thanh toán nào.",
+      "kind": {
+        "payment": "Thanh toán",
+        "refund": "Hoàn học phí",
+        "transfer_in": "Nhận số tiền mang sang",
+        "transfer_out": "Mang số tiền sang ghi danh khác"
+      },
+      "receiptNumber": "Số phiếu thu: {number}",
+      "importedNumber": "Số phiếu thu trong file: {number}",
+      "download": "Tải phiếu thu (PDF)",
+      "downloadLabel": "Tải phiếu thu {number} (PDF)"
+    },
+    "empty": {
+      "title": "Chưa có thông tin học phí",
+      "child": "Học phí, các đợt đóng và phiếu thu của học viên sẽ hiện ở đây sau khi trung tâm ghi danh. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
+      "self": "Học phí, các đợt đóng và phiếu thu của bạn sẽ hiện ở đây sau khi trung tâm ghi danh. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
+    }
+  },
   "portalAbsence": {
     "metaTitle": "Báo vắng",
     "title": "Báo vắng",

@@ -16,6 +16,14 @@ describe("AUDIT_METADATA_SCHEMAS", () => {
 });
 
 describe("validateAuditMetadata", () => {
+  it("keeps the portal download keys of receipt.downloaded (#132) and refuses another source", () => {
+    const base = { paymentId: "11111111-1111-4111-8111-111111111111", enrolmentId: "22222222-2222-4222-8222-222222222222", voided: false };
+    const portal = { ...base, source: "portal", portalAccountId: "33333333-3333-4333-8333-333333333333" };
+    expect(validateAuditMetadata("receipt.downloaded", portal)).toEqual({ data: portal, dropped: [] });
+    expect(validateAuditMetadata("receipt.downloaded", base).dropped).toEqual([]);
+    expect(validateAuditMetadata("receipt.downloaded", { ...base, source: "staff" }).data).toEqual(base);
+  });
+
   it("keeps listed keys with valid values", () => {
     expect(validateAuditMetadata("auth.sign_in_failed", { reason: "wrong_password", method: "password" })).toEqual({
       data: { reason: "wrong_password", method: "password" },

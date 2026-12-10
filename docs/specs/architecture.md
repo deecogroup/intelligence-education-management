@@ -376,7 +376,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`) |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions, `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
@@ -3303,6 +3303,8 @@ app_portal_student_payments -> (entry_id, kind 'payment'|'refund'|'transfer_in'|
 
 - No rows when the student is not the account's, or the setting hides it.
 - A staff context gets 42501.
+- Extended by `0119` (#132): overdue figures on the tuition rows, `receipt_id` on payments, and
+  `app_portal_receipt_detail` / `app_portal_tuition_visible` ("Migrated: portal payments page").
 
 Audit:
 - Actions:
@@ -9813,6 +9815,135 @@ badge) and 375 px (dialog usable). **Look and feel (`ux-content`):** add the imp
 dialogs (fake data) to `scripts/design/demo-routes.mts`, before/after screenshots of the holiday
 calendar and the class detail at 375 and 1280 px in the PR, refresh the holiday calendar image in
 `docs/design/` (`scripts/design/capture-screens.mts`). Mention defaults rows 253 and 254 in the PR.
+
+### Migrated: portal payments page (issue #132, `drizzle/0119_portal_payments.sql`)
+
+Journal idx 94, tag `0119_portal_payments` (`when` 1796915000000, runs after
+`0118_staff_invitations`; snapshot `0119_snapshot.json` chained after `0118_snapshot.json`, same
+shape: no table, column, index or CHECK change, so no `schema.ts` change). Rollback
+`drizzle/down/0119_portal_payments.sql` restores `0050`'s two readers verbatim and drops the two new
+functions; it refuses nothing (portal downloads are `receipt.downloaded` entries, an action of
+`0039`). Chain: `tests/db/rollback-0119.ts`, run first by `ROLLBACK_0118`. Tested as `iem_app` in
+`tests/db/portal-payments.test.ts`. Defaults rows 31 and 121; ADR `0006` §2 (portal variants),
+ADR `0012` (receipt PDF).
+
+**Design decisions.**
+
+- **Reuse the `0050` portal tuition readers** (#114): they already apply the rule (anonymous actor
+  of the tenant, the account's own eligible child, a student account only while
+  `portal.students_see_payments` is on, else no rows) and return no staff names, notes or reasons.
+  `0119` adds what the page lacks: the overdue figures per enrolment and the receipt id of each
+  payment. Both are dropped and created again (new return columns; same arguments).
+- **Overdue = the staff figure.** `overdue_vnd`, `overdue_since`, `days_overdue` come from
+  `app_tuition_overdue_rows(ids, NULL)` (as of the center's today, `payments.overdue_grace_days`,
+  active enrolments only), the function behind `getTuitionOverdue` and the overdue list. Not
+  overdue: `overdue_vnd = 0`, the other two NULL.
+- **Receipt for the portal: a definer twin of `app_receipt_detail`** with the same 30 columns, so
+  `src/features/receipts/pdf.ts` renders the staff layout from one row shape. Zero rows unless the
+  receipt is the tenant's, its payment is **not voided** (a voided payment is not in the portal's
+  list either), and its student is the account's own child the account may see tuition for.
+  Always NULL: `recorded_by`, `recorded_by_name`, `voided_at`, `void_reason`, `voided_by_name`
+  (row 121: no staff names or reasons). The balance as at issue is derived exactly as for staff.
+  An imported payment has no `receipt` row (only the file's number): no download.
+- **One visibility rule for the app**: `app_portal_tuition_visible(account, student)`, a definer
+  wrapper of the internal `app_portal_tuition_allowed`, so the page, its navigation entry and the
+  receipt route answer 404 by the same rule as the readers (AC3: hidden from a student account =
+  404, not an empty page).
+- **Audit (AC2)**: the existing action `receipt.downloaded`, actor `anonymous`, entity `receipt`,
+  branch = the receipt's branch, written in the PDF route's transaction. Restricted as tuition:
+  read by the owner, branch managers, accountants and sales of the branch only (the portal and
+  teachers read none). No audit CHECK change.
+- **Not added**: no page-view entry for opening the payments page (the issue asks for downloads
+  only), no new tenant setting (`portal.students_see_payments`, `0050`, registry row 31 exists).
+
+```sql
+-- All four: SECURITY DEFINER, STABLE, search_path pinned, EXECUTE for iem_app; the anonymous
+-- actor of a tenant only (42501 `insufficient_privilege` for any staff, system or platform
+-- context, from app_portal_account_student_ids). Another family's child, another tenant, an
+-- ineligible account or a hidden student account: false / no rows (never an error).
+app_portal_tuition_visible(p_portal_account_id uuid, p_student_id uuid) RETURNS boolean
+
+app_portal_student_tuition(p_portal_account_id uuid, p_student_id uuid)
+  RETURNS TABLE (enrolment_id uuid, course_name text, branch_name text, enrolment_status text,
+                 start_date date, end_date date, agreed_price_vnd bigint, released_vnd bigint,
+                 due_vnd bigint, paid_vnd bigint, balance_vnd bigint,
+                 status text,          -- 'no_price' | 'paid' | 'partly_paid' | 'unpaid'
+                 next_due_date date, next_due_vnd bigint,
+                 overdue_vnd bigint,   -- 0 when not overdue   (new in 0119)
+                 overdue_since date,   -- NULL when not overdue (new in 0119)
+                 days_overdue integer) -- NULL when not overdue (new in 0119)
+  -- newest start first
+
+app_portal_student_instalments(p_portal_account_id uuid, p_student_id uuid)   -- unchanged (0050)
+  RETURNS TABLE (enrolment_id uuid, sequence smallint, due_date date, amount_vnd bigint,
+                 paid_vnd bigint, released_vnd bigint, status text)  -- 'paid' | 'partly_paid' | 'unpaid'
+
+app_portal_student_payments(p_portal_account_id uuid, p_student_id uuid)
+  RETURNS TABLE (entry_id uuid, kind text,  -- 'payment' | 'refund' | 'transfer_in' | 'transfer_out'
+                 enrolment_id uuid, amount_vnd bigint, method text, paid_at timestamptz,
+                 occurred_on date, receipt_number text,
+                 receipt_id uuid)           -- new in 0119: our receipt; NULL for imported payments, refunds, transfers
+  -- newest first; voided payments and unapproved refunds never listed
+
+app_portal_receipt_detail(p_portal_account_id uuid, p_receipt_id uuid)
+  RETURNS TABLE (...)  -- the columns of app_receipt_detail (0039), staff names and void fields NULL
+```
+
+**TypeScript contract for the builder (slice B, `src/features/portal-payments/`).** All portal
+code runs in `withTenant(anonymousContext(tenantId))` after the portal session check, like
+`src/features/portal-absence`. Money stays whole VND (`Number()` of the bigint strings, all far
+below 2^53), dates are `YYYY-MM-DD` of the center; format with the glossary helpers.
+
+```ts
+export type PortalTuitionStatus = "no_price" | "paid" | "partly_paid" | "unpaid";
+export type PortalEnrolmentTuition = {
+  enrolmentId: string; courseName: string; branchName: string; enrolmentStatus: string;
+  startDate: string; endDate: string | null;
+  agreedPriceVnd: number | null; releasedVnd: number; dueVnd: number | null; paidVnd: number;
+  balanceVnd: number | null; status: PortalTuitionStatus;
+  nextDue: { date: string; amountVnd: number } | null;
+  overdue: { amountVnd: number; since: string; days: number } | null;   // null when overdue_vnd = 0
+  instalments: { sequence: number; dueDate: string; amountVnd: number; paidVnd: number;
+                 releasedVnd: number; status: "paid" | "partly_paid" | "unpaid" }[];
+};
+export type PortalMoneyEntry = {
+  id: string; kind: "payment" | "refund" | "transfer_in" | "transfer_out"; enrolmentId: string;
+  amountVnd: number; method: PaymentMethod | null; paidAt: Date | null; occurredOn: string;
+  receiptNumber: string | null; receiptId: string | null;   // download link only when receiptId
+};
+export type PortalPayments = { enrolments: PortalEnrolmentTuition[]; entries: PortalMoneyEntry[] };
+
+/** null = 404 (not the account's child, hidden from a student account, other tenant). */
+getPortalPayments(tx, account, studentId): Promise<PortalPayments | null>
+  // app_portal_tuition_visible first; then the three readers (3 queries, no per-enrolment loop)
+canSeePortalPayments(tx, account, studentId): Promise<boolean>   // the nav entry "Học phí"
+/** null = 404. Maps the row to ReceiptView (widen recordedBy.id to string | null; fullName null, voided null). */
+getPortalReceipt(tx, account, receiptId): Promise<ReceiptView | null>
+recordPortalReceiptDownload(tx, account, view, request?): Promise<void>
+```
+
+- **Receipt route** `GET /portal/payments/receipts/[receiptId]/pdf` (child from the receipt, not
+  from the query string): non-UUID or `null` from `getPortalReceipt` = 404 (the same response as
+  another family's receipt); otherwise render with `renderReceiptPdf` and, in the same
+  transaction before returning the bytes, `writeAudit` `receipt.downloaded` with
+  `actor: { type: "anonymous" }`, `entityId` = receipt id, `branchId` = the receipt's branch and
+  metadata `{ paymentId, enrolmentId, voided: false, source: "portal", portalAccountId }`. The
+  builder adds the two optional keys to the `receipt.downloaded` allowlist in
+  `src/lib/audit/metadata.ts` (`source: z.enum(["portal"]).optional()`,
+  `portalAccountId: z.uuid().optional()`); no migration needed. `Cache-Control: private, no-store`.
+- The PDF's "recorded by" line shows no name (row 121); leave the line out of the portal
+  variant (an option of `receiptDisplay` in `src/features/receipts/display.ts`) rather than printing "—".
+- **Page** Portal → Học phí (`/portal/payments`, child switcher as the other portal pages):
+  `getPortalPayments` `null` = 404 for the selected child; the nav entry is hidden when
+  `canSeePortalPayments` is false. Registry: set `usedBy: [132]` on
+  `portal.students_see_payments` (it is declared with `usedBy: []`, so the settings screen shows
+  "not applied yet" until then).
+- **Errors**: 42501 from these functions means a staff session reached portal code: a bug, map to
+  500 (never shown as a permission message). No new error codes.
+- **Tests the builder adds** (DB-level isolation is in `tests/db/portal-payments.test.ts`):
+  service tests as `iem_app` (parent own child, other family 404, student hidden 404, receipt route
+  404 for a voided or other-family receipt, the audit entry written with the metadata above),
+  Playwright at 375 px and 1280 px.
 
 ## 5. Open items
 

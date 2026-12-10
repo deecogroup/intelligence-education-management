@@ -140,7 +140,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "schedule", labelKey: "schedule", icon: CalendarDaysIcon },
     { segment: "learning", labelKey: "learning", icon: BookOpenIcon },
     { segment: "absence", labelKey: "absence", icon: UserRoundXIcon },
-    { segment: "tuition", labelKey: "tuition", icon: WalletIcon },
+    // Payments (issue #132): hidden from a student account while the center hides payments from students (defaults row 31).
+    { segment: "payments", labelKey: "tuition", icon: WalletIcon },
   ],
 };
 

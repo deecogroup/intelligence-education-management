@@ -302,3 +302,12 @@ Child switcher (when a family has more than one child), bottom navigation, built
 </tr>
 </table>
 
+**Tuition (Học phí, fifth tab): agreed price, paid, balance, instalments, payment history and receipt download.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/portal-payments-desktop.png" width="640" alt="Portal tuition at 1280 px"></td>
+<td valign="top"><img src="screens/portal-payments-phone.png" width="240" alt="Portal tuition at 375 px"></td>
+</tr>
+</table>
+

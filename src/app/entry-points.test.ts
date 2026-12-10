@@ -440,13 +440,15 @@ describe("Route Handlers check the session themselves", () => {
     expect(routes.length).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(routes.map(relApp))("%s: every handler calls requireStaffRoute()", (file) => {
+  it.each(routes.map(relApp))("%s: every handler calls its session check (requireStaffRoute(), requirePortal() under portal/)", (file) => {
     const sf = read(path.join(APP, file));
     const handlers = routeHandlers(sf);
     expect(handlers.length, "exports at least one HTTP method").toBeGreaterThan(0);
     for (const h of handlers) {
       expect(h.fn, `${h.name} must be a function declared in this file`).toBeTruthy();
-      expect(callsAny(sf, h.fn as NonNullable<typeof h.fn>, ROUTE_CHECKS), `${h.name} must call requireStaffRoute()`).toBe(true);
+      // Portal routes (the receipt PDF, issue #132) check the portal session, never a staff one.
+      const checks = file.startsWith("portal/") ? PORTAL_CHECKS : ROUTE_CHECKS;
+      expect(callsAny(sf, h.fn as NonNullable<typeof h.fn>, checks), `${h.name} must call ${[...checks].join("/")}()`).toBe(true);
     }
   });
 
