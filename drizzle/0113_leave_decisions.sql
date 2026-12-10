@@ -27,13 +27,15 @@ ALTER TABLE "notification" ADD CONSTRAINT "notification_kind_check" CHECK ("noti
 --    app_leave_part_sessions(part) for a part's detail (AC1, AC2) and
 --    app_leave_needs_substitute(branches, from, to) for the branch's to-do list (AC2, #106).
 --
--- Numbering: follows 0110 (#180, merged first; journal idx 87). The audit action list above is
--- 0110's plus leave.decided; the notification kind list is 0106's plus the two kinds.
+-- Numbering: follows 0112 (#178, merged first; journal idx 88; 0111 is an unused number). The
+-- audit action list above is 0112's (= 0110's; 0112 left it unchanged) plus leave.decided; the
+-- notification kind list is 0112's (= 0106's; 0110 and 0112 left it unchanged) plus the two kinds.
 --
--- Rollback: drizzle/down/0111_leave_decisions.sql. It refuses while audit_log holds a leave.decided
+-- Rollback: drizzle/down/0113_leave_decisions.sql. It refuses while audit_log holds a leave.decided
 -- entry, deletes the leave.approved / leave.declined notifications (in-app notices only; the parts
--- keep their decisions), drops the trigger and the two readers and restores 0110's audit action
--- list and 0106's notification kind list verbatim. Deploy the previous app first: the #105 service calls the readers.
+-- keep their decisions), drops the trigger and the two readers and restores 0112's audit action
+-- list and notification kind list verbatim. Deploy the previous app first: the #105 service calls
+-- the readers.
 
 -- ===== 2. The teacher is told of each decision (#105 AC3) ======================================
 -- leave_request_part_decision_notify: when a part's status changes to approved or declined, one

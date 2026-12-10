@@ -22,7 +22,7 @@ const SOURCE = "src/lib/messaging/templates/catalog.ts";
 const GENERATED = `<!-- Generated from \`${SOURCE}\` by \`pnpm content:messages\`. Do not edit by hand. -->`;
 
 /** Files in MESSAGES_DOCS_DIR written by hand; every other .md file there must be generated. */
-export const HAND_WRITTEN_MESSAGE_DOCS = ["one-time-code.md"] as const;
+export const HAND_WRITTEN_MESSAGE_DOCS = ["one-time-code.md", "staff-emails.md"] as const;
 
 /** Markdown files in the messages folder that are neither generated nor hand-written (stale). */
 export function unexpectedMessageDocs(fileNames: readonly string[]): string[] {
@@ -132,7 +132,8 @@ export function messagesReadme(sources: readonly MessageTemplateSource[] = MESSA
     ...rows,
     "",
     "Written by hand, not generated: [one-time-code.md](one-time-code.md) (sign-in codes never go",
-    "through the queue, ADR 0011 §6).",
+    "through the queue, ADR 0011 §6) and [staff-emails.md](staff-emails.md) (staff invitation and password",
+    "reset emails of the email channel, #178; not family messages).",
     "",
     "## One source",
     "",

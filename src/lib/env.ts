@@ -23,6 +23,9 @@ const IMPLEMENTED_OTP_CHANNELS: ReadonlySet<string> = new Set(["fake"]);
  */
 export const MESSAGE_CHANNEL_VALUES = ["fake"] as const;
 
+/** Values of EMAIL_DRIVER (issue #178): how staff emails are delivered. The provider is not decided. */
+export const EMAIL_DRIVER_VALUES = ["fake", "smtp"] as const;
+
 /**
  * Public development key for the email HMAC. Never used in production (parseEnv requires
  * AUTH_EMAIL_HMAC_KEY there). Rate-limit rows made with it reveal nothing a guess could not.
@@ -44,6 +47,15 @@ const positiveInt = (fallback: number) =>
     .transform(Number)
     .optional()
     .transform((v) => v ?? fallback);
+
+/** An optional http(s) URL for a webhook. It is a secret: never logged. */
+const webhookUrl = (name: string) =>
+  z
+    .string()
+    .trim()
+    .url(`${name} must be a URL`)
+    .refine((v) => /^https:\/\//.test(v) || /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(v), `${name} must be https (http only for localhost)`)
+    .optional();
 
 const schema = z
   .object({
@@ -135,6 +147,27 @@ const schema = z
     // reaches a real person from staging) and no channel in production, where the worker then
     // records `channel_not_configured`. fake is refused in production.
     MESSAGE_CHANNEL: z.enum(MESSAGE_CHANNEL_VALUES).optional(),
+    // Staff email channel (#178). Unset means fake in development, test and staging (kept for
+    // /dev/outbox in development and test only, nothing is ever sent) and no driver in
+    // production, where sending records `channel_not_configured`. fake is refused in production;
+    // smtp is refused on staging (nothing reaches real people from there) and needs the host and
+    // sender. The password comes from the secret store.
+    EMAIL_DRIVER: z.enum(EMAIL_DRIVER_VALUES).optional(),
+    // Sender: `no-reply@yourapp.com` or `Name <no-reply@yourapp.com>`. Required with smtp.
+    EMAIL_FROM: z.string().trim().min(3).max(200).optional(),
+    EMAIL_SMTP_HOST: z.string().trim().min(1).optional(),
+    EMAIL_SMTP_PORT: z
+      .string()
+      .trim()
+      .regex(/^[1-9][0-9]{0,4}$/, "EMAIL_SMTP_PORT must be a port number")
+      .transform(Number)
+      .refine((n) => n <= 65535, "EMAIL_SMTP_PORT must be a port number")
+      .optional(),
+    // "on" = implicit TLS from the first byte (usually port 465); "off" = STARTTLS, required
+    // (usually 587). Default: on for port 465, else off. Plain text is never used.
+    EMAIL_SMTP_SECURE: z.enum(["on", "off"]).optional(),
+    EMAIL_SMTP_USER: z.string().trim().min(1).optional(),
+    EMAIL_SMTP_PASSWORD: z.string().min(1).optional(),
     // Sign-in (#5, 0004-auth §4). Key for HMAC-SHA256 of the normalised email in login_attempt
     // (rate limiting without storing emails). At least 32 characters, random, from the secret
     // store. Required when NODE_ENV=production; elsewhere a fixed, public development key is used.
@@ -160,6 +193,29 @@ const schema = z
     OTP_WINDOW_MINUTES: positiveInt(15),
     OTP_MAX_CHECK_FAILURES_PER_IP: positiveInt(20),
     OTP_MAX_PER_PHONE_PER_DAY: positiveInt(10),
+    // Monitoring (#183, ADR 0016). Everything is optional: with nothing set, errors and alerts go
+    // to stdout as one JSON line each, and /api/metrics is off.
+    // Where error reports go: log (default) | webhook (POST JSON to ERROR_REPORTER_URL).
+    ERROR_REPORTER: z.enum(["log", "webhook"], { error: "ERROR_REPORTER must be log or webhook" }).default("log"),
+    ERROR_REPORTER_URL: webhookUrl("ERROR_REPORTER_URL"),
+    // Where alerts go: log (default) | webhook (POST JSON to ALERT_WEBHOOK_URL).
+    ALERT_CHANNEL: z.enum(["log", "webhook"], { error: "ALERT_CHANNEL must be log or webhook" }).default("log"),
+    ALERT_WEBHOOK_URL: webhookUrl("ALERT_WEBHOOK_URL"),
+    // Alert when a center has MORE than this many failed messages within the window (minutes).
+    ALERT_FAILED_MESSAGES_THRESHOLD: positiveInt(20),
+    ALERT_FAILED_MESSAGES_WINDOW_MINUTES: positiveInt(60),
+    // Alert when the oldest due delivery job has waited longer than this many minutes.
+    ALERT_QUEUE_BACKLOG_MINUTES: positiveInt(15),
+    // The same alert is not repeated within this many minutes (per worker process).
+    ALERT_COOLDOWN_MINUTES: positiveInt(60),
+    // /api/health/worker is unhealthy when the worker's last heartbeat is older than this (seconds).
+    WORKER_HEALTH_MAX_AGE_SECONDS: positiveInt(180),
+    // Bearer token for /api/metrics (at least 32 random characters, from the secret store).
+    // Unset = the endpoint answers 404.
+    METRICS_TOKEN: z.string().min(32, "METRICS_TOKEN must be at least 32 characters").optional(),
+    // Base URL the alert links to its runbook step with, e.g. the repository's blob URL of
+    // docs/runbooks. Unset = a repository-relative path.
+    RUNBOOK_BASE_URL: z.string().trim().url().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === "production" && !value.APP_ROOT_DOMAIN) {
@@ -205,6 +261,10 @@ const schema = z
       AUTH_INSECURE_DEV_COOKIE: value.AUTH_INSECURE_DEV_COOKIE === "1",
       /** null = no delivery channel (production until Zalo/SMS exist): messages fail `channel_not_configured`. */
       MESSAGE_CHANNEL: value.MESSAGE_CHANNEL ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
+      /** null = email not configured (production without a driver). */
+      EMAIL_DRIVER: value.EMAIL_DRIVER ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
+      EMAIL_SMTP_PORT: value.EMAIL_SMTP_PORT ?? (value.EMAIL_SMTP_SECURE === "on" ? 465 : 587),
+      EMAIL_SMTP_SECURE: (value.EMAIL_SMTP_SECURE ?? ((value.EMAIL_SMTP_PORT ?? 587) === 465 ? "on" : "off")) === "on",
       /** null only where codes are disabled (staging/production without OTP_CHANNEL). */
       OTP_HMAC_KEY: value.OTP_HMAC_KEY ?? (devLike ? DEV_OTP_HMAC_KEY : null),
     };
@@ -224,6 +284,12 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   if (parsed.AUTH_INSECURE_DEV_COOKIE && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
     throw new Error("AUTH_INSECURE_DEV_COOKIE=1 is only allowed when APP_ROOT_DOMAIN is localhost");
   }
+  // A plain-http webhook (localhost) is for development and test only.
+  if (!isDevLike(parsed)) {
+    for (const name of ["ERROR_REPORTER_URL", "ALERT_WEBHOOK_URL"] as const) {
+      if (parsed[name]?.startsWith("http://")) throw new Error(`${name} must be https outside development and test`);
+    }
+  }
   // Dev-only pages (the fake outbox) open in development and test: never on a real host.
   if (isDevLike(parsed) && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
     throw new Error(`DEPLOY_ENV=${parsed.DEPLOY_ENV} is only allowed when APP_ROOT_DOMAIN is localhost`);
@@ -239,6 +305,32 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
       "MESSAGE_CHANNEL=fake is not allowed when DEPLOY_ENV=production: family messages would never reach anyone. " +
         "Leave it unset until a real channel exists.",
     );
+  }
+  if (parsed.EMAIL_DRIVER === "fake" && parsed.DEPLOY_ENV === "production") {
+    throw new Error(
+      "EMAIL_DRIVER=fake is not allowed when DEPLOY_ENV=production: staff emails would never reach anyone. " +
+        "Set EMAIL_DRIVER=smtp, or leave it unset until a provider is chosen.",
+    );
+  }
+  if (parsed.EMAIL_DRIVER === "smtp" && parsed.DEPLOY_ENV === "staging") {
+    throw new Error("EMAIL_DRIVER=smtp is not allowed when DEPLOY_ENV=staging: nothing is sent to real people from staging. Use fake.");
+  }
+  if (parsed.EMAIL_DRIVER === "smtp") {
+    if (!parsed.EMAIL_SMTP_HOST) throw new Error("EMAIL_SMTP_HOST is required when EMAIL_DRIVER=smtp");
+    if (!parsed.EMAIL_FROM) throw new Error("EMAIL_FROM is required when EMAIL_DRIVER=smtp");
+    if (!parsed.EMAIL_SMTP_USER !== !parsed.EMAIL_SMTP_PASSWORD) {
+      throw new Error("EMAIL_SMTP_USER and EMAIL_SMTP_PASSWORD must be set together");
+    }
+    // Outside development the channel requires TLS (STARTTLS); on test only a local catcher may skip it.
+    if (parsed.DEPLOY_ENV === "test" && !["localhost", "127.0.0.1"].includes(parsed.EMAIL_SMTP_HOST)) {
+      throw new Error("EMAIL_DRIVER=smtp with DEPLOY_ENV=test needs EMAIL_SMTP_HOST=localhost or 127.0.0.1; use fake otherwise");
+    }
+  }
+  if (parsed.ERROR_REPORTER === "webhook" && !parsed.ERROR_REPORTER_URL) {
+    throw new Error("ERROR_REPORTER_URL is required when ERROR_REPORTER=webhook");
+  }
+  if (parsed.ALERT_CHANNEL === "webhook" && !parsed.ALERT_WEBHOOK_URL) {
+    throw new Error("ALERT_WEBHOOK_URL is required when ALERT_CHANNEL=webhook");
   }
   if (parsed.OTP_CHANNEL !== null && !IMPLEMENTED_OTP_CHANNELS.has(parsed.OTP_CHANNEL)) {
     throw new Error(`OTP_CHANNEL=${parsed.OTP_CHANNEL} is not implemented yet; use fake or leave it unset`);

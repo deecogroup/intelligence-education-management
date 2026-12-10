@@ -212,7 +212,7 @@ describe("config.matcher", () => {
   const [{ regexp }] = getMiddlewareMatchers(config.matcher, {});
   const runsProxy = (path: string) => new RegExp(regexp).test(path);
 
-  it.each(["/api/health", "/favicon.ico", "/_next/static/chunks/main.js", "/_next/image"])(
+  it.each(["/api/health", "/api/health/ready", "/api/health/worker", "/api/metrics", "/favicon.ico", "/_next/static/chunks/main.js", "/_next/image"])(
     "skips %s",
     (path) => {
       expect(runsProxy(path)).toBe(false);
@@ -224,6 +224,8 @@ describe("config.matcher", () => {
     "/dang-nhap",
     "/api/healthz",
     "/api/health/x",
+    "/api/health/ready/x",
+    "/api/metrics/x",
     "/api/health-check",
     "/favicon.icoX",
     "/favicon.ico/x",

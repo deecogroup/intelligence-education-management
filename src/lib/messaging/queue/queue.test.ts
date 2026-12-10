@@ -305,3 +305,21 @@ describe("per-recipient rate check (ADR 0011 §3, #230)", () => {
     expect(rateLimited({ recentCount: 1, maxPerRecipient: 1, windowHours: 1 })).toBe(true);
   });
 });
+
+describe("staff message queue (issue #178)", () => {
+  it("is a stately queue like the family one", async () => {
+    const q = await import("./queues");
+    expect(q.QUEUES[q.STAFF_MESSAGE_DELIVER_QUEUE].policy).toBe("stately");
+    expect("retryBackoff" in q.QUEUES[q.STAFF_MESSAGE_DELIVER_QUEUE]).toBe(false);
+  });
+
+  it("accepts exactly { tenantId, staffMessageId }", async () => {
+    const q = await import("./queues");
+    const t = "00000000-0000-4000-8000-000000000001";
+    const m = "00000000-0000-4000-8000-000000000002";
+    expect(q.parseStaffMessagePayload({ tenantId: t, staffMessageId: m })).toEqual({ tenantId: t, staffMessageId: m });
+    expect(q.parseStaffMessagePayload({ tenantId: t, staffMessageId: m, to: "a@b.c" })).toBeNull();
+    expect(q.parseStaffMessagePayload({ tenantId: t, messageId: m })).toBeNull();
+    expect(() => q.staffMessagePayload(t, "not-a-uuid")).toThrow();
+  });
+});

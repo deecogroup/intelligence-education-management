@@ -1380,7 +1380,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** A page after the first was asked for (the cursor itself is not stored). */
     paged: z.boolean(),
   },
-  // Leave decisions (#105, migration 0111): the decision, ids, dates and counts; never the reason,
+  // Leave decisions (#105, migration 0113): the decision, ids, dates and counts; never the reason,
   // the note or a time of day.
   "leave.decided": {
     teacherId: z.uuid(),

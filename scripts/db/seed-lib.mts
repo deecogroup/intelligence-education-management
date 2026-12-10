@@ -65,6 +65,7 @@ import {
   roomBooking,
   salesTarget,
   scheduleChange,
+  staffMessage,
   schoolClass,
   student,
   studentCodeCounter,
@@ -171,6 +172,9 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
     await withSystemActor(t.id, (tx) => tx.execute(sql`select * from app_commission_accrue_pending(1000)`), db);
     // The message worker's part (#74): it marks one message sent and creates a portal link.
     await withSystemActor(t.id, (tx) => seedMessageDelivery(tx, t), db);
+    // The staff email worker's part (#178; 0112): one delivered password reset to the teacher's
+    // login (ids and delivery facts only; nothing queued, so no worker sends it).
+    await withSystemActor(t.id, (tx) => seedStaffMessage(tx, t), db);
     // The Zalo webhook's and the AI worker's part (#135, #136; 0063): inbound messages and an
     // absence conversation, written by the system actor as they will be.
     await withSystemActor(t.id, (tx) => seedInbound(tx, t), db);
@@ -954,6 +958,24 @@ async function seedMessages(tx: Tx, t: SeedTenant): Promise<void> {
 /** Stable ids (unique per tenant) so seedMessageDelivery finds the rows it updates. */
 export const messageTemplateSeedId = (t: SeedTenant) => `00000000-0000-4000-800a-${t.id.slice(-12)}`;
 export const sentMessageSeedId = (t: SeedTenant) => `00000000-0000-4000-800b-${t.id.slice(-12)}`;
+
+/** A delivered staff email (#178, 0112): queued, then marked sent through the fake channel. */
+async function seedStaffMessage(tx: Tx, t: SeedTenant): Promise<void> {
+  const teacherLogin = t.users.find((u) => u.role === "teacher")!;
+  const [row] = await tx
+    .insert(staffMessage)
+    .values({ tenantId: t.id, messageType: "password_reset", userId: teacherLogin.id })
+    .returning({ id: staffMessage.id });
+  const now = new Date();
+  await tx
+    .update(staffMessage)
+    .set({ status: "sending", attempts: 1, lastAttemptAt: now, channel: "fake" })
+    .where(eq(staffMessage.id, row.id));
+  await tx
+    .update(staffMessage)
+    .set({ status: "sent", sentAt: now, costVnd: 0, providerMessageId: `fake-email-${row.id}` })
+    .where(eq(staffMessage.id, row.id));
+}
 
 /** As the worker would: render and mark the absent notice sent; create one portal link. */
 async function seedMessageDelivery(tx: Tx, t: SeedTenant): Promise<void> {

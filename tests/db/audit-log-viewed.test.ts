@@ -14,7 +14,7 @@ import { AUDIT_RESTRICTED_ACTIONS, AUDIT_RESTRICTED_CATEGORIES, auditActionCateg
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0106, ROLLBACK_0106 } from "./rollback-0106";
 import { CLEAR_0110, DOWN_0110, REAPPLY_0110, ROLLBACK_0110, UP_0110 } from "./rollback-0110";
-import { REAPPLY_0111, ROLLBACK_0111 } from "./rollback-0111";
+import { REAPPLY_0113, ROLLBACK_0113 } from "./rollback-0113";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -128,8 +128,8 @@ describe("rollback of 0110 (drizzle/down/0110_audit_log_viewed.sql)", () => {
     try {
       await pg.begin(async (tx) => {
         const before = await state(tx);
-        // 0111 (#105) is newer: off first, back on before ROLLBACK_0110 (which rolls it back again).
-        await tx.unsafe(ROLLBACK_0111);
+        // 0113 (#105) is newer: off first, back on before ROLLBACK_0110 (which rolls it back again).
+        await tx.unsafe(ROLLBACK_0113);
         await tx`alter table audit_log no force row level security`;
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id)
                  values (${A.id}, 'system', 'audit_log.viewed', 'tenant', ${A.id})`;
@@ -143,7 +143,7 @@ describe("rollback of 0110 (drizzle/down/0110_audit_log_viewed.sql)", () => {
         const down = await state(tx);
         await tx.unsafe(UP_0110);
         const up = await state(tx);
-        await tx.unsafe(REAPPLY_0111);
+        await tx.unsafe(REAPPLY_0113);
         await tx.unsafe(ROLLBACK_0110);
         await tx.unsafe(REAPPLY_0110);
         await tx.unsafe(ROLLBACK_0106);
@@ -166,8 +166,8 @@ describe("rollback of 0110 (drizzle/down/0110_audit_log_viewed.sql)", () => {
       at0105: { action: false, older: false },
       last: on,
     });
-    expect(ROLLBACK_0110.startsWith(`${ROLLBACK_0111}\n`)).toBe(true);
-    expect(REAPPLY_0110.endsWith(`\n${REAPPLY_0111}`)).toBe(true);
+    expect(ROLLBACK_0110.startsWith(`${ROLLBACK_0113}\n`)).toBe(true);
+    expect(REAPPLY_0110.endsWith(`\n${REAPPLY_0113}`)).toBe(true);
     expect(ROLLBACK_0106.startsWith(`${ROLLBACK_0110}\n`)).toBe(true);
     expect(REAPPLY_0106.endsWith(`\n${REAPPLY_0110}`)).toBe(true);
   });

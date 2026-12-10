@@ -38,6 +38,7 @@ ENV NODE_ENV=production \
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src ./src
+COPY messages ./messages
 COPY scripts/worker.mts ./scripts/worker.mts
 USER node
 CMD ["tsx", "scripts/worker.mts"]

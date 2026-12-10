@@ -2881,7 +2881,7 @@ export const LEAVE_REASON_MAX = 1000;
  * policies. Written only by database definers (the app has no INSERT grant).
  * - `leave.requested`: a new leave part for a branch, to its managers (owners when it has none).
  * - `leave.withdrawn`: a leave request was withdrawn, to the managers of each part's branch.
- * - `leave.approved` / `leave.declined` (#105, migration 0111): a branch's part was decided, to the
+ * - `leave.approved` / `leave.declined` (#105, migration 0113): a branch's part was decided, to the
  *   teacher's own login (the screen shows the decision's note from the part).
  */
 export const NOTIFICATION_KINDS = ["leave.requested", "leave.withdrawn", "leave.approved", "leave.declined"] as const;
@@ -4952,6 +4952,150 @@ export const portalLinkToken = pgTable(
     check(
       "portal_link_token_expires_check",
       sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '30 days'`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Staff messages (issue #178, drizzle/0112_staff_message.sql, ADR 0011 §9)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Emails to a staff login (ADR 0011 §9): the set-password link of an invitation (#77) and the
+ * password reset link (#179). The weekly owner summary (#162) adds its type in its own migration.
+ * Not family messages: no student, guardian, branch, consent, quiet hours or fan-out, so they
+ * live in `staff_message`, not `message`. Texts are in `messages/vi.json`
+ * (`messageTemplates.staffEmail`), not in `message_template`.
+ */
+export const STAFF_MESSAGE_TYPES = ["staff_invitation", "password_reset"] as const;
+export type StaffMessageType = (typeof STAFF_MESSAGE_TYPES)[number];
+/**
+ * Channel used for a staff message: `fake` (EMAIL_DRIVER=fake, never leaves the process; shown
+ * on /dev/outbox) or `email` (a real driver, e.g. SMTP). Distinct from MESSAGE_CHANNELS.
+ */
+export const STAFF_MESSAGE_CHANNELS = ["fake", "email"] as const;
+export type StaffMessageChannel = (typeof STAFF_MESSAGE_CHANNELS)[number];
+/**
+ * `queued` -> `sending` -> `sent` / `failed` (or back to `queued` for a retry, 1, 5, 30 minutes
+ * later as for `message`); `cancelled`: no longer due when the worker picked it up (e.g. the
+ * invitation was already accepted, or a newer request of the same type for the same login
+ * exists). `sent`, `failed` and `cancelled` are final (trigger staff_message_guard).
+ */
+export const STAFF_MESSAGE_STATUSES = ["queued", "sending", "sent", "failed", "cancelled"] as const;
+export type StaffMessageStatus = (typeof STAFF_MESSAGE_STATUSES)[number];
+export const STAFF_MESSAGE_FINAL_STATUSES = ["sent", "failed", "cancelled"] as const satisfies readonly StaffMessageStatus[];
+/**
+ * Error codes on a staff message (never provider text). The email driver's codes
+ * (`EmailChannelError`: `invalid_address`, `fake_address_refused`, `rejected` permanent,
+ * `send_failed` transient) plus `channel_not_configured` (no EMAIL_DRIVER in production),
+ * `recipient_not_allowed` (the login's status no longer admits this type:
+ * app_staff_message_recipient), `internal_error` (unexpected worker error, retried like
+ * `message`) and `send_unknown` (stuck in `sending`; never re-sent, ADR 0011 §8a).
+ */
+export const STAFF_MESSAGE_ERRORS = [
+  "invalid_address",
+  "fake_address_refused",
+  "rejected",
+  "send_failed",
+  "channel_not_configured",
+  "recipient_not_allowed",
+  "internal_error",
+  "send_unknown",
+] as const;
+export type StaffMessageError = (typeof STAFF_MESSAGE_ERRORS)[number];
+/**
+ * Which login status may receive which type (app_staff_message_recipient.recipient_allowed): an
+ * invitation only while the login is `invited`, a password reset only while it is `active`.
+ */
+export const STAFF_MESSAGE_RECIPIENT_STATUS = {
+  staff_invitation: "invited",
+  password_reset: "active",
+} as const satisfies Record<StaffMessageType, (typeof USER_STATUSES)[number]>;
+
+/**
+ * One email to one staff login (ADR 0011 §9). Holds ids, status and delivery facts only: no
+ * address (the worker reads app_user.email at send time through app_staff_message_recipient),
+ * no text and no link (the link carries a single-use token, minted by the worker in the
+ * transaction that sets `sending`; only its hash is kept, by the consumer's own token table,
+ * which references this row). Tenant-level (a login is not branch-scoped). Read by the owner
+ * and the `system` actor; inserted by the `system` actor (any type) or the owner (an
+ * invitation request only); updated by the `system` actor only (the worker); never deleted
+ * by the app.
+ */
+export const staffMessage = pgTable(
+  "staff_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    messageType: text("message_type").$type<StaffMessageType>().notNull(),
+    /** The recipient login. Its address is read at send time, never copied here. */
+    userId: uuid("user_id").notNull(),
+    status: text("status").$type<StaffMessageStatus>().notNull().default("queued"),
+    /** Earliest send time (UTC); a retry moves it 1, 5 or 30 minutes on. No quiet hours. */
+    sendAfter: timestamp("send_after", { withTimezone: true }).notNull().defaultNow(),
+    /** Set by the worker: channel of the last call (STAFF_MESSAGE_CHANNELS). */
+    channel: text("channel").$type<StaffMessageChannel>(),
+    attempts: smallint("attempts").notNull().default(0),
+    lastErrorCode: text("last_error_code").$type<StaffMessageError>(),
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    providerMessageId: text("provider_message_id"),
+    /** What the provider charged, whole đồng (0 for the fake channel or when unknown). */
+    costVnd: bigint("cost_vnd", { mode: "number" }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** Staff user on whose action it was queued (the inviting owner); NULL for system rows. */
+    requestedBy: uuid("requested_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("staff_message_tenant_id_id_key").on(t.tenantId, t.id),
+    // Cascade: a login is hard-deleted only when created by mistake; its emails go with it.
+    foreignKey({
+      name: "staff_message_user_fk",
+      columns: [t.tenantId, t.userId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "staff_message_requested_by_fk",
+      columns: [t.tenantId, t.requestedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    // A login's emails, newest first (consumers' throttles and "a newer request exists").
+    index("staff_message_tenant_user_created_idx").on(t.tenantId, t.userId, t.createdAt.desc()),
+    // Worker pickup and the sweep (due queued rows; rows stuck in sending).
+    index("staff_message_tenant_status_send_after_idx")
+      .on(t.tenantId, t.status, t.sendAfter)
+      .where(sql`${t.status} in ('queued', 'sending')`),
+    index("staff_message_tenant_requested_by_idx")
+      .on(t.tenantId, t.requestedBy)
+      .where(sql`${t.requestedBy} is not null`),
+    check("staff_message_message_type_check", sql`${t.messageType} in (${inList(STAFF_MESSAGE_TYPES)})`),
+    check("staff_message_status_check", sql`${t.status} in (${inList(STAFF_MESSAGE_STATUSES)})`),
+    check(
+      "staff_message_channel_check",
+      sql`${t.channel} is null or ${t.channel} in (${inList(STAFF_MESSAGE_CHANNELS)})`,
+    ),
+    check("staff_message_attempts_check", sql`${t.attempts} between 0 and 20`),
+    check(
+      "staff_message_last_error_code_check",
+      sql`${t.lastErrorCode} is null or ${t.lastErrorCode} in (${inList(STAFF_MESSAGE_ERRORS)})`,
+    ),
+    check(
+      "staff_message_provider_message_id_check",
+      sql`${t.providerMessageId} is null or (btrim(${t.providerMessageId}) <> '' and char_length(${t.providerMessageId}) <= 200)`,
+    ),
+    check("staff_message_cost_vnd_check", sql`${t.costVnd} is null or ${t.costVnd} >= 0`),
+    check(
+      "staff_message_sent_check",
+      sql`(${t.status} = 'sent') = (${t.sentAt} is not null) and (${t.status} <> 'sent' or (${t.channel} is not null and ${t.costVnd} is not null and ${t.attempts} >= 1))`,
+    ),
+    check("staff_message_failed_check", sql`${t.status} <> 'failed' or ${t.lastErrorCode} is not null`),
+    check("staff_message_sending_check", sql`${t.status} <> 'sending' or ${t.lastAttemptAt} is not null`),
+    check(
+      "staff_message_cancelled_check",
+      sql`${t.status} <> 'cancelled' or (${t.providerMessageId} is null and ${t.costVnd} is null)`,
     ),
   ],
 );

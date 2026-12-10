@@ -957,6 +957,17 @@
     "oneTimeCode": {
       "sms": "Mã xác nhận đăng nhập {centerName}: {code}. Mã có hiệu lực trong 5 phút. Vui lòng không chia sẻ mã này cho bất kỳ ai."
     },
+    "staffEmail": {
+      "minutes": "{count} phút",
+      "invitation": {
+        "subject": "Lời mời tham gia {centerName}",
+        "body": "Xin chào,\n\nBạn được mời tham gia hệ thống quản lý của {centerName}. Vui lòng mở liên kết dưới đây để đặt mật khẩu và kích hoạt tài khoản. Liên kết có hiệu lực trong {validity} và chỉ dùng được một lần:\n\n{link}\n\nNếu bạn không mong đợi lời mời này, vui lòng bỏ qua email.\n\nTrân trọng,\n{centerName}"
+      },
+      "passwordReset": {
+        "subject": "Đặt lại mật khẩu {centerName}",
+        "body": "Xin chào,\n\nChúng tôi nhận được yêu cầu đặt lại mật khẩu tài khoản của bạn tại {centerName}. Vui lòng mở liên kết dưới đây để đặt mật khẩu mới. Liên kết có hiệu lực trong {validity} và chỉ dùng được một lần:\n\n{link}\n\nNếu bạn không yêu cầu, vui lòng bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên.\n\nTrân trọng,\n{centerName}"
+      }
+    },
     "greeting": {
       "guardian": "Kính gửi Quý phụ huynh,",
       "student": "Chào bạn,"
@@ -995,6 +1006,11 @@
       "channel_not_configured": "Chưa cấu hình kênh gửi mã xác nhận."
     },
     "codesTitle": "Mã xác nhận",
+    "emailTitle": "Email nhân viên",
+    "emailDescription": "Email gửi cho nhân viên (lời mời, đặt lại mật khẩu) qua kênh thử nghiệm, ghi lại thay vì gửi (trong một giờ qua).",
+    "emailEmpty": "Chưa có email nào trong một giờ qua.",
+    "emailTo": "Người nhận",
+    "emailSubject": "Tiêu đề",
     "queueTitle": "Tin nhắn tự động",
     "queueDescription": "Tin nhắn gửi cho phụ huynh và học viên qua hàng đợi, kênh thử nghiệm ghi lại thay vì gửi (50 tin gần nhất).",
     "queueEmpty": "Chưa có tin nhắn tự động nào.",
@@ -4421,7 +4437,9 @@
     "open": "Đơn giá dạy",
     "openLabel": "Xem đơn giá dạy của {name}",
     "notSet": "—",
-    "card": { "branches": "Chi nhánh: {branches}" },
+    "card": {
+      "branches": "Chi nhánh: {branches}"
+    },
     "empty": {
       "title": "Chưa có giáo viên",
       "body": "Chưa có giáo viên nào dạy tại các chi nhánh bạn được xem lương."
@@ -4707,11 +4725,26 @@
       "hideSeries": "Ẩn {series} khỏi biểu đồ",
       "showSeries": "Hiện {series} trên biểu đồ",
       "series": {
-        "payApproved": { "label": "Đã duyệt", "short": "Đã duyệt" },
-        "payDraft": { "label": "Tạm tính (bản nháp)", "short": "Tạm tính" },
-        "commissionApproved": { "label": "Đã duyệt", "short": "Đã duyệt" },
-        "commissionDraft": { "label": "Bản nháp", "short": "Bản nháp" },
-        "commissionUnfiled": { "label": "Tạm tính (chưa vào bảng)", "short": "Chưa vào bảng" }
+        "payApproved": {
+          "label": "Đã duyệt",
+          "short": "Đã duyệt"
+        },
+        "payDraft": {
+          "label": "Tạm tính (bản nháp)",
+          "short": "Tạm tính"
+        },
+        "commissionApproved": {
+          "label": "Đã duyệt",
+          "short": "Đã duyệt"
+        },
+        "commissionDraft": {
+          "label": "Bản nháp",
+          "short": "Bản nháp"
+        },
+        "commissionUnfiled": {
+          "label": "Tạm tính (chưa vào bảng)",
+          "short": "Chưa vào bảng"
+        }
       },
       "previousPeriod": "So với: tháng {from} đến tháng {to}",
       "changeUp": "+{change} (+{percent}%) so với kỳ trước",
@@ -5464,7 +5497,12 @@
       "provisional": "Tạm tính",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
-      "compact": { "billion": "{value} tỷ", "million": "{value} triệu", "thousand": "{value} nghìn", "unit": "{value}" },
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value}"
+      },
       "cellLabel": "{scope}, {series}: {value}",
       "cellLabelOpen": "{scope}, {series}: {value}. {note}",
       "showTable": "Xem bảng số liệu",
@@ -5486,11 +5524,26 @@
       "provisionalNote": "Bản nháp và khoản chưa vào bảng là số tạm tính, còn có thể thay đổi; không cộng vào số đã duyệt."
     },
     "series": {
-      "approved": { "label": "Đã duyệt", "short": "Đã duyệt" },
-      "draft": { "label": "Bản nháp (tạm tính)", "short": "Bản nháp" },
-      "unfiled": { "label": "Tạm tính (chưa vào bảng)", "short": "Chưa vào bảng" },
-      "ownApproved": { "label": "Đã duyệt (bảng hoa hồng)", "short": "Đã duyệt" },
-      "ownRunning": { "label": "Tạm tính (các dòng hiện có)", "short": "Tạm tính" }
+      "approved": {
+        "label": "Đã duyệt",
+        "short": "Đã duyệt"
+      },
+      "draft": {
+        "label": "Bản nháp (tạm tính)",
+        "short": "Bản nháp"
+      },
+      "unfiled": {
+        "label": "Tạm tính (chưa vào bảng)",
+        "short": "Chưa vào bảng"
+      },
+      "ownApproved": {
+        "label": "Đã duyệt (bảng hoa hồng)",
+        "short": "Đã duyệt"
+      },
+      "ownRunning": {
+        "label": "Tạm tính (các dòng hiện có)",
+        "short": "Tạm tính"
+      }
     },
     "trend": {
       "title": "Sáu tháng, đến tháng {month}/{year}",

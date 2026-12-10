@@ -4,6 +4,8 @@
 //   - message.deliver: one job per message, `{ tenantId, messageId }` only (deliver.ts);
 //   - message.sweep: every minute, per active tenant, a new job for due messages that lost
 //     theirs, and `failed` / send_unknown for rows stuck in `sending` (sweep.ts, ADR 0011 §8a);
+//   - staff_message.deliver: one job per staff email, `{ tenantId, staffMessageId }` only; swept by
+//     message.sweep too (staff-message/deliver.ts, issue #178);
 //   - tuition.overdue_sync: daily, per active tenant, opens and closes overdue follow-up tasks
 //     (overdue-sync.ts, issue #118);
 //   - makeup.expire: daily at 00:40, per active tenant, expires available make-up credits past
@@ -11,9 +13,11 @@
 //   - renewal.sync: daily, per active tenant, creates due renewals and their follow-up tasks and
 //     closes, reopens and renews them (renewal-sync.ts, issue #127);
 //   - commission.accrue: every five minutes, per active tenant, turns pending commission accrual
-//     requests into commission lines (commission-accrual.ts, issue #117).
+//     requests into commission lines (commission-accrual.ts, issue #117);
+//   - ops.queue_alerts: every five minutes, alerts on failed messages and a delivery backlog
+//     (queue-alerts.ts, issue #183). Errors go through the error reporter (ERROR_REPORTER).
 // Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
-import { PgBoss } from "pg-boss";
+import { PgBoss, type Job } from "pg-boss";
 import { listActiveTenantIds } from "@/db/platform";
 import { env } from "@/lib/env";
 import { getQueueChannels, type QueueChannel } from "@/lib/messaging/queue/channels";
@@ -23,6 +27,8 @@ import {
   COMMISSION_ACCRUAL_CRON,
   COMMISSION_ACCRUAL_QUEUE,
   DELIVER_QUEUE,
+  QUEUE_ALERTS_CRON,
+  QUEUE_ALERTS_QUEUE,
   MAKEUP_EXPIRE_CRON,
   MAKEUP_EXPIRE_QUEUE,
   MAKEUP_EXPIRE_TZ,
@@ -33,9 +39,18 @@ import {
   RENEWAL_SYNC_QUEUE,
   RENEWAL_SYNC_TZ,
   SWEEP_CRON,
+  STAFF_MESSAGE_DELIVER_QUEUE,
   SWEEP_QUEUE,
   parseDeliverPayload,
+  parseStaffMessagePayload,
 } from "@/lib/messaging/queue/queues";
+import { deliverStaffMessage } from "@/lib/messaging/staff-message/deliver";
+import { bossStaffJobSender } from "@/lib/messaging/staff-message/jobs";
+import { markStaffSendUnknown, sweepStaffMessages } from "@/lib/messaging/staff-message/sweep";
+import { registerStaffLinkMinters } from "./staff-link-minters";
+import { createAlertSender, withCooldown, type AlertSender } from "@/lib/observability/alerts";
+import { buildErrorEvent, reportError } from "@/lib/observability/error-reporter";
+import { runQueueAlerts, thresholdsFromEnv } from "./queue-alerts";
 import { accrueCommissionTenants } from "./commission-accrual";
 import { expireMakeupTenants } from "./makeup-expiry";
 import { syncOverdueTenants } from "./overdue-sync";
@@ -50,6 +65,8 @@ export type MessageWorkerOptions = {
   /** Parallel delivery jobs in this process. */
   concurrency?: number;
   log?: (line: string) => void;
+  /** Where alerts go; default from ALERT_CHANNEL, with a cooldown (ALERT_COOLDOWN_MINUTES). */
+  alertSender?: AlertSender;
 };
 
 export async function startMessageWorker(options: MessageWorkerOptions = {}): Promise<MessageWorker> {
@@ -60,12 +77,28 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   const channels = options.channels ?? getQueueChannels(config);
 
   const boss = new PgBoss({ ...appBossOptions(url), instanceName: "message-worker" });
-  // Errors carry no payloads (ids only) but may carry SQL; log the message only.
-  boss.on("error", (e: Error) => log(`pg-boss error: ${e.message}`));
+  // A database error message carries SQL and parameters: log the class and code only (ADR 0016).
+  boss.on("error", (e: Error) => {
+    const ev = buildErrorEvent(e, { source: "worker", job: "pg-boss" });
+    log(`pg-boss error: ${ev.errorClass}${ev.code ? ` ${ev.code}` : ""}`);
+    void reportError(e, { source: "worker", job: "pg-boss" }, config);
+  });
+  // Every handler error is reported (scrubbed, no payload) and rethrown so pg-boss keeps its retry rules.
+  const reported = <A extends unknown[], R>(job: string, fn: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      try {
+        return await fn(...args);
+      } catch (e) {
+        await reportError(e, { source: "worker", job }, config);
+        throw e;
+      }
+    };
   await boss.start();
   const jobs = bossJobSender(() => boss);
+  const staffJobs = bossStaffJobSender(() => boss);
+  registerStaffLinkMinters();
 
-  await boss.work(DELIVER_QUEUE, { localConcurrency: options.concurrency ?? 4 }, async ([job]) => {
+  await boss.work(DELIVER_QUEUE, { localConcurrency: options.concurrency ?? 4 }, reported(DELIVER_QUEUE, async ([job]: Job[]) => {
     const payload = parseDeliverPayload(job.data);
     if (!payload) {
       // Never log the data: a malformed job is dropped, not retried.
@@ -78,9 +111,26 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
       onUnexpectedError: (name) => log(`message.deliver: ${payload.messageId} unexpected error (${name}), recorded as an attempt`),
     });
     log(`message.deliver: ${payload.messageId} ${outcome}`);
-  });
+  }));
 
-  await boss.work(SWEEP_QUEUE, async () => {
+  await boss.work(STAFF_MESSAGE_DELIVER_QUEUE, { localConcurrency: 2 }, reported(STAFF_MESSAGE_DELIVER_QUEUE, async ([job]: Job[]) => {
+    const payload = parseStaffMessagePayload(job.data);
+    if (!payload) {
+      log(`staff_message.deliver: job ${job.id} refused (payload is not { tenantId, staffMessageId })`);
+      return;
+    }
+    const outcome = await deliverStaffMessage(payload, {
+      jobs: staffJobs,
+      onUnexpectedError: (name, e) => {
+        log(`staff_message.deliver: ${payload.staffMessageId} unexpected error (${name}), recorded as an attempt`);
+        // The reporter scrubs the error and gets no payload, address or text.
+        void reportError(e, { source: "worker", job: STAFF_MESSAGE_DELIVER_QUEUE }, config);
+      },
+    });
+    log(`staff_message.deliver: ${payload.staffMessageId} ${outcome}`);
+  }));
+
+  await boss.work(SWEEP_QUEUE, reported(SWEEP_QUEUE, async () => {
     const total = await sweepTenants(
       await listActiveTenantIds(),
       async (tenantId) => {
@@ -88,51 +138,67 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
         // After the due jobs, in its own transaction: a bad setting does not stop the re-queueing.
         const unknown = await markSendUnknown(tenantId, {});
         if (unknown > 0) log(`message.sweep: tenant ${tenantId}: ${unknown} message(s) stuck in sending marked send_unknown`);
-        return sent;
+        const staffSent = await sweepStaffMessages(tenantId, { jobs: staffJobs });
+        const staffUnknown = await markStaffSendUnknown(tenantId, {});
+        if (staffUnknown > 0) log(`message.sweep: tenant ${tenantId}: ${staffUnknown} staff message(s) stuck in sending marked send_unknown`);
+        return sent + staffSent;
       },
       (tenantId, name) => log(`message.sweep: tenant ${tenantId} failed (${name}), next tenant`),
     );
     if (total > 0) log(`message.sweep: ${total} due message(s) re-queued`);
-  });
+  }));
   await boss.schedule(SWEEP_QUEUE, SWEEP_CRON);
 
   // Daily overdue sync (issue #118): follow-up tasks for newly overdue enrolments, closed when paid.
-  await boss.work(OVERDUE_SYNC_QUEUE, async () => {
+  await boss.work(OVERDUE_SYNC_QUEUE, reported(OVERDUE_SYNC_QUEUE, async () => {
     const total = await syncOverdueTenants(await listActiveTenantIds(), (tenantId, name) =>
       log(`tuition.overdue_sync: tenant ${tenantId} failed (${name}), next tenant`),
     );
     log(`tuition.overdue_sync: ${total.created} task(s) opened, ${total.closed} closed`);
-  });
+  }));
   await boss.schedule(OVERDUE_SYNC_QUEUE, OVERDUE_SYNC_CRON, null, { tz: OVERDUE_SYNC_TZ });
 
   // Daily make-up credit expiry (issue #125): before the renewal sync, so sessions left are current.
-  await boss.work(MAKEUP_EXPIRE_QUEUE, async () => {
+  await boss.work(MAKEUP_EXPIRE_QUEUE, reported(MAKEUP_EXPIRE_QUEUE, async () => {
     const total = await expireMakeupTenants(await listActiveTenantIds(), (tenantId, name) =>
       log(`makeup.expire: tenant ${tenantId} failed (${name}), next tenant`),
     );
     log(`makeup.expire: ${total} credit(s) expired`);
-  });
+  }));
   await boss.schedule(MAKEUP_EXPIRE_QUEUE, MAKEUP_EXPIRE_CRON, null, { tz: MAKEUP_EXPIRE_TZ });
 
   // Daily renewal sync (issue #127): due renewals and their follow-up tasks, as the system actor.
-  await boss.work(RENEWAL_SYNC_QUEUE, async () => {
+  await boss.work(RENEWAL_SYNC_QUEUE, reported(RENEWAL_SYNC_QUEUE, async () => {
     const total = await syncRenewalTenants(await listActiveTenantIds(), (tenantId, name) =>
       log(`renewal.sync: tenant ${tenantId} failed (${name}), next tenant`),
     );
     log(`renewal.sync: ${total.created} renewal(s) created, ${total.renewed} renewed, ${total.reopened} reopened, ${total.closed} closed, ${total.tasks} task(s) opened`);
-  });
+  }));
   await boss.schedule(RENEWAL_SYNC_QUEUE, RENEWAL_SYNC_CRON, null, { tz: RENEWAL_SYNC_TZ });
 
   // Commission accrual (issue #117): pending requests from payments, voids and refunds become lines.
-  await boss.work(COMMISSION_ACCRUAL_QUEUE, async () => {
+  await boss.work(COMMISSION_ACCRUAL_QUEUE, reported(COMMISSION_ACCRUAL_QUEUE, async () => {
     const total = await accrueCommissionTenants(await listActiveTenantIds(), (tenantId, error) =>
       log(`commission.accrue: tenant ${tenantId} failed (${error}), next tenant`),
     );
     if (total.handled > 0) {
       log(`commission.accrue: ${total.handled} request(s) handled, ${total.accrued} accrued, ${total.unassigned} without a salesperson`);
     }
-  });
+  }));
   await boss.schedule(COMMISSION_ACCRUAL_QUEUE, COMMISSION_ACCRUAL_CRON);
+
+  // Queue alerts (issue #183): counts and ages only, through the alert adapter.
+  const sender = options.alertSender ?? withCooldown(createAlertSender(config), config.ALERT_COOLDOWN_MINUTES * 60_000);
+  await boss.work(QUEUE_ALERTS_QUEUE, reported(QUEUE_ALERTS_QUEUE, async () => {
+    const raised = await runQueueAlerts(await listActiveTenantIds(), {
+      sender,
+      thresholds: thresholdsFromEnv(config),
+      runbookBase: config.RUNBOOK_BASE_URL,
+      onError: (what, name) => log(`${QUEUE_ALERTS_QUEUE}: ${what} check failed (${name})`),
+    });
+    if (raised > 0) log(`${QUEUE_ALERTS_QUEUE}: ${raised} alert(s) raised`);
+  }));
+  await boss.schedule(QUEUE_ALERTS_QUEUE, QUEUE_ALERTS_CRON);
 
   log(`message worker started (channels: ${channels.map((c) => `${c.name}/${c.route}`).join(", ") || "none"})`);
   return {
