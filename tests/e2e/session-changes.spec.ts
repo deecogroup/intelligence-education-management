@@ -110,9 +110,9 @@ test("a branch manager moves a session onto a closed day, cancels one with its r
   await expect(sessionRow(page, info, 3)).toContainText("Đã dời");
   // The old values stay in the history.
   const history = page.getByTestId("class-change-history");
-  await expect(history.locator('[data-change="moved"]')).toHaveCount(1);
-  await expect(history.locator('[data-change="moved"]')).toContainText(`08/01/${y}`);
-  await expect(history.locator('[data-change="moved"]')).toContainText("Phòng học không dùng được");
+  await expect(history.locator('[data-change="moved"]:visible')).toHaveCount(1);
+  await expect(history.locator('[data-change="moved"]:visible')).toContainText(`08/01/${y}`);
+  await expect(history.locator('[data-change="moved"]:visible')).toContainText("Phòng học không dùng được");
 
   // AC2: cancel session 4 (Wednesday 10/01): the replacement is ticked and goes after the last session.
   await sessionRow(page, info, 4).locator("[data-cancel-session]").click();
@@ -132,8 +132,8 @@ test("a branch manager moves a session onto a closed day, cancels one with its r
   await expect(sessionRow(page, info, 25)).toContainText(`26/03/${y}`);
   await expect(sessionRow(page, info, 25)).toContainText("Đã lên lịch");
   await expect(page.getByTestId("class-planned-end")).toHaveText(`26/03/${y}`);
-  await expect(history.locator('[data-change="cancelled"]')).toHaveCount(1);
-  await expect(history.locator('[data-change="replacement"]')).toHaveCount(1);
+  await expect(history.locator('[data-change="cancelled"]:visible')).toHaveCount(1);
+  await expect(history.locator('[data-change="replacement"]:visible')).toHaveCount(1);
   // A cancelled session has no more actions.
   await expect(sessionRow(page, info, 4).locator("[data-move-session]")).toHaveCount(0);
 
@@ -146,20 +146,20 @@ test("a branch manager moves a session onto a closed day, cancels one with its r
   await expect(sessionRow(page, info, 5)).toContainText("Đã hủy");
   await expect(page.getByTestId("class-session-count")).toHaveText("25 buổi");
 
-  // AC3: add a one-off session on Saturday 31/03; it takes the next number.
+  // AC3: add a one-off session on Tuesday 27/03, inside the teacher's seeded availability (Tuesdays 08:00-12:00); it takes the next number.
   await sessions.getByTestId("add-session").click();
   await expect(dialog.getByRole("heading", { name: "Thêm buổi học" })).toBeVisible();
-  await dialog.getByLabel("Ngày học").fill(`${y}-03-31`);
+  await dialog.getByLabel("Ngày học").fill(`${y}-03-27`);
   await dialog.getByLabel("Giờ bắt đầu").fill("09:00");
   await dialog.getByLabel("Giờ kết thúc").fill("10:30");
   await expect(dialog.getByTestId("clash-none")).toBeVisible();
   await shot(page, info, "add-session", dialog);
   await dialog.getByRole("button", { name: "Thêm buổi học" }).click();
   await expect(dialog).toBeHidden();
-  await expect(sessionRow(page, info, 26)).toContainText(`31/03/${y}`);
+  await expect(sessionRow(page, info, 26)).toContainText(`27/03/${y}`);
   await expect(sessionRow(page, info, 26)).toContainText("09:00–10:30");
-  await expect(page.getByTestId("class-planned-end")).toHaveText(`31/03/${y}`);
-  await expect(history.locator('[data-change="added"]')).toHaveCount(1);
+  await expect(page.getByTestId("class-planned-end")).toHaveText(`27/03/${y}`);
+  await expect(history.locator('[data-change="added"]:visible')).toHaveCount(1);
   await noOverflow(page);
   await shot(page, info, "history");
 
