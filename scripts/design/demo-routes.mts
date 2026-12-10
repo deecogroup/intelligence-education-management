@@ -15,6 +15,7 @@ export type RoleRoutes = {
 export const ROLES: Record<Role, RoleRoutes> = {
   // Screens behind a feature flag (the demo build turns the flags on, see .github/workflows/demo.yml):
   //   FEATURE_SESSION_CHANGES (#101): the session editor on /staff/classes/:id, reached from the class list.
+  //   FEATURE_WEEKLY_CALENDAR (#140): /staff/schedule (menu "Lịch học"), the weekly calendar; the crawl keeps no query, so it captures the default (room) view; the PR screenshots show all three.
   //   FEATURE_TEACHER_AVAILABILITY (#103): /teacher/availability, /staff/teachers/availability and
   //     /staff/teachers/:id/availability.
   //   FEATURE_LEAVE_REQUESTS (#104, #105): /teacher/leave, /teacher/leave/new, /teacher/notifications,
@@ -30,7 +31,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // Seeds below are the entry points that no seed page links to; detail pages are reached from them.
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   owner: {
-    seeds: ["/staff", "/staff/leave", "/staff/leave/cover", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log"],
+    seeds: ["/staff", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log"],
     prefixes: ["/staff"],
   },
   teacher: {

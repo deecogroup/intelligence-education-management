@@ -396,6 +396,41 @@ Notes on the hub:
   weekly pattern and linked to `syllabus_lesson` (B) by id; B reads sessions through C's
   functions.
 
+### Contract: Calendar (#140, no migration)
+
+Slice C's staff weekly calendar of one branch and week, read only (`src/features/schedule/`).
+No table, policy or function is added: it reads `class_session`, `class`, `room`, `teacher`,
+`teacher_branch`, `room_booking`, `holiday` and `teacher_busy_slot` under the caller's row security.
+
+```ts
+getWeeklyCalendar(tx, ctx, { branchId, weekStart /* any local date; its Monday is used */, view: "room" | "teacher" | "class" }): Promise<Result<WeeklyCalendar>>
+// WeeklyCalendar = { branchId, view, weekStart, timeZone, closedDays: string[], canPlan: boolean, rows: CalendarRow[] }
+// CalendarRow = { id, label, sublabel, items: (session | booking | busy)[] }   // items carry local date and HH:mm
+```
+
+- **Who:** permission resource `schedule_calendar` (read only): owner, branch manager, sales,
+  accountant and HR for the branches they hold; a teacher is refused (403, audited; their week is
+  the teacher timetable). `canPlan` is `can(write, classes, branch)` (owner, branch manager, sales):
+  the page then opens the #101 session editor from a session; everyone else gets a read-only detail.
+  The editor's own service and the database check the write again.
+- **Rows by view:** room: the branch's rooms (an inactive one only when used) with the sessions in
+  them, a line for sessions without a room, and booked room bookings (#107). Teacher: the active
+  teachers of the branch with the sessions they run (the substitute when there is one, otherwise the
+  class teacher), the bookings they lead, and their time at other branches as `busy`. Class: the
+  classes with a session in the week. Cancelled sessions stay, with their status.
+- **Other branches (defaults row 35):** `busy` items come from `teacher_busy_slot` rows of the
+  branch's teachers at a different branch (a session, a booking or an approved leave there), read
+  as teacher, start and end only (the app has no grant on `source_type`/`source_id`). One slot can
+  span days (a leave): the service splits it per local day (`daySegments`, `24:00` for a piece that
+  continues). The class, room, branch name or reason are never selected. Same-branch busy slots are
+  not read: the sessions and bookings are shown with their details.
+- **Cost:** a fixed number of statements per view, whatever the number of sessions (no N+1):
+  branch check, time zone, sessions (one join with class, room, teacher, substitute and an
+  attendance `exists`), closed days, plus rooms and bookings (room view) or teachers, bookings and
+  busy slots (teacher view). Grouping and layout helpers are pure (`calendar-rules.ts`).
+- **Screen:** `/staff/schedule` (menu "Lịch học"), behind `FEATURE_WEEKLY_CALENDAR` (off: the section
+  placeholder). A successful session change (#101) revalidates it.
+
 ### Migrated: records, portal identity and auth sessions (issues #25 and #49, `drizzle/0004_schema_v2_records.sql`)
 
 | Table | Scope (RLS) | Extra restriction | App grants |

@@ -152,6 +152,13 @@ export const PERMISSION_RESOURCES = [
    * Same as app_can_plan_schedule() and the room_booking policies (0086, 0090).
    */
   "room_bookings",
+  /**
+   * The staff weekly calendar by room, class or teacher (issue #140): read only. Owner, branch
+   * managers, sales, accountants and HR read the sessions of their branches; teachers have none
+   * (403: their own week is the teacher timetable). Opening the session editor from it needs
+   * `classes` write (planners), checked again by #101's service and the database.
+   */
+  "schedule_calendar",
   /** Closures of one branch in the holiday calendar (issue #35, defaults row 20). */
   "holidays",
   /** Center-wide closures in the holiday calendar (no branch): the owner's (defaults row 20). */
@@ -445,6 +452,10 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   room_bookings: {
     read: { ...OFFICE, hr: "branch", teacher: "own" },
     write: { owner: "all", branch_manager: "branch", sales: "branch" },
+  },
+  schedule_calendar: {
+    read: { ...OFFICE, hr: "branch" },
+    write: {},
   },
   holidays: {
     read: { ...OFFICE, hr: "branch", teacher: "branch" },
