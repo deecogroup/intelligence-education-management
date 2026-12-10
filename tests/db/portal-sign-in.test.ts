@@ -1325,6 +1325,15 @@ describe("SECURITY DEFINER inventory", () => {
       // 0029_next_session_day: the exercise due date default (same gate and switch as the pre-fill).
       "app_next_session_day(p_class_session_id uuid)",
       "app_next_student_codes(p_count integer)",
+      // 0114_password_reset (#179, ADR 0004 §9): the only paths to password_reset_token and
+      // password_reset_request. Anonymous: the throttled request (files a password_reset
+      // staff_message for an active login only), the link check, the redeem (credential, sessions)
+      // and the cleanup; system: the worker's minter.
+      "app_password_reset_check(p_token_hash text)",
+      "app_password_reset_cleanup()",
+      "app_password_reset_mint(p_staff_message_id uuid, p_token_hash text)",
+      "app_password_reset_redeem(p_token_hash text, p_password_hash text)",
+      "app_password_reset_request(p_email text, p_email_hmac bytea, p_ip_bucket text, p_max_per_email integer, p_max_per_ip integer, p_window_minutes integer)",
       // 0037_absence_portal_notice_cancel: the portal absence form (#97): the sessions a report covers, and the report with its confirmation.
       "app_portal_absence_sessions(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date)",
       "app_portal_account_student_ids(p_portal_account_id uuid)",

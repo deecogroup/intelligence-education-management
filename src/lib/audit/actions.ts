@@ -633,6 +633,22 @@ export const AUDIT_ACTIONS = [
    * restricted family, and only the owner may view the audit log anyway.
    */
   "audit_log.viewed",
+  // Staff password reset (#179, migration 0114, ADR 0004 §9). Entity = the `app_user` when the
+  // email matched a login, else none; branch = null (a login is tenant-level). Metadata: an
+  // outcome code or a count; never the email, its HMAC, the token or the password. Not restricted.
+  /**
+   * Someone asked for a password reset link on the sign-in page (#179 AC1). Actor = `anonymous`.
+   * Metadata: `outcome` (PASSWORD_RESET_REQUEST_OUTCOMES: queued, unknown_account, not_active,
+   * throttled); the page answered the same way for all of them.
+   */
+  "auth.password_reset_requested",
+  /**
+   * A staff member set a new password with a reset link (#179 AC2): every session of the login
+   * was ended. Actor = the user (no session yet); entity = the `app_user`. Metadata:
+   * `devicesSignedOut`, the number of sessions ended (the generic sanitiser drops any key naming
+   * a session).
+   */
+  "auth.password_reset",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
