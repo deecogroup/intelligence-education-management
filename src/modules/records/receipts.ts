@@ -31,7 +31,8 @@ export type ReceiptView = {
   method: PaymentMethod;
   /** When the money was received, as entered by staff. */
   paidAt: Date;
-  recordedBy: { id: string; fullName: string | null };
+  /** Null for the portal's copy (no staff names, defaults row 121). */
+  recordedBy: { id: string | null; fullName: string | null };
   enrolmentId: string;
   student: { id: string; code: string; fullName: string };
   course: { id: string; name: string; level: string | null };
@@ -49,7 +50,7 @@ export type ReceiptView = {
   voided: { at: Date; reason: string; byName: string | null } | null;
 };
 
-type ReceiptRow = {
+export type ReceiptRow = {
   receipt_id: string;
   receipt_number: string;
   issued_at: string | Date;
@@ -65,7 +66,7 @@ type ReceiptRow = {
   amount_vnd: string;
   method: PaymentMethod;
   paid_at: string | Date;
-  recorded_by: string;
+  recorded_by: string | null;
   recorded_by_name: string | null;
   enrolment_id: string;
   student_id: string;
@@ -100,6 +101,11 @@ export async function getReceipt(
     sql`select * from app_receipt_detail(${receiptId}::uuid)`,
   )) as unknown as ReceiptRow[];
   if (!r) return null;
+  return receiptViewFromRow(r);
+}
+
+/** The view of one `app_receipt_detail` row, or of its portal twin `app_portal_receipt_detail` (same columns). */
+export function receiptViewFromRow(r: ReceiptRow): ReceiptView {
   return {
     receiptId: r.receipt_id,
     receiptNumber: r.receipt_number,

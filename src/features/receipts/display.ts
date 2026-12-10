@@ -56,7 +56,12 @@ export function receiptBalanceState(balance: number | null): "credit" | "settled
 /** `dd/MM/yyyy` in the tenant's time zone. */
 const dateOnly = (d: Date, tz: string) => formatDateTime(d, tz).slice(0, 10);
 
-export function receiptDisplay(view: ReceiptView, labels: ReceiptLabels): ReceiptDisplay {
+export type ReceiptDisplayOptions = {
+  /** Leave out the "Người ghi nhận" line (the portal copy shows no staff name, defaults row 121). Default true. */
+  showRecordedBy?: boolean;
+};
+
+export function receiptDisplay(view: ReceiptView, labels: ReceiptLabels, options: ReceiptDisplayOptions = {}): ReceiptDisplay {
   const tz = view.center.timeZone;
   const state = receiptBalanceState(view.balanceVnd);
   const rows = [
@@ -65,7 +70,7 @@ export function receiptDisplay(view: ReceiptView, labels: ReceiptLabels): Receip
     { key: "student", label: labels.student, value: `${view.student.fullName} (${view.student.code})` },
     { key: "course", label: labels.course, value: view.course.level ? `${view.course.name} – ${view.course.level}` : view.course.name },
     { key: "method", label: labels.method, value: labels.methodNames[view.method] },
-    { key: "recordedBy", label: labels.recordedBy, value: view.recordedBy.fullName ?? "—" },
+    ...(options.showRecordedBy === false ? [] : [{ key: "recordedBy", label: labels.recordedBy, value: view.recordedBy.fullName ?? "—" }]),
     {
       key: "balance",
       label: labels.balance,
