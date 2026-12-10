@@ -2,8 +2,9 @@
  * Rolling back an older migration inside a test: 0106 (teacher leave requests, #104: part-day
  * times on leave_request, the notification table, app_leave_request_sessions, the six-argument
  * app_leave_request_submit, the withdrawal triggers and the leave.requested / leave.withdrawn audit
- * actions) is the newest migration (journal idx 85, after 0105_teacher_availability, #103), so
- * every older chain rolls it back first, as `pnpm db:rollback` would (newest first):
+ * actions; journal idx 85, after 0105_teacher_availability, #103). 0107 (leave decisions, #105;
+ * tests/db/rollback-0107.ts) is newer, so ROLLBACK_0106 runs ROLLBACK_0107 first and REAPPLY_0106
+ * (= UP_0106 + REAPPLY_0107) re-applies it last, as `pnpm db:rollback` would (newest first).
  * ROLLBACK_0105 (tests/db/rollback-0105.ts) runs ROLLBACK_0106 first and REAPPLY_0105
  * (= UP_0105 + REAPPLY_0106) re-applies it last, and every older chain goes through them. Its
  * down script refuses while leave.* audit entries or part-day leave requests exist, so CLEAR_0106
@@ -12,6 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { REAPPLY_0107, ROLLBACK_0107 } from "./rollback-0107";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -28,7 +30,10 @@ export const CLEAR_0106 = [
 ].join("\n");
 export const DOWN_0106 = readFileSync(path.join(DIR, "down", "0106_leave_requests.sql"), "utf8");
 export const UP_0106 = readFileSync(path.join(DIR, "0106_leave_requests.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** 0106 is the newest migration: its audit entries and part-day requests cleared, then its down script. */
-export const ROLLBACK_0106 = `${CLEAR_0106}\n${DOWN_0106}`;
-/** Back after ROLLBACK_0106 (the cleared rows and the notifications stay gone; the test's transaction is rolled back). */
-export const REAPPLY_0106 = UP_0106;
+/** Newest first: 0107 (ROLLBACK_0107), then 0106's audit entries and part-day requests cleared, then its down script. */
+export const ROLLBACK_0106 = `${ROLLBACK_0107}\n${CLEAR_0106}\n${DOWN_0106}`;
+/**
+ * Back after ROLLBACK_0106: 0106, then 0107 (the cleared rows and the notifications stay gone; the
+ * test's transaction is rolled back).
+ */
+export const REAPPLY_0106 = `${UP_0106}\n${REAPPLY_0107}`;

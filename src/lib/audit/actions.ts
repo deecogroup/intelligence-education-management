@@ -625,6 +625,11 @@ export const AUDIT_ACTIONS = [
   "leave.requested",
   /** A leave request was withdrawn; its pending parts are withdrawn with it (#104 AC4). */
   "leave.withdrawn",
+  // Leave decisions (#105, migration 0107). Entity = the `leave_request_part`, branch = the part's
+  // branch (so a manager of another branch never reads it). Metadata: the decision, dates, ids and
+  // counts; never the reason, the decision's note or a time of day. Not restricted.
+  /** The owner or a branch manager approved or declined one branch's part of a leave request (#105 AC6). */
+  "leave.decided",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -790,6 +795,7 @@ export const AUDIT_ENTITY_TYPES = [
   "payroll_period",
   "pay_statement",
   "leave_request",
+  "leave_request_part",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

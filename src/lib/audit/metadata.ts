@@ -1364,6 +1364,19 @@ export const AUDIT_METADATA_SCHEMAS = {
     pendingCount: COUNT,
     decidedCount: COUNT,
   },
+  // Leave decisions (#105, migration 0107): the decision, ids, dates and counts; never the reason,
+  // the note or a time of day.
+  "leave.decided": {
+    teacherId: z.uuid(),
+    leaveRequestId: z.uuid(),
+    decision: z.enum(["approved", "declined"]),
+    startsOn: DATE,
+    endsOn: DATE,
+    /** The teacher's lessons at the part's branch in the leave when it was decided. */
+    lessonCount: COUNT,
+    /** The manager wrote a note (its text is never logged). */
+    explained: z.boolean(),
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

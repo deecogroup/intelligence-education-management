@@ -1429,6 +1429,9 @@ describe("SECURITY DEFINER inventory", () => {
       // class_session_busy_sync (the app cannot write teacher_busy_slot).
       "leave_request_busy_sync()",
       "leave_request_part_busy_sync()",
+      // 0107 (#105 AC3): trigger on a decision; one leave.approved / leave.declined notification to
+      // the teacher's own active login (never the decider). Not executable by the app.
+      "leave_request_part_decision_notify()",
       // 0106 (#104 AC4): trigger on a withdrawal; leave.withdrawn notifications to the managers of
       // every part not declined, parts read through leave_request_part_reader (marker on for that
       // query, put back). Not executable by the app.
