@@ -106,7 +106,11 @@ function deps(tx: Tx, over: Partial<StaffDeliverDeps> & { at?: Date } = {}) {
 /** Puts the login of `role` in the status a type admits and files a message as the system actor. */
 async function file(tx: Tx, type: StaffMessageType, role: StaffRole = "teacher", status?: string): Promise<string> {
   const u = userOf(role);
+  // Only the owner changes a login (0118): as the owner, then back to the system actor.
+  const owner = userOf("owner");
+  await setRequestContext(tx, { tenantId: A.id, userId: owner.id, role: "owner", branchIds: A.branches.map((b) => b.id) });
   await tx.execute(sql`update app_user set status = ${status ?? (type === "staff_invitation" ? "invited" : "active")} where id = ${u.id}`);
+  await setRequestContext(tx, system());
   const [r] = await rows<{ id: string }>(
     tx,
     sql`insert into staff_message (tenant_id, message_type, user_id, send_after) values (${A.id}, ${type}, ${u.id}, ${T0.toISOString()}::timestamptz) returning id`,

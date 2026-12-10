@@ -94,7 +94,7 @@ import {
 import type { Tx } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
 import { setRequestContext, withSystemActor, withTenant } from "../../src/db/tenant";
-import { SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
+import { FAKE_MARK, SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
 /** argon2id with the 0004-auth parameters (19 MiB, 2 passes, parallelism 1). */
 export const SEED_ARGON2_OPTIONS = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
@@ -999,6 +999,26 @@ async function seedStaffMessage(tx: Tx, t: SeedTenant): Promise<void> {
     .update(staffMessage)
     .set({ status: "sent", sentAt: now, costVnd: 0, providerMessageId: `fake-email-${row.id}` })
     .where(eq(staffMessage.id, row.id));
+  // An invited login that has not set its password (#77, 0118): no credential, no branches, and a
+  // delivered invitation whose link (minted as the worker mints it) is the hash of random bytes
+  // nobody knows. It cannot sign in (account_not_active, #54).
+  const [invited] = await tx
+    .insert(appUser)
+    .values({ tenantId: t.id, email: `nhan.vien.moi@${t.subdomain}.example`, fullName: `Nhân Viên Mới ${FAKE_MARK}`, role: "accountant", status: "invited" })
+    .returning({ id: appUser.id });
+  const [invitation] = await tx
+    .insert(staffMessage)
+    .values({ tenantId: t.id, messageType: "staff_invitation", userId: invited.id })
+    .returning({ id: staffMessage.id });
+  await tx.execute(sql`select app_staff_invitation_mint(${invitation.id}, ${unusableHash()})`);
+  await tx
+    .update(staffMessage)
+    .set({ status: "sending", attempts: 1, lastAttemptAt: now, channel: "fake" })
+    .where(eq(staffMessage.id, invitation.id));
+  await tx
+    .update(staffMessage)
+    .set({ status: "sent", sentAt: now, costVnd: 0, providerMessageId: `fake-email-${invitation.id}` })
+    .where(eq(staffMessage.id, invitation.id));
 }
 
 /** As the worker would: render and mark the absent notice sent; create one portal link. */

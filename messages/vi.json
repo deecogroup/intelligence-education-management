@@ -6736,7 +6736,15 @@
       "class_assessment_created": "Thêm bài kiểm tra của lớp",
       "class_assessment_updated": "Sửa bài kiểm tra của lớp",
       "class_assessment_deleted": "Xóa bài kiểm tra của lớp",
-      "class_assessment_results_saved": "Lưu điểm bài kiểm tra"
+      "class_assessment_results_saved": "Lưu điểm bài kiểm tra",
+      "user_invited": "Mời người dùng",
+      "user_invitation_resent": "Gửi lại lời mời",
+      "user_invitation_accepted": "Người dùng nhận lời mời",
+      "user_updated": "Sửa thông tin người dùng",
+      "user_role_changed": "Đổi vai trò người dùng",
+      "user_branches_changed": "Đổi chi nhánh của người dùng",
+      "user_deactivated": "Ngừng hoạt động người dùng",
+      "user_reactivated": "Cho người dùng hoạt động lại"
     },
     "entity": {
       "tenant": "Trung tâm",

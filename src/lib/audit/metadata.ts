@@ -44,6 +44,7 @@ import {
   PASSWORD_RESET_REQUEST_OUTCOMES,
   SCHEDULE_CHANGE_REASON_CODES,
   STAFF_ROLES,
+  USER_STATUSES,
   STUDENT_STATUSES,
   TRANSFER_KINDS,
   LEDGER_STATUS_FILTERS,
@@ -52,6 +53,7 @@ import { SETTING_KEYS } from "@/lib/settings/registry";
 import {
   COURSE_AUDIT_FIELDS,
   GUARDIAN_AUDIT_FIELDS,
+  USER_AUDIT_FIELDS,
   STUDENT_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
   LESSON_REPORT_AUDIT_FIELDS,
@@ -1457,6 +1459,37 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Results removed (a row cleared). */
     removedCount: COUNT,
   },
+  // Staff user administration (#77, migration 0118): roles, branch ids, statuses, field names and
+  // counts; never the email, the name, the token or the password. Keys avoid "session", "user"
+  // without an id suffix, "name" and "email" (the sanitiser drops them).
+  "user.invited": {
+    role: z.enum(STAFF_ROLES),
+    /** The branches given (owners: none, they hold every branch). */
+    branchIds: z.array(z.uuid()).max(50),
+  },
+  "user.invitation_resent": {},
+  "user.invitation_accepted": {
+    /** Sessions ended when the password was set (normally 0). */
+    devicesSignedOut: COUNT,
+  },
+  "user.updated": {
+    /** Fields that changed (names only). */
+    fields: fieldList(USER_AUDIT_FIELDS),
+  },
+  "user.role_changed": {
+    oldRole: z.enum(STAFF_ROLES),
+    newRole: z.enum(STAFF_ROLES),
+  },
+  "user.branches_changed": {
+    oldBranchIds: z.array(z.uuid()).max(50),
+    newBranchIds: z.array(z.uuid()).max(50),
+  },
+  "user.deactivated": {
+    /** `invited` or `active` before the change. */
+    previousStatus: z.enum(USER_STATUSES),
+    devicesSignedOut: COUNT,
+  },
+  "user.reactivated": {},
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

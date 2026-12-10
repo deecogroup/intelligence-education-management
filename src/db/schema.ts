@@ -5245,6 +5245,97 @@ export const passwordResetRequest = pgTable(
   ],
 );
 
+// ===== Platform: staff invitations (issue #77, migration 0118, ADR 0004 §10) =================
+
+/**
+ * How long an invitation's set-password link is valid (#77 AC1). Fixed in
+ * `app_staff_invitation_mint` (0118) and in `staff_invitation_token_expires_check`;
+ * tests/db/staff-invitations.test.ts checks that they agree.
+ */
+export const STAFF_INVITATION_TTL_HOURS = 72;
+/**
+ * Why an invitation link stopped working before it expired: `used` (it set the password and
+ * activated the login), `replaced` (a newer link was minted for the same login: a retry of the
+ * email, or the newer invitation's email), `resent` (the owner filed a new invitation for the
+ * login: the previous link ends at once, before the new email goes out), `revoked` (the login was
+ * deactivated, or its email changed, so the link went to an address that is no longer the login's).
+ */
+export const STAFF_INVITATION_TOKEN_END_REASONS = ["used", "replaced", "resent", "revoked"] as const;
+export type StaffInvitationTokenEndReason = (typeof STAFF_INVITATION_TOKEN_END_REASONS)[number];
+/**
+ * What `app_staff_invitation_check` / `app_staff_invitation_redeem` answer for a token: `valid`
+ * (check only) or `accepted` (redeem: the password was set, the login is active); `invalid`
+ * (unknown token, another center's, or the login is no longer invited: deactivated, or activated
+ * some other way); `used` (this link already set the password); `expired` (past its 72 hours, or
+ * ended by a newer link, a resend, a deactivation or an email change).
+ */
+export const STAFF_INVITATION_TOKEN_OUTCOMES = ["valid", "accepted", "invalid", "used", "expired"] as const;
+export type StaffInvitationTokenOutcome = (typeof STAFF_INVITATION_TOKEN_OUTCOMES)[number];
+
+/**
+ * Single-use set-password links of staff invitations (#77, ADR 0004 §10). One row per minted
+ * link: the worker mints it when it sends the `staff_invitation` staff message (ADR 0011 §9) and
+ * only `sha256(token)` is kept. At most one live (not ended) row per login. Never read or written
+ * by the app role directly: only through the SECURITY DEFINER functions and triggers of 0118
+ * (`app_staff_invitation_mint` as the `system` actor; `app_staff_invitation_check` /
+ * `app_staff_invitation_redeem` / `app_staff_invitation_cleanup` as the `anonymous` actor; the
+ * resend and deactivation triggers as the owner). The app role may read `tenant_id` only
+ * (isolation suites).
+ */
+export const staffInvitationToken = pgTable(
+  "staff_invitation_token",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    /** The staff message (type `staff_invitation`) whose email carried the link. */
+    staffMessageId: uuid("staff_message_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Set together with ended_at / end_reason `used` when this link set the password. */
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    endReason: text("end_reason").$type<StaffInvitationTokenEndReason>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("staff_invitation_token_token_hash_key").on(t.tokenHash),
+    foreignKey({
+      name: "staff_invitation_token_user_fk",
+      columns: [t.tenantId, t.userId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "staff_invitation_token_staff_message_fk",
+      columns: [t.tenantId, t.staffMessageId],
+      foreignColumns: [staffMessage.tenantId, staffMessage.id],
+    }).onDelete("cascade"),
+    // One live link per login (minting, a resend and a deactivation end the earlier ones first).
+    uniqueIndex("staff_invitation_token_one_live_per_user_key")
+      .on(t.tenantId, t.userId)
+      .where(sql`${t.endedAt} is null`),
+    index("staff_invitation_token_tenant_user_idx").on(t.tenantId, t.userId),
+    index("staff_invitation_token_tenant_message_idx").on(t.tenantId, t.staffMessageId),
+    // Cleanup.
+    index("staff_invitation_token_tenant_expires_idx").on(t.tenantId, t.expiresAt),
+    check("staff_invitation_token_token_hash_check", sql`${t.tokenHash} ~ '${sql.raw(SESSION_TOKEN_HASH_PATTERN)}'`),
+    check(
+      "staff_invitation_token_expires_check",
+      sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '${sql.raw(String(STAFF_INVITATION_TTL_HOURS))} hours'`,
+    ),
+    check(
+      "staff_invitation_token_end_reason_check",
+      sql`${t.endReason} is null or ${t.endReason} in (${inList(STAFF_INVITATION_TOKEN_END_REASONS)})`,
+    ),
+    check(
+      "staff_invitation_token_ended_check",
+      sql`(${t.endedAt} is null) = (${t.endReason} is null) and (${t.usedAt} is null) = (${t.endReason} is distinct from 'used') and (${t.usedAt} is null or ${t.usedAt} = ${t.endedAt})`,
+    ),
+  ],
+);
+
 // ===== Slice D: leads, lead sources and promotions (issue #75, migration 0051) ===============
 
 /**

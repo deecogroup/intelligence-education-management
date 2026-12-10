@@ -14,6 +14,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { REAPPLY_0115, ROLLBACK_0115 } from "./rollback-0115";
 import { CLEAR_0116, DOWN_0116, REAPPLY_0116, ROLLBACK_0116 } from "./rollback-0116";
+import { ROLLBACK_0118 } from "./rollback-0118";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -447,6 +448,8 @@ describe("rollback of 0116 (drizzle/down/0116_class_assessments.sql)", () => {
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id, branch_id)
                  values (${A.id}, 'system', 'class_assessment.created', 'class_assessment', ${sheet}, ${TEACHER_CLASS.branchId})`;
         await tx`alter table audit_log force row level security`;
+        // 0118 (#77) is newer: off first (as ROLLBACK_0116 does), back on with REAPPLY_0116.
+        await tx.unsafe(ROLLBACK_0118);
         const refused = await tx
           .savepoint((sp) => sp.unsafe(DOWN_0116))
           .then(() => "ran")
