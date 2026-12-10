@@ -916,16 +916,6 @@ export async function insertScheduleFixture(
   });
 }
 
-/** Rows that give a month-end report data on or before `date` (YYYY-MM-DD): enrolments started and payments taken. 0 means the report for that month is empty. */
-export async function financeRecordsUpTo(t: SeedCenter, date: string): Promise<number> {
-  return asOwner(t, async (tx) => {
-    const [r] = (await tx.execute(sql`select
-        (select count(*) from enrolment where tenant_id = ${t.id} and start_date <= ${date}::date)
-      + (select count(*) from payment where tenant_id = ${t.id} and paid_at < (${date}::date + 1)) as n`)) as unknown as { n: string }[];
-    return Number(r.n);
-  });
-}
-
 /**
  * A fake student with an enrolment that has no price at all (no enrolment_price row): the earned-tuition rule
  * lists it as "no price", not counted (#323 AC6). Remove with deletePaymentFixture.

@@ -1,10 +1,8 @@
 import { DownloadIcon } from "lucide-react";
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Label } from "@/components/ui/label";
 import { withTenant } from "@/db";
 import { parseEarnedHidden } from "@/features/finance-reports/earned-series";
@@ -14,9 +12,8 @@ import { overdueQuery } from "@/features/follow-ups/params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, todayIn } from "@/lib/format/date";
-import { formatVnd } from "@/lib/format/money";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
-import { EarnedCharts } from "./earned-charts";
+import { EarnedReportBody } from "./earned-report-body";
 import { EarnedOutstandingTable } from "./earned-outstanding-table";
 
 // Reports > Finance > Earned and outstanding (issue #168): earned, received-not-earned and
@@ -130,28 +127,16 @@ async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff
         {t("asOf", { date: formatDate(report.monthEnd) })}
       </p>
 
-      {report.rows.length === 0 ? (
-        <>
-          <EmptyState title={t("empty.title")} description={t("empty.description")} />
-          {report.overdue.total.enrolmentCount > 0 ? (
-            <p className="text-sm font-medium tabular-nums" data-testid="earned-overdue-total">
-              <Link href={`/staff/tuition/overdue${overdueQuery({ branchId: params.branchId })}`} className="underline underline-offset-4">
-                {t("overdue.totalLine", { amount: formatVnd(report.overdue.total.amountVnd), students: report.overdue.total.studentCount })}
-              </Link>
-            </p>
-          ) : null}
-        </>
-      ) : (
-        <EarnedCharts
-          report={report}
-          view={{ branchId: params.branchId, month: params.month, currentMonth, hide }}
-          currentMonth={currentMonth}
-          today={today}
-          showBranch={showBranch}
-          tableOpen={tableOpen}
-          tables={<EarnedOutstandingTable rows={report.rows} total={report.total} showBranch={showBranch} />}
-        />
-      )}
+      <EarnedReportBody
+        report={report}
+        view={{ branchId: params.branchId, month: params.month, currentMonth, hide }}
+        currentMonth={currentMonth}
+        today={today}
+        showBranch={showBranch}
+        tableOpen={tableOpen}
+        tables={<EarnedOutstandingTable rows={report.rows} total={report.total} showBranch={showBranch} />}
+        overdueHref={`/staff/tuition/overdue${overdueQuery({ branchId: params.branchId })}`}
+      />
     </div>
   );
 }
