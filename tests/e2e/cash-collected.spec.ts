@@ -2,7 +2,9 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { strFromU8, unzipSync } from "fflate";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, SEED, seedUser } from "./db";
+import { addDays } from "../../src/features/classes/plan";
+import { todayIn } from "../../src/lib/format/date";
+import { auditEntriesOf, deletePaymentFixture, insertScheduleFixture, recordPaymentFixture, recordRefundFixture, SEED, seedUser, type ScheduleFixture } from "./db";
 import { signIn } from "./sign-in";
 
 // "Cash collected, refunds, transfers and pauses" report (issue #167) on the seeded fake center A,
@@ -104,7 +106,8 @@ test("the report is in the menu for finance roles and opens from it", async ({ p
   await expect(page.getByRole("heading", { level: 1, name: "Thu tiền và hoàn học phí" })).toBeVisible();
 });
 
-const amountOf = (label: string | null) => digits((label ?? "").split(": ").pop()!.replace(/[^\d-]/g, "") || "0");
+// The page prints a negative amount with U+2212; normalise it before reading the digits.
+const amountOf = (label: string | null) => digits(((label ?? "").split(": ").pop() ?? "").replace(/\u2212/g, "-").replace(/[^\d-]/g, "") || "0");
 const branchCount = (role: "owner" | "accountant" | "branch_manager") => (role === "owner" ? A.branches.length : seedUser(A, role).branchIds.length);
 
 for (const role of ["owner", "accountant", "branch_manager"] as const) {
@@ -163,20 +166,51 @@ test("#322 AC4, AC10: a branch manager of one branch has no branch comparison an
   }
 });
 
-test("#322 AC4, AC5: the owner compares branches; a bar of the refund series opens that month's refund list", async ({ page, baseURL }) => {
-  await signIn(page, baseURL, CENTER_A.label, "owner");
-  await page.goto(reportUrl(baseURL));
-  const branches = page.getByTestId("cash-chart-branches");
-  await expect(branches).toBeVisible();
-  for (const b of A.branches) await expect(branches).toContainText(b.name);
-  // Cash and net have no list behind them: never links. Refund bars with a value link to the refund list.
-  await expect(page.locator('a[data-testid^="cash-bar-collected-"], a[data-testid^="cash-bar-net-"]')).toHaveCount(0);
-  const link = page.locator('a[data-testid^="cash-bar-refund-"]').first();
-  if (await link.count()) {
-    await link.click();
-    await expect(page).toHaveURL(/from=(\d{4}-\d{2})&to=\1.*#cash-detail-refunds/);
-    await expect(page.getByTestId("cash-detail-refunds")).toBeVisible();
+const TZ = "Asia/Ho_Chi_Minh";
+const REFUND_VND = 500_000;
+
+// A fake student with a payment and an approved refund this month at branch 1 (requested by the accountant,
+// approved by the branch manager), so the drill-down has a refund bar to follow. Removed afterwards.
+async function withApprovedRefund(info: TestInfo, run: () => Promise<void>) {
+  const branchId = A.branches[0].id;
+  const course = A.records.courses.find((c) => c.branchIds.includes(branchId) && c.billingUnit === "sessions" && c.feeVnd > 0)!;
+  const tag = `${isDesktop(info) ? "D" : "P"}${Date.now().toString(36)}`;
+  let f: ScheduleFixture | undefined;
+  try {
+    f = await insertScheduleFixture(A, { code: `E2E-CC-${tag}`.slice(0, 40), fullName: `Học Viên Thu Tiền ${tag} (mẫu)`, branchId, courseId: course.id, startDate: addDays(todayIn(TZ), -30), priceVnd: 6_000_000 });
+    await recordPaymentFixture(A, f.enrolmentId, { amountVnd: 2_000_000 });
+    await recordRefundFixture(A, f.enrolmentId, { amountVnd: REFUND_VND, priceReleasedVnd: REFUND_VND, sessionsReturned: null, endsEnrolment: false, effectiveOn: todayIn(TZ), reason: "Hoàn một phần" });
+    await run();
+  } finally {
+    await deletePaymentFixture(A, f);
   }
+}
+
+test("#322 AC4, AC5: the owner compares branches; refund bars and the refund card open the refund list at its anchor", async ({ page, baseURL }, info) => {
+  await withApprovedRefund(info, async () => {
+    await signIn(page, baseURL, CENTER_A.label, "owner");
+    await page.goto(reportUrl(baseURL));
+    const branches = page.getByTestId("cash-chart-branches");
+    await expect(branches).toBeVisible();
+    for (const b of A.branches) await expect(branches).toContainText(b.name);
+    // Cash and net have no list behind them: never links.
+    await expect(page.locator('a[data-testid^="cash-bar-collected-"], a[data-testid^="cash-bar-net-"]')).toHaveCount(0);
+    // The month bar (this month's refund): a link to that month's list.
+    const month = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date()).slice(0, 7);
+    const monthBar = page.getByTestId(`cash-bar-refund-${month}`);
+    await expect(monthBar).toHaveJSProperty("tagName", "A");
+    await expect(monthBar).toHaveAttribute("href", `/staff/reports/cash-collected?from=${month}&to=${month}#cash-detail-refunds`);
+    // The branch bar of branch 1: a link scoped to that branch.
+    const branchBar = page.getByTestId(`cash-bar-branch-refund-${A.branches[0].id}`);
+    await expect(branchBar).toHaveAttribute("href", new RegExp(`branch=${A.branches[0].id}&from=\\d{4}-\\d{2}&to=\\d{4}-\\d{2}#cash-detail-refunds$`));
+    // The card links to the whole range.
+    await expect(page.getByTestId("cash-kpi-refund").getByRole("link")).toHaveAttribute("href", /#cash-detail-refunds$/);
+    // Following the month bar lands on the refund list, which shows the refund.
+    await monthBar.click();
+    await expect(page).toHaveURL(new RegExp(`from=${month}&to=${month}#cash-detail-refunds$`));
+    await expect(page.getByTestId("cash-detail-refunds")).toBeInViewport();
+    await expect(page.getByTestId("cash-detail-refunds")).toContainText(/500\.000/);
+  });
 });
 
 test("#322 AC2: the legend hides a series from the chart and the last visible one cannot be hidden", async ({ page, baseURL }) => {

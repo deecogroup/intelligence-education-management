@@ -9,7 +9,7 @@ import { withTenant } from "@/db";
 import { cashQuery, parseCashParams } from "@/features/finance-reports/cash-params";
 import { parseCashHidden } from "@/features/finance-reports/cash-series";
 import { previousMonthRange } from "@/features/finance-reports/pay-commission-chart";
-import { getCashReport } from "@/features/finance-reports/cash-service";
+import { getCashReport, getCashTotals } from "@/features/finance-reports/cash-service";
 import { monthOf, reportMonths } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { tenantTimeZone } from "@/features/teachers/timetable";
@@ -58,12 +58,12 @@ async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/rep
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
   const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
   // The previous period of the same length feeds the change on the figure cards: the same service, as
-  // the same user, totals only (no lists: detail limit 0), so the cards never show more than the table.
+  // the same user, aggregates only (getCashTotals), so the cards never show more than the table.
   const prevRange = previousMonthRange(params.from, params.to);
   const [allBranches, [report, previous]] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, (tx) =>
-      Promise.all([getCashReport(tx, session.ctx, { branchIds, from: params.from, to: params.to }), getCashReport(tx, session.ctx, { branchIds, ...prevRange }, 0)]),
+      Promise.all([getCashReport(tx, session.ctx, { branchIds, from: params.from, to: params.to }), getCashTotals(tx, session.ctx, { branchIds, ...prevRange })]),
     ),
   ]);
   const hide = parseCashHidden(raw.hide);

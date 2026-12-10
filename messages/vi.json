@@ -4471,7 +4471,6 @@
         "thousand": "{value} nghìn",
         "unit": "{value}"
       },
-      "openList": "Mở danh sách: {label}",
       "showTable": "Xem bảng số liệu"
     },
     "monthOpenNote": "Tháng hiện tại chưa kết thúc",
@@ -4684,6 +4683,7 @@
       "description": "Khi có ghi danh hoặc học viên nghỉ học, số liệu sẽ hiện ở đây."
     },
     "openList": "Xem danh sách {kind}, {month}, {branch}: {count, number} học viên",
+    "listLabel": "{kind}, {month}, {branch}: {count, number} học viên",
     "list": {
       "title": "Danh sách: {kind}",
       "back": "Về báo cáo học viên",

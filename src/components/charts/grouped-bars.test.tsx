@@ -57,18 +57,33 @@ describe("GroupedBars", () => {
     expect(out.match(/Tháng 1</g)).toHaveLength(1);
     expect(out.match(/Tháng 2</g)).toHaveLength(1);
   });
-  it("marks a provisional bar by pattern, dashed outline and the group's note, not colour alone", () => {
+  it("marks a provisional bar with a dashed outline and the group's note, keeping its series pattern", () => {
     const g = group("1", 5, 10);
     g.note = "Tháng hiện tại chưa kết thúc";
     g.cells[0].provisional = true;
+    g.cells[1].provisional = true;
     const out = html([g]);
     expect(out).toContain('data-provisional="true"');
-    expect(out.match(/data-provisional/g)).toHaveLength(1);
-    expect(out).toContain("outline-dashed");
+    expect(out.match(/data-provisional/g)).toHaveLength(2);
+    expect(out.match(/outline-dashed/g)).toHaveLength(2);
     expect(out).toContain("Tháng hiện tại chưa kết thúc");
     expect(out).toContain('data-testid="chart-note-1"');
+    // Each provisional bar keeps its own series pattern (no shared cross pattern).
+    const cell = (key: string) => out.slice(out.indexOf(`data-series="${key}"`)).split("</a>")[0];
+    expect(cell("b")).toContain("repeating-linear-gradient(45deg");
+    expect(cell("b")).not.toContain("repeating-linear-gradient(0deg");
+    expect(cell("a")).not.toContain("repeating-linear-gradient");
     const plain = html([group("1", 5, 10)]);
     expect(plain).not.toContain("outline-dashed");
     expect(plain).not.toContain("data-provisional");
+  });
+  it("a provisional cell of 0 has no outline marker (a zero bar stays a zero-height bar)", () => {
+    const g = group("1", 0, 10);
+    g.cells[0].provisional = true;
+    g.cells[1].provisional = true;
+    const out = html([g]);
+    expect(out.match(/outline-dashed/g)).toHaveLength(1);
+    const zero = out.slice(out.indexOf('data-series="a"')).split("</span></span></span>")[0];
+    expect(zero).not.toContain("outline-dashed");
   });
 });

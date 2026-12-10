@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashBranchGroups, cashCards, cashMethodSplit, cashMonthlyGroups } from "./cash-chart";
+import { cashBranchGroups, cashCards, cashDrillHref, cashLegendHref, cashMethodSplit, cashMonthlyGroups } from "./cash-chart";
 import { buildCashReport } from "./cash-model";
 import { CASH_CHART_SERIES, CASH_SERIES, cashVisible, parseCashHidden, toggleCashHidden } from "./cash-series";
 import { previousMonthRange } from "./pay-commission-chart";
@@ -136,5 +136,40 @@ describe("cash series registry", () => {
     const sig = CASH_CHART_SERIES.map((s) => `${s.color}/${s.pattern}`);
     expect(new Set(sig).size).toBe(sig.length);
     expect(CASH_CHART_SERIES.every((s) => s.pattern !== "cross")).toBe(true);
+  });
+});
+
+describe("cashDrillHref", () => {
+  const view = { from: "2026-01", to: "2026-03" };
+  it("a month bar opens that month's list at its anchor", () => {
+    expect(cashDrillHref("refunds", 500, view, "2026-02", null)).toBe("/staff/reports/cash-collected?from=2026-02&to=2026-02#cash-detail-refunds");
+  });
+  it("a branch bar keeps the branch and the whole range", () => {
+    expect(cashDrillHref("refunds", 500, view, null, "b1")).toBe("/staff/reports/cash-collected?branch=b1&from=2026-01&to=2026-03#cash-detail-refunds");
+  });
+  it("a card opens the range, scoped to the viewed branch", () => {
+    expect(cashDrillHref("transfers", 1, view, null, null)).toBe("/staff/reports/cash-collected?from=2026-01&to=2026-03#cash-detail-transfers");
+    expect(cashDrillHref("pauses", 2, view, null, "b2")).toBe("/staff/reports/cash-collected?branch=b2&from=2026-01&to=2026-03#cash-detail-pauses");
+  });
+  it("no list behind the figure: no link", () => {
+    expect(cashDrillHref(null, 500, view, "2026-02", null)).toBeNull();
+  });
+  it("a value of 0 is not a link", () => {
+    expect(cashDrillHref("refunds", 0, view, "2026-02", null)).toBeNull();
+  });
+});
+
+describe("cashLegendHref", () => {
+  const base = { branchId: null, from: "2026-01", to: "2026-03" };
+  it("hides a series and keeps the filters", () => {
+    expect(cashLegendHref({ ...base, hide: [] }, "refund")).toBe("/staff/reports/cash-collected?from=2026-01&to=2026-03&hide=refund");
+    expect(cashLegendHref({ ...base, branchId: "b1", hide: [] }, "net")).toBe("/staff/reports/cash-collected?branch=b1&from=2026-01&to=2026-03&hide=net");
+  });
+  it("shows it again: the hide list shrinks, and disappears when empty", () => {
+    expect(cashLegendHref({ ...base, hide: ["refund", "net"] }, "refund")).toBe("/staff/reports/cash-collected?from=2026-01&to=2026-03&hide=net");
+    expect(cashLegendHref({ ...base, hide: ["refund"] }, "refund")).toBe("/staff/reports/cash-collected?from=2026-01&to=2026-03");
+  });
+  it("the last visible series has no link", () => {
+    expect(cashLegendHref({ ...base, hide: ["refund", "net"] }, "collected")).toBeNull();
   });
 });

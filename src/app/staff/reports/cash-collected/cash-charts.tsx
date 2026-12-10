@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BarList, type BarListItem } from "@/components/charts/bar-list";
-import { GroupedBars, SeriesSwatch, type ChartGroup, type ChartSeries } from "@/components/charts/grouped-bars";
-import { cashBranchGroups, cashCards, cashMethodSplit, cashMonthlyGroups } from "@/features/finance-reports/cash-chart";
-import { cashQuery, monthsBetween } from "@/features/finance-reports/cash-params";
-import type { CashReport } from "@/features/finance-reports/cash-service";
-import { CASH_CHART_SERIES, CASH_SERIES, cashVisible, toggleCashHidden, type CashDrill, type CashSeries, type CashSeriesKey } from "@/features/finance-reports/cash-series";
+import { GroupedBars, ProvisionalSwatch, SeriesSwatch, type ChartGroup, type ChartSeries } from "@/components/charts/grouped-bars";
+import { cashBranchGroups, cashCards, cashDrillHref, cashLegendHref, cashMethodSplit, cashMonthlyGroups } from "@/features/finance-reports/cash-chart";
+import { monthsBetween } from "@/features/finance-reports/cash-params";
+import type { CashReport, CashTotals } from "@/features/finance-reports/cash-service";
+import { CASH_CHART_SERIES, CASH_SERIES, cashVisible, type CashSeries, type CashSeriesKey } from "@/features/finance-reports/cash-series";
 import { changeText, compactVnd } from "@/features/finance-reports/pay-commission-chart";
 import { formatVnd } from "@/lib/format/money";
 import { cn } from "@/lib/utils";
@@ -20,7 +20,7 @@ const LINK_CLASS = "rounded-md underline underline-offset-4 hover:bg-muted focus
 
 type View = { branchId: string | null; from: string; to: string; hide: CashSeriesKey[] };
 
-export function CashCharts({ report, previous, showBranch, view, currentMonth, tables }: { report: CashReport; previous: CashReport; showBranch: boolean; view: View; currentMonth: string; tables: React.ReactNode }) {
+export function CashCharts({ report, previous, showBranch, view, currentMonth, tables }: { report: CashReport; previous: CashTotals; showBranch: boolean; view: View; currentMonth: string; tables: React.ReactNode }) {
   const t = useTranslations("cashReport");
   const monthText = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });
@@ -31,8 +31,6 @@ export function CashCharts({ report, previous, showBranch, view, currentMonth, t
   const text = (s: CashSeries, n: number) => (s.unit === "money" ? short(n) : number.format(n));
   const full = (s: CashSeries, n: number) => (s.unit === "money" ? formatVnd(n) : number.format(n));
   const cardLabel = (s: CashSeries) => t(`totals.${s.i18nKey}`);
-  const hrefTo = (drill: CashDrill, month: string | null, branchId: string | null) =>
-    drill ? `/staff/reports/cash-collected${cashQuery({ branchId, from: month ?? view.from, to: month ?? view.to })}#cash-detail-${drill}` : null;
   const months = monthsBetween(report.from, report.to);
   // The branches of the report, in the order of its rows (only the branches the user may read).
   const branches = [...new Map(report.rows.filter((r) => r.branchId !== null).map((r) => [r.branchId as string, { id: r.branchId as string, name: r.branchName }])).values()];
@@ -53,7 +51,7 @@ export function CashCharts({ report, previous, showBranch, view, currentMonth, t
     label: monthText(g.key),
     shortLabel: t(g.key === months[0] || g.key.endsWith("-01") ? "charts.monthTinyYear" : "charts.monthTiny", { month: Number(g.key.slice(5)), year: g.key.slice(2, 4) }),
     note: open(g.key) ? t("charts.currentMonthOpen") : undefined,
-    cells: shown.map((s) => cell(s, g.values[s.key], monthText(g.key), hrefTo(s.drill, g.key, view.branchId), `cash-bar-${s.key}-${g.key}`, open(g.key))),
+    cells: shown.map((s) => cell(s, g.values[s.key], monthText(g.key), cashDrillHref(s.drill, g.values[s.key], view, g.key, view.branchId), `cash-bar-${s.key}-${g.key}`, open(g.key))),
   }));
   const names = new Map(branches.map((b) => [b.id, b.name]));
   const compareSeries = shown.filter((s) => s.branchCompare);
@@ -63,7 +61,7 @@ export function CashCharts({ report, previous, showBranch, view, currentMonth, t
     ? cashBranchGroups(branches, report.rows, compareSeries).map((g) => ({
         key: g.key,
         label: names.get(g.key) ?? "",
-        cells: compareSeries.map((s) => cell(s, g.values[s.key], names.get(g.key) ?? "", hrefTo(s.drill, null, g.key), `cash-bar-branch-${s.key}-${g.key}`, false)),
+        cells: compareSeries.map((s) => cell(s, g.values[s.key], names.get(g.key) ?? "", cashDrillHref(s.drill, g.values[s.key], view, null, g.key), `cash-bar-branch-${s.key}-${g.key}`, false)),
       }))
     : [];
   const split = cashMethodSplit(report.total);
@@ -91,10 +89,6 @@ export function CashCharts({ report, previous, showBranch, view, currentMonth, t
       </>
     );
   };
-  const legendHref = (key: CashSeriesKey) => {
-    const next = toggleCashHidden(view.hide, key);
-    return next ? `/staff/reports/cash-collected${cashQuery({ branchId: view.branchId, from: view.from, to: view.to })}${next.length ? `${view.branchId || view.from ? "&" : "?"}hide=${next.join(",")}` : ""}` : null;
-  };
   const previousRange = { from: previous.from, to: previous.to };
 
   return (
@@ -103,7 +97,7 @@ export function CashCharts({ report, previous, showBranch, view, currentMonth, t
         <h2 className="text-lg font-semibold">{t("charts.kpiLabel")}</h2>
         <dl className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
           {cards.map(({ series: s, value, change }) => {
-            const href = value > 0 ? hrefTo(s.drill, null, view.branchId) : null;
+            const href = cashDrillHref(s.drill, value, view, null, view.branchId);
             const figure = (
               <>
                 <span aria-hidden="true">{text(s, value)}</span>
@@ -146,7 +140,7 @@ export function CashCharts({ report, previous, showBranch, view, currentMonth, t
         <ul aria-label={t("charts.legendLabel")} className="flex flex-wrap gap-2" data-testid="cash-legend">
           {CASH_CHART_SERIES.map((s) => {
             const isHidden = view.hide.includes(s.key);
-            const href = legendHref(s.key);
+            const href = cashLegendHref(view, s.key);
             const content = (
               <>
                 <SeriesSwatch color={s.color} pattern={s.pattern} outline={isHidden} />
@@ -169,9 +163,20 @@ export function CashCharts({ report, previous, showBranch, view, currentMonth, t
               </li>
             );
           })}
+          {months.some(open) ? (
+            <li>
+              <span className="inline-flex min-h-touch items-center gap-2 rounded-md border border-dashed px-3 lg:min-h-8" data-testid="cash-legend-open">
+                <ProvisionalSwatch />
+                <span className="text-sm">{t("charts.currentMonthOpen")}</span>
+              </span>
+            </li>
+          ) : null}
         </ul>
         <p className="text-xs text-muted-foreground">{t("charts.legendHint")}</p>
-        <GroupedBars series={chartSeries} groups={monthGroups} layout="columns-from-lg" caption={t("charts.monthlyHint")} testId="cash-chart" />
+        <GroupedBars series={chartSeries} groups={monthGroups} layout="columns-from-lg" caption={t("charts.monthlyCaption")} testId="cash-chart" />
+        <p className="text-xs text-muted-foreground" data-testid="cash-chart-hint">
+          {t("charts.monthlyHint")}
+        </p>
       </section>
 
       {report.total.collectedVnd > 0 ? (
