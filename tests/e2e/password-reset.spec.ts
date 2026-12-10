@@ -114,7 +114,7 @@ test("AC1, AC2: ask by email, open the link, set a new password; old sessions en
 
   await setPassword(page, NEW_PASSWORD);
   await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/login?reset=done"));
-  await expect(page.getByTestId("login-notice")).toHaveText("Đã đặt lại mật khẩu. Bạn có thể đăng nhập bằng mật khẩu mới.");
+  await expect(page.getByTestId("login-notice")).toHaveText("Đã đặt lại mật khẩu. Vui lòng đăng nhập bằng mật khẩu mới.");
   // Nobody was signed in by the reset.
   expect((await page.context().cookies()).some((c) => c.name === SESSION_COOKIE)).toBe(false);
   await expect(page.getByRole("button", { name: "Đăng nhập", exact: true })).toBeVisible();
