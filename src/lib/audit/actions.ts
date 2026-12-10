@@ -688,6 +688,29 @@ export const AUDIT_ACTIONS = [
    * clash (#102 AC3), after a fresh clash check. Entity = the `class_session`, branch = its branch.
    */
   "class_session.flag_cleared",
+  // Staff user administration (#77, migration 0118, ADR 0004 §10). Entity = the `app_user`,
+  // branch = null (a login is tenant-level). Metadata: roles, branch ids, statuses, changed field
+  // names and counts; never the email, the name, the token or the password. Not restricted (only
+  // the owner manages users, and the entries carry no figure).
+  /** The owner added a staff login as `invited`; its invitation email was filed (#77 AC1). */
+  "user.invited",
+  /** The owner sent an invited login a new invitation; the previous link ended (#77). */
+  "user.invitation_resent",
+  /**
+   * An invited staff member set their password with the invitation link; the login is `active`.
+   * Actor = the user (no session yet), as `auth.password_reset`.
+   */
+  "user.invitation_accepted",
+  /** The owner changed a login's full name or email (names of the fields only). */
+  "user.updated",
+  /** The owner changed a login's role (#77 AC3): old and new role. */
+  "user.role_changed",
+  /** The owner changed a login's branches (#77 AC3): old and new branch ids. */
+  "user.branches_changed",
+  /** The owner deactivated a login (#77 AC4): its sessions ended, its live invitation link ended. */
+  "user.deactivated",
+  /** The owner let a deactivated login back in: it is `invited` again and a new invitation was filed. */
+  "user.reactivated",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -1020,6 +1043,11 @@ export type StudentAuditField = (typeof STUDENT_AUDIT_FIELDS)[number];
 export const GUARDIAN_AUDIT_FIELDS = ["fullName", "phone", "email"] as const;
 
 export type GuardianAuditField = (typeof GUARDIAN_AUDIT_FIELDS)[number];
+
+/** Login fields `user.updated` may name (#77, 0118); role and branches have their own actions. */
+export const USER_AUDIT_FIELDS = ["fullName", "email"] as const;
+
+export type UserAuditField = (typeof USER_AUDIT_FIELDS)[number];
 
 /**
  * Why a sign-in failed (`auth.sign_in_failed` metadata.reason and login_attempt.reason, whose

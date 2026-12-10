@@ -19,6 +19,7 @@
 //     with a token of the wrong shape   -> 404; otherwise the request continues
 //   active center, /login/reset/<token> (password reset link, #179; public, the token is the
 //     credential)                       -> the request continues with Referrer-Policy: no-referrer
+//   active center, /login/invite/<token> (staff invitation link, #77): the same
 //   active center, any other path      -> request continues; pages read getCurrentTenant()
 //   suspended center (any path)        -> 503, branded "temporarily unavailable" page, no sign-in
 //   unknown / closed / reserved /
@@ -37,6 +38,7 @@ import {
   STAFF_HOME,
 } from "@/lib/auth/config";
 import { PASSWORD_RESET_ROUTE } from "@/lib/auth/password-reset/contract";
+import { STAFF_INVITATION_ROUTE } from "@/lib/auth/staff-invitation/contract";
 import { isWellFormedToken } from "@/lib/auth/token";
 import { env, isDevLike } from "@/lib/env";
 import { APEX_ONLY_PATHS, isApexPath, isDevOnlyPath, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
@@ -119,9 +121,9 @@ async function proxyRequest(request: NextRequest, forward: Headers | null) {
         return NextResponse.redirect(new URL(PORTAL_SIGN_IN_PATH, request.url));
       }
       const response = next();
-      // A password reset link (#179) carries its secret in the path: the browser must not send it
+      // A password reset (#179) or staff invitation (#77) link carries its secret in the path: the browser must not send it
       // as a Referer to anything (the page also sets <meta name="referrer">, belt and braces).
-      if (path.startsWith(PASSWORD_RESET_ROUTE)) response.headers.set("Referrer-Policy", "no-referrer");
+      if (path.startsWith(PASSWORD_RESET_ROUTE) || path.startsWith(STAFF_INVITATION_ROUTE)) response.headers.set("Referrer-Policy", "no-referrer");
       return response;
     }
   }

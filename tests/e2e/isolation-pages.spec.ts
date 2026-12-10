@@ -96,6 +96,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/settings/rules": { action: "read", resource: "center_rules" },
   // Audit log (issue #180): the owner only; everyone else is refused.
   "/staff/settings/audit-log": { action: "read", resource: "settings" },
+  // Users (issue #77): the owner only (resource `users`); everyone else is refused and it is audited.
+  "/staff/settings/users": { action: "read", resource: "users" },
   // Commission rules (issue #151): owner, branch managers and accountants; sales only when the center allows it
   // (off in the seed, so they are refused here too: see SALES_REFUSED below); HR and teachers are refused.
   "/staff/settings/commission-rules": { action: "read", resource: "commission_rules" },

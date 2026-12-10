@@ -20,6 +20,7 @@ import { REAPPLY_0114, ROLLBACK_0114 } from "./rollback-0114";
 import { REAPPLY_0115, ROLLBACK_0115 } from "./rollback-0115";
 import { REAPPLY_0116, ROLLBACK_0116 } from "./rollback-0116";
 import { CLEAR_0117, DOWN_0117, REAPPLY_0117, ROLLBACK_0117, UP_0117 } from "./rollback-0117";
+import { REAPPLY_0118, ROLLBACK_0118 } from "./rollback-0118";
 
 const [A] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -337,6 +338,8 @@ describe("rollback of 0117 (drizzle/down/0117_closure_replan.sql)", () => {
 
   it("refuses while an entry, a closure_removed row, a flagged session or a doubled start exists", async () => {
     const out = await ownerRolledBack(async (tx) => {
+      // 0118 (#77) is newer: off first, as ROLLBACK_0117 does.
+      await tx.unsafe(ROLLBACK_0118);
       const res: Record<string, string> = {};
       await asOwnerOf(
         tx,
@@ -381,12 +384,15 @@ describe("rollback of 0117 (drizzle/down/0117_closure_replan.sql)", () => {
   it("restores 0015's constraint, 0104's reason list and 0116's action list and drops the column; the up file brings them back", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
+      // 0118 (#77) is newer: off first and back on last, as ROLLBACK_0117 / REAPPLY_0117 do.
+      await tx.unsafe(ROLLBACK_0118);
       await tx.unsafe(CLEAR_0117);
       await dropAuditRowsOutside(tx, DOWN_0117);
       await tx.unsafe(DOWN_0117);
       const down = await state(tx);
       const [uniq] = await tx<{ type: string }[]>`select contype::text as type from pg_constraint where conname = 'class_session_tenant_class_starts_key'`;
       await tx.unsafe(UP_0117);
+      await tx.unsafe(REAPPLY_0118);
       return { before, down, uniq: uniq?.type ?? null, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -425,8 +431,9 @@ describe("rollback of 0117 (drizzle/down/0117_closure_replan.sql)", () => {
   });
 
   it("is chained newest first", () => {
-    expect(ROLLBACK_0117).toBe(`${CLEAR_0117}\n${DOWN_0117}`);
-    expect(REAPPLY_0117).toBe(UP_0117);
+    // 0118 (#77) is newer: ROLLBACK_0117 rolls it back first and REAPPLY_0117 re-applies it last.
+    expect(ROLLBACK_0117).toBe(`${ROLLBACK_0118}\n${CLEAR_0117}\n${DOWN_0117}`);
+    expect(REAPPLY_0117).toBe(`${UP_0117}\n${REAPPLY_0118}`);
     expect(ROLLBACK_0116.startsWith(`${ROLLBACK_0117}\n`)).toBe(true);
     expect(REAPPLY_0116.endsWith(`\n${REAPPLY_0117}`)).toBe(true);
     expect(ROLLBACK_0115.startsWith(`${ROLLBACK_0117}\n`)).toBe(true);

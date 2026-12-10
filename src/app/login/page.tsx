@@ -12,6 +12,7 @@ import {
   PASSWORD_RESET_DONE_PARAM,
   PASSWORD_RESET_DONE_VALUE,
 } from "@/lib/auth/password-reset/contract";
+import { INVITATION_DONE_PARAM, INVITATION_DONE_VALUE } from "@/lib/auth/staff-invitation/contract";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 import { LoginForm } from "./login-form";
 
@@ -35,6 +36,8 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
   const [theme, t, params] = await Promise.all([getTenantTheme(), getTranslations("login"), searchParams]);
   // After a password reset (#179) the reset page sends people here with a flag, never anything personal.
   const resetDone = params[PASSWORD_RESET_DONE_PARAM] === PASSWORD_RESET_DONE_VALUE;
+  // After accepting a staff invitation (#77): the same, another flag.
+  const inviteDone = params[INVITATION_DONE_PARAM] === INVITATION_DONE_VALUE;
   return (
     <AuthShell theme={theme}>
       <Card>
@@ -48,6 +51,11 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
           {resetDone && (
             <p role="status" data-testid="login-notice" className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
               {t("notices.resetDone")}
+            </p>
+          )}
+          {inviteDone && (
+            <p role="status" data-testid="login-notice" className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+              {t("notices.invited")}
             </p>
           )}
           <LoginForm />

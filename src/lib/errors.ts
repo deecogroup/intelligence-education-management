@@ -42,6 +42,13 @@ export const ERROR_CODES = [
   // Rooms and holiday calendar (#35)
   "rooms.name_taken",
   "rooms.in_use",
+  // Staff users (#77)
+  "users.email_taken",
+  "users.invalid_email",
+  "users.branch_required",
+  "users.last_owner",
+  "users.teacher_linked",
+  "users.invalid_status",
   // Room bookings (#107)
   "room_bookings.clash",
   "room_bookings.over_capacity",
@@ -417,6 +424,12 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "courses.offer_has_fee": 422,
   "rooms.name_taken": 409,
   "rooms.in_use": 409,
+  "users.email_taken": 409,
+  "users.invalid_email": 422,
+  "users.branch_required": 422,
+  "users.last_owner": 409,
+  "users.teacher_linked": 409,
+  "users.invalid_status": 409,
   "room_bookings.clash": 409,
   "room_bookings.over_capacity": 409,
   "room_bookings.room_inactive": 409,

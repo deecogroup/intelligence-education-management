@@ -30,8 +30,9 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //     The dialogs open after a closure is saved or removed (not routes of their own), so the crawl shows the pages; the PR screenshots show the dialogs.
   // Seeds below are the entry points that no seed page links to; detail pages are reached from them.
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
+  // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log"],
+    seeds: ["/staff", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log", "/staff/settings/users"],
     prefixes: ["/staff"],
   },
   teacher: {
@@ -61,6 +62,7 @@ export const EXCLUDE: RegExp[] = [
   /^\/api(\/|$)/,
   /^\/l(\/|$)/,
   /^\/login\/reset(\/|$)/, // password reset links (#179): the token is the credential
+  /^\/login\/invite(\/|$)/, // staff invitation links (#77): the token is the credential
   /\/audit(\/|$)/,
   /\/(security|account|password|sessions-and-devices)(\/|$)/,
   /\/(sign-out|logout|signout)(\/|$)/,

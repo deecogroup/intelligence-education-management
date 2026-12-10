@@ -10,6 +10,7 @@ import { EMAIL_MAX_LENGTH, LOGIN_ATTEMPT_RETENTION_MS, PASSWORD_MAX_LENGTH } fro
 import { emailHmac, normalizeEmail } from "./email";
 import { hashPassword, verifyPassword } from "./password";
 import { deletePasswordResetRows } from "./password-reset/cleanup";
+import { deleteStaffInvitationRows } from "./staff-invitation/cleanup";
 import { deleteOldCodes } from "./portal/service";
 import { ipRateLimitBucket, isRateLimited, type FailureCounts, type RateLimits } from "./rate-limit";
 import { createSession, deleteExpiredSessions, deleteUserSessions } from "./session";
@@ -231,15 +232,20 @@ export async function signInWithPassword(
   // Recorded reasons only (login_attempt, audit log): `disabled` is `account_disabled`,
   // `invited` (not activated yet) is `account_not_active` (issue #54). Any other non-active
   // status fails closed as `account_disabled`. The caller always gets the generic "invalid".
+  // An invited login that has not set a password has no credential (#77): the check cannot pass,
+  // and the reason is its state, not a wrong password (AC7).
+  const neverActivated = user?.status === "invited" && user.passwordHash === null;
   const reason: SignInFailureReason | null = !user
     ? "unknown_account"
-    : !check.ok
-      ? "wrong_password"
-      : user.status === "active"
-        ? null
-        : user.status === "invited"
-          ? "account_not_active"
-          : "account_disabled";
+    : neverActivated
+      ? "account_not_active"
+      : !check.ok
+        ? "wrong_password"
+        : user.status === "active"
+          ? null
+          : user.status === "invited"
+            ? "account_not_active"
+            : "account_disabled";
 
   if (reason !== null) {
     await withTenant(
@@ -291,7 +297,7 @@ export async function signInWithPassword(
 /**
  * Housekeeping for one center: deletes expired sessions and sign-in attempts older than 30
  * days, portal one-time codes a day after they expired, and password reset requests and links
- * 30 days after they ended. RLS is per center, so a
+ * and staff invitation links 30 days after they ended. RLS is per center, so a
  * scheduler calls it once per center (in its own transaction); the pg-boss job that does so comes with the worker. Runs as the `anonymous` actor: sessions
  * and login attempts are closed to the `system` actor (drizzle/0008), so the job calls this
  * function rather than deleting under withSystemActor. Returns how many rows went.
@@ -299,7 +305,7 @@ export async function signInWithPassword(
 export async function deleteExpiredSessionsAndAttempts(
   tenantId: string,
   options: { db?: DbOption; now?: Date } = {},
-): Promise<{ sessions: number; attempts: number; codes: number; resetRequests: number; resetLinks: number }> {
+): Promise<{ sessions: number; attempts: number; codes: number; resetRequests: number; resetLinks: number; inviteLinks: number }> {
   const now = options.now ?? new Date();
   return withTenant(
     anonymousContext(tenantId),
@@ -313,7 +319,9 @@ export async function deleteExpiredSessionsAndAttempts(
       const codes = await deleteOldCodes(tx);
       // Password reset requests and links, 30 days after they ended (#179, ADR 0004 §9).
       const reset = await deletePasswordResetRows(tx);
-      return { sessions, attempts: attempts.length, codes, resetRequests: reset.requests, resetLinks: reset.tokens };
+      // Staff invitation links, 30 days after they ended or expired (#77, ADR 0004 §10).
+      const inviteLinks = await deleteStaffInvitationRows(tx);
+      return { sessions, attempts: attempts.length, codes, resetRequests: reset.requests, resetLinks: reset.tokens, inviteLinks };
     },
     options.db,
   );

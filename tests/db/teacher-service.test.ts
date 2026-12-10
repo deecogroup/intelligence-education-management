@@ -66,12 +66,23 @@ const loginBranches = async (tx: Tx, userId: string) =>
   (await rows<{ branch_id: string }>(tx, sql`select branch_id from user_branch where user_id = ${userId}`)).map((r) => r.branch_id).sort();
 /** A new staff login with role teacher at `branches`, inside the rolled-back transaction. */
 async function newTeacherLogin(tx: Tx, n: string, status = "active", branches: string[] = []): Promise<string> {
+  // Only the owner adds logins (0118): switch to the owner for the insert, then back.
+  const [{ ctx: before }] = await rows<{ ctx: Record<string, string> }>(
+    tx,
+    sql`select json_build_object('tenant_id', current_setting('app.tenant_id', true), 'actor_type', current_setting('app.actor_type', true),
+                                 'user_id', current_setting('app.user_id', true), 'role', current_setting('app.role', true),
+                                 'branch_ids', current_setting('app.branch_ids', true)) as ctx`,
+  );
+  await tx.execute(sql`select set_config('app.actor_type', 'user', true), set_config('app.user_id', ${owner().userId}, true),
+                              set_config('app.role', 'owner', true), set_config('app.branch_ids', ${owner().branchIds.join(",")}, true)`);
   const [u] = await rows<{ id: string }>(
     tx,
     sql`insert into app_user (tenant_id, email, full_name, role, status)
         values (${A.id}, ${`giao.vien.${n}@mau-a.example`}, ${`Giáo Viên Mẫu ${n}`}, 'teacher', ${status}) returning id`,
   );
   for (const b of branches) await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${A.id}, ${u.id}, ${b})`);
+  await tx.execute(sql`select set_config('app.actor_type', ${before.actor_type}, true), set_config('app.user_id', ${before.user_id}, true),
+                              set_config('app.role', ${before.role}, true), set_config('app.branch_ids', ${before.branch_ids}, true)`);
   return u.id;
 }
 const viewOf = async (tx: Tx, c: StaffContext, id: string): Promise<TeacherView> => (await listTeachers(tx, c, c.branchIds)).find((t) => t.id === id)!;
