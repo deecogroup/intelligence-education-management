@@ -43,6 +43,8 @@ const PUBLIC_ROUTES = new Set(["api/health/route.ts", "api/health/ready/route.ts
 const PUBLIC_ACTIONS: Record<string, string> = {
   "lib/auth/actions.ts#signIn": "staff sign-in: password check, per-IP and per-email throttle (ADR 0004)",
   "lib/auth/actions.ts#signOut": "ends the caller's own session, whatever it is",
+  "app/login/forgot/actions.ts#requestPasswordResetAction": "staff password reset request: same answer for every email, throttled (ADR 0004 §9, #179)",
+  "app/login/reset/[token]/actions.ts#resetPasswordAction": "sets the password with a reset link: the token is the credential, single use (ADR 0004 §9, #179)",
   "lib/auth/portal/actions.ts#requestCode": "portal sign-in step 1: one-time code, throttled (ADR 0010)",
   "lib/auth/portal/actions.ts#verifyCode": "portal sign-in step 2: one-time code, throttled (ADR 0010)",
   "lib/auth/portal/actions.ts#portalSignOut": "ends the caller's own portal session",
@@ -82,6 +84,8 @@ const routes = routeFiles.filter((f) => !PUBLIC_ROUTES.has(relApp(f)));
 const PUBLIC_PAGES: Record<string, string> = {
   "page.tsx": "home: the center's branded landing page or the neutral product page, no tenant data",
   "login/page.tsx": "staff sign-in page",
+  "login/forgot/page.tsx": "staff forgot-password page: asks for an email, answers every address alike (ADR 0004 §9)",
+  "login/reset/[token]/page.tsx": "staff password reset landing: the token is the credential; GET only reads the link's state (ADR 0004 §9)",
   "portal/sign-in/page.tsx": "portal sign-in page (ADR 0010)",
   "design-system/page.tsx": "static component gallery, no data",
   "dev/outbox/page.tsx": "development and test only: notFound() unless isDevLike()",
@@ -316,6 +320,44 @@ describe("signed portal link route (issue #79)", () => {
 
   it("never logs the token", () => {
     for (const f of linkFiles) expect(code(f), relApp(f)).not.toMatch(/console\.|logger\./);
+  });
+});
+
+const resetFiles = walk(path.join(APP, "login")).filter(isSource);
+
+describe("password reset pages (issue #179, ADR 0004 §9)", () => {
+  it("finds the pages and actions", () => {
+    expect(resetFiles.map(relApp)).toEqual(
+      expect.arrayContaining(["login/forgot/page.tsx", "login/forgot/actions.ts", "login/reset/[token]/page.tsx", "login/reset/[token]/actions.ts"]),
+    );
+  });
+
+  it("are public: they never ask for a staff or portal session", () => {
+    for (const f of resetFiles) expect(code(f), relApp(f)).not.toMatch(/\b(requireStaff|requirePortal|requireStaffRoute)\(\)/);
+  });
+
+  it("the reset page only reads the link's state on GET: it never redeems, and asks for no Referer", () => {
+    const file = path.join(APP, "login", "reset", "[token]", "page.tsx");
+    const page = code(file);
+    expect(page).not.toMatch(/redeemPasswordReset|app_password_reset_redeem|withTenant/);
+    expect(readFileSync(file, "utf8")).toMatch(/referrer:\s*"no-referrer"/);
+  });
+
+  it("only the Server Action redeems a link, and both actions check the Origin", () => {
+    const withRedeem = resetFiles.filter((f) => /redeemPasswordReset\(/.test(code(f))).map(relApp);
+    expect(withRedeem).toEqual(["login/reset/[token]/actions.ts"]);
+    for (const f of ["forgot/actions.ts", "reset/[token]/actions.ts"]) {
+      const file = path.join(APP, "login", f);
+      expect(hasUseServerDirective(read(file)), f).toBe(true);
+      expect(code(file), f).toMatch(/isSameOriginRequest\(/);
+    }
+  });
+
+  it("never log the token, the email or the password", () => {
+    for (const f of resetFiles) {
+      const calls = code(f).match(/console\.\w+\([^)]*\)/g) ?? [];
+      for (const c of calls) expect(c, relApp(f)).toMatch(/^console\.\w+\("[^"$]*"\)$/);
+    }
   });
 });
 

@@ -3,6 +3,10 @@
 //   #77  registerStaffLinkMinter("staff_invitation", mintInvitationLink)
 //   #179 registerStaffLinkMinter("password_reset", mintPasswordResetLink)
 // A type without a minter fails with `internal_error` when the worker picks it up.
+import { mintPasswordResetLink } from "@/lib/auth/password-reset/minter";
+import { registerStaffLinkMinter } from "@/lib/messaging/staff-message/minters";
+
 export function registerStaffLinkMinters(): void {
-  // No minter yet: the consumers land in #77 and #179.
+  registerStaffLinkMinter("password_reset", (staffMessageId, tx) => mintPasswordResetLink(staffMessageId, tx));
+  // #77: the staff_invitation minter lands with the invitation story.
 }

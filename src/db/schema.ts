@@ -5100,6 +5100,136 @@ export const staffMessage = pgTable(
   ],
 );
 
+// ===== Platform: staff password reset (issue #179, migration 0114, ADR 0004 §9) ==============
+
+/**
+ * How long a password reset link is valid (#179 AC1). Fixed in `app_password_reset_mint`
+ * (0114); tests/db/password-reset.test.ts checks that the two agree.
+ */
+export const PASSWORD_RESET_TTL_MINUTES = 60;
+/**
+ * Why a reset token stopped working before it expired: `used` (it set the password), `replaced`
+ * (a newer link was minted for the same login; one live link per login), `password_reset`
+ * (another link of the login set the password).
+ */
+export const PASSWORD_RESET_TOKEN_END_REASONS = ["used", "replaced", "password_reset"] as const;
+export type PasswordResetTokenEndReason = (typeof PASSWORD_RESET_TOKEN_END_REASONS)[number];
+/**
+ * What `app_password_reset_request` did (never shown to the requester: the page answers the
+ * same way for all four). `queued`: a reset email to an active login was filed;
+ * `unknown_account`: no login has this email in the center; `not_active`: the login is invited
+ * or disabled; `throttled`: more than the limit per email or per IP bucket in the window,
+ * nothing looked up or written.
+ */
+export const PASSWORD_RESET_REQUEST_OUTCOMES = ["queued", "unknown_account", "not_active", "throttled"] as const;
+export type PasswordResetRequestOutcome = (typeof PASSWORD_RESET_REQUEST_OUTCOMES)[number];
+/**
+ * What `app_password_reset_check` / `app_password_reset_redeem` answer for a token: `valid`
+ * (check only) or `reset` (redeem: the password was set); `invalid` (unknown token, another
+ * center's, or the login is no longer active); `used` (it, or another link of the login, already
+ * set the password); `expired` (past its 60 minutes, or replaced by a newer link).
+ */
+export const PASSWORD_RESET_TOKEN_OUTCOMES = ["valid", "reset", "invalid", "used", "expired"] as const;
+export type PasswordResetTokenOutcome = (typeof PASSWORD_RESET_TOKEN_OUTCOMES)[number];
+
+/**
+ * Single-use password reset links (#179, ADR 0004 §9). One row per minted link: the worker mints
+ * it when it sends the `password_reset` staff message (ADR 0011 §9) and only `sha256(token)` is
+ * kept. At most one live (not ended) row per login: minting ends the login's earlier ones. Never
+ * read or written by the app role directly: only through the SECURITY DEFINER functions of 0114
+ * (`app_password_reset_mint` as the `system` actor, `app_password_reset_check` /
+ * `app_password_reset_redeem` / `app_password_reset_cleanup` as the `anonymous` actor). The app
+ * role may read `tenant_id` only (isolation suites).
+ */
+export const passwordResetToken = pgTable(
+  "password_reset_token",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    /** The staff message (type `password_reset`) whose email carried the link. */
+    staffMessageId: uuid("staff_message_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Set together with ended_at / end_reason `used` when this link set the password. */
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    endReason: text("end_reason").$type<PasswordResetTokenEndReason>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("password_reset_token_token_hash_key").on(t.tokenHash),
+    foreignKey({
+      name: "password_reset_token_user_fk",
+      columns: [t.tenantId, t.userId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "password_reset_token_staff_message_fk",
+      columns: [t.tenantId, t.staffMessageId],
+      foreignColumns: [staffMessage.tenantId, staffMessage.id],
+    }).onDelete("cascade"),
+    // One live link per login (minting ends the earlier ones first).
+    uniqueIndex("password_reset_token_one_live_per_user_key")
+      .on(t.tenantId, t.userId)
+      .where(sql`${t.endedAt} is null`),
+    // Every link of a login, ended or not (cascade from app_user, ending a login's links).
+    index("password_reset_token_tenant_user_idx").on(t.tenantId, t.userId),
+    index("password_reset_token_tenant_message_idx").on(t.tenantId, t.staffMessageId),
+    // Cleanup.
+    index("password_reset_token_tenant_expires_idx").on(t.tenantId, t.expiresAt),
+    check("password_reset_token_token_hash_check", sql`${t.tokenHash} ~ '${sql.raw(SESSION_TOKEN_HASH_PATTERN)}'`),
+    check(
+      "password_reset_token_expires_check",
+      sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '1 day'`,
+    ),
+    check(
+      "password_reset_token_end_reason_check",
+      sql`${t.endReason} is null or ${t.endReason} in (${inList(PASSWORD_RESET_TOKEN_END_REASONS)})`,
+    ),
+    check(
+      "password_reset_token_ended_check",
+      sql`(${t.endedAt} is null) = (${t.endReason} is null) and (${t.usedAt} is null) = (${t.endReason} is distinct from 'used') and (${t.usedAt} is null or ${t.usedAt} = ${t.endedAt})`,
+    ),
+  ],
+);
+
+/**
+ * Password reset requests (#179 AC3): one row per request that was not throttled, counted per
+ * email (HMAC, as login_attempt) and per IP bucket (as code_check_failure) in the window. No
+ * plain email, no user id (a row must not tell whether the email exists). Written, counted and
+ * deleted only by `app_password_reset_request` / `app_password_reset_cleanup` (anonymous actor);
+ * the app role may read `tenant_id` only.
+ */
+export const passwordResetRequest = pgTable(
+  "password_reset_request",
+  {
+    id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    emailHmac: bytea("email_hmac").notNull(),
+    /** ipRateLimitBucket() of the client; null when the IP is unknown (no per-IP count then). */
+    ipBucket: inet("ip_bucket"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("password_reset_request_tenant_email_created_idx").on(t.tenantId, t.emailHmac, t.createdAt),
+    index("password_reset_request_tenant_ip_created_idx").on(t.tenantId, t.ipBucket, t.createdAt),
+    index("password_reset_request_tenant_created_idx").on(t.tenantId, t.createdAt),
+    check(
+      "password_reset_request_email_hmac_check",
+      sql`octet_length(${t.emailHmac}) = ${sql.raw(String(AUTH_DIGEST_BYTES))}`,
+    ),
+    check(
+      "password_reset_request_ip_bucket_check",
+      sql`${t.ipBucket} is null or case family(${t.ipBucket}) when 4 then masklen(${t.ipBucket}) = 32 else (masklen(${t.ipBucket}) = 64 and ${t.ipBucket} = network(${t.ipBucket})) or (masklen(${t.ipBucket}) = 128 and ${t.ipBucket} <<= '::ffff:0:0/96'::inet) end`,
+    ),
+  ],
+);
+
 // ===== Slice D: leads, lead sources and promotions (issue #75, migration 0051) ===============
 
 /**

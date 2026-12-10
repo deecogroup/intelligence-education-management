@@ -15,7 +15,15 @@ const [A, B] = SEED_TENANTS;
  * Sign-in tables that no signed-in context reads (one_time_code; login_attempt, drizzle/0008;
  * code_check_failure, drizzle/0010; portal_link_token, drizzle/0030).
  */
-const PRE_SIGN_IN_ONLY = ["one_time_code", "login_attempt", "code_check_failure", "portal_link_token"];
+const PRE_SIGN_IN_ONLY = [
+  "one_time_code",
+  "login_attempt",
+  "code_check_failure",
+  "portal_link_token",
+  // 0114 (#179): read (tenant_id only) by the anonymous actor; written only by their definers.
+  "password_reset_token",
+  "password_reset_request",
+];
 
 const ctxFor = (t: typeof A): RequestContext => {
   const owner = t.users.find((u) => u.role === "owner")!;

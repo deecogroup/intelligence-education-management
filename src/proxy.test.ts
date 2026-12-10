@@ -112,6 +112,24 @@ describe("proxy(): signed portal links (#79)", () => {
   });
 });
 
+describe("proxy(): password reset links (#179)", () => {
+  beforeEach(() => {
+    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+  });
+
+  it("lets a reset link through without any cookie and sends Referrer-Policy: no-referrer", async () => {
+    const res = await proxy(request("mau-a.localhost:3000", `/login/reset/${"a".repeat(43)}`));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+  });
+
+  it("does not send it on the sign-in page", async () => {
+    const res = await proxy(request("mau-a.localhost:3000", "/login/forgot"));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get("Referrer-Policy")).toBeNull();
+  });
+});
+
 describe("proxy(): session cookie presence (0004 §6)", () => {
   const TOKEN = "a".repeat(43);
   beforeEach(() => {
