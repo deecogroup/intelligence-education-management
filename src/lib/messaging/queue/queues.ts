@@ -9,6 +9,11 @@ export const PGBOSS_SCHEMA = "pgboss";
 
 /** One job per message: render, check and deliver it. */
 export const DELIVER_QUEUE = "message.deliver";
+/**
+ * One job per staff email (issue #178, ADR 0011 §9): render, mint the link and deliver it. Swept
+ * by the same `message.sweep` job as the family messages.
+ */
+export const STAFF_MESSAGE_DELIVER_QUEUE = "staff_message.deliver";
 /** Scheduled every minute: re-sends jobs for due messages that lost theirs. */
 export const SWEEP_QUEUE = "message.sweep";
 export const SWEEP_CRON = "* * * * *";
@@ -67,6 +72,14 @@ export const QUEUE_ALERTS_CRON = "*/5 * * * *";
  */
 export const QUEUES = {
   [DELIVER_QUEUE]: {
+    policy: "stately",
+    retryLimit: 2,
+    retryDelay: 60,
+    expireInSeconds: 300,
+    deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [STAFF_MESSAGE_DELIVER_QUEUE]: {
+    // Same shape as the family queue: the singleton key is the staff message id.
     policy: "stately",
     retryLimit: 2,
     retryDelay: 60,
@@ -139,5 +152,21 @@ export function deliverPayload(tenantId: string, messageId: string): DeliverPayl
 /** Reads a job's data; null when it is not exactly `{ tenantId, messageId }`. */
 export function parseDeliverPayload(data: unknown): DeliverPayload | null {
   const r = deliverPayloadSchema.safeParse(data);
+  return r.success ? r.data : null;
+}
+
+/** The only payload of a staff email job (ADR 0011 §9): ids only, strict like the family one. */
+export const STAFF_MESSAGE_PAYLOAD_KEYS = ["tenantId", "staffMessageId"] as const;
+export const staffMessagePayloadSchema = z.object({ tenantId: z.uuid(), staffMessageId: z.uuid() }).strict();
+export type StaffMessagePayload = z.infer<typeof staffMessagePayloadSchema>;
+
+/** Builds the payload; throws for anything but two uuids. */
+export function staffMessagePayload(tenantId: string, staffMessageId: string): StaffMessagePayload {
+  return staffMessagePayloadSchema.parse({ tenantId, staffMessageId });
+}
+
+/** Reads a job's data; null when it is not exactly `{ tenantId, staffMessageId }`. */
+export function parseStaffMessagePayload(data: unknown): StaffMessagePayload | null {
+  const r = staffMessagePayloadSchema.safeParse(data);
   return r.success ? r.data : null;
 }

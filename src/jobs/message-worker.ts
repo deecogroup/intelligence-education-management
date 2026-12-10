@@ -4,6 +4,8 @@
 //   - message.deliver: one job per message, `{ tenantId, messageId }` only (deliver.ts);
 //   - message.sweep: every minute, per active tenant, a new job for due messages that lost
 //     theirs, and `failed` / send_unknown for rows stuck in `sending` (sweep.ts, ADR 0011 §8a);
+//   - staff_message.deliver: one job per staff email, `{ tenantId, staffMessageId }` only; swept by
+//     message.sweep too (staff-message/deliver.ts, issue #178);
 //   - tuition.overdue_sync: daily, per active tenant, opens and closes overdue follow-up tasks
 //     (overdue-sync.ts, issue #118);
 //   - makeup.expire: daily at 00:40, per active tenant, expires available make-up credits past
@@ -37,9 +39,15 @@ import {
   RENEWAL_SYNC_QUEUE,
   RENEWAL_SYNC_TZ,
   SWEEP_CRON,
+  STAFF_MESSAGE_DELIVER_QUEUE,
   SWEEP_QUEUE,
   parseDeliverPayload,
+  parseStaffMessagePayload,
 } from "@/lib/messaging/queue/queues";
+import { deliverStaffMessage } from "@/lib/messaging/staff-message/deliver";
+import { bossStaffJobSender } from "@/lib/messaging/staff-message/jobs";
+import { markStaffSendUnknown, sweepStaffMessages } from "@/lib/messaging/staff-message/sweep";
+import { registerStaffLinkMinters } from "./staff-link-minters";
 import { createAlertSender, withCooldown, type AlertSender } from "@/lib/observability/alerts";
 import { buildErrorEvent, reportError } from "@/lib/observability/error-reporter";
 import { runQueueAlerts, thresholdsFromEnv } from "./queue-alerts";
@@ -87,6 +95,8 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     };
   await boss.start();
   const jobs = bossJobSender(() => boss);
+  const staffJobs = bossStaffJobSender(() => boss);
+  registerStaffLinkMinters();
 
   await boss.work(DELIVER_QUEUE, { localConcurrency: options.concurrency ?? 4 }, reported(DELIVER_QUEUE, async ([job]: Job[]) => {
     const payload = parseDeliverPayload(job.data);
@@ -103,6 +113,23 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     log(`message.deliver: ${payload.messageId} ${outcome}`);
   }));
 
+  await boss.work(STAFF_MESSAGE_DELIVER_QUEUE, { localConcurrency: 2 }, reported(STAFF_MESSAGE_DELIVER_QUEUE, async ([job]: Job[]) => {
+    const payload = parseStaffMessagePayload(job.data);
+    if (!payload) {
+      log(`staff_message.deliver: job ${job.id} refused (payload is not { tenantId, staffMessageId })`);
+      return;
+    }
+    const outcome = await deliverStaffMessage(payload, {
+      jobs: staffJobs,
+      onUnexpectedError: (name, e) => {
+        log(`staff_message.deliver: ${payload.staffMessageId} unexpected error (${name}), recorded as an attempt`);
+        // The reporter scrubs the error and gets no payload, address or text.
+        void reportError(e, { source: "worker", job: STAFF_MESSAGE_DELIVER_QUEUE }, config);
+      },
+    });
+    log(`staff_message.deliver: ${payload.staffMessageId} ${outcome}`);
+  }));
+
   await boss.work(SWEEP_QUEUE, reported(SWEEP_QUEUE, async () => {
     const total = await sweepTenants(
       await listActiveTenantIds(),
@@ -111,7 +138,10 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
         // After the due jobs, in its own transaction: a bad setting does not stop the re-queueing.
         const unknown = await markSendUnknown(tenantId, {});
         if (unknown > 0) log(`message.sweep: tenant ${tenantId}: ${unknown} message(s) stuck in sending marked send_unknown`);
-        return sent;
+        const staffSent = await sweepStaffMessages(tenantId, { jobs: staffJobs });
+        const staffUnknown = await markStaffSendUnknown(tenantId, {});
+        if (staffUnknown > 0) log(`message.sweep: tenant ${tenantId}: ${staffUnknown} staff message(s) stuck in sending marked send_unknown`);
+        return sent + staffSent;
       },
       (tenantId, name) => log(`message.sweep: tenant ${tenantId} failed (${name}), next tenant`),
     );

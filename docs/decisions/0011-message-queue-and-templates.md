@@ -24,6 +24,9 @@ in rows 106 and 107.
 Amended for #131 (migration `0096_message_log`, same delegation): the message log, and a failed
 message retried once by hand by the owner or a branch manager, as a guarded `failed` -> `queued`
 transition of the same row (§3e); business defaults in rows 235-238.
+Amended for #178 (migration `0112_staff_message`, same delegation): emails to staff logins
+(invitation, password reset; later the weekly owner summary) get their own table `staff_message`
+instead of a staff recipient kind on `message` (§9; replaces the "own recipient kind" plan of §2).
 
 ## Context
 
@@ -101,7 +104,8 @@ only** / have the queue write one log row per attempt there as well (the plan in
   defined by the code that triggers them: absent notice, absence confirmation, lesson report
   ready, homework reminder, payment reminder, overdue reminder, renewal reminder, make-up
   confirmation and reminder, schedule change, consent request. The weekly owner summary goes
-  to staff and comes with its own recipient kind (week 5).
+  to staff and comes with its own recipient kind (week 5). **Superseded by §9 (`0112`):** staff
+  emails, the summary included, use the table `staff_message`, not a recipient kind here.
 - **Message row:** recipient (`recipient_kind` guardian or student, `student_id` always,
   a consent request always to a guardian: `CHECK message_type <> 'consent_request' OR
   recipient_kind = 'guardian'`,
@@ -805,6 +809,87 @@ codes with glossary labels (ux-content) and lets owners and branch managers filt
 `failed` / `send_unknown`; the tenant settings screen exposes the three integer settings with
 their ranges; the Zalo and SMS channel adapters keep their call timeout at 60 seconds or less.
 
+### 9. Staff messages: a table of their own (amendment for #178, migration `0112_staff_message`)
+
+#178 adds an email channel for staff emails: the set-password link of an invitation (#77), the
+password reset link (#179) and, later, the weekly owner summary (#162). `message` cannot carry them:
+its channel, error and type lists lack them, its recipient is a guardian or a student with
+`student_id NOT NULL`, every row has a branch and a related record, and its readers (owner and
+branch managers of the branch) are the wrong audience for a staff member's reset email or the
+owner's figures.
+
+**Options:** (a) a recipient kind `staff` on `message` with `user_id`, `student_id` nullable for
+that kind only (CHECK), plus the new types, channel and codes / **(b) a tenant-level table
+`staff_message`** / (c) send in the request, no queue (as one-time codes, §6).
+
+**Decision: (b).** (a) would touch nearly every invariant of `message`: `branch_id NOT NULL` and
+`tenant_branch_isolation` (a login is not in one branch; the owner holds them all), the
+idempotency key (one row per related record, type and recipient: a second reset request for the
+same login would be refused), `message_insert` / `message_owner_insert` and
+`app_message_recipient_in_branch` (all written around a student), `message_select` (branch
+managers would read staff rows unless every policy grew a kind clause), the retry by hand, the
+rate check by phone, the render read, the fan-out and the message log's queries, each needing a
+"not for staff" branch that a later change can forget. The worker's rules (consent, quiet hours,
+fan-out, related record, templates in the database) do not apply to staff emails at all. (c)
+loses the retry on transient SMTP failures that #178 AC3 asks for. A separate table keeps both
+paths simple; what they share is code (backoff schedule, the `send_unknown` sweep, pg-boss), not
+rows.
+
+- **Table `staff_message`** (tenant-level, no `branch_id`): `message_type`
+  (`STAFF_MESSAGE_TYPES`: `staff_invitation`, `password_reset`; #162 adds its own), `user_id`
+  (the recipient login, FK `(tenant_id, user_id)` to `app_user`, cascade), `status`
+  (`queued`, `sending`, `sent`, `failed`, `cancelled`; the last three final), `send_after`,
+  `channel` (`STAFF_MESSAGE_CHANNELS`: `fake` for `EMAIL_DRIVER=fake`, `email` for a real driver),
+  `attempts`, `last_error_code` (`STAFF_MESSAGE_ERRORS`: the email driver's `invalid_address`,
+  `fake_address_refused`, `rejected`, `send_failed`, plus `channel_not_configured`,
+  `recipient_not_allowed`, `internal_error`, `send_unknown`), `last_attempt_at`,
+  `provider_message_id`, `cost_vnd` (bigint đồng), `sent_at`, `requested_by`. CHECKs as on
+  `message`: sent has `sent_at`, channel, cost and an attempt; failed has a code; sending has
+  `last_attempt_at`; cancelled has no provider id or cost.
+- **No address, text or link on the row.** The worker reads the address at send time with
+  `app_staff_message_recipient(id)` (`SECURITY INVOKER`, `STABLE`, system actor of the tenant
+  only, else 42501; no row for an unknown, another tenant's or a final message): `message_type`,
+  `email`, `user_status`, `recipient_allowed` (`STAFF_MESSAGE_RECIPIENT_STATUS`: an invitation
+  while the login is `invited`, a reset while it is `active`) and `center_name`. Invoker, not
+  definer: every actor of a tenant already reads `app_user` and `tenant` (`tenant_isolation`
+  only), so a definer would add no right; the function keeps the address out of the row and the
+  rule in one place. The text is rendered from `messages/vi.json`
+  (`messageTemplates.staffEmail`, `renderStaffEmail`) and not stored: it holds a single-use link.
+  The link's token is minted by the worker in the transaction that sets `sending` (as portal
+  links, §5), one per attempt, and only its hash is kept, in the consumer's token table (#77,
+  #179), which references `staff_message(tenant_id, id)`; a new token for a message ends its
+  earlier unused ones.
+- **Templates stay in code**, not in `message_template`: they are platform account emails with
+  a link and the center's name, not center-to-family messages; a center override is a later
+  migration if the owner asks (adds `email` to `MESSAGE_TEMPLATE_CHANNELS` and the staff types).
+- **Access** (policies without `TO`, so they bind `SECURITY DEFINER` functions running as
+  `iem_owner` too):
+
+  | | system actor | owner | other staff roles | anonymous |
+  |---|---|---|---|---|
+  | read | yes | yes | no | no |
+  | insert | any type | `staff_invitation` request only: `queued`, no delivery facts, `requested_by` = self | no | no |
+  | update | delivery columns only (column grant + `staff_message_guard`) | no | no | no |
+  | delete | no | no | no | no |
+
+  Branch managers read none: an invitation or a reset is about a login, which is tenant-level
+  administration (#77 is owner-only, defaults row 59 open), and the owner summary will carry
+  center-wide figures. #179's request comes from a signed-out page: its migration adds the
+  insert path it needs (an anonymous clause on `staff_message_insert` for `password_reset`
+  from its own definer, or the request opens a system context); #162's adds its type.
+- **`staff_message_guard`** (every role): only delivery columns change, `attempts` never goes
+  down, a stored provider id or cost is never replaced; final rows are frozen except the late
+  outcome of a `failed` / `send_unknown` row (`sent`, or `failed` with a driver code), as §8a.
+- **No consent, quiet hours, approval, fan-out or per-recipient phone cap**: a staff member
+  asked for the email (reset) or is being let in (invitation). Throttling reset requests is
+  #179's AC3, in its own tables; index `staff_message_tenant_user_created_idx` serves "the
+  latest request for this login".
+- **`message_send_log` and `message` are unchanged** (`MESSAGE_CHANNELS` keeps `fake`, `sms`,
+  `zalo`): one-time codes are not sent by email.
+- **Rollback** (`drizzle/down/0112_staff_message.sql`): refuses while a staff message is
+  `queued` or `sending`, then drops the function, the table with its rows (ids and delivery
+  facts only) and the guard.
+
 ## Consequences
 
 - #80 can build the worker against fixed tables and two functions; #82 generates the built-in
@@ -838,3 +923,5 @@ their ranges; the Zalo and SMS channel adapters keep their call timeout at 60 se
   from the log is `0096` (§3e), the one staff UPDATE of `message` so far.
 - `message_template_default` is the second table without `tenant_id` that the app reads
   (after `tenant`); it has forced RLS like every other table, so the suite's rules still hold.
+- Staff emails (invitation, password reset, owner summary) are `staff_message` rows (§9), never
+  `message` rows; the message log does not show them.

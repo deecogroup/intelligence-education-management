@@ -5,6 +5,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { env, isDevLike } from "@/lib/env";
+import { readEmailOutbox } from "@/lib/messaging/email";
 import { readOutbox } from "@/lib/messaging/one-time-code";
 import { readQueueOutbox } from "@/lib/messaging/queue/outbox";
 import { MESSAGE_TEMPLATE_SOURCES } from "@/lib/messaging/templates/catalog";
@@ -38,6 +39,7 @@ async function Outbox() {
   const format = await getFormatter();
   const entries = readOutbox(site.tenant.tenantId);
   const queued = await readQueueOutbox(site.tenant.tenantId);
+  const emails = readEmailOutbox(site.tenant.tenantId);
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 lg:p-8">
       <header className="flex flex-col gap-1">
@@ -104,6 +106,42 @@ async function Outbox() {
                     <span>{m.route ? t(`routes.${m.route}`) : ""}</span>
                     <span className="text-muted-foreground">{t("text")}</span>
                     <span className="break-words whitespace-pre-line" data-testid="queue-outbox-text">
+                      {m.text}
+                    </span>
+                    <span className="text-muted-foreground">{t("sentAt")}</span>
+                    <time dateTime={m.sentAt.toISOString()}>
+                      {format.dateTime(m.sentAt, { dateStyle: "short", timeStyle: "medium" })}
+                    </time>
+                  </CardContent>
+                </Card>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+      <section className="flex flex-col gap-3" aria-labelledby="email-outbox-title">
+        <header className="flex flex-col gap-1">
+          <h2 id="email-outbox-title" className="text-lg font-semibold">
+            {t("emailTitle")}
+          </h2>
+          <p className="text-muted-foreground text-sm">{t("emailDescription")}</p>
+        </header>
+        {emails.length === 0 ? (
+          <p className="text-muted-foreground text-sm" data-testid="email-outbox-empty">
+            {t("emailEmpty")}
+          </p>
+        ) : (
+          <ol className="flex flex-col gap-3" data-testid="email-outbox-list">
+            {emails.map((m) => (
+              <li key={m.id}>
+                <Card data-testid="email-outbox-entry" data-to={m.to}>
+                  <CardContent className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                    <span className="text-muted-foreground">{t("emailTo")}</span>
+                    <span className="break-all">{m.to}</span>
+                    <span className="text-muted-foreground">{t("emailSubject")}</span>
+                    <span className="break-words">{m.subject}</span>
+                    <span className="text-muted-foreground">{t("text")}</span>
+                    <span className="break-words whitespace-pre-line" data-testid="email-outbox-text">
                       {m.text}
                     </span>
                     <span className="text-muted-foreground">{t("sentAt")}</span>
