@@ -25,6 +25,7 @@ import {
   LibraryIcon,
   MessageSquareTextIcon,
   ListChecksIcon,
+  ScrollTextIcon,
   NotebookPenIcon,
   ReceiptTextIcon,
   SettingsIcon,
@@ -115,6 +116,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "settings/rules", labelKey: "centerRules", icon: SlidersHorizontalIcon, requires: { action: "read", resource: "center_rules" } },
     // Commission rules (issue #151): owner edits; accountant and branch manager read; sales only when the center allows (layout checks the setting).
     { segment: "settings/commission-rules", labelKey: "commissionRules", icon: PercentIcon, requires: { action: "read", resource: "commission_rules" } },
+    // Audit log (issue #180): the owner only.
+    { segment: "settings/audit-log", labelKey: "auditLog", icon: ScrollTextIcon, requires: { action: "read", resource: "settings" } },
   ],
   // Bottom navigation: four items for teachers; the portal has a fifth, the absence form (#97),
   // the one thing a family does rather than reads (BOTTOM_NAV_MAX).

@@ -2835,3 +2835,41 @@ export async function deleteMessageLogRows(t: SeedCenter, studentIds: string[]):
 export async function messageStateOf(t: SeedCenter, id: string): Promise<{ status: string; retried_at: Date | null; retry_error_code: string | null }> {
   return asOwner(t, async (tx) => ((await tx.execute(sql`select status, retried_at, retry_error_code from message where id = ${id}`)) as unknown as { status: string; retried_at: Date | null; retry_error_code: string | null }[])[0]);
 }
+
+/**
+ * Audit log viewer fixture (issue #180): fake entries of a staff login, platform support and the system,
+ * with old and new values, inserted as the APP role in the owner's context (audit_log takes inserts from
+ * it). Every entry carries `entityId` (a fixed fake uuid per test project) so deleteAuditFixture can find it.
+ * Returns the owner and branch manager ids used.
+ */
+export async function insertAuditFixture(t: SeedCenter, entityId: string, branchId: string): Promise<void> {
+  const bm = seedUser(t, "branch_manager");
+  await asOwner(t, async (tx) => {
+    const put = (o: { actor: "user" | "platform" | "system"; userId: string | null; action: string; entityType: string; branch: string | null; data: object | null; daysAgo?: number }) =>
+      tx.execute(sql`insert into audit_log (tenant_id, branch_id, actor_type, actor_user_id, action, entity_type, entity_id, data, occurred_at)
+        values (app_current_tenant_id(), ${o.branch}, ${o.actor}, ${o.userId}, ${o.action}, ${o.entityType}, ${entityId},
+                ${o.data === null ? null : JSON.stringify(o.data)}::jsonb, now() - make_interval(days => ${o.daysAgo ?? 0}))`);
+    await put({ actor: "user", userId: seedUser(t, "owner").id, action: "course.fee_changed", entityType: "course", branch: null, data: { oldFeeVnd: 1_000_000, newFeeVnd: 1_200_000 } });
+    await put({ actor: "user", userId: bm.id, action: "setting.changed", entityType: "tenant_setting", branch: null, data: { setting: "schedule.travel_buffer_minutes", oldValue: 30, newValue: 45, wasDefault: true, isDefault: false }, daysAgo: 10 });
+    await put({ actor: "platform", userId: null, action: "room.updated", entityType: "room", branch: branchId, data: null });
+    await put({ actor: "system", userId: null, action: "renewal.created", entityType: "renewal", branch: branchId, data: null });
+  });
+}
+
+/** Removes insertAuditFixture's entries (the app role may not delete audit rows: owner, RLS lifted). */
+export async function deleteAuditFixture(t: SeedCenter, entityId: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the audit log fixture (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and entity_id = ${entityId}`;
+  });
+}
+
+/** Removes the `audit_log.viewed` entries written since `since` (opening the viewer writes one each time). */
+export async function deleteAuditViewedSince(t: SeedCenter, since: Date): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove audit_log.viewed entries (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and action = 'audit_log.viewed' and occurred_at >= ${since.toISOString()}::timestamptz`;
+  });
+}

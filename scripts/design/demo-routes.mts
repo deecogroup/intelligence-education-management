@@ -13,7 +13,8 @@ export type RoleRoutes = {
 };
 
 export const ROLES: Record<Role, RoleRoutes> = {
-  owner: { seeds: ["/staff"], prefixes: ["/staff"] },
+  // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
+  owner: { seeds: ["/staff", "/staff/settings/audit-log"], prefixes: ["/staff"] },
   teacher: { seeds: ["/teacher"], prefixes: ["/teacher"] },
   parent: { seeds: ["/portal"], prefixes: ["/portal"] },
 };
@@ -27,7 +28,7 @@ export const PUBLIC_PAGES: { path: string; center: boolean }[] = [
 
 /**
  * Never fetched, never linked to a captured page: dev tools (fake outbox), API and downloads,
- * signed links, the audit log, security and account screens, sign-in and sign-out actions, exports.
+ * signed links, security and account screens, sign-in and sign-out actions, exports.
  * Matched against the app path (no base path, no query).
  */
 export const EXCLUDE: RegExp[] = [
