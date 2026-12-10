@@ -13,6 +13,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { anonymousContext, type RequestContext, type UserContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { ROLLBACK_0117 } from "./rollback-0117";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -745,6 +746,10 @@ describe("rollback of 0015", () => {
       // cleared inside this rolled-back transaction.
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY; DELETE FROM audit_log;
         ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;`);
+      // 0117 (#102) turned 0015's class_session_tenant_class_starts_key into a partial unique index of
+      // the same name, which 0015's down (DROP CONSTRAINT IF EXISTS) leaves and its up cannot re-add:
+      // 0117 goes first, as `pnpm db:rollback` would (newest first).
+      await tx.unsafe(ROLLBACK_0117);
       await tx.unsafe(downSql);
       const [d] = await tx`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'audit_log_action_check'`;
       seen.downHasRoom = String(d.def).includes("room.created");

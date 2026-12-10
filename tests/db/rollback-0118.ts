@@ -2,9 +2,9 @@
  * Rolling back an older migration inside a test: 0118 (staff invitations and user administration,
  * #77: staff_invitation_token, the app_user / user_branch write policies and triggers, the resend
  * trigger on staff_message, the four invitation definers and the user.* audit actions) is the
- * newest migration (journal idx 92, after 0116_class_assessments, #173), so every older chain rolls
- * it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0116
- * (tests/db/rollback-0116.ts) runs ROLLBACK_0118 first and REAPPLY_0116 (= UP_0116 +
+ * newest migration (journal idx 93, after 0117_closure_replan, #102), so every older chain rolls
+ * it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0117
+ * (tests/db/rollback-0117.ts) runs ROLLBACK_0118 first and REAPPLY_0117 (= UP_0117 +
  * REAPPLY_0118) re-applies it last, and every older chain goes through them. Its down script
  * refuses while user.* audit entries exist, so CLEAR_0118 removes them first (owner role, inside
  * the test's rolled-back transaction); the links are dropped by the down script itself.

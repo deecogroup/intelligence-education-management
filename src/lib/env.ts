@@ -138,6 +138,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_SUBSTITUTES must be on or off" })),
+    // Closure re-plan (#102): "on" shows the impact preview after a closure is saved or removed and the
+    // flagged-session badges. Off by default; the service and the database rules are always in place.
+    FEATURE_CLOSURE_REPLAN: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_CLOSURE_REPLAN must be on or off" })),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),

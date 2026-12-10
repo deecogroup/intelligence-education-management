@@ -240,6 +240,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `cancelSession` | Hủy buổi học | | |
 | `addSession` | Thêm buổi học | | One-off extra session outside the weekly pattern (#101). |
 | `replacementSession` | Buổi học thêm vào cuối lịch | Buổi học bù | The session added after the class's last one when a session is cancelled (#101). Not "học bù": that is the make-up credit (#125). |
+| `closureReplan` | Dời buổi học | | After a closure is saved, the sessions on it are cancelled and replaced at the end of the schedule (#102). Button "Dời buổi học"; pending count "{count} buổi cần dời". Undo after deleting a closure: "Đưa buổi học về ngày cũ" (a restore is a choice, never automatic). |
+| `sessionFlag` | Cần xử lý | | Badge on a session (and "Cần xử lý: {count}" on the class) that was created or restored but clashes (#102). Cleared with "Đã xử lý" (re-checked first; a teacher or student clash needs a reason from the owner or branch manager). Same words as `reviewQueue`, a different screen. |
 
 **Schedule change reason** (`scheduleChangeReason`, #101): `teacher_unavailable` Giáo viên bận · `room_unavailable` Phòng học không dùng được · `center_closed` Trung tâm nghỉ · `family_request` Phụ huynh đề nghị · `low_attendance` Ít học viên · `other` Lý do khác
 

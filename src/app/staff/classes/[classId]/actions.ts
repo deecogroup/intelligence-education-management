@@ -16,6 +16,8 @@ import {
 import { relinkLessonsOfClass } from "@/features/classes/lessons";
 import { addSession, cancelSession, moveSession, previewSessionChange, type SessionChangePreview, type SessionChangeSaved, type SessionRef } from "@/features/classes/session-changes";
 import { sessionChangesEnabled } from "@/features/classes/session-changes-flag";
+import { closureReplanEnabled } from "@/features/holidays/flag";
+import { clearSessionFlag } from "@/features/holidays/replan";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { fail, type Result } from "@/lib/errors";
@@ -96,6 +98,21 @@ export async function addSessionAction(input: unknown): Promise<Result<SessionCh
     const request = auditRequestFromHeaders(await headers());
     const result = await withTenant(session.ctx, (tx) => addSession({ tx, request }, session, input));
     if (result.ok) revalidatePath(CLASS_PAGE, "page");
+    return result;
+  });
+}
+
+/** Issue #102 AC3: "Đã xử lý" on a session a closure re-plan flagged (re-checked; a teacher or student clash needs an override). */
+export async function clearSessionFlagAction(input: unknown): Promise<Result<{ id: string; version: number }>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!closureReplanEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => clearSessionFlag({ tx, request }, session, input));
+    if (result.ok) {
+      revalidatePath(CLASS_PAGE, "page");
+      revalidatePath("/staff/classes", "page");
+    }
     return result;
   });
 }

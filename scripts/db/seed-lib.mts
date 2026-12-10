@@ -999,13 +999,14 @@ async function seedStaffMessage(tx: Tx, t: SeedTenant): Promise<void> {
     .update(staffMessage)
     .set({ status: "sent", sentAt: now, costVnd: 0, providerMessageId: `fake-email-${row.id}` })
     .where(eq(staffMessage.id, row.id));
-  // An invited login that has not set its password (#77, 0118): no credential, no branches, and a
-  // delivered invitation whose link (minted as the worker mints it) is the hash of random bytes
+  // An invited login that has not set its password (#77, 0118): no credential, the tenant's first
+  // branch (an accountant works at a branch, as the invite form requires), and a delivered invitation whose link (minted as the worker mints it) is the hash of random bytes
   // nobody knows. It cannot sign in (account_not_active, #54).
   const [invited] = await tx
     .insert(appUser)
     .values({ tenantId: t.id, email: `nhan.vien.moi@${t.subdomain}.example`, fullName: `Nhân Viên Mới ${FAKE_MARK}`, role: "accountant", status: "invited" })
     .returning({ id: appUser.id });
+  await tx.insert(userBranch).values({ tenantId: t.id, userId: invited.id, branchId: t.branches[0].id });
   const [invitation] = await tx
     .insert(staffMessage)
     .values({ tenantId: t.id, messageType: "staff_invitation", userId: invited.id })

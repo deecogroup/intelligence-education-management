@@ -80,7 +80,17 @@ export function ClassesView({
         {t("add")}
       </Button>
     ) : null;
-  const status = (c: ClassView) => <Badge variant={STATUS_VARIANT[c.status]}>{t(`status.${c.status}`)}</Badge>;
+  const status = (c: ClassView) => (
+    <span className="flex flex-wrap items-center gap-1">
+      <Badge variant={STATUS_VARIANT[c.status]}>{t(`status.${c.status}`)}</Badge>
+      {/* #102: sessions a closure re-plan created or put back although they clash. */}
+      {c.flaggedSessionCount > 0 && (
+        <Badge variant="warning" data-testid="class-flagged-count" aria-label={t("flag.badgeLabel", { count: c.flaggedSessionCount })}>
+          {t("flag.badge", { count: c.flaggedSessionCount })}
+        </Badge>
+      )}
+    </span>
+  );
   const edit = (c: ClassView) =>
     c.canEdit && (
       <Button type="button" variant="outline" size="sm" className={ROW_BUTTON} aria-label={t("editLabel", { code: c.code })} onClick={() => setEditing(c)}>

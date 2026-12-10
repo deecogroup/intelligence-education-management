@@ -8,8 +8,8 @@
 //   rule (app_can_write_holiday()).
 // - Suggested public holidays (./suggestions.ts) are added center-wide by the owner, only those
 //   ticked in the confirmation dialog; a day a center-wide closure already covers is skipped.
-// - Adding or removing a closure does not move existing sessions yet (week 3); the screen says
-//   so. Every change is audited with dates and scope only (never the name).
+// - Adding or removing a closure does not move sessions by itself: the closure re-plan (#102,
+//   ./replan.ts) previews and confirms it. Every change is audited with dates and scope only (never the name).
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { branch, holiday, type Tx } from "@/db";
@@ -18,6 +18,7 @@ import { writeAudit } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { daysInclusive } from "@/lib/format/date";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
+import { pendingCounts } from "./replan";
 import { isCovered, MAX_YEAR, MIN_YEAR, PUBLIC_HOLIDAY_KEYS, publicHolidaySuggestions, type PublicHolidayKey } from "./suggestions";
 
 export type HolidayView = {
@@ -30,6 +31,8 @@ export type HolidayView = {
   version: number;
   /** Whether this user may edit or remove the closure. */
   canEdit: boolean;
+  /** Closure re-plan (#102): affected sessions still on the closed days; null when the user cannot edit it. */
+  pendingCount: number | null;
 };
 
 /** Longest closure accepted, in days (catches a mistyped year; a Tết break is far shorter). */
@@ -114,15 +117,21 @@ export async function listHolidays(
       ),
     )
     .orderBy(asc(holiday.startDate), asc(holiday.endDate), asc(holiday.name));
-  return rows.map((r) => ({
-    id: r.id,
-    branchId: r.branchId,
-    name: r.name,
-    startDate: r.startDate,
-    endDate: r.endDate,
-    version: r.version,
-    canEdit: canWriteHoliday(ctx, r.branchId),
-  }));
+  const editable = rows.filter((r) => canWriteHoliday(ctx, r.branchId));
+  const pending = await pendingCounts(tx, ctx, editable);
+  return rows.map((r) => {
+    const canEdit = canWriteHoliday(ctx, r.branchId);
+    return {
+      id: r.id,
+      branchId: r.branchId,
+      name: r.name,
+      startDate: r.startDate,
+      endDate: r.endDate,
+      version: r.version,
+      canEdit,
+      pendingCount: canEdit ? (pending.get(r.id) ?? 0) : null,
+    };
+  });
 }
 
 export type HolidayDeps = { tx: Tx; request?: AuditRequest };

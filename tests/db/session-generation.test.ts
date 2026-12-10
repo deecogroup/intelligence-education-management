@@ -405,6 +405,8 @@ describe("class detail (AC6, AC8)", () => {
       expect(d!.sessions.length, role).toBe(24);
       expect(d!.sessions[0]).toMatchObject({ sequenceNo: 1, date: "2026-11-02", weekday: 1, startTime: "18:00", endTime: "19:30", teacherName: T1.fullName, status: "taught" });
       expect(Object.keys(d!.sessions[0]).sort()).toEqual([
+        // #102: the closure re-plan's "needs fixing" flag.
+        "clashFlagged",
         "date",
         "endTime",
         // #101: the session editor's ids, version and attendance lock (no names or figures beyond the above).

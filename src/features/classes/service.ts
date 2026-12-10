@@ -22,7 +22,7 @@
 // - Class detail (#38 AC6, AC8): the class and its sessions for whoever reads the class (404
 //   otherwise; a teacher: own classes, own sessions).
 // - No tuition figures anywhere on class screens. Defaults used: rows 24, 41, 86 and 87.
-import { and, asc, eq, inArray, isNull, or, gte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, gte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import {
@@ -83,6 +83,8 @@ export type ClassView = {
   slots: Slot[];
   /** Students on the roster who have not left by today (future joiners included). */
   studentCount: number;
+  /** Sessions a closure re-plan flagged for manual fixing and that are still live (#102). */
+  flaggedSessionCount: number;
   /** A session is taught: start date and pattern are locked, status cannot go back to planned. */
   hasTaughtSessions: boolean;
   /** Whether this user may edit the class. */
@@ -241,7 +243,7 @@ export async function listClasses(
     .orderBy(asc(schoolClass.branchId), asc(schoolClass.code));
   if (rows.length === 0) return [];
   const classIds = rows.map((r) => r.c.id);
-  const [patterns, counts, taught] = await Promise.all([
+  const [patterns, counts, taught, flagged] = await Promise.all([
     tx
       .select({ classId: classPattern.classId, weekday: classPattern.weekday, startTime: classPattern.startTime, endTime: classPattern.endTime })
       .from(classPattern)
@@ -251,7 +253,20 @@ export async function listClasses(
       .selectDistinct({ classId: classSession.classId })
       .from(classSession)
       .where(and(eq(classSession.tenantId, ctx.tenantId), inArray(classSession.classId, classIds), eq(classSession.status, "taught"))),
+    tx
+      .select({ classId: classSession.classId, n: sql<number>`count(*)::int` })
+      .from(classSession)
+      .where(
+        and(
+          eq(classSession.tenantId, ctx.tenantId),
+          inArray(classSession.classId, classIds),
+          isNotNull(classSession.clashFlaggedAt),
+          inArray(classSession.status, ["scheduled", "moved"]),
+        ),
+      )
+      .groupBy(classSession.classId),
   ]);
+  const flaggedOf = new Map(flagged.map((f) => [f.classId, f.n]));
   const slotsOf = new Map<string, Slot[]>();
   for (const p of patterns) {
     slotsOf.set(p.classId, [...(slotsOf.get(p.classId) ?? []), { weekday: p.weekday, startTime: toHhMm(p.startTime), endTime: toHhMm(p.endTime) }]);
@@ -277,6 +292,7 @@ export async function listClasses(
     version: c.version,
     slots: sortSlots(slotsOf.get(c.id) ?? []),
     studentCount: counts.get(c.id) ?? 0,
+    flaggedSessionCount: flaggedOf.get(c.id) ?? 0,
     hasTaughtSessions: taughtIds.has(c.id),
     canEdit: can(ctx, "write", "classes", c.branchId),
   }));
@@ -524,7 +540,7 @@ export async function auditClashOverride(
   sp: Tx,
   gate: Gate,
   c: { id: string; branchId: string },
-  via: "class_created" | "class_updated" | "session_moved" | "session_added" | "substitute_assigned",
+  via: "class_created" | "class_updated" | "session_moved" | "session_added" | "substitute_assigned" | "session_flag_cleared",
   request: AuditRequest | undefined,
 ) {
   if (gate.overridden.length === 0 || !gate.reasonCode) return;
@@ -907,6 +923,8 @@ export type ClassSessionView = {
   lessonTitle: string | null;
   /** Attendance is recorded: the session is not moved or cancelled any more (#101). */
   hasAttendance: boolean;
+  /** A closure re-plan created or put it back although it clashes: it needs fixing by hand (#102). */
+  clashFlagged: boolean;
 };
 
 export type ClassDetail = { cls: ClassView; timeZone: string; today: string; sessions: ClassSessionView[] };
@@ -946,6 +964,7 @@ export async function getClassDetail(tx: Tx, ctx: PermissionContext, classId: st
       lessonNumber: syllabusLesson.sequenceNo,
       lessonTitle: syllabusLesson.title,
       hasAttendance: sql<boolean>`exists (select 1 from ${attendance} a where a.tenant_id = ${classSession.tenantId} and a.class_session_id = ${classSession.id})`,
+      flaggedAt: classSession.clashFlaggedAt,
     })
     .from(classSession)
     .leftJoin(syllabusLesson, and(eq(syllabusLesson.tenantId, classSession.tenantId), eq(syllabusLesson.id, classSession.syllabusLessonId)))
@@ -973,6 +992,7 @@ export async function getClassDetail(tx: Tx, ctx: PermissionContext, classId: st
       lessonNumber: r.lessonNumber,
       lessonTitle: r.lessonTitle,
       hasAttendance: r.hasAttendance,
+      clashFlagged: r.flaggedAt !== null && (r.status === "scheduled" || r.status === "moved"),
     };
   });
   return { cls, timeZone, today: todayIn(timeZone, now), sessions };

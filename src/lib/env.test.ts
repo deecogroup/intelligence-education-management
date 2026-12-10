@@ -19,6 +19,12 @@ describe("parseEnv", () => {
     expect(parseEnv({}).FEATURE_IMPORT_WIZARD).toBe("off");
   });
 
+  it("switches the closure re-plan (#102) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_CLOSURE_REPLAN).toBe("off");
+    expect(parseEnv({ FEATURE_CLOSURE_REPLAN: "on" }).FEATURE_CLOSURE_REPLAN).toBe("on");
+    expect(() => parseEnv({ FEATURE_CLOSURE_REPLAN: "yes" })).toThrow();
+  });
+
   it("switches the substitute picker (#106) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_SUBSTITUTES).toBe("off");
     expect(parseEnv({ FEATURE_SUBSTITUTES: "on" }).FEATURE_SUBSTITUTES).toBe("on");
