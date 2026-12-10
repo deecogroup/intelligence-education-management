@@ -600,6 +600,18 @@ export const AUDIT_ACTIONS = [
   "pay_report.exported",
   /** The commission section of Reports → Pay and commission was exported (#170 AC4). Restricted as `commission`. */
   "commission_report.exported",
+  // One-off session changes (#101, migration 0104). Entity = the `class_session`, branch = the
+  // class's. Written in the same transaction as the session write and its `schedule_change` row.
+  // Metadata: ids (class, the log row, a replacement), UTC instants before and after, room and
+  // teacher ids, the reason code and whether a replacement was added; never the reason note, a
+  // class or person name. Keys avoid "session" and "note" (the sanitiser drops them). Not
+  // restricted: no figure of a restricted family.
+  /** A planner moved a session that is not taught (date, time, room or teacher; #101 AC1). */
+  "class_session.moved",
+  /** A planner cancelled a session that is not taught, with a reason (#101 AC2). */
+  "class_session.cancelled",
+  /** A planner added a one-off session, or the replacement of a cancelled one (#101 AC2, AC3). */
+  "class_session.added",
   // Teacher weekly availability (#103, migration 0105). Entity = the `teacher`, branch = the
   // branch whose week was saved. One entry per save (a save replaces the teacher's week at that
   // branch from a date). Metadata: the date, counts and weekdays only; never times of another
@@ -813,7 +825,10 @@ export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[numbe
 export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
 
 /** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
-export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked"] as const;
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added"] as const;
+
+/** `class_session.added` metadata.kind (#101): a one-off extra session, or the replacement of a cancelled one. */
+export const SESSION_ADDED_KINDS = ["one_off", "replacement"] as const;
 
 /**
  * What happened to the family's confirmation when a trial was booked (`trial.booked`

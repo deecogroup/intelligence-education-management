@@ -168,7 +168,7 @@ export const PERMISSION_RESOURCES = [
    */
   "teacher_timetable",
   /**
-   * A teacher's weekly availability (issue #103, defaults rows 12 and 242-243): weekly ranges per
+   * A teacher's weekly availability (issue #103, defaults rows 12 and 243-244): weekly ranges per
    * branch and days off. A teacher reads and writes their own; the owner, branch managers and HR
    * write it for teachers of their branches; accountants and sales read their branches
    * (read only). The week grid of a branch is not for teachers (their own week is the editor).

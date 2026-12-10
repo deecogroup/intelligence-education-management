@@ -15,6 +15,7 @@ import { withTenant } from "@/db/tenant";
 import { anonymousContext, type RequestContext, type UserContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0103, ROLLBACK_0103 } from "./rollback-0103";
+import { REAPPLY_0104, ROLLBACK_0104 } from "./rollback-0104";
 import { CLEAR_0105, DOWN_0105, REAPPLY_0105, ROLLBACK_0105, UP_0105 } from "./rollback-0105";
 
 const [A, B] = SEED_TENANTS;
@@ -198,12 +199,14 @@ describe("rollback of 0105 (drizzle/down/0105_teacher_availability.sql)", () => 
     const pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     const state = async (tx: postgres.TransactionSql) =>
       (
-        await tx<{ fn: number; policy: number; action: boolean }[]>`
+        await tx<{ fn: number; policy: number; action: boolean; older: boolean }[]>`
           select (select count(*)::int from pg_proc where proname = 'app_teacher_availability_elsewhere') as fn,
                  (select count(*)::int from pg_policies where tablename = 'teacher_availability'
                     and policyname = 'teacher_availability_reader') as policy,
                  (select pg_get_constraintdef(oid) like '%''availability.saved''%'
-                    from pg_constraint where conname = 'audit_log_action_check') as action`
+                    from pg_constraint where conname = 'audit_log_action_check') as action,
+                 (select pg_get_constraintdef(oid) like '%''class_session.added''%'
+                    from pg_constraint where conname = 'audit_log_action_check') as older`
       )[0];
     let out: Record<string, unknown> | undefined;
     try {
@@ -236,10 +239,21 @@ describe("rollback of 0105 (drizzle/down/0105_teacher_availability.sql)", () => 
     } finally {
       await pg.end({ timeout: 5 });
     }
-    const on = { fn: 1, policy: 1, action: true };
-    const off = { fn: 0, policy: 0, action: false };
-    expect(out).toEqual({ before: on, refused: "refused", down: off, up: on, at0099: off, last: on });
-    expect(ROLLBACK_0103.startsWith(`${ROLLBACK_0105}\n`)).toBe(true);
-    expect(REAPPLY_0103.endsWith(`\n${REAPPLY_0105}`)).toBe(true);
+    // `older`: 0104's class_session.* actions. DOWN_0105 restores 0104's list (they stay); the
+    // chain back to 0099 removes them too.
+    const on = { fn: 1, policy: 1, action: true, older: true };
+    const off = { fn: 0, policy: 0, action: false, older: true };
+    expect(out).toEqual({
+      before: on,
+      refused: "refused",
+      down: off,
+      up: on,
+      at0099: { ...off, older: false },
+      last: on,
+    });
+    expect(ROLLBACK_0104.startsWith(`${ROLLBACK_0105}\n`)).toBe(true);
+    expect(REAPPLY_0104.endsWith(`\n${REAPPLY_0105}`)).toBe(true);
+    expect(ROLLBACK_0103.startsWith(`${ROLLBACK_0104}\n`)).toBe(true);
+    expect(REAPPLY_0103.endsWith(`\n${REAPPLY_0104}`)).toBe(true);
   });
 });

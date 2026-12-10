@@ -21,6 +21,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { actionsRestoredBy } from "./audit-rollback";
 import { REAPPLY_0097, ROLLBACK_0097, UP_0097 } from "./rollback-0097";
 import { ACTIONS_0099, CLEAR_0099, DOWN_0099, REAPPLY_0099, ROLLBACK_0099, UP_0099 } from "./rollback-0099";
+import { REAPPLY_0103, ROLLBACK_0103 } from "./rollback-0103";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -541,10 +542,13 @@ describe("rollback of 0099 (drizzle/down/0099_pay_commission_report.sql)", () =>
       await insertEntry(tx);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       const before = await state(tx);
+      // 0103 and 0104 (#101, an audit action list) are newer: rolled back first, re-applied last.
+      await tx.unsafe(ROLLBACK_0103);
       await tx.unsafe(CLEAR_0099);
       await tx.unsafe(DOWN_0099);
       const down = await state(tx);
       await tx.unsafe(UP_0099);
+      await tx.unsafe(REAPPLY_0103);
       const up = await state(tx);
       await tx.unsafe(ROLLBACK_0099);
       const again = await state(tx);

@@ -64,6 +64,7 @@ import {
   room,
   roomBooking,
   salesTarget,
+  scheduleChange,
   schoolClass,
   student,
   studentCodeCounter,
@@ -157,6 +158,7 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
         await seedPayments(tx, t);
         await seedSchedule(tx, t);
         await seedStaffTime(tx, t);
+        await seedScheduleChanges(tx, t);
         await seedWeek4(tx, t);
         await seedStudentCare(tx, t);
         await seedPay(tx, t);
@@ -837,6 +839,33 @@ async function seedStaffTime(tx: Tx, t: SeedTenant): Promise<void> {
     .reduce((a, b) => (b.sequenceNo > a.sequenceNo ? b : a));
   await tx.update(classSession).set({ substituteTeacherId: t1.id }).where(eq(classSession.id, lastOfT3.id));
   await tx.update(classSession).set({ substituteTeacherId: null }).where(eq(classSession.id, lastOfT3.id));
+}
+
+/**
+ * Schedule change log (#101, 0104), entered as the owner: one `added` row per branch describing
+ * the last session of a class there as it is, so the log has rows in both branches (tenancy and
+ * branch-isolation suites) without moving, cancelling or adding a session (the schedule tests'
+ * counts stay). changed_by and changed_at are stamped by the database.
+ */
+async function seedScheduleChanges(tx: Tx, t: SeedTenant): Promise<void> {
+  const sc = t.records.schedule;
+  const rows = t.branches.map((b) => {
+    const last = sc.sessions
+      .filter((s) => s.branchId === b.id && s.status === "scheduled" && !s.substituteTeacherId)
+      .reduce((a, x) => (x.startsAt > a.startsAt ? x : a));
+    return {
+      tenantId: t.id,
+      branchId: b.id,
+      classId: last.classId,
+      classSessionId: last.id,
+      kind: "added" as const,
+      startsAt: new Date(last.startsAt),
+      endsAt: new Date(last.endsAt),
+      roomId: last.roomId,
+      teacherId: last.teacherId,
+    };
+  });
+  await tx.insert(scheduleChange).values(rows);
 }
 
 /** The seeded message that the system actor marks sent (seedMessageDelivery). */

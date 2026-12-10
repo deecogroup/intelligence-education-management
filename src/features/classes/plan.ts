@@ -219,6 +219,46 @@ export function planSessions(input: {
   return { sessions, total, closedDaysSkipped };
 }
 
+/**
+ * The slot of a replacement session (#101, defaults row 242): the first weekly-pattern slot that
+ * starts strictly after `after` (the start of the class's last session that is not cancelled),
+ * skipping days closed for the center or the class's branch (as `planSessions`, rows 20 and 28)
+ * and starts that a session of the class already has (`taken`: a cancelled session keeps its
+ * start, and the class has one session per start instant). Null when the pattern has no slot.
+ */
+export function replacementSlot(input: {
+  after: Date;
+  slots: readonly PlanSlot[];
+  branchId: string;
+  closures: readonly Closure[];
+  taken?: readonly Date[];
+}): { date: string; weekday: number; startTime: string; endTime: string; startsAt: Date; endsAt: Date } | null {
+  if (input.slots.length === 0) return null;
+  const slots = sortSlots(input.slots);
+  const closures = input.closures.filter((c) => c.branchId === null || c.branchId === input.branchId);
+  const closed = (day: string) => closures.some((c) => c.startDate <= day && day <= c.endDate);
+  const taken = new Set((input.taken ?? []).map((d) => d.getTime()));
+  let day = toLocal(input.after, slots[0].timeZone).date;
+  for (let walked = 0; walked <= MAX_PLAN_DAYS; walked++, day = addDays(day, 1)) {
+    const weekday = isoWeekday(day);
+    const todays = slots.filter((x) => x.weekday === weekday);
+    if (todays.length === 0 || closed(day)) continue;
+    for (const slot of todays) {
+      const startsAt = localToUtc(day, slot.startTime, slot.timeZone);
+      if (startsAt.getTime() <= input.after.getTime() || taken.has(startsAt.getTime())) continue;
+      return {
+        date: day,
+        weekday,
+        startTime: toHhMm(slot.startTime),
+        endTime: toHhMm(slot.endTime),
+        startsAt,
+        endsAt: localToUtc(day, slot.endTime, slot.timeZone),
+      };
+    }
+  }
+  return null;
+}
+
 /** Monday of the week (weeks start on Monday) that contains `date`. */
 export function mondayOf(date: string): string {
   return addDays(date, 1 - isoWeekday(date));

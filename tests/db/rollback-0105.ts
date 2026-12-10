@@ -1,12 +1,11 @@
 /**
  * Rolling back an older migration inside a test: 0105 (teacher availability, #103:
  * app_teacher_availability_elsewhere, the teacher_availability_reader policy and the
- * availability.saved audit action) is the newest migration (journal idx 83, after
- * 0103_earned_tuition_months, #323; 0104 is reserved by another thread), so every older chain rolls
- * it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0103
- * (tests/db/rollback-0103.ts) runs ROLLBACK_0105 first and REAPPLY_0103 (= UP_0103 + REAPPLY_0105)
- * re-applies it last, and every older chain goes through them. 0105 changes no table. Its down
- * script restores 0099's audit action list verbatim and refuses while availability.saved entries
+ * availability.saved audit action) is the newest migration (journal idx 84, after
+ * 0104_schedule_change, #101), so every older chain rolls it back first, as `pnpm db:rollback`
+ * would (newest first): ROLLBACK_0104 (tests/db/rollback-0104.ts) runs ROLLBACK_0105 first and
+ * REAPPLY_0104 (= UP_0104 + REAPPLY_0105) re-applies it last, and every older chain goes through
+ * them. 0105 changes no table. Its down script restores 0104's audit action list verbatim and refuses while availability.saved entries
  * exist, so CLEAR_0105 removes them first (owner role, inside the test's rolled-back transaction).
  */
 import { readFileSync } from "node:fs";

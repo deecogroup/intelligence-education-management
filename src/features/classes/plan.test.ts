@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, initialWeek, isoWeekday, localToUtc, mondayOf, monthPeriodEnd, planSessions, toLocal, totalSessions, type Closure, type PlanSlot } from "./plan";
+import { addDays, initialWeek, isoWeekday, localToUtc, mondayOf, monthPeriodEnd, planSessions, replacementSlot, toLocal, totalSessions, type Closure, type PlanSlot } from "./plan";
 
 // Session planning (issue #38): N sessions for a session-based course (AC1), the months sold for
 // a month-based one (AC2), closed days of the center or the class's branch skipped and pushed
@@ -233,5 +233,41 @@ describe("class calendar weeks (AC6)", () => {
     expect(initialWeek(sessions, "2026-12-07")).toBe("2027-01-04");
     expect(initialWeek(sessions, "2027-03-01")).toBe("2027-02-01");
     expect(initialWeek([], "2027-03-01")).toBeNull();
+  });
+});
+
+describe("replacement slot (#101)", () => {
+  const after = (date: string, time = "18:00") => localToUtc(date, time, HCM);
+  const next = (over: Partial<Parameters<typeof replacementSlot>[0]> = {}) =>
+    replacementSlot({ after: after("2027-01-06"), slots: monWed, branchId: B1, closures: [], ...over });
+
+  it("takes the first pattern slot strictly after the last session", () => {
+    // Wednesday 18:00 is the last session: the next slot is Monday.
+    expect(next()?.date).toBe("2027-01-11");
+    expect(next()?.startsAt.toISOString()).toBe("2027-01-11T11:00:00.000Z");
+    expect(next()?.endsAt.toISOString()).toBe("2027-01-11T12:30:00.000Z");
+    // Monday 18:00 is the last: the same week's Wednesday.
+    expect(next({ after: after("2027-01-04") })?.date).toBe("2027-01-06");
+  });
+
+  it("with two slots on one day, picks the later slot of the same day first", () => {
+    const slots = [slot(1, "08:00", "09:30"), slot(1, "18:00", "19:30"), slot(4, "18:00", "19:30")];
+    expect(next({ slots, after: after("2027-01-04", "08:00") })).toMatchObject({ date: "2027-01-04", startTime: "18:00" });
+    expect(next({ slots, after: after("2027-01-04", "18:00") })).toMatchObject({ date: "2027-01-07", startTime: "18:00" });
+  });
+
+  it("skips days closed for the center or the branch, and ignores other branches' closures", () => {
+    const closures: Closure[] = [{ branchId: null, startDate: "2027-01-11", endDate: "2027-01-12" }];
+    expect(next({ closures })?.date).toBe("2027-01-13");
+    expect(next({ closures: [{ branchId: B1, startDate: "2027-01-11", endDate: "2027-01-13" }] })?.date).toBe("2027-01-18");
+    expect(next({ closures: [{ branchId: B2, startDate: "2027-01-11", endDate: "2027-01-13" }] })?.date).toBe("2027-01-11");
+  });
+
+  it("skips starts the class already has (a cancelled session keeps its start)", () => {
+    expect(next({ taken: [after("2027-01-11")] })?.date).toBe("2027-01-13");
+  });
+
+  it("is null when the pattern has no slot", () => {
+    expect(next({ slots: [] })).toBeNull();
   });
 });

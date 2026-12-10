@@ -40,6 +40,7 @@ import {
   PAY_STATEMENT_EXPORT_FORMATS,
   PAY_STATEMENT_EXPORT_SCOPES,
   PAYROLL_PERIOD_STATUSES,
+  SCHEDULE_CHANGE_REASON_CODES,
   STAFF_ROLES,
   STUDENT_STATUSES,
   TRANSFER_KINDS,
@@ -58,6 +59,7 @@ import {
   CLASH_OVERRIDE_REASON_CODES,
   CLASH_OVERRIDE_VIA,
   OVERRIDABLE_CLASH_KINDS,
+  SESSION_ADDED_KINDS,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
   PROMOTION_AUDIT_FIELDS,
@@ -1286,6 +1288,45 @@ export const AUDIT_METADATA_SCHEMAS = {
   // Pay and commission report exports (#170, migration 0099): months and counts only.
   "pay_report.exported": PAY_COMMISSION_REPORT_EXPORT_METADATA,
   "commission_report.exported": PAY_COMMISSION_REPORT_EXPORT_METADATA,
+  // One-off session changes (#101, migration 0104): ids, UTC instants and codes; never the reason
+  // note, a class or person name. Entity = the class_session; `changeId` = its schedule_change row.
+  "class_session.moved": {
+    classId: z.uuid(),
+    changeId: z.uuid(),
+    /** Which of the four changed (at least one). */
+    fields: fieldList(["startsAt", "endsAt", "roomId", "teacherId"] as const),
+    startsAt: INSTANT,
+    endsAt: INSTANT,
+    roomId: z.uuid().nullable(),
+    teacherId: z.uuid().nullable(),
+    previousStartsAt: INSTANT,
+    previousEndsAt: INSTANT,
+    previousRoomId: z.uuid().nullable(),
+    previousTeacherId: z.uuid().nullable(),
+    reasonCode: z.enum(SCHEDULE_CHANGE_REASON_CODES).nullable(),
+  },
+  "class_session.cancelled": {
+    classId: z.uuid(),
+    changeId: z.uuid(),
+    startsAt: INSTANT,
+    endsAt: INSTANT,
+    reasonCode: z.enum(SCHEDULE_CHANGE_REASON_CODES),
+    /** The replacement session added in the same save; null when the planner unticked it (#101 AC2). */
+    replacementId: z.uuid().nullable(),
+  },
+  "class_session.added": {
+    classId: z.uuid(),
+    changeId: z.uuid(),
+    kind: z.enum(SESSION_ADDED_KINDS),
+    /** kind `replacement`: the cancelled session it makes up for. */
+    replacesId: z.uuid().nullable(),
+    sequenceNo: COUNT,
+    startsAt: INSTANT,
+    endsAt: INSTANT,
+    roomId: z.uuid().nullable(),
+    teacherId: z.uuid().nullable(),
+    reasonCode: z.enum(SCHEDULE_CHANGE_REASON_CODES).nullable(),
+  },
   // Teacher availability (#103, migration 0105): the date, counts and weekdays; never times.
   "availability.saved": {
     /** First local day the saved week applies (tenant zone). */

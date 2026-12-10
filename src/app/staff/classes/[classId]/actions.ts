@@ -3,6 +3,7 @@
 // Class roster (issue #39): Server Actions of the roster tab. 0007 order: requireStaff, then the
 // service (zod, authorize on the re-read class, withTenant transaction, audit). A refusal is
 // `auth.forbidden` with a permission.denied audit entry (handleStaffAction).
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
 import {
@@ -13,9 +14,11 @@ import {
   type StudentsAdded,
 } from "@/features/classes/roster";
 import { relinkLessonsOfClass } from "@/features/classes/lessons";
+import { addSession, cancelSession, moveSession, previewSessionChange, type SessionChangePreview, type SessionChangeSaved, type SessionRef } from "@/features/classes/session-changes";
+import { sessionChangesEnabled } from "@/features/classes/session-changes-flag";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
-import type { Result } from "@/lib/errors";
+import { fail, type Result } from "@/lib/errors";
 import { handleStaffAction } from "@/lib/permissions";
 
 export async function searchRosterCandidatesAction(input: unknown): Promise<Result<{ candidates: RosterCandidate[]; more: boolean }>> {
@@ -47,5 +50,52 @@ export async function relinkClassLessonsAction(input: unknown): Promise<Result<{
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => relinkLessonsOfClass({ tx, request }, session, input));
+  });
+}
+
+// One-off session changes (issue #101). Behind FEATURE_SESSION_CHANGES (off: not found, as if the
+// action did not exist). After a save the class detail is revalidated, so the page shows the
+// change without a client refresh.
+const CLASS_PAGE = "/staff/classes/[classId]";
+
+/** The editor's clash check (read only; the editor calls it, debounced). */
+export async function previewSessionChangeAction(input: unknown): Promise<Result<SessionChangePreview>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!sessionChangesEnabled()) return fail("not_found");
+    return withTenant(session.ctx, (tx) => previewSessionChange(tx, session, input));
+  });
+}
+
+export async function moveSessionAction(input: unknown): Promise<Result<SessionChangeSaved>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!sessionChangesEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => moveSession({ tx, request }, session, input));
+    if (result.ok) revalidatePath(CLASS_PAGE, "page");
+    return result;
+  });
+}
+
+export async function cancelSessionAction(input: unknown): Promise<Result<SessionChangeSaved & { replacement: SessionRef | null }>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!sessionChangesEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => cancelSession({ tx, request }, session, input));
+    if (result.ok) revalidatePath(CLASS_PAGE, "page");
+    return result;
+  });
+}
+
+export async function addSessionAction(input: unknown): Promise<Result<SessionChangeSaved>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!sessionChangesEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => addSession({ tx, request }, session, input));
+    if (result.ok) revalidatePath(CLASS_PAGE, "page");
+    return result;
   });
 }

@@ -116,9 +116,10 @@ const addToClass = (classId: string, e: { id: string; studentId: string; branchI
 const insertAttendance = (s: (typeof sc.sessions)[number], ce: (typeof sc.classEnrolments)[number], status = "present") =>
   sql`insert into attendance (tenant_id, branch_id, class_session_id, class_id, class_enrolment_id, student_id, status)
       values (${A.id}, ${s.branchId}, ${s.id}, ${s.classId}, ${ce.id}, ${ce.studentId}, ${status}) returning id`;
-/** Move a session so it started `minutesAgo` minutes ago (negative: starts in the future). */
+/** Move a session so it started `minutesAgo` minutes ago (negative: starts in the future). The room is cleared so no
+ * seeded session in the same room at the current time of day can trigger the room-clash check. */
 const startedAgo = (tx: Tx, s: { id: string }, minutesAgo: number) =>
-  tx.execute(sql`update class_session set starts_at = now() - make_interval(mins => ${minutesAgo}),
+  tx.execute(sql`update class_session set room_id = null, starts_at = now() - make_interval(mins => ${minutesAgo}),
                    ends_at = now() - make_interval(mins => ${minutesAgo}) + interval '90 minutes'
                  where id = ${s.id}`);
 const setSetting = (tx: Tx, key: string, value: unknown) =>

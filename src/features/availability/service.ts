@@ -1,5 +1,5 @@
 // Teacher weekly availability (issue #103, slice C; architecture.md "Migrated: teacher weekly
-// availability"; defaults rows 12, 225, 242, 243). Rules:
+// availability"; defaults rows 12, 225, 243, 244). Rules:
 // - Who: permission `teacher_availability`. A teacher reads and writes their own (the profile
 //   linked to the login decides; another teacher's id is a ForbiddenError before anything else is
 //   read); the owner, branch managers and HR write for teachers of their branches; accountants and

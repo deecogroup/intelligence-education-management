@@ -82,6 +82,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_PORTAL_CONSENT must be on or off" })),
+    // One-off session changes (#101): move, cancel or add a session from the class detail. Off by
+    // default until the story is done and the owner has agreed row 242 of the defaults register.
+    FEATURE_SESSION_CHANGES: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_SESSION_CHANGES must be on or off" })),
     // Teacher weekly availability screens (#103): "on" shows the editor and the week grid. Off by
     // default until the pilot center has agreed the wording; the service and the database rules are
     // always in place.
