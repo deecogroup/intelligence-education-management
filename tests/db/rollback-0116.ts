@@ -1,12 +1,12 @@
 /**
  * Rolling back an older migration inside a test: 0116 (class test sheets, #173: class_assessment,
  * the assessment link, the sheet and portal readers, the portal read policies on assessment and
- * the class_assessment.* audit actions) is the newest migration (journal idx 89, after
- * 0113_leave_decisions), so every older chain rolls it back first, as `pnpm db:rollback` would
- * (newest first): ROLLBACK_0113 (tests/db/rollback-0113.ts) runs ROLLBACK_0116 first and
- * REAPPLY_0113 (= UP_0113 + REAPPLY_0116) re-applies it last, and every older chain goes through
- * them. Its down script refuses while class_assessment.* audit entries exist, so CLEAR_0116
- * removes them first (owner role, inside the test's rolled-back transaction); the sheets are
+ * the class_assessment.* audit actions) is the newest migration (journal idx 90, after
+ * 0114_password_reset), so every older chain rolls it back first, as `pnpm db:rollback` would
+ * (newest first): ROLLBACK_0114 (tests/db/rollback-0114.ts) runs ROLLBACK_0116 first and
+ * REAPPLY_0114 (= UP_0114 + REAPPLY_0116) re-applies it last, and every older chain
+ * (ROLLBACK_0113, ROLLBACK_0112, ...) goes through them. Its down script refuses while
+ * class_assessment.* audit entries exist, so CLEAR_0116 removes them first (owner role, inside the test's rolled-back transaction); the sheets are
  * dropped by the down script itself (linked results stay as unlinked class results).
  */
 import { readFileSync } from "node:fs";

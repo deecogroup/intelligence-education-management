@@ -434,6 +434,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `oneTimeCode` | Mã xác nhận | OTP, mã xác thực | |
 | `signIn` / `signOut` | Đăng nhập / Đăng xuất | Login | |
 | `portalLink` | Liên kết đăng nhập | Link, đường dẫn | The link in a Zalo or SMS message that opens the portal. Single use, expires. Say "liên kết". |
+| `passwordReset` | Đặt lại mật khẩu | Khôi phục mật khẩu, Lấy lại mật khẩu | Staff only (#179): sign-in link "Quên mật khẩu?" opens the page that emails a single-use link ("liên kết", valid 60 phút); the next page sets "mật khẩu mới". The page never says whether an email has an account. Portal users keep codes. |
 | `zaloOa` | Zalo OA | | Brand name, keep as is. |
 | `message` | Tin nhắn | | |
 | `messageTemplate` | Mẫu tin nhắn | Template | |

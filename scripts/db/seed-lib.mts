@@ -716,6 +716,11 @@ async function seedSignIn(tx: Tx, t: SeedTenant): Promise<void> {
   });
   // One failed portal code check from the same documentation IP (its /32 bucket, 0010).
   await tx.insert(codeCheckFailure).values({ tenantId, ip: "192.0.2.10/32" });
+  // One password reset request (#179, 0114) for an email no login has, from the same documentation
+  // IP, through the only writer (its digest is random, so it never counts towards a real limit).
+  await tx.execute(
+    sql`select * from app_password_reset_request('nobody@seed.invalid', ${unusableDigest()}, '192.0.2.10/32', 1000, 1000, 60)`,
+  );
 }
 
 /**
@@ -983,6 +988,8 @@ async function seedStaffMessage(tx: Tx, t: SeedTenant): Promise<void> {
     .insert(staffMessage)
     .values({ tenantId: t.id, messageType: "password_reset", userId: teacherLogin.id })
     .returning({ id: staffMessage.id });
+  // Its link, minted as the worker mints it (#179, 0114): the hash of random bytes nobody knows.
+  await tx.execute(sql`select app_password_reset_mint(${row.id}, ${unusableHash()})`);
   const now = new Date();
   await tx
     .update(staffMessage)

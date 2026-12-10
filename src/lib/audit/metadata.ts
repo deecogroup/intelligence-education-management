@@ -41,6 +41,7 @@ import {
   PAY_STATEMENT_EXPORT_FORMATS,
   PAY_STATEMENT_EXPORT_SCOPES,
   PAYROLL_PERIOD_STATUSES,
+  PASSWORD_RESET_REQUEST_OUTCOMES,
   SCHEDULE_CHANGE_REASON_CODES,
   STAFF_ROLES,
   STUDENT_STATUSES,
@@ -1407,6 +1408,11 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** The manager wrote a note (its text is never logged). */
     explained: z.boolean(),
   },
+  // Staff password reset (#179, migration 0114): an outcome code or a count only; never the
+  // email, its HMAC, the IP bucket (the entry's ip_address holds the request's IP), the token or
+  // the password.
+  "auth.password_reset_requested": { outcome: z.enum(PASSWORD_RESET_REQUEST_OUTCOMES) },
+  "auth.password_reset": { devicesSignedOut: COUNT },
   // Class test sheets (#173, migration 0116): never a score, level, comment, scale label or student id.
   "class_assessment.created": CLASS_ASSESSMENT_METADATA,
   "class_assessment.updated": {

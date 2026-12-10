@@ -638,6 +638,22 @@ export const AUDIT_ACTIONS = [
   // counts; never the reason, the decision's note or a time of day. Not restricted.
   /** The owner or a branch manager approved or declined one branch's part of a leave request (#105 AC6). */
   "leave.decided",
+  // Staff password reset (#179, migration 0114, ADR 0004 §9). Entity = the `app_user` when the
+  // email matched a login, else none; branch = null (a login is tenant-level). Metadata: an
+  // outcome code or a count; never the email, its HMAC, the token or the password. Not restricted.
+  /**
+   * Someone asked for a password reset link on the sign-in page (#179 AC1). Actor = `anonymous`.
+   * Metadata: `outcome` (PASSWORD_RESET_REQUEST_OUTCOMES: queued, unknown_account, not_active,
+   * throttled); the page answered the same way for all of them.
+   */
+  "auth.password_reset_requested",
+  /**
+   * A staff member set a new password with a reset link (#179 AC2): every session of the login
+   * was ended. Actor = the user (no session yet); entity = the `app_user`. Metadata:
+   * `devicesSignedOut`, the number of sessions ended (the generic sanitiser drops any key naming
+   * a session).
+   */
+  "auth.password_reset",
   // Class test sheets (#173, migration 0116). Entity = the `class_assessment` (the sheet), branch =
   // the class's. Metadata: ids, the kind, the day, the top of the scale, changed field names and
   // counts; never a score, a level, a comment, the scale's label or a student id (results of
