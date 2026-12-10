@@ -663,6 +663,19 @@ export const AUDIT_ACTIONS = [
   "substitute.assigned",
   /** The owner or a branch manager removed a session's substitute (#106 AC3, AC5). */
   "substitute.removed",
+  // Closure re-plan (#102, migration 0117). One summary entry per confirmed batch, next to the
+  // per-session class_session.cancelled / .added / .moved entries (and their schedule_change rows)
+  // it wrote. Entity = the `holiday` (for a restore: the removed or changed closure's id), branch =
+  // the closure's branch (null = center-wide). Metadata: dates, scope and counts only. Not restricted.
+  /** Sessions on the days of a new or extended closure were cancelled and replaced at the end (#102 AC2). */
+  "holiday.sessions_replanned",
+  /** Sessions cancelled for a closure that was removed or shortened were put back on their day (#102 AC4). */
+  "holiday.sessions_restored",
+  /**
+   * A planner cleared the "needs fixing" flag of a session the re-plan created or put back with a
+   * clash (#102 AC3), after a fresh clash check. Entity = the `class_session`, branch = its branch.
+   */
+  "class_session.flag_cleared",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -872,7 +885,14 @@ export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[numbe
 export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
 
 /** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
-export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned"] as const;
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned", "session_flag_cleared"] as const;
+
+/**
+ * Why a session is flagged for fixing by hand after a closure re-plan (#102 AC3; audit metadata
+ * `problems`): a clash kind of #100's check, or the class's room or teacher could not be given.
+ */
+export const SESSION_FLAG_PROBLEMS = ["teacher", "teacher_unavailable", "room", "student", "closed_day", "capacity", "no_room", "no_teacher"] as const;
+export type SessionFlagProblem = (typeof SESSION_FLAG_PROBLEMS)[number];
 
 /** `class_session.added` metadata.kind (#101): a one-off extra session, or the replacement of a cancelled one. */
 export const SESSION_ADDED_KINDS = ["one_off", "replacement"] as const;

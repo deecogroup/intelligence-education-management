@@ -14,7 +14,7 @@
 // - No parent message and no notice to the substitute here (out of scope, #139 reads the log).
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { classSession, SCHEDULE_CHANGE_REASON_CODES, SCHEDULE_NOTE_MAX, schoolClass, scheduleChange, teacher, type Tx } from "@/db";
+import { classSession, MANUAL_SCHEDULE_CHANGE_REASON_CODES, SCHEDULE_CHANGE_REASON_CODES, SCHEDULE_NOTE_MAX, schoolClass, scheduleChange, teacher, type Tx } from "@/db";
 import { toLocal } from "@/features/classes/plan";
 import { auditClashOverride, fieldErrors, gateClashes, tenantTimeZone } from "@/features/classes/service";
 import type { ClashDraft } from "@/features/clashes/types";
@@ -42,7 +42,7 @@ const note = z
 const common = {
   sessionId: idSchema,
   version: z.number().int().min(1),
-  reasonCode: z.enum(SCHEDULE_CHANGE_REASON_CODES).nullish(),
+  reasonCode: z.enum(MANUAL_SCHEDULE_CHANGE_REASON_CODES).nullish(),
   reasonNote: note,
 };
 const assignSchema = z.strictObject({

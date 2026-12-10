@@ -1960,7 +1960,8 @@
         "center_closed": "Trung tâm nghỉ",
         "family_request": "Phụ huynh đề nghị",
         "low_attendance": "Ít học viên",
-        "other": "Lý do khác"
+        "other": "Lý do khác",
+        "closure_removed": "Bỏ ngày nghỉ"
       },
       "addReplacement": "Thêm một buổi học vào cuối lịch để học viên không mất buổi",
       "replacementAt": "Buổi học thêm vào: {when}",
@@ -6721,7 +6722,10 @@
       "auth_password_reset_requested": "Yêu cầu đặt lại mật khẩu",
       "auth_password_reset": "Đặt lại mật khẩu",
       "substitute_assigned": "Phân công giáo viên dạy thay",
-      "substitute_removed": "Bỏ giáo viên dạy thay"
+      "substitute_removed": "Bỏ giáo viên dạy thay",
+      "holiday_sessions_replanned": "Dời các buổi học trùng ngày nghỉ về cuối lịch",
+      "holiday_sessions_restored": "Đưa các buổi học về lại ngày cũ sau khi bỏ ngày nghỉ",
+      "class_session_flag_cleared": "Bỏ đánh dấu cần xử lý của buổi học"
     },
     "entity": {
       "tenant": "Trung tâm",

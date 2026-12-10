@@ -9151,7 +9151,9 @@ or `schedule_change` a `substitute` row, then drops the function and restores 01
 CHECKs and 0114's audit action list verbatim (substitutes on sessions stay: the column predates
 0115). `ROLLBACK_0115` / `REAPPLY_0115` (`tests/db/rollback-0115.ts`) clear both first;
 `ROLLBACK_0114` runs `ROLLBACK_0115` first and `REAPPLY_0114` (= `UP_0114` + `REAPPLY_0115`)
-re-applies it last, so `ROLLBACK_0113` and every older chain do too. Tests: `tests/db/substitutes.test.ts` (as
+re-applies it last, so `ROLLBACK_0113` and every older chain do too. 0117 (#102) is newer:
+`ROLLBACK_0115` runs `ROLLBACK_0117` first and `REAPPLY_0115` (= `UP_0115` + `REAPPLY_0117`)
+re-applies it last. Tests: `tests/db/substitutes.test.ts` (as
 `iem_app`: the kind's guard and shape, who writes the log; the substitute sees session, roster,
 lesson and report and the previous one loses them, the class teacher keeps read only; the
 substitute's own branch manager sees `busy` only and no log; the definer's rows, flags, refusals,
@@ -9388,6 +9390,263 @@ and 375 px (the substitute's timetable shows the lesson and opens attendance). *
 and 1280 px in the PR, refresh the visual guide image in `docs/design/` for the cover list
 (`scripts/design/capture-screens.mts`). Mention defaults rows 250 and 251 in the PR. Keep #105's
 cover list as it is: 28-day default window, `MAX_COVER_DAYS` 92 (#359).
+
+### Migrated: closure re-plan (issue #102, `drizzle/0117_closure_replan.sql`)
+
+Journal idx 91, tag `0117_closure_replan` (`when` 1796913000000, after `0115_substitutes`, idx 90,
+#106; snapshot `0117_snapshot.json` chained after `0115_snapshot.json`). 0116 is held by #173 (open
+PR): whichever of the two lands later takes the next idx, rechains after the newest snapshot on main
+and, if it changes the audit action list, writes the union. The whole migration is generated from
+`src/db/schema.ts` (no hand-written SQL). Rollback `drizzle/down/0117_closure_replan.sql` refuses
+while a `holiday.sessions_replanned` / `holiday.sessions_restored` / `class_session.flag_cleared`
+entry, a `closure_removed` log row, a flagged session, or two sessions of one class at one start
+exist; then restores 0015's full unique constraint, 0104's reason list and 0115's action list
+verbatim and drops the column. `ROLLBACK_0117` (`tests/db/rollback-0117.ts`) clears those first;
+`ROLLBACK_0115` runs it first and `REAPPLY_0115` (= `UP_0115` + `REAPPLY_0117`) re-applies it last,
+so every older chain inherits it (0015's rollback test runs `ROLLBACK_0117` first: its down cannot
+drop the partial index). Tests: `tests/db/closure-replan.test.ts` (as `iem_app`: put-back next to a
+cancelled original allowed, next to a live one and un-cancelling refused; the flag written by
+planners, not by a teacher, HR, an accountant or another branch; the teacher still marks a flagged
+session taught; the reason code; the three audit actions; rollback refusals, down/up, chain).
+Slice C, behind a new flag `FEATURE_CLOSURE_REPLAN` (the holiday screen keeps today's "sessions are
+not moved" note while it is off). Defaults rows 20, 28, 252 and 253.
+
+**What already existed and is reused unchanged.** #101's cancel with replacement (session status
+`cancelled`, `schedule_change` rows `cancelled` with reason `center_closed` and `replacement` with
+`replaces_change_id`, `class_session.cancelled` / `.added` entries), `replacementSlot` (`plan.ts`:
+the class's first weekly slot strictly after its last session that is not cancelled, skipping days
+closed for the center or the branch; month-based courses the same, row 28), #101's move (`moved`
+row), `schedule_change_guard` (write the session first, then the log row), `app_room_clash_check`
+(cancelled sessions never clash; 23P01 `room_double_booking`), `class_session_busy_sync`,
+`relinkClassLessons`, `checkClashes` (#100), the holiday table, its policies and the
+`holidays` / `center_holidays` permissions (row 20). No new table, definer, policy or permission
+resource.
+
+**Schema (0117).**
+
+- `class_session.clash_flagged_at timestamptz NULL`, the "needs fixing" flag of AC3: set (`now()`) by
+  this service on a replacement or put-back session it writes although the check found a problem
+  (below); cleared (`NULL`) by #101's `moveSession` and `cancelSession` on that session (both set it
+  to NULL in their UPDATE: a move passes #100's gate, a cancelled session needs nothing) and by
+  `clearSessionFlag`. Regeneration deletes untaught sessions, flags with them. Written under the
+  existing class_session policies: planners of the branch (`app_can_plan_schedule`); a teacher's
+  update may change only the status (`class_session_guard` compares the whole row), so a teacher
+  cannot clear it and still marks a flagged session taught (the flag stays; readers ignore it on
+  taught and cancelled sessions). Partial index `class_session_tenant_flagged_idx (tenant_id,
+  class_id) WHERE clash_flagged_at IS NOT NULL`.
+- `class_session_tenant_class_starts_key` is now a partial UNIQUE INDEX `WHERE status <>
+  'cancelled'` (same name: #101's 23505 mapping is unchanged). A session can stand at the start of a
+  cancelled one of its class (the restore, AC4; also a one-off move into a cancelled slot), never at
+  the start of a live one, and a cancelled session cannot come back next to a live one (23505).
+- Reason code `closure_removed` (`SCHEDULE_CHANGE_REASON_CODES`, CHECK
+  `schedule_change_reason_code_check`): the restore's `moved` / `added` rows only. Planners never pick
+  it: the #101 editor, `session-changes.ts` and `substitutes/service.ts` validate against
+  `MANUAL_SCHEDULE_CHANGE_REASON_CODES` (the six of #101).
+- Audit actions `holiday.sessions_replanned`, `holiday.sessions_restored` (entity `holiday`,
+  branch = the closure's, NULL = center-wide; a restore uses the removed or changed closure's id) and
+  `class_session.flag_cleared` (entity `class_session`, branch = its branch). Not restricted.
+  Metadata (`src/lib/audit/metadata.ts`, codes, dates, counts, ids only; never a closure or class
+  name): replanned `startDate`, `endDate`, `scope`, `classCount`, `cancelledCount`,
+  `replacementCount`, `flaggedCount`, `noSlotCount`, `skippedCount`; restored `startDate`, `endDate`,
+  `scope` (the closure before the change), `classCount`, `movedBackCount`, `addedCount`,
+  `flaggedCount`, `skippedCount`; flag_cleared `classId`, `startsAt`, `flaggedAt`, `problems`
+  (`SESSION_FLAG_PROBLEMS`: the #100 clash kinds plus `no_room`, `no_teacher`). The per-session
+  entries gain optional keys: `class_session.cancelled.holidayId`; `class_session.added` and
+  `class_session.moved` `holidayId`, `flagged`, `problems`. `CLASH_OVERRIDE_VIA` gains
+  `session_flag_cleared`. Labels in `messages/vi.json` (`auditLog.action.*`,
+  `classes.sessionEditor.reasons.closure_removed`): ux-content may reword.
+
+**Module** `src/features/holidays/replan.ts` (slice C; types in `replan-types.ts`). It owns the
+batch flows and calls the classes module of the same slice; other slices do not call it. #101's
+write steps are **extracted, not copied**: move the bodies of `cancelSession`'s and `moveSession`'s
+savepoints and `addSession`'s insert into exported helpers of `session-changes.ts` that take an
+already locked class and session (`writeCancel(sp, ctx, cls, session, { reasonCode, holidayId? })`,
+`writeAddedSession(sp, ctx, cls, values, { kind: "added" | "replacement", replacesChangeId?,
+reasonCode?, holidayId?, flaggedAt? })`, `writeMove(sp, ctx, cls, session, values, { reasonCode,
+holidayId?, flaggedAt? })`), each writing session, log row and its audit entry exactly as today;
+`relinkClassLessons` and `updatePlannedEnd` stay with the caller (once per class in a batch). The
+single-session saves keep their behaviour and tests.
+
+```ts
+// replan-types.ts
+export const MAX_REPLAN_BATCH = 200;          // sessions per confirm (preview lists the same first 200)
+type SkipReason = "not_affected" | "taught" | "has_attendance" | "cancelled" | "class_closed"
+  | "in_past" | "still_closed" | "already_back";
+type ProposedSlot = { startsAt: string; endsAt: string; problems: SessionFlagProblem[] };  // UTC ISO
+export type ClosureReplanPreview = {
+  holidayId: string; holidayVersion: number; scope: "center" | "branch"; branchId: string | null;
+  startDate: string; endDate: string; timeZone: string;
+  total: number;                              // affected sessions in all (may exceed the batch)
+  classes: {
+    classId: string; classCode: string; className: string; branchId: string;
+    plannedEndDate: { from: string | null; to: string | null };
+    sessions: { id: string; sequenceNo: number; startsAt: string; endsAt: string; status: "scheduled" | "moved";
+                inPast: boolean; replacement: ProposedSlot | null }[];   // null: no slot within MAX_PLAN_DAYS
+    kept: { id: string; startsAt: string; reason: "taught" | "has_attendance" }[];  // on the closed days, untouched
+  }[];                                        // by class code, sessions by start; at most MAX_REPLAN_BATCH sessions
+};
+export type ClosureReplanResult = {
+  cancelled: number; replaced: number; flagged: number; noSlot: number;
+  skipped: { id: string; reason: SkipReason }[];
+  classes: { classId: string; plannedEndDate: string | null; flaggedSessionIds: string[] }[];
+  remaining: number;                          // affected sessions still on the closure after this batch
+};
+export type ClosureRestorePreview = {
+  timeZone: string; total: number;
+  classes: { classId: string; classCode: string; className: string; branchId: string;
+    sessions: { cancelledId: string; sequenceNo: number; startsAt: string; endsAt: string;
+                how: "move_back" | "add"; replacementId: string | null; problems: SessionFlagProblem[] }[] }[];
+};
+export type ClosureRestoreResult = {
+  movedBack: number; added: number; flagged: number; skipped: { id: string; reason: SkipReason }[];
+  classes: { classId: string; plannedEndDate: string | null; flaggedSessionIds: string[] }[];
+};
+
+// replan.ts
+previewClosureReplan(tx, ctx, raw: { holidayId: string }): Promise<Result<ClosureReplanPreview>>
+confirmClosureReplan(deps: ClassDeps, ctx, raw: { holidayId: string; version: number; sessionIds: string[] })
+  : Promise<Result<ClosureReplanResult>>      // sessionIds: 1..MAX_REPLAN_BATCH, from the preview
+previewClosureRestore(tx, ctx, raw: { branchId: string | null; startDate: string; endDate: string;
+  ignoreHolidayId?: string })                 // the closure before the change; ignore = treat it as gone (delete dialog)
+  : Promise<Result<ClosureRestorePreview>>
+confirmClosureRestore(deps: ClassDeps, ctx, raw: { holidayId: string; branchId: string | null; startDate: string;
+  endDate: string; cancelledSessionIds: string[] }): Promise<Result<ClosureRestoreResult>>   // 1..MAX_REPLAN_BATCH
+clearSessionFlag(deps: ClassDeps, ctx, raw: { id: string; version: number; clashOverride?: ClashOverrideInput })
+  : Promise<Result<{ id: string; version: number }>>
+// HolidayView (listHolidays) gains `pendingCount: number | null`: affected sessions still on the closure
+// (null when !canEdit); one grouped statement for the whole list, not one per closure.
+// ClassView (listClasses) gains `flaggedSessionCount`; ClassDetail sessions gain `clashFlagged: boolean`
+// (both: clash_flagged_at IS NOT NULL and status in ('scheduled','moved'); one grouped statement).
+```
+
+**Permissions.** Replan and restore: `canWriteHoliday(ctx, scopeBranchId)` (center-wide: the owner,
+`center_holidays`; a branch: the owner or a branch manager of it, `holidays`), checked with
+`authorize` (403 and a `permission.denied` entry), **and** `authorize(ctx, "write", "classes",
+cls.branchId)` per class (owner and managers hold it). A center-wide closure touches every branch;
+only the owner writes one, and the owner holds every branch. HR, accountant, sales, teacher: 403.
+Previews need the same rights (they show what a confirm would write). `clearSessionFlag`: `write
+classes` at the session's branch (owner, branch manager, sales, row 41); override clashes need
+`schedule.clash_override_roles` (#100). Another tenant's or a hidden holiday, class or session: 404
+(row security).
+
+**Which sessions** ("affected", AC1, row 252). Sessions of classes with status `planned` or `open`,
+status `scheduled` or `moved`, whose local date (tenant zone, `starts_at`) lies in the closure's
+`[startDate, endDate]`, at the closure's branch or, center-wide, at any branch; past ones included
+(`inPast`). Not affected but listed as `kept`: `taught`, or with attendance (#101's refusals). One
+statement for the list (`class_session` join `class`, `NOT EXISTS attendance`, index
+`class_session_tenant_branch_starts_idx` on the UTC bounds of the local range), one for the kept
+ones, one each for patterns, closures and every session of the listed classes (for `replacementSlot`);
+never a query per class or per session.
+
+**Preview** (read only, AC1). The client calls it right after `createHolidayAction` /
+`updateHolidayAction` succeeds (and from a "Dời buổi học" button on a closure with `pendingCount >
+0`). It lists the first `MAX_REPLAN_BATCH` affected sessions by class code then start, with each
+class's replacements computed in memory: for each session in start order, `replacementSlot({ after:
+<latest start among the class's sessions that are not cancelled and not in this batch, and its
+replacements so far>, slots, branchId, closures (this one
+included), taken: <every session start of the class plus replacements so far> })`. Then one
+`checkClashes` per class with all its replacements (`classId`, `excludeSessionIds` = its affected
+ids, the class's teacher and room, `maxStudents`), giving `problems` per slot: every clash kind
+except a `capacity` warning, plus `no_room` / `no_teacher` when the class has none. Preview checks
+per class do not see each other's replacements (the confirm does); the panel says the final check
+runs on confirm.
+
+**Confirm** (AC2, AC3, AC5), one `withTenant` transaction:
+
+1. Validate (zod: uuids, 1..200 distinct ids); `authorize` scope; `SELECT ... FOR UPDATE` the holiday
+   row (not visible: 404; `version` differs: `conflict.stale`, re-preview). This lock serialises two
+   confirms of one closure, and edits of it, with this batch.
+2. Read the given sessions with their classes; lock the classes `SELECT ... FOR UPDATE ... ORDER BY
+   id` in one statement, then the sessions `FOR UPDATE ORDER BY id` (lock order as #99/#101: class,
+   then sessions; one global order across classes so two batches cannot deadlock). Re-check each
+   session against "affected" under the locks; others go to `skipped` with a reason (a double
+   confirm skips everything and writes nothing: idempotent).
+3. Per class, in class id order, sessions in start order: compute the replacements as the preview
+   does (from the locked rows), run one `checkClashes` for them (after the classes before it were
+   written, so it sees their replacements), then in one savepoint per class: `writeCancel` (reason
+   `center_closed`, `holidayId`) for each session; for each replacement `writeAddedSession(kind
+   "replacement", replacesChangeId, holidayId)` with the class's teacher and room, `clash_flagged_at
+   = now()` when `problems` is not empty. Each replacement insert runs in its own savepoint: a 23P01
+   `room_double_booking` (a concurrent writer took the room after the check) retries it once with
+   room NULL and `no_room`; a 23514 teacher not at the branch or inactive (`guardFailure`) retries
+   with teacher NULL and `no_teacher`; an inactive room likewise with room NULL. No `classes.clashes`
+   refusal and no override entry in this flow: the flag is the record (AC3). No slot: the session is
+   cancelled without a replacement (`noSlot`).
+4. Per class: `relinkClassLessons`, `updatePlannedEnd` (once, not per session).
+5. One `holiday.sessions_replanned` entry with the counts when anything changed; the per-session
+   `class_session.cancelled` / `.added` entries come from the helpers. `remaining` = affected count
+   after the writes. The client repeats confirm with the next preview until `remaining` is 0.
+
+**Restore** (AC4). Removing or shortening a closure never changes sessions. After
+`deleteHolidayAction` / `updateHolidayAction` succeeds, the client calls `previewClosureRestore`
+with the closure's values **before** the change (the delete dialog may call it first with
+`ignoreHolidayId` to say how many could come back). Candidates: sessions with status `cancelled`
+whose `cancelled` log row has reason `center_closed`, at a branch in the scope, original local date
+in the range and **not closed now** (no remaining center or branch closure covers it, ignoring
+`ignoreHolidayId`), original start after now, class `planned` or `open`, and no live session of the
+class at that start (else `already_back`). `how`: `move_back` when the replacement (the
+`replacement` row with `replaces_change_id` = that cancel row, its `class_session_id`) is `scheduled`
+or `moved`, not taught, without attendance; else `add`. Confirm (1..200 ids, nothing preselected or
+all preselected is a ux-content call): same locking as the replan without a holiday row (classes
+then sessions, by id; the class lock makes a double confirm skip with `already_back`), per class one
+`checkClashes` on the restored slots (`excludeSessionIds` = the replacements being moved), then
+`writeMove` of the replacement to the cancelled session's start, end, room and teacher (reason
+`closure_removed`; substitute cleared when it equals the teacher, as #101) or `writeAddedSession(kind
+"added", reason `closure_removed`)`, flagged as in the replan; relink and planned end per class; one
+`holiday.sessions_restored` entry. The cancelled session and its history stay; the put-back session
+keeps its own number (#101: numbers never change).
+
+**Clearing a flag** (`clearSessionFlag`, AC3). Lock class then session; `version` check
+(`conflict.stale`); not flagged, cancelled or taught: ok, nothing written (idempotent). Run
+`checkClashes` on the session as it is (effective teacher = substitute or teacher, its room,
+`classId`, `excludeSessionIds: [id]`) through `gateClashes`: blocked (room double booking, room
+capacity) → `classes.clashes`; a teacher or student clash needs `clashOverride` from an allowed role
+(`classes.clash_override_not_allowed` otherwise; with it `class.clash_overridden` via
+`session_flag_cleared`). Then `clash_flagged_at = NULL`, `version + 1` and `class_session.flag_cleared`
+with the problems still found (`no_room` / `no_teacher` included: the planner accepts them). No
+schedule_change row (nothing about the session changed).
+
+| Error code | HTTP | When |
+|---|---|---|
+| `validation.invalid` | 400 | bad input, 0 or more than 200 ids, duplicates |
+| `forbidden` | 403 | not allowed for the closure's scope or a class's branch (HR, accountant, sales, teacher; a manager of another branch) |
+| `not_found` | 404 | holiday, session or class not visible |
+| `conflict.stale` | 409 | holiday `version` (confirm) or session `version` (`clearSessionFlag`) differs |
+| `classes.clashes`, `classes.clash_override_not_allowed` | 409 / 403 | `clearSessionFlag` only, as #100 |
+
+Nothing else is refused per session: sessions that no longer qualify are reported in `skipped`.
+
+**Screens** (desktop-first, works at 375 px; strings in `messages/vi.json`, glossary terms
+`holiday` "Ngày nghỉ", `replacementSession` "Buổi học thêm vào cuối lịch"): the holiday calendar
+opens an impact dialog after a save (classes, sessions with old date → new date, kept ones, problems,
+"Xác nhận dời n buổi"), a pending badge per closure, a restore dialog after a delete or a shortening;
+the class list shows a "cần xử lý" count, the class detail marks flagged sessions with the problems
+(one `checkClashes` per class for its flagged sessions, ≤ 400) and a "Đã xử lý" action. No parent
+message (#139 reads the log; week 4).
+
+**Builder checklist (#102).** Flag `FEATURE_CLOSURE_REPLAN` (`.env.example`, `src/lib/env.ts` +
+test, `.github/workflows/demo.yml` and `playwright.config.ts` as #106 did); extract #101's write
+helpers without changing its behaviour (its tests pass unchanged) and add the flag clearing to
+`moveSession` / `cancelSession`; errors none new; i18n (ux-content, glossary) for the dialogs,
+badges, problems and the reason label. Tests: unit (`replan` slot sequence for 1, 2 and 3 sessions of
+a class with a two-slot week, a closure inside the walk, a month-based class, no slot;
+problems mapping), `tests/db/closure-replan-service.test.ts` as the app role: preview lists only
+affected sessions at the scope (a branch closure leaves the other branch alone; center-wide covers
+both), kept taught / attended ones; confirm cancels and replaces (one `cancelled` + one
+`replacement` log row and two entries per session, one summary entry), lessons relinked, planned end
+moved, `teacher_busy_slot` follows; a teacher clash and a room taken → created, flagged, `no_room`;
+double confirm writes nothing; stale version; 200-id limit; restore moves the replacement back
+(`moved`, `closure_removed`), adds when the replacement was taught, skips a day still closed by
+another closure and a past one, double restore skips; clearSessionFlag with a room clash refused,
+with a teacher clash needs a manager's override, sales without it 403, then clears and writes the
+entry; owner center-wide allowed, branch manager for their branch allowed and for center-wide or
+another branch 403, HR, accountant, sales, teacher 403; another tenant 404; fixed statement count
+for 3 and 30 classes (no N+1); 200 sessions confirm under 5 s locally. Playwright at 1280 px
+(manager adds a branch closure → dialog → confirm → class shows the replacement and the "cần xử lý"
+badge) and 375 px (dialog usable). **Look and feel (`ux-content`):** add the impact and restore
+dialogs (fake data) to `scripts/design/demo-routes.mts`, before/after screenshots of the holiday
+calendar and the class detail at 375 and 1280 px in the PR, refresh the holiday calendar image in
+`docs/design/` (`scripts/design/capture-screens.mts`). Mention defaults rows 252 and 253 in the PR.
 
 ## 5. Open items
 

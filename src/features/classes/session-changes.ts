@@ -19,7 +19,7 @@ import {
   classSession,
   holiday,
   room,
-  SCHEDULE_CHANGE_REASON_CODES,
+  MANUAL_SCHEDULE_CHANGE_REASON_CODES,
   SCHEDULE_NOTE_MAX,
   schoolClass,
   scheduleChange,
@@ -89,7 +89,7 @@ const note = z
   .max(SCHEDULE_NOTE_MAX)
   .nullish()
   .transform((v) => (v ? v : null));
-const reasonCode = z.enum(SCHEDULE_CHANGE_REASON_CODES);
+const reasonCode = z.enum(MANUAL_SCHEDULE_CHANGE_REASON_CODES);
 const clashOverride = z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish();
 const times = { startsAt: instant, endsAt: instant };
 // A refinement can run on a value whose fields failed already: only compare real dates.
