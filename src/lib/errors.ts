@@ -347,6 +347,11 @@ export const ERROR_CODES = [
   "promotion.not_editable",
   "promotion.status_unchanged",
   "promotion.ended_before_today",
+  // Teacher availability (#103)
+  "availability.ranges_overlap",
+  "availability.day_conflict",
+  "availability.other_branch_clash",
+  "availability.stale",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -660,6 +665,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "promotion.not_editable": 409,
   "promotion.status_unchanged": 409,
   "promotion.ended_before_today": 422,
+  "availability.ranges_overlap": 400,
+  "availability.day_conflict": 400,
+  "availability.other_branch_clash": 409,
+  "availability.stale": 409,
 };
 
 export type AppError = {

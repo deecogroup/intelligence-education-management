@@ -117,7 +117,7 @@ export function WeekNav({ week, basePath }: { week: TimetableWeek; basePath: str
   const link = (monday: string | null, label: string, icon: ReactNode) =>
     monday ? (
       <Button asChild variant="outline" size="icon-touch">
-        <Link href={`${basePath}?week=${monday}`} aria-label={label} scroll={false}>
+        <Link href={`${basePath}${basePath.includes("?") ? "&" : "?"}week=${monday}`} aria-label={label} scroll={false}>
           {icon}
         </Link>
       </Button>

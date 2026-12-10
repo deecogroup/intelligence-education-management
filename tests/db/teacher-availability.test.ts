@@ -168,7 +168,7 @@ describe("app_teacher_availability_elsewhere (0105, #103 AC2)", () => {
         tx,
         sql`select p.prosecdef as secdef, p.proconfig as config,
                    has_function_privilege('iem_app', p.oid, 'execute') as app,
-                   coalesce(p.proacl::text like '%=X/%', false) as pub
+                   coalesce(p.proacl::text ~ '(^[{]|,)=X/', false) as pub
             from pg_proc p where p.proname = 'app_teacher_availability_elsewhere'`,
       ),
       app.db,

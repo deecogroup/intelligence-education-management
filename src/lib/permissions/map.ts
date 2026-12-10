@@ -168,6 +168,14 @@ export const PERMISSION_RESOURCES = [
    */
   "teacher_timetable",
   /**
+   * A teacher's weekly availability (issue #103, defaults rows 12 and 242-243): weekly ranges per
+   * branch and days off. A teacher reads and writes their own; the owner, branch managers and HR
+   * write it for teachers of their branches; accountants and sales read their branches
+   * (read only). The week grid of a branch is not for teachers (their own week is the editor).
+   * Same as app_can_write_availability() and the teacher_availability policies (0086).
+   */
+  "teacher_availability",
+  /**
    * Attendance of a session (issue #41): who came, with optional notes. No tuition. Teachers
    * read and take attendance of their own sessions (`own`: the session's teacher or substitute,
    * decided per session by the database); writes are inside the attendance window for a
@@ -429,6 +437,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   teacher_timetable: {
     read: { owner: "all", branch_manager: "branch", teacher: "own" },
     write: {},
+  },
+  // Teacher availability (issue #103): see the resource's comment.
+  teacher_availability: {
+    read: { owner: "all", branch_manager: "branch", hr: "branch", accountant: "branch", sales: "branch", teacher: "own" },
+    write: { owner: "all", branch_manager: "branch", hr: "branch", teacher: "own" },
   },
   // Attendance (issue #41 AC7, defaults rows 22, 40 and 42 as changed by 0015): the office
   // roles and HR read the attendance of their branches; a teacher reads the sessions they teach

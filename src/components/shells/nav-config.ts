@@ -4,6 +4,7 @@ import {
   FileSpreadsheetIcon,
   BadgePercentIcon,
   BookOpenIcon,
+  CalendarClockIcon,
   CalendarDaysIcon,
   CalendarOffIcon,
   CalendarRangeIcon,
@@ -47,7 +48,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "pay_report" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "pay_report" | "teacher_availability" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -75,6 +76,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "rooms/calendar", labelKey: "roomCalendar", icon: CalendarRangeIcon },
     { segment: "holidays", labelKey: "holidays", icon: CalendarOffIcon },
     { segment: "teachers", labelKey: "teachers", icon: BookOpenIcon },
+    // Teacher availability grid (issue #103): every office role reads its branches; teachers have their own editor. Behind FEATURE_TEACHER_AVAILABILITY (the layout hides it while off).
+    { segment: "teachers/availability", labelKey: "teacherAvailability", icon: CalendarClockIcon, requires: { action: "read", resource: "teacher_availability" } },
     // Payroll (issue #142): owner, accountants, HR and branch managers (their branches); sales and teachers never see it.
     { segment: "payroll", labelKey: "payroll", icon: CalculatorIcon, requires: { action: "read", resource: "teacher_pay" } },
     // Teacher pay rates (issue #306): the pay roles reach each teacher's rates without the teacher list (accountants cannot open it).

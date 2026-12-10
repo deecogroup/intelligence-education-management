@@ -72,6 +72,7 @@
         "teachers": "Giáo viên",
         "payroll": "Bảng lương",
         "payrollRates": "Đơn giá dạy",
+        "teacherAvailability": "Lịch rảnh giáo viên",
         "tuition": "Học phí",
         "promotions": "Ưu đãi",
         "reports": "Báo cáo",
@@ -918,6 +919,12 @@
       "status_unchanged": "Ưu đãi đã thay đổi trạng thái trước đó. Vui lòng tải lại trang để xem mới nhất.",
       "ended_before_today": "Ngày kết thúc của ưu đãi đã qua. Vui lòng sửa ngày kết thúc trước khi kích hoạt.",
       "amount_over_fee_named": "Số tiền giảm lớn hơn học phí niêm yết của khóa học “{course}” tại {branch}. Vui lòng giảm số tiền hoặc bỏ khóa học hoặc chi nhánh đó khỏi ưu đãi."
+    },
+    "availability": {
+      "ranges_overlap": "Các khung giờ của cùng một ngày đang chồng lên nhau. Vui lòng sửa để khung giờ không trùng nhau.",
+      "day_conflict": "Một ngày không thể vừa nghỉ cả ngày vừa có giờ rảnh. Vui lòng chọn một trong hai.",
+      "other_branch_clash": "Giờ rảnh trùng hoặc quá sát với giờ rảnh của giáo viên ở chi nhánh khác. Vui lòng sửa giờ rồi lưu lại.",
+      "stale": "Lịch rảnh vừa được người khác thay đổi. Vui lòng tải lại trang để xem lịch mới nhất rồi nhập lại."
     },
     "room_bookings": {
       "clash": "Phòng đã có lớp học hoặc lượt đặt phòng khác trong khoảng thời gian này.",
@@ -5834,6 +5841,93 @@
       "more": "Xem thêm"
     }
   },
+  "availability": {
+    "title": "Lịch rảnh giáo viên",
+    "titleOwn": "Lịch rảnh của tôi",
+    "titleTeacher": "Lịch rảnh",
+    "intro": "Xem lịch rảnh của giáo viên ở chi nhánh theo từng tuần: giờ rảnh, giờ bận và ngày nghỉ. Bấm vào tên giáo viên để xem hoặc sửa lịch rảnh.",
+    "introOwn": "Chọn khung giờ bạn có thể dạy mỗi tuần ở từng chi nhánh và những ngày nghỉ cả ngày. Các buổi học đã xếp lịch không bị thay đổi.",
+    "introManage": "Đặt khung giờ rảnh hằng tuần và ngày nghỉ của giáo viên ở chi nhánh bạn quản lý. Các buổi học đã xếp lịch không bị thay đổi.",
+    "introReadOnly": "Bạn chỉ xem được lịch rảnh, không chỉnh sửa.",
+    "teacher": "Giáo viên: {name}",
+    "back": "Quay lại lịch rảnh giáo viên",
+    "notTeacher": {
+      "title": "Trang này dành cho giáo viên",
+      "body": "Lịch rảnh của giáo viên ở chi nhánh bạn xem theo tuần ở màn hình Lịch rảnh giáo viên.",
+      "link": "Xem lịch rảnh giáo viên"
+    },
+    "noProfile": {
+      "title": "Chưa có hồ sơ giáo viên",
+      "body": "Tài khoản của bạn chưa được gắn với hồ sơ giáo viên. Vui lòng liên hệ quản lý trung tâm."
+    },
+    "plan": {
+      "none": "Chưa đăng ký lịch rảnh ở chi nhánh này.",
+      "current": "Đang áp dụng từ {date}",
+      "upcoming": "Sắp áp dụng từ {date}",
+      "dayNone": "Không rảnh",
+      "dayOff": "Nghỉ cả ngày"
+    },
+    "form": {
+      "validFrom": "Áp dụng từ",
+      "validFromHint": "Lịch mới thay thế lịch từ ngày này trở đi, kể cả lịch đã hẹn sau đó. Lịch cũ trước ngày này được giữ lại.",
+      "validFromError": "Ngày áp dụng không được trước hôm nay và không quá một năm kể từ hôm nay.",
+      "dayStatus": "Trạng thái {day}",
+      "mode": {
+        "none": "Không rảnh",
+        "ranges": "Có giờ rảnh",
+        "off": "Nghỉ cả ngày"
+      },
+      "range": "Khung giờ {n}",
+      "from": "Từ",
+      "to": "Đến",
+      "addRange": "Thêm khung giờ",
+      "removeRange": "Xóa khung giờ {n} của {day}",
+      "timeError": "Giờ kết thúc phải sau giờ bắt đầu.",
+      "save": "Lưu lịch rảnh",
+      "saving": "Đang lưu…",
+      "saved": "Đã lưu lịch rảnh.",
+      "saveAnyway": "Vẫn lưu lịch rảnh",
+      "keepEditing": "Tiếp tục sửa",
+      "reset": "Hoàn tác thay đổi"
+    },
+    "clash": {
+      "title": "Chưa lưu được: giờ rảnh trùng với chi nhánh khác",
+      "body": "Giờ rảnh ở hai chi nhánh không được trùng nhau và cần cách nhau ít nhất {minutes} phút để di chuyển.",
+      "overlap": "{day} {start}–{end} trùng với giờ rảnh {branch} ({otherStart}–{otherEnd}).",
+      "travel": "{day} {start}–{end} cách giờ rảnh {branch} ({otherStart}–{otherEnd}) chưa đủ {minutes} phút di chuyển.",
+      "otherBranch": "ở chi nhánh khác",
+      "atBranch": "tại {branch}"
+    },
+    "warn": {
+      "title": "Có {count} buổi học nằm ngoài lịch rảnh mới",
+      "titleSaved": "Đã lưu. Có {count} buổi học nằm ngoài lịch rảnh mới",
+      "body": "Các buổi học này không bị thay đổi. Quản lý chi nhánh sẽ xếp lại khi cần.",
+      "more": "Hiển thị {shown} trên tổng số {total} buổi.",
+      "session": "{date} {start}–{end} · {code} · {name}",
+      "reason": {
+        "day_off": "Giáo viên nghỉ cả ngày",
+        "outside_hours": "Ngoài giờ rảnh"
+      }
+    },
+    "grid": {
+      "branch": "Chi nhánh",
+      "week": "Tuần",
+      "tableLabel": "Lịch rảnh giáo viên của {branch}, tuần {range}",
+      "teacher": "Giáo viên",
+      "legend": "Chú giải",
+      "available": "Rảnh",
+      "busy": "Bận",
+      "off": "Nghỉ",
+      "noAvailability": "Chưa đăng ký lịch rảnh",
+      "noRanges": "—",
+      "openTeacher": "Xem lịch rảnh của {name}",
+      "travel": "Giữa hai chi nhánh, giáo viên cần cách nhau ít nhất {minutes} phút để di chuyển.",
+      "truncated": "Chỉ hiển thị {max} giáo viên đầu tiên của chi nhánh.",
+      "emptyTitle": "Chưa có giáo viên ở chi nhánh này",
+      "emptyBody": "Thêm giáo viên và gắn với chi nhánh ở màn hình Giáo viên.",
+      "noBranch": "Bạn chưa được gán chi nhánh nào để xem lịch rảnh."
+    }
+  },
   "roomCalendar": {
     "title": "Lịch phòng học",
     "intro": "Lớp học và lượt đặt phòng của từng phòng trong tuần. Đặt phòng để kiểm tra đầu vào, học thử, học bù, họp hoặc tổ chức sự kiện.",
@@ -5933,7 +6027,9 @@
     "pay": "Lương của tôi",
     "payHint": "Phiếu lương đã duyệt theo từng tháng",
     "payRates": "Đơn giá dạy của tôi",
-    "payRatesHint": "Đơn giá dạy tại các chi nhánh bạn đang dạy"
+    "payRatesHint": "Đơn giá dạy tại các chi nhánh bạn đang dạy",
+    "availability": "Lịch rảnh của tôi",
+    "availabilityHint": "Khung giờ bạn có thể dạy mỗi tuần và các ngày nghỉ"
   },
   "myPay": {
     "title": "Lương của tôi",

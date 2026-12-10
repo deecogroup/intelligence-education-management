@@ -490,7 +490,7 @@ export const TENANT_SETTINGS = {
     defaultsRow: 12,
     scope: "center",
     managerVisible: true,
-    usedBy: [100],
+    usedBy: [100, 103],
     db: null,
     min: 0,
     max: 240,

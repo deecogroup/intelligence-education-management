@@ -19,6 +19,12 @@ describe("parseEnv", () => {
     expect(parseEnv({}).FEATURE_IMPORT_WIZARD).toBe("off");
   });
 
+  it("switches the teacher availability screens (#103) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_TEACHER_AVAILABILITY).toBe("off");
+    expect(parseEnv({ FEATURE_TEACHER_AVAILABILITY: "on" }).FEATURE_TEACHER_AVAILABILITY).toBe("on");
+    expect(() => parseEnv({ FEATURE_TEACHER_AVAILABILITY: "yes" })).toThrow();
+  });
+
   it("rejects an invalid database URL", () => {
     expect(() => parseEnv({ DATABASE_URL: "not a url" })).toThrow();
   });
