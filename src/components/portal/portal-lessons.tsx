@@ -55,16 +55,17 @@ const withChild = (
   children: PortalChild[],
 ) => (child && children.length > 1 ? childHref(href, child.studentId) : href);
 
-function Tabs({ active, h }: { active: "lessons" | "syllabus"; h: Header }) {
+export function Tabs({ active, h }: { active: "lessons" | "syllabus" | "results"; h: Header }) {
   const t = useTranslations("portalLessons.tabs");
   const tabs = [
     { key: "lessons", href: "/portal/learning" },
     { key: "syllabus", href: "/portal/learning/syllabus" },
+    { key: "results", href: "/portal/learning/results" },
   ] as const;
   return (
     <nav
       aria-label={t("label")}
-      className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+      className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1"
     >
       {tabs.map((tab) => (
         <Link
@@ -72,7 +73,7 @@ function Tabs({ active, h }: { active: "lessons" | "syllabus"; h: Header }) {
           href={withChild(tab.href, h.child, h.children)}
           aria-current={active === tab.key ? "page" : undefined}
           className={cn(
-            "flex min-h-touch items-center justify-center rounded-md px-3 text-sm font-medium",
+            "flex min-h-touch items-center justify-center rounded-md px-2 text-center text-sm font-medium",
             active === tab.key
               ? "bg-background shadow-sm"
               : "text-muted-foreground hover:text-foreground",

@@ -2535,7 +2535,8 @@
     "tabs": {
       "label": "Học tập",
       "lessons": "Bài học",
-      "syllabus": "Chương trình học"
+      "syllabus": "Chương trình học",
+      "results": "Kết quả"
     },
     "titleChild": "Bài học của {name}",
     "titleSelf": "Bài học của bạn",
@@ -2584,6 +2585,23 @@
         "child": "Chương trình học sẽ hiện ở đây khi lớp của học viên có chương trình học.",
         "self": "Chương trình học sẽ hiện ở đây khi lớp của bạn có chương trình học."
       }
+    }
+  },
+  "portalResults": {
+    "metaTitle": "Kết quả học tập",
+    "titleChild": "Kết quả học tập của {name}",
+    "titleSelf": "Kết quả học tập của bạn",
+    "titleMany": "Kết quả học tập",
+    "switcherLabel": "Đang xem kết quả của",
+    "genericKind": "Bài kiểm tra",
+    "score": "Điểm",
+    "scoreOf": "{score} / {max}",
+    "level": "Trình độ",
+    "comment": "Nhận xét của giáo viên",
+    "empty": {
+      "title": "Chưa có kết quả học tập",
+      "child": "Điểm và nhận xét của các bài kiểm tra trong lớp sẽ hiện ở đây sau khi giáo viên lưu. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
+      "self": "Điểm và nhận xét của các bài kiểm tra trong lớp sẽ hiện ở đây sau khi giáo viên lưu. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
     }
   },
   "portalAttendance": {

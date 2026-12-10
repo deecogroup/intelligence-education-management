@@ -284,3 +284,12 @@ Child switcher (when a family has more than one child), bottom navigation, built
 </tr>
 </table>
 
+**Results: class test scores, level and teacher comment (Học tập, third tab).**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/portal-results-desktop.png" width="640" alt="Portal results at 1280 px"></td>
+<td valign="top"><img src="screens/portal-results-phone.png" width="240" alt="Portal results at 375 px"></td>
+</tr>
+</table>
+
