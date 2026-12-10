@@ -6340,7 +6340,7 @@
     "title": "Lịch tuần",
     "intro": "Xem lịch học của chi nhánh theo tuần, theo phòng học, giáo viên hoặc lớp học. Bấm vào một buổi học để xem hoặc đổi lịch.",
     "readOnly": "Bạn chỉ xem được lịch, không đổi được lịch học.",
-    "busyNote": "Giờ dạy hoặc giờ nghỉ của giáo viên ở chi nhánh khác chỉ hiện là \"Bận\".",
+    "busyNote": "Giờ dạy hoặc giờ nghỉ của giáo viên ở chi nhánh khác chỉ hiện là “Bận”.",
     "noBranch": "Bạn chưa có chi nhánh nào để xem lịch.",
     "branch": "Chi nhánh",
     "viewLabel": "Xem lịch theo",
