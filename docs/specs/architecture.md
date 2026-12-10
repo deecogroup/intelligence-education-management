@@ -8250,7 +8250,7 @@ for one-off moves.
 | `kind` | `moved`, `cancelled`, `added` (one-off extra session), `replacement` (added for a cancelled one) |
 | `previous_starts_at`, `previous_ends_at`, `previous_room_id`, `previous_teacher_id` | before (`moved`, `cancelled`); NULL for `added` / `replacement` |
 | `starts_at`, `ends_at`, `room_id`, `teacher_id` | after (`moved`, `added`, `replacement`); NULL for `cancelled` |
-| `reason_code` | `SCHEDULE_CHANGE_REASON_CODES`: `teacher_unavailable`, `room_unavailable`, `center_closed`, `family_request`, `low_attendance`, `other`; **required for `cancelled`**, optional otherwise (defaults row 241) |
+| `reason_code` | `SCHEDULE_CHANGE_REASON_CODES`: `teacher_unavailable`, `room_unavailable`, `center_closed`, `family_request`, `low_attendance`, `other`; **required for `cancelled`**, optional otherwise (defaults row 242) |
 | `reason_note` | optional free text, trimmed, ≤ 500 (`SCHEDULE_NOTE_MAX`); never in the audit log |
 | `replaces_change_id` | `replacement` only (CHECK): the `cancelled` row it makes up for; unique (one replacement per cancel) |
 | `changed_by`, `changed_at` | stamped by `schedule_change_stamp` (BEFORE INSERT): `app_current_user_id()`, `now()` (UTC) |
@@ -8334,7 +8334,7 @@ type ScheduleChangeView = { id: string; classId: string; classSessionId: string 
    `class_sessions.cancelled` (moving or cancelling a cancelled session), `classes.class_closed`
    (class finished or cancelled), `conflict.stale` (version). A move that changes nothing:
    `validation.invalid`. A new start before now: `class_sessions.in_past` for sales; the owner and
-   branch managers may (they also mark sessions taught late; defaults row 241).
+   branch managers may (they also mark sessions taught late; defaults row 242).
 4. Clash check (#100) on the session the save creates or changes: `checkClashes(tx, ctx, { branchId,
    classId, sessions: [{ key: <session id or "replacement" / "new">, startsAt, endsAt, teacherId:
    <substitute ?? teacher>, roomId }], excludeSessionIds: [<moved session id>], maxStudents:
@@ -8370,7 +8370,7 @@ type ScheduleChangeView = { id: string; classId: string; classSessionId: string 
 
 **Reads.** The class detail lists sessions by `starts_at` (then `sequence_no`); moved and cancelled
 sessions stay in the list with their status, and the shown number is the stored `sequence_no`, so a
-one-off added between sessions keeps the next number (defaults row 241). Portal and timetables are
+one-off added between sessions keeps the next number (defaults row 242). Portal and timetables are
 unchanged (they already show `moved` and `cancelled`). No parent message in #101: #139 reads
 `listScheduleChanges` by branch and `changed_at` (it may add its own "notified" table then; this
 log stays append-only).

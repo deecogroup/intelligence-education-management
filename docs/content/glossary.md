@@ -451,6 +451,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `reportTrend` | Diễn biến theo tháng | | Title of the monthly trend chart. |
 | `branchComparison` | So sánh chi nhánh | | Title of the branch comparison chart; shown only to users with more than one branch. |
 | `provisional` | Tạm tính | | Label on figures that include drafts or an unfinished month, always with a pattern, never colour alone. Statements keep "Bản nháp". Confirmed by `ux-content`. |
+| `payDraftMixed` | Tạm tính (có bản nháp) | Có bản nháp | A payroll row whose total includes a draft part. |
 | `previousZero` | Kỳ trước: 0 | | Shown on a figure card when the previous period is 0, instead of a percentage change. Confirmed by `ux-content`. Also used on the earned and outstanding report (single month: the previous period is the month before). |
 | `changeVsPrevious` | so với kỳ trước | | After a signed change on a figure card: `+3 (+12%) so với kỳ trước`. |
 
@@ -500,6 +501,7 @@ Use the shared formatters in code (next-intl `formats` plus small helpers, with 
 - Date with weekday: `Thứ Hai, 07/12/2026`; short in calendars: `T2 07/12`.
 - Month: `Tháng 12/2026`. Weeks start on Monday.
 - Ranges: `07/12/2026 – 13/12/2026`; same year: `07/12 – 13/12/2026`.
+- `dd/MM/yy` (e.g. `07/12/26`) is allowed only as a short chart axis label, when the bars cross a year and `dd/MM` would be ambiguous. Text, tables and accessible names always use `dd/MM/yyyy`.
 - Relative words only for the next or last few days: Hôm nay, Ngày mai, Hôm qua. Otherwise show the date.
 - Points in time (`timestamptz`) are stored in UTC and shown in the tenant's time zone (default `Asia/Ho_Chi_Minh`). Calendar dates (birth date, due date, holiday, session date) are stored as plain `date` values in the tenant's calendar and never converted.
 

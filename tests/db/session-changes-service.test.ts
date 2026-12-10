@@ -267,7 +267,7 @@ describe("refusals (AC4)", () => {
     for (const r of [seen.move, seen.cancel, seen.add]) expect(failure(r)).toBe("classes.class_closed");
   });
 
-  it("sales cannot put a session at a time already past; the owner and branch managers can (row 241)", async () => {
+  it("sales cannot put a session at a time already past; the owner and branch managers can (row 242)", async () => {
     const later = new Date("2030-03-10T00:00:00Z");
     const seen = await rolledBack(owner, async (tx) => {
       const salesClass = await makeClass(tx, owner, { branchId: B2, courseId: monthly.id, teacherId: T3.id, roomId: roomB2.id });

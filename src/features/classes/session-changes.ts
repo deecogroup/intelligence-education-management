@@ -1,4 +1,4 @@
-// One-off session changes (issue #101, defaults rows 41, 87 and 241): move a session (date, time,
+// One-off session changes (issue #101, defaults rows 41, 87 and 242): move a session (date, time,
 // room or teacher), cancel it (by default adding a replacement after the class's last session),
 // or add an extra session. Contract: docs/specs/architecture.md section 4 "Migrated: one-off
 // session changes".
@@ -232,7 +232,7 @@ async function sessionRefusal(tx: Tx, ctx: PermissionContext, cls: ClassRow, s: 
   return null;
 }
 
-/** Sales cannot put a session at a time that is already past; owner and branch managers can (row 241). */
+/** Sales cannot put a session at a time that is already past; owner and branch managers can (row 242). */
 const pastRefusal = (ctx: PermissionContext, startsAt: Date, now: Date): Result<never> | null =>
   ctx.role === "sales" && startsAt.getTime() <= now.getTime() ? fail("class_sessions.in_past", { fields: { startsAt: "class_sessions.in_past" } }) : null;
 

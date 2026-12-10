@@ -6,7 +6,7 @@ import { requireStaff, type StaffSession } from "@/lib/auth";
 import { readBranchCookie } from "./branch-cookie";
 import { branchScopeFromSelection, type BranchScope } from "./branch-scope";
 
-export type AllowedBranch = { id: string; name: string };
+export type AllowedBranch = { id: string; name: string; /** "closed" branches are archived. */ status: string };
 
 /**
  * Names of the session's branches, in branch-code order, for the switcher and branch pickers.
@@ -17,7 +17,7 @@ export const listAllowedBranches = cache(async (session: StaffSession): Promise<
   if (session.branchIds.length === 0) return [];
   return withTenant(session.ctx, (tx) =>
     tx
-      .select({ id: branch.id, name: branch.name })
+      .select({ id: branch.id, name: branch.name, status: branch.status })
       .from(branch)
       .where(inArray(branch.id, session.branchIds))
       .orderBy(asc(branch.code)),

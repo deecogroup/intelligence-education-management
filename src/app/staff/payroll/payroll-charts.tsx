@@ -6,7 +6,7 @@ import { changeText, compactVnd, periodChange } from "@/components/charts/figure
 import { GroupedBars, ProvisionalSwatch, SeriesSwatch, type ChartGroup, type ChartSeries } from "@/components/charts/grouped-bars";
 import { STACKED_ON_PHONE, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { branchGroups, trendGroups } from "@/features/payroll/overview-chart";
-import { isProvisional, type BranchPay, type PeriodSummary, type TeacherRank } from "@/features/payroll/overview-model";
+import { branchComparisonRows, isProvisional, type PeriodSummary, type TeacherRank } from "@/features/payroll/overview-model";
 import { PAYROLL_SERIES, toggleHidden, visibleSeries, type PayrollSeries, type PayrollSeriesKey } from "@/features/payroll/overview-series";
 import { TREND_PERIODS } from "@/features/payroll/overview-chart";
 import { formatDateRange } from "@/lib/format/date";
@@ -272,7 +272,7 @@ export function PeriodOverview({
   previous: PeriodSummary | null;
   ranks: TeacherRank[];
   /** The branches the caller may read (zero bars for a branch without statements). */
-  branches: { id: string; name: string }[];
+  branches: { id: string; name: string; status?: string }[];
   compareBranches: boolean;
   hidden: PayrollSeriesKey[];
   table: ReactNode;
@@ -281,8 +281,9 @@ export function PeriodOverview({
   const range = formatDateRange(period.startsOn, period.endsOn);
   const shown = visibleSeries(hidden);
   const chartSeries: ChartSeries[] = shown.map((s) => ({ key: s.key, label: t(`series.${s.i18nKey}.label`), shortLabel: t(`series.${s.i18nKey}.short`), color: s.color, pattern: s.pattern }));
-  const byBranch = new Map<string, BranchPay>(period.branches.map((b) => [b.branchId, b]));
-  const branchRows: BranchPay[] = branches.map((b) => byBranch.get(b.id) ?? { branchId: b.id, branchName: b.name, approvedVnd: 0, draftVnd: 0 });
+  const branchRows = branchComparisonRows(branches, period.branches);
+  // Spec §5: a comparison of one row is left out.
+  const showBranches = compareBranches && branchRows.length > 1;
   const groupsOf = branchGroups({ ...period, branches: branchRows }, shown);
   const branchChart: ChartGroup[] = groupsOf.map((g) => {
     const name = branchRows.find((b) => b.branchId === g.key)?.branchName ?? "";
@@ -318,14 +319,14 @@ export function PeriodOverview({
       <section className="flex flex-col gap-3" aria-label={t("rankCaption")}>
         <BarList items={rankItems} caption={t("rankCaption")} testId="payroll-chart-rank" />
       </section>
-      {compareBranches ? (
+      {showBranches ? (
         <section className="flex flex-col gap-3" aria-label={t("branchesCaption", { period: range })}>
           <Legend hidden={hidden} baseHref={(h) => `/staff/payroll/${periodId}${hideQuery(h)}`} />
           <GroupedBars series={chartSeries} groups={branchChart} layout="rows" caption={t("branchesCaption", { period: range })} testId="payroll-chart-branches" />
         </section>
       ) : null}
       <FoldedTable>
-        {compareBranches ? (
+        {showBranches ? (
           <Table className={STACKED_ON_PHONE} data-testid="payroll-branch-table">
             <TableCaption className="sr-only">{t("table.branchCaption", { period: range })}</TableCaption>
             <TableHeader>

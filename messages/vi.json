@@ -4142,7 +4142,7 @@
       "rankState": {
         "approved": "Đã duyệt",
         "draft": "Bản nháp",
-        "mixed": "Có bản nháp"
+        "mixed": "Tạm tính (có bản nháp)"
       },
       "rankName": "{name} · {state}",
       "rankLabel": "{name}: {amount}, {state}",

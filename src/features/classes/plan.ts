@@ -220,7 +220,7 @@ export function planSessions(input: {
 }
 
 /**
- * The slot of a replacement session (#101, defaults row 241): the first weekly-pattern slot that
+ * The slot of a replacement session (#101, defaults row 242): the first weekly-pattern slot that
  * starts strictly after `after` (the start of the class's last session that is not cancelled),
  * skipping days closed for the center or the class's branch (as `planSessions`, rows 20 and 28)
  * and starts that a session of the class already has (`taken`: a cancelled session keeps its

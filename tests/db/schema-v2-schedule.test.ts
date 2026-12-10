@@ -100,10 +100,10 @@ const insertAttendance = (s: (typeof sc.sessions)[number], ce: (typeof sc.classE
 /**
  * Move a session to "now" (started 5 minutes ago) as the current context (a planner), so a
  * teacher's write falls inside the attendance window (defaults row 22, migration 0015) whatever
- * day the suite runs. Use inside a rolled-back transaction, then switch to the teacher.
+ * day the suite runs. The room is cleared so no seeded session in that room at this time of day clashes. Use inside a rolled-back transaction, then switch to the teacher.
  */
 const makeLive = (tx: Tx, s: { id: string }) =>
-  tx.execute(sql`update class_session set starts_at = now() - interval '5 minutes',
+  tx.execute(sql`update class_session set room_id = null, starts_at = now() - interval '5 minutes',
                    ends_at = now() + interval '85 minutes' where id = ${s.id}`);
 
 beforeAll(() => {
