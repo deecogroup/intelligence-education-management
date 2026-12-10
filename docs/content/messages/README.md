@@ -23,7 +23,8 @@ message type. The owner reviews wording; a center can override a type and channe
 | [Báo cáo tuần](weekly-owner-summary.md) | `weekly_owner_summary` | No (draft, week 5) |
 
 Written by hand, not generated: [one-time-code.md](one-time-code.md) (sign-in codes never go
-through the queue, ADR 0011 §6).
+through the queue, ADR 0011 §6) and [staff-emails.md](staff-emails.md) (staff invitation and password
+reset emails of the email channel, #178; not family messages).
 
 ## One source
 
