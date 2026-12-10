@@ -711,6 +711,12 @@ export const AUDIT_ACTIONS = [
   "user.deactivated",
   /** The owner let a deactivated login back in: it is `invited` again and a new invitation was filed. */
   "user.reactivated",
+  /**
+   * A student moved to another class of the same course (#144, migration 0120): the old roster
+   * row left the day before `movedOn`, a new one joined on it. Entity = the new `class_enrolment`;
+   * branch = the classes' branch. Not restricted (no figure).
+   */
+  "class.student_moved",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -921,7 +927,7 @@ export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[numbe
 export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
 
 /** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
-export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned", "session_flag_cleared"] as const;
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned", "session_flag_cleared", "student_moved"] as const;
 
 /**
  * Why a session is flagged for fixing by hand after a closure re-plan (#102 AC3; audit metadata

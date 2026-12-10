@@ -18,6 +18,7 @@ import { validateAuditMetadata } from "@/lib/audit/metadata";
 import { hashPassword } from "@/lib/auth/password";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ACTIONS_0118, CLEAR_0118, DOWN_0118, REAPPLY_0118, ROLLBACK_0118 } from "./rollback-0118";
+import { ROLLBACK_0120 } from "./rollback-0120";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -880,6 +881,8 @@ describe("rollback of 0118", () => {
           .savepoint((sp) => sp.unsafe(DOWN_0118))
           .then(() => "ran")
           .catch((e: Error) => (/remove them by hand before rolling back 0118/.test(e.message) ? "refused" : e.message));
+        // 0120 is newer: rolled back first (REAPPLY_0118 re-applies it).
+        await tx.unsafe(ROLLBACK_0120);
         await tx.unsafe(CLEAR_0118);
         await tx.unsafe(DOWN_0118);
         const down = await state(tx);
