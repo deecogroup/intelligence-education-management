@@ -711,6 +711,15 @@ export const AUDIT_ACTIONS = [
   "user.deactivated",
   /** The owner let a deactivated login back in: it is `invited` again and a new invitation was filed. */
   "user.reactivated",
+  // Active-student usage counts (#182, migration 0121). Entity = null (a month of the center),
+  // branch = null. Written by the usage job as the `system` actor. Metadata: the month, what started
+  // the run and how many branch rows changed; never a count (the figures live in
+  // active_student_count, which only the owner reads). Not restricted.
+  /**
+   * A month's active-student counts were recalculated and a stored count of a month that had
+   * already ended changed, or a recalculation was requested by hand (platform script).
+   */
+  "usage.recalculated",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

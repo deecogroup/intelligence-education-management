@@ -171,6 +171,17 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
     // The commission job's part (#117): the seeded payments' accrual requests become commission
     // lines, written as the job writes them (app_commission_accrue_pending, system actor only).
     await withSystemActor(t.id, (tx) => tx.execute(sql`select * from app_commission_accrue_pending(1000)`), db);
+    // The usage job's part (#182; 0121): this month's and last month's active-student counts per
+    // branch, written as the job writes them (app_usage_recalculate_month, system actor only).
+    await withSystemActor(
+      t.id,
+      (tx) =>
+        tx.execute(sql`select m.month, r.* from (values
+            (date_trunc('month', app_tenant_today())::date - interval '1 month'),
+            (date_trunc('month', app_tenant_today())::date)) as m(month),
+          lateral app_usage_recalculate_month(m.month::date) r`),
+      db,
+    );
     // The message worker's part (#74): it marks one message sent and creates a portal link.
     await withSystemActor(t.id, (tx) => seedMessageDelivery(tx, t), db);
     // The staff email worker's part (#178; 0112): one delivered password reset to the teacher's
