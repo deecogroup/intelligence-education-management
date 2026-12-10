@@ -23,6 +23,8 @@ import { signIn } from "./sign-in";
 //   the salesperson then sees the statement (at 375 px) and downloads the PDF; Excel for the owner.
 // - AC3: a branch manager sees the draft of their own branch, read-only; sales do not see a draft.
 // - AC4: HR and teachers get the refusal page and no menu entry (both projects).
+test.use({ deviceScaleFactor: 2 });
+
 const A = SEED.A;
 const [A1, A2] = A.branches;
 const SALES = seedUser(A, "sales");
@@ -98,6 +100,20 @@ test("AC1-AC3: the accountant builds, the owner approves, the salesperson sees i
   await shot(page, info, "statements-list-accountant", 1280);
   await noOverflow(page);
 
+  // The commission overview (#325) shows the new draft apart from approved: its own series, marked as provisional.
+  await page.goto(url(baseURL, `?month=${PREV}&branch=${A2.id}`));
+  const draftBar = page.getByTestId(`cm-bar-draft-${PREV}`);
+  await expect(draftBar).toHaveAttribute("data-provisional", "true");
+  expect(await draftBar.getAttribute("aria-label")).toContain("Bản nháp (tạm tính)");
+  await expect(draftBar).toHaveAttribute("href", new RegExp(`/statements\\?month=${PREV}`));
+  await expect(page.getByTestId(`cm-bar-approved-${PREV}`)).not.toHaveAttribute("href", /.*/);
+  await expect(page.getByTestId("cm-card-total-draftLine")).toContainText("Bản nháp (tạm tính)");
+  await page.goto(url(baseURL, `/statements?month=${PREV}&branch=${A2.id}`));
+  await expect(page.getByTestId("st-card-draft")).toContainText("Bản nháp (tạm tính)");
+  await expect(page.getByTestId("st-data")).toBeVisible();
+  await expect(page.getByTestId("statement-count")).toBeVisible();
+  await shot(page, info, "statements", 1280);
+
   // The detail page: the line, the draft banner texts, Rebuild and Discard for the accountant, no Approve.
   await row.getByTestId("statement-link").click();
   await expect(page.getByTestId("statement-line").filter({ hasText: name })).toHaveCount(1);
@@ -126,6 +142,11 @@ test("AC1-AC3: the accountant builds, the owner approves, the salesperson sees i
   await expect(sales.getByText(name)).toHaveCount(0);
   await sales.goto(url(baseURL, `/statements?month=${PREV}`));
   await expect(sales.getByTestId("statement-card")).toHaveCount(0);
+  // The overview (#325) shows a salesperson no draft statement either: no approved bar for last month yet.
+  await sales.goto(url(baseURL, `?month=${PREV}`));
+  await expect(sales.getByRole("heading", { level: 1, name: "Hoa hồng của tôi" })).toBeVisible();
+  await expect(sales.locator(`[data-testid="cm-bar-ownApproved-${PREV}"][href]`)).toHaveCount(0);
+  expect(await sales.locator("main").innerText()).not.toContain("Bản nháp");
 
   // The owner approves from the approvals list, after seeing the lines.
   const ownerCtx = await browser.newContext();
@@ -168,6 +189,13 @@ test("AC1-AC3: the accountant builds, the owner approves, the salesperson sees i
   await expect(card).toContainText("Đã duyệt");
   await noOverflow(sales);
   await shot(sales, info, "statements-sales", 375);
+  // Once approved, the salesperson's overview has the approved bar for that month (a link to their statements).
+  const approvedTotal = (await card.getByTestId("statement-total").textContent())!.replace(/\D/g, "");
+  await sales.goto(url(baseURL, `?month=${PREV}`));
+  const approvedBar = sales.getByTestId(`cm-bar-ownApproved-${PREV}`);
+  await expect(approvedBar).toHaveAttribute("href", new RegExp(`/statements\\?month=${PREV}`));
+  expect(((await approvedBar.getAttribute("aria-label")) ?? "").replace(/\D/g, "").endsWith(approvedTotal)).toBe(true);
+  await sales.goto(url(baseURL, `/statements?month=${PREV}`));
   await card.getByTestId("statement-link").click();
   await expect(sales.getByTestId("statement-line-card").filter({ hasText: name })).toHaveCount(1);
   await noOverflow(sales);
