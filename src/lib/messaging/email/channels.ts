@@ -1,4 +1,3 @@
-import "server-only";
 import { env, isDevLike, type Env } from "@/lib/env";
 import { createFakeEmailChannel } from "./fake";
 import { createSmtpEmailChannel } from "./smtp";

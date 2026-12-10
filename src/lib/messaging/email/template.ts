@@ -1,10 +1,11 @@
 import { createTranslator } from "next-intl";
 import vi from "../../../../messages/vi.json";
+import { STAFF_MESSAGE_TYPES, type StaffMessageType } from "@/db/schema";
 import type { Locale } from "@/i18n/config";
 
 /** Staff email types (docs/content/messages/staff-emails.md). Not family messages: they never go through `message`. */
-export const STAFF_EMAIL_TYPES = ["staff_invitation", "password_reset"] as const;
-export type StaffEmailType = (typeof STAFF_EMAIL_TYPES)[number];
+export const STAFF_EMAIL_TYPES = STAFF_MESSAGE_TYPES;
+export type StaffEmailType = StaffMessageType;
 
 /** A password reset link is valid for 60 minutes (issue #179). Change here and in the text together. */
 export const PASSWORD_RESET_VALID_MINUTES = 60;
