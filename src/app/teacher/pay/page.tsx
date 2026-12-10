@@ -10,9 +10,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { withTenant } from "@/db";
 import { getOwnTeacherId } from "@/features/pay-rates/service";
 import { listMyPayStatements } from "@/features/payroll/my-pay";
-import { myPayTrend } from "@/features/payroll/my-pay-trend";
+import { myPayBarLabels, myPayTrend } from "@/features/payroll/my-pay-trend";
 import { requireStaff } from "@/lib/auth";
-import { formatDateRange, formatDayMonth } from "@/lib/format/date";
+import { formatDateRange } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
 
@@ -66,9 +66,10 @@ async function TeacherPay() {
     );
   }
   const trend = myPayTrend(data.periods);
-  const bars: ColumnTrendBar[] = (trend?.bars ?? []).map((b) => ({
+  const barLabels = myPayBarLabels(trend?.bars ?? []);
+  const bars: ColumnTrendBar[] = (trend?.bars ?? []).map((b, i) => ({
     key: b.periodId,
-    shortLabel: formatDayMonth(b.startsOn),
+    shortLabel: barLabels[i],
     value: b.totalVnd,
     valueText: short(b.totalVnd),
     href: `/teacher/pay/${b.periodId}`,

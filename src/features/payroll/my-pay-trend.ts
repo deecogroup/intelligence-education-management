@@ -10,6 +10,18 @@ export const MY_PAY_TREND_MONTHS = 6;
 export type MyPayBar = { periodId: string; startsOn: string; endsOn: string; totalVnd: number };
 export type MyPayTrend = { bars: MyPayBar[]; /** Latest against the one before; null with a single month. */ change: PeriodChange | null };
 
+/**
+ * The short label under each bar: `dd/MM`, or `dd/MM/yy` on ALL bars when the first and last fall in different years
+ * (the chart axis is the only place the two-digit year is allowed). Aria labels and the table keep `dd/MM/yyyy`.
+ */
+export function myPayBarLabels(bars: readonly Pick<MyPayBar, "startsOn">[]): string[] {
+  const crossesYear = bars.length > 1 && bars[0].startsOn.slice(0, 4) !== bars[bars.length - 1].startsOn.slice(0, 4);
+  return bars.map((b) => {
+    const [y, m, d] = b.startsOn.split("-");
+    return crossesYear ? `${d}/${m}/${y.slice(2)}` : `${d}/${m}`;
+  });
+}
+
 /** `newestFirst` as `listMyPayStatements` returns it. Null when there is no month (no chart, the empty state shows). */
 export function myPayTrend(newestFirst: readonly MyPayPeriod[], limit = MY_PAY_TREND_MONTHS): MyPayTrend | null {
   const recent = newestFirst.slice(0, limit);

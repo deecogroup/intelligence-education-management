@@ -124,7 +124,7 @@ async function PayrollPeriodContent({ params, searchParams }: Pick<PageProps<"/s
           previous={overview?.ok ? previousSummary(overview.data, s.period) : null}
           ranks={rankTeachers(s.teachers)}
           branches={branches}
-          compareBranches={readable.size > 1}
+          compareBranches={branches.length > 1}
           hidden={hidden}
           table={
             <Table className={STACKED_ON_PHONE}>
