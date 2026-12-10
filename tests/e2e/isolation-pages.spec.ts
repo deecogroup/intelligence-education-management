@@ -70,6 +70,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/reports/earned-outstanding": { action: "read", resource: "finance_reports" },
   // Cash collected, refunds, transfers and pauses report (issue #167): the same roles; sales, HR and teachers are refused (AC5).
   "/staff/reports/cash-collected": { action: "read", resource: "finance_reports" },
+  // Pay and commission report (issue #170): owner, branch managers, accountants and HR (pay section); sales and teachers are refused (AC3).
+  "/staff/reports/pay-commission": { action: "read", resource: "pay_report" },
   // Students report and its drill-down list (issue #169): owner, branch managers, accountants and sales (no money in it); HR and teachers are refused (AC4).
   "/staff/reports/students": { action: "read", resource: "student_reports" },
   "/staff/reports/students/list": { action: "read", resource: "student_reports" },
@@ -269,6 +271,7 @@ test("discovery: every staff page declares its permission, the dynamic sections 
 });
 
 test("center A's session replayed on center B's subdomain opens no staff or teacher page", async ({ page, baseURL, context }, info) => {
+  test.setTimeout(120_000); // walks every staff and teacher page
   desktopOnly(info);
   await signIn(page, baseURL, CENTER_A.label, "owner");
   const session = (await context.cookies()).find((c) => c.name === SESSION_COOKIE)!;
@@ -286,6 +289,7 @@ test("center A's session replayed on center B's subdomain opens no staff or teac
 // test's own user agent, so the phone and desktop runs cannot satisfy each other's checks.
 for (const role of STAFF_ROLES) {
   test(`${role}: staff pages open or refuse exactly as the permission map says, and refusals are audited`, async ({ browser, baseURL }) => {
+    test.setTimeout(120_000); // walks every staff and teacher page
     const ua = auditMarker();
     const context = await browser.newContext({ userAgent: ua });
     try {

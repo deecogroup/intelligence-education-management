@@ -93,6 +93,25 @@ export const MASKED_PHONE = /^[*]{7}[0-9]{3}$/;
 
 type MetadataShape = Record<string, z.ZodType>;
 
+/** A month `YYYY-MM` (tenant calendar). */
+const MONTH = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+/**
+ * pay_report.exported / commission_report.exported (#170 AC4): one entry per section and branch in
+ * the file (entity = the branch). Never amounts, names or people's ids.
+ */
+const PAY_COMMISSION_REPORT_EXPORT_METADATA = {
+  /** First month of the range, `YYYY-MM`. */
+  month: MONTH,
+  /** Last month of the range, `YYYY-MM`. */
+  toMonth: MONTH,
+  /** Months of this entry's branch in the section's sheet that have any figure (0 allowed). */
+  rows: COUNT,
+  /** A provisional amount (a draft statement, or commission not yet on a statement) of this branch is in the sheet. */
+  includesDraft: z.boolean(),
+  /** Branches the file covered; one entry per branch, the branch is the entry's entity. */
+  branchCount: COUNT,
+} satisfies MetadataShape;
+
 /**
  * A tenant setting value in an audit entry (issue #78): a whole number, a boolean, null ("no
  * limit"), a short code-like string (formats, enum values) or a short list of those. Strings
@@ -1264,6 +1283,9 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Branches the file covered; one entry per branch, the branch is the entry's branch. */
     branchCount: COUNT,
   },
+  // Pay and commission report exports (#170, migration 0099): months and counts only.
+  "pay_report.exported": PAY_COMMISSION_REPORT_EXPORT_METADATA,
+  "commission_report.exported": PAY_COMMISSION_REPORT_EXPORT_METADATA,
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

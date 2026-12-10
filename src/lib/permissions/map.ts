@@ -100,6 +100,23 @@ export const PERMISSION_RESOURCES = [
    */
   "student_reports",
   /**
+   * Reports > Pay and commission, teacher pay section (issue #170, migration 0099): approved and
+   * draft (provisional) pay per month per branch. The pay readers without the teacher's `own`
+   * (a teacher's own pay is /teacher/pay, never this report): owner, branch managers, accountants
+   * and HR of the branch. It is also the page's own permission: every commission_report reader
+   * reads this one (map.test.ts checks it), so "the page opens" = "some section is readable".
+   * Same roles as app_pay_report_months (pay_report_role, 0099).
+   */
+  "pay_report",
+  /**
+   * Reports > Pay and commission, commission section (issue #170, migration 0099; defaults row
+   * 34): approved, draft and not-yet-filed commission per month per branch. The commission
+   * readers without the salesperson's `own`: owner, branch managers and accountants of the
+   * branch. HR, sales and teachers: none. Same roles as app_commission_report_months
+   * (commission_report_role, 0099).
+   */
+  "commission_report",
+  /**
    * Transfers of an enrolment to another course or branch (issue #122). Writes: the owner, and a
    * branch manager holding the branch of the old enrolment and, for a branch transfer, the new
    * one: the caller checks every branch named (can() takes one). Reads: also the accountant
@@ -318,6 +335,17 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // Issue #169 "roles allowed" / "roles denied": owner, branch managers, accountants and sales of
   // the branch (counts only, no amounts in the report); HR and teachers are refused.
   student_reports: { read: OFFICE, write: {} },
+  // Issue #170 "roles allowed": owner, accountant; HR (pay section only); branch managers (their
+  // branches); sales and teachers 403. tests/db/pay-commission-report.test.ts keeps these two
+  // entries and app_pay_report_months / app_commission_report_months in agreement for all six roles.
+  pay_report: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch", hr: "branch" },
+    write: {},
+  },
+  commission_report: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch" },
+    write: {},
+  },
   // Issue #120: the overdue block on enrolments may be overridden by the owner and by a branch
   // manager of the student's branch (enrolment_overdue_guard, 0056). Sales are blocked.
   overdue_override: {

@@ -27,6 +27,7 @@ import { CLEAR_0093, DOWN_0093, REAPPLY_0093, ROLLBACK_0093 } from "./rollback-0
 import { CLEAR_0094, DOWN_0094, REAPPLY_0094, ROLLBACK_0094, UP_0094 } from "./rollback-0094";
 import { CLEAR_0096, DOWN_0096, REAPPLY_0096, ROLLBACK_0096, UP_0096 } from "./rollback-0096";
 import { ACTIONS_0097, CLEAR_0097, DOWN_0097, REAPPLY_0097, ROLLBACK_0097, UP_0097 } from "./rollback-0097";
+import { REAPPLY_0099, ROLLBACK_0099 } from "./rollback-0099";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -574,11 +575,14 @@ describe("rollback of 0097 (drizzle/down/0097_pay_statement_approve.sql)", () =>
       await insertEntry(tx);
       await tx.unsafe(`ALTER TABLE audit_log FORCE ROW LEVEL SECURITY`);
       const before = await state(tx);
+      // 0099 (#170, newer) first, as db:rollback would; it is re-applied with 0097's up file.
+      await tx.unsafe(ROLLBACK_0099);
       await tx.unsafe(CLEAR_0097);
       await tx.unsafe(DOWN_0097);
       const down = await state(tx);
       const guard0087 = (await tx<{ h: string }[]>`select md5(${GUARD_0087}) as h`)[0].h;
       await tx.unsafe(UP_0097);
+      await tx.unsafe(REAPPLY_0099);
       const up = await state(tx);
       await tx.unsafe(ROLLBACK_0097);
       const again = await state(tx);
@@ -623,6 +627,8 @@ describe("rollback of 0097 (drizzle/down/0097_pay_statement_approve.sql)", () =>
   });
 
   it("is chained newest first: ROLLBACK_0096 starts with ROLLBACK_0097 and REAPPLY_0096 ends with REAPPLY_0097, and every older chain inherits it", () => {
+    expect(ROLLBACK_0097).toBe(`${ROLLBACK_0099}\n${CLEAR_0097}\n${DOWN_0097}`);
+    expect(REAPPLY_0097).toBe(`${UP_0097}\n${REAPPLY_0099}`);
     expect(ROLLBACK_0096).toBe(`${ROLLBACK_0097}\n${CLEAR_0096}\n${DOWN_0096}`);
     expect(REAPPLY_0096).toBe(`${UP_0096}\n${REAPPLY_0097}`);
     expect(ROLLBACK_0094).toBe(`${ROLLBACK_0096}\n${CLEAR_0094}\n${DOWN_0094}`);

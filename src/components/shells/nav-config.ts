@@ -47,7 +47,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "pay_report" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -102,6 +102,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
     { segment: "reports/earned-outstanding", labelKey: "reportsEarnedOutstanding", icon: LandmarkIcon, requires: { action: "read", resource: "finance_reports" } },
     { segment: "reports/cash-collected", labelKey: "reportsCash", icon: BanknoteIcon, requires: { action: "read", resource: "finance_reports" } },
+    // Reports > Finance > Pay and commission (issue #170): owner, branch managers, accountants and HR (commission section: not HR).
+    { segment: "reports/pay-commission", labelKey: "reportsPayCommission", icon: HandCoinsIcon, requires: { action: "read", resource: "pay_report" } },
     // Reports > Students (issue #169): owner, branch managers, accountants and sales; HR and teachers never see it.
     { segment: "reports/students", labelKey: "reportsStudents", icon: UsersRoundIcon, requires: { action: "read", resource: "student_reports" } },
     // Settings (owner only) and, under it, Center rules (issue #78): the owner edits, branch managers

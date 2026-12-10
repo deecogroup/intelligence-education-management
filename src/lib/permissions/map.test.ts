@@ -442,6 +442,28 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["commission/unassigned"]).toEqual({ action: "read", resource: "commission_unassigned" });
   });
 
+  it("pay and commission report (issue #170, defaults row 34): pay section for owner, branch managers, accountants and HR; commission without HR; sales and teachers 403; the pay section is the page's permission", () => {
+    expect(allowed("pay_report", "read")).toEqual(["owner", "branch_manager", "accountant", "hr"]);
+    expect(allowed("commission_report", "read")).toEqual(["owner", "branch_manager", "accountant"]);
+    expect(allowed("pay_report", "write")).toEqual([]);
+    expect(allowed("commission_report", "write")).toEqual([]);
+    // Every commission_report reader reads pay_report too, at every branch: the page needs only pay_report.
+    for (const role of STAFF_ROLES) {
+      for (const branch of [X, Y]) {
+        if (can(ctx(role), "read", "commission_report", branch)) expect(can(ctx(role), "read", "pay_report", branch)).toBe(true);
+      }
+    }
+    // Neither section widens tuition: HR still reads no finance report.
+    expect(can(ctx("hr"), "read", "finance_reports", X)).toBe(false);
+    for (const role of ["sales", "teacher"] as const) {
+      expect(() => authorize(ctx(role), "read", "pay_report", X)).toThrow(ForbiddenError);
+      expect(() => authorize(ctx(role), "read", "commission_report", X)).toThrow(ForbiddenError);
+    }
+    expect(() => authorize(ctx("hr"), "read", "commission_report", X)).toThrow(ForbiddenError);
+    for (const role of ["branch_manager", "accountant", "hr"] as const) expect(can(ctx(role), "read", "pay_report", Y)).toBe(false);
+    expect(can(ctx("owner"), "read", "commission_report", Y)).toBe(true);
+  });
+
   it("branches: every role in its own branches only", () => {
     expect(allowed("branches", "read")).toEqual([...STAFF_ROLES]);
     for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {

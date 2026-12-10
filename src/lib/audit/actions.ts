@@ -590,6 +590,16 @@ export const AUDIT_ACTIONS = [
   "pay_statement.adjustment_removed",
   /** A period's statements (Excel) or one teacher's statement (PDF) were downloaded (#143 AC4). One entry per branch in the file. */
   "pay_statement.exported",
+  // Pay and commission finance report (#170, migration 0099). One entry per section in the file and
+  // per branch of it: entity = the branch, branch = it (like finance_report.exported). Metadata: the
+  // month range, how many months of the branch have figures, whether a provisional (draft or not yet
+  // filed) amount is in them and how many branches. Never amounts, names or ids of people. Each
+  // action is restricted as its section's family, so an HR export (pay only) is read by the pay
+  // readers and never only by tuition readers, and a commission export never by HR.
+  /** The teacher pay section of Reports → Pay and commission was exported (#170 AC4). Restricted as `pay`. */
+  "pay_report.exported",
+  /** The commission section of Reports → Pay and commission was exported (#170 AC4). Restricted as `commission`. */
+  "commission_report.exported",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -699,6 +709,9 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "pay_statement.adjustment_added": "pay",
   "pay_statement.adjustment_removed": "pay",
   "pay_statement.exported": "pay",
+  // Pay and commission report exports (migration 0099): each section's own family.
+  "pay_report.exported": "pay",
+  "commission_report.exported": "commission",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
