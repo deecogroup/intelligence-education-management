@@ -99,6 +99,16 @@ describe("kinds of value", () => {
     it("portal.account_detached keeps a lone previousMasked", () => {
       expect(extractChanges({ previousMasked: "090****123" })).toEqual([{ field: "masked", before: "090****123", after: null, kind: "plain" }]);
     });
+    it("promotion validFrom/validTo is a range, not a change", () => {
+      const changes = extractChanges({ status: "draft", kind: "voucher", validFrom: "2026-12-01", validTo: "2026-12-31", version: 1 });
+      expect(changes.map((c) => c.field)).not.toContain("valid");
+      expect(changes).toEqual([]);
+    });
+    it("ledger.exported dueFrom/dueTo is a range, not a change", () => {
+      const changes = extractChanges({ dueFrom: "2026-11-01", dueTo: "2026-11-30", rowCount: 12 });
+      expect(changes.map((c) => c.field)).not.toContain("due");
+      expect(changes).toEqual([]);
+    });
     it("labels student status and recipient values", () => {
       expect(valueLabelNamespace("student", "status")).toBe("students.status");
       expect(valueLabelNamespace("student", "recipient")).toBe("students.profile.messageRecipient");

@@ -67,6 +67,8 @@ export function auditActorOf(r: { actor_type: "user" | "anonymous" | "system" | 
 // student or guardian writes `currentMasked`, a moved portal number writes `recipientMasked`.
 const AFTER_ALIASES: Record<string, string[]> = { masked: ["currentMasked", "recipientMasked"] };
 
+const FROM_TO_FIELDS = new Set(["status", "recipient"]);
+
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 function plain(v: unknown): AuditValue | undefined {
@@ -95,9 +97,10 @@ export function orderChanges(changes: AuditChange[]): AuditChange[] {
 }
 
 /**
- * The old/new pairs in an entry's data. `oldX`/`newX`, `previousX`/`x` and `xFrom`/`xTo` make one pair named `x` (a phone's `previousMasked` pairs with `currentMasked` or `recipientMasked`; a pair empty on both sides is left out);
- * a lone `oldX` or `previousX` pairs with nothing ("no new value"). For `setting.changed` the pair
- * is named by the setting key.
+ * The old/new pairs in an entry's data. `oldX`/`newX`, `previousX`/`x` and `xFrom`/`xTo` make one
+ * pair named `x`. A phone's `previousMasked` pairs with `currentMasked` or `recipientMasked`, and a
+ * pair empty on both sides is left out. A lone `oldX` or `previousX` pairs with nothing ("no new
+ * value"). For `setting.changed` the pair is named by the setting key.
  */
 export function extractChanges(data: Record<string, unknown> | null): AuditChange[] {
   if (!data) return [];
@@ -119,10 +122,12 @@ export function extractChanges(data: Record<string, unknown> | null): AuditChang
     if (before === null && after === null && afterKey !== null) continue;
     out.push({ field: field === "value" && settingKey ? settingKey : field, before, after, kind: kindOf(field, before, after) });
   }
-  // `xFrom` with `xTo` (student.updated: statusFrom/statusTo, recipientFrom/recipientTo).
+  // `xFrom` with `xTo`, for a fixed list of fields only: student.updated is the only writer of
+  // such keys (statusFrom/statusTo, recipientFrom/recipientTo). Other `...From`/`...To` keys are
+  // ranges, not changes (promotion validFrom/validTo, ledger.exported dueFrom/dueTo).
   for (const [key, raw] of Object.entries(data)) {
     const m = /^([a-z][A-Za-z0-9]*)From$/.exec(key);
-    if (!m || used.has(key) || ID_KEY.test(m[1])) continue;
+    if (!m || used.has(key) || !FROM_TO_FIELDS.has(m[1])) continue;
     const toKey = `${m[1]}To`;
     if (!Object.hasOwn(data, toKey)) continue;
     used.add(key);
