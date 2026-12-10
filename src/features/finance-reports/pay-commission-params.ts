@@ -21,3 +21,14 @@ export function payCommissionQuery(p: { branchId?: string | null; from?: string 
   const out = s.toString();
   return out ? `?${out}` : "";
 }
+
+/**
+ * Link of a payroll-period figure (issue #331, spec section 3: a link opens rows filtered the same way, else the figure is plain text).
+ * The payroll list filters by month only and lists the caller's readable branches, so a figure for one branch links there only
+ * when that branch is all the caller can read. Null = plain figure.
+ */
+export function payrollDrillHref(opts: { canPayroll: boolean; month: string; branchId: string | null; readableBranchIds: readonly string[] }): string | null {
+  if (!opts.canPayroll) return null;
+  if (opts.branchId !== null && !(opts.readableBranchIds.length === 1 && opts.readableBranchIds[0] === opts.branchId)) return null;
+  return `/staff/payroll?month=${opts.month}`;
+}

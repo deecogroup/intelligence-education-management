@@ -357,6 +357,39 @@ for (const role of ["sales", "teacher"] as const) {
   });
 }
 
+test("drill-down (#331): a pay bar and the pay card open the payroll list filtered to that month", async ({ page, baseURL }, info) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL, monthQuery(month)));
+  await shot(page, info, "pay-commission-links");
+  // The card of a single month links to the filtered list; so does the bar.
+  await expect(page.getByTestId("pc-kpi-value-pay-draft").locator("a")).toHaveAttribute("href", `/staff/payroll?month=${month}`);
+  await page.getByTestId("pc-bar-pay-draft-" + month).click();
+  await expect(page).toHaveURL(new RegExp(`/staff/payroll\\?month=${month}$`));
+  await expect(page.getByTestId("payroll-month-filter")).toHaveAttribute("data-month", month);
+  const rows = page.getByTestId("period-row");
+  await expect(rows.first()).toBeVisible();
+  // The list holds only periods starting in that month (here the fixture period), far fewer than the whole list.
+  await expect(rows).toHaveCount(1);
+  await shot(page, info, "payroll-filtered");
+  // The filter is removable, and a month without periods says so.
+  await page.getByTestId("payroll-month-filter-clear").click();
+  await expect(page.getByTestId("payroll-month-filter")).toHaveCount(0);
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/payroll?month=1999-01"));
+  await expect(page.getByText("Không có kỳ lương nào bắt đầu trong tháng 1/1999")).toBeVisible();
+  // A malformed value is ignored (the full list), never an error page.
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/payroll?month=zz"));
+  await expect(page.getByTestId("payroll-month-filter")).toHaveCount(0);
+  await expect(page.getByTestId("period-row").first()).toBeVisible();
+});
+
+test("drill-down (#331): a per-branch pay bar is plain text when the caller reads several branches", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL, monthQuery(month)));
+  const bar = page.getByTestId(`pc-bar-branch-pay-draft-${B1.id}`);
+  await expect(bar).toBeVisible();
+  await expect(bar).not.toHaveAttribute("href", /.+/); // the payroll list cannot be narrowed to a branch
+});
+
 test("AC2: the month range changes the table", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(url(baseURL, monthQuery(month)));

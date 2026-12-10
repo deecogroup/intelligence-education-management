@@ -56,9 +56,9 @@ describe("TeamTrend", () => {
   const out = wrap(<TeamTrend figures={figures} view={view} />);
   it("draws approved apart from drafts and not-yet-filed, every bar with its series pattern and its word", () => {
     for (const s of ["approved", "draft", "unfiled"]) expect(out).toContain(`data-testid="cm-bar-${s}-2026-11"`);
-    expect(out).toContain("Đã duyệt, Tháng 11/2026: 1.234.567 ₫");
-    expect(out).toContain("Bản nháp (tạm tính), Tháng 11/2026: 876.543 ₫");
-    expect(out).toContain("Tạm tính (chưa vào bảng), Tháng 12/2026: 1.900.000 ₫");
+    expect(out).toContain("Tháng 11/2026, Đã duyệt: 1.234.567 ₫");
+    expect(out).toContain("Tháng 11/2026, Bản nháp (tạm tính): 876.543 ₫");
+    expect(out).toContain("Tháng 12/2026, Tạm tính (chưa vào bảng): 1.900.000 ₫");
     expect(out).toMatch(/data-series="draft"[^>]*data-provisional="true"/);
     expect(out).not.toMatch(/data-series="approved"[^>]*data-provisional="true"/);
     // The provisional bars keep their series pattern (draft: stripes, unfiled: dots) next to the dashed outline.
@@ -70,7 +70,7 @@ describe("TeamTrend", () => {
     expect(out).toContain("Tháng hiện tại chưa kết thúc");
     expect(out).toContain('data-testid="cm-legend-provisional-team"');
     expect(out).toContain("1,2 triệu");
-    expect(out).toContain("Tạm tính (chưa vào bảng), Tháng 12/2026: 1.900.000 ₫. Tháng hiện tại chưa kết thúc");
+    expect(out).toContain("Tháng 12/2026, Tạm tính (chưa vào bảng): 1.900.000 ₫. Tháng hiện tại chưa kết thúc");
   });
   it("links statements for approved and draft bars, the month for unfiled, and never a zero or the month shown", () => {
     expect(hrefOf(out, "cm-bar-approved-2026-11")).toBe("/staff/commission/statements?month=2026-11");
@@ -124,7 +124,7 @@ describe("BranchCompare and its table", () => {
   const branches = branchFigures(trend, "2026-12", [B1, B2]).map((b, i) => ({ ...b, name: `Chi nhánh ${i + 1} (mẫu)` }));
   it("has the three series per branch, links by series, and the table equals the bars to the dong", () => {
     const out = wrap(<BranchCompare branches={branches} view={view} />);
-    expect(out).toContain("Tạm tính (chưa vào bảng), Chi nhánh 1 (mẫu): 2.000.000 ₫");
+    expect(out).toContain("Chi nhánh 1 (mẫu), Tạm tính (chưa vào bảng): 2.000.000 ₫");
     expect(out).toContain(`branch=${B1}`);
     expect(isLink(out, "cm-bar-branch-approved-0")).toBe(false);
     expect(hrefOf(out, "cm-bar-branch-unfiled-0")).toBe(`/staff/commission?month=2026-12&branch=${B1}`);
@@ -202,8 +202,8 @@ describe("a salesperson's page", () => {
     expect(html).toContain("so với kỳ trước");
   });
   it("draws their approved statement and the provisional running bar, the table equals them to the dong", () => {
-    expect(html).toContain("Đã duyệt (bảng hoa hồng), Tháng 11/2026: 412.345 ₫");
-    expect(html).toContain("Tạm tính (các dòng hiện có), Tháng 12/2026: 800.000 ₫. Tháng hiện tại chưa kết thúc");
+    expect(html).toContain("Tháng 11/2026, Đã duyệt (bảng hoa hồng): 412.345 ₫");
+    expect(html).toContain("Tháng 12/2026, Tạm tính (các dòng hiện có): 800.000 ₫. Tháng hiện tại chưa kết thúc");
     expect(html).toContain("412.345");
     expect(html).toMatch(/data-series="ownRunning"[^>]*data-provisional="true"/);
   });
@@ -228,7 +228,7 @@ describe("StatementsHeader", () => {
     expect(out).toContain("Bản nháp (tạm tính)");
     expect(out).toContain("Tạm tính");
     expect(out).toContain('data-testid="st-bar-approved-2026-11"');
-    expect(out).toContain("Đã duyệt, Tháng 11/2026: 1.434.567 ₫");
+    expect(out).toContain("Tháng 11/2026, Đã duyệt: 1.434.567 ₫");
     // The month shown and a month with 0 are not links.
     expect(isLink(out, "st-bar-approved-2026-11")).toBe(false);
     expect(out).toContain("st-table-month-2026-10");

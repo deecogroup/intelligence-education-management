@@ -218,9 +218,9 @@ test("AC1, AC3, AC4, AC9: the owner reads P1 as cards, a ranking and a branch co
   // Branch comparison: two series side by side per branch; the draft series says "Tạm tính (bản nháp)".
   const branches = page.getByTestId("payroll-chart-branches");
   await expect(branches).toBeVisible();
-  await expect(page.getByTestId(`payroll-bar-branch-draft-${B1.id}`)).toHaveAttribute("aria-label", `Tạm tính (bản nháp), ${B1.name}: ${vnd(500000)}`);
-  await expect(page.getByTestId(`payroll-bar-branch-draft-${B2.id}`)).toHaveAttribute("aria-label", `Tạm tính (bản nháp), ${B2.name}: ${vnd(250000)}`);
-  await expect(page.getByTestId(`payroll-bar-branch-approved-${B1.id}`)).toHaveAttribute("aria-label", `Đã duyệt, ${B1.name}: ${vnd(0)}`);
+  await expect(page.getByTestId(`payroll-bar-branch-draft-${B1.id}`)).toHaveAttribute("aria-label", `${B1.name}, Tạm tính (bản nháp): ${vnd(500000)}`);
+  await expect(page.getByTestId(`payroll-bar-branch-draft-${B2.id}`)).toHaveAttribute("aria-label", `${B2.name}, Tạm tính (bản nháp): ${vnd(250000)}`);
+  await expect(page.getByTestId(`payroll-bar-branch-approved-${B1.id}`)).toHaveAttribute("aria-label", `${B1.name}, Đã duyệt: ${vnd(0)}`);
   await expect(page.getByTestId("payroll-legend-draft")).toContainText("Tạm tính (bản nháp)");
   await expect(page.getByTestId("payroll-legend-approved")).toContainText("Đã duyệt");
 
@@ -265,8 +265,8 @@ test("AC2: an approved and a draft statement of one period are two series side b
   expect(await bg(`payroll-rank-${t.t4.teacherId}`)).toBe("none");
   const draftBar = page.getByTestId(`payroll-bar-branch-draft-${B1.id}`);
   const approvedBar = page.getByTestId(`payroll-bar-branch-approved-${B1.id}`);
-  await expect(draftBar).toHaveAttribute("aria-label", `Tạm tính (bản nháp), ${B1.name}: ${vnd(90000)}`);
-  await expect(approvedBar).toHaveAttribute("aria-label", `Đã duyệt, ${B1.name}: ${vnd(150000)}`);
+  await expect(draftBar).toHaveAttribute("aria-label", `${B1.name}, Tạm tính (bản nháp): ${vnd(90000)}`);
+  await expect(approvedBar).toHaveAttribute("aria-label", `${B1.name}, Đã duyệt: ${vnd(150000)}`);
   await expect(draftBar).toContainText("Tạm tính");
   expect(await draftBar.locator('[aria-hidden="true"]').last().evaluate((e) => getComputedStyle(e).backgroundImage)).toContain("repeating-linear-gradient");
   // Hiding a series is a view choice: only that series leaves the chart and the legend link says how to bring it back.

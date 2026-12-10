@@ -60,7 +60,7 @@ Every figure card, bar and list row is a real link (`next/link`) to the rows beh
   - (a) A text label per `GroupedBars` bar. `ChartCell` has no label field and prints the raw `cell.value` today, so money would show `12500000` instead of `12,5 triệu`; `BarList` already has `valueText`, and `GroupedBars` gets the equivalent.
   - (b) A provisional flag per bar in `GroupedBars`: one month's bar is marked by pattern plus label, not a whole series.
   - (c) A highlighted row in `BarList` (own row in a leaderboard, best and worst in the owner dashboard), marked by label and pattern, not by colour alone.
-- **Proposed glossary terms** (for ux-content to confirm before use; builders do not invent wording): `Tạm tính`, `Kỳ trước: 0`. (`Bản nháp` and `Tháng hiện tại chưa kết thúc` are already in use and are not proposals.)
+- **Glossary terms**: `Tạm tính` is confirmed (glossary, `provisional`), as is `Chưa vào bảng` (`commissionUnfiled`; the legend and accessible name read "Tạm tính (chưa vào bảng)"). `Kỳ trước: 0` stays a proposal for ux-content to confirm. (`Bản nháp` and `Tháng hiện tại chưa kết thúc` are already in use and are not proposals.) Builders do not invent wording.
 - One **series registry** per report in `src/features/<report>/series.ts` (as `src/features/student-reports/series.ts`): key, glossary label, short label, colour token (`chart-1..5`, `chart-neutral`), pattern, value getter, drill-down kind. Cards, chart, legend and the folded table iterate it; a new measure is one registry entry plus its glossary strings.
 - Series can be hidden through legend links that write `hide=` into the URL; the last visible series cannot be hidden. No client JavaScript is required.
 - No new chart dependency without a new decision record.
@@ -80,6 +80,7 @@ Values from drafts (a pay or commission statement not yet approved, the current 
 
 - 375 px: cards in two columns, trend chart readable with a printed short label per cell or a horizontally scrollable chart with the folded table as fallback; legend wraps; no horizontal page scroll. 1280 px: cards in one row where they fit, charts and branch comparison side by side where space allows.
 - Contrast at least 4.5:1 for text, 3:1 for bars against the background (tokens already meet this). Series differ by colour **and** pattern; the legend shows both.
+- **Measured (issue #331).** Contrast of the chart tokens in `src/app/globals.css` against white: chart-1 6.70, chart-2 5.47, chart-3 5.18, chart-4 5.70, chart-5 6.04, neutral 7.58, all above 3:1. The series differ from each other by only 1.04 to 1.46, so in greyscale colour alone does not separate them: **the pattern carries the greyscale distinction.** Rules that follow: two series of one chart never share both colour and pattern (unit test `src/components/charts/series-patterns.test.ts` over every report chart's series config); dots are 3.2 px in diameter on a 7 px grid, clearly coarser than the 1 px diagonal stripes; the legend swatch (`SeriesSwatch`) draws the same pattern as the bars. No colour token changed.
 - Each chart has a visible title and a caption, a list/table semantic structure, and an accessible name on every bar (`<label>, <series>: <full value>`).
 - The folded table is a real table, always in the page (not loaded on demand), and keyboard reachable.
 

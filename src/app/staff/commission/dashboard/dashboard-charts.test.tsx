@@ -41,8 +41,8 @@ describe("TrendCharts", () => {
     expect(out.match(/data-provisional="true"/g)!.length).toBe(2); // the revenue and the enrolment bar of December
   });
   it("keeps full amounts in accessible names and links earlier months, not the one shown", () => {
-    expect(out).toContain("Doanh số, Tháng 12/2026: 1.234.567");
-    expect(out).toContain("Chỉ tiêu doanh số, Tháng 12/2026: 5.000.000");
+    expect(out).toContain("Tháng 12/2026, Doanh số: 1.234.567");
+    expect(out).toContain("Tháng 12/2026, Chỉ tiêu doanh số: 5.000.000");
     expect(out).toContain("month=2026-11");
     expect(out).not.toMatch(/href="[^"]*month=2026-12[^"]*"[^>]*data-testid="sd-bar-revenue-2026-12/);
   });
