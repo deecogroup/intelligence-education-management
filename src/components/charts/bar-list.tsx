@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { cn } from "@/lib/utils";
+import { PATTERN_CLASS, type ChartPattern } from "./chart-style";
 import { barPercent } from "./scale";
 
 // Server-rendered single-series bar list (ADR 0014, issue #300): an ordered list of rows where every
@@ -11,6 +13,8 @@ export type BarListItem = {
   value: number;
   /** Printed instead of the number, e.g. "5 (25%)". */
   valueText?: string;
+  /** Bar pattern (default solid): a provisional row (a draft) is drawn with a pattern and carries its word as text (in `label` or `valueText`). */
+  pattern?: ChartPattern;
   /** null: not a link (a bar of 0 is never linked). */
   href: string | null;
   ariaLabel: string;
@@ -29,7 +33,7 @@ export function BarList({ items, caption, testId }: { items: BarListItem[]; capt
             <>
               <span className="col-span-2 min-w-0 text-sm break-words lg:col-span-1">{item.label}</span>
               <span className="flex h-4 min-w-0 items-center max-lg:col-start-1 max-lg:row-start-2">
-                <span aria-hidden className="block h-3 w-[var(--bar)] rounded-sm bg-muted-foreground" style={style} />
+                <span aria-hidden className={cn("block h-3 w-[var(--bar)] rounded-sm bg-muted-foreground", PATTERN_CLASS[item.pattern ?? "solid"])} style={style} />
               </span>
               <span className="text-right text-sm font-medium tabular-nums max-lg:col-start-2 max-lg:row-start-2">{item.valueText ?? item.value}</span>
             </>

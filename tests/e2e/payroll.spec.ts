@@ -83,7 +83,8 @@ async function shot(page: Page, info: TestInfo, name: string) {
  */
 async function expectFitsPhone(page: Page, info: TestInfo) {
   if (isDesktop(info)) return;
-  await expect(page.locator('[data-slot="table-container"]').first()).toBeVisible();
+  // Tables inside the folded "Xem bảng số liệu" (issue #326) are hidden until opened: look at the visible ones.
+  await expect(page.locator('[data-slot="table-container"]:visible').first()).toBeVisible();
   const r = await page.evaluate(() => {
     const vw = document.documentElement.clientWidth;
     const containers = [...document.querySelectorAll<HTMLElement>('[data-slot="table-container"]')];
@@ -105,6 +106,12 @@ async function expectFitsPhone(page: Page, info: TestInfo) {
       expect(box.x + box.width).toBeLessThanOrEqual(375);
     }
   }
+}
+
+/** Opens the folded "Xem bảng số liệu" of the period screen (issue #326), where the statements table now lives. */
+async function openTable(page: Page) {
+  const fold = page.locator('[data-testid="payroll-data"]:visible'); // a page left by client navigation may stay hidden in the DOM
+  if ((await fold.getAttribute("open")) === null) await fold.getByText("Xem bảng số liệu", { exact: true }).click();
 }
 
 const periodUrl = (baseURL: string | undefined, periodId: string) => centerUrl(baseURL, CENTER_A.label, `/staff/payroll/${periodId}`);
@@ -162,6 +169,7 @@ test("the owner opens a period, calculates and fixes an unpriced line with a rat
   await expect(page.getByText("Chưa có phiếu lương nào trong kỳ này.").first()).toBeVisible();
   await page.getByTestId("payroll-calculate").click();
   await expect(page.getByTestId("payroll-teacher-row")).toHaveCount(2);
+  await openTable(page);
 
   // One row per teacher with parts by branch; the substitute is paid for the covered session, the class teacher is not.
   const rowP = teacherRow(page, p.fullName);
@@ -267,6 +275,7 @@ test("HR calculates a period for both branches", async ({ page, baseURL }, info)
   await expect(teacherRow(page, p.fullName)).toContainText("2 buổi");
   await expect(teacherRow(page, p.fullName).getByTestId("payroll-teacher-total")).toContainText(/^360\.000/);
   // Recalculating changes nothing (lines rebuilt, same amounts).
+  await openTable(page);
   await teacherRow(page, p.fullName).getByTestId("payroll-calculate-teacher").click();
   await expect(teacherRow(page, p.fullName).getByTestId("payroll-teacher-total")).toContainText(/^360\.000/);
   expect(await payLinesOf(SEED.A, periodId, p.teacherId)).toHaveLength(2);

@@ -35,4 +35,10 @@ describe("BarList", () => {
     expect(out).toContain("<figure");
     expect(out).toContain("<figcaption");
   });
+  it("draws a patterned bar for a provisional row and a plain one otherwise", () => {
+    const plain = html([item("1", 5)]);
+    const patterned = html([{ ...item("1", 5), pattern: "diagonal" }]);
+    expect(plain).not.toContain("repeating-linear-gradient");
+    expect(patterned).toContain("repeating-linear-gradient");
+  });
 });
