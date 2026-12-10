@@ -644,6 +644,9 @@ export const AUDIT_METADATA_SCHEMAS = {
     enrolmentId: z.uuid(),
     /** The payment was voided: the PDF carries the "Đã huỷ" mark (#85 AC4). */
     voided: z.boolean(),
+    /** A download by a family from the portal (#132): the actor is anonymous, so the account id says who. */
+    source: z.enum(["portal"]).optional(),
+    portalAccountId: z.uuid().optional(),
   },
   "ledger.exported": {
     /** Rows of this entry's branch written to the file (0 allowed; the file holds at most TUITION_LEDGER_EXPORT_MAX). */

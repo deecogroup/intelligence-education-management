@@ -3027,3 +3027,105 @@ export async function deleteAuditViewedSince(t: SeedCenter, since: Date, userAge
       and occurred_at >= ${since.toISOString()}::timestamptz`;
   });
 }
+
+export type PortalPaymentsFixture = {
+  /** First child: agreed 3 000 000, an instalment of 1 000 000 due 30 days ago and one of 2 000 000 in 30 days, 400 000 paid (overdue 600 000), plus a voided payment of 100 000. */
+  overdue: { enrolmentId: string; studentId: string; receiptId: string; receiptNumber: string; paymentId: string; voidedReceiptId: string };
+  /** Second child: agreed 1 000 000, paid in full with one payment. */
+  paid: { enrolmentId: string; studentId: string; receiptId: string; receiptNumber: string; paymentId: string };
+};
+
+const localDay = (offsetDays: number) =>
+  new Date(Date.parse(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date())}T00:00:00Z`) + offsetDays * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Tuition for the two children of a portal family fixture (issue #132): prices, instalments and payments written through
+ * the app's own definers as the owner (see PortalPaymentsFixture). Remove with deletePortalPaymentsFixture BEFORE deletePortalFamilyFixture.
+ */
+export async function insertPortalPaymentsFixture(t: SeedCenter, f: PortalFamilyFixture): Promise<PortalPaymentsFixture> {
+  const [c1, c2] = f.children;
+  const [e1, e2] = f.enrolmentIds;
+  await asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    for (const [enrolmentId, price, items] of [
+      [e1, 3_000_000, [{ dueDate: localDay(-30), amountVnd: 1_000_000 }, { dueDate: localDay(30), amountVnd: 2_000_000 }]],
+      [e2, 1_000_000, [{ dueDate: localDay(15), amountVnd: 1_000_000 }]],
+    ] as const) {
+      await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+        select e.tenant_id, e.branch_id, e.id, 1,
+               (select fee_vnd from course_fee where course_id = e.course_id and branch_id = e.branch_id), ${price}
+          from enrolment e where e.id = ${enrolmentId}`);
+      const { stamp } = await one<{ stamp: string }>(sql`select schedule_stamp as stamp from app_payment_schedule_status(array[${enrolmentId}]::uuid[])`);
+      await tx.execute(sql`select * from app_replace_payment_schedule(${enrolmentId}::uuid, ${stamp}, ${JSON.stringify(items)}::jsonb)`);
+    }
+  });
+  const p1 = await recordPaymentFixture(t, e1, { amountVnd: 400_000 });
+  const voided = await recordPaymentFixture(t, e1, { amountVnd: 100_000, method: "bank_transfer" });
+  await voidPaymentFixture(t, voided.paymentId, "Ghi nhầm số tiền (mẫu)");
+  const p2 = await recordPaymentFixture(t, e2, { amountVnd: 1_000_000 });
+  return {
+    overdue: { enrolmentId: e1, studentId: c1.id, receiptId: p1.id, receiptNumber: p1.number, paymentId: p1.paymentId, voidedReceiptId: voided.id },
+    paid: { enrolmentId: e2, studentId: c2.id, receiptId: p2.id, receiptNumber: p2.number, paymentId: p2.paymentId },
+  };
+}
+
+/** Removes what insertPortalPaymentsFixture wrote (payments, receipts, their audit entries and requests), as the database owner. */
+export async function deletePortalPaymentsFixture(t: SeedCenter, f: PortalFamilyFixture | undefined): Promise<void> {
+  if (!f) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the portal payments fixture (see .env.example)");
+  const tables = ["commission_line", "commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log", "refund"];
+  await withRlsLifted(ownerUrl, tables, async (q) => {
+    const enrolments = f.enrolmentIds;
+    const pays = (await q`select p.id, p.branch_id, r.id as receipt_id from payment p left join receipt r on r.payment_id = p.id
+                           where p.tenant_id = ${t.id} and p.enrolment_id in ${q(enrolments)}`) as unknown as { id: string; branch_id: string; receipt_id: string | null }[];
+    if (pays.length > 0) {
+      const paymentIds = pays.map((p) => p.id);
+      const entityIds = [...paymentIds, ...pays.flatMap((p) => (p.receipt_id ? [p.receipt_id] : []))];
+      await q`delete from commission_line where tenant_id = ${t.id} and payment_id in ${q(paymentIds)}`;
+      await q`delete from commission_accrual_job where tenant_id = ${t.id} and payment_id in ${q(paymentIds)}`;
+      await q`delete from receipt where tenant_id = ${t.id} and payment_id in ${q(paymentIds)}`;
+      await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(entityIds)}`;
+      await q`delete from payment where tenant_id = ${t.id} and id in ${q(paymentIds)}`;
+      for (const branchId of new Set(pays.map((p) => p.branch_id))) {
+        await q`update receipt_counter c
+                   set next_number = 1 + coalesce((
+                     select max(substring(r.receipt_number from '(\\d+)$')::bigint) from receipt r join tenant tn on tn.id = r.tenant_id
+                      where r.tenant_id = c.tenant_id and r.branch_id = c.branch_id
+                        and (c.year = 0 or extract(year from r.issued_at at time zone tn.time_zone) = c.year)), 0)
+                 where c.tenant_id = ${t.id} and c.branch_id = ${branchId}`;
+      }
+    }
+    await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(enrolments)}`;
+  });
+}
+
+/** `receipt.downloaded` entries of a receipt, as the owner reads them (issue #132 AC2). */
+export async function receiptDownloadsOf(t: SeedCenter, receiptId: string): Promise<{ actor_type: string; branch_id: string | null; data: Record<string, unknown> }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select actor_type, branch_id, data from audit_log where action = 'receipt.downloaded' and entity_id = ${receiptId} order by id`)) as unknown as {
+      actor_type: string;
+      branch_id: string | null;
+      data: Record<string, unknown>;
+    }[],
+  );
+}
+
+/**
+ * Serialises the tests that turn `portal.students_see_payments` off (exclusive) against those that need the default (shared) in
+ * issue #132: the setting is tenant-wide and the phone and desktop projects run in parallel. A session advisory lock on a dedicated
+ * connection, held while `fn` runs.
+ */
+export async function withStudentPaymentsSettingLock<T>(mode: "shared" | "exclusive", fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  const KEY = 132132;
+  try {
+    if (mode === "shared") await s`select pg_advisory_lock_shared(${KEY})`;
+    else await s`select pg_advisory_lock(${KEY})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}

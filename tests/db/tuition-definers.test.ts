@@ -43,6 +43,9 @@ const ALLOWLIST: Record<string, string> = {
   app_portal_student_instalments: "portal: own children only",
   app_portal_student_payments: "portal: own children only; no reasons, no staff names",
   app_portal_student_tuition: "portal: own children only",
+  // 0119 (#132 AC2): anonymous portal only; one receipt of the account's own child (same rule as
+  // above), never a voided payment, without staff names or the void reason.
+  app_portal_receipt_detail: "portal: own children only; not voided; no staff names, no reasons",
 };
 
 type Fn = { name: string; src: string; definer: boolean };

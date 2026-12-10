@@ -14,12 +14,15 @@ export function MobileShell({
   shell,
   theme,
   headerEnd,
+  hiddenNavSegments,
   children,
 }: {
   shell: "teacher" | "portal";
   theme: ResolvedTheme;
   /** Right side of the header: user menu, or the portal's child switcher. */
   headerEnd?: ReactNode;
+  /** Navigation entries not shown to this user (the portal's payments for a student, #132). */
+  hiddenNavSegments?: readonly string[];
   children: ReactNode;
 }) {
   return (
@@ -37,7 +40,7 @@ export function MobileShell({
       <main id="main" className="mx-auto w-full max-w-2xl flex-1 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         {children}
       </main>
-      <BottomNav shell={shell} />
+      <BottomNav shell={shell} hiddenSegments={hiddenNavSegments} />
       <Toaster />
     </div>
   );

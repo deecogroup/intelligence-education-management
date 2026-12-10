@@ -28,6 +28,6 @@ describe("navigation config", () => {
     expect(isActive("/staff/payroll/rates", "staff", "payroll")).toBe(false);
     expect(isActive("/staff/payroll", "staff", "payroll")).toBe(true);
     expect(isActive("/staff/payroll/rates", "staff", "payroll/rates")).toBe(true);
-    expect(sectionSegments("portal")).toEqual(["schedule", "learning", "absence", "tuition"]);
+    expect(sectionSegments("portal")).toEqual(["schedule", "learning", "absence", "payments"]);
   });
 });

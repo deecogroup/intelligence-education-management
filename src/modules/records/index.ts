@@ -46,6 +46,8 @@ export {
 export {
   getReceipt,
   recordReceiptDownload,
+  receiptViewFromRow,
+  type ReceiptRow,
   type ReceiptView,
 } from "./receipts";
 export {

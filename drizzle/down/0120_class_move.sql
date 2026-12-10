@@ -3,7 +3,7 @@
 -- rewritten by a rollback; remove them by hand, an owner decision, first). Then drops
 -- class_enrolment_move_guard and class_enrolment.moved_from_id with its key, index and CHECK:
 -- the roster rows of a move (the old row's left date, the new row) stay as they are; only the
--- link between them goes. Restores 0118's audit action list verbatim. Deploy the previous app
+-- link between them goes. Restores 0118's audit action list verbatim (0119 changed none). Deploy the previous app
 -- first: the #144 code writes moved_from_id.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
 ALTER TABLE "audit_log" NO FORCE ROW LEVEL SECURITY;

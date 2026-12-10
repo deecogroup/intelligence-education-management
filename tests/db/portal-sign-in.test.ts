@@ -1347,6 +1347,9 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_link_create(p_message_id uuid, p_token_hash text, p_target_path text)",
       "app_portal_link_redeem(p_token_hash text, p_ip_bucket text, p_max_failures integer, p_window_minutes integer)",
       "app_portal_open_account(p_one_time_code_id uuid)",
+      // 0119 (#132 AC2): one receipt of the account's own child for the portal PDF, read-only;
+      // never a voided payment, no staff names or reasons.
+      "app_portal_receipt_detail(p_portal_account_id uuid, p_receipt_id uuid)",
       "app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
       "app_portal_sign_in_eligible(p_phone text)",
@@ -1366,6 +1369,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_student_syllabus(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_syllabus_progress(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_tuition(p_portal_account_id uuid, p_student_id uuid)",
+      // 0119 (#132 AC3): whether the account may see the child's tuition (the readers' rule), a boolean only.
+      "app_portal_tuition_visible(p_portal_account_id uuid, p_student_id uuid)",
       // 0032_payments: the only writers of payment, receipt, receipt_counter and payment accrual
       // requests (the app has SELECT only on them); bound by the tables' policies in the caller's context.
       // 0038_payment_record (#84): no instalment argument; note and overpayment confirmation.
@@ -1493,6 +1498,8 @@ describe("SECURITY DEFINER inventory", () => {
       // 0040_portal_links: marks a link used, counts code_check_failure, syncs portal_account_student (anonymous only).
       ["app_portal_link_redeem", pinned, true, "v"],
       ["app_portal_open_account", pinned, true, "v"],
+      // 0119_portal_payments: one receipt for the portal PDF, read-only.
+      ["app_portal_receipt_detail", pinned, true, "s"],
       // 0037_absence_portal_notice_cancel: writes one portal absence_report and its absence_confirmation message.
       ["app_portal_record_absence", pinned, true, "v"],
       // 0020_portal_consent: writes consent_record.
@@ -1515,6 +1522,8 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_student_syllabus", pinned, true, "s"],
       ["app_portal_student_syllabus_progress", pinned, true, "s"],
       ["app_portal_student_tuition", pinned, true, "s"],
+      // 0119_portal_payments: the tuition visibility rule, a boolean.
+      ["app_portal_tuition_visible", pinned, true, "s"],
     ]);
     // Added by 0015_schedule_chain: pinned, callable by the app, read-only.
     // ... and app_session_absences by 0022_student_care (excused pre-fill), app_enrolment_pause_periods by 0054.

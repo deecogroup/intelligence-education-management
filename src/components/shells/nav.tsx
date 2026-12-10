@@ -38,13 +38,14 @@ export function SideNav({ onNavigate, hiddenSegments = [] }: { onNavigate?: () =
 }
 
 /** Phone-first bottom navigation for the teacher and portal shells. */
-export function BottomNav({ shell }: { shell: Exclude<ShellKind, "staff"> }) {
+export function BottomNav({ shell, hiddenSegments = [] }: { shell: Exclude<ShellKind, "staff">; hiddenSegments?: readonly string[] }) {
   const pathname = usePathname();
   const t = useTranslations("shell");
+  const items = NAV[shell].filter((i) => !hiddenSegments.includes(i.segment));
   return (
     <nav aria-label={t("mainNav")} className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[env(safe-area-inset-bottom)]">
-      <ul className={cn("mx-auto grid max-w-2xl", NAV[shell].length === 5 ? "grid-cols-5" : "grid-cols-4")}>
-        {NAV[shell].map(({ segment, labelKey, icon: Icon }) => {
+      <ul className={cn("mx-auto grid max-w-2xl", items.length >= 5 ? "grid-cols-5" : items.length === 3 ? "grid-cols-3" : "grid-cols-4")}>
+        {items.map(({ segment, labelKey, icon: Icon }) => {
           const active = isActive(pathname, shell, segment);
           return (
             <li key={labelKey}>

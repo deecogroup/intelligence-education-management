@@ -1,9 +1,8 @@
 -- ===== #144 moving a student to another class of the same course ===========================
 -- Issue #144 (slice C; spec 03 "Classes"; defaults rows 24, 41, 89, 255-259; architecture.md §4
--- "Migrated: moving a student to another class (#144)"). Journal idx 94 (`when` 1796916000000),
--- tag 0120_class_move, after 0118_staff_invitations (#77, idx 93; snapshot chained after 0118's).
--- 0119 is held by another thread (portal payments): whichever lands second rechains its journal
--- entry and snapshot after the other and writes the union of the audit action lists.
+-- "Migrated: moving a student to another class (#144)"). Journal idx 95 (`when` 1796916000000),
+-- tag 0120_class_move, after 0119_portal_payments (#132, idx 94; snapshot chained after 0119's).
+-- 0119 adds no audit action, so 0118's list is still the latest one.
 --
 -- Generated part (drizzle-kit, from src/db/schema.ts): class_enrolment.moved_from_id (nullable
 -- uuid), its key to the old roster row of the same tenant (edited by hand to ON DELETE SET NULL

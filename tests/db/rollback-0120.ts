@@ -1,10 +1,10 @@
 /**
  * Rolling back an older migration inside a test: 0120 (moving a student to another class, #144:
  * class_enrolment.moved_from_id with its key, index and CHECK, class_enrolment_move_guard and the
- * class.student_moved audit action) is the newest migration (journal idx 94, after
- * 0118_staff_invitations, #77), so every older chain rolls it back first, as `pnpm db:rollback`
- * would (newest first): ROLLBACK_0118 (tests/db/rollback-0118.ts) runs ROLLBACK_0120 first and
- * REAPPLY_0118 (= UP_0118 + REAPPLY_0120) re-applies it last. Its down script refuses while
+ * class.student_moved audit action) is the newest migration (journal idx 95, after
+ * 0119_portal_payments, #132), so every older chain rolls it back first, as `pnpm db:rollback`
+ * would (newest first): ROLLBACK_0119 (tests/db/rollback-0119.ts) runs ROLLBACK_0120 first and
+ * REAPPLY_0119 (= UP_0119 + REAPPLY_0120) re-applies it last. Its down script refuses while
  * class.student_moved audit entries exist, so CLEAR_0120 removes them first (owner role, inside
  * the test's rolled-back transaction); the links go with the column.
  */

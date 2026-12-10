@@ -3,7 +3,7 @@ import path from "node:path";
 import PDFDocument from "pdfkit";
 import { safeLogoUrl } from "@/lib/tenancy/brand";
 import type { ReceiptView } from "@/modules/records";
-import { receiptDisplay, type ReceiptLabels } from "./display";
+import { receiptDisplay, type ReceiptDisplayOptions, type ReceiptLabels } from "./display";
 
 // Server-side receipt PDF (issue #85 AC3, AC4; ADR 0012): PDFKit, A5, embedded Be Vietnam Pro
 // (no standard PDF fonts: they have no Vietnamese letters). Pure: no database, no next/*. Text
@@ -38,8 +38,8 @@ export function readLogo(logoUrl: string | null): Buffer | null {
   }
 }
 
-export async function renderReceiptPdf(view: ReceiptView, labels: ReceiptLabels): Promise<Uint8Array> {
-  const d = receiptDisplay(view, labels);
+export async function renderReceiptPdf(view: ReceiptView, labels: ReceiptLabels, options?: ReceiptDisplayOptions): Promise<Uint8Array> {
+  const d = receiptDisplay(view, labels, options);
   const doc = new PDFDocument({
     size: "A5",
     margin: MARGIN,
