@@ -19,6 +19,23 @@ type Method = (typeof METHODS)[number];
 /** Routes that answer without a session and return no tenant data, with the reason. */
 const PUBLIC_ROUTES: Record<string, string> = {
   "/api/health": "liveness check for load balancers; returns { status: 'ok' } only",
+  "/api/health/ready": "readiness check for an uptime monitor; returns { status } only (200 when the database answers)",
+  "/api/health/worker": "worker heartbeat check; returns { status, lastHeartbeatSecondsAgo } only (503 when stale)",
+  "/api/metrics": "Prometheus metrics; 404 unless METRICS_TOKEN is set, then bearer token; counters only, no tenant labels",
+};
+
+/** Statuses a public route may answer to an anonymous request in the e2e environment (METRICS_TOKEN unset). */
+const PUBLIC_STATUSES: Record<string, number[]> = {
+  "/api/health": [200],
+  "/api/health/ready": [200],
+  "/api/health/worker": [200, 503],
+  "/api/metrics": [404],
+};
+/** Exact JSON keys the health routes may return: nothing else (no tenant data). */
+const PUBLIC_JSON_KEYS: Record<string, string[]> = {
+  "/api/health": ["status"],
+  "/api/health/ready": ["status"],
+  "/api/health/worker": ["lastHeartbeatSecondsAgo", "status"],
 };
 
 type ApiRoute = { pattern: string; params: string[]; methods: Method[] };
@@ -281,8 +298,11 @@ test.describe("API route discovery", () => {
     apiOnly(info);
     for (const pattern of Object.keys(PUBLIC_ROUTES)) {
       const res = await request.get(pattern, { headers: { host: hostOf(baseURL, CENTER_A.label) } });
-      expect(res.status()).toBe(200);
+      expect(PUBLIC_STATUSES[pattern], `${pattern} needs an entry in PUBLIC_STATUSES`).toBeDefined();
+      expect(PUBLIC_STATUSES[pattern], `${pattern} answered ${res.status()}`).toContain(res.status());
       const text = await res.text();
+      const keys = PUBLIC_JSON_KEYS[pattern];
+      if (keys) expect(Object.keys(JSON.parse(text)).sort(), `${pattern} must expose only its status fields`).toEqual(keys);
       for (const t of [SEED.A, SEED.B]) {
         expect(text).not.toContain(t.id);
         expect(text).not.toContain(t.name);
