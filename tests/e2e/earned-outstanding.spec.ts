@@ -2,7 +2,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { strFromU8, unzipSync } from "fflate";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, deletePaymentFixture, insertEmptyBranchFixture, deleteEmptyBranchFixture, insertNoPriceEnrolmentFixture, insertScheduleFixture, recordPaymentFixture, SEED, seedUser, type ScheduleFixture } from "./db";
+import { auditEntriesOf, deletePaymentFixture, financeRecordsUpTo, insertNoPriceEnrolmentFixture, insertScheduleFixture, recordPaymentFixture, SEED, seedUser, type ScheduleFixture } from "./db";
+import { reportMonths } from "../../src/features/finance-reports/params";
 import { signIn } from "./sign-in";
 
 // "Earned and outstanding" report (issue #168) on the seeded fake center A, at 375 px and 1280 px.
@@ -291,20 +292,21 @@ test("#323 AC2: the legend hides a series from the chart and the last visible on
   await expect(page.getByTestId("earned-legend-earnedInPeriod")).not.toHaveAttribute("href", /.+/);
 });
 
-test("#323 AC7: a branch with no data shows the empty state and no charts", async ({ page, baseURL }, info) => {
-  const tag = `${isDesktop(info) ? "D" : "P"}${Date.now().toString(36)}`;
-  const branch = await retried(() => insertEmptyBranchFixture(A, { code: `E2E-${tag}`.slice(0, 20), name: `Chi nhánh trống ${tag} (mẫu)` }));
-  try {
-    await signIn(page, baseURL, CENTER_A.label, "owner");
-    await page.goto(reportUrl(baseURL, `?branch=${branch.id}`));
-    await expect(page.getByText("Chưa có số liệu trong tháng này")).toBeVisible();
-    await expect(page.getByTestId("earned-totals")).toHaveCount(0);
-    await expect(page.getByTestId("earned-chart")).toHaveCount(0);
-    await expect(page.getByTestId("earned-chart-overdue")).toHaveCount(0);
-    await expect(page.getByTestId("earned-data")).toHaveCount(0);
-    await noOverflow(page);
-    await shot(page, info, "earned-empty");
-  } finally {
-    await retried(() => deleteEmptyBranchFixture(A, branch.id));
-  }
+test("#323 AC7: a month with no data shows the empty state and no charts", async ({ page, baseURL }, info) => {
+  // Needs a month of the picker that predates every seed and fixture row (the seed's dates are fixed, the picker
+  // moves with the clock). The test never changes the tenant's branches (other tests read them concurrently).
+  const oldest = reportMonths(thisMonth()).at(-1)!;
+  const [y, m] = oldest.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const earlier = await financeRecordsUpTo(A, lastDay);
+  test.skip(earlier > 0, `the oldest picker month (${oldest}) already has ${earlier} seed rows; the empty state needs the clock closer to the seed dates`);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(reportUrl(baseURL, `?month=${oldest}`));
+  await expect(page.getByText("Chưa có số liệu trong tháng này")).toBeVisible();
+  await expect(page.getByTestId("earned-totals")).toHaveCount(0);
+  await expect(page.getByTestId("earned-chart")).toHaveCount(0);
+  await expect(page.getByTestId("earned-chart-overdue")).toHaveCount(0);
+  await expect(page.getByTestId("earned-data")).toHaveCount(0);
+  await noOverflow(page);
+  await shot(page, info, "earned-empty");
 });

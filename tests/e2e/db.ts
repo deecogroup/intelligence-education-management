@@ -916,17 +916,13 @@ export async function insertScheduleFixture(
   });
 }
 
-/** A new branch with no students or enrolments (an owner sees it at once): the empty state of per-branch reports. Remove with deleteEmptyBranchFixture. */
-export async function insertEmptyBranchFixture(t: SeedCenter, input: { code: string; name: string }): Promise<{ id: string; name: string }> {
+/** Rows that give a month-end report data on or before `date` (YYYY-MM-DD): enrolments started and payments taken. 0 means the report for that month is empty. */
+export async function financeRecordsUpTo(t: SeedCenter, date: string): Promise<number> {
   return asOwner(t, async (tx) => {
-    const [b] = (await tx.execute(sql`insert into branch (tenant_id, code, name) values (${t.id}, ${input.code}, ${input.name}) returning id`)) as unknown as { id: string }[];
-    return { id: b.id, name: input.name };
-  });
-}
-
-export async function deleteEmptyBranchFixture(t: SeedCenter, branchId: string): Promise<void> {
-  await asOwner(t, async (tx) => {
-    await tx.execute(sql`delete from branch where tenant_id = ${t.id} and id = ${branchId}`);
+    const [r] = (await tx.execute(sql`select
+        (select count(*) from enrolment where tenant_id = ${t.id} and start_date <= ${date}::date)
+      + (select count(*) from payment where tenant_id = ${t.id} and paid_at < (${date}::date + 1)) as n`)) as unknown as { n: string }[];
+    return Number(r.n);
   });
 }
 

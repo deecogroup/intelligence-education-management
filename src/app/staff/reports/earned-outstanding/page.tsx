@@ -144,7 +144,7 @@ async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff
       ) : (
         <EarnedCharts
           report={report}
-          view={{ branchId: params.branchId, month: params.month, hide }}
+          view={{ branchId: params.branchId, month: params.month, currentMonth, hide }}
           currentMonth={currentMonth}
           today={today}
           showBranch={showBranch}

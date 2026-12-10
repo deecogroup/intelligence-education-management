@@ -18,9 +18,10 @@ import {
 import { earnedOutstandingFileName, earnedOutstandingSheets, type EarnedOutstandingExportLabels } from "./export";
 
 // "Earned and outstanding" (issue #168): earned, received-not-earned and outstanding tuition at a
-// month end per branch and course (getEarnedTuitionMonths, #124; the last of the six month ends is the chosen month) and the overdue tuition by age as of
-// today (the overdue rule, #118). Owner, branch managers and accountants of their branches only:
-// authorize(read, finance_reports) first, and the database refuses the same roles again.
+// month end per branch and course (getEarnedTuitionMonths, #124; the last of the six month ends is the
+// chosen month) and the overdue tuition by age as of today (the overdue rule, #118).
+// Owner, branch managers and accountants of their branches only: authorize(read, finance_reports) first, and
+// the database refuses the same roles again.
 
 /** The branches a request covers: the branch named (already authorised) or the switcher's scope, limited to finance branches. */
 export function financeBranchIds(ctx: PermissionContext, branchParam: string | null, scopeBranchIds: readonly string[]): string[] {

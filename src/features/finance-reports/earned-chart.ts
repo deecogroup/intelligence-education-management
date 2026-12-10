@@ -6,7 +6,7 @@
 // (listed in the note as not counted), never drawn as zero. No money is formatted here.
 import { overdueQuery } from "@/features/follow-ups/params";
 import type { EarnedOutstandingGroup, OverdueAgeRow } from "@/modules/records";
-import { financeQuery } from "./params";
+import { financeQuery, reportMonths } from "./params";
 import { periodChange, type PeriodChange } from "./pay-commission-chart";
 import { toggleEarnedHidden, type EarnedSeries, type EarnedSeriesKey } from "./earned-series";
 
@@ -75,7 +75,8 @@ export function earnedCards(series: readonly EarnedSeries[], total: EarnedOutsta
   return series.map((s) => ({ series: s, value: s.value(total), change: periodChange(s.value(total), s.value(previous)) }));
 }
 
-export type EarnedView = { branchId: string | null; month: string; hide: readonly EarnedSeriesKey[] };
+/** `currentMonth` is the tenant's current month: the picker lists the months back from it (reportMonths). */
+export type EarnedView = { branchId: string | null; month: string; currentMonth: string; hide: readonly EarnedSeriesKey[] };
 
 /** `?branch=&month=` plus `hide=` and `table=1` when set. */
 export function earnedQuery(p: { branchId: string | null; month: string; hide?: readonly EarnedSeriesKey[]; table?: boolean }): string {
@@ -89,9 +90,9 @@ export function earnedTableHref(view: EarnedView): string {
   return `${PAGE}${earnedQuery({ branchId: view.branchId, month: view.month, hide: view.hide, table: true })}#earned-data`;
 }
 
-/** A trend bar opens that month end; null for a value of 0 and for the month already shown. */
+/** A trend bar opens that month end; null for a value of 0, the month already shown and a month the picker does not list (the page would swap it for the current month). */
 export function earnedMonthHref(month: string, value: number, view: EarnedView): string | null {
-  if (value <= 0 || month === view.month) return null;
+  if (value <= 0 || month === view.month || !reportMonths(view.currentMonth).includes(month)) return null;
   return `${PAGE}${earnedQuery({ branchId: view.branchId, month, hide: view.hide })}#earned-trend`;
 }
 

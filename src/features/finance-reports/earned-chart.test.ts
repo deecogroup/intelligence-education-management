@@ -14,7 +14,7 @@ const trend = [
 ];
 const named = (lines: EarnedTuitionLine[], names: Record<string, string> = {}) =>
   groupEarnedOutstanding(lines).groups.map((g) => ({ ...g, branchName: names[g.branchId] ?? g.branchId, courseName: names[g.courseId] ?? g.courseId }));
-const view = { branchId: null, month: "2026-02", hide: [] };
+const view = { branchId: null, month: "2026-02", currentMonth: "2026-03", hide: [] };
 
 describe("registry", () => {
   it("charts three money series, with cards for five, never a cash series", () => {
@@ -102,6 +102,10 @@ describe("hrefs", () => {
     expect(earnedMonthHref("2026-01", 5, view)).toBe("/staff/reports/earned-outstanding?month=2026-01#earned-trend");
     expect(earnedMonthHref("2026-01", 0, view)).toBeNull();
     expect(earnedMonthHref("2026-02", 5, view)).toBeNull();
+    // Months the picker does not list (older than 24 months back, or after the current month) get no link.
+    expect(earnedMonthHref("2024-03", 5, view)).toBeNull();
+    expect(earnedMonthHref("2024-04", 5, view)).not.toBeNull();
+    expect(earnedMonthHref("2026-04", 5, view)).toBeNull();
     expect(earnedMonthHref("2026-01", 5, { ...view, branchId: "b", hide: ["paid" as never] })).toContain("branch=b&month=2026-01");
   });
   it("a branch bar opens that branch for the same month; never a zero", () => {
