@@ -731,7 +731,8 @@ const listQuery = z.strictObject({
 });
 
 /**
- * The schedule change log of the branches in a period, by `changed_at` then id: for the class
+ * The schedule change log of the branches in a period, by `changed_at` (a replacement after its
+ * cancellation) then id: for the class
  * detail history and for the parent messages (#139). Needs read access to classes at each branch;
  * row security narrows a teacher to the rows that name them.
  */
@@ -750,7 +751,8 @@ export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unk
         input.classId ? eq(scheduleChange.classId, input.classId) : undefined,
       ),
     )
-    .orderBy(asc(scheduleChange.changedAt), asc(scheduleChange.id));
+    // A cancellation and its replacement share changed_at (one transaction): the replacement last.
+    .orderBy(asc(scheduleChange.changedAt), asc(sql`${scheduleChange.replacesChangeId} is not null`), asc(scheduleChange.id));
   return rows.map((r) => ({
     id: r.id,
     classId: r.classId,

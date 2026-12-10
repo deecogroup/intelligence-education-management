@@ -8311,7 +8311,7 @@ previewSessionChange(tx, ctx, raw: ({ action: "move" } & MoveInput) | ({ action:
   // read only; the editor calls it (debounced) as #100's preview
 
 listScheduleChanges(tx, ctx, q: { branchIds: string[]; from: string; to: string; classId?: string }): Promise<ScheduleChangeView[]>
-  // read "classes" at the branches; ordered by changed_at, id; for the class detail history and #139
+  // read "classes" at the branches; ordered by changed_at (a replacement after its cancellation), id; for the class detail history and #139
 
 type SessionRef = { id: string; sequenceNo: number; startsAt: string; endsAt: string };
 type SessionChangeSaved = SessionRef & { version: number; changeId: string; status: "moved" | "cancelled" | "scheduled";

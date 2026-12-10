@@ -81,7 +81,7 @@ const changesOf = (tx: Tx, classId: string) =>
     reason_note: string | null;
     replaces_change_id: string | null;
     changed_by: string | null;
-  }>(tx, sql`select * from schedule_change where class_id = ${classId} order by changed_at, id`);
+  }>(tx, sql`select * from schedule_change where class_id = ${classId} order by changed_at, (replaces_change_id is not null), id`);
 const auditsOf = (tx: Tx, classId: string, action?: string) =>
   rowsOf<{ action: string; entity_id: string; branch_id: string | null; data: Record<string, unknown> }>(
     tx,
@@ -145,7 +145,12 @@ describe("move (AC1)", () => {
         moved,
         after: await sessionsOf(tx, classId),
         changes: await changesOf(tx, classId),
-        busy: await rowsOf<{ starts_at: Date | string; teacher_id: string }>(tx, sql`select starts_at, teacher_id::text as teacher_id from teacher_busy_slot where source_id = ${target.id}`),
+        // iem_app reads teacher_busy_slot without source_type / source_id (0086): by teacher and start.
+        busy: await rowsOf<{ starts_at: Date | string; teacher_id: string }>(
+          tx,
+          sql`select starts_at, teacher_id::text as teacher_id from teacher_busy_slot
+               where teacher_id in (${T1.id}, ${T2.id}) and starts_at in (${iso(target.starts_at)}::timestamptz, ${at("2030-03-08", "09:00")}::timestamptz)`,
+        ),
         audits: await auditsOf(tx, classId, "class_session.moved"),
         planned: (await rowsOf<{ d: string }>(tx, sql`select planned_end_date::text as d from class where id = ${classId}`))[0].d,
       };
@@ -171,9 +176,11 @@ describe("move (AC1)", () => {
       const classId = await makeClass(tx, owner);
       const [s] = await sessionsOf(tx, classId);
       const same = { id: s.id, version: s.version, startsAt: iso(s.starts_at), endsAt: iso(s.ends_at), roomId: roomB1.id, teacherId: T1.id };
+      // Before the first move: the session as it is.
+      const unchanged = await moveSession(deps(tx), owner, same);
       const first = await moveSession(deps(tx), owner, { ...same, startsAt: at("2030-03-05", "18:00"), endsAt: at("2030-03-05", "19:30") });
       return {
-        unchanged: await moveSession(deps(tx), owner, same),
+        unchanged,
         first,
         stale: await moveSession(deps(tx), owner, { ...same, startsAt: at("2030-03-06", "18:00"), endsAt: at("2030-03-06", "19:30") }),
       };
@@ -187,8 +194,10 @@ describe("move (AC1)", () => {
     const seen = await rolledBack(owner, async (tx) => {
       const classId = await makeClass(tx, owner);
       const [s] = await sessionsOf(tx, classId);
+      // A direct write does not bump the version (the services do).
       await tx.execute(sql`update class_session set substitute_teacher_id = ${T2.id} where id = ${s.id}`);
-      const moved = await moveSession(deps(tx), owner, { id: s.id, version: s.version + 1, startsAt: iso(s.starts_at), endsAt: iso(s.ends_at), roomId: roomB1.id, teacherId: T2.id });
+      const [{ version }] = await rowsOf<{ version: number }>(tx, sql`select version from class_session where id = ${s.id}`);
+      const moved = await moveSession(deps(tx), owner, { id: s.id, version, startsAt: iso(s.starts_at), endsAt: iso(s.ends_at), roomId: roomB1.id, teacherId: T2.id });
       return { moved, sub: (await rowsOf<{ sub: string | null }>(tx, sql`select substitute_teacher_id::text as sub from class_session where id = ${s.id}`))[0].sub };
     });
     expect(failure(seen.moved)).toBe("ok");
@@ -335,7 +344,8 @@ describe("cancel (AC2)", () => {
     const seen = await rolledBack(owner, async (tx) => {
       const classId = await makeClass(tx, owner);
       const [s] = await sessionsOf(tx, classId);
-      const count = async () => (await rowsOf<{ n: number }>(tx, sql`select count(*)::int as n from teacher_busy_slot where source_id = ${s.id}`))[0].n;
+      const count = async () =>
+        (await rowsOf<{ n: number }>(tx, sql`select count(*)::int as n from teacher_busy_slot where teacher_id = ${T1.id} and starts_at = ${iso(s.starts_at)}::timestamptz`))[0].n;
       const before = await count();
       await cancelSession(deps(tx), owner, { id: s.id, version: s.version, reasonCode: "other", addReplacement: false });
       return { before, after: await count() };
@@ -407,10 +417,10 @@ describe("clashes (#100's rules)", () => {
     const seen = await rolledBack(owner, async (tx) => {
       const { x, y } = await twoClasses(tx);
       const input = { id: y.id, version: y.version, startsAt: iso(x.starts_at), endsAt: iso(x.ends_at), roomId: roomB1Big.id, teacherId: T1.id };
+      const preview = await previewSessionChange(tx, bm, { action: "move", ...input });
       const without = await moveSession(deps(tx), bm, input);
       const withReason = await moveSession(deps(tx), bm, { ...input, clashOverride: { reasonCode: "teacher_agreed" } });
       const overrides = await rowsOf<{ data: Record<string, unknown> }>(tx, sql`select data from audit_log where action = 'class.clash_overridden' order by id`);
-      const preview = await previewSessionChange(tx, bm, { action: "move", ...input });
       return { without, withReason, overrides, preview };
     });
     expect(failure(seen.without)).toBe("classes.clashes");
@@ -418,6 +428,9 @@ describe("clashes (#100's rules)", () => {
     expect(failure(seen.withReason)).toBe("ok");
     expect(seen.overrides.at(-1)!.data).toMatchObject({ via: "session_moved", reasonCode: "teacher_agreed", kinds: ["teacher"] });
     expect(failure(seen.preview)).toBe("ok");
+    const report = ok<{ clashes: { kind: string }[]; needsOverride: boolean }>(seen.preview);
+    expect(report.needsOverride).toBe(true);
+    expect(report.clashes.some((c) => c.kind === "teacher")).toBe(true);
   });
 
   it("sales may not override: classes.clash_override_not_allowed (403); without a reason it is the clash list", async () => {
@@ -509,11 +522,23 @@ describe("the log (#139 reads it)", () => {
       const [s, t] = await sessionsOf(tx, classId);
       await moveSession(deps(tx), owner, { id: s.id, version: s.version, startsAt: at("2030-03-06", "09:00"), endsAt: at("2030-03-06", "10:30"), roomId: roomB1.id, teacherId: T1.id });
       await cancelSession(deps(tx), owner, { id: t.id, version: t.version, reasonCode: "low_attendance", addReplacement: false });
-      return listScheduleChanges(tx, owner, { branchIds: [B1], from: "2030-01-01T00:00:00Z", to: "2999-01-01T00:00:00Z", classId });
+      // changed_at is the transaction's time (now()): both rows of this one transaction share it.
+      return listScheduleChanges(tx, owner, { branchIds: [B1], from: "2000-01-01T00:00:00Z", to: "2999-01-01T00:00:00Z", classId });
     });
-    expect(seen.map((c) => c.kind)).toEqual(["moved", "cancelled"]);
-    expect(seen[0].previous).not.toBeNull();
-    expect(seen[0].next).toMatchObject({ startsAt: at("2030-03-06", "09:00") });
-    expect(seen[1]).toMatchObject({ reasonCode: "low_attendance", next: null });
+    expect(seen.map((c) => c.kind).sort()).toEqual(["cancelled", "moved"]);
+    const moved = seen.find((c) => c.kind === "moved")!;
+    expect(moved.previous).not.toBeNull();
+    expect(moved.next).toMatchObject({ startsAt: at("2030-03-06", "09:00") });
+    expect(seen.find((c) => c.kind === "cancelled")).toMatchObject({ reasonCode: "low_attendance", next: null });
+  });
+
+  it("a replacement is listed after the cancellation it makes up for (same changed_at)", async () => {
+    const seen = await rolledBack(owner, async (tx) => {
+      const classId = await makeClass(tx, owner);
+      const [s] = await sessionsOf(tx, classId);
+      await cancelSession(deps(tx), owner, { id: s.id, version: s.version, reasonCode: "other" });
+      return listScheduleChanges(tx, owner, { branchIds: [B1], from: "2000-01-01T00:00:00Z", to: "2999-01-01T00:00:00Z", classId });
+    });
+    expect(seen.map((c) => c.kind)).toEqual(["cancelled", "replacement"]);
   });
 });
