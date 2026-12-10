@@ -377,7 +377,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions, `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
 Notes on the hub:
@@ -9823,7 +9823,8 @@ Journal idx 94, tag `0119_portal_payments` (`when` 1796915000000, runs after
 shape: no table, column, index or CHECK change, so no `schema.ts` change). Rollback
 `drizzle/down/0119_portal_payments.sql` restores `0050`'s two readers verbatim and drops the two new
 functions; it refuses nothing (portal downloads are `receipt.downloaded` entries, an action of
-`0039`). Chain: `tests/db/rollback-0119.ts`, run first by `ROLLBACK_0118`. Tested as `iem_app` in
+`0039`). Chain: `tests/db/rollback-0119.ts`, run first by `ROLLBACK_0118`
+(it runs `ROLLBACK_0120` first, #144). Tested as `iem_app` in
 `tests/db/portal-payments.test.ts`. Defaults rows 31 and 121; ADR `0006` §2 (portal variants),
 ADR `0012` (receipt PDF).
 
@@ -9944,6 +9945,154 @@ recordPortalReceiptDownload(tx, account, view, request?): Promise<void>
   service tests as `iem_app` (parent own child, other family 404, student hidden 404, receipt route
   404 for a voided or other-family receipt, the audit entry written with the metadata above),
   Playwright at 375 px and 1280 px.
+
+### Migrated: moving a student to another class (issue #144, `drizzle/0120_class_move.sql`)
+
+Journal idx 95, tag `0120_class_move` (`when` 1796916000000, after `0119_portal_payments`, idx
+94, #132; snapshot `0120_snapshot.json` chained after `0119_snapshot.json`). 0119 adds no audit
+action, so the list = 0118's plus `class.student_moved` (not restricted; `AUDIT_RESTRICTED_ACTIONS` unchanged). Rollback
+`drizzle/down/0120_class_move.sql` refuses while a `class.student_moved` entry exists, then drops the
+guard and the column (roster rows stay; only the link goes) and restores 0118's action list
+verbatim (0119 changed none). `ROLLBACK_0120` (`tests/db/rollback-0120.ts`) clears those entries
+first; `ROLLBACK_0119` now runs it first and `REAPPLY_0119` (= `UP_0119` + `REAPPLY_0120`)
+re-applies it last, so every older chain inherits it. Tests: `tests/db/class-move.test.ts`.
+
+**No new table.** A move = the old regular place's `left_on` set to the day before `movedOn`, plus a
+new regular place in the target class with `joined_on = movedOn` and `moved_from_id` = the old
+place, in one transaction. Same course and branch follow from the same enrolment
+(`class_enrolment_course_guard`, `class_enrolment_enrolment_fk`). The per-session `schedule_change`
+log (0104) is not used: it describes sessions that changed, not one student's place. Who and when:
+the `class.student_moved` audit entry. Lessons skipped or repeated are derived at read time from
+the sessions' syllabus links; the figure shown and confirmed is kept only in the audit entry.
+
+| Object | Rule |
+|---|---|
+| `class_enrolment.moved_from_id` | nullable; key `(tenant_id, moved_from_id)` to `class_enrolment (tenant_id, id)`, `ON DELETE SET NULL (moved_from_id)`; the app role has no UPDATE grant on it (written on INSERT only) |
+| `class_enrolment_tenant_moved_from_key` | partial unique: a place is moved out of at most once; also the "moved to" lookup from the old place |
+| `class_enrolment_moved_from_check` | only a `regular` place carries a link, never to itself |
+| `class_enrolment_move_guard` | AFTER INSERT, SECURITY INVOKER (caller's row security), 23514 `class_enrolment_move_check`: the linked place is a regular place the caller sees, of the same enrolment and student, in another class, with `left_on = joined_on - 1`. The link records the move as made: a later earlier left date (#39) leaves a gap, the link stays |
+
+No definer, no policy change: `class_enrolment_plan_insert` / `_update` (owner, branch manager,
+sales; defaults row 41) govern the writes. Permission resource `classes` write (HR, accountant,
+teacher: 403 from `authorize`, before any read).
+
+**Service contract** (`src/features/classes/move.ts`; pure rules in `move-rules.ts`, shared with the
+dialog; feature flag `FEATURE_STUDENT_MOVE`, `src/features/classes/move-flag.ts`, as
+`session-changes-flag.ts`):
+
+```ts
+// Input of preview and save. movedOn = first day in the new class (tenant local date).
+export const moveStudentSchema = z.strictObject({
+  classId: z.uuid(),            // the class the student is in now
+  classEnrolmentId: z.uuid(),   // their regular place in it (make-up and trial places: not_found)
+  toClassId: z.uuid(),
+  movedOn: z.iso.date(),
+  lessonGapConfirmed: z.boolean().default(false),
+  reasonCode: z.enum(OVERRIDE_REASON_CODES).nullish(),   // past the class maximum (owner, BM; row 24)
+  clashOverride: z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish(),
+});
+export type LessonRef = { sequenceNo: number; title: string };
+export type LessonGap = { offset: number | null; skipped: LessonRef[]; repeated: LessonRef[] };
+export type MoveTarget = { classId: string; code: string; name: string; status: ClassStatus;
+  patternSummary: string; teacherName: string | null; roomName: string | null;
+  count: number; maxStudents: number; roomCapacity: number | null;
+  slots: { weekday: number; startTime: string; endTime: string }[]; startDate: string;
+  movedOnMin: string; movedOnMax: string; defaultMovedOn: string };   // bounds per target and role
+
+listMoveTargets(tx, ctx, { classId, classEnrolmentId }, now?): Promise<Result<{
+  targets: MoveTarget[]; defaultMovedOn: string; movedOnMin: string; movedOnMax: string }>>
+previewStudentMove(tx, ctx, raw, now?): Promise<Result<{ movedOn: string; lastDayInOld: string;
+  firstSession: { id: string; startsAt: string } | null; lessonGap: LessonGap;
+  capacity: { count: number; maxStudents: number; roomCapacity: number | null; overMaximum: boolean; blockedBy: "room" | "class" | null };
+  clashes: ClashReport; sessionCount: number; timeZone: string }>>   // writes nothing
+moveStudentToClass(deps: RosterDeps, ctx, raw): Promise<Result<{ classEnrolmentId: string;
+  movedOn: string; overMaximum: boolean; lessonGap: number | null }>>
+```
+
+Rules (defaults rows 256-260):
+- Targets: classes of the same branch and course, status `planned` or `open`, not the current one,
+  without a regular place of this enrolment (the #39 key allows one per class ever, row 257).
+- `movedOn`: default the later of today and the target's start date; at least the day after the old
+  place's `joined_on` (`classes.move_before_joined`), after the last day with attendance in the old
+  class (`classes.left_before_attendance`, meta date), within the target's `joinedDateBounds` by role
+  (`classes.joined_before_start` / `joined_in_past` / `joined_too_late`; sales not before today).
+  An old place whose `left_on` is before `movedOn - 1` has nothing to move
+  (`classes.student_already_left`). The enrolment must be active (`classes.student_not_eligible`).
+- Capacity: `capacityDecision` of #39 on the target, counting places with `left_on` null or
+  `>= movedOn` (room capacity hard; class maximum: owner / branch manager with `reasonCode`).
+- Clashes: `gateClashes` (from `service.ts`) with a draft of the target's non-cancelled sessions
+  from `movedOn` (at most 400, `kinds: ["student"]`, `studentIds: [student]`, no `classId`:
+  with it the check would also report the target's current students' own clashes, which are not this move's)
+  and `excludeSessionIds` = the old class's sessions from `movedOn` (the student leaves them), so
+  nothing needs writing before the check. Override with `clashOverride` by
+  `schedule.clash_override_roles`; `auditClashOverride(..., via "student_moved")` (add to its `via`
+  union; `CLASH_OVERRIDE_VIA` already has it).
+- Lesson gap: last non-cancelled session of the old class before `movedOn` (its lesson's
+  `sequence_no` = L, none: 0) and first non-cancelled session of the target from `movedOn` (N).
+  `offset = N - (L + 1)`: > 0 lessons L+1..N-1 skipped, < 0 lessons N..L repeated; `null` when either
+  session has no lesson link or the target has no session (nothing to compare). The save refuses
+  `offset != 0` without `lessonGapConfirmed` (`classes.move_lesson_gap_unconfirmed`, 409, details
+  `{ lessonGap }`); the warning never blocks otherwise.
+
+**Lock order** (same as #39's add and remove, so they queue): both class rows `FOR UPDATE` in
+ascending id order (each through the planner check: 404 not visible, 403 role); then the old place
+`FOR UPDATE`; reads (attendance, counts, sessions, clashes, lessons); then, in savepoints, UPDATE
+old `left_on` (and `version`), INSERT the new place with `moved_from_id`; then the audit entries.
+Database refusals map as `rosterGuardFailure` does, plus 23514 `class_enrolment_move_check` →
+`conflict.stale` (someone changed the old place in between).
+
+**Audit:** one `class.student_moved` (entity = the new place; metadata `fromClassId`, `toClassId`,
+`fromClassEnrolmentId`, `enrolmentId`, `studentId`, `movedOn`, `lessonGap`, `overMaximum`,
+`reasonCode` when over the maximum); no separate `class.student_removed` / `class.student_added`.
+Plus `class.clash_overridden` when a clash was overridden.
+
+**Errors** (new, `src/lib/errors.ts` + i18n): `classes.move_same_class` 422,
+`classes.move_other_course` 422 (target at another branch or of another course),
+`classes.move_before_joined` 422 (meta `date` = earliest move date),
+`classes.move_lesson_gap_unconfirmed` 409. Reused: `validation.invalid`, `not_found`, 403,
+`classes.class_closed`, `classes.student_already_left`, `classes.student_in_class`,
+`classes.student_not_eligible`, `classes.left_before_attendance`, `classes.joined_*`,
+`classes.room_full`, `classes.class_full`, `classes.override_reason_required`, `classes.clashes`,
+`classes.clash_override_not_allowed`, `conflict.stale`.
+
+**Reads by others.** Roster tab: a current place with a link shows "moved from class X on D"; a
+past place that is some place's `moved_from_id` shows "moved to class Y from D" (one join on the
+unique index, no N+1). Attendance, session rosters, make-up credits, earned tuition and the portal
+need no change: they follow `class_enrolment` dates per class and enrolment.
+
+**Parent message (AC3): follow-up.** No message type fits: `schedule_change` (catalog) describes one
+session moved to another time and its render values (`previous_starts_at`) are not filled until
+#139. The follow-up adds message type `class_change` (related record: the first non-cancelled
+session of the new class from `movedOn` on which the enrolment is not paused; recipient kind
+`student`; params student, old class (read through `moved_from_id`), new class, first session time
+and date, branch, portal link): the five message CHECK lists, `MESSAGE_TYPES_BY_ROLE` and
+`app_message_type_allowed` (owner, branch manager, sales), `app_message_rules`,
+`app_message_related_holds`, `app_message_obsolete` (first session cancelled) and
+`app_message_render_values` (new column `previous_class_name`) in one architect migration; catalog
+copy from `ux-content`; worker values from `integrations-ai`; `moveStudentToClass` then calls
+`enqueueMessage` in its transaction when the target has such a session (none: nothing queued).
+`FEATURE_STUDENT_MOVE` stays off in production until it lands.
+
+**Screens** (desktop-first office screen, usable at 375 px; strings in `messages/vi.json`, glossary
+`classTransfer` "Chuyển lớp"): Class detail → Roster → row action "Chuyển lớp" (when `canEdit`) →
+dialog: target class (list with schedule, teacher, room, places left), move date (bounds from
+`listMoveTargets`), then the preview: last day in the old class, first session in the new one,
+places, student clashes (the #100 clash panel), lessons skipped or repeated with a required tick,
+override reasons when needed. Roster lines show the "moved from / to" notes. Add the dialog to
+`scripts/design/demo-routes.mts`; screenshots at 375 and 1280 px in the PR.
+
+**Builder checklist (#144).** Flag `FEATURE_STUDENT_MOVE` (`.env.example`, `src/lib/env.ts` + test,
+`.github/workflows/demo.yml`, `playwright.config.ts`); errors and i18n; unit tests for
+`move-rules.ts` (bounds by role, lesson gap: skipped, repeated, equal, unlinked, no target session);
+`tests/db/class-move-service.test.ts` as the app role: move happy path (old left the day before, new
+on `app_session_roster` from `movedOn`, not before; audit), owner / branch manager / sales allowed,
+HR / accountant / teacher 403, another branch's manager 404, another tenant 404, target of another
+course or branch 422, same class 422, closed target 409, full target (sales refused, manager with
+reason), room full for everyone, student clash needs override (sales without the role refused),
+attendance in the old class on or after the date refused, lesson gap unconfirmed 409 then
+confirmed, a second move of the same place (old place now left) refused, concurrent move and add on
+the target cannot pass the limit, fixed statement count for targets (no N+1). Playwright at 1280 px
+(manager moves a student, roster shows both notes) and 375 px (dialog usable).
 
 ## 5. Open items
 

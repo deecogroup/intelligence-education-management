@@ -3293,6 +3293,12 @@ export const classEnrolment = pgTable(
     joinedOn: date("joined_on").notNull(),
     leftOn: date("left_on"),
     tag: text("tag").$type<ClassEnrolmentTag>().notNull().default("regular"),
+    /**
+     * A move to another class of the same course (#144, migration 0120): the regular row of the
+     * class the student left the day before `joined_on`. Set only on INSERT (the app role has no
+     * UPDATE grant on it); checked by class_enrolment_move_guard. NULL once that row is deleted.
+     */
+    movedFromId: uuid("moved_from_id"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -3327,6 +3333,16 @@ export const classEnrolment = pgTable(
       columns: [t.tenantId, t.enrolmentId, t.branchId, t.studentId],
       foreignColumns: [enrolment.tenantId, enrolment.id, enrolment.branchId, enrolment.studentId],
     }),
+    // Migration: ON DELETE SET NULL (moved_from_id).
+    foreignKey({
+      name: "class_enrolment_moved_from_fk",
+      columns: [t.tenantId, t.movedFromId],
+      foreignColumns: [t.tenantId, t.id],
+    }).onDelete("set null"),
+    // A row is moved out of at most once; also the "moved to" lookup from the old row (#144).
+    uniqueIndex("class_enrolment_tenant_moved_from_key")
+      .on(t.tenantId, t.movedFromId)
+      .where(sql`${t.movedFromId} is not null`),
     index("class_enrolment_tenant_enrolment_idx").on(t.tenantId, t.enrolmentId),
     // An enrolment is in at most one class at a time without a left date (issue #39 AC1,
     // migration 0015). Rows with a left date (finished, transferred, one-day make-ups) do not count.
@@ -3343,6 +3359,7 @@ export const classEnrolment = pgTable(
     check("class_enrolment_dates_check", sql`${t.leftOn} is null or ${t.leftOn} >= ${t.joinedOn}`),
     check("class_enrolment_trial_check", sql`(${t.tag} = 'trial') = (${t.enrolmentId} is null)`),
     check("class_enrolment_one_day_check", sql`${t.tag} = 'regular' or (${t.leftOn} is not null and ${t.leftOn} = ${t.joinedOn})`),
+    check("class_enrolment_moved_from_check", sql`${t.movedFromId} is null or (${t.tag} = 'regular' and ${t.movedFromId} <> ${t.id})`),
   ],
 );
 

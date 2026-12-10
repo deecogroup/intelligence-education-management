@@ -8,6 +8,7 @@ import { branch, withTenant } from "@/db";
 import { getClassRoster } from "@/features/classes/roster";
 import { getClassDetail, listClassFormOptions } from "@/features/classes/service";
 import { getClassChangeHistory } from "@/features/classes/session-changes";
+import { studentMoveEnabled } from "@/features/classes/move-flag";
 import { sessionChangesEnabled } from "@/features/classes/session-changes-flag";
 import { closureReplanEnabled } from "@/features/holidays/flag";
 import { flaggedSessionProblems } from "@/features/holidays/replan";
@@ -96,6 +97,7 @@ async function ClassDetailContent({ params, searchParams }: Pick<PageProps<"/sta
       sessionEditor={found.editor?.options ?? null}
       history={found.editor?.history ?? null}
       flagClear={found.flagClear}
+      canMove={studentMoveEnabled()}
     />
   );
 }

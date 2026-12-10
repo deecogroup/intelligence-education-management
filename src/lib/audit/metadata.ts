@@ -1542,6 +1542,25 @@ export const AUDIT_METADATA_SCHEMAS = {
     devicesSignedOut: COUNT,
   },
   "user.reactivated": {},
+  // #144 (migration 0120): ids, the date and the syllabus offset; never names.
+  "class.student_moved": {
+    fromClassId: z.uuid(),
+    toClassId: z.uuid(),
+    /** The old roster row (its left date is the day before movedOn). */
+    fromClassEnrolmentId: z.uuid(),
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    /** First day in the new class (local date). */
+    movedOn: DATE,
+    /**
+     * Lessons skipped (> 0) or repeated (< 0) by the move, as shown and confirmed; null when the
+     * classes' sessions are not linked to the syllabus (no comparison possible).
+     */
+    lessonGap: z.number().int().min(-1000).max(1000).nullable(),
+    /** The new roster went past the class maximum (owner or branch manager, defaults row 24). */
+    overMaximum: z.boolean(),
+    reasonCode: z.enum(OVERRIDE_REASON_CODES),
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

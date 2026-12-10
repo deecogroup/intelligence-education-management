@@ -49,8 +49,11 @@ export function ClassDetailView({
   history,
   assessments,
   flagClear,
+  canMove,
 }: {
   detail: ClassDetail;
+  /** Moving a student to another class (#144) is on: the roster rows offer "Chuyển lớp". */
+  canMove?: boolean;
   branchName: string | null;
   isTeacher: boolean;
   roster: ClassRoster | null;
@@ -130,7 +133,7 @@ export function ClassDetailView({
       {(roster || assessments) && <ClassTabs classId={cls.id} tab={tab} tabs={["sessions", ...(roster ? (["roster"] as const) : []), ...(assessments ? (["assessments"] as const) : [])]} />}
 
       {tab === "roster" && roster ? (
-        <RosterTab cls={cls} roster={roster} today={today} />
+        <RosterTab cls={cls} roster={roster} today={today} canMove={canMove} />
       ) : sessions.length === 0 ? (
         <EmptyState title={t("detail.sessions.empty")} description={isTeacher ? t("detail.sessions.emptyTeacher") : t("detail.sessions.emptyBody")} />
       ) : (

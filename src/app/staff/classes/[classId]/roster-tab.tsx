@@ -20,6 +20,7 @@ import type { ClassView } from "@/features/classes/service";
 import type { OverrideReasonCode } from "@/lib/audit/actions";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
+import { MoveDialog } from "./move-dialog";
 import { addStudentsToClassAction, removeStudentFromClassAction, searchRosterCandidatesAction } from "./actions";
 
 const ROW_BUTTON = "min-h-touch md:min-h-0";
@@ -43,10 +44,12 @@ const countFrom = (members: RosterMember[], day: string) => members.filter((m) =
 // left date when one is set), a table from md up and cards on phones; the students who left,
 // folded away. Planners add students (dialog) and set a left date. A teacher sees names and
 // codes only. No tuition anywhere.
-export function RosterTab({ cls, roster, today }: { cls: ClassView; roster: ClassRoster; today: string }) {
+export function RosterTab({ cls, roster, today, canMove = false }: { cls: ClassView; roster: ClassRoster; today: string; canMove?: boolean }) {
   const t = useTranslations("classes.roster");
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<RosterMember | null>(null);
+  // Moving a student to another class (#144), feature on.
+  const [moving, setMoving] = useState<RosterMember | null>(null);
   const limit = rosterLimit(cls.maxStudents, cls.roomCapacity);
   const editable = roster.canEdit && (cls.status === "planned" || cls.status === "open");
   const onToday = countFrom(roster.current, today);
@@ -88,7 +91,7 @@ export function RosterTab({ cls, roster, today }: { cls: ClassView; roster: Clas
         {roster.current.length === 0 ? (
           <EmptyState title={t("empty")} description={editable ? t("emptyBody") : t("emptyReadOnly")} />
         ) : (
-          <MemberList members={roster.current} namesOnly={roster.namesOnly} today={today} onRemove={editable ? setRemoving : undefined} caption={t("caption")} />
+          <MemberList members={roster.current} namesOnly={roster.namesOnly} today={today} onRemove={editable ? setRemoving : undefined} onMove={editable && canMove ? setMoving : undefined} caption={t("caption")} />
         )}
         {roster.past.length > 0 && (
           <details className="rounded-md border p-3" data-testid="roster-past">
@@ -101,6 +104,9 @@ export function RosterTab({ cls, roster, today }: { cls: ClassView; roster: Clas
       </CardContent>
       <Dialog open={adding} onOpenChange={setAdding}>
         {adding && <AddStudentsDialog cls={cls} roster={roster} onDone={() => setAdding(false)} />}
+      </Dialog>
+      <Dialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
+        {moving && <MoveDialog classId={cls.id} courseName={cls.courseName} member={moving} onDone={() => setMoving(null)} />}
       </Dialog>
       <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         {removing && <RemoveDialog classId={cls.id} member={removing} today={today} onDone={() => setRemoving(null)} />}
@@ -115,17 +121,37 @@ function MemberList({
   today,
   caption,
   onRemove,
+  onMove,
 }: {
   members: RosterMember[];
   namesOnly: boolean;
   today: string;
   caption: string;
   onRemove?: (m: RosterMember) => void;
+  onMove?: (m: RosterMember) => void;
 }) {
   const t = useTranslations("classes.roster");
   const showLeft = members.some((m) => m.leftOn !== null);
   const status = (m: RosterMember): ReactNode =>
     m.joinedOn && m.joinedOn > today ? <span className="text-xs text-muted-foreground">{t("joining", { date: formatDate(m.joinedOn) })}</span> : null;
+  // "Moved from / to" notes (#144).
+  const notes = (m: RosterMember): ReactNode =>
+    m.movedFrom || m.movedTo ? (
+      <>
+        {m.movedFrom && (
+          <span className="text-xs text-muted-foreground" data-testid="moved-from">
+            {t("move.movedFrom", { code: m.movedFrom.classCode, date: formatDate(m.movedFrom.date) })}
+          </span>
+        )}
+        {m.movedTo && (
+          <span className="text-xs text-muted-foreground" data-testid="moved-to">
+            {t("move.movedTo", { code: m.movedTo.classCode, date: formatDate(m.movedTo.date) })}
+          </span>
+        )}
+      </>
+    ) : null;
+  // Only a regular place moves (make-up and trial places: the service answers not found).
+  const movable = (m: RosterMember) => !!onMove && m.tag === "regular" && !m.movedTo;
   return (
     <>
       <div className="hidden md:block">
@@ -144,8 +170,13 @@ function MemberList({
             {members.map((m) => (
               <TableRow key={m.id} data-roster-row={m.studentCode}>
                 <TableCell className="font-medium">
-                  {m.fullName}
-                  {m.tag === "trial" && <TrialTag className="ml-2" />}
+                  <div className="flex flex-col">
+                    <span>
+                      {m.fullName}
+                      {m.tag === "trial" && <TrialTag className="ml-2" />}
+                    </span>
+                    {notes(m)}
+                  </div>
                 </TableCell>
                 <TableCell className="tabular-nums">{m.studentCode}</TableCell>
                 {!namesOnly && (
@@ -162,9 +193,16 @@ function MemberList({
                     {m.tag === "trial" ? (
                       <span className="text-xs text-muted-foreground">{t("trialNote")}</span>
                     ) : (
-                      <Button type="button" variant="outline" size="sm" aria-label={t("removeLabel", { name: m.fullName })} onClick={() => onRemove(m)}>
-                        {t("remove")}
-                      </Button>
+                      <div className="flex justify-end gap-2">
+                        {movable(m) && (
+                          <Button type="button" variant="outline" size="sm" aria-label={t("move.label", { name: m.fullName })} onClick={() => onMove!(m)}>
+                            {t("move.action")}
+                          </Button>
+                        )}
+                        <Button type="button" variant="outline" size="sm" aria-label={t("removeLabel", { name: m.fullName })} onClick={() => onRemove(m)}>
+                          {t("remove")}
+                        </Button>
+                      </div>
                     )}
                   </TableCell>
                 )}
@@ -181,6 +219,7 @@ function MemberList({
               {m.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
             </span>
             <span className="tabular-nums text-muted-foreground">{m.studentCode}</span>
+            {notes(m)}
             {!namesOnly && m.joinedOn && (
               <span className="tabular-nums text-muted-foreground">
                 {m.leftOn
@@ -189,15 +228,16 @@ function MemberList({
               </span>
             )}
             {onRemove && m.tag !== "trial" && (
-              <Button
-                type="button"
-                variant="outline"
-                className={`${ROW_BUTTON} self-start`}
-                aria-label={t("removeLabel", { name: m.fullName })}
-                onClick={() => onRemove(m)}
-              >
-                {t("remove")}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {movable(m) && (
+                  <Button type="button" variant="outline" className={ROW_BUTTON} aria-label={t("move.label", { name: m.fullName })} onClick={() => onMove!(m)}>
+                    {t("move.action")}
+                  </Button>
+                )}
+                <Button type="button" variant="outline" className={ROW_BUTTON} aria-label={t("removeLabel", { name: m.fullName })} onClick={() => onRemove(m)}>
+                  {t("remove")}
+                </Button>
+              </div>
             )}
           </li>
         ))}

@@ -46,6 +46,7 @@ export default defineConfig({
           FEATURE_IMPORT_WIZARD: "on",
           FEATURE_PORTAL_CONSENT: "on",
           FEATURE_SESSION_CHANGES: "on",
+          FEATURE_STUDENT_MOVE: "on",
           FEATURE_WEEKLY_CALENDAR: "on",
           FEATURE_TEACHER_AVAILABILITY: "on",
           FEATURE_LEAVE_REQUESTS: "on",
