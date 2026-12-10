@@ -21,11 +21,12 @@ export const OUTLINE_CLASS: Record<ChartColor, string> = {
   "chart-neutral": "border-chart-neutral",
 };
 
-// Stripe period 4 px so the pattern shows on a 6 px bar.
+// Stripe period 4 px so the pattern shows on a 6 px bar. Dots are 3.2 px wide on a 7 px grid (issue #331),
+// clearly coarser than the 1 px diagonal stripes, so the two differ at a glance in greyscale.
 export const PATTERN_CLASS: Record<ChartPattern, string> = {
   solid: "",
   diagonal: "bg-[image:repeating-linear-gradient(45deg,var(--card)_0_1px,transparent_1px_4px)]",
-  dots: "bg-[image:radial-gradient(circle,var(--card)_0.8px,transparent_1.2px)] bg-[length:4px_4px]",
+  dots: "bg-[image:radial-gradient(circle,var(--card)_1.6px,transparent_2px)] bg-[length:7px_7px]",
   horizontal: "bg-[image:repeating-linear-gradient(0deg,var(--card)_0_1px,transparent_1px_4px)]",
   vertical: "bg-[image:repeating-linear-gradient(90deg,var(--card)_0_1px,transparent_1px_4px)]",
   cross:

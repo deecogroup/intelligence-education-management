@@ -7,8 +7,8 @@ import type { CommissionCell, PayCell } from "./pay-commission-model";
 
 export type ReportSection = "pay" | "commission";
 export type SeriesKey = "pay-approved" | "pay-draft" | "commission-approved" | "commission-draft" | "commission-unfiled";
-/** What a bar or card opens: the statements of the month, or the month's commission lines (not on a statement yet). */
-export type DrillKind = "commission-statements" | "commission-lines" | null;
+/** What a bar or card opens: the payroll periods of the month, the statements of the month, or the month's commission lines (not on a statement yet). */
+export type DrillKind = "payroll-periods" | "commission-statements" | "commission-lines" | null;
 
 export type FinanceSeries<C> = {
   /** Also the `hide=` value in the URL. */
@@ -26,8 +26,8 @@ export type FinanceSeries<C> = {
 };
 
 export const PAY_SERIES: readonly FinanceSeries<PayCell>[] = [
-  { key: "pay-approved", section: "pay", i18nKey: "payApproved", color: "chart-1", pattern: "solid", value: (c) => c.approvedVnd, provisional: false, drill: null },
-  { key: "pay-draft", section: "pay", i18nKey: "payDraft", color: "chart-neutral", pattern: "diagonal", value: (c) => c.draftVnd, provisional: true, drill: null },
+  { key: "pay-approved", section: "pay", i18nKey: "payApproved", color: "chart-1", pattern: "solid", value: (c) => c.approvedVnd, provisional: false, drill: "payroll-periods" },
+  { key: "pay-draft", section: "pay", i18nKey: "payDraft", color: "chart-neutral", pattern: "diagonal", value: (c) => c.draftVnd, provisional: true, drill: "payroll-periods" },
 ];
 
 export const COMMISSION_SERIES: readonly FinanceSeries<CommissionCell>[] = [

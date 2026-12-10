@@ -10,6 +10,7 @@ import { withTenant } from "@/db";
 import { cashQuery, parseCashParams } from "@/features/finance-reports/cash-params";
 import { previousMonthRange } from "@/features/finance-reports/pay-commission-chart";
 import { payCommissionBranchIds, payCommissionQuery } from "@/features/finance-reports/pay-commission-params";
+import { payrollMonthQuery } from "@/features/payroll/list-params";
 import { parseHiddenSeries, type ReportSection } from "@/features/finance-reports/series";
 import { getPayCommissionReport } from "@/features/finance-reports/pay-commission-service";
 import { monthOf, reportMonths } from "@/features/finance-reports/params";
@@ -83,6 +84,8 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
   const view = { branchId: params.branchId, from: params.from, to: params.to, hide };
   // Drill-down: the month's statements or commission lines, only where the caller may open that list.
   const hrefOf: DrillHref = (kind, month, branchId) => {
+    // The payroll list filters by month only (its counts already follow the caller's branches).
+    if (kind === "payroll-periods") return canPayroll ? `/staff/payroll${payrollMonthQuery(month)}` : null;
     const query = payCommissionQuery({ branchId }).replace(/^\?/, "");
     const q = `?month=${month}${query ? `&${query}` : ""}`;
     if (kind === "commission-statements") return canStatements ? `/staff/commission/statements${q}` : null;

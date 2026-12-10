@@ -173,7 +173,7 @@ test("AC1/AC2/AC8: the owner sees cards with the change, a six-month trend with 
   await expect(unfiled).toHaveAttribute("data-provisional", "true");
   expect(await unfiled.getAttribute("aria-label")).toContain("Tạm tính (chưa vào bảng)");
   expect(amountIn(await unfiled.getAttribute("aria-label"))).toBeGreaterThan(0);
-  await expect(page.getByTestId(`cm-bar-approved-${p.month}`)).toHaveAttribute("aria-label", new RegExp(`Đã duyệt, ${monthText(p.month)}: 0`));
+  await expect(page.getByTestId(`cm-bar-approved-${p.month}`)).toHaveAttribute("aria-label", new RegExp(`${monthText(p.month)}, Đã duyệt: 0`));
   // The caption is a caption and the hint is its own text.
   await expect(page.getByTestId("cm-chart-trend").locator("figcaption")).toHaveText("Hoa hồng theo tháng: đã duyệt, bản nháp và chưa vào bảng");
   await expect(page.getByTestId("cm-trend").locator("p").last()).toContainText("Cột đã duyệt và bản nháp mở các bảng hoa hồng");

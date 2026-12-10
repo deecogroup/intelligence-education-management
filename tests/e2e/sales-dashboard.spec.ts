@@ -470,7 +470,7 @@ test("#324 AC1/AC2/AC7/AC9: sales see the change against last month, two trends 
     }
     await expect(page.getByTestId(`sd-legend-revenueTarget-${A2.id}`)).toContainText("Chỉ tiêu doanh số");
     const revBar = page.getByTestId(`sd-bar-revenue-${p.month}-${A2.id}`);
-    await expect(revBar).toHaveAttribute("aria-label", new RegExp(`Doanh số, ${monthText(p.month)}: ${dots(total)}`));
+    await expect(revBar).toHaveAttribute("aria-label", new RegExp(`${monthText(p.month)}, Doanh số: ${dots(total)}`));
     await expect(page.getByTestId(`sd-bar-revenueTarget-${p.month}-${A2.id}`)).toHaveAttribute("aria-label", /5\.000\.000/);
     await expect(page.getByTestId(`sd-bar-enrolmentTarget-${p.month}-${A2.id}`)).toHaveAttribute("aria-label", /4 ghi danh/);
     // A month with no target has no target bar (not a zero bar).
