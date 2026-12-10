@@ -105,7 +105,7 @@ const book = (roomId: string, branchId: string, startsAt: string, endsAt: string
       returning id::text`;
 const submit = (teacherId: string, from: string, to: string, reason: string | null = "Khám sức khoẻ (mẫu)") =>
   sql`select leave_request_id::text, leave_request_part_id::text, branch_id::text
-      from app_leave_request_submit(${teacherId}::uuid, ${from}::date, ${to}::date, ${reason})`;
+      from app_leave_request_submit(${teacherId}::uuid, ${from}::date, ${to}::date, null::time, null::time, ${reason})`;
 type Part = { leave_request_id: string; leave_request_part_id: string; branch_id: string };
 const system = (): RequestContext => ({ actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
 /** Runs `fn` in a committed transaction at another isolation level, in the context `c`. */

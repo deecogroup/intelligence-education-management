@@ -1294,7 +1294,13 @@ describe("SECURITY DEFINER inventory", () => {
       // 0086 (#76): every part of a request for the teacher, the owner and HR of the home branch
       // (leave_request_part_reader, marker on for that query only); the branch policy for others.
       "app_leave_request_parts(p_leave_request_id uuid)",
-      "app_leave_request_submit(p_teacher_id uuid, p_starts_on date, p_ends_on date, p_reason text)",
+      // 0106 (#104 AC1): the sessions a leave request would cover (ids, branch, times), for the
+      // teacher or app_can_manage_teacher(home branch) only (app_leave_request_check); reads
+      // teacher_busy_slot.source_id (hidden from the app).
+      "app_leave_request_sessions(p_teacher_id uuid, p_starts_on date, p_ends_on date, p_starts_time time without time zone, p_ends_time time without time zone)",
+      // 0106 (#104): 0086's submit with part-day times; also writes the leave.requested
+      // notifications of each part's branch managers (no app INSERT on notification).
+      "app_leave_request_submit(p_teacher_id uuid, p_starts_on date, p_ends_on date, p_starts_time time without time zone, p_ends_time time without time zone, p_reason text)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
       // 0082 (#125 AC1, AC2): called by saveAttendance (owner, branch manager, or the session's
@@ -1423,6 +1429,10 @@ describe("SECURITY DEFINER inventory", () => {
       // class_session_busy_sync (the app cannot write teacher_busy_slot).
       "leave_request_busy_sync()",
       "leave_request_part_busy_sync()",
+      // 0106 (#104 AC4): trigger on a withdrawal; leave.withdrawn notifications to the managers of
+      // every part not declined, parts read through leave_request_part_reader (marker on for that
+      // query, put back). Not executable by the app.
+      "leave_request_withdraw_notify()",
       "lesson_report_relink()",
       "resolve_tenant(p_subdomain text)",
       // 0086 (#76): the busy slot of a booked room booking's teacher.

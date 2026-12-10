@@ -91,7 +91,7 @@ import {
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
-import { withSystemActor, withTenant } from "../../src/db/tenant";
+import { setRequestContext, withSystemActor, withTenant } from "../../src/db/tenant";
 import { SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
 /** argon2id with the 0004-auth parameters (19 MiB, 2 passes, parallelism 1). */
@@ -832,7 +832,14 @@ async function seedStaffTime(tx: Tx, t: SeedTenant): Promise<void> {
     { tenantId, branchId: b2, roomId: r3.id, startsAt: new Date("2026-11-29T02:00:00Z"), endsAt: new Date("2026-11-29T03:30:00Z"), purpose: "placement_test" as const, peopleCount: 2, note: null },
   ]);
   // Teacher 1 teaches at both branches in the week of 11 January 2027: one part per branch.
-  await tx.execute(sql`select * from app_leave_request_submit(${t1.id}::uuid, '2027-01-11'::date, '2027-01-15'::date, ${"Việc gia đình (mẫu)"})`);
+  // Submitted by teacher 1's own login (as in the app), so the branch 1 manager and, branch 2
+  // having no manager, the owner get a leave.requested notification (0106, #104); then back to
+  // the owner's context for the rest of the seed.
+  const teacherLogin = t.users.find((u) => u.role === "teacher")!;
+  const seedOwner = t.users.find((u) => u.role === "owner")!;
+  await setRequestContext(tx, { tenantId, userId: teacherLogin.id, role: "teacher", branchIds: teacherLogin.branchIds });
+  await tx.execute(sql`select * from app_leave_request_submit(${t1.id}::uuid, '2027-01-11'::date, '2027-01-15'::date, null::time, null::time, ${"Việc gia đình (mẫu)"})`);
+  await setRequestContext(tx, { tenantId, userId: seedOwner.id, role: "owner", branchIds: t.branches.map((b) => b.id) });
   // Teacher 1 covers the last session of teacher 3's class at branch 2, then the cover is undone.
   const lastOfT3 = sc.sessions
     .filter((s) => s.branchId === b2 && s.teacherId === t3.id)

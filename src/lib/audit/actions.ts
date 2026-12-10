@@ -618,6 +618,13 @@ export const AUDIT_ACTIONS = [
   // branch, names or free text. Not restricted.
   /** A teacher's weekly hours and days off at a branch were saved from a date (#103 AC1, AC3). */
   "availability.saved",
+  // Teacher leave (#104, migration 0106). Entity = the `leave_request`, branch = the teacher's home
+  // branch at request time (so the audit screen's branch rule applies). Metadata: dates, a part-day
+  // flag and counts; never the reason, a time of day, a class or person name. Not restricted.
+  /** A leave request and one part per affected branch were submitted (#104 AC2, AC3). */
+  "leave.requested",
+  /** A leave request was withdrawn; its pending parts are withdrawn with it (#104 AC4). */
+  "leave.withdrawn",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

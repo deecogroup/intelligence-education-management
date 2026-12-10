@@ -372,10 +372,10 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it) |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`) |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions, `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
 Notes on the hub:
@@ -6522,6 +6522,7 @@ columns in `tests/db/schema-v2-schedule.test.ts`.
 ```
 app_leave_request_submit(p_teacher_id uuid, p_starts_on date, p_ends_on date, p_reason text)
   -> (leave_request_id, leave_request_part_id, branch_id)       -- SECURITY DEFINER, one row per part
+  -- dropped by 0106 (#104): replaced by the six-argument form with part-day times (below)
   caller: the teacher (active profile of the login) or app_can_manage_teacher(home branch);
           else 42501 leave_submit_role. Unknown or inactive teacher: 23514 leave_submit_teacher.
           Bad dates: 22023 leave_submit_dates. Reason trimmed, empty = NULL (CHECK: 1000 characters).
@@ -8613,8 +8614,249 @@ conflicts listed and sessions unchanged; one audit entry per save with no times;
 another branch's session only as busy; two concurrent saves at two branches: the second is
 refused), and Playwright at 375 px (editor) and 1280 px (grid).
 
+### Migrated: teacher leave requests (issue #104, `drizzle/0106_leave_requests.sql`)
+
+Journal idx 85, tag `0106_leave_requests` (`when` 1796905000000, after
+`0105_teacher_availability`, idx 84, #103; snapshot `0106_snapshot.json` chained after
+`0105_snapshot.json`; audit action list = 0105's plus `leave.requested`, `leave.withdrawn`).
+Slice C, on 0086's (#76) leave schema: `leave_request`, `leave_request_part`, their policies,
+guards, the decision/withdrawal lock, the busy-slot projection (`busy`, nothing more: defaults row
+35) and `app_leave_request_parts()` are **unchanged** and already give AC2 (one pending part per
+affected branch), AC3 (one part at the home branch when nothing is affected, defaults row 54), AC5
+(HR of the home branch and the owner read every part through `app_leave_request_parts`), AC6
+(other branches see an approved leave only as `busy`, a pending one not at all, defaults row 207)
+and the denial of sales and accountants (`leave_request_part_read`). What was missing, and is all
+0106 adds:
+
+1. **Part days (AC1).** `leave_request.starts_time` (local time the leave starts on `starts_on`)
+   and `ends_time` (local time it ends on `ends_on`), `time`, NULL = the whole day
+   (`leave_request_times_check`: `ends_time` is never `00:00`, use NULL for "to the end of the
+   day"; on a one-day leave `ends_time > starts_time`; over several days any times). The leave covers
+   `[starts_on + starts_time, ends_on + ends_time)` in the tenant zone:
+   `app_leave_bounds(date, date, time, time)` (new overload; 0086's two-argument form stays).
+   `leave_request_part_busy_sync` is redefined to use it, so an approved part day makes the teacher
+   busy for those hours only (defaults row 245; this also narrows 0086's known limit for part days).
+   Neither column is writable by the app (no grant), like the dates.
+2. **In-app notifications (AC2, AC3).** New table `notification` (Platform, tenant-level, no
+   `branch_id`): `recipient_user_id` (→ `app_user`, cascade), `kind` (`leave.requested`,
+   `leave.withdrawn`; CHECK `notification_kind_check`), `entity_type` (`leave_request_part`; CHECK)
+   and `entity_id`, `read_at`, `created_at`. **No text and no personal data**: the screen reads the
+   entity under that entity's own policies. Policies: `tenant_isolation`; restrictive
+   `notification_recipient_read` (SELECT) and `notification_recipient_update` (UPDATE):
+   `recipient_user_id = app_current_user_id()`. Grants: `SELECT`, `UPDATE (read_at)`; no INSERT,
+   no DELETE. Rows are written only by owner-role definers through the internal
+   `app_notify_branch_managers(branch, kind, entity_type, entity_id)` (not executable by the app):
+   one row per **active branch manager holding the branch** (`user_branch`); when the branch has no
+   active manager, one per **active owner**; the caller (`app_current_user_id()`) is never notified
+   of their own act, and there is no owner fallback when the only manager is the caller (defaults
+   row 246). Indexes: `(tenant, recipient, created_at)`, unread partial `(tenant, recipient) WHERE
+   read_at IS NULL`, `(tenant, entity_type, entity_id)`. Removed with the recipient's login. No
+   retention job yet (§5).
+3. **Preview and submit (AC1-AC3).** `app_leave_request_sessions(teacher, starts_on, ends_on,
+   starts_time, ends_time)` → `(class_session_id, branch_id, starts_at, ends_at)` by start: the
+   sessions the teacher teaches or covers that overlap the leave (busy slots of source
+   `class_session`: not cancelled; a session handed to a substitute is the substitute's; back to back
+   is not an overlap). `app_leave_request_submit` now takes the two times (0086's four-argument form
+   is **dropped**; the seed and tests call the six-argument form) and, for each part it creates,
+   calls `app_notify_branch_managers(branch, 'leave.requested', 'leave_request_part', part)`. Both
+   use the same internal query (`app_leave_sessions`) and the same checks
+   (`app_leave_request_check`), so **the preview lists exactly the sessions whose branches get a
+   part**. Both `SECURITY DEFINER`, pinned `search_path`, `EXECUTE` to `iem_app`.
+4. **Withdrawal (AC4).** Who may withdraw is unchanged (`leave_request_withdraw`: the teacher, or the
+   owner or HR holding the home branch; the guard allows only `active → withdrawn`). New trigger
+   `leave_request_withdraw_notify` (AFTER UPDATE OF status, `SECURITY DEFINER`): the managers of the
+   branch of every part that is **pending or approved** get `leave.withdrawn` for that part (a
+   declined part needs nothing); parts are read through `leave_request_part_reader` (marker on for
+   that query, put back), as `leave_request_busy_sync` does. **Parts keep their status**; a part of a
+   withdrawn request is shown as withdrawn (derived, below), and the part guard already refuses any
+   decision on it (`leave_request_part_withdrawn`). The 0086 trigger frees the approved busy slots.
+5. **Audit actions** `leave.requested` and `leave.withdrawn` (not restricted;
+   `app_audit_action_category` untouched). TypeScript: `AUDIT_ACTIONS` and metadata shapes are in
+   this commit.
+
+Rollback `drizzle/down/0106_leave_requests.sql` refuses while `audit_log` holds a `leave.*` entry or
+a part-day request exists (it would silently become whole days), then drops the trigger and new
+functions, restores 0086's `app_leave_request_submit` and `leave_request_part_busy_sync` verbatim,
+drops `app_leave_bounds(date, date, time, time)`, the `notification` table **with its rows** and the
+two columns, and restores 0105's audit action list verbatim. `ROLLBACK_0106`
+(`tests/db/rollback-0106.ts`) clears those first; `ROLLBACK_0105` runs it first and `REAPPLY_0105`
+(= `UP_0105` + `REAPPLY_0106`) re-applies it last. Tests: `tests/db/leave-requests.test.ts` (as
+`iem_app`: bounds, preview = parts, part-day boundaries, busy hours, refusals, who may preview,
+notification recipients and fallbacks, recipient-only reads and writes, withdrawal notices, audit
+actions; rollback as the owner role); definer inventory in `tests/db/portal-sign-in.test.ts`; the
+seeded leave is now submitted by the teacher's login, so the branch-1 manager and the owner
+(branch 2 has no manager) have seeded notifications for the tenancy suite.
+
+**Database contract.**
+
+```
+app_leave_request_sessions(p_teacher_id uuid, p_starts_on date, p_ends_on date,
+                           p_starts_time time, p_ends_time time)
+  -> (class_session_id uuid, branch_id uuid, starts_at timestamptz, ends_at timestamptz)
+app_leave_request_submit(p_teacher_id uuid, p_starts_on date, p_ends_on date,
+                         p_starts_time time, p_ends_time time, p_reason text)
+  -> (leave_request_id uuid, leave_request_part_id uuid, branch_id uuid)   -- one row per part, by branch
+  both: caller the teacher (active profile of the login) or app_can_manage_teacher(home branch),
+        `user` actor only; else 42501 leave_submit_role. Unknown or inactive teacher: 23514
+        leave_submit_teacher. Days missing, reversed or >= 366 apart, ends_time 00:00, or on one day
+        ends_time <= starts_time: 22023 leave_submit_dates. Reason trimmed, empty = NULL (<= 1000).
+app_leave_bounds(p_starts_on date, p_ends_on date, p_starts_time time, p_ends_time time)
+  -> (starts_at, ends_at)
+app_leave_request_parts(p_leave_request_id uuid)   -- 0086, unchanged
+```
+
+App writes (one `withTenant`): `UPDATE leave_request SET status = 'withdrawn', version = version + 1
+WHERE id = $1 AND version = $2` (withdraw); `UPDATE notification SET read_at = now() WHERE id = ANY($1)
+AND read_at IS NULL` (mark read; the policy limits it to the caller's rows). Nothing else.
+
+**Module and contract** (`src/features/leave/`, slice C: `types.ts`, `rules.ts` (pure,
+unit-tested), `service.ts`, `actions.ts`, `flag.ts` (`FEATURE_LEAVE_REQUESTS`, `off` by default,
+like `FEATURE_TEACHER_AVAILABILITY`); pages `src/app/teacher/leave/new/` (phone form, AC1, AC7) and
+`src/app/teacher/leave/` ("My leave" list and detail, with cancel). Notifications: `src/features/notifications/`
+(Platform module, built in #104: `types.ts`, `service.ts`, `actions.ts`; a bell with the unread count
+in the staff shell header and a list page `src/app/staff/notifications/`; behind the same flag
+until #105 gives the items a target page).
+
+```ts
+// src/features/leave/types.ts
+export type LocalTime = string;                       // "HH:MM", minutes only (same as availability)
+export type LeaveRange = {
+  startsOn: string; endsOn: string;                   // YYYY-MM-DD, local; endsOn >= startsOn, < startsOn + 366
+  startsTime: LocalTime | null;                       // null = from the start of the first day
+  endsTime: LocalTime | null;                         // null = to the end of the last day; never "00:00"
+};                                                    // one day with both times: endsTime > startsTime
+export const MAX_PREVIEW_SESSIONS = 200;
+export const LEAVE_PART_VIEW_STATUSES = ["pending", "approved", "declined", "withdrawn"] as const;
+export const LEAVE_OVERALL_STATUSES = ["pending", "approved", "partly_approved", "declined", "withdrawn"] as const;
+export type LeavePreview = {
+  branches: { branchId: string; branchName: string;
+              sessions: { classSessionId: string; startsAt: string; endsAt: string;      // ISO UTC
+                          classCode: string | null; className: string | null }[] }[];  // null: class not readable by the caller
+  sessionTotal: number;                               // all sessions; at most MAX_PREVIEW_SESSIONS listed
+  homeBranchOnly: boolean;                            // no session: the request will go to the home branch (AC3)
+  overlapping: { leaveRequestId: string; startsOn: string; endsOn: string }[];   // the teacher's other active requests (warning)
+};
+export type LeavePartView = {
+  id: string; branchId: string; branchName: string;
+  status: (typeof LEAVE_PART_VIEW_STATUSES)[number];  // "withdrawn" when the request is withdrawn
+  decidedAt: string | null; note: string | null;      // note: the manager's note (#105), shown to the teacher
+};
+export type LeaveRequestView = LeaveRange & {
+  id: string; teacherId: string; reason: string | null;
+  overall: (typeof LEAVE_OVERALL_STATUSES)[number];
+  createdAt: string; withdrawnAt: string | null; version: number;
+  parts: LeavePartView[];                             // app_leave_request_parts: every part for the teacher, owner, home HR
+  canWithdraw: boolean;                               // withdrawLeaveRequest's rule for this caller, now
+};
+
+// src/features/leave/rules.ts (pure; unit tests next to it)
+validateLeaveRange(r: LeaveRange, today: string): null | { field: keyof LeaveRange; code: "validation.invalid" }
+  // also: startsOn >= today - 30 days (a late sick note), endsOn <= startsOn + 365
+leaveOverallStatus(requestStatus: "active" | "withdrawn", parts: ("pending" | "approved" | "declined")[])
+  : (typeof LEAVE_OVERALL_STATUSES)[number]
+  // withdrawn if the request is; else pending if any part is pending; approved if all approved;
+  // declined if all declined; otherwise partly_approved (#105 AC5 uses the same function)
+partViewStatus(requestStatus, partStatus): (typeof LEAVE_PART_VIEW_STATUSES)[number]
+leaveHasStarted(r: LeaveRange, now: Date, timeZone: string): boolean   // the start instant <= now
+
+// src/features/leave/service.ts (every function inside one withTenant by the caller; Result<T>)
+previewLeaveSessions(tx: Tx, ctx: PermissionContext, raw: LeaveRange & { teacherId?: string })
+  : Promise<Result<LeavePreview>>
+  // authorize(ctx, "write", "leave_requests", homeBranch, { ownRows: true }); teacherId defaults to
+  // the caller's own profile (app_current_teacher_id(); none -> forbidden). Statements: 1
+  // app_leave_request_sessions; 2 class code/name for those ids (class_session join class, caller's
+  // RLS; one query with = ANY); 3 branch names; 4 overlapping active requests of the teacher
+  // (leave_request, the teacher's own rows; compare app_leave_bounds instants). No writes, no audit.
+submitLeaveRequest(deps: { tx: Tx; request?: AuditRequest }, ctx: PermissionContext,
+                   raw: LeaveRange & { teacherId?: string; reason: string | null })   // reason <= 1000, trimmed
+  : Promise<Result<{ leaveRequestId: string; parts: { id: string; branchId: string }[] }>>
+  // 1 parse + validateLeaveRange; 2 authorize as above; 3 pg_advisory_xact_lock(hashtextextended(
+  //   'leave_submit:' || tenant || ':' || teacher, 0)); 4 an active request of the teacher with the
+  //   same four values -> 409 leave.duplicate (double tap); 5 count of app_leave_request_sessions
+  //   (for the audit); 6 app_leave_request_submit (it writes the parts and notifications);
+  //   7 writeAudit leave.requested (entity leave_request, branch = home branch) in the same transaction.
+listMyLeaveRequests(tx, ctx, raw: { teacherId?: string; before?: string; limit?: number })   // limit <= 20
+  : Promise<Result<{ items: LeaveRequestView[]; nextBefore: string | null }>>
+  // authorize read own; one statement for the page of requests (leave_request where teacher_id = $1
+  // order by starts_on desc, id) and ONE for their parts:
+  //   select r.id, p.* from unnest($ids::uuid[]) r(id) cross join lateral app_leave_request_parts(r.id) p
+  // (no per-request round trip). Reason included (the teacher's own).
+getLeaveRequest(tx, ctx, raw: { id: string }): Promise<Result<LeaveRequestView>>
+  // authorize read; the request under RLS (not readable -> not_found), parts via app_leave_request_parts.
+withdrawLeaveRequest(deps: { tx: Tx; request?: AuditRequest; now?: () => Date }, ctx,
+                     raw: { id: string; version: number })
+  : Promise<Result<{ version: number }>>
+  // authorize(ctx, "write", "leave_requests", homeBranch, { ownRows: true }); read the request (RLS;
+  // none -> not_found); withdrawn -> 409 leave.not_active; a teacher once the leave has started
+  // (leaveHasStarted, tenant zone) -> 409 leave.started (defaults row 247; the owner and HR of the
+  // home branch may still withdraw, no UI in #104); part counts from app_leave_request_parts; the
+  // UPDATE above (0 rows -> 409 leave.stale); the database notifies the managers; writeAudit
+  // leave.withdrawn in the same transaction. Map 23514 leave_request_withdraw_only -> leave.not_active.
+
+// src/features/notifications/service.ts (Platform; every signed-in staff role, own rows only)
+listMyNotifications(tx, ctx, raw: { before?: string; limit?: number })   // limit <= 50, newest first
+  : Promise<Result<{ items: NotificationItem[]; nextBefore: string | null }>>
+  // ONE statement: notification left join leave_request_part p (entity_type = 'leave_request_part')
+  // left join leave_request r left join teacher t, all under the caller's RLS; a row whose part the
+  // caller can no longer read keeps `leave: null` ("no longer available"). Never the reason.
+countUnreadNotifications(tx, ctx): Promise<Result<number>>   // the partial unread index
+markNotificationsRead(tx, ctx, raw: { ids: string[] } | { all: true }): Promise<Result<{ updated: number }>>
+export type NotificationItem = {
+  id: string; kind: "leave.requested" | "leave.withdrawn"; createdAt: string; readAt: string | null;
+  leave: { partId: string; branchId: string; teacherId: string; teacherName: string;
+           startsOn: string; endsOn: string; startsTime: string | null; endsTime: string | null } | null;
+};
+```
+
+**Permissions.** New resource `leave_requests` in `src/lib/permissions/map.ts` (builder) and
+`docs/specs/roles.md`: `read: { owner: "all", hr: "branch", branch_manager: "branch", teacher:
+"own" }`, `write: { teacher: "own" }` for #104 (submit and cancel own; the database also lets the
+owner, HR and the home-branch manager submit for a teacher and the owner and HR withdraw, with no
+screen yet). Sales and accountants: none (403 on every function, before any query). `branch` for
+read checks the request's home branch; which parts are shown is the database's
+(`app_leave_request_parts`). #105 adds `leave_decisions` (`write: { owner: "all", branch_manager:
+"branch" }`). Notifications need no resource: every signed-in staff user reads and marks their
+own; the policy is the guard (a portal or system context is refused by the service).
+
+**Audit metadata** (`src/lib/audit/metadata.ts`): `leave.requested` (entity `leave_request`, branch
+= home branch): `teacherId`, `startsOn`, `endsOn`, `partDay` (a time was given), `partCount`,
+`branchIds`, `lessonCount` (sessions covered; 0 = home-branch record part). `leave.withdrawn`:
+`teacherId`, `startsOn`, `endsOn`, `pendingCount`, `decidedCount`. Never the reason, a note or a
+time of day. Notification reads and marks are not audited (ids only, the caller's own).
+
+| Error code | HTTP | When |
+|---|---|---|
+| `validation.invalid` | 400 | bad input: dates or times (field), reason too long; 22023 `leave_submit_dates` maps here |
+| `forbidden` | 403 | sales and accountants on any function; another teacher's request; submit or cancel by anyone but the teacher (no screen in #104); 42501 `leave_submit_role` maps here |
+| `not_found` | 404 | the teacher has no active profile (23514 `leave_submit_teacher`), or the request is not readable |
+| `leave.duplicate` | 409 | an active request of the teacher with the same days and times exists |
+| `leave.not_active` | 409 | cancelling a request already withdrawn |
+| `leave.started` | 409 | a teacher cancels after the leave started (row 247) |
+| `leave.stale` | 409 | `version` does not match; reload |
+
+**Builder checklist (#104).** `FEATURE_LEAVE_REQUESTS` in `src/lib/env.ts`, `.env.example` and the
+Playwright config (as #103 did); `leave_requests` in the permission map, its test and `roles.md`;
+error codes in `src/lib/errors.ts`; i18n (form, whole/part day, the session list grouped by branch,
+"goes to the home branch" note, statuses pending / approved / partly approved / declined /
+withdrawn, the two notification texts, cancel confirmation; glossary terms via `ux-content`).
+Display times in the tenant zone; store and send local dates and `HH:MM` only. Tests:
+`src/features/leave/rules.test.ts` (one-day end after start; end `00:00` refused; overall status
+for every mix; part status when withdrawn; started at the exact start instant);
+`tests/db/leave-service.test.ts` as the app role (preview equals the parts' branches; a part day
+that misses every session goes to the home branch; the teacher of another profile, sales and
+accountant get `forbidden` with no row written; duplicate refused; manager of branch 1 and the owner
+(branch 2) see one notification each and the teacher none; list and detail show every part to the
+teacher, the owner and HR of the home branch and only branch 2's part to an HR user holding branch 2
+only; cancel withdraws (parts read `withdrawn`, approved slot gone, managers notified), refused
+after the start for the teacher, `leave.stale` on an old version; one audit entry per submit and
+cancel with no reason or time); Playwright at 375 px (form one-handed: date and time pickers, the
+preview list, submit, my list, cancel) and 1280 px (a manager's bell and list).
+
 ## 5. Open items
 
+- **Notification retention** (`0106`, #104): `notification` rows are kept until the recipient's
+  login is removed. A clean-up job (for example read rows older than 90 days) is a platform story;
+  the rows hold ids only, so this is housekeeping, not personal-data retention.
 - **Lead lost reasons** (`0051`, defaults row 124): a fixed `CHECK` list, while the glossary says
   the reason list is a tenant setting. If the owner wants per-center reasons, a migration turns it
   into rows like `lead_source` (codes kept as built-in keys).

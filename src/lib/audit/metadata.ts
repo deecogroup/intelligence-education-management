@@ -1340,6 +1340,30 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Scheduled classes of the teacher at the branch that the new week does not cover (warning only, AC4). */
     conflictCount: COUNT,
   },
+  // Teacher leave (#104, migration 0106): dates, a part-day flag, counts and ids; never the reason
+  // or a time of day. Keys avoid "session" and "note" (the sanitiser drops them).
+  "leave.requested": {
+    teacherId: z.uuid(),
+    /** First and last local day of the leave (tenant zone). */
+    startsOn: DATE,
+    endsOn: DATE,
+    /** A start time on the first day or an end time on the last day was given. */
+    partDay: z.boolean(),
+    /** Parts created (one per affected branch, or one at the home branch). */
+    partCount: COUNT,
+    /** Branches of the parts. */
+    branchIds: z.array(z.uuid()).max(20),
+    /** The teacher's lessons in the range when it was submitted (0 = the home-branch record part). */
+    lessonCount: COUNT,
+  },
+  "leave.withdrawn": {
+    teacherId: z.uuid(),
+    startsOn: DATE,
+    endsOn: DATE,
+    /** Parts still pending (withdrawn with the request) and parts already decided. */
+    pendingCount: COUNT,
+    decidedCount: COUNT,
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {
