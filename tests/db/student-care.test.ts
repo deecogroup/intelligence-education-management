@@ -115,9 +115,10 @@ const teacherSessionIds = new Set(
   sc.sessions.filter((s) => s.teacherId === T1.id || s.substituteTeacherId === T1.id).map((s) => s.id),
 );
 
-/** Move a session so it started `minutesAgo` minutes ago (negative: starts in the future). */
+/** Move a session so it started `minutesAgo` minutes ago (negative: starts in the future). The room is cleared so no
+ * seeded session in the same room at the current time of day can trigger the room-clash check. */
 const startedAgo = (tx: Tx, s: { id: string }, minutesAgo: number) =>
-  tx.execute(sql`update class_session set starts_at = now() - make_interval(mins => ${minutesAgo}),
+  tx.execute(sql`update class_session set room_id = null, starts_at = now() - make_interval(mins => ${minutesAgo}),
                    ends_at = now() - make_interval(mins => ${minutesAgo}) + interval '90 minutes'
                  where id = ${s.id}`);
 const insertReport = (s: (typeof sc.sessions)[number], over: { lessonId?: string | null; savedBy?: string } = {}) =>
@@ -377,7 +378,7 @@ describe("lesson report and exercise writes (#73 AC3, #92, #93)", () => {
     // Teacher 1 substitutes `covered` (seed); move it into the window and edit its seed report.
     const editCovered = await inRolledBack(ctx("owner"), async (tx) => {
       // A taught session: taught_at moves with the start (taught_at >= starts_at).
-      await tx.execute(sql`update class_session set starts_at = now() - interval '60 minutes',
+      await tx.execute(sql`update class_session set room_id = null, starts_at = now() - interval '60 minutes',
                              ends_at = now() + interval '30 minutes', taught_at = now() where id = ${covered.id}`);
       await setRequestContext(tx, teacherCtx());
       return rows(tx, sql`update lesson_report set teacher_note = 'Dạy thay (mẫu)' where class_session_id = ${covered.id} returning 1`);
