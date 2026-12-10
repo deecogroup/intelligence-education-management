@@ -19,6 +19,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0103, ROLLBACK_0103 } from "./rollback-0103";
 import { REAPPLY_0105, ROLLBACK_0105 } from "./rollback-0105";
 import { CLEAR_0106, DOWN_0106, REAPPLY_0106, ROLLBACK_0106, UP_0106 } from "./rollback-0106";
+import { ROLLBACK_0110 } from "./rollback-0110";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -404,6 +405,8 @@ describe("rollback of 0106 (drizzle/down/0106_leave_requests.sql)", () => {
     try {
       await pg.begin(async (tx) => {
         const before = await state(tx);
+        // 0110 (audit_log.viewed) is newer: rolled back first, as `pnpm db:rollback` would.
+        await tx.unsafe(ROLLBACK_0110);
         await tx`alter table audit_log no force row level security`;
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id, branch_id)
                  values (${A.id}, 'system', 'leave.requested', 'leave_request', ${T1.id}, ${B1})`;

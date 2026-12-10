@@ -221,6 +221,15 @@ describe("other resources", () => {
     }
   });
 
+  it("audit log section (#180): the owner only", () => {
+    const section = STAFF_SECTION_PERMISSIONS["settings/audit-log"]!;
+    expect(section).toEqual({ action: "read", resource: "settings" });
+    expect(can(ctx("owner"), section.action, section.resource)).toBe(true);
+    for (const role of ["branch_manager", "accountant", "hr", "sales", "teacher"] as const) {
+      expect(can(ctx(role), section.action, section.resource), role).toBe(false);
+    }
+  });
+
   it("center rules (#78 AC6): the owner edits, branch managers read, nobody else", () => {
     expect(allowed("center_rules", "read")).toEqual(["owner", "branch_manager"]);
     expect(allowed("center_rules", "write")).toEqual(["owner"]);
