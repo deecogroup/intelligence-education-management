@@ -638,6 +638,15 @@ export const AUDIT_ACTIONS = [
   // counts; never the reason, the decision's note or a time of day. Not restricted.
   /** The owner or a branch manager approved or declined one branch's part of a leave request (#105 AC6). */
   "leave.decided",
+  // Substitutes (#106, migration 0115). Entity = the `class_session`, branch = the session's
+  // branch (so a manager of the substitute's own branch never reads it, AC4). One entry per
+  // assignment, change or removal, next to its `schedule_change` row of kind `substitute`.
+  // Metadata: ids, the session's UTC start, the leave part when the session was on the
+  // needs-substitute list, flags; never a name, a level, another branch or free text. Not restricted.
+  /** The owner or a branch manager assigned a substitute to a session, or replaced one (#106 AC2, AC5). */
+  "substitute.assigned",
+  /** The owner or a branch manager removed a session's substitute (#106 AC3, AC5). */
+  "substitute.removed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -847,7 +856,7 @@ export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[numbe
 export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
 
 /** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
-export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added"] as const;
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned"] as const;
 
 /** `class_session.added` metadata.kind (#101): a one-off extra session, or the replacement of a cancelled one. */
 export const SESSION_ADDED_KINDS = ["one_off", "replacement"] as const;

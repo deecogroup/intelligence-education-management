@@ -6590,7 +6590,9 @@
       "leave_requested": "Giáo viên xin nghỉ",
       "leave_withdrawn": "Giáo viên rút đơn xin nghỉ",
       "audit_log_viewed": "Xem nhật ký thao tác",
-      "leave_decided": "Duyệt hoặc từ chối đơn xin nghỉ"
+      "leave_decided": "Duyệt hoặc từ chối đơn xin nghỉ",
+      "substitute_assigned": "Phân công giáo viên dạy thay",
+      "substitute_removed": "Bỏ giáo viên dạy thay"
     },
     "entity": {
       "tenant": "Trung tâm",
