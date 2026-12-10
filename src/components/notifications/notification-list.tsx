@@ -33,7 +33,7 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
               <CardContent className="flex flex-col gap-2 p-3 md:p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="min-w-0 break-words text-sm" data-testid="notification-text">
-                    {n.leave ? t(`kind.${KIND_KEY[n.kind]}`, { name: n.leave.teacherName, branch: n.leave.branchName, range: leaveRangeText(n.leave) }) : t("unavailable")}
+                    {n.leave && isLeaveKind(n.kind) ? t(`kind.${KIND_KEY[n.kind]}`, { name: n.leave.teacherName, branch: n.leave.branchName, range: leaveRangeText(n.leave) }) : t("unavailable")}
                   </p>
                   {n.readAt === null && <Badge variant="default">{t("unread")}</Badge>}
                 </div>
@@ -72,3 +72,5 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
 }
 
 const KIND_KEY = { "leave.requested": "requested", "leave.withdrawn": "withdrawn", "leave.approved": "approved", "leave.declined": "declined" } as const;
+// waiting_list.minimum_reached (#145, migration 0122) is rendered by the #145 builder; until then it reads "unavailable".
+const isLeaveKind = (k: NotificationItem["kind"]): k is keyof typeof KIND_KEY => k in KIND_KEY;

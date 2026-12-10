@@ -377,7 +377,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions, `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
 Notes on the hub:
@@ -10094,6 +10094,190 @@ confirmed, a second move of the same place (old place now left) refused, concurr
 the target cannot pass the limit, fixed statement count for targets (no N+1). Playwright at 1280 px
 (manager moves a student, roster shows both notes) and 375 px (dialog usable).
 
+### Migrated: waiting list and class opening (issue #145, `drizzle/0122_waiting_list_opening.sql`)
+
+Journal idx 96, tag `0122_waiting_list_opening` (`when` 1796918000000, after `0120_class_move`,
+idx 95, #144; snapshot `0122_snapshot.json` chained after `0120_snapshot.json`). 0121 is held by
+another branch: whichever merges second rechains after the other (journal, snapshot `prevId`,
+`ROLLBACK_*` chain) with the audit action list the union of both. Serves #145 (spec 03 "Opening
+new classes", release-plan cut line item 3). Defaults rows 24, 41, 213 and 261-266.
+
+**No new table.** The waiting list is 0087's `waiting_list_entry` (branch-scoped student records:
+`tenant_branch_isolation` + `app_can_see_student_records()` / `app_can_write_student_records()`;
+policies unchanged). A lead is a `student` with status `lead`, so "leads or students" (AC1) are the
+same `student_id`.
+
+| Object | Rule |
+|---|---|
+| `waiting_list_entry.offered_at`, `offered_by` | "Offered enrolment" (AC3). Nullable; `waiting_list_entry_offered_check`: both or neither; `offered_by` keyed to `app_user` (index `waiting_list_entry_tenant_offered_by_idx`). The app has `UPDATE (offered_at)` only: any non-NULL value it sets is stamped `now()` with `offered_by` = the context's user; setting it again keeps the first stamp; NULL clears both (the mark is reversible). Only while the entry is and stays `waiting` (23514 `waiting_list_entry_offer_not_waiting`); a placed or withdrawn entry keeps its stamp as history. An insert never carries one |
+| `waiting_list_entry_guard` (replaced) | 0087's rules plus: the status moves only from `waiting` to `placed` or `withdrawn` (23514 `waiting_list_entry_status_change`); adding the student again makes a new entry at the end of the queue |
+| `waiting_list_entry_minimum_notify` | AFTER INSERT FOR EACH STATEMENT (transition table), SECURITY DEFINER (the app has no INSERT on `notification`), not executable by the app. Per class of the inserted rows (class order): advisory lock `waiting_list:<tenant>:<class>`; for a `planned` class with `min_students`, counts its `waiting` entries; when the count is `>= min` and was `< min` without this statement's rows, one `notification` (kind `waiting_list.minimum_reached`, entity `class`) per active branch manager and sales holding the class's branch (`user_branch`), plus every active owner when the branch has no active branch manager; never the adding user (row 262). Exactly once per crossing, also for a batch and for concurrent adds (tested with two connections); a fall below and a new crossing alerts again |
+| `notification` | kind list + `waiting_list.minimum_reached`, entity type list + `class` (0113's lists otherwise) |
+| `app_import_used_records` | students imports: a created student with any waiting entry is `('student', id, id, 'waiting_list')` (closes the §5 item "Import undo and waiting lists"); `UNDO_BLOCK_REASONS` + `waiting_list`, label in `messages/vi.json` |
+| audit actions | `waiting_list.added`, `.withdrawn`, `.offered`, `.offer_cleared`, `.placed` (entity `waiting_list_entry`, new in `AUDIT_ENTITY_TYPES`) and `class.opening_confirmed` (entity `class`); metadata schemas in `src/lib/audit/metadata.ts` (ids, statuses, dates, counts; never names or the note). Not restricted; `AUDIT_RESTRICTED_ACTIONS` and `app_audit_action_category` unchanged. `class.created` metadata gains `scheduleLater` |
+
+Rollback `drizzle/down/0122_waiting_list_opening.sql` refuses while an entry of the six actions
+exists (every offer has one), deletes the `waiting_list.minimum_reached` notifications, drops the
+trigger, the column grant and the two columns (entries stay), and restores 0087's guard, 0063's
+`app_import_used_records`, 0113's notification lists and 0120's audit list verbatim.
+`ROLLBACK_0122` (`tests/db/rollback-0122.ts`) clears the entries first; `ROLLBACK_0120` now runs it
+first and `REAPPLY_0120` (= `UP_0120` + `REAPPLY_0122`) re-applies it last, so every older chain
+inherits it. Tests: `tests/db/waiting-list-opening.test.ts` (offer stamping, final statuses, alert
+recipients at a branch with and without a manager, batch, open class, no minimum, re-crossing,
+concurrency, rollback), `tests/db/import-undo-service.test.ts` (reason), the definer inventory.
+
+**Permissions** (`src/lib/permissions/map.ts`, new resources; `roles.md`):
+- `waiting_lists`: read and write `{ owner: "all", branch_manager: "branch", sales: "branch" }`.
+  HR, accountant and teacher: 403 on the tab, the page data and every action (AC4, row 261). The
+  database still lets the accountant read entries (student records, 0087): the app is narrower,
+  not wider. The tab is not rendered without `can(read)`.
+- `class_opening`: write `{ owner: "all", branch_manager: "branch" }`, read `{}` (row 265: the
+  manager confirms; sales plan classes, row 41, but do not confirm an opening). Generation itself
+  still runs under `app_can_plan_schedule()`.
+
+**Feature flag** `FEATURE_WAITING_LISTS` (`src/features/waiting-list/flag.ts`, as `move-flag.ts`;
+`.env.example`, `src/lib/env.ts` + test, `.github/workflows/demo.yml`, `playwright.config.ts`).
+Off: no tab, no "schedule later" option, no opening dialog; the actions answer `not_found`. The
+bell: `notificationsEnabled()` becomes `leaveRequestsEnabled() || waitingListsEnabled()`.
+
+**Unscheduled planned class (AC1 "no sessions yet", row 264).** Today `createClass` always
+generates sessions. #145 adds a mode, in `src/features/classes/service.ts`:
+- `classInputSchema` gains `scheduleLater: z.boolean().default(false)`. With `true`: status
+  `planned`; `teacherId` and `roomId` are optional (`""`/null → NULL; when given, `references`
+  checks them as today); `slots`, `startDate` (the planned start), `maxStudents`, `minStudents` as
+  today; **no** `gateClashes`, **no** `regenerate`; audit `class.created` with `scheduleLater: true`.
+- A class is *unscheduled* when `status = 'planned'` and it has no `class_session` row (derived, no
+  column). `updateClass` on an unscheduled class accepts null teacher and room, never regenerates
+  and runs no clash gate (nothing is booked); `status` cannot become `open` while unscheduled
+  (`validation.invalid` on `status`). Everything else as today. `getClassDetail` exposes
+  `unscheduled: boolean`; lists show "Chưa xếp lịch" for a null teacher or room.
+
+**Service contract** (`src/features/waiting-list/service.ts`, types in `types.ts`, pure rules in
+`rules.ts`; slice C). All take `(tx | deps: { tx; request?; now? }, ctx, raw)` and return `Result`.
+
+```ts
+export type WaitingEntry = {
+  id: string; version: number; studentId: string; studentCode: string; fullName: string;
+  studentStatus: "lead" | "enrolled";      // at read time
+  note: string | null; addedAt: string; offeredAt: string | null;   // ISO UTC
+  status: WaitingListStatus;
+  /** An active enrolment of this student in the class's course and branch (for "Xếp lớp" via #39). */
+  enrolmentId: string | null;
+  position: number | null;                 // 1-based among waiting entries, by added_at, id
+};
+export type WaitingList = {
+  class: { id: string; status: ClassStatus; courseId: string; startDate: string;
+           minStudents: number | null; maxStudents: number; unscheduled: boolean };
+  waiting: WaitingEntry[];                 // by added_at, id
+  past: WaitingEntry[];                    // placed / withdrawn, newest status change first, at most 50
+  waitingCount: number; minimumReached: boolean;
+  canEdit: boolean;                        // can(write, waiting_lists, branch) and class planned
+  canConfirm: boolean;                     // can(write, class_opening, branch) and unscheduled
+};
+getWaitingList(tx, ctx, { classId }): Promise<Result<WaitingList>>
+searchWaitingCandidates(tx, ctx, { classId, q }): Promise<Result<{ candidates:
+  { studentId: string; studentCode: string; fullName: string; status: "lead" | "enrolled" }[]; more: boolean }>>
+  // students of the class's branch, status lead or enrolled, not waiting for this class, not on its
+  // roster (open place); name (app_fold_text) or code; at most 50
+addToWaitingList(deps, ctx, { classId, studentIds: uuid[1..20] distinct, note?: string ≤ 500 }):
+  Promise<Result<{ added: number; waitingCount: number; minimumReached: boolean }>>
+withdrawFromWaitingList(deps, ctx, { classId, entryId, version }): Promise<Result<{ id: string }>>
+setWaitingOffer(deps, ctx, { classId, entryIds: uuid[1..50], offered: boolean }):
+  Promise<Result<{ changed: number }>>     // by hand: mark or clear (reversible)
+confirmClassOpening(deps: ClassDeps, ctx, { classId, version, startDate, teacherId, roomId,
+  offerEntryIds: uuid[0..100], clashOverride? }): Promise<Result<{ classId: string; sessions: number;
+  plannedEndDate: string | null; offered: number; clashWarnings: ClashReport[]; overRoomCapacity: boolean }>>
+/** Called by #39 addStudentsToClass and #144 moveStudentToClass after their insert, same transaction. */
+markWaitingPlaced(tx, ctx, { classId, placed: { studentId: string; classEnrolmentId: string }[], request? }): Promise<number>
+```
+
+Rules:
+- Every function `authorize`s `waiting_lists` (read for the two readers, write otherwise;
+  `confirmClassOpening`: `class_opening` write) before any read, then per branch after reading the
+  class. A class (or entry) the caller cannot see is `not_found` (404); another tenant's ids too.
+- Writers lock the class row first: `select ... from class where id = $1 for update` (RLS: a
+  planner of the branch; none → `not_found`). Adds and offers need `status = 'planned'`
+  (`waiting_list.class_not_planned`, 409); withdraw works on any status.
+- Add: each student readable (else `not_found`), of the class's branch
+  (`waiting_list.student_other_branch`, 422), status `lead` or `enrolled`
+  (`waiting_list.student_left`, 422), not already waiting (`waiting_list.already_waiting`, 409;
+  also the 23505 `waiting_list_entry_tenant_class_student_waiting_key`), not on the class roster
+  with an open place (`waiting_list.already_in_class`, 409). One INSERT for the batch (one
+  statement, so the alert sees the batch). `minimumReached` in the answer = the count crossed the
+  minimum with this add (same rule as the trigger) so the screen can say so to the adder.
+- Withdraw: `version` must match (`conflict.stale`); entry not `waiting` →
+  `waiting_list.entry_not_waiting` (409; also 23514 `waiting_list_entry_status_change`).
+- Offer: entries of this class, all `waiting` (`waiting_list.entry_not_waiting`; 23514
+  `waiting_list_entry_offer_not_waiting`); `offered: true` sets `offered_at = now()` on those not yet
+  offered, `false` sets NULL on those offered.
+- `confirmClassOpening` (AC3): lock the class; `version` (`conflict.stale`); `status = 'planned'`
+  (`waiting_list.class_not_planned`) and unscheduled (`class_opening.already_scheduled`, 409);
+  the class's pattern (unchanged here; edit the class to change it); `references` and
+  `sessionReadiness` for teacher and room (`classes.teacher_not_at_branch`, `teacher_inactive`,
+  `room_inactive`); `createProposal` with the new values + `gateClashes(clashOverride)`
+  (`classes.clashes`, `classes.clash_override_not_allowed`); `offerEntryIds` all `waiting` entries
+  of this class (`not_found` / `waiting_list.entry_not_waiting`). Then in one savepoint: UPDATE class
+  (teacher, room, start date, `version + 1`), `regenerate(reason "created")`, UPDATE the offered
+  entries, audit `class.opening_confirmed` (`teacherId`, `roomId`, `startDate`, `created` = sessions generated, `plannedEndDate`, `offered`) (+ `class.clash_overridden` via `"opening_confirmed"`:
+  in `CLASH_OVERRIDE_VIA` since 0122's PR; add it to `auditClashOverride`'s `via` union) and one `waiting_list.offered` (`via
+  "opening"`) per entry. Refusals inside map as `updateClass` (room taken, `guardFailure`). The
+  class stays `planned` (row 265); a confirmation below the minimum is allowed (the dialog warns).
+  Default selection in the dialog: the first `maxStudents - roster count` waiting entries by queue.
+- `markWaitingPlaced`: `update waiting_list_entry set status = 'placed' where class_id = $1 and
+  student_id = any($2) and status = 'waiting' returning id, student_id`; one `waiting_list.placed`
+  audit per row. Not behind the flag (no screen); a trial place (#154) never marks.
+- Audit: `waiting_list.added` per entry (`classId`, `studentId`, `status` (the student's: lead or enrolled), `waitingCount`
+  after, `minimumReached`); `.withdrawn`, `.offered` (`via "manual"`), `.offer_cleared`.
+- **Lock order** (one for every path): class row `FOR UPDATE` → `class_session` rows (regenerate) →
+  `class_enrolment` (#39 / #144) → `waiting_list_entry` rows → advisory `waiting_list:` lock
+  (trigger) → `notification` rows. No path takes them the other way round.
+- Reads in one statement each (no N+1): entries joined to `student`, with `exists` subqueries for
+  the active enrolment and the open roster place.
+
+**Errors** (new, `src/lib/errors.ts` + i18n): `waiting_list.class_not_planned` 409,
+`waiting_list.student_other_branch` 422, `waiting_list.student_left` 422,
+`waiting_list.already_waiting` 409, `waiting_list.already_in_class` 409,
+`waiting_list.entry_not_waiting` 409, `class_opening.already_scheduled` 409. Reused:
+`validation.invalid`, `not_found`, `auth.forbidden` (403), `conflict.stale`, `classes.*` above,
+`class.room_double_booked`.
+
+**Notifications (AC2).** `listMyNotifications` adds `left join class c on n.entity_type = 'class'
+and c.id = n.entity_id` (+ `branch`) under the caller's policies; `NotificationItem` gains
+`waitingList: { classId; classCode; className; branchName; minStudents: number | null } | null`
+(null: the class is no longer readable or was deleted). The bell and list render the kind as
+"Lớp {code} đã đủ sĩ số tối thiểu để mở" linking to `/staff/classes/{id}?tab=waiting`. No Zalo or
+email (row 262).
+
+**Offered enrolment (AC3; row 266).** Automatic enrolment is out of scope. An offered entry shows
+"Đã mời ghi danh" (who, when) and a link to `/staff/students/{studentId}/enrol?courseId=&startDate=`
+(slice A's enrol page reads the two optional search params, validated, only to prefill; nothing
+else changes there). When the student already has an active enrolment in the course the row
+offers "Xếp lớp" (opens #39's add dialog with that enrolment). Placing through #39 or #144 marks
+the entry `placed` (`markWaitingPlaced`).
+
+**Screens** (desktop-first office screen, usable at 375 px; strings in `messages/vi.json`, glossary
+`waitingList` "Danh sách chờ", `minimumToOpen`): class form → "Xếp lịch sau" option (teacher and room
+optional); Class detail → tab "Danh sách chờ" (count vs minimum, "đã đủ sĩ số tối thiểu" badge,
+queue with position, lead/enrolled tag, note, offered mark, row actions Rút khỏi danh sách / Mời ghi
+danh / Bỏ đánh dấu / Ghi danh link / Xếp lớp; add dialog with search); "Xác nhận mở lớp" dialog
+(start date, teacher, room, the #100 clash panel, tick list of waiting students pre-selected up to
+the free places, warning below the minimum) for `canConfirm`. Notification bell item. Add the tab
+and dialog to `scripts/design/demo-routes.mts`; screenshots at 375 and 1280 px in the PR.
+
+**Builder checklist (#145).** Flag and env; the two permission resources (+ `roles.md` already
+updated) and their map test; errors and i18n; `scheduleLater` in create/update class and the form;
+waiting-list service; `markWaitingPlaced` calls in `roster.ts` and `move.ts`; notifications item;
+unit tests for `rules.ts` (minimum crossing, default offer selection, candidate eligibility);
+`tests/db/waiting-list-service.test.ts` as the app role: add (lead and enrolled), owner / BM / sales
+allowed, HR / accountant / teacher 403 on every function, other branch's manager 404, other tenant
+404, other-branch student 422, left student 422, duplicate 409, already on roster 409, open class
+409, withdraw and stale version, offer and clear, confirm: sessions generated with teacher and room,
+offered marks, already scheduled 409, sales 403 on confirm, clash needs override; the BM's bell shows
+the alert after sales' add reaches the minimum; roster add marks the entry placed; no N+1 (fixed
+statement count). Playwright at 1280 px (sales adds three leads to a planned class with minimum 3;
+the manager sees the bell item, confirms the opening, offers two; the sessions tab lists sessions)
+and 375 px (tab and dialog usable); HR gets 403 on the tab.
+
 ## 5. Open items
 
 - **Notification retention** (`0106`, #104): `notification` rows are kept until the recipient's
@@ -10248,10 +10432,8 @@ the target cannot pass the limit, fixed statement count for targets (no N+1). Pl
     `pay_statement_period_locked`; it can be discarded and its pay moves to a later period as an
     adjustment). **The branch-closing flow must approve or discard the branch's drafts first**
     (follow-up issue to be filed for the branch-closing story).
-  - **Import undo and waiting lists**: `app_import_used_records` (0019) does not list
-    `waiting_list_entry` among the references that keep an imported student; undoing an import whose
-    student was put on a waiting list then fails on `waiting_list_entry_student_fk` when the student
-    is deleted (nothing half done). Add it to the undo's checks when the waiting-list screen ships.
+  - **Import undo and waiting lists**: closed by `0122` (#145): a created student with a waiting
+    entry is reported as `waiting_list` and the undo is refused cleanly.
   - **Substitution link** (#76, #142): see the 0087 contract.
 - **Message approval and retry** (ADR `0011`): `waiting_approval` messages need an UPDATE path
   for owners and branch managers (week 4, with the template editor and log screen), and a manual

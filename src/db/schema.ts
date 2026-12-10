@@ -2890,10 +2890,19 @@ export const LEAVE_REASON_MAX = 1000;
  * - `leave.withdrawn`: a leave request was withdrawn, to the managers of each part's branch.
  * - `leave.approved` / `leave.declined` (#105, migration 0113): a branch's part was decided, to the
  *   teacher's own login (the screen shows the decision's note from the part).
+ * - `waiting_list.minimum_reached` (#145, migration 0122): a planned class's waiting list reached
+ *   its minimum to open, to the branch managers and sales of the class's branch (owners too when
+ *   the branch has no active manager); entity = the `class`.
  */
-export const NOTIFICATION_KINDS = ["leave.requested", "leave.withdrawn", "leave.approved", "leave.declined"] as const;
+export const NOTIFICATION_KINDS = [
+  "leave.requested",
+  "leave.withdrawn",
+  "leave.approved",
+  "leave.declined",
+  "waiting_list.minimum_reached",
+] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
-export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part"] as const;
+export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part", "class"] as const;
 export type NotificationEntityType = (typeof NOTIFICATION_ENTITY_TYPES)[number];
 export const SCHEDULE_NOTE_MAX = 500;
 /** ISO weekday of a class pattern: 1 = Monday ... 7 = Sunday (`extract(isodow ...)`). */
@@ -7542,6 +7551,8 @@ export const payStatementLine = pgTable(
  * the class's branch, with the student-records rules: read by the owner, branch managers,
  * accountants and sales of the branch; written by the owner, branch managers and sales; HR and
  * teachers none. One waiting entry per student and class; the list is ordered by `added_at`.
+ * Status moves only from `waiting` (to `placed` or `withdrawn`; 0122). Reaching the class's
+ * minimum to open notifies the branch (0122, `waiting_list_entry_minimum_notify`).
  */
 export const waitingListEntry = pgTable(
   "waiting_list_entry",
@@ -7561,6 +7572,13 @@ export const waitingListEntry = pgTable(
     addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
     /** Set by the database when the status changes. */
     statusChangedAt: timestamp("status_changed_at", { withTimezone: true }),
+    /**
+     * Offered enrolment (#145 AC3, migration 0122): set by the database to now when the app sets it
+     * (any non-null value) on a waiting entry, cleared when the app sets NULL. Only while waiting.
+     */
+    offeredAt: timestamp("offered_at", { withTimezone: true }),
+    /** Set by the database with `offered_at` (the context's user). */
+    offeredBy: uuid("offered_by"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -7590,7 +7608,14 @@ export const waitingListEntry = pgTable(
     index("waiting_list_entry_tenant_student_idx").on(t.tenantId, t.studentId),
     index("waiting_list_entry_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
     index("waiting_list_entry_tenant_added_by_idx").on(t.tenantId, t.addedBy).where(sql`${t.addedBy} is not null`),
+    foreignKey({
+      name: "waiting_list_entry_offered_by_fk",
+      columns: [t.tenantId, t.offeredBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("waiting_list_entry_tenant_offered_by_idx").on(t.tenantId, t.offeredBy).where(sql`${t.offeredBy} is not null`),
     check("waiting_list_entry_status_check", sql`${t.status} in (${inList(WAITING_LIST_STATUSES)})`),
+    check("waiting_list_entry_offered_check", sql`(${t.offeredAt} is null) = (${t.offeredBy} is null)`),
     check(
       "waiting_list_entry_note_check",
       sql`${t.note} is null or (btrim(${t.note}) <> '' and char_length(${t.note}) <= 500)`,

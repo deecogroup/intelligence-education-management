@@ -717,6 +717,24 @@ export const AUDIT_ACTIONS = [
    * branch = the classes' branch. Not restricted (no figure).
    */
   "class.student_moved",
+  /**
+   * Waiting lists (#145, migration 0122). Entity = the `waiting_list_entry`; branch = the class's
+   * branch. Ids, statuses and counts only; never names or the note. Not restricted (no figure).
+   * - `added`: a student (a lead or an enrolled student) put on a planned class's waiting list.
+   * - `withdrawn`: taken off the list (the entry stays, status `withdrawn`).
+   * - `offered`: marked as offered enrolment (with the opening, or by hand); `offer_cleared` undoes it.
+   * - `placed`: the student was put on the class roster (#39 add or #144 move), so the entry is `placed`.
+   */
+  "waiting_list.added",
+  "waiting_list.withdrawn",
+  "waiting_list.offered",
+  "waiting_list.offer_cleared",
+  "waiting_list.placed",
+  /**
+   * A manager confirmed a planned class's start date, teacher and room and its sessions were
+   * generated (#145 AC3). Entity = the `class`. Not restricted.
+   */
+  "class.opening_confirmed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -884,6 +902,7 @@ export const AUDIT_ENTITY_TYPES = [
   "leave_request",
   "leave_request_part",
   "class_assessment",
+  "waiting_list_entry",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -927,7 +946,7 @@ export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[numbe
 export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
 
 /** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
-export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned", "session_flag_cleared", "student_moved"] as const;
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned", "session_flag_cleared", "student_moved", "opening_confirmed"] as const;
 
 /**
  * Why a session is flagged for fixing by hand after a closure re-plan (#102 AC3; audit metadata

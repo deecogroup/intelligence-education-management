@@ -593,6 +593,7 @@
         "edited": "đã được sửa sau khi nhập",
         "taught": "đã có buổi học được dạy theo bài này",
         "lesson_report": "đã có báo cáo buổi học",
+        "waiting_list": "đã có trong danh sách chờ của một lớp",
         "payment": "ghi danh đã có khoản thanh toán",
         "voided": "khoản thanh toán đã bị hủy hoặc sửa",
         "renewal": "đã có trong danh sách gia hạn"
@@ -7101,7 +7102,13 @@
       "user_role_changed": "Đổi vai trò người dùng",
       "user_branches_changed": "Đổi chi nhánh của người dùng",
       "user_deactivated": "Ngừng hoạt động người dùng",
-      "user_reactivated": "Cho người dùng hoạt động lại"
+      "user_reactivated": "Cho người dùng hoạt động lại",
+      "waiting_list_added": "Thêm học viên vào danh sách chờ",
+      "waiting_list_withdrawn": "Rút học viên khỏi danh sách chờ",
+      "waiting_list_offered": "Mời học viên trong danh sách chờ ghi danh",
+      "waiting_list_offer_cleared": "Bỏ đánh dấu đã mời ghi danh",
+      "waiting_list_placed": "Xếp học viên trong danh sách chờ vào lớp",
+      "class_opening_confirmed": "Xác nhận mở lớp và tạo buổi học"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -7146,7 +7153,8 @@
       "pay_statement": "Bảng lương",
       "leave_request": "Đơn xin nghỉ",
       "leave_request_part": "Phần đơn xin nghỉ",
-      "class_assessment": "Bài kiểm tra của lớp"
+      "class_assessment": "Bài kiểm tra của lớp",
+      "waiting_list_entry": "Danh sách chờ"
     }
   },
   "assessments": {
