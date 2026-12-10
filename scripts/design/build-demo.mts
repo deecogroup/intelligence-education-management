@@ -267,7 +267,10 @@ function envSecrets(): string[] {
 
 function scan(manifest: Manifest): string[] {
   const secrets = [...new Set([PASSWORD, ...manifest.secrets, ...envSecrets()])].filter((s) => s.length >= 4);
-  const variants = secrets.flatMap((s) => [s, encodeURIComponent(s), JSON.stringify(s).slice(1, -1)]);
+  // A six-digit one-time code would also match inside ids, hashes and amounts by chance (the site is
+  // ~100 MB), failing the build at random: match all-digit values only as a whole number.
+  const digitsOnly = secrets.filter((s) => /^\d+$/.test(s)).map((s) => new RegExp(`(?<![0-9A-Za-z])${s}(?![0-9A-Za-z])`));
+  const variants = [...new Set(secrets.filter((s) => !/^\d+$/.test(s)).flatMap((s) => [s, encodeURIComponent(s), JSON.stringify(s).slice(1, -1)]))];
   const findings: string[] = [];
   const files = readdirSync(OUT, { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
   for (const f of files) {
@@ -276,7 +279,8 @@ function scan(manifest: Manifest): string[] {
     if (!TEXT.test(f.name)) continue;
     const text = readFileSync(file, "utf8");
     const add = (what: string, sample = "") => findings.push(`${rel}: ${what}${sample ? ` (${sample.slice(0, 40)})` : ""}`);
-    for (const v of variants) if (text.includes(v)) add("contains a secret value (cookie, password, one-time code or environment value)");
+    for (const v of variants) if (text.includes(v)) add("contains a secret value (cookie, password or environment value)");
+    for (const re of digitsOnly) if (re.test(text)) add("contains a one-time code used by the crawl");
     if (/outbox-(entry|code)|data-testid="outbox|\/dev\/outbox/.test(text)) add("contains fake-outbox markup");
     for (const m of text.matchAll(EMAIL_RE)) if (!EMAIL_IGNORE_TLD.test(m[0])) add("e-mail address outside *.example", m[0]);
     if (/\.html$/.test(f.name)) {
