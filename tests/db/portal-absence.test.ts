@@ -469,7 +469,7 @@ describe("app_portal_record_absence (#97 AC3-AC5)", () => {
       expect((await record(tx, f.guardianAccount, f.an, addDays(f.today, 3), addDays(f.today, 3), "\u200bố\u00a0")).outcome).toBe("recorded");
       // Today itself is allowed while today's session has not started yet.
       await setRequestContext(tx, ownerCtx());
-      await tx.execute(sql`update class_session set starts_at = now() + interval '1 minute', ends_at = now() + interval '91 minutes'
+      await tx.execute(sql`update class_session set room_id = null, starts_at = now() + interval '1 minute', ends_at = now() + interval '91 minutes'
                             where id = ${f.sToday}`);
       await setRequestContext(tx, anon());
       expect((await record(tx, f.guardianAccount, f.an, f.today, f.today)).outcome).toBe("recorded");

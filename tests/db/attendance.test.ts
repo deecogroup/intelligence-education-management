@@ -205,7 +205,7 @@ describe("the teacher takes attendance inside the window (AC1-AC4)", () => {
       const before = await sessionRow(tx, f.sessionId);
       const firstAudit = await auditOf(tx, "attendance.recorded", [f.sessionId]);
       // Time passes: the session has started (moved 20 minutes back, as the owner).
-      await tx.execute(sql`update class_session set starts_at = now() - interval '10 minutes', ends_at = now() + interval '80 minutes' where id = ${f.sessionId}`);
+      await tx.execute(sql`update class_session set room_id = null, starts_at = now() - interval '10 minutes', ends_at = now() + interval '80 minutes' where id = ${f.sessionId}`);
       await as(tx, teacher());
       const sheet = (await getAttendanceSheet(tx, teacher(), f.sessionId))!;
       const later = await saveAttendance({ tx }, teacher(), {

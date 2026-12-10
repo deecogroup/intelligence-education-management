@@ -13,10 +13,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Runners are pinned to ubuntu-24.04: ubuntu-latest moved to 26.04 (2026-12), where Playwright's
+# `install --with-deps` fails (font packages not found). Revisit once Playwright supports 26.04.
 jobs:
   checks:
     name: Lint, type check, unit tests, build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +57,7 @@ jobs:
 
   db:
     name: Migrations and tenant-isolation tests (Postgres 16)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
@@ -103,7 +105,7 @@ jobs:
     # on main, replace it with the three shard names "Playwright end-to-end (shard 1/3)" ... "(shard 3/3)".
     name: Playwright end-to-end (shard ${{ matrix.shard }}/3)
     needs: checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -177,7 +179,7 @@ jobs:
   docker:
     name: Docker image builds
     needs: checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -191,7 +193,7 @@ jobs:
 
   compose:
     name: Local stack (docker compose up, migrate, seed, health)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
