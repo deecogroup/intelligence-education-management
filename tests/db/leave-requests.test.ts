@@ -19,7 +19,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0103, ROLLBACK_0103 } from "./rollback-0103";
 import { REAPPLY_0105, ROLLBACK_0105 } from "./rollback-0105";
 import { CLEAR_0106, DOWN_0106, REAPPLY_0106, ROLLBACK_0106, UP_0106 } from "./rollback-0106";
-import { ROLLBACK_0110 } from "./rollback-0110";
+import { REAPPLY_0110, ROLLBACK_0110 } from "./rollback-0110";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -426,6 +426,8 @@ describe("rollback of 0106 (drizzle/down/0106_leave_requests.sql)", () => {
         const down = await state(tx);
         await tx.unsafe(UP_0106);
         const up = await state(tx);
+        // 0110 (and 0112 after it) back, so ROLLBACK_0106 rolls them back again.
+        await tx.unsafe(REAPPLY_0110);
         await tx.unsafe(ROLLBACK_0106);
         await tx.unsafe(REAPPLY_0106);
         await tx.unsafe(ROLLBACK_0105);
