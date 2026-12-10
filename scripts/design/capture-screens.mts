@@ -192,6 +192,38 @@ const flows: Flow[] = [
     },
   },
   {
+    // Closure re-plan (#102). The desktop run (first) adds one closure over the turn of the year, sees the preview and leaves
+    // the move for later, so the calendar shows "n buổi cần dời"; the phone run reuses it (each run adds one closure; reseed
+    // to start over). Local fake database only. Needs FEATURE_CLOSURE_REPLAN=on.
+    name: "closure",
+    names: ["staff-holidays", "staff-holiday-impact"],
+    async run({ page, width, shot }) {
+      await staffSignIn(page, "owner");
+      const name = "Nghỉ cuối năm (Mẫu)";
+      const year = new Date().getFullYear();
+      const holidayRow = (width === "phone" ? page.locator(`[data-holiday-card="${name}"]`) : page.locator(`[data-holiday="${name}"]`));
+      await page.goto(url(`/staff/holidays?year=${year}`));
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      if (width === "desktop") {
+        await page.waitForLoadState("networkidle").catch(() => {});
+        await page.getByRole("button", { name: "Thêm ngày nghỉ" }).first().click();
+        const form = page.getByRole("dialog");
+        await form.getByLabel("Tên ngày nghỉ").fill(name);
+        await form.getByLabel("Từ ngày").fill(`${year}-12-28`);
+        await form.getByLabel("Đến ngày").fill(`${year + 1}-01-01`);
+        await form.getByRole("button", { name: "Lưu" }).click();
+        await page.getByTestId("replan-dialog").locator("[data-replan-session]").first().waitFor();
+        await page.getByRole("button", { name: "Để sau" }).click();
+        await page.goto(url(`/staff/holidays?year=${year}`)); // reload: the "saved" toast would sit on top of the image
+      }
+      await holidayRow.waitFor();
+      await shot("staff-holidays");
+      await page.getByRole("button", { name: `Dời các buổi học trùng ngày nghỉ ${name}` }).first().click();
+      await page.getByTestId("replan-dialog").locator("[data-replan-session]").first().waitFor();
+      await shot("staff-holiday-impact");
+    },
+  },
+  {
     name: "portal",
     names: ["portal-home", "portal-attendance", "portal-learning"],
     async run({ page, shot }) {

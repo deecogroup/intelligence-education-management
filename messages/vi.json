@@ -1442,7 +1442,7 @@
       "none": "Không có buổi học nào trùng ngày nghỉ này.",
       "summary": "{sessions} buổi học của {classes} lớp trùng ngày nghỉ. Mỗi buổi chưa dạy sẽ được hủy và thêm một buổi học thêm vào cuối lịch của lớp.",
       "moreBatches": "Có tất cả {total} buổi trùng ngày nghỉ. Danh sách dưới đây là {shown} buổi đầu; các buổi còn lại được dời tiếp ngay sau đó.",
-      "finalCheck": "Việc kiểm tra trùng lịch lần cuối chạy khi bạn xác nhận. Buổi học thêm bị trùng lịch vẫn được tạo và đánh dấu “Cần xử lý” để bạn sửa tay.",
+      "finalCheck": "Hệ thống kiểm tra trùng lịch lần cuối khi bạn xác nhận. Buổi học thêm bị trùng lịch vẫn được tạo và đánh dấu “Cần xử lý” để bạn sửa tay.",
       "classEnd": "Ngày kết thúc dự kiến: {from} → {to}",
       "classEndEmpty": "chưa có",
       "session": "Buổi {n}",
@@ -2029,7 +2029,7 @@
         "family_request": "Phụ huynh đề nghị",
         "low_attendance": "Ít học viên",
         "other": "Lý do khác",
-        "closure_removed": "Bỏ ngày nghỉ"
+        "closure_removed": "Xóa ngày nghỉ"
       },
       "addReplacement": "Thêm một buổi học vào cuối lịch để học viên không mất buổi",
       "replacementAt": "Buổi học thêm vào: {when}",
@@ -6818,7 +6818,7 @@
       "class_assessment_deleted": "Xóa bài kiểm tra của lớp",
       "class_assessment_results_saved": "Lưu điểm bài kiểm tra",
       "holiday_sessions_replanned": "Dời các buổi học trùng ngày nghỉ về cuối lịch",
-      "holiday_sessions_restored": "Đưa các buổi học về lại ngày cũ sau khi bỏ ngày nghỉ",
+      "holiday_sessions_restored": "Đưa các buổi học về lại ngày cũ sau khi xóa ngày nghỉ",
       "class_session_flag_cleared": "Bỏ đánh dấu cần xử lý của buổi học"
     },
     "entity": {

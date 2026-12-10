@@ -118,7 +118,7 @@ test("a branch manager adds a closure, previews and confirms the move, clears th
   await expect(klass.locator('[data-replan-session="1"] [data-flags]')).toHaveCount(1);
   // The second one meets nothing that needs fixing (outside the teacher's recorded hours is only a note).
   await expect(klass.locator('[data-replan-session="2"] [data-flags]')).toHaveCount(0);
-  await expect(impact).toContainText("Việc kiểm tra trùng lịch lần cuối chạy khi bạn xác nhận");
+  await expect(impact).toContainText("Hệ thống kiểm tra trùng lịch lần cuối khi bạn xác nhận");
   await noOverflow(page);
   await shot(page, info, "preview", impact);
 
