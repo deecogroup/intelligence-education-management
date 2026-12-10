@@ -596,6 +596,13 @@
       "when": 1796805000000,
       "tag": "0105_teacher_availability",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796905000000,
+      "tag": "0106_leave_requests",
+      "breakpoints": true
     }
   ]
 }

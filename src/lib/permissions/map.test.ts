@@ -166,6 +166,18 @@ describe("other resources", () => {
     expect(can(ctx("owner"), "write", "teacher_availability", Y)).toBe(true);
   });
 
+  it("leave requests (#104): the teacher submits and cancels their own; owner, HR and branch managers read; sales and accountants have nothing", () => {
+    expect(allowed("leave_requests", "read")).toEqual(["owner", "branch_manager", "hr", "teacher"]);
+    expect(allowed("leave_requests", "write")).toEqual(["teacher"]);
+    for (const role of ["accountant", "sales"] as const) {
+      expect(can(ctx(role), "read", "leave_requests")).toBe(false);
+      expect(can(ctx(role), "write", "leave_requests")).toBe(false);
+    }
+    expect(permissionScope(ctx("teacher"), "write", "leave_requests")).toBe("own");
+    expect(can(ctx("teacher"), "write", "leave_requests", X, { subjectUserId: SOMEONE_ELSE })).toBe(false);
+    expect(can(ctx("hr"), "write", "leave_requests", X)).toBe(false);
+  });
+
   it("rooms (#35): every role reads its branches' rooms; owner and branch managers manage them", () => {
     expect(allowed("rooms", "read")).toEqual([...STAFF_ROLES]);
     expect(allowed("rooms", "write")).toEqual(["owner", "branch_manager"]);

@@ -2874,6 +2874,18 @@ export const ROOM_BOOKING_PEOPLE_MAX = 500;
 export type RoomBookingStatus = (typeof ROOM_BOOKING_STATUSES)[number];
 /** Longest leave reason and booking or decision note, in characters. */
 export const LEAVE_REASON_MAX = 1000;
+
+/**
+ * In-app notification kinds (#104, migration 0106). Each names the row it points at
+ * (`entity_type`/`entity_id`) and carries no text: the screen reads the entity under its own
+ * policies. Written only by database definers (the app has no INSERT grant).
+ * - `leave.requested`: a new leave part for a branch, to its managers (owners when it has none).
+ * - `leave.withdrawn`: a leave request was withdrawn, to the managers of each part's branch.
+ */
+export const NOTIFICATION_KINDS = ["leave.requested", "leave.withdrawn"] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part"] as const;
+export type NotificationEntityType = (typeof NOTIFICATION_ENTITY_TYPES)[number];
 export const SCHEDULE_NOTE_MAX = 500;
 /** ISO weekday of a class pattern: 1 = Monday ... 7 = Sunday (`extract(isodow ...)`). */
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -3490,7 +3502,8 @@ export const teacherAvailability = pgTable(
  * (HR scope, defaults row 54). Readable only by the teacher, and by whoever may read one of its
  * parts (managers of an affected branch, HR of the home branch or of an affected branch, the
  * owner): the reason is never shown elsewhere (defaults row 35). Written only by
- * `app_leave_request_submit()`; the app may only withdraw it (status).
+ * `app_leave_request_submit()`; the app may only withdraw it (status). Optional `starts_time` /
+ * `ends_time` make a part-day leave (#104, 0106; defaults row 245).
  */
 export const leaveRequest = pgTable(
   "leave_request",
@@ -3503,6 +3516,10 @@ export const leaveRequest = pgTable(
     homeBranchId: uuid("home_branch_id").notNull(),
     startsOn: date("starts_on").notNull(),
     endsOn: date("ends_on").notNull(),
+    /** Part day (#104, 0106): local time the leave starts on `starts_on`; NULL = from 00:00. */
+    startsTime: time("starts_time"),
+    /** Part day (#104, 0106): local time the leave ends on `ends_on`; NULL = to the end of the day. */
+    endsTime: time("ends_time"),
     reason: text("reason"),
     status: text("status").$type<LeaveRequestStatus>().notNull().default("active"),
     withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
@@ -3541,6 +3558,12 @@ export const leaveRequest = pgTable(
     ),
     check("leave_request_status_check", sql`${t.status} in (${inList(LEAVE_REQUEST_STATUSES)})`),
     check("leave_request_withdrawn_check", sql`(${t.status} = 'withdrawn') = (${t.withdrawnAt} is not null)`),
+    // Part days (0106): the end time is after midnight, and on a one-day leave after the start.
+    check(
+      "leave_request_times_check",
+      sql`(${t.endsTime} is null or ${t.endsTime} > time '00:00')
+          and (${t.endsOn} > ${t.startsOn} or ${t.startsTime} is null or ${t.endsTime} is null or ${t.endsTime} > ${t.startsTime})`,
+    ),
   ],
 );
 
@@ -3550,7 +3573,8 @@ export const leaveRequest = pgTable(
  * Read by the teacher, managers of that branch, HR of that branch or of the home branch, and the
  * owner; decided only by the owner or a branch manager of that branch (`decided_by`/`decided_at`
  * stamped by the database). An approved part of an active request makes the teacher busy for the
- * whole days (teacher_busy_slot, branch of the part, no leave details).
+ * leave's hours: whole days, or part days with times (0106; teacher_busy_slot, branch of the part,
+ * no leave details).
  */
 export const leaveRequestPart = pgTable(
   "leave_request_part",
@@ -3604,6 +3628,43 @@ export const leaveRequestPart = pgTable(
       "leave_request_part_note_check",
       sql`${t.note} is null or (btrim(${t.note}) <> '' and char_length(${t.note}) <= ${sql.raw(String(SCHEDULE_NOTE_MAX))})`,
     ),
+  ],
+);
+
+/**
+ * In-app notifications (#104, migration 0106): one row per recipient (a staff login) and event,
+ * pointing at the row the event is about; no text, no personal data. Tenant-level (no branch):
+ * read and marked read only by the recipient; written only by database definers (the leave
+ * submit and the withdrawal trigger); removed with the recipient's login.
+ */
+export const notification = pgTable(
+  "notification",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    recipientUserId: uuid("recipient_user_id").notNull(),
+    kind: text("kind").$type<NotificationKind>().notNull(),
+    entityType: text("entity_type").$type<NotificationEntityType>().notNull(),
+    entityId: uuid("entity_id").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("notification_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "notification_recipient_fk",
+      columns: [t.tenantId, t.recipientUserId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("cascade"),
+    index("notification_tenant_recipient_created_idx").on(t.tenantId, t.recipientUserId, t.createdAt),
+    index("notification_tenant_recipient_unread_idx")
+      .on(t.tenantId, t.recipientUserId)
+      .where(sql`${t.readAt} is null`),
+    index("notification_tenant_entity_idx").on(t.tenantId, t.entityType, t.entityId),
+    check("notification_kind_check", sql`${t.kind} in (${inList(NOTIFICATION_KINDS)})`),
+    check("notification_entity_type_check", sql`${t.entityType} in (${inList(NOTIFICATION_ENTITY_TYPES)})`),
   ],
 );
 

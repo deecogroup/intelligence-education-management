@@ -382,6 +382,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `availability` | Lịch rảnh | Thời gian trống | |
 | `leaveRequest` | Đơn xin nghỉ | Đơn nghỉ phép | Teacher leave. Not used for students. |
 | `busy` | Bận | | What other branches see. |
+| `leaveStatus` | Chờ duyệt / Đã duyệt / Duyệt một phần / Đã từ chối / Đã hủy | Chấp thuận, Bị từ chối | Status of a leave request (#104): pending, approved, partly approved, declined, withdrawn. A part (one branch) has the same words except "Duyệt một phần". |
+| `leaveCancel` | Hủy đơn | Xóa đơn, Thu hồi | The teacher withdraws a request that has not started (#104). |
+| `leaveWholeDay` / `leavePartDay` | Nghỉ cả ngày / Nghỉ một phần ngày | | Choice on the leave form (#104). |
+| `myLeave` | Đơn xin nghỉ của tôi | | The teacher's list of requests (#104). |
 | `availabilityGrid` | Lịch rảnh giáo viên | | Week grid of a branch (#103): Rảnh (available), Bận (busy, times only), Nghỉ (day off). The editor of one teacher is "Lịch rảnh" (own: "Lịch rảnh của tôi"). |
 | `dayOffAllDay` | Nghỉ cả ngày | | A whole weekday off in the availability editor (#103). |
 | `payRate` | Đơn giá dạy | Lương, Thù lao | Pay rate of a teacher (#141): per session (`perSession`) or per hour (`hourly`), from a date (`effectiveFrom`), by branch, optionally for one level or one course. |

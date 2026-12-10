@@ -25,6 +25,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_TEACHER_AVAILABILITY: "yes" })).toThrow();
   });
 
+  it("switches the leave request screens (#104) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_LEAVE_REQUESTS).toBe("off");
+    expect(parseEnv({ FEATURE_LEAVE_REQUESTS: "on" }).FEATURE_LEAVE_REQUESTS).toBe("on");
+    expect(() => parseEnv({ FEATURE_LEAVE_REQUESTS: "yes" })).toThrow();
+  });
+
   it("rejects an invalid database URL", () => {
     expect(() => parseEnv({ DATABASE_URL: "not a url" })).toThrow();
   });

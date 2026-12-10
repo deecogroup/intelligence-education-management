@@ -99,6 +99,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_TEACHER_AVAILABILITY must be on or off" })),
+    // Teacher leave requests and in-app notifications (#104): "on" shows the leave form, "My leave" and the
+    // notification bell. Off by default; the service and the database rules are always in place.
+    FEATURE_LEAVE_REQUESTS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_LEAVE_REQUESTS must be on or off" })),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),

@@ -357,6 +357,11 @@ export const ERROR_CODES = [
   "availability.day_conflict",
   "availability.other_branch_clash",
   "availability.stale",
+  // Teacher leave (#104)
+  "leave.duplicate",
+  "leave.not_active",
+  "leave.started",
+  "leave.stale",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -678,6 +683,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "availability.day_conflict": 400,
   "availability.other_branch_clash": 409,
   "availability.stale": 409,
+  "leave.duplicate": 409,
+  "leave.not_active": 409,
+  "leave.started": 409,
+  "leave.stale": 409,
 };
 
 export type AppError = {

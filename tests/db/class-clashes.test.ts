@@ -208,7 +208,7 @@ describe("teacher clashes (defaults rows 12, 35)", () => {
     const seen = await rolledBack(teacherUser, async (tx) => {
       const parts = await rows<{ leave_request_part_id: string }>(
         tx,
-        sql`select leave_request_part_id::text from app_leave_request_submit(${T1.id}::uuid, ${day}::date, ${day}::date, 'Việc riêng (mẫu)')`,
+        sql`select leave_request_part_id::text from app_leave_request_submit(${T1.id}::uuid, ${day}::date, ${day}::date, null::time, null::time, 'Việc riêng (mẫu)')`,
       );
       await setRequestContext(tx, owner());
       for (const p of parts) await tx.execute(sql`update leave_request_part set status = 'approved' where id = ${p.leave_request_part_id}`);
