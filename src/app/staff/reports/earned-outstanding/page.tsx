@@ -1,26 +1,26 @@
 import { DownloadIcon } from "lucide-react";
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Label } from "@/components/ui/label";
 import { withTenant } from "@/db";
+import { parseEarnedHidden } from "@/features/finance-reports/earned-series";
 import { financeQuery, monthOf, parseFinanceParams, reportMonths } from "@/features/finance-reports/params";
 import { financeBranchIds, getEarnedOutstandingReport } from "@/features/finance-reports/service";
 import { overdueQuery } from "@/features/follow-ups/params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, todayIn } from "@/lib/format/date";
-import { formatVnd } from "@/lib/format/money";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { EarnedReportBody } from "./earned-report-body";
 import { EarnedOutstandingTable } from "./earned-outstanding-table";
 
 // Reports > Finance > Earned and outstanding (issue #168): earned, received-not-earned and
 // outstanding tuition at a month end per branch and course (#124), and overdue tuition by age with
 // a link to the overdue list for each bucket (#118), with an Excel export. Office staff screen,
-// desktop-first (a table), cards below lg. Owner, branch managers and accountants of their
+// desktop-first, chart-first since #323 (figure cards, six-month trend, overdue by age, courses ranked, branch
+// comparison, the table folded away), cards below lg. Owner, branch managers and accountants of their
 // branches; sales, HR and teachers see a refusal (403, audited) before anything is looked up.
 // Filters live in the URL (a plain GET form, so it works before JavaScript loads).
 export default function EarnedOutstandingPage({ searchParams }: PageProps<"/staff/reports/earned-outstanding">) {
@@ -65,15 +65,10 @@ async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff
   // for, not every branch they hold (a role with finance at one branch sees neither).
   const showBranch = financeAllowed.size > 1;
   const exportHref = `/api/reports/earned-outstanding/export${financeQuery({ branchId: params.branchId, month: params.month })}`;
-  const totalItems: { key: string; label: string; value: string }[] = [
-    { key: "earnedInPeriod", label: t("totals.earnedInPeriod"), value: formatVnd(report.total.earnedInPeriodVnd) },
-    { key: "earnedToDate", label: t("totals.earnedToDate"), value: formatVnd(report.total.earnedToDateVnd) },
-    { key: "paid", label: t("totals.paid"), value: formatVnd(report.total.paidVnd) },
-    { key: "receivedNotEarned", label: t("totals.receivedNotEarned"), value: formatVnd(report.total.receivedNotEarnedVnd) },
-    { key: "outstanding", label: t("totals.outstanding"), value: formatVnd(report.total.outstandingVnd) },
-  ];
   const monthLabel = (m: string) => t("filters.monthOption", { month: Number(m.slice(5)), year: m.slice(0, 4) });
-  const bucketLabel = (b: string) => t(`overdue.buckets.${b as "0-7"}`);
+  const hide = parseEarnedHidden(raw.hide);
+  const today = formatDate(todayIn(zone));
+  const tableOpen = (Array.isArray(raw.table) ? raw.table[0] : raw.table) === "1";
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
@@ -95,6 +90,7 @@ async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff
         className="grid grid-cols-2 gap-3 lg:grid-cols-4"
         data-testid="earned-filters"
       >
+        {hide.length > 0 ? <input type="hidden" name="hide" value={hide.join(",")} /> : null}
         {showBranch ? (
           <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
             <Label htmlFor="earned-branch">{t("filters.branch")}</Label>
@@ -131,57 +127,16 @@ async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff
         {t("asOf", { date: formatDate(report.monthEnd) })}
       </p>
 
-      <section aria-label={t("totals.label")} data-testid="earned-totals">
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-          {totalItems.map((i) => (
-            <div key={i.key} className="min-w-0 rounded-lg border p-3">
-              <dt className="text-xs text-muted-foreground">{i.label}</dt>
-              <dd className="text-base font-semibold break-words tabular-nums" data-testid={`earned-total-${i.key}`}>
-                {i.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {report.rows.length === 0 ? (
-        <EmptyState title={t("empty.title")} description={t("empty.description")} />
-      ) : (
-        <EarnedOutstandingTable rows={report.rows} total={report.total} showBranch={showBranch} />
-      )}
-      {report.total.noPriceCount > 0 ? <p className="text-sm text-muted-foreground">{t("noPriceNote", { count: report.total.noPriceCount })}</p> : null}
-
-      <section aria-labelledby="earned-overdue-title" className="flex flex-col gap-3" data-testid="earned-overdue">
-        <h2 id="earned-overdue-title" className="text-lg font-semibold">
-          {t("overdue.title")}
-        </h2>
-        <p className="text-sm text-muted-foreground">{t("overdue.intro")}</p>
-        <ul className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {report.overdue.buckets.map((b) => (
-            <li key={b.bucket}>
-              <Link
-                href={`/staff/tuition/overdue${overdueQuery({ branchId: params.branchId, bucket: b.bucket })}`}
-                aria-label={t("overdue.openList", { bucket: bucketLabel(b.bucket) })}
-                className="flex h-full min-w-0 flex-col gap-1 rounded-lg border p-3 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
-                data-testid={`earned-overdue-${b.bucket}`}
-              >
-                <span className="text-sm text-muted-foreground">{bucketLabel(b.bucket)}</span>
-                <span className="text-base font-semibold break-words tabular-nums" data-testid={`earned-overdue-amount-${b.bucket}`}>
-                  {formatVnd(b.amountVnd)}
-                </span>
-                <span className="text-sm tabular-nums" data-testid={`earned-overdue-students-${b.bucket}`}>
-                  {t("overdue.bucketCounts", { students: b.studentCount, enrolments: b.enrolmentCount })}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <p className="text-sm font-medium tabular-nums" data-testid="earned-overdue-total">
-          {report.overdue.total.enrolmentCount === 0
-            ? t("overdue.none")
-            : t("overdue.totalLine", { amount: formatVnd(report.overdue.total.amountVnd), students: report.overdue.total.studentCount })}
-        </p>
-      </section>
+      <EarnedReportBody
+        report={report}
+        view={{ branchId: params.branchId, month: params.month, currentMonth, hide }}
+        currentMonth={currentMonth}
+        today={today}
+        showBranch={showBranch}
+        tableOpen={tableOpen}
+        tables={<EarnedOutstandingTable rows={report.rows} total={report.total} showBranch={showBranch} />}
+        overdueHref={`/staff/tuition/overdue${overdueQuery({ branchId: params.branchId })}`}
+      />
     </div>
   );
 }

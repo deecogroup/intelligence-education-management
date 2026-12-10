@@ -18,7 +18,7 @@ import { buildEarnedOutstandingFile, financeBranchIds, getEarnedOutstandingRepor
 import type { StaffContext } from "@/lib/auth/session";
 import { todayIn } from "@/lib/format/date";
 import { ForbiddenError } from "@/lib/permissions/map";
-import { listOverdue, OVERDUE_AGE_BUCKETS, type OverdueAgeBucket } from "@/modules/records";
+import { getEarnedTuition, groupEarnedOutstanding, listOverdue, OVERDUE_AGE_BUCKETS, type OverdueAgeBucket } from "@/modules/records";
 import vi from "../../messages/vi.json";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -161,6 +161,18 @@ describe("earned, received-not-earned and outstanding per branch and course (AC1
         expect(both.total[k]).toBe(one.total[k] + two.total[k]);
       expect(one.rows.every((x) => x.branchId === B1)).toBe(true);
       expect(two.rows.every((x) => x.branchId === B2)).toBe(true);
+    });
+  });
+  it("the trend (#323) has six month ends ending with the chosen one, equal to the table's total and to getEarnedTuition", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      await prepaid(tx);
+      const r = await report(tx, ctx("owner"), [B1, B2]);
+      expect(r.trend).toHaveLength(6);
+      expect(r.trend.map((p) => p.month)).toEqual([...r.trend.map((p) => p.month)].sort());
+      expect(r.trend[5].month).toBe(r.month);
+      expect(r.trend[5].total).toEqual(r.total);
+      const previous = await getEarnedTuition(tx, ctx("owner"), { branchIds: [B1, B2], month: r.trend[4].month });
+      expect(r.trend[4].total).toEqual(groupEarnedOutstanding(previous.lines).total);
     });
   });
   it("an empty branch list gives an empty report for a finance role", async () => {

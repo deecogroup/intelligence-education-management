@@ -917,6 +917,21 @@ export async function insertScheduleFixture(
 }
 
 /**
+ * A fake student with an enrolment that has no price at all (no enrolment_price row): the earned-tuition rule
+ * lists it as "no price", not counted (#323 AC6). Remove with deletePaymentFixture.
+ */
+export async function insertNoPriceEnrolmentFixture(t: SeedCenter, input: { code: string; fullName: string; branchId: string; courseId: string; startDate: string }): Promise<ScheduleFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const s = await one<{ id: string }>(sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${input.code}, ${input.fullName}) returning id`);
+    const e = await one<{ id: string }>(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source) values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, ${input.startDate}, 'manual') returning id`,
+    );
+    return { studentId: s.id, enrolmentId: e.id, priceVnd: 0, startDate: input.startDate };
+  });
+}
+
+/**
  * Fixtures a crashed run left behind: the students whose code matches the LIKE pattern, with their enrolments
  * (oldest first: the first is the main fixture, the rest are second enrolments). Remove the others with
  * deleteSecondEnrolmentFixture, then the first with deletePaymentFixture.

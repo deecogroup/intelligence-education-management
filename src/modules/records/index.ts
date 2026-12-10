@@ -77,8 +77,12 @@ export {
 export { policyBlocks, type PolicyBlock } from "./registration-form-policy";
 export {
   EARNED_TUITION_DB_ERRORS,
+  EARNED_TUITION_MAX_MONTHS,
+  earnedTuitionMonthsQuerySchema,
   earnedTuitionQuerySchema,
   getEarnedTuition,
+  getEarnedTuitionMonths,
+  type EarnedTuitionMonthsQuery,
   type EarnedTuitionQuery,
   type EarnedTuitionReport,
 } from "./earned-tuition";

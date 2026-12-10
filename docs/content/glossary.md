@@ -341,6 +341,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `earnedRevenue` | Doanh thu đã ghi nhận ⚠️ | | Q9. Always labelled, never just "Doanh thu". |
 | `cumulative` | lũy kế | cộng dồn | "Đã thu lũy kế", "Doanh thu đã ghi nhận lũy kế": from the start up to the month end (issue #168). "Trong tháng" is the chosen month only. |
 | `unearnedTuition` | Học phí thu trước ⚠️ | | Received but not yet earned. Q9. |
+| `earnedSeriesLabel` | Doanh thu đã ghi nhận · Học phí thu trước · Công nợ | Doanh thu trong tháng, Thu trước | Chart legend and bar labels on the earned and outstanding report always use the full terms, never "Thu trước" (reads as cash collected) or bare "Doanh thu". The legend may carry the period ("Doanh thu đã ghi nhận trong tháng") to tell it from lũy kế; short bar labels use the bare term. Earned revenue is not cash; cash is "Đã thu" on the cash report. |
 | `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
 
 **Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn · `no_price` Chưa có học phí áp dụng (enrolment imported without a price; issue #84). An instalment shows the same words for what was paid against it (`unpaid`, `partly_paid`, `paid`; issue #83). `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
@@ -445,8 +446,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `reportOverview` | Tổng quan | | Figure cards at the top of a report (chart-first pattern, `docs/specs/reports.md`). |
 | `reportTrend` | Diễn biến theo tháng | | Title of the monthly trend chart. |
 | `branchComparison` | So sánh chi nhánh | | Title of the branch comparison chart; shown only to users with more than one branch. |
-| `provisional` | Tạm tính | | Label on figures that include drafts or an unfinished month, always with a pattern, never colour alone. Statements keep "Bản nháp". Proposal by the analyst; `ux-content` to confirm. |
-| `previousZero` | Kỳ trước: 0 | | Shown on a figure card when the previous period is 0, instead of a percentage change. Proposal by the analyst; `ux-content` to confirm. |
+| `provisional` | Tạm tính | | Label on figures that include drafts or an unfinished month, always with a pattern, never colour alone. Statements keep "Bản nháp". Confirmed by `ux-content`. |
+| `previousZero` | Kỳ trước: 0 | | Shown on a figure card when the previous period is 0, instead of a percentage change. Confirmed by `ux-content`. Also used on the earned and outstanding report (single month: the previous period is the month before). |
 | `changeVsPrevious` | so với kỳ trước | | After a signed change on a figure card: `+3 (+12%) so với kỳ trước`. |
 
 ## 11. Common actions
