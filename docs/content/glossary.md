@@ -238,6 +238,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `scheduleChange` | Thay đổi lịch học | | |
 | `moveSession` | Dời buổi học | Đổi lịch | |
 | `cancelSession` | Hủy buổi học | | |
+| `addSession` | Thêm buổi học | | One-off extra session outside the weekly pattern (#101). |
+| `replacementSession` | Buổi học thêm vào cuối lịch | Buổi học bù | The session added after the class's last one when a session is cancelled (#101). Not "học bù": that is the make-up credit (#125). |
+
+**Schedule change reason** (`scheduleChangeReason`, #101): `teacher_unavailable` Giáo viên bận · `room_unavailable` Phòng học không dùng được · `center_closed` Trung tâm nghỉ · `family_request` Phụ huynh đề nghị · `low_attendance` Ít học viên · `other` Lý do khác
 
 **Clash override reason** (`clashOverrideReason`, #100): `teacher_agreed` Giáo viên đồng ý · `family_agreed` Phụ huynh đồng ý · `temporary_arrangement` Sắp xếp tạm thời · `manager_decision` Quyết định của quản lý · `other` Lý do khác
 

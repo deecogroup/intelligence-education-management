@@ -1,0 +1,788 @@
+// One-off session changes (issue #101, defaults rows 41, 87 and 241): move a session (date, time,
+// room or teacher), cancel it (by default adding a replacement after the class's last session),
+// or add an extra session. Contract: docs/specs/architecture.md section 4 "Migrated: one-off
+// session changes".
+// - Owner, branch manager and sales of the class's branch (`authorize(ctx, "write", "classes")`);
+//   HR, accountant and teacher are refused (ForbiddenError, 403).
+// - One transaction per save; lock order as #99: the class row, then the session. The session is
+//   written first, then its `schedule_change` row (the database guard checks it describes the
+//   session as it now is), then the lessons are linked again and planned_end_date follows.
+// - Taught sessions, sessions with attendance and cancelled ones are never moved or cancelled
+//   (409); a stale version is `conflict.stale`; a finished or cancelled class is closed.
+// - Clashes (#100) are checked on the session the save creates or changes, with #100's override
+//   rules (`classes.clashes`, `classes.clash_override_not_allowed`).
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import {
+  attendance,
+  classPattern,
+  classSession,
+  holiday,
+  room,
+  SCHEDULE_CHANGE_REASON_CODES,
+  SCHEDULE_NOTE_MAX,
+  schoolClass,
+  scheduleChange,
+  teacher,
+  type ClassSessionStatus,
+  type ScheduleChangeKind,
+  type ScheduleChangeReasonCode,
+  type Tx,
+} from "@/db";
+import { checkClashes } from "@/features/clashes/service";
+import type { Clash, ClashDraft, ClashReport, ProposedSession } from "@/features/clashes/types";
+import { CLASH_OVERRIDE_REASON_CODES, writeAudit } from "@/lib/audit";
+import { fail, ok, type Result } from "@/lib/errors";
+import { authorize, type PermissionContext } from "@/lib/permissions/map";
+import { getTenantSettings } from "@/lib/settings";
+import { relinkClassLessons } from "./lessons";
+import { replacementSlot, toLocal, type PlanSlot } from "./plan";
+import {
+  auditClashOverride,
+  fieldErrors,
+  gateClashes,
+  guardFailure,
+  isRoomTaken,
+  pgError,
+  references,
+  roomTakenFailure,
+  tenantTimeZone,
+  type ClassDeps,
+  type Gate,
+  type Proposal,
+} from "./service";
+
+export type SessionRef = { id: string; sequenceNo: number; startsAt: string; endsAt: string };
+export type SessionChangeSaved = SessionRef & {
+  version: number;
+  changeId: string;
+  status: "moved" | "cancelled" | "scheduled";
+  clashWarnings: Clash[];
+  plannedEndDate: string | null;
+};
+export type SessionChangePreview = ClashReport & { replacement: { startsAt: string; endsAt: string } | null; timeZone: string };
+export type ScheduleChangeValues = { startsAt: string; endsAt: string; roomId: string | null; teacherId: string | null };
+export type ScheduleChangeView = {
+  id: string;
+  classId: string;
+  classSessionId: string | null;
+  kind: ScheduleChangeKind;
+  previous: ScheduleChangeValues | null;
+  next: ScheduleChangeValues | null;
+  reasonCode: ScheduleChangeReasonCode | null;
+  reasonNote: string | null;
+  replacesChangeId: string | null;
+  changedBy: string | null;
+  changedAt: string;
+};
+
+const DAY_MS = 24 * 60 * 60_000;
+const entity = (id?: string) => ({ entity: { type: "class" as const, id } });
+
+// -------------------------------------------------------------------------------------------
+// Input
+
+const instant = z.iso.datetime({ offset: true }).transform((v) => new Date(v));
+const note = z
+  .string()
+  .trim()
+  .max(SCHEDULE_NOTE_MAX)
+  .nullish()
+  .transform((v) => (v ? v : null));
+const reasonCode = z.enum(SCHEDULE_CHANGE_REASON_CODES);
+const clashOverride = z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish();
+const times = { startsAt: instant, endsAt: instant };
+// A refinement can run on a value whose fields failed already: only compare real dates.
+const timesOk = (v: { startsAt: Date; endsAt: Date }) =>
+  !(v.startsAt instanceof Date && v.endsAt instanceof Date) ||
+  (v.endsAt.getTime() > v.startsAt.getTime() && v.endsAt.getTime() - v.startsAt.getTime() <= DAY_MS);
+const timesIssue = { message: "validation.invalid", path: ["endsAt"] };
+
+const moveShape = {
+  id: z.uuid(),
+  ...times,
+  roomId: z.uuid().nullable(),
+  teacherId: z.uuid().nullable(),
+  reasonCode: reasonCode.nullish(),
+  reasonNote: note,
+  clashOverride,
+};
+export const moveSchema = z.strictObject({ ...moveShape, version: z.number().int().min(1) }).refine(timesOk, timesIssue);
+const movePreviewSchema = z.strictObject({ action: z.literal("move"), ...moveShape, version: z.number().int().min(1).optional() }).refine(timesOk, timesIssue);
+
+const cancelShape = { id: z.uuid(), reasonNote: note, addReplacement: z.boolean().default(true), clashOverride };
+export const cancelSchema = z.strictObject({ ...cancelShape, version: z.number().int().min(1), reasonCode });
+const cancelPreviewSchema = z.strictObject({ action: z.literal("cancel"), ...cancelShape, version: z.number().int().min(1).optional(), reasonCode: reasonCode.nullish() });
+
+const addShape = {
+  classId: z.uuid(),
+  ...times,
+  roomId: z.uuid().nullish(),
+  teacherId: z.uuid().nullish(),
+  reasonCode: reasonCode.nullish(),
+  reasonNote: note,
+  clashOverride,
+};
+export const addSchema = z.strictObject(addShape).refine(timesOk, timesIssue);
+const addPreviewSchema = z.strictObject({ action: z.literal("add"), ...addShape }).refine(timesOk, timesIssue);
+
+export type MoveInput = z.input<typeof moveSchema>;
+export type CancelInput = z.input<typeof cancelSchema>;
+export type AddInput = z.input<typeof addSchema>;
+export type PreviewInput =
+  | ({ action: "move" } & Omit<MoveInput, "version"> & { version?: number })
+  | ({ action: "cancel" } & Omit<CancelInput, "version" | "reasonCode"> & { version?: number; reasonCode?: ScheduleChangeReasonCode | null })
+  | ({ action: "add" } & AddInput);
+
+const invalid = (error: z.ZodError) => fail("validation.invalid", { fields: fieldErrors(error) });
+
+// -------------------------------------------------------------------------------------------
+// Reads and locks
+
+type ClassRow = {
+  id: string;
+  branchId: string;
+  status: string;
+  teacherId: string | null;
+  roomId: string | null;
+  maxStudents: number;
+};
+type SessionRow = {
+  id: string;
+  classId: string;
+  branchId: string;
+  sequenceNo: number;
+  startsAt: Date;
+  endsAt: Date;
+  roomId: string | null;
+  teacherId: string | null;
+  substituteTeacherId: string | null;
+  status: ClassSessionStatus;
+  version: number;
+};
+
+/** The class (locked FOR UPDATE for a save). RLS: only classes of the user's branches. */
+async function loadClass(tx: Tx, ctx: PermissionContext, classId: string, lock: boolean): Promise<ClassRow | null> {
+  const query = tx
+    .select({
+      id: schoolClass.id,
+      branchId: schoolClass.branchId,
+      status: schoolClass.status,
+      teacherId: schoolClass.teacherId,
+      roomId: schoolClass.roomId,
+      maxStudents: schoolClass.maxStudents,
+    })
+    .from(schoolClass)
+    .where(and(eq(schoolClass.tenantId, ctx.tenantId), eq(schoolClass.id, classId)));
+  const [row] = await (lock ? query.for("update") : query);
+  return row ?? null;
+}
+
+const sessionColumns = {
+  id: classSession.id,
+  classId: classSession.classId,
+  branchId: classSession.branchId,
+  sequenceNo: classSession.sequenceNo,
+  startsAt: classSession.startsAt,
+  endsAt: classSession.endsAt,
+  roomId: classSession.roomId,
+  teacherId: classSession.teacherId,
+  substituteTeacherId: classSession.substituteTeacherId,
+  status: classSession.status,
+  version: classSession.version,
+};
+
+/** Class and session of a session id, locked in the order class then session (a save). */
+async function loadClassAndSession(
+  tx: Tx,
+  ctx: PermissionContext,
+  sessionId: string,
+  lock: boolean,
+): Promise<Result<{ cls: ClassRow; session: SessionRow }>> {
+  const [head] = await tx
+    .select({ classId: classSession.classId })
+    .from(classSession)
+    .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.id, sessionId)));
+  if (!head) return fail("not_found");
+  const cls = await loadClass(tx, ctx, head.classId, lock);
+  if (!cls) return fail("not_found");
+  authorize(ctx, "write", "classes", cls.branchId, entity(cls.id));
+  const query = tx
+    .select(sessionColumns)
+    .from(classSession)
+    .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.id, sessionId)));
+  const [session] = await (lock ? query.for("update") : query);
+  if (!session) return fail("not_found");
+  return ok({ cls, session });
+}
+
+const isClosed = (cls: ClassRow) => cls.status !== "planned" && cls.status !== "open";
+
+/** The refusals of AC4 and the contract (step 3) for a session that is moved or cancelled. */
+async function sessionRefusal(tx: Tx, ctx: PermissionContext, cls: ClassRow, s: SessionRow, version: number | undefined): Promise<Result<never> | null> {
+  if (s.status === "taught") return fail("class_sessions.taught");
+  const [att] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(attendance)
+    .where(and(eq(attendance.tenantId, ctx.tenantId), eq(attendance.classSessionId, s.id)));
+  if ((att?.n ?? 0) > 0) return fail("class_sessions.has_attendance");
+  if (s.status === "cancelled") return fail("class_sessions.cancelled");
+  if (isClosed(cls)) return fail("classes.class_closed");
+  if (version !== undefined && s.version !== version) return fail("conflict.stale");
+  return null;
+}
+
+/** Sales cannot put a session at a time that is already past; owner and branch managers can (row 241). */
+const pastRefusal = (ctx: PermissionContext, startsAt: Date, now: Date): Result<never> | null =>
+  ctx.role === "sales" && startsAt.getTime() <= now.getTime() ? fail("class_sessions.in_past", { fields: { startsAt: "class_sessions.in_past" } }) : null;
+
+/** The teacher and room exist in the user's view (and the room is at the branch), else not found. */
+async function referenceRefusal(tx: Tx, ctx: PermissionContext, cls: ClassRow, teacherId: string | null, roomId: string | null): Promise<Result<never> | null> {
+  return (await references(tx, ctx, cls.branchId, teacherId, roomId)) ? null : fail("not_found");
+}
+
+// -------------------------------------------------------------------------------------------
+// The replacement slot
+
+async function replacementFor(tx: Tx, ctx: PermissionContext, cls: ClassRow, cancelled: SessionRow): Promise<{ startsAt: Date; endsAt: Date } | null> {
+  const [slots, sessions] = await Promise.all([
+    tx
+      .select({ weekday: classPattern.weekday, startTime: classPattern.startTime, endTime: classPattern.endTime, timeZone: classPattern.timeZone })
+      .from(classPattern)
+      .where(and(eq(classPattern.tenantId, ctx.tenantId), eq(classPattern.classId, cls.id))),
+    tx
+      .select({ id: classSession.id, startsAt: classSession.startsAt, status: classSession.status })
+      .from(classSession)
+      .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, cls.id))),
+  ]);
+  const live = sessions.filter((s) => s.id !== cancelled.id && s.status !== "cancelled");
+  // After the last session that is not cancelled; with none left, after the session being replaced.
+  const after = live.reduce<Date>((max, s) => (s.startsAt.getTime() > max.getTime() ? s.startsAt : max), live[0]?.startsAt ?? cancelled.startsAt);
+  const closures = await tx
+    .select({ branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate })
+    .from(holiday)
+    .where(and(eq(holiday.tenantId, ctx.tenantId), or(isNull(holiday.branchId), eq(holiday.branchId, cls.branchId))));
+  const slot = replacementSlot({
+    after,
+    slots: slots as PlanSlot[],
+    branchId: cls.branchId,
+    closures,
+    taken: sessions.map((s) => s.startsAt),
+  });
+  return slot ? { startsAt: slot.startsAt, endsAt: slot.endsAt } : null;
+}
+
+// -------------------------------------------------------------------------------------------
+// What a save would do, shared by the saves and the preview
+
+type Resolved =
+  | { action: "move"; cls: ClassRow; session: SessionRow; startsAt: Date; endsAt: Date; roomId: string | null; teacherId: string | null; clearSubstitute: boolean; draft: ClashDraft }
+  | { action: "cancel"; cls: ClassRow; session: SessionRow; replacement: { startsAt: Date; endsAt: Date } | null; draft: ClashDraft | null }
+  | { action: "add"; cls: ClassRow; startsAt: Date; endsAt: Date; roomId: string | null; teacherId: string | null; draft: ClashDraft };
+
+async function resolveMove(tx: Tx, ctx: PermissionContext, input: z.output<typeof moveSchema> | z.output<typeof movePreviewSchema>, lock: boolean, now: Date): Promise<Result<Resolved>> {
+  authorize(ctx, "write", "classes", null, entity());
+  const loaded = await loadClassAndSession(tx, ctx, input.id.toLowerCase(), lock);
+  if (!loaded.ok) return loaded;
+  const { cls, session } = loaded.data;
+  const refusal = await sessionRefusal(tx, ctx, cls, session, input.version);
+  if (refusal) return refusal;
+  const unchanged =
+    session.startsAt.getTime() === input.startsAt.getTime() &&
+    session.endsAt.getTime() === input.endsAt.getTime() &&
+    session.roomId === (input.roomId?.toLowerCase() ?? null) &&
+    session.teacherId === (input.teacherId?.toLowerCase() ?? null);
+  if (unchanged) return fail("validation.invalid");
+  const past = pastRefusal(ctx, input.startsAt, now);
+  if (past) return past;
+  const roomId = input.roomId?.toLowerCase() ?? null;
+  const teacherId = input.teacherId?.toLowerCase() ?? null;
+  const refs = await referenceRefusal(tx, ctx, cls, teacherId, roomId);
+  if (refs) return refs;
+  // A new teacher who is the session's substitute simply teaches it: the substitute is cleared.
+  const clearSubstitute = session.substituteTeacherId !== null && session.substituteTeacherId === teacherId;
+  const effectiveTeacher = clearSubstitute ? teacherId : (session.substituteTeacherId ?? teacherId);
+  const sessions: ProposedSession[] = [{ key: session.id, startsAt: input.startsAt, endsAt: input.endsAt, teacherId: effectiveTeacher, roomId }];
+  const draft: ClashDraft = { branchId: cls.branchId, classId: cls.id, sessions, excludeSessionIds: [session.id], maxStudents: cls.maxStudents };
+  return ok({ action: "move", cls, session, startsAt: input.startsAt, endsAt: input.endsAt, roomId, teacherId, clearSubstitute, draft });
+}
+
+async function resolveCancel(tx: Tx, ctx: PermissionContext, input: z.output<typeof cancelSchema> | z.output<typeof cancelPreviewSchema>, lock: boolean): Promise<Result<Resolved>> {
+  authorize(ctx, "write", "classes", null, entity());
+  const loaded = await loadClassAndSession(tx, ctx, input.id.toLowerCase(), lock);
+  if (!loaded.ok) return loaded;
+  const { cls, session } = loaded.data;
+  const refusal = await sessionRefusal(tx, ctx, cls, session, input.version);
+  if (refusal) return refusal;
+  if (!input.addReplacement) return ok({ action: "cancel", cls, session, replacement: null, draft: null });
+  const replacement = await replacementFor(tx, ctx, cls, session);
+  // A class always has a weekly pattern; without a slot there is nothing to add: the planner unticks it.
+  if (!replacement) return fail("validation.invalid", { fields: { addReplacement: "validation.invalid" } });
+  const sessions: ProposedSession[] = [{ key: "replacement", startsAt: replacement.startsAt, endsAt: replacement.endsAt, teacherId: cls.teacherId, roomId: cls.roomId }];
+  const draft: ClashDraft = { branchId: cls.branchId, classId: cls.id, sessions, excludeSessionIds: [session.id], maxStudents: cls.maxStudents };
+  return ok({ action: "cancel", cls, session, replacement, draft });
+}
+
+async function resolveAdd(tx: Tx, ctx: PermissionContext, input: z.output<typeof addSchema>, lock: boolean, now: Date): Promise<Result<Resolved>> {
+  authorize(ctx, "write", "classes", null, entity());
+  const cls = await loadClass(tx, ctx, input.classId.toLowerCase(), lock);
+  if (!cls) return fail("not_found");
+  authorize(ctx, "write", "classes", cls.branchId, entity(cls.id));
+  if (isClosed(cls)) return fail("classes.class_closed");
+  const past = pastRefusal(ctx, input.startsAt, now);
+  if (past) return past;
+  const roomId = input.roomId === undefined ? cls.roomId : (input.roomId?.toLowerCase() ?? null);
+  const teacherId = input.teacherId === undefined ? cls.teacherId : (input.teacherId?.toLowerCase() ?? null);
+  const refs = await referenceRefusal(tx, ctx, cls, teacherId, roomId);
+  if (refs) return refs;
+  const sessions: ProposedSession[] = [{ key: "new", startsAt: input.startsAt, endsAt: input.endsAt, teacherId, roomId }];
+  const draft: ClashDraft = { branchId: cls.branchId, classId: cls.id, sessions, maxStudents: cls.maxStudents };
+  return ok({ action: "add", cls, startsAt: input.startsAt, endsAt: input.endsAt, roomId, teacherId, draft });
+}
+
+const proposalOf = (draft: ClashDraft | null): Proposal => (draft ? { draft, plannedEndDate: null } : null);
+
+// -------------------------------------------------------------------------------------------
+// Writes
+
+const iso = (d: Date) => d.toISOString();
+const ref = (r: { id: string; sequenceNo: number; startsAt: Date; endsAt: Date }): SessionRef => ({ id: r.id, sequenceNo: r.sequenceNo, startsAt: iso(r.startsAt), endsAt: iso(r.endsAt) });
+
+/** A save's database refusals as the contract's answers; anything else is a bug and rethrows. */
+async function writeFailure(tx: Tx, ctx: PermissionContext, e: unknown, draft: ClashDraft | null): Promise<Result<never>> {
+  if (isRoomTaken(e)) return roomTakenFailure(tx, ctx, proposalOf(draft));
+  const known = guardFailure(e);
+  if (known) return known;
+  const c = pgError(e);
+  // One session of a class per start instant.
+  if (c.code === "23505" && c.constraint_name === "class_session_tenant_class_starts_key") {
+    return fail("validation.invalid", { fields: { startsAt: "validation.invalid" } });
+  }
+  throw e;
+}
+
+/** The next sequence number of the class, read under the class lock (numbers are never reused). */
+async function nextSequenceNo(tx: Tx, ctx: PermissionContext, classId: string): Promise<number> {
+  const [row] = await tx
+    .select({ n: sql<number>`coalesce(max(${classSession.sequenceNo}), 0)::int` })
+    .from(classSession)
+    .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, classId)));
+  return (row?.n ?? 0) + 1;
+}
+
+/** planned_end_date = local date of the last session that is not cancelled (derived: no class version bump). */
+async function updatePlannedEnd(tx: Tx, ctx: PermissionContext, classId: string): Promise<string | null> {
+  const timeZone = await tenantTimeZone(tx, ctx.tenantId);
+  const [last] = await tx
+    .select({ startsAt: classSession.startsAt })
+    .from(classSession)
+    .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, classId), ne(classSession.status, "cancelled")))
+    .orderBy(desc(classSession.startsAt))
+    .limit(1);
+  const plannedEndDate = last ? toLocal(last.startsAt, timeZone).date : null;
+  await tx
+    .update(schoolClass)
+    .set({ plannedEndDate })
+    .where(and(eq(schoolClass.tenantId, ctx.tenantId), eq(schoolClass.id, classId)));
+  return plannedEndDate;
+}
+
+type ChangeRow = typeof scheduleChange.$inferInsert;
+async function insertChange(tx: Tx, ctx: PermissionContext, row: Omit<ChangeRow, "tenantId" | "id" | "changedBy" | "changedAt">): Promise<string> {
+  const [r] = await tx
+    .insert(scheduleChange)
+    .values({ ...row, tenantId: ctx.tenantId })
+    .returning({ id: scheduleChange.id });
+  return r.id;
+}
+
+async function insertSession(
+  tx: Tx,
+  ctx: PermissionContext,
+  cls: ClassRow,
+  v: { startsAt: Date; endsAt: Date; roomId: string | null; teacherId: string | null },
+): Promise<{ id: string; sequenceNo: number; startsAt: Date; endsAt: Date; version: number }> {
+  const sequenceNo = await nextSequenceNo(tx, ctx, cls.id);
+  const [row] = await tx
+    .insert(classSession)
+    .values({ tenantId: ctx.tenantId, branchId: cls.branchId, classId: cls.id, sequenceNo, startsAt: v.startsAt, endsAt: v.endsAt, roomId: v.roomId, teacherId: v.teacherId })
+    .returning({ id: classSession.id, sequenceNo: classSession.sequenceNo, startsAt: classSession.startsAt, endsAt: classSession.endsAt, version: classSession.version });
+  return row;
+}
+
+/** Moves a session that is not taught (AC1). */
+export async function moveSession(deps: ClassDeps, ctx: PermissionContext, raw: unknown): Promise<Result<SessionChangeSaved>> {
+  authorize(ctx, "write", "classes", null, entity());
+  const parsed = moveSchema.safeParse(raw);
+  if (!parsed.success) return invalid(parsed.error);
+  const input = parsed.data;
+  const { tx } = deps;
+  const now = deps.now?.() ?? new Date();
+  const resolved = await resolveMove(tx, ctx, input, true, now);
+  if (!resolved.ok) return resolved;
+  const r = resolved.data;
+  if (r.action !== "move") throw new Error("unreachable");
+  const gate = await gateClashes(tx, ctx, proposalOf(r.draft), input.clashOverride);
+  if (gate.failure) return gate.failure;
+  const { cls, session } = r;
+  const fields = (
+    [
+      ["startsAt", session.startsAt.getTime() !== r.startsAt.getTime()],
+      ["endsAt", session.endsAt.getTime() !== r.endsAt.getTime()],
+      ["roomId", session.roomId !== r.roomId],
+      ["teacherId", session.teacherId !== r.teacherId],
+    ] as const
+  )
+    .filter(([, changed]) => changed)
+    .map(([name]) => name);
+
+  try {
+    return ok(
+      await tx.transaction(async (sp) => {
+        const [row] = await sp
+          .update(classSession)
+          .set({
+            status: "moved",
+            startsAt: r.startsAt,
+            endsAt: r.endsAt,
+            roomId: r.roomId,
+            teacherId: r.teacherId,
+            ...(r.clearSubstitute ? { substituteTeacherId: null } : {}),
+            version: sql`${classSession.version} + 1`,
+          })
+          .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.id, session.id)))
+          .returning({ version: classSession.version });
+        const changeId = await insertChange(sp, ctx, {
+          branchId: cls.branchId,
+          classId: cls.id,
+          classSessionId: session.id,
+          kind: "moved",
+          previousStartsAt: session.startsAt,
+          previousEndsAt: session.endsAt,
+          previousRoomId: session.roomId,
+          previousTeacherId: session.teacherId,
+          startsAt: r.startsAt,
+          endsAt: r.endsAt,
+          roomId: r.roomId,
+          teacherId: r.teacherId,
+          reasonCode: input.reasonCode ?? null,
+          reasonNote: input.reasonNote,
+        });
+        await relinkClassLessons(sp, cls.id);
+        const plannedEndDate = await updatePlannedEnd(sp, ctx, cls.id);
+        await writeAudit(sp, {
+          action: "class_session.moved",
+          entityType: "class_session",
+          entityId: session.id,
+          branchId: cls.branchId,
+          metadata: {
+            classId: cls.id,
+            changeId,
+            fields: fields as [string, ...string[]],
+            startsAt: iso(r.startsAt),
+            endsAt: iso(r.endsAt),
+            roomId: r.roomId,
+            teacherId: r.teacherId,
+            previousStartsAt: iso(session.startsAt),
+            previousEndsAt: iso(session.endsAt),
+            previousRoomId: session.roomId,
+            previousTeacherId: session.teacherId,
+            reasonCode: input.reasonCode ?? null,
+          },
+          request: deps.request,
+        });
+        await auditClashOverride(sp, gate, cls, "session_moved", deps.request);
+        return {
+          id: session.id,
+          sequenceNo: session.sequenceNo,
+          startsAt: iso(r.startsAt),
+          endsAt: iso(r.endsAt),
+          version: row.version,
+          changeId,
+          status: "moved" as const,
+          clashWarnings: gate.warnings,
+          plannedEndDate,
+        };
+      }),
+    );
+  } catch (e) {
+    return writeFailure(tx, ctx, e, r.draft);
+  }
+}
+
+/** Cancels a session that is not taught, with a reason and by default a replacement (AC2). */
+export async function cancelSession(
+  deps: ClassDeps,
+  ctx: PermissionContext,
+  raw: unknown,
+): Promise<Result<SessionChangeSaved & { replacement: SessionRef | null }>> {
+  authorize(ctx, "write", "classes", null, entity());
+  const parsed = cancelSchema.safeParse(raw);
+  if (!parsed.success) return invalid(parsed.error);
+  const input = parsed.data;
+  const { tx } = deps;
+  const resolved = await resolveCancel(tx, ctx, input, true);
+  if (!resolved.ok) return resolved;
+  const r = resolved.data;
+  if (r.action !== "cancel") throw new Error("unreachable");
+  const gate: Gate = r.draft ? await gateClashes(tx, ctx, proposalOf(r.draft), input.clashOverride) : { failure: null, warnings: [], overridden: [], reasonCode: null };
+  if (gate.failure) return gate.failure;
+  const { cls, session } = r;
+
+  try {
+    return ok(
+      await tx.transaction(async (sp) => {
+        const [row] = await sp
+          .update(classSession)
+          .set({ status: "cancelled", version: sql`${classSession.version} + 1` })
+          .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.id, session.id)))
+          .returning({ version: classSession.version });
+        const changeId = await insertChange(sp, ctx, {
+          branchId: cls.branchId,
+          classId: cls.id,
+          classSessionId: session.id,
+          kind: "cancelled",
+          previousStartsAt: session.startsAt,
+          previousEndsAt: session.endsAt,
+          previousRoomId: session.roomId,
+          previousTeacherId: session.teacherId,
+          reasonCode: input.reasonCode,
+          reasonNote: input.reasonNote,
+        });
+        let replacement: SessionRef | null = null;
+        let replacementChangeId: string | null = null;
+        if (r.replacement) {
+          const added = await insertSession(sp, ctx, cls, { ...r.replacement, roomId: cls.roomId, teacherId: cls.teacherId });
+          replacementChangeId = await insertChange(sp, ctx, {
+            branchId: cls.branchId,
+            classId: cls.id,
+            classSessionId: added.id,
+            kind: "replacement",
+            startsAt: added.startsAt,
+            endsAt: added.endsAt,
+            roomId: cls.roomId,
+            teacherId: cls.teacherId,
+            replacesChangeId: changeId,
+          });
+          replacement = ref(added);
+        }
+        await relinkClassLessons(sp, cls.id);
+        const plannedEndDate = await updatePlannedEnd(sp, ctx, cls.id);
+        await writeAudit(sp, {
+          action: "class_session.cancelled",
+          entityType: "class_session",
+          entityId: session.id,
+          branchId: cls.branchId,
+          metadata: { classId: cls.id, changeId, startsAt: iso(session.startsAt), endsAt: iso(session.endsAt), reasonCode: input.reasonCode, replacementId: replacement?.id ?? null },
+          request: deps.request,
+        });
+        if (replacement && replacementChangeId) {
+          await writeAudit(sp, {
+            action: "class_session.added",
+            entityType: "class_session",
+            entityId: replacement.id,
+            branchId: cls.branchId,
+            metadata: {
+              classId: cls.id,
+              changeId: replacementChangeId,
+              kind: "replacement",
+              replacesId: session.id,
+              sequenceNo: replacement.sequenceNo,
+              startsAt: replacement.startsAt,
+              endsAt: replacement.endsAt,
+              roomId: cls.roomId,
+              teacherId: cls.teacherId,
+              reasonCode: null,
+            },
+            request: deps.request,
+          });
+          await auditClashOverride(sp, gate, cls, "session_added", deps.request);
+        }
+        return {
+          id: session.id,
+          sequenceNo: session.sequenceNo,
+          startsAt: iso(session.startsAt),
+          endsAt: iso(session.endsAt),
+          version: row.version,
+          changeId,
+          status: "cancelled" as const,
+          clashWarnings: gate.warnings,
+          plannedEndDate,
+          replacement,
+        };
+      }),
+    );
+  } catch (e) {
+    return writeFailure(tx, ctx, e, r.draft);
+  }
+}
+
+/** Adds a one-off session with the next sequence number and lesson (AC3). */
+export async function addSession(deps: ClassDeps, ctx: PermissionContext, raw: unknown): Promise<Result<SessionChangeSaved>> {
+  authorize(ctx, "write", "classes", null, entity());
+  const parsed = addSchema.safeParse(raw);
+  if (!parsed.success) return invalid(parsed.error);
+  const input = parsed.data;
+  const { tx } = deps;
+  const resolved = await resolveAdd(tx, ctx, input, true, deps.now?.() ?? new Date());
+  if (!resolved.ok) return resolved;
+  const r = resolved.data;
+  if (r.action !== "add") throw new Error("unreachable");
+  const gate = await gateClashes(tx, ctx, proposalOf(r.draft), input.clashOverride);
+  if (gate.failure) return gate.failure;
+  const { cls } = r;
+
+  try {
+    return ok(
+      await tx.transaction(async (sp) => {
+        const added = await insertSession(sp, ctx, cls, r);
+        const changeId = await insertChange(sp, ctx, {
+          branchId: cls.branchId,
+          classId: cls.id,
+          classSessionId: added.id,
+          kind: "added",
+          startsAt: added.startsAt,
+          endsAt: added.endsAt,
+          roomId: r.roomId,
+          teacherId: r.teacherId,
+          reasonCode: input.reasonCode ?? null,
+          reasonNote: input.reasonNote,
+        });
+        await relinkClassLessons(sp, cls.id);
+        const plannedEndDate = await updatePlannedEnd(sp, ctx, cls.id);
+        await writeAudit(sp, {
+          action: "class_session.added",
+          entityType: "class_session",
+          entityId: added.id,
+          branchId: cls.branchId,
+          metadata: {
+            classId: cls.id,
+            changeId,
+            kind: "one_off",
+            replacesId: null,
+            sequenceNo: added.sequenceNo,
+            startsAt: iso(added.startsAt),
+            endsAt: iso(added.endsAt),
+            roomId: r.roomId,
+            teacherId: r.teacherId,
+            reasonCode: input.reasonCode ?? null,
+          },
+          request: deps.request,
+        });
+        await auditClashOverride(sp, gate, cls, "session_added", deps.request);
+        return { ...ref(added), version: added.version, changeId, status: "scheduled" as const, clashWarnings: gate.warnings, plannedEndDate };
+      }),
+    );
+  } catch (e) {
+    return writeFailure(tx, ctx, e, r.draft);
+  }
+}
+
+// -------------------------------------------------------------------------------------------
+// Preview and history
+
+/**
+ * What saving would find (read only): the clashes of the session the save would create or change,
+ * and for a cancel with a replacement, where the replacement would go. The editor calls it, debounced.
+ */
+export async function previewSessionChange(tx: Tx, ctx: PermissionContext, raw: unknown, now: Date = new Date()): Promise<Result<SessionChangePreview>> {
+  authorize(ctx, "write", "classes", null, entity());
+  const action = (raw as { action?: unknown } | null)?.action;
+  let resolved: Result<Resolved>;
+  if (action === "move") {
+    const p = movePreviewSchema.safeParse(raw);
+    if (!p.success) return invalid(p.error);
+    resolved = await resolveMove(tx, ctx, p.data, false, now);
+  } else if (action === "cancel") {
+    const p = cancelPreviewSchema.safeParse(raw);
+    if (!p.success) return invalid(p.error);
+    resolved = await resolveCancel(tx, ctx, p.data, false);
+  } else if (action === "add") {
+    const p = addPreviewSchema.safeParse(raw);
+    if (!p.success) return invalid(p.error);
+    resolved = await resolveAdd(tx, ctx, p.data, false, now);
+  } else {
+    return fail("validation.invalid");
+  }
+  if (!resolved.ok) return resolved;
+  const r = resolved.data;
+  const timeZone = await tenantTimeZone(tx, ctx.tenantId);
+  const replacement = r.action === "cancel" && r.replacement ? { startsAt: iso(r.replacement.startsAt), endsAt: iso(r.replacement.endsAt) } : null;
+  if (!r.draft) {
+    const s = await getTenantSettings(tx, ["schedule.travel_buffer_minutes", "schedule.clash_override_roles"]);
+    return ok({
+      clashes: [],
+      blocked: false,
+      needsOverride: false,
+      canOverride: (s["schedule.clash_override_roles"] as readonly string[]).includes(ctx.role),
+      travelBufferMinutes: s["schedule.travel_buffer_minutes"],
+      replacement,
+      timeZone,
+    });
+  }
+  return ok({ ...(await checkClashes(tx, ctx, r.draft)), replacement, timeZone });
+}
+
+const listQuery = z.strictObject({
+  branchIds: z.array(z.uuid()).min(1).max(100),
+  from: z.iso.datetime({ offset: true }),
+  to: z.iso.datetime({ offset: true }),
+  classId: z.uuid().optional(),
+});
+
+/**
+ * The schedule change log of the branches in a period, by `changed_at` then id: for the class
+ * detail history and for the parent messages (#139). Needs read access to classes at each branch;
+ * row security narrows a teacher to the rows that name them.
+ */
+export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unknown): Promise<ScheduleChangeView[]> {
+  const input = listQuery.parse(q);
+  for (const b of input.branchIds) authorize(ctx, "read", "classes", b, entity(input.classId));
+  const rows = await tx
+    .select()
+    .from(scheduleChange)
+    .where(
+      and(
+        eq(scheduleChange.tenantId, ctx.tenantId),
+        inArray(scheduleChange.branchId, input.branchIds),
+        gte(scheduleChange.changedAt, new Date(input.from)),
+        lte(scheduleChange.changedAt, new Date(input.to)),
+        input.classId ? eq(scheduleChange.classId, input.classId) : undefined,
+      ),
+    )
+    .orderBy(asc(scheduleChange.changedAt), asc(scheduleChange.id));
+  return rows.map((r) => ({
+    id: r.id,
+    classId: r.classId,
+    classSessionId: r.classSessionId,
+    kind: r.kind,
+    previous: r.previousStartsAt && r.previousEndsAt ? { startsAt: iso(r.previousStartsAt), endsAt: iso(r.previousEndsAt), roomId: r.previousRoomId, teacherId: r.previousTeacherId } : null,
+    next: r.startsAt && r.endsAt ? { startsAt: iso(r.startsAt), endsAt: iso(r.endsAt), roomId: r.roomId, teacherId: r.teacherId } : null,
+    reasonCode: r.reasonCode,
+    reasonNote: r.reasonNote,
+    replacesChangeId: r.replacesChangeId,
+    changedBy: r.changedBy,
+    changedAt: iso(r.changedAt),
+  }));
+}
+
+/** A change of the class history with the room and teacher names resolved (class detail, planners). */
+export type ClassChangeHistoryItem = Omit<ScheduleChangeView, "previous" | "next"> & {
+  previous: (ScheduleChangeValues & { roomName: string | null; teacherName: string | null }) | null;
+  next: (ScheduleChangeValues & { roomName: string | null; teacherName: string | null }) | null;
+};
+
+/** The class's schedule change history, newest first, with names for rooms and teachers. */
+export async function getClassChangeHistory(tx: Tx, ctx: PermissionContext, classId: string, branchId: string): Promise<ClassChangeHistoryItem[]> {
+  const changes = await listScheduleChanges(tx, ctx, { branchIds: [branchId], from: "2000-01-01T00:00:00Z", to: "2999-12-31T00:00:00Z", classId });
+  const ids = (pick: (v: ScheduleChangeValues) => string | null) => [...new Set(changes.flatMap((c) => [c.previous, c.next].flatMap((v) => (v && pick(v) ? [pick(v)!] : []))))];
+  const roomIds = ids((v) => v.roomId);
+  const teacherIds = ids((v) => v.teacherId);
+  const rooms = roomIds.length ? await tx.select({ id: room.id, name: room.name }).from(room).where(and(eq(room.tenantId, ctx.tenantId), inArray(room.id, roomIds))) : [];
+  const teachers = teacherIds.length ? await tx.select({ id: teacher.id, name: teacher.fullName }).from(teacher).where(and(eq(teacher.tenantId, ctx.tenantId), inArray(teacher.id, teacherIds))) : [];
+  const roomName = new Map(rooms.map((r) => [r.id, r.name]));
+  const teacherName = new Map(teachers.map((t) => [t.id, t.name]));
+  const named = (v: ScheduleChangeValues | null) =>
+    v ? { ...v, roomName: v.roomId ? (roomName.get(v.roomId) ?? null) : null, teacherName: v.teacherId ? (teacherName.get(v.teacherId) ?? null) : null } : null;
+  return changes.map((c) => ({ ...c, previous: named(c.previous), next: named(c.next) })).reverse();
+}

@@ -82,6 +82,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_PORTAL_CONSENT must be on or off" })),
+    // One-off session changes (#101): move, cancel or add a session from the class detail. Off by
+    // default until the story is done and the owner has agreed row 241 of the defaults register.
+    FEATURE_SESSION_CHANGES: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_SESSION_CHANGES must be on or off" })),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),
