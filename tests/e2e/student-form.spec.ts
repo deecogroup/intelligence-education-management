@@ -185,7 +185,8 @@ test("opening the edit page writes exactly one student.viewed entry per load (is
   }
 });
 
-// Issue #314: a save writes one student.viewed entry (no router.refresh() after the push).
+// Issue #314: a save writes one student.viewed entry. The action redirects to the profile itself: a client
+// router.push() after a revalidating action made Next refresh the new URL as well (about one save in three).
 test("saving a new student lands on the profile with exactly one student.viewed entry (issue #314)", async ({ browser, baseURL }) => {
   const info = test.info();
   const ua = auditMarker();
