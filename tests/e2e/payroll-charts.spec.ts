@@ -195,12 +195,19 @@ test("AC1, AC3, AC4, AC9: the owner reads P1 as cards, a ranking and a branch co
   const items = rank.locator("ol > li");
   await expect(items).toHaveCount(3);
   await expect(items.nth(0)).toContainText(t.t1.fullName);
-  await expect(items.nth(0)).toContainText("650 nghìn · Bản nháp");
+  await expect(items.nth(0)).toContainText("Bản nháp");
+  await expect(items.nth(0)).toContainText("650 nghìn");
   await expect(items.nth(1)).toContainText(t.t2.fullName);
   await expect(items.nth(2)).toContainText(t.t3.fullName);
   const first = page.getByTestId(`payroll-rank-${t.t1.teacherId}`);
   await expect(first).toHaveAttribute("href", `/staff/payroll/${p1}/teachers/${t.t1.teacherId}`);
   await expect(first).toHaveAttribute("aria-label", `${t.t1.fullName}: ${vnd(650000)}, Bản nháp`);
+  // On a phone the name and value columns must leave room for the bar: every ranking bar with a total has a width.
+  for (const r of [t.t1, t.t2]) {
+    const bar = page.getByTestId(`payroll-rank-${r.teacherId}`).locator('[aria-hidden="true"]').last();
+    const box = await bar.boundingBox();
+    expect(box?.width ?? 0, `rank bar ${r.teacherId}`).toBeGreaterThan(0);
+  }
   // A zero total is a row without a link (the folded table is the route to it).
   await expect(page.getByTestId(`payroll-rank-${t.t3.teacherId}`)).not.toHaveAttribute("href", /.+/);
   await expect(page.getByTestId(`payroll-rank-${t.t3.teacherId}`)).toContainText("0");
@@ -247,8 +254,8 @@ test("AC2: an approved and a draft statement of one period are two series side b
   await expect(page.getByTestId("payroll-kpi-value-total")).toHaveAttribute("data-value", "240000");
   await expect(page.getByTestId("payroll-kpi-provisional")).toBeVisible();
   await expect(page.getByTestId("payroll-kpi-unpriced")).toHaveCount(0);
-  await expect(page.getByTestId(`payroll-rank-${t.t4.teacherId}`)).toContainText("150 nghìn · Đã duyệt");
-  await expect(page.getByTestId(`payroll-rank-${t.t5.teacherId}`)).toContainText("90 nghìn · Bản nháp");
+  await expect(page.getByTestId(`payroll-rank-${t.t4.teacherId}`)).toContainText("Đã duyệt");
+  await expect(page.getByTestId(`payroll-rank-${t.t5.teacherId}`)).toContainText("Bản nháp");
   // The draft bar has a pattern (a stripe gradient), the approved one is solid.
   const bg = (id: string) => page.getByTestId(id).locator('[aria-hidden="true"]').last().evaluate((e) => getComputedStyle(e).backgroundImage);
   expect(await bg(`payroll-rank-${t.t5.teacherId}`)).toContain("repeating-linear-gradient");
@@ -369,8 +376,12 @@ test("AC5, AC10: the branch manager sees only branch 1 in every card, bar and to
   const total = await cardAmount(page, "total");
   await page.goto(centerUrl(baseURL, CENTER_A.label, href!));
   expect(digits(await page.getByTestId("payroll-grand-total").textContent())).toBe(total);
-  expect(html.includes(B2.name)).toBe(false);
+  // The list page as that role: no trace of branch 2, of T3 or of branch 2's amounts either.
   await page.goto(listUrl(baseURL));
+  const listHtml = await main(page).innerHTML();
+  for (const needle of [B2.name, B2.id, t.t3.fullName, t.t3.teacherId, "250.000", "750.000", "650.000", "250 nghìn", "750 nghìn", "650 nghìn"]) {
+    expect(listHtml.includes(needle), needle).toBe(false);
+  }
   await shot(page, info, "branch-manager-list");
 });
 

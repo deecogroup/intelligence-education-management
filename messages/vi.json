@@ -3917,7 +3917,7 @@
         "draft": "Bản nháp",
         "mixed": "Có bản nháp"
       },
-      "rankValue": "{amount} · {state}",
+      "rankName": "{name} · {state}",
       "rankLabel": "{name}: {amount}, {state}",
       "compact": {
         "billion": "{value} tỷ",

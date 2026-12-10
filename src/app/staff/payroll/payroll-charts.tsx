@@ -294,9 +294,9 @@ export function PeriodOverview({
     const state = t(`rankState.${r.state}`);
     return {
       key: r.teacherId,
-      label: r.teacherName,
+      label: t("rankName", { name: r.teacherName, state }),
       value: r.totalVnd,
-      valueText: t("rankValue", { amount: short(r.totalVnd), state }),
+      valueText: short(r.totalVnd),
       pattern: STATE_PATTERN[r.state],
       href: `/staff/payroll/${periodId}/teachers/${r.teacherId}`,
       ariaLabel: t("rankLabel", { name: r.teacherName, amount: full(r.totalVnd), state }),
