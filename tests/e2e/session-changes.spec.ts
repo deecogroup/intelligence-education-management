@@ -164,10 +164,13 @@ test("a branch manager moves a session onto a closed day, cancels one with its r
   await shot(page, info, "history");
 
   // AC5: the audit log has an entry per change (two for the cancel with a replacement).
+  // Only this project's year: other specs (the closure re-plan, #102) sign in as the same branch manager in parallel.
   const user = seedUser(SEED.A, "branch_manager");
-  expect(await auditEntriesOf(SEED.A, user.id, "class_session.moved", since)).toHaveLength(1);
-  expect(await auditEntriesOf(SEED.A, user.id, "class_session.cancelled", since)).toHaveLength(2);
-  const added = await auditEntriesOf(SEED.A, user.id, "class_session.added", since);
+  const mine = async (action: string) =>
+    (await auditEntriesOf(SEED.A, user.id, action, since)).filter((e) => String(e.data?.startsAt ?? "").startsWith(`${y}-`));
+  expect(await mine("class_session.moved")).toHaveLength(1);
+  expect(await mine("class_session.cancelled")).toHaveLength(2);
+  const added = await mine("class_session.added");
   expect(added.map((e) => e.data?.kind).sort()).toEqual(["one_off", "replacement"]);
   // The note and names never reach the audit log.
   for (const e of added) expect(JSON.stringify(e.data)).not.toContain("Nghỉ E2E");
