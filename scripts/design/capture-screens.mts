@@ -148,25 +148,38 @@ const flows: Flow[] = [
         return;
       }
       const day = (n: number) => new Date(Date.now() + 7 * 3600_000 + n * 86400_000).toISOString().slice(0, 10);
+      const label = `${day(7).slice(8)}/${day(7).slice(5, 7)}`;
       const browser = page.context().browser()!;
       const tctx = await newContext(browser, width);
       try {
         const t = await tctx.newPage();
         await staffSignIn(t, "teacher");
         await t.goto(url("/teacher/leave/new"));
-        await t.getByLabel("Từ ngày").fill(day(7));
-        await t.getByLabel("Đến ngày").fill(day(13));
+        // Wait until the form is interactive: a date typed before the page hydrates is lost on a slow runner, and the
+        // request would then be filed for the wrong days.
+        await t.waitForLoadState("networkidle").catch(() => {});
+        const from = t.getByLabel("Từ ngày");
+        const to = t.getByLabel("Đến ngày");
+        await from.fill(day(7));
+        await to.fill(day(13));
         await t.getByLabel("Lý do (không bắt buộc)").fill("Việc gia đình (mẫu)");
+        for (const [box, v] of [[from, day(7)], [to, day(13)]] as const) {
+          if ((await box.inputValue()) !== v) throw new Error(`the leave form lost the date ${v}`);
+        }
         await t.getByTestId("leave-preview-button").click();
         await t.getByTestId("leave-preview").waitFor();
         await t.getByTestId("leave-submit").click();
-        await t.getByTestId("leave-request").first().waitFor();
+        // The list also has the seed's own request: wait for the one just filed (its range starts on `label`).
+        await t.getByTestId("leave-request").filter({ hasText: label }).first().waitFor();
       } finally {
         await tctx.close();
       }
       await page.goto(url("/staff/leave"));
-      const label = `${day(7).slice(8)}/${day(7).slice(5, 7)}`;
       const mine = page.getByTestId("leave-inbox-item").filter({ hasText: "Cơ sở 1" }).filter({ hasText: label }).filter({ hasText: /[1-9]\d* buổi dạy bị ảnh hưởng/ }).first();
+      await mine.waitFor().catch(async () => {
+        const rows = await page.getByTestId("leave-inbox-item").allInnerTexts();
+        throw new Error(`no pending branch 1 request for ${label}; the inbox has: ${JSON.stringify(rows.map((r) => r.replace(/\s+/g, " ")))}`);
+      });
       await mine.getByTestId("leave-inbox-open").click();
       await page.waitForURL(/\/staff\/leave\/parts\//);
       await page.getByRole("button", { name: "Duyệt", exact: true }).click();
