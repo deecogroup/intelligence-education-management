@@ -1102,6 +1102,50 @@ export async function seededLeaveRequestId(t: SeedCenter): Promise<string> {
 }
 
 /**
+ * Submits a whole-day leave request as the teacher login of `f` (the app's own definer, so the managers are told as
+ * in the app), for the issue #105 end-to-end fixtures. `branchIds` are the login's branches. Returns the request and
+ * its parts by branch. Remove with deleteLeaveFixtures.
+ */
+export async function submitLeaveFixture(
+  t: SeedCenter,
+  f: { userId: string; teacherId: string },
+  branchIds: string[],
+  input: { startsOn: string; endsOn: string; reason: string },
+): Promise<{ requestId: string; parts: Record<string, string> }> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const rows = await withTenant(
+      { tenantId: t.id, userId: f.userId, role: "teacher", branchIds },
+      async (tx) =>
+        (await tx.execute(sql`
+          select leave_request_id::text, leave_request_part_id::text, branch_id::text
+            from app_leave_request_submit(${f.teacherId}::uuid, ${input.startsOn}::date, ${input.endsOn}::date, null::time, null::time, ${input.reason})`)) as unknown as {
+          leave_request_id: string;
+          leave_request_part_id: string;
+          branch_id: string;
+        }[],
+      db,
+    );
+    return { requestId: rows[0].leave_request_id, parts: Object.fromEntries(rows.map((r) => [r.branch_id, r.leave_request_part_id])) };
+  } finally {
+    await close();
+  }
+}
+
+/** The seeded leave request's part at one branch (pending, issue #105 isolation entries), as stored. */
+export async function seededLeavePartId(t: SeedCenter, branchId: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`
+      select p.id::text from leave_request_part p join leave_request r on r.id = p.leave_request_id
+       where p.tenant_id = ${t.id} and p.branch_id = ${branchId} and r.starts_on = '2027-01-11' order by r.created_at, p.id limit 1`)) as unknown as { id: string }[];
+    if (!r) throw new Error("no seeded leave part");
+    return r.id;
+  });
+}
+
+/**
  * Removes every leave request of one teacher with its parts, notifications and audit entries (issue #104 fixtures;
  * the app role cannot delete them, so row-level security is lifted for these tables like the payroll fixtures do).
  */
@@ -1113,7 +1157,7 @@ export async function deleteLeaveFixtures(t: SeedCenter, teacherId: string | und
     const parts = await q<{ id: string }[]>`select id::text from leave_request_part where tenant_id = ${t.id} and teacher_id = ${teacherId}`;
     const requests = await q<{ id: string }[]>`select id::text from leave_request where tenant_id = ${t.id} and teacher_id = ${teacherId}`;
     await q`delete from notification where tenant_id = ${t.id} and entity_id = any(${parts.map((p) => p.id)}::uuid[])`;
-    await q`delete from audit_log where tenant_id = ${t.id} and action like 'leave.%' and entity_id = any(${requests.map((r) => r.id)}::text[])`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action like 'leave.%' and entity_id = any(${[...requests.map((r) => r.id), ...parts.map((p) => p.id)]}::text[])`;
     await q`delete from teacher_busy_slot where tenant_id = ${t.id} and teacher_id = ${teacherId} and source_type = 'leave_request_part'`;
     await q`delete from leave_request_part where tenant_id = ${t.id} and teacher_id = ${teacherId}`;
     await q`delete from leave_request where tenant_id = ${t.id} and teacher_id = ${teacherId}`;

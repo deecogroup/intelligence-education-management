@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { Suspense } from "react";
 import { z } from "zod";
 import { LeaveParts, LeaveStatusBadge } from "@/components/leave/leave-parts";
+import { CancelButton } from "@/components/leave/my-leave-list";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { withTenant } from "@/db";
@@ -21,7 +22,8 @@ import { tenantToday } from "@/lib/tenancy/today";
 // One leave request with every part the caller may read (issue #104 AC5, AC6): HR of the home
 // branch and the owner see all parts and the reason; a branch manager only the parts of their own
 // branches. Desktop-first, usable at 375 px. Behind FEATURE_LEAVE_REQUESTS. Sales and accountants
-// are refused; a request the caller cannot read is a 404.
+// are refused; a request the caller cannot read is a 404. The owner and HR of the home branch can withdraw
+// the request here, also after it started (#353); each readable part links to its decision page (#105).
 export default function StaffLeaveRequestPage({ params }: PageProps<"/staff/leave/[leaveRequestId]">) {
   return (
     <Suspense>
@@ -62,9 +64,9 @@ async function StaffLeaveRequest({ params }: Pick<PageProps<"/staff/leave/[leave
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <Link href="/staff/notifications" className="inline-flex min-h-touch items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground md:min-h-0">
+        <Link href={session.role === "teacher" ? "/staff/notifications" : "/staff/leave"} className="inline-flex min-h-touch items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground md:min-h-0">
           <ArrowLeftIcon aria-hidden className="size-4" />
-          {t("detail.back")}
+          {session.role === "teacher" ? t("detail.back") : t("detail.backToInbox")}
         </Link>
         <h1 className="text-xl font-semibold lg:text-2xl" data-testid="leave-detail-title">
           {t("detail.title", { name })}
@@ -89,7 +91,16 @@ async function StaffLeaveRequest({ params }: Pick<PageProps<"/staff/leave/[leave
           <div className="flex flex-col gap-2">
             <h2 className="text-base font-semibold">{t("detail.partsTitle")}</h2>
             <p className="text-sm text-muted-foreground">{t("detail.partsHint")}</p>
-            <LeaveParts parts={request.parts} timeZoneDate={day} />
+            <LeaveParts
+              parts={request.parts}
+              timeZoneDate={day}
+              partHref={(p) => (session.role === "owner" || ((session.role === "hr" || session.role === "branch_manager") && session.branchIds.includes(p.branchId)) ? `/staff/leave/parts/${p.id}` : null)}
+            />
+            {request.canWithdraw && (
+              <div className="pt-2">
+                <CancelButton item={request} staff />
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

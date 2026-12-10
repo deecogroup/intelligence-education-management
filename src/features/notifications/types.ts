@@ -1,6 +1,7 @@
 // In-app notifications (issue #104, Platform module; architecture.md "Migrated: teacher leave
 // requests"). A row holds only ids; the text is built from the entity the caller may read.
 import type { NotificationKind } from "@/db";
+import type { LeavePartViewStatus } from "@/features/leave/types";
 
 export const MAX_NOTIFICATIONS_PAGE = 50;
 export const MAX_NOTIFICATION_IDS = 200;
@@ -15,11 +16,16 @@ export type NotificationItem = {
     partId: string;
     leaveRequestId: string;
     branchId: string;
+    branchName: string;
     teacherId: string;
     teacherName: string;
     startsOn: string;
     endsOn: string;
     startsTime: string | null;
     endsTime: string | null;
+    /** The part's status as shown (withdrawn when the request is), for every kind (#105). */
+    partStatus: LeavePartViewStatus;
+    /** The manager's note: filled for `leave.approved` and `leave.declined` only. */
+    note: string | null;
   } | null;
 };

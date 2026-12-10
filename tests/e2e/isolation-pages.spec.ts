@@ -6,7 +6,7 @@ import { sectionSegments, type ShellKind } from "../../src/components/shells/nav
 import { can, type PermissionContext } from "../../src/lib/permissions/map";
 import { staffSectionPermission, type SectionPermission } from "../../src/lib/permissions/sections";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { auditMarker, deniedEntriesTagged, ensureStatementFixture, newEntries, receiptOfEnrolment, SEED, seededLeaveRequestId, seedUser } from "./db";
+import { auditMarker, deniedEntriesTagged, ensureStatementFixture, newEntries, receiptOfEnrolment, SEED, seededLeavePartId, seededLeaveRequestId, seedUser } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
 
 // Tenant-isolation and permission suite for staff and teacher pages (issue #7 AC3, AC4).
@@ -43,6 +43,11 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // branch managers (their branches' parts) and the teacher (their own); sales and accountants are refused.
   "/staff/notifications": null,
   "/staff/leave/[leaveRequestId]": { action: "read", resource: "leave_requests" },
+  // Leave decisions (issue #105): the inbox and a part open for the owner, branch managers and HR (HR view only);
+  // sales, accountants and teachers (My leave) are refused. The cover list is for the owner and branch managers.
+  "/staff/leave": { action: "read", resource: "leave_requests" },
+  "/staff/leave/parts/[partId]": { action: "read", resource: "leave_requests" },
+  "/staff/leave/cover": { action: "read", resource: "leave_decisions" },
   // Teacher pay rates (issue #141): owner, accountants, HR and branch managers of the branch; a teacher only their
   // own (the page opened here is the teacher login's own profile); sales are refused.
   "/staff/teachers/[teacherId]/pay-rates": { action: "read", resource: "teacher_pay" },
@@ -119,6 +124,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // The teacher's leave form and "My leave" (issue #104): only the teacher uses them; other readers are pointed to the notifications, sales and accountants are refused.
   "/teacher/leave": { action: "read", resource: "leave_requests" },
   "/teacher/leave/new": { action: "read", resource: "leave_requests" },
+  // The teacher's own notifications (issue #353): every staff user reads their own.
+  "/teacher/notifications": null,
   // A teacher's own pay rates, read-only (issue #141): same permission as the staff page; sales are refused.
   "/teacher/pay-rates": { action: "read", resource: "teacher_pay" },
   // "Cá nhân" (issue #143) links to the teacher's own pay; the pay pages are the teacher's own approved statements
@@ -142,6 +149,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
 const RECEIPT_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 const STATEMENT_PLACEHOLDER = "00000000-0000-4000-8000-000000000001";
 const LEAVE_PLACEHOLDER = "00000000-0000-4000-8000-000000000002";
+const LEAVE_PART_PLACEHOLDER = "00000000-0000-4000-8000-000000000003";
 const PAID1 = SEED.A.records.enrolments.find((e) => e.id === SEED.A.records.payments.find((p) => p.branchId === SEED.A.branches[0].id)!.enrolmentId)!;
 const TN1A = SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!;
 const TN1A_SESSION = SEED.A.records.schedule.sessions.find((s) => s.classId === TN1A.id)!;
@@ -186,6 +194,8 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   "/staff/commission/statements/[statementId]": STATEMENT_PLACEHOLDER,
   // The seeded leave request of the teacher login (issue #104), found in the database before the tests run.
   "/staff/leave/[leaveRequestId]": LEAVE_PLACEHOLDER,
+  // The seeded request's branch-1 part (issue #105), found in the database before the tests run.
+  "/staff/leave/parts/[partId]": LEAVE_PART_PLACEHOLDER,
   // The seeded absent notice of center A (branch 1): the other branch's manager gets the 404 page, the
   // roles without the permission are refused before any lookup.
   "/staff/messages/[messageId]": `00000000-0000-4000-800b-${SEED.A.id.slice(-12)}`, // scripts/db/seed-lib.mts sentMessageSeedId
@@ -244,7 +254,8 @@ test.beforeAll(async () => {
   const { id } = await receiptOfEnrolment(SEED.A, PAID1.id);
   const statementId = await ensureStatementFixture(SEED.A, SEED.A.branches[0].id);
   const leaveId = await seededLeaveRequestId(SEED.A);
-  for (const p of STAFF.pages) p.path = p.path.replace(RECEIPT_PLACEHOLDER, id).replace(STATEMENT_PLACEHOLDER, statementId).replace(LEAVE_PLACEHOLDER, leaveId);
+  const leavePartId = await seededLeavePartId(SEED.A, SEED.A.branches[0].id);
+  for (const p of STAFF.pages) p.path = p.path.replace(RECEIPT_PLACEHOLDER, id).replace(STATEMENT_PLACEHOLDER, statementId).replace(LEAVE_PLACEHOLDER, leaveId).replace(LEAVE_PART_PLACEHOLDER, leavePartId);
 });
 const TEACHER = discoverPages("teacher");
 const desktopOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop", "runs once (desktop project)");
@@ -257,7 +268,13 @@ const SALES_REFUSED = new Set(["/staff/settings/commission-rules"]);
  * teacher's view of their pay is #143's), so a teacher is refused here and it is audited. The availability grid (#103)
  * is refused to a teacher the same way: their own week is the editor.
  */
-const TEACHER_REFUSED = (path: string) => path === "/staff/payroll" || path.startsWith("/staff/payroll/") || path === "/staff/teachers/availability";
+const TEACHER_REFUSED = (path: string) =>
+  path === "/staff/payroll" ||
+  path.startsWith("/staff/payroll/") ||
+  path === "/staff/teachers/availability" ||
+  // Leave inbox and parts (#105): a teacher's `own` scope has no staff inbox (their view is My leave).
+  path === "/staff/leave" ||
+  path.startsWith("/staff/leave/parts/");
 
 const ctxOf = (role: string): PermissionContext => {
   const u = seedUser(SEED.A, role);

@@ -3,6 +3,8 @@
 import { addDays, localToUtc } from "@/features/classes/plan";
 import { parseDate } from "@/features/teachers/week";
 import {
+  DEFAULT_COVER_DAYS,
+  MAX_COVER_DAYS,
   MAX_DAYS_AHEAD,
   MAX_DAYS_BACK,
   type LeaveOverallStatus,
@@ -59,4 +61,17 @@ export function leaveStartInstant(r: Pick<LeaveRange, "startsOn" | "startsTime">
 /** True once the start instant is reached (the exact instant counts as started). */
 export function leaveHasStarted(r: LeaveRange, now: Date, timeZone: string): boolean {
   return leaveStartInstant(r, timeZone).getTime() <= now.getTime();
+}
+
+/**
+ * The window of the needs-substitute list (#105): `from` defaults to now, `to` to `from` + 28 days;
+ * both are ISO instants, the window is not reversed and at most 92 days wide. Null when it is not.
+ */
+export function coverWindow(raw: { from?: string; to?: string }, now: Date): { from: Date; to: Date } | null {
+  const from = raw.from === undefined ? now : new Date(raw.from);
+  if (Number.isNaN(from.getTime())) return null;
+  const to = raw.to === undefined ? new Date(from.getTime() + DEFAULT_COVER_DAYS * 86_400_000) : new Date(raw.to);
+  if (Number.isNaN(to.getTime()) || to <= from) return null;
+  if (to.getTime() - from.getTime() > MAX_COVER_DAYS * 86_400_000) return null;
+  return { from, to };
 }

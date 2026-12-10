@@ -10,3 +10,15 @@ export function leaveRangeText(r: LeaveRange): string {
   const to = r.endsTime ? `${formatDate(r.endsOn)} ${r.endsTime}` : formatDate(r.endsOn);
   return `${from} – ${to}`;
 }
+
+/** The local day (`dd/MM/yyyy`) and start and end times (`HH:MM`) of a session instant pair, in the tenant zone (#105). */
+export function sessionWhen(startsAt: string, endsAt: string, timeZone: string): { date: string; start: string; end: string } {
+  const time = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(startsAt));
+  return { date: formatDate(day), start: time(startsAt), end: time(endsAt) };
+}
+
+/** A local day `dd/MM/yyyy` of an instant, in the tenant zone. */
+export function dayInZone(iso: string, timeZone: string): string {
+  return formatDate(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso)));
+}

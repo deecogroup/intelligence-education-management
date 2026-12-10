@@ -71,3 +71,67 @@ export type LeaveRequestView = LeaveRange & {
   /** withdrawLeaveRequest's rule for this caller, now. */
   canWithdraw: boolean;
 };
+
+// Leave decisions (issue #105, slice C; architecture.md "Migrated: leave decisions").
+export const LEAVE_DECISIONS = ["approved", "declined"] as const;
+export type LeaveDecision = (typeof LEAVE_DECISIONS)[number];
+export const LEAVE_NOTE_MAX = 500; // leave_request_part_note_check
+export const LEAVE_INBOX_FILTERS = ["pending", "decided"] as const;
+export type LeaveInboxFilter = (typeof LEAVE_INBOX_FILTERS)[number];
+export const MAX_COVER_DAYS = 92; // widest needs-substitute window
+export const DEFAULT_COVER_DAYS = 28;
+export const MAX_INBOX_PAGE = 50;
+
+export type LeavePartSession = {
+  classSessionId: string;
+  startsAt: string; // ISO UTC
+  endsAt: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  status: "scheduled" | "moved" | "taught";
+  substituteTeacherId: string | null;
+  substituteName: string | null; // set = covered
+  needsSubstitute: boolean;
+};
+
+export type LeaveInboxItem = LeaveRange & {
+  partId: string;
+  leaveRequestId: string;
+  branchId: string;
+  branchName: string;
+  teacherId: string;
+  teacherName: string;
+  status: LeavePartViewStatus; // partViewStatus(request, part)
+  lessonCount: number; // rows of app_leave_part_sessions
+  needsSubstituteCount: number; // of those, needs_substitute
+  requestedAt: string;
+  decidedAt: string | null;
+  version: number;
+  /** Pending, request active, and the caller may decide this branch. */
+  canDecide: boolean;
+};
+
+export type LeavePartDetail = LeaveInboxItem & {
+  reason: string | null;
+  note: string | null;
+  decidedByName: string | null;
+  sessions: LeavePartSession[];
+  /** Only for callers who read every part of the request (the owner and the home branch's HR). */
+  overall: LeaveOverallStatus | null;
+};
+
+export type NeedsSubstituteItem = {
+  classSessionId: string;
+  startsAt: string;
+  endsAt: string;
+  branchId: string;
+  branchName: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  teacherId: string;
+  teacherName: string; // the teacher on leave
+  leaveRequestPartId: string;
+  leaveRequestId: string;
+};
