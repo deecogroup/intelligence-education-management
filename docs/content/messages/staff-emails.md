@@ -55,7 +55,8 @@ Trân trọng,
 - `{centerName}`: the center's name as staff entered it.
 - `{link}`: a single-use https link on the center's own subdomain, made by the caller.
 - `{validity}`: "60 phút" for the password reset (`PASSWORD_RESET_VALID_MINUTES`, #179; change
-  both together); for the invitation the lifetime is decided by the invitation story (e.g. "7 ngày").
+  both together); for the invitation "72 giờ" (`STAFF_INVITATION_VALID_HOURS`, #77; the database allows 72 hours at
+  most, so change it in the migration, the constant and this text together).
 
 Nothing else goes in: no person's name, no role, no other personal data.
 

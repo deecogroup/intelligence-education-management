@@ -37,6 +37,7 @@ import {
   SlidersHorizontalIcon,
   SunIcon,
   UserIcon,
+  UserCogIcon,
   UserPlusIcon,
   UsersIcon,
   UsersRoundIcon,
@@ -51,7 +52,7 @@ export type NavItem = {
   labelKey: string;
   icon: LucideIcon;
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -121,6 +122,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "settings/rules", labelKey: "centerRules", icon: SlidersHorizontalIcon, requires: { action: "read", resource: "center_rules" } },
     // Commission rules (issue #151): owner edits; accountant and branch manager read; sales only when the center allows (layout checks the setting).
     { segment: "settings/commission-rules", labelKey: "commissionRules", icon: PercentIcon, requires: { action: "read", resource: "commission_rules" } },
+    // Users (issue #77): the owner only (the `users` resource; defaults row 59 is open).
+    { segment: "settings/users", labelKey: "users", icon: UserCogIcon, requires: { action: "read", resource: "users" } },
     // Audit log (issue #180): the owner only.
     { segment: "settings/audit-log", labelKey: "auditLog", icon: ScrollTextIcon, requires: { action: "read", resource: "settings" } },
   ],

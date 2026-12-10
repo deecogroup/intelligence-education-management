@@ -12,7 +12,7 @@ const MAX_TEXT = 200;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 // Ids are not shown: a short uuid tells a person nothing (the record column has the entry's own).
-const ID_KEY = /Id$/;
+const ID_KEY = /Ids?$/;
 
 /** How a pair is shown: by its name (VND) or by what its values look like (an instant or a day). */
 export function kindOf(field: string, before: AuditValue, after: AuditValue): AuditValueKind {
@@ -28,6 +28,7 @@ export function kindOf(field: string, before: AuditValue, after: AuditValue): Au
  * field. No entry = the raw code is shown.
  */
 const VALUE_LABELS: Record<string, string> = {
+  "app_user.role": "shell.roles",
   "attendance.status": "attendance.status",
   "lesson_report.coverage": "lessonReport.coverage",
   "pay_rate.unit": "payRates.units",

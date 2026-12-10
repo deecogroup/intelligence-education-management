@@ -45,6 +45,7 @@ const PUBLIC_ACTIONS: Record<string, string> = {
   "lib/auth/actions.ts#signOut": "ends the caller's own session, whatever it is",
   "app/login/forgot/actions.ts#requestPasswordResetAction": "staff password reset request: same answer for every email, throttled (ADR 0004 §9, #179)",
   "app/login/reset/[token]/actions.ts#resetPasswordAction": "sets the password with a reset link: the token is the credential, single use (ADR 0004 §9, #179)",
+  "app/login/invite/[token]/actions.ts#acceptInvitationAction": "sets the password with a staff invitation link: the token is the credential, single use (ADR 0004 §10, #77)",
   "lib/auth/portal/actions.ts#requestCode": "portal sign-in step 1: one-time code, throttled (ADR 0010)",
   "lib/auth/portal/actions.ts#verifyCode": "portal sign-in step 2: one-time code, throttled (ADR 0010)",
   "lib/auth/portal/actions.ts#portalSignOut": "ends the caller's own portal session",
@@ -86,6 +87,7 @@ const PUBLIC_PAGES: Record<string, string> = {
   "login/page.tsx": "staff sign-in page",
   "login/forgot/page.tsx": "staff forgot-password page: asks for an email, answers every address alike (ADR 0004 §9)",
   "login/reset/[token]/page.tsx": "staff password reset landing: the token is the credential; GET only reads the link's state (ADR 0004 §9)",
+  "login/invite/[token]/page.tsx": "staff invitation landing: the token is the credential; GET only reads the link's state (ADR 0004 §10)",
   "portal/sign-in/page.tsx": "portal sign-in page (ADR 0010)",
   "design-system/page.tsx": "static component gallery, no data",
   "dev/outbox/page.tsx": "development and test only: notFound() unless isDevLike()",
@@ -355,6 +357,40 @@ describe("password reset pages (issue #179, ADR 0004 §9)", () => {
 
   it("never log the token, the email or the password", () => {
     for (const f of resetFiles) {
+      const calls = code(f).match(/console\.\w+\([^)]*\)/g) ?? [];
+      for (const c of calls) expect(c, relApp(f)).toMatch(/^console\.\w+\("[^"$]*"\)$/);
+    }
+  });
+});
+
+describe("staff invitation page (issue #77, ADR 0004 §10)", () => {
+  const dir = path.join(APP, "login", "invite", "[token]");
+  const files = walk(dir).filter(isSource);
+
+  it("finds the page and the action", () => {
+    expect(files.map(relApp)).toEqual(expect.arrayContaining(["login/invite/[token]/page.tsx", "login/invite/[token]/actions.ts"]));
+  });
+
+  it("is public: it never asks for a staff or portal session", () => {
+    for (const f of files) expect(code(f), relApp(f)).not.toMatch(/\b(requireStaff|requirePortal|requireStaffRoute)\(\)/);
+  });
+
+  it("only reads the link's state on GET: it never accepts, and asks for no Referer", () => {
+    const file = path.join(dir, "page.tsx");
+    expect(code(file)).not.toMatch(/acceptInvitation|app_staff_invitation_redeem|withTenant/);
+    expect(readFileSync(file, "utf8")).toMatch(/referrer:\s*"no-referrer"/);
+    expect(readFileSync(file, "utf8")).toMatch(/robots:\s*\{\s*index:\s*false/);
+  });
+
+  it("only the Server Action accepts a link, and it checks the Origin", () => {
+    expect(files.filter((f) => /acceptInvitation\(/.test(code(f))).map(relApp)).toEqual(["login/invite/[token]/actions.ts"]);
+    const file = path.join(dir, "actions.ts");
+    expect(hasUseServerDirective(read(file))).toBe(true);
+    expect(code(file)).toMatch(/isSameOriginRequest\(/);
+  });
+
+  it("never logs the token, the email or the password", () => {
+    for (const f of files) {
       const calls = code(f).match(/console\.\w+\([^)]*\)/g) ?? [];
       for (const c of calls) expect(c, relApp(f)).toMatch(/^console\.\w+\("[^"$]*"\)$/);
     }

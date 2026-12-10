@@ -404,6 +404,16 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["settings/commission-rules"]).toEqual({ action: "read", resource: "commission_rules" });
   });
 
+  it("users (issue #77, defaults row 59): the owner only, read and write; the section follows", () => {
+    expect(allowed("users", "read")).toEqual(["owner"]);
+    expect(allowed("users", "write")).toEqual(["owner"]);
+    for (const role of ["branch_manager", "accountant", "hr", "sales", "teacher"] as const) {
+      expect(() => authorize(ctx(role), "read", "users", null)).toThrow(ForbiddenError);
+      expect(() => authorize(ctx(role), "write", "users", null)).toThrow(ForbiddenError);
+    }
+    expect(STAFF_SECTION_PERMISSIONS["settings/users"]).toEqual({ action: "read", resource: "users" });
+  });
+
   it("promotions (issue #110, defaults rows 36, 191): office roles read, owner and branch managers write, HR and teachers 403", () => {
     expect(allowed("promotions", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
     expect(allowed("promotions", "write")).toEqual(["owner", "branch_manager"]);

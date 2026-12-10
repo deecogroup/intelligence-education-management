@@ -98,7 +98,8 @@
         "renewals": "Gia hạn",
         "messages": "Tin nhắn",
         "roomCalendar": "Lịch phòng học",
-        "auditLog": "Nhật ký thao tác"
+        "auditLog": "Nhật ký thao tác",
+        "users": "Người dùng"
       }
     },
     "teacher": {
@@ -150,7 +151,8 @@
     "portalLink": "Phụ huynh, học viên: đăng nhập bằng số điện thoại",
     "forgotLink": "Quên mật khẩu?",
     "notices": {
-      "resetDone": "Đã đặt lại mật khẩu. Vui lòng đăng nhập bằng mật khẩu mới."
+      "resetDone": "Đã đặt lại mật khẩu. Vui lòng đăng nhập bằng mật khẩu mới.",
+      "invited": "Đã đặt mật khẩu và kích hoạt tài khoản. Vui lòng đăng nhập."
     }
   },
   "passwordReset": {
@@ -651,6 +653,14 @@
       "undo_changed": "Dữ liệu vừa thay đổi trong lúc hoàn tác nên chưa có gì bị xóa. Vui lòng kiểm tra lại rồi thử lần nữa.",
       "too_many_lessons": "Chương trình học chỉ có tối đa 300 bài học. Vui lòng bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có."
     },
+    "users": {
+      "email_taken": "Email này đã được dùng cho một người dùng khác của trung tâm.",
+      "invalid_email": "Vui lòng nhập địa chỉ email hợp lệ.",
+      "branch_required": "Vui lòng chọn ít nhất một chi nhánh.",
+      "last_owner": "Trung tâm cần ít nhất một chủ trung tâm đang hoạt động nên không đổi vai trò hoặc ngừng hoạt động người này được.",
+      "teacher_linked": "Người dùng đang liên kết với hồ sơ giáo viên nên chưa đổi vai trò được. Vui lòng bỏ liên kết ở hồ sơ giáo viên trước.",
+      "invalid_status": "Trạng thái người dùng đã thay đổi. Vui lòng tải lại trang rồi thử lại."
+    },
     "rooms": {
       "name_taken": "Chi nhánh đã có phòng học với tên này.",
       "in_use": "Phòng học đang được dùng cho lớp học hoặc lượt đặt phòng nên không xóa được. Vui lòng chuyển phòng sang “Ngừng sử dụng”."
@@ -1027,6 +1037,7 @@
     },
     "staffEmail": {
       "minutes": "{count} phút",
+      "hours": "{count} giờ",
       "invitation": {
         "subject": "Lời mời tham gia {centerName}",
         "body": "Xin chào,\n\nBạn được mời tham gia hệ thống quản lý của {centerName}. Vui lòng mở liên kết dưới đây để đặt mật khẩu và kích hoạt tài khoản. Liên kết có hiệu lực trong {validity} và chỉ dùng được một lần:\n\n{link}\n\nNếu bạn không mong đợi lời mời này, vui lòng bỏ qua email.\n\nTrân trọng,\n{centerName}"
@@ -6591,7 +6602,8 @@
       "endsAt": "Kết thúc",
       "otherSetting": "Cài đặt khác",
       "masked": "Số điện thoại",
-      "recipient": "Người nhận tin"
+      "recipient": "Người nhận tin",
+      "role": "Vai trò"
     },
     "empty": {
       "title": "Chưa có thao tác nào",
@@ -6898,6 +6910,103 @@
       "comment": "Nhận xét",
       "scoreValue": "{score} / {max}",
       "label": "Kết quả bài kiểm tra của học viên"
+    }
+  },
+  "staffInvitation": {
+    "metaTitle": "Kích hoạt tài khoản",
+    "title": "Đặt mật khẩu",
+    "subtitle": "Đặt mật khẩu để kích hoạt tài khoản. Sau đó đăng nhập bằng email đã nhận lời mời và mật khẩu này.",
+    "password": "Mật khẩu",
+    "passwordHint": "Từ {min} đến {max} ký tự.",
+    "confirm": "Nhập lại mật khẩu",
+    "submit": "Đặt mật khẩu và kích hoạt",
+    "submitting": "Đang lưu…",
+    "errors": {
+      "tooShort": "Mật khẩu phải có từ {min} đến {max} ký tự.",
+      "mismatch": "Hai mật khẩu chưa giống nhau. Vui lòng nhập lại.",
+      "unavailable": "Chưa lưu được mật khẩu. Vui lòng thử lại sau ít phút."
+    },
+    "states": {
+      "invalid": {
+        "title": "Liên kết không dùng được",
+        "body": "Liên kết này không đúng hoặc không còn hiệu lực. Vui lòng liên hệ chủ trung tâm để được gửi lời mời mới."
+      },
+      "used": {
+        "title": "Liên kết đã được dùng",
+        "body": "Tài khoản đã được kích hoạt bằng liên kết này. Vui lòng đăng nhập."
+      },
+      "expired": {
+        "title": "Liên kết đã hết hạn",
+        "body": "Liên kết trong lời mời chỉ có hiệu lực trong {validity}. Vui lòng liên hệ chủ trung tâm để được gửi lời mời mới."
+      }
+    },
+    "backToSignIn": "Đến trang đăng nhập"
+  },
+  "users": {
+    "metaTitle": "Người dùng",
+    "title": "Người dùng",
+    "intro": "Thêm người dùng, chọn vai trò và chi nhánh. Người dùng mới nhận email có liên kết đặt mật khẩu, hiệu lực {validity}.",
+    "add": "Thêm người dùng",
+    "listLabel": "Danh sách người dùng",
+    "columns": {
+      "name": "Họ và tên",
+      "email": "Email",
+      "role": "Vai trò",
+      "branches": "Chi nhánh",
+      "status": "Trạng thái",
+      "lastLogin": "Đăng nhập gần nhất",
+      "actions": "Thao tác"
+    },
+    "allBranches": "Tất cả chi nhánh",
+    "noBranches": "Chưa có chi nhánh",
+    "neverSignedIn": "Chưa đăng nhập",
+    "currentUser": "Đang đăng nhập",
+    "branchClosed": "{name} (đã đóng)",
+    "status": {
+      "invited": "Đã mời",
+      "active": "Đang hoạt động",
+      "disabled": "Ngừng hoạt động"
+    },
+    "actions": {
+      "edit": "Sửa",
+      "resend": "Gửi lại lời mời",
+      "deactivate": "Ngừng hoạt động",
+      "reactivate": "Cho hoạt động lại",
+      "menuFor": "Thao tác với {name}"
+    },
+    "lastOwnerHint": "Trung tâm cần ít nhất một chủ trung tâm đang hoạt động.",
+    "form": {
+      "addTitle": "Thêm người dùng",
+      "addIntro": "Người dùng nhận email có liên kết đặt mật khẩu, hiệu lực {validity}.",
+      "editTitle": "Sửa người dùng",
+      "editIntro": "Vai trò và chi nhánh mới có hiệu lực ở lần thao tác tiếp theo của người dùng.",
+      "fullName": "Họ và tên",
+      "email": "Email",
+      "emailChangeNote": "Người dùng chưa đặt mật khẩu: đổi email sẽ gửi lời mời mới đến email mới và liên kết cũ hết hiệu lực.",
+      "role": "Vai trò",
+      "branches": "Chi nhánh",
+      "branchesHelp": "Chọn ít nhất một chi nhánh.",
+      "ownerBranches": "Chủ trung tâm có quyền ở tất cả chi nhánh.",
+      "saveAdd": "Thêm và gửi lời mời",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy"
+    },
+    "confirm": {
+      "deactivateTitle": "Ngừng hoạt động người dùng này?",
+      "deactivateBody": "Người dùng bị đăng xuất khỏi mọi thiết bị và không đăng nhập được nữa. Lịch sử điểm danh, thu tiền và hoa hồng vẫn giữ tên người dùng.",
+      "deactivateConfirm": "Ngừng hoạt động",
+      "reactivateTitle": "Cho người dùng hoạt động lại?",
+      "reactivateBody": "Người dùng nhận email mời mới có liên kết đặt mật khẩu, hiệu lực {validity}.",
+      "reactivateConfirm": "Cho hoạt động lại",
+      "cancel": "Hủy"
+    },
+    "toast": {
+      "added": "Đã thêm người dùng và gửi lời mời.",
+      "saved": "Đã lưu thay đổi.",
+      "resent": "Đã gửi lại lời mời. Liên kết cũ không còn dùng được.",
+      "deactivated": "Đã ngừng hoạt động. Số thiết bị bị đăng xuất: {count}.",
+      "reactivated": "Đã cho hoạt động lại và gửi lời mời mới."
     }
   }
 }
