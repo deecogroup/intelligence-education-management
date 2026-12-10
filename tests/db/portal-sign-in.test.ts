@@ -1377,6 +1377,11 @@ describe("SECURITY DEFINER inventory", () => {
       // reason reaches the student's open row at any branch of the tenant through the owner-role
       // policies gated on app.student_leaving_writer, which it turns on around its UPDATEs. Not executable by the app.
       "app_student_leaving_track()",
+      // 0105 (#103): the teacher's `available` ranges at the other branches, for the cross-branch
+      // overlap and travel-buffer check of a save; only for app_can_write_availability(teacher,
+      // branch) callers (teacher_availability_reader, marker on for that query only); a branch the
+      // caller does not hold comes back NULL; times and dates only.
+      "app_teacher_availability_elsewhere(p_teacher_id uuid, p_branch_id uuid, p_from date)",
       // 0063 (#115 AC3): true/false only; the signed-in teacher's class and its roster, past the
       // TO iem_app teacher restriction on class_enrolment (tenant and branch policies still apply).
       "app_teacher_class_student(p_class_id uuid, p_student_id uuid)",

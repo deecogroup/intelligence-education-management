@@ -1327,6 +1327,19 @@ export const AUDIT_METADATA_SCHEMAS = {
     teacherId: z.uuid().nullable(),
     reasonCode: z.enum(SCHEDULE_CHANGE_REASON_CODES).nullable(),
   },
+  // Teacher availability (#103, migration 0105): the date, counts and weekdays; never times.
+  "availability.saved": {
+    /** First local day the saved week applies (tenant zone). */
+    validFrom: DATE,
+    /** `available` ranges and `day_off` days in the saved week. */
+    rangeCount: COUNT,
+    dayOffWeekdays: z.array(z.number().int().min(1).max(7)).max(7),
+    /** Earlier rows closed the day before validFrom, and rows from validFrom on that were replaced. */
+    endedCount: COUNT,
+    replacedCount: COUNT,
+    /** Scheduled classes of the teacher at the branch that the new week does not cover (warning only, AC4). */
+    conflictCount: COUNT,
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

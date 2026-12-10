@@ -90,6 +90,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_SESSION_CHANGES must be on or off" })),
+    // Teacher weekly availability screens (#103): "on" shows the editor and the week grid. Off by
+    // default until the pilot center has agreed the wording; the service and the database rules are
+    // always in place.
+    FEATURE_TEACHER_AVAILABILITY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_TEACHER_AVAILABILITY must be on or off" })),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),

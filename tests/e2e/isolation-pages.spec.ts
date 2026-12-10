@@ -35,6 +35,10 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/holidays": { action: "read", resource: "holidays" },
   "/staff/teachers": { action: "read", resource: "teachers" },
   "/staff/teachers/[teacherId]/timetable": { action: "read", resource: "teacher_timetable" },
+  // Teacher availability (issue #103): every office role reads its branches (accountants and sales read only); the
+  // grid refuses a teacher (their own week is the editor), the teacher's own page opens for the teacher login's profile.
+  "/staff/teachers/availability": { action: "read", resource: "teacher_availability" },
+  "/staff/teachers/[teacherId]/availability": { action: "read", resource: "teacher_availability" },
   // Teacher pay rates (issue #141): owner, accountants, HR and branch managers of the branch; a teacher only their
   // own (the page opened here is the teacher login's own profile); sales are refused.
   "/staff/teachers/[teacherId]/pay-rates": { action: "read", resource: "teacher_pay" },
@@ -106,6 +110,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // Teacher pages not listed here (the placeholder sections) are open to all staff.
   "/teacher": { action: "read", resource: "teacher_timetable" },
   "/teacher/timetable": { action: "read", resource: "teacher_timetable" },
+  // A teacher's own availability editor (issue #103): other roles are pointed to the grid.
+  "/teacher/availability": { action: "read", resource: "teacher_availability" },
   // A teacher's own pay rates, read-only (issue #141): same permission as the staff page; sales are refused.
   "/teacher/pay-rates": { action: "read", resource: "teacher_pay" },
   // "Cá nhân" (issue #143) links to the teacher's own pay; the pay pages are the teacher's own approved statements
@@ -142,6 +148,7 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   // Teacher 1 (the teacher login, branches 1 and 2): the teacher's own; a branch-1 manager's.
   "/staff/teachers/[teacherId]/timetable": SEED.A.records.schedule.teachers[0].id,
   "/staff/teachers/[teacherId]/pay-rates": SEED.A.records.schedule.teachers[0].id,
+  "/staff/teachers/[teacherId]/availability": SEED.A.records.schedule.teachers[0].id,
   // The seeded open period (2020-02, drafts of teachers 1 and 3) and teacher 1, who has a draft part in it (#142).
   "/staff/payroll/[periodId]": SEED.A.records.pay.periods[1].id,
   "/staff/payroll/[periodId]/teachers/[teacherId]": [SEED.A.records.pay.periods[1].id, SEED.A.records.schedule.teachers[0].id],
@@ -236,9 +243,10 @@ const SALES_REFUSED = new Set(["/staff/settings/commission-rules"]);
 
 /**
  * Payroll pages (issue #142): the map gives a teacher `own` pay, but these staff screens have no "own" rows (a
- * teacher's view of their pay is #143's), so a teacher is refused here and it is audited.
+ * teacher's view of their pay is #143's), so a teacher is refused here and it is audited. The availability grid (#103)
+ * is refused to a teacher the same way: their own week is the editor.
  */
-const TEACHER_REFUSED = (path: string) => path === "/staff/payroll" || path.startsWith("/staff/payroll/");
+const TEACHER_REFUSED = (path: string) => path === "/staff/payroll" || path.startsWith("/staff/payroll/") || path === "/staff/teachers/availability";
 
 const ctxOf = (role: string): PermissionContext => {
   const u = seedUser(SEED.A, role);

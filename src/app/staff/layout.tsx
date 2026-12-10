@@ -3,6 +3,7 @@ import { BranchSwitcher } from "@/components/shells/branch-switcher";
 import { SignedInUserMenu } from "@/components/shells/signed-in-user-menu";
 import { StaffShell } from "@/components/shells/staff-shell";
 import { withTenant } from "@/db";
+import { teacherAvailabilityEnabled } from "@/features/availability/flag";
 import { salesMaySeeRules } from "@/features/commission-rules/access";
 import { requireStaff } from "@/lib/auth";
 import { NAV } from "@/components/shells/nav-config";
@@ -37,6 +38,8 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   const hiddenSegments = NAV.staff.filter((i) => i.requires && !can(session, i.requires.action, i.requires.resource)).map((i) => i.segment);
   // Payroll (issue #142): a teacher's `own` pay scope has no staff screen (their view is #143's), so the entry is hidden.
   if (session.role === "teacher" && !hiddenSegments.includes("payroll")) hiddenSegments.push("payroll");
+  // Teacher availability grid (issue #103): behind its flag; a teacher's own scope has no grid (their editor is /teacher/availability).
+  if ((session.role === "teacher" || !teacherAvailabilityEnabled()) && !hiddenSegments.includes("teachers/availability")) hiddenSegments.push("teachers/availability");
   // Commission rules (issue #151, defaults row 36): sales see the entry only when the center allows it.
   if (session.role === "sales" && !hiddenSegments.includes("settings/commission-rules") && !(await withTenant(session.ctx, (tx) => salesMaySeeRules(tx)))) {
     hiddenSegments.push("settings/commission-rules");

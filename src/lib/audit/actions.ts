@@ -612,6 +612,12 @@ export const AUDIT_ACTIONS = [
   "class_session.cancelled",
   /** A planner added a one-off session, or the replacement of a cancelled one (#101 AC2, AC3). */
   "class_session.added",
+  // Teacher weekly availability (#103, migration 0105). Entity = the `teacher`, branch = the
+  // branch whose week was saved. One entry per save (a save replaces the teacher's week at that
+  // branch from a date). Metadata: the date, counts and weekdays only; never times of another
+  // branch, names or free text. Not restricted.
+  /** A teacher's weekly hours and days off at a branch were saved from a date (#103 AC1, AC3). */
+  "availability.saved",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

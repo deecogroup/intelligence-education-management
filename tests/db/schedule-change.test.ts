@@ -18,6 +18,7 @@ import { dropAuditRowsOutside } from "./audit-rollback";
 import { REAPPLY_0099, ROLLBACK_0099 } from "./rollback-0099";
 import { REAPPLY_0103, ROLLBACK_0103 } from "./rollback-0103";
 import { CLEAR_0104, DOWN_0104, REAPPLY_0104, ROLLBACK_0104, UP_0104 } from "./rollback-0104";
+import { REAPPLY_0105, ROLLBACK_0105 } from "./rollback-0105";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -501,8 +502,9 @@ describe("rollback of 0104 (drizzle/down/0104_schedule_change.sql)", () => {
   });
 
   it("is chained newest first", () => {
-    expect(ROLLBACK_0104).toBe(`${CLEAR_0104}\n${DOWN_0104}`);
-    expect(REAPPLY_0104).toBe(UP_0104);
+    // 0105 (#103) is newer: rolled back before 0104 and re-applied after it.
+    expect(ROLLBACK_0104).toBe(`${ROLLBACK_0105}\n${CLEAR_0104}\n${DOWN_0104}`);
+    expect(REAPPLY_0104).toBe(`${UP_0104}\n${REAPPLY_0105}`);
     expect(ROLLBACK_0103.startsWith(`${ROLLBACK_0104}\n`)).toBe(true);
     expect(REAPPLY_0103.endsWith(`\n${REAPPLY_0104}`)).toBe(true);
     expect(ROLLBACK_0099.startsWith(`${ROLLBACK_0104}\n`)).toBe(true);

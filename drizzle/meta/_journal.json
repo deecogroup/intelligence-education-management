@@ -589,6 +589,13 @@
       "when": 1796804000000,
       "tag": "0104_schedule_change",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796805000000,
+      "tag": "0105_teacher_availability",
+      "breakpoints": true
     }
   ]
 }

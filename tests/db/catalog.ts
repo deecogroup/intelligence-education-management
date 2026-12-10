@@ -289,6 +289,18 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "app.leave_request_reader on around that one query and put it back; applies only to iem_owner, never " +
       "to iem_app (the role is the boundary: the setting can be set by any session)",
   },
+  "teacher_availability.teacher_availability_reader": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(current_setting('app.availability_reader'::text, true) = 'on'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "availability (0105, #103 AC2): a teacher's `available` ranges at the other branches, read only by " +
+      "the definer app_teacher_availability_elsewhere (for app_can_write_availability callers: the teacher, " +
+      "the owner, HR and branch managers of the branch being saved), which turns app.availability_reader on " +
+      "around that one query and puts it back; returns times and dates only, the branch only when the caller " +
+      "holds it; applies only to iem_owner, never to iem_app (the role is the boundary)",
+  },
   "leave_request_part.leave_request_part_submit_insert": {
     roles: ["iem_owner"],
     cmd: "INSERT",

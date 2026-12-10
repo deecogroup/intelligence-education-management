@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
+import { teacherAvailabilityEnabled } from "@/features/availability/flag";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess } from "@/lib/permissions";
 
@@ -29,6 +30,7 @@ async function TeacherMe() {
     );
   }
   const links = [
+    ...(teacherAvailabilityEnabled() ? [{ href: "/teacher/availability", label: t("availability"), hint: t("availabilityHint"), testId: "me-availability-link" }] : []),
     { href: "/teacher/pay", label: t("pay"), hint: t("payHint"), testId: "me-pay-link" },
     { href: "/teacher/pay-rates", label: t("payRates"), hint: t("payRatesHint"), testId: "me-pay-rates-link" },
   ];

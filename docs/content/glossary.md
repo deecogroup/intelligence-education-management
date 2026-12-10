@@ -382,6 +382,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `availability` | Lịch rảnh | Thời gian trống | |
 | `leaveRequest` | Đơn xin nghỉ | Đơn nghỉ phép | Teacher leave. Not used for students. |
 | `busy` | Bận | | What other branches see. |
+| `availabilityGrid` | Lịch rảnh giáo viên | | Week grid of a branch (#103): Rảnh (available), Bận (busy, times only), Nghỉ (day off). The editor of one teacher is "Lịch rảnh" (own: "Lịch rảnh của tôi"). |
+| `dayOffAllDay` | Nghỉ cả ngày | | A whole weekday off in the availability editor (#103). |
 | `payRate` | Đơn giá dạy | Lương, Thù lao | Pay rate of a teacher (#141): per session (`perSession`) or per hour (`hourly`), from a date (`effectiveFrom`), by branch, optionally for one level or one course. |
 | `perSession` / `hourly` | Theo buổi / Theo giờ | | |
 | `effectiveFrom` | Áp dụng từ | | |
