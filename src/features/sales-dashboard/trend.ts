@@ -1,6 +1,7 @@
 // Sales dashboard trend (issue #324): pure derivations and link builders. The figures of one branch (or one
 // person) per month come from one trend read (`getSalesTrend`); the charts, the cards' change and the folded
 // table all use `monthlyFigures`, so they cannot differ. No money is formatted here.
+import { leadListQuery } from "@/features/leads/form";
 import { addMonths } from "@/features/commission/form";
 import { branchTotals, type SalesTargetFigures } from "@/features/sales-targets/form";
 import { periodChange, type PeriodChange } from "@/components/charts/figures";
@@ -180,10 +181,5 @@ export function sourceLeadsHref(sourceId: string | null, leads: number, scope: {
 }
 
 function leadsHref(p: { stage?: LeadStage; sourceId?: string; branchId: string; assigned: string | null }): string {
-  const s = new URLSearchParams({ view: "list" });
-  s.set("branch", p.branchId);
-  if (p.assigned) s.set("assigned", p.assigned);
-  if (p.sourceId) s.set("source", p.sourceId);
-  if (p.stage) s.set("stage", p.stage);
-  return `/staff/leads?${s.toString()}`;
+  return `/staff/leads${leadListQuery({ view: "list", branchId: p.branchId, assigned: p.assigned, sourceId: p.sourceId ?? null, stage: p.stage ?? null })}`;
 }

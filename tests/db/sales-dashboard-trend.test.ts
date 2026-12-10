@@ -207,7 +207,7 @@ describe("getSalesTrend: one read of six months (#324)", () => {
     const r = await inRollback(OWNER, async (tx) => {
       await fixture(tx);
       const bm = ctx("branch_manager");
-      const acc = ctx("accountant");
+      const acc = ctx("accountant", [B1]);
       return { bm: await trend(tx, bm), acc: await trend(tx, acc), bmCtx: bm, accCtx: acc };
     });
     for (const [t, c] of [

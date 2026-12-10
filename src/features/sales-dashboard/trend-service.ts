@@ -86,6 +86,8 @@ export async function getSalesTrend(deps: SalesTrendDeps, ctx: PermissionContext
          group by 1, 2, 3, 4`,
   );
   // Revenue by month and kind: every line of the month (voids and refunds are negative lines).
+  // Revenue: sum(base_vnd) of the commission lines. Must change together with the card revenue source
+  // (getCommissionSummary in service.ts), or the trend and the cards disagree.
   const revenueRows = await run<{
     month: string;
     branch_id: string;

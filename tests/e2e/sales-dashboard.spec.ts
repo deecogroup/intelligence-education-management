@@ -671,6 +671,12 @@ test("#324 AC10: the trend of sales carries nobody else's amount, target or id i
     for (const secret of secrets) expect(body, secret).not.toContain(secret);
     expect(body).not.toContain(p.s1.id);
     expect(body).not.toContain(`salesUserId=${p.s2.id}`);
+    expect(body).not.toContain(p.s2.id); // bare: React keys and flight data carry ids too
+  }
+  // The same for the streamed flight data and the leaderboard markup, for every salesperson of the branch.
+  for (const other of [p.s1.id, p.s2.id]) {
+    expect(html.toLowerCase()).not.toContain(other.toLowerCase());
+    expect(await page.locator("body").innerHTML()).not.toContain(other);
   }
   // A branch comparison is a manager's: nothing of it for sales.
   expect(html).not.toContain("sd-chart-branches");

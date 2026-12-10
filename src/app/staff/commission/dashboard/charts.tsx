@@ -316,9 +316,10 @@ export function LeaderboardList({
   const t = useTranslations("salesDashboard");
   const short = useShortVnd();
   if (entries.length === 0) return <EmptyState title={t("leaderboard.empty")} className="py-6" />;
-  const items: BarListItem[] = entries.map((e) => {
+  // Keyed by rank (never by user id: a sales caller's page must not carry a colleague's id in its flight data).
+  const items: BarListItem[] = entries.map((e, i) => {
     const amount = showAmounts ? e.revenueVnd : null;
-    const href = amount !== null ? personHref(branchId, e.salesUserId, amount, view) : null;
+    const href = amount !== null && e.salesUserId ? personHref(branchId, e.salesUserId, amount, view) : null;
     const args = { rank: e.rank, name: e.salesName };
     let ariaLabel: string;
     if (amount === null) ariaLabel = t(e.isMe ? "barLists.boardLabelMineMe" : "barLists.boardLabelMine", args);
@@ -329,7 +330,7 @@ export function LeaderboardList({
         amount: formatVnd(amount),
       });
     return {
-      key: e.salesUserId,
+      key: `${i}-${e.rank}`,
       label: t(e.isMe ? "barLists.boardRowMe" : "barLists.boardRow", args),
       value: amount ?? 0,
       valueText: amount === null ? "" : short(amount),

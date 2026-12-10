@@ -37,7 +37,8 @@ export type PersonFigures = {
 };
 
 export type LeaderboardEntry = {
-  salesUserId: string;
+  /** For a sales caller null on every row but their own: the id of a colleague never leaves the service. */
+  salesUserId: string | null;
   salesName: string;
   rank: number;
   isMe: boolean;

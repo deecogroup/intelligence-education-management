@@ -103,8 +103,8 @@ export function BoardTable({ entries, showAmounts, tid }: { entries: Leaderboard
   const t = useTranslations("salesDashboard");
   return (
     <DataTable caption={t("table.board")} head={[t("table.rank"), t("table.person"), ...(showAmounts ? [t("table.amount")] : [])]} testId={`sd-table-board-${tid}`}>
-      {entries.map((e) => (
-        <tr key={e.salesUserId}>
+      {entries.map((e, i) => (
+        <tr key={`${i}-${e.rank}`}>
           <td className={CELL}>{e.rank}</td>
           <th scope="row" className={`${CELL} font-normal`}>
             {e.salesName}

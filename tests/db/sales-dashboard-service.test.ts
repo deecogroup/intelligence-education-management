@@ -325,6 +325,10 @@ describe("visibility attacks of the contract", () => {
     expect(b.leaderboard.length).toBeGreaterThanOrEqual(2);
     for (const e of b.leaderboard) expect(e.revenueVnd).toBeNull();
     expect(b.leaderboard.filter((e) => e.isMe).map((e) => e.salesUserId)).toEqual([SALES]);
+    // No other user's id in the sales entry: null on every row but their own, and nowhere in the leaderboard JSON.
+    for (const e of b.leaderboard) expect(e.salesUserId).toBe(e.isMe ? SALES : null);
+    expect(b.leaderboard.length).toBeGreaterThan(b.leaderboard.filter((e) => e.isMe).length);
+    expect(JSON.stringify(b.leaderboard)).not.toContain(S2);
     expect(b.leaderboard.find((e) => e.salesUserId === SALES)!.rank).toBeGreaterThan(b.leaderboard.find((e) => e.salesName.includes("Đối Thủ"))!.rank);
     expect(b.people[0].rank).toBe(b.leaderboard.find((e) => e.isMe)!.rank);
     // Defence in depth: raw SQL as sales returns only their own lines.
