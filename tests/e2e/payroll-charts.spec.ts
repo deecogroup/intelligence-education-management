@@ -67,7 +67,10 @@ async function taughtClass(project: string, branchId: string, teacherId: string,
 
 test.beforeAll(async ({ browser }, info) => {
   const project = info.project.name;
-  const year = isDesktop(info) ? 2044 : 2042;
+  // P0 and P1 sit in a fixed month far beyond the years other specs use (they reach about 2050). The kept P2 periods
+  // (approved, never deleted) are placed in 2070-2089, before every P0/P1 of both projects, so P1 stays among the six
+  // latest periods of the trend however many runs the database has seen.
+  const year = isDesktop(info) ? 2194 : 2192;
   const baseURL = info.project.use.baseURL;
   const starts: string[] = [];
   periodStarts.set(project, starts);
@@ -99,7 +102,7 @@ test.beforeAll(async ({ browser }, info) => {
   await buildPayStatements(SEED.A, p1);
 
   // P2 (kept): T4 approved 150.000, T5 draft 90.000, both at branch 1.
-  const place = await insertFreePayrollPeriod(SEED.A, `${year}-06-01`, `${year + 1}-01-01`, 7);
+  const place = await insertFreePayrollPeriod(SEED.A, "2070-01-01", "2090-01-01", 7);
   await taughtClass(project, B1.id, t4.teacherId, place.startsOn, [2], true);
   await taughtClass(project, B1.id, t5.teacherId, place.startsOn, [3], true);
   await buildPayStatements(SEED.A, place.id);
@@ -215,9 +218,9 @@ test("AC1, AC3, AC4, AC9: the owner reads P1 as cards, a ranking and a branch co
   // Branch comparison: two series side by side per branch; the draft series says "Tạm tính (bản nháp)".
   const branches = page.getByTestId("payroll-chart-branches");
   await expect(branches).toBeVisible();
-  await expect(page.getByTestId(`payroll-bar-branch-draft-${B1.id}`)).toHaveAttribute("aria-label", `Tạm tính (bản nháp), ${B1.name}: ${vnd(500000)}`);
-  await expect(page.getByTestId(`payroll-bar-branch-draft-${B2.id}`)).toHaveAttribute("aria-label", `Tạm tính (bản nháp), ${B2.name}: ${vnd(250000)}`);
-  await expect(page.getByTestId(`payroll-bar-branch-approved-${B1.id}`)).toHaveAttribute("aria-label", `Đã duyệt, ${B1.name}: ${vnd(0)}`);
+  await expect(page.getByTestId(`payroll-bar-branch-draft-${B1.id}`)).toHaveAttribute("aria-label", `${B1.name}, Tạm tính (bản nháp): ${vnd(500000)}`);
+  await expect(page.getByTestId(`payroll-bar-branch-draft-${B2.id}`)).toHaveAttribute("aria-label", `${B2.name}, Tạm tính (bản nháp): ${vnd(250000)}`);
+  await expect(page.getByTestId(`payroll-bar-branch-approved-${B1.id}`)).toHaveAttribute("aria-label", `${B1.name}, Đã duyệt: ${vnd(0)}`);
   await expect(page.getByTestId("payroll-legend-draft")).toContainText("Tạm tính (bản nháp)");
   await expect(page.getByTestId("payroll-legend-approved")).toContainText("Đã duyệt");
 
@@ -262,8 +265,8 @@ test("AC2: an approved and a draft statement of one period are two series side b
   expect(await bg(`payroll-rank-${t.t4.teacherId}`)).toBe("none");
   const draftBar = page.getByTestId(`payroll-bar-branch-draft-${B1.id}`);
   const approvedBar = page.getByTestId(`payroll-bar-branch-approved-${B1.id}`);
-  await expect(draftBar).toHaveAttribute("aria-label", `Tạm tính (bản nháp), ${B1.name}: ${vnd(90000)}`);
-  await expect(approvedBar).toHaveAttribute("aria-label", `Đã duyệt, ${B1.name}: ${vnd(150000)}`);
+  await expect(draftBar).toHaveAttribute("aria-label", `${B1.name}, Tạm tính (bản nháp): ${vnd(90000)}`);
+  await expect(approvedBar).toHaveAttribute("aria-label", `${B1.name}, Đã duyệt: ${vnd(150000)}`);
   await expect(draftBar).toContainText("Tạm tính");
   expect(await draftBar.locator('[aria-hidden="true"]').last().evaluate((e) => getComputedStyle(e).backgroundImage)).toContain("repeating-linear-gradient");
   // Hiding a series is a view choice: only that series leaves the chart and the legend link says how to bring it back.
@@ -314,6 +317,11 @@ test("AC1, AC2, AC6, AC9: the list leads with the latest calculated period and a
     }
   }
   expect(await rows.first().getAttribute("data-period-id")).toBe(latestId);
+  // The provisional legend item shows when a period of the trend has lines without a pay rate: P1 (T3's unpriced session)
+  // is later than every kept P2 (they are placed before 2090) and than any other spec's periods, so it is among the six
+  // latest periods whatever else the database holds.
+  await expect(page.locator(`[data-testid="payroll-trend-row"][data-period-id="${fx(info).p1}"]`)).toHaveCount(1);
+  await expect(page.getByTestId("payroll-legend-provisional")).toBeVisible();
   // The period list stays below with its actions.
   await expect(page.getByTestId("period-open")).toBeVisible();
 
@@ -378,6 +386,10 @@ test("AC5, AC10: the branch manager sees only branch 1 in every card, bar and to
   expect(digits(await page.getByTestId("payroll-grand-total").textContent())).toBe(total);
   // The list page as that role: no trace of branch 2, of T3 or of branch 2's amounts either.
   await page.goto(listUrl(baseURL));
+  // The unpriced session is at branch 2: for this role no period of the trend has a line without a rate, so the
+  // provisional legend item is absent (the trend itself still shows).
+  await expect(page.getByTestId("payroll-chart-trend")).toBeVisible();
+  await expect(page.getByTestId("payroll-legend-provisional")).toHaveCount(0);
   const listHtml = await main(page).innerHTML();
   for (const needle of [B2.name, B2.id, t.t3.fullName, t.t3.teacherId, "250.000", "750.000", "650.000", "250 nghìn", "750 nghìn", "650 nghìn"]) {
     expect(listHtml.includes(needle), needle).toBe(false);
@@ -416,7 +428,7 @@ test("AC10: HR, accountant and the owner see the same figures; sales and teacher
 
 test("AC7: a period that is not calculated yet shows the empty state and no charts", async ({ page, baseURL }, info) => {
   const project = info.project.name;
-  const year = isDesktop(info) ? 2044 : 2042;
+  const year = isDesktop(info) ? 2198 : 2196;
   const start = `${year}-02-01`;
   periodStarts.get(project)!.push(start);
   const id = await insertPayrollPeriod(SEED.A, start, addDays(start, 6));
