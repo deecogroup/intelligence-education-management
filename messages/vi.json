@@ -3868,6 +3868,77 @@
     "intro": "Các kỳ lương của trung tâm. Mỗi kỳ có một phiếu lương nháp cho từng giáo viên ở từng chi nhánh, tính từ các buổi đã dạy.",
     "introReadOnly": "Các kỳ lương và phiếu lương tại chi nhánh của bạn. Chỉ chủ trung tâm, kế toán và nhân sự được tính lương.",
     "limitedNote": "Chỉ hiển thị chi nhánh của bạn. Giáo viên có thể còn phiếu lương ở chi nhánh khác.",
+    "charts": {
+      "overviewTitle": "Tổng quan kỳ lương {period}",
+      "cardsLabel": "Tổng quan kỳ lương {period}",
+      "latestPeriod": "Kỳ lương mới nhất đã tính",
+      "openPeriod": "Mở kỳ lương {period}",
+      "cards": {
+        "total": "Tổng tiền lương",
+        "teachers": "Giáo viên có phiếu lương",
+        "sessions": "Số buổi dạy",
+        "draft": "Tạm tính (bản nháp)",
+        "approved": "Đã duyệt"
+      },
+      "provisionalTotal": "Tạm tính: tổng gồm phiếu lương nháp hoặc buổi chưa có đơn giá.",
+      "unpricedNote": "{count, plural, other {# buổi}} chưa có đơn giá, chưa tính tiền.",
+      "teachersValue": "{count, plural, other {# giáo viên}}",
+      "sessionsValue": "{count, plural, other {# buổi}}",
+      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
+      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
+      "changeNone": "= Không đổi so với kỳ trước",
+      "previousZero": "Kỳ trước: 0",
+      "previousPeriod": "So với kỳ lương {period}",
+      "noPreviousPeriod": "Chưa có kỳ lương trước để so sánh.",
+      "legendLabel": "Chú thích biểu đồ",
+      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+      "hideSeries": "Ẩn {series} khỏi biểu đồ",
+      "showSeries": "Hiện {series} trên biểu đồ",
+      "series": {
+        "approved": {
+          "label": "Đã duyệt",
+          "short": "Đã duyệt"
+        },
+        "draft": {
+          "label": "Tạm tính (bản nháp)",
+          "short": "Tạm tính"
+        }
+      },
+      "trendCaption": "Tiền lương theo kỳ lương (6 kỳ gần nhất)",
+      "branchesCaption": "Tiền lương theo chi nhánh trong kỳ {period}",
+      "rankCaption": "Giáo viên theo tổng tiền lương trong kỳ",
+      "periodLabel": "Kỳ lương {period}",
+      "periodLabelProvisional": "Kỳ lương {period} (tạm tính, có buổi chưa có đơn giá)",
+      "periodShort": "{period}",
+      "periodShortProvisional": "{period} · Tạm tính",
+      "cellLabel": "{series}, {scope}: {amount}",
+      "rankState": {
+        "approved": "Đã duyệt",
+        "draft": "Bản nháp",
+        "mixed": "Có bản nháp"
+      },
+      "rankValue": "{amount} · {state}",
+      "rankLabel": "{name}: {amount}, {state}",
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value}"
+      },
+      "showTable": "Xem bảng số liệu",
+      "table": {
+        "caption": "Tiền lương theo kỳ lương",
+        "period": "Kỳ lương",
+        "total": "Tổng tiền (tạm tính nếu còn nháp)",
+        "approved": "Đã duyệt",
+        "draft": "Tạm tính (bản nháp)",
+        "teachers": "Giáo viên",
+        "sessions": "Số buổi",
+        "unpriced": "Chưa có đơn giá",
+        "branchCaption": "Tiền lương theo chi nhánh trong kỳ {period}",
+        "branch": "Chi nhánh"
+      }
+    },
     "periods": {
       "caption": "Các kỳ lương",
       "columns": {

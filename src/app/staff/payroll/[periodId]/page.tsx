@@ -11,28 +11,32 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { STACKED_ON_PHONE, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withTenant } from "@/db";
+import { listPayrollOverview } from "@/features/payroll/overview";
+import { previousSummary, rankTeachers, summaryOfTeachers } from "@/features/payroll/overview-model";
+import { parseHidden } from "@/features/payroll/overview-series";
 import { listPayStatements } from "@/features/payroll/service";
 import { requireStaff } from "@/lib/auth";
 import { formatDateRange } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
-import { checkPageAccess } from "@/lib/permissions";
+import { allowedBranchIdsFor, checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { ApprovePeriodButton } from "../approve-period-button";
 import { CalculateButton } from "../calculate-button";
+import { PeriodOverview } from "../payroll-charts";
 import { StatusButton } from "../status-button";
 
 // Payroll → period → statements (issue #142). One row per teacher with their parts (one per branch) and the total, the
 // sum of the parts. Owner, accountants and HR calculate (all teachers, or one) and move the period between open and in
 // review; branch managers read their branches' parts only and are told the list is limited. A period that does not
 // exist for the center is a 404; teachers and sales get the refusal page (403, audited). Approval is #143.
-export default function PayrollPeriodPage({ params }: PageProps<"/staff/payroll/[periodId]">) {
+export default function PayrollPeriodPage({ params, searchParams }: PageProps<"/staff/payroll/[periodId]">) {
   return (
     <Suspense>
-      <PayrollPeriodContent params={params} />
+      <PayrollPeriodContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function PayrollPeriodContent({ params }: Pick<PageProps<"/staff/payroll/[periodId]">, "params">) {
+async function PayrollPeriodContent({ params, searchParams }: Pick<PageProps<"/staff/payroll/[periodId]">, "params" | "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("payroll");
   if (!(await checkPageAccess(session, "read", "teacher_pay"))) {
@@ -51,6 +55,14 @@ async function PayrollPeriodContent({ params }: Pick<PageProps<"/staff/payroll/[
     throw new Error(`payroll statements failed: ${result.error.code}`);
   }
   const s = result.data;
+  // Issue #326: cards, ranking and branch comparison come from the statements listed below (the same rows, so they equal
+  // the table); only the previous period is one more grouped query, as the same user.
+  const hasStatements = s.teachers.length > 0;
+  const overview = hasStatements ? await withTenant(session.ctx, (tx) => listPayrollOverview({ tx }, session, { limit: 3, upTo: s.period.startsOn })) : null;
+  if (overview && !overview.ok) throw new Error(`payroll overview failed: ${overview.error.code}`);
+  const readable = new Set(allowedBranchIdsFor(session, "read", "teacher_pay"));
+  const branches = hasStatements ? (await listAllowedBranches(session)).filter((b) => readable.has(b.id)) : [];
+  const hidden = parseHidden((await searchParams).hide);
   const range = formatDateRange(s.period.startsOn, s.period.endsOn);
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
@@ -106,67 +118,78 @@ async function PayrollPeriodContent({ params }: Pick<PageProps<"/staff/payroll/[
       {s.teachers.length === 0 ? (
         <EmptyState title={t("period.empty")} description={s.canCalculate ? t("period.emptyWrite") : undefined} />
       ) : (
-        <Table className={STACKED_ON_PHONE}>
-          <TableCaption className="sr-only">{t("period.teachersCaption", { period: range })}</TableCaption>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("period.columns.teacher")}</TableHead>
-              <TableHead>{t("period.columns.branches")}</TableHead>
-              <TableHead className="text-right">{t("period.columns.lines")}</TableHead>
-              <TableHead className="text-right">{t("period.columns.total")}</TableHead>
-              <TableHead className="text-right">{t("period.columns.actions")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {s.teachers.map((row) => (
-              <TableRow key={row.teacherId} data-testid="payroll-teacher-row" data-teacher-id={row.teacherId}>
-                <TableCell className="min-w-40 whitespace-normal font-medium max-md:w-full">
-                  <Link href={`/staff/payroll/${s.period.id}/teachers/${row.teacherId}`} className="underline-offset-4 hover:underline" aria-label={t("period.viewLabel", { name: row.teacherName })}>
-                    {row.teacherName}
-                  </Link>
-                  {row.unpricedLineCount > 0 && (
-                    <Badge variant="warning" className="ml-2" data-testid="payroll-unpriced-flag">
-                      {t("period.unpricedFlag", { count: row.unpricedLineCount })}
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell className="whitespace-normal">
-                  <ul className="flex flex-col gap-0.5 text-sm">
-                    {row.parts.map((p) => (
-                      <li key={p.statementId} data-testid="payroll-part" data-status={p.status}>
-                        {p.branchName}: <span className="tabular-nums">{formatVnd(p.totalVnd)}</span>
-                        <span className="text-muted-foreground"> · {p.status === "approved" ? t("period.partApproved") : t("period.partDraft")}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </TableCell>
-                <TableCell className="whitespace-nowrap text-right tabular-nums">{t("period.sessions", { count: row.taughtLineCount })}</TableCell>
-                <TableCell className="whitespace-nowrap text-right font-medium tabular-nums" data-testid="payroll-teacher-total">
-                  {formatVnd(row.totalVnd)}
-                </TableCell>
-                <TableCell className="whitespace-nowrap text-right">
-                  <div className="flex flex-wrap items-start justify-end gap-2">
-                    <Button asChild variant="outline" size="sm" className="min-h-touch min-w-touch md:min-h-0 md:min-w-0">
-                      <Link href={`/staff/payroll/${s.period.id}/teachers/${row.teacherId}`} aria-label={t("period.viewLabel", { name: row.teacherName })}>
-                        {t("period.view")}
+        <PeriodOverview
+          periodId={s.period.id}
+          period={summaryOfTeachers(s.period, s.teachers)}
+          previous={overview?.ok ? previousSummary(overview.data, s.period) : null}
+          ranks={rankTeachers(s.teachers)}
+          branches={branches}
+          compareBranches={readable.size > 1}
+          hidden={hidden}
+          table={
+            <Table className={STACKED_ON_PHONE}>
+              <TableCaption className="sr-only">{t("period.teachersCaption", { period: range })}</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("period.columns.teacher")}</TableHead>
+                  <TableHead>{t("period.columns.branches")}</TableHead>
+                  <TableHead className="text-right">{t("period.columns.lines")}</TableHead>
+                  <TableHead className="text-right">{t("period.columns.total")}</TableHead>
+                  <TableHead className="text-right">{t("period.columns.actions")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {s.teachers.map((row) => (
+                  <TableRow key={row.teacherId} data-testid="payroll-teacher-row" data-teacher-id={row.teacherId}>
+                    <TableCell className="min-w-40 whitespace-normal font-medium max-md:w-full">
+                      <Link href={`/staff/payroll/${s.period.id}/teachers/${row.teacherId}`} className="underline-offset-4 hover:underline" aria-label={t("period.viewLabel", { name: row.teacherName })}>
+                        {row.teacherName}
                       </Link>
-                    </Button>
-                    {s.canCalculate && (
-                      <CalculateButton
-                        periodId={s.period.id}
-                        teacherId={row.teacherId}
-                        label={t("period.calculateTeacher")}
-                        ariaLabel={t("period.calculateTeacherLabel", { name: row.teacherName })}
-                        variant="outline"
-                        testId="payroll-calculate-teacher"
-                      />
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                      {row.unpricedLineCount > 0 && (
+                        <Badge variant="warning" className="ml-2" data-testid="payroll-unpriced-flag">
+                          {t("period.unpricedFlag", { count: row.unpricedLineCount })}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-normal">
+                      <ul className="flex flex-col gap-0.5 text-sm">
+                        {row.parts.map((p) => (
+                          <li key={p.statementId} data-testid="payroll-part" data-status={p.status}>
+                            {p.branchName}: <span className="tabular-nums">{formatVnd(p.totalVnd)}</span>
+                            <span className="text-muted-foreground"> · {p.status === "approved" ? t("period.partApproved") : t("period.partDraft")}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">{t("period.sessions", { count: row.taughtLineCount })}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right font-medium tabular-nums" data-testid="payroll-teacher-total">
+                      {formatVnd(row.totalVnd)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      <div className="flex flex-wrap items-start justify-end gap-2">
+                        <Button asChild variant="outline" size="sm" className="min-h-touch min-w-touch md:min-h-0 md:min-w-0">
+                          <Link href={`/staff/payroll/${s.period.id}/teachers/${row.teacherId}`} aria-label={t("period.viewLabel", { name: row.teacherName })}>
+                            {t("period.view")}
+                          </Link>
+                        </Button>
+                        {s.canCalculate && (
+                          <CalculateButton
+                            periodId={s.period.id}
+                            teacherId={row.teacherId}
+                            label={t("period.calculateTeacher")}
+                            ariaLabel={t("period.calculateTeacherLabel", { name: row.teacherName })}
+                            variant="outline"
+                            testId="payroll-calculate-teacher"
+                          />
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          }
+        />
       )}
       {s.teachers.length > 0 && (
         <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border p-3 font-medium">
