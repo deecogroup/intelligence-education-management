@@ -9995,14 +9995,16 @@ export type LessonRef = { sequenceNo: number; title: string };
 export type LessonGap = { offset: number | null; skipped: LessonRef[]; repeated: LessonRef[] };
 export type MoveTarget = { classId: string; code: string; name: string; status: ClassStatus;
   patternSummary: string; teacherName: string | null; roomName: string | null;
-  count: number; maxStudents: number; roomCapacity: number | null };
+  count: number; maxStudents: number; roomCapacity: number | null;
+  slots: { weekday: number; startTime: string; endTime: string }[]; startDate: string;
+  movedOnMin: string; movedOnMax: string; defaultMovedOn: string };   // bounds per target and role
 
 listMoveTargets(tx, ctx, { classId, classEnrolmentId }, now?): Promise<Result<{
   targets: MoveTarget[]; defaultMovedOn: string; movedOnMin: string; movedOnMax: string }>>
 previewStudentMove(tx, ctx, raw, now?): Promise<Result<{ movedOn: string; lastDayInOld: string;
   firstSession: { id: string; startsAt: string } | null; lessonGap: LessonGap;
   capacity: { count: number; maxStudents: number; roomCapacity: number | null; overMaximum: boolean; blockedBy: "room" | "class" | null };
-  clashes: ClashReport }>>                         // writes nothing
+  clashes: ClashReport; sessionCount: number; timeZone: string }>>   // writes nothing
 moveStudentToClass(deps: RosterDeps, ctx, raw): Promise<Result<{ classEnrolmentId: string;
   movedOn: string; overMaximum: boolean; lessonGap: number | null }>>
 ```
@@ -10019,7 +10021,8 @@ Rules (defaults rows 255-259):
 - Capacity: `capacityDecision` of #39 on the target, counting places with `left_on` null or
   `>= movedOn` (room capacity hard; class maximum: owner / branch manager with `reasonCode`).
 - Clashes: `gateClashes` (from `service.ts`) with a draft of the target's non-cancelled sessions
-  from `movedOn` (at most 400, `kinds: ["student"]`, `studentIds: [student]`, `classId: toClassId`)
+  from `movedOn` (at most 400, `kinds: ["student"]`, `studentIds: [student]`, no `classId`:
+  with it the check would also report the target's current students' own clashes, which are not this move's)
   and `excludeSessionIds` = the old class's sessions from `movedOn` (the student leaves them), so
   nothing needs writing before the check. Override with `clashOverride` by
   `schedule.clash_override_roles`; `auditClashOverride(..., via "student_moved")` (add to its `via`
