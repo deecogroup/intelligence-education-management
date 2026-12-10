@@ -39,7 +39,6 @@ export type PeriodSummary = {
   branches: BranchPay[];
 };
 
-/** A total is provisional while any amount is a draft or any session line has no rate yet. */
 /**
  * The rows of the branch comparison: every branch the caller may read, with zero bars for one without statements in this
  * period; a closed (archived) branch with no statements is left out, one that has statements stays.
@@ -53,6 +52,7 @@ export function branchComparisonRows(allowed: readonly { id: string; name: strin
   });
 }
 
+/** A total is provisional while any amount is a draft or any session line has no rate yet. */
 export const isProvisional = (p: Pick<PeriodSummary, "draftPartCount" | "unpricedLineCount">): boolean => p.draftPartCount > 0 || p.unpricedLineCount > 0;
 
 /** Groups statement rows into one summary per period, newest first (start date, then id). */
