@@ -2597,7 +2597,10 @@ export async function insertFreePayrollPeriod(t: SeedCenter, from: string, to: s
   for (let attempt = 0; attempt < 50; attempt++) {
     const startsOn = iso(Date.parse(from) + Math.floor(Math.random() * span) * day);
     const endsOn = iso(Date.parse(startsOn) + (days - 1) * day);
-    const taken = await asOwner(t, async (tx) => ((await tx.execute(sql`select 1 from payroll_period where tenant_id = ${t.id} and starts_on <= ${endsOn} and ends_on >= ${startsOn}`)) as unknown as unknown[]).length > 0);
+    // Free of other periods AND of any session (the seed's taught sessions of the last weeks, or another spec's): a period
+    // statement prices every taught session of its days, so a spec's expected figures only hold in a week nobody teaches in.
+    const taken = await asOwner(t, async (tx) => ((await tx.execute(sql`select 1 from payroll_period where tenant_id = ${t.id} and starts_on <= ${endsOn} and ends_on >= ${startsOn}
+      union all select 1 from class_session where tenant_id = ${t.id} and starts_at >= (${startsOn}::date - 1)::timestamptz and starts_at < (${endsOn}::date + 2)::timestamptz`)) as unknown as unknown[]).length > 0);
     if (taken) continue;
     try {
       return { id: await insertPayrollPeriod(t, startsOn, endsOn), startsOn, endsOn };

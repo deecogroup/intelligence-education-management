@@ -15,8 +15,11 @@ import type { ClassRoster } from "@/features/classes/roster";
 import type { ClassDetail, ClassSessionView } from "@/features/classes/service";
 import type { ClassSessionStatus, ClassStatus } from "@/db/schema";
 import { formatDate, formatDateRange, formatDayMonth, formatTimeRange } from "@/lib/format/date";
+import type { ClassChangeHistoryItem } from "@/features/classes/session-changes";
+import { toLocal } from "@/features/classes/plan";
 import { RelinkLessonsButton } from "./relink-lessons-button";
 import { RosterTab } from "./roster-tab";
+import { SessionEditor, type SessionEditorOptions, type SessionEditorTarget } from "./session-editor";
 
 const CLASS_STATUS_VARIANT: Record<ClassStatus, "secondary" | "success" | "outline"> = {
   planned: "secondary",
@@ -41,14 +44,21 @@ export function ClassDetailView({
   isTeacher,
   roster,
   tab,
+  sessionEditor,
+  history,
 }: {
   detail: ClassDetail;
   branchName: string | null;
   isTeacher: boolean;
   roster: ClassRoster | null;
   tab: "sessions" | "roster";
+  /** Planners of the class's branch, with the feature on (#101): the choices of the session editor. */
+  sessionEditor?: SessionEditorOptions | null;
+  /** The class's schedule change history (#101), for the same planners. */
+  history?: ClassChangeHistoryItem[] | null;
 }) {
   const t = useTranslations("classes");
+  const [target, setTarget] = useState<SessionEditorTarget | null>(null);
   const { cls, sessions, today } = detail;
   const weekdayShort = (d: number) => t(`weekdayShort.${d}` as never);
   const limit = cls.roomCapacity !== null ? Math.min(cls.maxStudents, cls.roomCapacity) : cls.maxStudents;
@@ -112,7 +122,11 @@ export function ClassDetailView({
             today={today}
             classTeacherName={cls.teacherName}
             canRelink={cls.canEdit && !isTeacher}
+            canChange={!!sessionEditor}
+            onChange={setTarget}
           />
+          {sessionEditor && history && <ChangeHistory history={history} sessions={sessions} timeZone={detail.timeZone} />}
+          {sessionEditor && <SessionEditor classId={cls.id} target={target} options={sessionEditor} timeZone={detail.timeZone} onClose={() => setTarget(null)} />}
         </>
       )}
     </div>
@@ -260,6 +274,8 @@ function SessionList({
   today,
   classTeacherName,
   canRelink,
+  canChange,
+  onChange,
 }: {
   classId: string;
   sessions: ClassSessionView[];
@@ -267,7 +283,11 @@ function SessionList({
   classTeacherName: string | null;
   /** Planners of the class's branch: the re-link action (#99 AC2). */
   canRelink: boolean;
+  /** Planners with the feature on: move, cancel and add a session (#101). */
+  canChange: boolean;
+  onChange: (target: SessionEditorTarget) => void;
 }) {
+  const ts = useTranslations("classes.sessionEditor");
   const t = useTranslations("classes");
   const teacherText = useTeacherText();
   const nextId = nextSessionId(sessions, today);
@@ -294,8 +314,35 @@ function SessionList({
         {t("detail.sessions.attendanceOpen")}
       </Link>
     );
+  // Taught and cancelled sessions have no move or cancel (AC4); one with attendance is locked too.
+  const changeButtons = (s: ClassSessionView, card = false) => {
+    if (!canChange || (s.status !== "scheduled" && s.status !== "moved")) return null;
+    if (s.hasAttendance) return <span className="text-xs text-muted-foreground">{ts("locked")}</span>;
+    const size = card ? "min-h-touch md:min-h-0" : "";
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" className={size} aria-label={ts("moveLabel", { n: s.sequenceNo })} onClick={() => onChange({ kind: "move", session: s })} data-move-session={s.sequenceNo}>
+          {ts("move")}
+        </Button>
+        <Button type="button" variant="outline" size="sm" className={size} aria-label={ts("cancelLabel", { n: s.sequenceNo })} onClick={() => onChange({ kind: "cancel", session: s })} data-cancel-session={s.sequenceNo}>
+          {ts("cancel")}
+        </Button>
+      </div>
+    );
+  };
+  const headerActions =
+    canRelink || canChange ? (
+      <div className="flex flex-wrap gap-2">
+        {canChange && (
+          <Button type="button" onClick={() => onChange({ kind: "add" })} data-testid="add-session">
+            {ts("add")}
+          </Button>
+        )}
+        {canRelink && <RelinkLessonsButton classId={classId} />}
+      </div>
+    ) : undefined;
   return (
-    <Section title={t("detail.sessions.title")} testId="class-sessions" actions={canRelink ? <RelinkLessonsButton classId={classId} /> : undefined}>
+    <Section title={t("detail.sessions.title")} testId="class-sessions" actions={headerActions}>
       <div className="hidden md:block">
         <Table>
           <TableCaption className="sr-only">{t("detail.sessions.caption")}</TableCaption>
@@ -310,6 +357,7 @@ function SessionList({
               <TableHead>{t("detail.sessions.teacher")}</TableHead>
               <TableHead>{t("detail.sessions.status")}</TableHead>
               <TableHead>{t("detail.sessions.attendance")}</TableHead>
+              {canChange && <TableHead>{ts("actions")}</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -324,6 +372,7 @@ function SessionList({
                 <TableCell>{teacherText(s)}</TableCell>
                 <TableCell>{status(s)}</TableCell>
                 <TableCell>{attendanceLink(s)}</TableCell>
+                {canChange && <TableCell>{changeButtons(s)}</TableCell>}
               </TableRow>
             ))}
           </TableBody>
@@ -354,10 +403,84 @@ function SessionList({
               <span className="break-words" data-lesson>{t("detail.sessions.cardLesson", { lesson: lessonText(s) })}</span>
               {otherTeacher(s) && <span className="text-muted-foreground">{t("detail.sessions.cardTeacher", { teacher: teacherText(s) })}</span>}
               {attendanceLink(s, true)}
+              {changeButtons(s, true)}
             </li>
           );
         })}
       </ul>
+    </Section>
+  );
+}
+
+/** The class's schedule change history (#101): who is not shown, only what changed, when and why. */
+function ChangeHistory({ history, sessions, timeZone }: { history: ClassChangeHistoryItem[]; sessions: ClassSessionView[]; timeZone: string }) {
+  const t = useTranslations("classes.sessionEditor");
+  const tr = useTranslations("classes.sessionEditor.reasons");
+  const tk = useTranslations("classes.sessionEditor.history");
+  const number = (id: string | null) => sessions.find((s) => s.id === id)?.sequenceNo;
+  const value = (v: ClassChangeHistoryItem["next"]) => {
+    if (!v) return tk("none");
+    const start = toLocal(new Date(v.startsAt), timeZone);
+    const end = toLocal(new Date(v.endsAt), timeZone);
+    const base = { date: formatDate(start.date), time: formatTimeRange(start.time, end.time) };
+    return v.roomName || v.teacherName ? tk("valueRoomTeacher", { ...base, room: v.roomName ?? "—", teacher: v.teacherName ?? "—" }) : tk("value", base);
+  };
+  const when = (iso: string) => {
+    const l = toLocal(new Date(iso), timeZone);
+    return `${formatDate(l.date)} ${l.time}`;
+  };
+  const change = (c: ClassChangeHistoryItem) => (
+    <div className="flex flex-col gap-0.5">
+      <span className="font-medium">{tk(`kind.${c.kind}`)}</span>
+      {c.previous && <span className="text-muted-foreground tabular-nums">{tk("from", { value: value(c.previous) })}</span>}
+      {c.next && <span className="tabular-nums">{tk("to", { value: value(c.next) })}</span>}
+    </div>
+  );
+  const sessionNo = (c: ClassChangeHistoryItem) => number(c.classSessionId) ?? tk("removedSession");
+  return (
+    <Section title={tk("title")} testId="class-change-history">
+      {history.length === 0 ? (
+        <p className="text-sm text-muted-foreground" data-testid="class-change-history-empty">
+          {tk("empty")}
+        </p>
+      ) : (
+        <>
+          <div className="hidden md:block">
+            <Table>
+              <TableCaption className="sr-only">{tk("caption")}</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{tk("when")}</TableHead>
+                  <TableHead className="text-right">{tk("session")}</TableHead>
+                  <TableHead>{tk("change")}</TableHead>
+                  <TableHead>{tk("reason")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {history.map((c) => (
+                  <TableRow key={c.id} data-change={c.kind}>
+                    <TableCell className="tabular-nums">{when(c.changedAt)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{sessionNo(c)}</TableCell>
+                    <TableCell>{change(c)}</TableCell>
+                    <TableCell>{c.reasonCode ? tr(c.reasonCode) : "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <ul className="flex flex-col gap-3 md:hidden" aria-label={tk("caption")}>
+            {history.map((c) => (
+              <li key={c.id} className="flex flex-col gap-1 rounded-md border p-3 text-sm" data-change={c.kind}>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {when(c.changedAt)} · {t("history.session")} {sessionNo(c)}
+                </span>
+                {change(c)}
+                {c.reasonCode && <span className="text-muted-foreground">{tr(c.reasonCode)}</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </Section>
   );
 }

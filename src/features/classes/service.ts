@@ -26,6 +26,7 @@ import { and, asc, eq, inArray, isNull, or, gte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import {
+  attendance,
   branch,
   CLASS_STATUSES,
   classEnrolment,
@@ -142,7 +143,7 @@ export const classUpdateSchema = z.strictObject({
 export type ClassUpdateInput = z.input<typeof classUpdateSchema>;
 
 /** Field errors of a zod failure: `slots.<i>` for a slot, else the top-level field. */
-const fieldErrors = (error: z.ZodError) =>
+export const fieldErrors = (error: z.ZodError) =>
   Object.fromEntries(
     error.issues.map((i) => [
       i.path[0] === "slots" && typeof i.path[1] === "number" ? `slots.${i.path[1]}` : String(i.path[0] ?? "form"),
@@ -162,13 +163,13 @@ function planProblems(input: { slots: Slot[]; maxStudents: number; minStudents: 
 }
 
 type PgError = { code?: string; constraint_name?: string; message?: string };
-const pgError = (e: unknown): PgError => {
+export const pgError = (e: unknown): PgError => {
   const err = e as PgError & { cause?: PgError };
   return err.cause ?? err;
 };
 
 /** class_guard's refusals and the keys this service can meet, as field errors (others rethrow). */
-function guardFailure(e: unknown): Result<never> | null {
+export function guardFailure(e: unknown): Result<never> | null {
   const c = pgError(e);
   if (c.code === "23514") {
     const byMessage: [string, string, ErrorCode][] = [
@@ -198,7 +199,7 @@ function guardFailure(e: unknown): Result<never> | null {
 const entity = (id?: string) => ({ entity: { type: "class" as const, id } });
 
 /** The tenant's time zone (patterns are local times there). */
-async function tenantTimeZone(tx: Tx, tenantId: string): Promise<string> {
+export async function tenantTimeZone(tx: Tx, tenantId: string): Promise<string> {
   const [row] = await tx.select({ tz: tenant.timeZone }).from(tenant).where(eq(tenant.id, tenantId));
   return row?.tz ?? "Asia/Ho_Chi_Minh";
 }
@@ -363,7 +364,7 @@ export type ClassSaved = {
 };
 
 /** The teacher (any branch of the center; RLS: tenant) and the room (in `branchId`, RLS: user's branches), or not found. */
-async function references(tx: Tx, ctx: PermissionContext, branchId: string, teacherId: string | null, roomId: string | null) {
+export async function references(tx: Tx, ctx: PermissionContext, branchId: string, teacherId: string | null, roomId: string | null) {
   const [t] = teacherId
     ? await tx.select({ id: teacher.id }).from(teacher).where(and(eq(teacher.tenantId, ctx.tenantId), eq(teacher.id, teacherId)))
     : [null];
@@ -411,7 +412,7 @@ const patternRows = (ctx: PermissionContext, c: { id: string; branchId: string }
 
 /** What a save with the given changes puts to the check (the architect's table, issue #100). */
 type EditFlags = { schedule: boolean; teacher: boolean; room: boolean; max: boolean };
-type Proposal = { draft: ClashDraft; plannedEndDate: string | null } | null;
+export type Proposal = { draft: ClashDraft; plannedEndDate: string | null } | null;
 
 async function createProposal(
   tx: Tx,
@@ -487,10 +488,10 @@ async function editProposal(
   };
 }
 
-type Gate = { failure: Result<never> | null; warnings: Clash[]; overridden: Clash[]; reasonCode: ClashOverrideReasonCode | null };
+export type Gate = { failure: Result<never> | null; warnings: Clash[]; overridden: Clash[]; reasonCode: ClashOverrideReasonCode | null };
 
 /** Runs the check and applies the table of the contract: blocked, override needed, not allowed, or fine. */
-async function gateClashes(
+export async function gateClashes(
   tx: Tx,
   ctx: PermissionContext,
   proposal: Proposal,
@@ -519,11 +520,11 @@ async function gateClashes(
 }
 
 /** `class.clash_overridden`, in the save's savepoint, after the class entry (ids, codes, counts, instants only). */
-async function auditClashOverride(
+export async function auditClashOverride(
   sp: Tx,
   gate: Gate,
   c: { id: string; branchId: string },
-  via: "class_created" | "class_updated",
+  via: "class_created" | "class_updated" | "session_moved" | "session_added",
   request: AuditRequest | undefined,
 ) {
   if (gate.overridden.length === 0 || !gate.reasonCode) return;
@@ -550,7 +551,7 @@ async function auditClashOverride(
 }
 
 /** A concurrent writer took the room between the check and the write (23P01): name what is in the way now. */
-async function roomTakenFailure(tx: Tx, ctx: PermissionContext, proposal: Proposal): Promise<Result<never>> {
+export async function roomTakenFailure(tx: Tx, ctx: PermissionContext, proposal: Proposal): Promise<Result<never>> {
   let clashes: Clash[] = [];
   if (proposal) {
     try {
@@ -562,7 +563,7 @@ async function roomTakenFailure(tx: Tx, ctx: PermissionContext, proposal: Propos
   return fail("class.room_double_booked", { fields: { roomId: "class.room_double_booked" }, details: { clashes } });
 }
 
-const isRoomTaken = (e: unknown) => {
+export const isRoomTaken = (e: unknown) => {
   const c = pgError(e);
   return c.code === "23P01" && c.constraint_name === "room_double_booking";
 };
@@ -896,10 +897,16 @@ export type ClassSessionView = {
   roomName: string | null;
   teacherName: string | null;
   substituteName: string | null;
+  /** The session's own room and teacher (ids, for the session editor, #101) and its version. */
+  roomId: string | null;
+  teacherId: string | null;
+  version: number;
   status: ClassSessionStatus;
   /** The syllabus lesson planned for the session (#99), when there is one the user may read. */
   lessonNumber: number | null;
   lessonTitle: string | null;
+  /** Attendance is recorded: the session is not moved or cancelled any more (#101). */
+  hasAttendance: boolean;
 };
 
 export type ClassDetail = { cls: ClassView; timeZone: string; today: string; sessions: ClassSessionView[] };
@@ -930,11 +937,15 @@ export async function getClassDetail(tx: Tx, ctx: PermissionContext, classId: st
       startsAt: classSession.startsAt,
       endsAt: classSession.endsAt,
       status: classSession.status,
+      roomId: classSession.roomId,
+      teacherId: classSession.teacherId,
+      version: classSession.version,
       roomName: room.name,
       teacherName: teacher.fullName,
       substituteName: substitute.fullName,
       lessonNumber: syllabusLesson.sequenceNo,
       lessonTitle: syllabusLesson.title,
+      hasAttendance: sql<boolean>`exists (select 1 from ${attendance} a where a.tenant_id = ${classSession.tenantId} and a.class_session_id = ${classSession.id})`,
     })
     .from(classSession)
     .leftJoin(syllabusLesson, and(eq(syllabusLesson.tenantId, classSession.tenantId), eq(syllabusLesson.id, classSession.syllabusLessonId)))
@@ -955,9 +966,13 @@ export async function getClassDetail(tx: Tx, ctx: PermissionContext, classId: st
       roomName: r.roomName,
       teacherName: r.teacherName,
       substituteName: r.substituteName,
+      roomId: r.roomId,
+      teacherId: r.teacherId,
+      version: r.version,
       status: r.status,
       lessonNumber: r.lessonNumber,
       lessonTitle: r.lessonTitle,
+      hasAttendance: r.hasAttendance,
     };
   });
   return { cls, timeZone, today: todayIn(timeZone, now), sessions };

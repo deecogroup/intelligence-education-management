@@ -6,10 +6,14 @@ import { z } from "zod";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { branch, withTenant } from "@/db";
 import { getClassRoster } from "@/features/classes/roster";
-import { getClassDetail } from "@/features/classes/service";
+import { getClassDetail, listClassFormOptions } from "@/features/classes/service";
+import { getClassChangeHistory } from "@/features/classes/session-changes";
+import { sessionChangesEnabled } from "@/features/classes/session-changes-flag";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess } from "@/lib/permissions";
+import type { ClassChangeHistoryItem } from "@/features/classes/session-changes";
 import { ClassDetailView } from "./class-detail-view";
+import type { SessionEditorOptions } from "./session-editor";
 
 // Class detail (issue #38 AC6, AC8): the class's sessions as a list and a weekly calendar.
 // Every staff role that reads classes opens it for the classes of its branches (a teacher: only
@@ -49,7 +53,21 @@ async function ClassDetailContent({ params, searchParams }: Pick<PageProps<"/sta
       .from(branch)
       .where(and(eq(branch.tenantId, session.ctx.tenantId), eq(branch.id, detail.cls.branchId)));
     const roster = await getClassRoster(tx, session, detail.cls);
-    return { detail, branchName: b?.name ?? null, roster };
+    // One-off session changes (#101): planners of the class's branch, feature on.
+    let editor: { options: SessionEditorOptions; history: ClassChangeHistoryItem[] } | null = null;
+    if (sessionChangesEnabled() && detail.cls.canEdit && session.role !== "teacher") {
+      const [opts] = await listClassFormOptions(tx, session, [detail.cls.branchId]);
+      editor = {
+        options: {
+          teachers: opts?.teachers ?? [],
+          rooms: (opts?.rooms ?? []).map((r) => ({ id: r.id, name: r.name })),
+          classTeacherId: detail.cls.teacherId,
+          classRoomId: detail.cls.roomId,
+        },
+        history: await getClassChangeHistory(tx, session, detail.cls.id, detail.cls.branchId),
+      };
+    }
+    return { detail, branchName: b?.name ?? null, roster, editor };
   });
   if (!found) notFound();
   const tab = (await searchParams).tab === "roster" && found.roster ? "roster" : "sessions";
@@ -60,6 +78,8 @@ async function ClassDetailContent({ params, searchParams }: Pick<PageProps<"/sta
       isTeacher={session.role === "teacher"}
       roster={found.roster}
       tab={tab}
+      sessionEditor={found.editor?.options ?? null}
+      history={found.editor?.history ?? null}
     />
   );
 }

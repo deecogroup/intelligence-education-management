@@ -107,6 +107,11 @@ export const ERROR_CODES = [
   "classes.left_before_joined",
   "classes.left_before_attendance",
   "classes.left_after_current",
+  // One-off session changes (#101)
+  "class_sessions.taught",
+  "class_sessions.has_attendance",
+  "class_sessions.cancelled",
+  "class_sessions.in_past",
   // Trial lessons (#154)
   "trials.lead_closed",
   "trials.other_branch",
@@ -432,6 +437,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "classes.schedule_locked": 409,
   "classes.status_locked": 409,
   "classes.class_closed": 409,
+  "class_sessions.taught": 409,
+  "class_sessions.has_attendance": 409,
+  "class_sessions.cancelled": 409,
+  "class_sessions.in_past": 409,
   "classes.joined_before_start": 422,
   "classes.joined_in_past": 422,
   "classes.joined_too_late": 422,
