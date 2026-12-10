@@ -67,6 +67,7 @@ import {
   SIGN_IN_FAILURE_REASONS,
   SIGN_IN_METHODS,
   TRIAL_CONFIRMATION_OUTCOMES,
+  AUDIT_ACTIONS,
   type AuditAction,
 } from "./actions";
 
@@ -1364,7 +1365,22 @@ export const AUDIT_METADATA_SCHEMAS = {
     pendingCount: COUNT,
     decidedCount: COUNT,
   },
-  // Leave decisions (#105, migration 0107): the decision, ids, dates and counts; never the reason,
+  // Audit log viewer (#180, migration 0110): the filters used and paging only; never a search
+  // text, a figure or anything the listed entries say. Dates are local days (tenant zone).
+  "audit_log.viewed": {
+    /** Filter: entries by this staff login. */
+    userId: z.uuid(),
+    /** Filter: entries of this action. */
+    action: z.enum(AUDIT_ACTIONS),
+    /** Filter: first and last local day. */
+    from: DATE,
+    to: DATE,
+    /** Filter: entries at this branch. */
+    branchId: z.uuid(),
+    /** A page after the first was asked for (the cursor itself is not stored). */
+    paged: z.boolean(),
+  },
+  // Leave decisions (#105, migration 0111): the decision, ids, dates and counts; never the reason,
   // the note or a time of day.
   "leave.decided": {
     teacherId: z.uuid(),

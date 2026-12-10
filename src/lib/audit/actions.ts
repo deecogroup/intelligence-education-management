@@ -625,7 +625,15 @@ export const AUDIT_ACTIONS = [
   "leave.requested",
   /** A leave request was withdrawn; its pending parts are withdrawn with it (#104 AC4). */
   "leave.withdrawn",
-  // Leave decisions (#105, migration 0107). Entity = the `leave_request_part`, branch = the part's
+  /**
+   * The owner opened or paged the audit log screen (#180 AC4, migration 0110). Entity = the
+   * `tenant` (the screen spans every branch), branch = null. One entry per page load. Metadata:
+   * the filters used (ids, an action name, dates) and whether a later page was asked for; never a
+   * figure, a name or what the entries shown say. Not restricted: it carries no figure of a
+   * restricted family, and only the owner may view the audit log anyway.
+   */
+  "audit_log.viewed",
+  // Leave decisions (#105, migration 0111). Entity = the `leave_request_part`, branch = the part's
   // branch (so a manager of another branch never reads it). Metadata: the decision, dates, ids and
   // counts; never the reason, the decision's note or a time of day. Not restricted.
   /** The owner or a branch manager approved or declined one branch's part of a leave request (#105 AC6). */

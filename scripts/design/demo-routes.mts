@@ -20,8 +20,9 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //   FEATURE_LEAVE_REQUESTS (#104, #105): /teacher/leave, /teacher/leave/new, /teacher/notifications,
   //     /staff/leave (inbox), /staff/leave/:id, /staff/leave/parts/:id, /staff/leave/cover, /staff/notifications.
   // Seeds below are the entry points that no seed page links to; detail pages are reached from them.
+  // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   owner: {
-    seeds: ["/staff", "/staff/leave", "/staff/leave/cover", "/staff/teachers/availability", "/staff/notifications"],
+    seeds: ["/staff", "/staff/leave", "/staff/leave/cover", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log"],
     prefixes: ["/staff"],
   },
   teacher: {
@@ -40,7 +41,7 @@ export const PUBLIC_PAGES: { path: string; center: boolean }[] = [
 
 /**
  * Never fetched, never linked to a captured page: dev tools (fake outbox), API and downloads,
- * signed links, the audit log, security and account screens, sign-in and sign-out actions, exports.
+ * signed links, security and account screens, sign-in and sign-out actions, exports.
  * Matched against the app path (no base path, no query).
  */
 export const EXCLUDE: RegExp[] = [

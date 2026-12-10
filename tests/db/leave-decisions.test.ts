@@ -1,4 +1,4 @@
-// Leave decisions (issue #105, migration 0107): a branch's part is decided by the plain app UPDATE
+// Leave decisions (issue #105, migration 0111): a branch's part is decided by the plain app UPDATE
 // under leave_request_part_decide (the owner, or a manager of that branch; nobody else changes a
 // row); the teacher's own login is told of each decision (leave.approved / leave.declined, trigger
 // leave_request_part_decision_notify, never the decider, nothing for a teacher without a login);
@@ -18,7 +18,8 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import type { RequestContext, UserContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0106, ROLLBACK_0106 } from "./rollback-0106";
-import { CLEAR_0107, DOWN_0107, REAPPLY_0107, ROLLBACK_0107, UP_0107 } from "./rollback-0107";
+import { REAPPLY_0110, ROLLBACK_0110 } from "./rollback-0110";
+import { CLEAR_0111, DOWN_0111, REAPPLY_0111, ROLLBACK_0111, UP_0111 } from "./rollback-0111";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -149,7 +150,7 @@ describe("who decides a part (0086 policies, #105 AC1, AC4)", () => {
   });
 });
 
-describe("the teacher is told of each decision (0107, #105 AC3)", () => {
+describe("the teacher is told of each decision (0111, #105 AC3)", () => {
   it("one leave.approved / leave.declined notice per part to the teacher's login, with the note readable; nothing to the decider", async () => {
     const r = await inRolledBack(teacherCtx(), async (tx) => {
       const parts = await rows<Part>(tx, submit(T1.id, "2027-01-20", "2027-01-22"));
@@ -207,7 +208,7 @@ describe("the teacher is told of each decision (0107, #105 AC3)", () => {
   });
 });
 
-describe("needs substitute, derived (0107, #105 AC1, AC2; #106)", () => {
+describe("needs substitute, derived (0111, #105 AC1, AC2; #106)", () => {
   it("a pending part lists its sessions without the flag; approval flags them and puts them on the branch's list", async () => {
     const r = await inRolledBack(teacherCtx(), async (tx) => {
       const parts = await rows<Part>(tx, submit(T1.id, "2027-01-20", "2027-01-22"));
@@ -279,7 +280,7 @@ describe("needs substitute, derived (0107, #105 AC1, AC2; #106)", () => {
   });
 });
 
-describe("leave.decided audit action (0107, #105 AC6)", () => {
+describe("leave.decided audit action (0111, #105 AC6)", () => {
   it("is in the CHECK and not restricted", async () => {
     const got = await inRolledBack(owner(), async (tx) => {
       const [cat] = await rows<{ c: string | null }>(tx, sql`select app_audit_action_category('leave.decided') as c`);
@@ -293,13 +294,13 @@ describe("leave.decided audit action (0107, #105 AC6)", () => {
   });
 });
 
-describe("rollback of 0107 (drizzle/down/0107_leave_decisions.sql)", () => {
+describe("rollback of 0111 (drizzle/down/0111_leave_decisions.sql)", () => {
   class Done extends Error {}
   it("refuses while leave.decided entries exist; drops the trigger, readers, kinds and action; the up file restores them", async () => {
     const pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     const state = async (tx: postgres.TransactionSql) =>
       (
-        await tx<{ trigger: number; readers: number; kinds: boolean; action: boolean; older: boolean }[]>`
+        await tx<{ trigger: number; readers: number; kinds: boolean; action: boolean; older: boolean; viewed: boolean }[]>`
           select (select count(*)::int from pg_trigger where tgname = 'leave_request_part_decision_notify') as trigger,
                  (select count(*)::int from pg_proc where proname in ('app_leave_part_sessions', 'app_leave_needs_substitute')) as readers,
                  (select pg_get_constraintdef(oid) like '%''leave.declined''%'
@@ -307,7 +308,9 @@ describe("rollback of 0107 (drizzle/down/0107_leave_decisions.sql)", () => {
                  (select pg_get_constraintdef(oid) like '%''leave.decided''%'
                     from pg_constraint where conname = 'audit_log_action_check') as action,
                  (select pg_get_constraintdef(oid) like '%''leave.withdrawn''%'
-                    from pg_constraint where conname = 'audit_log_action_check') as older`
+                    from pg_constraint where conname = 'audit_log_action_check') as older,
+                 (select pg_get_constraintdef(oid) like '%''audit_log.viewed''%'
+                    from pg_constraint where conname = 'audit_log_action_check') as viewed`
       )[0];
     let out: Record<string, unknown> | undefined;
     try {
@@ -318,28 +321,31 @@ describe("rollback of 0107 (drizzle/down/0107_leave_decisions.sql)", () => {
                  values (${A.id}, 'system', 'leave.decided', 'leave_request_part', ${T1.id}, ${B1})`;
         await tx`alter table audit_log force row level security`;
         const refused = await tx
-          .savepoint((sp) => sp.unsafe(DOWN_0107))
+          .savepoint((sp) => sp.unsafe(DOWN_0111))
           .then(() => "ran")
-          .catch((e: Error) => (/remove them by hand before rolling back 0107/.test(e.message) ? "refused" : e.message));
+          .catch((e: Error) => (/remove them by hand before rolling back 0111/.test(e.message) ? "refused" : e.message));
         // A decision notice is deleted by the down script (the old kind list would refuse it).
         await tx`alter table notification no force row level security`;
         await tx`insert into notification (tenant_id, recipient_user_id, kind, entity_type, entity_id)
                  values (${A.id}, ${user("teacher").id}, 'leave.declined', 'leave_request_part', ${T1.id})`;
         await tx`alter table notification force row level security`;
-        await tx.unsafe(CLEAR_0107);
-        await tx.unsafe(DOWN_0107);
+        await tx.unsafe(CLEAR_0111);
+        await tx.unsafe(DOWN_0111);
         const down = await state(tx);
         await tx`alter table notification no force row level security`;
         const [{ left }] = await tx<{ left: number }[]>`select count(*)::int as left from notification where kind in ('leave.approved', 'leave.declined')`;
         await tx`alter table notification force row level security`;
-        await tx.unsafe(UP_0107);
+        await tx.unsafe(UP_0111);
         const up = await state(tx);
-        await tx.unsafe(ROLLBACK_0107);
-        await tx.unsafe(REAPPLY_0107);
+        await tx.unsafe(ROLLBACK_0111);
+        await tx.unsafe(REAPPLY_0111);
+        await tx.unsafe(ROLLBACK_0110);
+        const at0106 = await state(tx);
+        await tx.unsafe(REAPPLY_0110);
         await tx.unsafe(ROLLBACK_0106);
         const at0105 = await state(tx);
         await tx.unsafe(REAPPLY_0106);
-        out = { before, refused, down, left, up, at0105, last: await state(tx) };
+        out = { before, refused, down, left, up, at0106, at0105, last: await state(tx) };
         throw new Done();
       });
     } catch (e) {
@@ -347,19 +353,24 @@ describe("rollback of 0107 (drizzle/down/0107_leave_decisions.sql)", () => {
     } finally {
       await pg.end({ timeout: 5 });
     }
-    const on = { trigger: 1, readers: 2, kinds: true, action: true, older: true };
-    const off = { trigger: 0, readers: 0, kinds: false, action: false, older: true };
+    const on = { trigger: 1, readers: 2, kinds: true, action: true, older: true, viewed: true };
+    // The down restores 0110's audit action list (audit_log.viewed kept) and 0106's kinds.
+    const off = { trigger: 0, readers: 0, kinds: false, action: false, older: true, viewed: true };
     expect(out).toEqual({
       before: on,
       refused: "refused",
       down: off,
       left: 0,
       up: on,
+      // 0110 rolled back too (ROLLBACK_0110 runs ROLLBACK_0111 first): 0106's audit action list.
+      at0106: { ...off, viewed: false },
       // 0106 rolled back too: no notification table (kinds NULL) and no leave.* actions.
-      at0105: { trigger: 0, readers: 0, kinds: null, action: false, older: false },
+      at0105: { trigger: 0, readers: 0, kinds: null, action: false, older: false, viewed: false },
       last: on,
     });
-    expect(ROLLBACK_0106.startsWith(`${ROLLBACK_0107}\n`)).toBe(true);
-    expect(REAPPLY_0106.endsWith(`\n${REAPPLY_0107}`)).toBe(true);
+    expect(ROLLBACK_0110.startsWith(`${ROLLBACK_0111}\n`)).toBe(true);
+    expect(REAPPLY_0110.endsWith(`\n${REAPPLY_0111}`)).toBe(true);
+    expect(ROLLBACK_0106.startsWith(`${ROLLBACK_0110}\n`)).toBe(true);
+    expect(REAPPLY_0106.endsWith(`\n${REAPPLY_0110}`)).toBe(true);
   });
 });
