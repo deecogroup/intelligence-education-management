@@ -22,7 +22,10 @@ import { fillSignIn, SEED_PASSWORD, signIn } from "./sign-in";
 //  - AC1/AC6: the teacher sets ranges, a second range and a day off on the phone; overlapping ranges are refused
 //    next to the day; the plan is there after a reload; one audit entry without times.
 //  - AC2: a range at the second branch closer than the travel buffer is refused with the reason and the other
-//    branch's name; a branch-1 manager sees "another branch" instead of its name; exactly the buffer is saved.
+//    branch's name; a branch-1 manager sees "another branch" instead of its name; a range well apart is saved.
+//    center-rules.spec.ts (desktop) changes schedule.travel_buffer_minutes of center A for a moment (45 or 60), so
+//    nothing here depends on the buffer's value: the refused gap (20 minutes) is shorter and the saved gap (2 hours)
+//    longer than any value it sets. "Exactly the buffer is allowed" is checked in tests/db/availability-service.test.ts.
 //  - AC4: hours that leave a session uncovered list it as a warning; saving anyway changes no session.
 //  - AC3: the manager's week grid shows available, busy (times only) and off; AC5: the accountant and sales read
 //    only; a teacher is refused the grid.
@@ -155,7 +158,7 @@ test("a teacher sets ranges and a day off on the phone, overlapping ranges are r
   expect(JSON.stringify(entries[0].data)).not.toMatch(/\d\d:\d\d/);
 });
 
-test("a range at the other branch closer than the travel time is refused with the reason; exactly the buffer is saved", async ({ page, baseURL }) => {
+test("a range at the other branch closer than the travel time is refused with the reason; a range well apart is saved", async ({ page, baseURL }) => {
   await signInTeacher(page, baseURL);
   await page.goto(url(baseURL, "/teacher/availability"));
   // Branch 1: Thursday 09:00-12:00 added to the plan.
@@ -173,15 +176,15 @@ test("a range at the other branch closer than the travel time is refused with th
   await saveButton(b2).click();
   const clash = b2.getByTestId("availability-clash");
   await expect(clash).toBeVisible();
-  await expect(clash).toContainText("chưa đủ 30 phút di chuyển");
+  await expect(clash).toContainText(/chưa đủ \d+ phút di chuyển/);
   await expect(clash).toContainText(`tại ${B1.name}`);
   // An overlap is a different reason.
   await setRange(b2, 4, 1, "11:00", "14:00");
   await saveButton(b2).click();
   await expect(b2.getByTestId("availability-clash")).toContainText("trùng với giờ rảnh");
   await expect(b2.getByTestId("availability-clash")).not.toContainText("chưa đủ");
-  // Exactly the buffer apart is allowed.
-  await setRange(b2, 4, 1, "12:30", "14:00");
+  // Two hours apart is allowed (longer than any buffer another spec sets meanwhile).
+  await setRange(b2, 4, 1, "14:00", "15:30");
   await saveButton(b2).click();
   await expect(page.getByText("Đã lưu lịch rảnh.")).toBeVisible();
   await expect(b2.getByTestId("availability-clash")).toHaveCount(0);
@@ -197,8 +200,8 @@ test("a branch manager sees another branch's hours only as 'another branch', and
   const b1 = card(page, B1.name);
   await expect(dayOf(b1, 4).getByLabel("Khung giờ 1: Từ")).toHaveValue("09:00");
 
-  // Thursday until 13:00 overlaps branch 2's 12:30: refused as "another branch".
-  await setRange(b1, 4, 1, "09:00", "13:00");
+  // Thursday until 14:30 overlaps branch 2's 14:00: refused as "another branch".
+  await setRange(b1, 4, 1, "09:00", "14:30");
   await saveButton(b1).click();
   const clash = b1.getByTestId("availability-clash");
   await expect(clash).toContainText("ở chi nhánh khác");
