@@ -28,7 +28,17 @@ async function shot(page: Page, info: TestInfo, name: string, part?: Locator) {
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
   const path = `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`;
-  await (part ? part.screenshot({ path }) : page.screenshot({ path, fullPage: true }));
+  if (part) {
+    // The dialog scrolls inside the viewport: grow the viewport so the whole dialog (with its buttons) is captured.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size?.width ?? 1280, height: 1800 });
+    await part.screenshot({ path });
+    await page.setViewportSize(size ?? { width: 1280, height: 800 });
+  } else {
+    // The page content without the sticky header and sidebar, which a full-page capture repeats mid-page.
+    await page.addStyleTag({ content: "header, [data-sonner-toaster], [role=status] { visibility: hidden !important; }" });
+    await page.locator("main").first().screenshot({ path });
+  }
 }
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 const rosterRow = (page: Page, info: TestInfo, code: string) => (isDesktop(info) ? page.locator(`[data-roster-row="${code}"]`) : page.locator(`[data-roster-card="${code}"]`));
