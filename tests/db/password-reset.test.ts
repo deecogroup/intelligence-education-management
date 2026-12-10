@@ -294,7 +294,8 @@ describe("app_password_reset_request (AC1, AC3)", () => {
   it("an active login gets a queued password_reset staff message; unknown and inactive emails get none", async () => {
     const out = await scenario(async (tx, as) => {
       const teacher = userOf("teacher");
-      await as(system());
+      // Only the owner changes a login (0118).
+      await as(staff("owner"));
       await tx.execute(sql`update app_user set status = 'disabled' where id = ${userOf("accountant").id}`);
       await as(anonymous());
       const active = await request(tx, { email: `  ${teacher.email.toUpperCase()} `, hmac: hmac("active") });
@@ -482,6 +483,7 @@ describe("app_password_reset_mint (the worker's minter)", () => {
         sql`update staff_message set status = 'sent', channel = 'fake', attempts = 1, last_attempt_at = now(), cost_vnd = 0, sent_at = now() where id = ${sent}`,
       );
       const disabled = await queuedReset(tx, as, "accountant");
+      await as(staff("owner"));
       await tx.execute(sql`update app_user set status = 'disabled' where id = ${userOf("accountant").id}`);
       const ok = await queuedReset(tx, as, "teacher");
       await as(system());

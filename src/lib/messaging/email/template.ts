@@ -35,6 +35,15 @@ export function renderStaffEmail(input: {
   return { subject: t("subject", values), text: t("body", values) };
 }
 
+/** A staff invitation link is valid for 72 hours (issue #77; the database allows 72 at most). Change here and in contract.ts together. */
+export const STAFF_INVITATION_VALID_HOURS = 72;
+
+/** `72 giờ` for the staff invitation. */
+export function staffInvitationValidity(locale: Locale = "vi"): string {
+  const t = createTranslator({ locale, messages: vi, namespace: "messageTemplates.staffEmail" });
+  return t("hours", { count: STAFF_INVITATION_VALID_HOURS });
+}
+
 /** `60 phút` for the password reset. */
 export function passwordResetValidity(locale: Locale = "vi"): string {
   const t = createTranslator({ locale, messages: vi, namespace: "messageTemplates.staffEmail" });

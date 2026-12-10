@@ -65,6 +65,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   // Commission rules (issue #151, defaults row 36): the owner edits; accountants and branch managers read;
   // sales only when the center allows it (the page and the nav check the setting too); HR and teachers: 403.
   "settings/commission-rules": { action: "read", resource: "commission_rules" },
+  // Users (issue #77, ADR 0004 §10): the owner only (resource `users`); everyone else is refused (403).
+  "settings/users": { action: "read", resource: "users" },
   // Audit log (issue #180): the owner only (the `settings` resource); everyone else is refused (403).
   "settings/audit-log": { action: "read", resource: "settings" },
 };

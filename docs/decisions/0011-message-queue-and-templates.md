@@ -889,6 +889,11 @@ rows.
 - **Rollback** (`drizzle/down/0112_staff_message.sql`): refuses while a staff message is
   `queued` or `sending`, then drops the function, the table with its rows (ids and delivery
   facts only) and the guard.
+- **Invitations (amendment for #77, `0118`, ADR `0004` §10):** `recipient_allowed` for a
+  `staff_invitation` also needs it to be the login's newest invitation (an older one still queued
+  when the owner resends fails as `recipient_not_allowed`), and filing an invitation ends the
+  login's live link at once (trigger `staff_message_invitation_resent`). The link table is
+  `staff_invitation_token`, minted by `app_staff_invitation_mint` (72 hours).
 
 ## Consequences
 

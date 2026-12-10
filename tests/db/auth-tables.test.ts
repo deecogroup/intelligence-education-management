@@ -241,8 +241,10 @@ describe("session", () => {
       // as the owner.
       await tx.insert(session).values(row);
       await tx.execute(
-        sql`select set_config('app.user_id', ${ownerOf(A).id}, true), set_config('app.role', 'owner', true)`,
+        sql`select set_config('app.actor_type', 'user', true), set_config('app.user_id', ${ownerOf(A).id}, true),
+                   set_config('app.role', 'owner', true)`,
       );
+      // Only the owner deletes a login (0118, app_user_owner_delete).
       await tx.execute(sql`delete from app_user where id = ${row.userId}`);
       return countSessionsByHash(tx, row.tokenHash);
     });

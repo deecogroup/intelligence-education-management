@@ -921,6 +921,9 @@ describe("overdue follow-up tasks (#118)", () => {
       for (const role of ["hr", "teacher", "sales"] as const) out[role] = (await fails(tx, assign(userId(role)))).constraint;
       await tx.execute(assign(userId("accountant")));
       await as(tx, seeded("owner"));
+      // A second active owner first: a center keeps at least one (0118, app_user_last_owner_guard).
+      await tx.execute(sql`insert into app_user (tenant_id, email, full_name, role, status)
+                           values (${A.id}, 'chu.hai@mau-a.example', 'Chủ Hai (Mẫu)', 'owner', 'active')`);
       await tx.execute(sql`update app_user set status = 'disabled' where id = ${userId("owner")}`);
       await as(tx, seeded("branch_manager"));
       out.disabled = (await fails(tx, assign(userId("owner")))).constraint;

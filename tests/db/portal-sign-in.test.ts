@@ -1387,6 +1387,14 @@ describe("SECURITY DEFINER inventory", () => {
       "app_sales_leaderboard(p_month date, p_branch_ids uuid[])",
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
+      // 0118_staff_invitations (#77, ADR 0004 §10): the only paths to staff_invitation_token.
+      // System: the worker's minter (newest invitation to an invited login only). Anonymous: the
+      // link check (no personal data), the redeem (credential, status invited -> active, sessions)
+      // and the cleanup.
+      "app_staff_invitation_check(p_token_hash text)",
+      "app_staff_invitation_cleanup()",
+      "app_staff_invitation_mint(p_staff_message_id uuid, p_token_hash text)",
+      "app_staff_invitation_redeem(p_token_hash text, p_password_hash text)",
       "app_student_codes_taken(p_codes text[])",
       // 0060_student_former_branch (#167 QA): trigger on student.branch_id; the only writer of
       // student_former_branch (code and name at the branch left; the app has SELECT only), bound by
@@ -1426,6 +1434,10 @@ describe("SECURITY DEFINER inventory", () => {
       // lead policies' owner-role twins (app.trial_done_writer on around its writes, put back);
       // returns ids only.
       "app_trial_sync_done(p_class_session_id uuid)",
+      // 0118 (#77 AC4): trigger on app_user status / email; deletes the login's sessions when it
+      // leaves `active` (bound by session's policies: the owner or the anonymous actor) and ends
+      // its live invitation link when it is disabled or its email changes. Not executable by the app.
+      "app_user_status_effects()",
       // 0032, replaced by 0038, 0041 and 0048 (#87: no payment_voided request for an imported payment).
       "app_void_payment(p_payment_id uuid, p_reason text)",
       "attendance_guard()",
@@ -1460,6 +1472,9 @@ describe("SECURITY DEFINER inventory", () => {
       "resolve_tenant(p_subdomain text)",
       // 0086 (#76): the busy slot of a booked room booking's teacher.
       "room_booking_busy_sync()",
+      // 0118 (#77): trigger on a new staff_invitation message; ends the login's live invitation
+      // link as `resent` (the owner's request cannot write staff_invitation_token). Not executable by the app.
+      "staff_message_invitation_resent()",
     ]);
     for (const f of r) {
       expect(f.owner, f.name).toBe("iem_owner");

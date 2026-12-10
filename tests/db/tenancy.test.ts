@@ -23,6 +23,8 @@ const PRE_SIGN_IN_ONLY = [
   // 0114 (#179): read (tenant_id only) by the anonymous actor; written only by their definers.
   "password_reset_token",
   "password_reset_request",
+  // 0118 (#77): read (tenant_id only) by the anonymous actor; written only by its definers and triggers.
+  "staff_invitation_token",
 ];
 
 const ctxFor = (t: typeof A): RequestContext => {
@@ -244,7 +246,8 @@ describe("no tenant context, no rows", () => {
 
   it("clears the context when the withTenant transaction ends (same pooled connection)", async () => {
     const inside = await withTenant(ctxFor(A), (tx) =>
-      rows<{ n: number }>(tx, sql`select count(*)::int as n from app_user`),
+      // The seed's active logins (it also holds one invited login without a password, 0118).
+      rows<{ n: number }>(tx, sql`select count(*)::int as n from app_user where status = 'active'`),
       app.db,
     );
     expect(inside[0].n).toBe(A.users.length);
