@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { branch, tenant, withTenant } from "@/db";
+import { closureReplanEnabled } from "@/features/holidays/flag";
 import { centerClosuresOf, listHolidays, yearSchema } from "@/features/holidays/service";
 import { isCovered, publicHolidaySuggestions } from "@/features/holidays/suggestions";
 import { defaultTimeZone } from "@/i18n/config";
@@ -79,6 +80,7 @@ async function HolidaysPageContent({ searchParams }: Pick<PageProps<"/staff/holi
           .map((b) => ({ id: b.id, name: b.name }))}
         canWriteCenter={can(session, "write", "center_holidays")}
         suggestions={suggestions}
+        replanEnabled={closureReplanEnabled()}
       />
     </div>
   );

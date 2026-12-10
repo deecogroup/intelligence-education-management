@@ -1430,6 +1430,65 @@
         "national_day_before": "Nghỉ liền kề Quốc khánh",
         "national_day_after": "Nghỉ liền kề Quốc khánh"
       }
+    },
+    "replan": {
+      "note": "Sau khi lưu hoặc xóa ngày nghỉ, bạn sẽ xem trước các buổi học bị ảnh hưởng trước khi dời.",
+      "pending": "{count} buổi cần dời",
+      "pendingAction": "Dời buổi học",
+      "pendingActionLabel": "Dời các buổi học trùng ngày nghỉ {name}",
+      "previewTitle": "Dời buổi học theo ngày nghỉ",
+      "previewLoading": "Đang tải các buổi học bị ảnh hưởng…",
+      "previewError": "Chưa xem trước được các buổi học bị ảnh hưởng. Vui lòng thử lại.",
+      "none": "Không có buổi học nào trùng ngày nghỉ này.",
+      "summary": "{sessions} buổi học của {classes} lớp trùng ngày nghỉ. Mỗi buổi chưa dạy sẽ được hủy và thêm một buổi học thêm vào cuối lịch của lớp.",
+      "moreBatches": "Có tất cả {total} buổi trùng ngày nghỉ. Danh sách dưới đây là {shown} buổi đầu; các buổi còn lại được dời tiếp ngay sau đó.",
+      "finalCheck": "Hệ thống kiểm tra trùng lịch lần cuối khi bạn xác nhận. Buổi học thêm bị trùng lịch vẫn được tạo và đánh dấu “Cần xử lý” để bạn sửa tay.",
+      "classEnd": "Ngày kết thúc dự kiến: {from} → {to}",
+      "classEndEmpty": "chưa có",
+      "session": "Buổi {n}",
+      "moveTo": "{from} → {to}",
+      "past": "Đã qua",
+      "noSlot": "Không còn khung giờ để thêm buổi học",
+      "kept": "Giữ nguyên {count} buổi đã dạy hoặc đã điểm danh trong các ngày nghỉ.",
+      "keptTaught": "Buổi {n} đã dạy",
+      "confirm": "Xác nhận dời {count} buổi",
+      "confirming": "Đang dời buổi học…",
+      "later": "Để sau",
+      "close": "Đóng",
+      "doneTitle": "Đã dời buổi học",
+      "done": "Đã hủy {cancelled} buổi và thêm {replaced} buổi học thêm vào cuối lịch.",
+      "doneNoSlot": "{count} buổi không còn khung giờ để thêm.",
+      "doneSkipped": "{count} buổi đã được xử lý trước đó nên được bỏ qua.",
+      "doneFlagged": "{count} buổi học thêm bị trùng lịch và được đánh dấu “Cần xử lý”. Vui lòng mở lớp để sửa.",
+      "doneClean": "Không có buổi nào bị trùng lịch.",
+      "problems": {
+        "teacher": "Giáo viên trùng lịch",
+        "teacher_unavailable": "Giáo viên không rảnh",
+        "room": "Phòng học đã có lớp",
+        "student": "Học viên trùng lịch",
+        "closed_day": "Trùng ngày nghỉ",
+        "capacity": "Quá sức chứa phòng",
+        "no_room": "Chưa có phòng học",
+        "no_teacher": "Chưa có giáo viên"
+      },
+      "restore": {
+        "title": "Đưa buổi học về ngày cũ?",
+        "deleteHint": "Có {count} buổi học đã được dời có thể đưa về ngày cũ sau khi xóa ngày nghỉ này. Bạn sẽ chọn sau khi xóa.",
+        "loading": "Đang tìm các buổi học có thể đưa về…",
+        "intro": "Buổi học đã dời không tự động trở lại. Chọn các buổi cần đưa về ngày cũ.",
+        "none": "Không có buổi học nào cần đưa về ngày cũ.",
+        "moveBack": "Đưa buổi học thêm về ngày cũ",
+        "add": "Thêm buổi học vào ngày cũ",
+        "selectAll": "Chọn tất cả",
+        "selected": "{count} buổi được chọn",
+        "confirm": "Đưa {count} buổi về ngày cũ",
+        "confirming": "Đang đưa về…",
+        "skip": "Không đưa về",
+        "doneTitle": "Đã đưa buổi học về ngày cũ",
+        "done": "Đã đưa {moved} buổi về ngày cũ và thêm {added} buổi.",
+        "doneSkipped": "{count} buổi không còn đưa về được (đã qua, vẫn nghỉ hoặc đã có buổi).",
+        "doneFlagged": "{count} buổi bị trùng lịch và được đánh dấu “Cần xử lý”."
+      }
     }
   },
   "students": {
@@ -1969,7 +2028,8 @@
         "center_closed": "Trung tâm nghỉ",
         "family_request": "Phụ huynh đề nghị",
         "low_attendance": "Ít học viên",
-        "other": "Lý do khác"
+        "other": "Lý do khác",
+        "closure_removed": "Xóa ngày nghỉ"
       },
       "addReplacement": "Thêm một buổi học vào cuối lịch để học viên không mất buổi",
       "replacementAt": "Buổi học thêm vào: {when}",
@@ -2143,6 +2203,26 @@
         "late_report": "Báo muộn",
         "other": "Lý do khác"
       }
+    },
+    "flag": {
+      "badge": "Cần xử lý: {count}",
+      "badgeLabel": "{count} buổi học cần xử lý trùng lịch",
+      "sessionBadge": "Cần xử lý",
+      "banner": "Có {count} buổi học được tạo hoặc đưa về lịch nhưng bị trùng lịch. Vui lòng sửa buổi học (dời, đổi giáo viên hoặc phòng) hoặc bấm “Đã xử lý”.",
+      "clear": "Đã xử lý",
+      "clearLabel": "Đã xử lý buổi {n}",
+      "clearTitle": "Đã xử lý buổi {n}?",
+      "clearDescription": "Buổi học sẽ được kiểm tra trùng lịch lại và bỏ dấu “Cần xử lý”.",
+      "stillProblems": "Hiện vẫn còn: {problems}.",
+      "needsReason": "Giáo viên hoặc học viên vẫn bị trùng lịch. Quản lý chi nhánh hoặc chủ trung tâm chọn lý do để vẫn giữ buổi học này.",
+      "managerOnly": "Giáo viên hoặc học viên vẫn bị trùng lịch. Vui lòng nhờ quản lý chi nhánh hoặc chủ trung tâm.",
+      "reason": "Lý do vẫn giữ buổi học",
+      "reasonPlaceholder": "Chọn lý do",
+      "reasonRequired": "Vui lòng chọn lý do.",
+      "confirm": "Xác nhận đã xử lý",
+      "confirming": "Đang lưu…",
+      "cancel": "Hủy",
+      "done": "Đã bỏ dấu cần xử lý."
     }
   },
   "portalConsent": {
@@ -6754,7 +6834,10 @@
       "class_assessment_created": "Thêm bài kiểm tra của lớp",
       "class_assessment_updated": "Sửa bài kiểm tra của lớp",
       "class_assessment_deleted": "Xóa bài kiểm tra của lớp",
-      "class_assessment_results_saved": "Lưu điểm bài kiểm tra"
+      "class_assessment_results_saved": "Lưu điểm bài kiểm tra",
+      "holiday_sessions_replanned": "Dời các buổi học trùng ngày nghỉ về cuối lịch",
+      "holiday_sessions_restored": "Đưa các buổi học về lại ngày cũ sau khi xóa ngày nghỉ",
+      "class_session_flag_cleared": "Bỏ đánh dấu cần xử lý của buổi học"
     },
     "entity": {
       "tenant": "Trung tâm",

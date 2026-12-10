@@ -32,6 +32,7 @@ const session = (n: number, status: ClassSessionView["status"], over: Partial<Cl
   lessonNumber: null,
   lessonTitle: null,
   hasAttendance: false,
+  clashFlagged: false,
   ...over,
 });
 const sessions = [
@@ -56,6 +57,7 @@ const detail: ClassDetail = {
     roomCapacity: 12,
     startDate: "2027-03-01",
     plannedEndDate: "2027-03-31",
+    flaggedSessionCount: 0,
     maxStudents: 12,
     minStudents: 4,
     status: "open",
@@ -85,12 +87,30 @@ const change = (id: string, kind: ClassChangeHistoryItem["kind"], over: Partial<
   ...over,
 });
 const values = { startsAt: "2027-03-08T11:00:00.000Z", endsAt: "2027-03-08T12:30:00.000Z", roomId: ROOM, teacherId: TEACHER, roomName: "Phòng 101", teacherName: "Giáo Viên Mẫu" };
-const render = (props: { sessionEditor?: typeof options | null; history?: ClassChangeHistoryItem[] | null }) =>
+const render = (props: { sessionEditor?: typeof options | null; history?: ClassChangeHistoryItem[] | null; flagClear?: { problems: Record<string, string[]>; canOverride: boolean } | null; detail?: ClassDetail }) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="vi" messages={vi} timeZone="Asia/Ho_Chi_Minh">
-      <ClassDetailView detail={detail} branchName="Chi nhánh 1 (mẫu)" isTeacher={false} roster={null} tab="sessions" {...props} />
+      <ClassDetailView detail={props.detail ?? detail} branchName="Chi nhánh 1 (mẫu)" isTeacher={false} roster={null} tab="sessions" {...props} />
     </NextIntlClientProvider>,
   ).replace(/ /g, " ");
+
+describe("flagged sessions (#102)", () => {
+  const flagged = { ...detail, sessions: [session(1, "scheduled", { clashFlagged: true }), session(2, "scheduled")], cls: { ...detail.cls, flaggedSessionCount: 1 } };
+  it("marks a flagged session and the class, and offers 'Đã xử lý' with the problems to planners", () => {
+    const out = render({ detail: flagged, flagClear: { problems: { [flagged.sessions[0].id]: ["teacher", "no_room"] }, canOverride: true } });
+    expect(out).toContain('data-testid="class-flagged-badge"');
+    expect(out).toContain("Cần xử lý: 1");
+    expect(out).toContain('data-flagged-session="1"');
+    expect(out).not.toContain('data-flagged-session="2"');
+    expect(out).toContain('data-clear-flag="1"');
+    expect(out).toContain("Giáo viên trùng lịch, Chưa có phòng học");
+  });
+  it("shows the mark without the action to everyone else", () => {
+    const out = render({ detail: flagged, flagClear: null });
+    expect(out).toContain('data-flagged-session="1"');
+    expect(out).not.toContain("data-clear-flag");
+  });
+});
 
 describe("session editor entry points (#101)", () => {
   it("offers move and cancel only for sessions that are scheduled or moved and have no attendance", () => {

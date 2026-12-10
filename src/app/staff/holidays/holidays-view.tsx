@@ -19,6 +19,7 @@ import { MAX_YEAR, MIN_YEAR, type PublicHolidaySuggestion } from "@/features/hol
 import type { AppError, Result } from "@/lib/errors";
 import { daysInclusive, formatDate, formatDateRange } from "@/lib/format/date";
 import { addSuggestedHolidaysAction, createHolidayAction, deleteHolidayAction, updateHolidayAction } from "./actions";
+import { ImpactDialog, RestoreDialog, useRestoreCount, type RestoreScope } from "./replan-dialogs";
 
 type BranchOption = { id: string; name: string };
 type Suggestion = PublicHolidaySuggestion & { added: boolean };
@@ -39,6 +40,7 @@ export function HolidaysView({
   addBranches,
   canWriteCenter,
   suggestions,
+  replanEnabled = false,
 }: {
   year: number;
   /** Today `YYYY-MM-DD` in the center's time zone. */
@@ -49,11 +51,16 @@ export function HolidaysView({
   canWriteCenter: boolean;
   /** Owner only; empty for everyone else. */
   suggestions: Suggestion[];
+  /** FEATURE_CLOSURE_REPLAN (#102): the impact preview after a save and the restore offer after a removal. */
+  replanEnabled?: boolean;
 }) {
   const t = useTranslations("holidays");
   const [editing, setEditing] = useState<HolidayView | "new" | null>(null);
   const [deleting, setDeleting] = useState<HolidayView | null>(null);
   const [suggesting, setSuggesting] = useState(false);
+  // #102: the impact preview of a closure (then, after an edit, the restore offer for its old dates).
+  const [impact, setImpact] = useState<{ holidayId: string; then: RestoreScope | null } | null>(null);
+  const [restore, setRestore] = useState<RestoreScope | null>(null);
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
   const scopeText = (h: HolidayView) => (h.branchId === null ? t("scope.center") : (branchName.get(h.branchId) ?? "—"));
   const canAdd = canWriteCenter || addBranches.length > 0;
@@ -80,17 +87,30 @@ export function HolidaysView({
         <Button type="button" variant="outline" size="sm" className={ROW_BUTTON} aria-label={t("editLabel", { name: h.name })} onClick={() => setEditing(h)}>
           {t("edit")}
         </Button>
+        {replanEnabled && h.pendingCount !== null && h.pendingCount > 0 && (
+          <Button type="button" variant="outline" size="sm" className={ROW_BUTTON} aria-label={t("replan.pendingActionLabel", { name: h.name })} onClick={() => setImpact({ holidayId: h.id, then: null })} data-testid="replan-open">
+            {t("replan.pendingAction")}
+          </Button>
+        )}
         <Button type="button" variant="ghost" size="sm" className={ROW_BUTTON} aria-label={t("deleteLabel", { name: h.name })} onClick={() => setDeleting(h)}>
           {t("delete")}
         </Button>
       </div>
     );
 
+  // A pending closure: sessions still on its days (#102).
+  const pendingBadge = (h: HolidayView) =>
+    replanEnabled && h.pendingCount !== null && h.pendingCount > 0 ? (
+      <Badge variant="warning" data-testid="holiday-pending">
+        {t("replan.pending", { count: h.pendingCount })}
+      </Badge>
+    ) : null;
+
   return (
     <div className="flex flex-col gap-4">
       <p className="flex items-start gap-2 rounded-md border bg-muted/40 p-3 text-sm" role="note">
         <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-        {t("notMoved")}
+        {replanEnabled ? t("replan.note") : t("notMoved")}
       </p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav className="flex items-center gap-1" aria-label={t("year", { year })}>
@@ -144,7 +164,12 @@ export function HolidaysView({
               <TableBody>
                 {holidays.map((h) => (
                   <TableRow key={h.id} data-holiday={h.name}>
-                    <TableCell className="font-medium">{h.name}</TableCell>
+                    <TableCell className="font-medium">
+                      <span className="flex flex-wrap items-center gap-2">
+                        {h.name}
+                        {pendingBadge(h)}
+                      </span>
+                    </TableCell>
                     <TableCell className="tabular-nums">{formatDateRange(h.startDate, h.endDate)}</TableCell>
                     <TableCell className="text-right tabular-nums">{t("daysValue", { count: daysInclusive(h.startDate, h.endDate) })}</TableCell>
                     <TableCell>
@@ -163,6 +188,7 @@ export function HolidaysView({
                   <span className="font-medium">{h.name}</span>
                   <Badge variant={h.branchId === null ? "default" : "outline"}>{scopeText(h)}</Badge>
                 </div>
+                {pendingBadge(h)}
                 <span className="text-muted-foreground tabular-nums">
                   {formatDateRange(h.startDate, h.endDate)} · {t("daysValue", { count: daysInclusive(h.startDate, h.endDate) })}
                 </span>
@@ -182,13 +208,36 @@ export function HolidaysView({
             canWriteCenter={canWriteCenter}
             branches={addBranches}
             branchName={branchName}
+            replanEnabled={replanEnabled}
             onDone={() => setEditing(null)}
+            onSaved={(id, before) => setImpact({ holidayId: id, then: before })}
           />
         )}
       </Dialog>
       <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
-        {deleting !== null && <DeleteHoliday key={deleting.id} holiday={deleting} onDone={() => setDeleting(null)} />}
+        {deleting !== null && (
+          <DeleteHoliday
+            key={deleting.id}
+            holiday={deleting}
+            replanEnabled={replanEnabled}
+            onDone={() => setDeleting(null)}
+            onDeleted={(before) => setRestore(before)}
+          />
+        )}
       </Dialog>
+      {impact && (
+        <ImpactDialog
+          key={impact.holidayId}
+          holidayId={impact.holidayId}
+          onClose={() => {
+            const next = impact.then;
+            setImpact(null);
+            // After an edit: the sessions the old dates moved that could come back.
+            if (next) setRestore(next);
+          }}
+        />
+      )}
+      {restore && <RestoreDialog key={restore.holidayId} scope={restore} onClose={() => setRestore(null)} />}
       <Dialog open={suggesting} onOpenChange={setSuggesting}>
         {suggesting && <SuggestionsForm year={year} suggestions={suggestions} onDone={() => setSuggesting(false)} />}
       </Dialog>
@@ -221,7 +270,9 @@ function HolidayForm({
   canWriteCenter,
   branches,
   branchName,
+  replanEnabled,
   onDone,
+  onSaved,
 }: {
   holiday: HolidayView | null;
   year: number;
@@ -229,7 +280,9 @@ function HolidayForm({
   canWriteCenter: boolean;
   branches: BranchOption[];
   branchName: Map<string, string>;
+  replanEnabled: boolean;
   onDone: () => void;
+  onSaved: (id: string, before: RestoreScope | null) => void;
 }) {
   const t = useTranslations("holidays");
   const errorText = useErrorText();
@@ -274,6 +327,14 @@ function HolidayForm({
         result = { ok: false, error: { code: "internal" } };
       }
       if (!result.ok) return setError(result.error);
+      if (replanEnabled) {
+        toast.success(t("form.saved"));
+        onDone();
+        router.refresh();
+        // The values before the change: the restore offer is about the days the closure no longer covers.
+        onSaved(result.data.id, holiday ? { holidayId: holiday.id, branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate } : null);
+        return;
+      }
       toast.success(t("form.saved"), { description: t("notMoved") });
       onDone();
       router.refresh();
@@ -298,7 +359,7 @@ function HolidayForm({
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{holiday ? t("form.editTitle") : t("form.addTitle")}</DialogTitle>
-        <DialogDescription>{t("notMoved")}</DialogDescription>
+        <DialogDescription>{replanEnabled ? t("replan.note") : t("notMoved")}</DialogDescription>
       </DialogHeader>
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {field(
@@ -351,8 +412,23 @@ function HolidayForm({
   );
 }
 
-function DeleteHoliday({ holiday, onDone }: { holiday: HolidayView; onDone: () => void }) {
+function DeleteHoliday({
+  holiday,
+  replanEnabled,
+  onDone,
+  onDeleted,
+}: {
+  holiday: HolidayView;
+  replanEnabled: boolean;
+  onDone: () => void;
+  onDeleted: (before: RestoreScope) => void;
+}) {
   const t = useTranslations("holidays");
+  // Say how many moved sessions could come back (the restore offer follows the delete).
+  const restorable = useRestoreCount(
+    { branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate, ignoreHolidayId: holiday.id },
+    replanEnabled,
+  );
   const errorText = useErrorText();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -368,6 +444,13 @@ function DeleteHoliday({ holiday, onDone }: { holiday: HolidayView; onDone: () =
         result = { ok: false, error: { code: "internal" } };
       }
       if (!result.ok) return setError(result.error);
+      if (replanEnabled) {
+        toast.success(t("deleteDialog.done"));
+        onDone();
+        router.refresh();
+        onDeleted({ holidayId: holiday.id, branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate });
+        return;
+      }
       toast.success(t("deleteDialog.done"), { description: t("notMoved") });
       onDone();
       router.refresh();
@@ -380,7 +463,12 @@ function DeleteHoliday({ holiday, onDone }: { holiday: HolidayView; onDone: () =
         <DialogTitle>{t("deleteDialog.title", { name: holiday.name })}</DialogTitle>
         <DialogDescription>{t("deleteDialog.body")}</DialogDescription>
       </DialogHeader>
-      <p className="text-sm text-muted-foreground">{t("notMoved")}</p>
+      <p className="text-sm text-muted-foreground">{replanEnabled ? t("replan.note") : t("notMoved")}</p>
+      {replanEnabled && restorable !== null && restorable > 0 && (
+        <p className="text-sm" data-testid="delete-restore-hint">
+          {t("replan.restore.deleteHint", { count: restorable })}
+        </p>
+      )}
       {error && <ErrorBox text={errorText("form", error.code)} />}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>

@@ -9,7 +9,8 @@ import { signIn } from "./sign-in";
 // by a class; a branch manager adds a closure for their branch (not center-wide) and sees that
 // sessions are not moved; the owner adds suggested public holidays after confirming; sales
 // only read. Each project uses its own names and years, so the two runs never meet.
-const NOT_MOVED = "Các buổi học đã xếp chưa được tự động dời theo lịch nghỉ.";
+// With FEATURE_CLOSURE_REPLAN on (#102, as in playwright.config.ts) the note promises a preview instead of "not moved".
+const REPLAN_NOTE = "Sau khi lưu hoặc xóa ngày nghỉ, bạn sẽ xem trước các buổi học bị ảnh hưởng trước khi dời.";
 const [branch1, branch2] = SEED.A.branches;
 const usedRoom = SEED.A.records.schedule.rooms[0];
 
@@ -84,14 +85,14 @@ test("the owner adds, edits, deactivates and deletes a room; a room used by a cl
   await expect(dialog).toBeHidden();
 });
 
-test("a branch manager adds a closure for their own branch only and is told sessions are not moved", async ({ page, baseURL }, info) => {
+test("a branch manager adds a closure for their own branch only and sees the impact preview (no sessions affected)", async ({ page, baseURL }, info) => {
   const year = years(info).closure;
   const name = `Nghỉ Kiểm Thử ${info.project.name} ${Date.now().toString(36)}`;
   createdHolidays.push(name);
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/holidays?year=${year}`));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lịch nghỉ");
-  await expect(page.getByText(NOT_MOVED).first()).toBeVisible();
+  await expect(page.getByText(REPLAN_NOTE).first()).toBeVisible();
   await expect(page.getByText(`Chưa có ngày nghỉ nào trong năm ${year}`)).toBeVisible();
   // Suggested public holidays are center-wide: the owner's.
   await expect(page.getByRole("button", { name: "Thêm ngày lễ" })).toHaveCount(0);
@@ -111,8 +112,13 @@ test("a branch manager adds a closure for their own branch only and is told sess
   await expect(dialog.getByText("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.")).toBeVisible();
   await dialog.getByLabel("Đến ngày").fill(`${year}-03-14`);
   await dialog.getByRole("button", { name: "Lưu" }).click();
+  // #102: the impact preview opens after the save; no class has sessions in that year.
+  const impact = page.getByTestId("replan-dialog");
+  await expect(impact).toBeVisible();
+  await expect(impact).toContainText("Không có buổi học nào trùng ngày nghỉ này.");
+  await impact.getByTestId("replan-close").click();
   await expect(dialog).toBeHidden();
-  await expect(page.locator("[data-sonner-toast]").getByText(NOT_MOVED)).toBeVisible();
+  await expect(page.locator("[data-sonner-toast]").getByText("Đã lưu ngày nghỉ.")).toBeVisible();
 
   const row = item(page, info, "holiday", name);
   await expect(row).toContainText(`12/03 – 14/03/${year}`);

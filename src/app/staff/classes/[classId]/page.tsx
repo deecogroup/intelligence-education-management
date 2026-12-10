@@ -9,10 +9,14 @@ import { getClassRoster } from "@/features/classes/roster";
 import { getClassDetail, listClassFormOptions } from "@/features/classes/service";
 import { getClassChangeHistory } from "@/features/classes/session-changes";
 import { sessionChangesEnabled } from "@/features/classes/session-changes-flag";
+import { closureReplanEnabled } from "@/features/holidays/flag";
+import { flaggedSessionProblems } from "@/features/holidays/replan";
 import { requireStaff } from "@/lib/auth";
+import { getTenantSettings } from "@/lib/settings";
 import { can, checkPageAccess } from "@/lib/permissions";
 import type { ClassChangeHistoryItem } from "@/features/classes/session-changes";
 import { ClassDetailView } from "./class-detail-view";
+import type { FlagClearOptions } from "./flag-clear";
 import type { SessionEditorOptions } from "./session-editor";
 
 // Class detail (issue #38 AC6, AC8): the class's sessions as a list and a weekly calendar.
@@ -67,7 +71,16 @@ async function ClassDetailContent({ params, searchParams }: Pick<PageProps<"/sta
         history: await getClassChangeHistory(tx, session, detail.cls.id, detail.cls.branchId),
       };
     }
-    return { detail, branchName: b?.name ?? null, roster, editor };
+    // Closure re-plan (#102): the problems of the flagged sessions, for planners of the class's branch.
+    let flagClear: FlagClearOptions | null = null;
+    if (closureReplanEnabled() && detail.cls.canEdit && session.role !== "teacher" && detail.sessions.some((s) => s.clashFlagged)) {
+      const settings = await getTenantSettings(tx, ["schedule.clash_override_roles"]);
+      flagClear = {
+        problems: Object.fromEntries(await flaggedSessionProblems(tx, session, detail.cls.id)),
+        canOverride: (settings["schedule.clash_override_roles"] as readonly string[]).includes(session.role),
+      };
+    }
+    return { detail, branchName: b?.name ?? null, roster, editor, flagClear };
   });
   if (!found) notFound();
   const tab = (await searchParams).tab === "roster" && found.roster ? "roster" : "sessions";
@@ -82,6 +95,7 @@ async function ClassDetailContent({ params, searchParams }: Pick<PageProps<"/sta
       assessments={can(session, "read", "class_assessments", found.detail.cls.branchId)}
       sessionEditor={found.editor?.options ?? null}
       history={found.editor?.history ?? null}
+      flagClear={found.flagClear}
     />
   );
 }

@@ -25,6 +25,8 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //     /teacher/classes/:id/assessments/:id (the teacher's phone screens, linked from /teacher/sessions/:id), and the
   //     "Bài kiểm tra" section of /staff/students/:id. All are reached by links; the seed gives each center one test sheet
   //     with a result (scripts/db/seed-lib.mts, seedStudentCare), so the lists and the profile section are not empty.
+  //   FEATURE_CLOSURE_REPLAN (#102): the impact and restore dialogs of /staff/holidays and the "Cần xử lý" badges on /staff/classes and /staff/classes/:id.
+  //     The dialogs open after a closure is saved or removed (not routes of their own), so the crawl shows the pages; the PR screenshots show the dialogs.
   // Seeds below are the entry points that no seed page links to; detail pages are reached from them.
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   owner: {

@@ -13,7 +13,7 @@ import { localToUtc, toLocal } from "@/features/classes/plan";
 import type { ClassSessionView } from "@/features/classes/service";
 import { summarize } from "@/features/clashes/rules";
 import type { ClassClashesDetails, ClashOverrideReasonCode } from "@/features/clashes/types";
-import { SCHEDULE_CHANGE_REASON_CODES, type ScheduleChangeReasonCode } from "@/db/schema";
+import { MANUAL_SCHEDULE_CHANGE_REASON_CODES, type ScheduleChangeReasonCode } from "@/db/schema";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate, formatTimeRange } from "@/lib/format/date";
 import { ClashPanel, type ClashPanelReport } from "../clash-panel";
@@ -242,7 +242,7 @@ function EditorForm({
         </SelectTrigger>
         <SelectContent>
           {!required && <SelectItem value={NONE}>{t("reasonPlaceholder")}</SelectItem>}
-          {SCHEDULE_CHANGE_REASON_CODES.map((code) => (
+          {MANUAL_SCHEDULE_CHANGE_REASON_CODES.map((code) => (
             <SelectItem key={code} value={code}>
               {t(`reasons.${code}`)}
             </SelectItem>

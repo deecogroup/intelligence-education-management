@@ -3183,6 +3183,12 @@ export const classSession = pgTable(
     status: text("status").$type<ClassSessionStatus>().notNull().default("scheduled"),
     /** Set by the database when the status becomes `taught` (defaults row 8); never before `starts_at`. */
     taughtAt: timestamp("taught_at", { withTimezone: true }),
+    /**
+     * Set when the session was created or put back by a closure re-plan (issue #102, migration
+     * 0117) although it clashes, or without the class's room or teacher: it needs fixing by hand.
+     * Cleared by moving or cancelling the session, or by `clearSessionFlag` (re-checked). NULL = fine.
+     */
+    clashFlaggedAt: timestamp("clash_flagged_at", { withTimezone: true }),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -3224,8 +3230,15 @@ export const classSession = pgTable(
     index("class_session_tenant_branch_starts_idx").on(t.tenantId, t.branchId, t.startsAt),
     index("class_session_tenant_class_seq_idx").on(t.tenantId, t.classId, t.sequenceNo),
     // One session of a class per start instant: a second (or concurrent) generation run fails
-    // instead of doubling sessions (issue #38, migration 0015).
-    unique("class_session_tenant_class_starts_key").on(t.tenantId, t.classId, t.startsAt),
+    // instead of doubling sessions (issue #38, migration 0015). Cancelled sessions are left out
+    // since 0117 (#102 AC4): a session can be put back at the time of one cancelled for a closure.
+    uniqueIndex("class_session_tenant_class_starts_key")
+      .on(t.tenantId, t.classId, t.startsAt)
+      .where(sql`${t.status} <> 'cancelled'`),
+    // Sessions flagged by a closure re-plan, per class (#102 AC3: class list count, class detail).
+    index("class_session_tenant_flagged_idx")
+      .on(t.tenantId, t.classId)
+      .where(sql`${t.clashFlaggedAt} is not null`),
     index("class_session_tenant_teacher_starts_idx")
       .on(t.tenantId, t.teacherId, t.startsAt)
       .where(sql`${t.teacherId} is not null`),
@@ -3739,7 +3752,7 @@ export const substitution = pgTable(
 export const SCHEDULE_CHANGE_KINDS = ["moved", "cancelled", "added", "replacement", "substitute"] as const;
 export type ScheduleChangeKind = (typeof SCHEDULE_CHANGE_KINDS)[number];
 /** Why a session was cancelled (required) or moved or added (optional), #101. Codes; labels in the i18n files. */
-export const SCHEDULE_CHANGE_REASON_CODES = [
+export const MANUAL_SCHEDULE_CHANGE_REASON_CODES = [
   "teacher_unavailable",
   "room_unavailable",
   "center_closed",
@@ -3747,7 +3760,14 @@ export const SCHEDULE_CHANGE_REASON_CODES = [
   "low_attendance",
   "other",
 ] as const;
+/**
+ * Every stored reason: the manual ones (a planner picks them in the #101 editor and #106) plus
+ * `closure_removed`, written only by the #102 restore (a closure was removed or shortened and the
+ * session was put back on its day; migration 0117).
+ */
+export const SCHEDULE_CHANGE_REASON_CODES = [...MANUAL_SCHEDULE_CHANGE_REASON_CODES, "closure_removed"] as const;
 export type ScheduleChangeReasonCode = (typeof SCHEDULE_CHANGE_REASON_CODES)[number];
+
 
 /**
  * The schedule change log (spec 03, #101): one append-only row per one-off change of a session

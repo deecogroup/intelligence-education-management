@@ -61,6 +61,7 @@ import {
   CLASH_OVERRIDE_REASON_CODES,
   CLASH_OVERRIDE_VIA,
   OVERRIDABLE_CLASH_KINDS,
+  SESSION_FLAG_PROBLEMS,
   SESSION_ADDED_KINDS,
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
@@ -1320,6 +1321,11 @@ export const AUDIT_METADATA_SCHEMAS = {
     previousRoomId: z.uuid().nullable(),
     previousTeacherId: z.uuid().nullable(),
     reasonCode: z.enum(SCHEDULE_CHANGE_REASON_CODES).nullable(),
+    /** #102: the closure whose restore moved its replacement back (reason `closure_removed`). */
+    holidayId: z.uuid(),
+    /** #102 AC3: put back although it clashes (or without its room or teacher), flagged. */
+    flagged: z.boolean(),
+    problems: z.array(z.enum(SESSION_FLAG_PROBLEMS)).max(SESSION_FLAG_PROBLEMS.length),
   },
   "class_session.cancelled": {
     classId: z.uuid(),
@@ -1329,6 +1335,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     reasonCode: z.enum(SCHEDULE_CHANGE_REASON_CODES),
     /** The replacement session added in the same save; null when the planner unticked it (#101 AC2). */
     replacementId: z.uuid().nullable(),
+    /** #102: the closure whose re-plan cancelled it (absent for a one-off cancel). */
+    holidayId: z.uuid(),
   },
   "class_session.added": {
     classId: z.uuid(),
@@ -1342,6 +1350,11 @@ export const AUDIT_METADATA_SCHEMAS = {
     roomId: z.uuid().nullable(),
     teacherId: z.uuid().nullable(),
     reasonCode: z.enum(SCHEDULE_CHANGE_REASON_CODES).nullable(),
+    /** #102: the closure whose re-plan (replacement) or restore (one-off) added it. */
+    holidayId: z.uuid(),
+    /** #102 AC3: created although it clashes (or without the class's room or teacher), flagged. */
+    flagged: z.boolean(),
+    problems: z.array(z.enum(SESSION_FLAG_PROBLEMS)).max(SESSION_FLAG_PROBLEMS.length),
   },
   // Teacher availability (#103, migration 0105): the date, counts and weekdays; never times.
   "availability.saved": {
@@ -1456,6 +1469,42 @@ export const AUDIT_METADATA_SCHEMAS = {
     changedCount: COUNT,
     /** Results removed (a row cleared). */
     removedCount: COUNT,
+  },
+  // Closure re-plan (#102, migration 0117): the closure's dates and scope, counts; never a name.
+  "holiday.sessions_replanned": {
+    startDate: DATE,
+    endDate: DATE,
+    scope: HOLIDAY_SCOPE,
+    classCount: COUNT,
+    cancelledCount: COUNT,
+    replacementCount: COUNT,
+    /** Replacements created although they clash (or without the class's room or teacher), AC3. */
+    flaggedCount: COUNT,
+    /** Cancelled without a replacement: the class has no weekly slot left within the planning horizon. */
+    noSlotCount: COUNT,
+    /** Ids sent that were no longer affected (already cancelled, taught, attendance, class closed). */
+    skippedCount: COUNT,
+  },
+  "holiday.sessions_restored": {
+    /** The removed or shortened closure's dates before the change, and its scope then. */
+    startDate: DATE,
+    endDate: DATE,
+    scope: HOLIDAY_SCOPE,
+    classCount: COUNT,
+    /** Replacements moved back to the original day. */
+    movedBackCount: COUNT,
+    /** One-off sessions added on the original day (the replacement was taught, had attendance or was gone). */
+    addedCount: COUNT,
+    flaggedCount: COUNT,
+    skippedCount: COUNT,
+  },
+  "class_session.flag_cleared": {
+    classId: z.uuid(),
+    startsAt: INSTANT,
+    /** When the re-plan flagged it. */
+    flaggedAt: INSTANT,
+    /** What the fresh check still found (empty: fixed elsewhere); teacher / student ones were overridden. */
+    problems: z.array(z.enum(SESSION_FLAG_PROBLEMS)).max(SESSION_FLAG_PROBLEMS.length),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
