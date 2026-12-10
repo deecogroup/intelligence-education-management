@@ -99,7 +99,7 @@ test("staff shell: sidebar on desktop, menu on phone", async ({ page, baseURL },
 
 for (const shell of [
   { path: "/teacher", name: "teacher", links: ["Hôm nay", "Thời khóa biểu", "Báo cáo", "Cá nhân"] },
-  { path: "/portal", name: "portal", links: ["Trang chủ", "Lịch học", "Học tập", "Báo vắng", "Học phí"] },
+  { path: "/portal", name: "portal", links: ["Trang chủ", "Lịch học", "Bài học", "Học phí", "Thêm"] },
 ]) {
   test(`${shell.name} shell: bottom navigation with 44 px touch targets`, async ({ page, baseURL }, info) => {
     if (shell.name === "portal") {

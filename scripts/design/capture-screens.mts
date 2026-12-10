@@ -236,11 +236,15 @@ const flows: Flow[] = [
   },
   {
     name: "portal",
-    names: ["portal-home", "portal-attendance", "portal-learning", "portal-results", "portal-payments"],
+    names: ["portal-home", "portal-schedule", "portal-more", "portal-attendance", "portal-learning", "portal-results", "portal-payments"],
     async run({ page, shot }) {
       const order = portalPhone ? [portalPhone, ...guardians.filter((g) => g !== portalPhone)] : guardians;
       portalPhone = await portalSignInAny(page, order);
       await shot("portal-home");
+      await page.goto(url("/portal/schedule"));
+      await shot("portal-schedule");
+      await page.goto(url("/portal/more"));
+      await shot("portal-more");
       await page.goto(url("/portal/attendance"));
       await shot("portal-attendance");
       await page.goto(url("/portal/learning"));

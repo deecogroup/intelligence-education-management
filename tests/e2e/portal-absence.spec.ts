@@ -84,8 +84,9 @@ test("a parent previews the sessions, sends the report and gets a confirmation q
   await portalSignIn(page, baseURL, CENTER_A.label, f.guardianPhone);
   await grantPortalConsentIfAsked(page);
 
-  // AC1: from the bottom navigation; the first child is chosen, with the switcher.
-  await page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Báo vắng" }).click();
+  // AC1: from the bottom navigation's "Thêm" (#176); the first child is chosen, with the switcher.
+  await page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name: "Thêm" }).click();
+  await page.getByTestId("more-absence").click();
   await expect(page).toHaveURL(url(baseURL, "/portal/absence"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Báo vắng");
   await expect(page.getByRole("combobox", { name: "Báo vắng cho" })).toHaveText(first.fullName);

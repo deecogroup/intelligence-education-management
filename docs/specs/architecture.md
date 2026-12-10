@@ -10009,9 +10009,9 @@ moveStudentToClass(deps: RosterDeps, ctx, raw): Promise<Result<{ classEnrolmentI
   movedOn: string; overMaximum: boolean; lessonGap: number | null }>>
 ```
 
-Rules (defaults rows 255-259):
+Rules (defaults rows 256-260):
 - Targets: classes of the same branch and course, status `planned` or `open`, not the current one,
-  without a regular place of this enrolment (the #39 key allows one per class ever, row 256).
+  without a regular place of this enrolment (the #39 key allows one per class ever, row 257).
 - `movedOn`: default the later of today and the target's start date; at least the day after the old
   place's `joined_on` (`classes.move_before_joined`), after the last day with attendance in the old
   class (`classes.left_before_attendance`, meta date), within the target's `joinedDateBounds` by role

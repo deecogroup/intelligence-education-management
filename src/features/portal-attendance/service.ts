@@ -44,6 +44,16 @@ export type PortalAttendance =
       credits: PortalMakeupCredit[] | null;
     };
 
+/** The child's make-up credits (migration 0085); also the portal home's count (#176). */
+export async function portalMakeupCredits(tx: Tx, portalAccountId: string, studentId: string, timeZone: string): Promise<PortalMakeupCredit[]> {
+  const creditRows = (await tx.execute(sql`
+    select credit_id, status, course_name, missed_class_name, missed_on, valid_until,
+           scheduled_class_name, scheduled_starts_at, scheduled_ends_at, scheduled_on,
+           scheduled_branch_name, scheduled_room_name
+      from app_portal_student_makeup_credits(${portalAccountId}::uuid, ${studentId}::uuid)`)) as unknown as CreditRow[];
+  return creditRows.map((r) => toCredit(r, timeZone));
+}
+
 export async function loadPortalAttendance(
   tx: Tx,
   account: Account,
@@ -72,12 +82,7 @@ export async function loadPortalAttendance(
   const last = page[page.length - 1];
   let credits: PortalMakeupCredit[] | null = null;
   if (!cursor) {
-    const creditRows = (await tx.execute(sql`
-      select credit_id, status, course_name, missed_class_name, missed_on, valid_until,
-             scheduled_class_name, scheduled_starts_at, scheduled_ends_at, scheduled_on,
-             scheduled_branch_name, scheduled_room_name
-        from app_portal_student_makeup_credits(${account.portalAccountId}::uuid, ${child.studentId}::uuid)`)) as unknown as CreditRow[];
-    credits = creditRows.map((r) => toCredit(r, timeZone));
+    credits = await portalMakeupCredits(tx, account.portalAccountId, child.studentId, timeZone);
   }
   return {
     ...base,

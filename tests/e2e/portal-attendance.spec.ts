@@ -100,7 +100,7 @@ test("a parent sees attendance and make-up credits, switches child, and the home
   await shot(page, info, "attendance");
 
   // The booked make-up session shows on the home with its mark.
-  await page.goto(url(baseURL, `/portal?child=${first.id}`));
+  await page.goto(url(baseURL, `/portal/schedule?child=${first.id}`));
   await expect(page.locator('[data-testid="portal-session"][data-makeup]')).toHaveCount(1);
   await expect(page.locator('[data-testid="portal-session"][data-makeup]')).toContainText("Học bù");
   await expect(page.locator('[data-testid="portal-session"][data-cancelled]')).toContainText("Đã hủy");
@@ -170,7 +170,7 @@ test("moved, late and not-marked sessions, used and expired credits show with th
   await expectNoHorizontalScroll(page);
 
   // AC3: the upcoming moved session carries the mark on the home timetable.
-  await page.goto(url(baseURL, `/portal?child=${first.id}`));
+  await page.goto(url(baseURL, `/portal/schedule?child=${first.id}`));
   const homeMoved = page.locator('[data-testid="portal-session"][data-moved]');
   await expect(homeMoved).toHaveCount(1);
   await expect(homeMoved).toContainText("Đổi lịch");
@@ -205,7 +205,7 @@ test("the home links to attendance and make-up credits", async ({ page, baseURL 
   const [first] = f.children;
   await portalSignIn(page, baseURL, CENTER_A.label, f.guardianPhone);
   await grantPortalConsentIfAsked(page);
-  await page.goto(url(baseURL, `/portal?child=${first.id}`));
+  await page.goto(url(baseURL, `/portal/schedule?child=${first.id}`));
   await page.getByRole("link", { name: "Điểm danh và lượt học bù" }).click();
   await expect(page).toHaveURL(new RegExp(`/portal/attendance\\?child=${first.id}`));
   await expect(page.getByTestId("portal-attendance-title")).toBeVisible();

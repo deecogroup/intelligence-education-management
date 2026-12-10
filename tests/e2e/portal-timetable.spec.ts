@@ -57,7 +57,7 @@ test.afterEach(async () => {
   fixture = undefined;
 });
 
-const home = (baseURL: string | undefined, query = "") => centerUrl(baseURL, CENTER_A.label, `/portal${query}`);
+const home = (baseURL: string | undefined, query = "") => centerUrl(baseURL, CENTER_A.label, `/portal/schedule${query}`);
 
 test("a parent with two children passes consent, sees the timetable and switches child", async ({ page, baseURL }, info) => {
   const f = fixture!;
