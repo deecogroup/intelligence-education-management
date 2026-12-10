@@ -13,7 +13,7 @@ export type BarListItem = {
   value: number;
   /** Printed instead of the number, e.g. "5 (25%)". */
   valueText?: string;
-  /** Bar pattern (default solid): a provisional row (a draft) is drawn with a pattern and carries its word in `valueText`. */
+  /** Bar pattern (default solid): a provisional row (a draft) is drawn with a pattern and carries its word as text (in `label` or `valueText`). */
   pattern?: ChartPattern;
   /** null: not a link (a bar of 0 is never linked). */
   href: string | null;
@@ -38,7 +38,7 @@ export function BarList({ items, caption, testId }: { items: BarListItem[]; capt
               <span className="text-right text-sm font-medium tabular-nums">{item.valueText ?? item.value}</span>
             </>
           );
-          const base = "grid min-h-touch w-full grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-1 lg:min-h-8";
+          const base = "grid min-h-touch w-full grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto] rounded-md px-1 lg:min-h-8";
           return (
             <li key={item.key} className="min-w-0">
               {item.href && item.value > 0 ? (
