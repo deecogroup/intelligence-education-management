@@ -136,8 +136,8 @@ export async function listPayrollPeriods(deps: PayrollDeps, ctx: PermissionConte
   const canEdit = allowedBranchIdsFor(ctx, "write", "teacher_pay").length > 0;
   const { today, timeZone } = await tenantToday(deps, ctx.tenantId);
   // Issue #331: `month` (already validated YYYY-MM by parsePayrollMonth, re-checked here) keeps the periods that start in it.
-  const range = filter.month ? monthRange(filter.month) : null;
   if (filter.month && !parsePayrollMonth(filter.month)) throw new Error("payroll list: month must be YYYY-MM");
+  const range = filter.month ? monthRange(filter.month) : null;
   const monthWhere = range ? sql`where p.starts_on >= ${range.from}::date and p.starts_on < ${range.to}::date` : sql``;
   const rows = await tx.execute<PeriodAggRow>(sql`
     select p.id, p.starts_on::text as starts_on, p.ends_on::text as ends_on, p.status, p.version,

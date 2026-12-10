@@ -54,11 +54,11 @@ async function PayrollContent({ searchParams }: Pick<PageProps<"/staff/payroll">
         {screen.canEdit && <OpenPeriodDialog proposed={screen.proposed} />}
       </div>
       <p className="max-w-prose text-sm text-muted-foreground">{screen.canEdit ? t("intro") : t("introReadOnly")}</p>
-      {overview.data.length > 0 ? <PayrollTrend periods={overview.data} hidden={hidden} /> : null}
+      {overview.data.length > 0 ? <PayrollTrend periods={overview.data} hidden={hidden} month={month} /> : null}
       {monthParts ? (
         <p className="flex flex-wrap items-center gap-3 text-sm" data-testid="payroll-month-filter" data-month={month}>
           <span>{t("periods.monthFilter", monthParts)}</span>
-          <Link href={`/staff/payroll${payrollMonthQuery(null)}`} className="inline-flex min-h-touch items-center underline underline-offset-4 lg:min-h-8" data-testid="payroll-month-filter-clear">
+          <Link href={`/staff/payroll${hidden.length > 0 ? `?hide=${hidden.join(",")}` : payrollMonthQuery(null)}`} className="inline-flex min-h-touch items-center underline underline-offset-4 lg:min-h-8" data-testid="payroll-month-filter-clear">
             {t("periods.monthFilterClear")}
           </Link>
         </p>

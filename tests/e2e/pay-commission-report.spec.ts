@@ -382,6 +382,14 @@ test("drill-down (#331): a pay bar and the pay card open the payroll list filter
   await expect(page.getByTestId("period-row").first()).toBeVisible();
 });
 
+test("drill-down (#331): a per-branch pay bar is plain text when the caller reads several branches", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL, monthQuery(month)));
+  const bar = page.getByTestId(`pc-bar-branch-pay-draft-${B1.id}`);
+  await expect(bar).toBeVisible();
+  await expect(bar).not.toHaveAttribute("href", /.+/); // the payroll list cannot be narrowed to a branch
+});
+
 test("AC2: the month range changes the table", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(url(baseURL, monthQuery(month)));

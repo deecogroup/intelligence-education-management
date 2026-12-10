@@ -21,7 +21,7 @@ export const OUTLINE_CLASS: Record<ChartColor, string> = {
   "chart-neutral": "border-chart-neutral",
 };
 
-// Stripe period 4 px so the pattern shows on a 6 px bar. Dots are 3.2 px wide on a 7 px grid (issue #331),
+// Stripe period 4 px so the pattern shows on a 6 px bar. Dots are 3.2 px in diameter on a 7 px grid (issue #331),
 // clearly coarser than the 1 px diagonal stripes, so the two differ at a glance in greyscale.
 export const PATTERN_CLASS: Record<ChartPattern, string> = {
   solid: "",
