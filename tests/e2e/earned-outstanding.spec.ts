@@ -163,7 +163,7 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
       expect([...present].sort((a, b) => a - b)).toEqual(present);
       expect(present.length).toBeGreaterThanOrEqual(5);
       for (const key of ["earnedInPeriod", "earnedToDate", "paid", "receivedNotEarned", "outstanding"]) {
-        await expect(page.getByTestId(`earned-kpi-change-${key}`)).toContainText(/Tháng trước: 0|so với tháng trước|Không đổi so với tháng trước/);
+        await expect(page.getByTestId(`earned-kpi-change-${key}`)).toContainText(/Kỳ trước: 0|so với kỳ trước|Không đổi so với kỳ trước/);
       }
       await expect(page.getByTestId("earned-previous-period")).toContainText("So với: cuối tháng");
       // Six month ends, three bars each; the unfinished current month is marked by word and dashed outline.
