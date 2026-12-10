@@ -35,6 +35,9 @@ import { signIn } from "./sign-in";
 // - AC2: a branch manager sees each salesperson of their branch with amounts, and drills down to one.
 // - AC3: owner and accountant see all their branches.
 // - AC4: HR and teachers get the refusal page and no menu entry; so does sales asking for someone else.
+// - #324 (charts): cards with the change against last month, two six-month trends against target (a month without a
+//   target has no target bar; the unfinished month is marked), bar lists that open the lead list, the leaderboard as a
+//   bar list, the branch comparison and the folded table that equals the charts. Drill-down tests are unconditional.
 test.use({ deviceScaleFactor: 2 });
 
 const A = SEED.A;
@@ -57,6 +60,7 @@ const PROJECT = {
     s1Amount: 3_210_000,
     s2Target: 88_888_000,
     s1Target: 9_000_000,
+    prevAmount: 600_000,
   },
   desktop: {
     month: "2025-06",
@@ -67,10 +71,18 @@ const PROJECT = {
     s1Amount: 3_321_000,
     s2Target: 77_777_000,
     s1Target: 8_000_000,
+    prevAmount: 700_000,
   },
 } as const;
 const P = (info: TestInfo) => (isDesktop(info) ? PROJECT.desktop : PROJECT.phone);
 const dots = (n: number) => n.toLocaleString("vi-VN");
+const prevOf = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+};
+/** The center's current month (UTC+7), for the unfinished-month marks. */
+const thisMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+const monthText = (m: string) => `Tháng ${m.slice(5)}/${m.slice(0, 4)}`;
 const tagOf = (info: TestInfo) => (isDesktop(info) ? "D" : "P");
 
 async function shot(page: Page, info: TestInfo, name: string) {
@@ -81,6 +93,17 @@ async function shot(page: Page, info: TestInfo, name: string) {
 }
 async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+}
+
+/** The folded tables are in the page but closed: open the one of a branch (or the first). */
+async function openTables(page: Page, branchId?: string) {
+  const details = page.getByTestId(branchId ? `sd-data-${branchId}` : /^sd-data-(?!branches)/).first();
+  // A client-side navigation may still be swapping the page when the first click lands: retry until it stays open.
+  await expect(async () => {
+    if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
+    expect(await details.getAttribute("open")).not.toBeNull();
+  }).toPass({ timeout: 10_000 });
+  return details;
 }
 
 let release: (() => Promise<void>) | undefined;
@@ -99,7 +122,7 @@ test.beforeAll(async ({}, info) => {
   const tag = tagOf(info);
   await insertSalesUserFixture(A, { id: p.s2.id, fullName: p.s2.name, branchId: A2.id });
   await insertSalesUserFixture(A, { id: p.s1.id, fullName: p.s1.name, branchId: A1.id });
-  const enrol = async (label: string, branchId: string, salesUserId: string, amount: number, day: number) => {
+  const enrol = async (label: string, branchId: string, salesUserId: string, amount: number, day: number, inMonth: string = month) => {
     const f = await insertScheduleFixture(A, {
       code: `E2E-SD-${label}${tag}`.slice(0, 40),
       fullName: `Học Viên Tổng Quan ${label}${tag} (mẫu)`,
@@ -110,7 +133,7 @@ test.beforeAll(async ({}, info) => {
       salespersonUserId: salesUserId,
     });
     fixtures.push(f);
-    await recordPaymentFixture(A, f.enrolmentId, { amountVnd: amount, paidAt: `${month}-${String(day).padStart(2, "0")}T05:00:00Z` });
+    await recordPaymentFixture(A, f.enrolmentId, { amountVnd: amount, paidAt: `${inMonth}-${String(day).padStart(2, "0")}T05:00:00Z` });
     return f;
   };
   // Branch 2: the seeded salesperson (a new enrolment and a renewal) and another salesperson with a bigger figure.
@@ -119,6 +142,8 @@ test.beforeAll(async ({}, info) => {
   seconds.push(renewal);
   await recordPaymentFixture(A, renewal.enrolmentId, { amountVnd: p.mine.renewal, paidAt: `${month}-12T05:00:00Z` });
   await enrol("O", A2.id, p.s2.id, p.s2Amount, 11);
+  // The month before: one new enrolment of the seeded salesperson (for the change against last month).
+  await enrol("Q", A2.id, SALES.id, p.prevAmount, 9, prevOf(month));
   // Branch 1: the branch manager's salesperson.
   await enrol("B", A1.id, p.s1.id, p.s1Amount, 13);
   await runCommissionAccrual(A);
@@ -197,8 +222,8 @@ test("AC1: sales see their own targets, new against renewal, pipeline, conversio
     // Pipeline (closed stages are counted in the month they were reached; open stages are counted now).
     await expect(page.getByTestId("sd-pipeline")).toBeVisible();
     await expect(page.getByTestId("sd-pipeline-lost")).toContainText("Không ghi danh");
-    await expect(page.getByTestId("sd-pipeline-lost")).toHaveText(/Không ghi danh\s*1$/);
-    await expect(page.getByTestId("sd-pipeline-enrolled")).toHaveText(/Đã ghi danh\s*1$/);
+    await expect(page.getByTestId("sd-pipeline-lost")).toContainText(/1 \(\d+%\)/);
+    await expect(page.getByTestId("sd-pipeline-enrolled")).toContainText(/1 \(\d+%\)/);
     // Conversion by source: the leads created in the month.
     await expect(page.getByTestId("sd-conversion-row").filter({ hasText: "Facebook" })).toContainText("1/2 · 50%");
     await expect(page.getByTestId("sd-conversion-row").filter({ hasText: "Đến trực tiếp" })).toContainText("0/1 · 0%");
@@ -244,7 +269,11 @@ test("AC1: the HTML and the data stream sent to sales carry no other person's am
   expect(html).toContain(dots(p.mine.first + p.mine.renewal));
   const secrets = [p.s2Amount, p.s2Target, p.s1Amount, p.s1Target].flatMap((n) => [String(n), dots(n), n.toLocaleString("en-US")]);
   secrets.push(p.s1.name, p.s1.id);
-  for (const [where, body] of [["html", html], ["flight", flight], ["rendered", rendered]] as const) {
+  for (const [where, body] of [
+    ["html", html],
+    ["flight", flight],
+    ["rendered", rendered],
+  ] as const) {
     for (const secret of secrets) expect(body, `${where}: ${secret}`).not.toContain(secret);
   }
   // The other salesperson may appear by name and rank in the leaderboard, never with an amount.
@@ -282,6 +311,7 @@ test("AC2: a branch manager sees each salesperson of their branch with amounts, 
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(url(baseURL, `?month=${p.month}`));
   await expect(page.getByRole("heading", { level: 1, name: "Tổng quan bán hàng", exact: true })).toBeVisible();
+  await openTables(page, A1.id);
   const table = page.getByTestId("sd-team-table");
   await expect(table).toBeVisible();
   const row = table.locator(`[data-testid="sd-team-row"][data-user-id="${p.s1.id}"]`);
@@ -291,7 +321,7 @@ test("AC2: a branch manager sees each salesperson of their branch with amounts, 
   await expect(row).toContainText(dots(p.s1Target));
   await expect(page.getByTestId("sd-revenue-actual")).toContainText(dots(p.s1Amount));
   // The leaderboard shows amounts to managers.
-  await expect(page.getByTestId("sd-leaderboard")).toContainText(dots(p.s1Amount));
+  await expect(page.getByTestId("sd-leaderboard-row").filter({ hasText: p.s1.name })).toHaveAttribute("aria-label", new RegExp(dots(p.s1Amount)));
   if (isDesktop(info)) {
     for (const head of ["Doanh số", "Chỉ tiêu doanh số", "Tiến độ", "Ghi danh", "Chỉ tiêu ghi danh", "Ghi danh mới", "Gia hạn", "Đang tư vấn", "Tỷ lệ chuyển đổi", "Hạng"]) {
       await expect(table.getByRole("columnheader", { name: head, exact: true })).toBeVisible();
@@ -301,10 +331,11 @@ test("AC2: a branch manager sees each salesperson of their branch with amounts, 
   const text = await page.locator("body").innerText();
   for (const secret of [p.s2.name, dots(p.s2Amount), dots(p.s2Target)]) expect(text, secret).not.toContain(secret);
   await noOverflow(page);
-  await shot(page, info, "manager");
+  await shot(page, info, "branch-manager");
   // Drill down to one person: only their row, their panels.
   await row.getByTestId("sd-team-link").click();
   await expect(page).toHaveURL(new RegExp(`salesUserId=${p.s1.id}`));
+  await openTables(page, A1.id);
   await expect(table.getByTestId("sd-team-row")).toHaveCount(1);
   await expect(page.getByText(`Tư vấn viên: ${p.s1.name}`)).toBeVisible();
   await expect(page.getByTestId("sd-conversion-row").filter({ hasText: "Website" })).toContainText("1/1 · 100%");
@@ -328,6 +359,8 @@ test("AC3: the owner and the accountant see all their branches with amounts per 
     await page.goto(url(baseURL, `?month=${p.month}`));
     await expect(page.getByRole("heading", { level: 1, name: "Tổng quan bán hàng", exact: true })).toBeVisible();
     for (const b of [A1, A2]) await expect(page.getByTestId(`sd-branch-${b.id}`)).toBeVisible();
+    await openTables(page, A2.id);
+    await openTables(page, A1.id);
     const branch2 = page.getByTestId(`sd-branch-${A2.id}`);
     const s2 = branch2.locator(`[data-testid="sd-team-row"][data-user-id="${p.s2.id}"]`);
     await expect(s2).toContainText(dots(p.s2Amount));
@@ -339,12 +372,15 @@ test("AC3: the owner and the accountant see all their branches with amounts per 
     await s2.getByTestId("sd-team-link").click();
     await expect(page).toHaveURL(new RegExp(`branch=${A2.id}`));
     await expect(page.getByTestId(`sd-branch-${A1.id}`)).toHaveCount(0);
+    await openTables(page, A2.id);
     await expect(page.getByTestId("sd-team-row")).toHaveCount(1);
     await expect(page.getByTestId("sd-revenue-actual")).toContainText(dots(p.s2Amount));
     await expect(page.getByTestId("sd-revenue-actual")).not.toContainText(dots(p.s2Amount + p.mine.first + p.mine.renewal));
     await page.goto(url(baseURL, `?month=${p.month}&salesUserId=${p.s2.id}`));
     await expect(page.getByTestId(`sd-branch-${A1.id}`)).toHaveCount(0);
     await page.goto(url(baseURL, `?month=${p.month}`));
+    await expect(page.getByTestId(`sd-branch-${A2.id}`)).toBeVisible();
+    await expect(page.getByTestId("sd-compare")).toBeVisible();
     await noOverflow(page);
     if (role === "owner") await shot(page, info, "owner");
     // The current month: the fixture's figures are gone.
@@ -402,4 +438,248 @@ test("the setting 'new only' leaves renewals out of the enrolment figure but not
       await clearSettings(A, [SETTING]);
     }
   });
+});
+
+// ---- #324: charts ----------------------------------------------------------------------------------------
+
+const TREND_OF = (chart: "revenue" | "enrolments", branchId: string) => `sd-chart-${chart}-${branchId}`;
+
+test("#324 AC1/AC2/AC7/AC9: sales see the change against last month, two trends with the target series, the unfinished month marked, one column on a phone, and the folded table equals the charts", async ({
+  page,
+  baseURL,
+}, info) => {
+  const p = P(info);
+  const prev = prevOf(p.month);
+  await withEnrolmentSettingLock("shared", async () => {
+    await signIn(page, baseURL, CENTER_A.label, "sales");
+    await page.goto(url(baseURL, `?month=${p.month}`));
+    const total = p.mine.first + p.mine.renewal;
+    // Cards: change against last month (a figure of last month exists: one new enrolment); progress bar and both numbers kept.
+    const change = total - p.prevAmount;
+    await expect(page.getByTestId("sd-revenue-change")).toContainText(`(+${Math.round((change * 100) / p.prevAmount)}%) so với kỳ trước`);
+    await expect(page.getByTestId("sd-revenue-change")).toContainText(dots(change));
+    await expect(page.getByTestId("sd-enrolments-change")).toContainText("(+100%) so với kỳ trước");
+    await expect(page.getByTestId("sd-previous-period")).toContainText(`tháng ${Number(prev.slice(5))}/${prev.slice(0, 4)}`);
+    await expect(page.getByTestId("sd-revenue").getByRole("progressbar")).toBeVisible();
+    await expect(page.getByTestId("sd-revenue-target")).toContainText("5.000.000");
+    // Two separate charts, six months, in order; the target is its own labelled series, only where a target exists.
+    for (const chart of ["revenue", "enrolments"] as const) {
+      const fig = page.getByTestId(TREND_OF(chart, A2.id));
+      await expect(fig).toBeVisible();
+      await expect(fig.locator("li[class*='flex-col']")).toHaveCount(6);
+    }
+    await expect(page.getByTestId(`sd-legend-revenueTarget-${A2.id}`)).toContainText("Chỉ tiêu doanh số");
+    const revBar = page.getByTestId(`sd-bar-revenue-${p.month}-${A2.id}`);
+    await expect(revBar).toHaveAttribute("aria-label", new RegExp(`Doanh số, ${monthText(p.month)}: ${dots(total)}`));
+    await expect(page.getByTestId(`sd-bar-revenueTarget-${p.month}-${A2.id}`)).toHaveAttribute("aria-label", /5\.000\.000/);
+    await expect(page.getByTestId(`sd-bar-enrolmentTarget-${p.month}-${A2.id}`)).toHaveAttribute("aria-label", /4 ghi danh/);
+    // A month with no target has no target bar (not a zero bar).
+    await expect(page.getByTestId(`sd-bar-revenueTarget-${prev}-${A2.id}`)).toHaveCount(0);
+    await expect(page.getByTestId(`sd-bar-revenue-${prev}-${A2.id}`)).toHaveAttribute("aria-label", new RegExp(dots(p.prevAmount)));
+    // A finished month is not marked as unfinished.
+    await expect(page.locator('[data-provisional="true"]')).toHaveCount(0);
+    // One column of cards at 375 px; the touch targets are at least 2.75rem.
+    if (!isDesktop(info)) {
+      const a = await page.getByTestId("sd-revenue").boundingBox();
+      const b = await page.getByTestId("sd-enrolments").boundingBox();
+      expect(Math.abs(a!.x - b!.x)).toBeLessThan(1);
+      expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1);
+      const bar = await revBar.boundingBox();
+      expect(bar!.height).toBeGreaterThanOrEqual(43.5);
+      const legend = await page.getByTestId(`sd-legend-revenueTarget-${A2.id}`).boundingBox();
+      expect(legend!.height).toBeGreaterThanOrEqual(43.5);
+    }
+    await noOverflow(page);
+    // The folded table is in the page, closed, and equals the charts to the đồng.
+    const details = await openTables(page, A2.id);
+    const row = details.getByTestId(`sd-table-month-${p.month}-${A2.id}`);
+    await expect(row).toContainText(`${dots(total)} ₫`);
+    await expect(row).toContainText("5.000.000 ₫");
+    await expect(row).toContainText("4 ghi danh");
+    await expect(details.getByTestId(`sd-table-month-${prev}-${A2.id}`)).toContainText(`${dots(p.prevAmount)} ₫`);
+    await expect(details.getByTestId(`sd-table-month-${prev}-${A2.id}`)).toContainText("—");
+    await shot(page, info, "table-expanded");
+  });
+});
+
+test("#324 AC7: the current month is marked as unfinished by pattern, outline and words, in the legend, the bar's name and the table", async ({ page, baseURL }, info) => {
+  const p = P(info);
+  const now = thisMonth();
+  // The seeded salesperson's own payment this month (a fixture of this project, removed again below).
+  const f = await insertScheduleFixture(A, {
+    code: `E2E-SD-U${tagOf(info)}`,
+    fullName: `Học Viên Tổng Quan U${tagOf(info)} (mẫu)`,
+    branchId: A2.id,
+    courseId: courseAt(A2.id).id,
+    startDate: "2025-01-06",
+    priceVnd: 20_000_000,
+    salespersonUserId: SALES.id,
+  });
+  fixtures.push(f);
+  try {
+    await recordPaymentFixture(A, f.enrolmentId, { amountVnd: p.prevAmount + 1_000, paidAt: new Date().toISOString() });
+    await runCommissionAccrual(A);
+    await signIn(page, baseURL, CENTER_A.label, "sales");
+    await page.goto(url(baseURL));
+    const bar = page.getByTestId(`sd-bar-revenue-${now}-${A2.id}`);
+    await expect(bar).toHaveAttribute("data-provisional", "true");
+    await expect(bar).toHaveAttribute("aria-label", /Tháng hiện tại chưa kết thúc/);
+    await expect(page.getByTestId(`sd-bar-enrolments-${now}-${A2.id}`)).toHaveAttribute("data-provisional", "true");
+    await expect(page.getByTestId(`sd-chart-revenue-${A2.id}`)).toContainText("Tháng hiện tại chưa kết thúc");
+    await expect(page.getByTestId(`sd-legend-open-revenue-${A2.id}`)).toBeVisible();
+    // The earlier months of the chart are not marked.
+    await expect(page.locator('[data-provisional="true"]')).toHaveCount(await page.locator(`[data-testid$="-${now}-${A2.id}"][data-provisional="true"]`).count());
+    const details = await openTables(page, A2.id);
+    await expect(details.getByTestId(`sd-table-month-${now}-${A2.id}`)).toContainText("Tháng hiện tại chưa kết thúc");
+  } finally {
+    await deletePaymentFixture(A, f);
+    fixtures.splice(fixtures.indexOf(f), 1);
+  }
+  await noOverflow(page);
+});
+
+test("#324 AC2/AC3: a trend bar opens that month; the legend hides and shows the target through the URL", async ({ page, baseURL }, info) => {
+  const p = P(info);
+  const prev = prevOf(p.month);
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  await page.goto(url(baseURL, `?month=${p.month}`));
+  // The month shown is not a link; an earlier month with a figure is.
+  await expect(page.getByTestId(`sd-bar-revenue-${p.month}-${A2.id}`)).not.toHaveAttribute("href", /.+/);
+  await page.getByTestId(`sd-bar-revenue-${prev}-${A2.id}`).click();
+  await expect(page).toHaveURL(new RegExp(`month=${prev}`));
+  await expect(page.getByTestId("sd-revenue-actual")).toContainText(dots(p.prevAmount));
+  // Hide the revenue target: no target bar, the legend says so, the URL keeps it through the month picker.
+  await page.goto(url(baseURL, `?month=${p.month}`));
+  await expect(page.getByTestId(`sd-bar-revenueTarget-${p.month}-${A2.id}`)).toBeVisible();
+  await page.getByTestId(`sd-legend-revenueTarget-${A2.id}`).click();
+  await expect(page).toHaveURL(/hide=revenueTarget/);
+  await expect(page.getByTestId(`sd-bar-revenueTarget-${p.month}-${A2.id}`)).toHaveCount(0);
+  await expect(page.getByTestId(`sd-bar-enrolmentTarget-${p.month}-${A2.id}`)).toBeVisible();
+  await expect(page.getByTestId(`sd-legend-revenueTarget-${A2.id}`)).toHaveAttribute("data-state", "hidden");
+  await page.getByRole("button", { name: "Xem" }).click();
+  await expect(page).toHaveURL(/hide=revenueTarget/);
+  // The actual series cannot be hidden: no link on its legend item, and a forged hide= is ignored.
+  await expect(page.getByTestId(`sd-legend-revenue-${A2.id}`)).not.toHaveAttribute("href", /.+/);
+  await page.goto(url(baseURL, `?month=${p.month}&hide=revenue,enrolments`));
+  await expect(page.getByTestId(`sd-bar-revenue-${p.month}-${A2.id}`)).toBeVisible();
+  // Show it again.
+  await page.goto(url(baseURL, `?month=${p.month}&hide=revenueTarget`));
+  await page.getByTestId(`sd-legend-revenueTarget-${A2.id}`).click();
+  await expect(page).not.toHaveURL(/hide=/);
+  await expect(page.getByTestId(`sd-bar-revenueTarget-${p.month}-${A2.id}`)).toBeVisible();
+});
+
+test("#324 AC3: the pipeline stages and the sources open the lead list; a row without leads is not a link", async ({ page, baseURL }, info) => {
+  const p = P(info);
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  await page.goto(url(baseURL, `?month=${p.month}`));
+  const lost = page.getByTestId("sd-pipeline-lost");
+  await expect(lost).toHaveAttribute("href", new RegExp(`/staff/leads\\?view=list&branch=${A2.id}&assigned=me&stage=lost`));
+  await expect(lost).toHaveAttribute("aria-label", /Xem danh sách học viên tiềm năng/);
+  // A stage with no lead is a plain row that does not say "Xem danh sách".
+  const zero = page.locator('[data-testid^="sd-pipeline-"]:not([href])').first();
+  await expect(zero).not.toHaveAttribute("aria-label", /Xem danh sách/);
+  const facebook = page.getByTestId("sd-conversion-row").filter({ hasText: "Facebook" });
+  await expect(facebook).toHaveAttribute("href", new RegExp(`/staff/leads\\?view=list&branch=${A2.id}&assigned=me&source=`));
+  await lost.click();
+  await expect(page).toHaveURL(/\/staff\/leads\?view=list/);
+  await expect(page).toHaveURL(/stage=lost/);
+  await expect(page.getByTestId("lead-filters")).toBeVisible();
+  await page.goto(url(baseURL, `?month=${p.month}`));
+  await page.getByTestId("sd-conversion-row").filter({ hasText: "Facebook" }).click();
+  await expect(page).toHaveURL(/\/staff\/leads\?view=list.*source=/);
+});
+
+test("#324 AC4: the leaderboard is a bar list in rank order; sales see ranks without amounts, the own row marked by words and outline", async ({ page, baseURL }, info) => {
+  const p = P(info);
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  await page.goto(url(baseURL, `?month=${p.month}`));
+  const rows = page.getByTestId("sd-leaderboard-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText(`Hạng 1 · ${p.s2.name}`);
+  await expect(rows.nth(1)).toContainText("(Bạn)");
+  await expect(rows.nth(1).locator("xpath=..")).toHaveAttribute("data-highlight", "true");
+  await expect(rows.nth(1).locator("xpath=..")).toHaveAttribute("aria-current", "true");
+  await expect(rows.nth(0).locator("xpath=..")).not.toHaveAttribute("aria-current", /.+/);
+  // No amount, no link, no bar length for anyone.
+  for (const i of [0, 1]) {
+    await expect(rows.nth(i)).not.toHaveAttribute("href", /.+/);
+    await expect(rows.nth(i)).not.toHaveAttribute("aria-label", /₫|Xem/);
+  }
+  const widths = await rows.evaluateAll((els) => els.map((e) => getComputedStyle(e.querySelector("span[aria-hidden]") as Element).width));
+  for (const w of widths) expect(w).toMatch(/^0(px|%)$/);
+  await noOverflow(page);
+});
+
+test("#324 AC5: the owner and the accountant compare branches against target and open a branch; the branch manager and sales have no comparison; the branch manager ranks people with amounts", async ({
+  page,
+  baseURL,
+}, info) => {
+  const p = P(info);
+  for (const role of ["owner", "accountant"] as const) {
+    await signIn(page, baseURL, CENTER_A.label, role);
+    await page.goto(url(baseURL, `?month=${p.month}`));
+    const compare = page.getByTestId("sd-compare");
+    await expect(compare).toBeVisible();
+    const b1 = page.getByTestId(`sd-bar-branch-revenue-${A1.id}`);
+    const b2 = page.getByTestId(`sd-bar-branch-revenue-${A2.id}`);
+    await expect(b1).toHaveAttribute("aria-label", new RegExp(dots(p.s1Amount)));
+    await expect(b2).toHaveAttribute("aria-label", new RegExp(dots(p.s2Amount + p.mine.first + p.mine.renewal)));
+    // The branch target is the sum of the people's targets (no branch row set here).
+    await expect(page.getByTestId(`sd-bar-branch-revenueTarget-${A1.id}`)).toHaveAttribute("aria-label", new RegExp(dots(p.s1Target)));
+    await expect(page.getByTestId(`sd-bar-branch-revenueTarget-${A2.id}`)).toHaveAttribute("aria-label", new RegExp(dots(5_000_000 + p.s2Target)));
+    if (role === "owner") {
+      // The branch table, folded, equals the bars.
+      const table = page.getByTestId("sd-data-branches");
+      await table.locator("summary").click();
+      await expect(table.getByTestId("sd-table-branches")).toContainText(`${dots(p.s1Amount)} ₫`);
+      await shot(page, info, "owner-compare");
+    }
+    await noOverflow(page);
+    await b1.click();
+    await expect(page).toHaveURL(new RegExp(`branch=${A1.id}`));
+    // One branch in view: no comparison.
+    await expect(page.getByTestId("sd-compare")).toHaveCount(0);
+    await expect(page.getByTestId(`sd-branch-${A2.id}`)).toHaveCount(0);
+    await page.context().clearCookies();
+  }
+  // Branch manager: their one branch, no comparison, the people ranked with amounts; each opens that person.
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  await page.goto(url(baseURL, `?month=${p.month}`));
+  await expect(page.getByTestId("sd-compare")).toHaveCount(0);
+  const row = page.getByTestId("sd-leaderboard-row").filter({ hasText: p.s1.name });
+  await expect(row).toContainText("triệu");
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`salesUserId=${p.s1.id}`));
+  await page.context().clearCookies();
+  // Sales: no comparison, and no branch name or amount of another branch.
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  await page.goto(url(baseURL, `?month=${p.month}`));
+  await expect(page.getByTestId("sd-compare")).toHaveCount(0);
+  await expect(page.getByTestId("sd-data-branches")).toHaveCount(0);
+});
+
+test("#324 AC10: the trend of sales carries nobody else's amount, target or id in the HTML (including the folded table)", async ({ page, baseURL }, info) => {
+  const p = P(info);
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  const target = url(baseURL, `?month=${p.month}`);
+  const response = await page.goto(target);
+  const html = await response!.text();
+  const rendered = await page.content();
+  const secrets = [p.s2Amount, p.s2Target, p.s1Amount, p.s1Target].flatMap((n) => [String(n), dots(n)]);
+  for (const body of [html, rendered]) {
+    for (const secret of secrets) expect(body, secret).not.toContain(secret);
+    expect(body).not.toContain(p.s1.id);
+    expect(body).not.toContain(`salesUserId=${p.s2.id}`);
+  }
+  // A branch comparison is a manager's: nothing of it for sales.
+  expect(html).not.toContain("sd-chart-branches");
+});
+
+test("#324: a month with no figure at all draws no chart", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  // Years before any seeded or fixture figure.
+  await page.goto(url(baseURL, "?month=2019-06"));
+  await expect(page.getByTestId("sales-dashboard")).toBeVisible();
+  await expect(page.locator('[data-testid^="sd-chart-"]')).toHaveCount(0);
 });

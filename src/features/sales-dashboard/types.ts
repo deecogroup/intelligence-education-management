@@ -67,3 +67,32 @@ export type SalesDashboard = {
   pendingCount: number;
   branches: BranchDashboard[];
 };
+
+// ---- Trend (issue #324): the figures of the six months ending at the chosen month, read in one go. ----
+
+/** One month of one salesperson at one branch (only the caller's own rows for sales). */
+export type TrendRow = {
+  month: string;
+  branchId: string;
+  salesUserId: string;
+  newEnrolments: number;
+  renewalEnrolments: number;
+  newRevenueVnd: number;
+  renewalRevenueVnd: number;
+};
+
+/** A stored target: `salesUserId` null is the branch's own row (never read for sales). */
+export type TrendTarget = {
+  month: string;
+  branchId: string;
+  salesUserId: string | null;
+  revenueTargetVnd: number | null;
+  enrolmentTarget: number | null;
+};
+
+export type SalesTrend = {
+  /** Oldest first, ending at the chosen month. */
+  months: string[];
+  rows: TrendRow[];
+  targets: TrendTarget[];
+};

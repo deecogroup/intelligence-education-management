@@ -15,11 +15,16 @@ export type BarListItem = {
   valueText?: string;
   /** Bar pattern (default solid): a provisional row (a draft) is drawn with a pattern and carries its word as text (in `label` or `valueText`). */
   pattern?: ChartPattern;
+  /** The viewer's own row (a leaderboard): drawn with a solid outline and marked aria-current; its label must also say so in words (never colour or outline alone). */
+  highlight?: boolean;
   /** null: not a link (a bar of 0 is never linked). */
   href: string | null;
   ariaLabel: string;
   testId: string;
 };
+
+/** The own row's outline (a solid 2px line, next to the words in its label). */
+export const HIGHLIGHT_CLASS = "rounded-md outline-2 outline-solid outline-foreground bg-muted/50";
 
 export function BarList({ items, caption, testId }: { items: BarListItem[]; caption: string; testId: string }) {
   const max = Math.max(0, ...items.map((i) => i.value));
@@ -28,7 +33,9 @@ export function BarList({ items, caption, testId }: { items: BarListItem[]; capt
       <figcaption className="mb-2 text-sm font-semibold">{caption}</figcaption>
       <ol className="flex flex-col gap-1">
         {items.map((item) => {
-          const style = { "--bar": `${barPercent(item.value, max)}%` } as CSSProperties;
+          const style = {
+            "--bar": `${barPercent(item.value, max)}%`,
+          } as CSSProperties;
           const inner = (
             <>
               <span className="col-span-2 min-w-0 text-sm break-words lg:col-span-1">{item.label}</span>
@@ -40,9 +47,14 @@ export function BarList({ items, caption, testId }: { items: BarListItem[]; capt
           );
           const base = "grid min-h-touch w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-1 lg:min-h-8 lg:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto]";
           return (
-            <li key={item.key} className="min-w-0">
+            <li key={item.key} className={cn("min-w-0", item.highlight && HIGHLIGHT_CLASS)} aria-current={item.highlight ? "true" : undefined} data-highlight={item.highlight ? "true" : undefined}>
               {item.href && item.value > 0 ? (
-                <Link href={item.href} aria-label={item.ariaLabel} data-testid={item.testId} className={`${base} hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none`}>
+                <Link
+                  href={item.href}
+                  aria-label={item.ariaLabel}
+                  data-testid={item.testId}
+                  className={`${base} hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none`}
+                >
                   {inner}
                 </Link>
               ) : (
