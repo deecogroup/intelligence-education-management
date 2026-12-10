@@ -3661,6 +3661,120 @@ export const substitution = pgTable(
   ],
 );
 
+/** What a one-off schedule change did (#101): `replacement` is the session added for a cancelled one. */
+export const SCHEDULE_CHANGE_KINDS = ["moved", "cancelled", "added", "replacement"] as const;
+export type ScheduleChangeKind = (typeof SCHEDULE_CHANGE_KINDS)[number];
+/** Why a session was cancelled (required) or moved or added (optional), #101. Codes; labels in the i18n files. */
+export const SCHEDULE_CHANGE_REASON_CODES = [
+  "teacher_unavailable",
+  "room_unavailable",
+  "center_closed",
+  "family_request",
+  "low_attendance",
+  "other",
+] as const;
+export type ScheduleChangeReasonCode = (typeof SCHEDULE_CHANGE_REASON_CODES)[number];
+
+/**
+ * The schedule change log (spec 03, #101): one append-only row per one-off change of a session
+ * (moved, cancelled, added, or added as the replacement of a cancelled one), with the values
+ * before (`previous_*`) and after, the reason, who and when (stamped by the database). Parent
+ * messages about changes (#139) read it. Written by the planners' service in the same transaction
+ * as the session write; trigger `schedule_change_guard` checks that the row describes the
+ * session as it now is. Room and teacher columns are snapshots (no foreign keys), so history
+ * never blocks deleting a room. Kept when a regeneration deletes the session
+ * (`class_session_id` SET NULL); removed with its class.
+ */
+export const scheduleChange = pgTable(
+  "schedule_change",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    /** NOT NULL on insert (guard); NULL once the session is deleted by a regeneration. */
+    classSessionId: uuid("class_session_id"),
+    kind: text("kind").$type<ScheduleChangeKind>().notNull(),
+    previousStartsAt: timestamp("previous_starts_at", { withTimezone: true }),
+    previousEndsAt: timestamp("previous_ends_at", { withTimezone: true }),
+    previousRoomId: uuid("previous_room_id"),
+    previousTeacherId: uuid("previous_teacher_id"),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    roomId: uuid("room_id"),
+    teacherId: uuid("teacher_id"),
+    reasonCode: text("reason_code").$type<ScheduleChangeReasonCode>(),
+    reasonNote: text("reason_note"),
+    /** kind `replacement`: the `cancelled` row it makes up for (at most one replacement each). */
+    replacesChangeId: uuid("replaces_change_id"),
+    changedBy: uuid("changed_by"),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("schedule_change_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "schedule_change_class_fk",
+      columns: [t.tenantId, t.classId, t.branchId],
+      foreignColumns: [schoolClass.tenantId, schoolClass.id, schoolClass.branchId],
+    }).onDelete("cascade"),
+    // Migration: ON DELETE SET NULL (class_session_id).
+    foreignKey({
+      name: "schedule_change_session_fk",
+      columns: [t.tenantId, t.classSessionId, t.classId, t.branchId],
+      foreignColumns: [classSession.tenantId, classSession.id, classSession.classId, classSession.branchId],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "schedule_change_replaces_fk",
+      columns: [t.tenantId, t.replacesChangeId],
+      foreignColumns: [t.tenantId, t.id],
+    }),
+    // Migration: ON DELETE SET NULL (changed_by).
+    foreignKey({
+      name: "schedule_change_changed_by_fk",
+      columns: [t.tenantId, t.changedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("set null"),
+    index("schedule_change_tenant_class_changed_idx").on(t.tenantId, t.classId, t.changedAt),
+    index("schedule_change_tenant_branch_changed_idx").on(t.tenantId, t.branchId, t.changedAt),
+    index("schedule_change_tenant_session_idx")
+      .on(t.tenantId, t.classSessionId)
+      .where(sql`${t.classSessionId} is not null`),
+    uniqueIndex("schedule_change_tenant_replaces_key")
+      .on(t.tenantId, t.replacesChangeId)
+      .where(sql`${t.replacesChangeId} is not null`),
+    index("schedule_change_tenant_changed_by_idx").on(t.tenantId, t.changedBy).where(sql`${t.changedBy} is not null`),
+    check("schedule_change_kind_check", sql`${t.kind} in (${inList(SCHEDULE_CHANGE_KINDS)})`),
+    check(
+      "schedule_change_reason_code_check",
+      sql`${t.reasonCode} is null or ${t.reasonCode} in (${inList(SCHEDULE_CHANGE_REASON_CODES)})`,
+    ),
+    check(
+      "schedule_change_reason_note_check",
+      sql`${t.reasonNote} is null or (btrim(${t.reasonNote}) <> '' and char_length(${t.reasonNote}) <= ${sql.raw(String(SCHEDULE_NOTE_MAX))})`,
+    ),
+    check(
+      "schedule_change_times_check",
+      sql`(${t.startsAt} is null) = (${t.endsAt} is null) and (${t.endsAt} is null or ${t.endsAt} > ${t.startsAt})
+          and (${t.previousStartsAt} is null) = (${t.previousEndsAt} is null)
+          and (${t.previousEndsAt} is null or ${t.previousEndsAt} > ${t.previousStartsAt})`,
+    ),
+    // moved: before and after; cancelled: before only, with a reason; added / replacement: after only.
+    check(
+      "schedule_change_shape_check",
+      sql`case ${t.kind}
+            when 'moved' then ${t.previousStartsAt} is not null and ${t.startsAt} is not null
+            when 'cancelled' then ${t.previousStartsAt} is not null and ${t.startsAt} is null and ${t.roomId} is null
+                                  and ${t.teacherId} is null and ${t.reasonCode} is not null
+            else ${t.previousStartsAt} is null and ${t.startsAt} is not null and ${t.previousRoomId} is null
+                 and ${t.previousTeacherId} is null
+          end
+          and (${t.kind} = 'replacement') = (${t.replacesChangeId} is not null)`,
+    ),
+  ],
+);
+
 /**
  * A room booked outside a class (spec 03): placement test, trial, separate make-up session,
  * meeting or event. Never overlaps another live booking or a class session that is not cancelled

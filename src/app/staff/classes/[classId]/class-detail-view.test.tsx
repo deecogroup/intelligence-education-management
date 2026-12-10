@@ -1,0 +1,137 @@
+import { NextIntlClientProvider } from "next-intl";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi as vitest } from "vitest";
+import vi from "../../../../../messages/vi.json";
+import type { ClassDetail, ClassSessionView } from "@/features/classes/service";
+import type { ClassChangeHistoryItem } from "@/features/classes/session-changes";
+import { ClassDetailView } from "./class-detail-view";
+
+// The re-link button reads the app router, which is not mounted in a static render.
+vitest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+
+// The session editor's entry points on the class detail (#101), in states the seed cannot be made
+// to show without changing shared data: a session with attendance that is not taught, moved and
+// cancelled sessions, and every kind of history row.
+const CLASS_ID = "00000000-0000-4000-8000-0000000c0001";
+const ROOM = "00000000-0000-4000-8000-0000000d0001";
+const TEACHER = "00000000-0000-4000-8000-0000000e0001";
+const session = (n: number, status: ClassSessionView["status"], over: Partial<ClassSessionView> = {}): ClassSessionView => ({
+  id: `00000000-0000-4000-8000-00000000f0${String(n).padStart(2, "0")}`,
+  sequenceNo: n,
+  date: `2027-03-${String(n).padStart(2, "0")}`,
+  weekday: 1,
+  startTime: "18:00",
+  endTime: "19:30",
+  roomName: "Phòng 101",
+  teacherName: "Giáo Viên Mẫu",
+  substituteName: null,
+  roomId: ROOM,
+  teacherId: TEACHER,
+  version: 1,
+  status,
+  lessonNumber: null,
+  lessonTitle: null,
+  hasAttendance: false,
+  ...over,
+});
+const sessions = [
+  session(1, "taught", { hasAttendance: true }),
+  session(2, "scheduled", { hasAttendance: true }),
+  session(3, "scheduled"),
+  session(4, "moved"),
+  session(5, "cancelled"),
+];
+const detail: ClassDetail = {
+  cls: {
+    id: CLASS_ID,
+    branchId: "00000000-0000-4000-8000-0000000b0001",
+    courseId: "00000000-0000-4000-8000-0000000a0001",
+    courseName: "Khóa mẫu",
+    code: "LOP-MAU",
+    name: "Lớp mẫu",
+    teacherId: TEACHER,
+    teacherName: "Giáo Viên Mẫu",
+    roomId: ROOM,
+    roomName: "Phòng 101",
+    roomCapacity: 12,
+    startDate: "2027-03-01",
+    plannedEndDate: "2027-03-31",
+    maxStudents: 12,
+    minStudents: 4,
+    status: "open",
+    version: 1,
+    slots: [{ weekday: 1, startTime: "18:00", endTime: "19:30" }],
+    studentCount: 3,
+    hasTaughtSessions: true,
+    canEdit: true,
+  },
+  timeZone: "Asia/Ho_Chi_Minh",
+  today: "2027-03-02",
+  sessions,
+};
+const options = { teachers: [{ id: TEACHER, fullName: "Giáo Viên Mẫu" }], rooms: [{ id: ROOM, name: "Phòng 101" }], classTeacherId: TEACHER, classRoomId: ROOM };
+const change = (id: string, kind: ClassChangeHistoryItem["kind"], over: Partial<ClassChangeHistoryItem> = {}): ClassChangeHistoryItem => ({
+  id,
+  classId: CLASS_ID,
+  classSessionId: sessions[3].id,
+  kind,
+  previous: null,
+  next: null,
+  reasonCode: null,
+  reasonNote: null,
+  replacesChangeId: null,
+  changedBy: null,
+  changedAt: "2027-03-01T03:00:00.000Z",
+  ...over,
+});
+const values = { startsAt: "2027-03-08T11:00:00.000Z", endsAt: "2027-03-08T12:30:00.000Z", roomId: ROOM, teacherId: TEACHER, roomName: "Phòng 101", teacherName: "Giáo Viên Mẫu" };
+const render = (props: { sessionEditor?: typeof options | null; history?: ClassChangeHistoryItem[] | null }) =>
+  renderToStaticMarkup(
+    <NextIntlClientProvider locale="vi" messages={vi} timeZone="Asia/Ho_Chi_Minh">
+      <ClassDetailView detail={detail} branchName="Chi nhánh 1 (mẫu)" isTeacher={false} roster={null} tab="sessions" {...props} />
+    </NextIntlClientProvider>,
+  ).replace(/ /g, " ");
+
+describe("session editor entry points (#101)", () => {
+  it("offers move and cancel only for sessions that are scheduled or moved and have no attendance", () => {
+    const out = render({ sessionEditor: options, history: [] });
+    for (const n of [3, 4]) {
+      expect(out).toContain(`data-move-session="${n}"`);
+      expect(out).toContain(`data-cancel-session="${n}"`);
+    }
+    // Taught (1), with attendance (2) and cancelled (5): no buttons (AC4).
+    for (const n of [1, 2, 5]) {
+      expect(out).not.toContain(`data-move-session="${n}"`);
+      expect(out).not.toContain(`data-cancel-session="${n}"`);
+    }
+    expect(out).toContain("Đã điểm danh");
+    expect(out).toContain('data-testid="add-session"');
+  });
+
+  it("shows nothing without the editor (read-only roles, feature off)", () => {
+    const out = render({ sessionEditor: null, history: null });
+    expect(out).not.toContain("data-move-session");
+    expect(out).not.toContain('data-testid="add-session"');
+    expect(out).not.toContain("class-change-history");
+  });
+
+  it("lists the history with every kind, the old and new values and the reason", () => {
+    const history = [
+      change("1", "moved", { previous: { ...values, startsAt: "2027-03-01T11:00:00.000Z", endsAt: "2027-03-01T12:30:00.000Z" }, next: values, reasonCode: "room_unavailable" }),
+      change("2", "cancelled", { previous: values, reasonCode: "family_request" }),
+      change("3", "replacement", { next: values, replacesChangeId: "2" }),
+      change("4", "added", { classSessionId: null, next: values }),
+    ];
+    const out = render({ sessionEditor: options, history });
+    for (const k of ["moved", "cancelled", "replacement", "added"]) expect(out).toContain(`data-change="${k}"`);
+    expect(out).toContain("Phòng học không dùng được");
+    expect(out).toContain("Phụ huynh đề nghị");
+    expect(out).toContain("Đã xóa");
+    expect(out).toContain("Từ 01/03/2027");
+    expect(out).toContain("Sang 08/03/2027");
+  });
+
+  it("says there is no change yet for an empty history", () => {
+    expect(render({ sessionEditor: options, history: [] })).toContain("Chưa có thay đổi lịch học nào.");
+  });
+});
