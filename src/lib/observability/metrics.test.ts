@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MetricsRegistry, metricsAuth } from "./metrics";
+import { MAX_SERIES, MetricsRegistry, metricsAuth } from "./metrics";
 
 describe("MetricsRegistry", () => {
   it("renders a latency histogram with cumulative buckets", () => {
@@ -36,6 +36,24 @@ describe("MetricsRegistry", () => {
     m.observeRequest("/api/x", "GET", 500, 1);
     m.countError("/api/x", "route");
     expect(m.render()).not.toMatch(/tenant/i);
+  });
+
+  it("caps the number of series: 1000 distinct routes do not make 1000 series", () => {
+    const m = new MetricsRegistry();
+    for (let i = 0; i < 1000; i++) {
+      m.observeRequest(`/r/${i}`, "GET", 200, 0.1);
+      m.countError(`/r/${i}`, "route");
+    }
+    const lines = m.render().split("\n");
+    expect(lines.filter((l) => l.startsWith("iem_http_request_duration_seconds_count{")).length).toBeLessThanOrEqual(MAX_SERIES + 1);
+    expect(lines.filter((l) => l.startsWith("iem_http_errors_total{")).length).toBeLessThanOrEqual(MAX_SERIES + 1);
+    expect(m.render()).toContain('route="other"');
+  });
+
+  it("bounds method and status class", () => {
+    const m = new MetricsRegistry();
+    m.observeRequest("/a", "Nguyen", 999, 1);
+    expect(m.render()).toContain('method="OTHER",route="/a",status_class="5xx"');
   });
 
   it("escapes label values", () => {

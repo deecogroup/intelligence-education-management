@@ -7,6 +7,10 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 export const LATENCY_BUCKETS_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] as const;
 
+/** Hard cap on series per metric: past it new label sets fold into route="other". */
+export const MAX_SERIES = 200;
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+
 type Labels = Record<string, string>;
 type Histogram = { buckets: number[]; sum: number; count: number };
 
@@ -23,8 +27,10 @@ export class MetricsRegistry {
   }
 
   observeRequest(route: string, method: string, status: number, seconds: number): void {
-    const labels = { method: method.toUpperCase().slice(0, 10), route: route.slice(0, 120), status_class: `${Math.floor(status / 100)}xx` };
-    const key = MetricsRegistry.key(labels);
+    const m = method.toUpperCase();
+    const labels = { method: METHODS.has(m) ? m : "OTHER", route: route.slice(0, 120), status_class: `${Math.min(Math.max(Math.floor(status / 100), 1), 5)}xx` };
+    let key = MetricsRegistry.key(labels);
+    if (!this.histograms.has(key) && this.histograms.size >= MAX_SERIES) key = MetricsRegistry.key({ ...labels, route: "other" });
     let h = this.histograms.get(key);
     if (!h) {
       h = { buckets: LATENCY_BUCKETS_SECONDS.map(() => 0), sum: 0, count: 0 };
@@ -38,7 +44,8 @@ export class MetricsRegistry {
   }
 
   countError(route: string, routeType: string): void {
-    const key = MetricsRegistry.key({ route: route.slice(0, 120), route_type: routeType.slice(0, 20) });
+    let key = MetricsRegistry.key({ route: route.slice(0, 120), route_type: routeType.slice(0, 20) });
+    if (!this.counters.has(key) && this.counters.size >= MAX_SERIES) key = MetricsRegistry.key({ route: "other", route_type: routeType.slice(0, 20) });
     this.counters.set(key, (this.counters.get(key) ?? 0) + 1);
   }
 

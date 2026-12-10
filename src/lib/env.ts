@@ -256,6 +256,12 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   if (parsed.AUTH_INSECURE_DEV_COOKIE && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
     throw new Error("AUTH_INSECURE_DEV_COOKIE=1 is only allowed when APP_ROOT_DOMAIN is localhost");
   }
+  // A plain-http webhook (localhost) is for development and test only.
+  if (!isDevLike(parsed)) {
+    for (const name of ["ERROR_REPORTER_URL", "ALERT_WEBHOOK_URL"] as const) {
+      if (parsed[name]?.startsWith("http://")) throw new Error(`${name} must be https outside development and test`);
+    }
+  }
   // Dev-only pages (the fake outbox) open in development and test: never on a real host.
   if (isDevLike(parsed) && !LOCAL_HOSTS.test(parsed.APP_ROOT_DOMAIN)) {
     throw new Error(`DEPLOY_ENV=${parsed.DEPLOY_ENV} is only allowed when APP_ROOT_DOMAIN is localhost`);

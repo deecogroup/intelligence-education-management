@@ -57,10 +57,13 @@ describe("runQueueAlerts", () => {
         return 25;
       },
       oldestPending: async () => 3600,
+      onError,
     });
     expect(n).toBe(2);
     expect(send).toHaveBeenCalledTimes(2);
-    expect(onError).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(`tenant ${B}`, "TypeError");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("Nguyen");
   });
 
   it("reports only the error class when a read fails", async () => {

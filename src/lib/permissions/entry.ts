@@ -4,7 +4,7 @@ import { auditRequestFromHeaders } from "@/lib/audit";
 import { UnauthenticatedError } from "@/lib/auth";
 import { errorResponse, type AppError } from "@/lib/errors";
 import { metrics } from "@/lib/observability/metrics";
-import { scrubPath } from "@/lib/observability/scrub";
+import { routePattern } from "@/lib/observability/routes";
 import { forbiddenResponse, forbiddenResult } from "./deny";
 import { isForbiddenError } from "./map";
 
@@ -26,9 +26,9 @@ import { isForbiddenError } from "./map";
  */
 export async function handleStaffRoute(request: Request, fn: () => Promise<Response>): Promise<Response> {
   const start = performance.now();
-  // Latency histogram (issue #183): path without query, identifiers replaced; bounded labels.
+  // Latency histogram (issue #183): the label is a route template or "other", never the URL.
   const record = (status: number) =>
-    metrics().observeRequest(scrubPath(new URL(request.url).pathname), request.method, status, (performance.now() - start) / 1000);
+    metrics().observeRequest(routePattern(new URL(request.url).pathname), request.method, status, (performance.now() - start) / 1000);
   try {
     const res = await fn();
     record(res.status);

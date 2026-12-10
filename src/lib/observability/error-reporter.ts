@@ -3,20 +3,27 @@
 // which any platform collects) and `webhook` (POST JSON to ERROR_REPORTER_URL). A Sentry or
 // OpenTelemetry driver can be added behind the same interface once hosting is decided.
 //
-// An ErrorEvent is built from an allow-list: error class, scrubbed message and stack frames,
-// the route PATTERN, method, tenant id and request id. Bodies, cookies, headers, query strings
-// and params are never read. Reporting never throws.
+// An ErrorEvent is built from an allow-list: error class, database error code (SQLSTATE),
+// constraint and table name, stack frames, the route PATTERN, method, tenant id and request
+// id. The error MESSAGE is never part of an event: a database error message holds the SQL and
+// its parameters (names, phone numbers, message bodies) and scrubbing free text cannot be
+// trusted to catch them. Bodies, cookies, headers, query strings and params are never read.
+// Reporting never throws.
 import { randomUUID } from "node:crypto";
 import { postJson, type Fetch } from "./http-sink";
 import { runbookLink } from "./runbook";
-import { scrubPath, scrubStack, scrubText } from "./scrub";
+import { scrubPath, scrubStack } from "./scrub";
 
 export type ErrorEvent = {
   kind: "error";
   at: string;
   source: "web" | "worker";
   errorClass: string;
-  message: string;
+  /** SQLSTATE (`23505`) or a system code (`ECONNREFUSED`), found by walking the `cause` chain. */
+  code?: string;
+  /** Database constraint and table names (schema identifiers, never data). */
+  constraint?: string;
+  table?: string;
   stack: string[];
   /** Next.js digest: matches the error page the user saw with the server log. */
   digest?: string;
@@ -48,6 +55,34 @@ export interface ErrorReporter {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const CLASS_NAME = /^[A-Za-z][A-Za-z0-9_$.]{0,79}$/;
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+const SYSTEM_CODE = /^E[A-Z0-9_]{2,30}$/;
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+
+/** Walks `cause` (bounded) and returns the first allow-listed code, constraint and table. */
+function databaseFacts(error: unknown): { code?: string; constraint?: string; table?: string } {
+  const out: { code?: string; constraint?: string; table?: string } = {};
+  let cur: unknown = error;
+  for (let depth = 0; depth < 6 && typeof cur === "object" && cur !== null; depth++) {
+    const o = cur as Record<string, unknown>;
+    if (!out.code && typeof o.code === "string" && (SQLSTATE.test(o.code) || SYSTEM_CODE.test(o.code))) out.code = o.code;
+    const constraint = o.constraint ?? o.constraint_name;
+    if (!out.constraint && typeof constraint === "string" && IDENTIFIER.test(constraint)) out.constraint = constraint;
+    const table = o.table ?? o.table_name;
+    if (!out.table && typeof table === "string" && IDENTIFIER.test(table)) out.table = table;
+    cur = o.cause;
+  }
+  return out;
+}
+
+/** The class name (`DrizzleQueryError` keeps `name` = "Error", so the constructor name is preferred). */
+function className(e: Error): string {
+  const ctor = e.constructor?.name;
+  if (e.name === "Error" && typeof ctor === "string" && CLASS_NAME.test(ctor)) return ctor;
+  return CLASS_NAME.test(e.name) ? e.name : "Error";
+}
+
 export function buildErrorEvent(error: unknown, ctx: ErrorContext, runbookBase?: string, now: Date = new Date()): ErrorEvent {
   const e = error instanceof Error ? error : undefined;
   const digest = typeof error === "object" && error !== null && "digest" in error ? String((error as { digest: unknown }).digest) : undefined;
@@ -55,9 +90,8 @@ export function buildErrorEvent(error: unknown, ctx: ErrorContext, runbookBase?:
     kind: "error",
     at: now.toISOString(),
     source: ctx.source,
-    errorClass: e?.name?.slice(0, 80) ?? typeof error,
-    // The message goes through the scrubber; a thrown non-Error is reported by type only.
-    message: e ? scrubText(e.message) : "non-error value thrown",
+    errorClass: e ? className(e) : typeof error,
+    ...databaseFacts(error),
     stack: scrubStack(e?.stack),
     ...(digest ? { digest: digest.slice(0, 40) } : {}),
     ...(ctx.route || ctx.path || ctx.job ? { route: ctx.route ? scrubPath(ctx.route) : ctx.job ?? scrubPath(ctx.path ?? "") } : {}),

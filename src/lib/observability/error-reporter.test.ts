@@ -13,6 +13,23 @@ describe("buildErrorEvent", () => {
     expect(e.runbook).toBe("docs/runbooks/alerts.md#error-spike");
   });
 
+  it("never carries the error message, only class and database facts", () => {
+    const e = buildErrorEvent(err, { source: "web" });
+    expect(e).not.toHaveProperty("message");
+    const pg = Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505", constraint_name: "message_idempotency_key", table_name: "message" });
+    const wrapped = new Error("Failed query: insert ...\nparams: Nguyễn Văn An", { cause: pg });
+    wrapped.name = "DrizzleQueryError";
+    expect(buildErrorEvent(wrapped, { source: "worker" })).toMatchObject({ errorClass: "DrizzleQueryError", code: "23505", constraint: "message_idempotency_key", table: "message" });
+  });
+
+  it("drops a code, constraint or class that is not an identifier", () => {
+    const bad = Object.assign(new Error("x"), { code: "Nguyễn Văn An", constraint: "a b", table: "Trần Thị" });
+    bad.name = "Tên Lỗi";
+    const e = buildErrorEvent(bad, { source: "web" });
+    expect(e).toMatchObject({ errorClass: "Error" });
+    expect(e.code ?? e.constraint ?? e.table).toBeUndefined();
+  });
+
   it("contains no personal data anywhere in the event", () => {
     const json = JSON.stringify(buildErrorEvent(err, { source: "web", path: "/staff/students?phone=0901234567&name=Nguyen", tenantId: TENANT }));
     for (const secret of ["0901234567", "Nguyen", "a@b.co"]) expect(json).not.toContain(secret);

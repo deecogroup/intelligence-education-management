@@ -210,6 +210,14 @@ describe("parseEnv", () => {
       expect(() => parseEnv({ ERROR_REPORTER: "sentry" })).toThrow();
     });
 
+    it("refuses a plain-http webhook outside development and test", () => {
+      const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: HMAC_KEY };
+      for (const DEPLOY_ENV of ["staging", "production"]) {
+        expect(() => parseEnv({ ...prod, DEPLOY_ENV, ERROR_REPORTER: "webhook", ERROR_REPORTER_URL: "http://localhost:9999/x" })).toThrow(/https/);
+        expect(() => parseEnv({ ...prod, DEPLOY_ENV, ALERT_CHANNEL: "webhook", ALERT_WEBHOOK_URL: "http://127.0.0.1/x" })).toThrow(/https/);
+      }
+    });
+
     it("requires a long metrics token", () => {
       expect(() => parseEnv({ METRICS_TOKEN: "short" })).toThrow(/32/);
       expect(parseEnv({ METRICS_TOKEN: "x".repeat(32) }).METRICS_TOKEN).toHaveLength(32);

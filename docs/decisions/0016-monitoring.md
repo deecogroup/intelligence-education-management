@@ -18,9 +18,14 @@ dashboard can be provisioned yet.
    `webhook` (POST JSON to `ERROR_REPORTER_URL`; a failing webhook falls back to stdout). A Sentry
    or OpenTelemetry driver can be added behind the same interface. Wired to Next.js
    `onRequestError` (`src/instrumentation.ts`) and to every worker job. The event is built from
-   an allow-list: error class, scrubbed message and stack frames, route pattern, method, request
-   id, tenant id. Bodies, cookies, headers, query strings and params are never read; free text
-   goes through `scrub.ts` (emails, phone numbers, quoted values, `(col)=(value)` pairs, tokens).
+   an allow-list: error class, database error code (SQLSTATE, found by walking the `cause` chain),
+   constraint and table name, stack frames, route pattern, method, request id, tenant id.
+   **The error message, the SQL text and the query parameters are never part of an event:** a
+   Drizzle error message is `Failed query: <sql> params: <values>` and the values (names, phone
+   numbers, message bodies) cannot be reliably scrubbed from free text, so the message is not
+   reported at all. Codes, constraint and table names and the class name are only kept when they
+   look like identifiers. The worker's `pg-boss error` stdout line follows the same rule (class and
+   code). Bodies, cookies, headers, query strings and params are never read.
    The tenant id comes from the Host header lookup, not from user input.
 2. **Alert adapter** (`alerts.ts`), driver chosen by `ALERT_CHANNEL`: `log` or `webhook`
    (`ALERT_WEBHOOK_URL`). An alert has a stable key, a runbook step, numbers only, and a link to
@@ -41,7 +46,12 @@ dashboard can be provisioned yet.
    a scraper scrapes every instance), queue depth is read from the database. **No tenant labels:**
    they would put center ids into every series and every store behind it and grow with the
    number of centers; per-center detail is in alerts and error events, which are access-controlled
-   differently. Latency is recorded for the staff API routes (`handleStaffRoute`); page renders
+   differently. **Labels are route patterns with a bounded series count:** the latency label is a
+   route template from a fixed list (`src/lib/observability/routes.ts`, checked against the files
+   in `src/app/api` by a test), never the URL, because the path is attacker-controlled and seen
+   before authentication; unknown paths are `other`. Method and status class are folded to fixed
+   sets, and each metric holds at most 200 series, past which new label sets fold into
+   `route="other"`. Latency is recorded for the staff API routes (`handleStaffRoute`); page renders
    are measured by the platform's own request metrics (open, see below).
 6. Alerts and reports work with nothing configured (stdout), so a new host needs no code change.
 
@@ -56,6 +66,8 @@ dashboard can be provisioned yet.
 - Whether to add a Sentry or OpenTelemetry driver (needs a decision on where error data may be
   stored: reports contain no personal data by construction, but the legal check on child data
   is still open).
+- Edge rate limiting of `/api/health/ready` (it reads the database without authentication).
+- Possible partial index `message(tenant_id, updated_at) where status = 'failed'` for the failed-message count, if it ever matters (architect migration).
 - Backup-age alert (issue story mentions backups): needs the backup job from #10.
 
 ## Consequences

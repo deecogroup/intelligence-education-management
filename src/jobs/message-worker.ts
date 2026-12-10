@@ -41,7 +41,7 @@ import {
   parseDeliverPayload,
 } from "@/lib/messaging/queue/queues";
 import { createAlertSender, withCooldown, type AlertSender } from "@/lib/observability/alerts";
-import { reportError } from "@/lib/observability/error-reporter";
+import { buildErrorEvent, reportError } from "@/lib/observability/error-reporter";
 import { runQueueAlerts, thresholdsFromEnv } from "./queue-alerts";
 import { accrueCommissionTenants } from "./commission-accrual";
 import { expireMakeupTenants } from "./makeup-expiry";
@@ -69,9 +69,10 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   const channels = options.channels ?? getQueueChannels(config);
 
   const boss = new PgBoss({ ...appBossOptions(url), instanceName: "message-worker" });
-  // Errors carry no payloads (ids only) but may carry SQL; log the message only.
+  // A database error message carries SQL and parameters: log the class and code only (ADR 0016).
   boss.on("error", (e: Error) => {
-    log(`pg-boss error: ${e.message}`);
+    const ev = buildErrorEvent(e, { source: "worker", job: "pg-boss" });
+    log(`pg-boss error: ${ev.errorClass}${ev.code ? ` ${ev.code}` : ""}`);
     void reportError(e, { source: "worker", job: "pg-boss" }, config);
   });
   // Every handler error is reported (scrubbed, no payload) and rethrown so pg-boss keeps its retry rules.
