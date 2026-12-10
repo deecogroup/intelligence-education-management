@@ -2,6 +2,8 @@
 
 Multi-tenant web app for running language centers: students and families, leads, courses and tuition, classes and schedules, teachers, student care with Zalo messaging, a parent and student portal, sales and an owner dashboard.
 
+What the app looks like: try the [clickable demo](https://deecogroup.github.io/intelligence-education-management/) (sample data; goes live once GitHub Pages is enabled for this repository) or see the [visual guide](docs/design/README.md) (screenshots of the main screens, and how to build the demo locally).
+
 Status: week 1 – foundations. See `CLAUDE.md` for project rules and the agent team, and `docs/` for specs and decisions.
 
 ## Run it locally

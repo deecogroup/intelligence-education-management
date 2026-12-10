@@ -1,7 +1,12 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
+// Build-time only, for the static design demo on GitHub Pages (ADR 0015): the demo is served under
+// /<repo-name>. Unset in every real deployment, so production builds are unchanged.
+const demoBasePath = process.env.DEMO_BASE_PATH?.trim();
+
 const nextConfig: NextConfig = {
+  ...(demoBasePath ? { basePath: demoBasePath } : {}),
   // Minimal self-contained server for the Docker image (portability rule).
   output: "standalone",
   cacheComponents: true,
