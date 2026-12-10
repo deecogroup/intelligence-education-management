@@ -4,6 +4,7 @@
 // the service (zod, authorize on the re-read row, one withTenant transaction, audit). A refusal
 // is `auth.forbidden` with a permission.denied audit entry (handleStaffAction).
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
 import { deleteAbsence, recordAbsence } from "@/features/absences/service";
@@ -88,11 +89,28 @@ async function runPayment<T>(command: Command<T>, input: unknown, enrolmentIds: 
   return result;
 }
 
+/**
+ * A saved student opens its profile by a server-side redirect, not by a client router.push() after
+ * the action returns. The save revalidates the student pages; when a client navigation is
+ * dispatched while that action is still running, Next discards the action's own navigation and
+ * issues a plain refresh of the new URL once the queue drains (action.didRevalidate ->
+ * needsRefresh), which renders the profile a second time and writes a second student.viewed entry
+ * (issue #331 CI: about one save in three). A redirect keeps it one round trip and one render. That
+ * render carries the next-action header, so auditPageView() writes the entry only when the actor
+ * has not viewed the student in the last 30 minutes (a create: never; an edit: the edit page was
+ * the view). A refusal is still returned as a result and keeps the form on screen.
+ */
+async function saveAndOpen(command: Command<{ id: string }>, input: unknown): Promise<Result<{ id: string }>> {
+  const result = await run(command, input, true);
+  if (result.ok) redirect(`/staff/students/${result.data.id}`);
+  return result;
+}
+
 export async function createStudentAction(input: unknown) {
-  return run(createStudent, input, true);
+  return saveAndOpen(createStudent, input);
 }
 export async function updateStudentAction(input: unknown) {
-  return run(updateStudent, input, true);
+  return saveAndOpen(updateStudent, input);
 }
 export async function addGuardianAction(input: unknown) {
   return run(addGuardian, input, true);

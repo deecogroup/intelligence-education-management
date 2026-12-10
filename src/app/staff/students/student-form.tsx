@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -15,6 +14,11 @@ import { createStudentAction, lookupParentPhoneAction, updateStudentAction } fro
 
 // Add / edit student form (issue #33). Desktop-first two columns, one column on phones.
 // Errors are codes from the server, shown next to their fields in Vietnamese (AC7).
+
+function isRedirect(e: unknown): boolean {
+  const digest = typeof e === "object" && e !== null && "digest" in e ? (e as { digest: unknown }).digest : undefined;
+  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
+}
 
 export const nativeSelect =
   "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:h-10 md:text-sm";
@@ -81,7 +85,6 @@ export function StudentForm({
   branchNames?: Record<string, string>;
 }) {
   const t = useTranslations("students");
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<AppError | null>(null);
   const [overrideDuplicate, setOverrideDuplicate] = useState(false);
@@ -134,7 +137,13 @@ export function StudentForm({
               guardian: { fullName: text("parentName"), phone: text("parentPhone"), relationship: text("relationship") },
               overrideDuplicate,
             });
-      } catch {
+      } catch (e) {
+        // A saved student is opened by the action's own redirect (see saveAndOpen in ./actions); Next
+        // has already started that navigation, so only the message is left to show.
+        if (isRedirect(e)) {
+          toast.success(t("form.saved"));
+          return;
+        }
         result = { ok: false, error: { code: "internal" } };
       }
       if (!result.ok) {
@@ -142,7 +151,6 @@ export function StudentForm({
         return;
       }
       toast.success(t("form.saved"));
-      router.push(`/staff/students/${result.data.id}`);
     });
   }
 
