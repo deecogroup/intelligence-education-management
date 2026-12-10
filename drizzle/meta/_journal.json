@@ -575,6 +575,13 @@
       "when": 1796799000000,
       "tag": "0099_pay_commission_report",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796803000000,
+      "tag": "0103_earned_tuition_months",
+      "breakpoints": true
     }
   ]
 }
