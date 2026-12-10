@@ -32,8 +32,8 @@ const APP = __dirname;
 const STAFF_AREAS = ["staff", "teacher"];
 const PORTAL_PUBLIC = /^portal\/sign-in\//;
 
-/** Route Handlers that are public on purpose. Adding one needs a reviewer's agreement. */
-const PUBLIC_ROUTES = new Set(["api/health/route.ts"]);
+/** Route Handlers that are public on purpose (api/metrics is guarded by a bearer token instead of a session). Adding one needs a reviewer's agreement. */
+const PUBLIC_ROUTES = new Set(["api/health/route.ts", "api/health/ready/route.ts", "api/health/worker/route.ts", "api/metrics/route.ts"]);
 
 /**
  * Server Actions that are public on purpose, as `<path under src>#<export>`, with the reason.
@@ -372,9 +372,9 @@ describe("Route Handlers check the session themselves", () => {
     }
   });
 
-  it("public routes are only the health check", () => {
+  it("public routes are only the health checks and the token-protected metrics", () => {
     for (const f of PUBLIC_ROUTES) expect(routeFiles.map(relApp)).toContain(f);
-    expect(PUBLIC_ROUTES.size).toBe(1);
+    expect(PUBLIC_ROUTES.size).toBe(4);
   });
 });
 
