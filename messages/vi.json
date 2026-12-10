@@ -6590,7 +6590,11 @@
       "leave_requested": "Giáo viên xin nghỉ",
       "leave_withdrawn": "Giáo viên rút đơn xin nghỉ",
       "audit_log_viewed": "Xem nhật ký thao tác",
-      "leave_decided": "Duyệt hoặc từ chối đơn xin nghỉ"
+      "leave_decided": "Duyệt hoặc từ chối đơn xin nghỉ",
+      "class_assessment_created": "Thêm bài kiểm tra của lớp",
+      "class_assessment_updated": "Sửa bài kiểm tra của lớp",
+      "class_assessment_deleted": "Xóa bài kiểm tra của lớp",
+      "class_assessment_results_saved": "Lưu điểm bài kiểm tra"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -6634,7 +6638,8 @@
       "payroll_period": "Kỳ lương",
       "pay_statement": "Bảng lương",
       "leave_request": "Đơn xin nghỉ",
-      "leave_request_part": "Phần đơn xin nghỉ"
+      "leave_request_part": "Phần đơn xin nghỉ",
+      "class_assessment": "Bài kiểm tra của lớp"
     }
   }
 }

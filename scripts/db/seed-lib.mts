@@ -18,6 +18,7 @@ import {
   auditLog,
   authSession,
   branch,
+  classAssessment,
   classEnrolment,
   classPattern,
   classSession,
@@ -536,7 +537,7 @@ async function seedWeek4(tx: Tx, t: SeedTenant): Promise<void> {
  * branch's first course (14 days before the end or 3 sessions left, defaults row 61), a make-up
  * credit for the first excused absence of each branch (an exception for an absence when a branch
  * has no excused mark), and an assessment per branch (a placement result and, where a class has a
- * roster, a mid-course result). The renewals and their tasks are written by seedWeek4.
+ * roster, a mid-course result on a class test sheet, 0116). The renewals and their tasks are written by seedWeek4.
  */
 async function seedStudentCare(tx: Tx, t: SeedTenant): Promise<void> {
   const tenantId = t.id;
@@ -578,15 +579,31 @@ async function seedStudentCare(tx: Tx, t: SeedTenant): Promise<void> {
     });
     const rostered = sc.classEnrolments.find((ce) => ce.branchId === b.id && r.students.find((s) => s.id === ce.studentId)?.branchId === b.id);
     if (rostered) {
+      // A class test sheet (0116, #173) with the mid-course result on it.
+      const [sheet] = await tx
+        .insert(classAssessment)
+        .values({
+          tenantId,
+          branchId: b.id,
+          classId: rostered.classId,
+          kind: "mid_course",
+          assessedOn: "2026-11-20",
+          maxScore: "10.00",
+          scale: "Thang điểm 10 (mẫu)",
+          createdBy: t.users.find((u) => u.role === "owner")!.id,
+        })
+        .returning({ id: classAssessment.id });
       await tx.insert(assessment).values({
         tenantId,
         branchId: b.id,
         studentId: rostered.studentId,
         kind: "mid_course",
         classId: rostered.classId,
+        classAssessmentId: sheet.id,
         assessedOn: "2026-11-20",
         score: "7.50",
         maxScore: "10.00",
+        scale: "Thang điểm 10 (mẫu)",
         level: null,
         teacherComment: "Tiến bộ đều (mẫu).",
         enteredBy: t.users.find((u) => u.role === "owner")!.id,
