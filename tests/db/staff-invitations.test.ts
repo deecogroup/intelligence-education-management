@@ -17,7 +17,8 @@ import type { RequestContext } from "@/db/context";
 import { validateAuditMetadata } from "@/lib/audit/metadata";
 import { hashPassword } from "@/lib/auth/password";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { ACTIONS_0118, CLEAR_0118, DOWN_0118, REAPPLY_0118, ROLLBACK_0118 } from "./rollback-0118";
+import { ACTIONS_0118, CLEAR_0118, DOWN_0118, REAPPLY_0118, ROLLBACK_0118, UP_0118 } from "./rollback-0118";
+import { REAPPLY_0119, ROLLBACK_0119 } from "./rollback-0119";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -873,6 +874,8 @@ describe("rollback of 0118", () => {
     try {
       await pg.begin(async (tx) => {
         const before = await state(tx);
+        // 0119 (#132) is newer: off first, as ROLLBACK_0118 does (REAPPLY_0118 puts it back last).
+        await tx.unsafe(ROLLBACK_0119);
         await tx`alter table audit_log no force row level security`;
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', 'user.invited', 'app_user')`;
         await tx`alter table audit_log force row level security`;
@@ -901,5 +904,8 @@ describe("rollback of 0118", () => {
     expect(out!.down).toEqual({ table: false, fns: 0, policies: 0, triggers: 0, branchUpdate: true, action: false, older: true, recipient: false });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
+    // 0119 (#132) is newer: ROLLBACK_0118 rolls it back first and REAPPLY_0118 re-applies it last.
+    expect(ROLLBACK_0118).toBe(`${ROLLBACK_0119}\n${CLEAR_0118}\n${DOWN_0118}`);
+    expect(REAPPLY_0118).toBe(`${UP_0118}\n${REAPPLY_0119}`);
   });
 });
