@@ -5720,6 +5720,13 @@
     "total": "Tổng cộng",
     "back": "Quay lại lương của tôi",
     "caption": "Các dòng phiếu lương của bạn tại {branch}",
-    "sessionTaught": "Buổi dạy"
+    "sessionTaught": "Buổi dạy",
+    "trend": {
+      "caption": "Lương đã duyệt theo kỳ lương (tối đa 6 kỳ gần nhất)",
+      "series": "Tổng cộng của kỳ lương (đã duyệt)",
+      "barLabel": "Kỳ lương {period}: {amount}",
+      "listTitle": "Các kỳ lương",
+      "listHint": "Danh sách dưới đây có đủ số liệu của biểu đồ, kèm số tiền từng chi nhánh."
+    }
   }
 }
