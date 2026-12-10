@@ -2,6 +2,8 @@
 
 Living reference: open `/design-system` on the root domain of the running app (locally `http://localhost:3000/design-system`). It is a product page, not a center page: it answers "not found" on every center subdomain and never shows tenant data. Owned by `ux-content`.
 
+Screenshots of the main screens at 375 px and 1280 px: [Visual guide](../design/README.md).
+
 ## Building screens
 
 - Use the components in `src/components/ui/` (shadcn/ui on Radix and Tailwind). Add new shadcn components in the same style; do not add a second component library.

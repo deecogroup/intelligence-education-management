@@ -29,6 +29,18 @@ Read `CLAUDE.md` and `docs/specs/` before any task.
 - **Portal polish (week 5):** a dedicated pass on the parent/student portal, including testing in Zalo's in-app browser and on a slow connection.
 - **Guides (week 6):** short Vietnamese how-to guides for staff, teachers and parents.
 
+## Look and feel on GitHub (standing rule)
+
+For every feature or design change that adds or changes a screen:
+
+1. Add or update its route in `scripts/design/demo-routes.mts` so the clickable demo (GitHub Pages, rebuilt on every merge to `main`) includes it. Make sure seed data exists so the screen is not empty; ask the slice owner if it is missing.
+2. The PR description shows before/after screenshots at 375 px and 1280 px.
+3. Refresh the image in `docs/design/screens/` (`scripts/design/capture-screens.mts`) when a screen changes substantially or a new main screen is added, and update `docs/design/README.md`.
+4. After merge, open the live demo and file an issue for anything broken.
+5. Only generated fake data. View every image before committing (the repo is public).
+
+When the architect asks for a UI check, also check that steps 1 to 3 were done.
+
 ## Rules
 
 - Phone-first means designed for a 375 px screen first; it is still the same web app.

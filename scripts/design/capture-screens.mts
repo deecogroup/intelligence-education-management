@@ -1,0 +1,155 @@
+// Captures the screenshots of the visual guide (docs/design/README.md) from a locally seeded app.
+// Not part of the test suite. Everything it shows is generated, obviously fake sample data.
+//
+// Prerequisites (see docs/design/README.md): `pnpm db:migrate && pnpm db:seed`, then a production
+// build running at http://localhost:3000 with these variables (all local, fake, public values):
+//   PORT=3000 APP_ROOT_DOMAIN=localhost:3000 TRUSTED_PROXY_HOPS=1 DEPLOY_ENV=test OTP_CHANNEL=fake
+//   AUTH_EMAIL_HMAC_KEY=<any 32+ characters> FILE_STORAGE_DIR=<any directory>
+//   FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on
+// Run: pnpm exec tsx --env-file-if-exists=.env.local scripts/design/capture-screens.mts [--only=<name>]
+// Optional: CAPTURE_BASE_URL (default http://localhost:3000), PLAYWRIGHT_CHROMIUM_PATH.
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import type { Page } from "@playwright/test";
+import {
+  WIDTHS,
+  eligibleGuardianPhones,
+  firstHref,
+  launchBrowser,
+  moveSessionToToday,
+  newContext,
+  portalSignInAny,
+  staffSignIn,
+  url,
+  type Width,
+} from "./lib.mts";
+
+const OUT = path.resolve(import.meta.dirname, "../../docs/design/screens");
+const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
+/** Pages taller than this are clipped, so images stay small. */
+const MAX_HEIGHT = { desktop: 1500, phone: 2200 } as const;
+
+async function shoot(page: Page, name: string, width: Width) {
+  const w = WIDTHS[width];
+  const base = width === "phone" ? 812 : 800;
+  await page.setViewportSize({ width: w, height: base });
+  await page.waitForLoadState("networkidle").catch(() => {});
+  // Charts and fonts settle after the first paint.
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(800);
+  const content = await page.evaluate(() => document.documentElement.scrollHeight);
+  // The viewport is as tall as the content (up to MAX_HEIGHT), so the sticky sidebar and the bottom
+  // navigation sit at the edges of the image and long pages are clipped instead of stretched.
+  const height = Math.min(Math.max(content, base), MAX_HEIGHT[width]);
+  await page.setViewportSize({ width: w, height });
+  await page.evaluate(() => window.scrollTo(0, 0)); // some pages scroll to the next session on load
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(OUT, `${name}-${width}.png`) });
+  console.log(`${name}-${width}: ${height}px`);
+  await page.setViewportSize({ width: w, height: base });
+}
+
+// The same guardian for both widths, so the phone and desktop images show the same family. Eligible
+// guardians come in random order (a phone may get only a few codes per 15 minutes); the first that
+// works is used for both widths.
+const guardians = eligibleGuardianPhones();
+let portalPhone: string | null = null;
+
+type Ctx = { page: Page; width: Width; shot: (name: string) => Promise<void> };
+type Flow = { name: string; names: string[]; run: (c: Ctx) => Promise<void> };
+
+const flows: Flow[] = [
+  {
+    name: "public",
+    names: ["design-system", "sign-in"],
+    async run({ page, shot }) {
+      // The design system page is on the root domain (no center, no sign-in).
+      await page.goto(url("/design-system", null));
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await shot("design-system");
+      await page.goto(url("/login"));
+      await page.getByLabel("Email").waitFor();
+      await shot("sign-in");
+    },
+  },
+  {
+    name: "owner",
+    names: ["staff-leads", "staff-students", "staff-student-profile", "staff-classes", "staff-class-detail", "staff-tuition-ledger", "report-earned-outstanding"],
+    async run({ page, shot }) {
+      await staffSignIn(page, "owner");
+      await page.goto(url("/staff/leads"));
+      await shot("staff-leads");
+      await page.goto(url("/staff/students"));
+      await shot("staff-students");
+      await page.goto(url(await firstHref(page, /^\/staff\/students\/[0-9a-f-]{36}$/)));
+      await shot("staff-student-profile");
+      await page.goto(url("/staff/classes"));
+      await shot("staff-classes");
+      await page.goto(url(await firstHref(page, /^\/staff\/classes\/[0-9a-f-]{36}$/)));
+      await shot("staff-class-detail");
+      await page.goto(url("/staff/tuition/ledger"));
+      await shot("staff-tuition-ledger");
+      await page.goto(url("/staff/reports/earned-outstanding"));
+      await shot("report-earned-outstanding");
+    },
+  },
+  {
+    name: "sales-dashboard",
+    names: ["report-sales-dashboard"],
+    async run({ page, shot }) {
+      await staffSignIn(page, "owner");
+      await page.goto(url("/staff/commission/dashboard"));
+      await shot("report-sales-dashboard");
+    },
+  },
+  {
+    name: "teacher",
+    names: ["teacher-today", "teacher-timetable", "teacher-attendance"],
+    async run({ page, shot }) {
+      await staffSignIn(page, "teacher");
+      await page.goto(url("/teacher"));
+      // Today's session (the capture moves one to today first), for the attendance screen below.
+      const session = await firstHref(page, /^\/teacher\/sessions\/[0-9a-f-]{36}$/);
+      await shot("teacher-today");
+      await page.goto(url("/teacher/timetable"));
+      await shot("teacher-timetable");
+      await page.goto(url(`${session}/attendance`));
+      await shot("teacher-attendance");
+    },
+  },
+  {
+    name: "portal",
+    names: ["portal-home", "portal-attendance", "portal-learning"],
+    async run({ page, shot }) {
+      const order = portalPhone ? [portalPhone, ...guardians.filter((g) => g !== portalPhone)] : guardians;
+      portalPhone = await portalSignInAny(page, order);
+      await shot("portal-home");
+      await page.goto(url("/portal/attendance"));
+      await shot("portal-attendance");
+      await page.goto(url("/portal/learning"));
+      await shot("portal-learning");
+    },
+  },
+];
+
+mkdirSync(OUT, { recursive: true });
+if (!only || only === "teacher") await moveSessionToToday();
+const browser = await launchBrowser();
+try {
+  for (const width of Object.keys(WIDTHS) as Width[]) {
+    for (const flow of flows) {
+      if (only && only !== flow.name) continue;
+      const context = await newContext(browser, width);
+      const page = await context.newPage();
+      try {
+        await flow.run({ page, width, shot: (name) => shoot(page, name, width) });
+      } catch (e) {
+        console.error(`FAILED ${flow.name} at ${width}:`, (e as Error).message);
+        process.exitCode = 1;
+      }
+      await context.close();
+    }
+  }
+} finally {
+  await browser.close();
+}
