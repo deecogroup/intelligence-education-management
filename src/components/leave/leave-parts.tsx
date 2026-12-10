@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import type { LeaveOverallStatus, LeavePartView, LeavePartViewStatus } from "@/features/leave/types";
@@ -23,8 +24,9 @@ export function LeaveStatusBadge({ status, testId }: { status: LeaveOverallStatu
 }
 
 /** One line per affected branch: its name and its decision (the manager's note and date when there are some). */
-export function LeaveParts({ parts, timeZoneDate }: { parts: LeavePartView[]; timeZoneDate?: (iso: string) => string }) {
+export function LeaveParts({ parts, timeZoneDate, partHref }: { parts: LeavePartView[]; timeZoneDate?: (iso: string) => string; partHref?: (p: LeavePartView) => { href: string; decide: boolean } | null }) {
   const t = useTranslations("leave.list");
+  const tp = useTranslations("leave.detail");
   return (
     <ul className="flex flex-col gap-2" data-testid="leave-parts">
       {parts.map((p) => (
@@ -37,6 +39,11 @@ export function LeaveParts({ parts, timeZoneDate }: { parts: LeavePartView[]; ti
           </div>
           {p.decidedAt && <span className="text-xs text-muted-foreground">{t("decidedAt", { date: timeZoneDate ? timeZoneDate(p.decidedAt) : formatDate(p.decidedAt.slice(0, 10)) })}</span>}
           {p.note && <span className="break-words text-sm">{t("note", { note: p.note })}</span>}
+          {partHref?.(p) && (
+            <Link href={partHref(p)!.href} className="inline-flex min-h-touch items-center self-start text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-0" data-testid="leave-part-open">
+              {partHref(p)!.decide ? tp("openPart") : tp("viewPart")}
+            </Link>
+          )}
         </li>
       ))}
     </ul>

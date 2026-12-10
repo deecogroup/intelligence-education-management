@@ -1,10 +1,10 @@
 /**
  * Rolling back an older migration inside a test: 0114 (staff password reset, #179, ADR 0004 §9;
- * journal idx 88, after 0112_staff_message; 0113 is held by another branch, and whichever of the
- * two merges second re-chains) is the newest migration, so every older chain rolls it back first,
- * as `pnpm db:rollback` would (newest first): ROLLBACK_0112 (tests/db/rollback-0112.ts) runs
- * ROLLBACK_0114 first and REAPPLY_0112 (= UP_0112 + REAPPLY_0114) re-applies it last, and every
- * older chain goes through them. Its down script refuses while audit_log holds a password reset
+ * journal idx 89, after 0113_leave_decisions, #105) is the newest migration, so every older chain
+ * rolls it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0113
+ * (tests/db/rollback-0113.ts) runs ROLLBACK_0114 first and REAPPLY_0113 (= UP_0113 +
+ * REAPPLY_0114) re-applies it last, and every older chain (ROLLBACK_0112, ROLLBACK_0110, ...)
+ * goes through them. Its down script refuses while audit_log holds a password reset
  * entry, so CLEAR_0114 removes those first (owner role, inside the test's rolled-back
  * transaction); its two tables are dropped with their rows.
  */

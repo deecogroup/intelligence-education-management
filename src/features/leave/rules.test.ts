@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leaveHasStarted, leaveOverallStatus, partViewStatus, validateLeaveRange } from "./rules";
+import { coverWindow, leaveHasStarted, leaveOverallStatus, partViewStatus, validateLeaveRange } from "./rules";
 import type { LeaveRange } from "./types";
 
 const TODAY = "2030-03-10";
@@ -84,5 +84,24 @@ describe("leaveHasStarted", () => {
     const r = range({ startsOn: "2030-03-12", endsOn: "2030-03-12", startsTime: "13:30", endsTime: "15:00" });
     expect(leaveHasStarted(r, new Date("2030-03-12T06:29:00Z"), VN)).toBe(false);
     expect(leaveHasStarted(r, new Date("2030-03-12T06:30:00Z"), VN)).toBe(true);
+  });
+});
+
+describe("coverWindow (#105)", () => {
+  const NOW = new Date("2030-03-12T03:00:00Z");
+  it("defaults to now and 28 days", () => {
+    const w = coverWindow({}, NOW)!;
+    expect(w.from).toEqual(NOW);
+    expect(w.to.getTime() - w.from.getTime()).toBe(28 * 86_400_000);
+  });
+  it("takes both ends when given, up to 92 days", () => {
+    expect(coverWindow({ from: "2030-03-12T00:00:00Z", to: "2030-06-12T00:00:00Z" }, NOW)).not.toBeNull(); // exactly 92 days
+    expect(coverWindow({ from: "2030-03-12T00:00:00Z", to: "2030-06-12T00:00:01Z" }, NOW)).toBeNull();
+  });
+  it("refuses a reversed, empty or unreadable window", () => {
+    expect(coverWindow({ from: "2030-03-12T00:00:00Z", to: "2030-03-11T00:00:00Z" }, NOW)).toBeNull();
+    expect(coverWindow({ from: "2030-03-12T00:00:00Z", to: "2030-03-12T00:00:00Z" }, NOW)).toBeNull();
+    expect(coverWindow({ from: "nonsense" }, NOW)).toBeNull();
+    expect(coverWindow({ to: "nonsense" }, NOW)).toBeNull();
   });
 });

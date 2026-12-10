@@ -2881,8 +2881,10 @@ export const LEAVE_REASON_MAX = 1000;
  * policies. Written only by database definers (the app has no INSERT grant).
  * - `leave.requested`: a new leave part for a branch, to its managers (owners when it has none).
  * - `leave.withdrawn`: a leave request was withdrawn, to the managers of each part's branch.
+ * - `leave.approved` / `leave.declined` (#105, migration 0113): a branch's part was decided, to the
+ *   teacher's own login (the screen shows the decision's note from the part).
  */
-export const NOTIFICATION_KINDS = ["leave.requested", "leave.withdrawn"] as const;
+export const NOTIFICATION_KINDS = ["leave.requested", "leave.withdrawn", "leave.approved", "leave.declined"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part"] as const;
 export type NotificationEntityType = (typeof NOTIFICATION_ENTITY_TYPES)[number];

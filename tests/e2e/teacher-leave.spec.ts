@@ -229,25 +229,31 @@ test("the branch manager and the owner are notified, with a bell count; the mana
   await expect(mine).toContainText("Chưa đọc");
   await noOverflow(page);
   await shot(page, info, "notifications");
+  // From #105 the manager's notice opens their branch's part; the whole request is one click further (their part only).
   await mine.getByTestId("notification-open").click();
+  await expect(page).toHaveURL(/\/staff\/leave\/parts\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("leave-part-branch-name")).toHaveText(B1.name);
+  await page.getByTestId("leave-part-request-link").click();
   await expect(page).toHaveURL(url(baseURL, `/staff/leave/${requestId}`));
   await expect(page.getByTestId("leave-part")).toHaveCount(1);
   await expect(page.getByTestId("leave-part").first()).toContainText(B1.name);
   await expect(page.getByText(B2.name)).toHaveCount(0);
 
-  // Branch 2 has no manager: the owner is told for that part.
+  // Branch 2 has no manager: the owner is told for that part, and sees the whole request from it.
   await page.context().clearCookies();
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL, "/staff/notifications"));
   const ownerMine = page.getByTestId("notification").filter({ hasText: teacher.fullName });
   await expect(ownerMine).toHaveCount(1);
   await ownerMine.getByTestId("notification-open").click();
+  await expect(page.getByTestId("leave-part-branch-name")).toHaveText(B2.name);
+  await page.getByTestId("leave-part-request-link").click();
   await expect(page.getByTestId("leave-part")).toHaveCount(2);
 
   // The teacher is not told of their own request.
   await page.context().clearCookies();
   await signInTeacher(page, baseURL);
-  await page.goto(url(baseURL, "/staff/notifications"));
+  await page.goto(url(baseURL, "/teacher/notifications"));
   await expect(page.getByText("Chưa có thông báo")).toBeVisible();
   await expect(page.getByTestId("notification-bell-count")).toHaveCount(0);
 });

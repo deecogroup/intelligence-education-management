@@ -633,6 +633,11 @@ export const AUDIT_ACTIONS = [
    * restricted family, and only the owner may view the audit log anyway.
    */
   "audit_log.viewed",
+  // Leave decisions (#105, migration 0113). Entity = the `leave_request_part`, branch = the part's
+  // branch (so a manager of another branch never reads it). Metadata: the decision, dates, ids and
+  // counts; never the reason, the decision's note or a time of day. Not restricted.
+  /** The owner or a branch manager approved or declined one branch's part of a leave request (#105 AC6). */
+  "leave.decided",
   // Staff password reset (#179, migration 0114, ADR 0004 §9). Entity = the `app_user` when the
   // email matched a login, else none; branch = null (a login is tenant-level). Metadata: an
   // outcome code or a count; never the email, its HMAC, the token or the password. Not restricted.
@@ -814,6 +819,7 @@ export const AUDIT_ENTITY_TYPES = [
   "payroll_period",
   "pay_statement",
   "leave_request",
+  "leave_request_part",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

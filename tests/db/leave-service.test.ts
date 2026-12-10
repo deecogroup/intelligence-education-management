@@ -313,7 +313,10 @@ describe("what each role reads (AC5, AC6)", () => {
       expect(mine.parts.every((p) => p.status === "pending" && p.branchName.length > 0)).toBe(true);
       expect((await branches(OWNER)).parts).toHaveLength(2);
       expect((await branches(HR)).parts).toHaveLength(2);
-      expect((await branches(OWNER)).canWithdraw).toBe(false); // only the teacher cancels from a screen in #104
+      expect((await branches(OWNER)).canWithdraw).toBe(true); // the owner and the home HR may cancel from the staff page (#105, #353)
+      expect((await branches(HR)).canWithdraw).toBe(true);
+      expect((await branches(HR_B2)).canWithdraw).toBe(false);
+      expect((await branches(BM)).canWithdraw).toBe(false);
       expect((await branches(HR_B2)).parts.map((p) => p.branchId)).toEqual([B2]);
       expect((await branches(BM)).parts.map((p) => p.branchId)).toEqual([B1]);
       // Sales (branch 2) and the accountant are refused; a manager of branch 2 (no part there? it has one) is not the home branch.
@@ -397,10 +400,10 @@ describe("withdrawLeaveRequest (AC4)", () => {
     });
   });
 
-  it("another teacher login, the owner and HR cannot cancel from the service; an unknown id is 404", async () => {
+  it("another teacher login and a branch manager cannot cancel from the service (the owner and HR can, #105: leave-decision-service.test.ts); an unknown id is 404", async () => {
     await inRollback(TEACHER, async (tx) => {
       const saved = okData(await submit(tx, TEACHER, WEEK));
-      for (const c of [OWNER, HR, BM]) {
+      for (const c of [BM, SALES, ACCOUNTANT]) {
         await as(tx, c);
         expect(isForbidden(await refused(() => withdrawLeaveRequest(deps(tx), c, { id: saved.leaveRequestId, version: 1 }))), c.role).toBe(true);
       }

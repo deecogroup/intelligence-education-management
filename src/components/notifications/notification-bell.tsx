@@ -12,7 +12,7 @@ export async function NotificationBell({ session }: { session: StaffSession }) {
   const count = result.ok ? result.data : 0;
   return (
     <Link
-      href="/staff/notifications"
+      href={session.role === "teacher" ? "/teacher/notifications" : "/staff/notifications"}
       aria-label={count > 0 ? t("bellUnread", { count }) : t("bell")}
       data-testid="notification-bell"
       className="relative inline-flex size-touch shrink-0 items-center justify-center rounded-full hover:bg-primary-foreground/15 focus-visible:ring-2 focus-visible:ring-primary-foreground focus-visible:outline-none"

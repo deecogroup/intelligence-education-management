@@ -11,8 +11,9 @@ import { requireStaff } from "@/lib/auth";
 import { fail, type Result } from "@/lib/errors";
 import { handleStaffAction } from "@/lib/permissions";
 import { leaveRequestsEnabled } from "./flag";
+import { decideLeavePart } from "./decisions";
 import { previewLeaveSessions, submitLeaveRequest, withdrawLeaveRequest } from "./service";
-import type { LeavePreview } from "./types";
+import type { LeaveDecision, LeavePreview } from "./types";
 
 /** The sessions the leave would cover, by branch, without writing anything. */
 export async function previewLeaveAction(input: unknown): Promise<Result<LeavePreview>> {
@@ -32,13 +33,14 @@ export async function submitLeaveAction(input: unknown): Promise<Result<{ leaveR
     const result = await withTenant(session.ctx, (tx) => submitLeaveRequest({ tx, request }, session, input as Parameters<typeof submitLeaveRequest>[2]));
     if (result.ok) {
       revalidatePath("/teacher/leave");
+      revalidatePath("/staff/leave");
       revalidatePath("/staff/notifications");
     }
     return result;
   });
 }
 
-/** Cancels the teacher's own request (all its parts read as withdrawn). */
+/** Cancels a request (all its parts read as withdrawn): the teacher's own before it starts; the owner or the home branch's HR any time. */
 export async function withdrawLeaveAction(input: unknown): Promise<Result<{ version: number }>> {
   return handleStaffAction(async () => {
     const session = await requireStaff();
@@ -48,6 +50,29 @@ export async function withdrawLeaveAction(input: unknown): Promise<Result<{ vers
     if (result.ok) {
       revalidatePath("/teacher/leave");
       revalidatePath("/staff/leave/[leaveRequestId]", "page");
+      revalidatePath("/staff/leave");
+      revalidatePath("/staff/leave/parts/[partId]", "page");
+      revalidatePath("/staff/leave/cover");
+      revalidatePath("/staff/notifications");
+    }
+    return result;
+  });
+}
+
+/** Approves or declines the part of a request for one branch (owner, or that branch's manager). */
+export async function decideLeaveAction(input: unknown): Promise<Result<{ version: number; status: LeaveDecision; needsSubstituteCount: number }>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!leaveRequestsEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => decideLeavePart({ tx, request }, session, input as Parameters<typeof decideLeavePart>[2]));
+    if (result.ok) {
+      revalidatePath("/staff/leave");
+      revalidatePath("/staff/leave/parts/[partId]", "page");
+      revalidatePath("/staff/leave/[leaveRequestId]", "page");
+      revalidatePath("/staff/leave/cover");
+      revalidatePath("/teacher/leave");
+      revalidatePath("/teacher/notifications");
       revalidatePath("/staff/notifications");
     }
     return result;

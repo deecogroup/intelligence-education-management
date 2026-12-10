@@ -23,6 +23,7 @@ import { validateAuditMetadata } from "@/lib/audit/metadata";
 import { hashPassword } from "@/lib/auth/password";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0112, ROLLBACK_0112 } from "./rollback-0112";
+import { REAPPLY_0113, ROLLBACK_0113 } from "./rollback-0113";
 import { CLEAR_0114, DOWN_0114, REAPPLY_0114, ROLLBACK_0114, UP_0114 } from "./rollback-0114";
 
 const [A, B] = SEED_TENANTS;
@@ -756,7 +757,7 @@ describe("guard and cleanup", () => {
 });
 
 describe("rollback of 0114", () => {
-  it("refuses while password reset audit entries exist; ROLLBACK_0114 drops both tables and REAPPLY_0114 restores them; 0112's chain goes through it", async () => {
+  it("refuses while password reset audit entries exist; ROLLBACK_0114 drops both tables and REAPPLY_0114 restores them; 0113's and 0112's chains go through it", async () => {
     const owner = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: Record<string, unknown> = {};
     class Done extends Error {}
@@ -784,10 +785,14 @@ describe("rollback of 0114", () => {
         const policyDown = await policy();
         await tx.unsafe(UP_0114);
         const up = await has();
+        await tx.unsafe(ROLLBACK_0113);
+        const at0112 = await has();
+        await tx.unsafe(REAPPLY_0113);
+        const after0113 = await has();
         await tx.unsafe(ROLLBACK_0112);
         const at0110 = await has();
         await tx.unsafe(REAPPLY_0112);
-        out = { refused, down, anonymousClauseDown: policyDown.includes("anonymous"), up, at0110, last: await has() };
+        out = { refused, down, anonymousClauseDown: policyDown.includes("anonymous"), up, at0112, after0113, at0110, last: await has() };
         throw new Done();
       });
     } catch (e) {
@@ -795,8 +800,20 @@ describe("rollback of 0114", () => {
     } finally {
       await owner.end({ timeout: 5 });
     }
-    expect(out).toEqual({ refused: "refused", down: false, anonymousClauseDown: false, up: true, at0110: false, last: true });
-    expect(ROLLBACK_0112.startsWith(`${ROLLBACK_0114}\n`)).toBe(true);
-    expect(REAPPLY_0112.endsWith(`\n${REAPPLY_0114}`)).toBe(true);
+    expect(out).toEqual({
+      refused: "refused",
+      down: false,
+      anonymousClauseDown: false,
+      up: true,
+      at0112: false,
+      after0113: true,
+      at0110: false,
+      last: true,
+    });
+    // 0114 sits after 0113 (#105): ROLLBACK_0113 rolls it back first, and 0112's chain goes through 0113's.
+    expect(ROLLBACK_0113.startsWith(`${ROLLBACK_0114}\n`)).toBe(true);
+    expect(REAPPLY_0113.endsWith(`\n${REAPPLY_0114}`)).toBe(true);
+    expect(ROLLBACK_0112.startsWith(`${ROLLBACK_0113}\n`)).toBe(true);
+    expect(REAPPLY_0112.endsWith(`\n${REAPPLY_0113}`)).toBe(true);
   });
 });

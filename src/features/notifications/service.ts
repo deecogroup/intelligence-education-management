@@ -3,6 +3,7 @@
 // that is not a signed-in user. Rows are written only by the database's definers (no INSERT here).
 import { sql } from "drizzle-orm";
 import type { Tx } from "@/db";
+import { partViewStatus } from "@/features/leave/rules";
 import { fail, ok, type Result } from "@/lib/errors";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { z } from "zod";
@@ -31,6 +32,10 @@ type Row = {
   ends_on: string | null;
   starts_time: string | null;
   ends_time: string | null;
+  request_status: "active" | "withdrawn" | null;
+  branch_name: string | null;
+  part_status: "pending" | "approved" | "declined" | null;
+  note: string | null;
 };
 
 /**
@@ -53,11 +58,13 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
     select n.id::text, n.kind, to_char(n.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at, n.read_at,
            p.id::text as part_id, r.id::text as request_id, p.branch_id::text as branch_id, r.teacher_id::text as teacher_id,
            t.full_name as teacher_name, r.starts_on::text as starts_on, r.ends_on::text as ends_on,
-           to_char(r.starts_time, 'HH24:MI') as starts_time, to_char(r.ends_time, 'HH24:MI') as ends_time
+           to_char(r.starts_time, 'HH24:MI') as starts_time, to_char(r.ends_time, 'HH24:MI') as ends_time,
+           r.status as request_status, p.status as part_status, p.note, b.name as branch_name
       from notification n
       left join leave_request_part p on n.entity_type = 'leave_request_part' and p.id = n.entity_id
       left join leave_request r on r.id = p.leave_request_id
       left join teacher t on t.id = r.teacher_id
+      left join branch b on b.id = p.branch_id
      where true ${cursor}
      order by n.created_at desc, n.id desc
      limit ${limit + 1}`)) as unknown as Row[];
@@ -73,12 +80,17 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
             partId: r.part_id,
             leaveRequestId: r.request_id,
             branchId: r.branch_id,
+            branchName: r.branch_name ?? "",
             teacherId: r.teacher_id,
             teacherName: r.teacher_name ?? "",
             startsOn: r.starts_on,
             endsOn: r.ends_on,
             startsTime: r.starts_time,
             endsTime: r.ends_time,
+            // The shown status: a manager's "requested" row reads "approved" once decided (#105).
+            partStatus: partViewStatus(r.request_status ?? "active", r.part_status ?? "pending"),
+            // The manager's note, for the two decision kinds only; the policies decide whether it is readable.
+            note: r.kind === "leave.approved" || r.kind === "leave.declined" ? r.note : null,
           }
         : null,
   }));
