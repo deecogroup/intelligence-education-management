@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { branchGroups, trendGroups } from "./overview-chart";
-import { isProvisional, previousSummary, rankTeachers, summarizePeriods, summaryOfTeachers, type OverviewRow } from "./overview-model";
+import { branchComparisonRows, isProvisional, previousSummary, rankTeachers, summarizePeriods, summaryOfTeachers, type OverviewRow } from "./overview-model";
 import { PAYROLL_SERIES, parseHidden, toggleHidden, visibleSeries } from "./overview-series";
 
 const row = (o: Partial<OverviewRow> & Pick<OverviewRow, "periodId" | "teacherId" | "totalVnd">): OverviewRow => ({
@@ -95,5 +95,19 @@ describe("chart data and the series registry", () => {
   });
   it("marks only the draft series provisional, with a pattern", () => {
     expect(PAYROLL_SERIES.filter((s) => s.provisional).map((s) => [s.key, s.pattern])).toEqual([["draft", "diagonal"]]);
+  });
+});
+
+describe("branchComparisonRows", () => {
+  const part = { branchId: "b1", branchName: "Chi nhánh 1", approvedVnd: 5, draftVnd: 0 };
+  it("shows an active branch without statements as zero bars", () => {
+    expect(branchComparisonRows([{ id: "b1", name: "Chi nhánh 1", status: "active" }, { id: "b2", name: "Chi nhánh 2", status: "active" }], [part])).toEqual([
+      part,
+      { branchId: "b2", branchName: "Chi nhánh 2", approvedVnd: 0, draftVnd: 0 },
+    ]);
+  });
+  it("leaves a closed branch without statements out, but keeps one that has statements", () => {
+    const allowed = [{ id: "b1", name: "Chi nhánh 1", status: "closed" }, { id: "b2", name: "Chi nhánh 2", status: "closed" }];
+    expect(branchComparisonRows(allowed, [part]).map((b) => b.branchId)).toEqual(["b1"]);
   });
 });

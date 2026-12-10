@@ -38,7 +38,7 @@ export function ColumnTrend({ series, bars, caption, testId }: { series: ColumnT
           const inner = (
             <>
               <span className="relative mt-9 block min-h-0 w-full flex-1">
-                <span className="absolute inset-x-0 bottom-[var(--bar)] block pb-0.5 text-center text-[11px] leading-tight font-medium tabular-nums break-words">{bar.valueText}</span>
+                <span className="absolute inset-x-0 bottom-[var(--bar)] block pb-0.5 text-center text-xs leading-tight font-medium tabular-nums break-words">{bar.valueText}</span>
                 <span aria-hidden className={cn("absolute inset-x-1 bottom-0 block h-[var(--bar)] rounded-t-sm", COLOR_CLASS[series.color], PATTERN_CLASS[series.pattern])} />
               </span>
               <span className="block shrink-0 pt-1 text-center text-xs tabular-nums">{bar.shortLabel}</span>

@@ -67,7 +67,8 @@ async function taughtClass(project: string, branchId: string, teacherId: string,
 
 test.beforeAll(async ({ browser }, info) => {
   const project = info.project.name;
-  const year = isDesktop(info) ? 2044 : 2042;
+  // Far beyond the years other specs use (they reach about 2050), so these periods are always among the six latest of the trend.
+  const year = isDesktop(info) ? 2094 : 2092;
   const baseURL = info.project.use.baseURL;
   const starts: string[] = [];
   periodStarts.set(project, starts);
@@ -314,6 +315,10 @@ test("AC1, AC2, AC6, AC9: the list leads with the latest calculated period and a
     }
   }
   expect(await rows.first().getAttribute("data-period-id")).toBe(latestId);
+  // The provisional legend item shows when a period of the trend has lines without a pay rate: P1 (T3's unpriced session)
+  // sits in the far future of this spec's own range, so it is among the six latest periods whatever else the database holds.
+  await expect(page.locator(`[data-testid="payroll-trend-row"][data-period-id="${fx(info).p1}"]`)).toHaveCount(1);
+  await expect(page.getByTestId("payroll-legend-provisional")).toBeVisible();
   // The period list stays below with its actions.
   await expect(page.getByTestId("period-open")).toBeVisible();
 
@@ -378,6 +383,10 @@ test("AC5, AC10: the branch manager sees only branch 1 in every card, bar and to
   expect(digits(await page.getByTestId("payroll-grand-total").textContent())).toBe(total);
   // The list page as that role: no trace of branch 2, of T3 or of branch 2's amounts either.
   await page.goto(listUrl(baseURL));
+  // The unpriced session is at branch 2: for this role no period of the trend has a line without a rate, so the
+  // provisional legend item is absent (the trend itself still shows).
+  await expect(page.getByTestId("payroll-chart-trend")).toBeVisible();
+  await expect(page.getByTestId("payroll-legend-provisional")).toHaveCount(0);
   const listHtml = await main(page).innerHTML();
   for (const needle of [B2.name, B2.id, t.t3.fullName, t.t3.teacherId, "250.000", "750.000", "650.000", "250 nghìn", "750 nghìn", "650 nghìn"]) {
     expect(listHtml.includes(needle), needle).toBe(false);

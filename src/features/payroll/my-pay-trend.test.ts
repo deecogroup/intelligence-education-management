@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MyPayPeriod } from "./my-pay";
-import { myPayTrend } from "./my-pay-trend";
+import { myPayBarLabels, myPayTrend } from "./my-pay-trend";
 
 const month = (n: number, totalVnd: number, parts = 1): MyPayPeriod => ({
   periodId: `p${n}`,
@@ -36,5 +36,18 @@ describe("myPayTrend", () => {
   });
   it("leaves the percentage out when the month before was 0", () => {
     expect(myPayTrend([month(2, 100_000), month(1, 0)])?.change?.percent).toBeNull();
+  });
+});
+
+describe("myPayBarLabels", () => {
+  const bar = (startsOn: string) => ({ startsOn });
+  it("prints dd/MM when all bars are in one year", () => {
+    expect(myPayBarLabels([bar("2030-03-01"), bar("2030-08-01")])).toEqual(["01/03", "01/08"]);
+  });
+  it("prints dd/MM/yy on every bar when the first and last are in different years", () => {
+    expect(myPayBarLabels([bar("2029-11-01"), bar("2029-12-01"), bar("2030-01-01")])).toEqual(["01/11/29", "01/12/29", "01/01/30"]);
+  });
+  it("has no labels without bars", () => {
+    expect(myPayBarLabels([])).toEqual([]);
   });
 });
