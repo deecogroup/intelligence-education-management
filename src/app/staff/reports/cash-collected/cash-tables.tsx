@@ -12,7 +12,7 @@ import { formatVnd } from "@/lib/format/money";
 // then the drill-down lists. No page overflow at 375 px: cards wrap.
 type Col = { key: string; label: string; value: (f: CashFigures) => string };
 
-export function CashTables({ rows, total }: { rows: CashRow[]; total: CashFigures }) {
+export function CashTables({ rows, total, currentMonth }: { rows: CashRow[]; total: CashFigures; currentMonth: string }) {
   const t = useTranslations("cashReport");
   const monthText = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const rowName = (r: CashRow) => (r.branchId === null ? t("allBranches") : r.branchName);
@@ -88,6 +88,7 @@ export function CashTables({ rows, total }: { rows: CashRow[]; total: CashFigure
                     <TableCell className="min-w-36">
                       <div className="font-medium">{monthText(r.month)}</div>
                       <div className="text-xs text-muted-foreground">{rowName(r)}</div>
+                      {r.month === currentMonth ? <div className="text-xs text-muted-foreground">{t("monthOpenNote")}</div> : null}
                     </TableCell>
                     {set.cols.map((c) => (
                       <TableCell key={c.key} className="text-right whitespace-nowrap tabular-nums" data-testid={`cash-cell-${c.key}`}>
@@ -111,6 +112,7 @@ export function CashTables({ rows, total }: { rows: CashRow[]; total: CashFigure
             {[...rows, { ...total, month: "", branchId: null, branchName: "" } as CashRow].map((r) => (
               <li key={`${r.month}-${r.branchId ?? "all"}`} className="min-w-0 rounded-lg border p-3" data-testid={`cash-card-${set.id}`}>
                 <div className="font-medium break-words">{r.month === "" ? t("cashSection.totalRow") : t("monthRowName", { month: monthText(r.month), name: rowName(r) })}</div>
+                {r.month === currentMonth ? <div className="text-xs text-muted-foreground">{t("monthOpenNote")}</div> : null}
                 <dl className="mt-2 grid grid-cols-1 gap-1 text-sm">
                   {set.cols.map((c) => (
                     <div key={c.key} className="flex justify-between gap-3">
@@ -143,7 +145,7 @@ function DetailList<R extends Detail>({ id, title, rows, truncated, columns, sho
       </Link>
     );
   return (
-    <section aria-labelledby={`cash-detail-${id}-title`} className="flex flex-col gap-3" data-testid={`cash-detail-${id}`}>
+    <section id={`cash-detail-${id}`} aria-labelledby={`cash-detail-${id}-title`} className="flex scroll-mt-4 flex-col gap-3" data-testid={`cash-detail-${id}`}>
       <h2 id={`cash-detail-${id}-title`} className="text-lg font-semibold">
         {title}
       </h2>

@@ -48,6 +48,8 @@ export function StudentReportCharts({
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });
   const href = (kind: StudentReportKind, extra: { month?: string; reason?: LeavingReasonKey; branchId?: string | null } = {}) =>
     `${LIST}${studentReportListQuery({ kind, month: extra.month, leavingReason: extra.reason, branchId: extra.branchId === undefined ? selectedBranchId : extra.branchId, from, to, hide: hidden })}`;
+  // A bar is a link only when it has students (GroupedBars / BarList): the accessible name says "open" only then.
+  const barLabel = (a: { kind: string; month: string; branch: string; count: number }) => t(a.count > 0 ? "openList" : "listLabel", a);
   const tot = report.total;
   const hasData = STUDENT_REPORT_SERIES.some((s) => s.value(tot) > 0);
   const shown = visibleSeries(hidden);
@@ -89,7 +91,7 @@ export function StudentReportCharts({
           seriesKey: s.kind,
           value: n,
           href: href(s.listKind, { month: c.month }),
-          ariaLabel: t("openList", { kind: t(`kinds.${s.kind}`), month: monthText(c.month), branch: scopeName, count: n }),
+          ariaLabel: barLabel({ kind: t(`kinds.${s.kind}`), month: monthText(c.month), branch: scopeName, count: n }),
           testId: `student-report-bar-${s.kind}-${c.month}`,
         };
       }),
@@ -105,7 +107,7 @@ export function StudentReportCharts({
       value: n,
       valueText: t("charts.share", { count: n, percent }),
       href: href("left", { reason: r }),
-      ariaLabel: t("openList", { kind: `${t("kinds.left")} (${t(`reasons.${r}`)})`, month: t("period", { from: shortMonth(from), to: shortMonth(to) }), branch: scopeName, count: n }),
+      ariaLabel: barLabel({ kind: `${t("kinds.left")} (${t(`reasons.${r}`)})`, month: t("period", { from: shortMonth(from), to: shortMonth(to) }), branch: scopeName, count: n }),
       testId: `student-report-bar-reason-${r}`,
     };
   });
@@ -119,7 +121,7 @@ export function StudentReportCharts({
         seriesKey: s.kind,
         value: n,
         href: href(s.listKind, { branchId: b.branchId }),
-        ariaLabel: t("openList", { kind: t(`kinds.${s.kind}`), month: t("period", { from: shortMonth(from), to: shortMonth(to) }), branch: b.branchName, count: n }),
+        ariaLabel: barLabel({ kind: t(`kinds.${s.kind}`), month: t("period", { from: shortMonth(from), to: shortMonth(to) }), branch: b.branchName, count: n }),
         testId: `student-report-bar-branch-${s.kind}-${b.branchId}`,
       };
     }),

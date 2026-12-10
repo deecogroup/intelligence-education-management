@@ -16,7 +16,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { makeCashExportLabels } from "@/features/finance-reports/cash-labels";
-import { buildCashFile, getCashReport } from "@/features/finance-reports/cash-service";
+import { buildCashFile, getCashReport, getCashTotals } from "@/features/finance-reports/cash-service";
 import type { StaffContext } from "@/lib/auth/session";
 import { todayIn } from "@/lib/format/date";
 import { ForbiddenError } from "@/lib/permissions/map";
@@ -314,5 +314,29 @@ describe("Excel export (AC3)", () => {
         await setRequestContext(tx, ctx("owner"));
         expect((await rows<{ n: number }>(tx, sql`select count(*)::int as n from audit_log where action = 'finance_report.exported' and data->>'report' = 'cash_collected'`))[0].n).toBe(0);
       });
+  });
+});
+
+describe("getCashTotals (the previous-period read)", () => {
+  it("refuses the same roles and branches as getCashReport, before any query", async () => {
+    for (const role of ["sales", "hr", "teacher"] as const)
+      for (const branchIds of [[B1], []]) await inRollback(ctx(role), async (tx) => expect(getCashTotals(tx, ctx(role), { branchIds, from: FROM, to: TO })).rejects.toBeInstanceOf(ForbiddenError));
+    const bm = ctx("branch_manager");
+    const other = [B1, B2].find((b) => !bm.branchIds.includes(b))!;
+    await inRollback(bm, async (tx) => expect(getCashTotals(tx, bm, { branchIds: [other], from: FROM, to: TO })).rejects.toBeInstanceOf(ForbiddenError));
+    await inRollback(ctx("owner", B), async (tx) => expect(getCashTotals(tx, ctx("owner", B), { branchIds: [B1, B2], from: FROM, to: TO })).rejects.toBeInstanceOf(ForbiddenError));
+  });
+  it("matches the totals of getCashReport for each role over its own branches", async () => {
+    for (const role of ["owner", "accountant", "branch_manager"] as const) {
+      const c = ctx(role);
+      await inRollback(c, async (tx) => {
+        // Some money in range, so the comparison is not zero against zero.
+        if (role === "owner") await pay(tx, (await enrol(tx, B1)).enrolmentId, 1_234_000, "bank_transfer", "2026-02-10T03:00:00Z");
+        const full = await getCashReport(tx, c, { branchIds: c.branchIds, from: FROM, to: TO });
+        if (role === "owner") expect(full.total.collectedVnd).toBeGreaterThanOrEqual(1_234_000);
+        const totals = await getCashTotals(tx, c, { branchIds: c.branchIds, from: FROM, to: TO });
+        expect(totals).toEqual({ from: FROM, to: TO, total: full.total });
+      });
+    }
   });
 });

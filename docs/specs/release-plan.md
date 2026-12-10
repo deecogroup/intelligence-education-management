@@ -19,6 +19,7 @@ A – Records & money · B – Student care & portal · C – Schedule & teacher
 
 ## Cut line if week 4 slips (cut from the top first)
 
+0. Chart conversions of reports that already work (#322-#328, umbrella #321): presentation only, the tables stay usable, about half a builder day each (3.5 days in total, in slices A, C and D). Cut or defer these before anything else if time is short; new reports (#156-#160, #166, #182) still ship chart-first because building them that way costs little extra.
 1. Owner alerts and weekly summary
 2. Vouchers and gifts
 3. Waiting lists and next-level proposal

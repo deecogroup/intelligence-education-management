@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BarList, type BarListItem } from "@/components/charts/bar-list";
 import { changeText, compactVnd, periodChange } from "@/components/charts/figures";
-import { GroupedBars, SeriesSwatch, type ChartGroup, type ChartSeries } from "@/components/charts/grouped-bars";
+import { GroupedBars, ProvisionalSwatch, SeriesSwatch, type ChartGroup, type ChartSeries } from "@/components/charts/grouped-bars";
 import { STACKED_ON_PHONE, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { branchGroups, trendGroups } from "@/features/payroll/overview-chart";
 import { isProvisional, type BranchPay, type PeriodSummary, type TeacherRank } from "@/features/payroll/overview-model";
@@ -114,7 +114,7 @@ function Cards({ period, previous, href, title }: { period: PeriodSummary; previ
   );
 }
 
-function Legend({ hidden, baseHref }: { hidden: readonly PayrollSeriesKey[]; baseHref: (hide: PayrollSeriesKey[]) => string }) {
+function Legend({ hidden, baseHref, provisional = false }: { hidden: readonly PayrollSeriesKey[]; baseHref: (hide: PayrollSeriesKey[]) => string; provisional?: boolean }) {
   const { t } = useMoney();
   return (
     <>
@@ -145,6 +145,14 @@ function Legend({ hidden, baseHref }: { hidden: readonly PayrollSeriesKey[]; bas
             </li>
           );
         })}
+        {provisional ? (
+          <li>
+            <span className="inline-flex min-h-touch items-center gap-2 rounded-md border border-dashed px-3 lg:min-h-8" data-testid="payroll-legend-provisional">
+              <ProvisionalSwatch />
+              <span className="text-sm">{t("provisionalLegend")}</span>
+            </span>
+          </li>
+        ) : null}
       </ul>
       <p className="text-xs text-muted-foreground">{t("legendHint")}</p>
     </>
@@ -183,6 +191,7 @@ export function PayrollTrend({ periods, hidden }: { periods: PeriodSummary[]; hi
         seriesKey: s.key,
         value: group.values[s.key],
         valueText: short(group.values[s.key]),
+        provisional: unpriced,
         href: `/staff/payroll/${period.id}`,
         ariaLabel: t("cellLabel", { series: t(`series.${s.i18nKey}.label`), scope: label, amount: full(group.values[s.key]) }),
         testId: `payroll-bar-${s.key}-${period.id}`,
@@ -194,7 +203,7 @@ export function PayrollTrend({ periods, hidden }: { periods: PeriodSummary[]; hi
     <div className="flex flex-col gap-6" data-testid="payroll-charts">
       <Cards period={latest} previous={previous} href={`/staff/payroll/${latest.id}`} title={`${t("latestPeriod")}: ${formatDateRange(latest.startsOn, latest.endsOn)}`} />
       <section className="flex flex-col gap-3" aria-label={t("trendCaption")}>
-        <Legend hidden={hidden} baseHref={(h) => `/staff/payroll${hideQuery(h)}`} />
+        <Legend hidden={hidden} baseHref={(h) => `/staff/payroll${hideQuery(h)}`} provisional={rows.some((p) => p.unpricedLineCount > 0)} />
         <GroupedBars series={chartSeries} groups={groups} layout="columns-from-lg" caption={t("trendCaption")} testId="payroll-chart-trend" />
         <FoldedTable>
           <Table className={STACKED_ON_PHONE} data-testid="payroll-trend-table">
