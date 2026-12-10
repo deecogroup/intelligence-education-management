@@ -572,4 +572,11 @@ describe("audit log viewer metadata (issue #180)", () => {
     expect(r.data).toEqual({ paged: false });
     expect(r.dropped.sort()).toEqual(["action", "amountVnd", "cursor", "from", "rows", "search"]);
   });
+
+  it("keeps a class test sheet's top score as canonical decimal text and drops a float", () => {
+    const base = { classId: "00000000-0000-4000-8000-000000000001", kind: "mid_course", assessedOn: "2027-01-31" };
+    expect(validateAuditMetadata("class_assessment.created", { ...base, maxScore: "7.50" }).data).toMatchObject({ maxScore: "7.50" });
+    expect(validateAuditMetadata("class_assessment.created", { ...base, maxScore: 7.5 }).dropped).toEqual(["maxScore"]);
+    expect(validateAuditMetadata("class_assessment.created", { ...base, maxScore: "0.00" }).dropped).toEqual(["maxScore"]);
+  });
 });

@@ -21,6 +21,7 @@ import {
   LEAD_LOST_REASONS,
   LEAD_STAGES,
   LESSON_COVERAGES,
+  CLASS_ASSESSMENT_KINDS,
   MESSAGE_CHANNELS,
   MESSAGE_RETRYABLE_ERRORS,
   SYLLABUS_IMPORT_MODES,
@@ -161,6 +162,19 @@ const PROMOTION_TERMS = {
   combinable: z.boolean(),
   usageLimit: COUNT.nullable(),
 };
+
+/**
+ * class_assessment.* (#173, migration 0116): the sheet as saved. `maxScore` is the top of the scale
+ * (class_assessment.max_score, numeric(6,2), passed as canonical decimal text, never a float); not a result.
+ */
+const CLASS_ASSESSMENT_METADATA = {
+  classId: z.uuid(),
+  kind: z.enum(CLASS_ASSESSMENT_KINDS),
+  assessedOn: DATE,
+  maxScore: z.string().regex(/^(?!0+(\.0+)?$)\d{1,4}(\.\d{1,2})?$/),
+};
+/** Sheet fields an update may change (class_assessment.updated metadata.fields). */
+export const CLASS_ASSESSMENT_AUDIT_FIELDS = ["kind", "assessedOn", "maxScore", "scale"] as const;
 
 /** pay_statement.built / .rebuilt (#142, migration 0093): a row of app_pay_build_statements. */
 const PAY_STATEMENT_BUILD_METADATA = {
@@ -1425,6 +1439,23 @@ export const AUDIT_METADATA_SCHEMAS = {
     changeId: z.uuid(),
     startsAt: INSTANT,
     leavePartId: z.uuid().nullable(),
+  },
+  // Class test sheets (#173, migration 0116): never a score, level, comment, scale label or student id.
+  "class_assessment.created": CLASS_ASSESSMENT_METADATA,
+  "class_assessment.updated": {
+    ...CLASS_ASSESSMENT_METADATA,
+    /** Fields that changed (names only). */
+    fields: fieldList(CLASS_ASSESSMENT_AUDIT_FIELDS),
+  },
+  "class_assessment.deleted": CLASS_ASSESSMENT_METADATA,
+  "class_assessment.results_saved": {
+    ...CLASS_ASSESSMENT_METADATA,
+    /** Results created by this save. */
+    addedCount: COUNT,
+    /** Existing results whose score, level or comment changed. */
+    changedCount: COUNT,
+    /** Results removed (a row cleared). */
+    removedCount: COUNT,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

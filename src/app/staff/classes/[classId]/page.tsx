@@ -10,7 +10,7 @@ import { getClassDetail, listClassFormOptions } from "@/features/classes/service
 import { getClassChangeHistory } from "@/features/classes/session-changes";
 import { sessionChangesEnabled } from "@/features/classes/session-changes-flag";
 import { requireStaff } from "@/lib/auth";
-import { checkPageAccess } from "@/lib/permissions";
+import { can, checkPageAccess } from "@/lib/permissions";
 import type { ClassChangeHistoryItem } from "@/features/classes/session-changes";
 import { ClassDetailView } from "./class-detail-view";
 import type { SessionEditorOptions } from "./session-editor";
@@ -78,6 +78,8 @@ async function ClassDetailContent({ params, searchParams }: Pick<PageProps<"/sta
       isTeacher={session.role === "teacher"}
       roster={found.roster}
       tab={tab}
+      // Class tests (#173): their own page, a tab for the student-records roles and the class's teachers (not HR).
+      assessments={can(session, "read", "class_assessments", found.detail.cls.branchId)}
       sessionEditor={found.editor?.options ?? null}
       history={found.editor?.history ?? null}
     />

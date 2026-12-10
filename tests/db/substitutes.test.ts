@@ -20,6 +20,7 @@ import { REAPPLY_0106, ROLLBACK_0106 } from "./rollback-0106";
 import { REAPPLY_0113, ROLLBACK_0113 } from "./rollback-0113";
 import { REAPPLY_0114, ROLLBACK_0114 } from "./rollback-0114";
 import { CLEAR_0115, DOWN_0115, REAPPLY_0115, ROLLBACK_0115, UP_0115 } from "./rollback-0115";
+import { REAPPLY_0116, ROLLBACK_0116 } from "./rollback-0116";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -415,10 +416,13 @@ describe("rollback of 0115 (drizzle/down/0115_substitutes.sql)", () => {
                  select tenant_id, branch_id, class_id, id, 'substitute', starts_at, ends_at, room_id, substitute_teacher_id
                    from class_session where id = ${S3.id}`;
         const refusedRow = await refusal(tx);
+        // 0116 (#173) is newer: off first (as ROLLBACK_0115 does), back on after UP_0115.
+        await tx.unsafe(ROLLBACK_0116);
         await tx.unsafe(CLEAR_0115);
         await tx.unsafe(DOWN_0115);
         const down = await state(tx);
         await tx.unsafe(UP_0115);
+        await tx.unsafe(REAPPLY_0116);
         const up = await state(tx);
         await tx.unsafe(ROLLBACK_0115);
         await tx.unsafe(REAPPLY_0115);

@@ -70,6 +70,8 @@ export type SessionPageView = {
   startTime: string;
   endTime: string;
   status: ClassSessionStatus;
+  /** The class (#173: the link to its tests). */
+  classId: string;
   classCode: string;
   className: string;
   courseName: string | null;
@@ -264,6 +266,7 @@ export async function getSessionPage(tx: Tx, ctx: PermissionContext, sessionId: 
       teacherId: classSession.teacherId,
       substituteTeacherId: classSession.substituteTeacherId,
       branchId: classSession.branchId,
+      classId: classSession.classId,
       classCode: schoolClass.code,
       className: schoolClass.name,
       courseName: course.name,
@@ -295,6 +298,7 @@ export async function getSessionPage(tx: Tx, ctx: PermissionContext, sessionId: 
     startTime: start.time,
     endTime: toLocal(s.endsAt, timeZone).time,
     status: s.status,
+    classId: s.classId,
     classCode: s.classCode,
     className: s.className,
     courseName: s.courseName,

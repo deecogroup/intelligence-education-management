@@ -6,7 +6,7 @@ import { sectionSegments, type ShellKind } from "../../src/components/shells/nav
 import { can, type PermissionContext } from "../../src/lib/permissions/map";
 import { staffSectionPermission, type SectionPermission } from "../../src/lib/permissions/sections";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
-import { auditMarker, deniedEntriesTagged, ensureStatementFixture, newEntries, receiptOfEnrolment, SEED, seededLeavePartId, seededLeaveRequestId, seedUser } from "./db";
+import { auditMarker, deniedEntriesTagged, ensureAssessmentSheetFixture, ensureStatementFixture, newEntries, receiptOfEnrolment, SEED, seededLeavePartId, seededLeaveRequestId, seedUser } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
 
 // Tenant-isolation and permission suite for staff and teacher pages (issue #7 AC3, AC4).
@@ -147,6 +147,12 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // detail it is read by the student-records roles of the branch (HR refused, AC6).
   "/teacher/sessions/[sessionId]/report": { action: "read", resource: "teacher_timetable" },
   "/staff/classes/[classId]/sessions/[sessionId]/report": { action: "read", resource: "lesson_reports" },
+  // Class tests and scores (issue #173): the student-records roles of the branch and a teacher of the class read
+  // (the teacher's phone screens sit under /teacher/classes); HR is refused (AC3), another teacher's class is a 404 (AC4).
+  "/staff/classes/[classId]/assessments": { action: "read", resource: "class_assessments" },
+  "/staff/classes/[classId]/assessments/[assessmentId]": { action: "read", resource: "class_assessments" },
+  "/teacher/classes/[classId]/assessments": { action: "read", resource: "class_assessments" },
+  "/teacher/classes/[classId]/assessments/[assessmentId]": { action: "read", resource: "class_assessments" },
 };
 
 /** The branch-1 seed enrolment with a two-instalment schedule and one payment (#72, #83). */
@@ -154,6 +160,7 @@ const RECEIPT_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 const STATEMENT_PLACEHOLDER = "00000000-0000-4000-8000-000000000001";
 const LEAVE_PLACEHOLDER = "00000000-0000-4000-8000-000000000002";
 const LEAVE_PART_PLACEHOLDER = "00000000-0000-4000-8000-000000000003";
+const SHEET_PLACEHOLDER = "00000000-0000-4000-8000-000000000004";
 const PAID1 = SEED.A.records.enrolments.find((e) => e.id === SEED.A.records.payments.find((p) => p.branchId === SEED.A.branches[0].id)!.enrolmentId)!;
 const TN1A = SEED.A.records.schedule.classes.find((c) => c.code === "TN1-A")!;
 const TN1A_SESSION = SEED.A.records.schedule.sessions.find((s) => s.classId === TN1A.id)!;
@@ -181,6 +188,11 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   // The same session for the substitute picker (#106): the roles without the permission are refused before any lookup.
   "/staff/leave/cover/[sessionId]": TN1A_SESSION.id,
   "/staff/classes/[classId]/sessions/[sessionId]": [TN1A.id, TN1A_SESSION.id],
+  // A test sheet of TN1-A (teacher 1, branch 1), made by the database helper before the tests run (#173).
+  "/staff/classes/[classId]/assessments": TN1A.id,
+  "/staff/classes/[classId]/assessments/[assessmentId]": [TN1A.id, SHEET_PLACEHOLDER],
+  "/teacher/classes/[classId]/assessments": TN1A.id,
+  "/teacher/classes/[classId]/assessments/[assessmentId]": [TN1A.id, SHEET_PLACEHOLDER],
   "/teacher/sessions/[sessionId]/report": TN1A_SESSION.id,
   "/staff/classes/[classId]/sessions/[sessionId]/report": [TN1A.id, TN1A_SESSION.id],
   "/staff/students/[studentId]": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
@@ -261,7 +273,11 @@ test.beforeAll(async () => {
   const statementId = await ensureStatementFixture(SEED.A, SEED.A.branches[0].id);
   const leaveId = await seededLeaveRequestId(SEED.A);
   const leavePartId = await seededLeavePartId(SEED.A, SEED.A.branches[0].id);
-  for (const p of STAFF.pages) p.path = p.path.replace(RECEIPT_PLACEHOLDER, id).replace(STATEMENT_PLACEHOLDER, statementId).replace(LEAVE_PLACEHOLDER, leaveId).replace(LEAVE_PART_PLACEHOLDER, leavePartId);
+  const sheetId = await ensureAssessmentSheetFixture(SEED.A, TN1A.id);
+  for (const p of STAFF.pages) {
+    p.path = p.path.replace(RECEIPT_PLACEHOLDER, id).replace(STATEMENT_PLACEHOLDER, statementId).replace(LEAVE_PLACEHOLDER, leaveId).replace(LEAVE_PART_PLACEHOLDER, leavePartId).replace(SHEET_PLACEHOLDER, sheetId);
+  }
+  for (const p of TEACHER.pages) p.path = p.path.replace(SHEET_PLACEHOLDER, sheetId);
 });
 const TEACHER = discoverPages("teacher");
 const desktopOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop", "runs once (desktop project)");

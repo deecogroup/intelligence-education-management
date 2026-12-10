@@ -374,7 +374,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`) |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115; renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions, `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
@@ -9388,6 +9388,115 @@ and 375 px (the substitute's timetable shows the lesson and opens attendance). *
 and 1280 px in the PR, refresh the visual guide image in `docs/design/` for the cover list
 (`scripts/design/capture-screens.mts`). Mention defaults rows 250 and 251 in the PR. Keep #105's
 cover list as it is: 28-day default window, `MAX_COVER_DAYS` 92 (#359).
+
+### Migrated: class test sheets and scores (issue #173, `drizzle/0116_class_assessments.sql`)
+
+Journal idx 91, tag `0116_class_assessments` (`when` 1796912000000, after `0115_substitutes`,
+idx 90, #106; snapshot `0116_snapshot.json` chained after `0115_snapshot.json`), rechained after
+0114 and then 0115 merged. Audit action list = 0115's (0114's plus `substitute.assigned` and
+`substitute.removed`) plus the four `class_assessment.*` actions.
+Slice B. 0063 (#115) already gives the per-student result (`assessment`: kind, class, day, score /
+max score / scale label, level, comment; readers, writers, `entered_by`; score outside 0..max refused
+by `assessment_score_check`, AC2). What #173 and #174 still needed, and is all 0116 adds:
+
+1. **The sheet: `class_assessment`** (AC1). One test of a class: `kind` (`mid_course` |
+   `end_of_course`, CHECK list `CLASS_ASSESSMENT_KINDS`; a new kind or placement-as-sheet is one
+   migration), `assessed_on` (local date), `max_score numeric(6,2) > 0` and a required free label
+   `scale` (1-50 characters; defaults row 73's default "a numeric score with a free scale label").
+   Results are 0063's `assessment` rows with the new nullable `class_assessment_id`; NULL for
+   placements and class results entered before sheets. **The result copies its sheet** through
+   `assessment_class_assessment_fk (tenant_id, class_assessment_id, class_id, branch_id, kind,
+   assessed_on, max_score, scale)` → `class_assessment_result_key`, `ON UPDATE CASCADE`, `ON DELETE
+   NO ACTION`. `assessment_class_assessment_check` makes those columns non-NULL on a linked row (MATCH
+   SIMPLE would skip a NULL). So:
+   - every reader of `assessment` (profile, portal, #165) reads one self-contained row, no join;
+   - changing a sheet's kind, day or scale changes every result in the same statement (referential
+     actions bypass row security, so a teacher's sheet change also moves an owner-entered result);
+     a max score below a stored score fails with `assessment_score_check` (23514);
+   - a result cannot drift from its sheet (changing `max_score` etc. on a linked row: 23503);
+   - a sheet with results cannot be deleted (23503); remove results first (each under its own
+     policy), then the sheet;
+   - one result per student and sheet (`assessment_tenant_sheet_student_key`, partial unique).
+   Score type: `numeric(6,2)`, as 0063 chose: scores are not money (ADR 0005's integer rule is for
+   amounts) and need exact halves and quarters (6.5, 7.25) up to 9999.99. Drizzle returns strings;
+   the service parses with a decimal-safe helper and never with float arithmetic for storage.
+   Level stays free text (0063; 1-50 characters): a tenant list would be a setting validated by the
+   service later, no migration (reversible).
+2. **Who** (AC3, AC4; roles.md "Teacher ... scores"; defaults rows 23, 160). Sheets: read =
+   `app_can_read_class_assessment(class)` (student-records roles of the branch, or a teacher of the
+   class = `app_teacher_teaches_class`: class teacher, or teacher or substitute of one of its
+   sessions); insert = `app_can_write_class_assessment(class)` (owner, branch managers, a teacher of
+   the class; signed-in users only); update / delete = `app_can_change_class_assessment(class,
+   created_by)` (owner and branch managers any; a teacher only a sheet they created). Branch by
+   `tenant_branch_isolation`. HR, the accountant (read only), sales (read only), the portal and jobs
+   write nothing; HR reads nothing. Results keep 0063's rules unchanged. `class_assessment_stamp`
+   stamps `created_by`. App grants: `SELECT, INSERT, DELETE`, `UPDATE (kind, assessed_on, max_score,
+   scale, version, updated_at)`.
+3. **Score sheet reader** `app_class_assessment_sheet(sheet)` (definer, read-only): one row per
+   student holding a non-trial place in the class on the test day, plus any student with a result
+   on the sheet (`on_roster` false), with code, name, the result and `can_write` (may change that
+   result, or add one). Empty for a caller who cannot read the sheet (the page answers 404).
+4. **Portal read path** (#174; ADR 0010, as 0031 / 0085): `assessment_select` narrowed `TO iem_app`
+   (rule unchanged), `assessment_owner_select` (restrictive, `TO iem_owner`: the rule or the anonymous
+   actor), `assessment_portal_read` (permissive, `TO iem_owner`, current tenant and anonymous actor;
+   listed in `tests/db/catalog.ts`). The only anonymous reader is
+   `app_portal_student_assessments(account, student)`: class tests only (never a placement, defaults
+   row 252), never `entered_by`; empty for a student not linked to the account (404).
+5. **Audit**: `class_assessment.created`, `.updated` (`fields`), `.deleted`, `.results_saved`
+   (`addedCount`, `changedCount`, `removedCount`): entity `class_assessment`, branch the class's;
+   metadata `classId`, `kind`, `assessedOn`, `maxScore` only. Never a score, level, comment, scale
+   label or student id (minors' results stay on their rows). Not restricted. No audit entry on reads
+   (results are not a sensitive record; the profile's `student.viewed` already logs the profile).
+
+Rollback `drizzle/down/0116_class_assessments.sql` refuses while `audit_log` holds a
+`class_assessment.*` entry, drops the two definers and the two portal policies (`assessment_select`
+back to every role, as 0063), the link (results stay as unlinked class results with their own class,
+day, max score and scale; only the grouping is lost), `class_assessment` and its helpers, and
+restores 0115's audit action list. `ROLLBACK_0115` now runs `ROLLBACK_0116` first and `REAPPLY_0115`
+ends with `REAPPLY_0116` (`ROLLBACK_0114` and every older chain go through 0115's). Seed: each tenant's branch mid-course result now sits on a sheet. Tests:
+`tests/db/class-assessments.test.ts` (as `iem_app`: teacher of the class adds a sheet and scores,
+duplicate, out of range, wrong scale, kind / max / label checks, another class 42501, another
+branch; owner and branch manager write, HR, accountant, sales and the system cannot; reads per role
+with HR none, another teacher's sheet invisible and unchangeable, branch and tenant isolation, the
+anonymous actor reads nothing directly; cascades and the refused shrink and delete; a teacher
+changes only their own sheet and never another's result; the sheet reader; the portal reader for
+own child, another family, another tenant and a staff caller; rollback as the owner role).
+
+**Database contract.**
+
+```
+class_assessment (id, tenant_id, branch_id, class_id, kind 'mid_course'|'end_of_course',
+                  assessed_on date, max_score numeric(6,2), scale text, created_by, version, ...)
+assessment.class_assessment_id uuid NULL   -- set on insert only; copies the sheet's columns
+app_can_read_class_assessment(class uuid) / app_can_write_class_assessment(class uuid)
+app_can_change_class_assessment(class uuid, created_by uuid)      -- SECURITY INVOKER, policies
+app_class_assessment_sheet(p_class_assessment_id uuid)
+  -> (student_id uuid, student_code text, full_name text, on_roster boolean, assessment_id uuid,
+      score numeric, level text, teacher_comment text, version integer, entered_by_me boolean,
+      can_write boolean)                                            -- SECURITY DEFINER, by name
+app_portal_student_assessments(p_portal_account_id uuid, p_student_id uuid)
+  -> (assessment_id uuid, kind text, assessed_on date, class_id uuid, class_code text,
+      class_name text, score numeric, max_score numeric, scale text, level text,
+      teacher_comment text)                                         -- SECURITY DEFINER, newest first
+```
+
+App writes (one `withTenant` per save, READ COMMITTED; `src/features/assessments`, #173):
+- Add a sheet: `INSERT INTO class_assessment (tenant_id, branch_id, class_id, kind, assessed_on,
+  max_score, scale)` with the class's branch (read the class under row security first: not found =
+  404); audit `class_assessment.created`.
+- Save scores (the phone/desktop sheet, AC1): for each row of the form, insert `assessment` with
+  `kind`, `class_id`, `branch_id`, `assessed_on`, `max_score`, `scale` copied from the sheet and
+  `class_assessment_id`, or `UPDATE assessment SET score, level, teacher_comment, version = version
+  + 1 WHERE id = $id AND version = $v`, or `DELETE` a cleared row (score, level and comment all
+  empty: `assessment_result_check` refuses an empty row anyway); one
+  `class_assessment.results_saved` entry with the counts. Map 23514 `assessment_score_check` to a
+  field error (AC2), 23505 to "already entered" (reload), 42501 / 0 rows to 403 or stale.
+- Change a sheet: `UPDATE class_assessment SET kind, assessed_on, max_score, scale, version =
+  version + 1 WHERE id AND version` (results follow); 23514 = "a score is above the new maximum".
+- Delete a sheet: only when it has no result (23503 otherwise: tell the user to clear scores).
+- Student profile (AC3): `SELECT ... FROM assessment WHERE student_id = $s ORDER BY assessed_on DESC`
+  under row security (HR and other branches get nothing), joined to `class` for the class code.
+- Portal (#174): `app_portal_student_assessments(account, student)` in the anonymous context only.
 
 ## 5. Open items
 

@@ -37,6 +37,8 @@ import { listMakeupCredits } from "@/features/makeup-credits/service";
 import type { MakeupCreditsView } from "@/features/makeup-credits/types";
 import { MakeupCreditsSection } from "./makeup-credits-section";
 import { MessagesSection } from "./messages-section";
+import { AssessmentsSection } from "./assessments-section";
+import { listStudentAssessments, type StudentAssessment } from "@/features/assessments/service";
 import { listStudentMessages } from "@/features/message-log/service";
 import type { StudentMessagesPage } from "@/features/message-log/types";
 import { getStudentProfile, type StudentProfile } from "@/modules/records/students";
@@ -113,7 +115,9 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     const makeup = can(session, "read", "makeup_credits", p.branchId) ? await listMakeupCredits(tx, session, p.id) : null;
     // Messages (issue #131): owner and branch managers only; for everyone else the section is absent.
     const messages = can(session, "read", "message_log", p.branchId) ? await listStudentMessages(session, p.id, null, undefined, { tx }) : null;
-    return { p, timeZone, makeup, messages, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking };
+    // Test results (issue #173 AC3): the student-records roles of the branch (row security returns nothing to anyone else).
+    const assessments = can(session, "read", "class_assessments", p.branchId) ? await listStudentAssessments(tx, session, p.id) : null;
+    return { p, timeZone, makeup, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking };
   });
   if (!profile) notFound();
   return (
@@ -121,6 +125,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       profile={profile.p}
       timeZone={profile.timeZone}
       makeup={profile.makeup}
+      assessments={profile.assessments}
       messages={profile.messages}
       schedules={profile.schedules}
       payments={profile.payments}
@@ -141,6 +146,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       tl={await getTranslations("leads")}
       tt={await getTranslations("trials")}
       tm={await getTranslations("makeupCredits")}
+      ta={await getTranslations("assessments")}
     />
   );
 }
@@ -167,6 +173,7 @@ function Profile({
   profile: p,
   timeZone,
   makeup,
+  assessments,
   messages,
   schedules,
   payments,
@@ -187,11 +194,14 @@ function Profile({
   tl,
   tt,
   tm,
+  ta,
 }: {
   profile: StudentProfile;
   timeZone: string;
   /** Make-up credits (issue #125); null for roles that read none. */
   makeup: MakeupCreditsView | null;
+  /** Test results (issue #173); null for roles that read none. */
+  assessments: StudentAssessment[] | null;
   /** The student's latest messages (issue #131); null for roles that read no message log. */
   messages: StudentMessagesPage | null;
   schedules: Map<string, PaymentSchedule>;
@@ -223,6 +233,7 @@ function Profile({
   tl: Awaited<ReturnType<typeof getTranslations<"leads">>>;
   tt: Awaited<ReturnType<typeof getTranslations<"trials">>>;
   tm: Awaited<ReturnType<typeof getTranslations<"makeupCredits">>>;
+  ta: Awaited<ReturnType<typeof getTranslations<"assessments">>>;
 }) {
   const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
   const today = todayIn(timeZone);
@@ -506,6 +517,11 @@ function Profile({
         {makeup ? (
           <Section title={tm("title")} testId="profile-makeup-credits" className="lg:col-span-2">
             <MakeupCreditsSection view={makeup} />
+          </Section>
+        ) : null}
+        {assessments ? (
+          <Section title={ta("profile.title")} testId="profile-assessments-section" className="lg:col-span-2">
+            <AssessmentsSection rows={assessments} />
           </Section>
         ) : null}
         {messages ? (

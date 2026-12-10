@@ -368,6 +368,14 @@ export const ERROR_CODES = [
   "leave.started",
   "leave.stale",
   "leave.already_decided",
+  // Class tests and scores (#173)
+  "assessments.score_invalid",
+  "assessments.score_above_max",
+  "assessments.max_invalid",
+  "assessments.max_below_scores",
+  "assessments.already_entered",
+  "assessments.has_results",
+  "assessments.student_branch",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -698,6 +706,13 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "leave.started": 409,
   "leave.stale": 409,
   "leave.already_decided": 409,
+  "assessments.score_invalid": 422,
+  "assessments.score_above_max": 422,
+  "assessments.max_invalid": 422,
+  "assessments.max_below_scores": 422,
+  "assessments.already_entered": 409,
+  "assessments.has_results": 409,
+  "assessments.student_branch": 409,
 };
 
 export type AppError = {
