@@ -95,6 +95,7 @@ describe("TeamTrend", () => {
     const o = wrap(<TeamTrend figures={neg} view={{ ...view, month: "2026-12" }} />);
     expect(o).toContain("−500 nghìn");
     expect(isLink(o, "cm-bar-unfiled-2026-12")).toBe(false);
+    expect(o).toContain('data-testid="cm-legend-provisional-team"'); // a negative-only provisional month still shows the legend item
   });
 });
 
@@ -197,7 +198,7 @@ describe("a salesperson's page", () => {
     expect(html).toContain("800.000");
     expect(html).toContain("Tạm tính");
     expect(html).toContain("Tạm tính: tháng chưa kết thúc");
-    expect(html).toContain("Tháng 11/2026: 400.000 ₫");
+    expect(html).toContain("Tháng 11/2026 (các dòng hoa hồng): 400.000 ₫");
     expect(html).toContain("so với kỳ trước");
   });
   it("draws their approved statement and the provisional running bar, the table equals them to the dong", () => {

@@ -124,7 +124,7 @@ export function OwnCards({ summary, figures, monthText, currentMonth }: { summar
                 <div className="inline-flex items-center gap-2 text-xs" data-testid="cm-card-provisional">
                   <ProvisionalSwatch />
                   <span>
-                    {t("charts.provisional")}. {t("mine.provisionalNote")}
+                    {t("mine.provisionalNote")}
                   </span>
                 </div>
               ) : null}

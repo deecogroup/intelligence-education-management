@@ -5429,7 +5429,7 @@
       "runningMine": "Tạm tính (các dòng hiện có)"
     },
     "mine": {
-      "previousLine": "Tháng {month}/{year}: {amount}",
+      "previousLine": "Tháng {month}/{year} (các dòng hoa hồng): {amount}",
       "provisionalNote": "Tạm tính: tháng chưa kết thúc, còn có thể thay đổi."
     },
     "title": "Hoa hồng",

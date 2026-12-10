@@ -23,6 +23,8 @@ import { signIn } from "./sign-in";
 // fixture rows, and removes only those. Salespeople see this month at branch 2, so their fixtures are in the current
 // month (never earlier than a month someone builds). No tenant-wide setting or seed row is changed. Assertions look for
 // the fixtures' own names and figures, and compare the page with itself (cards, charts and folded tables).
+// Note: the branch-1 old-month lines (2026-02..05) built here would block any future spec that builds statements at
+// branch 1 for those months.
 // What the seed cannot show (draft and approved statements across months, several branches' provisional parts, the
 // rule columns for sales) is covered by render tests in src/app/staff/commission/overview.test.tsx and by the
 // service tests in tests/db/commission-trend.test.ts; the statements flow spec checks the real draft and approved bars.
@@ -138,7 +140,7 @@ async function cleanup(info: TestInfo) {
     await deletePaymentFixture(A, main);
   }
   for (const f of fixtures.splice(0)) await deletePaymentFixture(A, f);
-  await deleteLeadAssignmentFixtures(A, { studentNames: [], userIds: userIds(info) }).catch(() => undefined);
+  await deleteLeadAssignmentFixtures(A, { studentNames: [], userIds: userIds(info) });
 }
 test.afterAll(async ({}, info) => {
   try {

@@ -117,7 +117,7 @@ export function TeamTrend({ figures, view }: { figures: MonthFigures[]; view: Tr
       }),
     };
   });
-  const anyProvisional = shown.some((s) => s.provisional && figures.some((f) => stageValue(s.key as CommissionStage, f) > 0));
+  const anyProvisional = shown.some((s) => s.provisional && figures.some((f) => stageValue(s.key as CommissionStage, f) !== 0));
   const last = view.month;
   return (
     <section aria-labelledby="cm-trend-title" className="flex scroll-mt-4 flex-col gap-3" data-testid="cm-trend">
