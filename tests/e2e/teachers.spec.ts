@@ -68,8 +68,10 @@ test("the owner adds a teacher at two branches, then deactivates them", async ({
   await expect(dialog).toBeHidden();
   await expect(row).toContainText("Ngừng dạy");
   // AC7: no pay rate or pay figure anywhere on the screen.
-  await expect(page.getByText("₫")).toHaveCount(0);
-  await expect(page.getByText(/Lương/)).toHaveCount(0);
+  // Scoped to the main content: the staff menu legitimately has a "Lương và hoa hồng" report link.
+  const main = page.getByRole("main");
+  await expect(main.getByText("₫")).toHaveCount(0);
+  await expect(main.getByText(/Lương/)).toHaveCount(0);
   // The owner may open the pay-rates screen from a link, but no rate figure is shown on the list.
   const payLinks = page.getByRole("main").getByRole("link", { name: /đơn giá dạy/i });
   await expect(payLinks.first()).toHaveAttribute("href", /\/staff\/teachers\/[^/]+\/pay-rates$/);
