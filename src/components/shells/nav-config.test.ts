@@ -10,7 +10,7 @@ describe("navigation config", () => {
     }
   });
 
-  it("keeps bottom navigation short: four teacher items, five portal items (#97)", () => {
+  it("keeps bottom navigation short: four teacher items, five portal items (#97, #176)", () => {
     expect(NAV.teacher).toHaveLength(4);
     expect(NAV.portal).toHaveLength(5);
     expect(NAV.portal.length).toBeLessThanOrEqual(BOTTOM_NAV_MAX);
@@ -28,6 +28,11 @@ describe("navigation config", () => {
     expect(isActive("/staff/payroll/rates", "staff", "payroll")).toBe(false);
     expect(isActive("/staff/payroll", "staff", "payroll")).toBe(true);
     expect(isActive("/staff/payroll/rates", "staff", "payroll/rates")).toBe(true);
-    expect(sectionSegments("portal")).toEqual(["schedule", "learning", "absence", "payments"]);
+    // #176: absence and attendance pages belong to "Thêm"; results stay under "Bài học".
+    expect(isActive("/portal/absence", "portal", "more")).toBe(true);
+    expect(isActive("/portal/attendance", "portal", "more")).toBe(true);
+    expect(isActive("/portal/learning/results", "portal", "more")).toBe(false);
+    expect(isActive("/portal/learning/results", "portal", "learning")).toBe(true);
+    expect(sectionSegments("portal")).toEqual(["schedule", "learning", "payments", "more"]);
   });
 });

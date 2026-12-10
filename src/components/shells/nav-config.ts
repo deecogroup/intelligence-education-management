@@ -14,6 +14,7 @@ import {
   ChartColumnIcon,
   CirclePauseIcon,
   ClipboardListIcon,
+  EllipsisIcon,
   DoorOpenIcon,
   GaugeIcon,
   GraduationCapIcon,
@@ -51,6 +52,8 @@ export type NavItem = {
   /** i18n key under `shell.<shell>.nav`. */
   labelKey: string;
   icon: LucideIcon;
+  /** Other sections of the shell whose pages light this item up too (portal "Thêm" holds absence and attendance). */
+  alsoActiveFor?: string[];
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
   requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" };
 };
@@ -127,8 +130,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // Audit log (issue #180): the owner only.
     { segment: "settings/audit-log", labelKey: "auditLog", icon: ScrollTextIcon, requires: { action: "read", resource: "settings" } },
   ],
-  // Bottom navigation: four items for teachers; the portal has a fifth, the absence form (#97),
-  // the one thing a family does rather than reads (BOTTOM_NAV_MAX).
+  // Bottom navigation: four items for teachers; the portal has a fifth, "Thêm" (#176), which holds the
+  // absence form (#97) and the other pages (BOTTOM_NAV_MAX).
   teacher: [
     { segment: "", labelKey: "today", icon: SunIcon },
     { segment: "timetable", labelKey: "timetable", icon: CalendarDaysIcon },
@@ -139,9 +142,10 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "", labelKey: "home", icon: HouseIcon },
     { segment: "schedule", labelKey: "schedule", icon: CalendarDaysIcon },
     { segment: "learning", labelKey: "learning", icon: BookOpenIcon },
-    { segment: "absence", labelKey: "absence", icon: UserRoundXIcon },
     // Payments (issue #132): hidden from a student account while the center hides payments from students (defaults row 31).
     { segment: "payments", labelKey: "tuition", icon: WalletIcon },
+    // More (issue #176): absence report, attendance and make-up credits, results, syllabus, sign out.
+    { segment: "more", labelKey: "more", icon: EllipsisIcon, alsoActiveFor: ["absence", "attendance"] },
   ],
 };
 
@@ -162,6 +166,8 @@ export function sectionSegments(shell: ShellKind): string[] {
 export function isActive(pathname: string, shell: ShellKind, segment: string): boolean {
   const href = navHref(shell, segment);
   if (!segment) return pathname === href;
+  const extra = NAV[shell].find((i) => i.segment === segment)?.alsoActiveFor ?? [];
+  if (extra.some((e) => pathname === navHref(shell, e) || pathname.startsWith(`${navHref(shell, e)}/`))) return true;
   // A section with a nested item of its own does not light up for that item's pages.
   const nested = NAV[shell].some((i) => i.segment.startsWith(`${segment}/`) && (pathname === navHref(shell, i.segment) || pathname.startsWith(`${navHref(shell, i.segment)}/`)));
   return !nested && (pathname === href || pathname.startsWith(`${href}/`));

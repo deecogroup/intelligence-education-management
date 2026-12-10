@@ -106,6 +106,60 @@ const day = (v: string | Date) =>
   v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10);
 
 
+async function lessonRows(
+  tx: Tx,
+  portalAccountId: string,
+  studentId: string,
+  before: PortalLessonsCursor | null,
+  limit: number,
+): Promise<LessonRow[]> {
+  return (await tx.execute(sql`
+    select class_session_id, class_name, starts_at, ends_at, session_day, topic, coverage, exercise_count, attendance_status
+      from app_portal_student_lessons(${portalAccountId}::uuid, ${studentId}::uuid,
+                                      ${before?.startsAt ?? null}::timestamptz, ${before?.sessionId ?? null}::uuid, ${limit}::integer)`)) as unknown as LessonRow[];
+}
+
+function toLessonItem(r: LessonRow, timeZone: string): PortalLessonItem {
+  return {
+    sessionId: r.class_session_id,
+    className: r.class_name,
+    date: day(r.session_day),
+    time: formatTimeRange(toLocal(new Date(r.starts_at), timeZone).time, toLocal(new Date(r.ends_at), timeZone).time),
+    topic: r.topic,
+    partial: r.coverage === "partial",
+    exerciseCount: Number(r.exercise_count),
+    attendance: status(r.attendance_status),
+  };
+}
+
+/**
+ * The portal home (#176): the child's newest lessons with a report, in one query. The caller has
+ * already checked `studentId` against app_portal_children; the definer checks it again.
+ */
+export async function portalRecentLessons(
+  tx: Tx,
+  account: Account,
+  studentId: string,
+  timeZone: string,
+  limit: number,
+): Promise<PortalLessonItem[]> {
+  return (await lessonRows(tx, account.portalAccountId, studentId, null, limit)).map((r) => toLessonItem(r, timeZone));
+}
+
+/** The exercises of one lesson of the child (the portal home's homework due this week, #176). */
+export async function portalLessonExercises(
+  tx: Tx,
+  account: Account,
+  studentId: string,
+  sessionId: string,
+): Promise<PortalExercise[]> {
+  const [r] = (await tx.execute(sql`
+    select exercises from app_portal_student_lesson(${account.portalAccountId}::uuid, ${studentId}::uuid, ${sessionId}::uuid)`)) as unknown as {
+    exercises: unknown;
+  }[];
+  return r ? readPortalExercises(r.exercises) : [];
+}
+
 /** AC1: the child's lessons with a saved report, newest first, one page. */
 export async function loadPortalLessons(
   tx: Tx,
@@ -118,24 +172,9 @@ export async function loadPortalLessons(
   if (selection.status === "none")
     return { status: "ok", ...base, child: null, items: [], next: null };
   const timeZone = await portalTimeZone(tx);
-  const rows = (await tx.execute(sql`
-    select class_session_id, class_name, starts_at, ends_at, session_day, topic, coverage, exercise_count, attendance_status
-      from app_portal_student_lessons(${account.portalAccountId}::uuid, ${selection.child.studentId}::uuid,
-                                      ${before?.startsAt ?? null}::timestamptz, ${before?.sessionId ?? null}::uuid, ${LESSONS_PAGE + 1}::integer)`)) as unknown as LessonRow[];
+  const rows = await lessonRows(tx, account.portalAccountId, selection.child.studentId, before, LESSONS_PAGE + 1);
   const page = rows.slice(0, LESSONS_PAGE);
-  const items = page.map((r) => ({
-    sessionId: r.class_session_id,
-    className: r.class_name,
-    date: day(r.session_day),
-    time: formatTimeRange(
-      toLocal(new Date(r.starts_at), timeZone).time,
-      toLocal(new Date(r.ends_at), timeZone).time,
-    ),
-    topic: r.topic,
-    partial: r.coverage === "partial",
-    exerciseCount: Number(r.exercise_count),
-    attendance: status(r.attendance_status),
-  }));
+  const items = page.map((r) => toLessonItem(r, timeZone));
   const last = page[page.length - 1];
   return {
     status: "ok",

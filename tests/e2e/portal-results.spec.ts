@@ -75,7 +75,7 @@ test("a parent sees a child's class tests, switches child, another family's chil
 
   // The learning page's tabs lead to it and keep the child.
   await page.goto(url(baseURL, `/portal/learning?child=${hai.id}`));
-  await page.getByRole("navigation", { name: "Học tập" }).getByRole("link", { name: "Kết quả" }).click();
+  await page.getByRole("navigation", { name: "Bài học" }).getByRole("link", { name: "Kết quả" }).click();
   await expect(page).toHaveURL(new RegExp(`/portal/learning/results\\?child=${hai.id}`));
 
   await expect(page.getByTestId("portal-results-title")).toHaveText("Kết quả học tập");
