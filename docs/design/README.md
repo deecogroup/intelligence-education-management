@@ -1,8 +1,38 @@
 # Visual guide
 
+**Clickable demo: <https://deecogroup.github.io/intelligence-education-management/>** (goes live once the repository owner enables GitHub Pages and sets `DEMO_PAGES=on`, see below). Click through the real screens as the owner, a teacher and a parent, with sample data. Saving, sign-in and downloads do not work in the demo.
+
 What the app looks like, without running it. Each screen is shown at 1280 px (desktop, left) and 375 px (phone, right). For tokens, components and rules, see the text guide [`docs/content/design-system.md`](../content/design-system.md); the live component page is `/design-system` in the running app.
 
 All people, centers and numbers in these images are generated sample data from `pnpm db:seed` (names end in "(Mẫu)", phone numbers use the fake `0100 xxx xxx` range). Tall pages are cut at a fixed height.
+
+## Clickable demo
+
+The demo is a static snapshot of the seeded app (decision record [0015](../decisions/0015-design-prototype.md)). The workflow `.github/workflows/demo.yml` ("Design demo (GitHub Pages)") rebuilds it on every push to `main`: it seeds a throwaway database, builds and starts the real app, signs in as the seed owner, teacher and a parent, saves the rendered screens, scans the result for anything that must not be public, smoke-tests it and publishes it.
+
+- **Clickable:** every link between captured screens (sidebar, bottom navigation, lists to detail pages, tabs, report drill-downs); menus, dialogs, the phone menu and the branch switcher open.
+- **Not working, by design:** saving (a notice "Đây là bản xem thử" appears), sign-in and sign-out, filters and `?week=`-style variants (the default view shows), downloads and exports. Screens that are not captured open a demo "not available" page with a way back.
+- **Which screens:** the allow-list is `scripts/design/demo-routes.mts`. A new screen appears once a link reaches it from a seed page and it has seed data; excluded on purpose: dev tools, API and downloads, signed links, audit log, security and account screens, the import wizard.
+- **Safety:** only `pnpm db:seed` data, no secrets in the workflow, no cookies stored. The build fails if the site contains a session cookie, the seed password, a one-time code, an environment value, an e-mail address outside `*.example`, a phone number outside the fake `0100` range or a form pointing off-site. If the smoke test fails with scripts on, the site is rebuilt as plain HTML (links only) and the job logs a warning.
+- **Switching it on (repository owner, once):** Settings > Pages > Source: GitHub Actions, then add the repository variable `DEMO_PAGES` with value `on`. Until then the workflow builds, scans and uploads the site as an artifact and skips the deploy job.
+
+Build it locally (same prerequisites as "Refresh the images"; the app must be built **and** crawled with the same base path):
+
+```bash
+export DEMO_BASE_PATH=/intelligence-education-management     # the Pages project path
+pnpm db:migrate && pnpm db:seed
+pnpm build                                                    # reads DEMO_BASE_PATH (build-time only)
+set -a; . ./.env.local; set +a
+PORT=3000 APP_ROOT_DOMAIN=localhost:3000 TRUSTED_PROXY_HOPS=1 DEPLOY_ENV=test OTP_CHANNEL=fake \
+  AUTH_EMAIL_HMAC_KEY=local-capture-only-email-hmac-key-not-secret FILE_STORAGE_DIR=/tmp/iem-capture-files \
+  FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on pnpm start &
+pnpm demo:build              # crawl, assemble ./demo-site, safety scan (about 2 minutes)
+pnpm demo:check              # smoke test from a plain file server at http://localhost:4173$DEMO_BASE_PATH/
+# Fallback build without scripts, from the same crawl:  pnpm demo:build --no-js && pnpm demo:check --no-js
+# Re-assemble without crawling again:                   pnpm demo:build --reuse
+```
+
+`demo-site/` and `.demo-work/` are generated and git-ignored; never commit them. Before publishing a change to the crawl or the routes, open a few generated pages and check they show only generated sample data (names end in "(Mẫu)").
 
 ## Refresh the images
 
