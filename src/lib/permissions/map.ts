@@ -193,6 +193,14 @@ export const PERMISSION_RESOURCES = [
    */
   "leave_decisions",
   /**
+   * Substitutes (issue #106, migration 0115, defaults rows 250, 251): the substitute picker of a
+   * lesson (suggested teachers of the whole center; those of other branches are labelled, never
+   * their classes, hours or leave) and setting, changing or removing a lesson's substitute: the
+   * owner (any branch) and branch managers (their branches). HR, accountants, sales and teachers:
+   * none (403). The database checks again (app_substitute_availability, the session policies).
+   */
+  "substitutes",
+  /**
    * Attendance of a session (issue #41): who came, with optional notes. No tuition. Teachers
    * read and take attendance of their own sessions (`own`: the session's teacher or substitute,
    * decided per session by the database); writes are inside the attendance window for a
@@ -467,6 +475,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   },
   // Leave decisions (issue #105): see the resource's comment.
   leave_decisions: {
+    read: { owner: "all", branch_manager: "branch" },
+    write: { owner: "all", branch_manager: "branch" },
+  },
+  // Substitutes (issue #106): see the resource's comment.
+  substitutes: {
     read: { owner: "all", branch_manager: "branch" },
     write: { owner: "all", branch_manager: "branch" },
   },

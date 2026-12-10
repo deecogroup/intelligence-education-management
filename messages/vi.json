@@ -634,6 +634,12 @@
       "cancelled": "Buổi học này đã hủy nên không dời hoặc hủy lại được.",
       "in_past": "Tư vấn viên chỉ xếp buổi học từ thời điểm hiện tại trở đi. Cần ghi buổi học đã qua, vui lòng nhờ quản lý chi nhánh."
     },
+    "substitutes": {
+      "session_over": "Buổi học này đã kết thúc nên không đổi giáo viên dạy thay được.",
+      "session_recorded": "Buổi học này đã có điểm danh hoặc nhận xét buổi học nên không đổi giáo viên dạy thay được.",
+      "not_at_branch": "Giáo viên này chưa dạy tại chi nhánh của buổi học. Cần thêm chi nhánh cho giáo viên trước khi phân công.",
+      "branch_not_allowed": "Chỉ chủ trung tâm hoặc người quản lý cả hai chi nhánh mới thêm được chi nhánh cho giáo viên."
+    },
     "classes": {
       "clashes": "Lớp bị trùng lịch. Vui lòng xem danh sách trùng lịch bên dưới rồi đổi giáo viên, phòng học hoặc lịch học.",
       "clash_override_not_allowed": "Chỉ quản lý chi nhánh hoặc chủ trung tâm được lưu lớp khi bị trùng lịch giáo viên hoặc học viên. Vui lòng nhờ quản lý chi nhánh lưu lớp này.",
@@ -6342,6 +6348,7 @@
       "item": "{date} · {start}–{end}",
       "teacher": "Giáo viên nghỉ: {name}",
       "openRequest": "Xem đơn xin nghỉ",
+      "pickSubstitute": "Chọn giáo viên dạy thay",
       "needsLabel": "Cần dạy thay",
       "back": "Quay lại danh sách đơn"
     },
@@ -6357,6 +6364,68 @@
       "unknownTeacher": "Giáo viên",
       "openPart": "Duyệt phần của chi nhánh",
       "viewPart": "Xem phần của chi nhánh"
+    }
+  },
+  "substitutes": {
+    "title": "Chọn giáo viên dạy thay",
+    "back": "Quay lại danh sách buổi cần dạy thay",
+    "session": "{date} · {start}–{end}",
+    "class": "Lớp",
+    "teacher": "Giáo viên của lớp",
+    "branch": "Chi nhánh",
+    "level": "Trình độ khóa học",
+    "noLevel": "Chưa khai báo",
+    "current": "Giáo viên dạy thay hiện tại",
+    "currentNone": "Chưa có giáo viên dạy thay",
+    "suggestedTitle": "Gợi ý",
+    "suggestedHint": "Giáo viên còn rảnh, không trùng lịch kể cả thời gian di chuyển, và dạy được trình độ này.",
+    "suggestedEmpty": "Chưa có giáo viên nào phù hợp. Bạn có thể chọn một giáo viên trong danh sách bên dưới.",
+    "othersTitle": "Giáo viên khác",
+    "othersHint": "Các giáo viên còn lại của trung tâm, kèm lý do chưa được gợi ý.",
+    "othersEmpty": "Không còn giáo viên nào khác.",
+    "noTeachers": "Trung tâm chưa có giáo viên nào khác để chọn.",
+    "notEditable": "Buổi học này đã kết thúc, đã có điểm danh hoặc nhận xét, hoặc lớp đã đóng nên không đổi được giáo viên dạy thay.",
+    "labels": {
+      "otherBranch": "Chi nhánh khác",
+      "otherBranchNamed": "Chi nhánh khác: {name}",
+      "anyLevel": "Dạy mọi trình độ",
+      "levelMatch": "Đúng trình độ",
+      "mismatch": "Khác trình độ",
+      "available": "Còn rảnh",
+      "notRecorded": "Chưa khai báo lịch rảnh",
+      "outsideHours": "Ngoài giờ rảnh",
+      "dayOff": "Nghỉ",
+      "clash": "Trùng lịch",
+      "travel": "Không kịp di chuyển",
+      "clashOtherBranch": "Trùng lịch ở chi nhánh khác",
+      "needsBranch": "Thêm chi nhánh cho giáo viên",
+      "current": "Đang dạy thay",
+      "levels": "Trình độ: {levels}"
+    },
+    "actions": {
+      "assign": "Chọn dạy thay",
+      "change": "Đổi sang giáo viên này",
+      "remove": "Bỏ giáo viên dạy thay",
+      "cancel": "Không",
+      "saving": "Đang lưu…"
+    },
+    "confirm": {
+      "assignTitle": "Phân công {name} dạy thay?",
+      "assignBody": "{name} sẽ thấy buổi học {when}, danh sách học viên và nhận xét buổi học trên điện thoại. Giáo viên của lớp vẫn xem được buổi này.",
+      "changeTitle": "Đổi sang {name}?",
+      "changeBody": "{previous} sẽ không còn thấy buổi học {when}. {name} sẽ dạy thay buổi này.",
+      "removeTitle": "Bỏ giáo viên dạy thay?",
+      "removeBody": "{previous} sẽ không còn thấy buổi học {when}. Buổi học trở về giáo viên của lớp.",
+      "addBranch": "{name} chưa dạy tại chi nhánh {branch}. Chi nhánh này sẽ được thêm cho giáo viên khi bạn xác nhận.",
+      "warnings": "Lưu ý khi xác nhận",
+      "noteLabel": "Ghi chú (không bắt buộc)",
+      "noteHint": "Ghi chú được lưu trong nhật ký thay đổi lịch học.",
+      "overrideTitle": "Giáo viên này bị trùng lịch",
+      "overrideNotAllowed": "Chỉ quản lý chi nhánh hoặc chủ trung tâm được lưu khi bị trùng lịch giáo viên. Vui lòng nhờ quản lý chi nhánh."
+    },
+    "done": {
+      "assigned": "Đã phân công {name} dạy thay.",
+      "removed": "Đã bỏ giáo viên dạy thay."
     }
   },
   "notifications": {
