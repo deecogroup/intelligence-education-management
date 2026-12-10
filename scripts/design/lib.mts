@@ -148,9 +148,17 @@ export function eligibleGuardianPhones(): string[] {
   const r = SEED_TENANTS[0].records;
   const inClass = new Set(r.schedule.classEnrolments.filter((ce) => ce.leftOn === null).map((ce) => ce.studentId));
   const links = r.studentGuardians.filter((l) => inClass.has(l.studentId));
+  // The seeded class test results (scripts/db/seed-lib.mts, seedStudentCare: the first rostered student of
+  // each branch) belong to these students; their guardians come first so "Kết quả học tập" (#174) is not empty.
+  const withResult = new Set(
+    SEED_TENANTS[0].branches.flatMap((b) => {
+      const ce = r.schedule.classEnrolments.find((x) => x.branchId === b.id && r.students.find((s) => s.id === x.studentId)?.branchId === b.id);
+      return ce ? [ce.studentId] : [];
+    }),
+  );
   return r.guardians
     .filter((g) => links.some((l) => l.guardianId === g.id))
-    .map((g) => ({ phone: g.phone, key: Math.random() }))
+    .map((g) => ({ phone: g.phone, key: Math.random() - (links.some((l) => l.guardianId === g.id && withResult.has(l.studentId)) ? 1 : 0) }))
     .sort((a, b) => a.key - b.key)
     .map((g) => g.phone);
 }
