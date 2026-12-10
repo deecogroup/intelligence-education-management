@@ -266,12 +266,30 @@ Bottom navigation (Today, Timetable, Reports, Me), one column, large tap targets
 
 Child switcher (when a family has more than one child), bottom navigation, built for Zalo's in-app browser. The desktop and phone images may show different sample families.
 
-**Home: current class and upcoming sessions.**
+**Home: summary cards (next session, newest lesson report, homework due this week, make-up credits, balance where allowed) and the five-entry bottom bar.**
 
 <table>
 <tr>
 <td valign="top"><img src="screens/portal-home-desktop.png" width="640" alt="Portal home at 1280 px"></td>
 <td valign="top"><img src="screens/portal-home-phone.png" width="240" alt="Portal home at 375 px"></td>
+</tr>
+</table>
+
+**Lịch học: classes and upcoming sessions.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/portal-schedule-desktop.png" width="640" alt="Portal schedule at 1280 px"></td>
+<td valign="top"><img src="screens/portal-schedule-phone.png" width="240" alt="Portal schedule at 375 px"></td>
+</tr>
+</table>
+
+**Thêm: absence report, attendance, results, syllabus and sign out.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/portal-more-desktop.png" width="640" alt="Portal more at 1280 px"></td>
+<td valign="top"><img src="screens/portal-more-phone.png" width="240" alt="Portal more at 375 px"></td>
 </tr>
 </table>
 
@@ -293,7 +311,7 @@ Child switcher (when a family has more than one child), bottom navigation, built
 </tr>
 </table>
 
-**Results: class test scores, level and teacher comment (Học tập, third tab).**
+**Results: class test scores, level and teacher comment (Bài học, third tab).**
 
 <table>
 <tr>

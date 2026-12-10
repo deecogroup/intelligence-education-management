@@ -2610,10 +2610,10 @@
     }
   },
   "portalLessons": {
-    "metaTitle": "Học tập",
+    "metaTitle": "Bài học",
     "attendanceLink": "Điểm danh và lượt học bù",
     "tabs": {
-      "label": "Học tập",
+      "label": "Bài học",
       "lessons": "Bài học",
       "syllabus": "Chương trình học",
       "results": "Kết quả"
