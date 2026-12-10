@@ -15,6 +15,7 @@ import * as schema from "@/db/schema";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { toLocal } from "@/features/classes/plan";
+import { getClassChangeHistory } from "@/features/classes/session-changes";
 import { decideLeavePart, listNeedsSubstitute } from "@/features/leave/decisions";
 import { submitLeaveRequest } from "@/features/leave/service";
 import { assignSubstitute, getSubstitutePicker, removeSubstitute } from "@/features/substitutes/service";
@@ -346,7 +347,9 @@ describe("assign, change and remove (AC2, AC3, AC5)", () => {
       const [sub] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from substitution where class_session_id = ${S1.id}::uuid and substitute_teacher_id = ${T2}::uuid`);
       const [busy] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from teacher_busy_slot where teacher_id = ${T2}::uuid and starts_at = ${S1.startsAt}::timestamptz`);
       const audit = await auditOf(tx, "substitute.assigned");
-      return { before, picked, saved, after, s, log, sub, busy, audit, part };
+      // The class detail history (#101) names the substitute before (none) and after.
+      const history = (await getClassChangeHistory(tx, BM, S1.classId, B1)).filter((c) => c.kind === "substitute");
+      return { before, picked, saved, after, s, log, sub, busy, audit, part, history };
     });
     expect(r.before.items.map((i) => i.classSessionId)).toContain(S1.id);
     expect(r.picked.session.leavePartId).toBe(r.part);
@@ -366,6 +369,10 @@ describe("assign, change and remove (AC2, AC3, AC5)", () => {
     expect(r.audit[0]).toMatchObject({ entity_id: S1.id, branch_id: B1 });
     expect(r.audit[0].data).toMatchObject({ teacherId: T1, substituteId: T2, previousSubstituteId: null, changeId: saved.changeId, startsAt: S1.startsAt, leavePartId: r.part, otherBranch: false, branchAdded: false, unsuggested: true });
     expect(JSON.stringify(r.audit[0].data)).not.toContain("ốm");
+    expect(r.history).toHaveLength(1);
+    expect(r.history[0].previous).toMatchObject({ startsAt: S1.startsAt, teacherId: null, teacherName: null });
+    expect(r.history[0].next).toMatchObject({ startsAt: S1.startsAt, teacherId: T2 });
+    expect(r.history[0].next?.teacherName).toBeTruthy();
   });
 
   it("the substitute's login sees the session, roster and report form; the class teacher keeps read access only; a change takes it from the previous one", async () => {
