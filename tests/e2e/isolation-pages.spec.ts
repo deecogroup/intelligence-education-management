@@ -48,6 +48,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/leave": { action: "read", resource: "leave_requests" },
   "/staff/leave/parts/[partId]": { action: "read", resource: "leave_requests" },
   "/staff/leave/cover": { action: "read", resource: "leave_decisions" },
+  // Substitute picker (issue #106): the owner and branch managers of the lesson's branch; HR, accountants, sales and teachers are refused.
+  "/staff/leave/cover/[sessionId]": { action: "read", resource: "substitutes" },
   // Teacher pay rates (issue #141): owner, accountants, HR and branch managers of the branch; a teacher only their
   // own (the page opened here is the teacher login's own profile); sales are refused.
   "/staff/teachers/[teacherId]/pay-rates": { action: "read", resource: "teacher_pay" },
@@ -183,6 +185,8 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   "/teacher/sessions/[sessionId]": TN1A_SESSION.id,
   "/teacher/sessions/[sessionId]/attendance": TN1A_SESSION.id,
   "/staff/classes/[classId]": TN1A.id,
+  // The same session for the substitute picker (#106): the roles without the permission are refused before any lookup.
+  "/staff/leave/cover/[sessionId]": TN1A_SESSION.id,
   "/staff/classes/[classId]/sessions/[sessionId]": [TN1A.id, TN1A_SESSION.id],
   // A test sheet of TN1-A (teacher 1, branch 1), made by the database helper before the tests run (#173).
   "/staff/classes/[classId]/assessments": TN1A.id,

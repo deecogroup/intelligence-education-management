@@ -3731,8 +3731,12 @@ export const substitution = pgTable(
   ],
 );
 
-/** What a one-off schedule change did (#101): `replacement` is the session added for a cancelled one. */
-export const SCHEDULE_CHANGE_KINDS = ["moved", "cancelled", "added", "replacement"] as const;
+/**
+ * What a one-off schedule change did (#101): `replacement` is the session added for a cancelled one;
+ * `substitute` (#106, migration 0115): the session's substitute was assigned, changed or removed
+ * (`previous_teacher_id` = the substitute before, `teacher_id` = the substitute after, NULL = none).
+ */
+export const SCHEDULE_CHANGE_KINDS = ["moved", "cancelled", "added", "replacement", "substitute"] as const;
 export type ScheduleChangeKind = (typeof SCHEDULE_CHANGE_KINDS)[number];
 /** Why a session was cancelled (required) or moved or added (optional), #101. Codes; labels in the i18n files. */
 export const SCHEDULE_CHANGE_REASON_CODES = [
@@ -3747,7 +3751,8 @@ export type ScheduleChangeReasonCode = (typeof SCHEDULE_CHANGE_REASON_CODES)[num
 
 /**
  * The schedule change log (spec 03, #101): one append-only row per one-off change of a session
- * (moved, cancelled, added, or added as the replacement of a cancelled one), with the values
+ * (moved, cancelled, added, or added as the replacement of a cancelled one; from 0115 (#106) also
+ * a substitute assigned, changed or removed), with the values
  * before (`previous_*`) and after, the reason, who and when (stamped by the database). Parent
  * messages about changes (#139) read it. Written by the planners' service in the same transaction
  * as the session write; trigger `schedule_change_guard` checks that the row describes the
@@ -3830,13 +3835,16 @@ export const scheduleChange = pgTable(
           and (${t.previousStartsAt} is null) = (${t.previousEndsAt} is null)
           and (${t.previousEndsAt} is null or ${t.previousEndsAt} > ${t.previousStartsAt})`,
     ),
-    // moved: before and after; cancelled: before only, with a reason; added / replacement: after only.
+    // moved: before and after; cancelled: before only, with a reason; added / replacement: after only;
+    // substitute (#106): the session as it is (after) with the substitute before and after, which differ.
     check(
       "schedule_change_shape_check",
       sql`case ${t.kind}
             when 'moved' then ${t.previousStartsAt} is not null and ${t.startsAt} is not null
             when 'cancelled' then ${t.previousStartsAt} is not null and ${t.startsAt} is null and ${t.roomId} is null
                                   and ${t.teacherId} is null and ${t.reasonCode} is not null
+            when 'substitute' then ${t.previousStartsAt} is null and ${t.startsAt} is not null and ${t.previousRoomId} is null
+                                   and ${t.previousTeacherId} is distinct from ${t.teacherId}
             else ${t.previousStartsAt} is null and ${t.startsAt} is not null and ${t.previousRoomId} is null
                  and ${t.previousTeacherId} is null
           end

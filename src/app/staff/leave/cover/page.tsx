@@ -12,6 +12,7 @@ import { withTenant } from "@/db";
 import { listNeedsSubstitute } from "@/features/leave/decisions";
 import { leaveRequestsEnabled } from "@/features/leave/flag";
 import { sessionWhen } from "@/features/leave/format";
+import { substitutesEnabled } from "@/features/substitutes/flag";
 import { DEFAULT_COVER_DAYS } from "@/features/leave/types";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess } from "@/lib/permissions";
@@ -19,7 +20,7 @@ import { tenantToday } from "@/lib/tenancy/today";
 
 // The branch's to-do list "Buổi cần dạy thay" (issue #105 AC2): sessions of teachers whose leave was
 // approved and that have no substitute yet, for the next 28 days, by start. Derived by the database
-// (nothing is stored on the session), so assigning a substitute (#106 adds the picker to each row) or
+// (nothing is stored on the session), so assigning a substitute (#106: each row opens the picker, behind FEATURE_SUBSTITUTES) or
 // withdrawing the request takes a session off the list. Owner and branch managers; read-only here.
 // Desktop-first, one card per session at 375 px. Behind FEATURE_LEAVE_REQUESTS.
 export default function LeaveCoverPage() {
@@ -48,6 +49,7 @@ async function LeaveCover() {
     const { timeZone } = await tenantToday({ tx }, session.tenantId);
     return { items: result.ok ? result.data.items : [], timeZone };
   });
+  const pick = substitutesEnabled();
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       {heading}
@@ -75,6 +77,13 @@ async function LeaveCover() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="warning">{t("needsLabel")}</Badge>
+                      {pick && (
+                        <Button asChild size="sm">
+                          <Link href={`/staff/leave/cover/${i.classSessionId}`} data-testid="cover-pick">
+                            {t("pickSubstitute")}
+                          </Link>
+                        </Button>
+                      )}
                       <Button asChild variant="outline" size="sm">
                         <Link href={`/staff/leave/parts/${i.leaveRequestPartId}`} data-testid="cover-open">
                           {t("openRequest")}

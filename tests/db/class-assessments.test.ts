@@ -12,6 +12,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { REAPPLY_0115, ROLLBACK_0115 } from "./rollback-0115";
 import { CLEAR_0116, DOWN_0116, REAPPLY_0116, ROLLBACK_0116 } from "./rollback-0116";
 
 const [A, B] = SEED_TENANTS;
@@ -424,7 +425,7 @@ describe("rollback of 0116 (drizzle/down/0116_class_assessments.sql)", () => {
                    where tablename = 'assessment' and policyname = 'assessment_select') as "selectRoles",
                  (select pg_get_constraintdef(oid) like '%''class_assessment.results_saved''%'
                     from pg_constraint where conname = 'audit_log_action_check') as action,
-                 (select pg_get_constraintdef(oid) like '%''leave.decided''%'
+                 (select pg_get_constraintdef(oid) like '%''substitute.removed''%'
                     from pg_constraint where conname = 'audit_log_action_check') as older`
       )[0];
     let out: Record<string, unknown> | undefined;
@@ -472,5 +473,9 @@ describe("rollback of 0116 (drizzle/down/0116_class_assessments.sql)", () => {
     const on = { table: true, column: true, readers: 6, policies: 2, selectRoles: "iem_app", action: true, older: true };
     const off = { table: false, column: false, readers: 0, policies: 0, selectRoles: "public", action: false, older: true };
     expect(out).toEqual({ before: on, refused: "refused", down: off, kept: { score: "7.00", scale: "Thang điểm 10 (mẫu)" }, up: on, last: on });
+    // 0116 sits after 0115 (#106): ROLLBACK_0115 rolls it back first and REAPPLY_0115 re-applies it
+    // last; older chains (ROLLBACK_0114, ...) go through 0115's.
+    expect(ROLLBACK_0115.startsWith(`${ROLLBACK_0116}\n`)).toBe(true);
+    expect(REAPPLY_0115.endsWith(`\n${REAPPLY_0116}`)).toBe(true);
   });
 });

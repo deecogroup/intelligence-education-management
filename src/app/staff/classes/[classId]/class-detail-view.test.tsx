@@ -131,6 +131,21 @@ describe("session editor entry points (#101)", () => {
     expect(out).toContain("Sang 08/03/2027");
   });
 
+  it("shows a substitute change (#106) as the substitute before and after, none when there was none", () => {
+    const history = [
+      change("5", "substitute", { previous: { ...values, teacherId: null, teacherName: null }, next: { ...values, teacherName: "Giáo Viên Thay (mẫu)" } }),
+      change("6", "substitute", { previous: { ...values, teacherName: "Giáo Viên Thay (mẫu)" }, next: { ...values, teacherId: null, teacherName: null } }),
+    ];
+    const out = render({ sessionEditor: options, history });
+    expect(out).toContain('data-change="substitute"');
+    expect(out).toContain("Đổi giáo viên dạy thay");
+    expect(out).toContain("Từ Không có giáo viên dạy thay");
+    expect(out).toContain("Sang Giáo Viên Thay (mẫu)");
+    expect(out).toContain("Từ Giáo Viên Thay (mẫu)");
+    expect(out).toContain("Sang Không có giáo viên dạy thay");
+    expect(out).not.toContain("kind.substitute");
+  });
+
   it("says there is no change yet for an empty history", () => {
     expect(render({ sessionEditor: options, history: [] })).toContain("Chưa có thay đổi lịch học nào.");
   });

@@ -331,7 +331,8 @@ describe("rollback of 0113 (drizzle/down/0113_leave_decisions.sql)", () => {
         await tx`insert into notification (tenant_id, recipient_user_id, kind, entity_type, entity_id)
                  values (${A.id}, ${user("teacher").id}, 'leave.declined', 'leave_request_part', ${T1.id})`;
         await tx`alter table notification force row level security`;
-        // 0114 (#179) is newer: off first, back on after UP_0113 (as ROLLBACK_0113 / REAPPLY_0113 do).
+        // 0114 (#179), 0115 (#106) and 0116 (#173) are newer: off first (ROLLBACK_0114 runs ROLLBACK_0115, so ROLLBACK_0116, first),
+        // back on after UP_0113 (as ROLLBACK_0113 / REAPPLY_0113 do).
         await tx.unsafe(ROLLBACK_0114);
         await tx.unsafe(CLEAR_0113);
         await tx.unsafe(DOWN_0113);

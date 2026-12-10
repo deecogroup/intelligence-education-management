@@ -524,7 +524,7 @@ export async function auditClashOverride(
   sp: Tx,
   gate: Gate,
   c: { id: string; branchId: string },
-  via: "class_created" | "class_updated" | "session_moved" | "session_added",
+  via: "class_created" | "class_updated" | "session_moved" | "session_added" | "substitute_assigned",
   request: AuditRequest | undefined,
 ) {
   if (gate.overridden.length === 0 || !gate.reasonCode) return;

@@ -112,6 +112,11 @@ export const ERROR_CODES = [
   "class_sessions.has_attendance",
   "class_sessions.cancelled",
   "class_sessions.in_past",
+  // Substitutes (#106)
+  "substitutes.session_over",
+  "substitutes.session_recorded",
+  "substitutes.not_at_branch",
+  "substitutes.branch_not_allowed",
   // Trial lessons (#154)
   "trials.lead_closed",
   "trials.other_branch",
@@ -460,6 +465,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "class_sessions.has_attendance": 409,
   "class_sessions.cancelled": 409,
   "class_sessions.in_past": 409,
+  "substitutes.session_over": 409,
+  "substitutes.session_recorded": 409,
+  "substitutes.not_at_branch": 409,
+  "substitutes.branch_not_allowed": 403,
   "classes.joined_before_start": 422,
   "classes.joined_in_past": 422,
   "classes.joined_too_late": 422,

@@ -1211,6 +1211,20 @@ export async function seededLeavePartId(t: SeedCenter, branchId: string): Promis
 }
 
 /**
+ * Removes the audit entries a substitute assignment fixture wrote (issue #106: `substitute.*` for the sessions and
+ * `class.clash_overridden` for the classes; committed entries would block the migration rollback tests). The
+ * `substitution` and `schedule_change` rows go with the class when the roster fixture is removed.
+ */
+export async function deleteSubstituteAuditEntries(t: SeedCenter, input: { sessionIds: string[]; classIds: string[] }): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove substitute audit entries (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and action in ('substitute.assigned', 'substitute.removed') and entity_id = any(${input.sessionIds}::text[])`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action = 'class.clash_overridden' and entity_id = any(${input.classIds}::text[])`;
+  });
+}
+
+/**
  * Removes every leave request of one teacher with its parts, notifications and audit entries (issue #104 fixtures;
  * the app role cannot delete them, so row-level security is lifted for these tables like the payroll fixtures do).
  */

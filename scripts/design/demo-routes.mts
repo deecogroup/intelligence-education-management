@@ -19,6 +19,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //     /staff/teachers/:id/availability.
   //   FEATURE_LEAVE_REQUESTS (#104, #105): /teacher/leave, /teacher/leave/new, /teacher/notifications,
   //     /staff/leave (inbox), /staff/leave/:id, /staff/leave/parts/:id, /staff/leave/cover, /staff/notifications.
+  //   FEATURE_SUBSTITUTES (#106): /staff/leave/cover/:sessionId (the picker), reached from each cover-list row. The demo workflow adds one approved leave before the crawl (#359), so the cover list has rows.
   //   Class tests and scores (#173, no flag): /staff/classes/:id/assessments (the class's "Bài kiểm tra" tab, linked from the
   //     class page) and /staff/classes/:id/assessments/:id (score entry), /teacher/classes/:id/assessments and
   //     /teacher/classes/:id/assessments/:id (the teacher's phone screens, linked from /teacher/sessions/:id), and the

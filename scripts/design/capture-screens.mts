@@ -5,7 +5,7 @@
 // build running at http://localhost:3000 with these variables (all local, fake, public values):
 //   PORT=3000 APP_ROOT_DOMAIN=localhost:3000 TRUSTED_PROXY_HOPS=1 DEPLOY_ENV=test OTP_CHANNEL=fake
 //   AUTH_EMAIL_HMAC_KEY=<any 32+ characters> FILE_STORAGE_DIR=<any directory>
-//   FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on
+//   FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on
 // Run: pnpm exec tsx --env-file-if-exists=.env.local scripts/design/capture-screens.mts [--only=<name>]
 // Optional: CAPTURE_BASE_URL (default http://localhost:3000), PLAYWRIGHT_CHROMIUM_PATH.
 import { mkdirSync } from "node:fs";
@@ -54,6 +54,14 @@ async function shoot(page: Page, name: string, width: Width) {
 // works is used for both widths.
 const guardians = eligibleGuardianPhones();
 let portalPhone: string | null = null;
+
+/** The substitute picker (#106, FEATURE_SUBSTITUTES): the first row of the cover list opens it. */
+async function openPicker(page: Page, shot: (name: string) => Promise<void>) {
+  await page.getByTestId("cover-pick").first().click();
+  await page.waitForURL(/\/staff\/leave\/cover\/[0-9a-f-]{36}$/);
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  await shot("staff-leave-picker");
+}
 
 type Ctx = { page: Page; width: Width; shot: (name: string) => Promise<void> };
 type Flow = { name: string; names: string[]; run: (c: Ctx) => Promise<void> };
@@ -121,11 +129,11 @@ const flows: Flow[] = [
     },
   },
   {
-    // Leave decisions (#105). The inbox shows the seeded pending requests. For the cover list the
+    // Leave decisions (#105) and the substitute picker (#106). The inbox shows the seeded pending requests. For the cover list the
     // flow, in the local fake database only, has the seed teacher request leave for next week and the
     // owner approve the branch 1 part (the seed's own leave is in January, beyond the 28-day window).
     name: "leave",
-    names: ["staff-leave-inbox", "staff-leave-cover"],
+    names: ["staff-leave-inbox", "staff-leave-cover", "staff-leave-picker"],
     async run({ page, width, shot }) {
       await staffSignIn(page, "owner");
       await page.goto(url("/staff/leave"));
@@ -136,28 +144,42 @@ const flows: Flow[] = [
         await page.goto(url("/staff/leave/cover"));
         await page.getByRole("heading", { level: 1 }).waitFor();
         await shot("staff-leave-cover");
+        await openPicker(page, shot);
         return;
       }
       const day = (n: number) => new Date(Date.now() + 7 * 3600_000 + n * 86400_000).toISOString().slice(0, 10);
+      const label = `${day(7).slice(8)}/${day(7).slice(5, 7)}`;
       const browser = page.context().browser()!;
       const tctx = await newContext(browser, width);
       try {
         const t = await tctx.newPage();
         await staffSignIn(t, "teacher");
         await t.goto(url("/teacher/leave/new"));
-        await t.getByLabel("Từ ngày").fill(day(7));
-        await t.getByLabel("Đến ngày").fill(day(13));
+        // Wait until the form is interactive: a date typed before the page hydrates is lost on a slow runner, and the
+        // request would then be filed for the wrong days.
+        await t.waitForLoadState("networkidle").catch(() => {});
+        const from = t.getByLabel("Từ ngày");
+        const to = t.getByLabel("Đến ngày");
+        await from.fill(day(7));
+        await to.fill(day(13));
         await t.getByLabel("Lý do (không bắt buộc)").fill("Việc gia đình (mẫu)");
+        for (const [box, v] of [[from, day(7)], [to, day(13)]] as const) {
+          if ((await box.inputValue()) !== v) throw new Error(`the leave form lost the date ${v}`);
+        }
         await t.getByTestId("leave-preview-button").click();
         await t.getByTestId("leave-preview").waitFor();
         await t.getByTestId("leave-submit").click();
-        await t.getByTestId("leave-request").first().waitFor();
+        // The list also has the seed's own request: wait for the one just filed (its range starts on `label`).
+        await t.getByTestId("leave-request").filter({ hasText: label }).first().waitFor();
       } finally {
         await tctx.close();
       }
       await page.goto(url("/staff/leave"));
-      const label = `${day(7).slice(8)}/${day(7).slice(5, 7)}`;
       const mine = page.getByTestId("leave-inbox-item").filter({ hasText: "Cơ sở 1" }).filter({ hasText: label }).filter({ hasText: /[1-9]\d* buổi dạy bị ảnh hưởng/ }).first();
+      await mine.waitFor().catch(async () => {
+        const rows = await page.getByTestId("leave-inbox-item").allInnerTexts();
+        throw new Error(`no pending branch 1 request for ${label}; the inbox has: ${JSON.stringify(rows.map((r) => r.replace(/\s+/g, " ")))}`);
+      });
       await mine.getByTestId("leave-inbox-open").click();
       await page.waitForURL(/\/staff\/leave\/parts\//);
       await page.getByRole("button", { name: "Duyệt", exact: true }).click();
@@ -166,6 +188,7 @@ const flows: Flow[] = [
       await page.goto(url("/staff/leave/cover"));
       await page.getByRole("heading", { level: 1 }).waitFor();
       await shot("staff-leave-cover");
+      await openPicker(page, shot);
     },
   },
   {
