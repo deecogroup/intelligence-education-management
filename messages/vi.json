@@ -2694,8 +2694,8 @@
       "kind": {
         "payment": "Thanh toán",
         "refund": "Hoàn học phí",
-        "transfer_in": "Số tiền mang sang (nhận)",
-        "transfer_out": "Số tiền mang sang (chuyển đi)"
+        "transfer_in": "Nhận số tiền mang sang",
+        "transfer_out": "Mang số tiền sang ghi danh khác"
       },
       "receiptNumber": "Số phiếu thu: {number}",
       "importedNumber": "Số phiếu thu trong file: {number}",
