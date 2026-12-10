@@ -110,7 +110,7 @@ Values from drafts (a pay or commission statement not yet approved, the current 
 | Cash collected, refunds, transfers, pauses | `/staff/reports/cash-collected` | Chart-first | Done (#322) |
 | Earned and outstanding, overdue by age | `/staff/reports/earned-outstanding` | Chart-first | Done (#323) |
 | Sales dashboard | `/staff/commission/dashboard` | Chart-first | Done (#324) |
-| Commission overview and statements list | `/staff/commission`, `/staff/commission/statements` | Totals and tables | #325 |
+| Commission overview and statements list | `/staff/commission`, `/staff/commission/statements` | Chart-first | Done (#325) |
 | Payroll periods and period overview | `/staff/payroll`, `/staff/payroll/[periodId]` | List and table | #326 |
 | Teacher's own pay | `/teacher/pay` | List of months | #327 |
 | Pay and commission in finance reports | Reports > Finance | In review (#170) | #328 |

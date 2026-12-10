@@ -39,6 +39,14 @@ async function shot(page: Page, info: TestInfo, name: string) {
   mkdirSync(dir, { recursive: true });
   await page.screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`, fullPage: true });
 }
+/** The former team table is folded under "Xem bảng số liệu" (#325): open it (retry: a client navigation may still be swapping the page). */
+async function openData(page: Page) {
+  const details = page.getByTestId("cm-data");
+  await expect(async () => {
+    if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
+    expect(await details.getAttribute("open")).not.toBeNull();
+  }).toPass({ timeout: 10_000 });
+}
 async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
@@ -169,6 +177,7 @@ for (const role of ["owner", "branch_manager", "accountant"] as const) {
     await signIn(page, baseURL, CENTER_A.label, role);
     await page.goto(url(baseURL));
     await expect(page.getByRole("heading", { level: 1, name: "Hoa hồng" })).toBeVisible();
+    await openData(page);
     await expect(page.getByTestId(isDesktop(info) ? "commission-team-table" : "commission-team-cards")).toBeVisible();
     const rows = page.getByTestId(isDesktop(info) ? "commission-team-row" : "commission-team-card").filter({ hasText: SALES.fullName });
     expect(await rows.count()).toBeGreaterThan(0);
