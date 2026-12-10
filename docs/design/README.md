@@ -51,6 +51,7 @@ PORT=3000 APP_ROOT_DOMAIN=localhost:3000 TRUSTED_PROXY_HOPS=1 DEPLOY_ENV=test OT
   FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on FEATURE_CLOSURE_REPLAN=on FEATURE_WEEKLY_CALENDAR=on pnpm start &
 # In another terminal (same .env.local):
 pnpm exec tsx --env-file-if-exists=.env.local scripts/design/capture-screens.mts   # all screens
+#   (the usage screen needs counts: seed, then run the usage job for the last 12 months)
 #   add --only=public | owner | sales-dashboard | teacher | leave | closure | calendar | portal for one group
 python3 scripts/design/compress-png.py   # or: pngquant --force --ext .png docs/design/screens/*.png
 ```
@@ -219,6 +220,15 @@ Reports lead with a summary and a chart; each chart has a table or list alternat
 <tr>
 <td valign="top"><img src="screens/report-sales-dashboard-desktop.png" width="640" alt="Sales dashboard at 1280 px"></td>
 <td valign="top"><img src="screens/report-sales-dashboard-phone.png" width="240" alt="Sales dashboard at 375 px"></td>
+</tr>
+</table>
+
+**Active students per month (Settings, owner only): total with change, 12-month chart per branch (patterns and labels, current month dashed), table folded below.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/settings-usage-desktop.png" width="640" alt="Active students per month at 1280 px"></td>
+<td valign="top"><img src="screens/settings-usage-phone.png" width="240" alt="Active students per month at 375 px"></td>
 </tr>
 </table>
 

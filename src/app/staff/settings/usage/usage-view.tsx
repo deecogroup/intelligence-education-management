@@ -76,7 +76,7 @@ export function UsageView({ summary, timeZone }: { summary: UsageSummary; timeZo
           </div>
         </dl>
         <p className="text-xs text-muted-foreground">
-          <span data-testid="usage-current-month-note">{t("kpi.currentMonthOpen")}</span>
+          <span data-testid="usage-current-month-note">{t("kpi.currentMonthNote")}</span>
           <span className="block" data-testid="usage-last-calculated">
             {t("kpi.lastCalculated", { time: formatDateTime(new Date(summary.lastCalculatedAt), timeZone) })}
           </span>

@@ -18,13 +18,13 @@ const currentMonth = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_M
 test("owner sees the total, the 12-month chart per branch with the current month provisional, and the folded table", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
-  await expect(page.getByRole("heading", { level: 1, name: "Số học viên theo tháng" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Học viên hoạt động theo tháng" })).toBeVisible();
 
   const total = page.getByTestId("usage-kpi-value");
   await expect(total).toBeVisible();
   expect(Number(await total.getAttribute("data-value"))).toBeGreaterThanOrEqual(0);
   await expect(page.getByTestId("usage-kpi-change")).toBeVisible();
-  await expect(page.getByTestId("usage-current-month-note")).toHaveText("Tháng hiện tại chưa kết thúc");
+  await expect(page.getByTestId("usage-current-month-note")).toHaveText("Số của tháng này là tạm tính, có thể tăng thêm khi có ghi danh mới trước khi hết tháng.");
 
   // One series per branch: legend entries named by code, bars for each of the 12 months.
   for (const b of A.branches) {
@@ -56,10 +56,10 @@ test("the settings menu lists Usage for the owner", async ({ page, baseURL }, in
   // On a phone the navigation sits behind the menu button.
   if (info.project.name === "phone") {
     await page.getByRole("button", { name: "Mở menu" }).click();
-    const link = page.getByRole("dialog").getByRole("link", { name: "Sử dụng" });
+    const link = page.getByRole("dialog").getByRole("link", { name: "Học viên hoạt động" });
     await expect(link).toHaveAttribute("href", /\/staff\/settings\/usage$/);
   } else {
-    await expect(page.getByTestId("staff-sidebar").getByRole("link", { name: "Sử dụng" })).toHaveAttribute("href", /\/staff\/settings\/usage$/);
+    await expect(page.getByTestId("staff-sidebar").getByRole("link", { name: "Học viên hoạt động" })).toHaveAttribute("href", /\/staff\/settings\/usage$/);
   }
 });
 
@@ -70,7 +70,7 @@ test("an accountant is refused, sees no figures and no menu entry, and the refus
   await expect(page.getByText(FORBIDDEN)).toBeVisible();
   await expect(page.getByTestId("usage-kpi")).toHaveCount(0);
   await expect(page.getByTestId("usage-chart")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Sử dụng" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Học viên hoạt động" })).toHaveCount(0);
   const denied = await deniedEntriesTagged(A, seedUser(A, "accountant").id, agent);
   expect(denied).toHaveLength(1);
   expect(denied[0]).toMatchObject({ data: { permission: "usage.read", role: "accountant" } });
