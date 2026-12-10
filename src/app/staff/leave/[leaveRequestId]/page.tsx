@@ -80,9 +80,16 @@ async function StaffLeaveRequest({ params }: Pick<PageProps<"/staff/leave/[leave
             <dt className="text-sm text-muted-foreground">{t("detail.period")}</dt>
             <dd data-testid="leave-detail-range">{leaveRangeText(request)}</dd>
             <dt className="text-sm text-muted-foreground">{t("detail.status")}</dt>
-            <dd>
-              <LeaveStatusBadge status={request.overall} testId="leave-overall-status" />
-            </dd>
+            {request.overallVisible || request.overall === "withdrawn" ? (
+              <dd>
+                <LeaveStatusBadge status={request.overall} testId="leave-overall-status" />
+              </dd>
+            ) : (
+              // A branch manager (or HR of an affected branch) reads only their branches' parts: no overall status (#105, row 35).
+              <dd className="text-sm text-muted-foreground" data-testid="leave-overall-hidden">
+                {t("part.overallHidden")}
+              </dd>
+            )}
             <dt className="text-sm text-muted-foreground">{t("list.reason")}</dt>
             <dd className="break-words" data-testid="leave-detail-reason">
               {request.reason ?? t("list.noReason")}
@@ -94,7 +101,12 @@ async function StaffLeaveRequest({ params }: Pick<PageProps<"/staff/leave/[leave
             <LeaveParts
               parts={request.parts}
               timeZoneDate={day}
-              partHref={(p) => (session.role === "owner" || ((session.role === "hr" || session.role === "branch_manager") && session.branchIds.includes(p.branchId)) ? `/staff/leave/parts/${p.id}` : null)}
+              partHref={(p) =>
+                session.role === "owner" || ((session.role === "hr" || session.role === "branch_manager") && session.branchIds.includes(p.branchId))
+                  ? // "Duyệt" only on a pending part the caller decides (owner, that branch's manager); otherwise "Xem".
+                    { href: `/staff/leave/parts/${p.id}`, decide: p.status === "pending" && session.role !== "hr" }
+                  : null
+              }
             />
             {request.canWithdraw && (
               <div className="pt-2">

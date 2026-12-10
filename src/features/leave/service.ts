@@ -319,7 +319,7 @@ async function loadParts(tx: Tx, ids: string[]): Promise<Map<string, (PartRow & 
   return out;
 }
 
-function toView(r: RequestRow, parts: (PartRow & { branch_name: string })[], canWithdraw: boolean): LeaveRequestView {
+function toView(r: RequestRow, parts: (PartRow & { branch_name: string })[], canWithdraw: boolean, overallVisible: boolean): LeaveRequestView {
   const partViews: LeavePartView[] = parts.map((p) => ({
     id: p.leave_request_part_id,
     branchId: p.branch_id,
@@ -338,6 +338,7 @@ function toView(r: RequestRow, parts: (PartRow & { branch_name: string })[], can
     endsTime: r.ends_time,
     reason: r.reason,
     overall: leaveOverallStatus(r.status, parts.map((p) => p.status)),
+    overallVisible,
     createdAt: iso(r.created_at),
     withdrawnAt: r.withdrawn_at ? iso(r.withdrawn_at) : null,
     version: r.version,
@@ -385,7 +386,7 @@ export async function listMyLeaveRequests(
   const parts = await loadParts(tx, page.map((r) => r.id));
   const { timeZone } = await tenantToday({ tx, now }, ctx.tenantId);
   const at = now?.() ?? new Date();
-  const items = page.map((r) => toView(r, parts.get(r.id) ?? [], canWithdrawNow(ctx, own, r, at, timeZone)));
+  const items = page.map((r) => toView(r, parts.get(r.id) ?? [], canWithdrawNow(ctx, own, r, at, timeZone), true));
   // Paging by day: a day shared by several requests is never split across pages.
   const nextBefore = rows.length > limit ? page[page.length - 1].starts_on : null;
   return ok({ items, nextBefore });
@@ -406,7 +407,9 @@ export async function getLeaveRequest(tx: Tx, ctx: PermissionContext, raw: { id:
   if (ctx.role === "teacher" && own !== row.teacher_id) throw refuse(ctx, "read", row.home_branch_id, "own", row.teacher_id);
   const parts = await loadParts(tx, [row.id]);
   const { timeZone } = await tenantToday({ tx, now }, ctx.tenantId);
-  return ok(toView(row, parts.get(row.id) ?? [], canWithdrawNow(ctx, own, row, now?.() ?? new Date(), timeZone)));
+  // The same callers app_leave_request_parts() gives every part (defaults row 35).
+  const readsAll = ctx.role === "owner" || (ctx.role === "teacher" && own === row.teacher_id) || (ctx.role === "hr" && ctx.branchIds.includes(row.home_branch_id));
+  return ok(toView(row, parts.get(row.id) ?? [], canWithdrawNow(ctx, own, row, now?.() ?? new Date(), timeZone), readsAll));
 }
 
 // ---------------------------------------------------------------------------------------------

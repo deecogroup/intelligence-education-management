@@ -24,7 +24,7 @@ export function LeaveStatusBadge({ status, testId }: { status: LeaveOverallStatu
 }
 
 /** One line per affected branch: its name and its decision (the manager's note and date when there are some). */
-export function LeaveParts({ parts, timeZoneDate, partHref }: { parts: LeavePartView[]; timeZoneDate?: (iso: string) => string; partHref?: (p: LeavePartView) => string | null }) {
+export function LeaveParts({ parts, timeZoneDate, partHref }: { parts: LeavePartView[]; timeZoneDate?: (iso: string) => string; partHref?: (p: LeavePartView) => { href: string; decide: boolean } | null }) {
   const t = useTranslations("leave.list");
   const tp = useTranslations("leave.detail");
   return (
@@ -40,8 +40,8 @@ export function LeaveParts({ parts, timeZoneDate, partHref }: { parts: LeavePart
           {p.decidedAt && <span className="text-xs text-muted-foreground">{t("decidedAt", { date: timeZoneDate ? timeZoneDate(p.decidedAt) : formatDate(p.decidedAt.slice(0, 10)) })}</span>}
           {p.note && <span className="break-words text-sm">{t("note", { note: p.note })}</span>}
           {partHref?.(p) && (
-            <Link href={partHref(p)!} className="inline-flex min-h-touch items-center self-start text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-0" data-testid="leave-part-open">
-              {tp("openPart")}
+            <Link href={partHref(p)!.href} className="inline-flex min-h-touch items-center self-start text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-0" data-testid="leave-part-open">
+              {partHref(p)!.decide ? tp("openPart") : tp("viewPart")}
             </Link>
           )}
         </li>

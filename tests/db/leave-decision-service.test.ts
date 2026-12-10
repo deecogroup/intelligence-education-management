@@ -117,7 +117,7 @@ describe("decideLeavePart (AC1, AC2, AC3, AC6)", () => {
       const detail = okData(await getLeavePart(tx, BM, { id: s.p1 }));
       const [partRow] = await rows<{ status: string; note: string | null; decided_by: string }>(tx, sql`select status, note, decided_by::text from leave_request_part where id = ${s.p1}::uuid`);
       await as(tx, TEACHER);
-      const notices = okData(await listMyNotifications(tx, TEACHER)).items.filter((n) => n.kind === "leave.approved");
+      const notices = okData(await listMyNotifications(tx, TEACHER)).items.filter((n) => n.kind === "leave.approved" && n.leave?.partId === s.p1);
       // The other branch's part is untouched.
       await as(tx, OWNER);
       const [p2] = await rows<{ status: string }>(tx, sql`select status from leave_request_part where id = ${s.p2}::uuid`);
@@ -180,7 +180,7 @@ describe("decideLeavePart (AC1, AC2, AC3, AC6)", () => {
       const detail = okData(await getLeavePart(tx, OWNER, { id: s.p2 }));
       await as(tx, TEACHER);
       const mine = okData(await listMyLeaveRequests(tx, TEACHER, {}, () => NOW)).items[0];
-      const notices = okData(await listMyNotifications(tx, TEACHER)).items.filter((n) => n.kind === "leave.declined");
+      const notices = okData(await listMyNotifications(tx, TEACHER)).items.filter((n) => n.kind === "leave.declined" && n.leave?.partId === s.p2);
       const unread = okData(await countUnreadNotifications(tx, TEACHER));
       return { result, list, detail, mine, notices, unread };
     });
@@ -352,8 +352,18 @@ describe("getLeavePart (AC1, AC4, AC5)", () => {
       const hr = okData(await getLeavePart(tx, HR, { id: s.p1 }));
       await as(tx, BM);
       const bm = okData(await getLeavePart(tx, BM, { id: s.p1 }));
-      return { pending, partly, mixed, hr, bm };
+      // The whole-request page: the manager reads only branch 1's (approved) part, so its overall is not shown.
+      const bmRequest = okData(await getLeaveRequest(tx, BM, { id: s.requestId }, () => NOW));
+      await as(tx, HR);
+      const hrRequest = okData(await getLeaveRequest(tx, HR, { id: s.requestId }, () => NOW));
+      await as(tx, OWNER);
+      const ownerRequest = okData(await getLeaveRequest(tx, OWNER, { id: s.requestId }, () => NOW));
+      return { pending, partly, mixed, hr, bm, bmRequest, hrRequest, ownerRequest };
     });
+    expect(r.bmRequest).toMatchObject({ overallVisible: false });
+    expect(r.bmRequest.parts.map((p) => p.branchId)).toEqual([B1]);
+    expect(r.hrRequest).toMatchObject({ overallVisible: true, overall: "partly_approved" });
+    expect(r.ownerRequest).toMatchObject({ overallVisible: true, overall: "partly_approved" });
     expect(r.pending.overall).toBe("pending");
     expect(r.partly.overall).toBe("pending"); // branch 2 still pending
     expect(r.mixed.overall).toBe("partly_approved");
@@ -534,7 +544,7 @@ describe("notifications (#105)", () => {
       okData(await decide(tx, BM, s.p1, "declined", "Bận (mẫu)"));
       const after = okData(await listMyNotifications(tx, BM)).items.find((n) => n.leave?.partId === s.p1 && n.kind === "leave.requested")!;
       await as(tx, TEACHER);
-      const own = okData(await listMyNotifications(tx, TEACHER)).items.find((n) => n.kind === "leave.declined")!;
+      const own = okData(await listMyNotifications(tx, TEACHER)).items.find((n) => n.kind === "leave.declined" && n.leave?.partId === s.p1)!;
       return { before, after, own };
     });
     expect(r.before.leave).toMatchObject({ partStatus: "pending", note: null });

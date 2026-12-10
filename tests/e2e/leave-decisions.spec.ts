@@ -268,11 +268,19 @@ test("the owner declines branch 2's part with a note; the owner sees 'Duyệt m�
   await page.getByTestId("leave-part-request-link").click();
   await expect(page.getByTestId("leave-overall-status")).toHaveText("Duyệt một phần");
   await expect(page.getByTestId("leave-part-open")).toHaveCount(2);
+  // Both parts are decided: the links read "Xem", not "Duyệt".
+  await expect(page.getByTestId("leave-part-open")).toHaveText(["Xem phần của chi nhánh", "Xem phần của chi nhánh"]);
 
   // The manager sees their own part's status and no overall.
   await as(page, baseURL, "branch_manager");
   await page.goto(url(baseURL, `/staff/leave/parts/${request.parts[B1.id]}`));
   await expect(page.getByTestId("leave-part-status-badge")).toHaveText("Đã duyệt");
+  await expect(page.getByTestId("leave-overall-status")).toHaveCount(0);
+  await expect(page.getByTestId("leave-overall-hidden")).toBeVisible();
+  // The whole request page shows the manager no overall status either (only branch 1's part is theirs).
+  await page.goto(url(baseURL, `/staff/leave/${request.requestId}`));
+  await expect(page.getByTestId("leave-detail-title")).toContainText(teacher.fullName);
+  await expect(page.getByTestId("leave-part")).toHaveCount(1);
   await expect(page.getByTestId("leave-overall-status")).toHaveCount(0);
   await expect(page.getByTestId("leave-overall-hidden")).toBeVisible();
 });

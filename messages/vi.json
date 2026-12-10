@@ -6301,7 +6301,8 @@
       "back": "Quay lại thông báo",
       "backToInbox": "Quay lại danh sách đơn",
       "unknownTeacher": "Giáo viên",
-      "openPart": "Duyệt phần của chi nhánh"
+      "openPart": "Duyệt phần của chi nhánh",
+      "viewPart": "Xem phần của chi nhánh"
     }
   },
   "notifications": {

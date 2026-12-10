@@ -158,14 +158,27 @@ export async function listLeaveInbox(
       ? sql`and (r.starts_on, p.id) > (${key}::date, ${id}::uuid)`
       : sql`and (coalesce(p.decided_at, r.withdrawn_at, r.created_at), p.id) < (${key}::timestamptz, ${id}::uuid)`;
   }
+  // The page is chosen first (limit + 1 rows) and only its parts are counted: app_leave_part_sessions
+  // is not inlined, so counting before the limit would run it for every decided part ever.
   const rows = (await tx.execute(sql`
+    with pg as materialized (
+      select p.id, coalesce(p.decided_at, r.withdrawn_at, r.created_at) as sort_ts
+        from leave_request_part p
+        join leave_request r on r.id = p.leave_request_id
+       where ${pending ? sql`p.status = 'pending' and r.status = 'active'` : sql`not (p.status = 'pending' and r.status = 'active')`}
+         ${branchId ? sql`and p.branch_id = ${branchId}::uuid` : sql``} ${cursor}
+       order by ${pending ? sql`r.starts_on, p.id` : sql`sort_ts desc, p.id desc`}
+       limit ${limit + 1})
     select ${PART_COLUMNS},
-           to_char(coalesce(p.decided_at, r.withdrawn_at, r.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as sort_at
-      ${PART_FROM}
-     where ${pending ? sql`p.status = 'pending' and r.status = 'active'` : sql`not (p.status = 'pending' and r.status = 'active')`}
-       ${branchId ? sql`and p.branch_id = ${branchId}::uuid` : sql``} ${cursor}
-     order by ${pending ? sql`r.starts_on, p.id` : sql`coalesce(p.decided_at, r.withdrawn_at, r.created_at) desc, p.id desc`}
-     limit ${limit + 1}`)) as unknown as (PartRow & { sort_at: string })[];
+           to_char(pg.sort_ts at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as sort_at
+      from pg
+      join leave_request_part p on p.id = pg.id
+      join leave_request r on r.id = p.leave_request_id
+      left join teacher t on t.id = r.teacher_id
+      left join branch b on b.id = p.branch_id
+     cross join lateral (select count(*)::int as lesson_count, (count(*) filter (where s.needs_substitute))::int as needs_count
+                           from app_leave_part_sessions(pg.id) s) c
+     order by ${pending ? sql`r.starts_on, p.id` : sql`pg.sort_ts desc, p.id desc`}`)) as unknown as (PartRow & { sort_at: string })[];
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   const nextBefore = rows.length > limit && last ? `${pending ? last.starts_on : last.sort_at}|${last.id}` : null;

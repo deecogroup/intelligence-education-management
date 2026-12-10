@@ -63,6 +63,12 @@ export type LeaveRequestView = LeaveRange & {
   teacherName: string | null;
   reason: string | null;
   overall: LeaveOverallStatus;
+  /**
+   * Whether the caller reads every part, so `overall` is the request's real status (#105 AC5, defaults
+   * row 35): the teacher, the owner and HR of the home branch. Others (a branch manager, HR of an affected
+   * branch) see only their branches' parts, and `overall` then reflects those parts only.
+   */
+  overallVisible: boolean;
   createdAt: string;
   withdrawnAt: string | null;
   version: number;
