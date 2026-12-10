@@ -17,6 +17,7 @@ import type { ClassSessionStatus, ClassStatus } from "@/db/schema";
 import { formatDate, formatDateRange, formatDayMonth, formatTimeRange } from "@/lib/format/date";
 import type { ClassChangeHistoryItem } from "@/features/classes/session-changes";
 import { toLocal } from "@/features/classes/plan";
+import { FlagClearDialog, FlagProblems, type FlagClearOptions } from "./flag-clear";
 import { RelinkLessonsButton } from "./relink-lessons-button";
 import { RosterTab } from "./roster-tab";
 import { SessionEditor, type SessionEditorOptions, type SessionEditorTarget } from "./session-editor";
@@ -46,6 +47,7 @@ export function ClassDetailView({
   tab,
   sessionEditor,
   history,
+  flagClear,
 }: {
   detail: ClassDetail;
   branchName: string | null;
@@ -56,11 +58,15 @@ export function ClassDetailView({
   sessionEditor?: SessionEditorOptions | null;
   /** The class's schedule change history (#101), for the same planners. */
   history?: ClassChangeHistoryItem[] | null;
+  /** Closure re-plan (#102): the problems of the flagged sessions and the "Đã xử lý" action, for planners with the feature on. */
+  flagClear?: FlagClearOptions | null;
 }) {
   const t = useTranslations("classes");
   const [target, setTarget] = useState<SessionEditorTarget | null>(null);
+  const [clearing, setClearing] = useState<ClassSessionView | null>(null);
   const { cls, sessions, today } = detail;
   const weekdayShort = (d: number) => t(`weekdayShort.${d}` as never);
+  const flaggedCount = sessions.filter((s) => s.clashFlagged).length;
   const limit = cls.roomCapacity !== null ? Math.min(cls.maxStudents, cls.roomCapacity) : cls.maxStudents;
 
   return (
@@ -76,6 +82,11 @@ export function ClassDetailView({
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-semibold lg:text-2xl">{cls.code}</h1>
           <Badge variant={CLASS_STATUS_VARIANT[cls.status]}>{t(`status.${cls.status}`)}</Badge>
+          {flaggedCount > 0 && (
+            <Badge variant="warning" data-testid="class-flagged-badge" aria-label={t("flag.badgeLabel", { count: flaggedCount })}>
+              {t("flag.badge", { count: flaggedCount })}
+            </Badge>
+          )}
         </div>
         <p className="text-sm text-muted-foreground">{cls.name}</p>
         <p className="text-sm text-muted-foreground" data-testid="class-detail-note">
@@ -92,6 +103,12 @@ export function ClassDetailView({
               : t("detail.readOnly")}
         </p>
       </div>
+
+      {flaggedCount > 0 && (
+        <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm" role="note" data-testid="class-flagged-note">
+          {t("flag.banner", { count: flaggedCount })}
+        </p>
+      )}
 
       <Section title={t("detail.summary")} testId="class-summary">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm lg:grid-cols-4">
@@ -124,8 +141,11 @@ export function ClassDetailView({
             canRelink={cls.canEdit && !isTeacher}
             canChange={!!sessionEditor}
             onChange={setTarget}
+            flagClear={flagClear ?? null}
+            onClear={setClearing}
           />
           {sessionEditor && history && <ChangeHistory history={history} sessions={sessions} timeZone={detail.timeZone} />}
+          {clearing && flagClear && <FlagClearDialog key={clearing.id} session={clearing} options={flagClear} onClose={() => setClearing(null)} />}
           {sessionEditor && <SessionEditor classId={cls.id} target={target} options={sessionEditor} timeZone={detail.timeZone} onClose={() => setTarget(null)} />}
         </>
       )}
@@ -276,6 +296,8 @@ function SessionList({
   canRelink,
   canChange,
   onChange,
+  flagClear,
+  onClear,
 }: {
   classId: string;
   sessions: ClassSessionView[];
@@ -286,6 +308,8 @@ function SessionList({
   /** Planners with the feature on: move, cancel and add a session (#101). */
   canChange: boolean;
   onChange: (target: SessionEditorTarget) => void;
+  flagClear: FlagClearOptions | null;
+  onClear: (session: ClassSessionView) => void;
 }) {
   const ts = useTranslations("classes.sessionEditor");
   const t = useTranslations("classes");
@@ -301,7 +325,25 @@ function SessionList({
   // #99: the syllabus lesson planned for the session; "—" when none (cancelled, past the last lesson, no syllabus).
   const lessonText = (s: ClassSessionView) =>
     s.lessonNumber !== null ? t("detail.sessions.lessonValue", { n: s.lessonNumber, title: s.lessonTitle ?? "" }) : "—";
-  const status = (s: ClassSessionView) => <Badge variant={SESSION_STATUS_VARIANT[s.status]}>{t(`sessionStatus.${s.status}`)}</Badge>;
+  // #102: a session created or put back by a closure re-plan although it clashes: the problems and "Đã xử lý".
+  const flag = (s: ClassSessionView) =>
+    s.clashFlagged ? (
+      <div className="flex flex-col items-start gap-1" data-flagged-session={s.sequenceNo}>
+        <Badge variant="warning">{t("flag.sessionBadge")}</Badge>
+        {flagClear && <FlagProblems problems={flagClear.problems[s.id] ?? []} />}
+        {flagClear && (
+          <Button type="button" variant="outline" size="sm" className="min-h-touch md:min-h-0" aria-label={t("flag.clearLabel", { n: s.sequenceNo })} onClick={() => onClear(s)} data-clear-flag={s.sequenceNo}>
+            {t("flag.clear")}
+          </Button>
+        )}
+      </div>
+    ) : null;
+  const status = (s: ClassSessionView) => (
+    <div className="flex flex-col items-start gap-1">
+      <Badge variant={SESSION_STATUS_VARIANT[s.status]}>{t(`sessionStatus.${s.status}`)}</Badge>
+      {flag(s)}
+    </div>
+  );
   // A session's attendance (issue #41): read-only or correctable there, depending on the role.
   const attendanceLink = (s: ClassSessionView, card = false) =>
     s.status === "cancelled" ? null : (
