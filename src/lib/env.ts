@@ -130,6 +130,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_LEAVE_REQUESTS must be on or off" })),
+    // Substitute picker (#106): "on" shows the picker opened from the needs-substitute list. Off by
+    // default; the service and the database rules are always in place.
+    FEATURE_SUBSTITUTES: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_SUBSTITUTES must be on or off" })),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),

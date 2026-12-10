@@ -518,4 +518,66 @@ export async function updateTeacher(deps: TeacherDeps, ctx: PermissionContext, r
   return ok({ id: current.id });
 }
 
+/**
+ * Adds one branch to a teacher's branches (issue #106: a substitute from another branch is given
+ * the lesson's branch while being assigned). Needs rights on BOTH the branch and the teacher's
+ * home branch (the owner, or a manager holding both: the teacher_branch and teacher policies of
+ * 0005 and 0015). The linked login gets the matching `user_branch` row in the same transaction, so
+ * it sees the lesson. Audited as `teacher.updated` with `fields: ["branchIds"]`. A branch the
+ * teacher already teaches at is not an error (`added: false`, nothing written).
+ */
+export async function addTeacherBranch(
+  deps: TeacherDeps,
+  ctx: PermissionContext,
+  raw: { teacherId: string; branchId: string },
+): Promise<Result<{ added: boolean }>> {
+  authorize(ctx, "write", "teachers", null, entity());
+  const parsed = z.strictObject({ teacherId: z.uuid(), branchId: z.uuid() }).safeParse(raw);
+  if (!parsed.success) return fail("validation.invalid", { fields: fieldErrors(parsed.error) });
+  const { teacherId, branchId } = parsed.data;
+  const { tx } = deps;
+  const [current] = await tx
+    .select()
+    .from(teacher)
+    .where(and(eq(teacher.tenantId, ctx.tenantId), eq(teacher.id, teacherId)));
+  if (!current) return fail("not_found");
+  authorize(ctx, "write", "teachers", branchId, entity(current.id));
+  authorize(ctx, "write", "teachers", current.homeBranchId, entity(current.id));
+  const statuses = await branchStatuses(tx, ctx.tenantId);
+  if (statuses.get(branchId) !== "active") return fail("validation.invalid", { fields: { branchId: "validation.invalid" } });
+  const existing = (await branchesOf(tx, ctx.tenantId, [current.id])).get(current.id) ?? [];
+  const before = allBranchesOf({ homeBranchId: current.homeBranchId, branchIds: existing });
+  if (before.includes(branchId)) return ok({ added: false });
+  const branchIds = [...before, branchId];
+  if (branchIds.length > MAX_TEACHER_BRANCHES) return fail("validation.invalid", { fields: { branchId: "validation.invalid" } });
+  const loginBranchesAdded = await tx.transaction(async (sp) => {
+    await sp.insert(teacherBranch).values({ tenantId: ctx.tenantId, teacherId: current.id, branchId });
+    // Always bumps the version, as every profile edit does.
+    const updated = await sp
+      .update(teacher)
+      .set({ version: sql`${teacher.version} + 1` })
+      .where(and(eq(teacher.tenantId, ctx.tenantId), eq(teacher.id, current.id)))
+      .returning({ id: teacher.id });
+    if (updated.length !== 1) throw new ForbiddenError({ ctx, action: "write", resource: "teachers", reason: "branch", entity: { type: "teacher", id: current.id } });
+    return current.appUserId ? addLoginBranches(sp, ctx.tenantId, current.appUserId, [branchId]) : [];
+  });
+  await writeAudit(tx, {
+    action: "teacher.updated",
+    entityType: "teacher",
+    entityId: current.id,
+    branchId: current.homeBranchId,
+    metadata: {
+      fields: ["branchIds"],
+      homeBranchId: current.homeBranchId,
+      branchIds,
+      isActive: current.isActive,
+      appUserId: current.appUserId,
+      loginBranchesAdded,
+      loginBranchesRemoved: [],
+    },
+    request: deps.request,
+  });
+  return ok({ added: true });
+}
+
 class Refused extends Error {}

@@ -8252,7 +8252,7 @@ for one-off moves.
 |---|---|
 | `class_id`, `branch_id` | the class (key `(tenant, class, branch)` → `class`, cascade: the log goes with its class) |
 | `class_session_id` | the session (key `(tenant, session, class, branch)` → `class_session`, `ON DELETE SET NULL (class_session_id)`: a regeneration (defaults row 87) deletes untaught sessions, the history stays). Required on insert (guard) |
-| `kind` | `moved`, `cancelled`, `added` (one-off extra session), `replacement` (added for a cancelled one) |
+| `kind` | `moved`, `cancelled`, `added` (one-off extra session), `replacement` (added for a cancelled one); `substitute` from 0115 (#106: substitute assigned, changed or removed; below) |
 | `previous_starts_at`, `previous_ends_at`, `previous_room_id`, `previous_teacher_id` | before (`moved`, `cancelled`); NULL for `added` / `replacement` |
 | `starts_at`, `ends_at`, `room_id`, `teacher_id` | after (`moved`, `added`, `replacement`); NULL for `cancelled` |
 | `reason_code` | `SCHEDULE_CHANGE_REASON_CODES`: `teacher_unavailable`, `room_unavailable`, `center_closed`, `family_request`, `low_attendance`, `other`; **required for `cancelled`**, optional otherwise (defaults row 242) |
@@ -8317,6 +8317,8 @@ previewSessionChange(tx, ctx, raw: ({ action: "move" } & MoveInput) | ({ action:
 
 listScheduleChanges(tx, ctx, q: { branchIds: string[]; from: string; to: string; classId?: string }): Promise<ScheduleChangeView[]>
   // read "classes" at the branches; ordered by changed_at (a replacement after its cancellation), id; for the class detail history and #139
+  // kind `substitute` (#106, 0115): previous and next carry the session's (unchanged) times and room; teacherId is the
+  // substitute before (previous) and after (next), null = none; the class teacher is not in the row
 
 type SessionRef = { id: string; sequenceNo: number; startsAt: string; endsAt: string };
 type SessionChangeSaved = SessionRef & { version: number; changeId: string; status: "moved" | "cancelled" | "scheduled";
@@ -9089,6 +9091,304 @@ teacher still cannot. Playwright at 1280 px (manager: bell → part → approve 
 and 375 px (the same on a phone; teacher sees the decline and the note in their notifications).
 Screenshots at both widths in the PR.
 
+### Migrated: substitutes (issue #106, `drizzle/0115_substitutes.sql`)
+
+Journal idx 90, tag `0115_substitutes` (`when` 1796911000000, after `0114_password_reset`, idx 89,
+#179; snapshot `0115_snapshot.json` chained after `0114_snapshot.json`; whichever migration lands
+later rechains after the newest snapshot on main and, if it changes the audit action list, writes
+the union). Audit action list = 0114's plus
+`substitute.assigned` and `substitute.removed` (not restricted: `app_audit_action_category`
+unchanged). Slice C, behind a new flag `FEATURE_SUBSTITUTES` (with `FEATURE_LEAVE_REQUESTS`: the
+picker opens from the cover list).
+
+**What already existed and is reused unchanged** (so most of AC2, AC3 and AC4 need no schema):
+`class_session.substitute_teacher_id` stays the single source of who covers a session (0005, 0086:
+pay basis, attendance, lesson reports, timetable, busy slot). `class_session_guard` (0015) refuses a
+substitute who does not teach at the session's branch (`teacher_branch`) or is inactive, and the
+CHECK `class_session_substitute_check` a substitute equal to the class teacher.
+`class_session_substitution_log` (0086) writes the `substitution` row (who and when) on every
+change. The class_session, attendance and lesson_report policies give the substitute the session,
+its roster (`app_session_roster`), the syllabus lesson (tenant-readable) and the report form, and the
+attendance / report write (effective teacher) inside the window; the class teacher keeps read access
+only (`teacher_id` still theirs; defaults row 40); a previous substitute loses all of it the moment
+the column changes (AC2, AC3). `class_session_busy_sync` (0008) moves the busy slot to the
+substitute. `app_teacher_timetable` (0086) shows the session to the substitute's own branch only
+as `busy` with branch and times (AC4); `substitution`, `schedule_change` and the audit entry carry
+the session's branch, so a manager of the substitute's branch reads none of them.
+`app_leave_needs_substitute` (0113) drops a covered session from the to-do list and puts it back when
+the substitute is removed. Teacher levels already exist: `teacher.levels` (text[], free tags,
+edited on the teacher profile, #36) compared with `course.level` (defaults row 55: a teacher with
+no levels teaches every level).
+
+**What 0115 adds.**
+
+1. **`schedule_change` kind `substitute`** (AC5; #139 reads the log for parent messages). One row
+   per assignment, change or removal: `previous_teacher_id` = the substitute before, `teacher_id` =
+   the substitute after (NULL = none: the class teacher teaches again), `starts_at`/`ends_at`/
+   `room_id` = the session as it is, no `previous_*` times or room, optional `reason_code` (the
+   picker sends `teacher_unavailable` when opened from the cover list) and `reason_note`. CHECK
+   `schedule_change_shape_check`: before and after differ (so not both NULL). `schedule_change_guard`
+   (redefined): the session is `scheduled` or `moved`, times and room are the session's, and
+   `teacher_id` is its `substitute_teacher_id` now (write the session first, then the row, as #101).
+   Row security unchanged: written by `app_can_plan_schedule()` roles of the branch (the service
+   allows only the owner and branch managers); a teacher reads rows naming them before or after, so
+   the substitute sees "assigned" and "removed" about themselves.
+2. **`app_substitute_availability(p_class_session_id uuid, p_teacher_ids uuid[])`**, `SECURITY
+   DEFINER`, pinned `search_path`, `EXECUTE` to `iem_app` only. Returns `(teacher_id,
+   at_session_branch boolean, weekday, kind, start_time, end_time, valid_from, valid_to)`: every
+   availability row (`available` and `day_off`) of those teachers at **any** branch valid on the
+   session's local date (all weekdays: `availabilityProblem` also needs "has any available row"). A
+   manager of branch 1 cannot read a teacher's branch-2 rows under the branch policy (0086, 0105); the
+   definer reads them through 0105's `teacher_availability_reader` marker policy and returns a
+   same-branch flag instead of the branch (defaults row 244: "another branch", not which). Refusals:
+   42501 `substitute_availability_role` unless a signed-in owner or branch manager who reads the
+   session under their own row security and holds its branch (HR, accountant, sales, teacher,
+   another branch, another tenant, portal, jobs, unknown session: all the same answer); 22023
+   `substitute_availability_teachers` for NULL or more than 500 ids.
+
+Rollback `drizzle/down/0115_substitutes.sql` refuses while `audit_log` holds a `substitute.*` entry
+or `schedule_change` a `substitute` row, then drops the function and restores 0104's guard and
+CHECKs and 0114's audit action list verbatim (substitutes on sessions stay: the column predates
+0115). `ROLLBACK_0115` / `REAPPLY_0115` (`tests/db/rollback-0115.ts`) clear both first;
+`ROLLBACK_0114` runs `ROLLBACK_0115` first and `REAPPLY_0114` (= `UP_0114` + `REAPPLY_0115`)
+re-applies it last, so `ROLLBACK_0113` and every older chain do too. Tests: `tests/db/substitutes.test.ts` (as
+`iem_app`: the kind's guard and shape, who writes the log; the substitute sees session, roster,
+lesson and report and the previous one loses them, the class teacher keeps read only; the
+substitute's own branch manager sees `busy` only and no log; the definer's rows, flags, refusals,
+marker and grants; the actions; rollback and chain); definer inventory in
+`tests/db/portal-sign-in.test.ts`; marker policy reason in `tests/db/catalog.ts`.
+
+**Decisions.**
+
+- **Who is suggested (AC1, defaults row 250, a guess).** Candidates: active teachers of the
+  **tenant** (every branch) except the session's class teacher, at most `MAX_CANDIDATES` (200) by
+  name. A candidate is *suggested* when all hold:
+  - **free**: no item of `app_teacher_timetable(candidate, start - buffer, end + buffer)` (drop
+    `replaced`, `cancelled` and this session itself) conflicts by `teacherConflict` (#100 rule,
+    `schedule.travel_buffer_minutes`, defaults row 12: overlap anywhere, or less than the buffer
+    apart at another branch; exactly the buffer is fine). Leave and bookings are busy slots;
+  - **available**: `candidateAvailability` over the definer's rows: the rows at the session's
+    branch when the candidate has any valid there, otherwise all their rows; no rows at all is
+    `not_recorded` (counts as available, defaults row 225); then `availabilityProblem` (#100, on the
+    session's local date, ISO weekday and local times) → `available` / `day_off` /
+    `outside_hours`;
+  - **level**: `levelMatch(course.level, teacher.levels)` compares trimmed, NFC, case-insensitive
+    tags: `match`; `any_level` (the teacher has no levels, row 55); `no_course_level` (the course has
+    none); else `mismatch`;
+  - **assignable**: teaches at the session's branch, or the caller may add the branch (below).
+  The others are returned too, with their reasons, so the manager can still pick one (a clash then
+  needs an override as on a class; unavailable or another level is a warning).
+- **Labels and privacy (AC1, AC4, defaults rows 35, 244).** `otherBranch`: the candidate's home
+  branch is not the session's. `homeBranchName` only when the caller holds that branch (owner: all),
+  else NULL ("another branch"). A clash is `{ otherBranch, travel }` only: never the other class,
+  room, booking purpose, times or that it is leave. Availability is a verdict, never the hours.
+  The picker shows names and level tags of every active teacher of the center to a branch
+  manager, which the teacher list does not (#36 shows teachers of their branches): accepted for
+  AC1 (names are staff directory data, not restricted); row 250 asks.
+- **Ranking** (`rankCandidates`, pure): suggested first, then the rest. Within each: teachers whose
+  home is the session's branch, then teachers who teach there with another home, then teachers who
+  need the branch added; then `match` before `any_level` / `no_course_level` before `mismatch`;
+  then `available` before `not_recorded` before `outside_hours` before `day_off`; then fewer
+  clashes; then name (`localeCompare(…, "vi")`).
+- **A teacher not at the session's branch** (the 0015 guard stays). Assigning one needs `addBranch:
+  true` and `app_can_manage_teacher` on **both** the session's branch and the teacher's home branch
+  (the 0015 `teacher_branch_manage_insert` rule: the owner, or HR / a manager holding both; HR never
+  reaches this service). The service then adds the branch through the teachers module (new
+  `addTeacherBranch`, same transaction: the `teacher_branch` row plus the linked login's
+  `user_branch` row, as `updateTeacher` does, audited `teacher.updated` with `fields:
+  ["branchIds"]`), so the substitute's login sees the session. Otherwise 409
+  `substitutes.not_at_branch` (`details.canAddBranch`). The link stays after the lesson (removing
+  it is a profile edit, refused while the teacher has future sessions there: #36's
+  `teachers.branch_in_use`). Pay: the substitute needs a pay rate at that branch (HR's pay rate
+  screen); the pay build already pays by session branch and effective teacher.
+- **When (defaults row 251, a guess).** Set, change or remove while the session is `scheduled` or
+  `moved`, `now < ends_at`, no attendance mark and no lesson report saved for it, and the class is
+  not finished or cancelled. Not limited to sessions on the needs-substitute list (a teacher can be
+  sick without a leave request).
+- **Concurrency.** Lock order as #101: the class `FOR UPDATE`, then the session `FOR UPDATE`, then
+  `pg_advisory_xact_lock(hashtextextended('substitute:' || tenant || ':' || substitute, 0))`
+  before the clash check, so two managers handing the same free teacher two overlapping lessons
+  (the likely race on the cover lists) run one after the other and the second (READ COMMITTED)
+  sees the first's busy slot. Class edits and #101 moves do not take this lock: as #100, teacher
+  clashes have no database backstop (accepted). Optimistic `version` on the session.
+- **No parent message and no notice to the substitute** in #106 (out of scope; week 4's #139 reads
+  the `substitute` rows; row 251 asks about an in-app notice).
+
+**Module and contract** (`src/features/substitutes/`, slice C: `types.ts`, `rules.ts` (pure,
+unit-tested), `service.ts`, `actions.ts`, `flag.ts` (`substitutesEnabled()`: `FEATURE_SUBSTITUTES
+=== "on"`; add the variable to `src/lib/env.ts`, `.env.example`, the CI and demo workflows and
+`playwright.config.ts` like `FEATURE_LEAVE_REQUESTS`). Page `src/app/staff/leave/cover/[sessionId]/`
+(the picker; desktop-first, usable at 375 px) opened from each row of `/staff/leave/cover` (row
+action "Chọn giáo viên dạy thay"); the class detail's session rows may link to it later (not in
+#106). Teachers' screens need no change: `/teacher/timetable` and `/teacher/sessions/[sessionId]`
+(attendance, report) already serve a substitute; the builder verifies them as the substitute.
+
+```ts
+// types.ts
+export const MAX_CANDIDATES = 200;
+export type LevelMatch = "match" | "any_level" | "no_course_level" | "mismatch";
+export type CandidateAvailability = "available" | "not_recorded" | "outside_hours" | "day_off";
+export type SubstituteCandidate = {
+  teacherId: string; fullName: string; levels: string[];
+  levelMatch: LevelMatch;
+  availability: CandidateAvailability;
+  clashes: { otherBranch: boolean; travel: boolean }[];   // no detail, ever
+  atBranch: boolean;                // teaches at the session's branch (teacher_branch)
+  otherBranch: boolean;             // home branch is not the session's branch (the AC1 label)
+  homeBranchName: string | null;    // only when the caller holds the home branch
+  needsBranch: boolean;             // !atBranch: assigning adds the branch
+  canAssign: boolean;               // atBranch || caller may add the branch
+  current: boolean;                 // the session's substitute now
+  suggested: boolean;               // no clash, availability available|not_recorded, levelMatch <> mismatch, canAssign
+};
+export type SubstituteSession = {
+  id: string; version: number; branchId: string; branchName: string;
+  classId: string; classCode: string; className: string; courseLevel: string | null;
+  startsAt: string; endsAt: string;  // ISO UTC; shown in the tenant zone
+  status: "scheduled" | "moved";
+  teacherId: string; teacherName: string;
+  substituteTeacherId: string | null; substituteName: string | null;
+  leavePartId: string | null;        // the approved part that puts it on the needs-substitute list, if any
+  editable: boolean;                 // the "when" rule above holds
+};
+export type SubstitutePicker = {
+  session: SubstituteSession;
+  suggested: SubstituteCandidate[];  // ranked
+  others: SubstituteCandidate[];     // ranked, with their reasons
+  travelBufferMinutes: number;
+  canOverride: boolean;              // ctx.role in schedule.clash_override_roles
+};
+export type SubstituteSaved = { version: number; substituteTeacherId: string | null; changeId: string;
+  clashWarnings: Clash[]; branchAdded: boolean };
+export type TimetableItem = {      // a row of app_teacher_timetable, as read in step 4 below
+  teacherId: string; kind: "teacher" | "substitute" | "replaced" | "busy";
+  startsAt: Date; endsAt: Date; branchId: string; classSessionId: string | null; status: string | null };
+
+// rules.ts (pure; unit tests next to it)
+levelMatch(courseLevel: string | null, teacherLevels: readonly string[]): LevelMatch
+candidateAvailability(rows: readonly (AvailabilityRow & { atSessionBranch: boolean })[],
+                      s: { date: string; weekday: number; startTime: string; endTime: string }): CandidateAvailability
+  // uses availabilityProblem from src/features/clashes/rules.ts (do not copy it)
+candidateClashes(session: { id: string; startsAt: Date; endsAt: Date; branchId: string },
+                 items: TimetableItem[], bufferMinutes: number): { otherBranch: boolean; travel: boolean }[]
+  // drops kind "replaced", status "cancelled" and the session itself; teacherConflict from clashes/rules.ts
+isSuggested(c: Omit<SubstituteCandidate, "suggested">): boolean
+rankCandidates(cs: SubstituteCandidate[]): { suggested: SubstituteCandidate[]; others: SubstituteCandidate[] }
+substituteEditable(s: { status: string; endsAt: Date; hasRecords: boolean; classStatus: string }, now: Date): boolean
+
+// service.ts (each call inside one withTenant by the caller; Result<T>, errors in src/lib/errors.ts)
+getSubstitutePicker(tx: Tx, ctx: PermissionContext, raw: { sessionId: string }): Promise<Result<SubstitutePicker>>
+  // authorize(ctx, "read", "substitutes") before any query (HR, accountant, sales, teacher: 403,
+  // audited permission.denied); then a fixed number of statements, whatever the number of teachers:
+  // 1 the session with class, course level, branch, teacher and substitute names, has-records
+  //   (exists attendance / lesson_report) under the caller's RLS; none -> not_found (404);
+  //   authorize(ctx, "read", "substitutes", branchId, { entity: { type: "class_session", id } });
+  // 2 settings (travel buffer, override roles) and the tenant zone (getTenantSettings);
+  // 3 candidates: teacher t (is_active, id <> class teacher) with exists(teacher_branch at the branch),
+  //   home_branch_id, home branch name, levels; order by lower(full_name) limit MAX_CANDIDATES;
+  // 4 select ... from unnest($ids::uuid[]) id cross join lateral app_teacher_timetable(id, $start - buffer, $end + buffer);
+  // 5 app_substitute_availability($sessionId, $ids);
+  // 6 app_leave_needs_substitute(array[$branch], $start, $end) filtered to the session (leavePartId);
+  // 7 when some candidate is not at the branch: app_can_manage_teacher(branch) for the session's
+  //   branch and each distinct home branch (one select over unnest) -> canAssign.
+  // Indexes used, all existing: class_session_tenant_teacher_starts_idx, _substitute_starts_idx,
+  // teacher_busy_slot_tenant_teacher_starts_idx, teacher_availability_tenant_teacher_idx,
+  // teacher_branch_pkey, teacher_tenant_name_idx. No audit (reads of staff schedules are not audited).
+assignSubstitute(deps: { tx: Tx; request?: AuditRequest; now?: () => Date }, ctx,
+                 raw: { sessionId: string; version: number; substituteTeacherId: string; addBranch?: boolean;
+                        reasonCode?: ScheduleChangeReasonCode | null; reasonNote?: string | null;
+                        clashOverride?: { reasonCode: ClashOverrideReasonCode } | null })
+  : Promise<Result<SubstituteSaved>>
+removeSubstitute(deps, ctx, raw: { sessionId: string; version: number;
+                 reasonCode?: ScheduleChangeReasonCode | null; reasonNote?: string | null })
+  : Promise<Result<SubstituteSaved>>
+```
+
+**Order of `assignSubstitute`** (one transaction, READ COMMITTED):
+
+1. Parse (zod; note trimmed, empty = NULL, ≤ `SCHEDULE_NOTE_MAX`). `authorize(ctx, "write",
+   "substitutes")` before any query (403 for HR, accountant, sales, teacher; AC6).
+2. Read the session's class id; `SELECT … FOR UPDATE` the class, then the session (RLS: another
+   branch or tenant → `not_found` 404); `authorize(ctx, "write", "substitutes", branchId, { entity:
+   { type: "class_session", id } })`.
+3. Refuse: `conflict.stale` (version); `class_sessions.taught`, `class_sessions.cancelled`,
+   `classes.class_closed` (as #101); `substitutes.session_over` (`now >= ends_at`);
+   `substitutes.session_recorded` (attendance or lesson report saved); `validation.invalid` when the
+   candidate is the class teacher or already the substitute (field `substituteTeacherId`).
+4. Candidate: active teacher of the tenant, else `classes.teacher_inactive` (422, the existing code). Not at the
+   branch: without `addBranch` → `substitutes.not_at_branch` (409, `details.canAddBranch`); with it
+   but not allowed → `substitutes.branch_not_allowed` (403); allowed → `addTeacherBranch` (above).
+5. `pg_advisory_xact_lock` on the candidate (above).
+6. `checkClashes(tx, ctx, { branchId, sessions: [{ key: sessionId, startsAt, endsAt, teacherId:
+   candidate, roomId: null }], excludeSessionIds: [sessionId], kinds: ["teacher",
+   "teacher_unavailable"] })`. Answers as #100's table: `classes.clashes` (409, `details: {
+   clashes, canOverride }`) when an override is needed and not given;
+   `classes.clash_override_not_allowed` (403) when given by a role outside
+   `schedule.clash_override_roles`; with an allowed override `class.clash_overridden` (`via:
+   "substitute_assigned"`, entity the class) after the assignment's entry. Warnings go back as
+   `clashWarnings`.
+7. `UPDATE class_session SET substitute_teacher_id = $candidate, version = version + 1 WHERE id = $id
+   AND version = $v RETURNING version` (0 rows → `conflict.stale`; 23514 "substitute does not teach
+   at this branch" → `substitutes.not_at_branch`; "not active" → `classes.teacher_inactive`).
+8. `INSERT INTO schedule_change` kind `substitute` (`previous_teacher_id` = the old substitute,
+   `teacher_id` = the new, the session's times and room, reason) `RETURNING id`.
+9. Audit `substitute.assigned` (entity `class_session`, branch = the session's; metadata in
+   `src/lib/audit/metadata.ts`: `teacherId` (class teacher), `substituteId`,
+   `previousSubstituteId`, `changeId`, `startsAt`, `leavePartId`, `otherBranch`, `branchAdded`,
+   `unsuggested` (a clash, a warning or a level mismatch)); then `class.clash_overridden` if any.
+
+`removeSubstitute`: steps 1-3 (no substitute → `validation.invalid`), then `UPDATE … SET
+substitute_teacher_id = NULL`, the `substitute` row (`previous_teacher_id` = the old one,
+`teacher_id` NULL), audit `substitute.removed` (`teacherId`, `previousSubstituteId`, `changeId`,
+`startsAt`, `leavePartId`). A session of a teacher on approved leave goes back on the cover list by
+itself. "Change" is `assignSubstitute` on a session that has one.
+
+**Permissions.** New resource `substitutes` in `src/lib/permissions/map.ts` (builder) and
+`roles.md` (this commit): `read: { owner: "all", branch_manager: "branch" }`, `write: { owner:
+"all", branch_manager: "branch" }`. HR, accountants, sales and teachers: none (403, AC6). The
+database is the second guard (`app_substitute_availability`; the session and log policies).
+
+| Error code | HTTP | When |
+|---|---|---|
+| `validation.invalid` | 400 | bad input; the class teacher or the current substitute picked; remove without a substitute |
+| `auth.forbidden` | 403 | HR, accountant, sales, teacher (AC6); audited `permission.denied` |
+| `not_found` | 404 | session not visible (another branch or tenant, unknown) |
+| `conflict.stale` | 409 | session `version` differs |
+| `class_sessions.taught`, `class_sessions.cancelled`, `classes.class_closed` | 409 | as #101 |
+| `substitutes.session_over` | 409 | **new**: the lesson has ended |
+| `substitutes.session_recorded` | 409 | **new**: attendance or a lesson report is saved |
+| `classes.teacher_inactive` | 422 | the picked teacher is inactive or unknown (existing code) |
+| `substitutes.not_at_branch` | 409 | **new**: the teacher does not teach at the branch; `details.canAddBranch` |
+| `substitutes.branch_not_allowed` | 403 | **new**: `addBranch` by someone who does not manage both branches |
+| `classes.clashes`, `classes.clash_override_not_allowed` | 409 / 403 | as #100 |
+
+**Builder checklist (#106).** Permission resource `substitutes` and its map test; the four
+`substitutes.*` codes in `src/lib/errors.ts`; `addTeacherBranch` in the teachers module with a test;
+the flag; i18n in `messages/vi.json` via `ux-content` (glossary `substituteTeacher`,
+`needsSubstitute`; picker headings "Gợi ý", "Giáo viên khác", labels "Chi nhánh khác", "Dạy mọi
+trình độ", "Chưa khai báo lịch rảnh", "Trùng lịch", "Không kịp di chuyển", "Ngoài giờ rảnh",
+"Nghỉ", "Khác trình độ", "Thêm chi nhánh cho giáo viên", assign / change / remove and their
+confirmations); times in the tenant zone. Tests: `src/features/substitutes/rules.test.ts`
+(levelMatch incl. no levels and no course level; availability at the session's branch vs.
+elsewhere vs. none; buffer at 29, 30 and 31 minutes at another branch, back to back at the same
+branch; replaced and cancelled items dropped; ranking; editable); `tests/db/substitute-service.test.ts`
+as the app role: suggestions for teacher 1's leave session (a branch-2 teacher labelled, a busy
+one not suggested, a travel-buffer one not suggested, levels filter, no-levels teacher suggested,
+a branch-1 manager never gets another branch's name, class, or hours); assign (session column,
+one `substitute` log row, one audit entry, the session off the cover list, the substitute's login
+sees session, roster and report form), change (previous substitute loses the session), remove
+(back on the list); a clash without override → `classes.clashes`, with override → saved and
+`class.clash_overridden`; not at branch → `substitutes.not_at_branch`, the owner with `addBranch`
+→ linked and assigned; attendance saved → `substitutes.session_recorded`; HR, accountant, sales
+and teacher 403; a manager of the other branch 404; the statement count is fixed for 3 and 30
+teachers. Playwright at 1280 px (manager: cover list → picker → assign → the row leaves the list)
+and 375 px (the substitute's timetable shows the lesson and opens attendance). **Look and feel
+(`ux-content`):** add `/staff/leave/cover/[sessionId]` (fake session) to
+`scripts/design/demo-routes.mts`, before/after screenshots of the cover list and the picker at 375
+and 1280 px in the PR, refresh the visual guide image in `docs/design/` for the cover list
+(`scripts/design/capture-screens.mts`). Mention defaults rows 250 and 251 in the PR. Keep #105's
+cover list as it is: 28-day default window, `MAX_COVER_DAYS` 92 (#359).
+
 ## 5. Open items
 
 - **Notification retention** (`0106`, #104): `notification` rows are kept until the recipient's
@@ -9366,4 +9666,5 @@ audit entries exist, and restores 0112's `staff_message_insert` policy (unchange
 0113's audit action list. Journal idx 89, `when` 1796910000000, after `0113_leave_decisions` (idx 88,
 #105); snapshot `0114_snapshot.json` chained after `0113_snapshot.json`. `ROLLBACK_0114`
 (`tests/db/rollback-0114.ts`) clears the entries first; `ROLLBACK_0113` runs it first and
-`REAPPLY_0113` re-applies it last. Seed: one minted (unusable) link and one request row per tenant.
+`REAPPLY_0113` re-applies it last. 0115 (#106) is newer: `ROLLBACK_0114` runs `ROLLBACK_0115` first
+and `REAPPLY_0114` (= `UP_0114` + `REAPPLY_0115`) re-applies it last. Seed: one minted (unusable) link and one request row per tenant.

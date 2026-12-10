@@ -1399,6 +1399,33 @@ export const AUDIT_METADATA_SCHEMAS = {
   // the password.
   "auth.password_reset_requested": { outcome: z.enum(PASSWORD_RESET_REQUEST_OUTCOMES) },
   "auth.password_reset": { devicesSignedOut: COUNT },
+  // Substitutes (#106, migration 0115): ids, the lesson's UTC start and flags; never a name, a
+  // level, another branch or free text. Keys avoid "session" and "note" (the sanitiser drops them).
+  "substitute.assigned": {
+    /** The class teacher of the lesson (unchanged by a substitution). */
+    teacherId: z.uuid(),
+    /** The substitute now, and the one replaced (null: the lesson had none). */
+    substituteId: z.uuid(),
+    previousSubstituteId: z.uuid().nullable(),
+    /** The `schedule_change` row of kind `substitute` written with it. */
+    changeId: z.uuid(),
+    startsAt: INSTANT,
+    /** The approved leave part that put the lesson on the needs-substitute list, if any. */
+    leavePartId: z.uuid().nullable(),
+    /** The substitute's home branch is not the lesson's branch (AC1 label). */
+    otherBranch: z.boolean(),
+    /** The lesson's branch was added to the substitute's branches by this assignment. */
+    branchAdded: z.boolean(),
+    /** The substitute was not among the suggestions (busy, unavailable or another level). */
+    unsuggested: z.boolean(),
+  },
+  "substitute.removed": {
+    teacherId: z.uuid(),
+    previousSubstituteId: z.uuid(),
+    changeId: z.uuid(),
+    startsAt: INSTANT,
+    leavePartId: z.uuid().nullable(),
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

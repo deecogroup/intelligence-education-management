@@ -758,7 +758,14 @@ export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unk
     classId: r.classId,
     classSessionId: r.classSessionId,
     kind: r.kind,
-    previous: r.previousStartsAt && r.previousEndsAt ? { startsAt: iso(r.previousStartsAt), endsAt: iso(r.previousEndsAt), roomId: r.previousRoomId, teacherId: r.previousTeacherId } : null,
+    // A `substitute` row (#106) keeps the session's times and room; its "before" is the same session with
+    // the previous substitute (teacherId there and in `next`: the substitute before and after, null = none).
+    previous:
+      r.kind === "substitute" && r.startsAt && r.endsAt
+        ? { startsAt: iso(r.startsAt), endsAt: iso(r.endsAt), roomId: r.roomId, teacherId: r.previousTeacherId }
+        : r.previousStartsAt && r.previousEndsAt
+          ? { startsAt: iso(r.previousStartsAt), endsAt: iso(r.previousEndsAt), roomId: r.previousRoomId, teacherId: r.previousTeacherId }
+          : null,
     next: r.startsAt && r.endsAt ? { startsAt: iso(r.startsAt), endsAt: iso(r.endsAt), roomId: r.roomId, teacherId: r.teacherId } : null,
     reasonCode: r.reasonCode,
     reasonNote: r.reasonNote,

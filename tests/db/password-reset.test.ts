@@ -25,6 +25,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0112, ROLLBACK_0112 } from "./rollback-0112";
 import { REAPPLY_0113, ROLLBACK_0113 } from "./rollback-0113";
 import { CLEAR_0114, DOWN_0114, REAPPLY_0114, ROLLBACK_0114, UP_0114 } from "./rollback-0114";
+import { REAPPLY_0115, ROLLBACK_0115 } from "./rollback-0115";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -779,12 +780,18 @@ describe("rollback of 0114", () => {
         const policy = async () =>
           (await tx.unsafe(`select pg_get_expr(polwithcheck, polrelid) as e from pg_policy where polname = 'staff_message_insert'`))[0]
             .e as string;
+        // 0115 (#106) is newer: off first, back on after UP_0114 (as ROLLBACK_0114 / REAPPLY_0114 do).
+        await tx.unsafe(ROLLBACK_0115);
         await tx.unsafe(CLEAR_0114);
         await tx.unsafe(DOWN_0114);
         const down = await has();
         const policyDown = await policy();
         await tx.unsafe(UP_0114);
+        await tx.unsafe(REAPPLY_0115);
         const up = await has();
+        await tx.unsafe(ROLLBACK_0114);
+        const at0113 = await has();
+        await tx.unsafe(REAPPLY_0114);
         await tx.unsafe(ROLLBACK_0113);
         const at0112 = await has();
         await tx.unsafe(REAPPLY_0113);
@@ -792,7 +799,7 @@ describe("rollback of 0114", () => {
         await tx.unsafe(ROLLBACK_0112);
         const at0110 = await has();
         await tx.unsafe(REAPPLY_0112);
-        out = { refused, down, anonymousClauseDown: policyDown.includes("anonymous"), up, at0112, after0113, at0110, last: await has() };
+        out = { refused, down, anonymousClauseDown: policyDown.includes("anonymous"), up, at0113, at0112, after0113, at0110, last: await has() };
         throw new Done();
       });
     } catch (e) {
@@ -805,11 +812,15 @@ describe("rollback of 0114", () => {
       down: false,
       anonymousClauseDown: false,
       up: true,
+      at0113: false,
       at0112: false,
       after0113: true,
       at0110: false,
       last: true,
     });
+    // 0115 (#106) sits after 0114: ROLLBACK_0114 rolls it back first.
+    expect(ROLLBACK_0114.startsWith(`${ROLLBACK_0115}\n`)).toBe(true);
+    expect(REAPPLY_0114.endsWith(`\n${REAPPLY_0115}`)).toBe(true);
     // 0114 sits after 0113 (#105): ROLLBACK_0113 rolls it back first, and 0112's chain goes through 0113's.
     expect(ROLLBACK_0113.startsWith(`${ROLLBACK_0114}\n`)).toBe(true);
     expect(REAPPLY_0113.endsWith(`\n${REAPPLY_0114}`)).toBe(true);

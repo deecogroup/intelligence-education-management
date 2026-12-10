@@ -181,6 +181,17 @@ describe("other resources", () => {
     expect(can(ctx("branch_manager"), "write", "leave_requests", X)).toBe(false);
   });
 
+  it("substitutes: the owner and branch managers read and write; HR, sales, accountants and teachers get nothing (#106)", () => {
+    expect(allowed("substitutes", "read")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("substitutes", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of ["hr", "accountant", "sales", "teacher"] as const) {
+      expect(can(ctx(role), "read", "substitutes")).toBe(false);
+      expect(can(ctx(role), "write", "substitutes")).toBe(false);
+    }
+    expect(can(ctx("branch_manager"), "write", "substitutes", X)).toBe(true);
+    expect(can(ctx("branch_manager"), "write", "substitutes", Y)).toBe(false);
+  });
+
   it("leave_decisions: the owner and branch managers read and decide; HR, sales, accountants and teachers get nothing (#105)", () => {
     expect(allowed("leave_decisions", "read")).toEqual(["owner", "branch_manager"]);
     expect(allowed("leave_decisions", "write")).toEqual(["owner", "branch_manager"]);

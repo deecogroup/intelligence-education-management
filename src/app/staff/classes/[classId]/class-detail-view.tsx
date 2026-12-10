@@ -429,13 +429,22 @@ function ChangeHistory({ history, sessions, timeZone }: { history: ClassChangeHi
     const l = toLocal(new Date(iso), timeZone);
     return `${formatDate(l.date)} ${l.time}`;
   };
-  const change = (c: ClassChangeHistoryItem) => (
-    <div className="flex flex-col gap-0.5">
-      <span className="font-medium">{tk(`kind.${c.kind}`)}</span>
-      {c.previous && <span className="text-muted-foreground tabular-nums">{tk("from", { value: value(c.previous) })}</span>}
-      {c.next && <span className="tabular-nums">{tk("to", { value: value(c.next) })}</span>}
-    </div>
-  );
+  // A substitute change (#106) names the substitute before and after; the session itself did not move.
+  const substitute = (v: ClassChangeHistoryItem["next"]) => v?.teacherName ?? tk("noSubstitute");
+  const change = (c: ClassChangeHistoryItem) =>
+    c.kind === "substitute" ? (
+      <div className="flex flex-col gap-0.5">
+        <span className="font-medium">{tk("kind.substitute")}</span>
+        <span className="text-muted-foreground">{tk("from", { value: substitute(c.previous) })}</span>
+        <span>{tk("to", { value: substitute(c.next) })}</span>
+      </div>
+    ) : (
+      <div className="flex flex-col gap-0.5">
+        <span className="font-medium">{tk(`kind.${c.kind}`)}</span>
+        {c.previous && <span className="text-muted-foreground tabular-nums">{tk("from", { value: value(c.previous) })}</span>}
+        {c.next && <span className="tabular-nums">{tk("to", { value: value(c.next) })}</span>}
+      </div>
+    );
   const sessionNo = (c: ClassChangeHistoryItem) => number(c.classSessionId) ?? tk("removedSession");
   return (
     <Section title={tk("title")} testId="class-change-history">

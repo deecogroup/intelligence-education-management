@@ -299,7 +299,9 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "the definer app_teacher_availability_elsewhere (for app_can_write_availability callers: the teacher, " +
       "the owner, HR and branch managers of the branch being saved), which turns app.availability_reader on " +
       "around that one query and puts it back; returns times and dates only, the branch only when the caller " +
-      "holds it; applies only to iem_owner, never to iem_app (the role is the boundary)",
+      "holds it; and the definer app_substitute_availability (0115, #106 AC1: the owner and managers of a " +
+      "session's branch, the candidates' rows valid on the session's day with a same-branch flag instead of " +
+      "the branch, same marker discipline); applies only to iem_owner, never to iem_app (the role is the boundary)",
   },
   "leave_request_part.leave_request_part_submit_insert": {
     roles: ["iem_owner"],

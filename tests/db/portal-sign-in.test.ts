@@ -1392,6 +1392,11 @@ describe("SECURITY DEFINER inventory", () => {
       // reason reaches the student's open row at any branch of the tenant through the owner-role
       // policies gated on app.student_leaving_writer, which it turns on around its UPDATEs. Not executable by the app.
       "app_student_leaving_track()",
+      // 0115 (#106 AC1): the substitute candidates' availability rows at any branch valid on the
+      // session's day, for the suggestion list; only for the owner and managers of the session's
+      // branch who can read it (teacher_availability_reader, marker on for that query only); a
+      // flag "at the session's branch" instead of the branch; times, weekdays and dates only.
+      "app_substitute_availability(p_class_session_id uuid, p_teacher_ids uuid[])",
       // 0105 (#103): the teacher's `available` ranges at the other branches, for the cross-branch
       // overlap and travel-buffer check of a save; only for app_can_write_availability(teacher,
       // branch) callers (teacher_availability_reader, marker on for that query only); a branch the

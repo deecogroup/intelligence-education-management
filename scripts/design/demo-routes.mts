@@ -19,6 +19,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //     /staff/teachers/:id/availability.
   //   FEATURE_LEAVE_REQUESTS (#104, #105): /teacher/leave, /teacher/leave/new, /teacher/notifications,
   //     /staff/leave (inbox), /staff/leave/:id, /staff/leave/parts/:id, /staff/leave/cover, /staff/notifications.
+  //   FEATURE_SUBSTITUTES (#106): /staff/leave/cover/:sessionId (the picker), reached from each cover-list row. The demo workflow adds one approved leave before the crawl (#359), so the cover list has rows.
   // Seeds below are the entry points that no seed page links to; detail pages are reached from them.
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   owner: {
