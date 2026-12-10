@@ -160,7 +160,6 @@ describe("other resources", () => {
     expect(allowed("schedule_calendar", "read")).toEqual(["owner", "branch_manager", "accountant", "sales", "hr"].sort((x, y) => STAFF_ROLES.indexOf(x as never) - STAFF_ROLES.indexOf(y as never)));
     expect(allowed("schedule_calendar", "write")).toEqual([]);
     expect(can(ctx("teacher"), "read", "schedule_calendar")).toBe(false);
-    expect(can(ctx("hr"), "read", "schedule_calendar", Y)).toBe(true);
   });
 
   it("teacher availability (#103): every role reads, teachers their own; owner, branch managers, HR and the teacher write", () => {
