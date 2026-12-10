@@ -36,6 +36,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
 /** Pages shown without signing in: the sign-in screens (pictures, the form is blocked) and the component page. */
 export const PUBLIC_PAGES: { path: string; center: boolean }[] = [
   { path: "/login", center: true },
+  { path: "/login/forgot", center: true }, // "Quên mật khẩu" (#179): the form is blocked in the demo, no email is sent
   { path: "/portal/sign-in", center: true },
   { path: "/design-system", center: false }, // root domain, no center
 ];
@@ -49,6 +50,7 @@ export const EXCLUDE: RegExp[] = [
   /^\/dev(\/|$)/,
   /^\/api(\/|$)/,
   /^\/l(\/|$)/,
+  /^\/login\/reset(\/|$)/, // password reset links (#179): the token is the credential
   /\/audit(\/|$)/,
   /\/(security|account|password|sessions-and-devices)(\/|$)/,
   /\/(sign-out|logout|signout)(\/|$)/,

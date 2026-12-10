@@ -48,6 +48,17 @@ const positiveInt = (fallback: number) =>
     .optional()
     .transform((v) => v ?? fallback);
 
+/** A positive integer from a string variable up to `max` (the database's bounds), with a default. */
+const boundedInt = (fallback: number, max: number) =>
+  z
+    .string()
+    .trim()
+    .regex(/^[1-9][0-9]{0,3}$/, `must be an integer from 1 to ${max}`)
+    .transform(Number)
+    .refine((n) => n <= max, `must be an integer from 1 to ${max}`)
+    .optional()
+    .transform((v) => v ?? fallback);
+
 /** An optional http(s) URL for a webhook. It is a secret: never logged. */
 const webhookUrl = (name: string) =>
   z
@@ -186,6 +197,12 @@ const schema = z
     AUTH_MAX_FAILURES_PER_IP: positiveInt(5),
     AUTH_MAX_FAILURES_PER_EMAIL: positiveInt(5),
     AUTH_FAILURE_WINDOW_MINUTES: positiveInt(15),
+    // Password reset requests (#179, 0004 §9): at most this many per email and per IP bucket within
+    // the window (minutes) in one center; the next request is answered like any other but sends
+    // nothing. The database accepts 1..1000 requests and 1..1440 minutes.
+    PASSWORD_RESET_MAX_PER_EMAIL: boundedInt(5, 1000),
+    PASSWORD_RESET_MAX_PER_IP: boundedInt(5, 1000),
+    PASSWORD_RESET_WINDOW_MINUTES: boundedInt(60, 1440),
     // Development only: "1" names the session cookie `iem_session` without the `__Host-`
     // prefix and without `Secure`, for browsers that refuse Secure cookies on
     // http://<center>.localhost (Safari). Refused when NODE_ENV=production or the root domain is

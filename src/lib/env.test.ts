@@ -94,6 +94,20 @@ describe("parseEnv", () => {
       expect([custom.AUTH_MAX_FAILURES_PER_IP, custom.AUTH_MAX_FAILURES_PER_EMAIL, custom.AUTH_FAILURE_WINDOW_MINUTES]).toEqual([20, 3, 30]);
     });
 
+    it("defaults to 5 password reset requests per email and per IP in 60 minutes (#179)", () => {
+      const e = parseEnv({});
+      expect([e.PASSWORD_RESET_MAX_PER_EMAIL, e.PASSWORD_RESET_MAX_PER_IP, e.PASSWORD_RESET_WINDOW_MINUTES]).toEqual([5, 5, 60]);
+      const c = parseEnv({ PASSWORD_RESET_MAX_PER_EMAIL: "3", PASSWORD_RESET_MAX_PER_IP: "1000", PASSWORD_RESET_WINDOW_MINUTES: "1440" });
+      expect([c.PASSWORD_RESET_MAX_PER_EMAIL, c.PASSWORD_RESET_MAX_PER_IP, c.PASSWORD_RESET_WINDOW_MINUTES]).toEqual([3, 1000, 1440]);
+    });
+
+    it.each([["PASSWORD_RESET_MAX_PER_EMAIL", "1001"], ["PASSWORD_RESET_MAX_PER_IP", "0"], ["PASSWORD_RESET_WINDOW_MINUTES", "1441"], ["PASSWORD_RESET_WINDOW_MINUTES", "abc"]])(
+      "rejects %s=%j (outside the database's bounds)",
+      (name, bad) => {
+        expect(() => parseEnv({ [name]: bad })).toThrow();
+      },
+    );
+
     it.each(["0", "-1", "1.5", "abc", "", "10000"])("rejects rate-limit value %j", (bad) => {
       expect(() => parseEnv({ AUTH_MAX_FAILURES_PER_IP: bad })).toThrow();
       expect(() => parseEnv({ AUTH_FAILURE_WINDOW_MINUTES: bad })).toThrow();

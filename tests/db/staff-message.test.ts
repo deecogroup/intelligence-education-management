@@ -22,6 +22,8 @@ import { PERMANENT_EMAIL_ERRORS, type EmailChannelError } from "@/lib/messaging/
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0110, REAPPLY_0110, ROLLBACK_0110 } from "./rollback-0110";
 import { CLEAR_0112, DOWN_0112, REAPPLY_0112, ROLLBACK_0112, UP_0112 } from "./rollback-0112";
+import { REAPPLY_0113, ROLLBACK_0113 } from "./rollback-0113";
+import { REAPPLY_0114, ROLLBACK_0114 } from "./rollback-0114";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -424,11 +426,15 @@ describe("rollback of 0112", () => {
           .then(() => "ran")
           .catch((e: Error) => (/let them finish before rolling back 0112/.test(e.message) ? "refused" : e.message));
         const has = async () => (await tx.unsafe(`select to_regclass('public.staff_message') is not null as t`))[0].t as boolean;
+        // 0113 (#105) and 0114 (password reset tokens, which reference staff_message) are newer:
+        // off first (ROLLBACK_0113 rolls back 0114 first), back on after UP_0112.
+        await tx.unsafe(ROLLBACK_0113);
         await tx.unsafe(CLEAR_0112);
         await tx.unsafe(DOWN_0112);
         const down = await has();
         await tx.unsafe(UP_0112);
         const up = await has();
+        await tx.unsafe(REAPPLY_0113);
         await tx.unsafe(ROLLBACK_0110);
         const at0106 = await has();
         await tx.unsafe(REAPPLY_0110);
@@ -442,6 +448,10 @@ describe("rollback of 0112", () => {
     }
     expect(out).toEqual({ refused: "refused", down: false, up: true, at0106: false, last: true });
     expect(ROLLBACK_0110.startsWith(`${ROLLBACK_0112}\n`)).toBe(true);
+    expect(ROLLBACK_0112.startsWith(`${ROLLBACK_0113}\n`)).toBe(true);
+    expect(REAPPLY_0112.endsWith(`\n${REAPPLY_0113}`)).toBe(true);
+    expect(ROLLBACK_0113.startsWith(`${ROLLBACK_0114}\n`)).toBe(true);
+    expect(REAPPLY_0113.endsWith(`\n${REAPPLY_0114}`)).toBe(true);
     expect(REAPPLY_0110.endsWith(`\n${REAPPLY_0112}`)).toBe(true);
     expect(ROLLBACK_0110.endsWith(DOWN_0110)).toBe(true);
     expect(await scenario((tx) => exists(tx))).toBe(true);

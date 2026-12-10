@@ -18,6 +18,7 @@ import { anonymousContext, contextSettings, type RequestContext, type UserContex
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0106, ROLLBACK_0106 } from "./rollback-0106";
 import { REAPPLY_0113, ROLLBACK_0113 } from "./rollback-0113";
+import { REAPPLY_0114, ROLLBACK_0114 } from "./rollback-0114";
 import { CLEAR_0115, DOWN_0115, REAPPLY_0115, ROLLBACK_0115, UP_0115 } from "./rollback-0115";
 
 const [A, B] = SEED_TENANTS;
@@ -372,19 +373,21 @@ describe("substitute.* audit actions (0115, #106 AC5)", () => {
 
 describe("rollback of 0115 (drizzle/down/0115_substitutes.sql)", () => {
   class Done extends Error {}
-  it("refuses while substitute entries or log rows exist; restores 0104's log rules and 0113's actions; the up file restores 0115", async () => {
+  it("refuses while substitute entries or log rows exist; restores 0104's log rules and 0114's actions; the up file restores 0115", async () => {
     const pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     const state = async (tx: postgres.TransactionSql) =>
       (
-        await tx<{ fn: number; kind: boolean; guard: boolean; action: boolean; older: boolean }[]>`
+        await tx<{ fn: number; kind: boolean; guard: boolean; action: boolean; older: boolean; oldest: boolean }[]>`
           select (select count(*)::int from pg_proc where proname = 'app_substitute_availability') as fn,
                  (select pg_get_constraintdef(oid) like '%''substitute''%'
                     from pg_constraint where conname = 'schedule_change_kind_check') as kind,
                  (select prosrc like '%WHEN ''substitute''%' from pg_proc where proname = 'schedule_change_guard') as guard,
                  (select pg_get_constraintdef(oid) like '%''substitute.assigned''%'
                     from pg_constraint where conname = 'audit_log_action_check') as action,
+                 (select pg_get_constraintdef(oid) like '%''auth.password_reset''%'
+                    from pg_constraint where conname = 'audit_log_action_check') as older,
                  (select pg_get_constraintdef(oid) like '%''leave.decided''%'
-                    from pg_constraint where conname = 'audit_log_action_check') as older`
+                    from pg_constraint where conname = 'audit_log_action_check') as oldest`
       )[0];
     const refusal = (tx: postgres.TransactionSql) =>
       tx
@@ -419,13 +422,16 @@ describe("rollback of 0115 (drizzle/down/0115_substitutes.sql)", () => {
         const up = await state(tx);
         await tx.unsafe(ROLLBACK_0115);
         await tx.unsafe(REAPPLY_0115);
+        await tx.unsafe(ROLLBACK_0114);
+        const at0113 = await state(tx);
+        await tx.unsafe(REAPPLY_0114);
         await tx.unsafe(ROLLBACK_0113);
         const at0112 = await state(tx);
         await tx.unsafe(REAPPLY_0113);
         await tx.unsafe(ROLLBACK_0106);
         const at0105 = await state(tx);
         await tx.unsafe(REAPPLY_0106);
-        out = { before, refusedEntry, refusedRow, down, up, at0112, at0105, last: await state(tx) };
+        out = { before, refusedEntry, refusedRow, down, up, at0113, at0112, at0105, last: await state(tx) };
         throw new Done();
       });
     } catch (e) {
@@ -433,20 +439,24 @@ describe("rollback of 0115 (drizzle/down/0115_substitutes.sql)", () => {
     } finally {
       await pg.end({ timeout: 5 });
     }
-    const on = { fn: 1, kind: true, guard: true, action: true, older: true };
-    const off = { fn: 0, kind: false, guard: false, action: false, older: true };
+    const on = { fn: 1, kind: true, guard: true, action: true, older: true, oldest: true };
+    const off = { fn: 0, kind: false, guard: false, action: false, older: true, oldest: true };
     expect(out).toEqual({
       before: on,
       refusedEntry: "refused",
       refusedRow: "refused",
       down: off,
       up: on,
-      // ROLLBACK_0113 runs ROLLBACK_0115 first: 0115 off, and 0113's leave.decided gone too.
-      at0112: { ...off, older: false },
-      // ROLLBACK_0106 goes through ROLLBACK_0110, ROLLBACK_0112 and ROLLBACK_0113, so 0115 first.
-      at0105: { ...off, older: false },
+      // ROLLBACK_0114 runs ROLLBACK_0115 first: 0115 off, and 0114's password reset actions gone too.
+      at0113: { ...off, older: false },
+      // ROLLBACK_0113 goes through ROLLBACK_0114, so 0115 first; 0113's leave.decided gone too.
+      at0112: { ...off, older: false, oldest: false },
+      // ROLLBACK_0106 goes through ROLLBACK_0110, ROLLBACK_0112, ROLLBACK_0113 and ROLLBACK_0114, so 0115 first.
+      at0105: { ...off, older: false, oldest: false },
       last: on,
     });
+    expect(ROLLBACK_0114.startsWith(`${ROLLBACK_0115}\n`)).toBe(true);
+    expect(REAPPLY_0114.endsWith(`\n${REAPPLY_0115}`)).toBe(true);
     expect(ROLLBACK_0113.startsWith(`${ROLLBACK_0115}\n`)).toBe(true);
     expect(REAPPLY_0113.endsWith(`\n${REAPPLY_0115}`)).toBe(true);
   });

@@ -2,18 +2,18 @@
  * Rolling back an older migration inside a test: 0113 (leave decisions, #105: the leave.decided
  * audit action, the leave.approved / leave.declined notification kinds and their trigger, and the
  * readers app_leave_part_sessions and app_leave_needs_substitute; journal idx 88, after
- * 0112_staff_message, #178). 0115 (substitutes, #106; tests/db/rollback-0115.ts) is newer, so
- * ROLLBACK_0113 runs ROLLBACK_0115 first and REAPPLY_0113 (= UP_0113 + REAPPLY_0115) re-applies it
- * last, as `pnpm db:rollback` would (newest first): ROLLBACK_0112 (tests/db/rollback-0112.ts) runs
- * ROLLBACK_0113 first and REAPPLY_0112 (= UP_0112 + REAPPLY_0113) re-applies it last, and every
- * older chain (ROLLBACK_0110, ROLLBACK_0106, ...) goes through them. Its down script refuses
- * while leave.decided audit entries exist, so CLEAR_0113 removes them first (owner role, inside
- * the test's rolled-back transaction); the decision notifications are deleted by the down script
- * itself.
+ * 0112_staff_message, #178). 0114 (staff password reset, #179; tests/db/rollback-0114.ts) is
+ * newer, so ROLLBACK_0113 runs ROLLBACK_0114 first and REAPPLY_0113 (= UP_0113 + REAPPLY_0114)
+ * re-applies it last, as `pnpm db:rollback` would (newest first): ROLLBACK_0112
+ * (tests/db/rollback-0112.ts) runs ROLLBACK_0113 first and REAPPLY_0112 (= UP_0112 +
+ * REAPPLY_0113) re-applies it last, and every older chain (ROLLBACK_0110, ROLLBACK_0106, ...)
+ * goes through them. Its down script refuses while leave.decided audit entries exist, so
+ * CLEAR_0113 removes them first (owner role, inside the test's rolled-back transaction); the
+ * decision notifications are deleted by the down script itself.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { REAPPLY_0115, ROLLBACK_0115 } from "./rollback-0115";
+import { REAPPLY_0114, ROLLBACK_0114 } from "./rollback-0114";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -25,10 +25,10 @@ export const CLEAR_0113 = [
 ].join("\n");
 export const DOWN_0113 = readFileSync(path.join(DIR, "down", "0113_leave_decisions.sql"), "utf8");
 export const UP_0113 = readFileSync(path.join(DIR, "0113_leave_decisions.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** Newest first: 0115 (ROLLBACK_0115), then 0113's audit entries cleared, then its down script. */
-export const ROLLBACK_0113 = `${ROLLBACK_0115}\n${CLEAR_0113}\n${DOWN_0113}`;
+/** Newest first: 0114 (ROLLBACK_0114), then 0113's audit entries cleared, then its down script. */
+export const ROLLBACK_0113 = `${ROLLBACK_0114}\n${CLEAR_0113}\n${DOWN_0113}`;
 /**
- * Back after ROLLBACK_0113: 0113, then 0115 (the cleared entries and notifications stay gone; the
+ * Back after ROLLBACK_0113: 0113, then 0114 (the cleared entries and notifications stay gone; the
  * test's transaction is rolled back).
  */
-export const REAPPLY_0113 = `${UP_0113}\n${REAPPLY_0115}`;
+export const REAPPLY_0113 = `${UP_0113}\n${REAPPLY_0114}`;

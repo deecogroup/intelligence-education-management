@@ -9,6 +9,7 @@ import { normalizeIp, warnOnceIfClientIpUnknown } from "@/lib/request/client-ip"
 import { EMAIL_MAX_LENGTH, LOGIN_ATTEMPT_RETENTION_MS, PASSWORD_MAX_LENGTH } from "./config";
 import { emailHmac, normalizeEmail } from "./email";
 import { hashPassword, verifyPassword } from "./password";
+import { deletePasswordResetRows } from "./password-reset/cleanup";
 import { deleteOldCodes } from "./portal/service";
 import { ipRateLimitBucket, isRateLimited, type FailureCounts, type RateLimits } from "./rate-limit";
 import { createSession, deleteExpiredSessions, deleteUserSessions } from "./session";
@@ -289,7 +290,8 @@ export async function signInWithPassword(
 
 /**
  * Housekeeping for one center: deletes expired sessions and sign-in attempts older than 30
- * days, and portal one-time codes a day after they expired. RLS is per center, so a
+ * days, portal one-time codes a day after they expired, and password reset requests and links
+ * 30 days after they ended. RLS is per center, so a
  * scheduler calls it once per center (in its own transaction); the pg-boss job that does so comes with the worker. Runs as the `anonymous` actor: sessions
  * and login attempts are closed to the `system` actor (drizzle/0008), so the job calls this
  * function rather than deleting under withSystemActor. Returns how many rows went.
@@ -297,7 +299,7 @@ export async function signInWithPassword(
 export async function deleteExpiredSessionsAndAttempts(
   tenantId: string,
   options: { db?: DbOption; now?: Date } = {},
-): Promise<{ sessions: number; attempts: number; codes: number }> {
+): Promise<{ sessions: number; attempts: number; codes: number; resetRequests: number; resetLinks: number }> {
   const now = options.now ?? new Date();
   return withTenant(
     anonymousContext(tenantId),
@@ -309,7 +311,9 @@ export async function deleteExpiredSessionsAndAttempts(
         .returning({ id: loginAttempt.id });
       // Portal one-time codes 24 hours after they expired (ADR 0010 "Retention").
       const codes = await deleteOldCodes(tx);
-      return { sessions, attempts: attempts.length, codes };
+      // Password reset requests and links, 30 days after they ended (#179, ADR 0004 §9).
+      const reset = await deletePasswordResetRows(tx);
+      return { sessions, attempts: attempts.length, codes, resetRequests: reset.requests, resetLinks: reset.tokens };
     },
     options.db,
   );
