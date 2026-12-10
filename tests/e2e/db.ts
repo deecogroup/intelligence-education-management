@@ -916,6 +916,35 @@ export async function insertScheduleFixture(
   });
 }
 
+/** A new branch with no students or enrolments (an owner sees it at once): the empty state of per-branch reports. Remove with deleteEmptyBranchFixture. */
+export async function insertEmptyBranchFixture(t: SeedCenter, input: { code: string; name: string }): Promise<{ id: string; name: string }> {
+  return asOwner(t, async (tx) => {
+    const [b] = (await tx.execute(sql`insert into branch (tenant_id, code, name) values (${t.id}, ${input.code}, ${input.name}) returning id`)) as unknown as { id: string }[];
+    return { id: b.id, name: input.name };
+  });
+}
+
+export async function deleteEmptyBranchFixture(t: SeedCenter, branchId: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from branch where tenant_id = ${t.id} and id = ${branchId}`);
+  });
+}
+
+/**
+ * A fake student with an enrolment that has no price at all (no enrolment_price row): the earned-tuition rule
+ * lists it as "no price", not counted (#323 AC6). Remove with deletePaymentFixture.
+ */
+export async function insertNoPriceEnrolmentFixture(t: SeedCenter, input: { code: string; fullName: string; branchId: string; courseId: string; startDate: string }): Promise<ScheduleFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const s = await one<{ id: string }>(sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${input.code}, ${input.fullName}) returning id`);
+    const e = await one<{ id: string }>(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source) values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, ${input.startDate}, 'manual') returning id`,
+    );
+    return { studentId: s.id, enrolmentId: e.id, priceVnd: 0, startDate: input.startDate };
+  });
+}
+
 /**
  * Fixtures a crashed run left behind: the students whose code matches the LIKE pattern, with their enrolments
  * (oldest first: the first is the main fixture, the rest are second enrolments). Remove the others with

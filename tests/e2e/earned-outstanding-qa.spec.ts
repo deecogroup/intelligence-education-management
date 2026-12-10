@@ -19,6 +19,12 @@ const course = A.records.courses.find((c) => c.branchIds.includes(B1.id) && c.fe
 const isDesktop = (info: TestInfo) => info.project.name === "desktop";
 const reportUrl = (baseURL: string | undefined, query = "") => centerUrl(baseURL, CENTER_A.label, `/staff/reports/earned-outstanding${query}`);
 const digits = (s: string) => Number(s.replace(/\D/g, ""));
+/** A bucket row's accessible name: "<bucket>: <amount>, <n> học viên, <m> ghi danh[. Xem danh sách quá hạn]". */
+function bucketFigures(label: string | null) {
+  const m = (label ?? "").match(/: ([\d.\s\u00a0]+)₫, (\d+) học viên, (\d+) ghi danh/);
+  if (!m) throw new Error(`unexpected bucket label: ${label}`);
+  return { amount: digits(m[1]), students: Number(m[2]), enrolments: Number(m[3]) };
+}
 const isoDaysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
 async function retried<T>(fn: () => Promise<T>): Promise<T> {
@@ -76,10 +82,11 @@ for (const role of ["owner", "branch_manager"] as const) {
         .poll(
           async () => {
             await page.goto(reportUrl(baseURL));
-            const amount = digits(await page.getByTestId(`earned-overdue-amount-${bucket}`).innerText());
-            const [, enrolments] = (await page.getByTestId(`earned-overdue-students-${bucket}`).innerText()).match(/\d+/g)!.map(Number);
+            const { amount, enrolments } = bucketFigures(await page.getByTestId(`earned-overdue-${bucket}`).getAttribute("aria-label"));
             // The link is the drill-down; open it as a full page load so the list is rendered when counted.
             const href = await page.getByTestId(`earned-overdue-${bucket}`).getAttribute("href");
+            // A bucket with no amount is not a link (nothing to open); its figures must then be zero.
+            if (!href) return amount === 0 && enrolments === 0 ? "same" : `report ${enrolments}/${amount} but no link`;
             expect(href).toContain("/staff/tuition/overdue");
             await page.goto(new URL(href!, page.url()).toString());
             const list = await listFigures(page);
@@ -101,9 +108,9 @@ test("the buckets include the fixtures: 8-30 and 30+ each show at least one stud
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(reportUrl(baseURL));
   for (const b of ["8-30", "30+"]) {
-    const [students] = (await page.getByTestId(`earned-overdue-students-${b}`).innerText()).match(/\d+/g)!.map(Number);
-    expect(students).toBeGreaterThanOrEqual(1);
-    expect(digits(await page.getByTestId(`earned-overdue-amount-${b}`).innerText())).toBeGreaterThanOrEqual(3_000_000);
+    const f = bucketFigures(await page.getByTestId(`earned-overdue-${b}`).getAttribute("aria-label"));
+    expect(f.students).toBeGreaterThanOrEqual(1);
+    expect(f.amount).toBeGreaterThanOrEqual(3_000_000);
   }
 });
 
@@ -111,7 +118,7 @@ test("the Excel export holds the totals shown on the screen", async ({ page, bas
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(reportUrl(baseURL, "?month=2026-01"));
   const shown = [];
-  for (const k of ["earnedInPeriod", "earnedToDate", "paid", "receivedNotEarned", "outstanding"]) shown.push(digits(await page.getByTestId(`earned-total-${k}`).innerText()));
+  for (const k of ["earnedInPeriod", "earnedToDate", "paid", "receivedNotEarned", "outstanding"]) shown.push(Number(await page.getByTestId(`earned-total-${k}`).getAttribute("data-value")));
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("earned-export").click()]);
   const zip = unzipSync(new Uint8Array(readFileSync(await download.path())));
   const sheet1 = strFromU8(zip["xl/worksheets/sheet1.xml"]);
@@ -120,7 +127,8 @@ test("the Excel export holds the totals shown on the screen", async ({ page, bas
   expect(total.slice(0, 5)).toEqual(shown);
 });
 
-test("branch manager: the page and the drill-down stay in the manager's own branch", async ({ page, baseURL }) => {
+test("branch manager: the page and the drill-down stay in the manager's own branch", async ({ page, baseURL }, info) => {
+  await overdueSince(info, 60, "e");
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(reportUrl(baseURL));
   await expect(page.getByTestId("earned-totals")).toBeVisible();

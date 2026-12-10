@@ -108,7 +108,7 @@ Values from drafts (a pay or commission statement not yet approved, the current 
 |---|---|---|---|
 | Students | `/staff/reports/students` | Chart-first | Done (#300) |
 | Cash collected, refunds, transfers, pauses | `/staff/reports/cash-collected` | Chart-first | Done (#322) |
-| Earned and outstanding, overdue by age | `/staff/reports/earned-outstanding` | Table, overdue buckets | #323 |
+| Earned and outstanding, overdue by age | `/staff/reports/earned-outstanding` | Chart-first | Done (#323) |
 | Sales dashboard | `/staff/commission/dashboard` | Progress bars, stage bars, lists, this month only | #324 |
 | Commission overview and statements list | `/staff/commission`, `/staff/commission/statements` | Totals and tables | #325 |
 | Payroll periods and period overview | `/staff/payroll`, `/staff/payroll/[periodId]` | List and table | #326 |
