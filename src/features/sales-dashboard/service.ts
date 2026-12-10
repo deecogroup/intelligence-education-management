@@ -103,6 +103,8 @@ export async function getSalesDashboard(
   const input = { month, ...(branchFilter ? { branchId: branchFilter } : {}) };
   // The summary is read once and handed to the targets list; the tenant's date is read once for both.
   const when = { today, timeZone };
+  // The card revenue comes from here (sum of base_vnd); the trend sums base_vnd itself in trend-service.ts.
+  // The two must change together.
   const summary = await getCommissionSummary({ tx, now: deps.now, today: when }, ctx, input);
   if (!summary.ok) return summary;
   const targets = await listSalesTargets({ tx, now: deps.now, today: when, summary: summary.data }, ctx, input);
@@ -263,7 +265,7 @@ export async function getSalesDashboard(
       };
     }
     const leaderboard: LeaderboardEntry[] = bBoard.map((r) => ({
-      salesUserId: r.sales_user_id,
+      salesUserId: own && !r.is_me ? null : r.sales_user_id,
       salesName: r.full_name,
       rank: r.rank,
       isMe: r.is_me,

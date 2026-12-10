@@ -3656,7 +3656,7 @@
     },
     "pipeline": {
       "title": "Quy trình tư vấn",
-      "note": "Các giai đoạn đang tư vấn: số hiện tại. Đã ghi danh và Không ghi danh: chỉ tính trong tháng đã chọn.",
+      "note": "Các giai đoạn đang tư vấn: số hiện tại. Đã ghi danh và Không ghi danh: chỉ tính trong tháng đã chọn. Danh sách mở ra gồm mọi học viên tiềm năng, không lọc theo tháng.",
       "unassigned": "Chưa giao",
       "stageCount": "{stage}: {count}",
       "empty": {
@@ -3667,7 +3667,7 @@
     },
     "conversion": {
       "title": "Tỷ lệ chuyển đổi theo nguồn",
-      "note": "Tính trên học viên tiềm năng mới tạo trong tháng: số đã ghi danh trên tổng số.",
+      "note": "Tính trên học viên tiềm năng mới tạo trong tháng: số đã ghi danh trên tổng số. Danh sách mở ra gồm mọi học viên tiềm năng, không lọc theo tháng.",
       "unknownSource": "Không rõ nguồn",
       "row": "{enrolled}/{leads} · {percent}%",
       "rowNone": "{enrolled}/{leads} · —",
@@ -3708,6 +3708,93 @@
       "mineDescription": "Số liệu hiện ở đây khi bạn có chỉ tiêu, doanh số hoặc học viên tiềm năng.",
       "title": "Chi nhánh chưa có số liệu bán hàng trong tháng này",
       "description": "Số liệu hiện ở đây khi chi nhánh có chỉ tiêu, doanh số hoặc học viên tiềm năng."
+    },
+    "charts": {
+      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
+      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
+      "changeNone": "= Không đổi so với kỳ trước",
+      "previousZero": "Kỳ trước: 0",
+      "previousPeriod": "So với: tháng {month}/{year}",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "monthTiny": "T{month}",
+      "monthTinyYear": "T{month}/{year}",
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value}"
+      },
+      "enrolmentCount": "{count} ghi danh",
+      "cellLabel": "{series}, {scope}: {value}",
+      "cellLabelOpen": "{series}, {scope}: {value}. {note}",
+      "showTable": "Xem bảng số liệu"
+    },
+    "trend": {
+      "title": "Sáu tháng, đến tháng {month}/{year}",
+      "legendLabel": "Chú thích biểu đồ",
+      "legendHint": "Chọn Chỉ tiêu để ẩn hoặc hiện.",
+      "hideSeries": "Ẩn {series} khỏi biểu đồ",
+      "showSeries": "Hiện {series} trên biểu đồ",
+      "revenueCaption": "Doanh số theo tháng so với chỉ tiêu",
+      "enrolmentsCaption": "Ghi danh theo tháng so với chỉ tiêu",
+      "hint": "Mỗi cột mở số liệu của tháng đó. Tháng chưa đặt chỉ tiêu không có cột Chỉ tiêu.",
+      "series": {
+        "revenue": "Doanh số",
+        "revenueTarget": "Chỉ tiêu doanh số",
+        "enrolments": "Ghi danh",
+        "enrolmentTarget": "Chỉ tiêu ghi danh"
+      },
+      "shortSeries": {
+        "revenue": "Doanh số",
+        "revenueTarget": "Chỉ tiêu",
+        "enrolments": "Ghi danh",
+        "enrolmentTarget": "Chỉ tiêu"
+      }
+    },
+    "compare": {
+      "title": "So sánh chi nhánh",
+      "caption": "Doanh số so với chỉ tiêu theo chi nhánh, {month}",
+      "hint": "Mỗi thanh doanh số mở tổng quan của chi nhánh đó. Chi nhánh chưa đặt chỉ tiêu không có thanh Chỉ tiêu.",
+      "tableCaption": "Doanh số và chỉ tiêu theo chi nhánh",
+      "branch": "Chi nhánh"
+    },
+    "barLists": {
+      "stageCaption": "Học viên tiềm năng theo giai đoạn",
+      "stageValue": "{count, number} ({percent}%)",
+      "stageLabel": "{stage}: {count, number} học viên tiềm năng, {percent}%",
+      "stageLabelOpen": "{stage}: {count, number} học viên tiềm năng, {percent}%. Xem danh sách học viên tiềm năng",
+      "sourceCaption": "Tỷ lệ chuyển đổi theo nguồn",
+      "sourceLabel": "{source}: {enrolled, number} trên {leads, number} học viên tiềm năng, tỷ lệ chuyển đổi {percent}%",
+      "sourceLabelNone": "{source}: {enrolled, number} trên {leads, number} học viên tiềm năng",
+      "sourceLabelOpen": "{source}: {enrolled, number} trên {leads, number} học viên tiềm năng, tỷ lệ chuyển đổi {percent}%. Xem danh sách học viên tiềm năng",
+      "sourceLabelNoneOpen": "{source}: {enrolled, number} trên {leads, number} học viên tiềm năng. Xem danh sách học viên tiềm năng",
+      "boardCaption": "Xếp hạng theo doanh số",
+      "boardCaptionMine": "Xếp hạng",
+      "boardRow": "Hạng {rank} · {name}",
+      "boardRowMe": "Hạng {rank} · {name} (Bạn)",
+      "boardLabel": "Hạng {rank}, {name}: {amount}",
+      "boardLabelOpen": "Hạng {rank}, {name}: {amount}. Xem số liệu của tư vấn viên",
+      "boardLabelMine": "Hạng {rank}, {name}",
+      "boardLabelMineMe": "Hạng {rank}, {name} (Bạn)",
+      "boardLabelMe": "Hạng {rank}, {name} (Bạn): {amount}",
+      "boardLabelMeOpen": "Hạng {rank}, {name} (Bạn): {amount}. Xem số liệu của tư vấn viên"
+    },
+    "table": {
+      "monthly": "Số liệu từng tháng",
+      "month": "Tháng",
+      "stages": "Học viên tiềm năng theo giai đoạn",
+      "stage": "Giai đoạn",
+      "count": "Số lượng",
+      "share": "Tỷ lệ",
+      "sources": "Tỷ lệ chuyển đổi theo nguồn",
+      "source": "Nguồn",
+      "leads": "Học viên tiềm năng",
+      "enrolled": "Đã ghi danh",
+      "conversion": "Tỷ lệ chuyển đổi",
+      "board": "Bảng xếp hạng",
+      "rank": "Hạng",
+      "person": "Tư vấn viên",
+      "amount": "Doanh số"
     }
   },
   "commissionStatements": {

@@ -14,6 +14,7 @@ export function DashboardFilters({
   branches,
   salesUserId,
   people,
+  hide,
 }: {
   month: string;
   months: string[];
@@ -22,10 +23,13 @@ export function DashboardFilters({
   salesUserId: string | null;
   /** Managers: the people the person picker offers; null hides it. */
   people: { id: string; name: string }[] | null;
+  /** Series hidden through the legend; kept when the form is submitted. */
+  hide: readonly string[];
 }) {
   const t = useTranslations("salesDashboard");
   return (
     <form method="get" action="/staff/commission/dashboard" role="search" aria-label={t("filters.label")} className="grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="sd-filters">
+      {hide.length ? <input type="hidden" name="hide" value={hide.join(",")} /> : null}
       <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
         <Label htmlFor="sd-month">{t("filters.month")}</Label>
         <select id="sd-month" name="month" defaultValue={month} className={nativeSelect}>

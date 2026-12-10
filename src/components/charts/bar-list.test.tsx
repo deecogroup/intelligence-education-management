@@ -15,7 +15,7 @@ const html = (items: BarListItem[]) => renderToStaticMarkup(<BarList items={item
 describe("BarList", () => {
   it("links a non-zero bar with its aria-label and prints label and value", () => {
     const out = html([item("1", 5), item("2", 10)]);
-    expect(out).toContain('<a ');
+    expect(out).toContain("<a ");
     expect(out).toContain('href="/x?m=1"');
     expect(out).toContain('aria-label="Mở 1"');
     expect(out).toContain("Tháng 1");
@@ -40,5 +40,16 @@ describe("BarList", () => {
     const patterned = html([{ ...item("1", 5), pattern: "diagonal" }]);
     expect(plain).not.toContain("repeating-linear-gradient");
     expect(patterned).toContain("repeating-linear-gradient");
+  });
+  it("marks the own row with an outline and aria-current, and no other row", () => {
+    const out = html([{ ...item("1", 5), highlight: true }, item("2", 3)]);
+    expect(out.match(/aria-current="true"/g)).toHaveLength(1);
+    expect(out).toContain('data-highlight="true"');
+    expect(out).toContain("outline-2");
+    expect(html([item("1", 5)])).not.toContain("aria-current");
+  });
+  it("prints an empty value text as nothing (a row without an amount draws no zero)", () => {
+    const out = html([{ ...item("1", 0), valueText: "" }]);
+    expect(out).not.toContain(">0<");
   });
 });
