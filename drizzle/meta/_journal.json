@@ -603,6 +603,13 @@
       "when": 1796905000000,
       "tag": "0106_leave_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796906000000,
+      "tag": "0110_audit_log_viewed",
+      "breakpoints": true
     }
   ]
 }

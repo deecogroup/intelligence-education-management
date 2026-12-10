@@ -546,3 +546,30 @@ describe("pay_statement approval, adjustment and export metadata (#143, migratio
     expect(r.data).toEqual({ periodId, teacherId, lineId });
   });
 });
+
+describe("audit log viewer metadata (issue #180)", () => {
+  const id = "3f2a1c4e-0000-4000-8000-000000000001";
+  const id2 = "3f2a1c4e-0000-4000-8000-000000000002";
+
+  it("keeps the filters and paging through both layers", async () => {
+    const { sanitizeAuditMetadata } = await import("./sanitize");
+    const input = { userId: id, action: "payment.recorded", from: "2027-01-01", to: "2027-01-31", branchId: id2, paged: true };
+    const v = validateAuditMetadata("audit_log.viewed", input);
+    expect(v).toEqual({ data: input, dropped: [] });
+    expect(sanitizeAuditMetadata(v.data)).toEqual({ data: input, dropped: [] });
+  });
+
+  it("drops the cursor, a free-text search, figures and unknown actions", () => {
+    const r = validateAuditMetadata("audit_log.viewed", {
+      cursor: "2027-01-31T10:00:00Z|abc",
+      search: "Nguyễn",
+      rows: 50,
+      amountVnd: 1_000_000,
+      action: "audit.free_text",
+      from: "31/01/2027",
+      paged: false,
+    });
+    expect(r.data).toEqual({ paged: false });
+    expect(r.dropped.sort()).toEqual(["action", "amountVnd", "cursor", "from", "rows", "search"]);
+  });
+});
