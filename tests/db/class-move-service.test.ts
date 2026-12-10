@@ -600,10 +600,16 @@ describe("a move racing an add on the last place", () => {
             await tx`alter table audit_log no force row level security`;
             await tx`delete from audit_log where tenant_id = ${A.id} and (data->>'classId' in (${f.w.from}, ${f.w.to}) or data->>'toClassId' = ${f.w.to})`;
             await tx`alter table audit_log force row level security`;
+            // Row security is forced for the owner role too: delete inside the tenant context.
+            await tx`select set_config('app.tenant_id', ${A.id}, true), set_config('app.actor_type', 'user', true),
+                            set_config('app.user_id', ${owner().userId}, true), set_config('app.role', 'owner', true),
+                            set_config('app.branch_ids', ${owner().branchIds.join(",")}, true)`;
             await tx`delete from class_enrolment where tenant_id = ${A.id} and class_id in (${f.w.from}, ${f.w.to}) and moved_from_id is not null`;
             await tx`delete from class_enrolment where tenant_id = ${A.id} and class_id in (${f.w.from}, ${f.w.to})`;
             await tx`delete from class_session where tenant_id = ${A.id} and class_id in (${f.w.from}, ${f.w.to})`;
+            const roomIds = (await tx<{ room_id: string | null }[]>`select room_id::text from class where tenant_id = ${A.id} and id in (${f.w.from}, ${f.w.to})`).flatMap((r) => (r.room_id ? [r.room_id] : []));
             await tx`delete from class where tenant_id = ${A.id} and id in (${f.w.from}, ${f.w.to})`;
+            if (roomIds.length) await tx`delete from room where tenant_id = ${A.id} and id in ${tx(roomIds)}`;
             await tx`delete from enrolment where tenant_id = ${A.id} and id in (${f.w.enrolmentId}, ${f.other.enrolmentId})`;
             await tx`delete from student where tenant_id = ${A.id} and id in (${f.w.student}, ${f.other.studentId})`;
           });
