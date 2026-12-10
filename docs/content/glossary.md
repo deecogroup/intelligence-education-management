@@ -386,6 +386,12 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `leaveCancel` | Hủy đơn | Xóa đơn, Thu hồi | The teacher withdraws a request that has not started (#104). |
 | `leaveWholeDay` / `leavePartDay` | Nghỉ cả ngày / Nghỉ một phần ngày | | Choice on the leave form (#104). |
 | `myLeave` | Đơn xin nghỉ của tôi | | The teacher's list of requests (#104). |
+| `requestLeave` | Xin nghỉ | Nghỉ phép | The teacher's button and form title (#104). |
+| `leaveDecision` | Duyệt / Từ chối | Chấp thuận, Bỏ qua | A branch manager or the owner decides the part of a request for their branch (#105). Statuses use `leaveStatus`; an optional "Ghi chú" goes to the teacher. A decision is final. |
+| `leaveInbox` | Đơn xin nghỉ cần duyệt | | Staff inbox (#105): tabs "Chờ duyệt" and "Đã xử lý". |
+| `needsSubstitute` | Cần dạy thay | Thiếu giáo viên, Chưa có người dạy | A session of an approved leave with no substitute yet (#105). Once a substitute is set the line reads "Dạy thay: {name}" (`substituteTeacher`). The branch's to-do list is "Buổi cần dạy thay". |
+| `leaveOverall` | Trạng thái chung | Tổng hợp | The overall status of a request across every branch (#105); a branch manager sees only their own part's status. |
+| `leaveWithdrawStaff` | Hủy đơn | Xóa đơn | The owner or HR withdraws a teacher's request, also after it started (#353); same word as `leaveCancel`. |
 | `availabilityGrid` | Lịch rảnh giáo viên | | Week grid of a branch (#103): Rảnh (available), Bận (busy, times only), Nghỉ (day off). The editor of one teacher is "Lịch rảnh" (own: "Lịch rảnh của tôi"). |
 | `dayOffAllDay` | Nghỉ cả ngày | | A whole weekday off in the availability editor (#103). |
 | `payRate` | Đơn giá dạy | Lương, Thù lao | Pay rate of a teacher (#141): per session (`perSession`) or per hour (`hourly`), from a date (`effectiveFrom`), by branch, optionally for one level or one course. |
@@ -434,7 +440,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `messageRetry` | Gửi lại | Thử lại | The one retry by hand of a failed message (`messageLog.retry`); not offered when it is unknown whether the message went out. |
 | `quietHours` | Giờ không gửi tin | | |
 | `sendingMode` | Cách gửi | | `automatic` Tự động · `needs_approval` Cần duyệt |
-| `notification` | Thông báo | | |
+| `notification` | Thông báo | | The bell and the list of a user's own notices (#104). "Đánh dấu đã đọc tất cả" marks every notice read; unread ones carry the word "Chưa đọc". |
 | `reminder` | Nhắc nhở | | |
 | `alert` | Cảnh báo | | Owner alerts. |
 | `weeklySummary` | Báo cáo tuần | | |

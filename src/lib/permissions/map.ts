@@ -181,9 +181,17 @@ export const PERMISSION_RESOURCES = [
    * submit for a teacher and the owner and HR withdraw, with no screen yet). Read: the teacher's
    * own, the owner's, and HR's and branch managers' of the request's home branch; which parts are
    * shown is decided by app_leave_request_parts(). Sales and accountants: none. Decisions are
-   * #105's `leave_decisions`.
+   * #105's `leave_decisions`. From #105 the owner (any branch) and HR (their branches) may also
+   * withdraw a request from the staff page, also after it started (#353).
    */
   "leave_requests",
+  /**
+   * Deciding the part of a teacher's leave that affects a branch, and that branch's "needs
+   * substitute" list (issue #105, defaults rows 35, 248-249): the owner (any branch) and branch
+   * managers (their branches). HR reads the inbox through `leave_requests` and decides nothing;
+   * sales, accountants and teachers have none. Same as app_can_decide_leave() (0086).
+   */
+  "leave_decisions",
   /**
    * Attendance of a session (issue #41): who came, with optional notes. No tuition. Teachers
    * read and take attendance of their own sessions (`own`: the session's teacher or substitute,
@@ -455,7 +463,12 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // Teacher leave requests (issue #104): see the resource's comment.
   leave_requests: {
     read: { owner: "all", hr: "branch", branch_manager: "branch", teacher: "own" },
-    write: { teacher: "own" },
+    write: { owner: "all", hr: "branch", teacher: "own" },
+  },
+  // Leave decisions (issue #105): see the resource's comment.
+  leave_decisions: {
+    read: { owner: "all", branch_manager: "branch" },
+    write: { owner: "all", branch_manager: "branch" },
   },
   // Attendance (issue #41 AC7, defaults rows 22, 40 and 42 as changed by 0015): the office
   // roles and HR read the attendance of their branches; a teacher reads the sessions they teach
@@ -637,7 +650,7 @@ export function listFilter(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "room_booking" | "holiday" | "teacher" | "class" | "class_session";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "room_booking" | "holiday" | "teacher" | "class" | "class_session" | "leave_request_part";
   id?: string | null;
 };
 

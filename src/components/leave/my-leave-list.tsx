@@ -16,7 +16,7 @@ import { LeaveParts, LeaveStatusBadge } from "./leave-parts";
 
 // "My leave" (issue #104 AC4): the teacher's requests, each with the decision of every branch, and
 // "Hủy đơn" (cancel) while the request is active and not yet started. Cancelling asks first.
-function CancelButton({ item }: { item: LeaveRequestView }) {
+export function CancelButton({ item, staff = false }: { item: Pick<LeaveRequestView, "id" | "version">; staff?: boolean }) {
   const t = useTranslations("leave.cancel");
   const te = useTranslations("errors");
   const router = useRouter();
@@ -48,7 +48,7 @@ function CancelButton({ item }: { item: LeaveRequestView }) {
         <DialogContent data-testid="leave-cancel-dialog">
           <DialogHeader>
             <DialogTitle>{t("title")}</DialogTitle>
-            <DialogDescription>{t("body")}</DialogDescription>
+            <DialogDescription>{staff ? t("staffBody") : t("body")}</DialogDescription>
           </DialogHeader>
           {error && (
             <p role="alert" className="text-sm text-destructive" data-testid="leave-cancel-error">

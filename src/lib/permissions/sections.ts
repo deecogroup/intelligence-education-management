@@ -23,6 +23,10 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   teachers: { action: "read", resource: "teachers" },
   // Teacher availability grid (issue #103): every office role reads its branches; teachers are refused here (their editor is /teacher/availability).
   "teachers/availability": { action: "read", resource: "teacher_availability" },
+  // Leave inbox (issue #105): owner, branch managers and HR (HR view only); sales, accountants and teachers (My leave) are refused.
+  leave: { action: "read", resource: "leave_requests" },
+  // The branch's "needs substitute" list (issue #105): owner and branch managers.
+  "leave/cover": { action: "read", resource: "leave_decisions" },
   // Payroll (issue #142): owner, accountants, HR and branch managers (their branches); sales and teachers: 403.
   payroll: { action: "read", resource: "teacher_pay" },
   // Teacher pay rates list (issue #306): the pay readers; teachers and sales: 403.

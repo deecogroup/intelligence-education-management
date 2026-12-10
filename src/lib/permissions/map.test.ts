@@ -168,14 +168,28 @@ describe("other resources", () => {
 
   it("leave requests (#104): the teacher submits and cancels their own; owner, HR and branch managers read; sales and accountants have nothing", () => {
     expect(allowed("leave_requests", "read")).toEqual(["owner", "branch_manager", "hr", "teacher"]);
-    expect(allowed("leave_requests", "write")).toEqual(["teacher"]);
+    expect(allowed("leave_requests", "write")).toEqual(["owner", "hr", "teacher"]);
     for (const role of ["accountant", "sales"] as const) {
       expect(can(ctx(role), "read", "leave_requests")).toBe(false);
       expect(can(ctx(role), "write", "leave_requests")).toBe(false);
     }
     expect(permissionScope(ctx("teacher"), "write", "leave_requests")).toBe("own");
     expect(can(ctx("teacher"), "write", "leave_requests", X, { subjectUserId: SOMEONE_ELSE })).toBe(false);
-    expect(can(ctx("hr"), "write", "leave_requests", X)).toBe(false);
+    // #105 (#353): the owner and HR of the branch withdraw a teacher's request too.
+    expect(can(ctx("hr"), "write", "leave_requests", X)).toBe(true);
+    expect(can(ctx("hr"), "write", "leave_requests", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "leave_requests", X)).toBe(false);
+  });
+
+  it("leave_decisions: the owner and branch managers read and decide; HR, sales, accountants and teachers get nothing (#105)", () => {
+    expect(allowed("leave_decisions", "read")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("leave_decisions", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of ["hr", "accountant", "sales", "teacher"] as const) {
+      expect(can(ctx(role), "read", "leave_decisions")).toBe(false);
+      expect(can(ctx(role), "write", "leave_decisions")).toBe(false);
+    }
+    expect(can(ctx("branch_manager"), "write", "leave_decisions", X)).toBe(true);
+    expect(can(ctx("branch_manager"), "write", "leave_decisions", Y)).toBe(false);
   });
 
   it("rooms (#35): every role reads its branches' rooms; owner and branch managers manage them", () => {
@@ -407,7 +421,7 @@ describe("other resources", () => {
     expect(() => authorize(ctx("sales"), "read", "commission_statements", X)).toThrow(ForbiddenError);
     expect(() => authorize(ctx("sales"), "read", "commission_statements", X, { ownRows: true })).toThrow(ForbiddenError);
     expect(() => authorize(ctx("sales"), "read", "commission_statements", X, { subjectUserId: ctx("sales").userId })).not.toThrow();
-    expect(() => authorize(ctx("sales"), "read", "commission_statements", X, { subjectUserId: "00000000-0000-4000-8000-0000000000ff" })).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "read", "commission_statements", X, { subjectUserId: Y })).toThrow(ForbiddenError);
     for (const role of ["branch_manager", "sales", "hr", "teacher"] as const) {
       expect(can(ctx(role), "write", "commission_statements", X)).toBe(false);
     }
@@ -438,7 +452,7 @@ describe("other resources", () => {
     expect(() => authorize(ctx("sales"), "read", "sales_targets", X)).toThrow(ForbiddenError);
     expect(() => authorize(ctx("sales"), "read", "sales_targets", X, { ownRows: true })).toThrow(ForbiddenError);
     expect(() => authorize(ctx("sales"), "read", "sales_targets", X, { subjectUserId: ctx("sales").userId })).not.toThrow();
-    expect(() => authorize(ctx("sales"), "read", "sales_targets", X, { subjectUserId: "00000000-0000-4000-8000-0000000000ff" })).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "read", "sales_targets", X, { subjectUserId: Y })).toThrow(ForbiddenError);
     expect(STAFF_SECTION_PERMISSIONS["commission/targets"]).toEqual({ action: "read", resource: "sales_targets" });
   });
 
@@ -456,7 +470,7 @@ describe("other resources", () => {
     expect(() => authorize(ctx("sales"), "read", "sales_dashboard", X)).toThrow(ForbiddenError);
     expect(() => authorize(ctx("sales"), "read", "sales_dashboard", X, { ownRows: true })).toThrow(ForbiddenError);
     expect(() => authorize(ctx("sales"), "read", "sales_dashboard", X, { subjectUserId: ctx("sales").userId })).not.toThrow();
-    expect(() => authorize(ctx("sales"), "read", "sales_dashboard", X, { subjectUserId: "00000000-0000-4000-8000-0000000000ff" })).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("sales"), "read", "sales_dashboard", X, { subjectUserId: Y })).toThrow(ForbiddenError);
     expect(STAFF_SECTION_PERMISSIONS["commission/dashboard"]).toEqual({ action: "read", resource: "sales_dashboard" });
   });
 

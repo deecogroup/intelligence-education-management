@@ -14,7 +14,10 @@ export async function markNotificationsReadAction(input: unknown): Promise<Resul
     const session = await requireStaff();
     if (!notificationsEnabled()) return fail("not_found");
     const result = await withTenant(session.ctx, (tx) => markNotificationsRead(tx, session, input as { ids: string[] } | { all: true }));
-    if (result.ok) revalidatePath("/staff/notifications");
+    if (result.ok) {
+      revalidatePath("/staff/notifications");
+      revalidatePath("/teacher/notifications");
+    }
     return result;
   });
 }

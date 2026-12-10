@@ -10,7 +10,8 @@
 //   part. AC2/AC3: the submit writes one request and one pending part per branch (or one at the home
 //   branch when nothing is affected) and notifies the managers, all inside app_leave_request_submit.
 // - AC4: cancelling sets the request to `withdrawn`; its parts keep their status and read as
-//   withdrawn. A teacher cannot cancel once the leave has started (row 247).
+//   withdrawn. A teacher cannot cancel once the leave has started (row 247); the owner and HR of the
+//   home branch can, also after the start (#105 / #353).
 // - One audit entry per submit and per cancel; never the reason or a time of day.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { branch, classSession, leaveRequest, schoolClass, teacher, type Tx } from "@/db";
@@ -318,7 +319,7 @@ async function loadParts(tx: Tx, ids: string[]): Promise<Map<string, (PartRow & 
   return out;
 }
 
-function toView(r: RequestRow, parts: (PartRow & { branch_name: string })[], canWithdraw: boolean): LeaveRequestView {
+function toView(r: RequestRow, parts: (PartRow & { branch_name: string })[], canWithdraw: boolean, overallVisible: boolean): LeaveRequestView {
   const partViews: LeavePartView[] = parts.map((p) => ({
     id: p.leave_request_part_id,
     branchId: p.branch_id,
@@ -337,6 +338,7 @@ function toView(r: RequestRow, parts: (PartRow & { branch_name: string })[], can
     endsTime: r.ends_time,
     reason: r.reason,
     overall: leaveOverallStatus(r.status, parts.map((p) => p.status)),
+    overallVisible,
     createdAt: iso(r.created_at),
     withdrawnAt: r.withdrawn_at ? iso(r.withdrawn_at) : null,
     version: r.version,
@@ -345,10 +347,16 @@ function toView(r: RequestRow, parts: (PartRow & { branch_name: string })[], can
   };
 }
 
-/** withdrawLeaveRequest's rule for this caller, now (without the permission: only the teacher, while active and not started). */
-function canWithdrawNow(ctx: PermissionContext, ownTeacher: string | null, r: RequestRow, now: Date, timeZone: string): boolean {
-  if (ctx.role !== "teacher" || ownTeacher === null || ownTeacher !== r.teacher_id) return false;
+/**
+ * withdrawLeaveRequest's rule for this caller, now (without the permission): the teacher, own request, while
+ * active and not started (row 247); the owner, or HR holding the home branch, while active, also after the
+ * start (#353; the database's leave_request_withdraw policy allows exactly these).
+ */
+export function canWithdrawNow(ctx: PermissionContext, ownTeacher: string | null, r: Pick<RequestRow, "teacher_id" | "status" | "home_branch_id" | "starts_on" | "ends_on" | "starts_time" | "ends_time">, now: Date, timeZone: string): boolean {
   if (r.status !== "active") return false;
+  if (ctx.role === "owner") return true;
+  if (ctx.role === "hr") return ctx.branchIds.includes(r.home_branch_id);
+  if (ctx.role !== "teacher" || ownTeacher === null || ownTeacher !== r.teacher_id) return false;
   return !leaveHasStarted({ startsOn: r.starts_on, endsOn: r.ends_on, startsTime: r.starts_time, endsTime: r.ends_time }, now, timeZone);
 }
 
@@ -378,7 +386,7 @@ export async function listMyLeaveRequests(
   const parts = await loadParts(tx, page.map((r) => r.id));
   const { timeZone } = await tenantToday({ tx, now }, ctx.tenantId);
   const at = now?.() ?? new Date();
-  const items = page.map((r) => toView(r, parts.get(r.id) ?? [], canWithdrawNow(ctx, own, r, at, timeZone)));
+  const items = page.map((r) => toView(r, parts.get(r.id) ?? [], canWithdrawNow(ctx, own, r, at, timeZone), true));
   // Paging by day: a day shared by several requests is never split across pages.
   const nextBefore = rows.length > limit ? page[page.length - 1].starts_on : null;
   return ok({ items, nextBefore });
@@ -399,7 +407,9 @@ export async function getLeaveRequest(tx: Tx, ctx: PermissionContext, raw: { id:
   if (ctx.role === "teacher" && own !== row.teacher_id) throw refuse(ctx, "read", row.home_branch_id, "own", row.teacher_id);
   const parts = await loadParts(tx, [row.id]);
   const { timeZone } = await tenantToday({ tx, now }, ctx.tenantId);
-  return ok(toView(row, parts.get(row.id) ?? [], canWithdrawNow(ctx, own, row, now?.() ?? new Date(), timeZone)));
+  // The same callers app_leave_request_parts() gives every part (defaults row 35).
+  const readsAll = ctx.role === "owner" || (ctx.role === "teacher" && own === row.teacher_id) || (ctx.role === "hr" && ctx.branchIds.includes(row.home_branch_id));
+  return ok(toView(row, parts.get(row.id) ?? [], canWithdrawNow(ctx, own, row, now?.() ?? new Date(), timeZone), readsAll));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -419,13 +429,20 @@ export async function withdrawLeaveRequest(
   const [row] = (await tx.execute(sql`
     select ${REQUEST_COLUMNS} from leave_request r left join teacher t on t.id = r.teacher_id where r.id = ${parsed.data.id}::uuid`)) as unknown as RequestRow[];
   if (!row) return fail("not_found");
-  const own = await ownTeacherId(tx);
-  if (own !== row.teacher_id) throw refuse(ctx, "write", row.home_branch_id, "own", row.teacher_id);
-  authorize(ctx, "write", RESOURCE, row.home_branch_id, { ownRows: true, entity: { type: "teacher", id: row.teacher_id } });
-  if (row.status === "withdrawn") return fail("leave.not_active");
   const { timeZone } = await tenantToday({ tx, now: deps.now }, ctx.tenantId);
-  const range = { startsOn: row.starts_on, endsOn: row.ends_on, startsTime: row.starts_time, endsTime: row.ends_time };
-  if (leaveHasStarted(range, deps.now?.() ?? new Date(), timeZone)) return fail("leave.started");
+  if (ctx.role === "teacher") {
+    // The teacher cancels their own request, until the leave starts.
+    const own = await ownTeacherId(tx);
+    if (own !== row.teacher_id) throw refuse(ctx, "write", row.home_branch_id, "own", row.teacher_id);
+    authorize(ctx, "write", RESOURCE, row.home_branch_id, { ownRows: true, entity: { type: "teacher", id: row.teacher_id } });
+    if (row.status === "withdrawn") return fail("leave.not_active");
+    const range = { startsOn: row.starts_on, endsOn: row.ends_on, startsTime: row.starts_time, endsTime: row.ends_time };
+    if (leaveHasStarted(range, deps.now?.() ?? new Date(), timeZone)) return fail("leave.started");
+  } else {
+    // The owner, or HR holding the home branch: any time while active, also after the start (#353).
+    authorize(ctx, "write", RESOURCE, row.home_branch_id, { entity: { type: "teacher", id: row.teacher_id } });
+    if (row.status === "withdrawn") return fail("leave.not_active");
+  }
   const parts = (await loadParts(tx, [row.id])).get(row.id) ?? [];
   let updated: { version: number }[];
   try {

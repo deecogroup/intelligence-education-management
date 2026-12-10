@@ -73,6 +73,8 @@
         "payroll": "Bảng lương",
         "payrollRates": "Đơn giá dạy",
         "teacherAvailability": "Lịch rảnh giáo viên",
+        "leave": "Đơn xin nghỉ",
+        "leaveCover": "Buổi cần dạy thay",
         "tuition": "Học phí",
         "promotions": "Ưu đãi",
         "reports": "Báo cáo",
@@ -931,7 +933,8 @@
       "duplicate": "Bạn đã gửi đơn xin nghỉ đúng thời gian này rồi. Vui lòng xem lại ở Đơn xin nghỉ của tôi.",
       "not_active": "Đơn xin nghỉ này đã hủy trước đó. Vui lòng tải lại trang để xem mới nhất.",
       "started": "Thời gian nghỉ đã bắt đầu nên không hủy đơn được. Vui lòng liên hệ quản lý chi nhánh.",
-      "stale": "Đơn xin nghỉ vừa được thay đổi. Vui lòng tải lại trang để xem mới nhất."
+      "stale": "Đơn xin nghỉ vừa được thay đổi. Vui lòng tải lại trang để xem mới nhất.",
+      "already_decided": "Phần đơn xin nghỉ này đã được duyệt hoặc từ chối trước đó và không đổi lại được. Vui lòng tải lại trang để xem kết quả."
     },
     "availability": {
       "ranges_overlap": "Các khung giờ của cùng một ngày đang chồng lên nhau. Vui lòng sửa để khung giờ không trùng nhau.",
@@ -6268,7 +6271,79 @@
       "confirm": "Hủy đơn",
       "keep": "Giữ đơn",
       "cancelling": "Đang hủy…",
-      "done": "Đã hủy đơn xin nghỉ."
+      "done": "Đã hủy đơn xin nghỉ.",
+      "staffBody": "Đơn xin nghỉ của giáo viên sẽ được hủy, kể cả khi thời gian nghỉ đã bắt đầu. Các chi nhánh được báo là đơn đã hủy. Không khôi phục lại được."
+    },
+    "inbox": {
+      "title": "Đơn xin nghỉ cần duyệt",
+      "intro": "Phần đơn xin nghỉ của giáo viên có buổi dạy tại chi nhánh của bạn. Mở từng phần để duyệt hoặc từ chối.",
+      "introViewOnly": "Các đơn xin nghỉ của giáo viên tại chi nhánh của bạn. Nhân sự chỉ xem, không duyệt được.",
+      "tabsLabel": "Lọc đơn xin nghỉ",
+      "tabs": {
+        "pending": "Chờ duyệt",
+        "decided": "Đã xử lý"
+      },
+      "emptyPendingTitle": "Không có đơn nào chờ duyệt",
+      "emptyPendingBody": "Khi giáo viên gửi đơn xin nghỉ có buổi dạy tại chi nhánh của bạn, đơn sẽ hiện ở đây.",
+      "emptyDecidedTitle": "Chưa có đơn nào đã xử lý",
+      "emptyDecidedBody": "Các đơn đã duyệt, đã từ chối hoặc đã hủy sẽ hiện ở đây.",
+      "lessons": "{count} buổi dạy bị ảnh hưởng",
+      "noLessons": "Không có buổi dạy bị ảnh hưởng",
+      "needsSubstitute": "{count} buổi cần dạy thay",
+      "requestedAt": "Gửi ngày {date}",
+      "open": "Xem chi tiết",
+      "more": "Xem các đơn cũ hơn",
+      "coverLink": "Xem buổi cần dạy thay"
+    },
+    "part": {
+      "title": "Đơn xin nghỉ của {name}",
+      "back": "Quay lại danh sách đơn",
+      "branch": "Chi nhánh",
+      "overall": "Trạng thái chung",
+      "overallHidden": "Bạn chỉ thấy kết quả của chi nhánh mình. Đơn này có thể còn phần của chi nhánh khác.",
+      "viewRequest": "Xem cả đơn",
+      "decidedBy": "Người xử lý",
+      "decidedAt": "Ngày xử lý",
+      "note": "Ghi chú",
+      "noNote": "Không có ghi chú",
+      "sessionsTitle": "Buổi dạy bị ảnh hưởng tại {branch}",
+      "sessionsEmpty": "Giáo viên không có buổi dạy nào tại chi nhánh này trong thời gian nghỉ.",
+      "pendingHint": "Nếu bạn duyệt, các buổi dưới đây vào danh sách Buổi cần dạy thay của chi nhánh. Nếu từ chối, các buổi giữ nguyên.",
+      "declinedHint": "Đơn đã bị từ chối nên các buổi dạy giữ nguyên.",
+      "withdrawnHint": "Giáo viên hoặc nhân sự đã hủy đơn nên các buổi dạy giữ nguyên.",
+      "session": "{date} · {start}–{end} · {code} · {name}",
+      "needsSubstitute": "Cần dạy thay",
+      "coveredBy": "Dạy thay: {name}",
+      "taught": "Đã dạy",
+      "viewOnly": "Bạn chỉ xem được phần đơn này, không duyệt được.",
+      "coverLink": "Xem buổi cần dạy thay"
+    },
+    "decide": {
+      "approve": "Duyệt",
+      "decline": "Từ chối",
+      "approveTitle": "Duyệt đơn xin nghỉ?",
+      "approveBody": "Các buổi dạy bị ảnh hưởng tại chi nhánh sẽ vào danh sách Buổi cần dạy thay. Giáo viên được báo kết quả. Sau khi duyệt không đổi lại được.",
+      "declineTitle": "Từ chối đơn xin nghỉ?",
+      "declineBody": "Các buổi dạy giữ nguyên. Giáo viên được báo kết quả kèm ghi chú của bạn. Sau khi từ chối không đổi lại được.",
+      "note": "Ghi chú cho giáo viên (không bắt buộc)",
+      "noteCount": "{count}/{max}",
+      "confirmApprove": "Duyệt đơn",
+      "confirmDecline": "Từ chối đơn",
+      "saving": "Đang lưu…",
+      "back": "Quay lại",
+      "doneApproved": "Đã duyệt đơn xin nghỉ. {count} buổi dạy vào danh sách Buổi cần dạy thay.",
+      "doneDeclined": "Đã từ chối đơn xin nghỉ."
+    },
+    "cover": {
+      "title": "Buổi cần dạy thay",
+      "intro": "Các buổi dạy của giáo viên đã được duyệt nghỉ và chưa có giáo viên dạy thay, trong {days} ngày tới.",
+      "emptyTitle": "Không có buổi nào cần dạy thay",
+      "emptyBody": "Khi bạn duyệt đơn xin nghỉ, các buổi dạy bị ảnh hưởng sẽ hiện ở đây cho đến khi có giáo viên dạy thay.",
+      "item": "{date} · {start}–{end}",
+      "teacher": "Giáo viên nghỉ: {name}",
+      "openRequest": "Xem đơn xin nghỉ",
+      "needsLabel": "Cần dạy thay",
+      "back": "Quay lại danh sách đơn"
     },
     "detail": {
       "title": "Đơn xin nghỉ của {name}",
@@ -6278,14 +6353,17 @@
       "partsTitle": "Các chi nhánh",
       "partsHint": "Mỗi chi nhánh có buổi dạy bị ảnh hưởng duyệt phần của mình.",
       "back": "Quay lại thông báo",
-      "unknownTeacher": "Giáo viên"
+      "backToInbox": "Quay lại danh sách đơn",
+      "unknownTeacher": "Giáo viên",
+      "openPart": "Duyệt phần của chi nhánh",
+      "viewPart": "Xem phần của chi nhánh"
     }
   },
   "notifications": {
     "title": "Thông báo",
     "intro": "Các thông báo gửi đến bạn trong hệ thống.",
     "emptyTitle": "Chưa có thông báo",
-    "emptyBody": "Khi có đơn xin nghỉ cần bạn xem, thông báo sẽ hiện ở đây.",
+    "emptyBody": "Khi có đơn xin nghỉ hoặc kết quả duyệt đơn cần bạn xem, thông báo sẽ hiện ở đây.",
     "markAll": "Đánh dấu đã đọc tất cả",
     "marking": "Đang cập nhật…",
     "unread": "Chưa đọc",
@@ -6296,8 +6374,11 @@
     "bellUnread": "Thông báo, {count} chưa đọc",
     "kind": {
       "requested": "{name} xin nghỉ {range}.",
-      "withdrawn": "{name} đã hủy đơn xin nghỉ {range}."
-    }
+      "withdrawn": "{name} đã hủy đơn xin nghỉ {range}.",
+      "approved": "{branch} đã duyệt đơn xin nghỉ {range} của bạn.",
+      "declined": "{branch} đã từ chối đơn xin nghỉ {range} của bạn."
+    },
+    "note": "Ghi chú: {note}"
   },
   "auditLog": {
     "title": "Nhật ký thao tác",
@@ -6508,7 +6589,8 @@
       "availability_saved": "Lưu lịch rảnh của giáo viên",
       "leave_requested": "Giáo viên xin nghỉ",
       "leave_withdrawn": "Giáo viên rút đơn xin nghỉ",
-      "audit_log_viewed": "Xem nhật ký thao tác"
+      "audit_log_viewed": "Xem nhật ký thao tác",
+      "leave_decided": "Duyệt hoặc từ chối đơn xin nghỉ"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -6551,7 +6633,8 @@
       "room_booking": "Lượt đặt phòng",
       "payroll_period": "Kỳ lương",
       "pay_statement": "Bảng lương",
-      "leave_request": "Đơn xin nghỉ"
+      "leave_request": "Đơn xin nghỉ",
+      "leave_request_part": "Phần đơn xin nghỉ"
     }
   }
 }

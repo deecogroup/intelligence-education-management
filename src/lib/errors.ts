@@ -362,6 +362,7 @@ export const ERROR_CODES = [
   "leave.not_active",
   "leave.started",
   "leave.stale",
+  "leave.already_decided",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -687,6 +688,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "leave.not_active": 409,
   "leave.started": 409,
   "leave.stale": 409,
+  "leave.already_decided": 409,
 };
 
 export type AppError = {
