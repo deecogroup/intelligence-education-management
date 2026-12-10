@@ -4431,6 +4431,50 @@
     }
   },
   "cashReport": {
+    "charts": {
+      "kpiLabel": "Tổng quan",
+      "legendLabel": "Chú thích biểu đồ",
+      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+      "hideSeries": "Ẩn {series} khỏi biểu đồ",
+      "showSeries": "Hiện {series} trên biểu đồ",
+      "series": {
+        "collected": {
+          "short": "Tổng thu"
+        },
+        "refund": {
+          "short": "Số tiền hoàn"
+        },
+        "net": {
+          "short": "Thu sau hoàn"
+        }
+      },
+      "previousPeriod": "So với: tháng {from} đến tháng {to}",
+      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
+      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
+      "changeNone": "= Không đổi so với kỳ trước",
+      "previousZero": "Kỳ trước: 0",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "monthlyCaption": "Tiền thu, hoàn học phí và thu sau hoàn theo tháng",
+      "monthlyHint": "Thu sau hoàn âm được ghi kèm dấu trừ và không vẽ thanh.",
+      "methodCaption": "Tiền thu theo hình thức thanh toán",
+      "methodHint": "Số tiền mang sang khi chuyển khóa học hoặc chuyển chi nhánh không nằm trong tiền thu.",
+      "methodValue": "{amount} ({percent}%)",
+      "branchesCaption": "Tiền thu và hoàn học phí theo chi nhánh",
+      "cellLabel": "{series}, {scope}: {amount}",
+      "cellLabelOpen": "{series}, {scope}: {amount}. {note}",
+      "methodLabel": "{method}, {percent}% tiền thu: {amount}",
+      "monthTiny": "T{month}",
+      "monthTinyYear": "T{month}/{year}",
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value}"
+      },
+      "openList": "Mở danh sách: {label}",
+      "showTable": "Xem bảng số liệu"
+    },
+    "monthOpenNote": "Tháng hiện tại chưa kết thúc",
     "title": "Thu tiền và hoàn học phí",
     "intro": "Tiền thu, hoàn học phí, chuyển khóa học, chuyển chi nhánh và bảo lưu theo từng tháng và chi nhánh. Tiền thu tính theo ngày nhận tiền, không gồm phiếu thu đã hủy; phiếu thu đã sửa chỉ tính một lần. Tiền hoàn tính theo ngày hoàn học phí. Số tiền mang sang không cộng vào tiền thu.",
     "filters": {

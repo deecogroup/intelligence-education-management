@@ -57,4 +57,18 @@ describe("GroupedBars", () => {
     expect(out.match(/Tháng 1</g)).toHaveLength(1);
     expect(out.match(/Tháng 2</g)).toHaveLength(1);
   });
+  it("marks a provisional bar by pattern, dashed outline and the group's note, not colour alone", () => {
+    const g = group("1", 5, 10);
+    g.note = "Tháng hiện tại chưa kết thúc";
+    g.cells[0].provisional = true;
+    const out = html([g]);
+    expect(out).toContain('data-provisional="true"');
+    expect(out.match(/data-provisional/g)).toHaveLength(1);
+    expect(out).toContain("outline-dashed");
+    expect(out).toContain("Tháng hiện tại chưa kết thúc");
+    expect(out).toContain('data-testid="chart-note-1"');
+    const plain = html([group("1", 5, 10)]);
+    expect(plain).not.toContain("outline-dashed");
+    expect(plain).not.toContain("data-provisional");
+  });
 });

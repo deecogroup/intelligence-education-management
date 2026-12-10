@@ -7,20 +7,22 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Label } from "@/components/ui/label";
 import { withTenant } from "@/db";
 import { cashQuery, parseCashParams } from "@/features/finance-reports/cash-params";
+import { parseCashHidden } from "@/features/finance-reports/cash-series";
+import { previousMonthRange } from "@/features/finance-reports/pay-commission-chart";
 import { getCashReport } from "@/features/finance-reports/cash-service";
 import { monthOf, reportMonths } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
-import { formatVnd } from "@/lib/format/money";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { CashCharts } from "./cash-charts";
 import { CashDetails, CashTables } from "./cash-tables";
 
 // Reports > Finance > Cash collected, refunds, transfers and pauses (issue #167): per month and
 // branch (and combined) the cash collected by method, refunds, the money carried by transfers
 // (not cash) and the pauses, with the lists behind them and an Excel export. Office staff screen,
-// desktop-first (tables), cards below lg. Owner, branch managers and accountants of their
+// chart-first since #322 (figure cards, monthly chart, method split, branch comparison, tables folded). Owner, branch managers and accountants of their
 // branches; sales, HR and teachers see a refusal (403, audited) before anything is looked up.
 // Filters live in the URL (a plain GET form, so it works before JavaScript loads).
 export default function CashCollectedPage({ searchParams }: PageProps<"/staff/reports/cash-collected">) {
@@ -55,10 +57,16 @@ async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/rep
   const scope = await getBranchScope();
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
   const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
-  const [allBranches, report] = await Promise.all([
+  // The previous period of the same length feeds the change on the figure cards: the same service, as
+  // the same user, totals only (no lists: detail limit 0), so the cards never show more than the table.
+  const prevRange = previousMonthRange(params.from, params.to);
+  const [allBranches, [report, previous]] = await Promise.all([
     listAllowedBranches(session),
-    withTenant(session.ctx, (tx) => getCashReport(tx, session.ctx, { branchIds, from: params.from, to: params.to })),
+    withTenant(session.ctx, (tx) =>
+      Promise.all([getCashReport(tx, session.ctx, { branchIds, from: params.from, to: params.to }), getCashReport(tx, session.ctx, { branchIds, ...prevRange }, 0)]),
+    ),
   ]);
+  const hide = parseCashHidden(raw.hide);
   const branches = allBranches.filter((b) => financeAllowed.has(b.id));
   // The branch picker and branch column follow the branches this user may read finance reports
   // for, not every branch they hold (a role with finance at one branch sees neither).
@@ -67,14 +75,6 @@ async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/rep
   const monthLabel = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });
   const months = reportMonths(currentMonth);
-  const totalItems: { key: string; label: string; value: string }[] = [
-    { key: "collected", label: t("totals.collected"), value: formatVnd(report.total.collectedVnd) },
-    { key: "refund", label: t("totals.refund"), value: formatVnd(report.total.refundVnd) },
-    { key: "net", label: t("totals.net"), value: formatVnd(report.total.netVnd) },
-    { key: "transferOut", label: t("totals.transferOut"), value: formatVnd(report.total.transferOutVnd) },
-    { key: "transferIn", label: t("totals.transferIn"), value: formatVnd(report.total.transferInVnd) },
-    { key: "pausesStarted", label: t("totals.pausesStarted"), value: String(report.total.pausesStarted) },
-  ];
   const hasData =
     report.total.paymentCount + report.total.refundCount + report.total.transferOutCount + report.total.transferInCount + report.total.pausesStarted + report.total.pausesEnded > 0 ||
     report.details.pauses.length > 0;
@@ -92,6 +92,7 @@ async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/rep
       </div>
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       <form method="get" action="/staff/reports/cash-collected" role="search" aria-label={t("filters.label")} className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="cash-filters">
+        {hide.length > 0 ? <input type="hidden" name="hide" value={hide.join(",")} /> : null}
         {showBranch ? (
           <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
             <Label htmlFor="cash-branch">{t("filters.branch")}</Label>
@@ -130,22 +131,11 @@ async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/rep
         {t("period", { from: shortMonth(report.from), to: shortMonth(report.to) })}
       </p>
 
-      <section aria-label={t("totals.label")} data-testid="cash-totals">
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-          {totalItems.map((i) => (
-            <div key={i.key} className="min-w-0 rounded-lg border p-3">
-              <dt className="text-xs text-muted-foreground">{i.label}</dt>
-              <dd className="text-base font-semibold break-words tabular-nums" data-testid={`cash-total-${i.key}`}>
-                {i.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
       {hasData ? null : <EmptyState title={t("empty.title")} description={t("empty.description")} />}
-      <CashTables rows={report.rows} total={report.total} />
-      <CashDetails refunds={report.details.refunds} transfers={report.details.transfers} pauses={report.details.pauses} truncated={report.details.truncated} showBranch={showBranch} />
+      {hasData ? (
+        <CashCharts report={report} previous={previous} showBranch={showBranch} view={{ branchId: params.branchId, from: params.from, to: params.to, hide }} currentMonth={currentMonth} tables={<CashTables rows={report.rows} total={report.total} currentMonth={currentMonth} />} />
+      ) : null}
+      {hasData ? <CashDetails refunds={report.details.refunds} transfers={report.details.transfers} pauses={report.details.pauses} truncated={report.details.truncated} showBranch={showBranch} /> : null}
     </div>
   );
 }

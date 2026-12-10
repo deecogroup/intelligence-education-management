@@ -11,6 +11,9 @@ import { signIn } from "./sign-in";
 // - AC2: refunds, transfers and pauses per month with the lists behind them.
 // - AC3: the export downloads an .xlsx and writes finance_report.exported (report cash_collected).
 // - AC5: sales, HR and teachers: not in the menu, 403 on the page.
+// Chart-first view (issue #322): figure cards with the change against the previous period, the monthly chart (cash,
+// refunds, net), the split by method, the branch comparison for several branches only, the folded table equal to the
+// charts, the unfinished month marked, the legend hiding a series, and the refusals unchanged.
 const A = SEED.A;
 const isDesktop = (info: TestInfo) => info.project.name === "desktop";
 const reportUrl = (baseURL: string | undefined, query = "") => centerUrl(baseURL, CENTER_A.label, `/staff/reports/cash-collected${query}`);
@@ -32,7 +35,8 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
     await page.goto(reportUrl(baseURL));
     await expect(page.getByRole("heading", { level: 1, name: "Thu tiền và hoàn học phí" })).toBeVisible();
     await expect(page.getByTestId("cash-period")).toContainText("Từ tháng");
-    for (const key of ["collected", "refund", "net", "transferOut", "transferIn", "pausesStarted"]) await expect(page.getByTestId(`cash-total-${key}`).first()).toBeVisible();
+    for (const key of ["collected", "refund", "net", "transferOut", "transferIn", "pausesStarted"]) await expect(page.getByTestId(`cash-kpi-value-${key}`)).toBeVisible();
+    await page.getByTestId("cash-data").locator("summary").click();
     for (const id of ["cash", "refunds", "transfers", "pauses"]) {
       if (isDesktop(info)) await expect(page.getByTestId(`cash-table-${id}`)).toBeVisible();
       else await expect(page.getByTestId(`cash-cards-${id}`)).toBeVisible();
@@ -47,7 +51,8 @@ test("AC1, AC4: the headline total equals the table's total row, and the method 
   test.skip(!isDesktop(info), "the table is the desktop layout");
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(reportUrl(baseURL));
-  const headline = digits(await page.getByTestId("cash-total-collected").first().textContent());
+  await page.getByTestId("cash-data").locator("summary").click();
+  const headline = Number(await page.getByTestId("cash-kpi-value-collected").getAttribute("data-value"));
   const row = page.getByTestId("cash-total-row-cash");
   const methods = await Promise.all(["cash", "bankTransfer", "card", "other"].map(async (k) => digits(await row.getByTestId(`cash-total-${k}`).textContent())));
   expect(digits(await row.getByTestId("cash-total-collected").textContent())).toBe(headline);
@@ -97,4 +102,110 @@ test("the report is in the menu for finance roles and opens from it", async ({ p
   if (!isDesktop(info)) await page.getByRole("button", { name: "Mở menu" }).click();
   await page.getByRole("navigation").getByRole("link", { name: "Thu tiền và hoàn học phí" }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Thu tiền và hoàn học phí" })).toBeVisible();
+});
+
+const amountOf = (label: string | null) => digits((label ?? "").split(": ").pop()!.replace(/[^\d-]/g, "") || "0");
+const branchCount = (role: "owner" | "accountant" | "branch_manager") => (role === "owner" ? A.branches.length : seedUser(A, role).branchIds.length);
+
+for (const role of ["owner", "accountant", "branch_manager"] as const) {
+  test(`#322 AC1, AC2, AC3, AC4, AC6, AC9: ${role} sees cards with change, the monthly chart, the method split and the folded table equal to the charts`, async ({ page, baseURL }, info) => {
+    await signIn(page, baseURL, CENTER_A.label, role);
+    await page.goto(reportUrl(baseURL));
+    // Order: cards, trend, methods, (branches), folded table.
+    const order = await page.evaluate(() => ["cash-totals", "cash-trend", "cash-methods", "cash-chart-branches", "cash-data"].map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().top ?? -1));
+    const present = order.filter((y) => y >= 0);
+    expect([...present].sort((a, b) => a - b)).toEqual(present);
+    for (const key of ["collected", "refund", "net", "transferOut", "transferIn", "pausesStarted"]) {
+      await expect(page.getByTestId(`cash-kpi-change-${key}`)).toContainText(/Kỳ trước: 0|so với kỳ trước|Không đổi so với kỳ trước/);
+    }
+    await expect(page.getByTestId("cash-previous-period")).toContainText("So với: tháng");
+    // One group per month, three bars each; the current month is marked by word and pattern.
+    const bars = page.locator('[data-testid^="cash-bar-collected-"]');
+    await expect(bars).toHaveCount(6);
+    await expect(page.getByTestId("cash-chart").locator('[data-provisional="true"]')).toHaveCount(3);
+    await expect(page.getByTestId("cash-chart").getByText("Tháng hiện tại chưa kết thúc")).toHaveCount(1);
+    // The charts equal the cards and the folded table, to the dong.
+    const sumBars = async (series: string) => {
+      const labels = await page.locator(`[data-testid^="cash-bar-${series}-"]`).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      return labels.reduce((n, l) => n + amountOf(l), 0);
+    };
+    const kpi = async (key: string) => Number(await page.getByTestId(`cash-kpi-value-${key}`).getAttribute("data-value"));
+    expect(await sumBars("collected")).toBe(await kpi("collected"));
+    expect(await sumBars("refund")).toBe(await kpi("refund"));
+    expect(await sumBars("net")).toBe(await kpi("net"));
+    expect(await kpi("net")).toBe((await kpi("collected")) - (await kpi("refund")));
+    const methods = await Promise.all(["cash", "bank_transfer", "card", "other"].map(async (m) => amountOf(await page.getByTestId(`cash-method-${m}`).getAttribute("aria-label"))));
+    if ((await kpi("collected")) > 0) {
+      expect(methods.reduce((a, b) => a + b, 0)).toBe(await kpi("collected"));
+    }
+    await page.getByTestId("cash-data").locator("summary").click();
+    if (isDesktop(info)) {
+      expect(digits(await page.getByTestId("cash-total-row-cash").getByTestId("cash-total-collected").textContent())).toBe(await kpi("collected"));
+      expect(digits(await page.getByTestId("cash-total-row-refunds").getByTestId("cash-total-net").textContent())).toBe(await kpi("net"));
+    } else {
+      await expect(page.getByTestId("cash-cards-cash").first()).toBeVisible();
+    }
+    // Branch comparison only for a reader of more than one branch.
+    await expect(page.getByTestId("cash-chart-branches")).toHaveCount(branchCount(role) > 1 ? 1 : 0);
+    await noOverflow(page);
+    await shot(page, info, `cash-charts-${role}`);
+  });
+}
+
+test("#322 AC4, AC10: a branch manager of one branch has no branch comparison and no other branch in the HTML", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  await page.goto(reportUrl(baseURL));
+  await expect(page.getByTestId("cash-chart-branches")).toHaveCount(0);
+  const html = await page.content();
+  for (const b of A.branches.filter((x) => !seedUser(A, "branch_manager").branchIds.includes(x.id))) {
+    expect(html).not.toContain(b.name);
+    expect(html).not.toContain(b.id);
+  }
+});
+
+test("#322 AC4, AC5: the owner compares branches; a bar of the refund series opens that month's refund list", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(reportUrl(baseURL));
+  const branches = page.getByTestId("cash-chart-branches");
+  await expect(branches).toBeVisible();
+  for (const b of A.branches) await expect(branches).toContainText(b.name);
+  // Cash and net have no list behind them: never links. Refund bars with a value link to the refund list.
+  await expect(page.locator('a[data-testid^="cash-bar-collected-"], a[data-testid^="cash-bar-net-"]')).toHaveCount(0);
+  const link = page.locator('a[data-testid^="cash-bar-refund-"]').first();
+  if (await link.count()) {
+    await link.click();
+    await expect(page).toHaveURL(/from=(\d{4}-\d{2})&to=\1.*#cash-detail-refunds/);
+    await expect(page.getByTestId("cash-detail-refunds")).toBeVisible();
+  }
+});
+
+test("#322 AC2: the legend hides a series from the chart and the last visible one cannot be hidden", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "accountant");
+  await page.goto(reportUrl(baseURL));
+  await page.getByTestId("cash-legend-refund").click();
+  await expect(page).toHaveURL(/hide=refund/);
+  await expect(page.locator('[data-testid^="cash-bar-refund-"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid^="cash-bar-collected-"]')).not.toHaveCount(0);
+  await expect(page.getByTestId("cash-legend-refund")).toHaveAttribute("data-state", "hidden");
+  // The figure card stays: hiding is a view choice.
+  await expect(page.getByTestId("cash-kpi-value-refund")).toBeVisible();
+  await page.goto(reportUrl(baseURL, "?hide=refund,net"));
+  await expect(page.getByTestId("cash-legend-collected")).not.toHaveAttribute("href", /.+/);
+  await page.goto(reportUrl(baseURL, "?hide=collected,refund,net"));
+  await expect(page.locator('[data-testid^="cash-bar-collected-"]')).not.toHaveCount(0);
+});
+
+test("#322 AC7: one month shows a single group; a range with no activity shows the empty state and no charts", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  const now = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()).slice(0, 7);
+  await page.goto(reportUrl(baseURL, `?from=${now}&to=${now}`));
+  await expect(page.locator('[data-testid^="cash-bar-collected-"]')).toHaveCount(1);
+  // The oldest listed month is 23 months back: nothing is seeded there.
+  const [y, m] = now.split("-").map(Number);
+  const idx = y * 12 + (m - 1) - 23;
+  const old = `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
+  await page.goto(reportUrl(baseURL, `?from=${old}&to=${old}`));
+  await expect(page.getByText("Chưa có số liệu trong khoảng thời gian này")).toBeVisible();
+  await expect(page.getByTestId("cash-chart")).toHaveCount(0);
+  await expect(page.getByTestId("cash-data")).toHaveCount(0);
 });

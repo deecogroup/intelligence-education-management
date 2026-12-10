@@ -42,7 +42,7 @@ export function BarList({ items, caption, testId }: { items: BarListItem[]; capt
                   {inner}
                 </Link>
               ) : (
-                <span data-testid={item.testId} className={`${base} text-muted-foreground`}>
+                <span data-testid={item.testId} role="img" aria-label={item.ariaLabel} title={item.ariaLabel} className={`${base} text-muted-foreground`}>
                   {inner}
                 </span>
               )}
