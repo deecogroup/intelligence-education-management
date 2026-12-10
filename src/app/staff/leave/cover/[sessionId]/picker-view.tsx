@@ -286,10 +286,10 @@ function ConfirmForm({ data, when, target, onClose }: { data: SubstitutePicker; 
             )}
             {data.canOverride ? (
               <div className="flex flex-col gap-2">
-                <Label htmlFor={`${ids}-reason`}>{tc("reason")}</Label>
+                <Label htmlFor={`${ids}-reason`}>{t("confirm.reason")}</Label>
                 <Select value={overrideReason} onValueChange={(v) => { setOverrideReason(v as ClashOverrideReasonCode); setOverrideError(false); }}>
                   <SelectTrigger id={`${ids}-reason`} aria-invalid={overrideError || undefined} data-testid="substitute-override-reason">
-                    <SelectValue placeholder={tc("reasonPlaceholder")} />
+                    <SelectValue placeholder={t("confirm.reasonPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>
                     {CLASH_OVERRIDE_REASON_CODES.map((code) => (
@@ -299,7 +299,7 @@ function ConfirmForm({ data, when, target, onClose }: { data: SubstitutePicker; 
                     ))}
                   </SelectContent>
                 </Select>
-                {overrideError && <p className="text-xs text-destructive">{tc("reasonRequired")}</p>}
+                {overrideError && <p className="text-xs text-destructive">{t("confirm.reasonRequired")}</p>}
               </div>
             ) : (
               <p className="text-sm">{t("confirm.overrideNotAllowed")}</p>

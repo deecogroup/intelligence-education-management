@@ -112,6 +112,11 @@ jobs:
           cat app.log
           echo "The app did not answer in time" >&2
           exit 1
+      - name: Add a sample approved leave (so the cover list and the substitute picker have rows)
+        # Same flow as the visual guide: the seed teacher requests leave for next week and the seed
+        # owner approves the branch 1 part, in this throwaway database only (#359). The pictures it
+        # writes stay in the runner and are not used.
+        run: pnpm exec tsx scripts/design/capture-screens.mts --only=leave
       - name: Crawl, assemble and scan the demo site
         run: pnpm demo:build
       - name: Smoke test (scripts on)

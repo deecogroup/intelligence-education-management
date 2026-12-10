@@ -55,6 +55,14 @@ async function shoot(page: Page, name: string, width: Width) {
 const guardians = eligibleGuardianPhones();
 let portalPhone: string | null = null;
 
+/** The substitute picker (#106, FEATURE_SUBSTITUTES): the first row of the cover list opens it. */
+async function openPicker(page: Page, shot: (name: string) => Promise<void>) {
+  await page.getByTestId("cover-pick").first().click();
+  await page.waitForURL(/\/staff\/leave\/cover\/[0-9a-f-]{36}$/);
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  await shot("staff-leave-picker");
+}
+
 type Ctx = { page: Page; width: Width; shot: (name: string) => Promise<void> };
 type Flow = { name: string; names: string[]; run: (c: Ctx) => Promise<void> };
 
@@ -121,11 +129,11 @@ const flows: Flow[] = [
     },
   },
   {
-    // Leave decisions (#105). The inbox shows the seeded pending requests. For the cover list the
+    // Leave decisions (#105) and the substitute picker (#106). The inbox shows the seeded pending requests. For the cover list the
     // flow, in the local fake database only, has the seed teacher request leave for next week and the
     // owner approve the branch 1 part (the seed's own leave is in January, beyond the 28-day window).
     name: "leave",
-    names: ["staff-leave-inbox", "staff-leave-cover"],
+    names: ["staff-leave-inbox", "staff-leave-cover", "staff-leave-picker"],
     async run({ page, width, shot }) {
       await staffSignIn(page, "owner");
       await page.goto(url("/staff/leave"));
@@ -136,6 +144,7 @@ const flows: Flow[] = [
         await page.goto(url("/staff/leave/cover"));
         await page.getByRole("heading", { level: 1 }).waitFor();
         await shot("staff-leave-cover");
+        await openPicker(page, shot);
         return;
       }
       const day = (n: number) => new Date(Date.now() + 7 * 3600_000 + n * 86400_000).toISOString().slice(0, 10);
@@ -166,6 +175,7 @@ const flows: Flow[] = [
       await page.goto(url("/staff/leave/cover"));
       await page.getByRole("heading", { level: 1 }).waitFor();
       await shot("staff-leave-cover");
+      await openPicker(page, shot);
     },
   },
   {

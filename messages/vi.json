@@ -6421,6 +6421,9 @@
       "noteLabel": "Ghi chú (không bắt buộc)",
       "noteHint": "Ghi chú được lưu trong nhật ký thay đổi lịch học.",
       "overrideTitle": "Giáo viên này bị trùng lịch",
+      "reason": "Lý do vẫn phân công",
+      "reasonPlaceholder": "Chọn lý do",
+      "reasonRequired": "Vui lòng chọn lý do để phân công.",
       "overrideNotAllowed": "Chỉ quản lý chi nhánh hoặc chủ trung tâm được lưu khi bị trùng lịch giáo viên. Vui lòng nhờ quản lý chi nhánh."
     },
     "done": {
