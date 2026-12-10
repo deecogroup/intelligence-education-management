@@ -926,6 +926,12 @@
       "ended_before_today": "Ngày kết thúc của ưu đãi đã qua. Vui lòng sửa ngày kết thúc trước khi kích hoạt.",
       "amount_over_fee_named": "Số tiền giảm lớn hơn học phí niêm yết của khóa học “{course}” tại {branch}. Vui lòng giảm số tiền hoặc bỏ khóa học hoặc chi nhánh đó khỏi ưu đãi."
     },
+    "leave": {
+      "duplicate": "Bạn đã gửi đơn xin nghỉ đúng thời gian này rồi. Vui lòng xem lại ở Đơn xin nghỉ của tôi.",
+      "not_active": "Đơn xin nghỉ này đã hủy trước đó. Vui lòng tải lại trang để xem mới nhất.",
+      "started": "Thời gian nghỉ đã bắt đầu nên không hủy đơn được. Vui lòng liên hệ quản lý chi nhánh.",
+      "stale": "Đơn xin nghỉ vừa được thay đổi. Vui lòng tải lại trang để xem mới nhất."
+    },
     "availability": {
       "ranges_overlap": "Các khung giờ của cùng một ngày đang chồng lên nhau. Vui lòng sửa để khung giờ không trùng nhau.",
       "day_conflict": "Một ngày không thể vừa nghỉ cả ngày vừa có giờ rảnh. Vui lòng chọn một trong hai.",
@@ -6106,7 +6112,9 @@
     "payRates": "Đơn giá dạy của tôi",
     "payRatesHint": "Đơn giá dạy tại các chi nhánh bạn đang dạy",
     "availability": "Lịch rảnh của tôi",
-    "availabilityHint": "Khung giờ bạn có thể dạy mỗi tuần và các ngày nghỉ"
+    "availabilityHint": "Khung giờ bạn có thể dạy mỗi tuần và các ngày nghỉ",
+    "leave": "Đơn xin nghỉ của tôi",
+    "leaveHint": "Gửi đơn xin nghỉ và xem kết quả duyệt của từng chi nhánh"
   },
   "myPay": {
     "title": "Lương của tôi",
@@ -6125,6 +6133,112 @@
       "barLabel": "Kỳ lương {period}: {amount}",
       "listTitle": "Các kỳ lương",
       "listHint": "Danh sách dưới đây có đủ số liệu của biểu đồ, kèm số tiền từng chi nhánh."
+    }
+  },
+  "leave": {
+    "title": "Đơn xin nghỉ",
+    "myTitle": "Đơn xin nghỉ của tôi",
+    "newTitle": "Xin nghỉ",
+    "newButton": "Xin nghỉ",
+    "intro": "Chọn ngày nghỉ. Hệ thống liệt kê các buổi dạy bị ảnh hưởng và gửi đơn đến quản lý từng chi nhánh có buổi dạy của bạn.",
+    "back": "Quay lại đơn xin nghỉ của tôi",
+    "notTeacher": {
+      "title": "Trang này dành cho giáo viên",
+      "body": "Đơn xin nghỉ của giáo viên được gửi đến quản lý chi nhánh và xem ở mục Thông báo.",
+      "link": "Xem thông báo"
+    },
+    "noProfile": {
+      "title": "Chưa có hồ sơ giáo viên",
+      "body": "Tài khoản của bạn chưa gắn với hồ sơ giáo viên đang dạy. Vui lòng liên hệ quản lý chi nhánh."
+    },
+    "form": {
+      "from": "Từ ngày",
+      "to": "Đến ngày",
+      "scope": "Thời gian nghỉ",
+      "wholeDays": "Nghỉ cả ngày",
+      "partDay": "Nghỉ một phần ngày",
+      "startsTime": "Từ giờ (ngày đầu)",
+      "endsTime": "Đến giờ (ngày cuối)",
+      "timesHint": "Để trống nếu nghỉ từ đầu ngày đầu hoặc đến hết ngày cuối. Nghỉ trong một ngày thì giờ kết thúc phải sau giờ bắt đầu.",
+      "reason": "Lý do (không bắt buộc)",
+      "reasonHint": "Chỉ giáo viên, nhân sự và quản lý chi nhánh có buổi dạy bị ảnh hưởng xem được lý do.",
+      "preview": "Xem các buổi bị ảnh hưởng",
+      "previewing": "Đang kiểm tra…",
+      "submit": "Gửi đơn xin nghỉ",
+      "submitting": "Đang gửi…",
+      "edit": "Sửa lại",
+      "submitted": "Đã gửi đơn xin nghỉ.",
+      "dateError": "Vui lòng chọn ngày hợp lệ: ngày bắt đầu không quá 30 ngày trước, ngày kết thúc không trước ngày bắt đầu và không quá 365 ngày sau đó.",
+      "timeError": "Vui lòng nhập giờ hợp lệ: nghỉ trong một ngày thì giờ kết thúc phải sau giờ bắt đầu, giờ kết thúc không là 00:00."
+    },
+    "preview": {
+      "title": "Các buổi dạy bị ảnh hưởng",
+      "total": "{count} buổi dạy trong thời gian nghỉ",
+      "goesTo": "Đơn sẽ gửi đến {count} chi nhánh.",
+      "branch": "{branch} ({count} buổi)",
+      "session": "{date} · {start}–{end} · {code} · {name}",
+      "classHidden": "Lớp không xem được",
+      "more": "Đang hiện {shown} trong {total} buổi đầu tiên.",
+      "homeOnly": "Bạn không có buổi dạy nào trong thời gian này. Đơn sẽ gửi đến quản lý chi nhánh {branch} để lưu lại.",
+      "overlapTitle": "Bạn đã có đơn xin nghỉ trùng thời gian này",
+      "overlapBody": "Bạn vẫn có thể gửi đơn mới, nhưng nên kiểm tra các đơn dưới đây trước.",
+      "overlapItem": "Đơn nghỉ {range}"
+    },
+    "status": {
+      "pending": "Chờ duyệt",
+      "approved": "Đã duyệt",
+      "partly_approved": "Duyệt một phần",
+      "declined": "Đã từ chối",
+      "withdrawn": "Đã hủy"
+    },
+    "list": {
+      "emptyTitle": "Chưa có đơn xin nghỉ",
+      "emptyBody": "Khi bạn gửi đơn xin nghỉ, đơn và kết quả duyệt của từng chi nhánh sẽ hiện ở đây.",
+      "submittedAt": "Gửi ngày {date}",
+      "reason": "Lý do",
+      "noReason": "Không ghi lý do",
+      "parts": "Chi nhánh duyệt",
+      "note": "Ghi chú: {note}",
+      "decidedAt": "Ngày {date}",
+      "started": "Đơn đã bắt đầu nên không hủy được.",
+      "more": "Xem các đơn cũ hơn"
+    },
+    "cancel": {
+      "button": "Hủy đơn",
+      "title": "Hủy đơn xin nghỉ?",
+      "body": "Các chi nhánh sẽ được báo là đơn đã hủy. Bạn không khôi phục lại được đơn này, nhưng có thể gửi đơn mới.",
+      "confirm": "Hủy đơn",
+      "keep": "Giữ đơn",
+      "cancelling": "Đang hủy…",
+      "done": "Đã hủy đơn xin nghỉ."
+    },
+    "detail": {
+      "title": "Đơn xin nghỉ của {name}",
+      "teacher": "Giáo viên",
+      "period": "Thời gian nghỉ",
+      "status": "Trạng thái",
+      "partsTitle": "Các chi nhánh",
+      "partsHint": "Mỗi chi nhánh có buổi dạy bị ảnh hưởng duyệt phần của mình.",
+      "back": "Quay lại thông báo",
+      "unknownTeacher": "Giáo viên"
+    }
+  },
+  "notifications": {
+    "title": "Thông báo",
+    "intro": "Các thông báo gửi đến bạn trong hệ thống.",
+    "emptyTitle": "Chưa có thông báo",
+    "emptyBody": "Khi có đơn xin nghỉ cần bạn xem, thông báo sẽ hiện ở đây.",
+    "markAll": "Đánh dấu đã đọc tất cả",
+    "marking": "Đang cập nhật…",
+    "unread": "Chưa đọc",
+    "open": "Xem đơn",
+    "unavailable": "Thông báo này không còn xem được.",
+    "more": "Xem thông báo cũ hơn",
+    "bell": "Thông báo",
+    "bellUnread": "Thông báo, {count} chưa đọc",
+    "kind": {
+      "requested": "{name} xin nghỉ {range}.",
+      "withdrawn": "{name} đã hủy đơn xin nghỉ {range}."
     }
   }
 }

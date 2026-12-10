@@ -176,6 +176,15 @@ export const PERMISSION_RESOURCES = [
    */
   "teacher_availability",
   /**
+   * A teacher's leave requests (issue #104, defaults rows 35, 54, 245-247): submit and cancel your
+   * own (write: teacher only; the database also lets the owner, HR and the home-branch manager
+   * submit for a teacher and the owner and HR withdraw, with no screen yet). Read: the teacher's
+   * own, the owner's, and HR's and branch managers' of the request's home branch; which parts are
+   * shown is decided by app_leave_request_parts(). Sales and accountants: none. Decisions are
+   * #105's `leave_decisions`.
+   */
+  "leave_requests",
+  /**
    * Attendance of a session (issue #41): who came, with optional notes. No tuition. Teachers
    * read and take attendance of their own sessions (`own`: the session's teacher or substitute,
    * decided per session by the database); writes are inside the attendance window for a
@@ -442,6 +451,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   teacher_availability: {
     read: { owner: "all", branch_manager: "branch", hr: "branch", accountant: "branch", sales: "branch", teacher: "own" },
     write: { owner: "all", branch_manager: "branch", hr: "branch", teacher: "own" },
+  },
+  // Teacher leave requests (issue #104): see the resource's comment.
+  leave_requests: {
+    read: { owner: "all", hr: "branch", branch_manager: "branch", teacher: "own" },
+    write: { teacher: "own" },
   },
   // Attendance (issue #41 AC7, defaults rows 22, 40 and 42 as changed by 0015): the office
   // roles and HR read the attendance of their branches; a teacher reads the sessions they teach

@@ -1,6 +1,8 @@
 import { Suspense, type ReactNode } from "react";
 import { MobileShell } from "@/components/shells/mobile-shell";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { SignedInUserMenu } from "@/components/shells/signed-in-user-menu";
+import { leaveRequestsEnabled } from "@/features/leave/flag";
 import { requireStaff } from "@/lib/auth";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 
@@ -18,7 +20,12 @@ export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
 async function ThemedShell({ children }: { children: ReactNode }) {
   const [theme, session] = await Promise.all([getTenantTheme(), requireStaff()]);
   return (
-    <MobileShell shell="teacher" theme={theme} headerEnd={<SignedInUserMenu session={session} />}>
+    <MobileShell shell="teacher" theme={theme} headerEnd={
+        <>
+          {leaveRequestsEnabled() && <NotificationBell session={session} />}
+          <SignedInUserMenu session={session} />
+        </>
+      }>
       {children}
     </MobileShell>
   );

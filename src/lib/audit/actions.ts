@@ -789,6 +789,7 @@ export const AUDIT_ENTITY_TYPES = [
   "room_booking",
   "payroll_period",
   "pay_statement",
+  "leave_request",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

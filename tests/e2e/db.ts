@@ -1092,6 +1092,34 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
   await deleteScheduleFixture(t, f);
 }
 
+/** The seeded leave request of teacher 1 (first day 2027-01-11, submitted by the seed, issue #104), as stored. */
+export async function seededLeaveRequestId(t: SeedCenter): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select id::text from leave_request where tenant_id = ${t.id} and starts_on = '2027-01-11' order by created_at, id limit 1`)) as unknown as { id: string }[];
+    if (!r) throw new Error("no seeded leave request");
+    return r.id;
+  });
+}
+
+/**
+ * Removes every leave request of one teacher with its parts, notifications and audit entries (issue #104 fixtures;
+ * the app role cannot delete them, so row-level security is lifted for these tables like the payroll fixtures do).
+ */
+export async function deleteLeaveFixtures(t: SeedCenter, teacherId: string | undefined): Promise<void> {
+  if (!teacherId) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove leave fixtures (see .env.example)");
+  await withRlsLifted(ownerUrl, ["leave_request", "leave_request_part", "notification", "audit_log", "teacher_busy_slot"], async (q) => {
+    const parts = await q<{ id: string }[]>`select id::text from leave_request_part where tenant_id = ${t.id} and teacher_id = ${teacherId}`;
+    const requests = await q<{ id: string }[]>`select id::text from leave_request where tenant_id = ${t.id} and teacher_id = ${teacherId}`;
+    await q`delete from notification where tenant_id = ${t.id} and entity_id = any(${parts.map((p) => p.id)}::uuid[])`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action like 'leave.%' and entity_id = any(${requests.map((r) => r.id)}::text[])`;
+    await q`delete from teacher_busy_slot where tenant_id = ${t.id} and teacher_id = ${teacherId} and source_type = 'leave_request_part'`;
+    await q`delete from leave_request_part where tenant_id = ${t.id} and teacher_id = ${teacherId}`;
+    await q`delete from leave_request where tenant_id = ${t.id} and teacher_id = ${teacherId}`;
+  });
+}
+
 /** The receipt of the first payment of an enrolment (issue #85), as stored. */
 export async function receiptOfEnrolment(t: SeedCenter, enrolmentId: string): Promise<{ id: string; number: string; paymentId: string }> {
   return asOwner(t, async (tx) => {

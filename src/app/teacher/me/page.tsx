@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { teacherAvailabilityEnabled } from "@/features/availability/flag";
+import { leaveRequestsEnabled } from "@/features/leave/flag";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess } from "@/lib/permissions";
 
@@ -31,6 +32,7 @@ async function TeacherMe() {
   }
   const links = [
     ...(teacherAvailabilityEnabled() ? [{ href: "/teacher/availability", label: t("availability"), hint: t("availabilityHint"), testId: "me-availability-link" }] : []),
+    ...(leaveRequestsEnabled() ? [{ href: "/teacher/leave", label: t("leave"), hint: t("leaveHint"), testId: "me-leave-link" }] : []),
     { href: "/teacher/pay", label: t("pay"), hint: t("payHint"), testId: "me-pay-link" },
     { href: "/teacher/pay-rates", label: t("payRates"), hint: t("payRatesHint"), testId: "me-pay-rates-link" },
   ];

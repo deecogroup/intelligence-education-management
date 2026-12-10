@@ -1,0 +1,108 @@
+// In-app notifications (issue #104, Platform): every signed-in staff user reads and marks their own
+// rows; the notification policies (recipient only) are the guard, this service refuses any context
+// that is not a signed-in user. Rows are written only by the database's definers (no INSERT here).
+import { sql } from "drizzle-orm";
+import type { Tx } from "@/db";
+import { fail, ok, type Result } from "@/lib/errors";
+import type { PermissionContext } from "@/lib/permissions/map";
+import { z } from "zod";
+import { MAX_NOTIFICATION_IDS, MAX_NOTIFICATIONS_PAGE, type NotificationItem } from "./types";
+
+const listSchema = z.object({ before: z.string().max(80).optional(), limit: z.number().int().min(1).max(MAX_NOTIFICATIONS_PAGE).optional() }).strict();
+const markSchema = z.union([
+  z.object({ ids: z.array(z.uuid()).max(MAX_NOTIFICATION_IDS) }).strict(),
+  z.object({ all: z.literal(true) }).strict(),
+]);
+
+const signedIn = (ctx: PermissionContext) => Boolean(ctx.userId) && Boolean(ctx.tenantId);
+const iso = (v: Date | string) => (v instanceof Date ? v : new Date(v)).toISOString();
+
+type Row = {
+  id: string;
+  kind: NotificationItem["kind"];
+  created_at: Date | string;
+  read_at: Date | string | null;
+  part_id: string | null;
+  request_id: string | null;
+  branch_id: string | null;
+  teacher_id: string | null;
+  teacher_name: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  starts_time: string | null;
+  ends_time: string | null;
+};
+
+/**
+ * The caller's notifications, newest first, 50 a page. ONE statement: the notification joined to
+ * the leave part, its request and the teacher, all under the caller's own policies; a row whose
+ * part the caller can no longer read has `leave: null`. `before` is "<created_at ISO>|<id>".
+ */
+export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: { before?: string; limit?: number } = {}): Promise<Result<{ items: NotificationItem[]; nextBefore: string | null }>> {
+  if (!signedIn(ctx)) return fail("auth.forbidden");
+  const parsed = listSchema.safeParse(raw);
+  if (!parsed.success) return fail("validation.invalid");
+  const limit = parsed.data.limit ?? MAX_NOTIFICATIONS_PAGE;
+  let cursor = sql``;
+  if (parsed.data.before) {
+    const [at, id] = parsed.data.before.split("|");
+    if (!at || !id || Number.isNaN(Date.parse(at)) || !z.uuid().safeParse(id).success) return fail("validation.invalid");
+    cursor = sql`and (n.created_at, n.id) < (${at}::timestamptz, ${id}::uuid)`;
+  }
+  const rows = (await tx.execute(sql`
+    select n.id::text, n.kind, to_char(n.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at, n.read_at,
+           p.id::text as part_id, r.id::text as request_id, p.branch_id::text as branch_id, r.teacher_id::text as teacher_id,
+           t.full_name as teacher_name, r.starts_on::text as starts_on, r.ends_on::text as ends_on,
+           to_char(r.starts_time, 'HH24:MI') as starts_time, to_char(r.ends_time, 'HH24:MI') as ends_time
+      from notification n
+      left join leave_request_part p on n.entity_type = 'leave_request_part' and p.id = n.entity_id
+      left join leave_request r on r.id = p.leave_request_id
+      left join teacher t on t.id = r.teacher_id
+     where true ${cursor}
+     order by n.created_at desc, n.id desc
+     limit ${limit + 1}`)) as unknown as Row[];
+  const page = rows.slice(0, limit);
+  const items: NotificationItem[] = page.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    createdAt: iso(r.created_at),
+    readAt: r.read_at ? iso(r.read_at) : null,
+    leave:
+      r.part_id && r.request_id && r.branch_id && r.teacher_id && r.starts_on && r.ends_on
+        ? {
+            partId: r.part_id,
+            leaveRequestId: r.request_id,
+            branchId: r.branch_id,
+            teacherId: r.teacher_id,
+            teacherName: r.teacher_name ?? "",
+            startsOn: r.starts_on,
+            endsOn: r.ends_on,
+            startsTime: r.starts_time,
+            endsTime: r.ends_time,
+          }
+        : null,
+  }));
+  const last = page[page.length - 1];
+  return ok({ items, nextBefore: rows.length > limit && last ? `${last.created_at as string}|${last.id}` : null });
+}
+
+/** How many of the caller's notifications are unread (the partial unread index). */
+export async function countUnreadNotifications(tx: Tx, ctx: PermissionContext): Promise<Result<number>> {
+  if (!signedIn(ctx)) return fail("auth.forbidden");
+  const [row] = (await tx.execute(sql`select count(*)::int as n from notification where read_at is null`)) as unknown as { n: number }[];
+  return ok(row?.n ?? 0);
+}
+
+/** Marks the given notifications (or all) read. The policy limits the update to the caller's own rows. */
+export async function markNotificationsRead(tx: Tx, ctx: PermissionContext, raw: { ids: string[] } | { all: true }): Promise<Result<{ updated: number }>> {
+  if (!signedIn(ctx)) return fail("auth.forbidden");
+  const parsed = markSchema.safeParse(raw);
+  if (!parsed.success) return fail("validation.invalid");
+  if ("ids" in parsed.data && parsed.data.ids.length === 0) return ok({ updated: 0 });
+  const rows = (await tx.execute(
+    "ids" in parsed.data
+      ? sql`update notification set read_at = now() where id = any(${`{${parsed.data.ids.join(",")}}`}::uuid[]) and read_at is null returning id`
+      : sql`update notification set read_at = now() where read_at is null returning id`,
+  )) as unknown as unknown[];
+  return ok({ updated: rows.length });
+}
