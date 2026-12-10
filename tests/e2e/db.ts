@@ -880,6 +880,9 @@ export async function deletePortalFamilyFixture(t: SeedCenter, f: PortalFamilyFi
     await tx.execute(sql`delete from exercise where class_session_id in (select id from class_session where class_id = ${f.classId})`);
     await tx.execute(sql`delete from lesson_report where class_id = ${f.classId}`);
     await tx.execute(sql`delete from attendance where class_id = ${f.classId}`);
+    // Class tests written for the portal results test (#174): results first, then their sheets.
+    await tx.execute(sql`delete from assessment where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class_assessment where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class_session where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class where id = ${f.classId}`);

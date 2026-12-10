@@ -35,7 +35,9 @@ export const ROLES: Record<Role, RoleRoutes> = {
     seeds: ["/teacher", "/teacher/availability", "/teacher/leave", "/teacher/leave/new", "/teacher/notifications"],
     prefixes: ["/teacher"],
   },
-  parent: { seeds: ["/portal"], prefixes: ["/portal"] },
+  // Parent: "Kết quả học tập" (#174, no flag) is /portal/learning/results, linked as the third tab of /portal/learning; listed as a seed
+  // too. The demo guardian is chosen among those whose child has the seeded class test result (scripts/design/lib.mts).
+  parent: { seeds: ["/portal", "/portal/learning/results"], prefixes: ["/portal"] },
 };
 
 /** Pages shown without signing in: the sign-in screens (pictures, the form is blocked) and the component page. */
