@@ -143,7 +143,7 @@ test("phone: the teacher adds a mid-course test, is refused a score above the sc
   const teacher = seedUser(SEED.A, "teacher");
   const audits = (await auditEntriesOf(SEED.A, teacher.id, "class_assessment.results_saved", since)).filter((a) => a.data?.classId === f.classId);
   expect(audits).toHaveLength(1);
-  expect(audits[0]).toMatchObject({ entity_type: "class_assessment", branch_id: B1.id, data: { addedCount: 2, changedCount: 0, removedCount: 0, maxScore: 10 } });
+  expect(audits[0]).toMatchObject({ entity_type: "class_assessment", branch_id: B1.id, data: { addedCount: 2, changedCount: 0, removedCount: 0, maxScore: "10.00" } });
   expect(JSON.stringify(audits[0].data)).not.toMatch(/8[.,]5|9[.,]5|Phát âm|Thang/);
   await expect(page.getByTestId("score-sheet-progress")).toHaveText("2 / 2 học viên đã có điểm");
   await page.evaluate(() => window.scrollTo(0, 0));

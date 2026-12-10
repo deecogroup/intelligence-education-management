@@ -121,7 +121,7 @@ describe("add a sheet (AC1, AC4)", () => {
       expect(v?.cls.code).toBe(MINE.code);
       const [entry, ...rest] = await audits(tx, id);
       expect(rest).toEqual([]);
-      expect(entry).toMatchObject({ action: "class_assessment.created", branch_id: B1, data: { classId: MINE.id, kind: "mid_course", assessedOn: DAY, maxScore: 10 } });
+      expect(entry).toMatchObject({ action: "class_assessment.created", branch_id: B1, data: { classId: MINE.id, kind: "mid_course", assessedOn: DAY, maxScore: "10.00" } });
       expect(JSON.stringify(entry.data)).not.toContain("Thang");
     });
   });
@@ -285,7 +285,7 @@ describe("change and delete a sheet", () => {
       expect(v1.sheet).toMatchObject({ kind: "end_of_course", maxScore: "100.00", scale: "Thang điểm 100 (mẫu)", version: 2 });
       expect(await rows(tx, sql`select kind, max_score::text as max, scale from assessment where class_assessment_id = ${id}`)).toEqual([{ kind: "end_of_course", max: "100.00", scale: "Thang điểm 100 (mẫu)" }]);
       const updated = (await audits(tx, id)).find((a) => a.action === "class_assessment.updated")!;
-      expect(updated.data).toMatchObject({ fields: ["kind", "maxScore", "scale"], maxScore: 100 });
+      expect(updated.data).toMatchObject({ fields: ["kind", "maxScore", "scale"], maxScore: "100.00" });
       // A stale form is refused, an unchanged one writes nothing.
       expect(await run(tx, t, () => updateSheet({ tx }, t, { id, version: 1, kind: "end_of_course", assessedOn: DAY, maxScore: "100", scale: "Thang điểm 100 (mẫu)" }))).toEqual({ ok: false, error: { code: "conflict.stale" } });
     });
@@ -369,10 +369,62 @@ describe("the student profile list (AC3)", () => {
         const c = ctxOf(role);
         expect((await run(tx, c, () => listStudentAssessments(tx, c, S1))).length, role).toBe(list.length);
       }
-      for (const role of ["hr", "sales"] as const) {
-        const c = ctxOf(role);
-        expect(await run(tx, c, () => listStudentAssessments(tx, c, S1)), role).toEqual([]);
-      }
+      const sales = ctxOf("sales");
+      expect(await run(tx, sales, () => listStudentAssessments(tx, sales, S1))).toEqual([]);
+      const hr = ctxOf("hr");
+      expect(await refused(run(tx, hr, () => listStudentAssessments(tx, hr, S1)))).toBe(true);
+    });
+  });
+
+  it("a teacher gets class results of classes they teach, never placement results or other classes' (roles.md)", async () => {
+    await rolledBack(async (tx) => {
+      const id = await make(tx, "owner");
+      const o = (await view(tx, "owner", id))!;
+      await save(tx, "owner", id, [form(o, S1, { score: "7" })]);
+      const t = ctxOf("teacher");
+      const list = await run(tx, t, () => listStudentAssessments(tx, t, S1));
+      expect(list.length).toBeGreaterThan(0);
+      expect(list.every((r) => r.kind !== "placement" && r.classCode !== null)).toBe(true);
+      expect(list.some((r) => r.classCode === MINE.code)).toBe(true);
+    });
+  });
+});
+
+describe("a substitute-only teacher (teaches a session of the class, is not its class teacher)", () => {
+  const SUB_CLASS = OTHERS;
+  const JOINED = sc.classEnrolments.find((ce) => ce.classId === SUB_CLASS.id)!;
+  /** Makes the teacher the substitute of one session of a class taught by someone else. */
+  const substitute = async (tx: Tx) => {
+    await setRequestContext(tx, ctxOf("owner"));
+    const s = sc.sessions.find((x) => x.classId === SUB_CLASS.id)!;
+    await tx.execute(sql`update class_session set substitute_teacher_id = ${TEACHER_PROFILE.id} where id = ${s.id}`);
+  };
+
+  it("reads and adds sheets, enters scores on their own sheet, but cannot change the owner's sheet", async () => {
+    await rolledBack(async (tx) => {
+      expect(SUB_CLASS.teacherId).not.toBe(TEACHER_PROFILE.id);
+      const day = JOINED.joinedOn;
+      const ownerSheet = await make(tx, "owner", SUB_CLASS.id, { assessedOn: day });
+      const t = ctxOf("teacher");
+      // Not a teacher of the class yet: 404.
+      expect(await view(tx, "teacher", ownerSheet)).toBeNull();
+      await substitute(tx);
+      // Read.
+      const seen = await view(tx, "teacher", ownerSheet);
+      expect(seen?.sheet.id).toBe(ownerSheet);
+      expect(seen?.sheet.canChange).toBe(false);
+      // Add (and enter scores on) their own sheet.
+      const mine = await make(tx, "teacher", SUB_CLASS.id, { assessedOn: day });
+      const v = (await view(tx, "teacher", mine))!;
+      expect(v.sheet.canChange).toBe(true);
+      const r = await save(tx, "teacher", mine, [form(v, JOINED.studentId, { score: "6" })]);
+      expect(r).toMatchObject({ ok: true, data: { added: 1 } });
+      // Change own sheet: allowed.
+      const up = await run(tx, t, () => updateSheet({ tx }, t, { id: mine, version: v.sheet.version, kind: "mid_course", assessedOn: day, maxScore: "20", scale: "Thang điểm 20 (mẫu)" }));
+      expect(up.ok).toBe(true);
+      // Change the owner's sheet: refused (403).
+      const ov = (await view(tx, "teacher", ownerSheet))!;
+      expect(await refused(run(tx, t, () => updateSheet({ tx }, t, { id: ownerSheet, version: ov.sheet.version, kind: "mid_course", assessedOn: day, maxScore: "20", scale: "Thang điểm 20 (mẫu)" })))).toBe(true);
     });
   });
 });

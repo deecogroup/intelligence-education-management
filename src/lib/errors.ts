@@ -370,6 +370,7 @@ export const ERROR_CODES = [
   "assessments.max_below_scores",
   "assessments.already_entered",
   "assessments.has_results",
+  "assessments.student_branch",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -702,6 +703,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "assessments.max_below_scores": 422,
   "assessments.already_entered": 409,
   "assessments.has_results": 409,
+  "assessments.student_branch": 409,
 };
 
 export type AppError = {

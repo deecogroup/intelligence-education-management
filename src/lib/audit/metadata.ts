@@ -164,13 +164,13 @@ const PROMOTION_TERMS = {
 
 /**
  * class_assessment.* (#173, migration 0116): the sheet as saved. `maxScore` is the top of the scale
- * (class_assessment.max_score, numeric(6,2), passed as a number); not a result.
+ * (class_assessment.max_score, numeric(6,2), passed as canonical decimal text, never a float); not a result.
  */
 const CLASS_ASSESSMENT_METADATA = {
   classId: z.uuid(),
   kind: z.enum(CLASS_ASSESSMENT_KINDS),
   assessedOn: DATE,
-  maxScore: z.number().positive().max(9999.99),
+  maxScore: z.string().regex(/^(?!0+(\.0+)?$)\d{1,4}(\.\d{1,2})?$/),
 };
 /** Sheet fields an update may change (class_assessment.updated metadata.fields). */
 export const CLASS_ASSESSMENT_AUDIT_FIELDS = ["kind", "assessedOn", "maxScore", "scale"] as const;

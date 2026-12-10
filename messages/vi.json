@@ -958,7 +958,8 @@
       "max_invalid": "Điểm tối đa phải là số lớn hơn 0, tối đa 2 chữ số thập phân.",
       "max_below_scores": "Đã có điểm cao hơn mức tối đa mới. Sửa hoặc xóa các điểm đó trước.",
       "already_entered": "Điểm của học viên này vừa được nhập ở nơi khác. Vui lòng tải lại trang.",
-      "has_results": "Bài kiểm tra đã có điểm. Xóa điểm của từng học viên trước khi xóa bài kiểm tra."
+      "has_results": "Bài kiểm tra đã có điểm. Xóa điểm của từng học viên trước khi xóa bài kiểm tra.",
+      "student_branch": "Học viên đang thuộc chi nhánh khác với lớp nên chưa nhập được điểm. Kiểm tra chi nhánh của học viên."
     }
   },
   "messageTemplates": {

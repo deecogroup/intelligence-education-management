@@ -464,7 +464,16 @@ export async function saveResults(deps: AssessmentDeps, ctx: PermissionContext, 
       if (e instanceof Refused) return fail("conflict.stale");
       const c = pgError(e);
       if (c.code === "23514" && c.constraint_name === "assessment_score_check") {
-        return fail("validation.invalid", { fields: {}, meta: { max: maxScore } });
+        // The screen's check passed but the database refused (the top score changed meanwhile): name the rows written with a score.
+        const fields: Record<string, ErrorCode> = {};
+        for (const r of [...plan.inserts, ...plan.updates]) if (r.score !== null) fields[`${r.studentId}.score`] = "assessments.score_above_max";
+        return fail("validation.invalid", { fields, meta: { max: maxScore } });
+      }
+      if (c.code === "23514" && c.constraint_name === "assessment_student_branch") {
+        // An owner or branch manager scoring a student whose current branch is not the class's: name the new rows.
+        const fields: Record<string, ErrorCode> = {};
+        for (const r of plan.inserts) fields[`${r.studentId}.score`] = "assessments.student_branch";
+        return fail("assessments.student_branch", { fields });
       }
       if (c.code === "23505") return fail("assessments.already_entered");
       if (c.code === "42501") throw forbidden(ctx, sheet.branchId, sheet.classId);
@@ -497,6 +506,10 @@ export type StudentAssessment = {
  * page refuses HR and teachers before this runs.
  */
 export async function listStudentAssessments(tx: Tx, ctx: PermissionContext, studentId: string): Promise<StudentAssessment[]> {
+  authorize(ctx, "read", "class_assessments", null, entity());
+  // roles.md: placement results and the profile belong to the student-records roles. A teacher (the
+  // map lets teachers read class sheets) gets only the class results of classes they teach.
+  const teacherOnly = ctx.role === "teacher";
   const rows = await tx
     .select({
       id: assessment.id,
@@ -512,7 +525,9 @@ export async function listStudentAssessments(tx: Tx, ctx: PermissionContext, stu
     })
     .from(assessment)
     .leftJoin(schoolClass, and(eq(schoolClass.tenantId, assessment.tenantId), eq(schoolClass.id, assessment.classId)))
-    .where(and(eq(assessment.tenantId, ctx.tenantId), eq(assessment.studentId, studentId), inArray(assessment.kind, ["placement", "mid_course", "end_of_course"])))
+    .where(and(eq(assessment.tenantId, ctx.tenantId), eq(assessment.studentId, studentId), inArray(assessment.kind, teacherOnly ? ["mid_course", "end_of_course"] : ["placement", "mid_course", "end_of_course"]),
+      teacherOnly ? sql`public.app_teacher_teaches_class(${assessment.classId})` : undefined,
+    ))
     .orderBy(desc(assessment.assessedOn), desc(assessment.createdAt), asc(assessment.id));
   return rows.map((r) => ({ ...r, score: canonicalDecimal(r.score), maxScore: canonicalDecimal(r.maxScore) }));
 }
@@ -540,9 +555,9 @@ async function afterRefusedWrite(tx: Tx, ctx: PermissionContext, id: string, ver
   throw forbidden(ctx, branchId, classId);
 }
 
-/** Audit metadata of a sheet (never a result, a scale label or a student). `maxScore` is the sheet's top, as a number. */
+/** Audit metadata of a sheet (never a result, a scale label or a student). `maxScore` is the sheet's top as canonical decimal text (never a float). */
 function auditSheet(classId: string, v: { kind: ClassAssessmentKind; assessedOn: string; maxScore: string }) {
-  return { classId, kind: v.kind, assessedOn: v.assessedOn, maxScore: Number(v.maxScore) };
+  return { classId, kind: v.kind, assessedOn: v.assessedOn, maxScore: canonicalDecimal(v.maxScore)! };
 }
 
 function zodFields(error: import("zod").ZodError): Record<string, ErrorCode> {
