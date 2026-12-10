@@ -39,6 +39,8 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
   const [toClassId, setToClassId] = useState("");
   const [movedOn, setMovedOn] = useState("");
   const [answer, setAnswer] = useState<{ key: string; preview: MovePreview | null; error: AppError | null } | null>(null);
+  // Bumped after a refused save, so the preview is fetched again for the same class and date.
+  const [round, setRound] = useState(0);
   const [capacityReason, setCapacityReason] = useState<OverrideReasonCode | "">("");
   const [clashReason, setClashReason] = useState<ClashOverrideReasonCode | "">("");
   const [gapConfirmed, setGapConfirmed] = useState(false);
@@ -89,7 +91,7 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
       live = false;
       clearTimeout(timer);
     };
-  }, [key, classId, member.id, toClassId, movedOn]);
+  }, [key, classId, member.id, toClassId, movedOn, round]);
 
   const current = answer && answer.key === key ? answer : null;
   const checking = key !== null && current === null;
@@ -139,6 +141,7 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
         setError(result.error);
         // The facts changed under the dialog (a place taken, an enrolment changed): look again.
         setAnswer(null);
+        setRound((n) => n + 1);
         return;
       }
       toast.success(tm("done", { name: member.fullName, code: target?.code ?? "" }));

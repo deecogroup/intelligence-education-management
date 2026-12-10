@@ -150,7 +150,8 @@ function MemberList({
         )}
       </>
     ) : null;
-  const movable = (m: RosterMember) => !!onMove && m.tag !== "trial" && !m.movedTo;
+  // Only a regular place moves (make-up and trial places: the service answers not found).
+  const movable = (m: RosterMember) => !!onMove && m.tag === "regular" && !m.movedTo;
   return (
     <>
       <div className="hidden md:block">
