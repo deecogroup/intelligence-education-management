@@ -33,7 +33,7 @@
     "lucide-react": "^1.88.0",
     "next": "16.5.1",
     "next-intl": "^4.16.4",
-    "nodemailer": "^10.6.6",
+    "nodemailer": "10.6.6",
     "pdfkit": "0.21.0",
     "pg-boss": "12.41.0",
     "postgres": "^3.4.10",

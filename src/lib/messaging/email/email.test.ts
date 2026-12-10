@@ -46,6 +46,11 @@ describe("EMAIL_DRIVER env validation", () => {
     expect(() => parseEnv({ ...prod, ...smtpEnv, DEPLOY_ENV: "staging" })).toThrow(/staging/);
   });
 
+  it("on test, smtp needs a local host (TLS is otherwise required)", () => {
+    expect(() => parseEnv({ ...smtpEnv, DEPLOY_ENV: "test" })).toThrow(/localhost/);
+    expect(parseEnv({ ...smtpEnv, EMAIL_SMTP_HOST: "127.0.0.1", DEPLOY_ENV: "test" }).EMAIL_DRIVER).toBe("smtp");
+  });
+
   it("needs the host and sender with smtp, and user and password together", () => {
     expect(() => parseEnv({ ...prod, EMAIL_DRIVER: "smtp", EMAIL_FROM: "a@yourapp.com" })).toThrow(/EMAIL_SMTP_HOST/);
     expect(() => parseEnv({ ...prod, EMAIL_DRIVER: "smtp", EMAIL_SMTP_HOST: "h" })).toThrow(/EMAIL_FROM/);

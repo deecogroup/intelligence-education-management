@@ -1,5 +1,5 @@
 // Tenant routing (issue #4). Runs before every page and route handler except build assets and
-// /api/health, and fixes the HTTP status before anything streams: with Cache Components a
+// /api/health (and /api/health/ready, /api/health/worker, /api/metrics), and fixes the HTTP status before anything streams: with Cache Components a
 // notFound() inside a page would be sent with status 200.
 //
 //   root domain, APEX_PATHS            -> 200: "/" neutral product page, "/design-system"
@@ -122,9 +122,10 @@ async function proxyRequest(request: NextRequest, forward: Headers | null) {
 
 export const config = {
   // Everything except build assets, image optimisation, the favicon and the liveness check
-  // (which must answer on any host, including the container's IP). The favicon and health
+  // (which must answer on any host, including the container's IP), the readiness and worker
+  // checks and the token-protected metrics (issue #183). The favicon and health
   // exclusions are anchored with `$` so look-alikes (`/api/healthz`, `/api/health/x`,
   // `/favicon.icoX`) still go through the proxy; the build-asset prefixes are directories.
   // Must stay a string literal (Next.js reads it statically); src/proxy.test.ts checks it.
-  matcher: ["/((?!_next/static/|_next/image$|favicon\\.ico$|api/health$).*)"],
+  matcher: ["/((?!_next/static/|_next/image$|favicon\\.ico$|api/(?:health(?:/ready|/worker)?|metrics)$).*)"],
 };

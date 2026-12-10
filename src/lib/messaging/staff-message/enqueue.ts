@@ -8,8 +8,8 @@
 // The row and its job commit or roll back together. The row holds ids only: the address is read
 // by the worker at send time and the link is minted then. Who may enqueue (also enforced by the
 // staff_message insert policy): the `system` actor any type; the owner an invitation request
-// (requested_by = themselves). The owner cannot read the row back, so no id is returned for them
-// beyond the one generated here, which is returned for both.
+// (requested_by = themselves). The id is generated here and returned for both; the owner could
+// read the row (staff_message_select) but does not need to.
 import { randomUUID } from "node:crypto";
 import { actorTypeOf, staffMessage, type RequestContext, type StaffMessageType, type Tx } from "@/db";
 import { staffMessagePayload } from "../queue/queues";

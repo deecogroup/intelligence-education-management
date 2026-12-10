@@ -1,4 +1,6 @@
+// No server-only import: the worker runs under tsx outside Next, where server-only throws.
 import { randomUUID } from "node:crypto";
+import { env, isDevLike } from "@/lib/env";
 
 /**
  * The fake email driver's outbox, for /dev/outbox: in this process's memory only, newest 200
@@ -40,6 +42,7 @@ export function addToEmailOutbox(entry: Omit<EmailOutboxEntry, "id" | "sentAt">,
 
 /** One center's emails, newest first. */
 export function readEmailOutbox(tenantId: string, now = new Date()): EmailOutboxEntry[] {
+  if (!isDevLike(env())) throw new Error("readEmailOutbox is for development and test deployments only");
   prune(now.getTime());
   return store()
     .entries.filter((e) => e.tenantId === tenantId)

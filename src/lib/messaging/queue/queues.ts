@@ -53,6 +53,14 @@ export const COMMISSION_ACCRUAL_CRON = "*/5 * * * *";
 export const COMMISSION_ACCRUAL_BATCH = 500;
 
 /**
+ * Scheduled every five minutes (issue #183, ADR 0016): raises an alert when a center has too many
+ * failed messages in the last hour or the oldest due delivery job has waited too long. No job
+ * data; it reads counts and ages only and sends nothing to families.
+ */
+export const QUEUE_ALERTS_QUEUE = "ops.queue_alerts";
+export const QUEUE_ALERTS_CRON = "*/5 * * * *";
+
+/**
  * Queue options. Retries of a channel failure (1, 5, 30 minutes, #80 AC5) are NOT pg-boss
  * retries: the worker records the attempt on the message row and sends a new job with
  * `startAfter` (./backoff.ts), so the row stays the record. pg-boss's own retry only covers an
@@ -116,6 +124,13 @@ export const QUEUES = {
     // the accrual is idempotent (a done request is never handled twice).
     retryLimit: 0,
     expireInSeconds: 600,
+    deleteAfterSeconds: 24 * 3600,
+  },
+  [QUEUE_ALERTS_QUEUE]: {
+    policy: "singleton",
+    // The next run five minutes later checks again; a retry would only repeat the same reading.
+    retryLimit: 0,
+    expireInSeconds: 120,
     deleteAfterSeconds: 24 * 3600,
   },
 } as const satisfies Record<string, Omit<Queue, "name">>;

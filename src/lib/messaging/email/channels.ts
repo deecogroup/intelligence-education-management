@@ -1,3 +1,4 @@
+// No server-only import: the worker runs under tsx outside Next, where server-only throws.
 import { env, isDevLike, type Env } from "@/lib/env";
 import { createFakeEmailChannel } from "./fake";
 import { createSmtpEmailChannel } from "./smtp";

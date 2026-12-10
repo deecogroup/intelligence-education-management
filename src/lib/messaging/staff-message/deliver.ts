@@ -40,7 +40,7 @@ export type StaffDeliverDeps = {
   /** Tests only: the minters to use instead of the registered ones. */
   minters?: StaffLinkMinters;
   /** Told the class name of an unexpected error (never its message), after it was recorded as an attempt. */
-  onUnexpectedError?: (errorName: string) => void;
+  onUnexpectedError?: (errorName: string, error: unknown) => void;
   /** Tests only: the database (defaults to the app pool). */
   db?: Db;
 };
@@ -147,7 +147,7 @@ export async function deliverStaffMessage(job: StaffMessagePayload, deps: StaffD
     const noMinter = e instanceof NoMinterError;
     const recorded = await recordUnexpectedError(payload, deps, now, noMinter).catch(() => null);
     if (!recorded) throw e;
-    deps.onUnexpectedError?.(e instanceof Error ? e.constructor.name : typeof e);
+    deps.onUnexpectedError?.(e instanceof Error ? e.constructor.name : typeof e, e);
     return recorded;
   }
   if (typeof planned === "string") return planned;
