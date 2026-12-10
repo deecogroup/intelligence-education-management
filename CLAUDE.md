@@ -79,7 +79,7 @@ analyst story → architect (schema/contract OK) → fullstack-builder → qa te
 - [ ] Meets the issue's acceptance criteria
 - [ ] Unit tests and relevant Playwright tests added and passing
 - [ ] Tenant-isolation and permission tests pass
-- [ ] Works at 375 px (phone) and 1280 px (desktop); screenshots in the PR for user-facing changes
+- [ ] Works at 375 px (phone) and 1280 px (desktop); before/after screenshots at both widths in the PR description for user-facing changes; when a screen changes substantially, refresh its image in `docs/design/` (`scripts/design/capture-screens.mts`, see `docs/design/README.md`)
 - [ ] All user-facing text in Vietnamese from the glossary; no hard-coded strings outside the i18n files
 - [ ] No secrets, real data or customer names in the diff
 - [ ] Architect approved (the only review that counts)
@@ -89,5 +89,6 @@ analyst story → architect (schema/contract OK) → fullstack-builder → qa te
 - `docs/specs/` – product spec per module, roles and permissions
 - `docs/decisions/` – decision records (`NNNN-title.md`) and `defaults.md`
 - `docs/content/` – glossary, message templates, copy guidelines
+- `docs/design/` – visual guide: screenshots of the main screens at 375 px and 1280 px
 - `docs/runbooks/` – deploy, restore, incident
 - `infra/` – infrastructure as code
