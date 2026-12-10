@@ -1,6 +1,6 @@
 # 0016 – Monitoring and alerts that travel between hosts
 
-**Status:** Proposed (drafted by the platform engineer for issue #183; the architect reviews).
+**Status:** Accepted by the architect on 2026-12-10, under the owner's delegation of technical decisions (drafted by the platform engineer for issue #183).
 Hosting is not decided (`0001-hosting.md`), so this covers only what the application does by
 itself and what stays open until the owner decides.
 
