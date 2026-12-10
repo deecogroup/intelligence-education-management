@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { withTenant } from "@/db";
 import { cashQuery, parseCashParams } from "@/features/finance-reports/cash-params";
 import { previousMonthRange } from "@/features/finance-reports/pay-commission-chart";
-import { payCommissionBranchIds, payCommissionQuery } from "@/features/finance-reports/pay-commission-params";
+import { payCommissionBranchIds, payCommissionQuery, payrollDrillHref } from "@/features/finance-reports/pay-commission-params";
 import { parseHiddenSeries, type ReportSection } from "@/features/finance-reports/series";
 import { getPayCommissionReport } from "@/features/finance-reports/pay-commission-service";
 import { monthOf, reportMonths } from "@/features/finance-reports/params";
@@ -83,6 +83,8 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
   const view = { branchId: params.branchId, from: params.from, to: params.to, hide };
   // Drill-down: the month's statements or commission lines, only where the caller may open that list.
   const hrefOf: DrillHref = (kind, month, branchId) => {
+    // The payroll list filters by month only, so a per-branch figure is plain text unless that branch is all the caller reads.
+    if (kind === "payroll-periods") return payrollDrillHref({ canPayroll, month, branchId, readableBranchIds: allowedBranchIdsFor(session, "read", "teacher_pay") });
     const query = payCommissionQuery({ branchId }).replace(/^\?/, "");
     const q = `?month=${month}${query ? `&${query}` : ""}`;
     if (kind === "commission-statements") return canStatements ? `/staff/commission/statements${q}` : null;

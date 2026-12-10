@@ -145,6 +145,32 @@ describe("periods", () => {
     expect(proposePeriod("2026-11-30", "2026-12-09")).toEqual({ startsOn: "2026-12-01", endsOn: "2026-12-31" });
   });
 
+  it("filters by month of the period's first day (issue #331), keeps counts per caller and the proposal of the whole list", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      const jan = okData(await listPayrollPeriods({ tx }, OWNER, { month: "2020-01" }));
+      const feb = okData(await listPayrollPeriods({ tx }, OWNER, { month: "2020-02" }));
+      const none = okData(await listPayrollPeriods({ tx }, OWNER, { month: "2021-06" }));
+      const all = okData(await listPayrollPeriods({ tx }, OWNER, { month: null }));
+      await as(tx, ctx("branch_manager"));
+      const bm = okData(await listPayrollPeriods({ tx }, ctx("branch_manager"), { month: "2020-01" }));
+      const bad = await listPayrollPeriods({ tx }, OWNER, { month: "2020-1; drop table payroll_period" }).then(
+        () => "returned",
+        (e: unknown) => (e instanceof Error ? e.message : "other"),
+      );
+      return { jan, feb, none, all, bm, bad };
+    });
+    expect(r.jan.periods.map((p) => p.startsOn)).toEqual(["2020-01-01"]);
+    expect(r.feb.periods.map((p) => p.startsOn)).toEqual(["2020-02-01"]);
+    expect(r.none.periods).toEqual([]);
+    expect(r.all.periods).toHaveLength(2);
+    // The proposed next period never depends on the filter.
+    expect(r.none.proposed).toEqual(r.all.proposed);
+    expect(r.jan.proposed).toEqual({ startsOn: "2020-03-01", endsOn: "2020-03-31" });
+    // A branch manager keeps seeing only their branch's counts inside the filter.
+    expect(r.bm.periods.map((p) => p.approvedCount)).toEqual([2]);
+    expect(r.bad).toContain("month must be YYYY-MM");
+  });
+
   it("opens a period, audits it, and refuses an overlap and bad dates", async () => {
     const r = await inRollback(HR, async (tx) => {
       const made = await createPayrollPeriod({ tx, request: { requestId: "req-1" } }, HR, NOV);

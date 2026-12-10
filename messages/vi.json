@@ -3279,8 +3279,8 @@
       "courseLabelOpen": "{course}: doanh thu đã ghi nhận trong tháng {earned}, công nợ {outstanding}. Xem bảng số liệu",
       "courseRest": "Các khóa học còn lại ({count, number})",
       "branchesCaption": "Doanh thu đã ghi nhận trong tháng, học phí thu trước và công nợ theo chi nhánh, cuối {month}",
-      "cellLabel": "{series}, {scope}: {amount}",
-      "cellLabelOpen": "{series}, {scope}: {amount}. {note}",
+      "cellLabel": "{scope}, {series}: {amount}",
+      "cellLabelOpen": "{scope}, {series}: {amount}. {note}",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
       "compact": {
@@ -3815,8 +3815,8 @@
         "unit": "{value}"
       },
       "enrolmentCount": "{count} ghi danh",
-      "cellLabel": "{series}, {scope}: {value}",
-      "cellLabelOpen": "{series}, {scope}: {value}. {note}",
+      "cellLabel": "{scope}, {series}: {value}",
+      "cellLabelOpen": "{scope}, {series}: {value}. {note}",
       "showTable": "Xem bảng số liệu"
     },
     "trend": {
@@ -3897,7 +3897,7 @@
       "trendTitle": "Sáu tháng, đến tháng {month}/{year}",
       "trendCaption": "Hoa hồng đã duyệt theo tháng (tổng các bảng, gồm thưởng bậc)",
       "trendHint": "Mỗi cột mở các bảng hoa hồng của tháng đó. Tháng chưa có bảng đã duyệt có cột 0.",
-      "cellLabel": "Đã duyệt, {scope}: {value}",
+      "cellLabel": "{scope}, Đã duyệt: {value}",
       "tableMonthly": "Hoa hồng đã duyệt theo tháng",
       "tableMonth": "Tháng",
       "tableApproved": "Đã duyệt (tổng các bảng)",
@@ -4151,7 +4151,7 @@
       "periodLabelProvisional": "Kỳ lương {period} (tạm tính, có buổi chưa có đơn giá)",
       "periodShort": "{period}",
       "periodShortProvisional": "{period} · Tạm tính",
-      "cellLabel": "{series}, {scope}: {amount}",
+      "cellLabel": "{scope}, {series}: {amount}",
       "rankState": {
         "approved": "Đã duyệt",
         "draft": "Bản nháp",
@@ -4181,6 +4181,10 @@
     },
     "periods": {
       "caption": "Các kỳ lương",
+      "monthFilter": "Đang lọc: kỳ lương bắt đầu trong tháng {month}/{year}",
+      "monthFilterClear": "Xem tất cả kỳ lương",
+      "emptyForMonthTitle": "Không có kỳ lương nào bắt đầu trong tháng {month}/{year}",
+      "emptyForMonthBody": "Bỏ bộ lọc để xem tất cả các kỳ lương.",
       "columns": {
         "period": "Kỳ lương",
         "status": "Trạng thái",
@@ -4713,7 +4717,7 @@
       "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
       "monthlyCaption": "{section} theo tháng",
       "branchesCaption": "{section} theo chi nhánh",
-      "cellLabel": "{series}, {scope}: {amount}",
+      "cellLabel": "{scope}, {series}: {amount}",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
       "compact": {
@@ -4771,8 +4775,8 @@
       "methodHint": "Số tiền mang sang khi chuyển khóa học hoặc chuyển chi nhánh không nằm trong tiền thu.",
       "methodValue": "{amount} ({percent}%)",
       "branchesCaption": "Tiền thu và hoàn học phí theo chi nhánh",
-      "cellLabel": "{series}, {scope}: {amount}",
-      "cellLabelOpen": "{series}, {scope}: {amount}. {note}",
+      "cellLabel": "{scope}, {series}: {amount}",
+      "cellLabelOpen": "{scope}, {series}: {amount}. {note}",
       "methodLabel": "{method}, {percent}% tiền thu: {amount}",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
@@ -5457,8 +5461,8 @@
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
       "compact": { "billion": "{value} tỷ", "million": "{value} triệu", "thousand": "{value} nghìn", "unit": "{value}" },
-      "cellLabel": "{series}, {scope}: {value}",
-      "cellLabelOpen": "{series}, {scope}: {value}. {note}",
+      "cellLabel": "{scope}, {series}: {value}",
+      "cellLabelOpen": "{scope}, {series}: {value}. {note}",
       "showTable": "Xem bảng số liệu",
       "legendLabel": "Chú thích biểu đồ",
       "legendHint": "Chọn một loại để ẩn hoặc hiện.",

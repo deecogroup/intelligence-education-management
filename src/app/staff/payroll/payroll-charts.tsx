@@ -169,10 +169,13 @@ function FoldedTable({ children }: { children: ReactNode }) {
   );
 }
 
-const hideQuery = (hide: readonly PayrollSeriesKey[]) => (hide.length > 0 ? `?hide=${hide.join(",")}` : "");
+const hideQuery = (hide: readonly PayrollSeriesKey[], month?: string | null) => {
+  const parts = [...(month ? [`month=${month}`] : []), ...(hide.length > 0 ? [`hide=${hide.join(",")}`] : [])];
+  return parts.length > 0 ? `?${parts.join("&")}` : "";
+};
 
 /** Payroll > periods: cards of the latest calculated period, then the trend of the last six, with the data folded. */
-export function PayrollTrend({ periods, hidden }: { periods: PeriodSummary[]; hidden: PayrollSeriesKey[] }) {
+export function PayrollTrend({ periods, hidden, month = null }: { periods: PeriodSummary[]; hidden: PayrollSeriesKey[]; month?: string | null }) {
   const { t, short, full } = useMoney();
   const latest = periods[0];
   if (!latest) return null;
@@ -203,7 +206,7 @@ export function PayrollTrend({ periods, hidden }: { periods: PeriodSummary[]; hi
     <div className="flex flex-col gap-6" data-testid="payroll-charts">
       <Cards period={latest} previous={previous} href={`/staff/payroll/${latest.id}`} title={`${t("latestPeriod")}: ${formatDateRange(latest.startsOn, latest.endsOn)}`} />
       <section className="flex flex-col gap-3" aria-label={t("trendCaption")}>
-        <Legend hidden={hidden} baseHref={(h) => `/staff/payroll${hideQuery(h)}`} provisional={rows.some((p) => p.unpricedLineCount > 0)} />
+        <Legend hidden={hidden} baseHref={(h) => `/staff/payroll${hideQuery(h, month)}`} provisional={rows.some((p) => p.unpricedLineCount > 0)} />
         <GroupedBars series={chartSeries} groups={groups} layout="columns-from-lg" caption={t("trendCaption")} testId="payroll-chart-trend" />
         <FoldedTable>
           <Table className={STACKED_ON_PHONE} data-testid="payroll-trend-table">

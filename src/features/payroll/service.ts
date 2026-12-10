@@ -20,6 +20,7 @@ import { todayIn } from "@/lib/format/date";
 import { allowedBranchIdsFor, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { tenantToday } from "@/lib/tenancy/today";
 import { authorizePayroll } from "./access";
+import { monthRange, parsePayrollMonth } from "./list-params";
 import { calculatePeriodSchema, createPeriodSchema, deletePeriodSchema, getStatementSchema, listStatementsSchema, proposePeriod, setPeriodStatusSchema } from "./form";
 
 export type PayrollDeps = { tx: Tx; request?: AuditRequest; now?: () => Date };
@@ -128,12 +129,16 @@ export type PayrollPeriodsScreen = {
 type PeriodAggRow = { id: string; starts_on: string; ends_on: string; status: PayrollPeriodStatus; version: number; drafts: number; approved: number; unpriced: number; any_statement: boolean };
 
 /** Periods newest first with the caller's readable statement counts: one grouped query. Not audited. */
-export async function listPayrollPeriods(deps: PayrollDeps, ctx: PermissionContext): Promise<Result<PayrollPeriodsScreen>> {
+export async function listPayrollPeriods(deps: PayrollDeps, ctx: PermissionContext, filter: { month?: string | null } = {}): Promise<Result<PayrollPeriodsScreen>> {
   const { tx } = deps;
   authorizePayroll(ctx, "read");
   const readable = allowedBranchIdsFor(ctx, "read", "teacher_pay");
   const canEdit = allowedBranchIdsFor(ctx, "write", "teacher_pay").length > 0;
   const { today, timeZone } = await tenantToday(deps, ctx.tenantId);
+  // Issue #331: `month` (already validated YYYY-MM by parsePayrollMonth, re-checked here) keeps the periods that start in it.
+  if (filter.month && !parsePayrollMonth(filter.month)) throw new Error("payroll list: month must be YYYY-MM");
+  const range = filter.month ? monthRange(filter.month) : null;
+  const monthWhere = range ? sql`where p.starts_on >= ${range.from}::date and p.starts_on < ${range.to}::date` : sql``;
   const rows = await tx.execute<PeriodAggRow>(sql`
     select p.id, p.starts_on::text as starts_on, p.ends_on::text as ends_on, p.status, p.version,
            count(distinct s.id) filter (where s.status = 'draft' and s.branch_id in (${inUuids(readable)}))::int as drafts,
@@ -143,6 +148,7 @@ export async function listPayrollPeriods(deps: PayrollDeps, ctx: PermissionConte
     from payroll_period p
     left join pay_statement s on s.tenant_id = p.tenant_id and s.period_id = p.id
     left join pay_statement_line l on l.tenant_id = s.tenant_id and l.statement_id = s.id
+    ${monthWhere}
     group by p.id
     order by p.starts_on desc`);
   const periods: PayrollPeriodItem[] = rows.map((r) => ({
@@ -156,7 +162,8 @@ export async function listPayrollPeriods(deps: PayrollDeps, ctx: PermissionConte
     unpricedLineCount: r.unpriced,
     canDelete: canEdit && r.status === "open" && r.any_statement !== true,
   }));
-  const latestEnd = periods.reduce<string | null>((m, p) => (m === null || p.endsOn > m ? p.endsOn : m), null);
+  // The proposed next period follows the latest period of all, not of the filtered list.
+  const latestEnd = range ? ((await tx.execute<{ latest: string | null }>(sql`select max(ends_on)::text as latest from payroll_period`))[0]?.latest ?? null) : periods.reduce<string | null>((m, p) => (m === null || p.endsOn > m ? p.endsOn : m), null);
   return ok({ periods, proposed: proposePeriod(latestEnd, today), today, timeZone, canEdit });
 }
 
