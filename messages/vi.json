@@ -6769,7 +6769,7 @@
       "class_assessment_results_saved": "Lưu điểm bài kiểm tra",
       "user_invited": "Mời người dùng",
       "user_invitation_resent": "Gửi lại lời mời",
-      "user_invitation_accepted": "Người dùng nhận lời mời",
+      "user_invitation_accepted": "Người dùng kích hoạt tài khoản",
       "user_updated": "Sửa thông tin người dùng",
       "user_role_changed": "Đổi vai trò người dùng",
       "user_branches_changed": "Đổi chi nhánh của người dùng",
@@ -6945,7 +6945,7 @@
   "users": {
     "metaTitle": "Người dùng",
     "title": "Người dùng",
-    "intro": "Thêm người dùng, chọn vai trò và chi nhánh. Người dùng mới nhận email có liên kết đặt mật khẩu, hiệu lực {validity}.",
+    "intro": "Thêm người dùng, chọn vai trò và chi nhánh. Người dùng mới nhận email có liên kết đặt mật khẩu, có hiệu lực trong {validity}.",
     "add": "Thêm người dùng",
     "listLabel": "Danh sách người dùng",
     "columns": {
@@ -6960,7 +6960,7 @@
     "allBranches": "Tất cả chi nhánh",
     "noBranches": "Chưa có chi nhánh",
     "neverSignedIn": "Chưa đăng nhập",
-    "currentUser": "Đang đăng nhập",
+    "currentUser": "Tài khoản hiện tại",
     "branchClosed": "{name} (đã đóng)",
     "status": {
       "invited": "Đã mời",
@@ -6977,7 +6977,7 @@
     "lastOwnerHint": "Trung tâm cần ít nhất một chủ trung tâm đang hoạt động.",
     "form": {
       "addTitle": "Thêm người dùng",
-      "addIntro": "Người dùng nhận email có liên kết đặt mật khẩu, hiệu lực {validity}.",
+      "addIntro": "Người dùng nhận email có liên kết đặt mật khẩu, có hiệu lực trong {validity}.",
       "editTitle": "Sửa người dùng",
       "editIntro": "Vai trò và chi nhánh mới có hiệu lực ở lần thao tác tiếp theo của người dùng.",
       "fullName": "Họ và tên",
@@ -6997,7 +6997,7 @@
       "deactivateBody": "Người dùng bị đăng xuất khỏi mọi thiết bị và không đăng nhập được nữa. Lịch sử điểm danh, thu tiền và hoa hồng vẫn giữ tên người dùng.",
       "deactivateConfirm": "Ngừng hoạt động",
       "reactivateTitle": "Cho người dùng hoạt động lại?",
-      "reactivateBody": "Người dùng nhận email mời mới có liên kết đặt mật khẩu, hiệu lực {validity}.",
+      "reactivateBody": "Người dùng nhận email mời mới có liên kết đặt mật khẩu, có hiệu lực trong {validity}.",
       "reactivateConfirm": "Cho hoạt động lại",
       "cancel": "Hủy"
     },
