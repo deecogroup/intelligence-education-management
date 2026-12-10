@@ -23,6 +23,8 @@
 
 ## Payroll
 
+- **Chart-first (`reports.md`, issues #326, #327).** The payroll overview leads with figure cards (total pay, teachers paid, sessions taught, draft and approved amounts, change against the previous period), a trend of pay over the last six periods with drafts shown as provisional, teachers ranked by pay in the period, and a branch comparison for users holding more than one branch; branch managers see only their branches' lines. A teacher's My pay shows a small trend of their last approved months (never drafts). The statement review and approval screens are workflow screens and stay as they are.
+
 - Monthly period (tenant setting): totals sessions and hours per teacher, applies rates, produces a statement.
 - HR or accountant reviews, adds adjustments (bonus, deduction) with a note, approves; the teacher then sees it.
 - Export to Excel or PDF. Payment happens outside the system.

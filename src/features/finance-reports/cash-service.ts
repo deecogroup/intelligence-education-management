@@ -7,7 +7,7 @@ import { todayIn } from "@/lib/format/date";
 import { authorize } from "@/lib/permissions/map";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { writeXlsx } from "@/lib/xlsx/write";
-import { buildCashReport, type CashReportModel, type CashPause, type CashPaymentGroup, type CashRefundGroup, type CashTransferGroup } from "./cash-model";
+import { buildCashReport, type CashFigures, type CashReportModel, type CashPause, type CashPaymentGroup, type CashRefundGroup, type CashTransferGroup } from "./cash-model";
 import { cashFileName, cashSheets, type CashExportLabels } from "./cash-export";
 import { monthBounds } from "./cash-params";
 
@@ -51,7 +51,8 @@ const uuidArray = (ids: readonly string[]): SQL =>
 
 type Q = { branchIds: string[]; from: string; to: string };
 
-export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: number = CASH_DETAIL_PAGE_MAX): Promise<CashReport> {
+/** The role and branch checks, the zone and the readable branches of a query: shared by the report and its totals. */
+async function cashScope(tx: Tx, ctx: StaffContext, q: Q) {
   // The role first, so an empty branch list never turns a refusal into an empty report.
   authorize(ctx, "read", "finance_reports");
   for (const id of q.branchIds) authorize(ctx, "read", "finance_reports", id);
@@ -59,24 +60,21 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
   const { startDate, endExclusiveDate, endDate } = monthBounds(q.from, q.to);
   const branchRows = q.branchIds.length ? await tx.select({ id: branch.id, name: branch.name }).from(branch).where(inArray(branch.id, q.branchIds)) : [];
   const branches = branchRows.sort((a, b) => a.name.localeCompare(b.name, "vi") || (a.id < b.id ? -1 : 1));
-  if (branches.length === 0) {
-    return { ...buildCashReport({ ...q, branches, payments: [], refunds: [], transfers: [], pauses: [] }), ...q, zone, branchIds: q.branchIds, details: { refunds: [], transfers: [], pauses: [], truncated: { refunds: false, transfers: false, pauses: false } } };
-  }
   const ids = uuidArray(branches.map((b) => b.id));
   const tenantId = ctx.tenantId;
   // Month edges are midnights of the tenant's calendar: a payment at 23:30 on the 31st (local) belongs to that month.
   const lo = sql`(${startDate}::date)::timestamp at time zone ${zone}::text`;
   const hi = sql`(${endExclusiveDate}::date)::timestamp at time zone ${zone}::text`;
   const run = async <T>(query: SQL) => (await tx.execute(query)) as unknown as T[];
-  // Whose money: the student's own row when it is visible (it is at its current branch only), else
-  // the copy kept at the branch the student left (student_former_branch, 0060), read at the money
-  // row's own branch. Never joined from a row of another branch (architecture.md §4).
-  const studentOf = (m: SQL) => sql`left join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
-            left join student_former_branch f on f.tenant_id = ${m}.tenant_id and f.branch_id = ${m}.branch_id and f.student_id = e.student_id`;
-  const whoCols = sql`e.student_id as student_id, coalesce(s.student_code, f.student_code, '') as student_code, coalesce(s.full_name, f.full_name, '') as student_name,
-                 (s.id is null) as moved_away, c.name as course_name`;
+  return { zone, branches, ids, tenantId, startDate, endDate, lo, hi, run };
+}
+type Scope = Awaited<ReturnType<typeof cashScope>>;
 
-  const [payments, refunds, transfers, pauses, dRefunds, dTransfers, dPauses] = await Promise.all([
+/** The grouped aggregates behind the totals: payments, approved refunds, carried amounts and pauses. */
+async function cashModel(q: Q, sc: Scope): Promise<CashReportModel> {
+  const { zone, branches, ids, tenantId, startDate, endDate, lo, hi, run } = sc;
+  if (branches.length === 0) return buildCashReport({ ...q, branches, payments: [], refunds: [], transfers: [], pauses: [] });
+  const [payments, refunds, transfers, pauses] = await Promise.all([
     run<{ branch_id: string; month: string; method: PaymentMethod; n: number; amt: string }>(
       sql`select p.branch_id, to_char(p.paid_at at time zone ${zone}::text, 'YYYY-MM') as month, p.method, count(*)::int as n, coalesce(sum(p.amount_vnd), 0)::text as amt
             from payment p
@@ -100,6 +98,48 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
             from pause p
            where p.tenant_id = ${tenantId}::uuid and p.branch_id = any(${ids}) and p.status = 'active' and p.starts_on <= ${endDate}::date and p.ends_on >= ${startDate}::date`,
     ),
+  ]);
+
+  return buildCashReport({
+    from: q.from,
+    to: q.to,
+    branches,
+    payments: payments.map((r): CashPaymentGroup => ({ branchId: r.branch_id, month: r.month, method: r.method, count: r.n, amountVnd: Number(r.amt) })),
+    refunds: refunds.map((r): CashRefundGroup => ({ branchId: r.branch_id, month: r.month, count: r.n, amountVnd: Number(r.amt) })),
+    transfers: transfers.map((r): CashTransferGroup => ({ branchId: r.branch_id, month: r.month, direction: r.direction, count: r.n, amountVnd: Number(r.amt) })),
+    pauses: pauses.map((r): CashPause => ({ branchId: r.branch_id, startsOn: r.starts_on, endsOn: r.ends_on })),
+  });
+}
+
+export type CashTotals = { from: string; to: string; total: CashFigures };
+
+/**
+ * Aggregates only (no lists): the totals of a range, for the change against the previous period.
+ * The same role and branch checks as getCashReport, first, and the same branch scope, so a total
+ * is never shown to a caller the report would refuse.
+ */
+export async function getCashTotals(tx: Tx, ctx: StaffContext, q: Q): Promise<CashTotals> {
+  const sc = await cashScope(tx, ctx, q);
+  const model = await cashModel(q, sc);
+  return { from: q.from, to: q.to, total: model.total };
+}
+
+export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: number = CASH_DETAIL_PAGE_MAX): Promise<CashReport> {
+  const sc = await cashScope(tx, ctx, q);
+  const { zone, branches, ids, tenantId, startDate, endDate, lo, hi, run } = sc;
+  const model = await cashModel(q, sc);
+  if (branches.length === 0) {
+    return { ...model, ...q, zone, branchIds: q.branchIds, details: { refunds: [], transfers: [], pauses: [], truncated: { refunds: false, transfers: false, pauses: false } } };
+  }
+  // Whose money: the student's own row when it is visible (it is at its current branch only), else
+  // the copy kept at the branch the student left (student_former_branch, 0060), read at the money
+  // row's own branch. Never joined from a row of another branch (architecture.md §4).
+  const studentOf = (m: SQL) => sql`left join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
+            left join student_former_branch f on f.tenant_id = ${m}.tenant_id and f.branch_id = ${m}.branch_id and f.student_id = e.student_id`;
+  const whoCols = sql`e.student_id as student_id, coalesce(s.student_code, f.student_code, '') as student_code, coalesce(s.full_name, f.full_name, '') as student_name,
+                 (s.id is null) as moved_away, c.name as course_name`;
+
+  const [dRefunds, dTransfers, dPauses] = await Promise.all([
     run<{ id: string; branch_id: string; amount_vnd: string; paid_on: string; effective_on: string; method: PaymentMethod | null; ends_enrolment: boolean } & Row>(
       sql`select r.id, r.branch_id, r.amount_vnd, to_char(r.paid_at at time zone ${zone}::text, 'YYYY-MM-DD') as paid_on, r.effective_on::text as effective_on, r.method, r.ends_enrolment,
                  ${whoCols}
@@ -132,15 +172,6 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
     ),
   ]);
 
-  const model = buildCashReport({
-    from: q.from,
-    to: q.to,
-    branches,
-    payments: payments.map((r): CashPaymentGroup => ({ branchId: r.branch_id, month: r.month, method: r.method, count: r.n, amountVnd: Number(r.amt) })),
-    refunds: refunds.map((r): CashRefundGroup => ({ branchId: r.branch_id, month: r.month, count: r.n, amountVnd: Number(r.amt) })),
-    transfers: transfers.map((r): CashTransferGroup => ({ branchId: r.branch_id, month: r.month, direction: r.direction, count: r.n, amountVnd: Number(r.amt) })),
-    pauses: pauses.map((r): CashPause => ({ branchId: r.branch_id, startsOn: r.starts_on, endsOn: r.ends_on })),
-  });
   const name = new Map(branches.map((b) => [b.id, b.name]));
   const who = (r: Row) => ({ studentId: r.student_id, studentCode: r.student_code, studentName: r.student_name, courseName: r.course_name, movedAway: r.moved_away });
   return {

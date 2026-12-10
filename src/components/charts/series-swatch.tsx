@@ -10,3 +10,8 @@ export function SeriesSwatch({ color, pattern, outline = false }: { color: Chart
     />
   );
 }
+
+/** Legend swatch of the "unfinished" marker (GroupedBars' provisional bar): a dashed outline, no series colour. Decorative. */
+export function ProvisionalSwatch() {
+  return <span aria-hidden className="inline-block size-4 shrink-0 rounded-sm border-2 border-dashed border-foreground bg-transparent" />;
+}

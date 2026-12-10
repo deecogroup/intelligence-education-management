@@ -17,7 +17,7 @@
 - **Promotion setup:** name, type, value, courses, branches, dates, combinable, optional usage limit, creator. Automatic expiry.
 - **Manual discount request** from the enrolment screen with a notification to the owner; decision and reason logged.
 - **Vouchers:** codes with value, expiry and usage limit; gifts recorded on the enrolment.
-- **Reports:** discounts per month by type and branch, referrals and rewards, promotion usage.
+- **Reports:** discounts per month by type and branch, referrals and rewards, promotion usage. Chart-first (`reports.md`, issue #166): figure cards with change against the previous period; trend of discounts by type; referrals recorded, enrolled and rewarded; promotions ranked by times used and total discount; branch comparison for users with more than one branch; tables folded underneath.
 
 ## Key screens
 
