@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AUDIT_ACTIONS, AUDIT_RESTRICTED_ACTIONS, auditActionCategory } from "@/lib/audit/actions";
 import type { PermissionContext } from "@/lib/permissions/map";
 import type { StaffRole } from "@/db/schema";
-import { canReadAuditFamily, changesFor, extractChanges } from "./changes";
+import { auditActorOf, canReadAuditFamily, changesFor, extractChanges, kindOf, valueLabelNamespace } from "./changes";
 
 const X = "0a1b2c3d-1111-4222-8333-444455556666";
 const Y = "0a1b2c3d-1111-4222-8333-444455556667";
@@ -11,14 +11,14 @@ const ctx = (role: StaffRole, branchIds = [X]): PermissionContext => ({ tenantId
 describe("old and new values (AC2)", () => {
   it("pairs oldX with newX and previousX with x", () => {
     expect(extractChanges({ oldFeeVnd: 1_000_000, newFeeVnd: 1_200_000, previousStatus: "draft", status: "active", courseId: X })).toEqual([
-      { field: "feeVnd", before: 1_000_000, after: 1_200_000, money: true },
-      { field: "status", before: "draft", after: "active", money: false },
+      { field: "feeVnd", before: 1_000_000, after: 1_200_000, kind: "money" },
+      { field: "status", before: "draft", after: "active", kind: "plain" },
     ]);
   });
 
   it("names a setting change by the setting key, and keeps a null old value", () => {
     expect(extractChanges({ setting: "schedule.travel_buffer_minutes", oldValue: null, newValue: 45, wasDefault: true, isDefault: false })).toEqual([
-      { field: "schedule.travel_buffer_minutes", before: null, after: 45, money: false },
+      { field: "schedule.travel_buffer_minutes", before: null, after: 45, kind: "plain" },
     ]);
   });
 
@@ -31,6 +31,48 @@ describe("old and new values (AC2)", () => {
     const [c] = extractChanges({ oldNote: "x".repeat(500), newNote: { a: 1 } });
     expect(typeof c.before === "string" && c.before.length).toBe(201);
     expect(c.after).toBe('{"a":1}');
+  });
+});
+
+describe("kinds of value", () => {
+  it("marks instants and days by what the values are, money by the name", () => {
+    expect(kindOf("startsAt", "2026-12-08T03:00:00.000Z", "2026-12-08T05:00:00Z")).toBe("instant");
+    expect(kindOf("effectiveFrom", "2026-12-01", "2026-12-08")).toBe("date");
+    expect(kindOf("feeVnd", 1, 2)).toBe("money");
+    expect(kindOf("status", "draft", "active")).toBe("plain");
+    expect(kindOf("note", "2026-12-08T03:00:00Z", "free text")).toBe("plain");
+  });
+
+  it("gives times of a moved session the instant kind and leaves out ids", () => {
+    const changes = extractChanges({
+      previousStartsAt: "2026-12-08T03:00:00.000Z",
+      startsAt: "2026-12-09T05:00:00.000Z",
+      previousRoomId: X,
+      roomId: Y,
+      newTeacherId: Y,
+      previousMasked: "090****123",
+      masked: "090****456",
+    });
+    expect(changes).toEqual([
+      { field: "startsAt", before: "2026-12-08T03:00:00.000Z", after: "2026-12-09T05:00:00.000Z", kind: "instant" },
+      { field: "masked", before: "090****123", after: "090****456", kind: "plain" },
+    ]);
+  });
+
+  it("finds the label table of a status-like value, or none", () => {
+    expect(valueLabelNamespace("attendance", "status")).toBe("attendance.status");
+    expect(valueLabelNamespace("pay_rate", "unit")).toBe("payRates.units");
+    expect(valueLabelNamespace("tenant_setting", "value")).toBeNull();
+  });
+});
+
+describe("actors", () => {
+  const base = { actor_user_id: null, actor_name: null, action: "room.updated", entity_type: "room" };
+  it("shows family members in the portal as the portal, never as a deleted account", () => {
+    expect(auditActorOf({ ...base, actor_type: "anonymous", action: "portal.sign_in", entity_type: "portal_account" })).toEqual({ type: "portal" });
+    expect(auditActorOf({ ...base, actor_type: "anonymous" })).toEqual({ type: "anonymous" });
+    expect(auditActorOf({ ...base, actor_type: "user", actor_user_id: X, actor_name: "A" })).toEqual({ type: "user", userId: X, name: "A" });
+    expect(auditActorOf({ ...base, actor_type: "platform" })).toEqual({ type: "platform" });
   });
 });
 

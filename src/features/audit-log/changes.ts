@@ -5,10 +5,62 @@
 // entry from other roles, and this repeats the rule so it stays right if access is widened.
 import { auditActionCategory, type AuditAction, type AuditRestrictedCategory } from "@/lib/audit/actions";
 import { can, type PermissionContext } from "@/lib/permissions/map";
-import type { AuditChange, AuditValue } from "./types";
+import type { AuditActor, AuditChange, AuditValue, AuditValueKind } from "./types";
 
 const MONEY_KEY = /vnd$/i;
 const MAX_TEXT = 200;
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+// Ids are not shown: a short uuid tells a person nothing (the record column has the entry's own).
+const ID_KEY = /Id$/;
+
+/** How a pair is shown: by its name (VND) or by what its values look like (an instant or a day). */
+export function kindOf(field: string, before: AuditValue, after: AuditValue): AuditValueKind {
+  if (MONEY_KEY.test(field)) return "money";
+  const strings = [before, after].filter((v): v is string => typeof v === "string");
+  if (strings.length > 0 && strings.every((v) => ISO_INSTANT.test(v))) return "instant";
+  if (strings.length > 0 && strings.every((v) => ISO_DAY.test(v))) return "date";
+  return "plain";
+}
+
+/**
+ * Where the Vietnamese label of a status-like value lives in messages/vi.json, by entity type and
+ * field. No entry = the raw code is shown.
+ */
+const VALUE_LABELS: Record<string, string> = {
+  "attendance.status": "attendance.status",
+  "lesson_report.coverage": "lessonReport.coverage",
+  "pay_rate.unit": "payRates.units",
+  "payroll_period.status": "payroll.status",
+  "promotion.status": "promotions.states",
+  "student.status": "students.status",
+  "enrolment.status": "students.profile.enrolmentStatus",
+  "class.status": "classes.status",
+  "class_session.status": "timetable.status",
+  "course.status": "courses.status",
+  "room.status": "rooms.status",
+  "teacher.status": "teachers.status",
+  "refund.status": "refunds.status",
+  "renewal.status": "renewals.status",
+  "leave_request.status": "leave.status",
+  "makeup_credit.status": "makeupCredits.status",
+  "follow_up_task.status": "followUpTasks.status",
+  "commission_statement.status": "commissionStatements.status",
+};
+
+/** The messages namespace for the values of `field` on `entityType`, or null. */
+export function valueLabelNamespace(entityType: string, field: string): string | null {
+  return VALUE_LABELS[`${entityType}.${field}`] ?? null;
+}
+
+/** Who did it, as shown. Family members in the portal are stored as `anonymous` (they are not staff). */
+export function auditActorOf(r: { actor_type: "user" | "anonymous" | "system" | "platform"; actor_user_id: string | null; actor_name: string | null; action: string; entity_type: string }): AuditActor {
+  if (r.actor_type === "user" && r.actor_user_id) return { type: "user", userId: r.actor_user_id, name: r.actor_name };
+  if (r.actor_type === "user" || r.actor_type === "anonymous") {
+    return r.action.startsWith("portal.") || r.entity_type === "portal_account" ? { type: "portal" } : { type: "anonymous" };
+  }
+  return { type: r.actor_type };
+}
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -35,23 +87,23 @@ export function extractChanges(data: Record<string, unknown> | null): AuditChang
     const m = /^(old|previous)([A-Z].*)$/.exec(key);
     if (!m) continue;
     const field = lowerFirst(m[2]);
+    if (ID_KEY.test(field)) continue;
     const afterKey = m[1] === "old" ? `new${m[2]}` : field;
     used.add(key);
     const hasAfter = Object.hasOwn(data, afterKey);
     if (hasAfter) used.add(afterKey);
-    out.push({
-      field: field === "value" && settingKey ? settingKey : field,
-      before: plain(raw) ?? null,
-      after: hasAfter ? (plain(data[afterKey]) ?? null) : null,
-      money: MONEY_KEY.test(field),
-    });
+    const before = plain(raw) ?? null;
+    const after = hasAfter ? (plain(data[afterKey]) ?? null) : null;
+    out.push({ field: field === "value" && settingKey ? settingKey : field, before, after, kind: kindOf(field, before, after) });
   }
   // A `newX` with no old counterpart (a row created): shown with an empty "before".
   for (const [key, raw] of Object.entries(data)) {
     const m = /^new([A-Z].*)$/.exec(key);
     if (!m || used.has(key)) continue;
     const field = lowerFirst(m[1]);
-    out.push({ field, before: null, after: plain(raw) ?? null, money: MONEY_KEY.test(field) });
+    if (ID_KEY.test(field)) continue;
+    const after = plain(raw) ?? null;
+    out.push({ field, before: null, after, kind: kindOf(field, null, after) });
   }
   return out;
 }

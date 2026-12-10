@@ -6274,6 +6274,7 @@
       "system": "Hệ thống",
       "platform": "Bộ phận hỗ trợ",
       "anonymous": "Người chưa đăng nhập",
+      "portal": "Phụ huynh / học sinh",
       "deletedUser": "Tài khoản đã xóa"
     },
     "noBranch": "Toàn trung tâm",
@@ -6297,7 +6298,8 @@
       "revenueTargetVnd": "Chỉ tiêu doanh thu",
       "enrolmentTarget": "Chỉ tiêu ghi danh",
       "startsAt": "Bắt đầu",
-      "endsAt": "Kết thúc"
+      "endsAt": "Kết thúc",
+      "masked": "Số điện thoại"
     },
     "empty": {
       "title": "Chưa có thao tác nào",

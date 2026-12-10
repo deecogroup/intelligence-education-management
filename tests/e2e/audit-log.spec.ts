@@ -6,7 +6,11 @@ import { signIn, signInTagged } from "./sign-in";
 // Audit log viewer (issue #180) on the seeded fake center A, at 375 px and 1280 px. Each project (phone, desktop)
 // inserts its own fake entries (tagged by a fixed fake entity id), cleans them and the audit_log.viewed entries it
 // caused. Screenshots (not committed) go to SHOTS_DIR when set.
-test.use({ deviceScaleFactor: 2 });
+// Every request of this spec carries its own user agent, so the audit_log.viewed entries it causes can be
+// removed without touching those of specs running in parallel.
+const AGENT = auditMarker();
+const OTHER_AGENT = auditMarker();
+test.use({ deviceScaleFactor: 2, userAgent: AGENT });
 const A = SEED.A;
 const OWNER = seedUser(A, "owner");
 const BM = seedUser(A, "branch_manager");
@@ -23,16 +27,16 @@ let entity = "";
 let started = new Date();
 test.beforeAll(async ({}, info) => {
   started = new Date();
-  entity = info.project.name === "phone" ? "a1801800-0000-4000-8000-000000000001" : "a1801800-0000-4000-8000-000000000002";
+  entity = info.project.name === "phone" ? "a1801801-0000-4000-8000-000000000001" : "a1801802-0000-4000-8000-000000000002";
   await deleteAuditFixture(A, entity);
   await insertAuditFixture(A, entity, CENTER_A.branch1);
 });
 test.afterAll(async () => {
   await deleteAuditFixture(A, entity);
-  await deleteAuditViewedSince(A, started);
+  await deleteAuditViewedSince(A, started, [AGENT, OTHER_AGENT]);
 });
 
-const mine = (page: Page) => visibleRows(page).filter({ hasText: "a1801800" });
+const mine = (page: Page) => visibleRows(page).filter({ hasText: entity.slice(0, 8) });
 
 test("owner sees entries newest first with time, user, action, record and branch", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
@@ -71,6 +75,17 @@ test("owner filters by action, user and dates, and sees old and new values", asy
   await expect(fee.locator('[data-testid="audit-new"]')).toContainText("1.200.000");
   await shot(page, "old-new");
 
+  // Times of a moved session are shown in the tenant's zone (Asia/Ho_Chi_Minh, UTC+7), 24-hour, without ids.
+  await page.goto(url(baseURL, "?action=class_session.moved&from=2020-01-01"));
+  const moved = mine(page);
+  await expect(moved).toHaveCount(1);
+  // Start 03:00 UTC -> 10:00 local, 05:30 UTC -> 12:30; end 04:30 UTC -> 11:30, 07:00 UTC -> 14:00.
+  await expect(moved.locator('[data-testid="audit-old"]')).toContainText(["08/12/2026 11:30", "08/12/2026 10:00"]);
+  await expect(moved.locator('[data-testid="audit-new"]')).toContainText(["09/12/2026 14:00", "09/12/2026 12:30"]);
+  await expect(moved).not.toContainText("T03:00");
+  await expect(moved).not.toContainText("a1801803-0000-4000-8000-0000000000aa");
+  await shot(page, "old-new-times");
+
   // The user filter: the branch manager's entry is 10 days old, so it needs a wider range than the default
   // day, and the owner's entry drops out.
   await page.goto(url(baseURL, `?user=${BM.id}&action=setting.changed`));
@@ -105,7 +120,7 @@ test("a branch manager gets the refusal and no entries", async ({ page, baseURL 
 });
 
 test("opening the page writes one audit_log.viewed with the filters used", async ({ browser, baseURL }, info) => {
-  const agent = auditMarker();
+  const agent = OTHER_AGENT;
   const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", agent, info.project.use.viewport ?? null);
   const since = new Date(Date.now() - 5_000);
   const from = info.project.name === "phone" ? "2026-01-02" : "2026-01-03";

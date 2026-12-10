@@ -24,11 +24,12 @@ export type AuditLogFilters = {
  */
 export type AuditLogCursor = { occurredAt: string; id: string };
 
-/** Who did it: a staff login, the system (worker, seed), platform support, or someone not signed in. */
+/** Who did it: a staff login, the system (worker, seed), platform support, a family member in the portal, or someone not signed in. */
 export type AuditActor =
   | { type: "user"; userId: string; name: string | null }
   | { type: "system" }
   | { type: "platform" }
+  | { type: "portal" }
   | { type: "anonymous" };
 
 /** One old/new pair shown on an entry (`oldX`/`newX` or `previousX`/`x` in the entry's data). */
@@ -38,9 +39,10 @@ export type AuditChange = {
   /** Plain values only (string, number, boolean) or null for "nothing". */
   before: AuditValue;
   after: AuditValue;
-  /** The field carries VND (its name ends in `Vnd`): shown as money. */
-  money: boolean;
+  /** How to show the values: VND money, an instant (tenant time zone), a calendar date, or as they are. */
+  kind: AuditValueKind;
 };
+export type AuditValueKind = "money" | "instant" | "date" | "plain";
 export type AuditValue = string | number | boolean | null;
 
 export type AuditLogRow = {

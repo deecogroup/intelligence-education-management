@@ -14,11 +14,10 @@ import { localMidnightUtc } from "@/features/commission/form";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { auditPageView, type PageViewRequest } from "@/lib/audit";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
-import { changesFor } from "./changes";
+import { auditActorOf, changesFor } from "./changes";
 import { viewedMetadata } from "./params";
 import {
   AUDIT_LOG_PAGE_SIZE,
-  type AuditActor,
   type AuditLogCursor,
   type AuditLogFilters,
   type AuditLogPage,
@@ -49,19 +48,12 @@ type RowDb = {
   data: Record<string, unknown> | null;
 };
 
-const actorOf = (r: RowDb): AuditActor =>
-  r.actor_type === "user" && r.actor_user_id
-    ? { type: "user", userId: r.actor_user_id, name: r.actor_name }
-    : r.actor_type === "user"
-      ? { type: "anonymous" }
-      : { type: r.actor_type };
-
 function toRow(ctx: PermissionContext, r: RowDb): AuditLogRow {
   const shown = changesFor(ctx, r.action, r.data, r.branch_id);
   return {
     id: r.id,
     occurredAt: new Date(r.occurred_at),
-    actor: actorOf(r),
+    actor: auditActorOf(r),
     action: r.action,
     entityType: r.entity_type,
     entityId: r.entity_id,

@@ -97,7 +97,7 @@ describe("audit log viewer service", () => {
       expect(room.branchId).toBe(B1);
       expect(room.branchName).toBe(A.branches[0].name);
       expect(fee.actor).toMatchObject({ type: "user", userId: userOf("owner").id, name: userOf("owner").fullName });
-      expect(fee.changes).toEqual([{ field: "feeVnd", before: 1_000_000, after: 1_200_000, money: true }]);
+      expect(fee.changes).toEqual([{ field: "feeVnd", before: 1_000_000, after: 1_200_000, kind: "money" }]);
       expect(fee.masked).toBe(false);
     });
   });

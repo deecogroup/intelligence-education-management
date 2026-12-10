@@ -1,8 +1,9 @@
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { AuditChange, AuditLogRow, AuditValue } from "@/features/audit-log/types";
-import { formatDateTime } from "@/lib/format/date";
+import type { AuditChange, AuditLogRow, AuditValue, AuditValueKind } from "@/features/audit-log/types";
+import { valueLabelNamespace } from "@/features/audit-log/changes";
+import { formatDate, formatDateTime } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 
 // The entries of the audit log (issue #180 AC1, AC2): a table from the lg breakpoint, cards below
@@ -36,15 +37,22 @@ function Actor({ row }: { row: AuditLogRow }) {
   );
 }
 
-function Value({ value, money }: { value: AuditValue; money: boolean }) {
+function Value({ value, kind, timeZone, namespace }: { value: AuditValue; kind: AuditValueKind; timeZone: string; namespace: string | null }) {
   const t = useTranslations("auditLog");
+  const all = useTranslations();
   if (value === null) return <span className="text-muted-foreground">{t("changes.none")}</span>;
   if (typeof value === "boolean") return <>{value ? t("changes.yes") : t("changes.no")}</>;
-  if (money && typeof value === "number") return <span className="tabular-nums">{formatVnd(value)}</span>;
+  if (kind === "money" && typeof value === "number") return <span className="tabular-nums">{formatVnd(value)}</span>;
+  if (kind === "instant" && typeof value === "string") {
+    const at = new Date(value);
+    if (!Number.isNaN(at.getTime())) return <span className="tabular-nums">{formatDateTime(at, timeZone)}</span>;
+  }
+  if (kind === "date" && typeof value === "string") return <span className="tabular-nums">{formatDate(value)}</span>;
+  if (namespace && typeof value === "string" && /^[a-z_]+$/.test(value) && all.has(`${namespace}.${value}`)) return <>{all(`${namespace}.${value}`)}</>;
   return <>{String(value)}</>;
 }
 
-function Changes({ row }: { row: AuditLogRow }) {
+function Changes({ row, view }: { row: AuditLogRow; view: AuditListView }) {
   const t = useTranslations("auditLog");
   if (row.masked) {
     return (
@@ -63,12 +71,12 @@ function Changes({ row }: { row: AuditLogRow }) {
           <dd className="break-words">
             <span className="sr-only">{t("changes.old")}: </span>
             <span data-testid="audit-old">
-              <Value value={c.before} money={c.money} />
+              <Value value={c.before} kind={c.kind} timeZone={view.timeZone} namespace={valueLabelNamespace(row.entityType, c.field)} />
             </span>
             <span aria-hidden> → </span>
             <span className="sr-only">, {t("changes.new")}: </span>
             <span data-testid="audit-new" className="font-medium">
-              <Value value={c.after} money={c.money} />
+              <Value value={c.after} kind={c.kind} timeZone={view.timeZone} namespace={valueLabelNamespace(row.entityType, c.field)} />
             </span>
           </dd>
         </div>
@@ -102,7 +110,7 @@ export function AuditTable({ rows, view }: { rows: AuditLogRow[]; view: AuditLis
                 </TableCell>
                 <TableCell className="align-top whitespace-normal">
                   <span className="break-words">{action(r.action)}</span>
-                  <Changes row={r} />
+                  <Changes row={r} view={view} />
                 </TableCell>
                 <TableCell className="align-top whitespace-normal">
                   {rec.type}
@@ -143,7 +151,7 @@ export function AuditCards({ rows, view }: { rows: AuditLogRow[]; view: AuditLis
               <dt className="text-muted-foreground">{t("columns.branch")}</dt>
               <dd className="break-words">{r.branchName ?? t("noBranch")}</dd>
             </dl>
-            <Changes row={r} />
+            <Changes row={r} view={view} />
           </li>
         );
       })}

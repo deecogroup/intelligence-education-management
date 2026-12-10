@@ -2851,6 +2851,9 @@ export async function insertAuditFixture(t: SeedCenter, entityId: string, branch
                 ${o.data === null ? null : JSON.stringify(o.data)}::jsonb, now() - make_interval(days => ${o.daysAgo ?? 0}))`);
     await put({ actor: "user", userId: seedUser(t, "owner").id, action: "course.fee_changed", entityType: "course", branch: null, data: { oldFeeVnd: 1_000_000, newFeeVnd: 1_200_000 } });
     await put({ actor: "user", userId: bm.id, action: "setting.changed", entityType: "tenant_setting", branch: null, data: { setting: "schedule.travel_buffer_minutes", oldValue: 30, newValue: 45, wasDefault: true, isDefault: false }, daysAgo: 10 });
+    await put({ actor: "user", userId: bm.id, action: "class_session.moved", entityType: "class_session", branch: branchId, daysAgo: 1,
+      data: { previousStartsAt: "2026-12-08T03:00:00.000Z", startsAt: "2026-12-09T05:30:00.000Z", previousEndsAt: "2026-12-08T04:30:00.000Z", endsAt: "2026-12-09T07:00:00.000Z",
+              previousRoomId: "a1801803-0000-4000-8000-0000000000aa", roomId: "a1801803-0000-4000-8000-0000000000bb" } });
     await put({ actor: "platform", userId: null, action: "room.updated", entityType: "room", branch: branchId, data: null });
     await put({ actor: "system", userId: null, action: "renewal.created", entityType: "renewal", branch: branchId, data: null });
   });
@@ -2865,11 +2868,15 @@ export async function deleteAuditFixture(t: SeedCenter, entityId: string): Promi
   });
 }
 
-/** Removes the `audit_log.viewed` entries written since `since` (opening the viewer writes one each time). */
-export async function deleteAuditViewedSince(t: SeedCenter, since: Date): Promise<void> {
+/**
+ * Removes the `audit_log.viewed` entries written since `since` by requests sent with one of
+ * `userAgents` (auditMarker()), so another spec running in parallel keeps its own entries.
+ */
+export async function deleteAuditViewedSince(t: SeedCenter, since: Date, userAgents: string[]): Promise<void> {
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove audit_log.viewed entries (see .env.example)");
   await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
-    await q`delete from audit_log where tenant_id = ${t.id} and action = 'audit_log.viewed' and occurred_at >= ${since.toISOString()}::timestamptz`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action = 'audit_log.viewed' and user_agent in ${q(userAgents)}
+      and occurred_at >= ${since.toISOString()}::timestamptz`;
   });
 }
