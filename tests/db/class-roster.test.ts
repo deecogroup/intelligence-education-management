@@ -501,7 +501,7 @@ describe("roster view (AC5, AC7)", () => {
     });
     expect(out.m!.current.map((r) => r.studentId).sort()).toEqual(seeded.map((r) => r.studentId).sort());
     expect(out.m!.current[0].joinedOn).toBe(C1.startDate);
-    expect(Object.keys(out.m!.current[0]).sort()).toEqual(["fullName", "id", "joinedOn", "leftOn", "studentCode", "studentId", "tag"]);
+    expect(Object.keys(out.m!.current[0]).sort()).toEqual(["fullName", "id", "joinedOn", "leftOn", "movedFrom", "movedTo", "studentCode", "studentId", "tag"]);
     expect(out.m).toMatchObject({ canEdit: true, namesOnly: false, canOverride: true });
     expect(out.acc).toMatchObject({ canEdit: false, namesOnly: false });
     expect(out.acc!.current).toHaveLength(seeded.length);

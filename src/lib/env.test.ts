@@ -25,6 +25,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_CLOSURE_REPLAN: "yes" })).toThrow();
   });
 
+  it("switches the student move (#144) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_STUDENT_MOVE).toBe("off");
+    expect(parseEnv({ FEATURE_STUDENT_MOVE: "on" }).FEATURE_STUDENT_MOVE).toBe("on");
+    expect(() => parseEnv({ FEATURE_STUDENT_MOVE: "yes" })).toThrow();
+  });
+
   it("switches the substitute picker (#106) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_SUBSTITUTES).toBe("off");
     expect(parseEnv({ FEATURE_SUBSTITUTES: "on" }).FEATURE_SUBSTITUTES).toBe("on");

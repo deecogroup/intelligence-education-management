@@ -113,6 +113,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_SESSION_CHANGES must be on or off" })),
+    // Moving a student to another class of the same course (#144): the roster action "Chuyển lớp".
+    // Off by default; stays off in production until the parent message (follow-up) lands.
+    FEATURE_STUDENT_MOVE: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_STUDENT_MOVE must be on or off" })),
     // Staff weekly calendar by room, class or teacher (#140): "on" shows it at /staff/schedule. Off by
     // default (that address keeps the placeholder); the service and the database rules are always in place.
     FEATURE_WEEKLY_CALENDAR: z
