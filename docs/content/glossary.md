@@ -300,6 +300,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `midCourseTest` | Kiểm tra giữa khóa | | |
 | `endOfCourseTest` | Kiểm tra cuối khóa | | |
 | `score` | Điểm | | |
+| `scoreScale` | Thang điểm | | Scale a class test is marked on (#173), e.g. "Thang điểm 10", with a maximum (`maxScore`, Điểm tối đa). Decimal comma: 7,5. |
+| `classAssessment` | Bài kiểm tra của lớp | | One class test (kind, date, scale) with a score per student (#173). Staff: Lớp học > tab Bài kiểm tra; teachers: button on the session page. |
 
 ## 7. Tuition, payments and finance
 
