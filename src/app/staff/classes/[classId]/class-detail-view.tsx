@@ -46,12 +46,15 @@ export function ClassDetailView({
   tab,
   sessionEditor,
   history,
+  assessments,
 }: {
   detail: ClassDetail;
   branchName: string | null;
   isTeacher: boolean;
   roster: ClassRoster | null;
-  tab: "sessions" | "roster";
+  tab: "sessions" | "roster" | "assessments";
+  /** The class's tests tab (#173) is offered: every role that reads tests, HR not. */
+  assessments?: boolean;
   /** Planners of the class's branch, with the feature on (#101): the choices of the session editor. */
   sessionEditor?: SessionEditorOptions | null;
   /** The class's schedule change history (#101), for the same planners. */
@@ -107,7 +110,7 @@ export function ClassDetailView({
         </dl>
       </Section>
 
-      {roster && <Tabs classId={cls.id} tab={tab} />}
+      {(roster || assessments) && <ClassTabs classId={cls.id} tab={tab} tabs={["sessions", ...(roster ? (["roster"] as const) : []), ...(assessments ? (["assessments"] as const) : [])]} />}
 
       {tab === "roster" && roster ? (
         <RosterTab cls={cls} roster={roster} today={today} />
@@ -133,11 +136,15 @@ export function ClassDetailView({
   );
 }
 
-/** Sessions | roster, as links (`?tab=roster`), so each tab has its own URL. */
-function Tabs({ classId, tab }: { classId: string; tab: "sessions" | "roster" }) {
+/**
+ * Sessions | roster | tests, as links (`?tab=roster`; the tests tab is its own page,
+ * `/staff/classes/:id/assessments`, #173), so each tab has its own URL.
+ */
+export function ClassTabs({ classId, tab, tabs }: { classId: string; tab: "sessions" | "roster" | "assessments"; tabs: ("sessions" | "roster" | "assessments")[] }) {
   const t = useTranslations("classes");
-  const item = (key: "sessions" | "roster", href: string) => (
+  const item = (key: "sessions" | "roster" | "assessments", href: string) => (
     <Link
+      key={key}
       href={href}
       scroll={false}
       aria-current={tab === key ? "page" : undefined}
@@ -150,8 +157,7 @@ function Tabs({ classId, tab }: { classId: string; tab: "sessions" | "roster" })
   );
   return (
     <nav aria-label={t("detail.tabs.label")} className="flex gap-1 self-stretch rounded-md bg-muted p-1 md:self-start" data-testid="class-tabs">
-      {item("sessions", `/staff/classes/${classId}`)}
-      {item("roster", `/staff/classes/${classId}?tab=roster`)}
+      {tabs.map((k) => item(k, k === "sessions" ? `/staff/classes/${classId}` : k === "assessments" ? `/staff/classes/${classId}/assessments` : `/staff/classes/${classId}?tab=${k}`))}
     </nav>
   );
 }

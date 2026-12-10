@@ -951,6 +951,14 @@
       "in_past": "Giờ bắt đầu phải sau thời điểm hiện tại. Lượt đặt phòng đã bắt đầu thì không đổi được phòng hay giờ, chỉ sửa được ghi chú, số người hoặc hủy.",
       "ended": "Lượt đặt phòng này đã kết thúc nên không sửa hoặc hủy được.",
       "teacher_busy": "Giáo viên đã có lịch vào thời gian này. Lượt đặt phòng vẫn được lưu."
+    },
+    "assessments": {
+      "score_invalid": "Điểm phải là số không âm, tối đa 2 chữ số thập phân (ví dụ 7,5).",
+      "score_above_max": "Điểm không được lớn hơn {max}.",
+      "max_invalid": "Điểm tối đa phải là số lớn hơn 0, tối đa 2 chữ số thập phân.",
+      "max_below_scores": "Đã có điểm cao hơn mức tối đa mới. Sửa hoặc xóa các điểm đó trước.",
+      "already_entered": "Điểm của học viên này vừa được nhập ở nơi khác. Vui lòng tải lại trang.",
+      "has_results": "Bài kiểm tra đã có điểm. Xóa điểm của từng học viên trước khi xóa bài kiểm tra."
     }
   },
   "messageTemplates": {
@@ -1998,7 +2006,8 @@
       "tabs": {
         "label": "Nội dung lớp học",
         "sessions": "Buổi học",
-        "roster": "Danh sách lớp"
+        "roster": "Danh sách lớp",
+        "assessments": "Bài kiểm tra"
       }
     },
     "roster": {
@@ -2173,7 +2182,8 @@
       "report": "Viết báo cáo buổi học",
       "reportEdit": "Sửa báo cáo buổi học",
       "reportView": "Xem báo cáo buổi học",
-      "reportAfterAttendance": "Báo cáo buổi học mở sau khi điểm danh."
+      "reportAfterAttendance": "Báo cáo buổi học mở sau khi điểm danh.",
+      "assessments": "Bài kiểm tra của lớp"
     },
     "staff": {
       "title": "Lịch dạy",
@@ -6640,6 +6650,96 @@
       "leave_request": "Đơn xin nghỉ",
       "leave_request_part": "Phần đơn xin nghỉ",
       "class_assessment": "Bài kiểm tra của lớp"
+    }
+  },
+  "assessments": {
+    "title": "Bài kiểm tra",
+    "back": "Quay lại lớp",
+    "backToList": "Danh sách bài kiểm tra",
+    "kind": {
+      "mid_course": "Kiểm tra giữa khóa",
+      "end_of_course": "Kiểm tra cuối khóa",
+      "placement": "Kiểm tra đầu vào"
+    },
+    "list": {
+      "add": "Thêm bài kiểm tra",
+      "empty": "Chưa có bài kiểm tra",
+      "emptyBody": "Thêm bài kiểm tra giữa khóa hoặc cuối khóa để nhập điểm cho học viên.",
+      "emptyReadOnly": "Lớp chưa có bài kiểm tra nào.",
+      "date": "Ngày {date}",
+      "scale": "{scale} · tối đa {max}",
+      "results": "{count} học viên đã có điểm",
+      "noResults": "Chưa có điểm",
+      "enter": "Nhập điểm",
+      "view": "Xem điểm",
+      "label": "Danh sách bài kiểm tra của lớp"
+    },
+    "form": {
+      "addTitle": "Thêm bài kiểm tra",
+      "editTitle": "Sửa bài kiểm tra",
+      "description": "Chọn loại bài kiểm tra, ngày kiểm tra và thang điểm. Điểm của từng học viên nhập ở bước sau.",
+      "editDescription": "Thay đổi áp dụng cho điểm đã nhập của mọi học viên trong bài kiểm tra này.",
+      "kind": "Loại bài kiểm tra",
+      "kindPlaceholder": "Chọn loại",
+      "assessedOn": "Ngày kiểm tra",
+      "maxScore": "Điểm tối đa",
+      "maxScoreHint": "Ví dụ 10 hoặc 100. Có thể dùng số lẻ như 7,5.",
+      "scale": "Tên thang điểm",
+      "scaleHint": "Ví dụ: Thang điểm 10.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu bài kiểm tra.",
+      "saveFailed": "Chưa lưu được. Vui lòng thử lại."
+    },
+    "sheet": {
+      "title": "Nhập điểm",
+      "summary": "Thông tin bài kiểm tra",
+      "scale": "Thang điểm",
+      "scaleValue": "{scale} (tối đa {max})",
+      "date": "Ngày kiểm tra",
+      "edit": "Sửa bài kiểm tra",
+      "delete": "Xóa bài kiểm tra",
+      "deleteTitle": "Xóa bài kiểm tra?",
+      "deleteBody": "Bài kiểm tra sẽ bị xóa khỏi lớp. Thao tác này không thể hoàn tác.",
+      "deleteConfirm": "Xóa bài kiểm tra",
+      "deleted": "Đã xóa bài kiểm tra.",
+      "listLabel": "Điểm của học viên",
+      "score": "Điểm",
+      "scorePlaceholder": "0 - {max}",
+      "scoreHint": "Tối đa {max}",
+      "level": "Trình độ",
+      "comment": "Nhận xét",
+      "left": "Đã rời lớp",
+      "readOnlyRow": "Chỉ xem",
+      "readOnlyNote": "Một số điểm chỉ xem vì do người khác nhập.",
+      "readOnlyAll": "Chỉ xem: không có quyền sửa điểm của bài kiểm tra này.",
+      "progress": "{count} / {total} học viên đã có điểm",
+      "rosterEmpty": "Lớp chưa có học viên vào ngày kiểm tra.",
+      "save": "Lưu điểm",
+      "saving": "Đang lưu…",
+      "retry": "Thử lại",
+      "saved": "Đã lưu điểm.",
+      "savedNothing": "Không có thay đổi để lưu.",
+      "saveFailed": "Chưa lưu được. Vui lòng thử lại.",
+      "outsideScale": "Có điểm ngoài thang điểm. Sửa các điểm được đánh dấu rồi lưu lại.",
+      "stale": "Điểm vừa được cập nhật ở nơi khác. Tải lại để xem điểm mới nhất; thay đổi chưa lưu sẽ mất.",
+      "reload": "Tải lại",
+      "unsavedChanges": "Có thay đổi chưa lưu.",
+      "editShort": "Sửa",
+      "deleteShort": "Xóa"
+    },
+    "profile": {
+      "title": "Bài kiểm tra",
+      "empty": "Chưa có kết quả bài kiểm tra.",
+      "date": "Ngày",
+      "kind": "Loại",
+      "class": "Lớp",
+      "score": "Điểm",
+      "level": "Trình độ",
+      "comment": "Nhận xét",
+      "scoreValue": "{score} / {max}",
+      "label": "Kết quả bài kiểm tra của học viên"
     }
   }
 }

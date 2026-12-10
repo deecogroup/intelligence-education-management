@@ -87,6 +87,66 @@ async function withRlsLifted<T>(ownerUrl: string, tables: string[], fn: (q: post
   }
 }
 
+/**
+ * A class test sheet of `classId` made as the owner (no audit entry: plain insert), for the isolation suite (#173).
+ * Idempotent: one sheet with a fixed scale label per class, found again by later runs. Returns its id.
+ */
+export async function ensureAssessmentSheetFixture(t: SeedCenter, classId: string): Promise<string> {
+  const label = "Thang điểm cô lập (mẫu)";
+  return asOwner(t, async (tx) => {
+    const found = (await tx.execute(sql`select id from class_assessment where tenant_id = ${t.id} and class_id = ${classId} and scale = ${label} limit 1`)) as unknown as { id: string }[];
+    if (found[0]) return found[0].id;
+    const [row] = (await tx.execute(
+      sql`insert into class_assessment (tenant_id, branch_id, class_id, kind, assessed_on, max_score, scale)
+          select ${t.id}, c.branch_id, c.id, 'mid_course', '2026-11-20', 10, ${label} from class c where c.tenant_id = ${t.id} and c.id = ${classId} returning id`,
+    )) as unknown as { id: string }[];
+    return row.id;
+  });
+}
+
+/** A class test sheet of `classId` made as the owner, with its own label (#173 end-to-end tests). Removed with deleteRosterFixture. */
+export async function insertAssessmentSheet(t: SeedCenter, classId: string, input: { scale: string; kind?: "mid_course" | "end_of_course"; day: string; maxScore?: number }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(
+      sql`insert into class_assessment (tenant_id, branch_id, class_id, kind, assessed_on, max_score, scale)
+          select ${t.id}, c.branch_id, c.id, ${input.kind ?? "mid_course"}, ${input.day}::date, ${input.maxScore ?? 10}, ${input.scale} from class c where c.tenant_id = ${t.id} and c.id = ${classId} returning id`,
+    )) as unknown as { id: string }[];
+    return row.id;
+  });
+}
+
+/** A result on a sheet, as the owner (copies the sheet's class, branch, kind, day, top score and scale), for end-to-end checks (#173). */
+export async function insertAssessmentResult(t: SeedCenter, sheetId: string, studentId: string, input: { score: string; level?: string; comment?: string }): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(
+      sql`insert into assessment (tenant_id, branch_id, student_id, kind, class_id, class_assessment_id, assessed_on, score, max_score, scale, level, teacher_comment)
+          select ca.tenant_id, ca.branch_id, ${studentId}, ca.kind, ca.class_id, ca.id, ca.assessed_on, ${input.score}::numeric, ca.max_score, ca.scale, ${input.level ?? null}, ${input.comment ?? null}
+            from class_assessment ca where ca.tenant_id = ${t.id} and ca.id = ${sheetId}`,
+    );
+  });
+}
+
+/** What the database holds for a sheet: its row and its results, as the owner (#173 end-to-end checks). */
+export async function assessmentSheetOf(t: SeedCenter, sheetId: string): Promise<{ kind: string; assessedOn: string; maxScore: string; scale: string; results: { studentId: string; score: string | null; level: string | null; comment: string | null }[] } | null> {
+  return asOwner(t, async (tx) => {
+    const [s] = (await tx.execute(
+      sql`select kind, assessed_on::text as "assessedOn", max_score::text as "maxScore", scale from class_assessment where tenant_id = ${t.id} and id = ${sheetId}`,
+    )) as unknown as { kind: string; assessedOn: string; maxScore: string; scale: string }[];
+    if (!s) return null;
+    const results = (await tx.execute(
+      sql`select student_id as "studentId", score::text as score, level, teacher_comment as comment from assessment where tenant_id = ${t.id} and class_assessment_id = ${sheetId} order by student_id`,
+    )) as unknown as { studentId: string; score: string | null; level: string | null; comment: string | null }[];
+    return { ...s, results };
+  });
+}
+
+/** The sheets of a class, newest first (#173 end-to-end checks). */
+export async function assessmentSheetsOfClass(t: SeedCenter, classId: string): Promise<{ id: string; kind: string; scale: string }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select id, kind, scale from class_assessment where tenant_id = ${t.id} and class_id = ${classId} order by created_at desc`)) as unknown as { id: string; kind: string; scale: string }[],
+  );
+}
+
 export type DeniedEntry = {
   branch_id: string | null;
   actor_user_id: string | null;
@@ -287,6 +347,9 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
     await tx.execute(sql`delete from exercise where class_session_id in (select id from class_session where class_id = ${f.classId})`);
     await tx.execute(sql`delete from lesson_report where class_id = ${f.classId}`);
     await tx.execute(sql`delete from attendance where class_id = ${f.classId}`);
+    // Class tests (#173): the results, then the sheets (a sheet with results cannot be deleted).
+    await tx.execute(sql`delete from assessment where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class_assessment where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
     await tx.execute(sql`delete from class where id = ${f.classId}`);
     await tx.execute(sql`delete from room where id = ${f.roomId}`);
@@ -304,6 +367,8 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
         and data->>'classId' = ${f.classId}`;
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('lesson_report.saved', 'lesson_report.corrected')
         and data->>'classId' = ${f.classId}`;
+      // Class tests (#173): the migration rollback test refuses while a class_assessment.* entry exists.
+      await q`delete from audit_log where tenant_id = ${t.id} and action like 'class_assessment.%' and data->>'classId' = ${f.classId}`;
   });
 }
 

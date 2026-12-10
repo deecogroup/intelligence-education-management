@@ -19,6 +19,11 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //     /staff/teachers/:id/availability.
   //   FEATURE_LEAVE_REQUESTS (#104, #105): /teacher/leave, /teacher/leave/new, /teacher/notifications,
   //     /staff/leave (inbox), /staff/leave/:id, /staff/leave/parts/:id, /staff/leave/cover, /staff/notifications.
+  //   Class tests and scores (#173, no flag): /staff/classes/:id/assessments (the class's "Bài kiểm tra" tab, linked from the
+  //     class page) and /staff/classes/:id/assessments/:id (score entry), /teacher/classes/:id/assessments and
+  //     /teacher/classes/:id/assessments/:id (the teacher's phone screens, linked from /teacher/sessions/:id), and the
+  //     "Bài kiểm tra" section of /staff/students/:id. All are reached by links; the seed gives each center one test sheet
+  //     with a result (scripts/db/seed-lib.mts, seedStudentCare), so the lists and the profile section are not empty.
   // Seeds below are the entry points that no seed page links to; detail pages are reached from them.
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   owner: {
