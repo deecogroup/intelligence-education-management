@@ -663,6 +663,18 @@ export const AUDIT_ACTIONS = [
   "substitute.assigned",
   /** The owner or a branch manager removed a session's substitute (#106 AC3, AC5). */
   "substitute.removed",
+  // Class test sheets (#173, migration 0116). Entity = the `class_assessment` (the sheet), branch =
+  // the class's. Metadata: ids, the kind, the day, the top of the scale, changed field names and
+  // counts; never a score, a level, a comment, the scale's label or a student id (results of
+  // minors stay on their rows). Not restricted.
+  /** A teacher of the class, a branch manager or the owner added a test sheet to a class (#173 AC1). */
+  "class_assessment.created",
+  /** The sheet's kind, day or scale changed (every result follows it). */
+  "class_assessment.updated",
+  /** A sheet without results was deleted. */
+  "class_assessment.deleted",
+  /** Results of a sheet were saved: one entry per save, with counts of added, changed and removed results (#173 AC1). */
+  "class_assessment.results_saved",
   // Closure re-plan (#102, migration 0117). One summary entry per confirmed batch, next to the
   // per-session class_session.cancelled / .added / .moved entries (and their schedule_change rows)
   // it wrote. Entity = the `holiday` (for a restore: the removed or changed closure's id), branch =
@@ -842,6 +854,7 @@ export const AUDIT_ENTITY_TYPES = [
   "pay_statement",
   "leave_request",
   "leave_request_part",
+  "class_assessment",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

@@ -1,4 +1,4 @@
-// Closure re-plan (issue #102, defaults rows 20, 28, 252 and 253). When a closure (a holiday of the
+// Closure re-plan (issue #102, defaults rows 20, 28, 253 and 254). When a closure (a holiday of the
 // whole center or of a branch) is added or widened after sessions were generated, the untaught
 // sessions on the closed days are cancelled (reason `center_closed`) and each gets a replacement
 // after the class's last session, following the weekly pattern (`replacementSlot`, #101). A
@@ -34,6 +34,7 @@ import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { clashesByKey, closedOn, planReplacements, problemsOf } from "./replan-plan";
 import {
   MAX_REPLAN_BATCH,
+  needsFlag,
   type ClosureReplanPreview,
   type ClosureReplanResult,
   type ClosureRestorePreview,
@@ -97,7 +98,7 @@ const noAttendance = sql`not exists (select 1 from attendance a where a.tenant_i
 const hasAttendance = sql<boolean>`exists (select 1 from attendance a where a.tenant_id = ${classSession.tenantId} and a.class_session_id = ${classSession.id})`;
 const LIVE: ClassSessionStatus[] = ["scheduled", "moved"];
 
-/** Affected sessions (row 252): untaught, no attendance, live status, local date in the range, class planned or open. */
+/** Affected sessions (row 253): untaught, no attendance, live status, local date in the range, class planned or open. */
 const affectedWhere = (ctx: PermissionContext, scope: Scope, b: Bounds, only?: readonly string[]) =>
   and(
     eq(classSession.tenantId, ctx.tenantId),
@@ -451,11 +452,11 @@ export async function confirmClosureReplan(deps: ClassDeps, ctx: PermissionConte
             w,
             cls,
             { startsAt: slot.startsAt, endsAt: slot.endsAt, roomId: v.roomId, teacherId: v.teacherId },
-            { kind: "replacement", replacesChangeId: changeId, replacesSessionId: s.id, holidayId: h.id, id: replacementId, flaggedAt: problems.length > 0 ? now : null, problems },
+            { kind: "replacement", replacesChangeId: changeId, replacesSessionId: s.id, holidayId: h.id, id: replacementId, flaggedAt: needsFlag(problems) ? now : null, problems },
           );
         });
         result.replaced++;
-        if (merge(p.problems, extra).length > 0) {
+        if (needsFlag(merge(p.problems, extra))) {
           result.flagged++;
           flaggedIds.push(added.id);
         }
@@ -713,7 +714,7 @@ export async function confirmClosureRestore(deps: ClassDeps, ctx: PermissionCont
               cls,
               current,
               { ...target, roomId: v.roomId, teacherId: v.teacherId, clearSubstitute: rep.substituteTeacherId !== null && rep.substituteTeacherId === v.teacherId },
-              { reasonCode: "closure_removed", holidayId: input.holidayId, flaggedAt: all.length > 0 ? now : null, problems: all },
+              { reasonCode: "closure_removed", holidayId: input.holidayId, flaggedAt: needsFlag(all) ? now : null, problems: all },
             );
           });
           finalProblems = merge(problems, extra);
@@ -727,14 +728,14 @@ export async function confirmClosureRestore(deps: ClassDeps, ctx: PermissionCont
               w,
               cls,
               { ...target, roomId: v.roomId, teacherId: v.teacherId },
-              { kind: "added", reasonCode: "closure_removed", holidayId: input.holidayId, flaggedAt: all.length > 0 ? now : null, problems: all },
+              { kind: "added", reasonCode: "closure_removed", holidayId: input.holidayId, flaggedAt: needsFlag(all) ? now : null, problems: all },
             );
           });
           finalProblems = merge(problems, extra);
           sessionId = value.id;
           result.added++;
         }
-        if (finalProblems.length > 0) {
+        if (needsFlag(finalProblems)) {
           result.flagged++;
           flaggedIds.push(sessionId);
         }

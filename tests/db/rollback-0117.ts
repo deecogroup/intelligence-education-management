@@ -3,10 +3,10 @@
  * the partial unique index class_session_tenant_class_starts_key without cancelled sessions, the
  * schedule_change reason `closure_removed`, and the holiday.sessions_replanned /
  * holiday.sessions_restored / class_session.flag_cleared audit actions) is the newest migration
- * (journal idx 91, after 0115_substitutes, #106), so every older chain rolls it back first, as
- * `pnpm db:rollback` would (newest first): ROLLBACK_0115 (tests/db/rollback-0115.ts) runs
- * ROLLBACK_0117 first and REAPPLY_0115 (= UP_0115 + REAPPLY_0117) re-applies it last, and every
- * older chain (ROLLBACK_0114, ROLLBACK_0113, ...) goes through them. Its down script refuses while
+ * (journal idx 92, after 0116_class_assessments, #173), so every older chain rolls it back first, as
+ * `pnpm db:rollback` would (newest first): ROLLBACK_0116 (tests/db/rollback-0116.ts) runs
+ * ROLLBACK_0117 first and REAPPLY_0116 (= UP_0116 + REAPPLY_0117) re-applies it last, and every
+ * older chain (ROLLBACK_0115, ROLLBACK_0114, ...) goes through them. Its down script refuses while
  * those entries, `closure_removed` rows, flagged sessions or two sessions of a class at one start
  * exist, so CLEAR_0117 removes them first (owner role, inside the test's rolled-back transaction).
  */

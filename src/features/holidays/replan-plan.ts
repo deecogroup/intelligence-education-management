@@ -45,8 +45,10 @@ export function planReplacements(input: {
 }
 
 /**
- * The problems a flagged session carries: every clash kind except a capacity warning, plus
- * `no_room` / `no_teacher` when the class has none; in the order of `SESSION_FLAG_PROBLEMS`.
+ * The problems a session carries: every clash kind except a capacity warning, plus `no_room` /
+ * `no_teacher` when the class has none; in the order of `SESSION_FLAG_PROBLEMS`. Shown in the
+ * previews and next to a flagged session; only those in `FLAGGING_PROBLEMS` (./replan-types.ts,
+ * `needsFlag`) set the "needs fixing" flag, the warnings `teacher_unavailable` and `closed_day` do not.
  */
 export function problemsOf(clashes: readonly Clash[], opts: { hasRoom: boolean; hasTeacher: boolean }): SessionFlagProblem[] {
   const found = new Set<SessionFlagProblem>();

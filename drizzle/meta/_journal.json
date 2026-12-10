@@ -630,17 +630,24 @@
       "version": "7",
       "when": 1796910000000,
       "tag": "0114_password_reset",
-        "breakpoints": true
-      },
-      {
-        "idx": 90,
-        "version": "7",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
       "when": 1796911000000,
       "tag": "0115_substitutes",
       "breakpoints": true
     },
     {
       "idx": 91,
+      "version": "7",
+      "when": 1796912000000,
+      "tag": "0116_class_assessments",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
       "version": "7",
       "when": 1796913000000,
       "tag": "0117_closure_replan",

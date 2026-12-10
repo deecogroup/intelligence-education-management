@@ -473,6 +473,13 @@ export type MakeupWithheldReason = (typeof MAKEUP_WITHHELD_REASONS)[number];
 /** Assessment kinds (spec 01; test names and scales per center are open, defaults row 73). */
 export const ASSESSMENT_KINDS = ["placement", "mid_course", "end_of_course"] as const;
 export type AssessmentKind = (typeof ASSESSMENT_KINDS)[number];
+/**
+ * Kinds of a class test sheet (`class_assessment`, migration 0116, #173): the class kinds of
+ * ASSESSMENT_KINDS (a placement is never a class sheet). A CHECK list: a new kind is one migration
+ * (defaults row 73 open: which tests a center uses).
+ */
+export const CLASS_ASSESSMENT_KINDS = ["mid_course", "end_of_course"] as const satisfies readonly AssessmentKind[];
+export type ClassAssessmentKind = (typeof CLASS_ASSESSMENT_KINDS)[number];
 /** Channels parents write in on (Zalo OA first, #135; email later). */
 export const INBOUND_MESSAGE_CHANNELS = ["zalo", "email"] as const;
 export type InboundMessageChannel = (typeof INBOUND_MESSAGE_CHANNELS)[number];
@@ -6704,6 +6711,76 @@ export const makeupCreditWithheld = pgTable(
 );
 
 /**
+ * A class test sheet (migration 0116, #173; spec 01 "Assessments"; defaults row 73 default: a
+ * numeric score with a free scale label, plus level and comment). One test of a class (mid- or
+ * end-of-course) on a day with one scale (`max_score` and its free label `scale`); the per-student
+ * results are `assessment` rows linked by `class_assessment_id`, which copy the sheet's class,
+ * branch, kind, day and scale through the composite key `assessment_class_assessment_fk` (ON
+ * UPDATE CASCADE: changing the sheet changes every result, and a smaller scale than a stored score
+ * is refused by `assessment_score_check`). Read by the student-records roles of the branch and the
+ * teachers of the class (app_teacher_teaches_class); HR none. Written by the owner and branch
+ * managers, and by a teacher of the class (a teacher changes or deletes only a sheet they created).
+ * A sheet with results cannot be deleted (NO ACTION). `created_by` is stamped.
+ */
+export const classAssessment = pgTable(
+  "class_assessment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    kind: text("kind").$type<ClassAssessmentKind>().notNull(),
+    /** Day of the test (tenant calendar). */
+    assessedOn: date("assessed_on").notNull(),
+    /** Top of the scale (e.g. 10 or 100); 0 <= score <= max_score on every result. Exact decimal. */
+    maxScore: numeric("max_score", { precision: 6, scale: 2 }).notNull(),
+    /** Free name of the scale (defaults row 73), trimmed, 1-50 characters. */
+    scale: text("scale").notNull(),
+    /** Stamped by the database (the signed-in user). */
+    createdBy: uuid("created_by").notNull(),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("class_assessment_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target of assessment_class_assessment_fk: a result carries its sheet's class, branch, kind,
+    // day and scale (all NOT NULL here, so MATCH SIMPLE checks every column once linked).
+    unique("class_assessment_result_key").on(
+      t.tenantId,
+      t.id,
+      t.classId,
+      t.branchId,
+      t.kind,
+      t.assessedOn,
+      t.maxScore,
+      t.scale,
+    ),
+    foreignKey({
+      name: "class_assessment_class_fk",
+      columns: [t.tenantId, t.classId, t.branchId],
+      foreignColumns: [schoolClass.tenantId, schoolClass.id, schoolClass.branchId],
+    }),
+    foreignKey({
+      name: "class_assessment_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("class_assessment_tenant_class_idx").on(t.tenantId, t.classId, t.assessedOn),
+    index("class_assessment_tenant_branch_idx").on(t.tenantId, t.branchId, t.assessedOn),
+    index("class_assessment_tenant_created_by_idx").on(t.tenantId, t.createdBy),
+    check("class_assessment_kind_check", sql`${t.kind} in (${inList(CLASS_ASSESSMENT_KINDS)})`),
+    check("class_assessment_max_score_check", sql`${t.maxScore} > 0`),
+    check(
+      "class_assessment_scale_check",
+      sql`${t.scale} = btrim(${t.scale}) and char_length(${t.scale}) between 1 and 50`,
+    ),
+  ],
+);
+
+/**
  * A test result of one student (migration 0063, issue #115 for #173, #165; spec 01; defaults row
  * 73 open: which tests and scales). Placement tests (leads too) or mid-/end-of-course tests of a
  * class. Branch-scoped (the student's branch when entered). Read by the student-records roles and
@@ -6736,6 +6813,12 @@ export const assessment = pgTable(
     level: text("level"),
     /** Trimmed, 1-2000 characters. */
     teacherComment: text("teacher_comment"),
+    /**
+     * The class test sheet this result belongs to (migration 0116, #173); NULL for a placement and
+     * for class results entered before sheets existed. Set on insert only; the sheet's class,
+     * branch, kind, day, max score and scale must match (assessment_class_assessment_fk).
+     */
+    classAssessmentId: uuid("class_assessment_id"),
     /** Stamped by the database (the signed-in user). */
     enteredBy: uuid("entered_by").notNull(),
     version: version(),
@@ -6771,6 +6854,31 @@ export const assessment = pgTable(
       .on(t.tenantId, t.classId)
       .where(sql`${t.classId} is not null`),
     index("assessment_tenant_entered_by_idx").on(t.tenantId, t.enteredBy),
+    // 0116 (#173): a linked result copies its sheet; changing the sheet cascades to its results
+    // (row security does not apply to the cascade), deleting a sheet with results is refused.
+    foreignKey({
+      name: "assessment_class_assessment_fk",
+      columns: [t.tenantId, t.classAssessmentId, t.classId, t.branchId, t.kind, t.assessedOn, t.maxScore, t.scale],
+      foreignColumns: [
+        classAssessment.tenantId,
+        classAssessment.id,
+        classAssessment.classId,
+        classAssessment.branchId,
+        classAssessment.kind,
+        classAssessment.assessedOn,
+        classAssessment.maxScore,
+        classAssessment.scale,
+      ],
+    }).onUpdate("cascade"),
+    // One result per student and sheet; also the index of the key above.
+    uniqueIndex("assessment_tenant_sheet_student_key")
+      .on(t.tenantId, t.classAssessmentId, t.studentId)
+      .where(sql`${t.classAssessmentId} is not null`),
+    // A linked result has every column of the key (MATCH SIMPLE would skip a NULL one).
+    check(
+      "assessment_class_assessment_check",
+      sql`${t.classAssessmentId} is null or (${t.classId} is not null and ${t.maxScore} is not null and ${t.scale} is not null)`,
+    ),
     check("assessment_kind_check", sql`${t.kind} in (${inList(ASSESSMENT_KINDS)})`),
     check("assessment_class_check", sql`${t.kind} = 'placement' or ${t.classId} is not null`),
     check(

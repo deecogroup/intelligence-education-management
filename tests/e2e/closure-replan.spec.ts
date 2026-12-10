@@ -9,7 +9,8 @@ import { signIn } from "./sign-in";
 // starts on the Monday after the first one ends, adds a closure for their branch over the first
 // Monday to Wednesday, sees the impact preview (AC1), confirms (AC2: both sessions cancelled, two
 // replacements after the last session, AC3: the first one clashes with the teacher's other class
-// and is created and flagged), clears the flag with a reason, then removes the closure and puts
+// and is created and flagged; the second is not flagged, a time outside the teacher's hours is
+// only a note), clears the flag with a reason, then removes the closure and puts
 // the sessions back (AC4). HR sees no buttons for any of it. Each project works in its own year
 // with its own classes, and the closure is for branch 1 only, so no other spec is affected.
 const [B1] = SEED.A.branches;
@@ -114,6 +115,9 @@ test("a branch manager adds a closure, previews and confirms the move, clears th
   await expect(klass.locator('[data-replan-session="2"]')).toContainText(`${dmy(plus(m1, 2))} 18:00 → ${dmy(plus(w13, 2))} 18:00`);
   // The first replacement meets the teacher's class B; the preview says so before anything is written.
   await expect(klass.locator('[data-replan-session="1"]')).toContainText("Giáo viên trùng lịch");
+  await expect(klass.locator('[data-replan-session="1"] [data-flags]')).toHaveCount(1);
+  // The second one meets nothing that needs fixing (outside the teacher's recorded hours is only a note).
+  await expect(klass.locator('[data-replan-session="2"] [data-flags]')).toHaveCount(0);
   await expect(impact).toContainText("Việc kiểm tra trùng lịch lần cuối chạy khi bạn xác nhận");
   await noOverflow(page);
   await shot(page, info, "preview", impact);
@@ -132,7 +136,7 @@ test("a branch manager adds a closure, previews and confirms the move, clears th
 
   // The class list marks the class; the class shows the cancelled sessions, the replacements and the flag.
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/classes"));
-  await expect(classRow(page, info, codeA).locator('[data-testid="class-flagged-count"]:visible')).toContainText("Cần xử lý: 2");
+  await expect(classRow(page, info, codeA).locator('[data-testid="class-flagged-count"]:visible')).toContainText("Cần xử lý: 1");
   await shot(page, info, "flagged-list");
   await classRow(page, info, codeA).getByRole("link", { name: `Xem buổi học của lớp ${codeA}` }).click();
   await expect(sessionRow(page, info, 1)).toContainText("Đã hủy");
@@ -141,8 +145,9 @@ test("a branch manager adds a closure, previews and confirms the move, clears th
   await expect(sessionRow(page, info, 25)).toContainText("Đã lên lịch");
   await expect(sessionRow(page, info, 26)).toContainText(dmy(plus(w13, 2)));
   await expect(page.getByTestId("class-planned-end")).toHaveText(dmy(plus(w13, 2)));
-  await expect(page.getByTestId("class-flagged-badge")).toContainText("Cần xử lý: 2");
+  await expect(page.getByTestId("class-flagged-badge")).toContainText("Cần xử lý: 1");
   await expect(sessionRow(page, info, 25).locator("[data-flagged-session]:visible")).toContainText("Giáo viên trùng lịch");
+  await expect(sessionRow(page, info, 26).locator("[data-flagged-session]:visible")).toHaveCount(0);
   await noOverflow(page);
   await shot(page, info, "flagged-detail");
 
@@ -156,7 +161,7 @@ test("a branch manager adds a closure, previews and confirms the move, clears th
   await clear.getByTestId("flag-clear-confirm").click();
   await expect(clear).toBeHidden();
   await expect(sessionRow(page, info, 25).locator("[data-flagged-session]:visible")).toHaveCount(0);
-  await expect(page.getByTestId("class-flagged-badge")).toContainText("Cần xử lý: 1");
+  await expect(page.getByTestId("class-flagged-badge")).toHaveCount(0);
 
   // AC4: removing the closure changes nothing by itself; the restore offer puts the sessions back.
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/holidays?year=${y}`));

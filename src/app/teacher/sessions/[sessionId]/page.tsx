@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ClipboardCheckIcon, NotebookPenIcon } from "lucide-react";
+import { ArrowLeftIcon, ClipboardCheckIcon, ClipboardListIcon, NotebookPenIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -120,6 +120,13 @@ async function TeacherSession({ params }: Pick<PageProps<"/teacher/sessions/[ses
 
       {canTakeAttendance && data.attendance && <AttendanceAction sessionId={s.id} window={data.attendance} />}
       {data.report && <ReportAction report={data.report} />}
+      {/* Class tests (#173): the class's test sheets and the score entry. */}
+      <Button asChild size="lg" variant="outline" data-testid="assessments-action">
+        <Link href={`/teacher/classes/${s.classId}/assessments`}>
+          <ClipboardListIcon aria-hidden />
+          {t("session.assessments")}
+        </Link>
+      </Button>
 
       <Card data-testid="session-roster">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">

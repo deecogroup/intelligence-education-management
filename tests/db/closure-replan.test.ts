@@ -1,4 +1,4 @@
-// Closure re-plan (issue #102, migration 0117; defaults rows 20, 28, 252, 253): the schema the
+// Closure re-plan (issue #102, migration 0117; defaults rows 20, 28, 253, 254): the schema the
 // re-plan service writes through. class_session_tenant_class_starts_key leaves cancelled sessions
 // out, so a session can be put back at the time of one cancelled for a closure (AC4) and never next
 // to a live one; class_session.clash_flagged_at, the "needs fixing" flag of AC3, is written by
@@ -18,6 +18,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { REAPPLY_0114, ROLLBACK_0114 } from "./rollback-0114";
 import { REAPPLY_0115, ROLLBACK_0115 } from "./rollback-0115";
+import { REAPPLY_0116, ROLLBACK_0116 } from "./rollback-0116";
 import { CLEAR_0117, DOWN_0117, REAPPLY_0117, ROLLBACK_0117, UP_0117 } from "./rollback-0117";
 
 const [A] = SEED_TENANTS;
@@ -308,14 +309,15 @@ describe("rollback of 0117 (drizzle/down/0117_closure_replan.sql)", () => {
   }
   const state = async (tx: postgres.TransactionSql) =>
     (
-      await tx<{ column: boolean; partial: boolean; reason: boolean; action: boolean; older: boolean }[]>`
+      await tx<{ column: boolean; partial: boolean; reason: boolean; action: boolean; older: boolean; oldest: boolean }[]>`
         select exists (select 1 from information_schema.columns
                         where table_name = 'class_session' and column_name = 'clash_flagged_at') as column,
                exists (select 1 from pg_indexes where indexname = 'class_session_tenant_class_starts_key'
                           and indexdef like '%WHERE%cancelled%') as partial,
                (select pg_get_constraintdef(oid) like '%closure_removed%' from pg_constraint where conname = 'schedule_change_reason_code_check') as reason,
                (select pg_get_constraintdef(oid) like '%holiday.sessions_replanned%' from pg_constraint where conname = 'audit_log_action_check') as action,
-               (select pg_get_constraintdef(oid) like '%substitute.removed%' from pg_constraint where conname = 'audit_log_action_check') as older`
+               (select pg_get_constraintdef(oid) like '%class_assessment.results_saved%' from pg_constraint where conname = 'audit_log_action_check') as older,
+               (select pg_get_constraintdef(oid) like '%substitute.removed%' from pg_constraint where conname = 'audit_log_action_check') as oldest`
     )[0];
   const asOwnerOf = (tx: postgres.TransactionSql, table: string, q: string) =>
     tx.unsafe(`ALTER TABLE ${table} NO FORCE ROW LEVEL SECURITY; ${q}; ALTER TABLE ${table} FORCE ROW LEVEL SECURITY;`);
@@ -376,7 +378,7 @@ describe("rollback of 0117 (drizzle/down/0117_closure_replan.sql)", () => {
     expect(out).toEqual({ entry: "refused", flag: "refused", doubled: "refused", reason: "refused" });
   });
 
-  it("restores 0115's constraint, reason list and action list and drops the column; the up file brings them back", async () => {
+  it("restores 0015's constraint, 0104's reason list and 0116's action list and drops the column; the up file brings them back", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
       await tx.unsafe(CLEAR_0117);
@@ -388,16 +390,20 @@ describe("rollback of 0117 (drizzle/down/0117_closure_replan.sql)", () => {
       return { before, down, uniq: uniq?.type ?? null, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
-    const on = { column: true, partial: true, reason: true, action: true, older: true };
+    const on = { column: true, partial: true, reason: true, action: true, older: true, oldest: true };
     expect(out.before).toEqual(on);
-    expect(out.down).toEqual({ column: false, partial: false, reason: false, action: false, older: true });
+    expect(out.down).toEqual({ column: false, partial: false, reason: false, action: false, older: true, oldest: true });
     expect(out.uniq).toBe("u"); // the full UNIQUE constraint of 0015 again
     expect(out.up).toEqual(on);
   });
 
-  it("ROLLBACK_0115 / ROLLBACK_0114 roll 0117 back first and the REAPPLY chains re-apply it last", async () => {
+  it("ROLLBACK_0116 / ROLLBACK_0115 / ROLLBACK_0114 roll 0117 back first and the REAPPLY chains re-apply it last", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
+      await tx.unsafe(ROLLBACK_0116);
+      const at0115 = await state(tx);
+      await tx.unsafe(REAPPLY_0116);
+      const back = await state(tx);
       await tx.unsafe(ROLLBACK_0115);
       const at0114 = await state(tx);
       await tx.unsafe(REAPPLY_0115);
@@ -405,20 +411,24 @@ describe("rollback of 0117 (drizzle/down/0117_closure_replan.sql)", () => {
       await tx.unsafe(ROLLBACK_0114);
       const at0113 = await state(tx);
       await tx.unsafe(REAPPLY_0114);
-      return { before, at0114, again, at0113, last: await state(tx) };
+      return { before, at0115, back, at0114, again, at0113, last: await state(tx) };
     });
     if (out instanceof Error) throw out;
-    const on = { column: true, partial: true, reason: true, action: true, older: true };
+    const on = { column: true, partial: true, reason: true, action: true, older: true, oldest: true };
     expect(out.before).toEqual(on);
-    expect(out.at0114).toEqual({ column: false, partial: false, reason: false, action: false, older: false });
+    expect(out.at0115).toEqual({ column: false, partial: false, reason: false, action: false, older: false, oldest: true });
+    expect(out.back).toEqual(on);
+    expect(out.at0114).toEqual({ column: false, partial: false, reason: false, action: false, older: false, oldest: false });
     expect(out.again).toEqual(on);
-    expect(out.at0113).toEqual({ column: false, partial: false, reason: false, action: false, older: false });
+    expect(out.at0113).toEqual({ column: false, partial: false, reason: false, action: false, older: false, oldest: false });
     expect(out.last).toEqual(on);
   });
 
   it("is chained newest first", () => {
     expect(ROLLBACK_0117).toBe(`${CLEAR_0117}\n${DOWN_0117}`);
     expect(REAPPLY_0117).toBe(UP_0117);
+    expect(ROLLBACK_0116.startsWith(`${ROLLBACK_0117}\n`)).toBe(true);
+    expect(REAPPLY_0116.endsWith(`\n${REAPPLY_0117}`)).toBe(true);
     expect(ROLLBACK_0115.startsWith(`${ROLLBACK_0117}\n`)).toBe(true);
     expect(REAPPLY_0115.endsWith(`\n${REAPPLY_0117}`)).toBe(true);
     expect(ROLLBACK_0114.startsWith(`${ROLLBACK_0117}\n`)).toBe(true);

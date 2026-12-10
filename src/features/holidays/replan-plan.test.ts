@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Clash } from "@/features/clashes/types";
 import type { PlanSlot } from "@/features/classes/plan";
 import { clashesByKey, closedOn, planReplacements, problemsOf } from "./replan-plan";
+import { FLAGGING_PROBLEMS, needsFlag } from "./replan-types";
+import { SESSION_FLAG_PROBLEMS } from "@/lib/audit/actions";
 
 const VN = "Asia/Ho_Chi_Minh";
 const at = (date: string, time: string) => new Date(new Date(`${date}T${time}:00Z`).getTime() - 7 * 3600_000);
@@ -84,6 +86,19 @@ describe("problemsOf", () => {
     expect(problemsOf([clash("capacity", "block"), clash("closed_day", "warning")], { hasRoom: true, hasTeacher: true })).toEqual(["closed_day", "capacity"]);
     expect(problemsOf([clash("room", "block"), clash("teacher_unavailable", "warning")], { hasRoom: false, hasTeacher: false })).toEqual(["teacher_unavailable", "room", "no_room", "no_teacher"]);
     expect(problemsOf([], { hasRoom: true, hasTeacher: true })).toEqual([]);
+  });
+  it("flags only block / override clashes and a missing room or teacher; warnings alone never flag (AC3)", () => {
+    // The seed teacher's hours (a weekday morning) make most evening replacements `teacher_unavailable`.
+    expect(needsFlag(problemsOf([clash("teacher_unavailable", "warning")], { hasRoom: true, hasTeacher: true }))).toBe(false);
+    expect(needsFlag(problemsOf([clash("closed_day", "warning"), clash("capacity", "warning")], { hasRoom: true, hasTeacher: true }))).toBe(false);
+    expect(needsFlag([])).toBe(false);
+    for (const kind of ["teacher", "student"] as const) expect(needsFlag(problemsOf([clash(kind), clash("teacher_unavailable", "warning")], { hasRoom: true, hasTeacher: true }))).toBe(true);
+    expect(needsFlag(problemsOf([clash("room", "block")], { hasRoom: true, hasTeacher: true }))).toBe(true);
+    expect(needsFlag(problemsOf([clash("capacity", "block")], { hasRoom: true, hasTeacher: true }))).toBe(true);
+    expect(needsFlag(problemsOf([], { hasRoom: false, hasTeacher: true }))).toBe(true);
+    expect(needsFlag(problemsOf([], { hasRoom: true, hasTeacher: false }))).toBe(true);
+    // Every problem is either a flagging one or one of the two warnings.
+    expect(SESSION_FLAG_PROBLEMS.filter((p) => !(FLAGGING_PROBLEMS as readonly string[]).includes(p))).toEqual(["teacher_unavailable", "closed_day"]);
   });
   it("groups by key and checks closed days", () => {
     expect([...clashesByKey([clash("teacher", "override", "a"), clash("room", "block", "a"), clash("student", "override", "b")])].map(([k, v]) => [k, v.length])).toEqual([["a", 2], ["b", 1]]);

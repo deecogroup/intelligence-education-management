@@ -7,7 +7,21 @@ import type { SessionFlagProblem } from "@/lib/audit/actions";
 export const MAX_REPLAN_BATCH = 200;
 
 export type SkipReason = "not_affected" | "taught" | "has_attendance" | "cancelled" | "class_closed" | "in_past" | "still_closed" | "already_back";
-/** UTC ISO instants. */
+/**
+ * Problems that set the "needs fixing" flag (AC3, defaults row 253): a clash that blocks or needs an
+ * override (teacher, room, student, more students than the room holds) or a session written without
+ * the class's room or teacher. The warnings (`teacher_unavailable`, `closed_day`) are listed in the
+ * preview and next to a flagged session but never flag a session on their own: the teacher's
+ * recorded hours are advisory (defaults row 225) and would flag almost every replacement.
+ */
+export const FLAGGING_PROBLEMS = ["teacher", "room", "student", "capacity", "no_room", "no_teacher"] as const satisfies readonly SessionFlagProblem[];
+
+/** True when one of the problems flags the session (see FLAGGING_PROBLEMS). */
+export function needsFlag(problems: readonly string[]): boolean {
+  return problems.some((p) => (FLAGGING_PROBLEMS as readonly string[]).includes(p));
+}
+
+/** UTC ISO instants; `problems` holds every problem found, warnings too (`needsFlag` tells whether they flag). */
 export type ProposedSlot = { startsAt: string; endsAt: string; problems: SessionFlagProblem[] };
 
 export type ClosureReplanPreview = {

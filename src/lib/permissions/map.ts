@@ -214,6 +214,17 @@ export const PERMISSION_RESOURCES = [
    * owner and branch managers correct at any time. HR reads none (defaults row 42).
    */
   "lesson_reports",
+  /**
+   * Class test sheets and the scores on them (issue #173, migration 0116; defaults rows 23, 73):
+   * mid- and end-of-course tests of a class with a score, level and comment per student. The
+   * student-records roles of the branch read them (the accountant and sales read only), and so does
+   * a teacher of the class (`own`: the class teacher, or teacher or substitute of one of its
+   * sessions, decided per class by the database). Written by the owner, branch managers and a
+   * teacher of the class; a teacher changes or deletes only a sheet they created. HR reads none.
+   * Same as app_can_read_class_assessment / app_can_write_class_assessment /
+   * app_can_change_class_assessment.
+   */
+  "class_assessments",
   /** Center settings (branding, rules, templates). */
   "settings",
   /**
@@ -497,6 +508,12 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // (the class teacher of a covered session reads only, defaults row 40). HR reads none. Writes:
   // the effective teacher inside the attendance window, the owner and branch managers at any time.
   lesson_reports: {
+    read: { ...OFFICE, teacher: "own" },
+    write: { owner: "all", branch_manager: "branch", teacher: "own" },
+  },
+  // Class test sheets and scores (issue #173; 0116): the student-records roles of the branch and a
+  // teacher of the class read; the owner, branch managers and a teacher of the class write. HR none.
+  class_assessments: {
     read: { ...OFFICE, teacher: "own" },
     write: { owner: "all", branch_manager: "branch", teacher: "own" },
   },

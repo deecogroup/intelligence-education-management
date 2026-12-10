@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toLocal } from "@/features/classes/plan";
-import type { ClosureReplanPreview, ClosureReplanResult, ClosureRestorePreview, ClosureRestoreResult } from "@/features/holidays/replan-types";
+import { needsFlag, type ClosureReplanPreview, type ClosureReplanResult, type ClosureRestorePreview, type ClosureRestoreResult } from "@/features/holidays/replan-types";
 import type { AppError } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { confirmClosureReplanAction, confirmClosureRestoreAction, previewClosureReplanAction, previewClosureRestoreAction } from "./actions";
@@ -45,8 +45,9 @@ function Problems({ problems }: { problems: string[] }) {
   if (problems.length === 0) return null;
   return (
     <span className="flex flex-wrap gap-1" data-testid="replan-problems">
+      {/* A problem that flags the session ("Cần xử lý") stands out; a warning alone (teacher's hours, closed day) is muted. */}
       {problems.map((p) => (
-        <Badge key={p} variant="warning">
+        <Badge key={p} variant={needsFlag([p]) ? "warning" : "outline"} data-flags={needsFlag([p]) ? "true" : undefined}>
           {t(p as never)}
         </Badge>
       ))}
@@ -268,7 +269,7 @@ export function RestoreDialog({ scope, ignoreHolidayId, onClose }: { scope: Rest
         {result ? (
           <div className="flex flex-col gap-2 text-sm" data-testid="restore-result">
             {result.skipped.length > 0 && <p className="text-muted-foreground">{t("doneSkipped", { count: result.skipped.length })}</p>}
-            {result.flagged > 0 && <p>{t("doneFlagged", { count: result.flagged })}</p>}
+            {result.flagged > 0 ? <p>{t("doneFlagged", { count: result.flagged })}</p> : <p>{tr("doneClean")}</p>}
           </div>
         ) : (
           preview &&

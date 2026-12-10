@@ -128,7 +128,7 @@ describe("rollback of 0110 (drizzle/down/0110_audit_log_viewed.sql)", () => {
     try {
       await pg.begin(async (tx) => {
         const before = await state(tx);
-        // 0113 (#105), 0114 (#179) and 0115 (#106) are newer: off first (ROLLBACK_0113 runs ROLLBACK_0114, so ROLLBACK_0115, first), back on before ROLLBACK_0110 (which rolls it back again).
+        // 0113 (#105), 0114 (#179), 0115 (#106) and 0116 (#173) are newer: off first (ROLLBACK_0113 runs ROLLBACK_0114, so ROLLBACK_0115 and ROLLBACK_0116, first), back on before ROLLBACK_0110 (which rolls it back again).
         await tx.unsafe(ROLLBACK_0113);
         await tx`alter table audit_log no force row level security`;
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id)

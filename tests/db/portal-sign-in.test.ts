@@ -1251,6 +1251,10 @@ describe("SECURITY DEFINER inventory", () => {
     expect(r.map((f) => f.name)).toEqual([
       "app_active_tenant_ids()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
+      // 0116 (#173 AC1): a class test sheet's roster on the test day with each result, for a
+      // signed-in user who reads the sheet (student-records roles, teachers of the class); never
+      // who entered a result (a flag for the caller only).
+      "app_class_assessment_sheet(p_class_assessment_id uuid)",
       "app_class_roster(p_class_id uuid, p_on date)",
       // 0055_commission_referrals (#117): the accrual job's entry point (system actor only); reads
       // payments, refunds and enrolment money through the tuition owner twins, writes commission
@@ -1347,6 +1351,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
       "app_portal_sign_in_eligible(p_phone text)",
       // 0085_portal_attendance (#133): a child's attendance history and make-up credits, read-only.
+      // 0116 (#173, for #174): a child's class test results, read-only; never a placement.
+      "app_portal_student_assessments(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_attendance(p_portal_account_id uuid, p_student_id uuid, p_before_starts_at timestamp with time zone, p_before_session_id uuid, p_limit integer)",
       "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
       // 0031_portal_lessons: lesson detail and list, syllabus progress (read-only, #95).
@@ -1478,6 +1484,8 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_record_consent", pinned, true, "v"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
       // 0085_portal_attendance: attendance history and make-up credits, read-only.
+      // 0116_class_assessments: class test results, read-only.
+      ["app_portal_student_assessments", pinned, true, "s"],
       ["app_portal_student_attendance", pinned, true, "s"],
       ["app_portal_student_classes", pinned, true, "s"],
       // 0031_portal_lessons: lesson reports, exercises and syllabus progress, read-only.
@@ -1495,7 +1503,7 @@ describe("SECURITY DEFINER inventory", () => {
     ]);
     // Added by 0015_schedule_chain: pinned, callable by the app, read-only.
     // ... and app_session_absences by 0022_student_care (excused pre-fill), app_enrolment_pause_periods by 0054.
-    for (const f of r.filter((x) => ["app_class_roster", "app_session_roster", "app_session_absences", "app_enrolment_pause_periods"].some((n) => x.name.startsWith(n)))) {
+    for (const f of r.filter((x) => ["app_class_roster", "app_class_assessment_sheet", "app_session_roster", "app_session_absences", "app_enrolment_pause_periods"].some((n) => x.name.startsWith(n)))) {
       expect([f.config, f.app, f.volatility], f.name).toEqual([pinned, true, "s"]);
     }
     // Added by 0030_message_queue, all read-only: the message worker's recipient lookup (system

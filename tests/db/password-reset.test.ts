@@ -780,7 +780,7 @@ describe("rollback of 0114", () => {
         const policy = async () =>
           (await tx.unsafe(`select pg_get_expr(polwithcheck, polrelid) as e from pg_policy where polname = 'staff_message_insert'`))[0]
             .e as string;
-        // 0115 (#106) is newer: off first, back on after UP_0114 (as ROLLBACK_0114 / REAPPLY_0114 do).
+        // 0115 (#106) and 0116 (#173) are newer: off first (ROLLBACK_0115 runs ROLLBACK_0116 first), back on after UP_0114 (as ROLLBACK_0114 / REAPPLY_0114 do).
         await tx.unsafe(ROLLBACK_0115);
         await tx.unsafe(CLEAR_0114);
         await tx.unsafe(DOWN_0114);
