@@ -6347,6 +6347,75 @@
     "capacity": "{count} chỗ",
     "classValue": "{code} · {name}"
   },
+  "weeklyCalendar": {
+    "title": "Lịch tuần",
+    "intro": "Xem lịch học của chi nhánh theo tuần, theo phòng học, giáo viên hoặc lớp học. Bấm vào một buổi học để xem hoặc đổi lịch.",
+    "readOnly": "Bạn chỉ xem được lịch, không đổi được lịch học.",
+    "busyNote": "Giờ dạy hoặc giờ nghỉ của giáo viên ở chi nhánh khác chỉ hiện là “Bận”.",
+    "noBranch": "Bạn chưa có chi nhánh nào để xem lịch.",
+    "branch": "Chi nhánh",
+    "viewLabel": "Xem lịch theo",
+    "views": {
+      "room": "Phòng học",
+      "teacher": "Giáo viên",
+      "class": "Lớp học"
+    },
+    "lineHeader": {
+      "room": "Phòng học",
+      "teacher": "Giáo viên",
+      "class": "Lớp học"
+    },
+    "noLine": {
+      "room": "Chưa xếp phòng",
+      "teacher": "Chưa có giáo viên",
+      "class": "Chưa có lớp"
+    },
+    "caption": "Lịch tuần theo {view}, tuần {range}",
+    "today": "Hôm nay",
+    "closedDay": "Ngày nghỉ",
+    "noItemsDay": "Chưa có lịch",
+    "noRoom": "Chưa xếp phòng",
+    "busy": "Bận",
+    "substituteLine": "Dạy thay: {name}",
+    "bookingLabel": "{purpose} · {count} người",
+    "purpose": {
+      "placement_test": "Kiểm tra đầu vào",
+      "trial": "Học thử",
+      "makeup": "Học bù",
+      "meeting": "Họp",
+      "event": "Sự kiện"
+    },
+    "status": {
+      "cancelled": "Đã hủy",
+      "moved": "Đã dời"
+    },
+    "empty": {
+      "room": { "title": "Chi nhánh chưa có phòng học hay buổi học nào trong tuần này" },
+      "teacher": { "title": "Chi nhánh chưa có giáo viên" },
+      "class": { "title": "Chưa có buổi học nào trong tuần này" },
+      "body": "Chọn tuần khác hoặc thêm lớp học, phòng học và giáo viên cho chi nhánh."
+    },
+    "details": {
+      "sessionTitle": "Buổi học lớp {code}",
+      "sessionDescription": "Thông tin buổi học trong lịch tuần.",
+      "bookingTitle": "Lượt đặt phòng",
+      "bookingDescription": "Thông tin lượt đặt phòng trong lịch tuần.",
+      "class": "Lớp học",
+      "time": "Thời gian",
+      "room": "Phòng học",
+      "teacher": "Giáo viên",
+      "substitute": "Giáo viên dạy thay",
+      "status": "Trạng thái",
+      "purpose": "Mục đích",
+      "people": "Số người",
+      "none": "Không có",
+      "locked": "Buổi học đã dạy hoặc đã hủy nên không đổi được.",
+      "lockedAttendance": "Buổi học đã có điểm danh nên không đổi được.",
+      "openClass": "Mở lớp học",
+      "openRoomCalendar": "Mở lịch phòng học",
+      "close": "Đóng"
+    }
+  },
   "teacherMe": {
     "title": "Cá nhân",
     "pay": "Lương của tôi",

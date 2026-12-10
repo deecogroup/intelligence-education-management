@@ -32,6 +32,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/courses": { action: "read", resource: "courses" },
   "/staff/rooms": { action: "read", resource: "rooms" },
   "/staff/rooms/calendar": { action: "read", resource: "room_bookings" },
+  // Weekly calendar (issue #140): owner, branch managers, sales, accountants and HR read; teachers are refused (their own week is the timetable).
+  "/staff/schedule": { action: "read", resource: "schedule_calendar" },
   "/staff/holidays": { action: "read", resource: "holidays" },
   "/staff/teachers": { action: "read", resource: "teachers" },
   "/staff/teachers/[teacherId]/timetable": { action: "read", resource: "teacher_timetable" },

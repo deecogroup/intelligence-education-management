@@ -15,7 +15,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   renewals: { action: "read", resource: "renewals" },
   courses: { action: "read", resource: "courses" },
   classes: { action: "read", resource: "classes" },
-  schedule: { action: "read", resource: "classes" },
+  // Weekly calendar (issue #140): office roles and HR read; teachers are refused (their own week is the timetable).
+  schedule: { action: "read", resource: "schedule_calendar" },
   rooms: { action: "read", resource: "rooms" },
   // Room calendar (issue #107): every staff role; a teacher reads only their own bookings and sessions.
   "rooms/calendar": { action: "read", resource: "room_bookings" },

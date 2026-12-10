@@ -75,7 +75,10 @@ export async function moveSessionAction(input: unknown): Promise<Result<SessionC
     if (!sessionChangesEnabled()) return fail("not_found");
     const request = auditRequestFromHeaders(await headers());
     const result = await withTenant(session.ctx, (tx) => moveSession({ tx, request }, session, input));
-    if (result.ok) revalidatePath(CLASS_PAGE, "page");
+    if (result.ok) {
+      revalidatePath(CLASS_PAGE, "page");
+      revalidatePath("/staff/schedule", "page");
+    }
     return result;
   });
 }
@@ -86,7 +89,10 @@ export async function cancelSessionAction(input: unknown): Promise<Result<Sessio
     if (!sessionChangesEnabled()) return fail("not_found");
     const request = auditRequestFromHeaders(await headers());
     const result = await withTenant(session.ctx, (tx) => cancelSession({ tx, request }, session, input));
-    if (result.ok) revalidatePath(CLASS_PAGE, "page");
+    if (result.ok) {
+      revalidatePath(CLASS_PAGE, "page");
+      revalidatePath("/staff/schedule", "page");
+    }
     return result;
   });
 }
@@ -97,7 +103,10 @@ export async function addSessionAction(input: unknown): Promise<Result<SessionCh
     if (!sessionChangesEnabled()) return fail("not_found");
     const request = auditRequestFromHeaders(await headers());
     const result = await withTenant(session.ctx, (tx) => addSession({ tx, request }, session, input));
-    if (result.ok) revalidatePath(CLASS_PAGE, "page");
+    if (result.ok) {
+      revalidatePath(CLASS_PAGE, "page");
+      revalidatePath("/staff/schedule", "page");
+    }
     return result;
   });
 }

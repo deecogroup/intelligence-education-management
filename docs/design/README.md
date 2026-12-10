@@ -25,7 +25,7 @@ pnpm build                                                    # reads DEMO_BASE_
 set -a; . ./.env.local; set +a
 PORT=3000 APP_ROOT_DOMAIN=localhost:3000 TRUSTED_PROXY_HOPS=1 DEPLOY_ENV=test OTP_CHANNEL=fake \
   AUTH_EMAIL_HMAC_KEY=local-capture-only-email-hmac-key-not-secret FILE_STORAGE_DIR=/tmp/iem-capture-files \
-  FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on FEATURE_CLOSURE_REPLAN=on pnpm start &
+  FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on FEATURE_CLOSURE_REPLAN=on FEATURE_WEEKLY_CALENDAR=on pnpm start &
 pnpm demo:build              # crawl, assemble ./demo-site, safety scan (about 2 minutes)
 pnpm demo:check              # smoke test from a plain file server at http://localhost:4173$DEMO_BASE_PATH/
 # Fallback build without scripts, from the same crawl:  pnpm demo:build --no-js && pnpm demo:check --no-js
@@ -48,17 +48,17 @@ pnpm build
 set -a; . ./.env.local; set +a
 PORT=3000 APP_ROOT_DOMAIN=localhost:3000 TRUSTED_PROXY_HOPS=1 DEPLOY_ENV=test OTP_CHANNEL=fake \
   AUTH_EMAIL_HMAC_KEY=local-capture-only-email-hmac-key-not-secret FILE_STORAGE_DIR=/tmp/iem-capture-files \
-  FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on FEATURE_CLOSURE_REPLAN=on pnpm start &
+  FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on FEATURE_CLOSURE_REPLAN=on FEATURE_WEEKLY_CALENDAR=on pnpm start &
 # In another terminal (same .env.local):
 pnpm exec tsx --env-file-if-exists=.env.local scripts/design/capture-screens.mts   # all screens
-#   add --only=public | owner | sales-dashboard | teacher | leave | closure | portal for one group
+#   add --only=public | owner | sales-dashboard | teacher | leave | closure | calendar | portal for one group
 python3 scripts/design/compress-png.py   # or: pngquant --force --ext .png docs/design/screens/*.png
 ```
 
 Notes:
 
 - The script signs in as the seed owner, the seed teacher and a seed parent (a one-time code read from the fake dev outbox; nothing is sent). It writes `docs/design/screens/<screen>-desktop.png` and `-phone.png`.
-- The closure flow (`--only=closure`, needs `FEATURE_CLOSURE_REPLAN=on`) adds one closure at the turn of the year and leaves its move for later (each run adds one closure; reseed to start over).
+- The closure flow (`--only=closure`, needs `FEATURE_CLOSURE_REPLAN=on FEATURE_WEEKLY_CALENDAR=on`) adds one closure at the turn of the year and leaves its move for later (each run adds one closure; reseed to start over).
 - It moves one seed session of class TN1-A to today in the local database, so the teacher's Today screen has content. The leave flow (`--only=leave`) also has the seed teacher request leave for next week and approves the branch 1 part, so the cover list and the substitute picker have rows (each run adds one request; reseed to start over). It refuses a database that is not on localhost.
 - Parents' phones may get only a few codes per 15 minutes; if the portal step fails, wait and run `--only=portal` again.
 - **Before committing, open every image and check it shows only generated sample data** (this repository is public): no real center name, logo, price or person.
@@ -143,6 +143,15 @@ Sidebar navigation, branch switcher with "All branches", user menu. On a phone t
 <tr>
 <td valign="top"><img src="screens/staff-holidays-desktop.png" width="640" alt="Holiday calendar at 1280 px"></td>
 <td valign="top"><img src="screens/staff-holidays-phone.png" width="240" alt="Holiday calendar at 375 px"></td>
+</tr>
+</table>
+
+**Weekly calendar (#140, `/staff/schedule`): one branch and week by Phòng học, Giáo viên or Lớp học; a teacher's time at another branch shows only as "Bận"; at 375 px a day-by-day list replaces the grid.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/staff-weekly-calendar-desktop.png" width="640" alt="Weekly calendar at 1280 px"></td>
+<td valign="top"><img src="screens/staff-weekly-calendar-phone.png" width="240" alt="Weekly calendar at 375 px"></td>
 </tr>
 </table>
 

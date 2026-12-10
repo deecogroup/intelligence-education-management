@@ -113,6 +113,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_SESSION_CHANGES must be on or off" })),
+    // Staff weekly calendar by room, class or teacher (#140): "on" shows it at /staff/schedule. Off by
+    // default (that address keeps the placeholder); the service and the database rules are always in place.
+    FEATURE_WEEKLY_CALENDAR: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_WEEKLY_CALENDAR must be on or off" })),
     // Teacher weekly availability screens (#103): "on" shows the editor and the week grid. Off by
     // default until the pilot center has agreed the wording; the service and the database rules are
     // always in place.
