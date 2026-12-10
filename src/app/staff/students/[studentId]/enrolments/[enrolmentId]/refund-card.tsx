@@ -143,11 +143,8 @@ export function RefundCard({ screen, courseName, enrolmentId, enrolmentActive }:
           )}
         </div>
 
-        {screen.leave?.kind === "prompt" ? (
-          <div className="rounded-lg border border-warning/40 bg-warning/10 p-3">
-            <LeavePrompt studentId={screen.leave.studentId} version={screen.leave.version} />
-          </div>
-        ) : screen.leave?.kind === "ask_manager" ? (
+        <LeavePrompt prompt={screen.leave?.kind === "prompt" ? { studentId: screen.leave.studentId, version: screen.leave.version } : null} />
+        {screen.leave?.kind === "ask_manager" ? (
           <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" data-testid="leave-ask-manager">
             {tlv("askManager")}
           </p>

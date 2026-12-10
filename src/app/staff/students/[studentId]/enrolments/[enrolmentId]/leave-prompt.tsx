@@ -15,8 +15,31 @@ import { markStudentLeftAction } from "../../../actions";
 // AC4: after a refund ended the student's last active enrolment, ask whether the student has left
 // and why. "Not yet" only closes the question on this screen (the student stays as they are); it
 // comes back on the next visit while the student has no active enrolment.
+//
+// Saving revalidates the student pages, and the re-rendered page no longer asks (the student is
+// "left"), so `prompt` becomes null in the same response that carries the action result. The
+// confirmation therefore lives here, in a component that stays mounted, not in the prompt's own
+// wrapper (issue #358: the wrapper unmounted and the confirmation was sometimes never painted).
 
-export function LeavePrompt({ studentId, version }: { studentId: string; version: number }) {
+export function LeavePrompt({ prompt }: { prompt: { studentId: string; version: number } | null }) {
+  const t = useTranslations("refunds.leave");
+  const [saved, setSaved] = useState(false);
+  if (saved) {
+    return (
+      <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm font-medium" role="status" data-testid="leave-done">
+        {t("done")}
+      </p>
+    );
+  }
+  if (!prompt) return null;
+  return (
+    <div className="rounded-lg border border-warning/40 bg-warning/10 p-3">
+      <LeaveForm studentId={prompt.studentId} version={prompt.version} onSaved={() => setSaved(true)} />
+    </div>
+  );
+}
+
+function LeaveForm({ studentId, version, onSaved }: { studentId: string; version: number; onSaved: () => void }) {
   const t = useTranslations("refunds.leave");
   const te = useTranslations("errors");
   const ids = useId();
@@ -27,16 +50,8 @@ export function LeavePrompt({ studentId, version }: { studentId: string; version
   const [note, setNote] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [formError, setFormError] = useState<AppError | null>(null);
-  const [saved, setSaved] = useState(false);
 
   if (hidden) return null;
-  if (saved) {
-    return (
-      <p className="text-sm font-medium" role="status" data-testid="leave-done">
-        {t("done")}
-      </p>
-    );
-  }
 
   function submit() {
     if (inFlight.current) return;
@@ -57,7 +72,7 @@ export function LeavePrompt({ studentId, version }: { studentId: string; version
         inFlight.current = false;
       }
       if (result.ok) {
-        setSaved(true);
+        onSaved();
         return;
       }
       setFormError(result.error);
