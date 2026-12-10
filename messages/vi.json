@@ -116,9 +116,9 @@
       "nav": {
         "home": "Trang chủ",
         "schedule": "Lịch học",
-        "learning": "Học tập",
-        "absence": "Báo vắng",
-        "tuition": "Học phí"
+        "learning": "Bài học",
+        "tuition": "Học phí",
+        "more": "Thêm"
       }
     },
     "roles": {
@@ -2379,7 +2379,76 @@
     "noChildren": {
       "title": "Chưa xem được thông tin học viên",
       "body": "Tài khoản này hiện chưa liên kết với học viên nào. Vui lòng liên hệ trung tâm để được hỗ trợ."
+    },
+    "summary": {
+      "switcherLabel": "Đang xem thông tin của",
+      "child": "Học viên: {name}",
+      "absenceLink": "Báo vắng",
+      "next": {
+        "title": "Buổi học tiếp theo",
+        "link": "Xem lịch học",
+        "emptyTitle": "Chưa có buổi học sắp tới",
+        "emptyChild": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch cho học viên. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
+        "emptySelf": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch cho bạn. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
+      },
+      "lesson": {
+        "title": "Báo cáo buổi học mới nhất",
+        "link": "Xem các bài học",
+        "open": "Xem bài học",
+        "when": "{date} · {time}",
+        "partial": "Học chưa hết bài",
+        "emptyTitle": "Chưa có báo cáo buổi học",
+        "emptyChild": "Sau mỗi buổi học, giáo viên sẽ gửi báo cáo buổi học ở đây.",
+        "emptySelf": "Sau mỗi buổi học, giáo viên sẽ gửi báo cáo buổi học cho bạn ở đây."
+      },
+      "homework": {
+        "title": "Bài tập về nhà trong tuần này",
+        "link": "Xem các bài học",
+        "dueToday": "hạn nộp hôm nay",
+        "dueTomorrow": "hạn nộp ngày mai",
+        "due": "hạn nộp {date}",
+        "more": "Còn {count} bài tập khác trong tuần này.",
+        "emptyTitle": "Không có bài tập nào đến hạn trong tuần này",
+        "emptyChild": "Bài tập về nhà có hạn nộp trong 7 ngày tới sẽ hiện ở đây.",
+        "emptySelf": "Bài tập về nhà của bạn có hạn nộp trong 7 ngày tới sẽ hiện ở đây."
+      },
+      "credits": {
+        "title": "Lượt học bù",
+        "link": "Xem điểm danh và lượt học bù",
+        "available": "{count} lượt học bù chưa dùng",
+        "validUntil": "Dùng trước ngày {date}",
+        "emptyTitle": "Chưa có lượt học bù nào",
+        "emptyChild": "Lượt học bù xuất hiện ở đây khi học viên vắng có phép và trung tâm cấp lượt học bù.",
+        "emptySelf": "Lượt học bù xuất hiện ở đây khi bạn vắng có phép và trung tâm cấp lượt học bù."
+      },
+      "balance": {
+        "title": "Học phí",
+        "link": "Xem học phí",
+        "owed": "Còn phải đóng {amount}",
+        "credit": "Đóng dư {amount}",
+        "settled": "Đã đóng đủ",
+        "overdue": "Quá hạn {amount}",
+        "nextDue": "Hạn đóng tiếp theo: {amount} trước {date}",
+        "emptyTitle": "Chưa có khoản học phí nào",
+        "empty": "Học phí sẽ hiện ở đây khi học viên được ghi danh vào khóa học.",
+        "noPriceTitle": "Chưa có học phí áp dụng",
+        "noPrice": "Trung tâm chưa nhập học phí áp dụng. Vui lòng liên hệ trung tâm nếu cần hỏi thêm."
+      }
     }
+  },
+  "portalSchedule": {
+    "metaTitle": "Lịch học"
+  },
+  "portalMore": {
+    "metaTitle": "Thêm",
+    "title": "Thêm",
+    "items": {
+      "absence": "Báo vắng",
+      "attendance": "Điểm danh và lượt học bù",
+      "results": "Kết quả học tập",
+      "syllabus": "Chương trình học"
+    },
+    "signOut": "Đăng xuất"
   },
   "staffOnPortalForbidden": {
     "title": "Trang này dành cho phụ huynh và học viên",
@@ -6444,9 +6513,15 @@
       "moved": "Đã dời"
     },
     "empty": {
-      "room": { "title": "Chi nhánh chưa có phòng học hay buổi học nào trong tuần này" },
-      "teacher": { "title": "Chi nhánh chưa có giáo viên" },
-      "class": { "title": "Chưa có buổi học nào trong tuần này" },
+      "room": {
+        "title": "Chi nhánh chưa có phòng học hay buổi học nào trong tuần này"
+      },
+      "teacher": {
+        "title": "Chi nhánh chưa có giáo viên"
+      },
+      "class": {
+        "title": "Chưa có buổi học nào trong tuần này"
+      },
       "body": "Chọn tuần khác hoặc thêm lớp học, phòng học và giáo viên cho chi nhánh."
     },
     "details": {

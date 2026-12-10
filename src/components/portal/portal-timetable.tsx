@@ -21,10 +21,11 @@ type Ready = Extract<PortalTimetable, { status: "ok" }>;
 
 export function PortalTimetableView({ data, upcoming }: { data: Ready; upcoming: number }) {
   const t = useTranslations("portalHome");
+  const ts = useTranslations("portalSchedule");
   if (!data.child) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-xl font-semibold">{t("metaTitle")}</h1>
+        <h1 className="text-xl font-semibold">{ts("metaTitle")}</h1>
         <EmptyState icon={<UserRoundXIcon aria-hidden />} title={t("noChildren.title")} description={t("noChildren.body")} />
       </div>
     );

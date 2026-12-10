@@ -14,6 +14,7 @@ import {
   ChartColumnIcon,
   CirclePauseIcon,
   ClipboardListIcon,
+  EllipsisIcon,
   DoorOpenIcon,
   GaugeIcon,
   GraduationCapIcon,
@@ -127,8 +128,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // Audit log (issue #180): the owner only.
     { segment: "settings/audit-log", labelKey: "auditLog", icon: ScrollTextIcon, requires: { action: "read", resource: "settings" } },
   ],
-  // Bottom navigation: four items for teachers; the portal has a fifth, the absence form (#97),
-  // the one thing a family does rather than reads (BOTTOM_NAV_MAX).
+  // Bottom navigation: four items for teachers; the portal has a fifth, "Thêm" (#176), which holds the
+  // absence form (#97) and the other pages (BOTTOM_NAV_MAX).
   teacher: [
     { segment: "", labelKey: "today", icon: SunIcon },
     { segment: "timetable", labelKey: "timetable", icon: CalendarDaysIcon },
@@ -139,9 +140,10 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "", labelKey: "home", icon: HouseIcon },
     { segment: "schedule", labelKey: "schedule", icon: CalendarDaysIcon },
     { segment: "learning", labelKey: "learning", icon: BookOpenIcon },
-    { segment: "absence", labelKey: "absence", icon: UserRoundXIcon },
     // Payments (issue #132): hidden from a student account while the center hides payments from students (defaults row 31).
     { segment: "payments", labelKey: "tuition", icon: WalletIcon },
+    // More (issue #176): absence report, attendance and make-up credits, results, syllabus, sign out.
+    { segment: "more", labelKey: "more", icon: EllipsisIcon },
   ],
 };
 
