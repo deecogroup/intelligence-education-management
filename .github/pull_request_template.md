@@ -16,7 +16,7 @@ Closes #
 ## Definition of done
 - [ ] Unit tests and relevant Playwright tests added and passing
 - [ ] Tenant-isolation and permission tests pass
-- [ ] Works at 375 px and 1280 px; before/after screenshots attached; visual guide refreshed if a screen changed substantially; UX review done for user-facing changes
+- [ ] Works at 375 px and 1280 px; demo route in `scripts/design/demo-routes.mts` added or updated; before/after screenshots attached; visual guide refreshed if a screen changed substantially; UX review done for user-facing changes
 - [ ] User-facing text in Vietnamese from the glossary, in i18n files
 - [ ] No schema change (or architect's migration PR merged first)
 - [ ] No secrets, real data, customer names or pricing in the diff

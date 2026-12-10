@@ -38,6 +38,7 @@ The owner (a human) is the Product Owner and makes all business decisions. The m
 - **Every task is delegated to the named agent as a subagent** (Agent tool with `subagent_type` set to the agent's name, e.g. `architect`, `fullstack-builder`). Each agent runs on the model set in its file: `architect` on Opus, all others on Sonnet.
 - **One subagent per issue.** Give it the issue number, the slice, the branch name and the acceptance criteria; ask it to report what it changed, what it tested and any open question.
 - **Follow the workflow order with subagents:** `architect` first if the schema or a contract changes, then `fullstack-builder` (or `integrations-ai` / `platform-engineer` / `ux-content`), then `qa` for tests, and `architect` last to review the finished PR.
+- **Any PR that adds or changes a screen includes a `ux-content` step** (see "Look and feel on GitHub" in its agent file): demo route list updated, before/after screenshots in the PR, visual guide refreshed when the change is substantial.
 - **Only the `architect` reviews and approves PRs.** No other agent posts PR reviews or approvals. The architect may ask `ux-content` for a UI and wording check and `qa` for test results as input to its review. For a PR the architect wrote itself (e.g. a migration), start a separate `architect` subagent run that did not write it to do the review.
 - **Parallel work:** independent issues from different slices can run as parallel subagents, each on its own branch. Keep at most 2 builders running at once to stay within usage limits.
 - **Usage limits:** if a subagent stops because of a usage limit, record where it stopped in the issue and continue later from that point; do not restart the work from scratch.
@@ -79,7 +80,7 @@ analyst story → architect (schema/contract OK) → fullstack-builder → qa te
 - [ ] Meets the issue's acceptance criteria
 - [ ] Unit tests and relevant Playwright tests added and passing
 - [ ] Tenant-isolation and permission tests pass
-- [ ] Works at 375 px (phone) and 1280 px (desktop); before/after screenshots at both widths in the PR description for user-facing changes; when a screen changes substantially, refresh its image in `docs/design/` (`scripts/design/capture-screens.mts`, see `docs/design/README.md`)
+- [ ] Works at 375 px (phone) and 1280 px (desktop); route added or updated in `scripts/design/demo-routes.mts`; before/after screenshots at both widths in the PR description for user-facing changes; when a screen changes substantially, refresh its image in `docs/design/` (`scripts/design/capture-screens.mts`, see `docs/design/README.md`)
 - [ ] All user-facing text in Vietnamese from the glossary; no hard-coded strings outside the i18n files
 - [ ] No secrets, real data or customer names in the diff
 - [ ] Architect approved (the only review that counts)
@@ -89,6 +90,6 @@ analyst story → architect (schema/contract OK) → fullstack-builder → qa te
 - `docs/specs/` – product spec per module, roles and permissions
 - `docs/decisions/` – decision records (`NNNN-title.md`) and `defaults.md`
 - `docs/content/` – glossary, message templates, copy guidelines
-- `docs/design/` – visual guide: screenshots of the main screens at 375 px and 1280 px
+- `docs/design/` – visual guide (screenshots of the main screens at 375 px and 1280 px) and the clickable demo (GitHub Pages, rebuilt on merge to `main`)
 - `docs/runbooks/` – deploy, restore, incident
 - `infra/` – infrastructure as code
