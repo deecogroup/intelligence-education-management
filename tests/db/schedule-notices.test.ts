@@ -512,6 +512,10 @@ describe("row security and definers", () => {
         reads[role] = (await rows(tx, sql`select 1 from schedule_notice where id = ${n}`)).length
           + (await rows(tx, sql`select 1 from schedule_notice_change where notice_id = ${n}`)).length;
       }
+      // A branch manager of the other branch only (branch isolation of both tables).
+      await as(tx, { ...seeded("branch_manager"), branchIds: [B2] });
+      reads.otherBranch = (await rows(tx, sql`select 1 from schedule_notice where id = ${n}`)).length
+        + (await rows(tx, sql`select 1 from schedule_notice_change where notice_id = ${n}`)).length;
       await as(tx, seeded("owner", B));
       reads.otherTenant = (await rows(tx, sql`select 1 from schedule_notice where id = ${n}`)).length;
       return { out, reads };
@@ -521,7 +525,7 @@ describe("row security and definers", () => {
       collect_anonymous: "42501", items_user: "42501", helper: "42501", insert_system: "42501",
       staff_request: "42501", old_pair: "23514",
     });
-    expect(r.reads).toEqual({ owner: 2, branch_manager: 2, sales: 0, teacher: 0, hr: 0, accountant: 0, otherTenant: 0 });
+    expect(r.reads).toEqual({ owner: 2, branch_manager: 2, sales: 0, teacher: 0, hr: 0, accountant: 0, otherBranch: 0, otherTenant: 0 });
   });
 
   it("the worker's read: related_ok false for a notice of another branch; nothing for another tenant", async () => {
