@@ -140,6 +140,10 @@ jobs:
         # owner approves the branch 1 part, in this throwaway database only (#359). The pictures it
         # writes stay in the runner and are not used.
         run: pnpm exec tsx scripts/design/capture-screens.mts --only=leave
+      - name: Add sample schedule changes (so the portal timetable shows its change marks)
+        # Demo database only (#139): moved, other room, substitute and added sessions for the demo
+        # children. Refuses a non-localhost database; the shared seed is not touched.
+        run: pnpm exec tsx scripts/design/demo-schedule-marks.mts
       - name: Crawl, assemble and scan the demo site
         run: pnpm demo:build
       - name: Smoke test (scripts on)
