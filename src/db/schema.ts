@@ -444,7 +444,11 @@ export type RenewalStatus = (typeof RENEWAL_STATUSES)[number];
 /** Statuses in which a renewal is still followed up. */
 export const RENEWAL_OPEN_STATUSES = ["due", "reminded"] as const;
 /** Which part of the course's renewal rule made the renewal due. */
-export const RENEWAL_DUE_REASONS = ["days_before_end", "sessions_left"] as const;
+/**
+ * `next_level`: opened early when a branch manager confirmed the student for a next-level class
+ * (issue #146, migration 0125, app_renewal_open_next_level), before the rule itself was reached.
+ */
+export const RENEWAL_DUE_REASONS = ["days_before_end", "sessions_left", "next_level"] as const;
 export type RenewalDueReason = (typeof RENEWAL_DUE_REASONS)[number];
 /** Leaving reasons of a lost renewal (same codes as the leavers report, #169); `other` needs a note. */
 export const RENEWAL_LOST_REASONS = ["finished", "moved", "unhappy", "price", "schedule", "other"] as const;
@@ -3083,6 +3087,13 @@ export const schoolClass = pgTable(
     maxStudents: smallint("max_students").notNull(),
     /** Minimum to open (waiting list, spec 03); NULL = no minimum. */
     minStudents: smallint("min_students"),
+    /**
+     * The class this one continues as its next level (issue #146, migration 0125): set once, when
+     * a manager confirms the next-level proposal of that class; never changed afterwards
+     * (class_preceding_guard). Same branch (composite key). At most one class that is not
+     * cancelled per preceding class (class_tenant_preceding_class_key).
+     */
+    precedingClassId: uuid("preceding_class_id"),
     status: text("status").$type<ClassStatus>().notNull().default("planned"),
     version: version(),
     createdAt: createdAt(),
@@ -3112,6 +3123,14 @@ export const schoolClass = pgTable(
       columns: [t.tenantId, t.roomId, t.branchId],
       foreignColumns: [room.tenantId, room.id, room.branchId],
     }),
+    foreignKey({
+      name: "class_preceding_class_fk",
+      columns: [t.tenantId, t.precedingClassId, t.branchId],
+      foreignColumns: [t.tenantId, t.id, t.branchId],
+    }),
+    uniqueIndex("class_tenant_preceding_class_key")
+      .on(t.tenantId, t.precedingClassId)
+      .where(sql`${t.precedingClassId} is not null and ${t.status} <> 'cancelled'`),
     index("class_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status),
     index("class_tenant_course_idx").on(t.tenantId, t.courseId),
     index("class_tenant_teacher_idx").on(t.tenantId, t.teacherId).where(sql`${t.teacherId} is not null`),
@@ -3124,6 +3143,7 @@ export const schoolClass = pgTable(
     ),
     check("class_dates_check", sql`${t.plannedEndDate} is null or ${t.plannedEndDate} >= ${t.startDate}`),
     check("class_code_check", sql`btrim(${t.code}) <> ''`),
+    check("class_preceding_class_check", sql`${t.precedingClassId} is null or ${t.precedingClassId} <> ${t.id}`),
   ],
 );
 

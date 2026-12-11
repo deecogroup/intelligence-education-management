@@ -5827,7 +5827,8 @@
     },
     "dueReason": {
       "days_before_end": "Sắp đến ngày kết thúc",
-      "sessions_left": "Sắp hết số buổi"
+      "sessions_left": "Sắp hết số buổi",
+      "next_level": "Lên trình độ"
     },
     "columns": {
       "student": "Học viên",
@@ -7262,7 +7263,8 @@
       "waiting_list_offered": "Mời học viên trong danh sách chờ ghi danh",
       "waiting_list_offer_cleared": "Bỏ đánh dấu đã mời ghi danh",
       "waiting_list_placed": "Xếp học viên trong danh sách chờ vào lớp",
-      "class_opening_confirmed": "Xác nhận mở lớp và tạo buổi học"
+      "class_opening_confirmed": "Xác nhận mở lớp và tạo buổi học",
+      "class_next_level_confirmed": "Xác nhận đề xuất lớp lên trình độ"
     },
     "entity": {
       "tenant": "Trung tâm",
