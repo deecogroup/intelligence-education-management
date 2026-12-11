@@ -56,8 +56,9 @@ ALTER TABLE "message" ADD CONSTRAINT "message_type_related_check" CHECK (("messa
 --      app_schedule_notice_message_items(message) (every item, with class and room names).
 --   7. app_portal_session_changes(account, student, sessions): the portal timetable's marks.
 --
--- Numbering: 0123 at journal idx 98 (`when` 1796919000000), after 0122_waiting_list_opening (idx 97).
--- Rollback: drizzle/down/0123_schedule_notices.sql.
+-- Numbering: 0126 at journal idx 99 (`when` 1796922000000), after 0124_signin_hardening (idx 98; 0125 is
+-- reserved by other open work).
+-- Rollback: drizzle/down/0126_schedule_notices.sql.
 
 -- ===== 1. schedule_notice, schedule_notice_change: RLS and grants ==============================
 ALTER TABLE schedule_notice ENABLE ROW LEVEL SECURITY;
@@ -561,7 +562,7 @@ BEGIN
     SELECT a.from_date, a.to_date INTO absence_from, absence_to
       FROM public.absence_report a WHERE a.tenant_id = v_tenant AND a.id = m.related_id;
   ELSIF m.related_type = 'schedule_notice' THEN
-    -- 0123 (#139): the first item and the number of items (3).
+    -- 0126 (#139): the first item and the number of items (3).
     SELECT i.class_id, i.kind, i.previous_starts_at, i.starts_at, i.room_id, (count(*) OVER ())::integer
       INTO v_class, change_kind, previous_starts_at, session_starts_at, v_room, change_count
       FROM public.app_schedule_notice_student_items(m.related_id, m.student_id, now()) i

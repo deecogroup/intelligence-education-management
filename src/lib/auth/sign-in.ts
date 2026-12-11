@@ -13,6 +13,7 @@ import { deletePasswordResetRows } from "./password-reset/cleanup";
 import { deleteStaffInvitationRows } from "./staff-invitation/cleanup";
 import { deleteOldCodes } from "./portal/service";
 import { ipRateLimitBucket, isRateLimited, type FailureCounts, type RateLimits } from "./rate-limit";
+import { admitSignedOutRequest, type SignedOutIpLimits } from "./signed-out-limit";
 import { createSession, deleteExpiredSessions, deleteUserSessions } from "./session";
 
 /** Optional database for tests; the app always uses the shared pool. */
@@ -27,6 +28,8 @@ export type SignInOptions = {
   db?: DbOption;
   now?: Date;
   limits?: RateLimits;
+  /** Per-IP limits across centers (#361); defaults to the environment. */
+  signedOutLimits?: SignedOutIpLimits;
   hmacKey?: string;
   /** Tests: called once for every password check (never for refused attempts). */
   onPasswordCheck?: () => void;
@@ -184,6 +187,18 @@ export async function signInWithPassword(
   // Over-long passwords are never accepted (and never hashed at full length).
   const tooLong = [...input.password].length > PASSWORD_MAX_LENGTH;
   const attempt = { tenantId: input.tenantId, emailHmac: digest, ip, now };
+
+  // Per-IP limit across every center (#361, ADR 0017), in its own transaction before any of this
+  // request's rows: a refused request writes no login_attempt row, so the center's own counts
+  // are not inflated by it. Audited without a lookup (no account is named).
+  const admitted = await admitSignedOutRequest(
+    { tenantId: input.tenantId, endpoint: "staff_sign_in", ip },
+    { db: options.db, limits: options.signedOutLimits, hmacKey: key },
+  );
+  if (!admitted) {
+    await auditSignInFailed(ctx, { userId: null, reason: "rate_limited", method: "password", request, allCenters: true });
+    return { ok: false, error: "rate_limited" };
+  }
 
   const first = await withTenant(
     ctx,

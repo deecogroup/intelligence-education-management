@@ -20,11 +20,13 @@
 //   - schedule.notices: every minute, per active tenant, gathers closed windows of schedule changes
 //     into notices and files one schedule_change message per affected student (schedule-notices.ts,
 //     issue #139; off unless FEATURE_SCHEDULE_MESSAGES=on);
+//   - auth.signed_out_cleanup: hourly, deletes the ended windows of the per-IP sign-in counters
+//     across centers (db/platform.ts, issue #361);
 //   - ops.queue_alerts: every five minutes, alerts on failed messages and a delivery backlog
 //     (queue-alerts.ts, issue #183). Errors go through the error reporter (ERROR_REPORTER).
 // Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
 import { PgBoss, type Job } from "pg-boss";
-import { listActiveTenantIds } from "@/db/platform";
+import { cleanSignedOutIpHits, listActiveTenantIds } from "@/db/platform";
 import { env } from "@/lib/env";
 import { getQueueChannels, type QueueChannel } from "@/lib/messaging/queue/channels";
 import { deliverMessage } from "@/lib/messaging/queue/deliver";
@@ -46,6 +48,8 @@ import {
   RENEWAL_SYNC_TZ,
   SCHEDULE_NOTICES_CRON,
   SCHEDULE_NOTICES_QUEUE,
+  SIGNED_OUT_CLEANUP_CRON,
+  SIGNED_OUT_CLEANUP_QUEUE,
   SWEEP_CRON,
   STAFF_MESSAGE_DELIVER_QUEUE,
   SWEEP_QUEUE,
@@ -235,6 +239,13 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     if (total.messages > 0) log(`schedule.notices: ${total.notices} notice(s), ${total.messages} message(s) filed`);
   }));
   await boss.schedule(SCHEDULE_NOTICES_QUEUE, SCHEDULE_NOTICES_CRON);
+
+  // Per-IP counters across centers (issue #361, ADR 0017): ended windows deleted every hour.
+  await boss.work(SIGNED_OUT_CLEANUP_QUEUE, reported(SIGNED_OUT_CLEANUP_QUEUE, async () => {
+    const removed = await cleanSignedOutIpHits();
+    if (removed > 0) log(`${SIGNED_OUT_CLEANUP_QUEUE}: ${removed} ended window(s) deleted`);
+  }));
+  await boss.schedule(SIGNED_OUT_CLEANUP_QUEUE, SIGNED_OUT_CLEANUP_CRON);
 
   // Queue alerts (issue #183): counts and ages only, through the alert adapter.
   const sender = options.alertSender ?? withCooldown(createAlertSender(config), config.ALERT_COOLDOWN_MINUTES * 60_000);

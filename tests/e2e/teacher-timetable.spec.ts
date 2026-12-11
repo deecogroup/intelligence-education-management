@@ -12,7 +12,7 @@ import {
   type RosterFixture,
   type TeacherLoginFixture,
 } from "./db";
-import { fillSignIn, SEED_PASSWORD, signIn } from "./sign-in";
+import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
 
 // Teacher timetable (issue #40) on the seeded fake center A. Phone (375 px): the teacher's
 // "Hôm nay" with today's sessions in time order and a cancelled one marked (AC1, AC5), the
@@ -263,6 +263,7 @@ test.describe("a teacher login without an active profile (AC8)", () => {
       branchId: B1.id,
       password: SEED_PASSWORD,
     });
+    await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
     await page.goto(centerUrl(baseURL, CENTER_A.label, "/login"));
     await fillSignIn(page, login.email, SEED_PASSWORD);
     await expect(page).not.toHaveURL(/\/login/);

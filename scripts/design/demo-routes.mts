@@ -30,12 +30,13 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //     with a result (scripts/db/seed-lib.mts, seedStudentCare), so the lists and the profile section are not empty.
   //   FEATURE_CLOSURE_REPLAN (#102): the impact and restore dialogs of /staff/holidays and the "Cần xử lý" badges on /staff/classes and /staff/classes/:id.
   //     The dialogs open after a closure is saved or removed (not routes of their own), so the crawl shows the pages; the PR screenshots show the dialogs.
+  // Business performance > Money (#156, no flag) is /staff/overview/money, reached from the "Hiệu quả kinh doanh" menu entry (the hub /staff/overview redirects to it); listed as a seed too. The demo has no branch manager role: the owner's view (two branches, with the branch comparison) is what the crawl captures; the branch manager's single-branch view is covered by the Playwright test.
   // Seeds below are the entry points that no seed page links to; detail pages are reached from them.
   // Settings → Usage (#182) is owner-only and shows the seeded counts: listed as a seed.
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage"],
+    seeds: ["/staff", "/staff/overview/money", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage"],
     prefixes: ["/staff"],
   },
   teacher: {

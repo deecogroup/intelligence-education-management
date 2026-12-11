@@ -806,7 +806,7 @@ describe("signed portal links (#79 worker side, #230 item 3)", () => {
 
   it("a schedule_change link opens the timetable (/portal/schedule)", async () => {
     // The built-in text cannot render every change kind yet (#139's template), so the link is
-    // minted the way the worker does, for a real schedule_change message, and opened. Since 0123
+    // minted the way the worker does, for a real schedule_change message, and opened. Since 0126
     // the message is about a schedule_notice: a session of the child's class is moved and logged,
     // and the notice job gathers it (app_schedule_notice_collect, as if the window had closed).
     const r = await scenario(async (tx) => {

@@ -182,7 +182,7 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
           lateral app_usage_recalculate_month(m.month::date) r`),
       db,
     );
-    // The schedule notice job's part (#139; 0123): the seeded schedule changes (one per branch)
+    // The schedule notice job's part (#139; 0126): the seeded schedule changes (one per branch)
     // gathered into notices as the job gathers them (app_schedule_notice_collect, system actor
     // only), as if their window had closed, so both tables have rows in every branch. The seed
     // files no message (the job's enqueue is application code).

@@ -404,6 +404,7 @@ describe("resendInvitation and accepting a link (AC1, AC7)", () => {
     const [m] = await messagesOf(id);
     const token = tokenOf((await mint(m.id)).link);
     expect(await accept(token, "ngan")).toEqual({ outcome: "too_short" });
+    expect(await accept(token, "x".repeat(129))).toEqual({ outcome: "too_long" });
     expect(await check(token)).toBe("valid");
     expect(await accept(token)).toEqual({ outcome: "accepted", devicesSignedOut: 0 });
     expect((await userRow(id)).status).toBe("active");

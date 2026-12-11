@@ -3900,7 +3900,7 @@ export const scheduleChange = pgTable(
 );
 
 /**
- * A schedule notice (#139, migration 0123): the schedule changes one staff member made at one
+ * A schedule notice (#139, migration 0126): the schedule changes one staff member made at one
  * branch within the combining window (setting `messaging.schedule_change_window_minutes`, defaults
  * row 60), gathered once the window has closed by the job `schedule.notices`
  * (`app_schedule_notice_collect`, the only writer). Parent messages of type `schedule_change` are
@@ -3948,7 +3948,7 @@ export const scheduleNotice = pgTable(
 );
 
 /**
- * Which notice each schedule change went into (#139, 0123): at most one notice per change (the
+ * Which notice each schedule change went into (#139, 0126): at most one notice per change (the
  * key), so a change is gathered once. Written only by `app_schedule_notice_collect` with its
  * notice; the schedule_change log itself stays append-only and unchanged.
  */
@@ -4468,7 +4468,7 @@ export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
  * re-checks before rendering and records `related_mismatch` (ADR 0011 §3).
  * `student`: the student themselves (consent request); `enrolment`; `class_session`,
  * `lesson_report` and `exercise` (the student is on the class roster); `absence_report`;
- * `schedule_notice` (0123, #139: the schedule changes one staff member made within the combining
+ * `schedule_notice` (0126, #139: the schedule changes one staff member made within the combining
  * window; only the system job files messages about it).
  */
 export const MESSAGE_RELATED_TYPES = [
@@ -4496,7 +4496,7 @@ export const MESSAGE_RELATED_TYPE_OF = {
   renewal_reminder: "enrolment",
   makeup_confirmation: "class_session",
   makeup_reminder: "class_session",
-  /** 0123 (#139): one message per student and notice, combining every change of the notice. */
+  /** 0126 (#139): one message per student and notice, combining every change of the notice. */
   schedule_change: "schedule_notice",
   consent_request: "student",
   trial_confirmation: "class_session",
@@ -5372,6 +5372,53 @@ export const passwordResetRequest = pgTable(
       "password_reset_request_ip_bucket_check",
       sql`${t.ipBucket} is null or case family(${t.ipBucket}) when 4 then masklen(${t.ipBucket}) = 32 else (masklen(${t.ipBucket}) = 64 and ${t.ipBucket} = network(${t.ipBucket})) or (masklen(${t.ipBucket}) = 128 and ${t.ipBucket} <<= '::ffff:0:0/96'::inet) end`,
     ),
+  ],
+);
+
+// ===== Platform: signed-out limits per IP across centers (issue #361, migration 0124, ADR 0017) ==
+
+/**
+ * The signed-out endpoints limited per client IP across every center (#361 AC1, ADR 0017). Each
+ * also keeps its own per-center limits (login_attempt, one_time_code, code_check_failure,
+ * password_reset_request); this counter only stops one client from spreading over many centers.
+ */
+export const SIGNED_OUT_ENDPOINTS = [
+  "staff_sign_in",
+  "portal_code_request",
+  "portal_code_check",
+  "portal_link",
+  "password_reset_request",
+] as const;
+export type SignedOutEndpoint = (typeof SIGNED_OUT_ENDPOINTS)[number];
+
+/**
+ * Platform-wide fixed-window counters (no tenant_id: one client IP across all centers). Written
+ * only by `app_signed_out_ip_hit` (anonymous actor of a center, inside a definer) and deleted only
+ * by `app_signed_out_ip_cleanup` (system actor, no tenant). The app role has no privilege on it.
+ * No IP is stored: `ip_key` is signedOutIpKey() (HMAC-SHA256 of the ipRateLimitBucket() spelling
+ * under AUTH_EMAIL_HMAC_KEY, domain-separated), so the table cannot be read back into addresses.
+ */
+export const signedOutIpHit = pgTable(
+  "signed_out_ip_hit",
+  {
+    endpoint: text("endpoint").$type<SignedOutEndpoint>().notNull(),
+    ipKey: bytea("ip_key").notNull(),
+    /** Start of the fixed window (UTC), a multiple of window_seconds since the epoch. */
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    windowSeconds: integer("window_seconds").notNull(),
+    /** Requests admitted in the window; never above the limit (refused requests are not added). */
+    hits: integer("hits").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "signed_out_ip_hit_pkey", columns: [t.endpoint, t.ipKey, t.windowStart] }),
+    index("signed_out_ip_hit_window_start_idx").on(t.windowStart),
+    check(
+      "signed_out_ip_hit_endpoint_check",
+      sql`${t.endpoint} in (${sql.raw(SIGNED_OUT_ENDPOINTS.map((e) => `'${e}'`).join(", "))})`,
+    ),
+    check("signed_out_ip_hit_ip_key_check", sql`octet_length(${t.ipKey}) = ${sql.raw(String(AUTH_DIGEST_BYTES))}`),
+    check("signed_out_ip_hit_window_seconds_check", sql`${t.windowSeconds} between 60 and 86400`),
+    check("signed_out_ip_hit_hits_check", sql`${t.hits} between 1 and 100000`),
   ],
 );
 

@@ -231,7 +231,7 @@ export const TENANT_SETTINGS = {
   },
   /**
    * Defaults row 60 (#139): schedule changes one staff member makes within this many minutes of
-   * their first change go out as one message per student (app_schedule_notice_collect, 0123).
+   * their first change go out as one message per student (app_schedule_notice_collect, 0126).
    */
   "messaging.schedule_change_window_minutes": {
     kind: "integer",
@@ -249,7 +249,7 @@ export const TENANT_SETTINGS = {
   },
   /**
    * Defaults row 60 (#139): no schedule change message about a session more than this many days
-   * ahead (the portal timetable still shows the change; app_schedule_notice_student_items, 0123).
+   * ahead (the portal timetable still shows the change; app_schedule_notice_student_items, 0126).
    */
   "messaging.schedule_change_horizon_days": {
     kind: "integer",

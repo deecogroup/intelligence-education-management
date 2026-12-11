@@ -692,7 +692,14 @@
       "idx": 98,
       "version": "7",
       "when": 1796919000000,
-      "tag": "0123_schedule_notices",
+      "tag": "0124_signin_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1796922000000,
+      "tag": "0126_schedule_notices",
       "breakpoints": true
     }
   ]

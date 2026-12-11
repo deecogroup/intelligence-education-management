@@ -1352,7 +1352,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_receipt_detail(p_portal_account_id uuid, p_receipt_id uuid)",
       "app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
-      // 0123 (#139 AC4): marks of the account's own child's sessions (original time, added, room
+      // 0126 (#139 AC4): marks of the account's own child's sessions (original time, added, room
       // changed, substitute) from the schedule change log, through schedule_change_portal_read;
       // read-only, no names, reasons or notes.
       "app_portal_session_changes(p_portal_account_id uuid, p_student_id uuid, p_session_ids uuid[])",
@@ -1394,7 +1394,7 @@ describe("SECURITY DEFINER inventory", () => {
       // 0055 (#117 AC5, #164): ranks per branch for a month; revenue for those who read commission,
       // ranks only (no amounts) for sales, through commission_line's owner-role twin.
       "app_sales_leaderboard(p_month date, p_branch_ids uuid[])",
-      // 0123 (#139): the schedule notice job's entry point (system actor with every branch only):
+      // 0126 (#139): the schedule notice job's entry point (system actor with every branch only):
       // the only writer of schedule_notice and schedule_notice_change (the app has SELECT only);
       // returns ids only. And the worker's read of a schedule_change message's items (system actor
       // only, read-only): class and room names, times and kinds; never a teacher, reason or note.
@@ -1402,6 +1402,11 @@ describe("SECURITY DEFINER inventory", () => {
       "app_schedule_notice_message_items(p_message_id uuid)",
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
+      // 0124 (#361, ADR 0017): the only paths to the platform table signed_out_ip_hit. Anonymous
+      // actor of a center: count one signed-out request of a client IP key across all centers.
+      // System without a tenant: delete ended windows.
+      "app_signed_out_ip_cleanup()",
+      "app_signed_out_ip_hit(p_endpoint text, p_ip_key bytea, p_max integer, p_window_seconds integer)",
       // 0118_staff_invitations (#77, ADR 0004 §10): the only paths to staff_invitation_token.
       // System: the worker's minter (newest invitation to an invited login only). Anonymous: the
       // link check (no personal data), the redeem (credential, status invited -> active, sessions)
@@ -1410,6 +1415,10 @@ describe("SECURITY DEFINER inventory", () => {
       "app_staff_invitation_cleanup()",
       "app_staff_invitation_mint(p_staff_message_id uuid, p_token_hash text)",
       "app_staff_invitation_redeem(p_token_hash text, p_password_hash text)",
+      // 0112 (#178) invoker, definer since 0124 (#361): system actor of a tenant only; reads
+      // password_reset_token (as the owner role in the system context) so a reset email requested
+      // before a reset was used is not delivered. Same reads as before otherwise.
+      "app_staff_message_recipient(p_staff_message_id uuid)",
       "app_student_codes_taken(p_codes text[])",
       // 0060_student_former_branch (#167 QA): trigger on student.branch_id; the only writer of
       // student_former_branch (code and name at the branch left; the app has SELECT only), bound by
@@ -1522,7 +1531,7 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_record_absence", pinned, true, "v"],
       // 0020_portal_consent: writes consent_record.
       ["app_portal_record_consent", pinned, true, "v"],
-      // 0123_schedule_notices (#139): session change marks, read-only.
+      // 0126_schedule_notices (#139): session change marks, read-only.
       ["app_portal_session_changes", pinned, true, "s"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
       // 0085_portal_attendance: attendance history and make-up credits, read-only.
@@ -1597,6 +1606,17 @@ describe("SECURITY DEFINER inventory", () => {
     expect(r.filter((x) => /^app_(commission_accrue_pending|sales_leaderboard)\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
       ["app_commission_accrue_pending", pinned, true, "v"],
       ["app_sales_leaderboard", pinned, true, "s"],
+    ]);
+    // Added by 0124 (#361): pinned, callable by the app; the limiter and its cleanup write, the
+    // recipient read is stable.
+    expect(
+      r
+        .filter((x) => /^app_(signed_out_ip_cleanup|signed_out_ip_hit|staff_message_recipient)\(/.test(x.name))
+        .map((f) => [f.name.split("(")[0], f.config, f.app, f.pub, f.volatility]),
+    ).toEqual([
+      ["app_signed_out_ip_cleanup", pinned, true, false, "v"],
+      ["app_signed_out_ip_hit", pinned, true, false, "v"],
+      ["app_staff_message_recipient", pinned, true, false, "s"],
     ]);
     // Added by 0094_trial_booking: pinned, callable by the app, writing (volatile).
     expect(r.filter((x) => x.name.startsWith("app_trial_sync_done(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
