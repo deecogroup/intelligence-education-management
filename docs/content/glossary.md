@@ -499,7 +499,7 @@ Buttons use these verbs. See `copy-guidelines.md` for how to write them.
 | `viewAll` | Xem tất cả | `retry` | Thử lại |
 | `showTable` | Xem bảng số liệu | | |
 
-Design demo (GitHub Pages, not part of the app): the badge on every page is "Bản xem thử"; the strip on a preview build of a branch other than main reads "Bản xem trước: nhánh <tên nhánh>". Templates: `scripts/design/demo/`.
+Design demo (GitHub Pages, not part of the app): the badge on every page is "Bản xem thử". Templates: `scripts/design/demo/`.
 
 "Hủy" means cancel the current action. To cancel a session or an enrolment, name the object: "Hủy buổi học".
 

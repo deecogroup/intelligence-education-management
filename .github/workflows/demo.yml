@@ -56,8 +56,6 @@ jobs:
       APP_ROOT_DOMAIN: localhost:3000
       # The site is served at https://<owner>.github.io/<repo>/.
       DEMO_BASE_PATH: /${{ github.event.repository.name }}
-      # A manual run on a branch other than main is a preview: every page gets a "Bản xem trước" strip.
-      DEMO_PREVIEW_REF: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || '' }}
       NEXT_TELEMETRY_DISABLED: 1
       # Local, fake values for the app that is crawled (see docs/design/README.md).
       PORT: 3000
