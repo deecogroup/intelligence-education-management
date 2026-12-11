@@ -322,7 +322,7 @@ function RuleField({
 }) {
   const t = useTranslations("centerRules");
   const te = useTranslations("errors");
-  const tRoot = useTranslations();
+  const tRoles = useTranslations("shell.roles");
   const ids = useId();
   const def: SettingDefinition = rule.definition;
   const name = t(`${rule.key}.label` as never);
@@ -335,7 +335,7 @@ function RuleField({
   const invalid = error ? { "aria-invalid": true } : {};
   const optionLabel = (value: string) =>
     t(`${rule.key}.options.${value}` as never);
-  const roleLabel = (role: string) => tRoot(`shell.roles.${role}` as never);
+  const roleLabel = (role: string) => tRoles(role as never);
   const labels = { t: t as never, roleLabel, optionLabel };
 
   const unit = (u: string) => (u === "count" ? "" : t(`units.${u}` as never));

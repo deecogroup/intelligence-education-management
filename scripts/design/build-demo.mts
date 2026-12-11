@@ -14,6 +14,7 @@
 // Exit code 1 when the safety scan finds anything or the link check fails: nothing is published.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { DEMO_FORMAT, FORMAT_FILE } from "./demo-site.mts";
 import type { BrowserContext, Page } from "@playwright/test";
 import {
   BASE,
@@ -213,6 +214,7 @@ const dateVi = (iso: string) => iso.split("-").reverse().join("/");
 function assemble(manifest: Manifest) {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
+  writeFileSync(path.join(OUT, FORMAT_FILE), JSON.stringify({ format: DEMO_FORMAT }));
   const date = dateVi(manifest.builtOn);
   const pages = new Set(manifest.pages.map((p) => p.path));
 
