@@ -504,8 +504,9 @@ describe("attendance window (#41, defaults row 22)", () => {
       expect(await failsIn(c, write.upsert), name).toMatch(/row-level security/);
       expect(await inRolledBack(c, (tx) => rows(tx, write.update)), name).toHaveLength(0);
       expect(await inRolledBack(c, (tx) => rows(tx, write.delete)), name).toHaveLength(0);
-      // Still readable: the attendance window and the import code prefix need it.
-      expect((await read(c, sql`select 1 from tenant_setting where key = 'schedule.travel_buffer_minutes'`)).length, name).toBe(1);
+      // Still readable by staff: the attendance window and the import code prefix need it. The
+      // anonymous context reads only the portal's keys (0129, #196).
+      expect((await read(c, sql`select 1 from tenant_setting where key = 'schedule.travel_buffer_minutes'`)).length, name).toBe(name === "anonymous" ? 0 : 1);
     }
     const system: RequestContext = { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [] };
     for (const c of [ctx("owner"), system]) {
