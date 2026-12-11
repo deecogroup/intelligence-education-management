@@ -163,10 +163,13 @@ test("sales cannot upload for a branch they do not work in (403, audited)", asyn
   // Another center's branch is refused the same way.
   expect((await uploadAs(page, SEED.B.branches[0].id)).status).toBe(403);
 
-  const entries = await deniedEntriesOf(SEED.A, seedUser(SEED.A, "sales").id, since);
+  // Only the denials of the upload API: a background page load after sign-in can log another one
+  // (e.g. teacher_timetable.read), which says nothing about this endpoint.
+  const all = await deniedEntriesOf(SEED.A, seedUser(SEED.A, "sales").id, since);
+  const entries = all.filter((e) => (e.data as { permission?: string } | null)?.permission === "import.write");
   expect(entries.map((e) => e.branch_id)).toContain(BRANCH_1.id);
   // A branch of another center is never stored.
-  expect(entries.map((e) => e.branch_id)).not.toContain(SEED.B.branches[0].id);
+  expect(all.map((e) => e.branch_id)).not.toContain(SEED.B.branches[0].id);
   for (const e of entries) expect(e.data).toMatchObject({ permission: "import.write", role: "sales" });
 });
 

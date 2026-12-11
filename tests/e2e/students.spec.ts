@@ -19,8 +19,12 @@ test("owner searches without accents and opens a profile, which is audited", asy
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students"));
   await expect(page.getByRole("heading", { level: 1, name: "Học viên" })).toBeVisible();
-  // Seeded students are all on one page (other e2e tests may add a few more, e.g. the import).
-  for (const s of A.records.students.slice(0, 3)) await expect(listLinks(page, info).filter({ hasText: s.fullName })).toHaveCount(1);
+  // Other e2e tests add students, which can push seeded ones off the first page: look each one up by name.
+  for (const s of A.records.students.slice(0, 3)) {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students?q=${encodeURIComponent(s.fullName)}`));
+    await expect(listLinks(page, info).filter({ hasText: s.fullName })).toHaveCount(1);
+  }
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students"));
 
   const words = target.fullName.split(" ");
   await page.getByLabel("Tìm học viên").fill(plain(words.slice(-3, -1).join(" ")).toLowerCase());
