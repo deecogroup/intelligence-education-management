@@ -3,10 +3,10 @@
  * branch-manager exception on user_branch needs a linked teacher profile, an email change ends
  * live reset links as `email_changed`, app_password_reset_check answers 'expired' for every unused
  * ended link, app_staff_message_recipient locks the login's row) is the newest migration (journal
- * idx 99, after 0124_signin_hardening, #361; 0123, 0125 and 0126 are reserved by other open work
- * and chain in between on merge). Every older chain rolls it back first, as `pnpm db:rollback`
- * would (newest first): ROLLBACK_0124 (tests/db/rollback-0124.ts) runs ROLLBACK_0127 first and
- * REAPPLY_0124 (= UP_0124 + REAPPLY_0127) re-applies it last; older chains reach it through 0124.
+ * idx 100, after 0125_next_level_proposal, #146; 0123 and 0126 are reserved by other open work and
+ * chain in between on merge). Every older chain rolls it back first, as `pnpm db:rollback` would
+ * (newest first): ROLLBACK_0125 (tests/db/rollback-0125.ts) runs ROLLBACK_0127 first and
+ * REAPPLY_0125 (= UP_0125 + REAPPLY_0127) re-applies it last; older chains reach it through 0125.
  * 0127 adds no audit action, so there is nothing to clear; its down script rewrites links ended
  * as `email_changed` to `replaced` itself.
  */

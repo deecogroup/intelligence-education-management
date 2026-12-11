@@ -43,10 +43,10 @@ ALTER TABLE "password_reset_token" ADD CONSTRAINT "password_reset_token_end_reas
 -- aborts one side (40P01) and either losing is safe (the owner saves again, the user tries the
 -- link again, the worker retries the email).
 --
--- Numbering: journal idx 99, `when` 1796922000000, snapshot 0127_snapshot.json chained after
--- 0124_snapshot.json; 0123, 0125 and 0126 are reserved by other open work (their `when` goes
--- between 0124's 1796919000000 and this one) and whichever merges later rechains (idx, `when`,
--- prevId, rollback chain).
+-- Numbering: journal idx 100, `when` 1796922000000, snapshot 0127_snapshot.json chained after
+-- 0125_snapshot.json (0125_next_level_proposal, #146, idx 99, `when` 1796921000000); 0123 and 0126
+-- are reserved by other open work (0126's `when` goes between 0125's and this one) and whichever
+-- merges later rechains (idx, `when`, prevId, rollback chain).
 --
 -- Rollback: drizzle/down/0127_staff_users_followups.sql (see its header).
 

@@ -2,8 +2,10 @@
  * Rolling back an older migration inside a test: 0122 (waiting list and class opening, #145:
  * waiting_list_entry.offered_at / offered_by, the replaced waiting_list_entry_guard,
  * waiting_list_entry_minimum_notify, the notification kind waiting_list.minimum_reached and entity
- * type class, app_import_used_records with the waiting_list reason, six audit actions) is the
- * newest but one (journal idx 97, after 0121_usage_counts, #182; 0124 sign-in hardening, #361, idx 98 is newer: ROLLBACK_0122 runs ROLLBACK_0124 first and REAPPLY_0122 re-applies it last), so every older chain rolls it
+ * type class, app_import_used_records with the waiting_list reason, six audit actions) (journal
+ * idx 97, after 0121_usage_counts, #182). 0124 (sign-in hardening, #361, idx 98), 0125 (next-level
+ * proposal, #146, idx 99) and 0127 (staff users follow-ups, #370, idx 100) are newer: ROLLBACK_0122
+ * runs ROLLBACK_0124 (which runs ROLLBACK_0125, which runs ROLLBACK_0127, first) and REAPPLY_0122 (= UP_0122 + REAPPLY_0124) re-applies them last. Every older chain rolls it
  * back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0121 (tests/db/rollback-0121.ts)
  * runs ROLLBACK_0122 first and REAPPLY_0121 (= UP_0121 + REAPPLY_0122) re-applies it last, and
  * every older chain (ROLLBACK_0120 and before) goes through them. Its

@@ -8,7 +8,7 @@
 //   changes are untouched; the app role still cannot touch the token table itself; the worker's
 //   recipient read locks the login's row so an email change cannot slip between the address read
 //   and the minted link's commit.
-// - The rollback of 0127 and the chain from 0124.
+// - The rollback of 0127 and the chain from 0125 (and so 0124).
 // Every case runs in one transaction that is rolled back.
 import { randomBytes, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
@@ -19,7 +19,8 @@ import { PASSWORD_RESET_TOKEN_END_REASONS, type StaffRole } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
 import type { RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { DOWN_0124, REAPPLY_0124, ROLLBACK_0124 } from "./rollback-0124";
+import { REAPPLY_0124, ROLLBACK_0124 } from "./rollback-0124";
+import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
 import { DOWN_0127, REAPPLY_0127, ROLLBACK_0127, UP_0127 } from "./rollback-0127";
 
 const [A, B] = SEED_TENANTS;
@@ -409,8 +410,13 @@ describe("rollback of 0127", () => {
     expect(out.again).toEqual(out.before);
   });
 
-  it("the chain: ROLLBACK_0124 rolls 0127 back first and REAPPLY_0124 re-applies it last", async () => {
-    expect(ROLLBACK_0124).toBe(`${ROLLBACK_0127}\n${DOWN_0124}`);
+  it("the chain: ROLLBACK_0125 (and so ROLLBACK_0124) rolls 0127 back first and REAPPLY_0125 re-applies it last", async () => {
+    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0127}\n${CLEAR_0125}\n${DOWN_0125}`);
+    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0127}`);
+    expect(ROLLBACK_0124.startsWith(`${ROLLBACK_0125}\n`)).toBe(true);
+    expect(REAPPLY_0124.endsWith(`\n${REAPPLY_0125}`)).toBe(true);
+    expect(ROLLBACK_0124.split(DOWN_0127).length).toBe(2);
+    expect(REAPPLY_0124.split(UP_0127).length).toBe(2);
     expect(REAPPLY_0127).toBe(UP_0127);
     expect(ROLLBACK_0127).toBe(DOWN_0127);
     const out = await ownerRolledBack(async (tx) => {
