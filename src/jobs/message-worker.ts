@@ -14,6 +14,9 @@
 //     closes, reopens and renews them (renewal-sync.ts, issue #127);
 //   - commission.accrue: every five minutes, per active tenant, turns pending commission accrual
 //     requests into commission lines (commission-accrual.ts, issue #117);
+//   - usage.count: daily at 01:15, per active tenant, recalculates the active-student counts per
+//     branch for the previous and the current month (usage-count.ts, issue #182); usage.recalculate:
+//     the manual job of `pnpm usage recalculate`, `{ month, tenantId }` only;
 //   - ops.queue_alerts: every five minutes, alerts on failed messages and a delivery backlog
 //     (queue-alerts.ts, issue #183). Errors go through the error reporter (ERROR_REPORTER).
 // Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
@@ -41,8 +44,13 @@ import {
   SWEEP_CRON,
   STAFF_MESSAGE_DELIVER_QUEUE,
   SWEEP_QUEUE,
+  USAGE_COUNT_CRON,
+  USAGE_COUNT_QUEUE,
+  USAGE_COUNT_TZ,
+  USAGE_RECALCULATE_QUEUE,
   parseDeliverPayload,
   parseStaffMessagePayload,
+  parseUsageRecalculatePayload,
 } from "@/lib/messaging/queue/queues";
 import { deliverStaffMessage } from "@/lib/messaging/staff-message/deliver";
 import { bossStaffJobSender } from "@/lib/messaging/staff-message/jobs";
@@ -55,6 +63,7 @@ import { accrueCommissionTenants } from "./commission-accrual";
 import { expireMakeupTenants } from "./makeup-expiry";
 import { syncOverdueTenants } from "./overdue-sync";
 import { syncRenewalTenants } from "./renewal-sync";
+import { countUsageTenants, recalculateUsageTenants } from "./usage-count";
 import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
 
 export type MessageWorker = { boss: PgBoss; stop: () => Promise<void> };
@@ -175,6 +184,29 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     log(`renewal.sync: ${total.created} renewal(s) created, ${total.renewed} renewed, ${total.reopened} reopened, ${total.closed} closed, ${total.tasks} task(s) opened`);
   }));
   await boss.schedule(RENEWAL_SYNC_QUEUE, RENEWAL_SYNC_CRON, null, { tz: RENEWAL_SYNC_TZ });
+
+  // Active-student usage counts (issue #182): previous and current month per center, as the system actor.
+  await boss.work(USAGE_COUNT_QUEUE, reported(USAGE_COUNT_QUEUE, async () => {
+    const total = await countUsageTenants(await listActiveTenantIds(), (tenantId, name) =>
+      log(`usage.count: tenant ${tenantId} failed (${name}), next tenant`),
+    );
+    log(`usage.count: ${total.tenants} center(s), ${total.months} month(s) recalculated, ${total.changedBranchRows} branch row(s) changed`);
+  }));
+  await boss.schedule(USAGE_COUNT_QUEUE, USAGE_COUNT_CRON, null, { tz: USAGE_COUNT_TZ });
+
+  await boss.work(USAGE_RECALCULATE_QUEUE, reported(USAGE_RECALCULATE_QUEUE, async ([job]: Job[]) => {
+    const payload = parseUsageRecalculatePayload(job.data);
+    if (!payload) {
+      // Never log the data: a malformed job is dropped, not retried.
+      log(`usage.recalculate: job ${job.id} refused (payload is not { month, tenantId })`);
+      return;
+    }
+    const tenantIds = payload.tenantId ? [payload.tenantId] : await listActiveTenantIds();
+    const out = await recalculateUsageTenants(tenantIds, payload.month, (tenantId, name) =>
+      log(`usage.recalculate: tenant ${tenantId} failed (${name}), next tenant`),
+    );
+    log(`usage.recalculate: ${payload.month}: ${out.recalculated} recalculated, ${out.skipped} skipped, ${out.refused} refused, ${out.failed} failed`);
+  }));
 
   // Commission accrual (issue #117): pending requests from payments, voids and refunds become lines.
   await boss.work(COMMISSION_ACCRUAL_QUEUE, reported(COMMISSION_ACCRUAL_QUEUE, async () => {

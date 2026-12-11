@@ -71,6 +71,17 @@ the definers `app_my_pay_statements` / `app_my_pay_statement_lines` and owner-ro
 (`TO iem_owner`, the portal-read pattern); the app role's permissive policies stay branch-scoped.
 Commission keeps the limitation.
 
+2026-12-10, `drizzle/0121_usage_counts.sql` (issue #182; details in `architecture.md` §4 "Migrated:
+active-student usage counts"). §4 and §5: the monthly billing count is the first platform-level
+figure. No platform-admin concept exists yet (§5 placeholder; #185 undecided), and none is added: the
+count table `active_student_count` is a branch-scoped tenant table read by the center's owner and the
+`system` actor only, written only by the definer `app_usage_recalculate_month()` for the `system`
+actor. The platform reads it per center as that center's `system` actor (fan-out over
+`app_active_tenant_ids()`, a script run by the platform operator), so `0003`'s "no global read path"
+and the forced RLS stay as they are; there is no new role, no `BYPASSRLS` and no cross-tenant
+definer. The `platform` actor is added to the table's SELECT policy by the #185 migration, if that
+issue goes ahead. Reversible: dropping the table and function (the down script) removes it all.
+
 ## Context
 
 `0003` decided the mechanism (forced RLS, `iem_owner`/`iem_app`, `withTenant`, composite

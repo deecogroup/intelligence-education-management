@@ -16,7 +16,8 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import type { UserContext } from "@/db/context";
 import { writeAudit } from "@/lib/audit";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { ACTIONS_0120, CLEAR_0120, DOWN_0120, REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
+import { ACTIONS_0120, CLEAR_0120, DOWN_0120, REAPPLY_0120, ROLLBACK_0120, UP_0120 } from "./rollback-0120";
+import { REAPPLY_0121, ROLLBACK_0121 } from "./rollback-0121";
 
 const [A] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -256,8 +257,8 @@ describe("owner role: the key's SET NULL and the rollback of 0120", () => {
           .savepoint((sp) => sp.unsafe(DOWN_0120))
           .then(() => "ran")
           .catch((err: Error) => (/remove them by hand before rolling back 0120/.test(err.message) ? "refused" : err.message));
-        await tx.unsafe(CLEAR_0120);
-        await tx.unsafe(DOWN_0120);
+        // 0121 (#182) is newer: ROLLBACK_0120 rolls it back first, then clears 0120's entries and runs its down script.
+        await tx.unsafe(ROLLBACK_0120);
         const down = await state(tx);
         await tx.unsafe(REAPPLY_0120);
         const up = await state(tx);
@@ -278,5 +279,7 @@ describe("owner role: the key's SET NULL and the rollback of 0120", () => {
     expect(out!.down).toEqual({ column: false, guard: false, action: false, older: true });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
+    expect(ROLLBACK_0120).toBe(`${ROLLBACK_0121}\n${CLEAR_0120}\n${DOWN_0120}`);
+    expect(REAPPLY_0120).toBe(`${UP_0120}\n${REAPPLY_0121}`);
   });
 });
