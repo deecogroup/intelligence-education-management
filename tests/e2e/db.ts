@@ -8,6 +8,8 @@ import { createDb } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
 import { generatePortalLinkToken, hashPortalLinkToken } from "../../src/lib/auth/portal/link-contract";
 import { withTenant } from "../../src/db/tenant";
+import { createFakeQueueChannel } from "../../src/lib/messaging/queue/channels";
+import { deliverMessage } from "../../src/lib/messaging/queue/deliver";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 export const SEED = { A: SEED_TENANTS[0], B: SEED_TENANTS[1] };
@@ -3341,4 +3343,118 @@ export async function deleteNextLevelFixture(t: SeedCenter, f: NextLevelFixture 
       if (code !== "23503" || attempt >= 5) throw e;
     }
   }
+}
+
+// ---- Week-3 end-to-end journeys (issue #113) ----
+
+/**
+ * The enrolment a UI flow made for a student (the newest), shaped as a schedule fixture so the
+ * flow's money rows go with deletePaymentFixture. Throws when the student has none.
+ */
+export async function enrolmentFixtureOfStudent(t: SeedCenter, studentId: string): Promise<ScheduleFixture> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select e.id::text as id, e.start_date::text as start_date, ep.agreed_price_vnd::bigint as price
+        from enrolment e left join enrolment_price ep on ep.enrolment_id = e.id
+       where e.student_id = ${studentId} order by e.created_at desc, ep.revision desc limit 1`)) as unknown as { id: string; start_date: string; price: string | null }[];
+    if (!r) throw new Error(`no enrolment for student ${studentId}`);
+    return { studentId, enrolmentId: r.id, priceVnd: Number(r.price ?? 0), startDate: r.start_date };
+  });
+}
+
+/**
+ * A session of a portal family fixture's class today, `minutesFromNow` from now (negative: started),
+ * linked to syllabus lesson `lessonNo` of the course and taught by `teacherId`; the roster joined a
+ * week ago so every student is on it. Removed with deletePortalFamilyFixture. Returns the session and
+ * the local day it falls on.
+ */
+export async function insertSoonSession(
+  t: SeedCenter,
+  f: PortalFamilyFixture,
+  input: { teacherId: string; courseId: string; lessonNo: number; minutesFromNow: number },
+): Promise<{ sessionId: string; day: string }> {
+  const lesson = t.records.schedule.syllabusLessons.find((l) => l.courseId === input.courseId && l.sequenceNo === input.lessonNo)!;
+  const startsAt = new Date(Date.now() + input.minutesFromNow * 60_000);
+  return asOwner(t, async (tx) => {
+    await tx.execute(sql`update class_enrolment set joined_on = current_date - 7 where class_id = ${f.classId}`);
+    const [s] = (await tx.execute(
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id, syllabus_lesson_id, status)
+          select c.tenant_id, c.branch_id, c.id, 300, ${startsAt.toISOString()}::timestamptz, ${startsAt.toISOString()}::timestamptz + interval '90 minutes',
+                 ${f.roomId}, ${input.teacherId}, ${lesson.id}, 'scheduled'
+            from class c where c.id = ${f.classId}
+          returning id, (starts_at at time zone 'Asia/Ho_Chi_Minh')::date::text as day`,
+    )) as unknown as { id: string; day: string }[];
+    return { sessionId: s.id, day: s.day };
+  });
+}
+
+/** Grants the messages consent of a fake student, as the owner (a staff-recorded consent). Remove with deleteMessageConsentOf. */
+export async function grantMessageConsent(t: SeedCenter, studentId: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(
+      sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id)
+          values (${t.id}, ${studentId}, 'messages', 'granted', 'staff', 'test-113', ${seedUser(t, "owner").id})`,
+    );
+  });
+}
+
+/** Removes the consent records of fake students (append-only: the owner's RLS lifted for one transaction). */
+export async function deleteMessageConsentOf(t: SeedCenter, studentIds: string[]): Promise<void> {
+  if (studentIds.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test consent records (see .env.example)");
+  await withRlsLifted(ownerUrl, ["consent_record"], async (q) => {
+    await q`delete from consent_record where tenant_id = ${t.id} and student_id in ${q(studentIds)} and wording_version = 'test-113'`;
+  });
+}
+
+/** Removes the absence reports of fake students with their absence.* audit entries, as the database owner. */
+export async function deleteAbsenceReportsOf(t: SeedCenter, studentIds: string[]): Promise<void> {
+  if (studentIds.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test absences (see .env.example)");
+  await withRlsLifted(ownerUrl, ["absence_report", "audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and action like 'absence.%' and data->>'studentId' in ${q(studentIds)}`;
+    await q`delete from absence_report where tenant_id = ${t.id} and student_id in ${q(studentIds)}`;
+  });
+}
+
+/** Removes the attendance/lesson-report audit entries of a fixture class (messages and rows go with their fixture). */
+export async function deleteClassAuditEntries(t: SeedCenter, classId: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test audit entries (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and action in ('attendance.recorded', 'attendance.corrected', 'lesson_report.saved', 'lesson_report.corrected')
+      and data->>'classId' = ${classId}`;
+  });
+}
+
+/**
+ * Runs the delivery worker's job for the queued and held messages of fake students through the fake
+ * channel, as the worker does (deliverMessage), with the clock faked to `now`. Fan-out rows
+ * (a student request forwarded to its guardians) are delivered in later rounds. Returns every outcome.
+ */
+export async function deliverMessagesOf(t: SeedCenter, studentIds: string[], now: Date): Promise<string[]> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to read messages (see .env.example)");
+  const outcomes: string[] = [];
+  for (let round = 0; round < 4; round++) {
+    const due = await withRlsLifted(ownerUrl, ["message"], async (q) =>
+      [...(await q<{ id: string; status: string }[]>`select id, status from message where tenant_id = ${t.id} and student_id in ${q(studentIds)}
+        and status in ('queued', 'held_quiet_hours') order by created_at`)],
+    );
+    if (due.length === 0) break;
+    const roundOutcomes: string[] = [];
+    for (const m of due) {
+      roundOutcomes.push(
+        await deliverMessage(
+          { tenantId: t.id, messageId: m.id },
+          { channels: [createFakeQueueChannel("zalo"), createFakeQueueChannel("sms")], jobs: { async sendDeliver() {} }, now: () => now },
+        ),
+      );
+    }
+    outcomes.push(...roundOutcomes);
+    // Everything held (the clock is inside quiet hours): trying again changes nothing.
+    if (roundOutcomes.every((o) => o === "held_quiet_hours")) break;
+  }
+  return outcomes;
 }
