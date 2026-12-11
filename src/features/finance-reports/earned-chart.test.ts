@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { groupEarnedOutstanding, type EarnedTuitionLine } from "@/modules/records";
-import { earnedBranchGroups, earnedBranches, earnedBranchHref, earnedCards, earnedCourseRanking, earnedLegendHref, earnedMonthHref, earnedMonthlyGroups, earnedQuery, earnedTableHref, overdueBucketHref } from "./earned-chart";
-import { EARNED_CHART_SERIES, EARNED_SERIES, earnedVisible, parseEarnedHidden, toggleEarnedHidden } from "./earned-series";
+import { earnedBranchHref, earnedBranchRanking, earnedCourseRanking, earnedMonthHref, earnedMonthlyGroups, earnedQuery, earnedTableHref, earnedTiles, overdueBucketHref, sharePercent } from "./earned-chart";
+import { EARNED_CHART_SERIES, EARNED_SERIES, EARNED_TILE_SERIES } from "./earned-series";
 
 const line = (branchId: string, courseId: string, o: Partial<EarnedTuitionLine> = {}): EarnedTuitionLine =>
   ({ enrolmentId: `${branchId}${courseId}${Math.random()}`, studentId: "s", branchId, courseId, noPrice: false, earnedInPeriodVnd: 0, earnedToDateVnd: 0, paidVnd: 0, receivedNotEarnedVnd: 0, earnedNotPaidVnd: 0, ...o }) as unknown as EarnedTuitionLine;
@@ -14,23 +14,23 @@ const trend = [
 ];
 const named = (lines: EarnedTuitionLine[], names: Record<string, string> = {}) =>
   groupEarnedOutstanding(lines).groups.map((g) => ({ ...g, branchName: names[g.branchId] ?? g.branchId, courseName: names[g.courseId] ?? g.courseId }));
-const view = { branchId: null, month: "2026-02", currentMonth: "2026-03", hide: [] };
+const view = { branchId: null, month: "2026-02", currentMonth: "2026-03" };
 
 describe("registry", () => {
-  it("charts three money series, with cards for five, never a cash series", () => {
-    expect(EARNED_CHART_SERIES.map((s) => s.key)).toEqual(["earnedInPeriod", "receivedNotEarned", "outstanding"]);
+  it("trends two money series of similar size, with tiles for outstanding too, never a cash series", () => {
+    expect(EARNED_CHART_SERIES.map((s) => s.key)).toEqual(["earnedInPeriod", "receivedNotEarned"]);
+    expect(EARNED_TILE_SERIES.map((s) => s.key)).toEqual(["earnedInPeriod", "receivedNotEarned", "outstanding"]);
     expect(EARNED_SERIES).toHaveLength(5);
     expect(EARNED_SERIES.some((s) => /cash|collected/i.test(s.key))).toBe(false);
   });
-  it("has distinct colour and pattern per charted series", () => {
-    expect(new Set(EARNED_CHART_SERIES.map((s) => `${s.color}/${s.pattern}`)).size).toBe(3);
+  it("is solid, and the trend lines differ by line style and marker", () => {
+    expect(EARNED_SERIES.every((s) => s.pattern === "solid")).toBe(true);
+    expect(new Set(EARNED_CHART_SERIES.map((s) => s.line)).size).toBe(EARNED_CHART_SERIES.length);
+    expect(new Set(EARNED_CHART_SERIES.map((s) => s.marker)).size).toBe(EARNED_CHART_SERIES.length);
   });
-  it("hides by URL, never the last visible one", () => {
-    expect(parseEarnedHidden("outstanding,paid,zzz")).toEqual(["outstanding"]);
-    expect(parseEarnedHidden("earnedInPeriod,receivedNotEarned,outstanding")).toEqual([]);
-    expect(toggleEarnedHidden(["outstanding"], "outstanding")).toEqual([]);
-    expect(toggleEarnedHidden(["outstanding", "receivedNotEarned"], "earnedInPeriod")).toBeNull();
-    expect(earnedVisible(EARNED_CHART_SERIES, ["outstanding"]).map((s) => s.key)).toEqual(["earnedInPeriod", "receivedNotEarned"]);
+  it("a rise in outstanding is bad news, a rise in earned revenue good, received-not-earned neither", () => {
+    const m = Object.fromEntries(EARNED_SERIES.map((s) => [s.key, s.moreIsBetter]));
+    expect(m).toMatchObject({ outstanding: false, earnedInPeriod: true, receivedNotEarned: null });
   });
 });
 
@@ -39,30 +39,47 @@ describe("trend and cards equal the table's grouping", () => {
     const g = earnedMonthlyGroups(trend, EARNED_CHART_SERIES);
     expect(g.map((x) => x.key)).toEqual(["2026-01", "2026-02"]);
     const t1 = groupEarnedOutstanding(month1).total;
-    expect(g[0].values).toEqual({ earnedInPeriod: t1.earnedInPeriodVnd, receivedNotEarned: t1.receivedNotEarnedVnd, outstanding: t1.outstandingVnd });
+    expect(g[0].values).toEqual({ earnedInPeriod: t1.earnedInPeriodVnd, receivedNotEarned: t1.receivedNotEarnedVnd });
     expect(g[0].values.earnedInPeriod).toBe(1_500_001);
   });
-  it("cards carry the change against the previous month end", () => {
-    const cards = earnedCards(EARNED_SERIES, trend[1].total, trend[0].total);
-    const earned = cards.find((c) => c.series.key === "earnedInPeriod")!;
+  it("tiles carry the change against the previous month end and a value per month end for the sparkline", () => {
+    const tiles = earnedTiles(EARNED_SERIES, trend);
+    const earned = tiles.find((c) => c.series.key === "earnedInPeriod")!;
     expect(earned.value).toBe(2_000_000);
     expect(earned.change).toMatchObject({ previous: 1_500_001, change: 499_999 });
-    const outstanding = cards.find((c) => c.series.key === "outstanding")!;
+    expect(earned.spark).toEqual([1_500_001, 2_000_000]);
+    const outstanding = tiles.find((c) => c.series.key === "outstanding")!;
     expect(outstanding.change).toMatchObject({ current: 0, previous: 1_000_000, change: -1_000_000 });
+    expect(outstanding.spark).toEqual([1_000_000, 0]);
+  });
+  it("one month end only: no change, a one-point spark", () => {
+    const [t] = earnedTiles(EARNED_SERIES, trend.slice(1));
+    expect(t.change).toBeNull();
+    expect(t.spark).toHaveLength(1);
+    expect(earnedTiles(EARNED_SERIES, [])[0]).toMatchObject({ value: 0, change: null, spark: [] });
   });
 });
 
 describe("branches", () => {
   const rows = named(month1);
-  it("sums per branch to the total, in row order", () => {
-    const branches = earnedBranches(rows);
-    expect(branches.map((b) => b.id)).toEqual(["b1", "b2"]);
-    const groups = earnedBranchGroups(branches, rows, EARNED_CHART_SERIES);
-    for (const s of EARNED_CHART_SERIES) expect(groups.reduce((n, g) => n + g.values[s.key], 0)).toBe(s.value(groupEarnedOutstanding(month1).total));
+  it("sums per branch to the total, ranked by earned in the month", () => {
+    const ranking = earnedBranchRanking(rows);
+    expect(ranking.map((b) => b.branchId)).toEqual(["b1", "b2"]);
+    const total = groupEarnedOutstanding(month1).total;
+    expect(ranking.reduce((n, b) => n + b.earnedInPeriodVnd, 0)).toBe(total.earnedInPeriodVnd);
+    expect(ranking.reduce((n, b) => n + b.outstandingVnd, 0)).toBe(total.outstandingVnd);
   });
   it("leaves out a branch whose enrolments all have no price (not charted as zero)", () => {
     const withNoPrice = named([...month1, line("b3", "c9", { noPrice: true })]);
-    expect(earnedBranches(withNoPrice).map((b) => b.id)).toEqual(["b1", "b2"]);
+    expect(earnedBranchRanking(withNoPrice).map((b) => b.branchId)).toEqual(["b1", "b2"]);
+  });
+});
+
+describe("share", () => {
+  it("is a whole percent of the total and null for a zero total", () => {
+    expect(sharePercent(1, 3)).toBe(33);
+    expect(sharePercent(2, 3)).toBe(67);
+    expect(sharePercent(0, 0)).toBeNull();
   });
 });
 
@@ -94,9 +111,9 @@ describe("course ranking", () => {
 });
 
 describe("hrefs", () => {
-  it("builds the query with hide and table", () => {
+  it("builds the query with table", () => {
     expect(earnedQuery({ branchId: null, month: "2026-02" })).toBe("?month=2026-02");
-    expect(earnedQuery({ branchId: "b", month: "2026-02", hide: ["outstanding"], table: true })).toBe("?branch=b&month=2026-02&hide=outstanding&table=1");
+    expect(earnedQuery({ branchId: "b", month: "2026-02", table: true })).toBe("?branch=b&month=2026-02&table=1");
   });
   it("a trend bar opens its month; never a zero or the month shown", () => {
     expect(earnedMonthHref("2026-01", 5, view)).toBe("/staff/reports/earned-outstanding?month=2026-01#earned-trend");
@@ -106,7 +123,7 @@ describe("hrefs", () => {
     expect(earnedMonthHref("2024-03", 5, view)).toBeNull();
     expect(earnedMonthHref("2024-04", 5, view)).not.toBeNull();
     expect(earnedMonthHref("2026-04", 5, view)).toBeNull();
-    expect(earnedMonthHref("2026-01", 5, { ...view, branchId: "b", hide: ["paid" as never] })).toContain("branch=b&month=2026-01");
+    expect(earnedMonthHref("2026-01", 5, { ...view, branchId: "b" })).toContain("branch=b&month=2026-01");
   });
   it("a branch bar opens that branch for the same month; never a zero", () => {
     expect(earnedBranchHref("b1", 5, view)).toBe("/staff/reports/earned-outstanding?branch=b1&month=2026-02");
@@ -119,10 +136,5 @@ describe("hrefs", () => {
     expect(overdueBucketHref({ bucket: "30+", amountVnd: 1 }, null)).toBe("/staff/tuition/overdue?age=30%2B");
     expect(overdueBucketHref({ bucket: "8-30", amountVnd: 1 }, "b1")).toBe("/staff/tuition/overdue?branch=b1&age=8-30");
     expect(overdueBucketHref({ bucket: "0-7", amountVnd: 0 }, null)).toBeNull();
-  });
-  it("legend links toggle hide; the last visible has no link", () => {
-    expect(earnedLegendHref(view, "outstanding")).toBe("/staff/reports/earned-outstanding?month=2026-02&hide=outstanding");
-    expect(earnedLegendHref({ ...view, hide: ["outstanding"] }, "outstanding")).toBe("/staff/reports/earned-outstanding?month=2026-02");
-    expect(earnedLegendHref({ ...view, hide: ["outstanding", "receivedNotEarned"] }, "earnedInPeriod")).toBeNull();
   });
 });

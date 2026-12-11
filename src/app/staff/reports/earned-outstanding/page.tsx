@@ -1,11 +1,11 @@
 import { DownloadIcon } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
+import { DashboardHeader, FilterBar } from "@/components/charts/filter-bar";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { withTenant } from "@/db";
-import { parseEarnedHidden } from "@/features/finance-reports/earned-series";
 import { financeQuery, monthOf, parseFinanceParams, reportMonths } from "@/features/finance-reports/params";
 import { financeBranchIds, getEarnedOutstandingReport } from "@/features/finance-reports/service";
 import { overdueQuery } from "@/features/follow-ups/params";
@@ -19,20 +19,26 @@ import { EarnedOutstandingTable } from "./earned-outstanding-table";
 // Reports > Finance > Earned and outstanding (issue #168): earned, received-not-earned and
 // outstanding tuition at a month end per branch and course (#124), and overdue tuition by age with
 // a link to the overdue list for each bucket (#118), with an Excel export. Office staff screen,
-// desktop-first, chart-first since #323 (figure cards, six-month trend, overdue by age, courses ranked, branch
-// comparison, the table folded away), cards below lg. Owner, branch managers and accountants of their
+// desktop-first, an analytics dashboard since #386 (tiles with change and sparkline, six-month trend, overdue by age, courses and
+// branches ranked, the table folded away), cards below lg. Owner, branch managers and accountants of their
 // branches; sales, HR and teachers see a refusal (403, audited) before anything is looked up.
 // Filters live in the URL (a plain GET form, so it works before JavaScript loads).
 export default function EarnedOutstandingPage({ searchParams }: PageProps<"/staff/reports/earned-outstanding">) {
   return (
-    <Suspense>
+    <Suspense fallback={<Loading />}>
       <EarnedOutstandingContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
+async function Loading() {
+  const r = await getTranslations("reportDashboard");
+  return (
+    <div className="mx-auto w-full max-w-6xl">
+      <DashboardSkeleton label={r("loading")} />
+    </div>
+  );
+}
 
 async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff/reports/earned-outstanding">, "searchParams">) {
   const session = await requireStaff();
@@ -66,70 +72,40 @@ async function EarnedOutstandingContent({ searchParams }: Pick<PageProps<"/staff
   const showBranch = financeAllowed.size > 1;
   const exportHref = `/api/reports/earned-outstanding/export${financeQuery({ branchId: params.branchId, month: params.month })}`;
   const monthLabel = (m: string) => t("filters.monthOption", { month: Number(m.slice(5)), year: m.slice(0, 4) });
-  const hide = parseEarnedHidden(raw.hide);
   const today = formatDate(todayIn(zone));
   const tableOpen = (Array.isArray(raw.table) ? raw.table[0] : raw.table) === "1";
 
+  const months = reportMonths(currentMonth).map((m) => ({ value: m, label: monthLabel(m) }));
+  const r = await getTranslations("reportDashboard");
+
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {heading}
-        <Button asChild variant="outline">
-          <a href={exportHref} data-testid="earned-export">
-            <DownloadIcon aria-hidden />
-            {t("exportButton")}
-          </a>
-        </Button>
-      </div>
-      <p className="text-sm text-muted-foreground">{t("intro")}</p>
-      <form
-        method="get"
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 lg:gap-4">
+      <DashboardHeader title={t("title")} subtitle={t("subtitle")} asOf={t("asOf", { date: formatDate(report.monthEnd) })} testId="earned-header" />
+      <FilterBar
         action="/staff/reports/earned-outstanding"
-        role="search"
-        aria-label={t("filters.label")}
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
-        data-testid="earned-filters"
-      >
-        {hide.length > 0 ? <input type="hidden" name="hide" value={hide.join(",")} /> : null}
-        {showBranch ? (
-          <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
-            <Label htmlFor="earned-branch">{t("filters.branch")}</Label>
-            <select id="earned-branch" name="branch" defaultValue={params.branchId ?? ""} className={nativeSelect}>
-              <option value="">{t("filters.branchAny")}</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-        <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
-          <Label htmlFor="earned-month">{t("filters.month")}</Label>
-          <select id="earned-month" name="month" defaultValue={params.month} className={nativeSelect}>
-            {reportMonths(currentMonth).map((m) => (
-              <option key={m} value={m}>
-                {monthLabel(m)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="col-span-2 flex items-end gap-2 lg:col-span-1">
-          <Button type="submit">{t("filters.apply")}</Button>
-        </div>
-      </form>
+        label={r("filterLabel")}
+        testId="earned-filters"
+        month={{ label: t("filters.month"), name: "month", value: params.month, options: months }}
+        branch={showBranch ? { label: t("filters.branch"), allLabel: t("filters.branchAny"), value: params.branchId, options: branches } : undefined}
+        applyLabel={r("apply")}
+        actions={
+          <Button asChild variant="outline">
+            <a href={exportHref} data-testid="earned-export">
+              <DownloadIcon aria-hidden />
+              {t("exportButton")}
+            </a>
+          </Button>
+        }
+      />
       {params.branchProblem ? (
         <p role="alert" className="text-sm text-destructive" data-testid="earned-branch-problem">
           {t("filters.branchProblem")}
         </p>
       ) : null}
-      <p className="text-sm font-medium" data-testid="earned-as-of">
-        {t("asOf", { date: formatDate(report.monthEnd) })}
-      </p>
 
       <EarnedReportBody
         report={report}
-        view={{ branchId: params.branchId, month: params.month, currentMonth, hide }}
+        view={{ branchId: params.branchId, month: params.month, currentMonth }}
         currentMonth={currentMonth}
         today={today}
         showBranch={showBranch}

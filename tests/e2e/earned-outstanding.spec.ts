@@ -77,9 +77,8 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
     await signIn(page, baseURL, CENTER_A.label, role);
     await page.goto(reportUrl(baseURL));
     await expect(page.getByRole("heading", { level: 1, name: "Doanh thu và công nợ" })).toBeVisible();
-    await expect(page.getByTestId("earned-as-of")).toContainText("tính đến hết ngày");
-    for (const key of ["earnedInPeriod", "earnedToDate", "paid", "receivedNotEarned", "outstanding"])
-      await expect(page.getByTestId(`earned-total-${key}`)).toBeVisible();
+    await expect(page.getByTestId("earned-header")).toContainText("Tính đến hết ngày");
+    for (const key of ["earnedInPeriod", "receivedNotEarned", "outstanding", "overdue"]) await expect(page.getByTestId(`earned-kpi-${key}`)).toBeVisible();
     // The table is folded away (the text alternative); desktop shows the table, phones the cards.
     await page.getByTestId("earned-data").locator("summary").click();
     if (isDesktop(info)) await expect(page.getByTestId("earned-table")).toBeVisible();
@@ -96,9 +95,9 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
 test("AC1: the month picker changes the month end shown, and a bad month falls back to the current one", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(reportUrl(baseURL, "?month=2026-01"));
-  await expect(page.getByTestId("earned-as-of")).toContainText("31/01/2026");
+  await expect(page.getByTestId("earned-header")).toContainText("31/01/2026");
   await page.goto(reportUrl(baseURL, "?month=zzz"));
-  await expect(page.getByTestId("earned-as-of")).not.toContainText("31/01/2026");
+  await expect(page.getByTestId("earned-header")).not.toContainText("31/01/2026");
   await expect(page.getByRole("combobox", { name: "Tháng" })).toBeVisible();
 });
 
@@ -148,60 +147,93 @@ test("the report is in the menu for finance roles and opens from it", async ({ p
   await expect(page.getByRole("heading", { level: 1, name: "Doanh thu và công nợ" })).toBeVisible();
 });
 
-// Chart-first view (issue #323).
-const amountOf = (label: string | null) => digits(((label ?? "").split(": ").pop() ?? "").replace(/\u2212/g, "-").replace(/\.\s*Tháng hiện tại.*$/, "").replace(/[^\d-]/g, "") || "0");
+// Dashboard view (issues #323 and #386).
+const FULL = "([\\d.\\s\u00a0]+)₫";
+/** The full amount of one series in a trend month's accessible name: "Tháng 12/2026: Doanh thu đã ghi nhận 1.000 ₫; Học phí thu trước 0 ₫". */
+const seriesAmount = (label: string | null, series: string) => digits(new RegExp(`${series} ${FULL}`).exec(label ?? "")?.[1] ?? "0");
 const branchCount = (role: "owner" | "accountant" | "branch_manager") => (role === "owner" ? A.branches.length : seedUser(A, role).branchIds.length);
+/** A tile's full amount, read from its visually hidden text. */
+const tileAmount = async (page: Page, key: string) => digits(await page.getByTestId(`earned-kpi-${key}-value`).locator(".sr-only").textContent());
+/** The folded table's total row (desktop table, present but hidden on phones): earned in month, to date, paid, received, outstanding. */
+const totalRow = async (page: Page) => {
+  const cells = page.getByTestId("earned-total-row").locator("td");
+  return [1, 2, 3, 4, 5].map(async (i) => digits(await cells.nth(i).textContent()));
+};
 
 for (const role of ["owner", "accountant", "branch_manager"] as const) {
-  test(`#323 AC1, AC2, AC4, AC5, AC9: ${role} sees cards with change, the six-month trend, the course ranking and the folded table equal to the charts`, async ({ page, baseURL }, info) => {
+  test(`#386 AC1-AC5, AC7: ${role} sees tiles with change and sparkline, the six-month trend, the breakdowns and the folded table equal to the figures`, async ({ page, baseURL }, info) => {
     await withFixtures(info, [{ paidDaysAgo: 70 }, { noPrice: true }], async () => {
       await signIn(page, baseURL, CENTER_A.label, role);
       await page.goto(reportUrl(baseURL));
-      // Order: cards, trend, overdue by age, courses, (branches), folded table.
-      const order = await page.evaluate(() => ["earned-totals", "earned-trend", "earned-overdue", "earned-courses", "earned-chart-branches", "earned-data"].map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().top ?? -1));
+      // Order: tiles, trend, overdue by age, courses, (branches), folded table.
+      const order = await page.evaluate(() => ["earned-totals", "earned-trend", "earned-overdue", "earned-courses", "earned-chart-branches", "earned-data"].map((id) => { const el = document.querySelector(`[data-testid="${id}"]`); return el ? el.getBoundingClientRect().top + window.scrollY : -1; }));
       const present = order.filter((y) => y >= 0);
       expect([...present].sort((a, b) => a - b)).toEqual(present);
       expect(present.length).toBeGreaterThanOrEqual(5);
-      for (const key of ["earnedInPeriod", "earnedToDate", "paid", "receivedNotEarned", "outstanding"]) {
-        await expect(page.getByTestId(`earned-kpi-change-${key}`)).toContainText(/Kỳ trước: 0|so với kỳ trước|Không đổi so với kỳ trước/);
+      // The long intro is no paragraph of the page: it is in the folded help of the trend panel.
+      await expect(page.getByTestId("earned-trend-help")).toContainText("Doanh thu đã ghi nhận là phần học phí");
+      await expect(page.getByTestId("earned-trend-help")).not.toHaveAttribute("open", "");
+      for (const key of ["earnedInPeriod", "receivedNotEarned", "outstanding"]) {
+        await expect(page.getByTestId(`earned-kpi-${key}-delta`)).toContainText(/Kỳ trước: 0|so với kỳ trước|Không đổi so với kỳ trước/);
+        await expect(page.getByTestId(`earned-kpi-${key}-spark`)).toBeVisible();
       }
-      await expect(page.getByTestId("earned-previous-period")).toContainText("So với: cuối tháng");
-      // Six month ends, three bars each; the unfinished current month is marked by word and dashed outline.
-      await expect(page.locator('[data-testid^="earned-bar-earnedInPeriod-"]')).toHaveCount(6);
-      await expect(page.getByTestId("earned-chart").locator('[data-provisional="true"]')).toHaveCount(3);
-      await expect(page.getByTestId("earned-chart").getByText("Tháng hiện tại chưa kết thúc")).toHaveCount(1);
-      await expect(page.getByTestId("earned-chart-hint")).toContainText("không phải tiền thu");
-      const kpi = async (key: string) => Number(await page.getByTestId(`earned-total-${key}`).getAttribute("data-value"));
-      // The chosen (last) month's bars equal the cards; the branch bars and the course ranking add up to them too.
-      const bar = async (series: string) => amountOf(await page.getByTestId(`earned-bar-${series}-${thisMonth()}`).getAttribute("aria-label"));
-      for (const key of ["earnedInPeriod", "receivedNotEarned", "outstanding"]) expect(await bar(key)).toBe(await kpi(key));
-      expect(await kpi("receivedNotEarned")).toBeGreaterThanOrEqual(2_000_000);
+      // Overdue is as of today: no previous period and no sparkline on its tile.
+      await expect(page.getByTestId("earned-kpi-overdue-delta")).toHaveCount(0);
+      await expect(page.getByTestId("earned-kpi-overdue-spark")).toHaveCount(0);
+      await expect(page.getByTestId("earned-previous-period")).toContainText("so với cuối tháng");
+      // Six month ends, two lines (outstanding is a tile, not a line); the unfinished current month is marked by word and dashed marker.
+      await expect(page.locator('[data-testid^="earned-month-"]')).toHaveCount(6);
+      await expect(page.getByTestId("earned-chart").locator("polyline")).toHaveCount(2);
+      await expect(page.getByTestId("earned-chart-legend").locator("li")).toHaveCount(2);
+      await expect(page.getByTestId("earned-chart-note")).toContainText("Tháng hiện tại chưa kết thúc");
+      await expect(page.getByTestId("earned-kpi-earnedInPeriod")).toContainText("Tạm tính");
+      await expect(page.getByTestId("earned-trend-help")).toContainText("không phải tiền thu");
+      // The chosen (last) month's trend points equal the tiles; courses and branches add up to them too.
+      const label = await page.getByTestId(`earned-month-${thisMonth()}`).getAttribute("aria-label");
+      expect(seriesAmount(label, "Doanh thu đã ghi nhận trong tháng")).toBe(await tileAmount(page, "earnedInPeriod"));
+      expect(seriesAmount(label, "Học phí thu trước")).toBe(await tileAmount(page, "receivedNotEarned"));
+      expect(await tileAmount(page, "receivedNotEarned")).toBeGreaterThanOrEqual(2_000_000);
       const courseLabels = await page.locator('[data-testid^="earned-course-"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
       expect(courseLabels.length).toBeGreaterThan(0);
-      expect(courseLabels.reduce((n, l) => n + digits(l.match(/tháng ([\d.\s\u00a0]+)₫/)?.[1] ?? "0"), 0)).toBe(await kpi("earnedInPeriod"));
+      expect(courseLabels.reduce((n, l) => n + digits(l.match(/tháng ([\d.\s\u00a0]+)₫/)?.[1] ?? "0"), 0)).toBe(await tileAmount(page, "earnedInPeriod"));
       // Enrolments with no price: the note stays, the amounts are not counted.
       await expect(page.getByTestId("earned-no-price-note")).toContainText("chưa có học phí áp dụng");
       await expect(page.getByTestId("earned-chart-branches")).toHaveCount(branchCount(role) > 1 ? 1 : 0);
       if (branchCount(role) > 1) {
-        for (const series of ["earnedInPeriod", "receivedNotEarned", "outstanding"]) {
-          const labels = await page.locator(`[data-testid^="earned-bar-branch-${series}-"]`).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-          expect(labels.reduce((n, l) => n + amountOf(l), 0)).toBe(await kpi(series));
-        }
+        const labels = await page.locator('[data-testid^="earned-bar-branch-"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+        expect(labels.reduce((n, l) => n + digits(l.match(/tháng ([\d.\s\u00a0]+)₫/)?.[1] ?? "0"), 0)).toBe(await tileAmount(page, "earnedInPeriod"));
+        expect(labels.reduce((n, l) => n + digits(l.match(/công nợ ([\d.\s\u00a0]+)₫/)?.[1] ?? "0"), 0)).toBe(await tileAmount(page, "outstanding"));
       }
-      // The folded table equals the cards, to the dong.
+      // The folded table equals the tiles, to the dong.
+      const [earned, , , received, outstanding] = await Promise.all(await totalRow(page));
+      expect([earned, received, outstanding]).toEqual([await tileAmount(page, "earnedInPeriod"), await tileAmount(page, "receivedNotEarned"), await tileAmount(page, "outstanding")]);
       await page.getByTestId("earned-data").locator("summary").click();
-      if (isDesktop(info)) {
-        const cells = page.getByTestId("earned-total-row").locator("td");
-        const total = async (i: number) => digits(await cells.nth(i).textContent());
-        expect([await total(1), await total(2), await total(3), await total(4), await total(5)]).toEqual([await kpi("earnedInPeriod"), await kpi("earnedToDate"), await kpi("paid"), await kpi("receivedNotEarned"), await kpi("outstanding")]);
-      } else {
-        await expect(page.getByTestId("earned-cards")).toBeVisible();
-      }
+      if (isDesktop(info)) await expect(page.getByTestId("earned-table")).toBeVisible();
+      else await expect(page.getByTestId("earned-cards")).toBeVisible();
       await noOverflow(page);
-      await shot(page, info, `earned-charts-${role}`);
+      await shot(page, info, `earned-dashboard-${role}`);
     });
   });
 }
+
+test("#386 AC1: the filter bar has the month select, no period presets, and the export on the right; one branch has no branch picker", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  await page.goto(reportUrl(baseURL));
+  const bar = page.getByTestId("earned-filters");
+  await expect(bar.getByRole("combobox", { name: "Tháng" })).toBeVisible();
+  await expect(bar.getByRole("combobox", { name: "Chi nhánh" })).toHaveCount(0);
+  await expect(bar.locator("nav")).toHaveCount(0);
+  await expect(bar.getByTestId("earned-export")).toBeVisible();
+});
+
+test("#386 AC1: with several branches the picker is in the bar, and applying it keeps the month", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(reportUrl(baseURL, "?month=2026-01"));
+  await expect(page.getByTestId("earned-filters").getByRole("combobox", { name: "Chi nhánh" })).toBeVisible();
+  await page.getByTestId("earned-filters").getByRole("combobox", { name: "Chi nhánh" }).selectOption(B1.id);
+  await page.getByTestId("earned-filters").getByRole("button", { name: "Áp dụng" }).click();
+  await expect(page).toHaveURL(new RegExp(`branch=${B1.id}&month=2026-01|month=2026-01&branch=${B1.id}`));
+});
 
 test("#323 AC5, AC10: a branch manager of one branch has no branch comparison and no other branch in the HTML", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
@@ -219,26 +251,27 @@ test("#323 AC1, AC2, AC5: a trend bar, a branch bar and a card each open what is
     await signIn(page, baseURL, CENTER_A.label, "owner");
     await page.goto(reportUrl(baseURL));
     // No bar with a value of 0 is a link.
-    const zeroLinks = await page.locator('a[data-testid^="earned-bar-"]').evaluateAll((els) => els.filter((e) => /: 0 ₫/.test(e.getAttribute("aria-label") ?? "")).length);
+    const zeroLinks = await page.locator('a[data-testid^="earned-bar-"], a[data-testid^="earned-course-"]').evaluateAll((els) => els.filter((e) => /tháng 0 ₫,/.test(e.getAttribute("aria-label") ?? "")).length);
     expect(zeroLinks).toBe(0);
     // The month before this one: received in advance since 70 days ago, so it has a bar and opens that month end.
     const prev = monthsAgo(1);
-    const monthBar = page.getByTestId(`earned-bar-receivedNotEarned-${prev}`);
+    const monthBar = page.getByTestId(`earned-month-${prev}`);
     await expect(monthBar).toHaveJSProperty("tagName", "A");
     await expect(monthBar).toHaveAttribute("href", `/staff/reports/earned-outstanding?month=${prev}#earned-trend`);
     // The branch bar of branch 1 opens that branch for the same month.
-    await expect(page.getByTestId(`earned-bar-branch-receivedNotEarned-${B1.id}`)).toHaveAttribute("href", `/staff/reports/earned-outstanding?branch=${B1.id}&month=${thisMonth()}`);
+    const branchLinks = page.locator('a[data-testid^="earned-bar-branch-"]');
+    for (const href of await branchLinks.evaluateAll((els) => els.map((e) => e.getAttribute("href")))) expect(href).toMatch(new RegExp(`^/staff/reports/earned-outstanding\\?branch=[0-9a-f-]{36}&month=${thisMonth()}$`));
     // The bar of the month shown is not a link to itself.
-    await expect(page.getByTestId(`earned-bar-receivedNotEarned-${thisMonth()}`)).not.toHaveJSProperty("tagName", "A");
+    await expect(page.getByTestId(`earned-month-${thisMonth()}`)).not.toHaveJSProperty("tagName", "A");
     // A card opens the folded table, open.
-    await page.getByTestId("earned-kpi-receivedNotEarned").getByRole("link").click();
+    await page.getByTestId("earned-kpi-receivedNotEarned").click();
     await expect(page).toHaveURL(/table=1#earned-data$/);
     await expect(page.getByTestId("earned-data")).toHaveAttribute("open", "");
     // Following the month bar changes the month end shown.
     await page.goto(reportUrl(baseURL));
-    await page.getByTestId(`earned-bar-receivedNotEarned-${prev}`).click();
+    await page.getByTestId(`earned-month-${prev}`).click();
     await expect(page).toHaveURL(new RegExp(`month=${prev}#earned-trend$`));
-    await expect(page.getByTestId("earned-as-of")).toContainText(`/${prev.slice(5)}/${prev.slice(0, 4)}`);
+    await expect(page.getByTestId("earned-header")).toContainText(`/${prev.slice(5)}/${prev.slice(0, 4)}`);
   });
 });
 
@@ -269,24 +302,21 @@ test("#323 AC3: overdue by age is a bar list as of today; a bucket with an amoun
 test("#323 AC6: enrolments with no price are listed as not counted and add nothing to the figures", async ({ page, baseURL }, info) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(reportUrl(baseURL));
-  const before = Number(await page.getByTestId("earned-total-earnedToDate").getAttribute("data-value"));
+  const before = (await Promise.all(await totalRow(page)))[1];
   await withFixtures(info, [{ noPrice: true }], async () => {
     await page.goto(reportUrl(baseURL));
     await expect(page.getByTestId("earned-no-price-note")).toContainText(/\d+ ghi danh chưa có học phí áp dụng, chưa tính vào số liệu/);
-    expect(Number(await page.getByTestId("earned-total-earnedToDate").getAttribute("data-value"))).toBe(before);
+    expect((await Promise.all(await totalRow(page)))[1]).toBe(before);
   });
 });
 
-test("#323 AC2: the legend hides a series from the chart and the last visible one cannot be hidden", async ({ page, baseURL }) => {
-  await signIn(page, baseURL, CENTER_A.label, "accountant");
-  await page.goto(reportUrl(baseURL));
-  await page.getByTestId("earned-legend-outstanding").click();
-  await expect(page).toHaveURL(/hide=outstanding/);
-  await expect(page.locator('[data-testid^="earned-bar-outstanding-"]')).toHaveCount(0);
-  await expect(page.locator('[data-testid^="earned-bar-earnedInPeriod-"]')).not.toHaveCount(0);
-  await expect(page.getByTestId("earned-legend-outstanding")).toHaveAttribute("data-state", "hidden");
-  // The figure card stays: hiding is a view choice.
-  await expect(page.getByTestId("earned-total-outstanding")).toBeVisible();
-  await page.goto(reportUrl(baseURL, "?hide=outstanding,receivedNotEarned"));
-  await expect(page.getByTestId("earned-legend-earnedInPeriod")).not.toHaveAttribute("href", /.+/);
+test("#386 AC3: Công nợ and Quá hạn are tiles, not lines; the overdue tile opens the overdue list", async ({ page, baseURL }, info) => {
+  await withFixtures(info, [{ overdueDays: 15 }], async () => {
+    await signIn(page, baseURL, CENTER_A.label, "accountant");
+    await page.goto(reportUrl(baseURL));
+    await expect(page.getByTestId("earned-chart").locator("polyline")).toHaveCount(2);
+    await expect(page.getByTestId("earned-kpi-overdue")).toHaveAttribute("href", /\/staff\/tuition\/overdue/);
+    await page.getByTestId("earned-kpi-overdue").click();
+    await expect(page.getByRole("heading", { level: 1, name: "Danh sách quá hạn" })).toBeVisible();
+  });
 });
