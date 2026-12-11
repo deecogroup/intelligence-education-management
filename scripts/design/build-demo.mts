@@ -262,7 +262,7 @@ function assemble(manifest: Manifest) {
   }
   if (!NO_JS) {
     const variants = Object.fromEntries((manifest.variants ?? []).map((v) => [v.from, v.to]));
-    write(path.join(OUT, "demo-shim.js"), fill(readFileSync(path.join(TEMPLATES, "demo-shim.js"), "utf8"), date).replace("{{VARIANTS}}", JSON.stringify(variants)));
+    write(path.join(OUT, "demo-shim.js"), fill(readFileSync(path.join(TEMPLATES, "demo-shim.js"), "utf8"), date).replace("/*{{VARIANTS}}*/ {}", () => JSON.stringify(variants)));
   }
   write(path.join(OUT, ".nojekyll"), "");
 }

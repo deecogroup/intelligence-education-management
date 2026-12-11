@@ -6,7 +6,7 @@
   var BASE = "{{BASE}}";
   // Screens that differ only by a query (tabs, filters) are saved as pages of their own; the app's links
   // compute their address in the browser (with the query), so a click goes to the saved page instead.
-  var VARIANTS = {{VARIANTS}};
+  var VARIANTS = /*{{VARIANTS}}*/ {};
   var MESSAGE = "Đây là bản xem thử: thao tác này không được lưu.";
   var timer = null;
 
