@@ -42,7 +42,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
     prefixes: ["/teacher"],
   },
   // Parent: "Kết quả học tập" (#174, no flag) is /portal/learning/results, linked as the third tab of /portal/learning; listed as a seed
-  // too. "Học phí" (#132, no flag beyond the portal ones) is /portal/payments, a bottom navigation entry; listed as a seed. #176: "/portal" is now the summary home, the timetable moved to /portal/schedule and "Thêm" (/portal/more) holds the absence form and the other pages; both listed as seeds. The demo guardian is chosen among those whose child has the seeded class test result (scripts/design/lib.mts).
+  // too. "Học phí" (#132, no flag beyond the portal ones) is /portal/payments, a bottom navigation entry; listed as a seed. #176: "/portal" is now the summary home, the timetable moved to /portal/schedule and "Thêm" (/portal/more) holds the absence form and the other pages; both listed as seeds. The demo guardian is chosen among those whose child has the seeded class test result (scripts/design/lib.mts). #139: with FEATURE_SCHEDULE_MESSAGES=on (set in demo.yml) a session of the timetable that differs from the plan shows a change mark; the sample data has none, so the demo shows the unmarked list.
   parent: { seeds: ["/portal", "/portal/schedule", "/portal/more", "/portal/learning/results", "/portal/payments"], prefixes: ["/portal"] },
 };
 

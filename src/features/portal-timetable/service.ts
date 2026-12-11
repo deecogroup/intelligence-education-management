@@ -13,7 +13,8 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { toSessionView, type PortalSessionView } from "./format";
+import { scheduleMessagesEnabled } from "@/lib/messaging/schedule-messages-flag";
+import { toSessionView, withChange, type PortalSessionChange, type PortalSessionView } from "./format";
 import { selectChild, showChildSwitcher, type PortalChild } from "./selection";
 
 /** AC2: how many upcoming sessions the home shows. */
@@ -64,6 +65,15 @@ type SessionRow = {
   is_makeup: boolean;
 };
 
+type ChangeRow = {
+  class_session_id: string;
+  original_starts_at: string | Date | null;
+  original_ends_at: string | Date | null;
+  added_as: string | null;
+  room_changed: boolean;
+  substitute: boolean;
+};
+
 /** The students the account may see now, ordered by name (AC1, AC3). */
 export async function portalChildren(tx: Tx, portalAccountId: string): Promise<PortalChild[]> {
   const rows = (await tx.execute(sql`select student_id, full_name from app_portal_children(${portalAccountId}::uuid)`)) as unknown as ChildRow[];
@@ -98,7 +108,7 @@ export async function portalStudentSessions(
     sql`select class_session_id, class_name, starts_at, ends_at, status, branch_name, room_name, teacher_display_name, is_makeup
           from app_portal_student_sessions(${portalAccountId}::uuid, ${studentId}::uuid, ${limit}::integer)`,
   )) as unknown as SessionRow[];
-  return rows.map((r) =>
+  const views = rows.map((r) =>
     toSessionView(
       {
         classSessionId: r.class_session_id,
@@ -114,6 +124,27 @@ export async function portalStudentSessions(
       timeZone,
     ),
   );
+  if (!scheduleMessagesEnabled() || views.length === 0) return views;
+  // #139 AC4: one call for the listed sessions marks those that differ from the plan.
+  const ids = sql.join(views.map((v) => sql`${v.id}::uuid`), sql`, `);
+  const changes = (await tx.execute(
+    sql`select class_session_id, original_starts_at, original_ends_at, added_as, room_changed, substitute
+          from app_portal_session_changes(${portalAccountId}::uuid, ${studentId}::uuid, array[${ids}]::uuid[])`,
+  )) as unknown as ChangeRow[];
+  const byId = new Map<string, PortalSessionChange>(
+    changes.map((c) => [
+      c.class_session_id,
+      {
+        classSessionId: c.class_session_id,
+        originalStartsAt: c.original_starts_at ? new Date(c.original_starts_at) : null,
+        originalEndsAt: c.original_ends_at ? new Date(c.original_ends_at) : null,
+        addedAs: c.added_as,
+        roomChanged: c.room_changed,
+        substitute: c.substitute,
+      },
+    ]),
+  );
+  return views.map((v) => withChange(v, byId.get(v.id), timeZone));
 }
 
 /** The center's time zone, from the request's tenant context. */

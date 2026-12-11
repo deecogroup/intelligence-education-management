@@ -17,6 +17,11 @@ const session = (id: string, cancelled: boolean): PortalSessionView => ({
   branchName: "Chi nhánh mẫu",
   roomName: null,
   teacherName: null,
+  originalDate: null,
+  originalStartTime: null,
+  added: null,
+  roomChanged: false,
+  substitute: false,
 });
 
 describe("nextSession", () => {

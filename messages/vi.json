@@ -2507,6 +2507,14 @@
       "moved": "Đổi lịch",
       "makeup": "Học bù",
       "teacher": "Giáo viên: {name}",
+      "changes": {
+        "label": "Thay đổi so với lịch ban đầu",
+        "movedFrom": "Dời từ {time} {date}",
+        "added": "Buổi học thêm",
+        "replacement": "Buổi học bù",
+        "room": "Đổi phòng",
+        "substitute": "Giáo viên dạy thay"
+      },
       "emptyTitle": "Chưa có buổi học sắp tới",
       "emptyChild": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
       "emptySelf": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
