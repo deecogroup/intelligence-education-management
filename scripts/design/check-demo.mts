@@ -134,6 +134,33 @@ try {
   await checkNav("teacher (375 px)", "/teacher", 375, 812);
   await checkNav("parent (375 px)", "/portal", 375, 812);
 
+  // Query screens saved as their own pages (QUERY_VARIANTS): the class page's tab links lead to them and they open without errors.
+  {
+    const { context, page, problems } = await open(1280, 800);
+    const res = await page.goto(`${ORIGIN}${BASE_PATH}/staff/classes`);
+    const classHref = res?.status() === 200 ? await page.locator('a[href*="/staff/classes/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "").find((h) => /\/staff\/classes\/[0-9a-f-]{36}(\.html)?$/.test(h))) : undefined;
+    if (!classHref) fail("query screens: no class link on /staff/classes");
+    else {
+      await page.goto(`${ORIGIN}${classHref}`);
+      for (const slug of ["tab-waiting", "tab-next-level"]) {
+        const link = page.locator(`main a[href$="/${slug}"], main a[href$="/${slug}.html"]`).first();
+        if (!(await link.waitFor({ timeout: 8000 }).then(() => true, () => false))) {
+          fail(`query screens: the class page has no link to ${slug}`);
+          continue;
+        }
+        await link.click();
+        await page.waitForURL((u) => u.pathname.replace(/\.html$/, "").endsWith(`/${slug}`), { timeout: 10_000 }).catch(() => {});
+        const tabSelected = await page.locator('main [aria-current="page"], main [aria-selected="true"]').filter({ hasText: slug === "tab-waiting" ? /chờ/i : /trình độ/i }).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+        if (!new URL(page.url()).pathname.replace(/\.html$/, "").endsWith(`/${slug}`) || (await isDemo404(page))) fail(`query screens: ${slug} did not open (${page.url()})`);
+        else if (!tabSelected) fail(`query screens: ${slug} opened but its tab is not the selected one`);
+        else ok(`query screens: ${slug} opens from the class page with its tab selected`);
+        await page.goto(`${ORIGIN}${classHref}`);
+      }
+    }
+    if (problems.length) fail(`query screens: ${problems[0]}`);
+    await context.close();
+  }
+
   if (!NO_JS) {
     const { context, page, problems } = await open(1280, 800);
     await page.goto(`${ORIGIN}${BASE_PATH}/staff/leads/new`);

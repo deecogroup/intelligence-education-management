@@ -1379,6 +1379,10 @@ describe("SECURITY DEFINER inventory", () => {
       // (sales see only their own tasks), through follow_up_task's owner-role twins that still need
       // a renewal writer of the task's branch. Not executable by the app.
       "app_renewal_close_tasks()",
+      // 0125 (#146 AC2): opens a renewal (due reason next_level) and its renewal task early for the
+      // students a manager confirmed for a next-level class; owner or branch manager only; bound by
+      // the renewal and task policies in the caller's context; returns ids only.
+      "app_renewal_open_next_level(p_enrolment_ids uuid[], p_next_course_id uuid)",
       // 0063 (#115, #127 AC2): the only INSERT path of renewal; system job or owner/branch manager;
       // bound by the renewal and task policies in the caller's context; returns ids only.
       "app_renewal_sync(p_as_of date)",
