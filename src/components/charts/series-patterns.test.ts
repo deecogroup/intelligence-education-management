@@ -7,7 +7,7 @@ import { MONEY_COMPARE_SERIES, moneyChartSeries } from "@/features/owner-overvie
 import { OWN_SERIES, TEAM_SERIES } from "@/features/commission/series";
 import { PAYROLL_SERIES } from "@/features/payroll/overview-series";
 import { seriesOf, TREND_CHARTS } from "@/features/sales-dashboard/series";
-import { STUDENT_REPORT_SERIES } from "@/features/student-reports/series";
+import { STUDENT_CHART_SERIES } from "@/features/student-reports/series";
 import { PATTERN_CLASS, type ChartColor, type ChartPattern } from "./chart-style";
 
 // Issue #331 (docs/specs/reports.md sections 9 and 11.7): the colour tokens differ from each other by only
@@ -18,7 +18,6 @@ const CHARTS: Record<string, readonly Cfg[]> = {
   "pay report: pay": PAY_SERIES,
   "pay report: commission": COMMISSION_SERIES,
   "cash report": CASH_CHART_SERIES,
-  "student report": STUDENT_REPORT_SERIES,
   "owner money overview: revenue": moneyChartSeries("revenue"),
   "owner money overview: refunds and discounts": moneyChartSeries("adjustments"),
   "owner money overview: balances": moneyChartSeries("balances"),
@@ -35,6 +34,7 @@ const CHARTS: Record<string, readonly Cfg[]> = {
 type LineCfg = Cfg & { line: LineStyle; marker: MarkerShape };
 const LINE_CHARTS: Record<string, readonly LineCfg[]> = {
   "earned report": EARNED_CHART_SERIES,
+  "student report": STUDENT_CHART_SERIES,
 };
 
 describe("trend line series", () => {
