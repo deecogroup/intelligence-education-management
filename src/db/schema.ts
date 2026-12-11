@@ -3328,6 +3328,15 @@ export const classEnrolment = pgTable(
      * UPDATE grant on it); checked by class_enrolment_move_guard. NULL once that row is deleted.
      */
     movedFromId: uuid("moved_from_id"),
+    /**
+     * A `makeup` place booked from a make-up credit (#126, migration 0128): the credit it spends,
+     * kept for good (also after the credit went back to available because the student was absent,
+     * so a corrected mark finds it again). Same enrolment and student (composite key); set only on
+     * INSERT (no UPDATE grant), and only while the credit is available or scheduled
+     * (class_enrolment_makeup_credit_guard). NULL for regular and trial places and for make-up
+     * places made without a credit (their attendance counts as before).
+     */
+    makeupCreditId: uuid("makeup_credit_id"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -3384,10 +3393,21 @@ export const classEnrolment = pgTable(
     // is partial (regular places only), so no full index led by the class was left.
     index("class_enrolment_tenant_class_idx").on(t.tenantId, t.classId),
     index("class_enrolment_tenant_branch_idx").on(t.tenantId, t.branchId),
+    // The credit a make-up place spends (0128, #126): same enrolment and student. NO ACTION:
+    // credits are never deleted.
+    foreignKey({
+      name: "class_enrolment_makeup_credit_fk",
+      columns: [t.tenantId, t.makeupCreditId, t.enrolmentId, t.studentId],
+      foreignColumns: [makeupCredit.tenantId, makeupCredit.id, makeupCredit.enrolmentId, makeupCredit.studentId],
+    }),
+    index("class_enrolment_tenant_makeup_credit_idx")
+      .on(t.tenantId, t.makeupCreditId)
+      .where(sql`${t.makeupCreditId} is not null`),
     check("class_enrolment_tag_check", sql`${t.tag} in (${inList(CLASS_ENROLMENT_TAGS)})`),
     check("class_enrolment_dates_check", sql`${t.leftOn} is null or ${t.leftOn} >= ${t.joinedOn}`),
     check("class_enrolment_trial_check", sql`(${t.tag} = 'trial') = (${t.enrolmentId} is null)`),
     check("class_enrolment_one_day_check", sql`${t.tag} = 'regular' or (${t.leftOn} is not null and ${t.leftOn} = ${t.joinedOn})`),
+    check("class_enrolment_makeup_credit_check", sql`${t.makeupCreditId} is null or ${t.tag} = 'makeup'`),
     check("class_enrolment_moved_from_check", sql`${t.movedFromId} is null or (${t.tag} = 'regular' and ${t.movedFromId} <> ${t.id})`),
   ],
 );
@@ -6755,6 +6775,12 @@ export const makeupCredit = pgTable(
     grantedBy: uuid("granted_by"),
     /** The make-up session (same branch) while scheduled or used. */
     scheduledClassSessionId: uuid("scheduled_class_session_id"),
+    /**
+     * Or a separate make-up session (#126 AC3, migration 0128): a `room_booking` with purpose
+     * `makeup` and a teacher, at the same branch, while scheduled or used. At most one of the two
+     * is set (makeup_credit_scheduled_check).
+     */
+    scheduledRoomBookingId: uuid("scheduled_room_booking_id"),
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
     scheduledBy: uuid("scheduled_by"),
     usedAt: timestamp("used_at", { withTimezone: true }),
@@ -6769,6 +6795,9 @@ export const makeupCredit = pgTable(
   },
   (t) => [
     unique("makeup_credit_tenant_id_id_key").on(t.tenantId, t.id),
+    // Target of class_enrolment_makeup_credit_fk (0128): a make-up place spends a credit of its own
+    // enrolment and student.
+    unique("makeup_credit_tenant_id_id_enrolment_student_key").on(t.tenantId, t.id, t.enrolmentId, t.studentId),
     // One live credit per enrolment and missed session; cancelled ones stay as history (0082).
     uniqueIndex("makeup_credit_tenant_enrolment_session_live_key")
       .on(t.tenantId, t.enrolmentId, t.missedClassSessionId)
@@ -6787,6 +6816,11 @@ export const makeupCredit = pgTable(
       name: "makeup_credit_scheduled_session_fk",
       columns: [t.tenantId, t.scheduledClassSessionId, t.branchId],
       foreignColumns: [classSession.tenantId, classSession.id, classSession.branchId],
+    }),
+    foreignKey({
+      name: "makeup_credit_scheduled_booking_fk",
+      columns: [t.tenantId, t.scheduledRoomBookingId, t.branchId],
+      foreignColumns: [roomBooking.tenantId, roomBooking.id, roomBooking.branchId],
     }),
     foreignKey({
       name: "makeup_credit_granted_by_fk",
@@ -6813,6 +6847,9 @@ export const makeupCredit = pgTable(
     index("makeup_credit_tenant_scheduled_session_idx")
       .on(t.tenantId, t.scheduledClassSessionId)
       .where(sql`${t.scheduledClassSessionId} is not null`),
+    index("makeup_credit_tenant_scheduled_booking_idx")
+      .on(t.tenantId, t.scheduledRoomBookingId)
+      .where(sql`${t.scheduledRoomBookingId} is not null`),
     index("makeup_credit_tenant_granted_by_idx")
       .on(t.tenantId, t.grantedBy)
       .where(sql`${t.grantedBy} is not null`),
@@ -6832,8 +6869,9 @@ export const makeupCredit = pgTable(
     ),
     check(
       "makeup_credit_scheduled_check",
-      sql`(${t.status} in ('scheduled', 'used')) = (${t.scheduledClassSessionId} is not null)
-          and (${t.scheduledClassSessionId} is null) = (${t.scheduledAt} is null)
+      sql`(${t.status} in ('scheduled', 'used')) = (${t.scheduledClassSessionId} is not null or ${t.scheduledRoomBookingId} is not null)
+          and (${t.scheduledClassSessionId} is null or ${t.scheduledRoomBookingId} is null)
+          and (${t.scheduledClassSessionId} is null and ${t.scheduledRoomBookingId} is null) = (${t.scheduledAt} is null)
           and ${t.scheduledClassSessionId} is distinct from ${t.missedClassSessionId}`,
     ),
     check("makeup_credit_used_check", sql`(${t.status} = 'used') = (${t.usedAt} is not null)`),

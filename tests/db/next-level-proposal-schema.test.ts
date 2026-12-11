@@ -21,7 +21,8 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
 import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
 import { DOWN_0124, REAPPLY_0124, ROLLBACK_0124, UP_0124 } from "./rollback-0124";
-import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125 } from "./rollback-0125";
+import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
+import { REAPPLY_0128, ROLLBACK_0128 } from "./rollback-0128";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -314,6 +315,8 @@ describe("rollback of 0125", () => {
           .savepoint((sp) => sp.unsafe(DOWN_0125))
           .then(() => "ran")
           .catch((err: Error) => (/remove them by hand before rolling back 0125/.test(err.message) ? "refused" : err.message));
+        // 0128 (#126) is newer: rolled back first, as ROLLBACK_0125 does.
+        await tx.unsafe(ROLLBACK_0128);
         await tx.unsafe(CLEAR_0125);
         await tx.unsafe(DOWN_0125);
         const down = await state(tx);
@@ -336,9 +339,11 @@ describe("rollback of 0125", () => {
     expect(out!.down).toEqual({ column: false, fn: false, guard: false, action: false, reason: false, older: true });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
-    // 0125 is the newest: ROLLBACK_0124 (#361) runs it first and REAPPLY_0124 re-applies it last;
-    // older chains reach it only through 0124 (no second copy).
-    expect(ROLLBACK_0125).toBe(`${CLEAR_0125}\n${DOWN_0125}`);
+    // 0128 (#126) is newer: ROLLBACK_0125 runs it first and REAPPLY_0125 re-applies it last.
+    // ROLLBACK_0124 (#361) runs 0125 first and REAPPLY_0124 re-applies it last; older chains reach
+    // it only through 0124 (no second copy).
+    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0128}\n${CLEAR_0125}\n${DOWN_0125}`);
+    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0128}`);
     expect(ROLLBACK_0124).toBe(`${ROLLBACK_0125}\n${DOWN_0124}`);
     expect(REAPPLY_0124).toBe(`${UP_0124}\n${REAPPLY_0125}`);
     expect(ROLLBACK_0122.split(DOWN_0125).length).toBe(2);

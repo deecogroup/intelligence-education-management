@@ -15,6 +15,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0063, DOWN_0063, UP_0063 } from "./rollback-0063";
+import { ROLLBACK_0128 } from "./rollback-0128";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -803,6 +804,9 @@ describe("makeup_credit: lifecycle, roles and branches (#115 AC1)", () => {
       "scheduled>expired",
       "scheduled>scheduled",
       "scheduled>used",
+      // 0128 (#126): a make-up mark corrected to absent or excused gives a used credit back (the
+      // guard allows it only to the system actor inside a definer).
+      "used>available",
     ]);
   });
 
@@ -1391,6 +1395,8 @@ describe("0063 down and up (owner role, rolled back)", () => {
       const before = await state(tx);
       let refused = "";
       await tx.savepoint(async (sp) => sp.unsafe(DOWN_0063)).catch((e: Error) => (refused = e.message));
+      // 0128 (#126) adds a key from class_enrolment to makeup_credit: it goes first (newest first).
+      await tx.unsafe(ROLLBACK_0128);
       await tx.unsafe(CLEAR_0063);
       await tx.unsafe(DOWN_0063);
       const down = await state(tx);
@@ -1405,6 +1411,7 @@ describe("0063 down and up (owner role, rolled back)", () => {
 
   it("gives every older renewal task a renewal (due while the enrolment is active, else closed with its open task)", async () => {
     const r = await rolledBack(async (tx) => {
+      await tx.unsafe(ROLLBACK_0128);
       await tx.unsafe(CLEAR_0063);
       await tx.unsafe(DOWN_0063);
       // 0050-era renewal tasks (no renewal record): an active enrolment and a finished one.

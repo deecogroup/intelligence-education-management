@@ -12,6 +12,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { REAPPLY_0128, ROLLBACK_0128 } from "./rollback-0128";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -29,7 +30,7 @@ export const CLEAR_0125 = [
 ].join("\n");
 export const DOWN_0125 = readFileSync(path.join(DIR, "down", "0125_next_level_proposal.sql"), "utf8");
 export const UP_0125 = readFileSync(path.join(DIR, "0125_next_level_proposal.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** 0125 is the newest migration: its audit entries and next_level renewals cleared, then its down script. */
-export const ROLLBACK_0125 = `${CLEAR_0125}\n${DOWN_0125}`;
-/** Back after ROLLBACK_0125 (the cleared entries and renewals stay gone; the test's transaction is rolled back). */
-export const REAPPLY_0125 = UP_0125;
+/** Newest first: 0128 (ROLLBACK_0128), then 0125's audit entries and next_level renewals cleared, then its down script. */
+export const ROLLBACK_0125 = `${ROLLBACK_0128}\n${CLEAR_0125}\n${DOWN_0125}`;
+/** Back after ROLLBACK_0125: 0125, then 0128 (the cleared entries and renewals stay gone; the test's transaction is rolled back). */
+export const REAPPLY_0125 = `${UP_0125}\n${REAPPLY_0128}`;

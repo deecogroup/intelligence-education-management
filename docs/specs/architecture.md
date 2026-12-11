@@ -376,7 +376,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`), `signed_out_ip_hit` (#361, `0124`, ADR `0017`; platform-wide, no `tenant_id`: signed-out requests per client IP key across all centers, written only by `app_signed_out_ip_hit()` (anonymous actor of a center) and cleaned only by `app_signed_out_ip_cleanup()` (system, no tenant); called only from `src/lib/auth/`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`), `getCashMonths` (`src/features/finance-reports/cash-service.ts`, the cash report's own aggregate per month and branch; #156) and `getDiscountMonths` (`src/modules/records/discounts.ts`, promotion discount lines per month and branch, defaults row 282; #156, reused by #166) (finance roles only) |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()` and, for students confirmed for a next-level class, `app_renewal_open_next_level()` (#146, `0125`), marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`; make-up scheduling `0128`, #126: B's `src/features/makeup-credits/scheduling.ts` books credits through C's `src/features/classes/makeup-places.ts` and `src/features/room-bookings/` functions, never by writing `class_enrolment` or `room_booking` itself), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()` and, for students confirmed for a next-level class, `app_renewal_open_next_level()` (#146, `0125`), marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `getNextLevelProposal` / `listNextLevelDue` / `confirmNextLevel` (#146, `0125`: the next-level proposal is computed on read; a confirmed one is a planned class with `class.preceding_class_id`, the only writer of that column, and its waiting list), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions (money section #156: `getEarnedTuitionMonths`, `getCashMonths`, `getDiscountMonths`, `listOverdueFigures`; §4 "Planned: owner money overview"), `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
@@ -10759,6 +10759,361 @@ proposal; fixed statement count for `get` and `list`. Playwright at 1280 px (BM 
 in 3 weeks, sees the proposal and a clash, changes the room, ticks 3 of 4, confirms; the renewal list
 shows 3 "Lên trình độ" renewals with tasks; after enrolling one, "Xếp lớp" places them) and 375 px
 (tab usable); sales see no confirm button; HR gets 403 on the tab.
+
+### Migrated: make-up scheduling (issue #126, `drizzle/0128_makeup_scheduling.sql`)
+
+Journal idx 100, tag `0128_makeup_scheduling` (`when` 1796924000000, after `0125_next_level_proposal`,
+idx 99; snapshot `0128_snapshot.json` chained after `0125_snapshot.json`). 0126 (#139, schedule
+messages, PR 397) and 0127 are held by other open work: whichever lands later rechains (journal idx,
+`when`, snapshot prevId, the audit action list as a union). 0128 deliberately leaves the message
+CHECKs and the worker's functions (`app_message_related_holds`, `app_message_obsolete`,
+`app_message_render_values`, all redefined by 0126) alone. The audit action list is 0125's plus four;
+`app_audit_action_category` is 0099's plus the same four (tuition family). Rollback
+`drizzle/down/0128_makeup_scheduling.sql` refuses while a #126 audit entry exists, a credit is booked
+into a room booking or a make-up place names a credit, then restores verbatim 0082's
+`app_makeup_credit_transition_ok` and `makeup_credit_guard`, 0063's `makeup_credit_scheduled_check`,
+`app_enrolment_sessions_left` and `app_earned_tuition_inputs`, 0103's
+`app_earned_tuition_inputs_months`, 0099's category function and 0125's audit list.
+`ROLLBACK_0128` (`tests/db/rollback-0128.ts`) clears those rows first; `ROLLBACK_0125` runs it first
+and `REAPPLY_0125` (= `UP_0125` + `REAPPLY_0128`) re-applies it last, so every older chain inherits it
+once. Tests: `tests/db/makeup-scheduling.test.ts` (places, the sync by role and mark, the booking path
+by role, releases, sessions used, rollback and chain); definer inventory in
+`tests/db/portal-sign-in.test.ts`; `tests/db/next-level-proposal-schema.test.ts` (chain). Defaults
+rows 5, 196, 209, 219, 310-318.
+
+| Change | Detail |
+|---|---|
+| `class_enrolment.makeup_credit_id` | The credit a `makeup` place spends, kept for good. Key `(tenant_id, makeup_credit_id, enrolment_id, student_id)` -> `makeup_credit` (new unique `makeup_credit_tenant_id_id_enrolment_student_key`): same enrolment and student. `class_enrolment_makeup_credit_check`: only on `makeup` places. `class_enrolment_makeup_credit_guard` (BEFORE INSERT OR UPDATE OF it, invoker): the credit is `available` or `scheduled` (23514 `class_enrolment_makeup_credit`), never changed (23514 `class_enrolment_makeup_credit_fixed`; the app has no UPDATE grant anyway). Index `class_enrolment_tenant_makeup_credit_idx`. Set on INSERT through the table-level grant |
+| `makeup_credit.scheduled_room_booking_id` | A separate make-up session. Key `(tenant_id, scheduled_room_booking_id, branch_id)` -> `room_booking` (same branch). `makeup_credit_scheduled_check`: `scheduled`/`used` = exactly one of `scheduled_class_session_id` and `scheduled_room_booking_id`; `scheduled_at` with either. Index `makeup_credit_tenant_scheduled_booking_idx`. App UPDATE grant on the column |
+| Lifecycle | `used -> available` added, for the system actor inside a definer only (a make-up mark corrected to absent or excused). `makeup_credit_guard`: the booking column is cleared on insert and for available / expired / cancelled, kept when used; booking into a room booking needs it `booked`, purpose `makeup`, with a teacher (23514 `makeup_credit_booking`). Everyone else still meets `makeup_credit_final` on a used credit |
+| `app_makeup_credit_sync_places` | AC4, below |
+| `app_makeup_booking_roster`, `app_makeup_booking_mark` | AC3 / AC4 for separate make-up sessions, below |
+| `class_session_makeup_release`, `room_booking_makeup_release` | Releases, below |
+| Sessions used | `app_enrolment_sessions_left`, `app_earned_tuition_inputs`, `app_earned_tuition_inputs_months`: same signatures, new rule below |
+
+**Decisions.**
+
+- **"Same course and level" = the same course.** Level is a property of the course
+  (`course.level`, free text) and a make-up place must be a place of an active enrolment **of the
+  class's course** at its branch (0086, `class_enrolment_course_guard`). So the list offers classes
+  of the credit's enrolment's course only; another course with the same level text is not offered
+  (that would need a different place rule; defaults row 310 asks).
+- **A make-up in another class is a 0086 one-day `makeup` place that names its credit.** The place
+  puts the student on that day's roster, attendance sheet, capacity count, portal timetable (0086
+  `is_makeup`) and message holds with no further change, exactly as trial places do (#154). The new
+  column ties the place to the credit for good, so attendance on the place can move the credit and a
+  corrected mark finds it again even after the credit went back to available. Booking order (one
+  transaction): insert the place, then set the credit `scheduled` into the session (the guard checks
+  the session is not cancelled; the FK keeps it at the credit's branch, which is AC1's "student's
+  branch"). Unbooking: credit to `available`, then delete the place (refused by
+  `attendance_class_enrolment_fk` once marked). Moving = unbook + book.
+- **A separate make-up session is a room booking** (spec 03 "Rooms", AC3): purpose `makeup`, one
+  teacher (defaults row 219), a free room (0086/0090: `room_booking_guard`, `app_room_clash_check`,
+  capacity), `people_count` >= the credits booked into it (service check). The credit points at it
+  (`scheduled_room_booking_id`). No roster place and no attendance row: there is no class. The
+  booking's teacher sees who is booked through `app_makeup_booking_roster` and records the outcome
+  through `app_makeup_booking_mark`; the credit is the record (`used` or back to `available`).
+  Rejected: a "make-up class" per course (a `class` row per make-up would show up in class lists,
+  pay, waiting lists, next-level proposals, moves and the closure re-plan; 30+ readers to filter).
+- **Attendance moves the credit (AC4), in the attendance save's savepoint.** `saveAttendance` calls
+  `app_makeup_credit_sync_places` right after `app_makeup_credit_sync_marks`, always (no flag needed:
+  without make-up places it returns nothing). Present or late -> `used`; absent or excused ->
+  `available` (also from `used`, when the mark is corrected). A credit rebooked elsewhere after an
+  absent mark refuses a correction of the old place to present (23514
+  `makeup_place_credit_moved`, mapped to `attendance.makeup_moved`).
+- **Sessions used count a make-up through its credit** (the three counting functions, same rule):
+  marks present, late or absent on the enrolment's places **except make-up places that name a
+  credit**, plus credits **expired or used** whose missed session is still marked excused and not
+  cancelled. Earned tuition dates a used credit by `used_at` (like `expired_at`) and adds it to
+  `attended_open` / `attended_close`; `expired_credits_*` are unchanged. Why: the 0063 rule counted the
+  make-up's own mark, which (a) charged a session for a make-up the student missed although AC4 gives
+  the credit back, (b) cannot see a separate make-up session (no mark), (c) charged an exception's
+  make-up on top of the absence it replaces (defaults row 162), and (d) missed a make-up taken at
+  another branch for a home-branch-only finance user (0063 §8b's note). Each missed lesson still
+  counts at most once. Make-up places without a credit (none are made by the app) count their marks
+  as before. `app_message_render_values`' own sessions-left figure for the renewal reminder (0094,
+  marks only, no credits) is not changed here (0126 redefines that function); it was already blind to
+  expired credits and is now also blind to used ones: a follow-up when 0126 has landed.
+- **A changed session or booking releases its make-ups.** `class_session_makeup_release` (AFTER UPDATE
+  OF status, starts_at; BEFORE DELETE; invoker): when a session is cancelled, moved to another local
+  day or deleted (a class's new plan), its `scheduled` credits go back to `available` and their make-up
+  places on the old day are removed when unmarked. A move within the same day keeps everything.
+  `room_booking_makeup_release` (AFTER UPDATE OF status, purpose; invoker): a cancelled booking
+  releases its `scheduled` credits; a booking holding make-ups keeps its purpose (23514
+  `room_booking_makeup_purpose`); moving a booking keeps its make-ups. Invoker is safe: only planners
+  (owner, branch manager, sales) cancel, move or delete sessions and bookings, and exactly they may
+  unbook a credit and delete a place; credit, place, session and booking share the branch. Queued
+  make-up messages about a released session fail at the worker (`related_mismatch`: the student is no
+  longer on that day's roster), so no reminder goes out for a lesson that will not happen. The release
+  writes no audit entry (the session or booking change is audited by its own service) and tells no
+  family (defaults row 316).
+- **Definers check the caller first** (0063's rule for readers of `makeup_credit`): all three refuse or
+  return nothing for anyone but their callers before reading a credit, then switch the context to the
+  system actor of the branch for their reads and writes and put it back (0082 pattern). The roster
+  returns names only (no phone, guardian or figure).
+- **Messages (AC5): only for a make-up in another class.** `makeup_confirmation` and `makeup_reminder`
+  exist (0030/0033: related `class_session`; render values student, class, branch, session start,
+  portal link for the confirmation; staff roles owner, branch manager, sales may file them, defaults
+  row 95). The service files them about the make-up session with `recipient: { kind: "student" }`
+  (fan-out to the family as the student chose); the reminder with `sendAfter` = start minus
+  `messaging.makeup_reminder_hours_before` (defaults row 317). Holds: the student has a place in the
+  session's class on its day, so an unbooked, moved or cancelled make-up fails cleanly. Consent,
+  sending mode and quiet hours are the worker's (ADR 0011). A separate make-up session (room booking)
+  sends nothing yet: the message types are tied to `class_session` and the related-type CHECKs and
+  worker functions are being changed by 0126. Follow-up issue: `makeup_confirmation:room_booking` and
+  `makeup_reminder:room_booking` after 0126 lands (defaults row 317).
+- **Permissions.** New resources: `makeup_scheduling` (read and write: owner all, branch manager and
+  sales their branches; HR, accountant, teacher 403, audited) and `makeup_booking_marks` (read and
+  write: owner all, branch manager branch, teacher `own` = bookings they lead). The database agrees:
+  `makeup_credit_update` (owner, branch manager, sales, system), `class_enrolment_plan_*` and
+  `room_booking` writes (`app_can_plan_schedule`), the definers' own checks. The accountant keeps
+  reading credits (#125) but cannot schedule.
+- **Known limits.** A make-up place is for a day, not a session id (as trials): a class with two
+  sessions that day lists the student on both. A credit marked "not attended" on a separate session
+  leaves that booking's roster; to correct it, staff book it into the booking again and mark it. A
+  teacher who leads a separate make-up is not paid for it automatically (pay lines come from taught
+  class sessions; defaults row 314). `checkClashes` does not know separate make-up sessions: the
+  scheduling service checks the student's other booked separate make-ups itself.
+
+**Database contract.**
+
+```
+class_enrolment (make-up place)  INSERT (tenant_id, branch_id, class_id, enrolment_id, student_id,
+                                 joined_on = left_on = the session's local day, tag 'makeup', makeup_credit_id)
+                                 -- RLS: app_can_plan_schedule (owner, branch manager, sales of the branch)
+                                 -- 23514 class_enrolment_makeup_credit (credit not available/booked or not visible)
+                                 -- 23503 class_enrolment_makeup_credit_fk (another enrolment's or student's credit)
+                                 -- 23505 class_enrolment_tenant_class_student_day_key (already a make-up/trial there that day)
+                                 -- class_enrolment_course_guard (0086): enrolment active, of the class's course, at its branch
+                                 DELETE by id -- same roles; 23503 attendance_class_enrolment_fk once marked
+makeup_credit  UPDATE SET status = 'scheduled', scheduled_class_session_id = :session | scheduled_room_booking_id = :booking,
+                          version = version + 1 WHERE id = :id AND version = :v
+               -- owner, branch manager, sales; 23514 makeup_credit_session_cancelled, makeup_credit_booking,
+               -- makeup_credit_scheduled_check (both set), makeup_credit_transition, makeup_credit_final
+               UPDATE SET status = 'available', version = version + 1 ...   -- unbook (scheduled only for staff)
+app_makeup_credit_sync_places(p_class_session_id uuid, p_student_ids uuid[])
+  -> (student_id, enrolment_id, credit_id, class_enrolment_id, outcome 'used'|'released', kind, mark)
+  -- SECURITY DEFINER; callers as app_makeup_credit_sync_marks (owner / branch manager of the branch, the
+  -- session's teacher in the window; else 42501 makeup_credit_sync_role). Cancelled session: no rows.
+  -- 23514 makeup_place_credit_moved.
+app_makeup_booking_roster(p_room_booking_id uuid)
+  -> (credit_id, student_id, student_name, enrolment_id, status 'scheduled'|'used', version)
+  -- SECURITY DEFINER; the booking's teacher or the student-records roles of its branch; else no rows.
+app_makeup_booking_mark(p_room_booking_id uuid, p_credit_id uuid, p_attended boolean)
+  -> (credit_id, enrolment_id, student_id, branch_id, kind, outcome 'used'|'unchanged'|'released')
+  -- SECURITY DEFINER; the booking's teacher inside app_attendance_window(starts_at), the owner or a branch
+  -- manager of its branch; else 42501 makeup_booking_mark_role. 23514 makeup_booking_not_open (not booked,
+  -- not a make-up, or not started), makeup_booking_credit (credit not booked or used there).
+room_booking  -- unchanged writes (#107 service); 23514 room_booking_makeup_purpose
+app_enrolment_sessions_left / app_earned_tuition_inputs / app_earned_tuition_inputs_months
+              -- unchanged signatures; the sessions-used rule above
+```
+
+**Contract for the builder** (slice B owns the flow, C owns places and bookings; one `withTenant` per
+action; deps `{ tx, request?, now?, jobs? }`; results `Result<T>`; `authorize()` before parsing and
+again on the row read; times are UTC ISO on the wire, days are tenant-local `YYYY-MM-DD`).
+
+```ts
+// ----- slice C: src/features/classes/makeup-places.ts (the only writer of make-up places) -----
+export type MakeupSessionOption = {
+  classSessionId: string; classId: string; classCode: string; className: string;
+  startsAt: string; endsAt: string; day: string;
+  roomName: string | null; teacherName: string | null;     // effective teacher (substitute first)
+  lessonNo: number | null; lessonTitle: string | null;       // the session's syllabus lesson
+  sameLesson: boolean;                                       // = the missed session's syllabus_lesson_id
+  count: number; limit: number;                              // places that day (all tags) / rosterLimit(max, session room)
+};
+listMakeupSessions(tx, ctx, q: { branchId: string; courseId: string; studentId: string; enrolmentId: string;
+                                 missedLessonId: string | null; from: string; to: string })
+  : Promise<{ items: MakeupSessionOption[]; more: boolean }>
+  // Not an action (B calls it after its own authorize). Classes planned|open of courseId at branchId; sessions
+  // scheduled|moved, starts_at > now, local day from..to; count < limit only (AC1 "free capacity"); leaves out
+  // days on which the student already has any place in that class, and days the enrolment is paused
+  // (app_enrolment_paused_on). Order: sameLesson desc, startsAt. At most 100. Counts in one statement (no N+1).
+placeMakeup(deps, ctx, input: { classSessionId: string; creditId: string; enrolmentId: string; studentId: string;
+                                reasonCode?: OverrideReasonCode | null })
+  : Promise<Result<{ placeId: string; classId: string; branchId: string; day: string; startsAt: string; endsAt: string;
+                     overMaximum: boolean; sameLesson: boolean }>>
+  // As placeTrial (#154): session + class under row security; locks the class FOR UPDATE; class planned|open
+  // (classes.class_closed); session scheduled|moved and not started (makeup.session_not_open); capacityDecision
+  // (classes.room_full | classes.class_full | classes.override_reason_required: owner and branch manager pass
+  // the class maximum with a reason, never the room; sales never); inserts the place in a savepoint. Maps 23505 ->
+  // makeup.already_on_roster, 23514 class_enrolment_makeup_credit -> makeup.credit_not_available, the 0086
+  // course guard -> makeup.not_eligible, 42501 -> auth.forbidden.
+removeMakeupPlace(deps, ctx, input: { placeId: string }): Promise<Result<{ classId: string; day: string }>>
+  // tag makeup only; a mark on it -> makeup.already_marked (also 23503 from the delete).
+// Room bookings: reuse createRoomBooking (purpose "makeup", teacherId required, peopleCount 1) and findRoomUse
+// from src/features/room-bookings/service.ts in the same transaction; the booking's own audit entry stays.
+
+// ----- slice B: src/features/makeup-credits/scheduling.ts -----
+export type MakeupOptions = {
+  credit: { id: string; version: number; enrolmentId: string; studentId: string; branchId: string;
+            courseId: string; courseName: string; missedOn: string; validUntil: string | null;
+            status: "available" | "scheduled"; scheduled: MakeupBooked | null };
+  window: { from: string; to: string };                       // today .. today + makeup.search_days - 1
+  sessions: MakeupSessionOption[]; more: boolean;
+  separate: { sessionMinutes: number };                       // course.session_minutes, the default length
+};
+export type MakeupBooked =
+  | { kind: "session"; classSessionId: string; classId: string; classCode: string; className: string;
+      startsAt: string; endsAt: string; day: string; placeId: string }
+  | { kind: "separate"; roomBookingId: string; roomName: string; teacherName: string | null;
+      startsAt: string; endsAt: string; day: string };
+getMakeupOptions(tx, ctx, raw: { creditId: string }): Promise<Result<MakeupOptions>>
+  // authorize(read, "makeup_scheduling", null), credit under row security (not_found), authorize(write,
+  // "makeup_scheduling", credit.branchId); status available or scheduled (makeup.credit_not_available).
+export type SeparateOptions = {
+  rooms: { id: string; name: string; capacity: number }[];                       // active, no findRoomUse items
+  teachers: { id: string; name: string; teachesLevel: boolean; busy: boolean; unavailable: boolean }[];
+};
+getSeparateMakeupOptions(tx, ctx, raw: { creditId: string; startsAt: string; endsAt: string })
+  : Promise<Result<SeparateOptions>>
+  // Same checks. Teachers of the branch (teacher_branch, active); busy from teacher_busy_slot (granted columns),
+  // unavailable from teacher_availability (#103 rules); teachesLevel = course.level in teacher.levels. Free first.
+export const scheduleMakeupSchema = z.strictObject({
+  creditId: z.uuid(),
+  version: z.number().int().positive(),
+  target: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("session"), classSessionId: z.uuid(),
+                     reasonCode: z.enum(OVERRIDE_REASON_CODES).nullish() }),
+    z.strictObject({ kind: z.literal("separate"), roomId: z.uuid(), teacherId: z.uuid(),
+                     startsAt: z.iso.datetime(), endsAt: z.iso.datetime(), note: z.string().max(500).nullish() }),
+  ]),
+  clashOverride: z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish(),
+  sendConfirmation: z.boolean().default(true),
+});
+export type MakeupScheduled = {
+  creditId: string; version: number; booked: MakeupBooked; moved: boolean; overMaximum: boolean;
+  confirmation: "queued" | "no_consent" | "not_sent"; reminderQueued: boolean; warnings: string[];
+};
+scheduleMakeup(deps, ctx, raw): Promise<Result<MakeupScheduled>>
+  // 1. authorize(write, "makeup_scheduling", null); parse.
+  // 2. credit under row security, FOR UPDATE (not_found); authorize(write, "makeup_scheduling", credit.branchId);
+  //    version (conflict.stale); status available or scheduled (makeup.credit_not_available); a credit past its
+  //    expires_at is refused (makeup.credit_expired; the daily job may not have run yet; row 196 honours bookings
+  //    made before expiry).
+  // 3. target session: session + class under row security (not_found); class.course_id = the enrolment's course
+  //    and session.branch_id = credit.branch_id (makeup.not_eligible); starts in the future. Target separate:
+  //    startsAt > now, endsAt - startsAt between 15 minutes and 4 hours (validation.invalid), room and teacher
+  //    at credit.branchId (findRoomUse empty, else room_bookings.clash with details).
+  // 4. clashes: checkClashes(tx, ctx, { branchId, sessions: [{ key: "makeup", startsAt, endsAt, teacherId: null,
+  //    roomId: null }], classId: null, studentIds: [studentId], excludeSessionIds: target session ? [id] : [],
+  //    kinds: ["student"] }) plus the student's other credits scheduled into booked room bookings overlapping the
+  //    time (same severity as a student clash). needsOverride without clashOverride -> makeup.clashes (409,
+  //    details { clashes, canOverride }); with it but !canOverride -> classes.clash_override_not_allowed (403).
+  // 5. a scheduled credit (a move): unscheduleInTx (below) first; moved = true.
+  // 6. target session: placeMakeup (C) then UPDATE makeup_credit SET status 'scheduled', scheduled_class_session_id.
+  //    target separate: createRoomBooking (C: purpose makeup, peopleCount 1, teacherId) then UPDATE makeup_credit
+  //    SET status 'scheduled', scheduled_room_booking_id. Map 23514 makeup_credit_booking -> makeup.booking_invalid.
+  // 7. messages (target session only): confirmation: !sendConfirmation -> "not_sent"; the student's latest
+  //    consent_record (scope messages) granted -> enqueueMessage(tx, ctx, { type: "makeup_confirmation",
+  //    branchId, studentId, recipient: { kind: "student" }, relatedId: classSessionId }, deps.jobs) -> "queued";
+  //    else "no_consent". Reminder: when the confirmation is queued and startsAt - H > now + 1 hour, with
+  //    H = messaging.makeup_reminder_hours_before: enqueueMessage({ type: "makeup_reminder", ..., sendAfter:
+  //    startsAt - H }) -> reminderQueued. (A duplicate after a rebooking into the same session files nothing:
+  //    the message key is (related, type, recipient, occasion).)
+  // 8. audit makeup_credit.scheduled (entity makeup_credit, branch = credit's; clashReason when a student clash
+  //    was overridden) and, for a class session target with an override, class.clash_overridden (entity the
+  //    make-up's class, via "makeup_scheduled"). Lock order: credit, then class (placeMakeup).
+unscheduleMakeup(deps, ctx, raw: { creditId: string; version: number }): Promise<Result<{ creditId: string; version: number }>>
+  // authorize as above; status scheduled (makeup.not_scheduled); the make-up has not started
+  // (makeup.already_started); UPDATE status 'available' (version), then removeMakeupPlace (session) or, for a
+  // separate session holding only this credit, cancelRoomBooking (C) (else leave the booking); audit
+  // makeup_credit.unscheduled. Queued messages fail at the worker (no place = related_mismatch).
+listMakeupBookingRoster(tx, ctx, raw: { roomBookingId: string })
+  : Promise<Result<{ booking: RoomBookingView; students: { creditId: string; studentId: string; name: string;
+                     status: "scheduled" | "used"; version: number }[]; canMark: boolean }>>
+  // authorize(read, "makeup_booking_marks", booking.branchId, own = booking.teacherId is the caller's profile);
+  // app_makeup_booking_roster. canMark: teacher inside the window, or owner / branch manager after the start.
+markMakeupBooking(deps, ctx, raw: { roomBookingId: string; creditId: string; attended: boolean })
+  : Promise<Result<{ outcome: "used" | "unchanged" | "released" }>>
+  // authorize(write, "makeup_booking_marks", ...); app_makeup_booking_mark; maps 42501 -> auth.forbidden,
+  // makeup_booking_not_open -> makeup.booking_not_open, makeup_booking_credit -> not_found; audit
+  // makeup_credit.used / makeup_credit.released (mark "not_attended"); nothing for "unchanged".
+
+// ----- slice B: src/features/makeup-credits/sync.ts (called by saveAttendance) -----
+syncMakeupPlaces(tx, session: MakeupSyncSession, studentIds: readonly string[], request?: AuditRequest)
+  : Promise<{ studentId: string; creditId: string; outcome: "used" | "released" }[]>
+  // select * from app_makeup_credit_sync_places(sessionId, ids); one makeup_credit.used / .released entry
+  // per row (target "place", classId, makeupOn = the session's local day, mark). Errors propagate.
+```
+
+`saveAttendance` (`src/features/attendance/service.ts`): in the savepoint, after `syncMakeupMarks`
+(same student list), call `syncMakeupPlaces`; map 23514 `makeup_place_credit_moved` to
+`attendance.makeup_moved` (409). The attendance sheet and the teacher's session view already get
+`tag` from `app_session_roster`: show the "Học bù" chip for `makeup`.
+
+| Error code | HTTP | When |
+|---|---|---|
+| `validation.invalid` | 400 | bad input (times, lengths) |
+| `auth.forbidden` | 403 | not a make-up scheduler of the branch (HR, accountant, teacher, another branch) or not the booking's teacher; audited by the entry point |
+| `not_found` | 404 | credit, session, booking or room not visible (another center, an unheld branch) |
+| `conflict.stale` | 409 | credit version changed |
+| `makeup.credit_not_available` | 409 | credit used, expired or cancelled (or the place guard refused it) |
+| `makeup.credit_expired` | 409 | past its expiry date, not yet expired by the job |
+| `makeup.not_eligible` | 422 | session of another course or branch, or the enrolment is not active |
+| `makeup.session_not_open` | 409 | session started, taught or cancelled |
+| `classes.class_closed` | 409 | class finished or cancelled |
+| `makeup.already_on_roster` | 409 | the student already has a make-up or trial place in that class that day |
+| `classes.room_full`, `classes.class_full`, `classes.override_reason_required` | 409 / 422 | capacity, as the roster add |
+| `makeup.clashes` | 409 | student clash, no override; `details { clashes, canOverride }` |
+| `classes.clash_override_not_allowed` | 403 | override by a role outside `schedule.clash_override_roles` |
+| `room_bookings.clash`, `room_bookings.room_inactive`, `room_bookings.teacher_unavailable` | 409 | separate session (from `createRoomBooking`) |
+| `makeup.booking_invalid` | 409 | the booking is not a booked make-up with a teacher |
+| `makeup.not_scheduled` | 409 | unbook of a credit that is not booked |
+| `makeup.already_started` | 409 | unbook after the make-up started |
+| `makeup.already_marked` | 409 | the make-up place has a mark |
+| `makeup.booking_not_open` | 409 | mark before the separate session started, or it was cancelled |
+| `attendance.makeup_moved` | 409 | attendance correction on a make-up place whose credit was rebooked elsewhere |
+
+**Audit metadata** (`src/lib/audit/metadata.ts`, done in this migration's PR; tuition family, like
+`makeup_credit.*`; keys avoid "session" and "note"): `makeup_credit.scheduled` { enrolmentId,
+studentId, kind, target `place`|`booking`, classId, placeId, roomBookingId, makeupOn, startsAt, moved,
+sameLesson, overMaximum, reasonCode, clashReason, confirmation, reminderQueued }; `makeup_credit.unscheduled`
+{ enrolmentId, studentId, target, classId, roomBookingId, makeupOn, startsAt };
+`makeup_credit.used` { enrolmentId, studentId, kind, target, classId, roomBookingId, makeupOn };
+`makeup_credit.released` { ..., mark `absent`|`excused`|`not_attended` }. `class.clash_overridden`:
+`via` gains `makeup_scheduled` (builder adds it to `CLASH_OVERRIDE_VIA`).
+
+**Settings** (`src/lib/settings/registry.ts`, `db: "app"`; labels in `messages/vi.json`):
+`makeup.search_days` (whole number 7-90, default 28; AC1's "next 4 weeks"; defaults row 311) and
+`messaging.makeup_reminder_hours_before` (whole number 1-72, default 24; defaults row 317).
+
+**Flag.** `FEATURE_MAKEUP_SCHEDULING` (`on`/`off`, default `off`; `src/lib/env.ts`, `.env.example`,
+`src/features/makeup-credits/scheduling-flag.ts`): hides the schedule, unbook and booking-mark
+actions and the teacher's separate make-up sheet. The attendance save's `syncMakeupPlaces` call is
+not behind the flag (it does nothing without make-up places).
+
+**Screens.** Student profile, "Học bù" section (#125): each available credit gets "Xếp lịch học bù",
+a booked one shows its make-up (date, time, class or "Buổi học bù riêng", room) with "Đổi lịch" and
+"Hủy lịch", only when `can(write, makeup_scheduling, branch)` and the flag is on. The schedule dialog
+(desktop modal at 1280 px, full-screen sheet at 375 px): tab "Buổi học cùng khóa" lists the options
+by day with a "Cùng bài" badge, class, time, room, teacher and "Còn N chỗ"; picking one shows the
+clash and capacity panels (override pickers for managers only), "Gửi xác nhận cho phụ huynh"
+(default on, with the no-consent hint) and Confirm. Empty list or tab "Buổi học bù riêng": date,
+start time, length (default the course's), free rooms and teachers (busy ones marked, warning only).
+Rosters (class roster, attendance sheet, teacher session view) show the "Học bù" chip. Teacher
+(phone-first): the separate make-up booking in their timetable opens "Điểm danh học bù" (students
+with "Có mặt" / "Vắng"). Copy from the glossary through ux-content; error codes in
+`src/lib/errors.ts` and `messages/vi.json`; routes in `scripts/design/demo-routes.mts`; screenshots
+at 375 and 1280 px in the PR.
+
+**Builder checklist (#126).** Flag and env; the two settings; resources `makeup_scheduling` and
+`makeup_booking_marks` in the permission map + map test + `roles.md` (done here); errors and i18n;
+C's `makeup-places.ts`; B's `scheduling.ts` and `syncMakeupPlaces`; `saveAttendance` hook; dialog,
+profile rows, roster chip, teacher sheet. Unit tests for the pure rules (ordering, reminder time,
+lengths). `tests/db/makeup-scheduling-service.test.ts` as the app role: owner, BM and sales schedule
+at their branch; HR, accountant and teacher 403 with one `permission.denied`; another branch 403 or
+404, another tenant 404; listing (same course only, same lesson first, full sessions, paused days and
+days already on the roster left out, the window setting); capacity block and the manager's reason;
+two bookings of the last seat, one wins; student clash stop for sales and override for a manager
+(including another separate make-up); separate session with a busy room refused, busy teacher
+warned; confirmation and reminder filed with consent, none without, none for a separate session;
+reminder skipped when too close; move and unbook (place removed, queued message fails at the worker);
+attendance save present/absent/correction by the teacher writes `makeup_credit.used` / `.released`
+and changes sessions left; session cancelled releases the credit. Playwright at 1280 px (sales books a
+make-up into the same-lesson session, roster shows "Học bù", the teacher marks present, the profile
+shows "Đã học bù") and 375 px (dialog usable; teacher marks a separate make-up).
 
 ### Migrated: sign-in hardening (issue #361, `drizzle/0124_signin_hardening.sql`, ADR `0017`)
 
