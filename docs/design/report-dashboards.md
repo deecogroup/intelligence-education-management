@@ -35,7 +35,7 @@ Live sample: `/design-system`, section "Báo cáo dạng dashboard" (in the clic
 ## 3. KPI tile row (`KpiRow` + `KpiTile`)
 
 - 2 columns on a phone, 4 across at desktop (up to 5 where they fit; more than 5 tiles means the extra ones are breakdown panels, not tiles).
-- Tile: short label (at most 3 words, sentence case; the long glossary label goes into the accessible name or the help), **big number** in the short money form (full amount in `aria-label`), **delta chip**, optional **sparkline** of the last 6 months (12 for a 12-month preset; decorative, `aria-label` summary `6 tháng gần nhất, từ 1,8 triệu đến 1,3 triệu`).
+- Tile: short label (at most 3 words, sentence case; the long glossary label goes into the accessible name or the help), **big number** in the short money form (full amount as visually hidden text), **delta chip**, optional **sparkline** of the selected period's months (none for `Tháng này`; summary `6 tháng gần nhất, từ 1,8 triệu đến 1,3 triệu`). Flows are the period total, balances the value at the period end (reports.md section 1).
 - Delta chip: arrow (▲ ▼) plus a signed percent (`+12%`, `−6%`), coloured by meaning: `deltaTone(direction, moreIsBetter)` makes a rise in outstanding tuition red and a rise in cash green; no judgement (grey) when neither is better (headcount, `Kỳ trước: 0`, flat). The screen-reader text says the full amount: `Tăng 1.300.000 ₫ (12%) so với kỳ trước`. Previous period 0: grey chip `Kỳ trước: 0`, no arrow, no percent. Colour is never the only cue: arrow and sign carry it (reports.md section 9).
 - Provisional figure (a draft, an unfinished month): the word `Tạm tính` in a dashed outline on the tile; wherever the same figure is a bar, the light pattern too (section 5).
 - The whole tile is one link to the rows behind it (reports.md section 3) when such a list exists; otherwise a plain tile. Tiles are 2.75rem or taller.
@@ -51,7 +51,7 @@ Live sample: `/design-system`, section "Báo cáo dạng dashboard" (in the clic
 - **Drill-down.** In `TrendLine` each month label under the plot is one real link (2.75rem) whose accessible name lists all values of the month with full amounts; per-series drill-down stays on the KPI tiles and in the table. Bars stay links per bar.
 - **States.** One month: the single group, no line. Zero month: marker on the axis, value `0` in the name and table. No data: panel replaced by the shared empty state (section 8).
 
-**ADR 0014 amendment needed (architect).** ADR 0014 says "no continuous line or area chart" and reports.md section 2 says "no line or area chart". `TrendLine` is a server-rendered SVG plus HTML chart: no library, no client JavaScript, no new dependency, bars not needed. It needs an amendment ("Amendment 2: line trend for dashboards, still server-rendered, links on month labels, tiles and table, hand-built, Recharts not adopted") and a one-line change to reports.md section 2. Until then no report uses it; the `/design-system` sample does. The rest of this page needs no amendment.
+**ADR 0014 Amendment 2 (accepted 2026-12-11).** `TrendLine` and `Sparkline` are accepted for reports. The open questions of phase 1 are settled in `docs/specs/reports.md`: period presets and the `months` parameter (section 1a, default 6 months unchanged), earned-outstanding keeps its month select (section 1a), solid fills in the registries (section 6), similar magnitude (section 2).
 
 ## 5. Provisional and draft values
 
@@ -86,7 +86,7 @@ Folded at the bottom in a card (`details`, summary `Xem bảng số liệu`, sam
 
 Common to all: header with one subtitle, filter bar (presets plus branch plus export where one exists), KPI row, trend panel, breakdown panels, folded table. "Moves out" lists text that leaves the page body (to a subtitle, a panel help or the table) or is deleted. Series pairs follow section 4 (similar size, one unit).
 
-| Report (route) | KPI tiles (label, sparkline of last 6 months) | Main trend | Breakdown panels | Moves out of the page |
+| Report (route) | KPI tiles (label, sparkline of the period's months) | Main trend | Breakdown panels | Moves out of the page |
 |---|---|---|---|---|
 | Students (`/staff/reports/students`) | Học viên đang học, Ghi danh mới, Nghỉ học, Bảo lưu | Line: Ghi danh mới, Nghỉ học (counts); headcount is a tile, not a series | Nghỉ học theo lý do (ranked, share), Theo khóa học, Theo chi nhánh | Intro paragraph to subtitle plus help; chart captions deleted |
 | Cash collected (`/staff/reports/cash-collected`) | Tiền thu, Hoàn học phí, Thu ròng, Chuyển học phí (count) | Columns of Tiền thu per month; Hoàn học phí as a second, thin line series only if of similar size, else tile only | Theo hình thức thanh toán, Theo khóa học, Theo chi nhánh | Intro and "doesn't include revenue" note to the help; transfer and pause lists stay as tiles linking out |
@@ -97,7 +97,7 @@ Common to all: header with one subtitle, filter bar (presets plus branch plus ex
 | Payroll list and period overview (`/staff/payroll`, `/[periodId]`) | Tổng lương kỳ, Số giáo viên, Có bản nháp, So với kỳ trước | Columns of total per period, last 6 periods | Theo chi nhánh, Theo giáo viên (top 6, share) | Intro and read-only note to subtitle; period table stays |
 | Teacher's own pay (`/teacher/pay`, phone only) | Lương tháng này (provisional only if allowed by roles.md: approved only), Số buổi dạy | Columns, last 6 approved months, one series | Theo chi nhánh if more than one | Intro to subtitle; list of months stays below as the table |
 
-Dependencies and cautions for the issues: sales and teachers get only their own figures (reports.md section 5), so tiles, sparklines and shares must be built from the same permitted rows; a teacher never sees draft figures; the `FilterBar` branch picker is rendered only for users with more than one permitted branch; `months` is a new optional URL parameter, default as today.
+Dependencies and cautions for the issues: sales and teachers get only their own figures (reports.md section 5), so tiles, sparklines and shares must be built from the same permitted rows; a teacher never sees draft figures; the `FilterBar` branch picker is rendered only for users with more than one permitted branch; `months` is a new optional URL parameter, default 6 months as today, resolved into `from`/`to` before links and export (reports.md section 1a).
 
 ## 11. Done list for a conversion
 

@@ -77,3 +77,47 @@ sentence of the decision above is superseded; leavers by reason stays a single-s
 no new panel. Dense ranges (many months × series) print values only in the cell's accessible name,
 hover title and the folded tables, not above every bar on desktop. The Recharts revisit trigger
 above is unchanged.
+
+## Amendment 2 (2026-12-11): server-rendered line trend and sparkline for report dashboards
+
+**Status:** Accepted by the architect on 2026-12-11, under the owner's delegation of technical decisions.
+
+**Context.** The owner found the chart-first reports hard to read and asked for "more analytics
+like" dashboards (issue #382). The dashboard pattern (`docs/design/report-dashboards.md`) needs a
+line trend for two or three money series over 6 to 12 months and a small sparkline on each
+headline tile. The decision above says "no continuous line or area chart" and names Recharts as the
+first candidate on revisit.
+
+**Options.** (a) Recharts 3.x, loaded with `next/dynamic` on report screens only: client bundle,
+chart pops in after hydration, no link per point, eight reports would each carry it. (b) Two more
+hand-built primitives in `src/components/charts/`: `TrendLine` (an SVG polyline stretched over an
+HTML plot with `vector-effect: non-scaling-stroke`; markers, axis labels and month links are HTML)
+and `Sparkline` (inline SVG). Both server components.
+
+**Decision.** (b). The figures stay small (at most 12 months × 3 series), the existing rules all
+still hold, and nothing new is loaded on the client. Constraints that make it acceptable:
+
+- **Zero client JavaScript, no dependency.** Present in the server HTML; no `"use client"`, no
+  inline script, nothing that would block a CSP later.
+- **Drill-down.** A line has no per-point link. Each month label under the plot is one real link
+  (2.75rem on phones) whose accessible name lists every value of that month with the full amount;
+  per-series drill-down is on the KPI tiles and in the folded table. A month with no list is a
+  named `role="img"` label, never a dead link.
+- **Greyscale-safe series.** Each line differs by colour **and** line style (solid, dashed, dotted)
+  **and** marker shape (circle, square, diamond); the legend draws all three. At most 3 series
+  (`MAX_TREND_SERIES`), one unit, similar magnitude (see reports.md section 2).
+- **Honest scale.** The y-axis starts at zero with round ticks (`niceMax`); negative values are
+  clamped to the zero line and keep their signed value in the accessible name and table. A month
+  without a value for a series breaks that line (no point drawn at zero).
+- **Sparkline** is a summary, not a chart: min-to-max scaled (it shows shape, not size), never a
+  link, `role="img"` with a one-sentence summary, or `aria-hidden` when the tile has none. The
+  number beside it is the figure.
+- **Bars become solid by default.** Pattern is kept only where it carries meaning: the light hatch
+  for a provisional bar, and distinct patterns when one bar chart shows two or more series.
+
+**Consequences.** Report screens may use `TrendLine` for multi-series trends and `Sparkline` on
+`KpiTile`; `GroupedBars` stays for branch comparisons and single-series columns. Area charts are
+limited to the soft fill under the first line (decoration, not a stacked area). Still not
+available: stacked bars or areas, dual axes, pie or donut, tooltips, zoom. The Recharts revisit
+trigger above now reads: revisit when a screen needs more than 12 months × 3 series in one chart,
+interactive exploration, or zoom.
