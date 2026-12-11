@@ -252,7 +252,7 @@ function UserFormDialog({ screen, user, validity, onClose }: { screen: UsersScre
   // A closed branch is offered only to a login that still holds it.
   const choices = screen.branches.filter((b) => b.active || user?.branchIds.includes(b.id));
   const profile = user?.teacherProfile ?? null;
-  const droppedFromProfile = profile ? branchesStillOnProfile(branchIds, profile.branchIds) : [];
+  const droppedFromProfile = profile ? branchesStillOnProfile(branchIds, profile.branchIds, user?.branchIds ?? []) : [];
   const droppedNames = droppedFromProfile.map((id) => screen.branches.find((b) => b.id === id)?.name).filter((n): n is string => Boolean(n));
   const emailChangeNote = user?.status === "invited" && email.trim().toLowerCase() !== user.email;
 

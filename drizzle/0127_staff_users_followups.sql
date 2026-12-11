@@ -33,7 +33,7 @@ ALTER TABLE "password_reset_token" ADD CONSTRAINT "password_reset_token_end_reas
 --      address. Same for invitations (0118 ends their link on an email change too).
 --
 -- Not changed: a reset email not yet sent when the email changes is delivered later to the NEW
--- address (the recipient read gives the address at delivery time; defaults row 300). No audit
+-- address (the recipient read gives the address at delivery time; defaults row 301). No audit
 -- action is added: the owner's user.updated entry (fields ["email"]) is written in the same
 -- transaction by src/features/users/service.ts, as for the invitation link (the list stays 0122's).
 --
