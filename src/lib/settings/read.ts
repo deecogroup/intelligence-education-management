@@ -11,10 +11,11 @@ import {
 } from "./registry";
 
 // The single read path for tenant settings (issue #78, ADR 0013). Reads the transaction's own
-// center (`app_current_tenant_id()`; RLS: every actor of the tenant reads tenant_setting), so it
-// works in staff, portal and system contexts alike. A key that is not stored, or whose stored
-// value does not pass the registry (only possible through a hand edit: saveCenterRules refuses
-// it), reads as the default. The SQL readers raise 22023 on such a value instead, so a
+// center (`app_current_tenant_id()`; RLS: staff, system and platform actors read every row of
+// tenant_setting; the anonymous context, i.e. the portal, only PORTAL_READABLE_SETTING_KEYS,
+// migration 0129), so it works in staff, portal and system contexts alike. A key that is not
+// stored (or not readable in the context), or whose stored value does not pass the registry (only
+// possible through a hand edit: saveCenterRules refuses it), reads as the default. The SQL readers raise 22023 on such a value instead, so a
 // malformed setting is still noticed where the database enforces it.
 
 /** One stored row as the settings screen needs it. */
