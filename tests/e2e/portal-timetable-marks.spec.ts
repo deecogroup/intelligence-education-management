@@ -28,7 +28,7 @@ async function shot(page: Page, info: TestInfo, name: string) {
   const dir = process.env.SHOTS_DIR;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
-  await page.addStyleTag({ content: "header, [data-sonner-toaster], [role=status] { visibility: hidden !important; }" });
+  await page.addStyleTag({ content: "header, nav, [data-sonner-toaster], [role=status] { visibility: hidden !important; }" });
   await page.locator("main").first().screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png` });
 }
 
