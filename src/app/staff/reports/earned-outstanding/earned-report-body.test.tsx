@@ -89,7 +89,6 @@ function render(r: EarnedOutstandingReport) {
           branchId: null,
           month: "2026-12",
           currentMonth: "2026-12",
-          hide: [],
         }}
         currentMonth="2026-12"
         today="10/12/2026"
@@ -148,5 +147,18 @@ describe("EarnedReportBody", () => {
     expect(has(html, "earned-chart")).toBe(true);
     expect(has(html, "earned-totals")).toBe(true);
     expect(html).not.toContain(EMPTY_TITLE);
+    // Four tiles; the current month is provisional (the word on the three month-end tiles, not on overdue).
+    for (const k of ["earnedInPeriod", "receivedNotEarned", "outstanding", "overdue"]) expect(has(html, `earned-kpi-${k}`), k).toBe(true);
+    expect(html.match(/Tạm tính/g)).toHaveLength(3);
+    // The full amount is in the accessible text, the overdue tile has no change chip or sparkline.
+    expect(html).toContain("1.000.000");
+    expect(has(html, "earned-kpi-overdue-delta")).toBe(false);
+    expect(has(html, "earned-kpi-overdue-spark")).toBe(false);
+    // One branch: no branch panel; the trend has two lines, not three.
+    expect(has(html, "earned-chart-branches")).toBe(false);
+    expect(html).not.toContain('data-series="outstanding"');
+    expect(html).toContain('data-series="receivedNotEarned"');
+    // The long intro is in a folded help, not a paragraph of the page.
+    expect(html).toContain("Giải thích");
   });
 });

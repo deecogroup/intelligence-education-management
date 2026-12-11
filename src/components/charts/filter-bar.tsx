@@ -50,6 +50,7 @@ export function FilterBar({
   presets,
   presetsLabel,
   branch,
+  month,
   period,
   hidden,
   actions,
@@ -60,8 +61,9 @@ export function FilterBar({
   action: string;
   /** Accessible name of the whole bar. */
   label: string;
-  presets: Preset[];
-  presetsLabel: string;
+  /** Omitted by a report of one month end (earned and outstanding), which has the `month` select instead. */
+  presets?: Preset[];
+  presetsLabel?: string;
   /** Rendered only for users who may see more than one branch. */
   branch?: {
     label: string;
@@ -69,8 +71,10 @@ export function FilterBar({
     value: string | null;
     options: BranchOption[];
   };
-  /** A month (or other single period) select next to the branch picker; `presets` may then be empty. */
+  /** A month (or other single period) select next to the branch picker; `presets` may then be omitted or empty. */
   period?: PeriodSelect;
+  /** Same select under the `f-month` id, for a report that works on one month end (reports.md section 1a). */
+  month?: PeriodSelect;
   /** Parameters to keep when the form is submitted (hide=, months=). */
   hidden?: Record<string, string | number | null | undefined>;
   /** Right-aligned slot: the export button. */
@@ -78,9 +82,11 @@ export function FilterBar({
   applyLabel: string;
   testId: string;
 }) {
+  const select = period ?? month;
+  const selectId = `${testId}-${period ? "period" : "month"}`;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card p-2 shadow-sm lg:p-3" role="search" aria-label={label} data-testid={testId}>
-      {presets.length > 0 ? (
+      {presets && presets.length > 0 ? (
         <nav aria-label={presetsLabel} className="min-w-0 max-sm:w-full">
           <ul className="flex gap-1 rounded-lg bg-muted p-1">
             {presets.map((p) => (
@@ -101,16 +107,16 @@ export function FilterBar({
           </ul>
         </nav>
       ) : null}
-      {branch || period ? (
+      {branch || select ? (
         <form method="get" action={action} className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full" data-testid={`${testId}-branch-form`}>
           {Object.entries(hidden ?? {}).map(([k, v]) => (v === undefined || v === null || v === "" ? null : <input key={k} type="hidden" name={k} value={String(v)} />))}
-          {period ? (
+          {select ? (
             <>
-              <label htmlFor={`${testId}-period`} className="sr-only">
-                {period.label}
+              <label htmlFor={selectId} className="sr-only">
+                {select.label}
               </label>
-              <select id={`${testId}-period`} name={period.name} defaultValue={period.value} className={SELECT_CLASS}>
-                {period.options.map((o) => (
+              <select id={selectId} name={select.name} defaultValue={select.value} className={SELECT_CLASS}>
+                {select.options.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
