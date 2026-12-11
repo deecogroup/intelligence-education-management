@@ -11,7 +11,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { approveCommissionStatement, buildCommissionStatements, listCommissionStatements } from "@/features/commission-statements/service";
 import { addMonths, monthOfDate } from "@/features/commission/form";
-import { getCommissionSummary } from "@/features/commission/service";
+import { getCommissionSummary, listCommissionLines } from "@/features/commission/service";
 import { branchFigures, monthlyFigures, ownMonthlyFigures, personFigures, trendMonths } from "@/features/commission/trend";
 import { getCommissionTrend } from "@/features/commission/trend-service";
 import { todayIn } from "@/lib/format/date";
@@ -229,6 +229,38 @@ describe("sales read only their own rows, never a draft statement (#325)", () =>
   it("refuses another branch and a salesperson's request for a branch they do not hold", async () => {
     const e = await inRollback(OWNER, (tx) => refused(() => getCommissionTrend({ tx }, ctx("sales"), { month: THIS, branchId: B1 })));
     expect(e).toBeInstanceOf(ForbiddenError);
+  });
+});
+
+describe("a period of several months: `span` (#389)", () => {
+  it("summary and lines cover the span ending with the month; the trend reads up to 24 months in one read; more is refused", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      await fixture(tx, { old: true });
+      const sum = async (month: string) => data(await getCommissionSummary({ tx }, OWNER, { month })).totals.amountVnd;
+      return {
+        span4: data(await getCommissionSummary({ tx }, OWNER, { month: THIS, span: 4 })).totals.amountVnd,
+        months: [await sum(M3), await sum(addMonths(THIS, -2)), await sum(PREV), await sum(THIS)],
+        span2: data(await getCommissionSummary({ tx }, OWNER, { month: THIS, span: 2 })).totals.amountVnd,
+        lines4: data(await listCommissionLines({ tx }, OWNER, { month: THIS, span: 4, salesUserId: SALES })).lines,
+        lines1: data(await listCommissionLines({ tx }, OWNER, { month: THIS, salesUserId: SALES })).lines,
+        long: await trend(tx, OWNER, { span: 24 }),
+        tooLong: await getCommissionTrend({ tx }, OWNER, { month: THIS, span: 25 }),
+        zero: await getCommissionSummary({ tx }, OWNER, { month: THIS, span: 0 }),
+        sales: await trend(tx, ctx("sales"), { span: 12 }),
+        salesSummary: data(await getCommissionSummary({ tx }, ctx("sales"), { month: THIS, span: 12 })),
+      };
+    });
+    expect(r.span4).toBe(r.months.reduce((n, x) => n + x, 0));
+    expect(r.span2).toBe(r.months[2] + r.months[3]);
+    expect(r.lines4.length).toBeGreaterThan(r.lines1.length);
+    expect(r.long.months).toHaveLength(24);
+    expect(r.long.months[23]).toBe(THIS);
+    expect(r.tooLong).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
+    expect(r.zero).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
+    // A longer period still carries nothing of a colleague for a salesperson.
+    expect(JSON.stringify(r.sales)).not.toContain(S2);
+    expect(JSON.stringify(r.salesSummary)).not.toContain(S2);
+    expect(r.salesSummary.rows.every((x) => x.salesUserId === SALES)).toBe(true);
   });
 });
 
