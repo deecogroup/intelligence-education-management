@@ -49,7 +49,7 @@ async function OwnerMoneyContent({ searchParams }: Pick<PageProps<"/staff/overvi
   const todayIso = todayIn(zone);
   const currentMonth = monthOf(todayIso);
   const params = parseMoneyParams(raw, currentMonth);
-  // Before any lookup: sales, HR and teachers, and a branch named in the URL that is not the user's, are refused and audited.
+  // Only the time zone is read before this check: sales, HR and teachers, and a branch named in the URL that is not the user's, are refused and audited.
   if (!(await checkPageAccess(session, "read", "finance_reports", params.branchId))) {
     return (
       <div className={PAGE}>

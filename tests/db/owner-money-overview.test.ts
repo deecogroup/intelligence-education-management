@@ -41,6 +41,7 @@ const TODAY = todayIn("Asia/Ho_Chi_Minh");
 const MONTH = TODAY.slice(0, 7);
 const MONTHS = moneyMonths(MONTH);
 const FROM = MONTHS[0];
+const MID = MONTHS[6]; // a month well inside the window, whatever today is
 
 let app: { db: Db; close: () => Promise<void> };
 let owner: { db: Db; close: () => Promise<void> };
@@ -90,11 +91,11 @@ async function fixture(tx: Tx) {
   const e1 = await enrol(tx, B1);
   const e2 = await enrol(tx, B2);
   await pay(tx, e1, 3_000_001, `${FROM}-20T09:00:00+07:00`);
-  await pay(tx, e1, 2_000_002, "2026-02-10T09:00:00+07:00");
-  await pay(tx, e2, 4_000_004, "2026-02-12T09:00:00+07:00");
+  await pay(tx, e1, 2_000_002, `${MID}-10T09:00:00+07:00`);
+  await pay(tx, e2, 4_000_004, `${MID}-12T09:00:00+07:00`);
   await pay(tx, e2, 1_000_005, `${MONTH}-02T09:00:00+07:00`);
   await setSetting(tx, "refunds.approval_required", false);
-  await tx.execute(sql`select * from app_request_refund(${e1}::uuid, 700001::bigint, 0::bigint, null::integer, false, '2026-02-20'::date, 'Gia đình đổi lịch (mẫu)', 'cash', '2026-02-21T10:00:00+07:00'::timestamptz, ${randomUUID()}::uuid)`);
+  await tx.execute(sql`select * from app_request_refund(${e1}::uuid, 700001::bigint, 0::bigint, null::integer, false, ${MID + "-20"}::date, 'Gia đình đổi lịch (mẫu)', 'cash', ${MID + "-21T10:00:00+07:00"}::timestamptz, ${randomUUID()}::uuid)`);
   return { e1, e2 };
 }
 
@@ -168,7 +169,7 @@ describe("the overview equals the reports it links to (AC2)", () => {
       expect(o.months[0].total.collectedVnd).toBeGreaterThanOrEqual(3_000_001);
       expect(o.months[12].total.collectedVnd).toBeGreaterThanOrEqual(1_000_005);
       expect(nonZero).toBeGreaterThan(2);
-      expect(o.months.find((m) => m.month === "2026-02")!.total.refundVnd).toBeGreaterThanOrEqual(700_001);
+      expect(o.months.find((m) => m.month === MID)!.total.refundVnd).toBeGreaterThanOrEqual(700_001);
     });
   });
 

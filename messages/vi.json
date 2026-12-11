@@ -7492,7 +7492,7 @@
       "kpi": {
         "earned": "Doanh thu ghi nhận",
         "collected": "Tiền thu",
-        "receivedNotEarned": "Thu trước",
+        "receivedNotEarned": "Học phí thu trước",
         "outstanding": "Công nợ",
         "overdue": "Quá hạn",
         "srUp": "Tăng {amount} ({percent}%) so với tháng trước",
