@@ -4,6 +4,9 @@
 (function () {
   "use strict";
   var BASE = "{{BASE}}";
+  // Screens that differ only by a query (tabs, filters) are saved as pages of their own; the app's links
+  // compute their address in the browser (with the query), so a click goes to the saved page instead.
+  var VARIANTS = {{VARIANTS}};
   var MESSAGE = "Đây là bản xem thử: thao tác này không được lưu.";
   var timer = null;
 
@@ -26,6 +29,25 @@
     e.preventDefault();
     e.stopImmediatePropagation();
     toast();
+  }, true);
+
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var u;
+    try { u = new URL(a.href, location.href); } catch { return; }
+    if (u.origin !== location.origin || u.pathname.indexOf(BASE + "/") !== 0) return;
+    // The saved link already points at the page (its attribute was rewritten); the app's own click handler
+    // would still go to the query address, so take over in both cases.
+    var here = u.pathname.slice(BASE.length);
+    var to = VARIANTS[here + u.search];
+    if (!to) {
+      for (var k in VARIANTS) if (VARIANTS[k] === here) to = here;
+    }
+    if (!to) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    location.href = BASE + to;
   }, true);
 
   // Links that leave the demo or download something.
