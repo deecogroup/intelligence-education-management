@@ -1,10 +1,8 @@
 // "Students" report (issue #169): the URL state. Pure. The month range and the branch are the cash
 // report's (a plain GET form); the drill-down adds the kind, an optional month and a reason.
 import { LEAVING_REASONS, STUDENT_REPORT_KINDS, type LeavingReason, type StudentReportKind } from "@/db/schema";
+import { PRESET_MONTHS, type PresetMonths } from "@/components/charts/filter-bar";
 import { addMonths, monthsBetween, parseCashParams, type CashReportParams } from "@/features/finance-reports/cash-params";
-
-import type { FigureKind } from "./model";
-import { parseHiddenSeries } from "./series";
 
 export { addMonths, monthsBetween };
 export { monthBounds } from "@/features/finance-reports/cash-params";
@@ -16,10 +14,33 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export type LeavingReasonKey = LeavingReason | "none";
 export const LEAVING_REASON_KEYS: readonly LeavingReasonKey[] = [...LEAVING_REASONS, "none"];
 
-/** The cash report's range and branch, plus the series hidden from the charts (`hide=`, issue #300; the export ignores it; the list only passes it back to the report). */
-export type StudentReportParams = CashReportParams & { hidden: FigureKind[] };
+/** The cash report's range and branch, plus the period preset (`months`, reports.md section 1a). */
+export type StudentReportParams = CashReportParams & {
+  /** The preset (1, 3, 6 or 12 months ending with the current month) whose range equals `from`..`to`; null for a custom range. */
+  months: PresetMonths | null;
+};
+
+/** `months=` (1, 3, 6 or 12): a valid value is a preset; anything else is ignored. */
+export function parsePresetMonths(v: string | string[] | undefined): PresetMonths | null {
+  const n = Number((first(v) ?? "").trim());
+  return (PRESET_MONTHS as readonly number[]).includes(n) ? (n as PresetMonths) : null;
+}
+
+/** The preset whose range (that many months ending with `currentMonth`) is exactly `from`..`to`, or null. */
+export function presetOfRange(from: string, to: string, currentMonth: string): PresetMonths | null {
+  if (to !== currentMonth) return null;
+  return PRESET_MONTHS.find((n) => addMonths(currentMonth, 1 - n) === from) ?? null;
+}
+
+/**
+ * Lenient like the cash report's. A valid `months` wins over `from`/`to` and is resolved here, once, into `from`/`to`
+ * (reports.md section 1a): the service, the drill-down links and the export link read only the resolved range.
+ */
 export function parseStudentReportParams(raw: Raw, currentMonth: string): StudentReportParams {
-  return { ...parseCashParams(raw, currentMonth), hidden: parseHiddenSeries(raw.hide) };
+  const base = parseCashParams(raw, currentMonth);
+  const preset = parsePresetMonths(raw.months);
+  if (preset !== null) return { ...base, from: addMonths(currentMonth, 1 - preset), to: currentMonth, months: preset };
+  return { ...base, months: presetOfRange(base.from, base.to, currentMonth) };
 }
 
 export type StudentReportListParams = CashReportParams & {
@@ -27,8 +48,6 @@ export type StudentReportListParams = CashReportParams & {
   /** One month of the range; null = the whole range. */
   month: string | null;
   leavingReason: LeavingReasonKey | null;
-  /** Series hidden on the report, carried through so the back link keeps them (validated like the report's `hide`). */
-  hidden: FigureKind[];
   /** `kind`, `month` or `reason` was given but is not valid for this list. */
   problem: boolean;
 };
@@ -43,20 +62,19 @@ export function parseStudentReportListParams(raw: Raw, currentMonth: string): St
   const reasonRaw = (first(raw.reason) ?? "").trim();
   const reason = (LEAVING_REASON_KEYS as readonly string[]).includes(reasonRaw) ? (reasonRaw as LeavingReasonKey) : null;
   const problem = kind === null || (monthRaw !== "" && month === null) || (reasonRaw !== "" && (reason === null || kind !== "left"));
-  return { ...base, kind, month, leavingReason: kind === "left" ? reason : null, hidden: parseHiddenSeries(raw.hide), problem };
+  return { ...base, kind, month, leavingReason: kind === "left" ? reason : null, problem };
 }
 
-export function studentReportQuery(p: { branchId?: string | null; from?: string | null; to?: string | null; hide?: readonly FigureKind[] }): string {
+export function studentReportQuery(p: { branchId?: string | null; from?: string | null; to?: string | null }): string {
   const s = new URLSearchParams();
   if (p.branchId) s.set("branch", p.branchId);
   if (p.from) s.set("from", p.from);
   if (p.to) s.set("to", p.to);
-  if (p.hide && p.hide.length > 0) s.set("hide", p.hide.join(","));
   const out = s.toString();
   return out ? `?${out}` : "";
 }
 
-export function studentReportListQuery(p: { kind: StudentReportKind; month?: string | null; leavingReason?: LeavingReasonKey | null; branchId?: string | null; from: string; to: string; hide?: readonly FigureKind[] }): string {
+export function studentReportListQuery(p: { kind: StudentReportKind; month?: string | null; leavingReason?: LeavingReasonKey | null; branchId?: string | null; from: string; to: string }): string {
   const s = new URLSearchParams();
   s.set("kind", p.kind);
   if (p.month) s.set("month", p.month);
@@ -64,6 +82,5 @@ export function studentReportListQuery(p: { kind: StudentReportKind; month?: str
   if (p.branchId) s.set("branch", p.branchId);
   s.set("from", p.from);
   s.set("to", p.to);
-  if (p.hide && p.hide.length > 0) s.set("hide", p.hide.join(","));
   return `?${s.toString()}`;
 }

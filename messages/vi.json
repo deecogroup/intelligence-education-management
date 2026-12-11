@@ -5422,37 +5422,39 @@
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
       "branchAny": "Tất cả chi nhánh",
-      "from": "Từ tháng",
-      "to": "Đến tháng",
-      "apply": "Xem báo cáo",
       "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
     "charts": {
-      "summaryTitle": "Tổng quan",
-      "trendTitle": "Diễn biến theo tháng",
-      "branchesTitle": "So sánh chi nhánh",
-      "previousPeriod": "So với: tháng {from} đến tháng {to}",
-      "changeUp": "+{change, number} (+{percent}%) so với kỳ trước",
-      "changeDown": "−{change, number} (−{percent}%) so với kỳ trước",
-      "changeNone": "= Không đổi so với kỳ trước",
-      "previousZero": "Kỳ trước: 0",
-      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "trendTitle": "Ghi danh mới và nghỉ học",
+      "trendSubtitle": "Số mỗi tháng, từ tháng {from} đến tháng {to}",
+      "trendCaption": "Số ghi danh mới và số học viên nghỉ học mỗi tháng",
+      "trendHint": "Học viên đang học và Bảo lưu là số dư cuối kỳ nên nằm ở ô số liệu, không vẽ cùng các đường này. Số cuối kỳ của tháng hiện tại tính đến hôm nay.",
+      "headcountHint": "Học viên đang học: học viên có ghi danh chưa hủy, đã bắt đầu và chưa kết thúc vào ngày cuối kỳ, trừ học viên đã nghỉ học và chưa quay lại. Học viên đang bảo lưu vẫn được tính. Bảo lưu: học viên có mọi ghi danh đang tạm dừng vào ngày đó.",
+      "droppedSeries": "{series} nhỏ hơn nhiều so với đường còn lại nên chỉ hiện ở ô số liệu.",
+      "pointLabel": "{series} {count, number}",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
-      "share": "{count} ({percent}%)",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
       "showTable": "Xem bảng số liệu",
-      "seriesShort": {
-        "new": "Mới",
-        "renewal": "Gia hạn",
-        "returning": "Quay lại",
-        "left": "Nghỉ"
-      },
-      "legendLabel": "Chú giải",
-      "hideSeries": "Ẩn {series} khỏi biểu đồ",
-      "showSeries": "Hiện {series} trên biểu đồ",
-      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
-      "trendCaption": "Theo tháng",
-      "branchesCaption": "Theo chi nhánh"
+      "reasonsTitle": "Nghỉ học theo lý do",
+      "reasonsSubtitle": "Từ tháng {from} đến tháng {to}",
+      "reasonsHint": "Mỗi học viên nghỉ học tính một lần trong tháng, theo ngày chuyển sang trạng thái Đã nghỉ.",
+      "reasonsCaption": "Học viên nghỉ học theo lý do",
+      "share": "{count, number} ({percent}%)",
+      "courseTitle": "Theo khóa học",
+      "courseSubtitle": "Ghi danh mới trong kỳ",
+      "courseHint": "Ghi danh tính theo ngày bắt đầu học, không gồm ghi danh đã hủy và ghi danh do chuyển chi nhánh hoặc chuyển khóa. Gia hạn và học viên quay lại học có trong bảng số liệu.",
+      "courseCaption": "Ghi danh mới theo khóa học",
+      "courseRest": "{count} khóa học khác",
+      "courseLabel": "{course}: {count, number} ghi danh mới",
+      "branchTitle": "Theo chi nhánh",
+      "branchSubtitle": "Ghi danh mới và nghỉ học trong kỳ",
+      "branchCaption": "Ghi danh mới và nghỉ học theo chi nhánh",
+      "branchValue": "{added, number} mới · {left, number} nghỉ",
+      "branchValueShare": "{added, number} mới ({percent}%) · {left, number} nghỉ",
+      "branchLabel": "{branch}: {added, number} ghi danh mới, {left, number} nghỉ học",
+      "branchLabelOpen": "Xem danh sách ghi danh mới, {branch}: {added, number} ghi danh mới, {left, number} nghỉ học",
+      "monthNumber": "{month}"
     },
     "monthLabel": "Tháng {month}/{year}",
     "monthShort": "{month}/{year}",
@@ -5461,11 +5463,11 @@
     "exportButton": "Xuất Excel",
     "totalRow": "Tổng cộng",
     "totals": {
-      "label": "Tổng của báo cáo",
       "new": "Ghi danh mới",
       "renewal": "Gia hạn",
       "returning": "Quay lại học",
-      "left": "Nghỉ học"
+      "left": "Nghỉ học",
+      "label": "Tổng của báo cáo"
     },
     "columns": {
       "month": "Tháng",
@@ -5500,10 +5502,6 @@
       "returning": "Quay lại học",
       "left": "Nghỉ học"
     },
-    "sections": {
-      "enrolments": "Ghi danh theo tháng",
-      "leavers": "Học viên nghỉ học và lý do"
-    },
     "empty": {
       "title": "Chưa có số liệu trong khoảng thời gian này",
       "description": "Khi có ghi danh hoặc học viên nghỉ học, số liệu sẽ hiện ở đây."
@@ -5531,6 +5529,21 @@
       "leaversSheet": "Nghỉ học",
       "totals": "Tổng cộng",
       "stillLeft": "Chưa quay lại"
+    },
+    "subtitle": "Ghi danh mới, nghỉ học và lý do nghỉ học theo tháng.",
+    "tiles": {
+      "studying": "Học viên đang học",
+      "new": "Ghi danh mới",
+      "left": "Nghỉ học",
+      "paused": "Bảo lưu",
+      "studyingNote": "Cuối kỳ",
+      "pausedNote": "Cuối kỳ",
+      "count": "{count, number} học viên",
+      "enrolmentsCount": "{count, number} ghi danh"
+    },
+    "sections": {
+      "enrolments": "Ghi danh theo tháng",
+      "leavers": "Học viên nghỉ học và lý do"
     }
   },
   "trials": {
