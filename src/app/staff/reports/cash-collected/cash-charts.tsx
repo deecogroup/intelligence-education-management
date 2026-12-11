@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BarList, type BarListItem } from "@/components/charts/bar-list";
+import { FigureCard } from "@/components/charts/figure-card";
 import { GroupedBars, ProvisionalSwatch, SeriesSwatch, type ChartGroup, type ChartSeries } from "@/components/charts/grouped-bars";
 import { cashBranchGroups, cashCards, cashDrillHref, cashLegendHref, cashMethodSplit, cashMonthlyGroups } from "@/features/finance-reports/cash-chart";
 import { monthsBetween } from "@/features/finance-reports/cash-params";
@@ -16,7 +17,6 @@ import { cn } from "@/lib/utils";
 // the text alternative. Server components, no client state. Money is compact on charts and cards,
 // full in accessible names and the table. Transfers are carried tuition and never part of cash.
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
-const LINK_CLASS = "rounded-md underline underline-offset-4 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none";
 
 type View = { branchId: string | null; from: string; to: string; hide: CashSeriesKey[] };
 
@@ -98,28 +98,18 @@ export function CashCharts({ report, previous, showBranch, view, currentMonth, t
         <dl className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
           {cards.map(({ series: s, value, change }) => {
             const href = cashDrillHref(s.drill, value, view, null, view.branchId);
-            const figure = (
-              <>
-                <span aria-hidden="true">{text(s, value)}</span>
-                <span className="sr-only">{full(s, value)}</span>
-              </>
-            );
             return (
-              <div key={s.key} className="min-w-0 rounded-lg border p-3" data-testid={`cash-kpi-${s.key}`}>
-                <dt className="text-xs text-muted-foreground">{cardLabel(s)}</dt>
-                <dd className="mt-1 text-xl font-semibold tabular-nums break-words lg:text-2xl" data-testid={`cash-kpi-value-${s.key}`} data-value={value}>
-                  {href ? (
-                    <Link href={href} className={cn("inline-flex min-h-touch items-center lg:min-h-8", LINK_CLASS)}>
-                      {figure}
-                    </Link>
-                  ) : (
-                    figure
-                  )}
-                </dd>
-                <dd className="mt-1 text-xs text-muted-foreground" data-testid={`cash-kpi-change-${s.key}`}>
-                  {changeLine(s, changeText(change))}
-                </dd>
-              </div>
+              <FigureCard
+                key={s.key}
+                label={cardLabel(s)}
+                text={text(s, value)}
+                fullText={full(s, value)}
+                value={value}
+                href={href}
+                testId={`cash-kpi-${s.key}`}
+                valueTestId={`cash-kpi-value-${s.key}`}
+                changes={[{ testId: `cash-kpi-change-${s.key}`, content: changeLine(s, changeText(change)) }]}
+              />
             );
           })}
         </dl>

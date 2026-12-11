@@ -56,8 +56,8 @@ export type KpiTileProps = {
   sparkLabel?: string;
   /** Provisional figure (a draft, an unfinished month): the word is printed on the tile; pair it with a pattern wherever the figure is a bar. */
   provisionalLabel?: string;
-  /** Short note under the value (e.g. "Đến 31/12/2026"). */
-  note?: string;
+  /** Short note beside the chip (e.g. "Đến 31/12/2026", or a second comparison with its own screen-reader text). */
+  note?: ReactNode;
   /** Drill-down; the whole tile becomes the link. null or missing: plain text. */
   href?: string | null;
   testId: string;
