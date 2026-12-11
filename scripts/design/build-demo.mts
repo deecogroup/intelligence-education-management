@@ -31,6 +31,7 @@ import {
   stripBase,
   url,
 } from "./lib.mts";
+import { previewBanner } from "./preview.mts";
 import { PAGE_CAP, PER_PATTERN_CAP, PUBLIC_PAGES, ROLES, inRole, isExcluded, normalise, patternOf, type Role } from "./demo-routes.mts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -205,6 +206,8 @@ function assemble(manifest: Manifest) {
   if (NO_JS) removeScripts(path.join(OUT, "_next/static"));
 
   const banner = fill(readFileSync(path.join(TEMPLATES, "banner.html"), "utf8"), date);
+  // Only on a preview build (DEMO_PREVIEW_REF names a branch other than main); empty on main.
+  const preview = previewBanner(readFileSync(path.join(TEMPLATES, "preview-banner.html"), "utf8"), process.env.DEMO_PREVIEW_REF);
   const headTags = `<meta name="robots" content="noindex"><link rel="stylesheet" href="${BASE_PATH}/demo.css">`;
   const shimTag = `<script src="${BASE_PATH}/demo-shim.js"></script>`;
   const isAsset = (p: string) => /^\/(_next|sample)\//.test(p) || /\.[a-z0-9]{2,5}$/i.test(p);
@@ -225,7 +228,7 @@ function assemble(manifest: Manifest) {
         .replace(/\saction="javascript:[^"]*"/gi, "");
     }
     html = html.replace(/<head([^>]*)>/i, (m) => `${m}${headTags}${NO_JS ? "" : shimTag}`);
-    html = html.replace(/<\/body>/i, `${banner}</body>`);
+    html = html.replace(/<\/body>/i, `${banner}${preview}</body>`);
     write(fileOf(OUT, rec.path), html);
   }
   // A page that also has child pages gets a folder index too, whichever way the host resolves "/x".
@@ -233,7 +236,10 @@ function assemble(manifest: Manifest) {
     if ([...pages].some((q) => q.startsWith(`${p}/`))) cpSync(fileOf(OUT, p), path.join(OUT, p.slice(1), "index.html"));
   }
 
-  for (const name of ["index.html", "404.html", "demo.css"]) write(path.join(OUT, name), fill(readFileSync(path.join(TEMPLATES, name), "utf8"), date));
+  for (const name of ["index.html", "404.html", "demo.css"]) {
+    const text = fill(readFileSync(path.join(TEMPLATES, name), "utf8"), date);
+    write(path.join(OUT, name), name.endsWith(".html") ? text.replace(/<\/body>/i, `${preview}</body>`) : text);
+  }
   if (!NO_JS) write(path.join(OUT, "demo-shim.js"), fill(readFileSync(path.join(TEMPLATES, "demo-shim.js"), "utf8"), date));
   write(path.join(OUT, ".nojekyll"), "");
 }
