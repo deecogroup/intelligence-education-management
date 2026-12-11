@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { previewBanner, previewLabel } from "./preview.mts";
 
@@ -24,4 +26,14 @@ describe("previewBanner", () => {
   const tpl = "<div>Bản xem trước: nhánh {{BRANCH}}</div>";
   it("is empty on main", () => expect(previewBanner(tpl, "main")).toBe(""));
   it("names the branch", () => expect(previewBanner(tpl, "platform/392-x")).toBe("<div>Bản xem trước: nhánh platform/392-x</div>"));
+});
+
+describe("preview-banner.html", () => {
+  const tpl = readFileSync(path.join(import.meta.dirname, "demo/preview-banner.html"), "utf8");
+  it("has the branch placeholder and keeps a crafted branch name inert", () => {
+    expect(tpl).toContain("{{BRANCH}}");
+    const html = previewBanner(tpl, 'refs/heads/x"><img src=x onerror=alert(1)>${{ github.token }}');
+    expect(html).not.toMatch(/<img|\$\{\{|"></);
+    expect(html).toContain("Bản xem trước: nhánh");
+  });
 });
