@@ -130,6 +130,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_WAITING_LISTS must be on or off" })),
+    // Next-level class proposal near the end of a course (#146): "on" shows the class tab and the list
+    // count; effective only together with FEATURE_WAITING_LISTS (the confirmed proposal lives on that
+    // waiting list). Off by default; the functions then answer not found.
+    FEATURE_NEXT_LEVEL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_NEXT_LEVEL must be on or off" })),
     // Staff weekly calendar by room, class or teacher (#140): "on" shows it at /staff/schedule. Off by
     // default (that address keeps the placeholder); the service and the database rules are always in place.
     FEATURE_WEEKLY_CALENDAR: z

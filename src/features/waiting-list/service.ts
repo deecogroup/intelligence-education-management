@@ -270,7 +270,26 @@ export async function addToWaitingList(deps: WaitingDeps, ctx: PermissionContext
   authorize(ctx, "write", "waiting_lists", cls.branchId, entity(cls.id));
   if (cls.status !== "planned") return fail("waiting_list.class_not_planned");
   const today = todayIn(await tenantTimeZone(tx, ctx.tenantId), deps.now?.() ?? new Date());
+  return insertWaitingEntries(tx, ctx, cls, ids, { today, note: parsed.data.note, request: deps.request });
+}
 
+/**
+ * The shared insert of `addToWaitingList` and the next-level confirmation (#146): the same student
+ * checks (RLS: students of the caller's branches, branch, status, already waiting, already on the
+ * roster), ONE insert for the batch, the `waiting_list.added` audit per entry. With `offer` the new
+ * entries are marked offered enrolment at once (a second statement: the database sets `offered_at`
+ * only on an update) and `waiting_list.offered` is audited with `via`. The caller holds the class lock
+ * and has checked that the class is planned and the caller's rights.
+ */
+export async function insertWaitingEntries(
+  tx: Tx,
+  ctx: PermissionContext,
+  cls: { id: string; branchId: string; minStudents: number | null },
+  ids: string[],
+  opts: { today: string; note?: string | null; offer?: boolean; via?: "next_level"; request?: AuditRequest },
+): Promise<Result<WaitingAdded>> {
+  const { today } = opts;
+  const note = opts.note ?? null;
   // RLS: students of the caller's branches only; another tenant's or branch's id is not found.
   const students = await tx
     .select({ id: student.id, branchId: student.branchId, status: student.status })
@@ -278,9 +297,9 @@ export async function addToWaitingList(deps: WaitingDeps, ctx: PermissionContext
     .where(and(eq(student.tenantId, ctx.tenantId), inArray(student.id, ids)));
   if (students.length !== ids.length) return fail("not_found");
   const [{ waiting, roster }] = (await tx.execute(sql`select
-      coalesce(array(select w.student_id::text from waiting_list_entry w where w.tenant_id = ${ctx.tenantId} and w.class_id = ${classId}::uuid
+      coalesce(array(select w.student_id::text from waiting_list_entry w where w.tenant_id = ${ctx.tenantId} and w.class_id = ${cls.id}::uuid
         and w.status = 'waiting' and w.student_id = any(${`{${ids.join(",")}}`}::uuid[])), '{}') as waiting,
-      coalesce(array(select ce.student_id::text from class_enrolment ce where ce.tenant_id = ${ctx.tenantId} and ce.class_id = ${classId}::uuid
+      coalesce(array(select ce.student_id::text from class_enrolment ce where ce.tenant_id = ${ctx.tenantId} and ce.class_id = ${cls.id}::uuid
         and ce.student_id = any(${`{${ids.join(",")}}`}::uuid[]) and (ce.left_on is null or ce.left_on >= ${today}::date)), '{}') as roster`)) as unknown as {
     waiting: string[];
     roster: string[];
@@ -303,12 +322,19 @@ export async function addToWaitingList(deps: WaitingDeps, ctx: PermissionContext
   const before = await waitingCountOf(tx, ctx, cls.id);
   let inserted: { id: string; studentId: string }[];
   try {
-    inserted = await tx.transaction((sp) =>
-      sp
+    inserted = await tx.transaction(async (sp) => {
+      const rows = await sp
         .insert(waitingListEntry)
-        .values(ids.map((studentId) => ({ tenantId: ctx.tenantId, branchId: cls.branchId, classId: cls.id, studentId, note: parsed.data.note })))
-        .returning({ id: waitingListEntry.id, studentId: waitingListEntry.studentId }),
-    );
+        .values(ids.map((studentId) => ({ tenantId: ctx.tenantId, branchId: cls.branchId, classId: cls.id, studentId, note })))
+        .returning({ id: waitingListEntry.id, studentId: waitingListEntry.studentId });
+      if (opts.offer) {
+        await sp
+          .update(waitingListEntry)
+          .set({ offeredAt: sql`now()` })
+          .where(and(eq(waitingListEntry.tenantId, ctx.tenantId), inArray(waitingListEntry.id, rows.map((r) => r.id))));
+      }
+      return rows;
+    });
   } catch (e) {
     const c = pgError(e);
     if (c.code === "23505" && c.constraint_name === "waiting_list_entry_tenant_class_student_waiting_key") return fail("waiting_list.already_waiting");
@@ -324,8 +350,18 @@ export async function addToWaitingList(deps: WaitingDeps, ctx: PermissionContext
       entityId: row.id,
       branchId: cls.branchId,
       metadata: { classId: cls.id, studentId: row.studentId, status: statusOf.get(row.studentId) ?? "lead", waitingCount: after, minimumReached: reached },
-      request: deps.request,
+      request: opts.request,
     });
+    if (opts.offer) {
+      await writeAudit(tx, {
+        action: "waiting_list.offered",
+        entityType: "waiting_list_entry",
+        entityId: row.id,
+        branchId: cls.branchId,
+        metadata: { classId: cls.id, studentId: row.studentId, via: opts.via ?? "manual" },
+        request: opts.request,
+      });
+    }
   }
   return ok({ added: inserted.length, waitingCount: after, minimumReached: reached });
 }
