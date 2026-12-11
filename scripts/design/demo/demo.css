@@ -27,3 +27,6 @@
 .demo-banner-body a { color: #1d4ed8; }
 
 .demo-toast { position: fixed; left: 50%; bottom: 6rem; transform: translateX(-50%); z-index: 2147483001; max-width: calc(100vw - 2rem); padding: .6rem 1rem; border-radius: .5rem; background: #1f2937; color: #fff; font: 14px/1.4 system-ui, sans-serif; box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
+
+/* Strip on every page of a preview build (a branch other than main); never present on main. Clicks pass through it. */
+.demo-preview { position: fixed; top: 0; left: 0; right: 0; z-index: 2147483002; padding: .2rem .75rem; background: #7c2d12; color: #fff; font: 13px/1.4 system-ui, sans-serif; text-align: center; pointer-events: none; }
