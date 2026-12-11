@@ -65,6 +65,7 @@ export function EarnedReportBody({
       showBranch={showBranch}
       tableOpen={tableOpen}
       tables={tables}
+      overdueHref={overdueHref}
     />
   );
 }

@@ -23,6 +23,9 @@ export function periodPresets(path: string, params: Record<string, string | numb
   return PRESET_MONTHS.map((m) => ({ key: String(m), label: labels[m], href: filterHref(path, { ...params, [param]: m }), active: active === m }));
 }
 
+const SELECT_CLASS =
+  "h-touch min-w-0 max-w-48 rounded-md border border-input bg-background px-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:h-9";
+
 export type BranchOption = { id: string; name: string };
 
 export function FilterBar({
@@ -31,6 +34,7 @@ export function FilterBar({
   presets,
   presetsLabel,
   branch,
+  month,
   hidden,
   actions,
   applyLabel,
@@ -40,10 +44,13 @@ export function FilterBar({
   action: string;
   /** Accessible name of the whole bar. */
   label: string;
-  presets: Preset[];
-  presetsLabel: string;
+  /** Omitted by a report of one month end (earned and outstanding), which has the `month` select instead. */
+  presets?: Preset[];
+  presetsLabel?: string;
   /** Rendered only for users who may see more than one branch. */
   branch?: { label: string; allLabel: string; value: string | null; options: BranchOption[] };
+  /** A month-end select in the same form, for a report that works on one month end (reports.md section 1a). */
+  month?: { label: string; name: string; value: string; options: { value: string; label: string }[] };
   /** Parameters to keep when the form is submitted (hide=, months=). */
   hidden?: Record<string, string | number | null | undefined>;
   /** Right-aligned slot: the export button. */
@@ -53,6 +60,7 @@ export function FilterBar({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card p-2 shadow-sm lg:p-3" role="search" aria-label={label} data-testid={testId}>
+      {presets && presets.length > 0 ? (
       <nav aria-label={presetsLabel} className="min-w-0 max-sm:w-full">
         <ul className="flex gap-1 rounded-lg bg-muted p-1">
           {presets.map((p) => (
@@ -72,25 +80,39 @@ export function FilterBar({
           ))}
         </ul>
       </nav>
-      {branch ? (
-        <form method="get" action={action} className="flex min-w-0 items-center gap-2" data-testid={`${testId}-branch-form`}>
+      ) : null}
+      {branch || month ? (
+        <form method="get" action={action} className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full" data-testid={`${testId}-branch-form`}>
           {Object.entries(hidden ?? {}).map(([k, v]) => (v === undefined || v === null || v === "" ? null : <input key={k} type="hidden" name={k} value={String(v)} />))}
-          <label htmlFor={`${testId}-branch`} className="sr-only">
-            {branch.label}
-          </label>
-          <select
-            id={`${testId}-branch`}
-            name="branch"
-            defaultValue={branch.value ?? ""}
-            className="h-touch min-w-0 max-w-48 rounded-md border border-input bg-background px-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:h-9"
-          >
-            <option value="">{branch.allLabel}</option>
-            {branch.options.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
+          {month ? (
+            <>
+              <label htmlFor={`${testId}-month`} className="sr-only">
+                {month.label}
+              </label>
+              <select id={`${testId}-month`} name={month.name} defaultValue={month.value} className={SELECT_CLASS}>
+                {month.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : null}
+          {branch ? (
+            <>
+              <label htmlFor={`${testId}-branch`} className="sr-only">
+                {branch.label}
+              </label>
+              <select id={`${testId}-branch`} name="branch" defaultValue={branch.value ?? ""} className={SELECT_CLASS}>
+                <option value="">{branch.allLabel}</option>
+                {branch.options.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : null}
           <button type="submit" className="inline-flex h-touch items-center rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:h-9">
             {applyLabel}
           </button>

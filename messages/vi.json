@@ -3661,10 +3661,9 @@
       "branchAny": "Tất cả chi nhánh",
       "month": "Tháng",
       "monthOption": "Tháng {month}/{year}",
-      "apply": "Xem báo cáo",
       "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
-    "asOf": "Doanh thu đã ghi nhận, học phí thu trước và công nợ tính đến hết ngày {date}. Phần quá hạn theo số ngày tính đến hôm nay.",
+    "asOf": "Tính đến hết ngày {date}",
     "exportButton": "Xuất Excel",
     "totals": {
       "label": "Tổng của báo cáo",
@@ -3709,39 +3708,21 @@
       "none": "Không có khoản quá hạn."
     },
     "charts": {
-      "kpiLabel": "Tổng quan",
-      "previousPeriod": "So với: cuối tháng {month}/{year}",
-      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
-      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
-      "changeNone": "= Không đổi so với kỳ trước",
-      "previousZero": "Kỳ trước: 0",
+      "previousPeriod": "Mức thay đổi trên các ô so với cuối tháng {month}/{year}.",
       "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
-      "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
-      "hideSeries": "Ẩn {series} khỏi biểu đồ",
-      "showSeries": "Hiện {series} trên biểu đồ",
-      "series": {
-        "earnedInPeriod": "Doanh thu đã ghi nhận",
-        "receivedNotEarned": "Học phí thu trước",
-        "outstanding": "Công nợ"
-      },
-      "trendTitle": "Sáu tháng gần nhất",
+      "trendTitle": "Diễn biến theo tháng",
       "trendCaption": "Doanh thu đã ghi nhận trong tháng, học phí thu trước và công nợ cuối mỗi tháng",
-      "trendHint": "Doanh thu đã ghi nhận tính theo buổi đã học hoặc số ngày đã qua, không phải tiền thu; tiền thu xem ở báo cáo Thu tiền và hoàn học phí. Học phí thu trước và công nợ tính đến hết từng tháng.",
+      "trendHint": "Doanh thu đã ghi nhận tính theo buổi đã học hoặc số ngày đã qua, không phải tiền thu; tiền thu xem ở báo cáo Thu tiền và hoàn học phí. Công nợ là số dư cuối tháng nên chỉ có ở ô số liệu.",
       "overdueCaption": "Số tiền quá hạn theo số ngày, tính đến hôm nay ({date})",
-      "overdueHint": "Tính đến hôm nay, không phụ thuộc tháng đã chọn nên có thể khác phần công nợ ở trên. Số ngày tính từ hạn đóng cũ nhất chưa đóng; khoản chỉ tính quá hạn sau thời gian ân hạn của trung tâm.",
       "overdueValue": "{amount} · {students, number} học viên",
       "overdueLabel": "{bucket}: {amount}, {students, number} học viên, {enrolments, number} ghi danh",
       "overdueLabelOpen": "{bucket}: {amount}, {students, number} học viên, {enrolments, number} ghi danh. Xem danh sách quá hạn",
       "courseCaption": "Doanh thu đã ghi nhận trong tháng theo khóa học",
-      "courseHint": "Thanh dài theo doanh thu đã ghi nhận trong tháng, kèm công nợ đến cuối tháng. Khóa học chỉ có ghi danh chưa có học phí áp dụng không được tính.",
-      "courseValue": "{earned} · công nợ {outstanding}",
+      "courseHint": "Thanh dài theo doanh thu đã ghi nhận trong tháng; công nợ đến cuối tháng có trong tên đầy đủ và bảng số liệu. Khóa học chỉ có ghi danh chưa có học phí áp dụng không được tính.",
       "courseLabel": "{course}: doanh thu đã ghi nhận trong tháng {earned}, công nợ {outstanding}",
       "courseLabelOpen": "{course}: doanh thu đã ghi nhận trong tháng {earned}, công nợ {outstanding}. Xem bảng số liệu",
       "courseRest": "Các khóa học còn lại ({count, number})",
       "branchesCaption": "Doanh thu đã ghi nhận trong tháng, học phí thu trước và công nợ theo chi nhánh, cuối {month}",
-      "cellLabel": "{scope}, {series}: {amount}",
-      "cellLabelOpen": "{scope}, {series}: {amount}. {note}",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
       "compact": {
@@ -3750,7 +3731,15 @@
         "thousand": "{value} nghìn",
         "unit": "{value}"
       },
-      "showTable": "Xem bảng số liệu"
+      "showTable": "Xem bảng số liệu",
+      "trendSubtitle": "Doanh thu đã ghi nhận và học phí thu trước, 6 tháng đến {month}",
+      "pointLabel": "{series} {amount}",
+      "valueWithShare": "{amount} · {percent}%",
+      "overdueValueShare": "{amount} · {percent}% · {students, number} học viên",
+      "overdueSubtitle": "Tính đến hôm nay ({date}), không phụ thuộc tháng đã chọn",
+      "courseTitle": "Theo khóa học",
+      "branchTitle": "Theo chi nhánh",
+      "rankSubtitle": "Doanh thu đã ghi nhận trong {month}"
     },
     "export": {
       "earnedSheet": "Doanh thu và công nợ",
@@ -3758,6 +3747,15 @@
       "totals": "Tổng cộng",
       "asOf": "Số liệu đến hết ngày {date}",
       "overdueAsOfToday": "Quá hạn theo số ngày tính đến ngày xuất file"
+    },
+    "subtitle": "Doanh thu đã ghi nhận, học phí thu trước và công nợ cuối tháng",
+    "tiles": {
+      "earnedInPeriod": "Doanh thu đã ghi nhận",
+      "earnedInPeriodNote": "Trong tháng",
+      "receivedNotEarned": "Học phí thu trước",
+      "outstanding": "Công nợ",
+      "overdue": "Quá hạn",
+      "overdueNote": "Tính đến hôm nay"
     }
   },
   "followUpTasks": {

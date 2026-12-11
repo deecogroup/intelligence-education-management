@@ -117,8 +117,10 @@ test("the buckets include the fixtures: 8-30 and 30+ each show at least one stud
 test("the Excel export holds the totals shown on the screen", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(reportUrl(baseURL, "?month=2026-01"));
+  // The tiles show three of the five figures; the folded table's total row (in the page, closed) has all five.
+  const cells = page.getByTestId("earned-total-row").locator("td");
   const shown = [];
-  for (const k of ["earnedInPeriod", "earnedToDate", "paid", "receivedNotEarned", "outstanding"]) shown.push(Number(await page.getByTestId(`earned-total-${k}`).getAttribute("data-value")));
+  for (const i of [1, 2, 3, 4, 5]) shown.push(digits((await cells.nth(i).textContent()) ?? ""));
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("earned-export").click()]);
   const zip = unzipSync(new Uint8Array(readFileSync(await download.path())));
   const sheet1 = strFromU8(zip["xl/worksheets/sheet1.xml"]);

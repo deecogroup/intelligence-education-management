@@ -42,4 +42,14 @@ describe("FilterBar", () => {
     expect(out).toContain("Tất cả chi nhánh");
     expect(out).toContain("Xuất Excel");
   });
+  it("a month-end report has a labelled month select in the form and no presets", () => {
+    const out = renderToStaticMarkup(
+      <FilterBar action="/r" label="Bộ lọc báo cáo" applyLabel="Áp dụng" testId="f" month={{ label: "Tháng", name: "month", value: "2026-11", options: [{ value: "2026-12", label: "Tháng 12/2026" }, { value: "2026-11", label: "Tháng 11/2026" }] }} />,
+    );
+    expect(out).toContain('for="f-month"');
+    expect(out).toContain('name="month"');
+    expect(out).toMatch(/<option value="2026-11" selected/);
+    expect(out).not.toContain("<nav");
+    expect(out).not.toContain(`id="f-branch"`);
+  });
 });
