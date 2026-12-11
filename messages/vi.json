@@ -874,13 +874,25 @@
       "roster_changed": "Danh sách học viên của buổi học vừa thay đổi. Vui lòng tải lại trang rồi điểm danh lại.",
       "reason_required": "Vui lòng chọn lý do sửa điểm danh rồi lưu lại.",
       "session_cancelled": "Buổi học này đã hủy nên không điểm danh được.",
-      "makeup_booked": "Buổi vắng này đã có lượt học bù được xếp lịch hoặc đã học bù nên chưa đổi được điểm danh. Vui lòng nhờ nhân viên văn phòng hủy lịch học bù trước."
+      "makeup_booked": "Buổi vắng này đã có lượt học bù được xếp lịch hoặc đã học bù nên chưa đổi được điểm danh. Vui lòng nhờ nhân viên văn phòng hủy lịch học bù trước.",
+      "makeup_moved": "Lượt học bù của buổi này đã được xếp sang buổi khác nên chưa sửa được điểm danh. Vui lòng nhờ nhân viên văn phòng xem lại lịch học bù."
     },
     "makeup": {
       "not_absent": "Chỉ cấp ngoại lệ cho buổi vắng không phép chưa có lượt học bù.",
       "already_granted": "Buổi vắng này đã có lượt học bù.",
       "reason_required": "Vui lòng nhập lý do cấp lượt học bù.",
-      "expired": "Thời hạn học bù của buổi vắng này đã hết nên không cấp được lượt học bù."
+      "expired": "Thời hạn học bù của buổi vắng này đã hết nên không cấp được lượt học bù.",
+      "credit_not_available": "Lượt học bù này đã dùng, đã hết hạn hoặc đã hủy nên không xếp lịch được. Vui lòng tải lại trang.",
+      "credit_expired": "Lượt học bù này đã quá hạn sử dụng nên không xếp lịch được.",
+      "not_eligible": "Chỉ xếp học bù vào buổi học của cùng khóa học và cùng chi nhánh, khi học viên còn đang học khóa đó. Vui lòng chọn buổi khác.",
+      "session_not_open": "Buổi học này đã bắt đầu, đã dạy hoặc đã hủy nên không xếp học bù được. Vui lòng chọn buổi khác.",
+      "already_on_roster": "Học viên đã có lịch học thử hoặc học bù ở lớp này trong ngày đó.",
+      "clashes": "Học viên bị trùng lịch học. Vui lòng xem danh sách bên dưới rồi chọn buổi khác, hoặc nhờ quản lý chi nhánh xếp.",
+      "booking_invalid": "Buổi học bù riêng này không còn hợp lệ (đã hủy hoặc chưa có giáo viên). Vui lòng tải lại trang rồi xếp lại.",
+      "not_scheduled": "Lượt học bù này chưa được xếp lịch hoặc đã được đổi. Vui lòng tải lại trang.",
+      "already_started": "Buổi học bù đã bắt đầu nên không đổi hoặc hủy lịch được.",
+      "already_marked": "Học viên đã được điểm danh buổi học bù này nên không hủy được.",
+      "booking_not_open": "Chưa đến giờ điểm danh buổi học bù này hoặc buổi học đã hủy."
     },
     "syllabus": {
       "lesson_taught": "Có bài học đã được dạy nên không xóa được. Hãy giữ lại bài học đó.",
@@ -2108,6 +2120,7 @@
       "roomSession": "Phòng học đã có lớp {code} – {name} ({time}).",
       "roomBooking": "Phòng học đã có lượt đặt phòng {purpose} ({time}).",
       "student": "Học viên {name} ({code}) đang học lớp {classCode} – {className} ({time}).",
+      "studentMakeup": "Học viên {name} ({code}) đã có buổi học bù riêng ({time}).",
       "closedCenter": "Ngày nghỉ của trung tâm: {name}.",
       "closedBranch": "Ngày nghỉ của chi nhánh: {name}.",
       "capacityRoom": "Có {count} học viên, nhiều hơn sức chứa phòng ({room} chỗ).",
@@ -2381,7 +2394,8 @@
         "entry_error": "Nhập nhầm",
         "late_report": "Báo muộn",
         "other": "Lý do khác"
-      }
+      },
+      "makeupNote": "Hủy tại hồ sơ học viên"
     },
     "flag": {
       "badge": "Cần xử lý: {count}",
@@ -3424,6 +3438,10 @@
       "recipient_window_hours": {
         "label": "Khoảng thời gian tính số tin nhắn tối đa",
         "help": "Số giờ gần nhất dùng để đếm số tin nhắn đã gửi cho một số điện thoại. Ví dụ: 24 giờ."
+      },
+      "makeup_reminder_hours_before": {
+        "label": "Nhắc buổi học bù trước giờ học",
+        "help": "Phụ huynh nhận tin nhắc học bù trước giờ học đúng số giờ này. Nếu xếp lịch khi còn chưa đến 1 giờ trước mốc nhắc thì không gửi tin nhắc."
       }
     },
     "payments": {
@@ -3539,6 +3557,10 @@
       "max_credits_held": {
         "label": "Số lượt học bù được giữ tối đa",
         "help": "Số lượt học bù chưa dùng nhiều nhất của một ghi danh. Chọn không giới hạn nếu không giới hạn số lượt."
+      },
+      "search_days": {
+        "label": "Số ngày tìm buổi học bù",
+        "help": "Khi xếp lịch học bù, hệ thống liệt kê các buổi học của cùng khóa trong số ngày này kể từ hôm nay. Ví dụ: 28 ngày."
       }
     },
     "students": {
@@ -6317,6 +6339,116 @@
       "done": "Đã cấp lượt học bù.",
       "markRequired": "Vui lòng chọn buổi vắng.",
       "forbidden": "Bạn không có quyền cấp lượt học bù."
+    }
+  },
+  "makeupScheduling": {
+    "tag": "Học bù",
+    "schedule": "Xếp lịch học bù",
+    "move": "Đổi lịch",
+    "close": "Đóng",
+    "saving": "Đang lưu...",
+    "submit": "Xếp lịch",
+    "submitMove": "Đổi lịch",
+    "loading": "Đang tải danh sách buổi học...",
+    "loadError": "Chưa tải được danh sách. Vui lòng thử lại.",
+    "dialog": {
+      "title": "Xếp lịch học bù",
+      "moveTitle": "Đổi lịch học bù",
+      "description": "Lượt học bù của {name}, khóa {course}, vắng ngày {date}.",
+      "descriptionShort": "Lượt học bù của {name}."
+    },
+    "current": {
+      "session": "Đang xếp: {date}, {time}, lớp {code} – {name}.",
+      "separate": "Đang xếp: buổi học bù riêng {date}, {time}, phòng {room}."
+    },
+    "tabs": {
+      "label": "Cách xếp lịch",
+      "session": "Buổi học cùng khóa",
+      "separate": "Buổi học bù riêng"
+    },
+    "dayHeading": "{weekday}, {date}",
+    "sessions": {
+      "legend": "Chọn buổi học",
+      "empty": "Không có buổi học cùng khóa còn chỗ trong {days} ngày tới. Bạn có thể xếp một buổi học bù riêng.",
+      "sameLesson": "Cùng bài",
+      "lesson": "{title}",
+      "room": "{room}",
+      "teacher": "Giáo viên {name}",
+      "seats": "Còn {count} chỗ",
+      "more": "Chỉ hiện 100 buổi học đầu tiên.",
+      "pick": "Vui lòng chọn một buổi học."
+    },
+    "overMaxHint": "Lớp vừa đủ sĩ số tối đa. Chủ trung tâm hoặc quản lý chi nhánh được xếp thêm kèm lý do.",
+    "overMaxReason": "Lý do xếp thêm",
+    "reasonPlaceholder": "Chọn lý do",
+    "reasonError": "Vui lòng chọn lý do.",
+    "separate": {
+      "hint": "Dùng khi không có buổi học phù hợp. Hệ thống đặt một phòng trống và một giáo viên cho riêng lượt học bù này.",
+      "date": "Ngày học",
+      "time": "Giờ bắt đầu",
+      "minutes": "Thời lượng (phút)",
+      "lengthError": "Thời lượng từ {min} đến {max} phút.",
+      "pickTime": "Chọn ngày, giờ bắt đầu và thời lượng để xem phòng trống và giáo viên.",
+      "timeError": "Giờ học phải sau thời điểm hiện tại và dài từ 15 phút đến 4 giờ.",
+      "room": "Phòng trống",
+      "noRooms": "Không còn phòng trống vào giờ này. Vui lòng chọn giờ khác.",
+      "pickRoom": "Chọn phòng",
+      "roomOption": "{name} (tối đa {capacity} người)",
+      "teacher": "Giáo viên",
+      "pickTeacher": "Chọn giáo viên",
+      "busy": "đang bận",
+      "unavailable": "ngoài lịch dạy",
+      "teachesLevel": "dạy trình độ này",
+      "busyWarning": "Giáo viên này đang bận vào giờ này. Bạn vẫn có thể xếp lịch.",
+      "unavailableWarning": "Giờ này nằm ngoài lịch dạy của giáo viên. Bạn vẫn có thể xếp lịch.",
+      "incomplete": "Vui lòng chọn ngày, giờ, thời lượng, phòng và giáo viên.",
+      "noMessage": "Buổi học bù riêng chưa gửi tin nhắn cho phụ huynh. Vui lòng báo phụ huynh trực tiếp."
+    },
+    "sendConfirmation": "Gửi xác nhận cho phụ huynh",
+    "noConsent": "Phụ huynh chưa đồng ý nhận tin nhắn nên không gửi xác nhận được.",
+    "clashOverrideNotAllowed": "Chỉ quản lý chi nhánh hoặc chủ trung tâm được xếp lịch khi học viên bị trùng lịch. Vui lòng nhờ quản lý chi nhánh xếp.",
+    "done": {
+      "queued": "Đã xếp lịch học bù. Xác nhận và nhắc lịch sẽ gửi cho phụ huynh.",
+      "no_consent": "Đã xếp lịch học bù. Phụ huynh chưa đồng ý nhận tin nhắn nên chưa gửi xác nhận.",
+      "not_sent": "Đã xếp lịch học bù.",
+      "separate": "Đã xếp buổi học bù riêng.",
+      "separateMoved": "Đã đổi sang buổi học bù riêng."
+    },
+    "booked": {
+      "scheduled": {
+        "session": "Học bù: {date}, {time}, lớp {class}",
+        "sessionRoom": "Học bù: {date}, {time}, lớp {class}, {room}",
+        "separate": "Học bù: {date}, {time}, buổi học bù riêng",
+        "separateRoom": "Học bù: {date}, {time}, buổi học bù riêng, {room}"
+      },
+      "used": {
+        "session": "Đã học bù: {date}, {time}, lớp {class}",
+        "sessionRoom": "Đã học bù: {date}, {time}, lớp {class}, {room}",
+        "separate": "Đã học bù: {date}, {time}, buổi học bù riêng",
+        "separateRoom": "Đã học bù: {date}, {time}, buổi học bù riêng, {room}"
+      }
+    },
+    "unschedule": {
+      "button": "Hủy lịch",
+      "title": "Hủy lịch học bù",
+      "description": "Lượt học bù của {name} trở về trạng thái chưa dùng và học viên được xóa khỏi buổi học bù này. Có thể xếp lịch lại sau.",
+      "keep": "Giữ lịch",
+      "confirm": "Hủy lịch",
+      "done": "Đã hủy lịch học bù."
+    },
+    "teacher": {
+      "title": "Điểm danh học bù",
+      "weekTitle": "Buổi học bù riêng",
+      "itemDetail": "{room} · {count} học viên",
+      "back": "Về lịch dạy",
+      "cancelled": "Đã hủy",
+      "notOpen": "Chưa đến giờ điểm danh hoặc đã hết thời gian điểm danh. Vui lòng liên hệ quản lý chi nhánh nếu cần ghi nhận.",
+      "empty": "Chưa có học viên nào trong buổi học bù này.",
+      "listLabel": "Học viên của buổi học bù",
+      "present": "Có mặt",
+      "absent": "Vắng",
+      "savedPresent": "Đã ghi nhận học viên có mặt.",
+      "savedAbsent": "Đã ghi nhận học viên vắng. Lượt học bù được trả lại."
     }
   },
   "messageLog": {

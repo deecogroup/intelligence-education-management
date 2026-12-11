@@ -139,6 +139,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_NEXT_LEVEL must be on or off" })),
+    // Make-up scheduling (#126): "on" shows "Xếp lịch học bù" on the student profile and the teacher's
+    // separate make-up sheet. Off by default; the schedule, unbook and booking-mark actions then
+    // answer not found. The attendance save's make-up sync is always on.
+    FEATURE_MAKEUP_SCHEDULING: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_MAKEUP_SCHEDULING must be on or off" })),
     // Staff weekly calendar by room, class or teacher (#140): "on" shows it at /staff/schedule. Off by
     // default (that address keeps the placeholder); the service and the database rules are always in place.
     FEATURE_WEEKLY_CALENDAR: z

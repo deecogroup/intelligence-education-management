@@ -4,6 +4,7 @@ import { PlusIcon, SearchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, useTransition, type ReactNode } from "react";
+import { MakeupTag } from "@/components/makeup-tag";
 import { TrialTag } from "@/components/trial-tag";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -174,6 +175,7 @@ function MemberList({
                     <span>
                       {m.fullName}
                       {m.tag === "trial" && <TrialTag className="ml-2" />}
+                      {m.tag === "makeup" && <MakeupTag className="ml-2" />}
                     </span>
                     {notes(m)}
                   </div>
@@ -190,8 +192,8 @@ function MemberList({
                 {!namesOnly && showLeft && <TableCell className="tabular-nums">{m.leftOn ? formatDate(m.leftOn) : "—"}</TableCell>}
                 {onRemove && (
                   <TableCell className="text-right">
-                    {m.tag === "trial" ? (
-                      <span className="text-xs text-muted-foreground">{t("trialNote")}</span>
+                    {m.tag === "trial" || m.tag === "makeup" ? (
+                      <span className="text-xs text-muted-foreground">{m.tag === "makeup" ? t("makeupNote") : t("trialNote")}</span>
                     ) : (
                       <div className="flex justify-end gap-2">
                         {movable(m) && (
@@ -217,6 +219,7 @@ function MemberList({
             <span className="font-medium">
               {m.fullName}
               {m.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+              {m.tag === "makeup" && <MakeupTag className="ml-2 align-middle" />}
             </span>
             <span className="tabular-nums text-muted-foreground">{m.studentCode}</span>
             {notes(m)}
@@ -227,7 +230,7 @@ function MemberList({
                   : t("cardDates", { date: formatDate(m.joinedOn) })}
               </span>
             )}
-            {onRemove && m.tag !== "trial" && (
+            {onRemove && m.tag !== "trial" && m.tag !== "makeup" && (
               <div className="flex flex-wrap gap-2">
                 {movable(m) && (
                   <Button type="button" variant="outline" className={ROW_BUTTON} aria-label={t("move.label", { name: m.fullName })} onClick={() => onMove!(m)}>

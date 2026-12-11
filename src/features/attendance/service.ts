@@ -35,7 +35,7 @@ import { toLocal } from "@/features/classes/plan";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format/date";
-import { syncMakeupMarks } from "@/features/makeup-credits/sync";
+import { syncMakeupMarks, syncMakeupPlaces } from "@/features/makeup-credits/sync";
 import { syncTrialDone } from "@/features/trials/sync";
 import { getTenantSetting } from "@/lib/settings/read";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
@@ -350,6 +350,8 @@ function writeFailure(e: unknown): Result<never> | null {
   // attendance_makeup_credit_guard (0082): a booked or used make-up stands on the mark. Before the
   // generic 23514 mapping below.
   if (c.code === "23514" && c.constraint_name === "attendance_makeup_credit") return fail("attendance.makeup_booked");
+  // app_makeup_credit_sync_places (0128): the place's credit was booked elsewhere after an absent mark.
+  if (c.code === "23514" && c.constraint_name === "makeup_place_credit_moved") return fail("attendance.makeup_moved");
   // A teacher's window closed between the check and the write (policy or class_session_guard).
   // Only a teacher can reach this: the owner's and branch managers' writes are not bound to the
   // window (policies), and other roles are refused before any write.
@@ -471,6 +473,14 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
       // cancels its unused credit; a booked or used one refuses the change (attendance_makeup_credit).
       const changed = [...plan.inserts.map((m) => m.studentId), ...plan.corrections.filter((c) => c.previous.status !== c.status).map((c) => c.studentId)];
       await syncMakeupMarks(
+        sp,
+        { sessionId: s.id, classId: s.class_id, branchId: s.branch_id, missedOn: toLocal(new Date(s.starts_ms), timeZone).date },
+        changed,
+        deps.request,
+      );
+      // Make-up places (#126 AC4): present or late on a make-up place uses its credit; absent or
+      // excused returns it (also when a mark is corrected). Always on: no make-up place, no rows.
+      await syncMakeupPlaces(
         sp,
         { sessionId: s.id, classId: s.class_id, branchId: s.branch_id, missedOn: toLocal(new Date(s.starts_ms), timeZone).date },
         changed,

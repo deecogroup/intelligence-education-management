@@ -69,6 +69,7 @@ export function ClashPanel({
           ? t("roomSession", { code: c.with.classCode, name: c.with.className, time: range(c.with.startsAt, c.with.endsAt) })
           : t("roomBooking", { purpose: tp(c.with.purpose).toLowerCase(), time: range(c.with.startsAt, c.with.endsAt) });
       case "student":
+        if (c.with.separateMakeup) return t("studentMakeup", { name: c.fullName, code: c.studentCode, time: range(c.with.startsAt, c.with.endsAt) });
         return t("student", { name: c.fullName, code: c.studentCode, classCode: c.with.classCode, className: c.with.className, time: range(c.with.startsAt, c.with.endsAt) });
       case "closed_day":
         return t(c.scope === "center" ? "closedCenter" : "closedBranch", { name: c.holidayName });

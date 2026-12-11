@@ -43,6 +43,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_NEXT_LEVEL: "yes" })).toThrow();
   });
 
+  it("switches make-up scheduling (#126) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_MAKEUP_SCHEDULING).toBe("off");
+    expect(parseEnv({ FEATURE_MAKEUP_SCHEDULING: "on" }).FEATURE_MAKEUP_SCHEDULING).toBe("on");
+    expect(() => parseEnv({ FEATURE_MAKEUP_SCHEDULING: "yes" })).toThrow();
+  });
+
   it("switches the substitute picker (#106) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_SUBSTITUTES).toBe("off");
     expect(parseEnv({ FEATURE_SUBSTITUTES: "on" }).FEATURE_SUBSTITUTES).toBe("on");

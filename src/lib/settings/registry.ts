@@ -229,6 +229,21 @@ export const TENANT_SETTINGS = {
     nullable: false,
     default: 24,
   },
+  /** Defaults row 317 (#126): the make-up reminder goes this many hours before the lesson. Read by the app only. */
+  "messaging.makeup_reminder_hours_before": {
+    kind: "integer",
+    unit: "hours",
+    group: "messages",
+    defaultsRow: 317,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [126],
+    db: null,
+    min: 1,
+    max: 72,
+    nullable: false,
+    default: 24,
+  },
 
   // ----- Tuition --------------------------------------------------------------------------------
   /** Defaults row 4: an instalment is overdue 3 days after its due date. */
@@ -632,6 +647,21 @@ export const TENANT_SETTINGS = {
     max: 50,
     nullable: true,
     default: null,
+  },
+  /** Defaults row 311 (#126): how many days ahead (today included) the make-up scheduler lists lessons. Read by the app only. */
+  "makeup.search_days": {
+    kind: "integer",
+    unit: "days",
+    group: "student_care",
+    defaultsRow: 311,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [126],
+    db: null,
+    min: 7,
+    max: 90,
+    nullable: false,
+    default: 28,
   },
   /** Defaults row 19: student code prefix (app_next_student_codes, 0012). */
   "students.code_prefix": {

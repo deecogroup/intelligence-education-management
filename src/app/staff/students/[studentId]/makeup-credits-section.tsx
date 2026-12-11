@@ -1,8 +1,11 @@
 import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import type { MakeupCreditRow, MakeupCreditsView } from "@/features/makeup-credits/types";
+import type { StaffRole } from "@/db/schema";
+import { toLocal } from "@/features/classes/plan";
 import { formatDate } from "@/lib/format/date";
 import { GrantMakeupForm } from "./grant-makeup-form";
+import { MakeupCreditActions } from "./makeup-credit-actions";
 
 // Student profile → Make-up credits (issue #125 AC2, AC4, AC5): the credits with status and expiry,
 // why an excused absence got none, the held count and sessions left per enrolment, and for the
@@ -16,13 +19,35 @@ const STATUS_VARIANT: Record<MakeupCreditRow["status"], "success" | "secondary" 
   cancelled: "outline",
 };
 
-export async function MakeupCreditsSection({ view }: { view: MakeupCreditsView }) {
+/** Scheduling controls (issue #126): present only for a user who may schedule at the student's branch, flag on. */
+export type MakeupSchedulingControls = { studentName: string; role: StaffRole; consentGranted: boolean };
+
+export async function MakeupCreditsSection({
+  view,
+  scheduling = null,
+  timeZone = "Asia/Ho_Chi_Minh",
+}: {
+  view: MakeupCreditsView;
+  scheduling?: MakeupSchedulingControls | null;
+  timeZone?: string;
+}) {
   const t = await getTranslations("makeupCredits");
+  const ts = await getTranslations("makeupScheduling");
   const left = new Map(view.sessionsLeft.map((s) => [s.enrolmentId, s.sessionsLeft]));
   const detail = (c: MakeupCreditRow): string[] => {
     const lines: string[] = [];
-    if (c.status === "scheduled" && c.scheduledOn) lines.push(t("scheduledOn", { date: formatDate(c.scheduledOn) }));
-    if (c.status === "used" && c.scheduledOn) lines.push(t("usedOn", { date: formatDate(c.scheduledOn) }));
+    if ((c.status === "scheduled" || c.status === "used") && c.scheduled) {
+      const start = toLocal(new Date(c.scheduled.startsAt), timeZone);
+      const values = {
+        date: formatDate(start.date),
+        time: `${start.time}–${toLocal(new Date(c.scheduled.endsAt), timeZone).time}`,
+        class: c.scheduled.classLabel ?? "",
+        room: c.scheduled.roomName ?? "",
+      };
+      const key = c.scheduled.kind === "separate" ? "separate" : "session";
+      lines.push(ts(`booked.${c.status}.${key}${c.scheduled.roomName ? "Room" : ""}`, values));
+    } else if (c.status === "scheduled" && c.scheduledOn) lines.push(t("scheduledOn", { date: formatDate(c.scheduledOn) }));
+    else if (c.status === "used" && c.scheduledOn) lines.push(t("usedOn", { date: formatDate(c.scheduledOn) }));
     if (c.status === "cancelled" && c.cancelledOn) lines.push(t("cancelledOn", { date: formatDate(c.cancelledOn) }));
     if (c.kind === "exception") {
       if (c.grantedByName) lines.push(t("grantedBy", { name: c.grantedByName }));
@@ -75,10 +100,22 @@ export async function MakeupCreditsSection({ view }: { view: MakeupCreditsView }
                 ) : null}
                 {c.status === "expired" && c.kind === "excused" ? <span className="text-xs text-muted-foreground">{t("expiredCounts")}</span> : null}
                 {detail(c).map((line) => (
-                  <span key={line} className="text-sm break-words">
+                  <span key={line} className="text-sm break-words" data-testid="makeup-detail">
                     {line}
                   </span>
                 ))}
+                {scheduling && (c.status === "available" || c.status === "scheduled") ? (
+                  <MakeupCreditActions
+                    creditId={c.id}
+                    version={c.version}
+                    status={c.status}
+                    upcoming={c.scheduled?.upcoming ?? false}
+                    studentName={scheduling.studentName}
+                    role={scheduling.role}
+                    consentGranted={scheduling.consentGranted}
+                    timeZone={timeZone}
+                  />
+                ) : null}
               </li>
             ))}
           </ul>

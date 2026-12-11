@@ -52,6 +52,12 @@ type CreditDb = {
   class_code: string;
   valid_until: string | null;
   scheduled_on: string | null;
+  scheduled_kind: "session" | "separate" | null;
+  scheduled_starts_ms: number | null;
+  scheduled_ends_ms: number | null;
+  scheduled_class: string | null;
+  scheduled_room: string | null;
+  scheduled_upcoming: boolean | null;
   used_at: string | Date | null;
   expired_at: string | Date | null;
   cancelled_at: string | Date | null;
@@ -93,7 +99,13 @@ export async function listMakeupCredits(tx: Tx, ctx: PermissionContext, studentI
            (ms.starts_at at time zone ${tz})::date::text as missed_on,
            c.name as class_name, c.code as class_code,
            case when m.expires_at is null then null else ((m.expires_at at time zone ${tz})::date - 1)::text end as valid_until,
-           (ss.starts_at at time zone ${tz})::date::text as scheduled_on,
+           (coalesce(ss.starts_at, rb.starts_at) at time zone ${tz})::date::text as scheduled_on,
+           case when ss.id is not null then 'session' when rb.id is not null then 'separate' end as scheduled_kind,
+           (extract(epoch from coalesce(ss.starts_at, rb.starts_at)) * 1000)::float8 as scheduled_starts_ms,
+           (extract(epoch from coalesce(ss.ends_at, rb.ends_at)) * 1000)::float8 as scheduled_ends_ms,
+           case when ss.id is not null then sc.code || ' · ' || sc.name end as scheduled_class,
+           coalesce(sr.name, rr.name) as scheduled_room,
+           coalesce(ss.starts_at, rb.starts_at) > now() as scheduled_upcoming,
            to_char(m.used_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as used_at,
            to_char(m.expired_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as expired_at,
            to_char(m.cancelled_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as cancelled_at,
@@ -105,6 +117,10 @@ export async function listMakeupCredits(tx: Tx, ctx: PermissionContext, studentI
       join enrolment e on e.tenant_id = m.tenant_id and e.id = m.enrolment_id
       join course co on co.tenant_id = e.tenant_id and co.id = e.course_id
       left join class_session ss on ss.tenant_id = m.tenant_id and ss.id = m.scheduled_class_session_id
+      left join class sc on sc.tenant_id = ss.tenant_id and sc.id = ss.class_id
+      left join room sr on sr.tenant_id = ss.tenant_id and sr.id = coalesce(ss.room_id, sc.room_id)
+      left join room_booking rb on rb.tenant_id = m.tenant_id and rb.id = m.scheduled_room_booking_id
+      left join room rr on rr.tenant_id = rb.tenant_id and rr.id = rb.room_id
       left join app_user g on g.tenant_id = m.tenant_id and g.id = m.granted_by
      where m.tenant_id = ${ctx.tenantId}::uuid and m.student_id = ${s.id}::uuid
      order by (m.status in ('available', 'scheduled')) desc, ms.starts_at desc, m.id`)) as unknown as CreditDb[];
@@ -184,6 +200,17 @@ export async function listMakeupCredits(tx: Tx, ctx: PermissionContext, studentI
       validUntil: r.valid_until,
       expired: r.status === "expired",
       scheduledOn: r.scheduled_on,
+      scheduled:
+        r.scheduled_kind && r.scheduled_starts_ms !== null && r.scheduled_ends_ms !== null
+          ? {
+              kind: r.scheduled_kind,
+              startsAt: new Date(r.scheduled_starts_ms).toISOString(),
+              endsAt: new Date(r.scheduled_ends_ms).toISOString(),
+              classLabel: r.scheduled_class,
+              roomName: r.scheduled_room,
+              upcoming: r.scheduled_upcoming === true,
+            }
+          : null,
       usedAt: iso(r.used_at),
       expiredAt: iso(r.expired_at),
       cancelledAt: iso(r.cancelled_at),

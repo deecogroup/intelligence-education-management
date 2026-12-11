@@ -156,6 +156,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // Lesson report (issue #92): the teacher's screen sits with the session page; from the class
   // detail it is read by the student-records roles of the branch (HR refused, AC6).
   "/teacher/sessions/[sessionId]/report": { action: "read", resource: "teacher_timetable" },
+  // A separate make-up lesson's sheet (issue #126): the booking's teacher, the owner and branch managers; the others are refused.
+  "/teacher/makeup/[bookingId]": { action: "read", resource: "makeup_booking_marks" },
   "/staff/classes/[classId]/sessions/[sessionId]/report": { action: "read", resource: "lesson_reports" },
   // Class tests and scores (issue #173): the student-records roles of the branch and a teacher of the class read
   // (the teacher's phone screens sit under /teacher/classes); HR is refused (AC3), another teacher's class is a 404 (AC4).
@@ -226,6 +228,8 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   "/staff/leave/parts/[partId]": LEAVE_PART_PLACEHOLDER,
   // The seeded absent notice of center A (branch 1): the other branch's manager gets the 404 page, the
   // roles without the permission are refused before any lookup.
+  // A booking that does not exist: the roles without the permission are refused before any lookup (#126).
+  "/teacher/makeup/[bookingId]": "00000000-0000-4000-8000-0000000000b0",
   "/staff/messages/[messageId]": `00000000-0000-4000-800b-${SEED.A.id.slice(-12)}`, // scripts/db/seed-lib.mts sentMessageSeedId
 };
 

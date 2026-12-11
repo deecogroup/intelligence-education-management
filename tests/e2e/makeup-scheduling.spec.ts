@@ -1,0 +1,246 @@
+import { mkdirSync } from "node:fs";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { addDays, toLocal } from "../../src/features/classes/plan";
+import { todayIn } from "../../src/lib/format/date";
+import { CENTER_A, centerUrl } from "./center-url";
+import {
+  deleteMakeupSchedulingOf,
+  deleteRosterFixture,
+  insertAttendance,
+  insertTimetableFixture,
+  makeupCreditPlace,
+  makeupCreditsOf,
+  moveBookingEarlier,
+  SEED,
+  syncMakeupMarks,
+  withMakeupSettingLock,
+  type RosterFixture,
+} from "./db";
+import { signIn } from "./sign-in";
+
+// Scheduling a make-up credit (issue #126) on the seeded fake center A, at 375 px and 1280 px.
+// Each test has a home class (a session that started 20 minutes ago, two students excused) and a target class
+// (a session three days ahead, teacher 2), both removed afterwards with the credits, places and bookings.
+// - AC1/AC2: a branch manager schedules the credit into the target session from the profile; the profile shows
+//   the booking, the class roster shows the "Học bù" chip, and "Hủy lịch" returns the credit.
+// - AC3/AC4: a separate lesson starting in 20 minutes (the teacher's marking window is open): the teacher opens
+//   "Điểm danh học bù" from the timetable, marks the student present and the profile shows "Đã học bù".
+// - Permissions: HR, the accountant and sales of branch 2 get no button on a branch 1 profile.
+// The tests rely on the make-up defaults (shared lock).
+const VN = "Asia/Ho_Chi_Minh";
+const A = SEED.A;
+const [B1] = A.branches;
+const [T1, T2] = A.records.schedule.teachers;
+const [starters] = A.records.courses;
+const NAMES = ["Học Viên Xếp Bù An (Mẫu)", "Học Viên Xếp Bù Bình (Mẫu)"];
+
+const isDesktop = (info: TestInfo) => info.project.name === "desktop";
+const tag = (info: TestInfo) => (isDesktop(info) ? "D" : "P");
+
+/** Optional screenshots for the PR (SHOTS_DIR=/tmp/shots/126): the main area without the header, toasts and navigation. */
+async function shot(page: Page, info: TestInfo, name: string, part?: Locator) {
+  const dir = process.env.SHOTS_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const path = `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`;
+  if (part) {
+    await part.screenshot({ path });
+    return;
+  }
+  await page.addStyleTag({ content: "header, nav[aria-label='Điều hướng chính'], [data-sonner-toaster] { visibility: hidden !important; }" });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(200);
+  await page.locator("main").first().screenshot({ path });
+}
+
+const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+type Case = { home: RosterFixture & { sessionIds: string[] }; target: RosterFixture & { sessionIds: string[]; code: string }; credits: { studentId: string; creditId: string; name: string }[] };
+const cases: Case[] = [];
+test.afterAll(async () => {
+  for (const c of cases.splice(0)) {
+    await deleteMakeupSchedulingOf(A, c.home.students.map((s) => s.id));
+    await deleteRosterFixture(A, c.target);
+    await deleteRosterFixture(A, c.home);
+  }
+});
+
+async function newCase(info: TestInfo): Promise<Case> {
+  const now = new Date();
+  const stamp = Date.now().toString(36);
+  const homeStart = new Date(now.getTime() - 20 * 60_000);
+  const home = await insertTimetableFixture(A, {
+    code: `E2E-MS-H${tag(info)}-${stamp}`.slice(0, 30),
+    branchId: B1.id,
+    courseId: starters.id,
+    teacherId: T2.id,
+    startDate: addDays(todayIn(VN, now), -7),
+    names: NAMES,
+    // Short, so it is over before the separate lesson that starts in 20 minutes (no clash for the student).
+    sessions: [{ startsAt: homeStart, endsAt: new Date(homeStart.getTime() + 10 * 60_000) }],
+  });
+  const targetStart = new Date(now.getTime() + 3 * 86_400_000);
+  const code = `E2E-MS-T${tag(info)}-${stamp}`.slice(0, 30);
+  const target = await insertTimetableFixture(A, {
+    code,
+    branchId: B1.id,
+    courseId: starters.id,
+    teacherId: T2.id,
+    startDate: addDays(todayIn(VN, now), -7),
+    names: ["Học Viên Lớp Đích (Mẫu)"],
+    sessions: [{ startsAt: targetStart, endsAt: new Date(targetStart.getTime() + 90 * 60_000) }],
+  });
+  await insertAttendance(A, home.sessionIds[0], home.students.map((s) => ({ studentId: s.id, status: "excused" })));
+  await syncMakeupMarks(A, home.sessionIds[0], home.students.map((s) => s.id));
+  const credits: Case["credits"] = [];
+  for (const s of home.students) {
+    const [c] = await makeupCreditsOf(A, s.id);
+    credits.push({ studentId: s.id, creditId: c.id, name: s.fullName });
+  }
+  const c = { home, target: { ...target, code }, credits };
+  cases.push(c);
+  return c;
+}
+
+const profile = (baseURL: string | undefined, studentId: string) => centerUrl(baseURL, CENTER_A.label, `/staff/students/${studentId}`);
+const section = (page: Page) => page.getByTestId("profile-makeup-credits");
+
+test("a branch manager schedules a credit into a session of another class, sees it on the roster, and cancels it", async ({ page, baseURL }, info) => {
+  await withMakeupSettingLock("shared", async () => {
+    const c = await newCase(info);
+    const [an] = c.credits;
+    await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+    await page.goto(profile(baseURL, an.studentId));
+    await expect(section(page).getByTestId("makeup-status")).toHaveText("Chưa dùng");
+    await shot(page, info, "profile-before");
+
+    await section(page).getByTestId("makeup-schedule").click();
+    const dialog = page.getByTestId("makeup-dialog");
+    await expect(dialog.getByRole("tab", { name: "Buổi học cùng khóa" })).toBeVisible();
+    await expect(dialog.getByRole("tab", { name: "Buổi học bù riêng" })).toBeVisible();
+    const option = dialog.locator(`[data-testid="makeup-session"][data-class-code="${c.target.code}"]`);
+    await expect(option).toBeVisible();
+    await expect(option.getByTestId("makeup-seats")).toContainText("1");
+    await option.click();
+    // The dialog is taller than the viewport: enlarge it for the picture.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size?.width ?? 1280, height: 1100 });
+    await shot(page, info, "dialog-session", dialog);
+    await page.setViewportSize(size ?? { width: 1280, height: 800 });
+    await dialog.getByTestId("makeup-submit").click();
+    await expect(dialog).toBeHidden();
+
+    await expect(section(page).getByTestId("makeup-status")).toHaveText("Đã xếp lịch");
+    await expect(section(page).getByTestId("makeup-detail").filter({ hasText: "Học bù:" })).toContainText(c.target.code);
+    await expect(section(page).getByTestId("makeup-move")).toBeVisible();
+    await expect(section(page).getByTestId("makeup-unschedule")).toBeVisible();
+    await noOverflow(page);
+    await shot(page, info, "profile-booked");
+    const place = await makeupCreditPlace(A, an.creditId);
+    expect(place).toMatchObject({ status: "scheduled", classSessionId: c.target.sessionIds[0], roomBookingId: null });
+
+    // The class roster of the target class shows the student with the chip and no "remove" button.
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/classes/${c.target.classId}?tab=roster`));
+    const row = page.locator("[data-roster-row]:visible, [data-roster-card]:visible").filter({ hasText: an.name }).first();
+    await expect(row).toBeVisible();
+    await expect(row.getByTestId("makeup-tag")).toHaveText("Học bù");
+    await noOverflow(page);
+    await shot(page, info, "roster-chip");
+
+    // Cancel the booking: the credit is available again and the student leaves the roster.
+    await page.goto(profile(baseURL, an.studentId));
+    await section(page).getByTestId("makeup-unschedule").click();
+    await page.getByTestId("makeup-unschedule-confirm").click();
+    await expect(section(page).getByTestId("makeup-status")).toHaveText("Chưa dùng");
+    expect(await makeupCreditPlace(A, an.creditId)).toMatchObject({ status: "available", classSessionId: null, roomBookingId: null });
+  });
+});
+
+test("a separate lesson: the teacher opens the make-up sheet from the timetable, marks present, and the profile shows it was used", async ({ page, baseURL }, info) => {
+  await withMakeupSettingLock("shared", async () => {
+    const c = await newCase(info);
+    const [, binh] = c.credits;
+    // 20 minutes from now in the center's time zone (the marking window opens 30 minutes before the start).
+    const at = toLocal(new Date(Date.now() + 20 * 60_000), VN);
+
+    await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+    await page.goto(profile(baseURL, binh.studentId));
+    await section(page).getByTestId("makeup-schedule").click();
+    const dialog = page.getByTestId("makeup-dialog");
+    await dialog.getByTestId("makeup-tab-separate").click();
+    await dialog.getByTestId("makeup-date").fill(at.date);
+    await dialog.getByTestId("makeup-time").fill(at.time);
+    await dialog.getByTestId("makeup-minutes").fill("60");
+    // Phone and desktop run in parallel: each takes a different free room.
+    const rooms = dialog.getByTestId("makeup-room");
+    await expect.poll(() => rooms.locator("option").count()).toBeGreaterThan(1);
+    const options = await rooms.locator("option").evaluateAll((o) => (o as HTMLOptionElement[]).filter((x) => x.value && !x.textContent?.includes("E2E-")).map((x) => x.value));
+    await rooms.selectOption(isDesktop(info) ? options[options.length - 1] : options[0]);
+    const teachers = dialog.getByTestId("makeup-teacher");
+    await teachers.selectOption(T1.id);
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size?.width ?? 1280, height: 1300 });
+    await shot(page, info, "dialog-separate", dialog);
+    await page.setViewportSize(size ?? { width: 1280, height: 800 });
+    await dialog.getByTestId("makeup-submit").click();
+    await expect(dialog).toBeHidden();
+    await expect(section(page).getByTestId("makeup-status")).toHaveText("Đã xếp lịch");
+    await expect(section(page).getByTestId("makeup-detail").filter({ hasText: "buổi học bù riêng" })).toBeVisible();
+    const place = await makeupCreditPlace(A, binh.creditId);
+    expect(place.status).toBe("scheduled");
+    expect(place.roomBookingId).not.toBeNull();
+    await page.context().clearCookies();
+
+    // Before the start the teacher sees the list but cannot mark (the booking can only be made for a future time,
+    // so the lesson is then moved 40 minutes earlier: it is under way now).
+    await signIn(page, baseURL, CENTER_A.label, "teacher");
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `/teacher/makeup/${place.roomBookingId}`));
+    await expect(page.getByTestId("makeup-mark-row")).toHaveCount(1);
+    await expect(page.getByTestId("makeup-mark-yes")).toHaveCount(0);
+    await page.context().clearCookies();
+    await moveBookingEarlier(A, place.roomBookingId!, 40);
+
+    // The teacher: the booking is on the timetable and the sheet marks the student present.
+    await signIn(page, baseURL, CENTER_A.label, "teacher");
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/teacher/timetable"));
+    const link = page.locator(`[data-testid="timetable-makeup"][href="/teacher/makeup/${place.roomBookingId}"]`);
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/teacher/makeup/${place.roomBookingId}$`));
+    const rows = page.getByTestId("makeup-mark-row");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(binh.name);
+    await noOverflow(page);
+    await shot(page, info, "teacher-sheet");
+    await rows.first().getByTestId("makeup-mark-yes").click();
+    await expect(rows.first().getByTestId("makeup-mark-present")).toBeVisible();
+    expect((await makeupCreditPlace(A, binh.creditId)).status).toBe("used");
+    await page.context().clearCookies();
+
+    await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+    await page.goto(profile(baseURL, binh.studentId));
+    await expect(section(page).getByTestId("makeup-status")).toHaveText("Đã học bù");
+    await expect(section(page).getByTestId("makeup-detail").filter({ hasText: "Đã học bù:" })).toBeVisible();
+    await expect(section(page).getByTestId("makeup-schedule")).toHaveCount(0);
+    await expect(section(page).getByTestId("makeup-unschedule")).toHaveCount(0);
+    await shot(page, info, "profile-used");
+  });
+});
+
+test("HR, the accountant and sales of another branch see no scheduling button", async ({ page, baseURL }, info) => {
+  await withMakeupSettingLock("shared", async () => {
+    const c = await newCase(info);
+    const [an] = c.credits;
+    for (const role of ["accountant", "hr"]) {
+      await signIn(page, baseURL, CENTER_A.label, role);
+      await page.goto(profile(baseURL, an.studentId));
+      await expect(page.getByTestId("makeup-schedule")).toHaveCount(0);
+      await expect(page.getByTestId("makeup-move")).toHaveCount(0);
+      await page.context().clearCookies();
+    }
+    // Sales of branch 2 cannot open a branch 1 profile.
+    await signIn(page, baseURL, CENTER_A.label, "sales");
+    await page.goto(profile(baseURL, an.studentId));
+    await expect(page.getByTestId("makeup-schedule")).toHaveCount(0);
+  });
+});
