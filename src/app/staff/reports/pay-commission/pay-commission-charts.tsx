@@ -97,8 +97,13 @@ export function PayCommissionDashboard({ report, previous, showBranch, view, hre
       : []),
   ];
 
-  // Trend: approved pay and approved commission, only the ones of similar size (the smaller is a tile).
-  const sections = trendSections(pay.total.approvedVnd, commission ? commission.total.approvedVnd : null);
+  // Trend: approved pay and approved commission, only the ones of similar size (the smaller is a tile). Size is a series'
+  // largest monthly value (docs/specs/reports.md section 2), not its total.
+  const peak = (pick: (m: string) => number) => Math.max(0, ...report.months.map(pick));
+  const sections = trendSections(
+    peak((m) => pay.byMonth[m]?.approvedVnd ?? 0),
+    commission ? peak((m) => commission.byMonth[m]?.approvedVnd ?? 0) : null,
+  );
   const trendDefs = TREND_SERIES.filter((s) => sections.includes(s.section));
   const trendSeries: TrendLineSeries[] = trendDefs.map((s, i) => ({
     key: s.key,

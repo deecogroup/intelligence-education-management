@@ -13,7 +13,6 @@ export type SeriesKey = "pay-approved" | "pay-draft" | "commission-approved" | "
 export type DrillKind = "payroll-periods" | "commission-statements" | "commission-lines" | null;
 
 export type FinanceSeries<C> = {
-  /** Also the `hide=` value in the URL. */
   key: SeriesKey;
   section: ReportSection;
   /** i18n key under payCommissionReport.charts.series (`<i18nKey>.label`, `<i18nKey>.short`). */
@@ -58,37 +57,3 @@ export const TREND_SERIES: readonly TrendSeries[] = [
   { key: "pay-approved", section: "pay", i18nKey: "pay", color: "chart-1", pattern: "solid", line: "solid", marker: "circle" },
   { key: "commission-approved", section: "commission", i18nKey: "commission", color: "chart-3", pattern: "solid", line: "dashed", marker: "square" },
 ];
-
-const KEYS_OF: Record<ReportSection, readonly SeriesKey[]> = {
-  pay: PAY_SERIES.map((s) => s.key),
-  commission: COMMISSION_SERIES.map((s) => s.key),
-};
-
-/**
- * `hide=` against the registry of the sections the caller may see (commission keys are unknown to a
- * caller without commission): unknown values dropped, and a section never loses its last series.
- */
-export function parseHiddenSeries(raw: string | string[] | undefined, sections: readonly ReportSection[]): SeriesKey[] {
-  const text = Array.isArray(raw) ? raw.join(",") : (raw ?? "");
-  const wanted = new Set(text.split(",").map((s) => s.trim()));
-  const out: SeriesKey[] = [];
-  for (const section of sections) {
-    const keys = KEYS_OF[section];
-    const hidden = keys.filter((k) => wanted.has(k));
-    if (hidden.length < keys.length) out.push(...hidden);
-  }
-  return out;
-}
-
-/** Series that stay visible, in registry order. */
-export function visibleOf<C>(all: readonly FinanceSeries<C>[], hidden: readonly SeriesKey[]): FinanceSeries<C>[] {
-  return all.filter((s) => !hidden.includes(s.key));
-}
-
-/** Next `hide` list when the legend item `key` is followed; null when that would hide the last visible series of its section. */
-export function toggleHidden(hidden: readonly SeriesKey[], key: SeriesKey, section: ReportSection): SeriesKey[] | null {
-  if (hidden.includes(key)) return hidden.filter((k) => k !== key);
-  const inSection = KEYS_OF[section];
-  if (inSection.every((k) => k === key || hidden.includes(k))) return null;
-  return [...hidden, key];
-}

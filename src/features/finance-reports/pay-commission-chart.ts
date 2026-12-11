@@ -45,14 +45,15 @@ export const SIMILAR_MAGNITUDE = 1 / 5;
 
 /**
  * The sections drawn as lines of the trend: both approved totals when they are of similar size, otherwise only the larger
- * (the smaller is tile-only, report-dashboards.md section 4). Without commission (HR) only pay. Totals are approved amounts.
+ * (the smaller is tile-only, report-dashboards.md section 4). Without commission (HR) only pay. The inputs are each series'
+ * largest monthly approved amount (reports.md section 2), never totals and never drafts.
  */
-export function trendSections(payApprovedVnd: number, commissionApprovedVnd: number | null): ("pay" | "commission")[] {
-  if (commissionApprovedVnd === null) return ["pay"];
-  const big = Math.max(payApprovedVnd, commissionApprovedVnd);
-  const small = Math.min(payApprovedVnd, commissionApprovedVnd);
+export function trendSections(payApprovedPeakVnd: number, commissionApprovedPeakVnd: number | null): ("pay" | "commission")[] {
+  if (commissionApprovedPeakVnd === null) return ["pay"];
+  const big = Math.max(payApprovedPeakVnd, commissionApprovedPeakVnd);
+  const small = Math.min(payApprovedPeakVnd, commissionApprovedPeakVnd);
   if (big === 0 || small >= big * SIMILAR_MAGNITUDE) return ["pay", "commission"];
-  return [payApprovedVnd >= commissionApprovedVnd ? "pay" : "commission"];
+  return [payApprovedPeakVnd >= commissionApprovedPeakVnd ? "pay" : "commission"];
 }
 
 export type RankedBranch = { id: string; name: string; value: number };

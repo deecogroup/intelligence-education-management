@@ -27,7 +27,7 @@ import { SEED_PASSWORD, signIn } from "./sign-in";
 // - AC5: sales and teachers: no menu entry, refusal page, 403 on the export.
 // The seeded pay periods (2020) lie outside the 24 months of the picker, so the report cannot show them. Approved
 // statements cannot be deleted, so this spec creates none: it adds ONE draft period per project in a free week of
-// the last 12 months, computed from the tenant-local current month (phone: months -12..-7, desktop: -6..-1; the
+// the last 12 months, computed from the tenant-local current month (phone: months -11..-7, desktop: -6..-1, both inside the 12 months preset; the
 // picker covers the current month and the 23 before it) with a priced teacher at branch 1 (2 taught sessions, 200.000 each = 400.000
 // draft) and an unpriced session at branch 2, and removes all of it afterwards. The commission section is read from
 // the seed (unfiled commission lines of the current month) with consistency checks, as other specs may file them.
@@ -55,13 +55,13 @@ test.beforeAll(async ({}, info) => {
   // Month -k = k months before the current tenant-local month; a window is [first of month -a, first of month -b).
   const now = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()) + "T00:00:00Z");
   const first = (back: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 10);
-  const [from, to] = isDesktop(info) ? [first(6), first(0)] : [first(12), first(6)];
+  const [from, to] = isDesktop(info) ? [first(6), first(0)] : [first(11), first(6)];
   const p = await insertFreePayrollPeriod(SEED.A, from, to, 7);
   periodStarts.push(p.startsOn);
   month = p.startsOn.slice(0, 7);
   // Another month of the same window (the window's first month, or its second if the fixture is in the first).
   const windowFirst = from.slice(0, 7);
-  otherMonth = month === windowFirst ? first(isDesktop(info) ? 5 : 11).slice(0, 7) : windowFirst;
+  otherMonth = month === windowFirst ? first(isDesktop(info) ? 5 : 10).slice(0, 7) : windowFirst;
   const base = Date.parse(p.startsOn);
   const day = (d: number) => new Date(base + (d - 1) * 86_400_000).toISOString().slice(0, 10);
   const key = `${info.project.name}-${Date.now().toString(36)}`;
