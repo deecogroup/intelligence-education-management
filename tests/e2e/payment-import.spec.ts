@@ -341,7 +341,9 @@ async function api(browser: import("@playwright/test").Browser, baseURL: string 
   const context = await browser.newContext({ userAgent: ua });
   await signIn(await context.newPage(), baseURL, center, role);
   const cookie = (await context.cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
-  const headers = { host: new URL(centerUrl(baseURL, center)).host, cookie, "user-agent": ua };
+  // The Origin a page of the center sends: mutating routes refuse a request without one (#255).
+  const url = new URL(centerUrl(baseURL, center));
+  const headers = { host: url.host, cookie, "user-agent": ua, origin: url.origin };
   return { context, headers, ua, request: context.request };
 }
 

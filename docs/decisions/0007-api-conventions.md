@@ -190,13 +190,24 @@ type Result<T> =
   would allow one center's page to post to another's. Mutating Route Handlers call the shared
   `isSameOriginRequest(headers)` helper (`src/lib/auth/origin.ts`, platform-owned): it refuses
   a mismatched `Origin` (host differs, or `null`) and a browser-reported `Sec-Fetch-Site` of
-  `cross-site` or `same-site` (another subdomain), with 403 `auth.forbidden` (not audited). A
-  request with **no** `Origin` and no `Sec-Fetch-Site` passes: that is a non-browser client,
-  which cannot carry a victim's cookies; this is the same as the built-in Server Action check.
-  Follow-up (open): decide whether mutating Route Handlers should also reject a missing `Origin`
-  outright, once the clients that call them are all known. Webhooks instead verify the
-  provider's signature. `GET` never
-  mutates.
+  `cross-site` or `same-site` (another subdomain), with 403 `auth.forbidden` (not audited).
+  *Amended 2026-12-11 (issue #255):* it also refuses a request with **no** `Origin`, whatever
+  `Sec-Fetch-Site` says (a `Sec-Fetch-Site` alone never stands in for `Origin`). Reasons:
+  browsers send `Origin` on every POST, PUT, PATCH and DELETE (Fetch standard), so our own pages
+  always have one, and a missing `Origin` from a browser can only come from something unusual
+  (an old browser, an extension or a proxy stripping it) that we would rather refuse than trust;
+  and none of the callers of these routes is a non-browser client (the import wizard is the only
+  one; health checks, metrics, the worker and CI only use `GET` on routes without the check).
+  Earlier, a request without `Origin` passed as "a non-browser client", the same rule as the
+  built-in Server Action check; that rule is kept for Server Actions (Next.js owns it), but the
+  three public auth actions that call `isSameOriginRequest` (forgot and reset password, accept
+  invitation) now also need an `Origin`. Callers without a browser are an explicit allowlist:
+  a mutating Route Handler that does not call the check (a webhook, a future `/api/v1/`) must be
+  listed in `NON_BROWSER_MUTATING_ROUTES` in `src/app/entry-points.test.ts` with what protects
+  it instead, and that test fails for any other mutating handler without the check. Such routes
+  never use the session cookie: webhooks verify the provider's signature, a public API its own
+  token. Scripts and tests that call a mutating route send the center's `Origin`, as a page
+  would (the check compares hosts only). `GET` never mutates.
 - **Rate limits:** sign-in per `0004`. Other abusable or expensive operations (one-time codes,
   exports, imports, message sends) use the same Postgres-backed limiter keyed by tenant and
   user or IP, return `rate_limited`, and read limits from environment variables. Coarse per-IP
