@@ -21,8 +21,8 @@ describe("KpiTile", () => {
   it("prints the label and short value, with the full amount as the accessible name of the value", () => {
     const out = renderToStaticMarkup(<KpiTile {...base} />);
     expect(out).toContain("Tiền thu trong tháng");
-    expect(out).toContain('aria-label="12.500.000 ₫"');
-    expect(out).toContain(">12,5 triệu<");
+    expect(out).toContain('<span aria-hidden="true">12,5 triệu</span><span class="sr-only">12.500.000 ₫</span>');
+    expect(out).not.toMatch(/<span[^>]*aria-label/);
   });
   it("is a plain block without href and one link with href", () => {
     expect(renderToStaticMarkup(<KpiTile {...base} />)).not.toContain("<a ");

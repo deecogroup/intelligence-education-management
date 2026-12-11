@@ -25,6 +25,11 @@ describe("Sparkline", () => {
     expect(out).toContain("<polyline");
     expect(out).not.toContain("<a ");
   });
+  it("is hidden from assistive technology, not an unnamed image, without a summary", () => {
+    const out = renderToStaticMarkup(<Sparkline values={[1, 2]} ariaLabel="" />);
+    expect(out).toContain('aria-hidden="true"');
+    expect(out).not.toContain('role="img"');
+  });
   it("renders nothing without values", () => {
     expect(renderToStaticMarkup(<Sparkline values={[]} ariaLabel="x" />)).toBe("");
   });

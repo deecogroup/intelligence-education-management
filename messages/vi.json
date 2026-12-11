@@ -290,7 +290,7 @@
         "b": "Chi nhánh Mẫu B"
       },
       "kpi": {
-        "collected": "Tiền thu trong tháng",
+        "collected": "Tiền thu",
         "refund": "Hoàn học phí",
         "net": "Thu ròng",
         "outstanding": "Công nợ",
@@ -298,10 +298,10 @@
       },
       "unitStudents": "{count} học viên",
       "trendTitle": "Diễn biến theo tháng",
-      "trendSubtitle": "Tiền thu và hoàn học phí, 6 tháng gần nhất",
+      "trendSubtitle": "Tiền thu và doanh thu đã ghi nhận, 6 tháng gần nhất",
       "series": {
         "collected": "Tiền thu",
-        "refund": "Hoàn học phí"
+        "earned": "Doanh thu đã ghi nhận"
       },
       "monthLabel": "Tháng {month}/{year}",
       "monthShort": "T{month}",
@@ -327,6 +327,7 @@
       "tableCollected": "Tiền thu",
       "tableRefund": "Hoàn học phí",
       "tableNet": "Thu ròng",
+      "tableEarned": "Doanh thu đã ghi nhận",
       "emptyTitle": "Trạng thái trống",
       "loadingTitle": "Trạng thái đang tải",
       "compact": {

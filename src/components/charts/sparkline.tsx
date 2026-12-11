@@ -22,7 +22,8 @@ export function sparkPoints(values: readonly number[], width = SPARK_W, height =
   }));
 }
 
-export function Sparkline({ values, ariaLabel, className, testId }: { values: readonly number[]; ariaLabel: string; className?: string; testId?: string }) {
+/** Without `ariaLabel` (or with an empty one) the sparkline is purely decorative and hidden from assistive technology, never an unnamed image. */
+export function Sparkline({ values, ariaLabel, className, testId }: { values: readonly number[]; ariaLabel?: string; className?: string; testId?: string }) {
   const pts = sparkPoints(values);
   if (pts.length === 0) return null;
   const line = pts.map((p) => `${p.x},${p.y}`).join(" ");
@@ -30,8 +31,9 @@ export function Sparkline({ values, ariaLabel, className, testId }: { values: re
   const area = pts.length > 1 ? `${pts[0].x},${SPARK_H} ${line} ${last.x},${SPARK_H}` : null;
   return (
     <svg
-      role="img"
-      aria-label={ariaLabel}
+      role={ariaLabel ? "img" : undefined}
+      aria-label={ariaLabel || undefined}
+      aria-hidden={ariaLabel ? undefined : true}
       viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
       width={SPARK_W}
       height={SPARK_H}

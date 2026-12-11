@@ -71,8 +71,11 @@ export function KpiTile({ label, value, valueFull, delta, spark, sparkLabel, pro
         <span className="min-w-0 text-sm leading-snug text-muted-foreground">{label}</span>
         {provisionalLabel ? <span className="rounded-sm border border-dashed border-foreground px-1.5 text-xs text-foreground">{provisionalLabel}</span> : null}
       </span>
-      <span className="min-w-0 text-2xl leading-none font-semibold tracking-tight tabular-nums lg:text-3xl" aria-label={valueFull ?? value} data-testid={`${testId}-value`}>
-        {value}
+      {/* aria-label is not allowed on a generic span (ARIA 1.2) and is dropped by some screen readers: the short form is
+          hidden from them and the full amount is read from visually hidden text instead. */}
+      <span className="min-w-0 text-2xl leading-none font-semibold tracking-tight tabular-nums lg:text-3xl" data-testid={`${testId}-value`}>
+        <span aria-hidden>{value}</span>
+        <span className="sr-only">{valueFull ?? value}</span>
       </span>
       {delta || note || hasSpark ? (
         <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -80,7 +83,7 @@ export function KpiTile({ label, value, valueFull, delta, spark, sparkLabel, pro
             {delta ? <DeltaChip delta={delta} testId={`${testId}-delta`} /> : null}
             {note ? <span className="text-xs text-muted-foreground">{note}</span> : null}
           </span>
-          {hasSpark && spark ? <Sparkline values={spark} ariaLabel={sparkLabel ?? ""} className="h-[21px] w-[72px] sm:h-7 sm:w-24" testId={`${testId}-spark`} /> : null}
+          {hasSpark && spark ? <Sparkline values={spark} ariaLabel={sparkLabel} className="h-[21px] w-[72px] sm:h-7 sm:w-24" testId={`${testId}-spark`} /> : null}
         </span>
       ) : null}
     </>

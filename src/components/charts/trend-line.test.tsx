@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { axisTicks, linePoints, TrendLine, type TrendLineGroup, type TrendLineSeries } from "./trend-line";
+import { axisTicks, linePoints, lineSegments, TrendLine, type TrendLineGroup, type TrendLineSeries } from "./trend-line";
 import { columnCentre, niceMax, topPercent } from "./scale";
 
 describe("scale helpers for lines", () => {
@@ -66,7 +66,19 @@ describe("TrendLine", () => {
     const out = html([group("1", 10, 2, { href: null })]);
     expect(out).toContain('role="img"');
     const four: TrendLineSeries[] = [...series, { ...series[0], key: "c" }, { ...series[0], key: "d" }];
-    expect(html([group("1", 1, 1), group("2", 2, 2)], four).match(/<polyline/g)).toHaveLength(3);
+    const withAll = (g: TrendLineGroup) => ({ ...g, points: [...g.points, { seriesKey: "c", value: 1, valueText: "1" }, { seriesKey: "d", value: 1, valueText: "1" }] });
+    const out4 = html([withAll(group("1", 1, 1)), withAll(group("2", 2, 2))], four);
+    expect(out4.match(/<polyline/g)).toHaveLength(3);
+    expect(out4).not.toContain('data-series="d"');
+  });
+  it("breaks the line at a month without a point instead of drawing it through zero", () => {
+    expect(lineSegments([10, null, 30, 40], 100)).toEqual([[{ x: 12.5, y: 90 }], [{ x: 62.5, y: 70 }, { x: 87.5, y: 60 }]]);
+    const gap = group("2", 20, 4);
+    gap.points = gap.points.filter((p) => p.seriesKey !== "b");
+    const out = html([group("1", 10, 2), gap, group("3", 30, 6), group("4", 40, 8)]);
+    expect(out.match(/data-series="a"/g)).toHaveLength(1);
+    expect(out.match(/data-series="b"/g)).toHaveLength(1);
+    expect(out).not.toContain('data-testid="t-point-b-2"');
   });
   it("does not draw a line for a single month, only its markers", () => {
     const out = html([group("1", 10, 2)]);

@@ -57,6 +57,26 @@ export function linePoints(values: readonly number[], max: number): { x: number;
   return values.map((v, i) => ({ x: columnCentre(i, values.length), y: topPercent(v, max) }));
 }
 
+/**
+ * Runs of consecutive months that have a point for the series. A month without a point (no target set that month, a
+ * series that did not exist yet) breaks the line instead of drawing it through zero (reports.md section 2: no target
+ * cell, not a zero). Each run keeps its points in the 0..100 plot space.
+ */
+export function lineSegments(values: readonly (number | null)[], max: number): { x: number; y: number }[][] {
+  const out: { x: number; y: number }[][] = [];
+  let run: { x: number; y: number }[] = [];
+  values.forEach((v, i) => {
+    if (v === null) {
+      if (run.length > 0) out.push(run);
+      run = [];
+      return;
+    }
+    run.push({ x: columnCentre(i, values.length), y: topPercent(v, max) });
+  });
+  if (run.length > 0) out.push(run);
+  return out;
+}
+
 /** Round axis ticks from the top (max) to zero: `[max, 4/5, 3/5, 2/5, 1/5, 0]`. */
 export function axisTicks(max: number): number[] {
   return Array.from({ length: TICKS + 1 }, (_, i) => (max * (TICKS - i)) / TICKS);
@@ -89,7 +109,7 @@ export function TrendLine({
   testId: string;
 }) {
   const shown = series.slice(0, MAX_TREND_SERIES);
-  const valueOf = (g: TrendLineGroup, key: string) => g.points.find((p) => p.seriesKey === key)?.value ?? 0;
+  const valueOf = (g: TrendLineGroup, key: string) => g.points.find((p) => p.seriesKey === key)?.value ?? null;
   const max = niceMax(Math.max(0, ...groups.flatMap((g) => g.points.filter((p) => shown.some((s) => s.key === p.seriesKey)).map((p) => p.value))));
   const ticks = axisTicks(max);
   const n = groups.length;
@@ -120,14 +140,18 @@ export function TrendLine({
           )}
           <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
             {shown.map((s) => {
-              const pts = linePoints(groups.map((g) => valueOf(g, s.key)), max);
-              const line = pts.map((p) => `${p.x},${p.y}`).join(" ");
+              const segments = lineSegments(groups.map((g) => valueOf(g, s.key)), max).filter((pts) => pts.length > 1);
               return (
                 <g key={s.key}>
-                  {s.area && pts.length > 1 ? <polygon points={`${pts[0].x},100 ${line} ${pts[pts.length - 1].x},100`} className={FILL_CLASS[s.color]} opacity={0.07} /> : null}
-                  {pts.length > 1 ? (
-                    <polyline points={line} fill="none" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={DASH[s.line]} vectorEffect="non-scaling-stroke" className={STROKE_CLASS[s.color]} data-series={s.key} />
-                  ) : null}
+                  {segments.map((pts) => {
+                    const line = pts.map((p) => `${p.x},${p.y}`).join(" ");
+                    return (
+                      <g key={`${pts[0].x}`}>
+                        {s.area ? <polygon points={`${pts[0].x},100 ${line} ${pts[pts.length - 1].x},100`} className={FILL_CLASS[s.color]} opacity={0.07} /> : null}
+                        <polyline points={line} fill="none" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={DASH[s.line]} vectorEffect="non-scaling-stroke" className={STROKE_CLASS[s.color]} data-series={s.key} />
+                      </g>
+                    );
+                  })}
                 </g>
               );
             })}

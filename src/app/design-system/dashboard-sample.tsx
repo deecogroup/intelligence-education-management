@@ -20,6 +20,12 @@ const COLLECTED = [38_200_000, 41_500_000, 36_900_000, 44_800_000, 47_300_000, 3
 const REFUND = [1_200_000, 0, 2_500_000, 900_000, 1_800_000, 600_000];
 const MONTHS = [7, 8, 9, 10, 11, 12];
 const OUTSTANDING = [16_100_000, 17_400_000, 16_900_000, 18_200_000, 17_600_000, 16_500_000];
+// Earned revenue: same unit and similar size as cash, so the two share the trend chart. Refunds (about 1/30 of cash)
+// do not: they are a tile with a sparkline (report-dashboards.md section 4, "series of similar size").
+const EARNED = [35_600_000, 37_900_000, 39_100_000, 40_200_000, 41_800_000, 27_400_000];
+// The previous period (January to June 2026): flows as totals, the balance at its end (reports.md section 1 item 2).
+const PREVIOUS = { collected: 228_400_000, refund: 5_100_000, outstanding: 15_300_000 };
+const sum = (v: readonly number[]) => v.reduce((a, x) => a + x, 0);
 
 export function DashboardSample() {
   const t = useTranslations("designSystem.dashboard");
@@ -46,14 +52,16 @@ export function DashboardSample() {
   const last = COLLECTED.length - 1;
   const net = COLLECTED.map((v, i) => v - REFUND[i]);
   const tableHref = `#${TABLE_ID}`;
-  const tile = (key: string, label: string, v: number[], moreIsBetter: boolean | null, provisional = false) => (
+  // A tile shows the figure of the selected period against the period before: a flow is the total of its months, a
+  // balance its value at the end. The sparkline is the period's months.
+  const tile = (key: string, label: string, v: number[], figure: number, previous: number, moreIsBetter: boolean | null, provisional = false) => (
     <KpiTile
       key={key}
       testId={`sample-kpi-${key}`}
       label={label}
-      value={short(v[last])}
-      valueFull={formatVnd(v[last])}
-      delta={delta(v[last], v[last - 1], moreIsBetter)}
+      value={short(figure)}
+      valueFull={formatVnd(figure)}
+      delta={delta(figure, previous, moreIsBetter)}
       spark={v}
       sparkLabel={sparkLabel(v)}
       provisionalLabel={provisional ? r("provisional") : undefined}
@@ -63,14 +71,14 @@ export function DashboardSample() {
 
   const series: TrendLineSeries[] = [
     { key: "collected", label: t("series.collected"), color: "chart-1", line: "solid", marker: "circle", area: true },
-    { key: "refund", label: t("series.refund"), color: "chart-3", line: "dashed", marker: "square" },
+    { key: "earned", label: t("series.earned"), color: "chart-3", line: "dashed", marker: "square" },
   ];
   const groups: TrendLineGroup[] = MONTHS.map((m, i) => {
     const current = i === last;
     const month = t("monthLabel", { month: m, year: 2026 });
     const vals = [
       { seriesKey: "collected", value: COLLECTED[i], valueText: short(COLLECTED[i]), provisional: current },
-      { seriesKey: "refund", value: REFUND[i], valueText: short(REFUND[i]), provisional: current },
+      { seriesKey: "earned", value: EARNED[i], valueText: short(EARNED[i]), provisional: current },
     ];
     return {
       key: String(m),
@@ -130,10 +138,10 @@ export function DashboardSample() {
         testId="sample-filters"
       />
       <KpiRow testId="sample-kpis">
-        {tile("collected", t("kpi.collected"), COLLECTED, true, true)}
-        {tile("refund", t("kpi.refund"), REFUND, false, true)}
-        {tile("net", t("kpi.net"), net, true, true)}
-        {tile("outstanding", t("kpi.outstanding"), OUTSTANDING, false)}
+        {tile("collected", t("kpi.collected"), COLLECTED, sum(COLLECTED), PREVIOUS.collected, true, true)}
+        {tile("refund", t("kpi.refund"), REFUND, sum(REFUND), PREVIOUS.refund, false, true)}
+        {tile("net", t("kpi.net"), net, sum(net), PREVIOUS.collected - PREVIOUS.refund, true, true)}
+        {tile("outstanding", t("kpi.outstanding"), OUTSTANDING, OUTSTANDING[last], PREVIOUS.outstanding, false)}
       </KpiRow>
       <DashboardPanel testId="sample-trend-panel" title={t("trendTitle")} subtitle={t("trendSubtitle")} helpLabel={r("help")} help={t("helpBody")}>
         <TrendLine series={series} groups={groups} axisText={short} caption={t("trendTitle")} testId="sample-trend" />
@@ -156,6 +164,7 @@ export function DashboardSample() {
                 <TableHead className="text-right">{t("tableCollected")}</TableHead>
                 <TableHead className="text-right">{t("tableRefund")}</TableHead>
                 <TableHead className="text-right">{t("tableNet")}</TableHead>
+                <TableHead className="text-right">{t("tableEarned")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -165,6 +174,7 @@ export function DashboardSample() {
                   <TableCell className="text-right tabular-nums">{formatVnd(COLLECTED[i])}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatVnd(REFUND[i])}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatVnd(net[i])}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatVnd(EARNED[i])}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
