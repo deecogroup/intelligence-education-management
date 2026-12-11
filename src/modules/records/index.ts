@@ -88,6 +88,7 @@ export {
   type EarnedTuitionQuery,
   type EarnedTuitionReport,
 } from "./earned-tuition";
+export { getDiscountMonths, type DiscountMonthCell, type DiscountMonths } from "./discounts";
 export {
   computeEarnedTuitionLine,
   earnedToDate,

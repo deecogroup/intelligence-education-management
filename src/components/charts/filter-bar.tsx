@@ -8,7 +8,12 @@ import { cn } from "@/lib/utils";
 // (hide=, month=) are carried through as hidden inputs and in every preset link. Server component.
 export const PRESET_MONTHS = [1, 3, 6, 12] as const;
 export type PresetMonths = (typeof PRESET_MONTHS)[number];
-export type Preset = { key: string; label: string; href: string; active: boolean };
+export type Preset = {
+  key: string;
+  label: string;
+  href: string;
+  active: boolean;
+};
 
 /** Builds `path?a=1&b=2` from the defined values; `undefined`, `null` and empty strings are dropped, so a link never carries an empty parameter. */
 export function filterHref(path: string, params: Record<string, string | number | null | undefined>): string {
@@ -20,10 +25,24 @@ export function filterHref(path: string, params: Record<string, string | number 
 
 /** One preset per entry of `PRESET_MONTHS` (this month, 3, 6, 12 months); `labels` come from the i18n files. `active` is the current `months`. */
 export function periodPresets(path: string, params: Record<string, string | number | null | undefined>, active: number | null, labels: Record<PresetMonths, string>, param = "months"): Preset[] {
-  return PRESET_MONTHS.map((m) => ({ key: String(m), label: labels[m], href: filterHref(path, { ...params, [param]: m }), active: active === m }));
+  return PRESET_MONTHS.map((m) => ({
+    key: String(m),
+    label: labels[m],
+    href: filterHref(path, { ...params, [param]: m }),
+    active: active === m,
+  }));
 }
 
 export type BranchOption = { id: string; name: string };
+/** A single-period select (a report that works on one month end has no presets): a native select in the same GET form. */
+export type PeriodSelect = {
+  label: string;
+  name: string;
+  value: string;
+  options: { value: string; label: string }[];
+};
+
+const SELECT_CLASS = "h-touch min-w-0 max-w-48 rounded-md border border-input bg-background px-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none max-sm:min-w-36 max-sm:flex-1 lg:h-9";
 
 export function FilterBar({
   action,
@@ -31,6 +50,7 @@ export function FilterBar({
   presets,
   presetsLabel,
   branch,
+  period,
   hidden,
   actions,
   applyLabel,
@@ -43,7 +63,14 @@ export function FilterBar({
   presets: Preset[];
   presetsLabel: string;
   /** Rendered only for users who may see more than one branch. */
-  branch?: { label: string; allLabel: string; value: string | null; options: BranchOption[] };
+  branch?: {
+    label: string;
+    allLabel: string;
+    value: string | null;
+    options: BranchOption[];
+  };
+  /** A month (or other single period) select next to the branch picker; `presets` may then be empty. */
+  period?: PeriodSelect;
   /** Parameters to keep when the form is submitted (hide=, months=). */
   hidden?: Record<string, string | number | null | undefined>;
   /** Right-aligned slot: the export button. */
@@ -53,44 +80,59 @@ export function FilterBar({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card p-2 shadow-sm lg:p-3" role="search" aria-label={label} data-testid={testId}>
-      <nav aria-label={presetsLabel} className="min-w-0 max-sm:w-full">
-        <ul className="flex gap-1 rounded-lg bg-muted p-1">
-          {presets.map((p) => (
-            <li key={p.key} className="max-sm:flex-1">
-              <Link
-                href={p.href}
-                aria-current={p.active ? "true" : undefined}
-                data-testid={`${testId}-preset-${p.key}`}
-                className={cn(
-                  "inline-flex min-h-touch min-w-touch items-center justify-center rounded-md px-2 text-sm max-sm:w-full sm:px-3 font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8",
-                  p.active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {p.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      {branch ? (
-        <form method="get" action={action} className="flex min-w-0 items-center gap-2" data-testid={`${testId}-branch-form`}>
-          {Object.entries(hidden ?? {}).map(([k, v]) => (v === undefined || v === null || v === "" ? null : <input key={k} type="hidden" name={k} value={String(v)} />))}
-          <label htmlFor={`${testId}-branch`} className="sr-only">
-            {branch.label}
-          </label>
-          <select
-            id={`${testId}-branch`}
-            name="branch"
-            defaultValue={branch.value ?? ""}
-            className="h-touch min-w-0 max-w-48 rounded-md border border-input bg-background px-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:h-9"
-          >
-            <option value="">{branch.allLabel}</option>
-            {branch.options.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
+      {presets.length > 0 ? (
+        <nav aria-label={presetsLabel} className="min-w-0 max-sm:w-full">
+          <ul className="flex gap-1 rounded-lg bg-muted p-1">
+            {presets.map((p) => (
+              <li key={p.key} className="max-sm:flex-1">
+                <Link
+                  href={p.href}
+                  aria-current={p.active ? "true" : undefined}
+                  data-testid={`${testId}-preset-${p.key}`}
+                  className={cn(
+                    "inline-flex min-h-touch min-w-touch items-center justify-center rounded-md px-2 text-sm max-sm:w-full sm:px-3 font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8",
+                    p.active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {p.label}
+                </Link>
+              </li>
             ))}
-          </select>
+          </ul>
+        </nav>
+      ) : null}
+      {branch || period ? (
+        <form method="get" action={action} className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full" data-testid={`${testId}-branch-form`}>
+          {Object.entries(hidden ?? {}).map(([k, v]) => (v === undefined || v === null || v === "" ? null : <input key={k} type="hidden" name={k} value={String(v)} />))}
+          {period ? (
+            <>
+              <label htmlFor={`${testId}-period`} className="sr-only">
+                {period.label}
+              </label>
+              <select id={`${testId}-period`} name={period.name} defaultValue={period.value} className={SELECT_CLASS}>
+                {period.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : null}
+          {branch ? (
+            <>
+              <label htmlFor={`${testId}-branch`} className="sr-only">
+                {branch.label}
+              </label>
+              <select id={`${testId}-branch`} name="branch" defaultValue={branch.value ?? ""} className={SELECT_CLASS}>
+                <option value="">{branch.allLabel}</option>
+                {branch.options.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : null}
           <button type="submit" className="inline-flex h-touch items-center rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:h-9">
             {applyLabel}
           </button>
