@@ -135,7 +135,7 @@ test("the owner adds leads to a planned class; the manager gets the minimum aler
   await page.getByTestId("notification-bell").click();
   await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff/notifications"));
   const alert = page.getByTestId("notification").filter({ hasText: `Lớp ${f.code}` });
-  await expect(alert).toHaveText(new RegExp(`Lớp ${f.code} \\(${B1.name.replace(/[()]/g, "\\$&")}\\) đã đủ sĩ số tối thiểu để mở\\.`));
+  await expect(alert).toHaveText(new RegExp(`Lớp ${f.code} tại ${B1.name.replace(/[()]/g, "\\$&")} đã đủ sĩ số tối thiểu để mở\\.`));
   await expect(alert).toHaveAttribute("data-kind", "waiting_list.minimum_reached");
   await noOverflow(page);
   await shot(page, info, "bell-alert");

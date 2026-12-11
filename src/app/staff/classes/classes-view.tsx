@@ -469,7 +469,10 @@ function ClassForm({
 
         {!cls && scheduleLaterEnabled && (
           <label className="flex min-h-touch cursor-pointer items-start gap-3 rounded-md border p-3 text-sm md:min-h-0" data-testid="schedule-later">
-            <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={scheduleLater} onChange={(e) => setScheduleLater(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={scheduleLater} onChange={(e) => {
+                setScheduleLater(e.target.checked);
+                setError(null); // errors shown for a required teacher or room no longer apply
+              }} />
             <span className="flex flex-col gap-1">
               <span className="font-medium">{t("form.scheduleLater")}</span>
               <span className="text-xs text-muted-foreground">{t("form.scheduleLaterHint")}</span>

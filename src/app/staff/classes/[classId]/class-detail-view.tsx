@@ -182,13 +182,20 @@ export function ClassDetailView({
 type ClassTab = "sessions" | "roster" | "assessments" | "waiting";
 export function ClassTabs({ classId, tab, tabs }: { classId: string; tab: ClassTab; tabs: ClassTab[] }) {
   const t = useTranslations("classes");
+  const nav = useRef<HTMLElement>(null);
+  // Four tabs do not fit a phone: the bar scrolls sideways and opens with the current tab in view.
+  useEffect(() => {
+    const el = nav.current;
+    const current = el?.querySelector<HTMLElement>("[aria-current=page]");
+    if (el && current && el.scrollWidth > el.clientWidth) el.scrollLeft = current.offsetLeft - (el.clientWidth - current.offsetWidth) / 2;
+  }, [tab]);
   const item = (key: ClassTab, href: string) => (
     <Link
       key={key}
       href={href}
       scroll={false}
       aria-current={tab === key ? "page" : undefined}
-      className={`inline-flex min-h-touch flex-1 items-center justify-center rounded-sm px-4 text-sm font-medium md:h-9 md:min-h-0 md:flex-none ${
+      className={`inline-flex min-h-touch shrink-0 flex-1 items-center justify-center whitespace-nowrap rounded-sm px-3 text-sm font-medium outline-none md:px-4 focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:min-h-0 md:flex-none ${
         tab === key ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
       }`}
     >
@@ -196,7 +203,7 @@ export function ClassTabs({ classId, tab, tabs }: { classId: string; tab: ClassT
     </Link>
   );
   return (
-    <nav aria-label={t("detail.tabs.label")} className="flex gap-1 self-stretch rounded-md bg-muted p-1 md:self-start" data-testid="class-tabs">
+    <nav ref={nav} aria-label={t("detail.tabs.label")} className="relative flex gap-1 self-stretch overflow-x-auto rounded-md bg-muted p-1 md:self-start" data-testid="class-tabs">
       {tabs.map((k) => item(k, k === "sessions" ? `/staff/classes/${classId}` : k === "assessments" ? `/staff/classes/${classId}/assessments` : `/staff/classes/${classId}?tab=${k}`))}
     </nav>
   );

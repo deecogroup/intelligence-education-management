@@ -6892,7 +6892,7 @@
       "withdrawn": "{name} đã hủy đơn xin nghỉ {range}.",
       "approved": "{branch} đã duyệt đơn xin nghỉ {range} của bạn.",
       "declined": "{branch} đã từ chối đơn xin nghỉ {range} của bạn.",
-      "waitingListMinimum": "Lớp {code} ({branch}) đã đủ sĩ số tối thiểu để mở."
+      "waitingListMinimum": "Lớp {code} tại {branch} đã đủ sĩ số tối thiểu để mở."
     },
     "note": "Ghi chú: {note}",
     "openWaitingList": "Xem danh sách chờ"
