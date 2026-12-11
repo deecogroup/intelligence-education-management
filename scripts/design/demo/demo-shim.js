@@ -47,6 +47,8 @@
     if (!to) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    // Static demo page, not a Next.js route: a plain navigation is intended.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     location.href = BASE + to;
   }, true);
 

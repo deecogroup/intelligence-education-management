@@ -1,9 +1,10 @@
 -- ===== #146 next-level class proposal ========================================================
 -- Issue #146 (slice C; spec 03 "Next level"; release-plan cut line item 3; defaults rows 70,
--- 290-295; architecture.md §4 "Migrated: next-level proposal (#146)"). Journal idx 98 (`when`
--- 1796921000000), tag 0125_next_level_proposal, after 0122_waiting_list_opening (#145, idx 97;
--- snapshot chained after 0122's). Numbers 0123 and 0124 belong to other open PRs; whichever merges
--- later rechains (journal idx, `when`, snapshot prevId, the union of the audit action lists).
+-- 290-295; architecture.md §4 "Migrated: next-level proposal (#146)"). Journal idx 99 (`when`
+-- 1796921000000), tag 0125_next_level_proposal, after 0124_signin_hardening (#361, idx 98;
+-- snapshot chained after 0124's). 0124 changes neither the audit action list nor the renewal due
+-- reasons, so the lists below extend 0122's and 0063's. Number 0123 belongs to other open work;
+-- if it merges later it rechains (journal idx, `when`, snapshot prevId, the audit action lists).
 --
 -- The proposal itself is computed on read (nothing is stored until a manager confirms it). The
 -- confirmed proposal is a #145 planned class (scheduled now when the teacher and room are free,
