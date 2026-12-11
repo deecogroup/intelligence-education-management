@@ -232,6 +232,15 @@ Reports lead with a summary and a chart; each chart has a table or list alternat
 </tr>
 </table>
 
+**Business performance, money (owner menu "Hiệu quả kinh doanh"): seven figure cards with change against last month and last year, 12-month charts (patterns and labels, current month dashed and marked "Tạm tính"), overdue by age, branch comparison, table folded below.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/owner-overview-money-desktop.png" width="640" alt="Owner money overview at 1280 px"></td>
+<td valign="top"><img src="screens/owner-overview-money-phone.png" width="240" alt="Owner money overview at 375 px"></td>
+</tr>
+</table>
+
 ## Teacher (phone first)
 
 Bottom navigation (Today, Timetable, Reports, Me), one column, large tap targets. The desktop images show the same screens in a wide window.

@@ -244,7 +244,7 @@ function MoneyTable({ id, scope, overview, pick }: { id: string; scope: string; 
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid={`money-table-${id}`}>
       <h3 className="text-sm font-semibold">{t("table.caption", { scope })}</h3>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" role="region" tabIndex={0} aria-label={t("table.caption", { scope })}>
         <Table>
           <TableHeader>
             <TableRow>
@@ -262,7 +262,7 @@ function MoneyTable({ id, scope, overview, pick }: { id: string; scope: string; 
               const label = t("charts.monthLabel", { month: Number(m.month.slice(5)), year: m.month.slice(0, 4) });
               return (
                 <TableRow key={m.month} data-testid={`money-row-${id}-${m.month}`} className={m.provisional ? "border-dashed" : undefined}>
-                  <TableCell>{m.provisional ? t("table.provisionalRow", { month: label, provisional: t("provisional") }) : label}</TableCell>
+                  <TableCell className="whitespace-nowrap">{m.provisional ? t("table.provisionalRow", { month: label, provisional: t("provisional") }) : label}</TableCell>
                   {TABLE_SERIES.map((s) => (
                     <TableCell key={s.key} className="text-right tabular-nums" data-testid={`money-cell-${id}-${s.key}-${m.month}`} data-value={f ? s.value!(f) : 0}>
                       {formatVnd(f ? s.value!(f) : 0)}

@@ -20,7 +20,7 @@ import { MoneyView } from "./money-view";
 // money figures of the month and the last 12 months, chart-first. Owner, branch managers and accountants of
 // their branches (`finance_reports`); sales, HR and teachers see a refusal (403, audited) before anything is
 // looked up. Filters live in the URL (a plain GET form, so it works before JavaScript loads). No export and no
-// audit of views: totals only, like the finance reports (defaults row 265).
+// audit of views: totals only, like the finance reports (defaults row 271).
 export default function OwnerMoneyPage({ searchParams }: PageProps<"/staff/overview/money">) {
   return (
     <Suspense>

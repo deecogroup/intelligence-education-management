@@ -3627,7 +3627,7 @@
       "previousZero": "Kỳ trước: 0",
       "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
       "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
       "hideSeries": "Ẩn {series} khỏi biểu đồ",
       "showSeries": "Hiện {series} trên biểu đồ",
       "series": {
@@ -4502,7 +4502,7 @@
       "previousPeriod": "So với kỳ lương {period}",
       "noPreviousPeriod": "Chưa có kỳ lương trước để so sánh.",
       "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
       "hideSeries": "Ẩn {series} khỏi biểu đồ",
       "showSeries": "Hiện {series} trên biểu đồ",
       "series": {
@@ -5072,7 +5072,7 @@
     "charts": {
       "kpiLabel": "Tổng quan: {section}",
       "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
       "hideSeries": "Ẩn {series} khỏi biểu đồ",
       "showSeries": "Hiện {series} trên biểu đồ",
       "series": {
@@ -5137,7 +5137,7 @@
     "charts": {
       "kpiLabel": "Tổng quan",
       "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
       "hideSeries": "Ẩn {series} khỏi biểu đồ",
       "showSeries": "Hiện {series} trên biểu đồ",
       "series": {
@@ -5327,7 +5327,7 @@
       "legendLabel": "Chú giải",
       "hideSeries": "Ẩn {series} khỏi biểu đồ",
       "showSeries": "Hiện {series} trên biểu đồ",
-      "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
       "trendCaption": "Theo tháng",
       "branchesCaption": "Theo chi nhánh"
     },
@@ -7379,7 +7379,7 @@
     "title": "Hiệu quả kinh doanh",
     "money": {
       "title": "Tiền và doanh thu",
-      "intro": "Doanh thu đã ghi nhận, tiền đã thu, học phí thu trước, công nợ, hoàn học phí và giảm giá theo tháng, so với tháng trước và cùng kỳ năm trước. Doanh thu đã ghi nhận tính theo buổi đã học hoặc số ngày đã qua, không phải tiền thu. Quá hạn tính đến hôm nay.",
+      "intro": "Số liệu theo tháng, so với tháng trước và cùng kỳ năm trước. Doanh thu đã ghi nhận tính theo phần học đã diễn ra, không phải tiền đã thu. Quá hạn tính đến hôm nay.",
       "sections": {
         "label": "Các phần của hiệu quả kinh doanh",
         "money": "Tiền và doanh thu"
@@ -7399,7 +7399,7 @@
         "receivedNotEarned": "Học phí thu trước",
         "outstanding": "Công nợ",
         "refund": "Hoàn học phí",
-        "discount": "Giảm giá",
+        "discount": "Giảm giá đã áp dụng",
         "overdue": "Quá hạn"
       },
       "cards": {
@@ -7421,7 +7421,7 @@
       },
       "charts": {
         "legendLabel": "Chú thích biểu đồ",
-        "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+        "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
         "hideSeries": "Ẩn {series} khỏi biểu đồ",
         "showSeries": "Hiện {series} trên biểu đồ",
         "monthTiny": "T{month}",
@@ -7441,17 +7441,17 @@
           "receivedNotEarned": "Học phí thu trước",
           "outstanding": "Công nợ",
           "refund": "Hoàn học phí",
-          "discount": "Giảm giá"
+          "discount": "Giảm giá đã áp dụng"
         },
         "revenue": {
           "title": "Doanh thu đã ghi nhận và tiền đã thu",
           "caption": "Doanh thu đã ghi nhận và tiền đã thu theo tháng, 12 tháng gần nhất",
-          "hint": "Doanh thu đã ghi nhận không phải tiền thu: hai số này có thể khác nhau trong cùng một tháng."
+          "hint": "Doanh thu đã ghi nhận không phải tiền đã thu, nên hai cột có thể khác nhau trong cùng một tháng."
         },
         "adjustments": {
           "title": "Hoàn học phí và giảm giá",
-          "caption": "Hoàn học phí và giảm giá theo tháng, 12 tháng gần nhất",
-          "hint": "Giảm giá tính theo tháng ghi nhận khoản giảm trong học phí áp dụng hiện tại của ghi danh."
+          "caption": "Hoàn học phí và giảm giá đã áp dụng theo tháng, 12 tháng gần nhất",
+          "hint": "Giảm giá được tính vào tháng lưu học phí áp dụng của ghi danh."
         },
         "balances": {
           "title": "Học phí thu trước và công nợ",
@@ -7459,7 +7459,7 @@
           "hint": "Tính đến hết từng tháng; mỗi ghi danh tính riêng, không bù trừ cho nhau."
         },
         "overdueCaption": "Số tiền quá hạn theo số ngày, tính đến hôm nay ({date})",
-        "overdueHint": "Tính đến hôm nay, không phụ thuộc tháng đã chọn. Số ngày tính từ hạn đóng cũ nhất chưa đóng; khoản chỉ tính quá hạn sau thời gian ân hạn của trung tâm. Bấm vào từng nhóm để xem danh sách quá hạn.",
+        "overdueHint": "Tính đến hôm nay, không đổi theo tháng đã chọn. Số ngày tính từ hạn đóng cũ nhất chưa đóng, sau thời gian ân hạn của trung tâm. Chọn một nhóm để xem danh sách quá hạn.",
         "overdueValue": "{amount} · {students, number} học viên",
         "overdueLabel": "{bucket}: {amount}, {students, number} học viên, {enrolments, number} ghi danh",
         "overdueLabelOpen": "{bucket}: {amount}, {students, number} học viên, {enrolments, number} ghi danh. Xem danh sách quá hạn",

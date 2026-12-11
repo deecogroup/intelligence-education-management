@@ -38,9 +38,9 @@ export function FigureCard({ label, text, fullText, value, href, testId, valueTe
   );
   return (
     <div className={cn("min-w-0 rounded-lg border p-3", badge && "border-dashed border-foreground/60")} data-testid={testId} data-provisional={badge ? "true" : undefined}>
-      <dt className="text-xs text-muted-foreground">
-        {label}
-        {badge ? <span className="ml-1 rounded border border-dashed px-1 text-[10px] font-medium text-foreground">{badge}</span> : null}
+      <dt className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+        <span>{label}</span>
+        {badge ? <span className="whitespace-nowrap rounded border border-dashed px-1 text-xs font-medium text-foreground">{badge}</span> : null}
       </dt>
       <dd className="mt-1 text-xl font-semibold tabular-nums break-words lg:text-2xl" data-testid={valueTestId} data-value={value}>
         {href ? (

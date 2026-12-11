@@ -59,7 +59,7 @@ export function GroupedBars({
             </span>
             <div
               className={cn(
-                "grid grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-1",
+                "grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-1",
                 columns ? "lg:flex lg:min-h-0 lg:flex-1 lg:items-stretch lg:gap-px" : "lg:flex lg:flex-col lg:gap-0.5",
               )}
             >
