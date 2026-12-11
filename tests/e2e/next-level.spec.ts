@@ -42,6 +42,8 @@ async function shot(page: Page, info: TestInfo, name: string, whole?: boolean) {
   const path = `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`;
   await page.addStyleTag({ content: "header, nav[aria-label='Điều hướng chính'], [data-sonner-toaster] { visibility: hidden !important; }" });
   const main = page.locator("main").first();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(200);
   if (whole) {
     const size = page.viewportSize();
     await page.setViewportSize({ width: size?.width ?? 1280, height: 2600 });

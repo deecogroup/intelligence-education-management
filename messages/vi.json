@@ -3495,8 +3495,8 @@
         "help": "Giáo viên dạy ở hai chi nhánh cần cách nhau ít nhất số phút này."
       },
       "next_level_lead_days": {
-        "label": "Đề xuất lớp kế tiếp trước ngày kết thúc",
-        "help": "Lớp được đề xuất lên trình độ trước buổi học cuối cùng số ngày này. Để trống nếu không muốn đề xuất."
+        "label": "Đề xuất lớp kế tiếp trước buổi học cuối",
+        "help": "Lớp được đề xuất lên trình độ trước buổi học cuối cùng số ngày này. Để trống nếu không dùng đề xuất."
       },
       "clash_override_roles": {
         "label": "Vai trò được lưu lớp dù trùng lịch giáo viên hoặc học viên",
@@ -7626,7 +7626,7 @@
     "caption": "Học viên của lớp được đề xuất vào lớp kế tiếp",
     "none": {
       "title": "Chưa có đề xuất lớp kế tiếp",
-      "body": "Đề xuất chỉ hiện khi khóa học có quy tắc gia hạn chọn khóa kế tiếp tại chi nhánh này, lớp chưa kết thúc và còn buổi học chưa hủy."
+      "body": "Cần có quy tắc gia hạn đã chọn khóa kế tiếp tại chi nhánh này, và lớp chưa kết thúc, vẫn còn buổi học."
     },
     "notYet": {
       "title": "Đề xuất lớp kế tiếp sẽ hiện từ ngày {date}",
@@ -7680,7 +7680,7 @@
     "confirming": "Đang lưu…",
     "doneScheduled": "Đã tạo lớp {code} với {sessions} buổi học. {students} học viên vào danh sách chờ, {renewals} gia hạn được mở sớm.",
     "doneLater": "Đã tạo lớp {code}, chưa xếp lịch. {students} học viên vào danh sách chờ, {renewals} gia hạn được mở sớm.",
-    "overCapacity": "Sĩ số tối đa của lớp mới lớn hơn sức chứa của phòng học, sức chứa phòng là giới hạn thực tế.",
+    "overCapacity": "Sĩ số tối đa lớn hơn sức chứa của phòng học. Vui lòng kiểm tra lại sĩ số hoặc chọn phòng khác.",
     "confirmed": {
       "title": "Lớp kế tiếp đã được xác nhận",
       "open": "Mở lớp {code}",
