@@ -15,6 +15,7 @@ import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -612,6 +613,9 @@ describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
 
   it("refuses while an enrolments job exists", async () => {
     const err = await ownerRolledBack(async (tx) => {
+      // The down also refuses on import.student_enrolled entries (and fails the restored CHECK on
+      // newer actions) that other files may have committed: remove them so the job check is what refuses.
+      await dropAuditRowsOutside(tx, downSql);
       await tx.unsafe(downSql);
       return "ran";
     });
