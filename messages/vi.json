@@ -6346,10 +6346,10 @@
     "schedule": "Xếp lịch học bù",
     "move": "Đổi lịch",
     "close": "Đóng",
-    "saving": "Đang lưu...",
+    "saving": "Đang lưu…",
     "submit": "Xếp lịch",
     "submitMove": "Đổi lịch",
-    "loading": "Đang tải danh sách buổi học...",
+    "loading": "Đang tải danh sách buổi học…",
     "loadError": "Chưa tải được danh sách. Vui lòng thử lại.",
     "dialog": {
       "title": "Xếp lịch học bù",
@@ -6369,7 +6369,7 @@
     "dayHeading": "{weekday}, {date}",
     "sessions": {
       "legend": "Chọn buổi học",
-      "empty": "Không có buổi học cùng khóa còn chỗ trong {days} ngày tới. Bạn có thể xếp một buổi học bù riêng.",
+      "empty": "Không có buổi học cùng khóa còn chỗ trong {days} ngày tới. Có thể xếp một buổi học bù riêng.",
       "sameLesson": "Cùng bài",
       "lesson": "{title}",
       "room": "{room}",
@@ -6399,8 +6399,8 @@
       "busy": "đang bận",
       "unavailable": "ngoài lịch dạy",
       "teachesLevel": "dạy trình độ này",
-      "busyWarning": "Giáo viên này đang bận vào giờ này. Bạn vẫn có thể xếp lịch.",
-      "unavailableWarning": "Giờ này nằm ngoài lịch dạy của giáo viên. Bạn vẫn có thể xếp lịch.",
+      "busyWarning": "Giáo viên này đang bận vào giờ này. Vẫn có thể xếp lịch.",
+      "unavailableWarning": "Giờ này nằm ngoài lịch dạy của giáo viên. Vẫn có thể xếp lịch.",
       "incomplete": "Vui lòng chọn ngày, giờ, thời lượng, phòng và giáo viên.",
       "noMessage": "Buổi học bù riêng chưa gửi tin nhắn cho phụ huynh. Vui lòng báo phụ huynh trực tiếp."
     },

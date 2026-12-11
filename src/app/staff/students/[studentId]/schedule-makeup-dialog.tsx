@@ -272,7 +272,7 @@ export function ScheduleMakeupDialog({
         {mode === "move" ? t("move") : t("schedule")}
       </Button>
       <DialogContent
-        className="max-h-dvh overflow-y-auto max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none sm:max-h-[90dvh] sm:max-w-2xl"
+        className="max-h-dvh content-start overflow-y-auto max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none sm:max-h-[90dvh] sm:max-w-2xl"
         data-testid="makeup-dialog"
         onInteractOutside={(e) => pending && e.preventDefault()}
       >
