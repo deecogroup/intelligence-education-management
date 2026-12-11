@@ -40,6 +40,37 @@ export function previousMonthRange(from: string, to: string): { from: string; to
   return { from: addMonths(from, -n), to: addMonths(from, -1) };
 }
 
+/** One measure is "of similar size" to another when it is at least this fraction of it (docs/specs/reports.md section 2). */
+export const SIMILAR_MAGNITUDE = 1 / 5;
+
+/**
+ * The sections drawn as lines of the trend: both approved totals when they are of similar size, otherwise only the larger
+ * (the smaller is tile-only, report-dashboards.md section 4). Without commission (HR) only pay. The inputs are each series'
+ * largest monthly approved amount (reports.md section 2), never totals and never drafts.
+ */
+export function trendSections(payApprovedPeakVnd: number, commissionApprovedPeakVnd: number | null): ("pay" | "commission")[] {
+  if (commissionApprovedPeakVnd === null) return ["pay"];
+  const big = Math.max(payApprovedPeakVnd, commissionApprovedPeakVnd);
+  const small = Math.min(payApprovedPeakVnd, commissionApprovedPeakVnd);
+  if (big === 0 || small >= big * SIMILAR_MAGNITUDE) return ["pay", "commission"];
+  return [payApprovedPeakVnd >= commissionApprovedPeakVnd ? "pay" : "commission"];
+}
+
+export type RankedBranch = { id: string; name: string; value: number };
+
+/** Branches by value, largest first (ties by name, then id, so the order is stable), cut to `limit` with the rest summed up. */
+export function rankBranches(branches: readonly { id: string; name: string }[], values: ReadonlyMap<string, number>, limit: number): { top: RankedBranch[]; rest: { count: number; value: number } | null; total: number } {
+  const all = branches.map((b) => ({ ...b, value: values.get(b.id) ?? 0 })).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, "vi") || (a.id < b.id ? -1 : 1));
+  const top = all.slice(0, limit);
+  const rest = all.slice(limit);
+  return { top, rest: rest.length ? { count: rest.length, value: rest.reduce((n, b) => n + b.value, 0) } : null, total: all.reduce((n, b) => n + b.value, 0) };
+}
+
+/** Share of a part in a total as a whole percent; null when the total is 0. */
+export function sharePercent(part: number, total: number): number | null {
+  return total > 0 ? Math.round((part / total) * 100) : null;
+}
+
 // Figure-card helpers (change against the previous period, compact VND) live in `src/components/charts/figures.ts`.
 export { changeText, compactVnd, periodChange } from "@/components/charts/figures";
 export type { ChangeText, CompactUnit, PeriodChange } from "@/components/charts/figures";

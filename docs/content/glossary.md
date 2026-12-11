@@ -485,6 +485,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `payrollTotalPeriod` | Tổng lương kỳ | | Tile of the payroll dashboard (#390): approved plus draft pay of the period; "Tạm tính" while a draft or an unpriced session is in it. |
 | `payrollHasDraft` | Có bản nháp | | Tile of the payroll dashboard: the draft part of the period, with the word "Bản nháp". |
 | `payDraftMixed` | Tạm tính (có bản nháp) | Có bản nháp | A payroll row whose total includes a draft part. |
+| `payApprovedTile` / `commissionApprovedTile` | Lương đã duyệt / Hoa hồng đã duyệt | | Tiles and trend lines of the pay and commission report (#387): approved amounts only, never including drafts. |
+| `payDraftTile` / `commissionDraftTile` | Lương tạm tính / Hoa hồng bản nháp | | Tiles of the pay and commission report: unapproved pay statements (word on the tile: Tạm tính) and unapproved commission statements (word: Bản nháp). Not-yet-filed commission keeps `commissionUnfiled` (tile word: Tạm tính). Never drawn as trend lines and never added to the approved tiles. |
 | `previousZero` | Kỳ trước: 0 | | Shown on a figure card when the previous period is 0, instead of a percentage change. Confirmed by `ux-content`. Also used on the earned and outstanding report (single month: the previous period is the month before). |
 | `salesProgressTile` | Tiến độ chỉ tiêu | | Sales dashboard tile (#388): percent of the revenue target of the months that have one, with a progress bar. |
 | `commissionMine` | Hoa hồng của tôi | | Sales dashboard tile for a salesperson (managers: "Hoa hồng"): sum of the commission lines of the period, always "Tạm tính" (before any tier bonus of a statement). |
