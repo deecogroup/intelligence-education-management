@@ -72,6 +72,7 @@ jobs:
       FEATURE_SESSION_CHANGES: "on"
       FEATURE_STUDENT_MOVE: "on"
       FEATURE_WAITING_LISTS: "on"
+      FEATURE_NEXT_LEVEL: "on"
       FEATURE_WEEKLY_CALENDAR: "on"
       FEATURE_TEACHER_AVAILABILITY: "on"
       FEATURE_LEAVE_REQUESTS: "on"
@@ -140,6 +141,11 @@ jobs:
         # owner approves the branch 1 part, in this throwaway database only (#359). The pictures it
         # writes stay in the runner and are not used.
         run: pnpm exec tsx scripts/design/capture-screens.mts --only=leave
+      - name: Make a seed class due for a next-level proposal (demo database only)
+        # The shared seed names no next course on its renewal rules and its classes end after the 28-day lead
+        # (#146), so the tab "Lên trình độ" would show nothing. This writes demo-only values into the
+        # throwaway database; the shared seed and the tests are untouched.
+        run: pnpm exec tsx scripts/design/demo-next-level.mts
       - name: Add sample schedule changes (so the portal timetable shows its change marks)
         # Demo database only (#139): moved, other room, substitute and added sessions for the demo
         # children. Refuses a non-localhost database; the shared seed is not touched.

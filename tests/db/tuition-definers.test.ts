@@ -38,6 +38,9 @@ const ALLOWLIST: Record<string, string> = {
   // 0063 (#127 AC2): system job or owner/branch manager; reads transfer_amount only to know that an
   // enrolment came from a transfer (app_enrolment_is_transfer_target); returns renewal and task ids.
   app_renewal_sync: "returns renewal and task ids only; reads no amount",
+  // 0125 (#146 AC2): owner or branch manager; reads transfer_amount only through
+  // app_enrolment_is_transfer_target (as app_renewal_sync); returns renewal and task ids.
+  app_renewal_open_next_level: "returns renewal and task ids only; reads no amount",
   // 0050 (#114 AC5): anonymous portal only, after app_portal_tuition_allowed() (the account's
   // own eligible children, and portal.students_see_payments for a student account).
   app_portal_student_instalments: "portal: own children only",

@@ -20,6 +20,10 @@ import { addSession, cancelSession, moveSession, previewSessionChange, type Sess
 import { sessionChangesEnabled } from "@/features/classes/session-changes-flag";
 import { closureReplanEnabled } from "@/features/holidays/flag";
 import { clearSessionFlag } from "@/features/holidays/replan";
+import { nextLevelEnabled } from "@/features/next-level/flag";
+import { confirmMoreNextLevelStudents, confirmNextLevel, previewNextLevel } from "@/features/next-level/service";
+import type { NextLevelConfirmed, NextLevelMoreConfirmed } from "@/features/next-level/types";
+import type { ClassClashPreview } from "@/features/clashes/types";
 import { waitingListsEnabled } from "@/features/waiting-list/flag";
 import {
   addToWaitingList,
@@ -152,6 +156,50 @@ export async function confirmClassOpeningAction(input: unknown): Promise<Result<
       revalidatePath(CLASS_PAGE, "page");
       revalidatePath("/staff/classes", "page");
       revalidatePath("/staff/schedule", "page");
+    }
+    return result;
+  });
+}
+
+// Next-level proposal (issue #146). Behind FEATURE_NEXT_LEVEL (effective with FEATURE_WAITING_LISTS; off:
+// not found). After a save the class page and the list are revalidated.
+
+/** The proposal form's clash check (read only; the form calls it, debounced). */
+export async function previewNextLevelAction(input: unknown): Promise<Result<ClassClashPreview>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!nextLevelEnabled()) return fail("not_found");
+    return withTenant(session.ctx, (tx) => previewNextLevel(tx, session, input));
+  });
+}
+
+/** "Xác nhận đề xuất": the next-level class, its waiting list and the early renewals (owner, branch manager). */
+export async function confirmNextLevelAction(input: unknown): Promise<Result<NextLevelConfirmed>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!nextLevelEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => confirmNextLevel({ tx, request }, session, input));
+    if (result.ok) {
+      revalidatePath(CLASS_PAGE, "page");
+      revalidatePath("/staff/classes", "page");
+      revalidatePath("/staff/schedule", "page");
+      revalidatePath("/staff/renewals", "page");
+    }
+    return result;
+  });
+}
+
+/** "Xác nhận thêm học viên": more students for the confirmed next-level class. */
+export async function confirmMoreNextLevelStudentsAction(input: unknown): Promise<Result<NextLevelMoreConfirmed>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!nextLevelEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => confirmMoreNextLevelStudents({ tx, request }, session, input));
+    if (result.ok) {
+      revalidatePath(CLASS_PAGE, "page");
+      revalidatePath("/staff/renewals", "page");
     }
     return result;
   });

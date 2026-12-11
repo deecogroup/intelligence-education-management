@@ -533,6 +533,24 @@ export const TENANT_SETTINGS = {
     nullable: false,
     default: 30,
   },
+  /**
+   * Defaults row 290 (#146): the next-level proposal of a class appears this many days before its last
+   * session. Empty = no proposals. Read by the app only (computed on read); SQL never reads it.
+   */
+  "schedule.next_level_lead_days": {
+    kind: "integer",
+    unit: "days",
+    group: "schedule",
+    defaultsRow: 290,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [146],
+    db: null,
+    min: 7,
+    max: 120,
+    nullable: true,
+    default: 28,
+  },
   /** Defaults row 24: roles that may put more students in a class than its maximum, with a reason. */
   "classes.max_override_roles": {
     kind: "role_list",

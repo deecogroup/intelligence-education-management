@@ -17,6 +17,7 @@ import { CLEAR_0126, DOWN_0126, REAPPLY_0126, ROLLBACK_0126, UP_0126 } from "./r
 import { REAPPLY_0121, ROLLBACK_0121 } from "./rollback-0121";
 import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
 import { DOWN_0124, REAPPLY_0124, ROLLBACK_0124, UP_0124 } from "./rollback-0124";
+import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -628,11 +629,15 @@ describe("rollback 0126", () => {
   it("refuses while a message about a notice exists; down and up again; the chain", async () => {
     expect(ROLLBACK_0126).toBe(`${CLEAR_0126}\n${DOWN_0126}`);
     expect(REAPPLY_0126).toBe(UP_0126);
-    // 0124 (#361) is older: ROLLBACK_0124 runs 0126's first and REAPPLY_0124 (= UP_0124 +
-    // REAPPLY_0126) re-applies it last; ROLLBACK_0122 and older reach it only through 0124 (no
+    // 0125 (#146) is older: ROLLBACK_0125 runs 0126's first and REAPPLY_0125 (= UP_0125 +
+    // REAPPLY_0126) re-applies it last; ROLLBACK_0124 and older reach it only through 0125 (no
     // second copy).
-    expect(ROLLBACK_0124).toBe(`${ROLLBACK_0126}\n${DOWN_0124}`);
-    expect(REAPPLY_0124).toBe(`${UP_0124}\n${REAPPLY_0126}`);
+    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0126}\n${CLEAR_0125}\n${DOWN_0125}`);
+    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0126}`);
+    expect(ROLLBACK_0124).toBe(`${ROLLBACK_0125}\n${DOWN_0124}`);
+    expect(REAPPLY_0124).toBe(`${UP_0124}\n${REAPPLY_0125}`);
+    expect(ROLLBACK_0124.split(DOWN_0126).length).toBe(2);
+    expect(REAPPLY_0124.split(UP_0126).length).toBe(2);
     expect(ROLLBACK_0122.startsWith(`${ROLLBACK_0124}\n`)).toBe(true);
     expect(REAPPLY_0122.endsWith(`\n${REAPPLY_0124}`)).toBe(true);
     expect(ROLLBACK_0121.startsWith(`${ROLLBACK_0122}\n`)).toBe(true);

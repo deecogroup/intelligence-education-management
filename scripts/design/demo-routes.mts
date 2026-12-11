@@ -16,7 +16,8 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // Screens behind a feature flag (the demo build turns the flags on, see .github/workflows/demo.yml):
   //   FEATURE_SESSION_CHANGES (#101): the session editor on /staff/classes/:id, reached from the class list.
   //   FEATURE_STUDENT_MOVE (#144): the "Chuyển lớp" row action on the roster tab of /staff/classes/:id and its dialog (target list, move date, preview with the clash panel and the skipped or repeated lessons). The dialog is not a route of its own, so the crawl shows the page; the PR screenshots show the dialog.
-  //   FEATURE_WAITING_LISTS (#145): the "Danh sách chờ" tab of /staff/classes/:id (`?tab=waiting`; the crawl keeps no query, so it captures the class page with the new tab; the PR screenshots show the tab, the add dialog, the "Xác nhận mở lớp" dialog and the bell item), the "Xếp lịch sau" option of the class form on /staff/classes, and the minimum-reached item on /staff/notifications.
+  //   FEATURE_WAITING_LISTS (#145): the "Danh sách chờ" tab of /staff/classes/:id (`?tab=waiting`, a query screen saved as `/staff/classes/:id/tab-waiting`, see QUERY_VARIANTS below; the PR screenshots also show the add dialog, the "Xác nhận mở lớp" dialog and the bell item), the "Xếp lịch sau" option of the class form on /staff/classes, and the minimum-reached item on /staff/notifications.
+  //   FEATURE_NEXT_LEVEL (#146, effective with FEATURE_WAITING_LISTS): the "Lên trình độ" tab of /staff/classes/:id (`?tab=next-level`, saved as `/staff/classes/:id/tab-next-level`), and the count badge and filter "Cần đề xuất lớp kế tiếp" on /staff/classes (`?filter=next-level`, saved as `/staff/classes/filter-next-level`). The shared seed's renewal rules name no next course and its classes end after the 28 days, so the demo workflow runs scripts/design/demo-next-level.mts first (demo database only): it names a next course on each rule and sets the lead days to 120, so class TN1-A shows a due proposal. The "Lên trình độ" badge on /staff/renewals needs a confirmed proposal (a save), so it, the clash panel, the confirmed view and the dialog are on the PR screenshots only.
   //   FEATURE_WEEKLY_CALENDAR (#140): /staff/schedule (menu "Lịch học"), the weekly calendar; the crawl keeps no query, so it captures the default (room) view; the PR screenshots show all three.
   //   FEATURE_TEACHER_AVAILABILITY (#103): /teacher/availability, /staff/teachers/availability and
   //     /staff/teachers/:id/availability.
@@ -72,6 +73,21 @@ export const EXCLUDE: RegExp[] = [
   /\/(sign-out|logout|signout)(\/|$)/,
   /\/(export|download|pdf)(\/|$)/,
   /\/import(\/|$)/, // the import wizard uploads files: out of scope for a picture
+];
+
+/**
+ * Screens that differ only by a query string (tabs, filters). The crawl keeps no query, so each one listed
+ * here is also captured on its own and saved as a distinct static page at `<path>/<slug>`; every link to it
+ * in the captured pages is rewritten to that page (a static host ignores the query). Only listed variants
+ * are captured, never an open set. `path` is a route shape as `patternOf` gives (ids as `:id`).
+ *   #145 and #146: the tabs "Danh sách chờ" and "Lên trình độ" of a class, and the class list filter
+ *   "Cần đề xuất lớp kế tiếp". The next-level ones show a due proposal because the demo workflow runs
+ *   scripts/design/demo-next-level.mts first (demo database only).
+ */
+export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: string }[] = [
+  { role: "owner", path: "/staff/classes/:id", query: "tab=waiting", slug: "tab-waiting" },
+  { role: "owner", path: "/staff/classes/:id", query: "tab=next-level", slug: "tab-next-level" },
+  { role: "owner", path: "/staff/classes", query: "filter=next-level", slug: "filter-next-level" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */

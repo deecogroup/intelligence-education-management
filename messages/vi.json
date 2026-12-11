@@ -1139,6 +1139,11 @@
     },
     "class_opening": {
       "already_scheduled": "Lớp này đã có lịch học nên không xác nhận mở lớp lại được. Vui lòng tải lại trang."
+    },
+    "next_level": {
+      "not_due": "Lớp này chưa đến lúc đề xuất lớp kế tiếp hoặc không còn đề xuất. Vui lòng tải lại trang.",
+      "already_confirmed": "Lớp kế tiếp của lớp này đã được xác nhận rồi. Vui lòng tải lại trang.",
+      "student_not_in_class": "Có học viên không thuộc danh sách của đề xuất này. Vui lòng tải lại trang."
     }
   },
   "messageTemplates": {
@@ -2261,7 +2266,8 @@
         "sessions": "Buổi học",
         "roster": "Danh sách lớp",
         "assessments": "Bài kiểm tra",
-        "waiting": "Danh sách chờ"
+        "waiting": "Danh sách chờ",
+        "next-level": "Lên trình độ"
       }
     },
     "roster": {
@@ -2397,7 +2403,16 @@
       "cancel": "Hủy",
       "done": "Đã bỏ dấu cần xử lý."
     },
-    "unscheduled": "Chưa xếp lịch"
+    "unscheduled": "Chưa xếp lịch",
+    "nextLevel": {
+      "filter": "Cần đề xuất lớp kế tiếp",
+      "filterLabel": "Lọc lớp học theo đề xuất lớp kế tiếp",
+      "countLabel": "{count, plural, other {# lớp}} cần đề xuất lớp kế tiếp",
+      "showAll": "Xem tất cả lớp",
+      "rowBadge": "Cần đề xuất lớp kế tiếp",
+      "emptyTitle": "Không có lớp nào cần đề xuất lớp kế tiếp",
+      "emptyBody": "Lớp sẽ hiện ở đây khi đến ngày đề xuất lên trình độ và chưa được xác nhận."
+    }
   },
   "portalConsent": {
     "metaTitle": "Xác nhận đồng ý",
@@ -3496,6 +3511,10 @@
       "travel_buffer_minutes": {
         "label": "Thời gian di chuyển giữa các chi nhánh",
         "help": "Giáo viên dạy ở hai chi nhánh cần cách nhau ít nhất số phút này."
+      },
+      "next_level_lead_days": {
+        "label": "Đề xuất lớp kế tiếp trước buổi học cuối",
+        "help": "Lớp được đề xuất lên trình độ trước buổi học cuối cùng số ngày này. Để trống nếu không dùng đề xuất."
       },
       "clash_override_roles": {
         "label": "Vai trò được lưu lớp dù trùng lịch giáo viên hoặc học viên",
@@ -5852,7 +5871,8 @@
     },
     "dueReason": {
       "days_before_end": "Sắp đến ngày kết thúc",
-      "sessions_left": "Sắp hết số buổi"
+      "sessions_left": "Sắp hết số buổi",
+      "next_level": "Lên trình độ"
     },
     "columns": {
       "student": "Học viên",
@@ -7287,7 +7307,8 @@
       "waiting_list_offered": "Mời học viên trong danh sách chờ ghi danh",
       "waiting_list_offer_cleared": "Bỏ đánh dấu đã mời ghi danh",
       "waiting_list_placed": "Xếp học viên trong danh sách chờ vào lớp",
-      "class_opening_confirmed": "Xác nhận mở lớp và tạo buổi học"
+      "class_opening_confirmed": "Xác nhận mở lớp và tạo buổi học",
+      "class_next_level_confirmed": "Xác nhận đề xuất lớp lên trình độ"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -7737,6 +7758,94 @@
       "saving": "Đang lưu…",
       "cancel": "Hủy",
       "done": "Đã tạo {sessions} buổi học và mời {offered} học viên ghi danh."
+    }
+  },
+  "nextLevel": {
+    "title": "Lên trình độ",
+    "caption": "Học viên của lớp được đề xuất vào lớp kế tiếp",
+    "none": {
+      "title": "Chưa có đề xuất lớp kế tiếp",
+      "body": "Cần có quy tắc gia hạn đã chọn khóa kế tiếp tại chi nhánh này, và lớp chưa kết thúc, vẫn còn buổi học."
+    },
+    "notYet": {
+      "title": "Đề xuất lớp kế tiếp sẽ hiện từ ngày {date}",
+      "body": "Khóa kế tiếp: {course}. Buổi học cuối cùng của lớp là ngày {last}."
+    },
+    "due": {
+      "title": "Đề xuất lớp kế tiếp",
+      "description": "Khóa kế tiếp: {course}. Buổi học cuối cùng của lớp là ngày {last}. Kiểm tra ngày khai giảng, lịch học, giáo viên và phòng học, rồi chọn học viên lên lớp."
+    },
+    "readOnly": "Chỉ chủ trung tâm và quản lý chi nhánh xác nhận được đề xuất. Bạn chỉ xem được.",
+    "fields": {
+      "nextCourse": "Khóa học kế tiếp",
+      "startDate": "Ngày khai giảng",
+      "startDateHint": "Mặc định là ngày học đầu tiên sau buổi cuối của lớp hiện tại.",
+      "pattern": "Lịch học hằng tuần",
+      "slot": "Khung giờ {n}",
+      "weekday": "Thứ",
+      "startTime": "Giờ bắt đầu",
+      "endTime": "Giờ kết thúc",
+      "addSlot": "Thêm khung giờ",
+      "removeSlot": "Xóa khung giờ {n}",
+      "teacher": "Giáo viên",
+      "room": "Phòng học",
+      "roomOption": "{name} ({count} chỗ)",
+      "choose": "Chưa chọn",
+      "code": "Mã lớp",
+      "name": "Tên lớp",
+      "max": "Sĩ số tối đa",
+      "min": "Sĩ số tối thiểu để mở lớp"
+    },
+    "teacherBusy": "Giáo viên của lớp hiện tại bận vào các buổi này nên chưa được chọn.",
+    "roomBusy": "Phòng của lớp hiện tại đã có lớp khác vào các buổi này nên chưa được chọn.",
+    "scheduleLater": "Chưa chọn giáo viên hoặc phòng học: lớp mới được tạo ở trạng thái “Chưa xếp lịch” và chưa có buổi học. Quản lý chi nhánh xếp lịch sau ở tab “Danh sách chờ”.",
+    "students": {
+      "legend": "Học viên lên lớp",
+      "hint": "Học viên được chọn vào danh sách chờ của lớp mới (đã mời ghi danh) và việc gia hạn được mở sớm kèm việc cần làm cho tư vấn viên.",
+      "none": "Lớp không có học viên nào để đề xuất.",
+      "selected": "Đã chọn {count} học viên",
+      "selectedMax": "Đã chọn {count}/{max} học viên, đây là số tối đa mỗi lần xác nhận.",
+      "studentClashes": "Lịch học của học viên trùng với lớp khác chỉ để tham khảo, không chặn việc xác nhận."
+    },
+    "tag": {
+      "renewal": "Gia hạn: {status}",
+      "enrolledNext": "Đã ghi danh khóa tiếp",
+      "waiting": "Đang chờ lớp mới",
+      "offered": "Đã mời ghi danh",
+      "withdrawn": "Đã rút khỏi danh sách chờ",
+      "placed": "Đã xếp vào lớp mới"
+    },
+    "confirm": "Xác nhận đề xuất",
+    "confirming": "Đang lưu…",
+    "doneScheduled": "Đã tạo lớp {code} với {sessions} buổi học. {students} học viên vào danh sách chờ, {renewals} gia hạn được mở sớm.",
+    "doneLater": "Đã tạo lớp {code}, chưa xếp lịch. {students} học viên vào danh sách chờ, {renewals} gia hạn được mở sớm.",
+    "overCapacity": "Sĩ số tối đa lớn hơn sức chứa của phòng học. Vui lòng kiểm tra lại sĩ số hoặc chọn phòng khác.",
+    "confirmed": {
+      "title": "Lớp kế tiếp đã được xác nhận",
+      "open": "Mở lớp {code}",
+      "unscheduled": "Chưa xếp lịch",
+      "waitingCount": "{count, plural, other {# học viên}} trong danh sách chờ",
+      "place": "Xếp lớp",
+      "placeLabel": "Xếp {name} vào lớp {code}",
+      "placeAll": "Xếp lớp tất cả học viên đã ghi danh ({count})",
+      "placed": "Đã xếp {count} học viên vào lớp {code}.",
+      "addMore": "Xác nhận thêm học viên",
+      "addMoreClosed": "Lớp kế tiếp không còn ở trạng thái “Chờ mở lớp” nên không thêm học viên vào danh sách chờ được.",
+      "enrolHint": "Học viên cần có ghi danh khóa kế tiếp trước khi xếp lớp. Dùng nút “Ghi danh” ở danh sách chờ của lớp mới."
+    },
+    "more": {
+      "title": "Xác nhận thêm học viên cho lớp {code}",
+      "description": "Chọn những học viên chưa có trong danh sách chờ của lớp kế tiếp.",
+      "none": "Không còn học viên nào để thêm.",
+      "submit": "Thêm {count} học viên",
+      "submitNone": "Thêm học viên",
+      "done": "Đã thêm {confirmed} học viên vào danh sách chờ, {renewals} gia hạn được mở sớm.",
+      "cancel": "Hủy"
+    },
+    "table": {
+      "student": "Học viên",
+      "code": "Mã học viên",
+      "status": "Trạng thái"
     }
   }
 }

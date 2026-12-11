@@ -353,11 +353,13 @@ describe("rollback of 0122", () => {
         await tx`alter table audit_log no force row level security`;
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', ${ACTIONS_0122[3]}, 'waiting_list_entry')`;
         await tx`alter table audit_log force row level security`;
+        // 0124 (#361) and 0125 (#146) are newer: rolled back first (ROLLBACK_0124 runs 0125's first),
+        // as `pnpm db:rollback` would; REAPPLY_0122 brings them back.
+        await tx.unsafe(ROLLBACK_0124);
         const refused = await tx
           .savepoint((sp) => sp.unsafe(DOWN_0122))
           .then(() => "ran")
           .catch((err: Error) => (/remove them by hand before rolling back 0122/.test(err.message) ? "refused" : err.message));
-        await tx.unsafe(ROLLBACK_0124); // newest first: 0124 (#361), then 0122
         await tx.unsafe(CLEAR_0122);
         await tx.unsafe(DOWN_0122);
         const down = await state(tx);

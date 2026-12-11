@@ -3265,3 +3265,151 @@ export async function deleteScheduleMarksFixture(t: SeedCenter, m: ScheduleMarks
     await tx.execute(sql`delete from teacher where id = ${m.substituteTeacherId}`);
   });
 }
+
+export type NextLevelFixture = {
+  classId: string;
+  roomId: string;
+  courseId: string;
+  code: string;
+  /** The Sunday of the class's last lesson (tenant-local date). */
+  lastDate: string;
+  /** A second room of the branch, and the room's name (the proposal form lists rooms by name). */
+  spareRoomId: string;
+  roomName: string;
+  spareRoomName: string;
+  /** With `busyRoom`: another class that has the room on the proposed first day of the next class. */
+  otherClassId: string | null;
+  students: { id: string; enrolmentId: string; fullName: string; code: string }[];
+};
+
+/**
+ * Next-level fixture (issue #146): an own course offered at `branchId` with a renewal rule naming
+ * `nextCourseId` (offered at the branch) as next course, an open class of it with teacher, room, weekly
+ * lessons on the weekday of `lastDate` (the last lesson is that day), and fake students with an active
+ * enrolment in the course and a place on the roster. Everything is the fixture's own (course, rule, room),
+ * so parallel projects and other specs share nothing. Remove with deleteNextLevelFixture.
+ */
+export async function insertNextLevelFixture(
+  t: SeedCenter,
+  input: { code: string; branchId: string; nextCourseId: string; teacherId: string; lastDate: string; startTime: string; endTime: string; names: string[]; busyRoom?: boolean },
+): Promise<NextLevelFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const day = (offset: number) => {
+      const [y, m, d] = input.lastDate.split("-").map(Number);
+      return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10);
+    };
+    const at = (date: string, time: string) => sql`((${date}::date + ${time}::time) at time zone 'Asia/Ho_Chi_Minh')`;
+    const course = await one<{ id: string }>(
+      sql`insert into course (tenant_id, name, billing_unit, session_count, session_minutes) values (${t.id}, ${`Khóa ${input.code} (Mẫu)`}, 'sessions', 12, 90) returning id`,
+    );
+    await tx.execute(sql`insert into course_branch (tenant_id, course_id, branch_id) values (${t.id}, ${course.id}, ${input.branchId})`);
+    await tx.execute(sql`insert into renewal_rule (tenant_id, branch_id, course_id, days_before_end, next_course_id) values (${t.id}, ${input.branchId}, ${course.id}, 14, ${input.nextCourseId})`);
+    const roomName = `Phòng ${input.code}`;
+    const spareRoomName = `Phòng ${input.code} B`;
+    const room = await one<{ id: string }>(sql`insert into room (tenant_id, branch_id, name, capacity) values (${t.id}, ${input.branchId}, ${roomName}, 12) returning id`);
+    const spare = await one<{ id: string }>(sql`insert into room (tenant_id, branch_id, name, capacity) values (${t.id}, ${input.branchId}, ${spareRoomName}, 12) returning id`);
+    const cls = await one<{ id: string }>(
+      sql`insert into class (tenant_id, branch_id, course_id, code, name, teacher_id, room_id, start_date, max_students, min_students, status)
+          values (${t.id}, ${input.branchId}, ${course.id}, ${input.code}, ${`Lớp ${input.code} (Mẫu)`}, ${input.teacherId}, ${room.id}, ${day(-14)}, 10, 3, 'open') returning id`,
+    );
+    let otherClassId: string | null = null;
+    if (input.busyRoom) {
+      // Another class has the room, with no teacher, on the day the next class would start.
+      const other = await one<{ id: string }>(
+        sql`insert into class (tenant_id, branch_id, course_id, code, name, room_id, start_date, max_students, status)
+            values (${t.id}, ${input.branchId}, ${course.id}, ${`${input.code}-X`.slice(0, 30)}, ${`Lớp ${input.code}-X (Mẫu)`}, ${room.id}, ${day(7)}, 10, 'open') returning id`,
+      );
+      await tx.execute(sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id)
+        values (${t.id}, ${input.branchId}, ${other.id}, 1, ${at(day(7), input.startTime)}, ${at(day(7), input.endTime)}, ${room.id})`);
+      otherClassId = other.id;
+    }
+    const weekday = new Date(`${input.lastDate}T12:00:00Z`).getUTCDay() || 7;
+    await tx.execute(sql`insert into class_pattern (tenant_id, branch_id, class_id, weekday, start_time, end_time, time_zone)
+      values (${t.id}, ${input.branchId}, ${cls.id}, ${weekday}, ${input.startTime}, ${input.endTime}, 'Asia/Ho_Chi_Minh')`);
+    for (const [i, offset] of [-14, -7, 0].entries()) {
+      await tx.execute(sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id)
+        values (${t.id}, ${input.branchId}, ${cls.id}, ${i + 1}, ${at(day(offset), input.startTime)}, ${at(day(offset), input.endTime)}, ${room.id}, ${input.teacherId})`);
+    }
+    const students: NextLevelFixture["students"] = [];
+    for (const [i, fullName] of input.names.entries()) {
+      const code = `${input.code}-${i + 1}`.slice(0, 40);
+      const s = await one<{ id: string }>(sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${code}, ${fullName}) returning id`);
+      const e = await one<{ id: string }>(
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased) values (${t.id}, ${input.branchId}, ${s.id}, ${course.id}, ${day(-14)}, 12) returning id`,
+      );
+      await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on) values (${t.id}, ${input.branchId}, ${cls.id}, ${e.id}, ${s.id}, ${day(-14)})`);
+      students.push({ id: s.id, enrolmentId: e.id, fullName, code });
+    }
+    return { classId: cls.id, roomId: room.id, courseId: course.id, code: input.code, lastDate: input.lastDate, spareRoomId: spare.id, roomName, spareRoomName, otherClassId, students };
+  });
+}
+
+/** An active enrolment of the fixture's student `index` in `courseId` (the next course), for "Xếp lớp". */
+export async function enrolFixtureStudent(t: SeedCenter, f: NextLevelFixture, index: number, input: { branchId: string; courseId: string; startDate: string }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [e] = (await tx.execute(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased) values (${t.id}, ${input.branchId}, ${f.students[index].id}, ${input.courseId}, ${input.startDate}, 24) returning id`,
+    )) as unknown as { id: string }[];
+    return e.id;
+  });
+}
+
+/**
+ * Removes a next-level fixture with everything the flows wrote for it: the renewals and renewal tasks
+ * the confirmation opened (as the owner role with FORCE RLS lifted, holding the renewal sync's advisory
+ * lock), the audit entries and notifications, then the next-level class (the successor) with its
+ * waiting list, roster and sessions, the class, room, enrolments, students, rule and course.
+ */
+export async function deleteNextLevelFixture(t: SeedCenter, f: NextLevelFixture | undefined): Promise<void> {
+  if (!f) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove next-level fixtures (see .env.example)");
+  const enrolmentIds = f.students.map((s) => s.enrolmentId);
+  const studentIds = f.students.map((s) => s.id);
+  const successors = async (q: postgres.TransactionSql | Tx) =>
+    ((await (q as postgres.TransactionSql)`select id::text from class where tenant_id = ${t.id} and preceding_class_id = ${f.classId}`) as unknown as { id: string }[]).map((r) => r.id);
+  for (let attempt = 1; ; attempt++) {
+    await withRlsLifted(
+      ownerUrl,
+      ["follow_up_task", "audit_log", "renewal", "notification"],
+      async (q) => {
+        const classIds = [f.classId, ...(await successors(q))];
+        const renewals = ((await q`select id::text from renewal where tenant_id = ${t.id} and enrolment_id in ${q(enrolmentIds)}`) as unknown as { id: string }[]).map((r) => r.id);
+        const tasks = ((await q`select id::text from follow_up_task where tenant_id = ${t.id} and enrolment_id in ${q(enrolmentIds)} and kind = 'renewal'`) as unknown as { id: string }[]).map((r) => r.id);
+        const waiting = ((await q`select id::text from waiting_list_entry where tenant_id = ${t.id} and class_id in ${q(classIds)}`) as unknown as { id: string }[]).map((r) => r.id);
+        const entityIds = [...classIds, ...renewals, ...tasks, ...waiting];
+        await q`delete from audit_log where tenant_id = ${t.id} and (entity_id in ${q(entityIds)} or data->>'classId' in ${q(classIds)} or data->>'precedingClassId' = ${f.classId}
+          or data->>'enrolmentId' in ${q(enrolmentIds)})`;
+        await q`delete from notification where tenant_id = ${t.id} and entity_type = 'class' and entity_id in ${q(classIds)}`;
+        await q`delete from follow_up_task where tenant_id = ${t.id} and enrolment_id in ${q(enrolmentIds)} and kind = 'renewal'`;
+        await q`delete from renewal where tenant_id = ${t.id} and enrolment_id in ${q(enrolmentIds)}`;
+      },
+      { renewalSyncOf: t.id },
+    );
+    try {
+      await asOwner(t, async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${RENEWAL_SYNC_LOCK + t.id}, 0))`);
+        const succ = ((await tx.execute(sql`select id::text from class where preceding_class_id = ${f.classId}`)) as unknown as { id: string }[]).map((r) => r.id);
+        for (const id of succ) {
+          await tx.execute(sql`delete from waiting_list_entry where class_id = ${id}`);
+          await tx.execute(sql`delete from class_enrolment where class_id = ${id}`);
+          await tx.execute(sql`delete from class where id = ${id}`);
+        }
+        if (f.otherClassId) await tx.execute(sql`delete from class where id = ${f.otherClassId}`);
+        await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
+        await tx.execute(sql`delete from class where id = ${f.classId}`);
+        await tx.execute(sql`delete from room where id in (${f.roomId}, ${f.spareRoomId})`);
+        for (const s of studentIds) await tx.execute(sql`delete from enrolment where student_id = ${s}`);
+        for (const s of studentIds) await tx.execute(sql`delete from student where id = ${s}`);
+        await tx.execute(sql`delete from renewal_rule where course_id = ${f.courseId}`);
+        await tx.execute(sql`delete from course_branch where course_id = ${f.courseId}`);
+        await tx.execute(sql`delete from course where id = ${f.courseId}`);
+      });
+      return;
+    } catch (e) {
+      const code = (e as { code?: string; cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code;
+      if (code !== "23503" || attempt >= 5) throw e;
+    }
+  }
+}

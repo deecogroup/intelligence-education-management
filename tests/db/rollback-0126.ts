@@ -1,11 +1,11 @@
 /**
  * Rolling back an older migration inside a test: 0126 (schedule change messages, #139: the tables
  * schedule_notice and schedule_notice_change, the related type schedule_notice, the notice job's
- * and worker's functions and the portal marks) is the newest migration on this branch (journal idx
- * 99, after 0124_signin_hardening, #361), so every older chain rolls it back first, as
- * `pnpm db:rollback` would (newest first): ROLLBACK_0124 (tests/db/rollback-0124.ts) runs
- * ROLLBACK_0126 first and REAPPLY_0124 (= UP_0124 + REAPPLY_0126) re-applies it last, and every
- * older chain goes through them. Its down script refuses while a message about a schedule_notice
+ * and worker's functions and the portal marks) is the newest migration (journal idx 100, after
+ * 0125_next_level_proposal, #146), so every older chain rolls it back first, as
+ * `pnpm db:rollback` would (newest first): ROLLBACK_0125 (tests/db/rollback-0125.ts) runs
+ * ROLLBACK_0126 first and REAPPLY_0125 (= UP_0125 + REAPPLY_0126) re-applies it last, and every
+ * older chain goes through them (ROLLBACK_0124 reaches 0126 only through 0125). Its down script refuses while a message about a schedule_notice
  * exists, so CLEAR_0126 removes them first (owner role, inside the test's rolled-back
  * transaction). No audit actions. The notices go with their tables; re-applying leaves them empty.
  */
