@@ -81,3 +81,15 @@ repository owner (Source = GitHub Actions).
   and the repository variable `DEMO_PAGES=on` set; until then the workflow builds, scans and
   uploads the site as an artifact but skips the deploy job, so `main` stays green.
 - If staging hosting is decided (ADR 0001), a live demo tenant may replace this; revisit then.
+
+## Amendment (2026-12, issue #403): previews live side by side with main
+
+A manual run no longer replaces main. Main is at the Pages root; a branch preview is at
+`/<repo>/preview/<slug>/`, built with `DEMO_BASE_PATH=/<repo>/preview/<slug>`. Pages takes one artifact,
+so the deploy job keeps the assembled site on the orphan branch `demo-site` (a single commit, force
+pushed each time, so history does not grow), restores it, replaces its part (`scripts/design/demo-site.mts`:
+root for main, `preview/<slug>` for a preview), prunes previews whose branch no longer exists (on main
+deploys, from `git ls-remote --heads`), pushes the branch and publishes the whole tree. Deploys are
+serialized by the shared concurrency group. `contents: write` is granted to the deploy job only, which
+never runs for pull requests. Each build still scans and smoke-tests its own base path. The one root
+`404.html` serves missing pages for the whole site, previews included.
