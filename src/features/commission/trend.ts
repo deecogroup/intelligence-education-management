@@ -3,9 +3,8 @@
 // (`getCommissionTrend`), so they cannot differ. Every month is lines by `earned_on` (the figures of #152), split by
 // where the line stands: on an approved statement, on a draft statement, or on no statement yet. No money is
 // formatted here.
-import { periodChange, type PeriodChange } from "@/components/charts/figures";
 import { addMonths } from "./form";
-import { toggleHidden, type CommissionStage } from "./series";
+import type { CommissionStage } from "./series";
 
 export const TREND_MONTHS = 6;
 
@@ -92,35 +91,49 @@ export const stageValue = (stage: CommissionStage, f: MonthFigures): number => (
 /** A chart has something to draw: a figure other than 0 in some month for a shown series. */
 export const hasFigures = (figures: readonly MonthFigures[], stages: readonly CommissionStage[]): boolean => figures.some((f) => stages.some((s) => stageValue(s, f) !== 0));
 
-export type TeamCards = { total: PeriodChange; base: PeriodChange; lines: PeriodChange; tier: PeriodChange };
+/** The period of `count` months ending with the last month of `figures`, and the `count` months before it (the change chips). */
+export function splitPeriod<T>(figures: readonly T[], count: number): { current: T[]; previous: T[] } {
+  const current = figures.slice(Math.max(0, figures.length - count));
+  const previous = figures.slice(Math.max(0, figures.length - 2 * count), figures.length - current.length);
+  return { current, previous };
+}
 
-/** The cards' change: the selected month against the one before it (both inside the six months). */
-export function cardChanges(figures: readonly MonthFigures[]): TeamCards {
-  const cur = figures[figures.length - 1];
-  const prev = figures[figures.length - 2];
+/** Sum of the amounts of a run of months (all fields are money or counts). */
+export function sumFigures(figures: readonly MonthFigures[]): Omit<MonthFigures, "month"> {
+  const add = (f: (m: MonthFigures) => number) => sum(figures, f);
   return {
-    total: periodChange(cur?.totalVnd ?? 0, prev?.totalVnd ?? 0),
-    base: periodChange(cur?.baseVnd ?? 0, prev?.baseVnd ?? 0),
-    lines: periodChange(cur?.lineCount ?? 0, prev?.lineCount ?? 0),
-    tier: periodChange(cur?.tierApprovedVnd ?? 0, prev?.tierApprovedVnd ?? 0),
+    approvedVnd: add((m) => m.approvedVnd),
+    draftVnd: add((m) => m.draftVnd),
+    unfiledVnd: add((m) => m.unfiledVnd),
+    totalVnd: add((m) => m.totalVnd),
+    baseVnd: add((m) => m.baseVnd),
+    lineCount: add((m) => m.lineCount),
+    tierApprovedVnd: add((m) => m.tierApprovedVnd),
+    tierDraftVnd: add((m) => m.tierDraftVnd),
+    statementApprovedVnd: add((m) => m.statementApprovedVnd),
+    statementDraftVnd: add((m) => m.statementDraftVnd),
+    statementApprovedCount: add((m) => m.statementApprovedCount),
+    statementDraftCount: add((m) => m.statementDraftCount),
   };
 }
 
 export type BranchFigures = { branchId: string; approvedVnd: number; draftVnd: number; unfiledVnd: number; totalVnd: number };
 
-/** One entry per branch of `branchIds` (in that order) for `month`. */
-export function branchFigures(trend: CommissionTrend, month: string, branchIds: readonly string[]): BranchFigures[] {
+/** One entry per branch of `branchIds` (in that order) for the month or the months given (a period). */
+export function branchFigures(trend: CommissionTrend, months: string | readonly string[], branchIds: readonly string[]): BranchFigures[] {
+  const list = typeof months === "string" ? [months] : months;
   return branchIds.map((branchId) => {
-    const f = monthlyFigures({ ...trend, months: [month] }, [branchId])[0];
+    const f = sumFigures(monthlyFigures({ ...trend, months: [...list] }, [branchId]));
     return { branchId, approvedVnd: f.approvedVnd, draftVnd: f.draftVnd, unfiledVnd: f.unfiledVnd, totalVnd: f.totalVnd };
   });
 }
 
 export type PersonFigures = { approvedVnd: number; draftVnd: number; unfiledVnd: number; totalVnd: number };
 
-/** One person at one branch in `month`, split by where their lines stand. */
-export function personFigures(trend: CommissionTrend, month: string, branchId: string, salesUserId: string): PersonFigures {
-  const rows = trend.lines.filter((r) => r.month === month && r.branchId === branchId && r.salesUserId === salesUserId);
+/** One person at one branch in the month or months given (a period), split by where their lines stand. */
+export function personFigures(trend: CommissionTrend, months: string | readonly string[], branchId: string, salesUserId: string): PersonFigures {
+  const list = typeof months === "string" ? [months] : months;
+  const rows = trend.lines.filter((r) => list.includes(r.month) && r.branchId === branchId && r.salesUserId === salesUserId);
   const stage = (s: TrendLineRow["stage"]) => sum(rows.filter((r) => r.stage === s), (r) => r.amountVnd);
   return { approvedVnd: stage("approved"), draftVnd: stage("draft"), unfiledVnd: stage("unfiled"), totalVnd: sum(rows, (r) => r.amountVnd) };
 }
@@ -136,6 +149,8 @@ export type OwnMonthFigures = {
   month: string;
   /** Totals of their own approved statements of the month (a draft is never part of it). */
   approvedStatementVnd: number;
+  /** Number of their own approved statements of the month. */
+  statementCount: number;
   /** Their own lines earned in the month: the running total while the month is open. */
   runningVnd: number;
   baseVnd: number;
@@ -151,6 +166,10 @@ export function ownMonthlyFigures(trend: CommissionTrend): OwnMonthFigures[] {
         trend.statements.filter((r) => r.month === month && r.status === "approved"),
         (r) => r.totalVnd,
       ),
+      statementCount: sum(
+        trend.statements.filter((r) => r.month === month && r.status === "approved"),
+        (r) => r.statementCount,
+      ),
       runningVnd: sum(lines, (r) => r.amountVnd),
       baseVnd: sum(lines, (r) => r.baseVnd),
       lineCount: sum(lines, (r) => r.lineCount),
@@ -165,49 +184,36 @@ export function ownMonthlyFigures(trend: CommissionTrend): OwnMonthFigures[] {
 const COMMISSION = "/staff/commission";
 const STATEMENTS = "/staff/commission/statements";
 
-export type TrendView = { month: string; currentMonth: string; branchId: string | null; hide: readonly CommissionStage[] };
+/** What a link on these pages keeps: the period (last month and length), the branch filter. */
+export type TrendView = { month: string; count: number; currentMonth: string; branchId: string | null };
 
-function query(p: Record<string, string | null | undefined | readonly string[]>): string {
+function query(p: Record<string, string | number | null | undefined>): string {
   const s = new URLSearchParams();
-  for (const [k, v] of Object.entries(p)) {
-    const text = typeof v === "string" ? v : v ? v.join(",") : "";
-    if (text) s.set(k, text);
-  }
-  const q = s.toString().replace(/%2C/g, ",");
+  for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== null && v !== "") s.set(k, String(v));
+  const q = s.toString();
   return q ? `?${q}` : "";
 }
 
-/** The overview of a month (the page itself), keeping the branch filter and the hidden series. */
-export const overviewHref = (p: { month: string; branchId?: string | null; hide?: readonly CommissionStage[] }): string => `${COMMISSION}${query({ month: p.month, branch: p.branchId, hide: p.hide })}`;
+/** The overview of a period (the page itself), keeping the branch filter. `months` is omitted for the default so a link stays short. */
+export const overviewHref = (p: { month: string; months?: number | null; branchId?: string | null }): string => `${COMMISSION}${query({ month: p.month, months: p.months, branch: p.branchId })}`;
 
-/** The statements of a month (the statements list of #153), for one branch or the filter's branches. */
-export const statementsHref = (p: { month: string; branchId?: string | null }): string => `${STATEMENTS}${query({ month: p.month, branch: p.branchId })}`;
+/** The statements of a month (the statements list of #153), for one branch or the filter's branches; the period is kept in `months`. */
+export const statementsHref = (p: { month: string; months?: number | null; branchId?: string | null }): string => `${STATEMENTS}${query({ month: p.month, months: p.months, branch: p.branchId })}`;
 
-/**
- * A trend bar opens what is behind it: the statements of that month for an approved or draft amount, the overview of
- * that month for commission not on a statement yet (its lines are per salesperson there). null for a value of 0 or
- * less, and for the overview already shown.
- */
-export function trendBarHref(stage: CommissionStage, month: string, value: number, view: TrendView): string | null {
-  if (value <= 0) return null;
-  if (stage === "unfiled") return month === view.month ? null : overviewHref({ month, branchId: view.branchId, hide: view.hide });
-  return statementsHref({ month, branchId: view.branchId });
+/** A trend month opens the statements of that month when it has approved or draft commission, else null (a month with only unfiled commission has no statement to open). */
+export function monthHref(month: string, f: Pick<MonthFigures, "approvedVnd" | "draftVnd">, view: TrendView): string | null {
+  if (f.approvedVnd <= 0 && f.draftVnd <= 0) return null;
+  return statementsHref({ month, months: view.count, branchId: view.branchId });
 }
 
-/** A branch bar of the comparison: statements of that branch (approved, draft) or that branch's overview (not filed); null for 0. */
-export function branchBarHref(stage: CommissionStage, branchId: string, value: number, view: Pick<TrendView, "month" | "hide">): string | null {
-  if (value <= 0) return null;
-  return stage === "unfiled" ? overviewHref({ month: view.month, branchId, hide: view.hide }) : statementsHref({ month: view.month, branchId });
+/** A branch row opens that branch's overview of the same period; null for an amount of 0 or less, and when the branch is already the filter. */
+export function branchRowHref(branchId: string, amount: number, view: TrendView): string | null {
+  if (amount <= 0 || view.branchId === branchId) return null;
+  return overviewHref({ month: view.month, months: view.count, branchId });
 }
 
-/** A ranking row opens that person's commission lines of the month (the existing drill-down); null for an amount of 0 or less. */
-export function personLinesHref(p: { month: string; branchId?: string | null; salesUserId: string; amount: number }): string | null {
+/** A ranking row opens that person's commission lines of the period (the existing drill-down); null for an amount of 0 or less. */
+export function personLinesHref(p: { month: string; months?: number | null; branchId?: string | null; salesUserId: string; amount: number }): string | null {
   if (p.amount <= 0) return null;
-  return `${COMMISSION}${query({ month: p.month, branch: p.branchId, salesUserId: p.salesUserId })}#commission-lines`;
-}
-
-/** The legend item of `key`: this page with that series toggled in `hide=`; null for the last visible series. */
-export function legendHref(view: TrendView, key: CommissionStage): string | null {
-  const next = toggleHidden(view.hide, key);
-  return next ? overviewHref({ month: view.month, branchId: view.branchId, hide: next }) : null;
+  return `${COMMISSION}${query({ month: p.month, months: p.months, branch: p.branchId, salesUserId: p.salesUserId })}#commission-lines`;
 }

@@ -41,7 +41,7 @@ export function MonthlyTable({ figures, currentMonth }: { figures: MonthFigures[
   );
 }
 
-export function PersonTable({ rows, trend, month }: { rows: CommissionSummaryRow[]; trend: CommissionTrend; month: string }) {
+export function PersonTable({ rows, trend, months }: { rows: CommissionSummaryRow[]; trend: CommissionTrend; months: string[] }) {
   const t = useTranslations("commission");
   return (
     <DataTable
@@ -50,7 +50,7 @@ export function PersonTable({ rows, trend, month }: { rows: CommissionSummaryRow
       testId="cm-table-persons"
     >
       {rows.map((r, i) => {
-        const f = personFigures(trend, month, r.branchId, r.salesUserId);
+        const f = personFigures(trend, months, r.branchId, r.salesUserId);
         return (
           <tr key={i} data-testid="cm-table-person-row">
             <th scope="row" className={`${CELL} font-medium`}>
