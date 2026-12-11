@@ -10,6 +10,9 @@ name: Design demo (GitHub Pages)
 # a repository variable DEMO_PAGES=on. Until then this workflow builds, scans and uploads the site as
 # an artifact ("github-pages") and skips the deploy job, so main stays green.
 #
+# Main is published at the Pages root and each manually previewed branch under preview/<slug>/, side by
+# side (issue #403, docs/design/README.md).
+#
 # No repository secrets are used. Every value below is a throwaway literal for the CI database.
 on:
   push:
@@ -54,8 +57,8 @@ jobs:
       DATABASE_URL: postgres://iem_app:ci_app_pw@localhost:5432/iem
       DATABASE_OWNER_URL: postgres://iem_owner:ci_owner_pw@localhost:5432/iem
       APP_ROOT_DOMAIN: localhost:3000
-      # The site is served at https://<owner>.github.io/<repo>/.
-      DEMO_BASE_PATH: /${{ github.event.repository.name }}
+      # DEMO_BASE_PATH is set by the "Work out the base path" step: /<repo> for main and pull
+      # requests, /<repo>/preview/<slug> for a branch preview (#403).
       NEXT_TELEMETRY_DISABLED: 1
       # Local, fake values for the app that is crawled (see docs/design/README.md).
       PORT: 3000
@@ -82,6 +85,18 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Work out the base path (main at the root, a branch preview under preview/<slug>)
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          base="/${REPO_NAME}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            slug="$(pnpm exec tsx scripts/design/demo-site.mts slug "${BRANCH}")"
+            base="${base}/preview/${slug}"
+          fi
+          echo "DEMO_BASE_PATH=${base}" >> "$GITHUB_ENV"
+          echo "Base path: ${base}"
       - name: Create roles and database
         env:
           PGPASSWORD: postgres
@@ -139,30 +154,102 @@ jobs:
       - name: Show the app log on failure
         if: failure()
         run: cat app.log || true
-      - name: Upload the site (artifact, and the Pages source)
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload the built site (input of the deploy job)
+        uses: actions/upload-artifact@v4
         with:
+          name: demo-site
           path: demo-site
           retention-days: 7
+          include-hidden-files: true
 
   deploy:
     name: Deploy to GitHub Pages
     needs: build
-    # Pushes to main, and manual runs on any branch (previews, #392). Never pull requests. Only once the
-    # owner has enabled Pages and set the variable DEMO_PAGES=on; previews also need a deployment branch
-    # rule on the github-pages environment (docs/design/README.md).
+    # Pushes to main, and manual runs on any branch (previews, #392/#403). Never pull requests. Only
+    # once the owner has enabled Pages and set the variable DEMO_PAGES=on; previews also need a
+    # deployment branch rule on the github-pages environment (docs/design/README.md).
     if: ${{ vars.DEMO_PAGES == 'on' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
+    # One deploy at a time across all refs, never cancelling one in progress: each deploy rebuilds the
+    # whole site from the `demo-site` branch, so two at once would lose a change. (GitHub keeps one
+    # waiting run per group: if three queue up, the oldest waiting one is cancelled; run it again.)
     concurrency:
       group: design-demo-pages
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
+      contents: write # push the `demo-site` branch (this job only; never for pull requests)
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      REPO_NAME: ${{ github.event.repository.name }}
+      BRANCH: ${{ github.ref_name }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: demo-site
+          path: built
+      - name: Restore the published site from the demo-site branch
+        run: |
+          mkdir site
+          # Exit code 2 means "no such branch" (first run). Any other failure (network, auth) must stop
+          # the job: starting from an empty site would force-push away every live preview.
+          rc=0
+          git ls-remote --exit-code --heads origin refs/heads/demo-site >/dev/null || rc=$?
+          if [ "$rc" = 0 ]; then
+            git fetch --depth=1 origin refs/heads/demo-site
+            git archive FETCH_HEAD | tar -x -C site
+          elif [ "$rc" = 2 ]; then
+            echo "No demo-site branch yet: starting an empty site."
+          else
+            echo "::error::git ls-remote failed (exit $rc); not deploying." >&2
+            exit 1
+          fi
+      - name: Update this part of the site (main at the root, previews under preview/slug)
+        run: |
+          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            node --experimental-strip-types scripts/design/demo-site.mts assemble --site=site --built=built --mode=main
+            # Drop previews of branches that were merged or deleted.
+            # Two steps, not a pipe: the default shell has no pipefail, and an empty list would prune
+            # every preview. The list must at least contain main.
+            git ls-remote --heads origin > ls-remote.txt
+            sed 's|.*refs/heads/||' ls-remote.txt > heads.txt
+            grep -qx main heads.txt || { echo "::error::branch list from git ls-remote looks wrong; not pruning." >&2; exit 1; }
+            node --experimental-strip-types scripts/design/demo-site.mts prune --site=site --heads=heads.txt
+          else
+            slug="$(node --experimental-strip-types scripts/design/demo-site.mts slug "${BRANCH}")"
+            node --experimental-strip-types scripts/design/demo-site.mts assemble --site=site --built=built --mode=preview --slug="${slug}"
+            echo "Preview URL: https://${GITHUB_REPOSITORY_OWNER}.github.io/${REPO_NAME}/preview/${slug}/" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          touch site/.nojekyll
+      - name: Save the site on the demo-site branch (one commit, history is not kept)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site
+          git init -q -b demo-site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Demo site for ${GITHUB_SHA}"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" demo-site:demo-site
+          rm -rf .git
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Print the addresses
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          echo "Demo root - ${PAGE_URL}" >> "$GITHUB_STEP_SUMMARY"
