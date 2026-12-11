@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, existsSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { SLUG_MAX, assemble, prune, slugOf, stalePreviews } from "./demo-site.mts";
+import { DEMO_FORMAT, FORMAT_FILE, SLUG_MAX, formatOf, sizeReport, assemble, prune, slugOf, stalePreviews } from "./demo-site.mts";
 
 const put = (root: string, rel: string, text = rel) => {
   mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -79,9 +79,47 @@ describe("assemble and prune", () => {
   });
   it("prune removes only previews of branches that no longer exist", () => {
     const site = tmp();
-    put(site, "preview/a-1-x/index.html");
-    put(site, "preview/gone/index.html");
+    const fmt = JSON.stringify({ format: DEMO_FORMAT });
+    put(site, `preview/a-1-x/${FORMAT_FILE}`, fmt);
+    put(site, `preview/gone/${FORMAT_FILE}`, fmt);
     expect(prune(site, ["main", "a/1-x"])).toEqual(["gone"]);
     expect(readdirSync(path.join(site, "preview"))).toEqual(["a-1-x"]);
+  });
+});
+
+describe("prune of old-format previews", () => {
+  const marker = (root: string, rel: string, format: number) => put(root, rel, JSON.stringify({ format }));
+  it("drops previews with a missing or older marker, even for open PRs, and keeps current ones and the root", () => {
+    const site = tmp();
+    put(site, "index.html");
+    put(site, `${FORMAT_FILE}`, JSON.stringify({ format: 1 }));
+    put(site, "preview/old-none/index.html");
+    marker(site, `preview/old-one/${FORMAT_FILE}`, DEMO_FORMAT - 1);
+    put(site, `preview/bad/${FORMAT_FILE}`, "not json");
+    marker(site, `preview/fresh/${FORMAT_FILE}`, DEMO_FORMAT);
+    marker(site, `preview/newer/${FORMAT_FILE}`, DEMO_FORMAT + 1);
+    const removed = prune(site, ["old-none", "old-one", "bad", "fresh", "newer"]);
+    expect(removed.sort()).toEqual(["bad", "old-none", "old-one"]);
+    expect(readdirSync(path.join(site, "preview")).sort()).toEqual(["fresh", "newer"]);
+    expect(existsSync(path.join(site, "index.html"))).toBe(true);
+  });
+  it("never drops the branch being deployed by the format rule", () => {
+    const site = tmp();
+    put(site, "preview/now/index.html");
+    expect(prune(site, ["now"], "now")).toEqual([]);
+    expect(existsSync(path.join(site, "preview/now/index.html"))).toBe(true);
+  });
+  it("still drops merged previews and tolerates a missing preview folder", () => {
+    const site = tmp();
+    expect(prune(site, [])).toEqual([]);
+    marker(site, `preview/gone/${FORMAT_FILE}`, DEMO_FORMAT);
+    expect(prune(site, [])).toEqual(["gone"]);
+  });
+  it("formatOf and sizeReport", () => {
+    const site = tmp();
+    marker(site, `preview/a/${FORMAT_FILE}`, DEMO_FORMAT);
+    expect(formatOf(path.join(site, "preview/a"))).toBe(DEMO_FORMAT);
+    expect(formatOf(path.join(site, "preview/none"))).toBe(0);
+    expect(sizeReport(site)).toMatch(/Site total: .*MB\n- preview\/a: .*MB \(format 2\)/);
   });
 });

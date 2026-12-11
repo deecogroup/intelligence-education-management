@@ -144,6 +144,11 @@ export function RenewalTable({ items, view }: { items: RenewalRow[]; view: Renew
                   </span>
                 ))}
                 <span className="block text-xs text-muted-foreground">{t("dueOn", { date: formatDate(row.dueOn) })}</span>
+                {row.dueReason === "next_level" && (
+                  <Badge variant="outline" className="mt-1" data-testid="renewal-next-level">
+                    {t("dueReason.next_level")}
+                  </Badge>
+                )}
               </TableCell>
               <TableCell className="whitespace-normal">{row.nextCourseName ?? <span className="text-muted-foreground">{t("nextCourseNone")}</span>}</TableCell>
               <TableCell>
@@ -201,7 +206,14 @@ export function RenewalCards({ items, view }: { items: RenewalRow[]; view: Renew
             <dt className="text-muted-foreground">{t("columns.remaining")}</dt>
             <dd className="text-right tabular-nums">{remaining(row).join(" · ")}</dd>
             <dt className="text-muted-foreground">{t("columns.dueOn")}</dt>
-            <dd className="text-right tabular-nums">{formatDate(row.dueOn)}</dd>
+            <dd className="text-right tabular-nums">
+              {formatDate(row.dueOn)}
+              {row.dueReason === "next_level" && (
+                <Badge variant="outline" className="ml-2" data-testid="renewal-next-level">
+                  {t("dueReason.next_level")}
+                </Badge>
+              )}
+            </dd>
             <dt className="text-muted-foreground">{t("columns.nextCourse")}</dt>
             <dd className="text-right break-words">{row.nextCourseName ?? t("nextCourseNone")}</dd>
             <dt className="text-muted-foreground">{t("columns.salesperson")}</dt>

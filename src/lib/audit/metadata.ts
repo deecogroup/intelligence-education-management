@@ -1599,7 +1599,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     classId: z.uuid(),
     studentId: z.uuid(),
     /** With the opening (class.opening_confirmed) or by hand on the list. */
-    via: z.enum(["opening", "manual"]),
+    via: z.enum(["opening", "manual", "next_level"]),
   },
   "waiting_list.offer_cleared": { classId: z.uuid(), studentId: z.uuid() },
   "waiting_list.placed": {
@@ -1617,6 +1617,20 @@ export const AUDIT_METADATA_SCHEMAS = {
     plannedEndDate: DATE.nullable(),
     /** Waiting entries marked as offered enrolment with it. */
     offered: COUNT,
+  },
+  "class.next_level_confirmed": {
+    /** The class whose next level this is (class.preceding_class_id). */
+    precedingClassId: z.uuid(),
+    courseId: z.uuid(),
+    /** The class was created by this confirmation (false: more students confirmed later). */
+    created: z.boolean(),
+    /** Created with its sessions (teacher and room free) or to be scheduled later (#145). */
+    scheduleLater: z.boolean(),
+    /** Students confirmed by this call (put on the waiting list, offered). */
+    confirmed: COUNT,
+    /** Renewals opened early (due reason next_level) and renewal follow-up tasks created by it. */
+    renewalsOpened: COUNT,
+    tasksCreated: COUNT,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

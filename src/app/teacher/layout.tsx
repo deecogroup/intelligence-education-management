@@ -4,6 +4,7 @@ import { NotificationBell } from "@/components/notifications/notification-bell";
 import { SignedInUserMenu } from "@/components/shells/signed-in-user-menu";
 import { leaveRequestsEnabled } from "@/features/leave/flag";
 import { requireStaff } from "@/lib/auth";
+import { ClientMessages } from "@/i18n/client-messages";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 
 // Center branding and the session come from the request: render inside <Suspense> (see
@@ -11,9 +12,11 @@ import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 // requireStaff() and the permission checks itself (#6, src/app/entry-points.test.ts).
 export default function TeacherLayout({ children }: LayoutProps<"/teacher">) {
   return (
-    <Suspense>
-      <ThemedShell>{children}</ThemedShell>
-    </Suspense>
+    <ClientMessages area="teacher">
+      <Suspense>
+        <ThemedShell>{children}</ThemedShell>
+      </Suspense>
+    </ClientMessages>
   );
 }
 

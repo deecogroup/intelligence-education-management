@@ -14,6 +14,7 @@
 // Exit code 1 when the safety scan finds anything or the link check fails: nothing is published.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { DEMO_FORMAT, FORMAT_FILE } from "./demo-site.mts";
 import type { BrowserContext, Page } from "@playwright/test";
 import {
   BASE,
@@ -31,7 +32,7 @@ import {
   stripBase,
   url,
 } from "./lib.mts";
-import { PAGE_CAP, PER_PATTERN_CAP, PUBLIC_PAGES, ROLES, inRole, isExcluded, normalise, patternOf, type Role } from "./demo-routes.mts";
+import { PAGE_CAP, PER_PATTERN_CAP, PUBLIC_PAGES, QUERY_VARIANTS, ROLES, inRole, isExcluded, normalise, patternOf, type Role } from "./demo-routes.mts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -42,7 +43,9 @@ const WORK = path.resolve(ROOT, arg("work") ?? ".demo-work");
 const TEMPLATES = path.join(import.meta.dirname, "demo");
 
 type PageRecord = { path: string; role: Role | "public" };
-type Manifest = { pages: PageRecord[]; assets: string[]; builtOn: string; secrets: string[]; problems: string[] };
+/** A query screen saved as its own page: `from` is the app path with query, `to` the static page. */
+type Variant = { from: string; to: string };
+type Manifest = { pages: PageRecord[]; variants?: Variant[]; assets: string[]; builtOn: string; secrets: string[]; problems: string[] };
 
 /** File for an app path under `root`: "/" is index.html, "/staff/x" is staff/x.html. */
 const fileOf = (root: string, p: string) => path.join(root, p === "/" ? "index.html" : `${p.slice(1)}.html`);
@@ -140,6 +143,21 @@ async function crawl(manifest: Manifest) {
           continue;
         }
         save(p, role, c.raw, c.dom);
+        // Query screens (tabs, filters) of this page, each saved as its own static page.
+        for (const v of QUERY_VARIANTS.filter((x) => x.role === role && x.path === patternOf(p))) {
+          const to = `${p}/${v.slug}`;
+          try {
+            const vc = await capture(page, `${p}?${v.query}`, true);
+            if (vc.status !== 200 || vc.finalPath !== p) {
+              console.warn(`  skipped ${p}?${v.query}: status ${vc.status}, ended on ${vc.finalPath}`);
+              continue;
+            }
+            save(to, role, vc.raw, vc.dom);
+            (manifest.variants ??= []).push({ from: `${p}?${v.query}`, to });
+          } catch (e) {
+            console.warn(`  skipped ${p}?${v.query}: ${(e as Error).message.split("\n")[0]}`);
+          }
+        }
         for (const h of c.hrefs) {
           checkBase(p, h);
           enqueue(normalise(stripBase(h)));
@@ -190,11 +208,13 @@ async function crawl(manifest: Manifest) {
 // ---------------------------------------------------------------- assemble
 
 const fill = (s: string, date: string) => s.replaceAll("{{BASE}}", BASE_PATH).replaceAll("{{DATE}}", date);
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const dateVi = (iso: string) => iso.split("-").reverse().join("/");
 
 function assemble(manifest: Manifest) {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
+  writeFileSync(path.join(OUT, FORMAT_FILE), JSON.stringify({ format: DEMO_FORMAT }));
   const date = dateVi(manifest.builtOn);
   const pages = new Set(manifest.pages.map((p) => p.path));
 
@@ -211,6 +231,11 @@ function assemble(manifest: Manifest) {
 
   for (const rec of manifest.pages) {
     let html = readFileSync(fileOf(path.join(WORK, NO_JS ? "dom" : "raw"), rec.path), "utf8");
+    // Links to a query screen that has its own page (a static host ignores the query).
+    for (const v of manifest.variants ?? []) {
+      const re = new RegExp(`${escapeRe(BASE_PATH + v.from)}(?![\\w&-])`, "g");
+      html = html.replace(re, BASE_PATH + v.to);
+    }
     if (NO_JS) {
       html = html
         .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
@@ -237,7 +262,10 @@ function assemble(manifest: Manifest) {
     const text = fill(readFileSync(path.join(TEMPLATES, name), "utf8"), date);
     write(path.join(OUT, name), text);
   }
-  if (!NO_JS) write(path.join(OUT, "demo-shim.js"), fill(readFileSync(path.join(TEMPLATES, "demo-shim.js"), "utf8"), date));
+  if (!NO_JS) {
+    const variants = Object.fromEntries((manifest.variants ?? []).map((v) => [v.from, v.to]));
+    write(path.join(OUT, "demo-shim.js"), fill(readFileSync(path.join(TEMPLATES, "demo-shim.js"), "utf8"), date).replace("/*{{VARIANTS}}*/ {}", () => JSON.stringify(variants)));
+  }
   write(path.join(OUT, ".nojekyll"), "");
 }
 

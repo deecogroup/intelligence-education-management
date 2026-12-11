@@ -138,7 +138,7 @@ async function buildPlan(
 export async function planClassSessions(
   tx: Tx,
   ctx: PermissionContext,
-  input: { classId?: string; branchId: string; courseId: string; startDate: string; slots: Slot[]; teacherId: string; roomId: string },
+  input: { classId?: string; branchId: string; courseId: string; startDate: string; slots: Slot[]; teacherId: string | null; roomId: string | null },
 ): Promise<{ sessions: ProposedSession[]; plannedEndDate: string | null }> {
   const [t] = await tx.select({ tz: tenant.timeZone }).from(tenant).where(eq(tenant.id, ctx.tenantId));
   const timeZone = t?.tz ?? "Asia/Ho_Chi_Minh";

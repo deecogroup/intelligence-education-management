@@ -4,23 +4,27 @@ import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { branch, withTenant } from "@/db";
 import { listClasses, listClassFormOptions } from "@/features/classes/service";
+import { nextLevelEnabled } from "@/features/next-level/flag";
+import { listNextLevelDue } from "@/features/next-level/service";
 import { waitingListsEnabled } from "@/features/waiting-list/flag";
 import { requireStaff } from "@/lib/auth";
-import { checkPageAccess, getBranchScope } from "@/lib/permissions";
+import { can, checkPageAccess, getBranchScope } from "@/lib/permissions";
 import { ClassesView } from "./classes-view";
 
 // Classes (issue #37). Office staff screen, desktop-first, usable at 375 px. Every staff role
 // sees the classes of the branches in the switcher's scope (a teacher: only their own); the
 // owner, branch managers and sales create and edit them. No tuition figures here.
-export default function ClassesPage() {
+// Next-level proposals (#146, FEATURE_NEXT_LEVEL; owner, branch managers, sales): a count of the classes
+// that need a proposal and the filter "Cần đề xuất lớp kế tiếp" (`?filter=next-level`).
+export default function ClassesPage({ searchParams }: PageProps<"/staff/classes">) {
   return (
     <Suspense>
-      <ClassesPageContent />
+      <ClassesPageContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function ClassesPageContent() {
+async function ClassesPageContent({ searchParams }: Pick<PageProps<"/staff/classes">, "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("classes");
   const heading = <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>;
@@ -33,8 +37,11 @@ async function ClassesPageContent() {
     );
   }
   const scope = await getBranchScope();
-  const { classes, branches, options } = await withTenant(session.ctx, async (tx) => ({
+  const wantsNextLevel = (await searchParams).filter === "next-level";
+  const showNextLevel = nextLevelEnabled() && scope.branchIds.some((b) => can(session, "read", "next_level", b));
+  const { classes, branches, options, due } = await withTenant(session.ctx, async (tx) => ({
     classes: await listClasses(tx, session, scope.branchIds),
+    due: showNextLevel ? await listNextLevelDue(tx, session, {}) : null,
     // Names of the user's own branches only (owners: all).
     branches: session.branchIds.length
       ? await tx
@@ -50,7 +57,13 @@ async function ClassesPageContent() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       {heading}
       <p className="text-sm text-muted-foreground">{t(session.role === "teacher" ? "introTeacher" : "intro")}</p>
-      <ClassesView classes={classes} branches={branches} options={options} showBranch={scope.branchIds.length > 1} showReadOnly={session.role !== "teacher"} scheduleLaterEnabled={waitingListsEnabled()} />
+      <ClassesView classes={classes} branches={branches} options={options} showBranch={scope.branchIds.length > 1} showReadOnly={session.role !== "teacher"} scheduleLaterEnabled={waitingListsEnabled()}
+        nextLevel={
+          showNextLevel && due?.ok
+            ? { dueIds: due.data.items.filter((i) => scope.branchIds.includes(i.branchId)).map((i) => i.classId), active: wantsNextLevel }
+            : null
+        }
+      />
     </div>
   );
 }

@@ -560,7 +560,7 @@ export async function auditClashOverride(
   sp: Tx,
   gate: Gate,
   c: { id: string; branchId: string },
-  via: "class_created" | "class_updated" | "session_moved" | "session_added" | "substitute_assigned" | "session_flag_cleared" | "student_moved" | "opening_confirmed",
+  via: "class_created" | "class_updated" | "session_moved" | "session_added" | "substitute_assigned" | "session_flag_cleared" | "student_moved" | "opening_confirmed" | "next_level_confirmed",
   request: AuditRequest | undefined,
 ) {
   if (gate.overridden.length === 0 || !gate.reasonCode) return;
@@ -605,7 +605,13 @@ export const isRoomTaken = (e: unknown) => {
 };
 
 /** Creates a class with its weekly pattern at one of the user's branches (AC1-AC3, AC6). */
-export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: unknown): Promise<Result<ClassSaved>> {
+export async function createClass(
+  deps: ClassDeps,
+  ctx: PermissionContext,
+  raw: unknown,
+  /** Internal, never from a client: the class this one continues as its next level (#146, class.preceding_class_id; set on insert only). */
+  internal: { precedingClassId?: string } = {},
+): Promise<Result<ClassSaved>> {
   authorize(ctx, "write", "classes", null, entity());
   const parsed = classInputSchema.safeParse(raw);
   if (!parsed.success) return fail("validation.invalid", { fields: fieldErrors(parsed.error) });
@@ -652,6 +658,7 @@ export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: 
           startDate: input.startDate,
           maxStudents: input.maxStudents,
           minStudents: input.minStudents,
+          precedingClassId: internal.precedingClassId ?? null,
         })
         .returning({ id: schoolClass.id });
       await sp.insert(classPattern).values(patternRows(ctx, { id: row.id, branchId: input.branchId }, input.slots, timeZone));
@@ -672,7 +679,7 @@ export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: 
         },
         request: deps.request,
       });
-      await auditClashOverride(sp, gate, { id: row.id, branchId: input.branchId }, "class_created", deps.request);
+      await auditClashOverride(sp, gate, { id: row.id, branchId: input.branchId }, internal.precedingClassId ? "next_level_confirmed" : "class_created", deps.request);
       // #38 AC1-AC3: the sessions and the planned end date, in the same transaction (audited after the class).
       // Scheduled later (#145): none; "Xác nhận mở lớp" generates them.
       if (!input.scheduleLater) await (deps.sessions ?? classSessionHooks).regenerate(sp, ctx, { classId: row.id, reason: "created", request: deps.request });
