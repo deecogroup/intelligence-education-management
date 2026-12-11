@@ -6,6 +6,7 @@ import {
   changedStoredIds,
   CORRECTION_REASONS,
   markAllPresent,
+  loadedFromRows,
   mergeReloaded,
   normalizeNote,
   planSave,
@@ -196,6 +197,20 @@ describe("announced absences (#438)", () => {
     const merged = mergeReloaded(marks, new Map(), fresh);
     expect(merged.get(A)?.status).toBe("present");
     expect(merged.get(B)?.status).toBe("excused");
+  });
+
+  it("an untouched pre-mark yields to a mark someone else saved; a touched one is kept", () => {
+    const loaded = withAnnouncedAbsences([row(A, null, null), row(B, null, null)], new Set([A, B]));
+    const marks = sheet([
+      [A, { status: "excused", note: "" }],
+      [B, { status: "late", note: "" }],
+    ]);
+    const fresh = [row(A, "present", 1), row(B, "present", 1)];
+    const merged = mergeReloaded(marks, loadedFromRows(loaded), fresh);
+    expect(merged.get(A)).toEqual({ status: "present", note: "" });
+    expect(merged.get(B)).toEqual({ status: "late", note: "" });
+    // Not dirty: the screen mark equals the stored mark.
+    expect(changedStoredIds([A], merged, storedFromRows(fresh))).toEqual([]);
   });
 
   it("without announcements nothing changes", () => {

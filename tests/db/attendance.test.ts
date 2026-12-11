@@ -584,4 +584,29 @@ describe("announced absences pre-mark the sheet (#438, #96 AC2)", () => {
     expect(by(out.after, out.plain)).toMatchObject({ status: "present", announced: false });
     expect(out.notices[0].n).toBe(0);
   });
+
+  it("a read-only sheet (window closed) does not pre-mark; a branch manager and the owner get the pre-mark", async () => {
+    const out = await rolledBack(async (tx) => {
+      const old = await fixture(tx, { teacherId: T1.id, startsIn: -5 * 24 * 60 });
+      const open = await fixture(tx, { teacherId: T1.id, startsIn: -60 });
+      await as(tx, owner());
+      for (const f of [old, open]) {
+        await tx.execute(sql`insert into absence_report (tenant_id, branch_id, student_id, from_date, to_date, reason, source, status)
+          select ${A.id}, ${B1}, ${f.students[0]}, (s.starts_at at time zone t.time_zone)::date, (s.starts_at at time zone t.time_zone)::date, 'Ốm (mẫu)', 'staff', 'recorded'
+            from class_session s join tenant t on t.id = s.tenant_id where s.id = ${f.sessionId}`);
+      }
+      await as(tx, teacher());
+      const closed = (await getAttendanceSheet(tx, teacher(), old.sessionId))!;
+      await as(tx, manager());
+      const byManager = (await getAttendanceSheet(tx, manager(), open.sessionId))!;
+      await as(tx, owner());
+      const byOwner = (await getAttendanceSheet(tx, owner(), open.sessionId))!;
+      return { closed, byManager, byOwner, first: old.students[0], firstOpen: open.students[0] };
+    });
+    expect(out.closed.readOnlyReason).toBe("closed");
+    expect(out.closed.rows.find((r) => r.studentId === out.first)).toMatchObject({ status: null, announced: false });
+    for (const s of [out.byManager, out.byOwner]) {
+      expect(s.rows.find((r) => r.studentId === out.firstOpen)).toMatchObject({ status: "excused", version: null, announced: true });
+    }
+  });
 });

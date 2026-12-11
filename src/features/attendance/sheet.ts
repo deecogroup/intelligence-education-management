@@ -153,6 +153,14 @@ export function storedFromRows(rows: readonly SheetRowSnapshot[]): Map<string, S
 }
 
 /**
+ * The marks as loaded on the screen, pre-marks included (the merge baseline of mergeReloaded):
+ * an untouched pre-mark is not the user's edit, so a mark someone else saved meanwhile wins.
+ */
+export function loadedFromRows(rows: readonly SheetRowSnapshot[]): Map<string, Pick<StoredMark, "status" | "note">> {
+  return new Map(rows.flatMap((r) => (r.status ? [[r.studentId, { status: r.status, note: r.note }] as const] : [])));
+}
+
+/**
  * The screen's marks after a refused save made it re-read the sheet (conflict.stale,
  * attendance.roster_changed): what the user changed on screen (differs from the baseline it
  * loaded) is kept; a student the user did not touch shows the mark as stored now (so a save

@@ -218,6 +218,8 @@ async function sessionRoster(tx: Tx, sessionId: string): Promise<RosterRow[]> {
 /**
  * Students of the session with an announced absence (`recorded` reports only; a `needs_review`
  * report is not an announcement yet). The reason is not read: it may name a health matter.
+ * Call only after loadSession/kindFor have decided the caller may see the session:
+ * app_session_absences() (SECURITY DEFINER) checks the tenant and role, not the session.
  */
 async function announcedAbsentIds(tx: Tx, sessionId: string): Promise<Set<string>> {
   const rows = (await tx.execute(
