@@ -12,7 +12,7 @@ export type EarnedSeriesKey = "earnedInPeriod" | "earnedToDate" | "paid" | "rece
 
 export type EarnedSeries = {
   key: EarnedSeriesKey;
-  /** i18n key under earnedOutstanding.totals (table column label) and earnedOutstanding.charts.series (short label). */
+  /** i18n key under earnedOutstanding.totals (table column and trend label); tiles use earnedOutstanding.tiles. */
   i18nKey: EarnedSeriesKey;
   color: ChartColor;
   pattern: ChartPattern;
