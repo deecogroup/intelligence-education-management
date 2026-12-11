@@ -307,6 +307,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `score` | Điểm | | |
 | `scoreScale` | Thang điểm | | Scale a class test is marked on (#173), e.g. "Thang điểm 10", with a maximum (`maxScore`, Điểm tối đa). Decimal comma: 7,5. |
 | `classAssessment` | Bài kiểm tra của lớp | | One class test (kind, date, scale) with a score per student (#173). Staff: Lớp học > tab Bài kiểm tra; teachers: button on the session page. |
+| `learningResults` | Kết quả học tập | Điểm số | Portal: page title and menu entry for a student's class test scores (#174). |
+| `learningResultsTab` | Kết quả | | Short label of the third tab on the portal learning pages (Bài học, Chương trình học, Kết quả). |
 
 ## 7. Tuition, payments and finance
 
