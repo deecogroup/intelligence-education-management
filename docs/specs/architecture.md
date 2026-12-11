@@ -10209,7 +10209,7 @@ app_usage_recalculate_month(p_month date)
 Slice D's first section of Owner → Business performance (spec `07-owner-dashboard.md`, chart-first
 per `reports.md`). **No migration**: every figure comes from slice A functions that already exist or
 are thin read functions added to slice A in this PR (one shared aggregate each, so the finance
-reports and the overview cannot drift). Defaults rows 71, 129, 269-271.
+reports and the overview cannot drift). Defaults rows 71, 129, 281-283.
 
 **Decision.** No new SQL function and no snapshot. The heavy part is earned tuition at 13 month
 ends; `app_earned_tuition_inputs_months` (0103) was measured at about 1.15 s for twelve month ends at
@@ -10236,7 +10236,7 @@ figure, and the functions behind it already call `authorize(read, finance_report
 `checkPageAccess(session, "read", "finance_reports", params.branchId)` before any lookup, so a
 refused role or a branch outside the user's finance branches is a 403 with `permission.denied`
 audited. Teacher pay and commission are not in this section (#159). **Page views are not audited**
-(totals only, like the finance reports; row 271); no export is added.
+(totals only, like the finance reports; row 283); no export is added.
 
 **URL state** (plain GET form, `src/features/owner-overview/money-params.ts`, pure): `branch`
 (UUID, one of the user's finance branches; absent = every finance branch in the switcher scope, via
@@ -10256,10 +10256,10 @@ short label, colour, pattern, value getter, drill kind). Per month and per branc
 | `receivedNotEarned` | Học phí thu trước (`unearnedTuition`) | at the month end, per enrolment never below 0, `getEarnedTuitionMonths` (`receivedNotEarnedVnd`) | earned report, as `earned` |
 | `outstanding` | Công nợ (`outstanding`) | at the month end, per enrolment never below 0 (`earnedNotPaidVnd`), same call | earned report, as `earned` |
 | `refund` | Hoàn học phí (`refund`) | approved refunds by local `paid_at` month, `getCashMonths` (`refundVnd`) | `cashDrillHref("refunds", value, …, m, branchId)` (the refunds list of that month) |
-| `discount` | wording from ux-content (open) | `getDiscountMonths` (A, below), row 270 | none until #166 builds the list: plain text, never a dead link |
+| `discount` | wording from ux-content (open) | `getDiscountMonths` (A, below), row 282 | none until #166 builds the list: plain text, never a dead link |
 | `overdue` | Quá hạn by age | **as of today only**, `listOverdueFigures` + `overdueByAge` (A, #118/#168), grouped per branch by filtering the figures | total: `/staff/tuition/overdue` + `overdueQuery({ branchId })`; bucket: `overdueBucketHref(row, branchId)` |
 
-The current local month is provisional for every figure except overdue (row 269): `provisional:
+The current local month is provisional for every figure except overdue (row 281): `provisional:
 true` on its cells and cards, label `Tạm tính` plus the note `Tháng hiện tại chưa kết thúc`. Cards
 show the chosen month's value, the change against last month and the change against the same month
 last year (`periodChange` / `changeText` from `src/components/charts/figures.ts`, twice; previous zero

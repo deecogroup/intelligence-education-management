@@ -5,7 +5,7 @@ import type { StaffContext } from "@/lib/auth/session";
 import { authorize } from "@/lib/permissions/map";
 
 // Discounts given per month and branch (issue #156; architecture.md §4 "Planned: owner money
-// overview", defaults row 270). Slice A owns `enrolment_discount`; slice D's overview and #166's
+// overview", defaults row 282). Slice A owns `enrolment_discount`; slice D's overview and #166's
 // discount list read it through this one grouped query. A line counts in the month (the tenant's
 // calendar) it was saved, and only while it belongs to the enrolment's current price revision: a
 // superseded revision's lines are not discounts any more. A cancelled enrolment's lines still
