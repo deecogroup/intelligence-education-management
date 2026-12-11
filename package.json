@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "node scripts/start.mjs",
+    "usage": "tsx --env-file-if-exists=.env.local scripts/usage.mts",
     "worker": "tsx --env-file-if-exists=.env.local scripts/worker.mts",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",

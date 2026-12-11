@@ -99,7 +99,8 @@
         "messages": "Tin nhắn",
         "roomCalendar": "Lịch phòng học",
         "auditLog": "Nhật ký thao tác",
-        "users": "Người dùng"
+        "users": "Người dùng",
+        "usage": "Học viên hoạt động"
       }
     },
     "teacher": {
@@ -6961,6 +6962,42 @@
     },
     "note": "Ghi chú: {note}"
   },
+  "usage": {
+    "title": "Học viên hoạt động theo tháng",
+    "intro": "Học viên hoạt động trong tháng là học viên có ghi danh đang học trong tháng đó, kể cả khi chỉ học một phần tháng. Số được tính riêng cho từng chi nhánh và tính lại mỗi đêm.",
+    "kpi": {
+      "label": "Tổng quan",
+      "total": "Học viên hoạt động tháng này",
+      "changeUp": "+{change} (+{percent}%) so với tháng trước",
+      "changeDown": "−{change} (−{percent}%) so với tháng trước",
+      "changeNone": "= Không đổi so với tháng trước",
+      "previousZero": "Tháng trước: 0",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "currentMonthNote": "Số của tháng này là tạm tính, có thể thay đổi đến hết tháng.",
+      "lastCalculated": "Cập nhật lần cuối: {time}."
+    },
+    "chart": {
+      "caption": "Học viên hoạt động theo tháng và chi nhánh",
+      "legendLabel": "Chú thích biểu đồ",
+      "hint": "Mỗi cột là một chi nhánh; cột có viền nét đứt là tháng chưa kết thúc. Học viên học ở hai chi nhánh trong cùng tháng được tính ở cả hai chi nhánh, nên tổng là tổng các chi nhánh.",
+      "monthLabel": "Tháng {month}/{year}",
+      "monthTiny": "T{month}",
+      "monthTinyYear": "T{month}/{year}",
+      "cellLabel": "{scope}, {series}: {count} học viên",
+      "cellLabelOpen": "{scope}, {series}: {count} học viên. {note}",
+      "showTable": "Xem bảng số liệu"
+    },
+    "table": {
+      "caption": "Học viên hoạt động theo tháng và chi nhánh",
+      "month": "Tháng",
+      "total": "Tổng",
+      "currentMonthOpen": "chưa kết thúc"
+    },
+    "empty": {
+      "title": "Chưa có số liệu",
+      "description": "Số học viên hoạt động sẽ xuất hiện sau lần tính đầu tiên, thường vào đầu giờ sáng hôm sau. Nếu bạn vừa nhập dữ liệu, vui lòng quay lại sau."
+    }
+  },
   "auditLog": {
     "title": "Nhật ký thao tác",
     "intro": "Ai đã làm gì trong trung tâm, mới nhất ở trên. Giờ hiển thị theo múi giờ của trung tâm. Chỉ chủ trung tâm xem được trang này.",
@@ -7192,7 +7229,8 @@
       "user_role_changed": "Đổi vai trò người dùng",
       "user_branches_changed": "Đổi chi nhánh của người dùng",
       "user_deactivated": "Ngừng hoạt động người dùng",
-      "user_reactivated": "Cho người dùng hoạt động lại"
+      "user_reactivated": "Cho người dùng hoạt động lại",
+      "usage_recalculated": "Tính lại số học viên hoạt động"
     },
     "entity": {
       "tenant": "Trung tâm",
