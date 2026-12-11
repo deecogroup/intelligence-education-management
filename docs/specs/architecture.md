@@ -374,7 +374,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`), `signed_out_ip_hit` (#361, `0124`, ADR `0017`; platform-wide, no `tenant_id`: signed-out requests per client IP key across all centers, written only by `app_signed_out_ip_hit()` (anonymous actor of a center) and cleaned only by `app_signed_out_ip_cleanup()` (system, no tenant); called only from `src/lib/auth/`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
@@ -10203,6 +10203,134 @@ app_usage_recalculate_month(p_month date)
   current month, audit only for an ended month that changed; manual: always audited; a suspended
   center skipped; payload refused when it carries any other key), permission tests (owner 200, each
   other role 403), Playwright at 375 px and 1280 px.
+
+### Migrated: sign-in hardening (issue #361, `drizzle/0124_signin_hardening.sql`, ADR `0017`)
+
+Follow-ups from the #179 review. Database part (done in 0124):
+
+- **AC1, per-IP limits across centers (ADR `0017`).** Platform table `signed_out_ip_hit`
+  (no `tenant_id`; RLS enabled and forced; **no privilege for the app role**), fixed-window
+  counters per `(endpoint, ip_key, window_start)`. Two definers (pinned `search_path`, EXECUTE for
+  `iem_app` only):
+  `app_signed_out_ip_hit(p_endpoint text, p_ip_key bytea, p_max integer, p_window_seconds integer) → boolean`
+  (anonymous actor of a center only, else 42501; 22023 for an endpoint not in
+  `SIGNED_OUT_ENDPOINTS`, a key that is not 32 bytes, `p_max` outside 1..100000 or a window outside
+  60..86400 s; `true` = admitted and counted, `false` = refused and not counted; exactly `p_max`
+  admitted per window under any concurrency, summed over every center) and
+  `app_signed_out_ip_cleanup() → integer` (system actor **without** a tenant only, else 42501;
+  deletes ended windows). Tenant tables and policies are not touched.
+- **AC2, queued reset emails.** `app_password_reset_redeem` (same signature and results as 0114)
+  now also sets every `password_reset` staff message of the login still `queued` (not sent yet,
+  or waiting for a retry) to `cancelled`, in the redeem's transaction. `staff_message_select` and
+  `staff_message_update` gain one clause for that update only (anonymous actor inside a definer,
+  `current_user = 'iem_owner'`, `password_reset`, `queued` → `cancelled`; PostgreSQL also checks
+  the new row against the SELECT policy, hence `cancelled` there). The app role gains nothing.
+  `app_staff_message_recipient` (now `SECURITY DEFINER`, still system actor of a tenant only, to
+  read `password_reset_token`) admits a `password_reset` email only while no reset link of the
+  login was used at or after the email's `created_at`: a message that was `sending` during the
+  redeem and came back to `queued` for a retry is failed by the worker as `recipient_not_allowed`
+  instead of minting a new working link. The worker code needs no change (a `cancelled` row is
+  `not_pending`).
+- **AC3.** The 0114 throttle was not racy (advisory locks before the counts; READ COMMITTED
+  takes each count's snapshot after the lock); `tests/db/signin-hardening.test.ts` proves it with
+  ten parallel connections per email HMAC and per IP bucket (exactly five counted), and the same
+  for `app_signed_out_ip_hit` (10 → 5 and 30 → 12, from two centers).
+- No audit action added (the list stays 0121's).
+
+Rollback (`drizzle/down/0124_signin_hardening.sql`) drops the table and the two limiter
+functions and restores 0114's `app_password_reset_redeem`, 0118's `app_staff_message_recipient`
+(invoker) and 0112's `staff_message_select` / `staff_message_update` verbatim; nothing to
+refuse (no audit action, counters only, cancelled emails stay cancelled). Journal idx 97, `when`
+1796919000000, snapshot `0124_snapshot.json` chained after `0121_snapshot.json`; 0122 and 0123
+are reserved by other open work, whichever merges later rechains (idx, `when`, `prevId`, chain).
+`ROLLBACK_0124` (`tests/db/rollback-0124.ts`, the down script only); `ROLLBACK_0121` runs it first
+and `REAPPLY_0121` (= `UP_0121` + `REAPPLY_0124`) re-applies it last. Seed: nothing.
+
+#### Contract for the builder (platform-engineer, #361)
+
+**AC1: the cross-center limiter in the signed-out services.** Not in `src/proxy.ts` (ADR `0017`
+option 2: the proxy cannot tell which Server Action a POST calls and must not query the database
+on every request); `proxy.ts` stays unchanged.
+
+- Schema exports (done): `SIGNED_OUT_ENDPOINTS`, `SignedOutEndpoint`, `signedOutIpHit` (the table
+  is never queried by app code; only the two functions are called).
+- Pure helper in `src/lib/auth/rate-limit.ts`:
+  `signedOutIpKey(bucket: string, key: string): Buffer` =
+  `createHmac("sha256", key).update("iem:signed-out-ip:" + bucket, "utf8").digest()` (32 bytes;
+  `bucket` exactly as `ipRateLimitBucket()` spells it; `key` = `AUTH_EMAIL_HMAC_KEY`).
+- Environment (`src/lib/env.ts`, `.env.example`, the deploy docs), defaults from `defaults.md`
+  row 284: `SIGNED_OUT_IP_LIMITS` (`on` | `off`, default `on`);
+  `SIGNED_OUT_IP_MAX_STAFF_SIGN_IN` (60), `SIGNED_OUT_IP_MAX_PORTAL_CODE_REQUEST` (30),
+  `SIGNED_OUT_IP_MAX_PORTAL_CODE_CHECK` (60), `SIGNED_OUT_IP_MAX_PORTAL_LINK` (60),
+  `SIGNED_OUT_IP_MAX_PASSWORD_RESET_REQUEST` (20), each an integer 1..100000; and
+  `SIGNED_OUT_IP_WINDOW_MINUTES_<same suffix>` (15, 15, 15, 15, 60), each 1..1440.
+- New server-only module `src/lib/auth/signed-out-limit.ts`:
+
+  ```ts
+  export type SignedOutIpLimit = { max: number; windowMinutes: number };
+  export type SignedOutIpLimits = { enabled: boolean; endpoints: Record<SignedOutEndpoint, SignedOutIpLimit> };
+  export function signedOutIpLimitsFromEnv(): SignedOutIpLimits;
+  /**
+   * true = go on. Counts one request of this client IP for `endpoint` across every center, in its
+   * own short transaction (anonymous context of `tenantId`), committed before the caller's work:
+   *   select app_signed_out_ip_hit(${endpoint}, ${signedOutIpKey(bucket, key)}, ${max}, ${windowMinutes * 60})
+   * true without a query when the limits are off or the IP is unknown (ipRateLimitBucket() null).
+   * Errors propagate to the caller's existing error handling; never log the IP, bucket or key.
+   */
+  export async function admitSignedOutRequest(
+    input: { tenantId: string; endpoint: SignedOutEndpoint; ip: string | null },
+    options?: { db?: DbOption; limits?: SignedOutIpLimits; hmacKey?: string },
+  ): Promise<boolean>;
+  ```
+
+- Call sites: each service calls it after its input checks that need no query and **before its
+  first transaction**, with the already normalised IP. A refusal returns the service's existing
+  limited result and writes **none** of the endpoint's own rows (`login_attempt`, `one_time_code`,
+  `code_check_failure`, `password_reset_request`, portal link rows), so the per-center counts are
+  not inflated by refused requests. Audit as the endpoint's existing limited branch, with one new
+  optional metadata key `allCenters: true` (add it to the zod schemas in
+  `src/lib/audit/metadata.ts` for the three actions below; app-side only, no migration):
+
+  | Endpoint | Service | Refused result | Audit |
+  |---|---|---|---|
+  | `staff_sign_in` | `signInWithPassword` (`src/lib/auth/sign-in.ts`) | `{ ok: false, error: "rate_limited" }` | `auth.sign_in_failed`, reason `rate_limited`, method `password`, entity id null (no lookup) |
+  | `portal_code_request` | `requestPortalCode` (`src/lib/auth/portal/service.ts`), after the phone and route checks | `{ ok: false, error: "rate_limited" }` | `portal.sign_in_failed` as its `isOverSendLimit` branch |
+  | `portal_code_check` | `verifyPortalCode` | `{ ok: false, error: "rate_limited" }` | none (as its per-IP `isOverCheckLimit` branch) |
+  | `portal_link` | `redeemPortalLink` (`src/lib/auth/portal/link.ts`), after the token-shape check, inside its `try` | `{ outcome: "rate_limited" }` | none beyond today's `rate_limited` branch |
+  | `password_reset_request` | `requestPasswordReset` (`src/lib/auth/password-reset/service.ts`), only when the address is looked up (`lookUp`) | `{ outcome: "throttled" }` (the page still answers "sent") | `auth.password_reset_requested`, outcome `throttled` |
+
+- Cleanup: `cleanSignedOutIpHits(db = getDb()): Promise<number>` in `src/db/platform.ts` (same
+  shape as `listActiveTenantIds`: system actor, empty tenant, then
+  `select app_signed_out_ip_cleanup() as n`), scheduled by the worker as a new cron queue
+  `auth.signed_out_cleanup` every hour (`17 * * * *`); `platform.ts` stays importable from
+  `src/jobs/` only.
+- Tests: unit (`signedOutIpKey` 32 bytes, stable, different per bucket and per key; env parsing
+  and bounds; `admitSignedOutRequest` makes no query when off or when the IP is unknown). DB
+  (`tests/db/`): for each of the five services, a low limit admits `max` requests and then
+  refuses, counting requests made at center A against a request at center B; a refused request
+  writes none of the endpoint's own rows; an unknown IP is never refused by this layer.
+  `tests/db/signin-hardening.test.ts` already covers the functions.
+
+**AC2:** no app change needed. Optional, for the audit entry of `auth.password_reset`: nothing;
+the cancelled messages are visible to the owner in the staff message records only.
+
+**AC3:** done (`tests/db/signin-hardening.test.ts`).
+
+**AC4: a distinct code for an over-long password.**
+
+- `RedeemResult` (`src/lib/auth/password-reset/service.ts`) gains `{ outcome: "too_long" }`;
+  `redeemPasswordReset` returns it when `[...password].length > PASSWORD_MAX_LENGTH` (code points,
+  as `isAcceptablePassword`), checked before `too_short`, before hashing and before any query.
+- `ResetPasswordState` (`src/app/login/reset/[token]/actions.ts`) gains `"too_long"`; the UTF-16
+  guard `password.length > PASSWORD_MAX_LENGTH * 4` returns `{ error: "too_long" }`, and the
+  switch maps `too_long`. The link is not used up.
+- `reset-form.tsx` maps it to a new key `errors.tooLong` in `messages/vi.json` (wording by
+  `ux-content`, with `{max}`; for example "Mật khẩu quá dài, tối đa {max} ký tự.").
+- The staff invitation accept action (`src/app/login/invite/[token]/actions.ts`, #77) has the
+  same pattern; apply the same change there in this PR (same form component pattern, same key)
+  unless the orchestrator splits it out.
+- Tests: unit for both actions' state codes; the service returns `too_long` without a query.
+  Defaults row 286.
 
 ## 5. Open items
 
