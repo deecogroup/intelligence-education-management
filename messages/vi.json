@@ -7527,7 +7527,7 @@
       "resend": "Gửi lại lời mời",
       "deactivate": "Ngừng hoạt động",
       "reactivate": "Cho hoạt động lại",
-      "menuFor": "Thao tác với {name}"
+      "menu": "Thao tác"
     },
     "lastOwnerHint": "Trung tâm cần ít nhất một chủ trung tâm đang hoạt động.",
     "form": {
@@ -7542,6 +7542,8 @@
       "branches": "Chi nhánh",
       "branchesHelp": "Chọn ít nhất một chi nhánh.",
       "ownerBranches": "Chủ trung tâm có quyền ở tất cả chi nhánh.",
+      "teacherLinkedNote": "Người dùng này gắn với một hồ sơ giáo viên nên vai trò luôn là Giáo viên. Chi nhánh thêm hoặc bỏ ở hồ sơ giáo viên sẽ tự áp dụng ở đây.",
+      "teacherBranchRemovedWarning": "Hồ sơ giáo viên vẫn có chi nhánh: {branches}. Nếu bỏ chọn, giáo viên sẽ không thấy lớp ở chi nhánh đó, nhưng hồ sơ giáo viên vẫn giữ chi nhánh.",
       "saveAdd": "Thêm và gửi lời mời",
       "save": "Lưu",
       "saving": "Đang lưu…",
