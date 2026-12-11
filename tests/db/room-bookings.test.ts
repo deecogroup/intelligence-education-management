@@ -12,6 +12,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import type { RequestContext, UserContext } from "@/db/context";
 import { writeAudit } from "@/lib/audit";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 import { REAPPLY_0086, ROLLBACK_0086 } from "./rollback-0086";
 import { CLEAR_0087, DOWN_0087, REAPPLY_0087, ROLLBACK_0087, UP_0087 } from "./rollback-0087";
 import { CLEAR_0089, DOWN_0089, REAPPLY_0089, ROLLBACK_0089, UP_0089 } from "./rollback-0089";
@@ -342,6 +343,7 @@ describe("rollback of 0090 (drizzle/down/0090_room_bookings.sql)", () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
       await tx.unsafe(CLEAR_0090);
+      await dropAuditRowsOutside(tx, DOWN_0090); // rows other files committed with newer actions would fail the restored CHECK
       await tx.unsafe(DOWN_0090);
       const down = await state(tx);
       // FORCE RLS applies to the owner role too: lifted to count (same rolled-back transaction).

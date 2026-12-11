@@ -21,7 +21,7 @@ import { appBossOptions, bossJobSender, type JobSender } from "@/lib/messaging/q
 import { DELIVER_PAYLOAD_KEYS, DELIVER_QUEUE, PGBOSS_SCHEMA, type DeliverPayload } from "@/lib/messaging/queue/queues";
 import { markSendUnknown, sweepTenant } from "@/lib/messaging/queue/sweep";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { dropAuditRowsOutside } from "./audit-rollback";
+import { dropAuditRowsOutside, dropMessagesRefusedByRollback } from "./audit-rollback";
 import { ROLLBACK_0055, UP_0055 } from "./rollback-0055";
 import { UP_0057 } from "./rollback-0057";
 import { UP_0059 } from "./rollback-0059";
@@ -1422,6 +1422,7 @@ describe("rollback of 0045", () => {
       await pg.begin(async (tx) => {
         seen.push(await state(tx));
         await dropAuditRowsOutside(tx, [down56, down50, down49, down47, downSql]);
+        await dropMessagesRefusedByRollback(tx); // messages other files committed with newer codes make the downs refuse
         await tx.unsafe(ROLLBACK_0055); // newest first, as `pnpm db:rollback` would: 0077, 0075, 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, 0057, 0056, then 0055
         await tx.unsafe(clear50);
         await tx.unsafe(down50);
@@ -1481,6 +1482,7 @@ describe("rollback of 0045", () => {
     for (const action of ["message.send_unknown", "message.send_resolved", "message.rate_limited"]) {
       audits.push(
         await attempt(async (tx) => {
+          await dropMessagesRefusedByRollback(tx); // the message check comes first: other files' messages must not hide the audit one
           await tx`alter table audit_log no force row level security`;
           await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', ${action}, 'message')`;
           await tx`alter table audit_log force row level security`;
@@ -1488,8 +1490,19 @@ describe("rollback of 0045", () => {
       );
     }
     const code = await attempt(async (tx) => {
+      await dropMessagesRefusedByRollback(tx);
       await tx`alter table message no force row level security`;
-      await tx`update message set status = 'failed', last_error_code = 'internal_error' where id = (select id from message where status = 'queued' limit 1)`;
+      // Own the queued message instead of relying on one that other files have not consumed or committed.
+      await tx`alter table student no force row level security`;
+      await tx`alter table student_guardian no force row level security`;
+      await tx`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, occasion)
+               select sg.tenant_id, s.branch_id, 'consent_request', 'guardian', s.id, sg.guardian_id, 'student', s.id, 'test0045_rollback'
+                 from student_guardian sg join student s on s.tenant_id = sg.tenant_id and s.id = sg.student_id
+                where sg.tenant_id = ${A.id} limit 1`;
+      await tx`alter table student force row level security`;
+      await tx`alter table student_guardian force row level security`;
+      const n = (await tx`update message set status = 'failed', last_error_code = 'internal_error' where occasion = 'test0045_rollback'`).count;
+      if (n !== 1) throw new Error(`expected one failed message to be made, got ${n}`);
       await tx`alter table message force row level security`;
     });
     for (const audit of audits) expect(audit).toMatch(/audit_log has message\.\* entries/);

@@ -717,8 +717,15 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
 
   it("staff cannot update or delete messages, not even the owner", async () => {
     for (const role of ["owner", "branch_manager", "teacher"] as const) {
+      // The one update an owner or branch manager may attempt is the single retry of a failed
+      // message (#131, covered by its own tests); other test files may have left such a message
+      // committed, so it is left out here instead of relying on there being none.
       const n = await inRolledBack(staff(role), (tx) =>
-        affected(tx, sql`update message set status = 'skipped_disabled', last_error_code = null`),
+        affected(
+          tx,
+          sql`update message set status = 'skipped_disabled', last_error_code = null
+              where not (status = 'failed' and retried_at is null)`,
+        ),
       );
       expect(n, role).toBe(0);
       const del = await failsIn(staff(role), sql`delete from message`);

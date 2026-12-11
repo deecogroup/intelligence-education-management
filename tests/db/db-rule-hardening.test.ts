@@ -17,7 +17,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
 import type { RequestContext } from "@/db/context";
-import { getTenantSetting } from "@/lib/settings";
+import { getTenantSetting, SettingNotReadableError } from "@/lib/settings";
 import { PORTAL_READABLE_SETTING_KEYS, SETTING_KEYS } from "@/lib/settings/registry";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
@@ -205,13 +205,32 @@ describe("the anonymous context reads no teacher, course or non-portal setting (
       await asPlatform(tx);
       r.platform = await read();
       await as(anonymous());
-      r.anonymous = await read();
+      // Outside production a staff-only key read in the anonymous context throws (#417); the raw
+      // rows show what the database lets through.
+      r.anonymousHiddenRead = await getTenantSetting(tx, "pauses.max_days").then(
+        () => "read",
+        (e: unknown) => (e instanceof SettingNotReadableError ? "refused" : String(e)),
+      );
+      r.anonymous = {
+        teacher: await count(tx, "teacher"),
+        course: await count(tx, "course"),
+        keys: (await rows<{ key: string }>(tx, sql`select key from tenant_setting order by key`)).map((x) => x.key),
+        absenceDays: await getTenantSetting(tx, "absence.portal_max_days_ahead"),
+      };
       r.anonymousById = {
         teacher: (await rows<{ n: number }>(tx, sql`select count(*)::int as n from teacher where id = ${A.records.schedule.teachers[0].id}`))[0].n,
         course: (await rows<{ n: number }>(tx, sql`select count(*)::int as n from course where id = ${A.records.courses[0].id}`))[0].n,
       };
       await asBroken(tx);
-      r.broken = { teacher: await count(tx, "teacher"), course: await count(tx, "course") };
+      r.broken = {
+        teacher: await count(tx, "teacher"),
+        course: await count(tx, "course"),
+        keys: (await rows<{ key: string }>(tx, sql`select key from tenant_setting order by key`)).map((x) => x.key),
+        hiddenRead: await getTenantSetting(tx, "pauses.max_days").then(
+          () => "read",
+          (e: unknown) => (e instanceof SettingNotReadableError ? "refused" : String(e)),
+        ),
+      };
       return r;
     });
     const staffView = out.owner as { teacher: number; course: number; keys: string[] };
@@ -222,15 +241,22 @@ describe("the anonymous context reads no teacher, course or non-portal setting (
       expect(out[label], label).toEqual({ ...staffView, absenceDays: 30, pauseDays: 45 });
     }
     expect(out.owner).toEqual({ ...staffView, absenceDays: 30, pauseDays: 45 });
-    const anon = out.anonymous as { teacher: number; course: number; keys: string[]; absenceDays: number; pauseDays: number };
+    const anon = out.anonymous as { teacher: number; course: number; keys: string[]; absenceDays: number };
     expect({ teacher: anon.teacher, course: anon.course }).toEqual({ teacher: 0, course: 0 });
     expect(anon.keys.every((k) => (PORTAL_READABLE_SETTING_KEYS as readonly string[]).includes(k))).toBe(true);
     expect(anon.keys).toContain("absence.portal_max_days_ahead");
-    // The portal's own setting reads the stored value; a staff-only one is not visible (its default).
+    // The portal's own setting reads the stored value; a staff-only one is not visible, and asking
+    // for it is refused outside production (#417; production reads the default).
     expect(anon.absenceDays).toBe(30);
-    expect(anon.pauseDays).toBe(60);
+    expect(anon.keys).not.toContain("pauses.max_days");
+    expect(out.anonymousHiddenRead).toBe("refused");
     expect(out.anonymousById).toEqual({ teacher: 0, course: 0 });
-    expect(out.broken).toEqual({ teacher: 0, course: 0 });
+    // An unresolved actor is refused like the anonymous one, tenant_setting included (#417).
+    const broken = out.broken as { teacher: number; course: number; keys: string[]; hiddenRead: string };
+    expect({ teacher: broken.teacher, course: broken.course }).toEqual({ teacher: 0, course: 0 });
+    expect(broken.keys.every((k) => (PORTAL_READABLE_SETTING_KEYS as readonly string[]).includes(k))).toBe(true);
+    expect(broken.keys).not.toContain("pauses.max_days");
+    expect(broken.hiddenRead).toBe("refused");
   });
 
   it("the anonymous context writes no setting, portal key or not (0015's owner-only writes stay)", async () => {
