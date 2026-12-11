@@ -33,7 +33,11 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
               <CardContent className="flex flex-col gap-2 p-3 md:p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="min-w-0 break-words text-sm" data-testid="notification-text">
-                    {n.leave ? t(`kind.${KIND_KEY[n.kind]}`, { name: n.leave.teacherName, branch: n.leave.branchName, range: leaveRangeText(n.leave) }) : t("unavailable")}
+                    {n.waitingList
+                      ? t("kind.waitingListMinimum", { code: n.waitingList.classCode, name: n.waitingList.className, branch: n.waitingList.branchName })
+                      : n.leave && isLeaveKind(n.kind)
+                        ? t(`kind.${KIND_KEY[n.kind]}`, { name: n.leave.teacherName, branch: n.leave.branchName, range: leaveRangeText(n.leave) })
+                        : t("unavailable")}
                   </p>
                   {n.readAt === null && <Badge variant="default">{t("unread")}</Badge>}
                 </div>
@@ -56,6 +60,13 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                       </Link>
                     </Button>
                   )}
+                  {n.waitingList && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={`/staff/classes/${n.waitingList.classId}?tab=waiting`} data-testid="notification-open">
+                        {t("openWaitingList")}
+                      </Link>
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -72,3 +83,5 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
 }
 
 const KIND_KEY = { "leave.requested": "requested", "leave.withdrawn": "withdrawn", "leave.approved": "approved", "leave.declined": "declined" } as const;
+// waiting_list.minimum_reached (#145, migration 0122) is rendered from `waitingList`, not from a leave part.
+const isLeaveKind = (k: NotificationItem["kind"]): k is keyof typeof KIND_KEY => k in KIND_KEY;

@@ -14,15 +14,15 @@ import { EnrolForm } from "./enrol-form";
 // Enrol a student in a course (issue #34). Owner, branch managers and sales in their branches;
 // the accountant, HR and teachers see a refusal (403, audited); a student of another branch or
 // tenant is a 404. Desktop-first, one column on phones.
-export default function EnrolPage({ params }: PageProps<"/staff/students/[studentId]/enrol">) {
+export default function EnrolPage({ params, searchParams }: PageProps<"/staff/students/[studentId]/enrol">) {
   return (
     <Suspense>
-      <Enrol params={params} />
+      <Enrol params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Enrol({ params }: Pick<PageProps<"/staff/students/[studentId]/enrol">, "params">) {
+async function Enrol({ params, searchParams }: Pick<PageProps<"/staff/students/[studentId]/enrol">, "params" | "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("students");
   const heading = <h1 className="text-xl font-semibold lg:text-2xl">{t("enrol.title")}</h1>;
@@ -39,6 +39,15 @@ async function Enrol({ params }: Pick<PageProps<"/staff/students/[studentId]/enr
   const options = await withTenant(session.ctx, (tx) => enrolOptions({ tx }, session, id.data.toLowerCase()));
   if (!options) notFound();
   const s = options.student;
+  // Prefill only (#145: the waiting list's "Ghi danh" link): a course of the list and a real date; anything else is ignored.
+  const query = await searchParams;
+  const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
+  const wantedCourse = z.uuid().safeParse(one(query.courseId));
+  const wantedDate = z.iso.date().safeParse(one(query.startDate));
+  const prefill = {
+    courseId: wantedCourse.success && options.courses.some((c) => c.id === wantedCourse.data.toLowerCase()) ? wantedCourse.data.toLowerCase() : undefined,
+    startDate: wantedDate.success ? wantedDate.data : undefined,
+  };
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -49,7 +58,7 @@ async function Enrol({ params }: Pick<PageProps<"/staff/students/[studentId]/enr
         {heading}
         <p className="text-sm text-muted-foreground tabular-nums">{t("enrol.for", { name: s.fullName, code: s.studentCode })}</p>
       </div>
-      <EnrolForm options={options} />
+      <EnrolForm options={options} prefill={prefill} />
     </div>
   );
 }

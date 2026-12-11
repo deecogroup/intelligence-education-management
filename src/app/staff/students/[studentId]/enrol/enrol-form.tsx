@@ -36,12 +36,12 @@ async function fetchQuote(studentId: string, courseId: string, selectedPromotion
   }
 }
 
-export function EnrolForm({ options }: { options: EnrolOptions }) {
+export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill?: { courseId?: string; startDate?: string } }) {
   const t = useTranslations("students.enrol");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<AppError | null>(null);
-  const [courseId, setCourseId] = useState(options.courses.length === 1 ? options.courses[0].id : "");
+  const [courseId, setCourseId] = useState(prefill?.courseId ?? (options.courses.length === 1 ? options.courses[0].id : ""));
   const [price, setPrice] = useState("");
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -186,7 +186,7 @@ export function EnrolForm({ options }: { options: EnrolOptions }) {
             </select>,
           )}
         </div>
-        {field("startDate", t("startDate"), <Input id={`${ids}-startDate`} name="startDate" type="date" required defaultValue={options.today} {...invalid("startDate")} />)}
+        {field("startDate", t("startDate"), <Input id={`${ids}-startDate`} name="startDate" type="date" required defaultValue={prefill?.startDate ?? options.today} {...invalid("startDate")} />)}
         {field(
           "salespersonUserId",
           t("salesperson"),

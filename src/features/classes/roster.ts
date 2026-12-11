@@ -35,6 +35,7 @@ import { OVERRIDE_REASON_CODES, writeAudit, type AuditRequest, type OverrideReas
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
+import { markWaitingPlaced } from "@/features/waiting-list/service";
 import {
   canOverrideMaximum,
   capacityDecision,
@@ -396,6 +397,12 @@ export async function addStudentsToClass(deps: RosterDeps, ctx: PermissionContex
       request: deps.request,
     });
   }
+  // #145: a student waiting for this class is placed now (same transaction; lock order: roster rows, then entries).
+  await markWaitingPlaced(tx, ctx, {
+    classId: cls.id,
+    placed: inserted.map((r) => ({ studentId: r.studentId, classEnrolmentId: r.id })),
+    request: deps.request,
+  });
   return ok({ added: inserted.length, overMaximum: decision.overMaximum });
 }
 
