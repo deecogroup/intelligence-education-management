@@ -19,7 +19,9 @@ import type { ClassChangeHistoryItem } from "@/features/classes/session-changes"
 import { toLocal } from "@/features/classes/plan";
 import { FlagClearDialog, FlagProblems, type FlagClearOptions } from "./flag-clear";
 import { RelinkLessonsButton } from "./relink-lessons-button";
+import type { WaitingList } from "@/features/waiting-list/types";
 import { RosterTab } from "./roster-tab";
+import { WaitingTab, type OpeningOptions } from "./waiting-tab";
 import { SessionEditor, type SessionEditorOptions, type SessionEditorTarget } from "./session-editor";
 
 const CLASS_STATUS_VARIANT: Record<ClassStatus, "secondary" | "success" | "outline"> = {
@@ -50,14 +52,17 @@ export function ClassDetailView({
   assessments,
   flagClear,
   canMove,
+  waiting,
 }: {
   detail: ClassDetail;
   /** Moving a student to another class (#144) is on: the roster rows offer "Chuyển lớp". */
   canMove?: boolean;
+  /** The waiting list tab (#145, FEATURE_WAITING_LISTS, owner / branch manager / sales): the list and, for the manager of an unscheduled class, the opening dialog's choices. Null: no tab. */
+  waiting?: { list: WaitingList | null; opening: OpeningOptions | null } | null;
   branchName: string | null;
   isTeacher: boolean;
   roster: ClassRoster | null;
-  tab: "sessions" | "roster" | "assessments";
+  tab: "sessions" | "roster" | "assessments" | "waiting";
   /** The class's tests tab (#173) is offered: every role that reads tests, HR not. */
   assessments?: boolean;
   /** Planners of the class's branch, with the feature on (#101): the choices of the session editor. */
@@ -120,8 +125,8 @@ export function ClassDetailView({
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm lg:grid-cols-4">
           <Field label={t("detail.branch")} value={branchName ?? "—"} />
           <Field label={t("detail.course")} value={cls.courseName} />
-          <Field label={t("detail.teacher")} value={cls.teacherName ?? "—"} />
-          <Field label={t("detail.room")} value={cls.roomName ?? "—"} />
+          <Field label={t("detail.teacher")} value={cls.teacherName ?? (cls.unscheduled ? t("unscheduled") : "—")} />
+          <Field label={t("detail.room")} value={cls.roomName ?? (cls.unscheduled ? t("unscheduled") : "—")} />
           <Field label={t("detail.pattern")} value={cls.slots.length ? formatPattern(cls.slots, weekdayShort) : "—"} />
           <Field label={t("detail.startDate")} value={formatDate(cls.startDate)} />
           <Field label={t("detail.plannedEnd")} value={cls.plannedEndDate ? formatDate(cls.plannedEndDate) : t("detail.plannedEndEmpty")} testId="class-planned-end" />
@@ -130,12 +135,23 @@ export function ClassDetailView({
         </dl>
       </Section>
 
-      {(roster || assessments) && <ClassTabs classId={cls.id} tab={tab} tabs={["sessions", ...(roster ? (["roster"] as const) : []), ...(assessments ? (["assessments"] as const) : [])]} />}
+      {(roster || assessments || waiting) && (
+        <ClassTabs
+          classId={cls.id}
+          tab={tab}
+          tabs={["sessions", ...(roster ? (["roster"] as const) : []), ...(waiting ? (["waiting"] as const) : []), ...(assessments ? (["assessments"] as const) : [])]}
+        />
+      )}
 
-      {tab === "roster" && roster ? (
+      {tab === "waiting" && waiting?.list ? (
+        <WaitingTab cls={cls} list={waiting.list} roster={roster} opening={waiting.opening} timeZone={detail.timeZone} />
+      ) : tab === "roster" && roster ? (
         <RosterTab cls={cls} roster={roster} today={today} canMove={canMove} />
       ) : sessions.length === 0 ? (
-        <EmptyState title={t("detail.sessions.empty")} description={isTeacher ? t("detail.sessions.emptyTeacher") : t("detail.sessions.emptyBody")} />
+        <EmptyState
+          title={cls.unscheduled ? t("detail.sessions.emptyUnscheduled") : t("detail.sessions.empty")}
+          description={cls.unscheduled ? t("detail.sessions.emptyUnscheduledBody") : isTeacher ? t("detail.sessions.emptyTeacher") : t("detail.sessions.emptyBody")}
+        />
       ) : (
         <>
           <WeekCalendar sessions={sessions} today={today} />
@@ -163,15 +179,23 @@ export function ClassDetailView({
  * Sessions | roster | tests, as links (`?tab=roster`; the tests tab is its own page,
  * `/staff/classes/:id/assessments`, #173), so each tab has its own URL.
  */
-export function ClassTabs({ classId, tab, tabs }: { classId: string; tab: "sessions" | "roster" | "assessments"; tabs: ("sessions" | "roster" | "assessments")[] }) {
+type ClassTab = "sessions" | "roster" | "assessments" | "waiting";
+export function ClassTabs({ classId, tab, tabs }: { classId: string; tab: ClassTab; tabs: ClassTab[] }) {
   const t = useTranslations("classes");
-  const item = (key: "sessions" | "roster" | "assessments", href: string) => (
+  const nav = useRef<HTMLElement>(null);
+  // Four tabs do not fit a phone: the bar scrolls sideways and opens with the current tab in view.
+  useEffect(() => {
+    const el = nav.current;
+    const current = el?.querySelector<HTMLElement>("[aria-current=page]");
+    if (el && current && el.scrollWidth > el.clientWidth) el.scrollLeft = current.offsetLeft - (el.clientWidth - current.offsetWidth) / 2;
+  }, [tab]);
+  const item = (key: ClassTab, href: string) => (
     <Link
       key={key}
       href={href}
       scroll={false}
       aria-current={tab === key ? "page" : undefined}
-      className={`inline-flex min-h-touch flex-1 items-center justify-center rounded-sm px-4 text-sm font-medium md:h-9 md:min-h-0 md:flex-none ${
+      className={`inline-flex min-h-touch shrink-0 flex-1 items-center justify-center whitespace-nowrap rounded-sm px-3 text-sm font-medium outline-none md:px-4 focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:min-h-0 md:flex-none ${
         tab === key ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground"
       }`}
     >
@@ -179,7 +203,7 @@ export function ClassTabs({ classId, tab, tabs }: { classId: string; tab: "sessi
     </Link>
   );
   return (
-    <nav aria-label={t("detail.tabs.label")} className="flex gap-1 self-stretch rounded-md bg-muted p-1 md:self-start" data-testid="class-tabs">
+    <nav ref={nav} aria-label={t("detail.tabs.label")} className="relative flex gap-1 self-stretch overflow-x-auto rounded-md bg-muted p-1 md:self-start" data-testid="class-tabs">
       {tabs.map((k) => item(k, k === "sessions" ? `/staff/classes/${classId}` : k === "assessments" ? `/staff/classes/${classId}/assessments` : `/staff/classes/${classId}?tab=${k}`))}
     </nav>
   );

@@ -23,6 +23,7 @@ import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { getTenantSettings } from "@/lib/settings";
+import { markWaitingPlaced } from "@/features/waiting-list/service";
 import { defaultMovedOn, lastDayInOld, lessonGap as computeLessonGap, moveDateBounds, moveDateProblem, type LessonGap, type LessonRef, type MoveDateInput } from "./move-rules";
 import { entity, plannersClass, rosterGuardFailure, type RosterDeps } from "./roster";
 import { capacityDecision } from "./roster-rules";
@@ -487,5 +488,7 @@ export async function moveStudentToClass(deps: RosterDeps, ctx: PermissionContex
     request: deps.request,
   });
   await auditClashOverride(tx, gate, { id: to.id, branchId: to.branchId }, "student_moved", deps.request);
+  // #145: the student waiting for the target class is placed now (after the roster rows: lock order).
+  await markWaitingPlaced(tx, ctx, { classId: to.id, placed: [{ studentId: place.studentId, classEnrolmentId: newId }], request: deps.request });
   return ok({ classEnrolmentId: newId, movedOn, overMaximum: decision.overMaximum, lessonGap: gap.offset });
 }

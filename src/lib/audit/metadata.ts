@@ -406,6 +406,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     minToOpen: COUNT.nullable(),
     /** Number of weekly slots in the pattern. */
     slots: COUNT,
+    /** Created as a planned class without sessions, to be confirmed later (#145; teacher and room may be null). */
+    scheduleLater: z.boolean(),
   },
   "class.updated": {
     fields: fieldList([
@@ -1569,6 +1571,41 @@ export const AUDIT_METADATA_SCHEMAS = {
     trigger: z.enum(["schedule", "manual"]),
     /** Branch rows whose stored count changed (0 for a manual run that changed nothing). */
     changedBranchCount: COUNT,
+  },
+  // #145 (migration 0122): ids, statuses, dates and counts; never names or the entry's note.
+  "waiting_list.added": {
+    classId: z.uuid(),
+    studentId: z.uuid(),
+    /** The student's status when added: `lead` or `enrolled`. */
+    status: z.enum(STUDENT_STATUSES),
+    /** Waiting entries of the class after the add. */
+    waitingCount: COUNT,
+    /** This add brought the list to the class's minimum to open (the alert went out). */
+    minimumReached: z.boolean(),
+  },
+  "waiting_list.withdrawn": { classId: z.uuid(), studentId: z.uuid() },
+  "waiting_list.offered": {
+    classId: z.uuid(),
+    studentId: z.uuid(),
+    /** With the opening (class.opening_confirmed) or by hand on the list. */
+    via: z.enum(["opening", "manual"]),
+  },
+  "waiting_list.offer_cleared": { classId: z.uuid(), studentId: z.uuid() },
+  "waiting_list.placed": {
+    classId: z.uuid(),
+    studentId: z.uuid(),
+    /** The roster row that placed the student. */
+    classEnrolmentId: z.uuid(),
+  },
+  "class.opening_confirmed": {
+    teacherId: z.uuid(),
+    roomId: z.uuid(),
+    startDate: DATE,
+    /** Sessions generated (not `sessions`: the sanitiser drops keys naming a session). */
+    created: COUNT,
+    plannedEndDate: DATE.nullable(),
+    /** Waiting entries marked as offered enrolment with it. */
+    offered: COUNT,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

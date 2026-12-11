@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { branch, withTenant } from "@/db";
 import { listClasses, listClassFormOptions } from "@/features/classes/service";
+import { waitingListsEnabled } from "@/features/waiting-list/flag";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess, getBranchScope } from "@/lib/permissions";
 import { ClassesView } from "./classes-view";
@@ -49,7 +50,7 @@ async function ClassesPageContent() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       {heading}
       <p className="text-sm text-muted-foreground">{t(session.role === "teacher" ? "introTeacher" : "intro")}</p>
-      <ClassesView classes={classes} branches={branches} options={options} showBranch={scope.branchIds.length > 1} showReadOnly={session.role !== "teacher"} />
+      <ClassesView classes={classes} branches={branches} options={options} showBranch={scope.branchIds.length > 1} showReadOnly={session.role !== "teacher"} scheduleLaterEnabled={waitingListsEnabled()} />
     </div>
   );
 }

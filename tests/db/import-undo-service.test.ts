@@ -181,6 +181,25 @@ describe("import undo in the database", () => {
     expect(seen.lead).toEqual([{ n: 1 }]);
   });
 
+  it("is blocked by a waiting list entry of an imported student (0122, reason 'waiting_list'), not a foreign-key error", async () => {
+    const sales = ctx("sales");
+    const classAtB2 = rec.schedule.classes.find((c) => c.branchId === B2)!;
+    const seen = await rolledBack(sales, async (d, q) => {
+      const jobId = await commitFile(d, sales, "students", ["Họ và tên,SĐT phụ huynh", `Con Chờ Lớp,${PHONE_A}`], ["studentFullName", "parentPhone"]);
+      const [st] = await q<{ id: string }>(sql`select id from student where import_job_id = ${jobId}`);
+      await q(sql`insert into waiting_list_entry (tenant_id, branch_id, class_id, student_id) values (${A.id}, ${B2}, ${classAtB2.id}, ${st.id})`);
+      // Any status keeps the student: a withdrawn entry still names them.
+      await q(sql`update waiting_list_entry set status = 'withdrawn' where student_id = ${st.id}`);
+      const result = await undoImport(d, sales, { jobId });
+      return { result, still: await q<{ n: number }>(sql`select count(*)::int as n from student where import_job_id = ${jobId}`) };
+    });
+    expect(seen.result).toMatchObject({ ok: false, status: 409, reason: "undoBlocked" });
+    expect((seen.result as { used: unknown[] }).used).toEqual([
+      expect.objectContaining({ recordKind: "student", reason: "waiting_list", studentFullName: "Con Chờ Lớp" }),
+    ]);
+    expect(seen.still).toEqual([{ n: 1 }]);
+  });
+
   it("is blocked by a renewal the renewal sync opened for an imported enrolment (0063, reason 'renewal'), not a foreign-key error", async () => {
     const sales = ctx("sales");
     let out: Record<string, unknown> = {};

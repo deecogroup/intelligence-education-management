@@ -87,6 +87,8 @@ export type ClassView = {
   flaggedSessionCount: number;
   /** A session is taught: start date and pattern are locked, status cannot go back to planned. */
   hasTaughtSessions: boolean;
+  /** Planned and without a single session yet (#145): "schedule later"; teacher and room may be missing. */
+  unscheduled: boolean;
   /** Whether this user may edit the class. */
   canEdit: boolean;
 };
@@ -110,6 +112,10 @@ const optionalWholeNumber = (max: number) =>
     .union([z.literal(""), z.null(), z.undefined(), z.string().regex(/^\s*\d+\s*$/).transform(Number), z.number()])
     .transform((v) => (v === "" || v === undefined ? null : v))
     .pipe(z.number().int().min(1).max(max).nullable());
+/** A teacher or room id, or "" / null / absent for none (a class scheduled later, #145). */
+const optionalId = z
+  .union([z.uuid(), z.literal(""), z.null(), z.undefined()])
+  .transform((v) => (v === "" || v === undefined ? null : v));
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 export const slotSchema = z.strictObject({
@@ -123,8 +129,8 @@ const common = {
   name: text(120),
   startDate: z.iso.date(),
   slots: z.array(slotSchema).min(1).max(MAX_SLOTS),
-  teacherId: z.uuid(),
-  roomId: z.uuid(),
+  teacherId: optionalId,
+  roomId: optionalId,
   maxStudents: wholeNumber(MAX_CLASS_SIZE),
   minStudents: optionalWholeNumber(MAX_CLASS_SIZE),
 };
@@ -132,7 +138,19 @@ const common = {
 /** Issue #100 AC4: the reason an owner or branch manager saves despite teacher or student clashes. */
 const clashOverride = z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish();
 
-export const classInputSchema = z.strictObject({ branchId: z.uuid(), courseId: z.uuid(), ...common, clashOverride });
+export const classInputSchema = z.strictObject({
+  branchId: z.uuid(),
+  courseId: z.uuid(),
+  ...common,
+  /** Plan the class without sessions: teacher and room may be left out, nothing is checked or generated (#145). */
+  scheduleLater: z.boolean().default(false),
+  clashOverride,
+}).superRefine((v, ctx) => {
+  // Teacher and room may be left out only when the class is scheduled later (#145).
+  if (v.scheduleLater) return;
+  if (v.teacherId === null) ctx.addIssue({ code: "custom", path: ["teacherId"], message: "required" });
+  if (v.roomId === null) ctx.addIssue({ code: "custom", path: ["roomId"], message: "required" });
+});
 export type ClassInput = z.input<typeof classInputSchema>;
 
 export const classUpdateSchema = z.strictObject({
@@ -226,6 +244,7 @@ export async function listClasses(
       teacherName: teacher.fullName,
       roomName: room.name,
       roomCapacity: room.capacity,
+      hasSessions: sql<boolean>`exists (select 1 from ${classSession} s where s.tenant_id = ${schoolClass.tenantId} and s.class_id = ${schoolClass.id})`,
     })
     .from(schoolClass)
     .innerJoin(course, and(eq(course.tenantId, schoolClass.tenantId), eq(course.id, schoolClass.courseId)))
@@ -294,6 +313,7 @@ export async function listClasses(
     studentCount: counts.get(c.id) ?? 0,
     flaggedSessionCount: flaggedOf.get(c.id) ?? 0,
     hasTaughtSessions: taughtIds.has(c.id),
+    unscheduled: c.status === "planned" && !r.hasSessions,
     canEdit: can(ctx, "write", "classes", c.branchId),
   }));
 }
@@ -395,7 +415,7 @@ export async function references(tx: Tx, ctx: PermissionContext, branchId: strin
 }
 
 /** Whether new sessions may be given this teacher and room (class_session_guard's checks), else the field error. */
-async function sessionReadiness(tx: Tx, ctx: PermissionContext, branchId: string, teacherId: string, roomId: string): Promise<Result<never> | null> {
+export async function sessionReadiness(tx: Tx, ctx: PermissionContext, branchId: string, teacherId: string, roomId: string): Promise<Result<never> | null> {
   const [t] = await tx
     .select({ active: teacher.isActive, atBranch: teacherBranch.branchId })
     .from(teacher)
@@ -430,7 +450,7 @@ const patternRows = (ctx: PermissionContext, c: { id: string; branchId: string }
 type EditFlags = { schedule: boolean; teacher: boolean; room: boolean; max: boolean };
 export type Proposal = { draft: ClashDraft; plannedEndDate: string | null } | null;
 
-async function createProposal(
+export async function createProposal(
   tx: Tx,
   ctx: PermissionContext,
   input: { branchId: string; courseId: string; startDate: string; slots: Slot[]; teacherId: string; roomId: string; maxStudents: number | null },
@@ -540,7 +560,7 @@ export async function auditClashOverride(
   sp: Tx,
   gate: Gate,
   c: { id: string; branchId: string },
-  via: "class_created" | "class_updated" | "session_moved" | "session_added" | "substitute_assigned" | "session_flag_cleared" | "student_moved",
+  via: "class_created" | "class_updated" | "session_moved" | "session_added" | "substitute_assigned" | "session_flag_cleared" | "student_moved" | "opening_confirmed",
   request: AuditRequest | undefined,
 ) {
   if (gate.overridden.length === 0 || !gate.reasonCode) return;
@@ -606,8 +626,12 @@ export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: 
   if (!refs) return fail("not_found");
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
 
-  // Issue #100: teacher, room and closed-day clashes of every planned session, before anything is written.
-  const proposal = await createProposal(tx, ctx, input);
+  // Issue #100: teacher, room and closed-day clashes of every planned session, before anything is
+  // written. Scheduled later (#145): no session is planned, so nothing is checked.
+  const proposal =
+    input.scheduleLater || input.teacherId === null || input.roomId === null
+      ? null
+      : await createProposal(tx, ctx, { ...input, teacherId: input.teacherId, roomId: input.roomId });
   const gate = await gateClashes(tx, ctx, proposal, input.clashOverride);
   if (gate.failure) return gate.failure;
 
@@ -644,12 +668,14 @@ export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: 
           maxSize: input.maxStudents,
           minToOpen: input.minStudents,
           slots: input.slots.length,
+          scheduleLater: input.scheduleLater,
         },
         request: deps.request,
       });
       await auditClashOverride(sp, gate, { id: row.id, branchId: input.branchId }, "class_created", deps.request);
       // #38 AC1-AC3: the sessions and the planned end date, in the same transaction (audited after the class).
-      await (deps.sessions ?? classSessionHooks).regenerate(sp, ctx, { classId: row.id, reason: "created", request: deps.request });
+      // Scheduled later (#145): none; "Xác nhận mở lớp" generates them.
+      if (!input.scheduleLater) await (deps.sessions ?? classSessionHooks).regenerate(sp, ctx, { classId: row.id, reason: "created", request: deps.request });
       return row.id;
     });
   } catch (e) {
@@ -659,6 +685,16 @@ export async function createClass(deps: ClassDeps, ctx: PermissionContext, raw: 
     throw e;
   }
   return ok({ id, overRoomCapacity: refs.roomCapacity !== null && input.maxStudents > refs.roomCapacity, clashWarnings: gate.warnings });
+}
+
+/** Whether the class has any session row (as far as the caller can read them: planners read the whole branch). */
+export async function hasSessions(tx: Tx, ctx: PermissionContext, classId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ one: sql<number>`1` })
+    .from(classSession)
+    .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, classId)))
+    .limit(1);
+  return row !== undefined;
 }
 
 type UpdateField = "name" | "code" | "teacherId" | "roomId" | "startDate" | "maxSize" | "minToOpen" | "status" | "pattern";
@@ -693,6 +729,16 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
       .where(and(eq(classPattern.tenantId, ctx.tenantId), eq(classPattern.classId, current.id)))
   ).map((s) => ({ weekday: s.weekday, startTime: toHhMm(s.startTime), endTime: toHhMm(s.endTime) }));
 
+  // #145: a planned class without a session yet is "unscheduled": no teacher or room is required,
+  // nothing is generated or checked, and it cannot be opened here ("Xác nhận mở lớp" does that).
+  const unscheduled = current.status === "planned" && !(await hasSessions(tx, ctx, current.id));
+  if (!unscheduled && (input.teacherId === null || input.roomId === null)) {
+    return fail("validation.invalid", {
+      fields: { ...(input.teacherId === null ? { teacherId: "validation.invalid" as const } : {}), ...(input.roomId === null ? { roomId: "validation.invalid" as const } : {}) },
+    });
+  }
+  if (unscheduled && input.status === "open") return fail("validation.invalid", { fields: { status: "validation.invalid" } });
+
   const changed: UpdateField[] = [];
   if (input.name !== current.name) changed.push("name");
   if (input.code !== current.code) changed.push("code");
@@ -705,7 +751,7 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
   const patternChanged = !samePattern(input.slots, currentSlots);
   if (patternChanged) changed.push("pattern");
 
-  const scheduleChanged = patternChanged || changed.includes("startDate");
+  const scheduleChanged = !unscheduled && (patternChanged || changed.includes("startDate"));
   const taught = changed.includes("status") ? await taughtSessionCount(tx, ctx, current.id) : 0;
   const scheduleLocked = () => {
     const fields: Record<string, ErrorCode> = {};
@@ -730,20 +776,23 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
   if (changed.length === 0) return ok({ id: current.id, overRoomCapacity, clashWarnings: [] });
   // New sessions are given the class's teacher and room, which class_session_guard checks even
   // when the class keeps them (class_guard checks only changed ones): refuse before writing.
-  if (scheduleChanged) {
+  if (scheduleChanged && input.teacherId !== null && input.roomId !== null) {
     const notReady = await sessionReadiness(tx, ctx, current.branchId, input.teacherId, input.roomId);
     if (notReady) return notReady;
   }
 
   const now = deps.now?.() ?? new Date();
-  const proposal = await editProposal(
-    tx,
-    ctx,
-    current,
-    input,
-    { schedule: scheduleChanged, teacher: changed.includes("teacherId"), room: changed.includes("roomId"), max: changed.includes("maxSize") },
-    now,
-  );
+  const proposal =
+    unscheduled || input.teacherId === null || input.roomId === null
+      ? null
+      : await editProposal(
+          tx,
+          ctx,
+          current,
+          { ...input, teacherId: input.teacherId, roomId: input.roomId },
+          { schedule: scheduleChanged, teacher: changed.includes("teacherId"), room: changed.includes("roomId"), max: changed.includes("maxSize") },
+          now,
+        );
   const gate = await gateClashes(tx, ctx, proposal, input.clashOverride);
   if (gate.failure) return gate.failure;
 
@@ -776,7 +825,7 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
       // In the savepoint too: when regeneration refuses (a session was taught or given
       // attendance meanwhile), the class edit is rolled back with it.
       const hooks = deps.sessions ?? classSessionHooks;
-      if (changed.includes("teacherId") || changed.includes("roomId")) {
+      if (!unscheduled && (changed.includes("teacherId") || changed.includes("roomId"))) {
         await hooks.carryTeacherAndRoom(sp, ctx, {
           classId: current.id,
           teacher: changed.includes("teacherId") ? { from: current.teacherId, to: input.teacherId } : undefined,
