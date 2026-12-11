@@ -287,6 +287,19 @@ export const PERMISSION_RESOURCES = [
    * `subjectUserId`; they never see another person's figures). Nobody writes. HR and teachers: none.
    */
   "sales_dashboard",
+  /**
+   * Waiting list of a planned class (issue #145, defaults rows 24, 261-262): see who waits, add,
+   * withdraw and mark "offered". Owner, branch managers and sales of the class's branch. The
+   * accountant, HR and teachers get 403 (the database still lets the accountant read entries as
+   * student records; the app is narrower).
+   */
+  "waiting_lists",
+  /**
+   * Confirming the opening of a planned class (issue #145, row 265): start date, teacher and room,
+   * sessions generated. Owner and branch managers of the class's branch; sales plan classes but do
+   * not confirm an opening. Generation itself still runs under app_can_plan_schedule().
+   */
+  "class_opening",
   /** Staff accounts, roles and branch assignments. */
   "users",
 ] as const;
@@ -494,6 +507,15 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   leave_requests: {
     read: { owner: "all", hr: "branch", branch_manager: "branch", teacher: "own" },
     write: { owner: "all", hr: "branch", teacher: "own" },
+  },
+  // Waiting lists and the class opening (issue #145): see the resources' comments.
+  waiting_lists: {
+    read: { owner: "all", branch_manager: "branch", sales: "branch" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
+  },
+  class_opening: {
+    read: {},
+    write: { owner: "all", branch_manager: "branch" },
   },
   // Leave decisions (issue #105): see the resource's comment.
   leave_decisions: {

@@ -1034,6 +1034,17 @@
       "already_entered": "Điểm của học viên này vừa được nhập ở nơi khác. Vui lòng tải lại trang.",
       "has_results": "Bài kiểm tra đã có điểm. Xóa điểm của từng học viên trước khi xóa bài kiểm tra.",
       "student_branch": "Học viên đang thuộc chi nhánh khác với lớp nên chưa nhập được điểm. Kiểm tra chi nhánh của học viên."
+    },
+    "waiting_list": {
+      "class_not_planned": "Lớp này không còn ở trạng thái “Chờ mở lớp” nên không thêm hay đổi danh sách chờ được. Vui lòng tải lại trang.",
+      "student_other_branch": "Học viên này thuộc chi nhánh khác với lớp nên không thêm vào danh sách chờ được.",
+      "student_left": "Học viên này đã nghỉ học nên không thêm vào danh sách chờ được. Vui lòng tải lại danh sách.",
+      "already_waiting": "Học viên này đã có trong danh sách chờ của lớp. Vui lòng tải lại danh sách.",
+      "already_in_class": "Học viên này đang học trong lớp rồi nên không cần vào danh sách chờ. Vui lòng tải lại danh sách.",
+      "entry_not_waiting": "Học viên này không còn trong danh sách chờ (đã được xếp lớp hoặc đã rút). Vui lòng tải lại trang."
+    },
+    "class_opening": {
+      "already_scheduled": "Lớp này đã có lịch học nên không xác nhận mở lớp lại được. Vui lòng tải lại trang."
     }
   },
   "messageTemplates": {
@@ -1960,7 +1971,15 @@
       "save": "Lưu",
       "saving": "Đang lưu…",
       "cancel": "Hủy",
-      "saved": "Đã lưu lớp học."
+      "saved": "Đã lưu lớp học.",
+      "scheduleLater": "Xếp lịch sau",
+      "scheduleLaterHint": "Lớp chờ mở: chưa tạo buổi học, chưa cần giáo viên và phòng học. Quản lý chi nhánh xác nhận mở lớp khi danh sách chờ đủ sĩ số tối thiểu.",
+      "plannedStartDate": "Ngày khai giảng dự kiến",
+      "teacherOptional": "Giáo viên (chọn sau được)",
+      "roomOptional": "Phòng học (chọn sau được)",
+      "chooseLater": "Chưa chọn",
+      "laterHint": "Có thể để trống đến khi xác nhận mở lớp.",
+      "statusUnscheduledHint": "Lớp chưa xếp lịch chỉ chuyển sang “Đã mở lớp” sau khi xác nhận mở lớp ở tab “Danh sách chờ”."
     },
     "clash": {
       "title": "Trùng lịch",
@@ -2139,13 +2158,16 @@
         "relink": "Gắn lại bài học theo chương trình học",
         "relinking": "Đang gắn lại…",
         "relinkDone": "Đã gắn lại bài học cho {count, plural, other {# buổi học}} chưa dạy.",
-        "relinkNone": "Không có buổi học nào cần đổi bài học: các buổi chưa dạy đã theo đúng chương trình học, hoặc khóa học chưa có chương trình học."
+        "relinkNone": "Không có buổi học nào cần đổi bài học: các buổi chưa dạy đã theo đúng chương trình học, hoặc khóa học chưa có chương trình học.",
+        "emptyUnscheduled": "Lớp chưa xếp lịch",
+        "emptyUnscheduledBody": "Buổi học sẽ được tạo khi quản lý chi nhánh xác nhận mở lớp ở tab “Danh sách chờ”."
       },
       "tabs": {
         "label": "Nội dung lớp học",
         "sessions": "Buổi học",
         "roster": "Danh sách lớp",
-        "assessments": "Bài kiểm tra"
+        "assessments": "Bài kiểm tra",
+        "waiting": "Danh sách chờ"
       }
     },
     "roster": {
@@ -2280,7 +2302,8 @@
       "confirming": "Đang lưu…",
       "cancel": "Hủy",
       "done": "Đã bỏ dấu cần xử lý."
-    }
+    },
+    "unscheduled": "Chưa xếp lịch"
   },
   "portalConsent": {
     "metaTitle": "Xác nhận đồng ý",
@@ -6854,7 +6877,7 @@
     "title": "Thông báo",
     "intro": "Các thông báo gửi đến bạn trong hệ thống.",
     "emptyTitle": "Chưa có thông báo",
-    "emptyBody": "Khi có đơn xin nghỉ hoặc kết quả duyệt đơn cần bạn xem, thông báo sẽ hiện ở đây.",
+    "emptyBody": "Khi có đơn xin nghỉ, kết quả duyệt đơn hoặc lớp đủ sĩ số tối thiểu để mở, thông báo sẽ hiện ở đây.",
     "markAll": "Đánh dấu đã đọc tất cả",
     "marking": "Đang cập nhật…",
     "unread": "Chưa đọc",
@@ -6867,9 +6890,11 @@
       "requested": "{name} xin nghỉ {range}.",
       "withdrawn": "{name} đã hủy đơn xin nghỉ {range}.",
       "approved": "{branch} đã duyệt đơn xin nghỉ {range} của bạn.",
-      "declined": "{branch} đã từ chối đơn xin nghỉ {range} của bạn."
+      "declined": "{branch} đã từ chối đơn xin nghỉ {range} của bạn.",
+      "waitingListMinimum": "Lớp {code} ({branch}) đã đủ sĩ số tối thiểu để mở."
     },
-    "note": "Ghi chú: {note}"
+    "note": "Ghi chú: {note}",
+    "openWaitingList": "Xem danh sách chờ"
   },
   "auditLog": {
     "title": "Nhật ký thao tác",
@@ -7342,6 +7367,108 @@
       "resent": "Đã gửi lại lời mời. Liên kết cũ không còn dùng được.",
       "deactivated": "Đã ngừng hoạt động. Số thiết bị bị đăng xuất: {count}.",
       "reactivated": "Đã cho hoạt động lại và gửi lời mời mới."
+    }
+  },
+  "waitingList": {
+    "title": "Danh sách chờ",
+    "caption": "Học viên đang chờ lớp, theo thứ tự thêm vào",
+    "count": "Đang chờ {count, plural, other {# học viên}}",
+    "countOfMin": "Đang chờ {count}/{min} học viên (sĩ số tối thiểu để mở lớp)",
+    "minimumReached": "Đã đủ sĩ số tối thiểu",
+    "add": "Thêm vào danh sách chờ",
+    "confirmOpening": "Xác nhận mở lớp",
+    "unscheduledNote": "Lớp chưa xếp lịch: chưa có buổi học, giáo viên và phòng học. Quản lý chi nhánh sẽ xác nhận mở lớp khi đủ học viên.",
+    "unscheduledNoteManager": "Lớp chưa xếp lịch. Khi đủ học viên, xác nhận ngày khai giảng, giáo viên và phòng học để tạo buổi học.",
+    "readOnly": "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên thêm hoặc đổi danh sách chờ được.",
+    "notPlanned": "Lớp không còn ở trạng thái “Chờ mở lớp” nên không thêm học viên vào danh sách chờ được.",
+    "empty": "Danh sách chờ đang trống",
+    "emptyBody": "Thêm học viên tiềm năng hoặc học viên đang học muốn vào lớp này.",
+    "position": "Thứ tự",
+    "student": "Học viên",
+    "code": "Mã học viên",
+    "addedOn": "Ngày thêm",
+    "addedOnValue": "Thêm ngày {date}",
+    "noteLabel": "Ghi chú",
+    "actions": "Thao tác",
+    "cardTitle": "{position}. {name}",
+    "studentStatus": {
+      "lead": "Tiềm năng",
+      "enrolled": "Đang học",
+      "left": "Đã nghỉ"
+    },
+    "status": {
+      "waiting": "Đang chờ",
+      "placed": "Đã xếp lớp",
+      "withdrawn": "Đã rút"
+    },
+    "past": "Đã xếp lớp hoặc đã rút ({count})",
+    "withdraw": "Rút khỏi danh sách",
+    "withdrawLabel": "Rút {name} khỏi danh sách chờ",
+    "enrol": "Ghi danh",
+    "enrolLabel": "Ghi danh cho {name}",
+    "place": "Xếp lớp",
+    "placeLabel": "Xếp {name} vào lớp",
+    "offer": {
+      "set": "Mời ghi danh",
+      "setLabel": "Đánh dấu đã mời {name} ghi danh",
+      "clear": "Bỏ đánh dấu",
+      "clearLabel": "Bỏ đánh dấu đã mời ghi danh của {name}",
+      "badge": "Đã mời ghi danh",
+      "mark": "Đã mời ngày {date}",
+      "markWho": "{name} mời ngày {date}",
+      "done": "Đã đánh dấu mời {name} ghi danh.",
+      "cleared": "Đã bỏ đánh dấu mời ghi danh của {name}."
+    },
+    "addDialog": {
+      "title": "Thêm vào danh sách chờ của lớp {code}",
+      "description": "Danh sách đang có {count} học viên. Học viên mới được thêm vào cuối.",
+      "search": "Tìm học viên",
+      "searchHint": "Nhập họ tên hoặc mã học viên. Chỉ hiện học viên tiềm năng và học viên đang học của chi nhánh.",
+      "searchPlaceholder": "Họ tên hoặc mã học viên",
+      "list": "Học viên có thể thêm",
+      "loading": "Đang tải…",
+      "none": "Không còn học viên nào để thêm vào danh sách chờ của lớp này.",
+      "noneSearch": "Không tìm thấy học viên nào khớp với “{q}”.",
+      "more": "Chỉ hiện {count} học viên đầu tiên. Nhập họ tên hoặc mã để tìm chính xác hơn.",
+      "selected": "Đã chọn {count} học viên",
+      "selectedMax": "Đã chọn {count}/{max} học viên, đây là số tối đa mỗi lần thêm.",
+      "note": "Ghi chú (không bắt buộc)",
+      "noteHint": "Ví dụ: giờ học phù hợp hoặc lời dặn của phụ huynh.",
+      "submit": "Thêm {count} học viên",
+      "submitNone": "Thêm học viên",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "added": "Đã thêm {count} học viên vào danh sách chờ.",
+      "addedMinimum": "Đã thêm {count} học viên vào danh sách chờ. Lớp đã đủ sĩ số tối thiểu để mở."
+    },
+    "withdrawDialog": {
+      "title": "Rút {name} khỏi danh sách chờ?",
+      "description": "Mã học viên {code}. Nếu thêm lại, học viên sẽ đứng ở cuối danh sách.",
+      "submit": "Rút khỏi danh sách",
+      "saving": "Đang lưu…",
+      "cancel": "Không rút",
+      "done": "Đã rút {name} khỏi danh sách chờ."
+    },
+    "openingDialog": {
+      "title": "Xác nhận mở lớp {code}",
+      "description": "Chọn ngày khai giảng, giáo viên và phòng học. Buổi học được tạo theo lịch học hằng tuần của lớp.",
+      "belowMinimum": "Danh sách chờ mới có {count}/{min} học viên, chưa đủ sĩ số tối thiểu để mở lớp. Bạn vẫn có thể xác nhận mở lớp.",
+      "startDate": "Ngày khai giảng",
+      "startDateHint": "Buổi học đầu tiên là ngày đầu tiên từ ngày này có trong lịch học hằng tuần.",
+      "teacher": "Giáo viên",
+      "room": "Phòng học",
+      "roomOption": "{name} ({count} chỗ)",
+      "choose": "Chọn",
+      "offerList": "Mời ghi danh",
+      "offerHint": "Chọn học viên được mời ghi danh khi mở lớp. Lớp còn {free} chỗ, các học viên đầu danh sách được chọn sẵn.",
+      "offerNone": "Danh sách chờ đang trống.",
+      "offerName": "{position}. {name}",
+      "offeredCount": "Mời {count} học viên",
+      "overFree": "Đã chọn nhiều hơn số chỗ còn lại ({free}). Mỗi học viên vẫn cần được xếp lớp riêng và không vượt sĩ số tối đa.",
+      "submit": "Xác nhận mở lớp",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "done": "Đã tạo {sessions} buổi học và mời {offered} học viên ghi danh."
     }
   }
 }

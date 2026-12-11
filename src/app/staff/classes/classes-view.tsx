@@ -45,6 +45,7 @@ export function ClassesView({
   options,
   showBranch,
   showReadOnly = true,
+  scheduleLaterEnabled = false,
 }: {
   classes: ClassView[];
   branches: BranchOption[];
@@ -53,6 +54,8 @@ export function ClassesView({
   showBranch: boolean;
   /** The read-only note for staff who cannot plan classes (teachers have their own intro). */
   showReadOnly?: boolean;
+  /** "Xếp lịch sau" (#145, FEATURE_WAITING_LISTS): the form offers a class without sessions, teacher and room optional. */
+  scheduleLaterEnabled?: boolean;
 }) {
   const t = useTranslations("classes");
   const [editing, setEditing] = useState<ClassView | "new" | null>(null);
@@ -143,8 +146,8 @@ export function ClassesView({
                     </TableCell>
                     {showBranch && <TableCell>{branchName.get(c.branchId) ?? "—"}</TableCell>}
                     <TableCell>{c.courseName}</TableCell>
-                    <TableCell>{c.teacherName ?? "—"}</TableCell>
-                    <TableCell>{c.roomName ?? "—"}</TableCell>
+                    <TableCell>{c.teacherName ?? (c.unscheduled ? <UnscheduledText /> : "—")}</TableCell>
+                    <TableCell>{c.roomName ?? (c.unscheduled ? <UnscheduledText /> : "—")}</TableCell>
                     <TableCell className="tabular-nums">{patternGroups(c)}</TableCell>
                     <TableCell className="tabular-nums">{formatDate(c.startDate)}</TableCell>
                     <TableCell className="text-right tabular-nums">{size(c)}</TableCell>
@@ -168,7 +171,10 @@ export function ClassesView({
                 <span>{[showBranch ? branchName.get(c.branchId) : null, c.courseName].filter(Boolean).join(" · ")}</span>
                 <span className="tabular-nums">{pattern(c)}</span>
                 <span className="text-muted-foreground">
-                  {t("card.teacherRoom", { teacher: c.teacherName ?? "—", room: c.roomName ?? "—" })}
+                  {t("card.teacherRoom", {
+                    teacher: c.teacherName ?? (c.unscheduled ? t("unscheduled") : "—"),
+                    room: c.roomName ?? (c.unscheduled ? t("unscheduled") : "—"),
+                  })}
                 </span>
                 <span className="text-muted-foreground tabular-nums">
                   {t("card.startSize", { date: formatDate(c.startDate), size: size(c) })}
@@ -193,12 +199,19 @@ export function ClassesView({
             cls={editing === "new" ? null : editing}
             options={options}
             branchName={branchName}
+            scheduleLaterEnabled={scheduleLaterEnabled}
             onDone={() => setEditing(null)}
           />
         )}
       </Dialog>
     </div>
   );
+}
+
+/** "Chưa xếp lịch" in a teacher or room cell of a class without sessions (#145). */
+function UnscheduledText() {
+  const t = useTranslations("classes");
+  return <span className="text-muted-foreground">{t("unscheduled")}</span>;
 }
 
 function useErrorText() {
@@ -225,11 +238,13 @@ function ClassForm({
   cls,
   options,
   branchName,
+  scheduleLaterEnabled,
   onDone,
 }: {
   cls: ClassView | null;
   options: ClassFormOptions[];
   branchName: Map<string, string>;
+  scheduleLaterEnabled: boolean;
   onDone: () => void;
 }) {
   const t = useTranslations("classes");
@@ -244,6 +259,9 @@ function ClassForm({
   const [roomId, setRoomId] = useState(cls?.roomId ?? "");
   const [maxStudents, setMaxStudents] = useState(cls ? String(cls.maxStudents) : "");
   const [status, setStatus] = useState<ClassStatus>(cls?.status ?? "planned");
+  // #145: "Xếp lịch sau": a planned class without sessions; teacher and room optional, nothing checked or generated.
+  const [scheduleLater, setScheduleLater] = useState(false);
+  const later = cls ? cls.unscheduled : scheduleLater;
   const [nextKey, setNextKey] = useState(1);
   const [slots, setSlots] = useState<SlotDraft[]>(
     cls?.slots.length ? cls.slots.map((s, i) => ({ ...s, key: -1 - i })) : [{ weekday: 1, startTime: "", endTime: "", key: 0 }],
@@ -270,7 +288,7 @@ function ClassForm({
   // (debounced). The answer is kept with the question it answers, so an answer to an older
   // question is never shown as current and "checking" is simply "no answer to this question yet".
   const complete =
-    /^\d{4}-\d{2}-\d{2}$/.test(startDate) && !!teacherId && !!roomId && (!!cls || (!!branchId && !!courseId)) && slots.every((x) => x.startTime && x.endTime);
+    !later && /^\d{4}-\d{2}-\d{2}$/.test(startDate) && !!teacherId && !!roomId && (!!cls || (!!branchId && !!courseId)) && slots.every((x) => x.startTime && x.endTime);
   const requestKey = complete ? JSON.stringify([cls?.id ?? null, branchId, courseId, startDate, teacherId, roomId, maxStudents, slots.map((x) => [x.weekday, x.startTime, x.endTime])]) : null;
   const [answer, setAnswer] = useState<{ key: string; report: ClashPanelReport | null } | null>(null);
   useEffect(() => {
@@ -343,7 +361,8 @@ function ClassForm({
       maxStudents,
       minStudents: String(form.get("minStudents") ?? ""),
     };
-    const needsReason = !!clashSummary?.needsOverride && !clashSummary.blocked && clashSummary.canOverride;
+    const clashesApply = !later && !!clashSummary;
+    const needsReason = clashesApply && !!clashSummary?.needsOverride && !clashSummary.blocked && clashSummary.canOverride;
     if (needsReason && !reason) {
       setReasonError(true);
       return;
@@ -357,7 +376,7 @@ function ClassForm({
       try {
         result = cls
           ? await updateClassAction({ ...input, id: cls.id, version: cls.version, status, clashOverride })
-          : await createClassAction({ ...input, branchId, courseId, clashOverride });
+          : await createClassAction({ ...input, branchId, courseId, clashOverride, ...(scheduleLater ? { scheduleLater: true } : {}) });
       } catch {
         result = { ok: false, error: { code: "internal" } };
       }
@@ -443,11 +462,20 @@ function ClassForm({
           {field("name", t("form.name"), <Input id={`${ids}-name`} name="name" required maxLength={120} defaultValue={cls?.name} {...invalid("name")} />)}
           {field(
             "startDate",
-            t("form.startDate"),
+            later ? t("form.plannedStartDate") : t("form.startDate"),
             <Input id={`${ids}-startDate`} name="startDate" type="date" required disabled={locked} value={startDate} onChange={(e) => setStartDate(e.target.value)} {...invalid("startDate")} />,
           )}
         </div>
 
+        {!cls && scheduleLaterEnabled && (
+          <label className="flex min-h-touch cursor-pointer items-start gap-3 rounded-md border p-3 text-sm md:min-h-0" data-testid="schedule-later">
+            <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={scheduleLater} onChange={(e) => setScheduleLater(e.target.checked)} />
+            <span className="flex flex-col gap-1">
+              <span className="font-medium">{t("form.scheduleLater")}</span>
+              <span className="text-xs text-muted-foreground">{t("form.scheduleLaterHint")}</span>
+            </span>
+          </label>
+        )}
         <fieldset className="flex flex-col gap-3 rounded-md border p-3" aria-describedby={`${ids}-slots-hint`}>
           <legend className="px-1 text-sm font-medium">{t("form.pattern")}</legend>
           <p id={`${ids}-slots-hint`} className="text-xs text-muted-foreground">
@@ -545,15 +573,15 @@ function ClassForm({
         <div className="grid gap-4 md:grid-cols-2">
           {field(
             "teacherId",
-            t("form.teacher"),
-            choose("teacherId", teacherId, setTeacherId, teachers.map((x) => ({ id: x.id, label: x.fullName })), t("form.choose")),
-            teachers.length ? t("form.teacherHint") : t("form.noTeachers"),
+            later ? t("form.teacherOptional") : t("form.teacher"),
+            choose("teacherId", teacherId, setTeacherId, teachers.map((x) => ({ id: x.id, label: x.fullName })), later ? t("form.chooseLater") : t("form.choose")),
+            later ? t("form.laterHint") : teachers.length ? t("form.teacherHint") : t("form.noTeachers"),
           )}
           {field(
             "roomId",
-            t("form.room"),
-            choose("roomId", roomId, setRoomId, rooms.map((r) => ({ id: r.id, label: t("form.roomOption", { name: r.name, count: r.capacity }) })), t("form.choose")),
-            rooms.length ? undefined : t("form.noRooms"),
+            later ? t("form.roomOptional") : t("form.room"),
+            choose("roomId", roomId, setRoomId, rooms.map((r) => ({ id: r.id, label: t("form.roomOption", { name: r.name, count: r.capacity }) })), later ? t("form.chooseLater") : t("form.choose")),
+            rooms.length || later ? undefined : t("form.noRooms"),
           )}
           {field(
             "maxStudents",
@@ -606,14 +634,14 @@ function ClassForm({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {(locked && cls.status === "open" ? (["open"] as const) : (["planned", "open"] as const)).map((s) => (
+                      {(locked && cls.status === "open" ? (["open"] as const) : cls.unscheduled ? (["planned"] as const) : (["planned", "open"] as const)).map((s) => (
                         <SelectItem key={s} value={s}>
                           {t(`status.${s}`)}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>,
-                  t("form.statusHint"),
+                  cls.unscheduled ? t("form.statusUnscheduledHint") : t("form.statusHint"),
                 )
               : field("status", t("form.status"), <p className="text-sm">{t(`status.${cls.status}`)}</p>)}
             <div className="flex flex-col gap-2">
@@ -622,7 +650,7 @@ function ClassForm({
             </div>
           </div>
         )}
-        {cls && (teacherId !== (cls.teacherId ?? "") || roomId !== (cls.roomId ?? "")) && <p className="text-xs text-muted-foreground">{t("form.futureSessions")}</p>}
+        {cls && !later && (teacherId !== (cls.teacherId ?? "") || roomId !== (cls.roomId ?? "")) && <p className="text-xs text-muted-foreground">{t("form.futureSessions")}</p>}
         {error && generalError && (
           <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
             {errorMessage("form", error.code)}

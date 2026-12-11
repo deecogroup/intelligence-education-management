@@ -65,6 +65,7 @@ const detail: ClassDetail = {
     slots: [{ weekday: 1, startTime: "18:00", endTime: "19:30" }],
     studentCount: 3,
     hasTaughtSessions: true,
+    unscheduled: false,
     canEdit: true,
   },
   timeZone: "Asia/Ho_Chi_Minh",

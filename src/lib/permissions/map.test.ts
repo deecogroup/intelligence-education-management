@@ -198,6 +198,20 @@ describe("other resources", () => {
     expect(can(ctx("branch_manager"), "write", "substitutes", Y)).toBe(false);
   });
 
+  it("waiting_lists and class_opening: owner, branch managers and sales manage the list; only the owner and branch managers confirm the opening (#145)", () => {
+    expect(allowed("waiting_lists", "read")).toEqual(["owner", "branch_manager", "sales"]);
+    expect(allowed("waiting_lists", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    for (const role of ["accountant", "hr", "teacher"] as const) {
+      expect(can(ctx(role), "read", "waiting_lists")).toBe(false);
+      expect(can(ctx(role), "write", "waiting_lists")).toBe(false);
+    }
+    expect(can(ctx("sales"), "write", "waiting_lists", Y)).toBe(false);
+    expect(allowed("class_opening", "write")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("class_opening", "read")).toEqual([]);
+    expect(can(ctx("sales"), "write", "class_opening", X)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "class_opening", Y)).toBe(false);
+  });
+
   it("leave_decisions: the owner and branch managers read and decide; HR, sales, accountants and teachers get nothing (#105)", () => {
     expect(allowed("leave_decisions", "read")).toEqual(["owner", "branch_manager"]);
     expect(allowed("leave_decisions", "write")).toEqual(["owner", "branch_manager"]);
