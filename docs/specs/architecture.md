@@ -10219,7 +10219,7 @@ same `student_id`.
 | Object | Rule |
 |---|---|
 | `waiting_list_entry.offered_at`, `offered_by` | "Offered enrolment" (AC3). Nullable; `waiting_list_entry_offered_check`: both or neither; `offered_by` keyed to `app_user` (index `waiting_list_entry_tenant_offered_by_idx`). The app has `UPDATE (offered_at)` only: any non-NULL value it sets is stamped `now()` with `offered_by` = the context's user; setting it again keeps the first stamp; NULL clears both (the mark is reversible). Only while the entry is and stays `waiting` (23514 `waiting_list_entry_offer_not_waiting`); a placed or withdrawn entry keeps its stamp as history. An insert never carries one |
-| `waiting_list_entry_guard` (replaced) | 0087's rules plus: the status moves only from `waiting` to `placed` or `withdrawn` (23514 `waiting_list_entry_status_change`); adding the student again makes a new entry at the end of the queue |
+| `waiting_list_entry_guard` (replaced) | 0087's rules plus: the status moves only from `waiting` to `placed` or `withdrawn` (23514 `waiting_list_entry_status_change`); adding the student again makes a new entry at the end of the queue. `added_at` is stamped with `clock_timestamp()` (0087: `now()`), so the queue (`added_at`, `id`) keeps the insertion order inside a batch (the order of `studentIds`) and inside one transaction |
 | `waiting_list_entry_minimum_notify` | AFTER INSERT FOR EACH STATEMENT (transition table), SECURITY DEFINER (the app has no INSERT on `notification`), not executable by the app. Per class of the inserted rows (class order): advisory lock `waiting_list:<tenant>:<class>`; for a `planned` class with `min_students`, counts its `waiting` entries; when the count is `>= min` and was `< min` without this statement's rows, one `notification` (kind `waiting_list.minimum_reached`, entity `class`) per active branch manager and sales holding the class's branch (`user_branch`), plus every active owner when the branch has no active branch manager; never the adding user (row 264). Exactly once per crossing, also for a batch and for concurrent adds (tested with two connections); a fall below and a new crossing alerts again |
 | `notification` | kind list + `waiting_list.minimum_reached`, entity type list + `class` (0113's lists otherwise) |
 | `app_import_used_records` | students imports: a created student with any waiting entry is `('student', id, id, 'waiting_list')` (closes the §5 item "Import undo and waiting lists"); `UNDO_BLOCK_REASONS` + `waiting_list`, label in `messages/vi.json` |
@@ -10267,8 +10267,9 @@ generates sessions. #145 adds a mode, in `src/features/classes/service.ts`:
 ```ts
 export type WaitingEntry = {
   id: string; version: number; studentId: string; studentCode: string; fullName: string;
-  studentStatus: "lead" | "enrolled";      // at read time
+  studentStatus: "lead" | "enrolled" | "left"; // at read time (a student may leave after being added)
   note: string | null; addedAt: string; offeredAt: string | null;   // ISO UTC
+  offeredByName: string | null;            // the staff login that marked the offer
   status: WaitingListStatus;
   /** An active enrolment of this student in the class's course and branch (for "Xếp lớp" via #39). */
   enrolmentId: string | null;
@@ -10280,6 +10281,7 @@ export type WaitingList = {
   waiting: WaitingEntry[];                 // by added_at, id
   past: WaitingEntry[];                    // placed / withdrawn, newest status change first, at most 50
   waitingCount: number; minimumReached: boolean;
+  rosterCount: number;                     // open roster places today (free places = max - rosterCount)
   canEdit: boolean;                        // can(write, waiting_lists, branch) and class planned
   canConfirm: boolean;                     // can(write, class_opening, branch) and unscheduled
 };
@@ -10295,7 +10297,7 @@ setWaitingOffer(deps, ctx, { classId, entryIds: uuid[1..50], offered: boolean })
   Promise<Result<{ changed: number }>>     // by hand: mark or clear (reversible)
 confirmClassOpening(deps: ClassDeps, ctx, { classId, version, startDate, teacherId, roomId,
   offerEntryIds: uuid[0..100], clashOverride? }): Promise<Result<{ classId: string; sessions: number;
-  plannedEndDate: string | null; offered: number; clashWarnings: ClashReport[]; overRoomCapacity: boolean }>>
+  plannedEndDate: string | null; offered: number; clashWarnings: Clash[]; overRoomCapacity: boolean }>>
 /** Called by #39 addStudentsToClass and #144 moveStudentToClass after their insert, same transaction. */
 markWaitingPlaced(tx, ctx, { classId, placed: { studentId: string; classEnrolmentId: string }[], request? }): Promise<number>
 ```
@@ -10318,7 +10320,10 @@ Rules:
   `waiting_list.entry_not_waiting` (409; also 23514 `waiting_list_entry_status_change`).
 - Offer: entries of this class, all `waiting` (`waiting_list.entry_not_waiting`; 23514
   `waiting_list_entry_offer_not_waiting`); `offered: true` sets `offered_at = now()` on those not yet
-  offered, `false` sets NULL on those offered.
+  offered, `false` sets NULL on those offered. The mark does not bump the entry's `version` (it is
+  independent of withdraw; the class row lock serialises them). At the opening, an entry ticked that
+  was already offered keeps its first stamp but gets its own `waiting_list.offered` (`via "opening"`)
+  audit entry: the manager's choice at the opening is recorded.
 - `confirmClassOpening` (AC3): lock the class; `version` (`conflict.stale`); `status = 'planned'`
   (`waiting_list.class_not_planned`) and unscheduled (`class_opening.already_scheduled`, 409);
   the class's pattern (unchanged here; edit the class to change it); `references` and

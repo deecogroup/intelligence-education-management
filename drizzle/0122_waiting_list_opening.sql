@@ -18,7 +18,8 @@
 --
 -- Hand-written part (below the generated statements):
 -- 1. GRANT UPDATE (offered_at) to the app. waiting_list_entry_guard (0087) is replaced: an insert
---    also clears offered_at / offered_by; on update the status moves only from waiting (to placed
+--    also clears offered_at / offered_by and stamps added_at with clock_timestamp() (not now()), so
+--    entries added in one statement or transaction keep their insertion order; on update the status moves only from waiting (to placed
 --    or withdrawn; 23514 waiting_list_entry_status_change); offered_at changes only while the
 --    entry is and stays waiting (23514 waiting_list_entry_offer_not_waiting), and the database
 --    stamps it: any non-NULL value the app sets becomes now() with offered_by = the context's
@@ -81,7 +82,9 @@ BEGIN
     NEW.offered_at := NULL; -- 0122
     NEW.offered_by := NULL; -- 0122
     NEW.added_by := public.app_current_user_id();
-    NEW.added_at := pg_catalog.now();
+    -- 0122: the clock, not the transaction start, so the queue (added_at, id) keeps the insertion
+    -- order inside a batch (the order of the VALUES list) and inside one transaction.
+    NEW.added_at := pg_catalog.clock_timestamp();
     NEW.created_at := pg_catalog.now();
     NEW.updated_at := pg_catalog.now();
     RETURN NEW;

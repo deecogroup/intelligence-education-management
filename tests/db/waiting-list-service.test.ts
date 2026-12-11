@@ -176,8 +176,10 @@ describe("adding (AC1)", () => {
     expect(okData(r.byManager)).toEqual({ added: 2, waitingCount: 2, minimumReached: false });
     expect(okData(r.byOwner)).toEqual({ added: 1, waitingCount: 3, minimumReached: true });
     expect(okData(r.bySales)).toEqual({ added: 1, waitingCount: 1, minimumReached: false });
-    // Entries added in one transaction share a time, so the queue order inside it is by id: look entries up by student.
+    // added_at is the clock at insert (0122), so the queue keeps the insertion order inside a batch
+    // and inside one transaction: l1 and s1 in the order given, then l2.
     expect(r.list.waiting.map((e) => e.position)).toEqual([1, 2, 3]);
+    expect(r.list.waiting.map((e) => e.studentId)).toEqual([r.l1, r.s1.studentId, r.l2]);
     const entry = (id: string) => r.list.waiting.find((e) => e.studentId === id)!;
     expect(entry(r.l1)).toMatchObject({ studentStatus: "lead", note: "Học buổi tối", status: "waiting", offeredAt: null, enrolmentId: null });
     expect(entry(r.l2)).toMatchObject({ studentStatus: "lead", note: null });
