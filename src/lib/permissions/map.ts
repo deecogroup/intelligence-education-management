@@ -306,6 +306,13 @@ export const PERMISSION_RESOURCES = [
    * not confirm an opening. Generation itself still runs under app_can_plan_schedule().
    */
   "class_opening",
+  /**
+   * Next-level class proposal near the end of a course (issue #146, defaults rows 290-295): the class
+   * tab, the class-list count and the confirmation. Read: owner, branch managers and sales of the
+   * class's branch (sales view only); write (confirm): owner and branch managers. Accountant, HR and
+   * teachers get 403.
+   */
+  "next_level",
   /** Staff accounts, roles and branch assignments. */
   "users",
 ] as const;
@@ -521,6 +528,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   },
   class_opening: {
     read: {},
+    write: { owner: "all", branch_manager: "branch" },
+  },
+  // Next-level proposal (issue #146): see the resource's comment.
+  next_level: {
+    read: { owner: "all", branch_manager: "branch", sales: "branch" },
     write: { owner: "all", branch_manager: "branch" },
   },
   // Leave decisions (issue #105): see the resource's comment.

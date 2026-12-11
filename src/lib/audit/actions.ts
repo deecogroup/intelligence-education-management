@@ -744,6 +744,14 @@ export const AUDIT_ACTIONS = [
    * generated (#145 AC3). Entity = the `class`. Not restricted.
    */
   "class.opening_confirmed",
+  /**
+   * A manager confirmed a class's next-level proposal (#146, migration 0125). Entity = the new
+   * (next-level) `class`; branch = its branch. Written when the class is created from the proposal
+   * (`created: true`) and when more students are confirmed for it later (`created: false`). Ids
+   * and counts only. Not restricted: the renewals it opened have their own `renewal.created`
+   * entries (tuition family).
+   */
+  "class.next_level_confirmed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -955,7 +963,7 @@ export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[numbe
 export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
 
 /** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
-export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned", "session_flag_cleared", "student_moved", "opening_confirmed"] as const;
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned", "session_flag_cleared", "student_moved", "opening_confirmed", "next_level_confirmed"] as const;
 
 /**
  * Why a session is flagged for fixing by hand after a closure re-plan (#102 AC3; audit metadata

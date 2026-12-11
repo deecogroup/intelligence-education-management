@@ -22,6 +22,8 @@ import { RelinkLessonsButton } from "./relink-lessons-button";
 import type { WaitingList } from "@/features/waiting-list/types";
 import { RosterTab } from "./roster-tab";
 import { WaitingTab, type OpeningOptions } from "./waiting-tab";
+import { NextLevelTab, type NextLevelOptions } from "./next-level-tab";
+import type { NextLevelView } from "@/features/next-level/types";
 import { SessionEditor, type SessionEditorOptions, type SessionEditorTarget } from "./session-editor";
 
 const CLASS_STATUS_VARIANT: Record<ClassStatus, "secondary" | "success" | "outline"> = {
@@ -53,16 +55,19 @@ export function ClassDetailView({
   flagClear,
   canMove,
   waiting,
+  nextLevel,
 }: {
   detail: ClassDetail;
   /** Moving a student to another class (#144) is on: the roster rows offer "Chuyển lớp". */
   canMove?: boolean;
   /** The waiting list tab (#145, FEATURE_WAITING_LISTS, owner / branch manager / sales): the list and, for the manager of an unscheduled class, the opening dialog's choices. Null: no tab. */
   waiting?: { list: WaitingList | null; opening: OpeningOptions | null } | null;
+  /** The "Lên trình độ" tab (#146, FEATURE_NEXT_LEVEL, owner / branch manager / sales): the proposal and the form's choices. Null: no tab. */
+  nextLevel?: { view: NextLevelView | null; options: NextLevelOptions | null } | null;
   branchName: string | null;
   isTeacher: boolean;
   roster: ClassRoster | null;
-  tab: "sessions" | "roster" | "assessments" | "waiting";
+  tab: "sessions" | "roster" | "assessments" | "waiting" | "next-level";
   /** The class's tests tab (#173) is offered: every role that reads tests, HR not. */
   assessments?: boolean;
   /** Planners of the class's branch, with the feature on (#101): the choices of the session editor. */
@@ -135,15 +140,17 @@ export function ClassDetailView({
         </dl>
       </Section>
 
-      {(roster || assessments || waiting) && (
+      {(roster || assessments || waiting || nextLevel) && (
         <ClassTabs
           classId={cls.id}
           tab={tab}
-          tabs={["sessions", ...(roster ? (["roster"] as const) : []), ...(waiting ? (["waiting"] as const) : []), ...(assessments ? (["assessments"] as const) : [])]}
+          tabs={["sessions", ...(roster ? (["roster"] as const) : []), ...(waiting ? (["waiting"] as const) : []), ...(nextLevel ? (["next-level"] as const) : []), ...(assessments ? (["assessments"] as const) : [])]}
         />
       )}
 
-      {tab === "waiting" && waiting?.list ? (
+      {tab === "next-level" && nextLevel?.view ? (
+        <NextLevelTab view={nextLevel.view} options={nextLevel.options} />
+      ) : tab === "waiting" && waiting?.list ? (
         <WaitingTab cls={cls} list={waiting.list} roster={roster} opening={waiting.opening} timeZone={detail.timeZone} />
       ) : tab === "roster" && roster ? (
         <RosterTab cls={cls} roster={roster} today={today} canMove={canMove} />
@@ -179,7 +186,7 @@ export function ClassDetailView({
  * Sessions | roster | tests, as links (`?tab=roster`; the tests tab is its own page,
  * `/staff/classes/:id/assessments`, #173), so each tab has its own URL.
  */
-type ClassTab = "sessions" | "roster" | "assessments" | "waiting";
+type ClassTab = "sessions" | "roster" | "assessments" | "waiting" | "next-level";
 export function ClassTabs({ classId, tab, tabs }: { classId: string; tab: ClassTab; tabs: ClassTab[] }) {
   const t = useTranslations("classes");
   const nav = useRef<HTMLElement>(null);

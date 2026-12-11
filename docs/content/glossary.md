@@ -110,6 +110,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `course` | Khóa học | Khoá học, chương trình | Short form: "Khóa". |
 | `level` | Trình độ | Cấp độ, level | |
 | `nextLevel` | Lên trình độ | Lên lớp | |
+| `nextLevelProposal` | Đề xuất lớp kế tiếp | Đề xuất lên lớp | The proposal of the next class for students near the end of a course (#146): button "Xác nhận đề xuất", class list filter "Cần đề xuất lớp kế tiếp", tab "Lên trình độ". |
 | `syllabus` | Chương trình học | Giáo trình, syllabus | "Giáo trình" means the textbook. |
 | `syllabusLesson` | Bài học | Bài | Planned lesson in the syllabus. |
 | `progress` | Tiến độ | | "Đã học / Bài tiếp theo". |
