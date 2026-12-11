@@ -214,6 +214,10 @@ describe("rollback of 0105 (drizzle/down/0105_teacher_availability.sql)", () => 
         const before = await state(tx);
         // An entry of the new action blocks the rollback (audit history is never deleted by it).
         await tx`alter table audit_log no force row level security`;
+        // Entries of later migrations' actions committed by other files (e.g. the password reset
+        // and sign-in suites) would fail 0104's restored list: remove them (rolled back), as the
+        // 0016 rollback test does; which files ran first depends on the scheduler.
+        await tx`delete from audit_log`;
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id, branch_id)
                  values (${A.id}, 'system', 'availability.saved', 'teacher', ${T1.id}, ${B1})`;
         await tx`alter table audit_log force row level security`;

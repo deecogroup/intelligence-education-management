@@ -18,10 +18,12 @@ import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 import { REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
 import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
 import { DOWN_0124, REAPPLY_0124, ROLLBACK_0124, UP_0124 } from "./rollback-0124";
-import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125 } from "./rollback-0125";
+import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
+import { REAPPLY_0129, ROLLBACK_0129 } from "./rollback-0129";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -303,6 +305,10 @@ describe("rollback of 0125", () => {
         const [e] = await tx<{ id: string }[]>`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased)
           values (${A.id}, ${B1}, ${s.id}, ${STARTERS.id}, current_date, 24) returning id`;
         await tx`select * from app_renewal_open_next_level(${`{${e.id}}`}::uuid[], ${NEXT_B1.id}::uuid)`;
+        // #146 audit entries other files committed would make the down refuse for the audit reason first.
+        await tx`alter table audit_log no force row level security`;
+        await tx`delete from audit_log where action = 'class.next_level_confirmed'`;
+        await tx`alter table audit_log force row level security`;
         const refusedRenewal = await tx
           .savepoint((sp) => sp.unsafe(DOWN_0125))
           .then(() => "ran")
@@ -314,6 +320,8 @@ describe("rollback of 0125", () => {
           .savepoint((sp) => sp.unsafe(DOWN_0125))
           .then(() => "ran")
           .catch((err: Error) => (/remove them by hand before rolling back 0125/.test(err.message) ? "refused" : err.message));
+        await dropAuditRowsOutside(tx, ROLLBACK_0125); // newer actions committed by other files fail the restored CHECK
+        await tx.unsafe(ROLLBACK_0129);
         await tx.unsafe(CLEAR_0125);
         await tx.unsafe(DOWN_0125);
         const down = await state(tx);
@@ -336,9 +344,11 @@ describe("rollback of 0125", () => {
     expect(out!.down).toEqual({ column: false, fn: false, guard: false, action: false, reason: false, older: true });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
-    // 0125 is the newest: ROLLBACK_0124 (#361) runs it first and REAPPLY_0124 re-applies it last;
-    // older chains reach it only through 0124 (no second copy).
-    expect(ROLLBACK_0125).toBe(`${CLEAR_0125}\n${DOWN_0125}`);
+    // 0129 (#196) is newer: ROLLBACK_0125 runs it first and REAPPLY_0125 re-applies it last.
+    // ROLLBACK_0124 (#361) runs 0125 first and REAPPLY_0124 re-applies it last; older chains reach
+    // it only through 0124 (no second copy).
+    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0129}\n${CLEAR_0125}\n${DOWN_0125}`);
+    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0129}`);
     expect(ROLLBACK_0124).toBe(`${ROLLBACK_0125}\n${DOWN_0124}`);
     expect(REAPPLY_0124).toBe(`${UP_0124}\n${REAPPLY_0125}`);
     expect(ROLLBACK_0122.split(DOWN_0125).length).toBe(2);
