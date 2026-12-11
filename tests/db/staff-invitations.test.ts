@@ -363,10 +363,15 @@ describe("app_user: owner-only writes (#77 AC6, defaults row 59)", () => {
 });
 
 describe("user_branch: owner, or HR / a branch manager for a teacher login at their own branch", () => {
+  // Since 0127 (#370 AC2) the teacher login must be linked to a teacher profile; the unlinked case
+  // is in tests/db/staff-users-followups.test.ts.
   it("who may add and remove a login's branch; nobody updates a row", async () => {
     const [B1, B2] = A.branches.map((b) => b.id);
     const out = await scenario(async (tx, as) => {
       const teacherLogin = await invite(tx, as, { role: "teacher" });
+      await tx.execute(
+        sql`insert into teacher (tenant_id, full_name, app_user_id, home_branch_id) values (${A.id}, 'Giáo Viên Mẫu (Mẫu)', ${teacherLogin}, ${B1})`,
+      );
       const salesLogin = await invite(tx, as, { role: "sales" });
       const add = (u: string, b: string) => sql`insert into user_branch (tenant_id, user_id, branch_id) values (${A.id}, ${u}, ${b})`;
       const r: Record<string, unknown> = {};
