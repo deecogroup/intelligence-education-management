@@ -6783,7 +6783,21 @@
       "series": "Tổng cộng của kỳ lương (đã duyệt)",
       "barLabel": "Kỳ lương {period}: {amount}",
       "listTitle": "Các kỳ lương",
-      "listHint": "Danh sách dưới đây có đủ số liệu của biểu đồ, kèm số tiền từng chi nhánh."
+      "listHint": "Danh sách dưới đây có đủ số liệu của biểu đồ, kèm số tiền từng chi nhánh.",
+      "title": "Lương đã duyệt theo kỳ lương",
+      "subtitle": "Tối đa 6 kỳ gần nhất; chỉ tính phiếu đã duyệt"
+    },
+    "tiles": {
+      "latest": "Lương tháng gần nhất",
+      "sessions": "Số buổi dạy",
+      "latestNote": "Kỳ {period}",
+      "sessionsNote": "Cùng kỳ lương"
+    },
+    "branches": {
+      "title": "Theo chi nhánh",
+      "subtitle": "Tổng lương đã duyệt của các kỳ trong biểu đồ",
+      "caption": "Lương đã duyệt theo chi nhánh",
+      "label": "{branch}: {amount}, xem kỳ lương gần nhất tại chi nhánh này"
     }
   },
   "leave": {
