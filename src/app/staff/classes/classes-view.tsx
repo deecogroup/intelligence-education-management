@@ -46,6 +46,7 @@ export function ClassesView({
   showBranch,
   showReadOnly = true,
   scheduleLaterEnabled = false,
+  nextLevel = null,
 }: {
   classes: ClassView[];
   branches: BranchOption[];
@@ -56,12 +57,15 @@ export function ClassesView({
   showReadOnly?: boolean;
   /** "Xếp lịch sau" (#145, FEATURE_WAITING_LISTS): the form offers a class without sessions, teacher and room optional. */
   scheduleLaterEnabled?: boolean;
+  /** Next-level proposals (#146, FEATURE_NEXT_LEVEL): the classes that need one and whether the list is filtered to them. Null: not shown. */
+  nextLevel?: { dueIds: string[]; active: boolean } | null;
 }) {
   const t = useTranslations("classes");
   const [editing, setEditing] = useState<ClassView | "new" | null>(null);
   const order = new Map(branches.map((b, i) => [b.id, i]));
   const branchName = new Map(branches.map((b) => [b.id, b.name]));
-  const sorted = [...classes].sort((a, b) => (order.get(a.branchId) ?? 0) - (order.get(b.branchId) ?? 0) || a.code.localeCompare(b.code, "vi"));
+  const dueIds = new Set(nextLevel?.dueIds ?? []);
+  const sorted = [...classes].filter((c) => !nextLevel?.active || dueIds.has(c.id)).sort((a, b) => (order.get(a.branchId) ?? 0) - (order.get(b.branchId) ?? 0) || a.code.localeCompare(b.code, "vi"));
   const pattern = (c: ClassView) => (c.slots.length ? formatPattern(c.slots, (d) => t(`weekdayShort.${d}` as never)) : "—");
   // Desktop: one weekday group per unbreakable span, so a group never wraps inside itself.
   const patternGroups = (c: ClassView) =>
@@ -86,6 +90,11 @@ export function ClassesView({
   const status = (c: ClassView) => (
     <span className="flex flex-wrap items-center gap-1">
       <Badge variant={STATUS_VARIANT[c.status]}>{t(`status.${c.status}`)}</Badge>
+      {dueIds.has(c.id) && (
+        <Badge variant="warning" data-testid="class-next-level-badge">
+          {t("nextLevel.rowBadge")}
+        </Badge>
+      )}
       {/* #102: sessions a closure re-plan created or put back although they clash. */}
       {c.flaggedSessionCount > 0 && (
         <Badge variant="warning" data-testid="class-flagged-count" aria-label={t("flag.badgeLabel", { count: c.flaggedSessionCount })}>
@@ -112,8 +121,31 @@ export function ClassesView({
           </p>
         )
       )}
+      {nextLevel && (
+        <nav aria-label={t("nextLevel.filterLabel")} className="flex flex-wrap items-center gap-2" data-testid="class-next-level-filter">
+          <Link
+            href={nextLevel.active ? "/staff/classes" : "/staff/classes?filter=next-level"}
+            aria-current={nextLevel.active ? "true" : undefined}
+            className={`inline-flex min-h-touch items-center gap-2 rounded-md border px-3 text-sm md:min-h-9 ${nextLevel.active ? "border-primary bg-primary/10 font-medium" : "hover:bg-muted"}`}
+          >
+            {t("nextLevel.filter")}
+            <Badge variant={dueIds.size > 0 ? "warning" : "secondary"} data-testid="class-next-level-count" aria-label={t("nextLevel.countLabel", { count: dueIds.size })}>
+              {dueIds.size}
+            </Badge>
+          </Link>
+          {nextLevel.active && (
+            <Link href="/staff/classes" className="inline-flex min-h-touch items-center text-sm text-primary underline underline-offset-4 md:min-h-0">
+              {t("nextLevel.showAll")}
+            </Link>
+          )}
+        </nav>
+      )}
       {sorted.length === 0 ? (
-        <EmptyState title={t("empty.title")} description={addButton ? t("empty.body") : undefined} action={addButton} />
+        nextLevel?.active ? (
+          <EmptyState title={t("nextLevel.emptyTitle")} description={t("nextLevel.emptyBody")} />
+        ) : (
+          <EmptyState title={t("empty.title")} description={addButton ? t("empty.body") : undefined} action={addButton} />
+        )
       ) : (
         <>
           <div className="hidden md:block">

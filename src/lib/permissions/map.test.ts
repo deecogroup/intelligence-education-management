@@ -212,6 +212,18 @@ describe("other resources", () => {
     expect(can(ctx("branch_manager"), "write", "class_opening", Y)).toBe(false);
   });
 
+  it("next_level: owner, branch managers and sales read; only the owner and branch managers confirm (#146)", () => {
+    expect(allowed("next_level", "read")).toEqual(["owner", "branch_manager", "sales"]);
+    expect(allowed("next_level", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of ["accountant", "hr", "teacher"] as const) {
+      expect(can(ctx(role), "read", "next_level")).toBe(false);
+      expect(can(ctx(role), "write", "next_level")).toBe(false);
+    }
+    expect(can(ctx("sales"), "write", "next_level", X)).toBe(false);
+    expect(can(ctx("sales"), "read", "next_level", Y)).toBe(false);
+    expect(can(ctx("branch_manager"), "write", "next_level", Y)).toBe(false);
+  });
+
   it("leave_decisions: the owner and branch managers read and decide; HR, sales, accountants and teachers get nothing (#105)", () => {
     expect(allowed("leave_decisions", "read")).toEqual(["owner", "branch_manager"]);
     expect(allowed("leave_decisions", "write")).toEqual(["owner", "branch_manager"]);
