@@ -80,6 +80,8 @@ export type TrendRow = {
   renewalEnrolments: number;
   newRevenueVnd: number;
   renewalRevenueVnd: number;
+  /** Sum of the month's commission lines (`amount_vnd`): provisional, before any tier bonus of a statement. */
+  commissionVnd: number;
 };
 
 /** A stored target: `salesUserId` null is the branch's own row (never read for sales). */

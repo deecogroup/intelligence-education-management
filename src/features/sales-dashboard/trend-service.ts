@@ -2,7 +2,7 @@
 // - Same visibility as getSalesDashboard (#164): sales read only their own rows (reason `own` for anyone else),
 //   branch managers and accountants the rows of their branches, the owner all; HR and teachers get 403 before
 //   anything is looked up. Everything runs in the caller's transaction (row-level security).
-// - One query per figure for the WHOLE range of six months (revenue by month, enrolments by month, targets by
+// - One query per figure for the WHOLE range (six months, or twice the chosen period) (revenue by month, enrolments by month, targets by
 //   month), never one per month. Revenue, the enrolment rule and the targets are the month queries of #164 with
 //   the month as a grouping column, so the last month equals the dashboard's own figures.
 // - Sales: every query is narrowed to the caller, and the branch's own target rows are never read.
@@ -37,8 +37,8 @@ function vnd(value: unknown): number {
   return n;
 }
 
-/** The six months ending at `month` (default: the current one), for the caller's branches. */
-export async function getSalesTrend(deps: SalesTrendDeps, ctx: PermissionContext, raw: { month?: string; branchId?: string; salesUserId?: string } | null | undefined): Promise<Result<SalesTrend>> {
+/** The `span` months (default six) ending at `month` (default: the current one), for the caller's branches. */
+export async function getSalesTrend(deps: SalesTrendDeps, ctx: PermissionContext, raw: { month?: string; branchId?: string; salesUserId?: string; span?: number } | null | undefined): Promise<Result<SalesTrend>> {
   const { tx } = deps;
   // The role first, so a refused role is a 403 whatever else is wrong with the input.
   const scope = salesDashboardScope(ctx, lower(raw?.branchId), lower(raw?.salesUserId));
@@ -51,7 +51,7 @@ export async function getSalesTrend(deps: SalesTrendDeps, ctx: PermissionContext
     if (!m) return fail("sales_dashboard.month_invalid");
     month = m;
   }
-  const months = trendMonths(month);
+  const months = trendMonths(month, parsed.data.span);
   const own = scope.ownUserId;
   const branchIds = parsed.data.branchId ? [parsed.data.branchId.toLowerCase()] : scope.branchIds;
   const ids = uuidArray(branchIds);
@@ -94,9 +94,10 @@ export async function getSalesTrend(deps: SalesTrendDeps, ctx: PermissionContext
     sales_user_id: string;
     enrolment_kind: DashboardKind;
     revenue: string;
+    commission: string;
   }>(
     tx,
-    sql`select to_char(l.earned_on, 'YYYY-MM') as month, l.branch_id, l.sales_user_id, l.enrolment_kind, sum(l.base_vnd)::bigint as revenue
+    sql`select to_char(l.earned_on, 'YYYY-MM') as month, l.branch_id, l.sales_user_id, l.enrolment_kind, sum(l.base_vnd)::bigint as revenue, sum(l.amount_vnd)::bigint as commission
           from commission_line l
          where l.tenant_id = ${tenant} and l.branch_id = any(${ids})
            and l.earned_on >= ${from}::date and l.earned_on < ${toExclusive}::date ${ownLine}
@@ -133,6 +134,7 @@ export async function getSalesTrend(deps: SalesTrendDeps, ctx: PermissionContext
           renewalEnrolments: 0,
           newRevenueVnd: 0,
           renewalRevenueVnd: 0,
+          commissionVnd: 0,
         }),
       );
     return r;
@@ -146,6 +148,7 @@ export async function getSalesTrend(deps: SalesTrendDeps, ctx: PermissionContext
     const r = rowOf(e.month, e.branch_id, e.sales_user_id);
     if (e.enrolment_kind === "new") r.newRevenueVnd += vnd(e.revenue);
     else r.renewalRevenueVnd += vnd(e.revenue);
+    r.commissionVnd += vnd(e.commission);
   }
   const targets: TrendTarget[] = targetRows.map((t) => ({
     month: t.month,
