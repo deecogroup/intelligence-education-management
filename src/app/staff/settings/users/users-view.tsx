@@ -108,7 +108,7 @@ export function UsersView({ screen, timeZone, validity }: { screen: UsersScreen;
   );
 
   /** The table view (1280 px): one row-action menu with the same actions and visibility rules. */
-  const ActionsMenu = ({ u }: { u: UserItem }) => (
+  const actionsMenu = (u: UserItem) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="outline" size="icon" data-testid="user-actions" aria-label={`${t("actions.menu")}: ${u.fullName}`}>
@@ -170,7 +170,7 @@ export function UsersView({ screen, timeZone, validity }: { screen: UsersScreen;
               <TableHead className="whitespace-normal">{t("columns.branches")}</TableHead>
               <TableHead className="whitespace-normal">{t("columns.status")}</TableHead>
               <TableHead className="whitespace-normal">{t("columns.lastLogin")}</TableHead>
-              <TableHead className="whitespace-normal">{t("columns.actions")}</TableHead>
+              <TableHead className="whitespace-nowrap">{t("columns.actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -186,7 +186,7 @@ export function UsersView({ screen, timeZone, validity }: { screen: UsersScreen;
                 <TableCell className="align-top">{statusBadge(u)}</TableCell>
                 <TableCell className="align-top tabular-nums">{lastLogin(u)}</TableCell>
                 <TableCell className="align-top whitespace-nowrap">
-                  <ActionsMenu u={u} />
+                  {actionsMenu(u)}
                 </TableCell>
               </TableRow>
             ))}
