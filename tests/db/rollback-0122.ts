@@ -3,9 +3,10 @@
  * waiting_list_entry.offered_at / offered_by, the replaced waiting_list_entry_guard,
  * waiting_list_entry_minimum_notify, the notification kind waiting_list.minimum_reached and entity
  * type class, app_import_used_records with the waiting_list reason, six audit actions) is the
- * newest migration (journal idx 96, after 0120_class_move, #144), so every older chain rolls it
- * back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0120 (tests/db/rollback-0120.ts)
- * runs ROLLBACK_0122 first and REAPPLY_0120 (= UP_0120 + REAPPLY_0122) re-applies it last. Its
+ * newest migration (journal idx 97, after 0121_usage_counts, #182), so every older chain rolls it
+ * back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0121 (tests/db/rollback-0121.ts)
+ * runs ROLLBACK_0122 first and REAPPLY_0121 (= UP_0121 + REAPPLY_0122) re-applies it last, and
+ * every older chain (ROLLBACK_0120 and before) goes through them. Its
  * down script refuses while audit entries of the six actions exist, so CLEAR_0122 removes them
  * first (owner role, inside the test's rolled-back transaction); the down script itself deletes
  * the waiting_list.minimum_reached notifications.

@@ -82,7 +82,7 @@ const flows: Flow[] = [
   },
   {
     name: "owner",
-    names: ["staff-leads", "staff-students", "staff-student-profile", "staff-classes", "staff-class-detail", "staff-tuition-ledger", "report-earned-outstanding"],
+    names: ["staff-leads", "staff-students", "staff-student-profile", "staff-classes", "staff-class-detail", "staff-tuition-ledger", "report-earned-outstanding", "settings-usage"],
     async run({ page, shot }) {
       await staffSignIn(page, "owner");
       await page.goto(url("/staff/leads"));
@@ -99,6 +99,10 @@ const flows: Flow[] = [
       await shot("staff-tuition-ledger");
       await page.goto(url("/staff/reports/earned-outstanding"));
       await shot("report-earned-outstanding");
+      // Settings → Học viên hoạt động theo tháng (#182); needs the usage job to have run (`pnpm usage:recalculate`, see the README).
+      await page.goto(url("/staff/settings/usage"));
+      await page.getByTestId("usage-chart").waitFor();
+      await shot("settings-usage");
     },
   },
   {

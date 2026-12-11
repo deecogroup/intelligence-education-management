@@ -1,5 +1,5 @@
 // Waiting list of a planned class and the class opening (issue #145, defaults rows 24, 41, 213 and
-// 261-266). Contract: docs/specs/architecture.md section 4 "Migrated: waiting list and class opening".
+// 263-268). Contract: docs/specs/architecture.md section 4 "Migrated: waiting list and class opening".
 import type { ClassStatus, StudentStatus, WaitingListStatus } from "@/db";
 
 /** Entries added to a list in one call, and entries offered in one call (the dialogs' limits). */

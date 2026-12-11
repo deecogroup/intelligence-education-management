@@ -1439,6 +1439,9 @@ describe("SECURITY DEFINER inventory", () => {
       // lead policies' owner-role twins (app.trial_done_writer on around its writes, put back);
       // returns ids only.
       "app_trial_sync_done(p_class_session_id uuid)",
+      // 0121 (#182): the only writer of active_student_count (the app has SELECT only); the usage
+      // job's `system` actor with every branch of the center; counts per branch, no student ids.
+      "app_usage_recalculate_month(p_month date)",
       // 0118 (#77 AC4): trigger on app_user status / email; deletes the login's sessions when it
       // leaves `active` (bound by session's policies: the owner or the anonymous actor) and ends
       // its live invitation link when it is disabled or its email changes. Not executable by the app.

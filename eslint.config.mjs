@@ -81,6 +81,17 @@ const eslintConfig = defineConfig([
     rules: { "no-restricted-imports": ["error", restrictedImports(true, true, true)] },
   },
   {
+    // Usage counts (issue #182): shared by the usage jobs and the platform script, so no audit index.
+    files: ["src/features/usage/recalculate.ts"],
+    rules: { "no-restricted-imports": ["error", restrictedImports(true, true, true)] },
+  },
+  {
+    // The platform operator's read of usage counts (issue #182): the one file outside src/jobs/ that may
+    // import @/db/platform, as the script scripts/usage.mts is its only caller. Kept to this one file.
+    files: ["src/features/usage/platform.ts"],
+    rules: { "no-restricted-imports": ["error", restrictedImports(true, false, true)] },
+  },
+  {
     files: ["src/**/*.{ts,tsx,mts,js,mjs}", "scripts/**/*.{ts,tsx,mts,js,mjs}"],
     ignores: ["src/db/**"],
     rules: { "no-restricted-syntax": [...contextSettingRule, ...clientImportRule] },

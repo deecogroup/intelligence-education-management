@@ -61,6 +61,33 @@ export const QUEUE_ALERTS_QUEUE = "ops.queue_alerts";
 export const QUEUE_ALERTS_CRON = "*/5 * * * *";
 
 /**
+ * Scheduled daily (issue #182, architecture.md §4 "Migrated: active-student usage counts"): per
+ * active tenant, as the system actor, recalculates the active-student counts per branch for the
+ * previous and the current month of the center. No job data.
+ */
+export const USAGE_COUNT_QUEUE = "usage.count";
+/** 01:15 in USAGE_COUNT_TZ, after the other daily jobs (00:30 to 00:45) so the day has turned over for the center. */
+export const USAGE_COUNT_CRON = "15 1 * * *";
+export const USAGE_COUNT_TZ = "Asia/Ho_Chi_Minh";
+/**
+ * Manual (issue #182): recalculates one month for one center or every active center; enqueued by
+ * `pnpm usage recalculate`. Payload strictly `{ month, tenantId }`, ids and a month only.
+ */
+export const USAGE_RECALCULATE_QUEUE = "usage.recalculate";
+
+/** The only payload of a usage.recalculate job; `tenantId: null` = every active center. Strict. */
+export const usageRecalculatePayloadSchema = z
+  .object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), tenantId: z.uuid().nullable() })
+  .strict();
+export type UsageRecalculatePayload = z.infer<typeof usageRecalculatePayloadSchema>;
+
+/** The payload of a usage.recalculate job, or null when it carries anything else (the job is dropped). */
+export function parseUsageRecalculatePayload(data: unknown): UsageRecalculatePayload | null {
+  const r = usageRecalculatePayloadSchema.safeParse(data);
+  return r.success ? r.data : null;
+}
+
+/**
  * Queue options. Retries of a channel failure (1, 5, 30 minutes, #80 AC5) are NOT pg-boss
  * retries: the worker records the attempt on the message row and sends a new job with
  * `startAfter` (./backoff.ts), so the row stays the record. pg-boss's own retry only covers an
@@ -125,6 +152,21 @@ export const QUEUES = {
     retryLimit: 0,
     expireInSeconds: 600,
     deleteAfterSeconds: 24 * 3600,
+  },
+  [USAGE_COUNT_QUEUE]: {
+    policy: "singleton",
+    // Like the renewal sync: one retry after 5 minutes; the recalculation is idempotent.
+    retryLimit: 1,
+    retryDelay: 300,
+    expireInSeconds: 1800,
+    deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [USAGE_RECALCULATE_QUEUE]: {
+    policy: "standard",
+    // Re-run by hand: a failed manual job is not retried behind the operator's back.
+    retryLimit: 0,
+    expireInSeconds: 1800,
+    deleteAfterSeconds: 7 * 24 * 3600,
   },
   [QUEUE_ALERTS_QUEUE]: {
     policy: "singleton",

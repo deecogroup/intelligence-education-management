@@ -1563,6 +1563,15 @@ export const AUDIT_METADATA_SCHEMAS = {
     overMaximum: z.boolean(),
     reasonCode: z.enum(OVERRIDE_REASON_CODES),
   },
+  // Active-student usage counts (#182, migration 0121): never a count.
+  "usage.recalculated": {
+    /** The tenant-calendar month recalculated, `YYYY-MM`. */
+    month: MONTH,
+    /** `schedule`: the daily usage job; `manual`: a recalculation requested by the platform script. */
+    trigger: z.enum(["schedule", "manual"]),
+    /** Branch rows whose stored count changed (0 for a manual run that changed nothing). */
+    changedBranchCount: COUNT,
+  },
   // #145 (migration 0122): ids, statuses, dates and counts; never names or the entry's note.
   "waiting_list.added": {
     classId: z.uuid(),

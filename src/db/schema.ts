@@ -7622,3 +7622,44 @@ export const waitingListEntry = pgTable(
     ),
   ],
 );
+
+/**
+ * Active students per branch and month, for billing the plan (issue #182, migration 0121,
+ * architecture.md §4 "Migrated: active-student usage counts"). Platform-owned derived data: one
+ * row per tenant, branch and tenant-calendar month (`month` = its first day) with the number of
+ * distinct students who had an enrolment at that branch at any time during the month (counting
+ * rule: defaults row 261, applied in app_usage_recalculate_month()). Written ONLY by that function
+ * as the `system` actor (the usage job, an upsert: re-running a month is idempotent). Read by the
+ * owner of the center and the `system` actor (the platform usage report, per tenant); every other
+ * staff role, the portal and the anonymous actor read nothing. No personal data: counts only.
+ * A row is never deleted by the app; a branch whose count falls to 0 keeps its row with 0.
+ */
+export const activeStudentCount = pgTable(
+  "active_student_count",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    /** First day of the tenant-calendar month. */
+    month: date("month").notNull(),
+    studentCount: integer("student_count").notNull(),
+    /** When the job last recalculated the row (changed or not). */
+    calculatedAt: timestamp("calculated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("active_student_count_tenant_branch_month_key").on(t.tenantId, t.branchId, t.month),
+    foreignKey({
+      name: "active_student_count_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // The usage screen and the platform report: a tenant's months across branches.
+    index("active_student_count_tenant_month_idx").on(t.tenantId, t.month),
+    check("active_student_count_month_check", sql`${t.month} = date_trunc('month', ${t.month})::date`),
+    check("active_student_count_student_count_check", sql`${t.studentCount} >= 0`),
+  ],
+);

@@ -235,6 +235,12 @@ export const PERMISSION_RESOURCES = [
   /** Center settings (branding, rules, templates). */
   "settings",
   /**
+   * Active-student usage counts per branch and month (issue #182, defaults rows 261-262), shown on
+   * Settings → Usage: the owner only (`usage.view` in the issue; actions are read/write, so the key
+   * is `usage.read`). Same as active_student_count_select (migration 0121). Counts, no money.
+   */
+  "usage",
+  /**
    * Center rules (issue #78, ADR 0013): the tenant settings of the registry
    * (src/lib/settings/registry.ts), shown on Settings → Center rules. Branch managers read the
    * rules that affect their work; only the owner changes them.
@@ -288,14 +294,14 @@ export const PERMISSION_RESOURCES = [
    */
   "sales_dashboard",
   /**
-   * Waiting list of a planned class (issue #145, defaults rows 24, 261-262): see who waits, add,
+   * Waiting list of a planned class (issue #145, defaults rows 24, 263-264): see who waits, add,
    * withdraw and mark "offered". Owner, branch managers and sales of the class's branch. The
    * accountant, HR and teachers get 403 (the database still lets the accountant read entries as
    * student records; the app is narrower).
    */
   "waiting_lists",
   /**
-   * Confirming the opening of a planned class (issue #145, row 265): start date, teacher and room,
+   * Confirming the opening of a planned class (issue #145, row 267): start date, teacher and room,
    * sessions generated. Owner and branch managers of the class's branch; sales plan classes but do
    * not confirm an opening. Generation itself still runs under app_can_plan_schedule().
    */
@@ -552,6 +558,8 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   },
   // roles.md: settings and users belong to the owner.
   settings: { read: OWNER_ONLY, write: OWNER_ONLY },
+  // Issue #182: the owner reads the counts; nobody writes them (only the usage job does).
+  usage: { read: OWNER_ONLY, write: {} },
   // Issue #78 AC6: the owner edits; branch managers read (the rules they work under, filtered
   // per setting by `managerVisible`); accountant, HR, sales and teachers have no screen. The
   // database also allows only the owner (or a system/platform actor) to write tenant_setting

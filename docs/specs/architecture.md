@@ -374,7 +374,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code) |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
@@ -10094,13 +10094,122 @@ confirmed, a second move of the same place (old place now left) refused, concurr
 the target cannot pass the limit, fixed statement count for targets (no N+1). Playwright at 1280 px
 (manager moves a student, roster shows both notes) and 375 px (dialog usable).
 
+### Migrated: active-student usage counts (issue #182, `drizzle/0121_usage_counts.sql`)
+
+Journal idx 96, tag `0121_usage_counts` (`when` 1796917000000, runs after `0120_class_move`, idx
+95, #144; snapshot `0121_snapshot.json` chained after `0120_snapshot.json`). The audit action list =
+0120's plus `usage.recalculated`. Rollback `drizzle/down/0121_usage_counts.sql` refuses while
+`usage.recalculated` entries exist, then drops the function and the table (derived data, rebuilt by
+recalculating) and restores `0120`'s audit action list verbatim. Chain: `tests/db/rollback-0121.ts`,
+run first by `ROLLBACK_0120` (`tests/db/rollback-0120.ts`), whose `REAPPLY_0120` (= `UP_0120` +
+`REAPPLY_0121`) re-applies it last, so every older chain inherits it. Tested as `iem_app` in
+`tests/db/usage-counts.test.ts`. Defaults rows 261 (counting rule) and 262 (schedule, readers,
+platform read); ADR `0006` amendment of 2026-12-10.
+
+**Design decisions.**
+
+- **One platform-owned table**, `active_student_count (tenant_id, branch_id, month, student_count,
+  calculated_at)`, one row per center, branch and tenant-calendar month (`month` = first day,
+  CHECK), unique `(tenant_id, branch_id, month)`, index `(tenant_id, month)`. Counts only: no student
+  ids, names or money. Branch-scoped (`tenant_branch_isolation`), like every per-branch figure.
+- **Readers: the owner and the `system` actor**, by a restrictive SELECT policy. Branch managers,
+  accountants, sales, HR, teachers, the portal and the `platform` placeholder read nothing (#182
+  roles denied). Not a restricted family of `roles.md` (no money); it is simply owner-only.
+- **Writer: `app_usage_recalculate_month(p_month date)` only** (SECURITY DEFINER, pinned
+  `search_path`, EXECUTE for `iem_app`). The app role has SELECT only; the owner-role INSERT/UPDATE
+  policies admit `current_user = 'iem_owner'` with the `system` actor; DELETE is `false` (only the
+  tenant cascade removes rows). The function refuses (42501) any actor but `system`, and a context
+  that lacks one of the center's branches (it would undercount); (22023) a date that is not the
+  first of a month, and a month that has not started in the center's time zone
+  (`app_tenant_today()`). The current month is allowed and is provisional.
+- **Counting rule (defaults row 261)**: per branch, `count(DISTINCT student_id)` over the branch's
+  enrolments that are not `cancelled`, with `start_date <= last day` and last day `>= first day`,
+  where the last day is `end_date`, or open for an `active` enrolment without one, or `start_date`
+  for a `finished` one without one. Pauses are ignored. A branch transfer (old enrolment ends the day
+  before, new one starts at the other branch) counts the student at both branches in the transfer
+  month. The center's total is the **sum of its branches** (a student counted at two branches counts
+  twice), so the screen's total is never a figure the branch rows do not add up to. Enrolment dates
+  are already tenant-calendar dates, so no time-zone conversion happens in the count.
+- **Idempotent upsert**: one advisory lock per center and month, then `INSERT ... ON CONFLICT DO
+  UPDATE` of every branch that counts somebody or already had a row (a branch that falls to 0 keeps
+  its row with 0, so a correction is visible). Re-running a month stores the same counts; only
+  `calculated_at` (and `updated_at`) move. Returns `(branch_id, previous_count, student_count)` per
+  branch written: `previous_count` is NULL for a new row.
+- **No cross-tenant read path** (ADR `0003`, `0006` §4 unchanged). No platform-admin concept exists
+  (`PlatformContext` is a placeholder that `withTenant` refuses; #185 is undecided), so the platform
+  reads per center as that center's `system` actor, through a script run by whoever operates the
+  platform (database access through the deploy environment). No new role, no `BYPASSRLS`, no
+  cross-tenant definer. When #185 lands, its migration adds the `platform` actor to
+  `active_student_count_select`; nothing else changes.
+- **Audit**: one action, `usage.recalculated` (actor `system`, entity type `tenant`, entity id the
+  tenant, branch NULL), metadata `{ month: "YYYY-MM", trigger: "schedule" | "manual",
+  changedBranchCount }`, never a count. Written when a recalculation changed a stored count of a
+  month that has **ended** (a billing figure moved), and for every manual recalculation (even with no
+  change). The daily refresh of the current month is not audited. The owner reads these entries in
+  the audit log screen like other tenant-level entries.
+
+```sql
+CREATE TABLE active_student_count (id uuid PK, tenant_id, branch_id, month date, student_count integer,
+  calculated_at timestamptz, created_at, updated_at,
+  UNIQUE (tenant_id, branch_id, month), FK (tenant_id, branch_id) -> branch,
+  CHECK (month = date_trunc('month', month)::date), CHECK (student_count >= 0));
+app_usage_recalculate_month(p_month date)
+  RETURNS TABLE (branch_id uuid, previous_count integer, student_count integer)  -- system actor only
+```
+
+**Contract for the builder (platform-engineer or fullstack-builder).**
+
+- **Jobs** (constants in `src/lib/messaging/queue/queues.ts` with the others, handlers in
+  `src/jobs/usage-count.ts`, registered in `src/jobs/message-worker.ts`; queues created by
+  `scripts/db/pgboss.mts` from `QUEUES`):
+  - `USAGE_COUNT_QUEUE = "usage.count"`, scheduled daily, `USAGE_COUNT_CRON = "15 1 * * *"`,
+    `USAGE_COUNT_TZ = "Asia/Ho_Chi_Minh"` (only when the job fires; each center's months come from
+    its own time zone in SQL). No job data. Options like `renewal.sync` (`singleton`, `retryLimit 1`,
+    `retryDelay 300`, `expireInSeconds 1800`). For each id of `listActiveTenantIds()`, one
+    `withSystemActor` transaction per month: **the previous local month, then the current one**
+    (`date_trunc('month', app_tenant_today())`). A failing tenant is logged (class name only) and the
+    next one runs (`syncRenewalTenants` pattern); `TenantNotActiveError` = skip.
+  - `USAGE_RECALCULATE_QUEUE = "usage.recalculate"`, manual, payload strictly
+    `{ month: "YYYY-MM", tenantId: uuid | null }` (zod `.strict()`, ids and a month only;
+    `null` = every active center). `retryLimit 0` (re-run by hand). A month that has not started is
+    refused by the function (22023): log it and drop the job.
+  - Service `recalculateUsageMonth(tx, month: "YYYY-MM", trigger: "schedule" | "manual")` in
+    `src/features/usage/recalculate.ts`: calls the function in the caller's `withSystemActor`
+    transaction, returns `{ month, rows: { branchId, previousCount, studentCount }[],
+    changedBranchCount }` (changed = `previous_count IS DISTINCT FROM student_count`), and writes
+    `usage.recalculated` in the same transaction by the rule above (`writeAudit` with
+    `actor: { type: "system" }`).
+- **Platform script** (the platform admin's view until #185): `scripts/usage.mts`, `pnpm usage
+  report --months 12` (for each active center, as its `system` actor: tenant id, subdomain from
+  `app_tenant_subdomain()`, branch code, month, count, and the center's monthly total; CSV to
+  stdout) and `pnpm usage recalculate --month YYYY-MM [--tenant <uuid>]` (enqueues
+  `usage.recalculate`; no direct writes). Reads through `listPlatformUsage(months)` in
+  `src/features/usage/platform.ts`, which may import `@/db/platform` (extend the ESLint allowance for
+  that one file, or put it in `src/jobs/`). Same figures as the owner sees (#182 AC2, AC4).
+- **Owner read**: `getUsageSummary(tx, ctx, { months: 12 })` in `src/features/usage/summary.ts`,
+  inside the owner's `withTenant`. Permission key `usage.view`, owner only (`src/lib/permissions/map.ts`);
+  every other role gets 403 with `permission.denied` before any query (the policy also returns no
+  rows). Reads `active_student_count` for the last 12 months up to the current local month and
+  `listBranches` for names; a missing row is 0. Returns `{ currentMonth, months: string[],
+  branches: { id, code, name }[], cells: { month, branchId, count }[], totals: { month, count }[]
+  (sum of branches), current: { count, previous, change } , lastCalculatedAt }`. The current month is
+  provisional (`Tháng hiện tại chưa kết thúc`, reports.md §7).
+- **Screen** Settings → Usage (`/staff/settings/usage`), chart-first per `docs/specs/reports.md`:
+  card = current month total and change against last month; `GroupedBars` of the 12 months, one
+  series per branch (branch comparison only when more than one branch), current month marked
+  provisional; folded table of month × branch counts. Counts, not money: no compact money labels.
+  Series registry `src/features/usage/series.ts`. Wording from ux-content (glossary).
+- **Tests the builder adds**: the job and service against the DB as `iem_app` (schedule: previous +
+  current month, audit only for an ended month that changed; manual: always audited; a suspended
+  center skipped; payload refused when it carries any other key), permission tests (owner 200, each
+  other role 403), Playwright at 375 px and 1280 px.
+
 ### Migrated: waiting list and class opening (issue #145, `drizzle/0122_waiting_list_opening.sql`)
 
-Journal idx 96, tag `0122_waiting_list_opening` (`when` 1796918000000, after `0120_class_move`,
-idx 95, #144; snapshot `0122_snapshot.json` chained after `0120_snapshot.json`). 0121 is held by
-another branch: whichever merges second rechains after the other (journal, snapshot `prevId`,
-`ROLLBACK_*` chain) with the audit action list the union of both. Serves #145 (spec 03 "Opening
-new classes", release-plan cut line item 3). Defaults rows 24, 41, 213 and 261-266.
+Journal idx 97, tag `0122_waiting_list_opening` (`when` 1796918000000, after `0121_usage_counts`,
+idx 96, #182; snapshot `0122_snapshot.json` chained after `0121_snapshot.json`). The audit action
+list = 0121's plus the six below. Serves #145 (spec 03 "Opening
+new classes", release-plan cut line item 3). Defaults rows 24, 41, 213 and 263-268.
 
 **No new table.** The waiting list is 0087's `waiting_list_entry` (branch-scoped student records:
 `tenant_branch_isolation` + `app_can_see_student_records()` / `app_can_write_student_records()`;
@@ -10111,7 +10220,7 @@ same `student_id`.
 |---|---|
 | `waiting_list_entry.offered_at`, `offered_by` | "Offered enrolment" (AC3). Nullable; `waiting_list_entry_offered_check`: both or neither; `offered_by` keyed to `app_user` (index `waiting_list_entry_tenant_offered_by_idx`). The app has `UPDATE (offered_at)` only: any non-NULL value it sets is stamped `now()` with `offered_by` = the context's user; setting it again keeps the first stamp; NULL clears both (the mark is reversible). Only while the entry is and stays `waiting` (23514 `waiting_list_entry_offer_not_waiting`); a placed or withdrawn entry keeps its stamp as history. An insert never carries one |
 | `waiting_list_entry_guard` (replaced) | 0087's rules plus: the status moves only from `waiting` to `placed` or `withdrawn` (23514 `waiting_list_entry_status_change`); adding the student again makes a new entry at the end of the queue |
-| `waiting_list_entry_minimum_notify` | AFTER INSERT FOR EACH STATEMENT (transition table), SECURITY DEFINER (the app has no INSERT on `notification`), not executable by the app. Per class of the inserted rows (class order): advisory lock `waiting_list:<tenant>:<class>`; for a `planned` class with `min_students`, counts its `waiting` entries; when the count is `>= min` and was `< min` without this statement's rows, one `notification` (kind `waiting_list.minimum_reached`, entity `class`) per active branch manager and sales holding the class's branch (`user_branch`), plus every active owner when the branch has no active branch manager; never the adding user (row 262). Exactly once per crossing, also for a batch and for concurrent adds (tested with two connections); a fall below and a new crossing alerts again |
+| `waiting_list_entry_minimum_notify` | AFTER INSERT FOR EACH STATEMENT (transition table), SECURITY DEFINER (the app has no INSERT on `notification`), not executable by the app. Per class of the inserted rows (class order): advisory lock `waiting_list:<tenant>:<class>`; for a `planned` class with `min_students`, counts its `waiting` entries; when the count is `>= min` and was `< min` without this statement's rows, one `notification` (kind `waiting_list.minimum_reached`, entity `class`) per active branch manager and sales holding the class's branch (`user_branch`), plus every active owner when the branch has no active branch manager; never the adding user (row 264). Exactly once per crossing, also for a batch and for concurrent adds (tested with two connections); a fall below and a new crossing alerts again |
 | `notification` | kind list + `waiting_list.minimum_reached`, entity type list + `class` (0113's lists otherwise) |
 | `app_import_used_records` | students imports: a created student with any waiting entry is `('student', id, id, 'waiting_list')` (closes the §5 item "Import undo and waiting lists"); `UNDO_BLOCK_REASONS` + `waiting_list`, label in `messages/vi.json` |
 | audit actions | `waiting_list.added`, `.withdrawn`, `.offered`, `.offer_cleared`, `.placed` (entity `waiting_list_entry`, new in `AUDIT_ENTITY_TYPES`) and `class.opening_confirmed` (entity `class`); metadata schemas in `src/lib/audit/metadata.ts` (ids, statuses, dates, counts; never names or the note). Not restricted; `AUDIT_RESTRICTED_ACTIONS` and `app_audit_action_category` unchanged. `class.created` metadata gains `scheduleLater` |
@@ -10119,19 +10228,19 @@ same `student_id`.
 Rollback `drizzle/down/0122_waiting_list_opening.sql` refuses while an entry of the six actions
 exists (every offer has one), deletes the `waiting_list.minimum_reached` notifications, drops the
 trigger, the column grant and the two columns (entries stay), and restores 0087's guard, 0063's
-`app_import_used_records`, 0113's notification lists and 0120's audit list verbatim.
-`ROLLBACK_0122` (`tests/db/rollback-0122.ts`) clears the entries first; `ROLLBACK_0120` now runs it
-first and `REAPPLY_0120` (= `UP_0120` + `REAPPLY_0122`) re-applies it last, so every older chain
-inherits it. Tests: `tests/db/waiting-list-opening.test.ts` (offer stamping, final statuses, alert
+`app_import_used_records`, 0113's notification lists and 0121's audit list verbatim.
+`ROLLBACK_0122` (`tests/db/rollback-0122.ts`) clears the entries first; `ROLLBACK_0121`
+(`tests/db/rollback-0121.ts`) now runs it first and `REAPPLY_0121` (= `UP_0121` + `REAPPLY_0122`)
+re-applies it last, so every older chain (`ROLLBACK_0120` and before) inherits it through 0121. Tests: `tests/db/waiting-list-opening.test.ts` (offer stamping, final statuses, alert
 recipients at a branch with and without a manager, batch, open class, no minimum, re-crossing,
 concurrency, rollback), `tests/db/import-undo-service.test.ts` (reason), the definer inventory.
 
 **Permissions** (`src/lib/permissions/map.ts`, new resources; `roles.md`):
 - `waiting_lists`: read and write `{ owner: "all", branch_manager: "branch", sales: "branch" }`.
-  HR, accountant and teacher: 403 on the tab, the page data and every action (AC4, row 261). The
+  HR, accountant and teacher: 403 on the tab, the page data and every action (AC4, row 263). The
   database still lets the accountant read entries (student records, 0087): the app is narrower,
   not wider. The tab is not rendered without `can(read)`.
-- `class_opening`: write `{ owner: "all", branch_manager: "branch" }`, read `{}` (row 265: the
+- `class_opening`: write `{ owner: "all", branch_manager: "branch" }`, read `{}` (row 267: the
   manager confirms; sales plan classes, row 41, but do not confirm an opening). Generation itself
   still runs under `app_can_plan_schedule()`.
 
@@ -10140,7 +10249,7 @@ concurrency, rollback), `tests/db/import-undo-service.test.ts` (reason), the def
 Off: no tab, no "schedule later" option, no opening dialog; the actions answer `not_found`. The
 bell: `notificationsEnabled()` becomes `leaveRequestsEnabled() || waitingListsEnabled()`.
 
-**Unscheduled planned class (AC1 "no sessions yet", row 264).** Today `createClass` always
+**Unscheduled planned class (AC1 "no sessions yet", row 266).** Today `createClass` always
 generates sessions. #145 adds a mode, in `src/features/classes/service.ts`:
 - `classInputSchema` gains `scheduleLater: z.boolean().default(false)`. With `true`: status
   `planned`; `teacherId` and `roomId` are optional (`""`/null → NULL; when given, `references`
@@ -10221,7 +10330,7 @@ Rules:
   entries, audit `class.opening_confirmed` (`teacherId`, `roomId`, `startDate`, `created` = sessions generated, `plannedEndDate`, `offered`) (+ `class.clash_overridden` via `"opening_confirmed"`:
   in `CLASH_OVERRIDE_VIA` since 0122's PR; add it to `auditClashOverride`'s `via` union) and one `waiting_list.offered` (`via
   "opening"`) per entry. Refusals inside map as `updateClass` (room taken, `guardFailure`). The
-  class stays `planned` (row 265); a confirmation below the minimum is allowed (the dialog warns).
+  class stays `planned` (row 267); a confirmation below the minimum is allowed (the dialog warns).
   Default selection in the dialog: the first `maxStudents - roster count` waiting entries by queue.
 - `markWaitingPlaced`: `update waiting_list_entry set status = 'placed' where class_id = $1 and
   student_id = any($2) and status = 'waiting' returning id, student_id`; one `waiting_list.placed`
@@ -10246,9 +10355,9 @@ and c.id = n.entity_id` (+ `branch`) under the caller's policies; `NotificationI
 `waitingList: { classId; classCode; className; branchName; minStudents: number | null } | null`
 (null: the class is no longer readable or was deleted). The bell and list render the kind as
 "Lớp {code} đã đủ sĩ số tối thiểu để mở" linking to `/staff/classes/{id}?tab=waiting`. No Zalo or
-email (row 262).
+email (row 264).
 
-**Offered enrolment (AC3; row 266).** Automatic enrolment is out of scope. An offered entry shows
+**Offered enrolment (AC3; row 268).** Automatic enrolment is out of scope. An offered entry shows
 "Đã mời ghi danh" (who, when) and a link to `/staff/students/{studentId}/enrol?courseId=&startDate=`
 (slice A's enrol page reads the two optional search params, validated, only to prefill; nothing
 else changes there). When the student already has an active enrolment in the course the row
@@ -10280,6 +10389,11 @@ and 375 px (tab and dialog usable); HR gets 403 on the tab.
 
 ## 5. Open items
 
+- **Platform reads of usage counts** (`0121`, #182): until the platform admin (#185) exists, the
+  platform reads active-student counts per center as that center's `system` actor through
+  `scripts/usage.mts` (no cross-tenant path). Suspended or closed centers are skipped by
+  `withSystemActor`; if their last months must be billed, #185 (or an owner decision) adds a read for
+  them. When #185 lands, add the `platform` actor to `active_student_count_select`.
 - **Notification retention** (`0106`, #104): `notification` rows are kept until the recipient's
   login is removed. A clean-up job (for example read rows older than 90 days) is a platform story;
   the rows hold ids only, so this is housekeeping, not personal-data retention.
