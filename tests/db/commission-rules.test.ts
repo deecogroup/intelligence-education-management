@@ -17,6 +17,7 @@ import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0057, UP_0057 } from "./rollback-0057";
 import { ROLLBACK_0059, UP_0059 } from "./rollback-0059";
 import { UP_0060 } from "./rollback-0060";
@@ -403,6 +404,8 @@ describe("rollback of 0057 (drizzle/down/0057_commission_rule_preview.sql)", () 
 
   it("refuses while a commission_rule audit entry exists", async () => {
     const err = await ownerRolledBack(async (tx) => {
+      // Rows other test files committed with newer actions would fail the CHECK the chain restores.
+      await dropAuditRowsOutside(tx, [ROLLBACK_0059, DOWN_0057]);
       await tx.unsafe(`ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY`);
       await tx`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
                values (${A.id}, ${B1}, 'system', 'commission_rule.created', 'commission_rule', ${crypto.randomUUID()})`;
@@ -417,6 +420,7 @@ describe("rollback of 0057 (drizzle/down/0057_commission_rule_preview.sql)", () 
     const src0055 = readFileSync(path.join(DIR, "0055_commission_referrals.sql"), "utf8");
     const job0055 = /CREATE FUNCTION app_commission_accrue_job\(p_job_id uuid\) RETURNS text[\s\S]*?AS \$\$([\s\S]*?)\$\$;/.exec(src0055)![1];
     const out = await ownerRolledBack(async (tx) => {
+      await dropAuditRowsOutside(tx, [ROLLBACK_0059, DOWN_0057]); // rows other files committed with newer actions
       await tx.unsafe(ROLLBACK_0059); // newest first, as `pnpm db:rollback` would: 0077, 0075, 0073, 0072, 0070, 0068, 0067, 0064, 0063, 0061, 0060, 0059, then 0057
       const before = await state(tx);
       await tx.unsafe(DOWN_0057);

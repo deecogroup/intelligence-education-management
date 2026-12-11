@@ -11,7 +11,8 @@ name: Design demo (GitHub Pages)
 # an artifact ("github-pages") and skips the deploy job, so main stays green.
 #
 # Main is published at the Pages root and each manually previewed branch under preview/<slug>/, side by
-# side (issue #403, docs/design/README.md).
+# side (issue #403, docs/design/README.md). Every deploy drops previews of branches without an open pull
+# request, to keep the published site small (#423).
 #
 # No repository secrets are used. Every value below is a throwaway literal for the CI database.
 on:
@@ -182,9 +183,12 @@ jobs:
       group: design-demo-pages
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # deploy-pages@v4 polls for at most 10 minutes (its `timeout` input is capped at 600000 ms, so a
+    # larger value has no effect); restoring, saving and uploading a large site takes several more (#423).
+    timeout-minutes: 25
     permissions:
       contents: write # push the `demo-site` branch (this job only; never for pull requests)
+      pull-requests: read # list open PRs to prune old previews
       pages: write
       id-token: write
     environment:
@@ -221,22 +225,41 @@ jobs:
             exit 1
           fi
       - name: Update this part of the site (main at the root, previews under preview/slug)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
             node --experimental-strip-types scripts/design/demo-site.mts assemble --site=site --built=built --mode=main
-            # Drop previews of branches that were merged or deleted.
-            # Two steps, not a pipe: the default shell has no pipefail, and an empty list would prune
-            # every preview. The list must at least contain main.
-            git ls-remote --heads origin > ls-remote.txt
-            sed 's|.*refs/heads/||' ls-remote.txt > heads.txt
-            grep -qx main heads.txt || { echo "::error::branch list from git ls-remote looks wrong; not pruning." >&2; exit 1; }
-            node --experimental-strip-types scripts/design/demo-site.mts prune --site=site --heads=heads.txt
           else
             slug="$(node --experimental-strip-types scripts/design/demo-site.mts slug "${BRANCH}")"
             node --experimental-strip-types scripts/design/demo-site.mts assemble --site=site --built=built --mode=preview --slug="${slug}"
             echo "Preview URL: https://${GITHUB_REPOSITORY_OWNER}.github.io/${REPO_NAME}/preview/${slug}/" >> "$GITHUB_STEP_SUMMARY"
           fi
+          # Keep the site small (the Pages deploy times out when it grows, #423): on every deploy, drop
+          # previews of branches without an open pull request (merged, closed, deleted, or never opened as
+          # one: start the preview again after opening the PR) and previews built in an older demo format
+          # (no demo-format.json or a lower number; re-dispatch the branch to rebuild, #432). Kept: main, the branch being deployed and
+          # every open PR's head branch. Two steps, not a pipe (no pipefail by default), and any failure
+          # of the PR list skips pruning: an empty or broken list must never wipe the previews. An empty
+          # list is legitimate (no open PRs), so the guard is the exit code and a valid JSON array.
+          cur=""
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then cur="$(node --experimental-strip-types scripts/design/demo-site.mts slug "${BRANCH}")"; fi
+          if gh pr list --state open --limit 1000 --json headRefName > open-prs.json \
+            && node -e 'const a=JSON.parse(require("fs").readFileSync("open-prs.json","utf8")); if(!Array.isArray(a)||a.length>=1000) process.exit(1); console.log(a.map((p)=>p.headRefName).join("\n"))' > keep.txt; then
+            { echo main; echo "${BRANCH}"; } >> keep.txt
+            node --experimental-strip-types scripts/design/demo-site.mts prune --site=site --heads=keep.txt --current="${cur}"
+          else
+            echo "::warning::Could not read the open pull requests; not pruning previews this time."
+          fi
           touch site/.nojekyll
+          {
+            echo "### Assembled site size"
+            echo '```'
+            du -sh site
+            node --experimental-strip-types scripts/design/demo-site.mts sizes --site=site
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Save the site on the demo-site branch (one commit, history is not kept)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -253,6 +276,8 @@ jobs:
         with:
           path: site
       - id: deployment
+        # No `timeout` input: v4 caps it at its 10-minute default. A ~450 MB site hit "Timeout reached"
+        # (#423); the fix is keeping the site small (pruning above), not a longer wait.
         uses: actions/deploy-pages@v4
       - name: Print the addresses
         env:

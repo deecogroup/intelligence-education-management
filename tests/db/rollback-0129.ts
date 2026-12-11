@@ -9,6 +9,12 @@
  * would (newest first): ROLLBACK_0125 (tests/db/rollback-0125.ts) runs ROLLBACK_0129 first and
  * REAPPLY_0125 (= UP_0125 + REAPPLY_0129) re-applies it last, and every older chain goes through
  * them. 0129 adds no audit action and stores no data: nothing to clear.
+ *
+ * Locks (#417): DOWN_0129 and UP_0129 drop and create a trigger and policies, so every chain through
+ * 0129 (everything from 0125 down) holds ACCESS EXCLUSIVE locks on enrolment, tenant_setting, course
+ * and teacher until its owner-role transaction ends. Files run one at a time (vitest.db.config.ts,
+ * fileParallelism false); inside a file, do not query those tables from another connection while a
+ * chain's transaction is open, or the test waits for itself.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
