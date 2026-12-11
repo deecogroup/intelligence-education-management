@@ -24,6 +24,9 @@ on:
 permissions:
   contents: read
 
+# Build runs are per ref and a newer run replaces an older one. Deploys share one group across refs, so
+# only one site is published at a time and a push to main queues behind a running preview deploy (and
+# replaces it) without ever cancelling a deploy in progress (see the deploy job).
 concurrency:
   group: design-demo-${{ github.ref }}
   cancel-in-progress: true
@@ -53,6 +56,8 @@ jobs:
       APP_ROOT_DOMAIN: localhost:3000
       # The site is served at https://<owner>.github.io/<repo>/.
       DEMO_BASE_PATH: /${{ github.event.repository.name }}
+      # A manual run on a branch other than main is a preview: every page gets a "Bản xem trước" strip.
+      DEMO_PREVIEW_REF: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || '' }}
       NEXT_TELEMETRY_DISABLED: 1
       # Local, fake values for the app that is crawled (see docs/design/README.md).
       PORT: 3000
@@ -144,8 +149,13 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
-    # Only on main, and only once the owner has enabled Pages and set the variable DEMO_PAGES=on.
-    if: ${{ vars.DEMO_PAGES == 'on' && github.ref == 'refs/heads/main' }}
+    # Pushes to main, and manual runs on any branch (previews, #392). Never pull requests. Only once the
+    # owner has enabled Pages and set the variable DEMO_PAGES=on; previews also need a deployment branch
+    # rule on the github-pages environment (docs/design/README.md).
+    if: ${{ vars.DEMO_PAGES == 'on' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
+    concurrency:
+      group: design-demo-pages
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
