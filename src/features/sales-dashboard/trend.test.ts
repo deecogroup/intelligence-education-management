@@ -1,19 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   branchBarHref,
-  cardChanges,
   chartHasData,
+  chartMonthCount,
+  combineMonthly,
   dashboardHref,
   monthlyFigures,
+  periodTotals,
   personHref,
   sourceLeadsHref,
+  splitPeriod,
   stageLeadsHref,
-  trendLegendHref,
   trendMonthHref,
   trendMonths,
   type TrendView,
 } from "./trend";
-import { TREND_SERIES, parseTrendHidden, seriesOf, toggleTrendHidden, visibleSeries } from "./series";
+import { TREND_SERIES } from "./series";
 import type { SalesTrend } from "./types";
 
 const B = "b1";
@@ -28,6 +30,7 @@ const trend: SalesTrend = {
       renewalEnrolments: 1,
       newRevenueVnd: 5_000_000,
       renewalRevenueVnd: 1_000_000,
+      commissionVnd: 100_000,
     },
     {
       month: "2026-03",
@@ -37,6 +40,7 @@ const trend: SalesTrend = {
       renewalEnrolments: 1,
       newRevenueVnd: 3_000_000,
       renewalRevenueVnd: 2_000_000,
+      commissionVnd: 100_000,
     },
     {
       month: "2026-03",
@@ -46,6 +50,7 @@ const trend: SalesTrend = {
       renewalEnrolments: 0,
       newRevenueVnd: 4_000_000,
       renewalRevenueVnd: 0,
+      commissionVnd: 100_000,
     },
     {
       month: "2026-03",
@@ -55,6 +60,7 @@ const trend: SalesTrend = {
       renewalEnrolments: 0,
       newRevenueVnd: 9_000_000,
       renewalRevenueVnd: 0,
+      commissionVnd: 100_000,
     },
   ],
   targets: [
@@ -130,76 +136,74 @@ describe("monthlyFigures", () => {
   });
 });
 
-describe("cardChanges and chartHasData", () => {
+describe("period totals", () => {
   const f = monthlyFigures(trend, { branchId: B, salesUserId: null }, "new_and_renewal");
-  it("compares the chosen month with the month before", () => {
-    const c = cardChanges(f, f[5]);
-    expect(c.revenue).toMatchObject({
-      current: 9_000_000,
-      previous: 6_000_000,
-      change: 3_000_000,
-    });
-    expect(c.newEnrolments.previous).toBe(2);
+  it("splits the period from the one before it", () => {
+    const { previous, current } = splitPeriod(f, 2);
+    expect(current.map((m) => m.month)).toEqual(["2026-02", "2026-03"]);
+    expect(previous.map((m) => m.month)).toEqual(["2025-12", "2026-01"]);
+    expect(splitPeriod(f, 6).previous).toEqual([]);
+    expect(splitPeriod(f, 1).current.map((m) => m.month)).toEqual(["2026-03"]);
+  });
+  it("adds a flow over the months and counts progress only in months that have a target", () => {
+    const t = periodTotals(f);
+    expect(t.revenueVnd).toBe(6_000_000 + 9_000_000);
+    expect(t.commissionVnd).toBe(100_000 + 200_000);
+    // Targets: January (branch row 20 million) and March (people's sum 10 million); February has none.
+    expect(t.revenueTargetVnd).toBe(30_000_000);
+    expect(t.revenueInTargetMonthsVnd).toBe(9_000_000);
+    expect(t.enrolmentTarget).toBe(13);
+  });
+  it("has no target at all when no month has one (never a zero target)", () => {
+    const t = periodTotals(monthlyFigures({ months: trendMonths("2026-03"), rows: [], targets: [] }, { branchId: B, salesUserId: null }, "new_only"));
+    expect(t.revenueTargetVnd).toBeNull();
+    expect(t.enrolmentTarget).toBeNull();
+  });
+  it("adds branches month by month; a target is null only when no branch has one", () => {
+    const a = monthlyFigures(trend, { branchId: B, salesUserId: null }, "new_and_renewal");
+    const other = monthlyFigures(trend, { branchId: "other", salesUserId: null }, "new_and_renewal");
+    const both = combineMonthly([a, other]);
+    expect(both[5]).toMatchObject({ revenueVnd: 18_000_000, revenueTargetVnd: 10_000_000, enrolments: 12, commissionVnd: 300_000 });
+    expect(both[4].revenueTargetVnd).toBeNull();
+    expect(combineMonthly([a])).toEqual(a);
+    expect(combineMonthly([])).toEqual([]);
+  });
+  it("shows at least six months in the chart", () => {
+    expect([1, 3, 6, 12].map(chartMonthCount)).toEqual([6, 6, 6, 12]);
   });
   it("is empty only when nothing is above 0", () => {
-    expect(chartHasData(seriesOf("revenue"), f)).toBe(true);
-    expect(chartHasData(seriesOf("revenue"), monthlyFigures({ months: trendMonths("2026-03"), rows: [], targets: [] }, { branchId: B, salesUserId: null }, "new_only"))).toBe(false);
+    expect(chartHasData(f)).toBe(true);
+    expect(chartHasData(monthlyFigures({ months: trendMonths("2026-03"), rows: [], targets: [] }, { branchId: B, salesUserId: null }, "new_only"))).toBe(false);
   });
 });
 
 describe("series registry", () => {
-  it("has one revenue and one enrolment chart, each with a neutral patterned target", () => {
-    for (const chart of ["revenue", "enrolments"] as const) {
-      const s = seriesOf(chart);
-      expect(s).toHaveLength(2);
-      const target = s.find((x) => x.target)!;
-      expect(target.color).toBe("chart-neutral");
-      expect(target.pattern).not.toBe("solid");
-    }
-    expect(TREND_SERIES.filter((s) => !s.target).every((s) => !s.hideable)).toBe(true);
-  });
-  it("hides only targets", () => {
-    expect(parseTrendHidden("revenue,revenueTarget,x")).toEqual(["revenueTarget"]);
-    expect(toggleTrendHidden([], "revenue")).toBeNull();
-    expect(toggleTrendHidden([], "enrolmentTarget")).toEqual(["enrolmentTarget"]);
-    expect(toggleTrendHidden(["enrolmentTarget"], "enrolmentTarget")).toEqual([]);
-    expect(visibleSeries(seriesOf("revenue"), ["revenueTarget"]).map((s) => s.key)).toEqual(["revenue"]);
+  it("is all solid: columns for the figure, a dashed neutral line for the target", () => {
+    expect(TREND_SERIES.filter((s) => s.pattern !== "solid")).toEqual([]);
+    expect(TREND_SERIES.filter((s) => s.form === "columns")).toHaveLength(1);
+    const target = TREND_SERIES.find((s) => s.form === "dashed-line")!;
+    expect(target.key).toBe("revenueTarget");
+    expect(target.color).toBe("chart-neutral");
   });
 });
 
 describe("hrefs", () => {
-  const view: TrendView = {
-    month: "2026-03",
-    currentMonth: "2026-03",
-    branchId: B,
-    salesUserId: null,
-    hide: ["revenueTarget"],
-  };
-  it("keeps month, branch, person and hide", () => {
-    expect(
-      dashboardHref({
-        month: "2026-02",
-        branchId: B,
-        salesUserId: "u1",
-        hide: ["revenueTarget", "enrolmentTarget"],
-      }),
-    ).toBe(`/staff/commission/dashboard?month=2026-02&branch=${B}&salesUserId=u1&hide=revenueTarget,enrolmentTarget`);
+  const view: TrendView = { month: "2026-03", count: 6, currentMonth: "2026-03", branchId: B, salesUserId: null };
+  it("keeps month, months, branch and person", () => {
+    expect(dashboardHref({ month: "2026-02", months: 3, branchId: B, salesUserId: "u1" })).toBe(`/staff/commission/dashboard?month=2026-02&months=3&branch=${B}&salesUserId=u1`);
+    expect(dashboardHref({ month: "2026-02" })).toBe("/staff/commission/dashboard?month=2026-02");
   });
-  it("links a month bar only above 0 and not to the month shown", () => {
-    expect(trendMonthHref("2026-02", 5, view)).toBe(`/staff/commission/dashboard?month=2026-02&branch=${B}&hide=revenueTarget`);
+  it("opens a month bar as that month alone, only above 0 and not for the single month already shown", () => {
+    expect(trendMonthHref("2026-02", 5, view)).toBe(`/staff/commission/dashboard?month=2026-02&months=1&branch=${B}`);
     expect(trendMonthHref("2026-02", 0, view)).toBeNull();
-    expect(trendMonthHref("2026-03", 5, view)).toBeNull();
+    expect(trendMonthHref("2026-03", 5, view)).not.toBeNull();
+    expect(trendMonthHref("2026-03", 5, { ...view, count: 1 })).toBeNull();
   });
-  it("links branch and person bars only above 0", () => {
-    expect(branchBarHref(B, 1, view)).toContain(`branch=${B}`);
+  it("links branch and person bars only above 0, keeping the period", () => {
+    expect(branchBarHref(B, 1, view)).toBe(`/staff/commission/dashboard?month=2026-03&months=6&branch=${B}`);
     expect(branchBarHref(B, 0, view)).toBeNull();
     expect(personHref(B, "u1", 1, view)).toContain("salesUserId=u1");
     expect(personHref(B, "u1", 0, view)).toBeNull();
-  });
-  it("toggles a target in the legend and refuses an actual series", () => {
-    expect(trendLegendHref(view, "revenueTarget")).toBe(`/staff/commission/dashboard?month=2026-03&branch=${B}`);
-    expect(trendLegendHref(view, "enrolmentTarget")).toContain("hide=revenueTarget,enrolmentTarget");
-    expect(trendLegendHref(view, "revenue")).toBeNull();
   });
   it("opens the lead list for a stage or a source, never for 0 or a source-less row", () => {
     expect(stageLeadsHref("trial", 2, { branchId: B, assigned: "me" })).toBe(`/staff/leads?view=list&branch=${B}&assigned=me&stage=trial`);

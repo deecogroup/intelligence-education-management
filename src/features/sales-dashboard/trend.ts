@@ -1,19 +1,18 @@
-// Sales dashboard trend (issue #324): pure derivations and link builders. The figures of one branch (or one
-// person) per month come from one trend read (`getSalesTrend`); the charts, the cards' change and the folded
-// table all use `monthlyFigures`, so they cannot differ. No money is formatted here.
+// Sales dashboard trend (issues #324, #388): pure derivations and link builders. The figures of one branch (or one
+// person) per month come from one trend read (`getSalesTrend`) covering the chosen period and the one before it; the
+// tiles, their sparklines and change chips, the chart and the folded table all use `monthlyFigures`, so they cannot
+// differ. No money is formatted here.
 import { leadListQuery } from "@/features/leads/form";
 import { addMonths } from "@/features/commission/form";
 import { branchTotals, type SalesTargetFigures } from "@/features/sales-targets/form";
-import { periodChange, type PeriodChange } from "@/components/charts/figures";
 import type { LeadStage } from "@/db/schema";
 import { countedEnrolments } from "./compute";
-import { toggleTrendHidden, type TrendSeries, type TrendSeriesKey } from "./series";
 import type { EnrolmentCounts, SalesTrend } from "./types";
 
 export const TREND_MONTHS = 6;
 const PAGE = "/staff/commission/dashboard";
 
-/** The six months ending at `month`, oldest first. */
+/** The `count` months ending at `month`, oldest first. */
 export const trendMonths = (month: string, count = TREND_MONTHS): string[] => Array.from({ length: count }, (_, i) => addMonths(month, i - (count - 1)));
 
 export type MonthFigures = {
@@ -26,6 +25,8 @@ export type MonthFigures = {
   enrolmentTarget: number | null;
   newEnrolments: number;
   renewalEnrolments: number;
+  /** Sum of the month's commission lines (provisional, before any tier bonus). */
+  commissionVnd: number;
 };
 
 /**
@@ -73,95 +74,113 @@ export function monthlyFigures(trend: SalesTrend, scope: { branchId: string; sal
       enrolmentTarget: target.enrolmentTarget,
       newEnrolments: byKind.new.enrolments,
       renewalEnrolments: byKind.renewal.enrolments,
+      commissionVnd: sum((r) => r.commissionVnd),
     };
   });
 }
 
-/** The value of one registry series in a month; null for a target that is not set. */
-export function seriesValue(s: TrendSeries, f: MonthFigures): number | null {
-  switch (s.key) {
-    case "revenue":
-      return f.revenueVnd;
-    case "revenueTarget":
-      return f.revenueTargetVnd;
-    case "enrolments":
-      return f.enrolments;
-    case "enrolmentTarget":
-      return f.enrolmentTarget;
-  }
+const addTarget = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
+
+/** Several scopes (the branches in view) added month by month; a target is null only when no scope has one. */
+export function combineMonthly(parts: readonly (readonly MonthFigures[])[]): MonthFigures[] {
+  const [head, ...rest] = parts;
+  if (!head) return [];
+  return head.map((f, i) =>
+    rest.reduce<MonthFigures>(
+      (a, part) => {
+        const g = part[i];
+        return {
+          month: a.month,
+          revenueVnd: a.revenueVnd + g.revenueVnd,
+          revenueTargetVnd: addTarget(a.revenueTargetVnd, g.revenueTargetVnd),
+          enrolments: a.enrolments + g.enrolments,
+          enrolmentTarget: addTarget(a.enrolmentTarget, g.enrolmentTarget),
+          newEnrolments: a.newEnrolments + g.newEnrolments,
+          renewalEnrolments: a.renewalEnrolments + g.renewalEnrolments,
+          commissionVnd: a.commissionVnd + g.commissionVnd,
+        };
+      },
+      { ...f },
+    ),
+  );
 }
 
-/** A chart has something to draw: a figure above 0 or a target in some month. */
-export const chartHasData = (series: readonly TrendSeries[], figures: readonly MonthFigures[]): boolean => figures.some((f) => series.some((s) => (seriesValue(s, f) ?? 0) > 0));
+/** The last `count` months (the period) and the `count` before them (the previous period, for the change chips). */
+export function splitPeriod<T>(months: readonly T[], count: number): { previous: T[]; current: T[] } {
+  const current = months.slice(Math.max(0, months.length - count));
+  const previous = months.slice(Math.max(0, months.length - 2 * count), months.length - current.length);
+  return { previous, current };
+}
 
-export type SalesCards = {
-  revenue: PeriodChange;
-  enrolments: PeriodChange;
-  newEnrolments: PeriodChange;
-  renewalEnrolments: PeriodChange;
+export type PeriodTotals = {
+  revenueVnd: number;
+  enrolments: number;
+  commissionVnd: number;
+  /** Sum of the targets of the months that have one (null: no month has a target). */
+  revenueTargetVnd: number | null;
+  enrolmentTarget: number | null;
+  /** The revenue and the enrolments of those same months, so progress compares like with like. */
+  revenueInTargetMonthsVnd: number;
+  enrolmentsInTargetMonths: number;
 };
 
-/** The cards' change: the last month against the one before it (both inside the six months). */
-export function cardChanges(figures: readonly MonthFigures[], current: Pick<MonthFigures, "revenueVnd" | "enrolments" | "newEnrolments" | "renewalEnrolments">): SalesCards {
-  const prev = figures[figures.length - 2];
+/** A flow is the total of the period's months (reports.md section 1). Progress counts only months that have a target. */
+export function periodTotals(figures: readonly MonthFigures[]): PeriodTotals {
+  const sum = (f: (m: MonthFigures) => number) => figures.reduce((a, m) => a + f(m), 0);
+  const withRevenueTarget = figures.filter((m) => m.revenueTargetVnd !== null);
+  const withEnrolmentTarget = figures.filter((m) => m.enrolmentTarget !== null);
   return {
-    revenue: periodChange(current.revenueVnd, prev?.revenueVnd ?? 0),
-    enrolments: periodChange(current.enrolments, prev?.enrolments ?? 0),
-    newEnrolments: periodChange(current.newEnrolments, prev?.newEnrolments ?? 0),
-    renewalEnrolments: periodChange(current.renewalEnrolments, prev?.renewalEnrolments ?? 0),
+    revenueVnd: sum((m) => m.revenueVnd),
+    enrolments: sum((m) => m.enrolments),
+    commissionVnd: sum((m) => m.commissionVnd),
+    revenueTargetVnd: withRevenueTarget.length ? withRevenueTarget.reduce((a, m) => a + (m.revenueTargetVnd ?? 0), 0) : null,
+    enrolmentTarget: withEnrolmentTarget.length ? withEnrolmentTarget.reduce((a, m) => a + (m.enrolmentTarget ?? 0), 0) : null,
+    revenueInTargetMonthsVnd: withRevenueTarget.reduce((a, m) => a + m.revenueVnd, 0),
+    enrolmentsInTargetMonths: withEnrolmentTarget.reduce((a, m) => a + m.enrolments, 0),
   };
 }
 
-/** What a link on this page keeps: the month, the branch and person filters and the hidden series. */
+/** The chart has something to draw: a figure above 0 or a target in some month (else the panel is omitted). */
+export const chartHasData = (figures: readonly MonthFigures[]): boolean => figures.some((f) => f.revenueVnd > 0 || (f.revenueTargetVnd ?? 0) > 0);
+
+/** The months the chart shows: the period, but never fewer than six (one month is no trend; reports.md section 1a). */
+export const CHART_MIN_MONTHS = 6;
+export const chartMonthCount = (count: number): number => Math.max(count, CHART_MIN_MONTHS);
+
+/** What a link on this page keeps: the period (last month and length), the branch and person filters. */
 export type TrendView = {
+  /** Last month of the period. */
   month: string;
+  /** Months in the period (1, 3, 6 or 12). */
+  count: number;
   currentMonth: string;
   branchId: string | null;
   salesUserId: string | null;
-  hide: readonly TrendSeriesKey[];
 };
 
-export function dashboardHref(p: { month: string; branchId?: string | null; salesUserId?: string | null; hide?: readonly TrendSeriesKey[] }): string {
+export function dashboardHref(p: { month: string; months?: number | null; branchId?: string | null; salesUserId?: string | null }): string {
   const s = new URLSearchParams();
   s.set("month", p.month);
+  if (p.months) s.set("months", String(p.months));
   if (p.branchId) s.set("branch", p.branchId);
   if (p.salesUserId) s.set("salesUserId", p.salesUserId);
-  if (p.hide?.length) s.set("hide", p.hide.join(","));
-  return `${PAGE}?${s.toString().replace(/%2C/g, ",")}`;
+  return `${PAGE}?${s.toString()}`;
 }
 
-/** A trend bar opens that month; null for a value of 0 or the month already shown. */
+/** A trend bar opens that month on its own; null for a value of 0 or the single month already shown. */
 export function trendMonthHref(month: string, value: number, view: TrendView): string | null {
-  if (value <= 0 || month === view.month) return null;
-  return dashboardHref({
-    month,
-    branchId: view.branchId,
-    salesUserId: view.salesUserId,
-    hide: view.hide,
-  });
+  if (value <= 0 || (view.count === 1 && month === view.month)) return null;
+  return dashboardHref({ month, months: 1, branchId: view.branchId, salesUserId: view.salesUserId });
 }
 
-/** A branch bar of the comparison opens the dashboard of that branch (same month); null for 0. */
-export function branchBarHref(branchId: string, value: number, view: Pick<TrendView, "month" | "hide">): string | null {
-  return value > 0 ? dashboardHref({ month: view.month, branchId, hide: view.hide }) : null;
+/** A branch row of the comparison opens the dashboard of that branch (same period); null for 0. */
+export function branchBarHref(branchId: string, value: number, view: Pick<TrendView, "month" | "count">): string | null {
+  return value > 0 ? dashboardHref({ month: view.month, months: view.count, branchId }) : null;
 }
 
 /** A leaderboard row (managers) opens that person's dashboard; null for an amount of 0. */
-export function personHref(branchId: string, salesUserId: string, amount: number, view: Pick<TrendView, "month" | "hide">): string | null {
-  return amount > 0
-    ? dashboardHref({
-        month: view.month,
-        branchId,
-        salesUserId,
-        hide: view.hide,
-      })
-    : null;
-}
-
-/** The legend item of `key`: this page with that series toggled in `hide=`; null for a series that cannot be hidden. */
-export function trendLegendHref(view: TrendView, key: TrendSeriesKey): string | null {
-  const next = toggleTrendHidden(view.hide, key);
-  return next ? `${dashboardHref({ month: view.month, branchId: view.branchId, salesUserId: view.salesUserId, hide: next })}` : null;
+export function personHref(branchId: string, salesUserId: string, amount: number, view: Pick<TrendView, "month" | "count">): string | null {
+  return amount > 0 ? dashboardHref({ month: view.month, months: view.count, branchId, salesUserId }) : null;
 }
 
 /** The lead list behind a pipeline stage: list view, that stage, the branch and the person ("me" for sales); null for 0. */

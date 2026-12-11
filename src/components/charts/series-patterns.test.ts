@@ -6,7 +6,7 @@ import type { LineStyle, MarkerShape } from "./trend-line";
 import { MONEY_COMPARE_SERIES, moneyChartSeries } from "@/features/owner-overview/money-series";
 import { OWN_SERIES, TEAM_CHART_SERIES } from "@/features/commission/series";
 import { PAYROLL_SERIES } from "@/features/payroll/overview-series";
-import { seriesOf, TREND_CHARTS } from "@/features/sales-dashboard/series";
+import { TREND_SERIES } from "@/features/sales-dashboard/series";
 import { STUDENT_CHART_SERIES } from "@/features/student-reports/series";
 import { PATTERN_CLASS, type ChartColor, type ChartPattern } from "./chart-style";
 
@@ -22,7 +22,6 @@ const CHARTS: Record<string, readonly Cfg[]> = {
   "owner money overview: refunds and discounts": moneyChartSeries("adjustments"),
   "owner money overview: balances": moneyChartSeries("balances"),
   "owner money overview: branch comparison": MONEY_COMPARE_SERIES,
-  ...Object.fromEntries(TREND_CHARTS.map((c) => [`sales dashboard: ${c}`, seriesOf(c)])),
 };
 
 // Report dashboards (docs/specs/reports.md sections 6 and 9, #382 phase 2): a trend is a TrendLine, whose series differ by
@@ -35,6 +34,18 @@ const LINE_CHARTS: Record<string, readonly LineCfg[]> = {
   "commission overview (own)": OWN_SERIES,
   "student report": STUDENT_CHART_SERIES,
 };
+
+// Sales dashboard (#388): columns of revenue with the target as a dashed line. Both are solid (patterns are for the second and
+// later bar series and the light provisional pattern only); the target is told apart by being a dashed line.
+describe("sales dashboard series", () => {
+  it("are all solid, with one columns series and a dashed target line of another colour", () => {
+    expect(TREND_SERIES.filter((s) => s.pattern !== "solid")).toEqual([]);
+    expect(TREND_SERIES.filter((s) => s.form === "columns")).toHaveLength(1);
+    const lines = TREND_SERIES.filter((s) => s.form === "dashed-line");
+    expect(lines).toHaveLength(1);
+    expect(lines[0].color).not.toBe(TREND_SERIES.find((s) => s.form === "columns")!.color);
+  });
+});
 
 // Column dashboards (#390): the first bar series is always solid; a pattern is only for the second and later series of a chart
 // or the light hatch of a provisional bar (set on the bar, never on the series). Payroll is one measure: one solid series.

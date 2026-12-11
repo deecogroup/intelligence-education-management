@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { anonymousContext, type RequestContext } from "@/db/context";
 import { withSystemActor, withTenant } from "@/db/tenant";
+import { linkedTeacherProfiles } from "@/features/teachers/service";
 import { createUser, deactivateUser, listUsers, reactivateUser, resendInvitation, updateUser, type UserItem } from "@/features/users/service";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { createSession, validateSessionToken } from "@/lib/auth/session";
@@ -430,6 +431,31 @@ describe("housekeeping", () => {
   it("runs the invitation cleanup next to the others and reports the count", async () => {
     const r = await deleteExpiredSessionsAndAttempts(A.id, { db: app.db });
     expect(r.inviteLinks).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("teacherProfile on the user list (#370 AC1)", () => {
+  it("is filled for the seed teacher login with the profile's branches, null for every other login", async () => {
+    const ctx = ctxOf(A);
+    const list = await asOwner((tx) => listUsers({ tx }, ctx));
+    const items = list.ok ? list.data.users : [];
+    const seedTeacher = A.users.find((u) => u.role === "teacher")!;
+    const profile = A.records.schedule.teachers.find((t) => t.appUserId === seedTeacher.id)!;
+    const item = items.find((u) => u.id === seedTeacher.id)!;
+    expect(item.teacherProfile?.branchIds.slice().sort()).toEqual(profile.branchIds.slice().sort());
+    expect(item.teacherProfile?.teacherId).toBeTruthy();
+    expect(items.filter((u) => u.id !== seedTeacher.id && u.teacherProfile !== null)).toEqual([]);
+  });
+
+  it("reads the profiles with one query however many logins there are", async () => {
+    const ctx = ctxOf(A);
+    let selects = 0;
+    const counted = await asOwner((tx) => {
+      const proxy = new Proxy(tx, { get: (target, key, receiver) => (key === "select" ? (...a: unknown[]) => (selects++, (target.select as (...x: unknown[]) => unknown)(...a)) : Reflect.get(target, key, receiver)) });
+      return linkedTeacherProfiles(proxy as Tx, ctx.tenantId);
+    });
+    expect(selects).toBe(1);
+    expect(counted.size).toBeGreaterThanOrEqual(1);
   });
 });
 
