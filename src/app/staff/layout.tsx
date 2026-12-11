@@ -1,0 +1,63 @@
+import { Suspense, type ReactNode } from "react";
+import { BranchSwitcher } from "@/components/shells/branch-switcher";
+import { SignedInUserMenu } from "@/components/shells/signed-in-user-menu";
+import { NotificationBell } from "@/components/notifications/notification-bell";
+import { StaffShell } from "@/components/shells/staff-shell";
+import { withTenant } from "@/db";
+import { teacherAvailabilityEnabled } from "@/features/availability/flag";
+import { leaveRequestsEnabled } from "@/features/leave/flag";
+import { salesMaySeeRules } from "@/features/commission-rules/access";
+import { requireStaff } from "@/lib/auth";
+import { NAV } from "@/components/shells/nav-config";
+import { can, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
+
+// The shell shows the center's branding (from the request's host), the signed-in user and the
+// branch switcher (from the session cookie), so it renders inside <Suspense> (cacheComponents).
+// The whole shell waits for them, so there is no flash of the default colors and nothing
+// renders for a visitor without a valid session (requireStaff() redirects to /login).
+// This is not the access check: every page calls requireStaff() itself (0007; layouts do not
+// re-render on client navigation), enforced by src/app/entry-points.test.ts.
+export default function StaffLayout({ children }: LayoutProps<"/staff">) {
+  return (
+    <Suspense>
+      <ThemedShell>{children}</ThemedShell>
+    </Suspense>
+  );
+}
+
+async function ThemedShell({ children }: { children: ReactNode }) {
+  const [theme, session, scope] = await Promise.all([getTenantTheme(), requireStaff(), getBranchScope()]);
+  // Users with one branch get no switcher (issue #6). Branch names are not restricted data.
+  const branches = scope.switchable ? await listAllowedBranches(session) : [];
+  const switcher =
+    scope.switchable && scope.selected ? (
+      // Keyed by the choice, so both copies (sidebar, phone menu) reset after a refresh.
+      <BranchSwitcher key={scope.selected} branches={branches} value={scope.selected} />
+    ) : null;
+  // Items that need a permission (the tuition ledger) are left out for roles without it. A
+  // convenience only: the page and the API check the permission again.
+  const hiddenSegments = NAV.staff.filter((i) => i.requires && !can(session, i.requires.action, i.requires.resource)).map((i) => i.segment);
+  // Payroll (issue #142): a teacher's `own` pay scope has no staff screen (their view is #143's), so the entry is hidden.
+  if (session.role === "teacher" && !hiddenSegments.includes("payroll")) hiddenSegments.push("payroll");
+  // Leave inbox and cover list (issue #105): behind FEATURE_LEAVE_REQUESTS; a teacher's view is My leave.
+  if (session.role === "teacher" || !leaveRequestsEnabled()) {
+    for (const seg of ["leave", "leave/cover"]) if (!hiddenSegments.includes(seg)) hiddenSegments.push(seg);
+  }
+  // Teacher availability grid (issue #103): behind its flag; a teacher's own scope has no grid (their editor is /teacher/availability).
+  if ((session.role === "teacher" || !teacherAvailabilityEnabled()) && !hiddenSegments.includes("teachers/availability")) hiddenSegments.push("teachers/availability");
+  // Commission rules (issue #151, defaults row 36): sales see the entry only when the center allows it.
+  if (session.role === "sales" && !hiddenSegments.includes("settings/commission-rules") && !(await withTenant(session.ctx, (tx) => salesMaySeeRules(tx)))) {
+    hiddenSegments.push("settings/commission-rules");
+  }
+  return (
+    <StaffShell theme={theme} hiddenSegments={hiddenSegments} branchSwitcher={switcher} userMenu={
+        <>
+          {leaveRequestsEnabled() && <NotificationBell session={session} />}
+          <SignedInUserMenu session={session} />
+        </>
+      }>
+      {children}
+    </StaffShell>
+  );
+}

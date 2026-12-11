@@ -1,0 +1,1117 @@
+// The tenant settings registry (issue #78, ADR 0013). Every center rule that has a default
+// is declared here once: its key, type, default (from docs/decisions/defaults.md), group on the
+// owner's "Center rules" screen, Vietnamese label and help keys, defaults row and scope.
+// Code reads settings only through getTenantSettings() (./read.ts); the owner changes them only
+// through saveCenterRules() (./service.ts). Pure: no I/O, safe to import from client code.
+//
+// Agreement with the database: settings that SQL functions also read (`db` below) are
+// validated there too, raising 22023 on a malformed value. tests/db/tenant-settings.test.ts
+// compares this registry with the live function sources and probes the readers, so a range or
+// default changed on one side only fails CI.
+import { STAFF_ROLES, type StaffRole } from "@/db/schema";
+
+/** Sections of the Center rules screen, in screen order (issue #78 AC2). */
+export const SETTING_GROUPS = [
+  "messages",
+  "tuition",
+  "schedule",
+  "student_care",
+  "sales",
+  "portal",
+] as const;
+export type SettingGroup = (typeof SETTING_GROUPS)[number];
+
+/**
+ * Where a value applies. Only `center` exists today (one row per center in `tenant_setting`);
+ * `branch` is reserved for per-branch values (ADR 0013 "Branch scope"), which need a table first.
+ */
+export const SETTING_SCOPES = ["center", "branch"] as const;
+export type SettingScope = (typeof SETTING_SCOPES)[number];
+
+/** Roles allowed in the payment role settings: the tuition family (0006 §2, app_payment_roles_setting). */
+export const TUITION_ROLES = [
+  "owner",
+  "branch_manager",
+  "accountant",
+  "sales",
+] as const satisfies readonly StaffRole[];
+
+/** What reads the setting in the database, if anything (ADR 0013 "Agreement with the database"). */
+export type SettingDbReader =
+  /** `app_setting_int(key, default, min, max)` (0015): default and range compared with the function sources. */
+  | "app_setting_int"
+  /** A hand-written SQL reader; the DB test probes it with valid and invalid values. */
+  | "sql"
+  /** Read by TypeScript only. */
+  | null;
+
+type Common = {
+  group: SettingGroup;
+  /** Row of docs/decisions/defaults.md the default comes from. */
+  defaultsRow: number;
+  scope: "center";
+  /**
+   * Branch managers see it read-only (issue #78 AC6: "values that affect their work"). Hidden
+   * from them when false. Other roles never see the screen.
+   */
+  managerVisible: boolean;
+  /**
+   * Issues whose code reads the setting today. Empty = declared for a later story: the screen
+   * shows it with a "not applied yet" mark (ADR 0013), so the owner is not misled.
+   */
+  usedBy: readonly number[];
+  db: SettingDbReader;
+};
+
+export type IntegerSetting = Common & {
+  kind: "integer";
+  unit: "minutes" | "hours" | "days" | "count" | "day_of_month";
+  min: number;
+  max: number;
+  /** null allowed: "no limit" (shown as a checkbox next to the field). */
+  nullable: boolean;
+  default: number | null;
+};
+/** Minutes after local midnight, 0 to 1439; shown and entered as HH:mm in the tenant's time zone. */
+export type MinuteOfDaySetting = Common & {
+  kind: "minute_of_day";
+  default: number;
+};
+/** A whole-đồng amount chosen from fixed options (ADR 0005: VND integers, never floats). */
+export type VndSetting = Common & {
+  kind: "vnd";
+  options: readonly number[];
+  default: number;
+};
+export type BooleanSetting = Common & { kind: "boolean"; default: boolean };
+export type EnumSetting = Common & {
+  kind: "enum";
+  options: readonly string[];
+  default: string;
+};
+/** A set of staff roles; stored in the order of `options`, each once. */
+export type RoleListSetting = Common & {
+  kind: "role_list";
+  options: readonly StaffRole[];
+  default: readonly StaffRole[];
+};
+/** Distinct whole numbers, stored in descending order (reminder days before a date). */
+export type IntegerListSetting = Common & {
+  kind: "integer_list";
+  unit: "days";
+  min: number;
+  max: number;
+  minItems: number;
+  maxItems: number;
+  default: readonly number[];
+};
+/**
+ * A text with a fixed format checked by `validateText`: a short code-like value
+ * (`code_prefix`, `receipt_number_format`, one line) or a printed document text
+ * (`policy_text`: plain multi-line Vietnamese text, see `normalizePolicyText`).
+ * `maxLength` counts Unicode code points of the stored form.
+ */
+export type TextSetting = Common & {
+  kind: "text";
+  format: "code_prefix" | "receipt_number_format" | "policy_text";
+  maxLength: number;
+  default: string;
+};
+
+export type SettingDefinition =
+  | IntegerSetting
+  | MinuteOfDaySetting
+  | VndSetting
+  | BooleanSetting
+  | EnumSetting
+  | RoleListSetting
+  | IntegerListSetting
+  | TextSetting;
+
+export type SettingKind = SettingDefinition["kind"];
+
+/** Most characters (code points) of `registration_form.policy_text` (about two A4 pages of small print). */
+export const POLICY_TEXT_MAX_LENGTH = 4000;
+/** Most lines of `registration_form.policy_text`, blank lines included. */
+export const POLICY_TEXT_MAX_LINES = 120;
+
+/**
+ * The registry. Keys are `<area>.<name>` (CHECK tenant_setting_key_check). Object order is the
+ * screen order within each group. Adding a setting: add it here with its defaults row, add the
+ * label and help texts (ADR 0013), and read it with getTenantSettings().
+ */
+export const TENANT_SETTINGS = {
+  // ----- Messages -------------------------------------------------------------------------------
+  /** Defaults row 2: no automatic message from 21:00 (app_message_rules, 0030). */
+  "messaging.quiet_hours_start_minute": {
+    kind: "minute_of_day",
+    group: "messages",
+    defaultsRow: 2,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [74],
+    db: "app_setting_int",
+    default: 1260,
+  },
+  /** Defaults row 2: ... until 07:00. Must differ from the start (issue #78 AC4). */
+  "messaging.quiet_hours_end_minute": {
+    kind: "minute_of_day",
+    group: "messages",
+    defaultsRow: 2,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [74],
+    db: "app_setting_int",
+    default: 420,
+  },
+  /** Defaults row 3: payment reminders 14, 7 and 3 days before the due date (week 4 reminders). */
+  "messaging.payment_reminder_days_before": {
+    kind: "integer_list",
+    unit: "days",
+    group: "messages",
+    defaultsRow: 3,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: null,
+    min: 1,
+    max: 60,
+    minItems: 0,
+    maxItems: 5,
+    default: [14, 7, 3],
+  },
+  /**
+   * Defaults row 106: a message left `sending` this long (the worker stopped during the channel
+   * call) is marked failed / send_unknown and never re-sent (#230, 0045). Read by the sweeper's
+   * app_setting_int call in src/lib/messaging/queue/sweep.ts (MESSAGE_SEND_UNKNOWN_DEFAULTS).
+   */
+  "messaging.send_unknown_after_minutes": {
+    kind: "integer",
+    unit: "minutes",
+    group: "messages",
+    defaultsRow: 106,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [230],
+    db: "app_setting_int",
+    min: 5,
+    max: 1440,
+    nullable: false,
+    default: 10,
+  },
+  /** Defaults row 107: at most 20 messages to one phone number per window (app_message_recipient_rate, 0045). */
+  "messaging.max_per_recipient": {
+    kind: "integer",
+    unit: "count",
+    group: "messages",
+    defaultsRow: 107,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [230],
+    db: "app_setting_int",
+    min: 1,
+    max: 1000,
+    nullable: false,
+    default: 20,
+  },
+  /** Defaults row 107: ... within a rolling 24 hours. */
+  "messaging.recipient_window_hours": {
+    kind: "integer",
+    unit: "hours",
+    group: "messages",
+    defaultsRow: 107,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [230],
+    db: "app_setting_int",
+    min: 1,
+    max: 168,
+    nullable: false,
+    default: 24,
+  },
+
+  // ----- Tuition --------------------------------------------------------------------------------
+  /** Defaults row 4: an instalment is overdue 3 days after its due date. */
+  "payments.overdue_grace_days": {
+    kind: "integer",
+    unit: "days",
+    group: "tuition",
+    defaultsRow: 4,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "app_setting_int",
+    min: 0,
+    max: 60,
+    nullable: false,
+    default: 3,
+  },
+  /** Defaults row 4: escalated to the branch manager 7 days after the due date (not before the grace ends). */
+  "payments.overdue_escalate_days": {
+    kind: "integer",
+    unit: "days",
+    group: "tuition",
+    defaultsRow: 4,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: null,
+    min: 0,
+    max: 90,
+    nullable: false,
+    default: 7,
+  },
+  /**
+   * Defaults row 143 (#120 AC4): a student with overdue tuition (the payments.overdue_* rule) cannot
+   * be enrolled or renewed by hand unless the owner or a branch manager overrides with a reason.
+   * Read by the database guard enrolment_overdue_guard (app_overdue_blocks_enrolment, 0056).
+   */
+  "payments.overdue_blocks_enrolment": {
+    kind: "boolean",
+    group: "tuition",
+    defaultsRow: 143,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [120],
+    db: "sql",
+    default: true,
+  },
+  /** Defaults row 33: amounts are rounded to this many đồng by each calculation's shared function. */
+  "money.rounding_unit_vnd": {
+    kind: "vnd",
+    group: "tuition",
+    defaultsRow: 33,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [124],
+    // 0087: app_vnd_rounding_unit / app_vnd_rounding_mode, for hourly pay lines (pay_statement_line_guard).
+    db: "sql",
+    options: [1, 100, 500, 1000],
+    default: 1,
+  },
+  /** Defaults row 33: rounding direction (half up for `nearest`). */
+  "money.rounding_mode": {
+    kind: "enum",
+    group: "tuition",
+    defaultsRow: 33,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [124],
+    // 0087: app_vnd_rounding_unit / app_vnd_rounding_mode, for hourly pay lines (pay_statement_line_guard).
+    db: "sql",
+    options: ["nearest", "up", "down"],
+    default: "nearest",
+  },
+  /** Defaults rows 45 and 109: who records payments (app_record_payment, 0032/0038) and imports or undoes payment history (0048). */
+  "payments.record_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 45,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [84, 87],
+    db: "sql",
+    options: TUITION_ROLES,
+    default: ["owner", "branch_manager", "accountant", "sales"],
+  },
+  /** Defaults row 45: who voids or corrects any payment (app_void_payment, 0041). */
+  "payments.void_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 45,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [86],
+    db: "sql",
+    options: TUITION_ROLES,
+    default: ["owner", "branch_manager", "accountant"],
+  },
+  /** Defaults row 45: who voids only their own payment on the day it was recorded. */
+  "payments.void_own_same_day_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 45,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [86],
+    db: "sql",
+    options: TUITION_ROLES,
+    default: ["sales"],
+  },
+  /** Defaults row 46: who saves payment schedules (app_replace_payment_schedule, 0036). */
+  "payments.schedule_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 46,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [83],
+    db: "sql",
+    options: TUITION_ROLES,
+    default: ["owner", "branch_manager", "accountant", "sales"],
+  },
+  /** Defaults row 46: most instalments per enrolment. */
+  "payments.max_instalments": {
+    kind: "integer",
+    unit: "count",
+    group: "tuition",
+    defaultsRow: 46,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [83],
+    db: "sql",
+    min: 1,
+    max: 99,
+    nullable: false,
+    default: 6,
+  },
+  /** Defaults row 98: a payment dated more than this many days back needs a note. */
+  "payments.backdate_note_days": {
+    kind: "integer",
+    unit: "days",
+    group: "tuition",
+    defaultsRow: 98,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [84],
+    db: "sql",
+    min: 0,
+    max: 3650,
+    nullable: false,
+    default: 30,
+  },
+  /** Defaults row 47: receipt number format (app_receipt_number, 0032). */
+  "payments.receipt_number_format": {
+    kind: "text",
+    format: "receipt_number_format",
+    group: "tuition",
+    defaultsRow: 47,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [72, 84],
+    db: "sql",
+    maxLength: 40,
+    default: "{branch}-{yyyy}-{seq:5}",
+  },
+  /** Defaults row 47: when the per-branch receipt counter restarts. */
+  "payments.receipt_number_reset": {
+    kind: "enum",
+    group: "tuition",
+    defaultsRow: 47,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [72, 84],
+    db: "sql",
+    options: ["yearly", "never"],
+    default: "yearly",
+  },
+  /**
+   * Defaults row 115: a refund needs an approver's decision before it counts (app_request_refund, 0050);
+   * the approver is someone other than the requester unless refunds.allow_self_approval (row 122).
+   */
+  "refunds.approval_required": {
+    kind: "boolean",
+    group: "tuition",
+    defaultsRow: 115,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "sql",
+    default: true,
+  },
+  /** Defaults row 115: who approves or rejects a requested refund (app_decide_refund, 0050). */
+  "refunds.approve_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 115,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "sql",
+    options: TUITION_ROLES,
+    default: ["owner", "branch_manager"],
+  },
+  /**
+   * Defaults row 115: who records a refund straight away when no approval is required, and who
+   * approves when it is not required (app_request_refund / app_decide_refund, 0050).
+   */
+  "refunds.record_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 115,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "sql",
+    options: TUITION_ROLES,
+    default: ["owner", "branch_manager", "accountant"],
+  },
+  /**
+   * Defaults row 122: while refunds.approval_required is on, may the requester approve their own
+   * refund? Off by default: a second person approves (app_decide_refund, 0050).
+   */
+  "refunds.allow_self_approval": {
+    kind: "boolean",
+    group: "tuition",
+    defaultsRow: 122,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "sql",
+    default: false,
+  },
+  /**
+   * Defaults rows 47 and 112: the center's policy text printed on the registration form
+   * ("Phiếu ghi danh", issue #88 AC3). Plain text (`policy_text`): line breaks kept, a blank line
+   * starts a paragraph, a line starting with "- " is a list item; no markup. The default "" means
+   * "not written yet": the form prints the neutral built-in placeholder from the i18n files and
+   * marks it as a placeholder on screen (AC2). Read when a form is opened, so a change applies to
+   * forms printed afterwards. Not a restricted figure (ADR 0013): text only, no prices.
+   */
+  "registration_form.policy_text": {
+    kind: "text",
+    format: "policy_text",
+    group: "tuition",
+    defaultsRow: 112,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [88],
+    db: null,
+    maxLength: POLICY_TEXT_MAX_LENGTH,
+    default: "",
+  },
+
+  // ----- Schedule -------------------------------------------------------------------------------
+  /** Defaults row 12: minimum gap for a teacher between sessions at two different branches. */
+  "schedule.travel_buffer_minutes": {
+    kind: "integer",
+    unit: "minutes",
+    group: "schedule",
+    defaultsRow: 12,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [100, 103],
+    db: null,
+    min: 0,
+    max: 240,
+    nullable: false,
+    default: 30,
+  },
+  /** Defaults row 24: roles that may put more students in a class than its maximum, with a reason. */
+  "classes.max_override_roles": {
+    kind: "role_list",
+    group: "schedule",
+    defaultsRow: 24,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: null,
+    options: ["owner", "branch_manager"],
+    default: ["owner", "branch_manager"],
+  },
+  /**
+   * Defaults row 222 (#100 AC4): roles that may save a class despite a teacher or student clash,
+   * with a reason. Sales plan classes and see every clash but a manager saves it.
+   */
+  "schedule.clash_override_roles": {
+    kind: "role_list",
+    group: "schedule",
+    defaultsRow: 222,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [100],
+    db: null,
+    options: ["owner", "branch_manager"],
+    default: ["owner", "branch_manager"],
+  },
+  /**
+   * Defaults row 13: teacher pay is monthly; the period starts on this day of the month (1 = the
+   * calendar month). The payday is an open question.
+   */
+  "pay.period_start_day": {
+    kind: "integer",
+    unit: "day_of_month",
+    group: "schedule",
+    defaultsRow: 13,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: null,
+    min: 1,
+    max: 28,
+    nullable: false,
+    default: 1,
+  },
+
+  // ----- Student care ---------------------------------------------------------------------------
+  /** Defaults row 22: a teacher opens attendance this many minutes before the start. */
+  "attendance.opens_minutes_before": {
+    kind: "integer",
+    unit: "minutes",
+    group: "student_care",
+    defaultsRow: 22,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [41],
+    db: "app_setting_int",
+    min: 0,
+    max: 1440,
+    nullable: false,
+    default: 30,
+  },
+  /** Defaults row 22: ... and edits it until 23:59 this many days after the session's day. */
+  "attendance.teacher_edit_days_after": {
+    kind: "integer",
+    unit: "days",
+    group: "student_care",
+    defaultsRow: 22,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [41],
+    db: "app_setting_int",
+    min: 0,
+    max: 31,
+    nullable: false,
+    default: 1,
+  },
+  /** Defaults row 5: an excused absence earns a make-up credit (app_makeup_credit_for_excused, 0082). */
+  "makeup.credit_for_excused": {
+    kind: "boolean",
+    group: "student_care",
+    defaultsRow: 5,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [125],
+    db: "sql",
+    default: true,
+  },
+  /** Defaults row 5: days a make-up credit stays usable after the missed session's local date (app_makeup_credit_valid_days, 0082; defaults row 194); null = no expiry (value not given in row 5). */
+  "makeup.credit_valid_days": {
+    kind: "integer",
+    unit: "days",
+    group: "student_care",
+    defaultsRow: 5,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [125],
+    db: "sql",
+    min: 1,
+    max: 730,
+    nullable: true,
+    default: null,
+  },
+  /** Defaults row 5: most unused (available or scheduled) make-up credits per enrolment (app_makeup_max_credits_held, 0082); null = no limit (value not given in row 5). */
+  "makeup.max_credits_held": {
+    kind: "integer",
+    unit: "count",
+    group: "student_care",
+    defaultsRow: 5,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [125],
+    db: "sql",
+    min: 1,
+    max: 50,
+    nullable: true,
+    default: null,
+  },
+  /** Defaults row 19: student code prefix (app_next_student_codes, 0012). */
+  "students.code_prefix": {
+    kind: "text",
+    format: "code_prefix",
+    group: "student_care",
+    defaultsRow: 19,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [28, 33],
+    db: "sql",
+    maxLength: 10,
+    default: "HV",
+  },
+  /** Defaults row 116: longest pause a branch manager may record; longer needs the owner (pause_guard, 0050). */
+  "pauses.max_days": {
+    kind: "integer",
+    unit: "days",
+    group: "student_care",
+    defaultsRow: 116,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: "app_setting_int",
+    min: 1,
+    max: 365,
+    nullable: false,
+    default: 60,
+  },
+  /**
+   * Defaults row 137 (#123 AC2, rows 11, 117): a pause of a course sold by months moves its end
+   * by the pause's length (paused days are not counted). Off: the course runs on its calendar
+   * dates and paused days count as used. Courses sold by sessions are not affected (nothing is
+   * used while paused). Read by TypeScript only: the planned end date and the earned-tuition and
+   * refund rules (#124, #121), which must agree.
+   */
+  "pauses.extend_month_courses": {
+    kind: "boolean",
+    group: "student_care",
+    defaultsRow: 137,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [123],
+    db: null,
+    default: true,
+  },
+
+  // ----- Sales ----------------------------------------------------------------------------------
+  /**
+   * Defaults row 6: the pipeline includes the placement-test stage. The stage keys are fixed
+   * (LEAD_STAGES, lead_stage_check, 0051); a center that does not test leads hides the stage.
+   * Read by the lead pipeline (#108).
+   */
+  "leads.placement_test_stage": {
+    kind: "boolean",
+    group: "sales",
+    defaultsRow: 6,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [],
+    db: null,
+    default: true,
+  },
+  /** Defaults row 6: the pipeline includes the trial and trial-done stages (#108, #154). */
+  "leads.trial_stages": {
+    kind: "boolean",
+    group: "sales",
+    defaultsRow: 6,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [154],
+    db: null,
+    default: true,
+  },
+  /**
+   * Defaults row 7: a new lead without a chosen salesperson is assigned round-robin among the
+   * branch's active sales users (app_lead_assign_round_robin, 0051), or left unassigned when
+   * `manual` (#109 AC5). The database function does not read it: the lead service decides
+   * whether to call it.
+   */
+  "leads.assignment_mode": {
+    kind: "enum",
+    group: "sales",
+    defaultsRow: 7,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [109],
+    db: null,
+    options: ["round_robin", "manual"],
+    default: "round_robin",
+  },
+  /**
+   * Defaults row 141 (#150 AC3): branch managers set the monthly targets of their branches'
+   * salespeople (app_can_set_sales_target, 0055). Off: only the owner sets targets.
+   */
+  "sales.targets_branch_manager_edit": {
+    kind: "boolean",
+    group: "sales",
+    defaultsRow: 141,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [117],
+    db: "sql",
+    default: false,
+  },
+  /**
+   * Defaults row 189 (#164): which enrolments count toward the enrolment target on the sales dashboard:
+   * new ones and renewals, or new ones only. Read by the dashboard service; the database does not.
+   */
+  "sales.enrolment_target_counts": {
+    kind: "enum",
+    group: "sales",
+    defaultsRow: 189,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [164],
+    db: null,
+    options: ["new_and_renewal", "new_only"],
+    default: "new_and_renewal",
+  },
+  /**
+   * Defaults row 36 (#151 AC4): salespeople may read the commission rules of their branches
+   * (app_can_read_commission_rule, 0055). Off: owner, branch managers and accountants only.
+   */
+  "commission.sales_see_rules": {
+    kind: "boolean",
+    group: "sales",
+    defaultsRow: 36,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [117, 151],
+    db: "sql",
+    default: false,
+  },
+  /**
+   * Defaults rows 9 and 120 (#152 AC2): what an approved refund does to commission already
+   * earned on the enrolment: `proportional` takes back the refunded share, `none` keeps it
+   * (app_commission_refund_reversal, read by the accrual job, 0055).
+   */
+  "commission.refund_reversal": {
+    kind: "enum",
+    group: "sales",
+    defaultsRow: 120,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [117],
+    db: "sql",
+    options: ["proportional", "none"],
+    default: "proportional",
+  },
+
+  // ----- Portal ---------------------------------------------------------------------------------
+  /** Defaults row 31: student accounts see tuition and payments in the portal. */
+  "portal.students_see_payments": {
+    kind: "boolean",
+    group: "portal",
+    defaultsRow: 31,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [132],
+    db: "sql",
+    default: true,
+  },
+  /** Defaults row 99: how many days ahead a portal absence report may start. */
+  "absence.portal_max_days_ahead": {
+    kind: "integer",
+    unit: "days",
+    group: "portal",
+    defaultsRow: 99,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [97],
+    db: null,
+    min: 0,
+    max: 3650,
+    nullable: false,
+    default: 365,
+  },
+  /** Defaults row 100: a portal link in a message works once, for this many days (app_portal_link_create, 0040). */
+  "portal.link_valid_days": {
+    kind: "integer",
+    unit: "days",
+    group: "portal",
+    defaultsRow: 100,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [79],
+    db: "app_setting_int",
+    min: 1,
+    max: 30,
+    nullable: false,
+    default: 7,
+  },
+} as const satisfies Record<string, SettingDefinition>;
+
+export type SettingKey = keyof typeof TENANT_SETTINGS;
+export const SETTING_KEYS = Object.keys(TENANT_SETTINGS) as [
+  SettingKey,
+  ...SettingKey[],
+];
+
+type ValueOf<D> = D extends { kind: "integer"; nullable: true }
+  ? number | null
+  : D extends { kind: "integer" | "minute_of_day" | "vnd" }
+    ? number
+    : D extends { kind: "boolean" }
+      ? boolean
+      : D extends { kind: "enum"; options: readonly (infer O)[] }
+        ? O
+        : D extends { kind: "role_list"; options: readonly (infer R)[] }
+          ? readonly R[]
+          : D extends { kind: "integer_list" }
+            ? readonly number[]
+            : D extends { kind: "text" }
+              ? string
+              : never;
+
+/** The typed value of a setting, e.g. `SettingValue<"payments.max_instalments">` is `number`. */
+export type SettingValue<K extends SettingKey> = ValueOf<
+  (typeof TENANT_SETTINGS)[K]
+>;
+export type SettingValues<K extends SettingKey = SettingKey> = {
+  [P in K]: SettingValue<P>;
+};
+
+export function isSettingKey(key: string): key is SettingKey {
+  return Object.hasOwn(TENANT_SETTINGS, key);
+}
+
+export function settingDefinition<K extends SettingKey>(
+  key: K,
+): (typeof TENANT_SETTINGS)[K] {
+  return TENANT_SETTINGS[key];
+}
+
+export function settingDefault<K extends SettingKey>(key: K): SettingValue<K> {
+  return TENANT_SETTINGS[key].default as SettingValue<K>;
+}
+
+/** i18n keys (messages/vi.json, namespace `centerRules`), e.g. `centerRules.payments.max_instalments.label`. */
+export function settingLabelKey(key: SettingKey): string {
+  return `centerRules.${key}.label`;
+}
+export function settingHelpKey(key: SettingKey): string {
+  return `centerRules.${key}.help`;
+}
+export function settingGroupLabelKey(group: SettingGroup): string {
+  return `centerRules.groups.${group}`;
+}
+
+/** Field error codes of a setting value (ErrorCode catalogue, src/lib/errors.ts). */
+export type SettingErrorCode =
+  | "settings.invalid_value"
+  | "settings.out_of_range"
+  | "settings.list_invalid"
+  | "settings.code_prefix_invalid"
+  | "settings.receipt_format_invalid"
+  | "settings.receipt_format_year"
+  | "settings.text_too_long"
+  | "settings.text_invalid"
+  | "settings.quiet_hours_equal"
+  | "settings.escalate_before_grace";
+
+export type ParsedSetting<T> =
+  | { ok: true; value: T }
+  | { ok: false; code: SettingErrorCode };
+
+const isWhole = (v: unknown): v is number =>
+  typeof v === "number" && Number.isSafeInteger(v);
+
+/** Code prefix rule of app_next_student_codes (0012): 1 to 10 letters, digits, ".", "_" or "-", starting with a letter or digit. */
+const CODE_PREFIX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,9}$/;
+/** The tokens of a receipt number format (0032 §7). */
+const RECEIPT_TOKEN = /\{(branch|yyyy|yy|seq(:[1-9])?)\}/g;
+/** Letters and digits next to {branch}: ASCII only (see PRINTABLE_ASCII), so never looser than [[:alnum:]]. */
+const ALNUM = /[A-Za-z0-9]/;
+/**
+ * The literal parts of a format are printable ASCII only. PostgreSQL's [[:alnum:]] under C.UTF-8
+ * also counts some marks (e.g. U+0E31, U+0903) that JavaScript's \p{L}\p{N} does not, so a wider
+ * set could save a format app_record_payment then refuses (22023). Stricter is safe.
+ */
+const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
+
+/**
+ * The structure rules of payments.receipt_number_format, as app_receipt_number() (0032 §7)
+ * checks them, apart from the year token (that depends on the reset, see SETTING_RULES).
+ */
+export function receiptFormatValid(format: string): boolean {
+  const chars = [...format];
+  if (chars.length < 1 || chars.length > 40) return false;
+  if (!PRINTABLE_ASCII.test(format)) return false;
+  if (/[{}]/.test(format.replace(RECEIPT_TOKEN, ""))) return false;
+  if ((format.match(/\{seq(:[1-9])?\}/g) ?? []).length !== 1) return false;
+  const branch = format.match(/\{branch\}/g) ?? [];
+  if (branch.length !== 1) return false;
+  const at = format.indexOf("{branch}");
+  const before = format.slice(0, at);
+  const after = format.slice(at + "{branch}".length);
+  // {branch} starts the format or follows a literal that is not a letter, digit or token end;
+  // it ends the format or is followed by one that is not a letter, digit or token start.
+  const prev = [...before].at(-1);
+  const next = [...after][0];
+  if (prev !== undefined && (ALNUM.test(prev) || prev === "}")) return false;
+  if (next !== undefined && (ALNUM.test(next) || next === "{")) return false;
+  return true;
+}
+
+export function receiptFormatHasYear(format: string): boolean {
+  return /\{(yyyy|yy)\}/.test(format);
+}
+
+/**
+ * Control characters refused in a policy text: C0 and C1 controls other than line feed and tab,
+ * and the Unicode line and paragraph separators (they would print as line breaks the screen does
+ * not show). Carriage returns are normalised away before this check.
+ */
+const POLICY_TEXT_FORBIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/u;
+
+/**
+ * The stored form of a policy text (`policy_text` format): line endings as "\n", Unicode NFC
+ * (Vietnamese marks typed either way compare equal), trailing spaces of each line removed, and
+ * blank lines at the start and end removed. An all-blank text becomes "" (= the default: the
+ * placeholder prints). Leading spaces of a line are kept (indentation).
+ */
+export function normalizePolicyText(value: string): string {
+  return value
+    .replace(/\r\n?/g, "\n")
+    .normalize("NFC")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/u, ""))
+    .join("\n")
+    .replace(/^\n+/u, "")
+    .replace(/\n+$/u, "");
+}
+
+function validateText(
+  def: TextSetting,
+  value: string,
+): SettingErrorCode | null {
+  if (def.format === "code_prefix")
+    return CODE_PREFIX.test(value) ? null : "settings.code_prefix_invalid";
+  if (def.format === "policy_text") {
+    if (POLICY_TEXT_FORBIDDEN.test(value)) return "settings.text_invalid";
+    if (
+      [...value].length > def.maxLength ||
+      value.split("\n").length > POLICY_TEXT_MAX_LINES
+    )
+      return "settings.text_too_long";
+    return null;
+  }
+  return receiptFormatValid(value) ? null : "settings.receipt_format_invalid";
+}
+
+/**
+ * Validates one value against its definition (issue #78 AC3). Returns the value in its stored
+ * form: role lists in option order, integer lists in descending order. Cross-setting rules
+ * (quiet hours, overdue days, receipt year token) are in `checkSettingRules`.
+ */
+export function parseSettingValue<K extends SettingKey>(
+  key: K,
+  value: unknown,
+): ParsedSetting<SettingValue<K>> {
+  const def: SettingDefinition = TENANT_SETTINGS[key];
+  const done = (v: unknown) => ({
+    ok: true as const,
+    value: v as SettingValue<K>,
+  });
+  const bad = (code: SettingErrorCode) => ({ ok: false as const, code });
+  switch (def.kind) {
+    case "integer":
+      if (value === null)
+        return def.nullable ? done(null) : bad("settings.invalid_value");
+      if (!isWhole(value)) return bad("settings.invalid_value");
+      return value < def.min || value > def.max
+        ? bad("settings.out_of_range")
+        : done(value);
+    case "minute_of_day":
+      if (!isWhole(value)) return bad("settings.invalid_value");
+      return value < 0 || value > 1439
+        ? bad("settings.out_of_range")
+        : done(value);
+    case "vnd":
+      if (!isWhole(value)) return bad("settings.invalid_value");
+      return def.options.includes(value)
+        ? done(value)
+        : bad("settings.out_of_range");
+    case "boolean":
+      return typeof value === "boolean"
+        ? done(value)
+        : bad("settings.invalid_value");
+    case "enum":
+      return typeof value === "string" && def.options.includes(value)
+        ? done(value)
+        : bad("settings.invalid_value");
+    case "role_list": {
+      if (!Array.isArray(value) || !value.every((r) => typeof r === "string"))
+        return bad("settings.invalid_value");
+      const options: readonly string[] = def.options;
+      if (
+        !value.every((r) => options.includes(r)) ||
+        new Set(value).size !== value.length
+      )
+        return bad("settings.list_invalid");
+      return done(def.options.filter((r) => value.includes(r)));
+    }
+    case "integer_list": {
+      if (!Array.isArray(value) || !value.every(isWhole))
+        return bad("settings.invalid_value");
+      if (
+        value.length < def.minItems ||
+        value.length > def.maxItems ||
+        new Set(value).size !== value.length
+      ) {
+        return bad("settings.list_invalid");
+      }
+      if (value.some((n) => n < def.min || n > def.max))
+        return bad("settings.out_of_range");
+      return done([...value].sort((a, b) => b - a));
+    }
+    case "text": {
+      if (typeof value !== "string") return bad("settings.invalid_value");
+      const stored =
+        def.format === "policy_text" ? normalizePolicyText(value) : value;
+      const code = validateText(def, stored);
+      return code === null ? done(stored) : bad(code);
+    }
+  }
+}
+
+/** A rule over several settings, checked on the values as they would be after a save. */
+export type SettingRule = {
+  keys: readonly SettingKey[];
+  /** The field the error is shown next to (one of `keys`). */
+  field: SettingKey;
+  code: SettingErrorCode;
+  holds: (values: SettingValues) => boolean;
+};
+
+export const SETTING_RULES: readonly SettingRule[] = [
+  {
+    // Issue #78 AC4. (app_message_rules reads equal values as "no quiet hours"; the screen does
+    // not offer that, see ADR 0013.)
+    keys: [
+      "messaging.quiet_hours_start_minute",
+      "messaging.quiet_hours_end_minute",
+    ],
+    field: "messaging.quiet_hours_end_minute",
+    code: "settings.quiet_hours_equal",
+    holds: (v) =>
+      v["messaging.quiet_hours_start_minute"] !==
+      v["messaging.quiet_hours_end_minute"],
+  },
+  {
+    // Defaults row 4: escalation cannot come before the instalment is overdue.
+    keys: ["payments.overdue_grace_days", "payments.overdue_escalate_days"],
+    field: "payments.overdue_escalate_days",
+    code: "settings.escalate_before_grace",
+    holds: (v) =>
+      v["payments.overdue_escalate_days"] >= v["payments.overdue_grace_days"],
+  },
+  {
+    // 0032 §7: "yearly" needs {yyyy} or {yy}; "never" refuses them.
+    keys: ["payments.receipt_number_format", "payments.receipt_number_reset"],
+    field: "payments.receipt_number_format",
+    code: "settings.receipt_format_year",
+    holds: (v) =>
+      receiptFormatHasYear(v["payments.receipt_number_format"]) ===
+      (v["payments.receipt_number_reset"] === "yearly"),
+  },
+];
+
+/** Field errors of the rules that fail for `values` (all settings, as they would be stored). */
+export function checkSettingRules(
+  values: SettingValues,
+): Partial<Record<SettingKey, SettingErrorCode>> {
+  const errors: Partial<Record<SettingKey, SettingErrorCode>> = {};
+  for (const rule of SETTING_RULES) {
+    if (!rule.holds(values) && !errors[rule.field])
+      errors[rule.field] = rule.code;
+  }
+  return errors;
+}
+
+/** Deep equality of two stored values (JSON scalars and arrays only). */
+export function sameSettingValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b))
+    return (
+      a.length === b.length && a.every((x, i) => sameSettingValue(x, b[i]))
+    );
+  return a === b;
+}
+
+/** Every setting's default, as one object. */
+export function settingDefaults(): SettingValues {
+  return Object.fromEntries(
+    SETTING_KEYS.map((k) => [k, TENANT_SETTINGS[k].default]),
+  ) as unknown as SettingValues;
+}
+
+/** Roles in STAFF_ROLES order, for UI checkboxes (re-exported so client code needs no db import). */
+export const ALL_STAFF_ROLES: readonly StaffRole[] = STAFF_ROLES;

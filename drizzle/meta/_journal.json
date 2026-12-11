@@ -1,0 +1,685 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796659258733,
+      "tag": "0000_schema_v1",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796659265199,
+      "tag": "0001_rls_and_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796660927953,
+      "tag": "0002_resolve_tenant",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796664265546,
+      "tag": "0003_audit_log_actor_action_user_agent",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796665530923,
+      "tag": "0004_schema_v2_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796666912222,
+      "tag": "0005_schema_v2_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796668274718,
+      "tag": "0006_auth_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796669418454,
+      "tag": "0007_message_send_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796670278985,
+      "tag": "0008_job_context_and_schedule_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796670782867,
+      "tag": "0009_portal_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796674179387,
+      "tag": "0010_portal_sign_in_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796675288024,
+      "tag": "0011_import_check_functions",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796676073867,
+      "tag": "0012_import_commit",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796678180013,
+      "tag": "0013_course_catalogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796678746888,
+      "tag": "0015_schedule_chain",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796681944853,
+      "tag": "0014_student_list_and_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796682676002,
+      "tag": "0016_enrolment_import",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796683179638,
+      "tag": "0018_student_form_and_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796683509011,
+      "tag": "0019_import_undo",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796684255006,
+      "tag": "0020_portal_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796687924948,
+      "tag": "0021_manual_enrolment",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796690204664,
+      "tag": "0022_student_care",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796690742064,
+      "tag": "0023_absence_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796692224284,
+      "tag": "0024_syllabus_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796694498300,
+      "tag": "0025_syllabus_import",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796697870873,
+      "tag": "0026_lessons_relinked",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796700430141,
+      "tag": "0027_lesson_report_save",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796703000000,
+      "tag": "0029_next_session_day",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796704000000,
+      "tag": "0030_message_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796706000000,
+      "tag": "0031_portal_lessons",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796708000000,
+      "tag": "0032_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796712000000,
+      "tag": "0034_audit_restricted_read",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796714000000,
+      "tag": "0033_message_render",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796716000000,
+      "tag": "0036_payment_schedule_edit",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796717000000,
+      "tag": "0035_portal_teacher_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796718000000,
+      "tag": "0037_absence_portal_notice_cancel",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796720000000,
+      "tag": "0038_payment_record",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796722000000,
+      "tag": "0039_receipt_view",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796730000000,
+      "tag": "0040_portal_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796732000000,
+      "tag": "0041_payment_correct",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796733000000,
+      "tag": "0042_sign_in_not_active_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796734000000,
+      "tag": "0043_lesson_report_message",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796736000000,
+      "tag": "0044_tuition_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796737000000,
+      "tag": "0045_message_queue_followups",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796740000000,
+      "tag": "0047_tenant_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796741000000,
+      "tag": "0048_payment_import",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796742000000,
+      "tag": "0049_registration_form",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796743000000,
+      "tag": "0050_refunds_transfers_pauses",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796744000000,
+      "tag": "0051_leads_promotions",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796745000000,
+      "tag": "0052_earned_tuition",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796746000000,
+      "tag": "0053_transfer_as_of",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796747000000,
+      "tag": "0054_pause_rosters",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796748000000,
+      "tag": "0055_commission_referrals",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796749000000,
+      "tag": "0056_overdue_enrolment_block",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796750000000,
+      "tag": "0057_commission_rule_preview",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796752000000,
+      "tag": "0059_lead_pipeline",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796753000000,
+      "tag": "0060_student_former_branch",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796756000000,
+      "tag": "0061_lead_assigned_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796757000000,
+      "tag": "0063_student_care_renewals",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796760000000,
+      "tag": "0064_commission_reversal_fix",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796763000000,
+      "tag": "0067_student_branch_move",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796764000000,
+      "tag": "0068_renewal_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796766000000,
+      "tag": "0070_finance_report_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796767000000,
+      "tag": "0072_commission_statements",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796772000000,
+      "tag": "0073_overdue_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796773000000,
+      "tag": "0075_sales_targets",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796776000000,
+      "tag": "0077_student_leaving",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796779000000,
+      "tag": "0079_promotions",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796780000000,
+      "tag": "0082_makeup_credits",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796781000000,
+      "tag": "0083_commission_kind_tiebreak",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796782000000,
+      "tag": "0084_promotion_price_decisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796785000000,
+      "tag": "0085_portal_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796786000000,
+      "tag": "0086_availability_leave_rooms",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796787000000,
+      "tag": "0087_pay_and_waiting_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796789000000,
+      "tag": "0089_pay_rate_pick",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796790000000,
+      "tag": "0090_room_bookings",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796792000000,
+      "tag": "0092_class_clash_override",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796793000000,
+      "tag": "0093_pay_statement_build",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796794000000,
+      "tag": "0094_trial_booking",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796796000000,
+      "tag": "0096_message_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796797000000,
+      "tag": "0097_pay_statement_approve",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796799000000,
+      "tag": "0099_pay_commission_report",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796803000000,
+      "tag": "0103_earned_tuition_months",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796804000000,
+      "tag": "0104_schedule_change",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796805000000,
+      "tag": "0105_teacher_availability",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796905000000,
+      "tag": "0106_leave_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796906000000,
+      "tag": "0110_audit_log_viewed",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796908000000,
+      "tag": "0112_staff_message",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796909000000,
+      "tag": "0113_leave_decisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796910000000,
+      "tag": "0114_password_reset",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796911000000,
+      "tag": "0115_substitutes",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796912000000,
+      "tag": "0116_class_assessments",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796913000000,
+      "tag": "0117_closure_replan",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796914000000,
+      "tag": "0118_staff_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796915000000,
+      "tag": "0119_portal_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796916000000,
+      "tag": "0120_class_move",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796917000000,
+      "tag": "0121_usage_counts",
+      "breakpoints": true
+    }
+  ]
+}

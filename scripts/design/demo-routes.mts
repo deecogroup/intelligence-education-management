@@ -1,0 +1,94 @@
+// Which screens the clickable demo (ADR 0015) captures, per role. The crawl is an allow-list of
+// route prefixes with caps, never an open spider. To add a screen to the demo, make sure a link
+// reaches it from a seed page (or add its path to `seeds`) and that it is not in `EXCLUDE`.
+// Everything captured is generated, obviously fake seed data.
+
+export type Role = "owner" | "teacher" | "parent";
+
+export type RoleRoutes = {
+  /** Start pages, tried in order; their links are followed. App paths (no base path). */
+  seeds: string[];
+  /** Only paths under one of these prefixes are crawled for this role. */
+  prefixes: string[];
+};
+
+export const ROLES: Record<Role, RoleRoutes> = {
+  // Screens behind a feature flag (the demo build turns the flags on, see .github/workflows/demo.yml):
+  //   FEATURE_SESSION_CHANGES (#101): the session editor on /staff/classes/:id, reached from the class list.
+  //   FEATURE_STUDENT_MOVE (#144): the "Chuyển lớp" row action on the roster tab of /staff/classes/:id and its dialog (target list, move date, preview with the clash panel and the skipped or repeated lessons). The dialog is not a route of its own, so the crawl shows the page; the PR screenshots show the dialog.
+  //   FEATURE_WEEKLY_CALENDAR (#140): /staff/schedule (menu "Lịch học"), the weekly calendar; the crawl keeps no query, so it captures the default (room) view; the PR screenshots show all three.
+  //   FEATURE_TEACHER_AVAILABILITY (#103): /teacher/availability, /staff/teachers/availability and
+  //     /staff/teachers/:id/availability.
+  //   FEATURE_LEAVE_REQUESTS (#104, #105): /teacher/leave, /teacher/leave/new, /teacher/notifications,
+  //     /staff/leave (inbox), /staff/leave/:id, /staff/leave/parts/:id, /staff/leave/cover, /staff/notifications.
+  //   FEATURE_SUBSTITUTES (#106): /staff/leave/cover/:sessionId (the picker), reached from each cover-list row. The demo workflow adds one approved leave before the crawl (#359), so the cover list has rows.
+  //   Class tests and scores (#173, no flag): /staff/classes/:id/assessments (the class's "Bài kiểm tra" tab, linked from the
+  //     class page) and /staff/classes/:id/assessments/:id (score entry), /teacher/classes/:id/assessments and
+  //     /teacher/classes/:id/assessments/:id (the teacher's phone screens, linked from /teacher/sessions/:id), and the
+  //     "Bài kiểm tra" section of /staff/students/:id. All are reached by links; the seed gives each center one test sheet
+  //     with a result (scripts/db/seed-lib.mts, seedStudentCare), so the lists and the profile section are not empty.
+  //   FEATURE_CLOSURE_REPLAN (#102): the impact and restore dialogs of /staff/holidays and the "Cần xử lý" badges on /staff/classes and /staff/classes/:id.
+  //     The dialogs open after a closure is saved or removed (not routes of their own), so the crawl shows the pages; the PR screenshots show the dialogs.
+  // Seeds below are the entry points that no seed page links to; detail pages are reached from them.
+  // Settings → Usage (#182) is owner-only and shows the seeded counts: listed as a seed.
+  // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
+  // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
+  owner: {
+    seeds: ["/staff", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage"],
+    prefixes: ["/staff"],
+  },
+  teacher: {
+    seeds: ["/teacher", "/teacher/availability", "/teacher/leave", "/teacher/leave/new", "/teacher/notifications"],
+    prefixes: ["/teacher"],
+  },
+  // Parent: "Kết quả học tập" (#174, no flag) is /portal/learning/results, linked as the third tab of /portal/learning; listed as a seed
+  // too. "Học phí" (#132, no flag beyond the portal ones) is /portal/payments, a bottom navigation entry; listed as a seed. #176: "/portal" is now the summary home, the timetable moved to /portal/schedule and "Thêm" (/portal/more) holds the absence form and the other pages; both listed as seeds. The demo guardian is chosen among those whose child has the seeded class test result (scripts/design/lib.mts).
+  parent: { seeds: ["/portal", "/portal/schedule", "/portal/more", "/portal/learning/results", "/portal/payments"], prefixes: ["/portal"] },
+};
+
+/** Pages shown without signing in: the sign-in screens (pictures, the form is blocked) and the component page. */
+export const PUBLIC_PAGES: { path: string; center: boolean }[] = [
+  { path: "/login", center: true },
+  { path: "/login/forgot", center: true }, // "Quên mật khẩu" (#179): the form is blocked in the demo, no email is sent
+  { path: "/portal/sign-in", center: true },
+  { path: "/design-system", center: false }, // root domain, no center
+];
+
+/**
+ * Never fetched, never linked to a captured page: dev tools (fake outbox), API and downloads,
+ * signed links, security and account screens, sign-in and sign-out actions, exports.
+ * Matched against the app path (no base path, no query).
+ */
+export const EXCLUDE: RegExp[] = [
+  /^\/dev(\/|$)/,
+  /^\/api(\/|$)/,
+  /^\/l(\/|$)/,
+  /^\/login\/reset(\/|$)/, // password reset links (#179): the token is the credential
+  /^\/login\/invite(\/|$)/, // staff invitation links (#77): the token is the credential
+  /\/audit(\/|$)/,
+  /\/(security|account|password|sessions-and-devices)(\/|$)/,
+  /\/(sign-out|logout|signout)(\/|$)/,
+  /\/(export|download|pdf)(\/|$)/,
+  /\/import(\/|$)/, // the import wizard uploads files: out of scope for a picture
+];
+
+/** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
+export const PER_PATTERN_CAP = 3;
+/** Hard cap on captured pages overall. */
+export const PAGE_CAP = 220;
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+/** "/staff/students/<uuid>/edit" becomes "/staff/students/:id/edit". */
+export const patternOf = (p: string) => p.replace(UUID, ":id");
+
+export const isExcluded = (p: string) => EXCLUDE.some((re) => re.test(p));
+
+/** App path without query, hash or trailing slash ("/" stays "/"); null when not an internal path. */
+export function normalise(p: string): string | null {
+  if (!p.startsWith("/") || p.startsWith("//")) return null;
+  const clean = p.split("#")[0].split("?")[0];
+  return clean.length > 1 ? clean.replace(/\/+$/, "") : clean;
+}
+
+export const inRole = (role: Role, p: string) => ROLES[role].prefixes.some((x) => p === x || p.startsWith(`${x}/`));

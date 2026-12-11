@@ -1,0 +1,159 @@
+name: Design demo (GitHub Pages)
+
+# Clickable design demo (ADR 0015, issue #349): a static snapshot of the seeded app. On every push to
+# main (and on manual dispatch) it seeds a throwaway Postgres, builds and starts the real app under
+# the Pages project path, signs in as the seed owner, teacher and a parent, saves the rendered
+# screens, scans the result for anything that must not be public, smoke-tests it from a plain file
+# server, and (when Pages is switched on) publishes it.
+#
+# Switching it on is the repository owner's job, once: Settings > Pages > Source: GitHub Actions, then
+# a repository variable DEMO_PAGES=on. Until then this workflow builds, scans and uploads the site as
+# an artifact ("github-pages") and skips the deploy job, so main stays green.
+#
+# No repository secrets are used. Every value below is a throwaway literal for the CI database.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - ".github/workflows/demo.yml"
+      - "scripts/design/**"
+      - "next.config.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+# Runners are pinned to ubuntu-24.04, like ci.yml (Playwright's --with-deps fails on 26.04).
+jobs:
+  build:
+    name: Build, scan and smoke-test the demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Throwaway CI-only superuser, used only to bootstrap the roles below.
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://iem_app:ci_app_pw@localhost:5432/iem
+      DATABASE_OWNER_URL: postgres://iem_owner:ci_owner_pw@localhost:5432/iem
+      APP_ROOT_DOMAIN: localhost:3000
+      # The site is served at https://<owner>.github.io/<repo>/.
+      DEMO_BASE_PATH: /${{ github.event.repository.name }}
+      NEXT_TELEMETRY_DISABLED: 1
+      # Local, fake values for the app that is crawled (see docs/design/README.md).
+      PORT: 3000
+      TRUSTED_PROXY_HOPS: 1
+      DEPLOY_ENV: test
+      OTP_CHANNEL: fake
+      AUTH_EMAIL_HMAC_KEY: ci-demo-only-email-hmac-key-not-secret
+      FILE_STORAGE_DIR: /tmp/iem-demo-files
+      FEATURE_IMPORT_WIZARD: "on"
+      FEATURE_PORTAL_CONSENT: "on"
+      FEATURE_SESSION_CHANGES: "on"
+      FEATURE_STUDENT_MOVE: "on"
+      FEATURE_WEEKLY_CALENDAR: "on"
+      FEATURE_TEACHER_AVAILABILITY: "on"
+      FEATURE_LEAVE_REQUESTS: "on"
+      FEATURE_SUBSTITUTES: "on"
+      FEATURE_CLOSURE_REPLAN: "on"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Create roles and database
+        env:
+          PGPASSWORD: postgres
+        run: >-
+          psql -h localhost -U postgres -d postgres
+          -v owner_password=ci_owner_pw -v app_password=ci_app_pw -v db_name=iem
+          -f scripts/db/bootstrap.sql
+      - run: pnpm db:migrate
+      - run: pnpm db:seed # generated sample data only
+      - name: Build the app under the Pages path
+        run: pnpm build
+      - name: Get Playwright version
+        id: pw
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+      - name: Install Playwright browser and system dependencies
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Install Playwright system dependencies (browser cached)
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - name: Start the app
+        run: |
+          mkdir -p "$FILE_STORAGE_DIR"
+          nohup pnpm start > app.log 2>&1 &
+          for i in $(seq 1 40); do
+            if curl -fsS -o /dev/null "http://localhost:3000${DEMO_BASE_PATH}/api/health"; then exit 0; fi
+            sleep 2
+          done
+          cat app.log
+          echo "The app did not answer in time" >&2
+          exit 1
+      - name: Add a sample approved leave (so the cover list and the substitute picker have rows)
+        # Same flow as the visual guide: the seed teacher requests leave for next week and the seed
+        # owner approves the branch 1 part, in this throwaway database only (#359). The pictures it
+        # writes stay in the runner and are not used.
+        run: pnpm exec tsx scripts/design/capture-screens.mts --only=leave
+      - name: Crawl, assemble and scan the demo site
+        run: pnpm demo:build
+      - name: Smoke test (scripts on)
+        id: smoke
+        continue-on-error: true
+        run: pnpm demo:check
+      - name: Fall back to a site without scripts
+        if: steps.smoke.outcome == 'failure'
+        run: |
+          echo "::warning title=Design demo::The smoke test failed with scripts on; publishing the demo without scripts (links only)."
+          pnpm demo:build --no-js
+          pnpm demo:check --no-js
+      - name: Show the app log on failure
+        if: failure()
+        run: cat app.log || true
+      - name: Upload the site (artifact, and the Pages source)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: demo-site
+          retention-days: 7
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    # Only on main, and only once the owner has enabled Pages and set the variable DEMO_PAGES=on.
+    if: ${{ vars.DEMO_PAGES == 'on' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

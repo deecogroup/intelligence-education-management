@@ -1,0 +1,79 @@
+// Which permission each staff navigation section needs (issue #6). A section missing here, or
+// mapped to null, is open to every signed-in staff member (its feature adds a check when it
+// ships). Pages check it with authorize(); the database checks the data again.
+import type { PermissionAction, PermissionResource } from "./map";
+
+export type SectionPermission = { action: PermissionAction; resource: PermissionResource } | null;
+
+export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
+  "": null,
+  // Lead pipeline (issue #108): the student-records roles; HR and teachers are refused (403).
+  leads: { action: "read", resource: "leads" },
+  students: { action: "read", resource: "students" },
+  enrolments: { action: "read", resource: "enrolments" },
+  // Renewal list (issue #127): owner, branch managers, sales and the accountant (read only); HR and teachers: 403.
+  renewals: { action: "read", resource: "renewals" },
+  courses: { action: "read", resource: "courses" },
+  classes: { action: "read", resource: "classes" },
+  // Weekly calendar (issue #140): office roles and HR read; teachers are refused (their own week is the timetable).
+  schedule: { action: "read", resource: "schedule_calendar" },
+  rooms: { action: "read", resource: "rooms" },
+  // Room calendar (issue #107): every staff role; a teacher reads only their own bookings and sessions.
+  "rooms/calendar": { action: "read", resource: "room_bookings" },
+  holidays: { action: "read", resource: "holidays" },
+  teachers: { action: "read", resource: "teachers" },
+  // Teacher availability grid (issue #103): every office role reads its branches; teachers are refused here (their editor is /teacher/availability).
+  "teachers/availability": { action: "read", resource: "teacher_availability" },
+  // Leave inbox (issue #105): owner, branch managers and HR (HR view only); sales, accountants and teachers (My leave) are refused.
+  leave: { action: "read", resource: "leave_requests" },
+  // The branch's "needs substitute" list (issue #105): owner and branch managers.
+  "leave/cover": { action: "read", resource: "leave_decisions" },
+  // Payroll (issue #142): owner, accountants, HR and branch managers (their branches); sales and teachers: 403.
+  payroll: { action: "read", resource: "teacher_pay" },
+  // Teacher pay rates list (issue #306): the pay readers; teachers and sales: 403.
+  "payroll/rates": { action: "read", resource: "teacher_pay" },
+  tuition: { action: "read", resource: "tuition" },
+  "tuition/ledger": { action: "read", resource: "tuition" },
+  "tuition/overdue": { action: "read", resource: "tuition" },
+  "tuition/tasks": { action: "read", resource: "tuition" },
+  "tuition/pause-returns": { action: "read", resource: "pauses" },
+  // Commission (issue #152): owner, branch managers, accountants (their branches) and sales (own lines);
+  // HR and teachers are refused. The unassigned-payments list: owner, branch managers, accountants.
+  commission: { action: "read", resource: "commission" },
+  "commission/unassigned": { action: "read", resource: "commission_unassigned" },
+  // Commission statements (issue #153): the commission readers; approvals: the owner.
+  "commission/statements": { action: "read", resource: "commission_statements" },
+  "commission/approvals": { action: "read", resource: "commission_statement_approval" },
+  // Monthly sales targets (issue #150): owner, branch managers, accountants; sales see their own.
+  // Sales dashboard (issue #164): the same roles; sales see only their own figures.
+  "commission/dashboard": { action: "read", resource: "sales_dashboard" },
+  "commission/targets": { action: "read", resource: "sales_targets" },
+  // Promotions (issue #110): owner, branch managers, accountants and sales (active only); HR and teachers: 403.
+  promotions: { action: "read", resource: "promotions" },
+  // Message log (issue #131): owner and branch managers; accountant, HR, sales and teachers: 403.
+  messages: { action: "read", resource: "message_log" },
+  reports: null,
+  // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
+  "reports/earned-outstanding": { action: "read", resource: "finance_reports" },
+  // Reports > Finance > Cash collected, refunds, transfers and pauses (issue #167): the same roles.
+  "reports/cash-collected": { action: "read", resource: "finance_reports" },
+  "reports/pay-commission": { action: "read", resource: "pay_report" },
+  // Reports > Students (issue #169): owner, branch managers, accountants and sales (counts, no money); HR and teachers: 403.
+  "reports/students": { action: "read", resource: "student_reports" },
+  settings: { action: "read", resource: "settings" },
+  // Center rules (issue #78, ADR 0013): the owner edits, branch managers read; everyone else is refused.
+  "settings/rules": { action: "read", resource: "center_rules" },
+  // Commission rules (issue #151, defaults row 36): the owner edits; accountants and branch managers read;
+  // sales only when the center allows it (the page and the nav check the setting too); HR and teachers: 403.
+  "settings/commission-rules": { action: "read", resource: "commission_rules" },
+  // Users (issue #77, ADR 0004 §10): the owner only (resource `users`); everyone else is refused (403).
+  "settings/users": { action: "read", resource: "users" },
+  // Audit log (issue #180): the owner only (the `settings` resource); everyone else is refused (403).
+  "settings/audit-log": { action: "read", resource: "settings" },
+  // Usage (issue #182): the owner only (the `usage` resource); everyone else is refused (403).
+  "settings/usage": { action: "read", resource: "usage" },
+};
+
+export function staffSectionPermission(segment: string): SectionPermission {
+  return Object.hasOwn(STAFF_SECTION_PERMISSIONS, segment) ? STAFF_SECTION_PERMISSIONS[segment] : null;
+}

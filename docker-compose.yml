@@ -1,0 +1,90 @@
+# Local development only. Generated sample data only; never real customer data.
+# `docker compose up --build`: db -> migrate (one-shot: migrations, pg-boss schema + seed) -> app
+# and worker (message queue, fake channel).
+# The passwords below are local-only and match .env.example.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      # Local-only superuser, used only by the init script to create iem_owner and iem_app.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      # Localhost only, so the database is never reachable from the network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./scripts/db/bootstrap.sql:/bootstrap/bootstrap.sql:ro
+      - ./scripts/db/docker-init.sh:/docker-entrypoint-initdb.d/10-bootstrap.sh:ro
+    healthcheck:
+      # Over TCP (not available while the init script runs) and only once the app role exists,
+      # so dependants never start against a half-initialised database.
+      test:
+        - CMD-SHELL
+        - psql -h 127.0.0.1 -U postgres -d iem -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'iem_app'" | grep -q 1
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  migrate:
+    # One-shot: applies pending migrations, then replaces the fake seed tenants (mau-a, mau-b).
+    # Safe to re-run on every `up`.
+    build:
+      context: .
+      target: tools
+    environment:
+      # Migration owner role: NOT superuser, NOT BYPASSRLS.
+      DATABASE_OWNER_URL: postgres://iem_owner:dev_owner_pw@db:5432/iem
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build: .
+    environment:
+      # App role: row-level security always applies.
+      DATABASE_URL: postgres://iem_app:dev_app_pw@db:5432/iem
+      APP_ROOT_DOMAIN: localhost:3000
+      # Required in production builds. No reverse proxy locally: the client IP is not recorded.
+      TRUSTED_PROXY_HOPS: "0"
+      # Required in production builds. Public, local-only value; real environments take it
+      # from the secret store.
+      AUTH_EMAIL_HMAC_KEY: local-compose-only-email-hmac-key-not-secret
+      # A local stack, not a deployment: dev-only pages and the fake one-time code channel
+      # (ADR 0009). Without it the production image counts as production.
+      DEPLOY_ENV: development
+      # Private uploaded files (imports), kept in a named volume.
+      FILE_STORAGE_DIR: /var/lib/iem/files
+    volumes:
+      - app-files:/var/lib/iem/files
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    # Message queue worker (#80): delivers queued family messages through the fake channel
+    # (nothing leaves the stack; delivered texts show on /dev/outbox).
+    build:
+      context: .
+      target: worker
+    environment:
+      # App role, like the web app (ADR 0011 §7): row-level security always applies.
+      DATABASE_URL: postgres://iem_app:dev_app_pw@db:5432/iem
+      # The image runs with NODE_ENV=production, so the same required variables as the app.
+      APP_ROOT_DOMAIN: localhost:3000
+      TRUSTED_PROXY_HOPS: "0"
+      AUTH_EMAIL_HMAC_KEY: local-compose-only-email-hmac-key-not-secret
+      # A local stack: the fake channel (MESSAGE_CHANNEL defaults to fake outside production).
+      DEPLOY_ENV: development
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  app-files:

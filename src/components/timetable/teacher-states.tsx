@@ -1,0 +1,27 @@
+import { UserXIcon } from "lucide-react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+
+/** A login with the role teacher but no active teacher profile linked to it (issue #40 AC8). */
+export function NoTeacherProfileState() {
+  const t = useTranslations("timetable.noProfile");
+  return <EmptyState icon={<UserXIcon aria-hidden />} title={t("title")} description={t("body")} className="text-balance" />;
+}
+
+/** The owner or a branch manager on a teacher screen: their way in is the teacher list. */
+export function NotTeacherState() {
+  const t = useTranslations("timetable.notTeacher");
+  return (
+    <EmptyState
+      title={t("title")}
+      description={t("body")}
+      action={
+        <Button asChild variant="outline" size="lg">
+          <Link href="/staff/teachers">{t("link")}</Link>
+        </Button>
+      }
+    />
+  );
+}
