@@ -2715,6 +2715,17 @@ export async function insertPayRateFixture(
   );
 }
 
+/**
+ * Last day of the latest approved pay period of the center (what the pay-rate screen warns about), or
+ * null when none. Approved periods can never be deleted, so other specs leave far-future ones behind.
+ */
+export async function lastApprovedPayrollEnd(t: SeedCenter): Promise<string | null> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select max(ends_on)::text as last from payroll_period where tenant_id = ${t.id} and status = 'approved'`)) as unknown as { last: string | null }[];
+    return r?.last ?? null;
+  });
+}
+
 /** The stored pay rates of a teacher, oldest start first. */
 export async function payRatesOf(t: SeedCenter, teacherId: string): Promise<PayRateRow[]> {
   return asOwner(

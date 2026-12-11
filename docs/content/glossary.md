@@ -307,6 +307,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `score` | Điểm | | |
 | `scoreScale` | Thang điểm | | Scale a class test is marked on (#173), e.g. "Thang điểm 10", with a maximum (`maxScore`, Điểm tối đa). Decimal comma: 7,5. |
 | `classAssessment` | Bài kiểm tra của lớp | | One class test (kind, date, scale) with a score per student (#173). Staff: Lớp học > tab Bài kiểm tra; teachers: button on the session page. |
+| `learningResults` | Kết quả học tập | Điểm số | Portal: page title and menu entry for a student's class test scores (#174). |
+| `learningResultsTab` | Kết quả | | Short label of the third tab on the portal learning pages (Bài học, Chương trình học, Kết quả). |
 
 ## 7. Tuition, payments and finance
 
@@ -355,6 +357,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `earnedSeriesLabel` | Doanh thu đã ghi nhận · Học phí thu trước · Công nợ | Doanh thu trong tháng, Thu trước | Chart legend and bar labels on the earned and outstanding report always use the full terms, never "Thu trước" (reads as cash collected) or bare "Doanh thu". The legend may carry the period ("Doanh thu đã ghi nhận trong tháng") to tell it from lũy kế; short bar labels use the bare term. Earned revenue is not cash; cash is "Đã thu" on the cash report. |
 | `businessOverview` | Hiệu quả kinh doanh | Báo cáo kinh doanh, Dashboard | Owner menu entry and hub (#156); first section `moneyOverview` "Tiền và doanh thu" (owner money overview). |
 | `cashCollected` | Tiền đã thu | Doanh thu (bare), Thu | Cash received in the month. On the owner money overview it always sits next to "Doanh thu đã ghi nhận" so the two read as different things; the card hint says earned revenue is not cash. |
+| `cashNet` | Thu sau hoàn | Thu ròng, Doanh thu thuần | Cash collected minus approved refunds of the same month and branch; may be negative (02-customers-courses-tuition.md). Same term on the cash report tile, table column and Excel export (#385). |
 | `discountApplied` | Giảm giá đã áp dụng | Giảm giá (bare), Khuyến mãi | Promotion discount lines saved with the enrolment price, counted in the month the price was saved (defaults row 282). |
 | `overdueByAge` | Quá hạn theo số ngày | Nợ xấu, Tuổi nợ | Buckets `0–7 ngày`, `8–30 ngày`, `Trên 30 ngày`, counted to today; "Tính đến hôm nay, {date}". |
 | `sameMonthLastYear` | Cùng kỳ năm trước | Năm ngoái | Change line against the same month a year before; the other line is "Tháng trước". Format "Tháng trước: +1,2 triệu (+5%)", zero base "Tháng trước: 0". |
@@ -479,6 +482,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `branchComparison` | So sánh chi nhánh | | Title of the branch comparison chart; shown only to users with more than one branch. |
 | `provisional` | Tạm tính | | Label on figures that include drafts or an unfinished month, always with a pattern, never colour alone. Statements keep "Bản nháp". Confirmed by `ux-content`. |
 | `commissionUnfiled` | Chưa vào bảng | Chưa lập bảng, Chưa chốt | A commission line earned but not yet on any commission statement. Always provisional: legend and accessible name say "Tạm tính (chưa vào bảng)"; the short form appears only on chart labels with the dotted pattern. Counted in the month it arose, never added to approved totals. |
+| `payrollTotalPeriod` | Tổng lương kỳ | | Tile of the payroll dashboard (#390): approved plus draft pay of the period; "Tạm tính" while a draft or an unpriced session is in it. |
+| `payrollHasDraft` | Có bản nháp | | Tile of the payroll dashboard: the draft part of the period, with the word "Bản nháp". |
 | `payDraftMixed` | Tạm tính (có bản nháp) | Có bản nháp | A payroll row whose total includes a draft part. |
 | `previousZero` | Kỳ trước: 0 | | Shown on a figure card when the previous period is 0, instead of a percentage change. Confirmed by `ux-content`. Also used on the earned and outstanding report (single month: the previous period is the month before). |
 | `changeVsPrevious` | so với kỳ trước | | After a signed change on a figure card: `+3 (+12%) so với kỳ trước`. |

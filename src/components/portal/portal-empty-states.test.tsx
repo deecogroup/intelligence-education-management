@@ -126,6 +126,14 @@ describe("other portal pages with no data", () => {
     expect(html).toContain("Chưa có kết quả");
   });
 
+  it("a result whose class name is unknown still renders, without a class line", () => {
+    const item = { id: "r1", kind: "mid_course", date: "2026-10-15", className: null, score: "7,5", maxScore: "10", scale: null, level: null, comment: null };
+    const html = wrap(<PortalResultsView data={{ status: "ok", kind: "guardian", ...one, items: [item] } as unknown as Extract<PortalResults, { status: "ok" }>} />);
+    noRawKeys(html);
+    expect(html).toContain('data-testid="portal-result"');
+    expect(html).not.toContain("null");
+  });
+
   it("payments", () => {
     const html = wrap(<PortalPaymentsView data={{ status: "ok", kind: "guardian", ...one, data: { enrolments: [], entries: [] } } as Extract<PortalPaymentsPage, { status: "ok" }>} />);
     noRawKeys(html);

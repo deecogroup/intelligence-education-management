@@ -10,7 +10,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "@playwri
 import { sql } from "drizzle-orm";
 import { createDb } from "../../src/db/client";
 import { withTenant } from "../../src/db/tenant";
-import { SEED_TENANTS } from "../db/seed-data.mts";
+import { firstRosteredEnrolment, SEED_TENANTS } from "../db/seed-data.mts";
 
 export const BASE = new URL(process.env.CAPTURE_BASE_URL ?? "http://localhost:3000");
 /** The path prefix the app was built with (`DEMO_BASE_PATH`), without a trailing slash; "" normally. */
@@ -152,7 +152,7 @@ export function eligibleGuardianPhones(): string[] {
   // each branch) belong to these students; their guardians come first so "Kết quả học tập" (#174) is not empty.
   const withResult = new Set(
     SEED_TENANTS[0].branches.flatMap((b) => {
-      const ce = r.schedule.classEnrolments.find((x) => x.branchId === b.id && r.students.find((s) => s.id === x.studentId)?.branchId === b.id);
+      const ce = firstRosteredEnrolment(r, b.id);
       return ce ? [ce.studentId] : [];
     }),
   );

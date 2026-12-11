@@ -213,6 +213,26 @@ function loginScope(tx: Tx, ctx: PermissionContext) {
 }
 
 /**
+ * Logins linked to a teacher profile, with the profile's branches (issue #370). One query; no pay
+ * data. Key: the login's id (`app_user.id`). Used by the staff user screen, which never reads the
+ * teacher tables itself.
+ */
+export async function linkedTeacherProfiles(tx: Tx, tenantId: string): Promise<Map<string, { teacherId: string; branchIds: string[] }>> {
+  const rows = await tx
+    .select({ userId: teacher.appUserId, teacherId: teacher.id, branchId: teacherBranch.branchId })
+    .from(teacher)
+    .leftJoin(teacherBranch, and(eq(teacherBranch.tenantId, teacher.tenantId), eq(teacherBranch.teacherId, teacher.id)))
+    .where(and(eq(teacher.tenantId, tenantId), isNotNull(teacher.appUserId)));
+  const out = new Map<string, { teacherId: string; branchIds: string[] }>();
+  for (const r of rows) {
+    const entry = out.get(r.userId!) ?? { teacherId: r.teacherId, branchIds: [] };
+    if (r.branchId && !entry.branchIds.includes(r.branchId)) entry.branchIds.push(r.branchId);
+    out.set(r.userId!, entry);
+  }
+  return out;
+}
+
+/**
  * Staff logins that may be linked to a profile: active users with role `teacher` who are not
  * linked to a profile yet (plus `keepId`, the login of the profile being edited), and who work
  * at one of the user's manageable branches (owner: all). Names and emails only.

@@ -457,7 +457,7 @@ getWeeklyCalendar(tx, ctx, { branchId, weekStart /* any local date; its Monday i
 | `session` | tenant | the `anonymous` actor, or the user's own rows; the owner may also read and delete other staff sessions | S I D, U on `last_seen_at`, `idle_expires_at` (`0006_auth_sessions`) |
 | `user_credential` (`0008`) | tenant | the `anonymous` actor (sign-in, invite, reset) or own row only | S I U D |
 | `app_user` (`0118`) | tenant read | writes (restrictive, `TO iem_app`): INSERT and DELETE the owner (`user` actor, role owner); UPDATE the owner, or the anonymous actor for `last_login_at` only (trigger `app_user_guard`, which also keeps `id`, `tenant_id`, `created_at`). Trigger `app_user_last_owner_guard` (every role): never zero active owners (23514, constraint `app_user_last_active_owner`, advisory lock per center). Trigger `app_user_status_effects` (definer): leaving `active` deletes the login's sessions; `disabled` or an email change ends its live invitation link | S I U D |
-| `user_branch` (`0118`) | tenant read | INSERT, DELETE (restrictive, `TO iem_app`): `app_user_branch_write_allowed(user_id, branch_id)` = the owner, or HR / a branch manager for a login with role `teacher` at a branch they hold (teacher-profile sync, #36, #106); no UPDATE grant. Every other role and the `anonymous`, `system` and `platform` actors are refused (#196 AC1, tested in `tests/db/db-rule-hardening.test.ts`; a platform grant waits for the platform-admin issue, ADR `0006` §5) | S I D |
+| `user_branch` (`0118`, `0130`) | tenant read | INSERT, DELETE (restrictive, `TO iem_app`): `app_user_branch_write_allowed(user_id, branch_id)` = the owner, or HR / a branch manager for a login with role `teacher` **linked to a teacher profile** (since `0130`, #370) at a branch they hold (teacher-profile sync, #36, #106); no UPDATE grant. Every other role and the `anonymous`, `system` and `platform` actors are refused (#196 AC1, tested in `tests/db/db-rule-hardening.test.ts`; a platform grant waits for the platform-admin issue, ADR `0006` §5) | S I D |
 | `login_attempt` (`0006_auth_sessions`) | tenant | the `anonymous` actor only (restrictive policy `login_attempt_anonymous_only`, `0008` migration): no signed-in user and no `system` job reads or writes it | S I D |
 | `code_check_failure` (`0010_portal_sign_in_hardening`) | tenant | the `anonymous` actor only (restrictive `code_check_failure_anonymous_only`), like `login_attempt`; IP buckets only (CHECK) | S I D |
 
@@ -1133,7 +1133,7 @@ and triggers use). No audit actions. Tested as `iem_app` in
 | `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher, each only for the types of its role (`app_message_type_allowed`, `MESSAGE_TYPES_BY_ROLE`, ADR `0011` §3: no tuition messages from teachers), with `requested_by` = self and only a queued request (`params = '{}'`, `occasion = ''`; no text, status, channel, template, cost, provider id, error, attempt); for every actor the recipient belongs to the branch (`app_message_recipient_in_branch`: student's home branch or an enrolment there; a guardian linked to the student, and only for owner, branch manager, accountant, sales or `system`, so a teacher enqueues student recipients only); for staff the related record exists, is in the branch and belongs to the student (`app_message_related_belongs`); `related_type` in `MESSAGE_RELATED_TYPES`, the related type the message type's own (`message_type_related_check`, `MESSAGE_RELATED_TYPE_OF`) and a consent request only to a guardian (CHECKs, every actor); UPDATE: `system` only (since `0096` also the owner's or a branch manager's one retry of a `failed` row, see "Migrated: message log"); DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
 | `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE: `anonymous` only (since `0040` also `system` when `current_user` is the owner role, i.e. inside `app_portal_link_create`); DELETE: `anonymous`, used or expired links only (cleanup); INSERT: `system` only (plain INSERT, no `RETURNING`); since `0040` these policies bind only the definers `app_portal_link_create`/`app_portal_link_redeem` (the app role keeps DELETE and SELECT of `tenant_id` and `expires_at`, see "Migrated: signed portal links"); `expires_at` at most 30 days after `created_at` (CHECK); trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | D, S on `tenant_id`, `expires_at` (since `0040`; was S I D, U on `used_at`, `expires_at`) |
 | `staff_message` | Platform (integrations) | tenant | SELECT: `system`, or the owner; INSERT: `system` (any type), or the owner filing a `staff_invitation` request (`queued`, no delivery facts, `requested_by` = self), or the anonymous actor inside a definer (`current_user = 'iem_owner'`, i.e. `app_password_reset_request`, `0114`) filing a queued `password_reset` with no requester; UPDATE: `system` only, delivery columns only (column grant); DELETE: nobody (restrictive `USING (false)`); policies have no `TO`, so they bind definers too; trigger `staff_message_guard` (final statuses frozen except the late outcome of `send_unknown`, attempts never down, provider id and cost never replaced); no address, text or link on the row (`0112`, ADR `0011` §9) | S I, U on the delivery columns |
-| `password_reset_token` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only), or `system` inside a definer; INSERT: `system` inside a definer (`app_password_reset_mint`); UPDATE: anonymous or `system` inside a definer, and trigger `password_reset_token_guard` (a row only ends, once); DELETE: anonymous inside a definer (cleanup). One live link per login (partial unique index). Hash only (`0114`, ADR `0004` §9) | S (`tenant_id`) |
+| `password_reset_token` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only), or `system` or the owner actor inside a definer; INSERT: `system` inside a definer (`app_password_reset_mint`); UPDATE: anonymous or `system` inside a definer, or the owner actor inside `app_user_status_effects` ending live links as `email_changed` on an email change (`0130`, #370), and trigger `password_reset_token_guard` (a row only ends, once); DELETE: anonymous inside a definer (cleanup). One live link per login (partial unique index). Hash only (`0114`, ADR `0004` §9) | S (`tenant_id`) |
 | `staff_invitation_token` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only), or any actor inside a definer; INSERT: `system` inside a definer (`app_staff_invitation_mint`); UPDATE: any actor inside a definer (mint, redeem, the resend trigger on `staff_message`, the status/email trigger on `app_user`), and trigger `staff_invitation_token_guard` (a row only ends, once); DELETE: anonymous inside a definer (cleanup). One live link per login (partial unique index); 72 hours (CHECK). Hash only (`0118`, ADR `0004` §10) | S (`tenant_id`) |
 | `password_reset_request` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only); INSERT, DELETE: anonymous inside a definer (`app_password_reset_request`, `app_password_reset_cleanup`); UPDATE: nobody. Email HMAC and IP bucket only, no user id (`0114`) | S (`tenant_id`) |
 
@@ -10381,7 +10381,7 @@ exists (every offer has one), deletes the `waiting_list.minimum_reached` notific
 trigger, the column grant and the two columns (entries stay), and restores 0087's guard, 0063's
 `app_import_used_records`, 0113's notification lists and 0121's audit list verbatim.
 `ROLLBACK_0122` (`tests/db/rollback-0122.ts`) runs `ROLLBACK_0124` (#361, idx 98; which runs
-`ROLLBACK_0125`, #146, idx 99, first, which runs `ROLLBACK_0129`, #196, idx 100, first, which runs `ROLLBACK_0131`, #139, idx 101, first) first, then clears the entries; `REAPPLY_0122` = `UP_0122` +
+`ROLLBACK_0125`, #146, idx 99, first, which runs `ROLLBACK_0129`, #196, idx 100, first, which runs `ROLLBACK_0130`, #370, idx 101, first, which runs `ROLLBACK_0131`, #139, idx 102, first) first, then clears the entries; `REAPPLY_0122` = `UP_0122` +
 `REAPPLY_0124`. `ROLLBACK_0121`
 (`tests/db/rollback-0121.ts`) now runs it first and `REAPPLY_0121` (= `UP_0121` + `REAPPLY_0122`)
 re-applies it last, so every older chain (`ROLLBACK_0120` and before) inherits it through 0121. Tests: `tests/db/waiting-list-opening.test.ts` (offer stamping, final statuses, alert
@@ -10573,9 +10573,9 @@ Rollback `drizzle/down/0125_next_level_proposal.sql` refuses while a `class.next
 entry or a `next_level` renewal exists (every confirmed proposal has the entry; renewals and their
 tasks are never deleted by a rollback), then drops the function, the guard and the column with its
 key, index and CHECK and restores 0063's due reason list and 0122's audit action list verbatim.
-`ROLLBACK_0125` (`tests/db/rollback-0125.ts`) runs `ROLLBACK_0129` (#196, idx 100; which runs
-`ROLLBACK_0131`, #139, idx 101, first) first, then clears the entries, the `next_level` renewals
-and their tasks; `REAPPLY_0125` = `UP_0125` + `REAPPLY_0129`. `ROLLBACK_0124` now runs it first and `REAPPLY_0124` (= `UP_0124` + `REAPPLY_0125`)
+`ROLLBACK_0125` (`tests/db/rollback-0125.ts`) clears the entries, the `next_level` renewals and their
+tasks first (after `ROLLBACK_0129`, #196, idx 100, which is newer and itself runs `ROLLBACK_0130`,
+#370, idx 101, first, which in turn runs `ROLLBACK_0131`, #139, idx 102, first; `REAPPLY_0125` = `UP_0125` + `REAPPLY_0129`); `ROLLBACK_0124` now runs it first and `REAPPLY_0124` (= `UP_0124` + `REAPPLY_0125`)
 re-applies it last, so every older chain inherits it through 0124 and 0122. Tests:
 `tests/db/next-level-proposal-schema.test.ts` (link rules, guard, function: roles, other branch and
 tenant, cancelled, course not offered, input, existing renewal untouched, renewed at once, task
@@ -10899,6 +10899,104 @@ the cancelled messages are visible to the owner in the staff message records onl
 - Tests: unit for both actions' state codes; the service returns `too_long` without a query.
   Defaults row 286.
 
+### Migrated: staff users follow-ups (issue #370, `drizzle/0130_staff_users_followups.sql`)
+
+Follow-ups from the #77 review. Database part (done in 0130, AC2 and AC3):
+
+- **AC2, `user_branch` exception narrowed.** `app_user_branch_write_allowed` (0118) keeps the
+  owner unchanged; the HR / branch-manager exception now needs a `teacher` login **linked to a
+  teacher profile** (`teacher.app_user_id` = the login; index `teacher_tenant_app_user_key`) at a
+  branch the caller holds. Unlinked teacher logins, other roles' logins and other branches are
+  the owner's alone (42501 on INSERT, 0 rows on DELETE). The teacher service already writes the
+  profile's link before the login's `user_branch` rows in the same transaction (#36, #106), so
+  it is unaffected; unlinking a profile takes the exception away for that login.
+- **AC3, an email change ends live reset links.** In the database: `app_user_status_effects`
+  (0118's AFTER UPDATE OF status, email trigger, `SECURITY DEFINER`) also ends every live
+  `password_reset_token` of the login as `email_changed` (new value in
+  `PASSWORD_RESET_TOKEN_END_REASONS`) when the email changes, whatever the status.
+  `password_reset_token_select` / `_update` gain one clause each for exactly that: the owner
+  actor inside a definer (`current_user = 'iem_owner'`), ending as `email_changed` only; the app
+  role still has no privilege beyond `SELECT (tenant_id)`. `app_password_reset_check` answers
+  `expired` for every unused ended link (the redeem already did). The delivery race (address read,
+  then an email change, then the minted link committed) is closed in
+  `app_staff_message_recipient`, now `VOLATILE` and `FOR SHARE OF` the login's row: an email change
+  waits for the delivery transaction and then ends the link it minted, or the delivery waits and
+  reads the new address (invitations benefit the same way). A reset email requested before the
+  change and not yet sent goes to the **new** address (defaults row 301). No audit action: the
+  owner's `user.updated` (`fields: ["email"]`) is written in the same transaction by `updateUser`.
+  No app change is needed for AC3.
+- Journal idx 101, `when` 1796926000000, snapshot `0130_snapshot.json` chained after
+  `0129_snapshot.json` (0129_db_rule_hardening, #196, idx 100); 0123, 0126, 0127 and 0128 are
+  reserved by other open work and whichever merges later rechains (idx, `when`, prevId, rollback
+  chain). 0129's restrictive `teacher_not_anonymous` does not touch it: the narrowed
+  `app_user_branch_write_allowed` reads `teacher` only for a `user` actor, and the changed definers
+  run as the owner role and do not read `teacher`. Rollback
+  (`drizzle/down/0130_staff_users_followups.sql`) restores 0118's two functions, 0114's check and
+  token policies and 0124's recipient read verbatim, and rewrites links ended as `email_changed`
+  to `replaced` (still ended; both answer `expired`). `ROLLBACK_0130` (`tests/db/rollback-0130.ts`);
+  `ROLLBACK_0129` (`tests/db/rollback-0129.ts`) runs it first and `REAPPLY_0129` (= `UP_0129` +
+  `REAPPLY_0130`) re-applies it last; `ROLLBACK_0125` and `ROLLBACK_0124` reach it through
+  `ROLLBACK_0129`. 0131 (schedule change messages, #139, idx 102) is newer: `ROLLBACK_0130` runs
+  `ROLLBACK_0131` first and `REAPPLY_0130` (= `UP_0130` + `REAPPLY_0131`) re-applies it last.
+  Tests: `tests/db/staff-users-followups.test.ts`.
+
+#### Contract: AC1, the edit dialog for a login linked to a teacher profile (no migration)
+
+Builder: `platform-engineer` (user administration, #77). Defaults row 300.
+
+- **Cross-slice read (slice C owns `teacher`, `teacher_branch`).** New documented function in
+  `src/features/teachers/service.ts`:
+
+  ```ts
+  /** Logins linked to a teacher profile, with the profile's branches. One query; no pay data. */
+  export async function linkedTeacherProfiles(
+    tx: Tx,
+    tenantId: string,
+  ): Promise<Map<string, { teacherId: string; branchIds: string[] }>>; // key: app_user id
+  ```
+
+  One query (`teacher` left join `teacher_branch` on `(tenant_id, teacher_id)`, `app_user_id is
+  not null`), grouped in code; no N+1. Readable for the owner (both tables are tenant-wide reads
+  for staff). `src/features/users` imports this function only, never the tables.
+- **`UserItem`** (`src/features/users/service.ts`) gains
+  `teacherProfile: { teacherId: string; branchIds: string[] } | null`, filled by `listUsers` from
+  `linkedTeacherProfiles` (null for every non-teacher login and every unlinked teacher login).
+- **Dialog (`UserFormDialog`, edit mode only, `user.teacherProfile` not null):**
+  1. A note under the role field, always shown: the login is linked to a teacher profile; its
+     role stays `teacher` while linked (the role select is disabled; the server keeps answering
+     `users.teacher_linked` if it is sent anyway); branches added or removed on the teacher
+     profile are applied to the login automatically. Key `users.form.teacherLinkedNote`.
+  2. A warning under the branches fieldset, shown live while the selection drops one or more
+     branches that are in `teacherProfile.branchIds`: names those branches and says the teacher
+     will not see their classes there; the profile keeps the branch. Key
+     `users.form.teacherBranchRemovedWarning` with `{branches}` (comma-separated names). It does
+     **not** block saving (defaults row 300). `role="status"` / `aria-live="polite"`, linked from
+     the fieldset's `aria-describedby`; warning colour from the design tokens, not an error.
+  3. Saving is unchanged: `updateUser` keeps its rules and audit (`user.branches_changed` holds old
+     and new ids). No new server-side refusal.
+- Copy by `ux-content` from the glossary (`hồ sơ giáo viên`, `chi nhánh`); no hard-coded strings.
+- Tests: unit for the "removed branches still on the profile" helper (pure function in
+  `src/features/users/form.ts`, e.g. `branchesStillOnProfile(selected, profileBranchIds)`); DB
+  test that `listUsers` returns `teacherProfile` for the seed teacher login and null for others,
+  with one query regardless of the number of logins; Playwright: open the seed teacher login,
+  see the note, untick a profile branch, see the warning, save succeeds.
+
+#### Contract: AC4, the users table at 1280 px (no migration)
+
+- At 1280 px (`lg` and up, the table view) every email shows on one line and the row actions
+  never wrap. Chosen layout: **row action menu**. The actions column holds one icon button
+  (`DropdownMenu` from `src/components/ui/dropdown-menu.tsx`, trigger `aria-label`
+  "{actions.menu}: {fullName}", `data-testid="user-actions"`) whose items are the existing
+  actions with their existing `data-testid`s (`user-edit`, `user-resend`, `user-deactivate`,
+  `user-reactivate`) and the same visibility rules; the last-owner hint stays on the disabled
+  deactivate item. The email cell is `whitespace-nowrap` (no `break-all` at this width); name and
+  branches may wrap. The phone cards keep their buttons as today (no menu at 375 px).
+- Acceptance check (Playwright, 1280 px, seed data plus one generated login with a 40-character
+  fake email): each `user-row`'s email cell height equals one line, and the actions cell's height
+  equals one button; no horizontal scroll of the page.
+- Screenshots at 375 px and 1280 px in the PR (route `/staff/settings/users` is already in
+  `scripts/design/demo-routes.mts`); refresh its image in `docs/design/`.
+
 ## 5. Open items
 
 - **Platform reads of usage counts** (`0121`, #182): until the platform admin (#185) exists, the
@@ -11154,18 +11252,19 @@ requests, substitutions and room bookings").
 
 ### Migrated: schedule change messages (issue #139, `drizzle/0131_schedule_notices.sql`)
 
-Journal idx 101, tag `0131_schedule_notices` (`when` 1796926000000, after
-`0129_db_rule_hardening`, idx 100, #196; snapshot `0131_snapshot.json` chained after
-`0129_snapshot.json`; renumbered from 0126 so the newest migration carries the highest number). It
-touches no object 0122, 0124, 0125 or 0129 redefined (0129's anonymous-actor policies are `TO
+Journal idx 102, tag `0131_schedule_notices` (`when` 1796928000000, after
+`0130_staff_users_followups`, idx 101, #370; snapshot `0131_snapshot.json` chained after
+`0130_snapshot.json`; renumbered from 0126 so the newest migration carries the highest number). It
+touches no object 0122, 0124, 0125, 0129 or 0130 redefined (0130 changes only login, reset-link
+and user-branch functions and two token policies) (0129's anonymous-actor policies are `TO
 iem_app` and do not reach the definer `app_portal_session_changes`, which reads no `teacher` row) (0131 changes only
 `message` CHECKs and message functions) and adds no audit action, so the audit list stays 0125's. Rollback `drizzle/down/0131_schedule_notices.sql` refuses while a message about a
 `schedule_notice` exists, then drops the functions, the portal policy and the two tables and
 restores 0094's `app_message_render_values`, `app_message_obsolete`, `app_message_related_holds` and
 message CHECKs verbatim. `ROLLBACK_0131` (`tests/db/rollback-0131.ts`) deletes those messages first;
-`ROLLBACK_0129` (`tests/db/rollback-0129.ts`) runs it first and `REAPPLY_0129` (= `UP_0129` +
-`REAPPLY_0131`) re-applies it last, so every older chain (`ROLLBACK_0125` and before) inherits it
-through 0129 (no second copy). Tests: `tests/db/schedule-notices.test.ts`. Slice C (the job and
+`ROLLBACK_0130` (`tests/db/rollback-0130.ts`) runs it first and `REAPPLY_0130` (= `UP_0130` +
+`REAPPLY_0131`) re-applies it last, so every older chain (`ROLLBACK_0129` and before) inherits it
+through 0130 (no second copy). Tests: `tests/db/schedule-notices.test.ts`. Slice C (the job and
 the portal marks) with integrations (worker values, template). Defaults rows 60, 269-274; ADR `0011`
 §3f. Flag `FEATURE_SCHEDULE_MESSAGES` (the job does nothing and the portal shows no new marks while
 it is off).
@@ -11328,7 +11427,8 @@ policies for the database). Access is in the tables above.
   Email uniqueness per center is the existing `app_user_tenant_email_key` on the trimmed,
   lower-case email (`app_user_email_lower_check`); the same email in another center is allowed.
 - `user_branch`: the owner, or HR / a branch manager for a `teacher` login at a branch they hold
-  (the teacher service's login sync); never updated.
+  (the teacher service's login sync; since 0130 the login must be linked to a teacher profile,
+  #370); never updated.
 - `staff_invitation_token`: one live set-password link per login, 72 hours, hash only. Minted by
   the worker (`app_staff_invitation_mint`, system; the newest queued invitation to an `invited`
   login only); checked and redeemed by the anonymous actor (`app_staff_invitation_check`,

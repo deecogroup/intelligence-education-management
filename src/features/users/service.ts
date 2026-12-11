@@ -21,6 +21,7 @@ import { writeAudit, type AuditRequest } from "@/lib/audit";
 import type { UserAuditField } from "@/lib/audit/actions";
 import { fail, ok, type Result } from "@/lib/errors";
 import { enqueueStaffMessage, type StaffJobSender } from "@/lib/messaging/staff-message";
+import { linkedTeacherProfiles } from "@/features/teachers/service";
 import { authorize } from "@/lib/permissions/map";
 import { createUserSchema, roleHoldsAllBranches, updateUserSchema, userFieldErrors, userRefSchema } from "./form";
 
@@ -66,6 +67,8 @@ export type UserItem = {
   isSelf: boolean;
   /** An active owner and the only one: the role and the status cannot change. */
   isLastActiveOwner: boolean;
+  /** The teacher profile this login is linked to (its branches), null for every other login (#370). */
+  teacherProfile: { teacherId: string; branchIds: string[] } | null;
 };
 
 export type UsersScreen = {
@@ -78,10 +81,11 @@ export type UsersScreen = {
 export async function listUsers(deps: UserDeps, ctx: PermissionContext): Promise<Result<UsersScreen>> {
   authorize(ctx, "read", "users", null, entity());
   const { tx } = deps;
-  const [users, links, branches] = await Promise.all([
+  const [users, links, branches, profiles] = await Promise.all([
     tx.select().from(appUser).where(eq(appUser.tenantId, ctx.tenantId)).orderBy(asc(appUser.fullName), asc(appUser.id)),
     tx.select({ userId: userBranch.userId, branchId: userBranch.branchId }).from(userBranch).where(eq(userBranch.tenantId, ctx.tenantId)),
     tx.select({ id: branch.id, name: branch.name, status: branch.status }).from(branch).where(eq(branch.tenantId, ctx.tenantId)).orderBy(asc(branch.name)),
+    linkedTeacherProfiles(tx, ctx.tenantId),
   ]);
   const byUser = new Map<string, string[]>();
   for (const l of links) byUser.set(l.userId, [...(byUser.get(l.userId) ?? []), l.branchId]);
@@ -98,6 +102,7 @@ export async function listUsers(deps: UserDeps, ctx: PermissionContext): Promise
       version: u.version,
       isSelf: u.id === ctx.userId,
       isLastActiveOwner: u.role === "owner" && u.status === "active" && activeOwners.length === 1,
+      teacherProfile: u.role === "teacher" ? (profiles.get(u.id) ?? null) : null,
     })),
     branches: [...branches].sort((a, b) => Number(b.status === "active") - Number(a.status === "active")).map((b) => ({ id: b.id, name: b.name, active: b.status === "active" })),
   });

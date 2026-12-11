@@ -594,7 +594,9 @@ async function branchCheckingFunctions(db: Conn): Promise<string[]> {
  */
 export async function branchCheckedWriteGaps(db: Conn, appRole = "iem_app"): Promise<string[]> {
   const fns = await branchCheckingFunctions(db);
-  const checks = (expr: string | null) => expr !== null && fns.some((f) => expr.includes(`${f}(branch_id`));
+  // The branch check must be its own operand of the top-level AND: `check OR true` does not count.
+  const checks = (expr: string | null) =>
+    expr !== null && topLevelConjuncts(expr).some((c) => fns.some((f) => new RegExp(`^${f}\\(branch_id(, [^()]*)?\\)$`).test(c)));
   const gaps: string[] = [];
   for (const [table, entry] of Object.entries(TENANT_WIDE_BRANCH_TABLES)) {
     if (!entry.branchCheckedWrites) continue;

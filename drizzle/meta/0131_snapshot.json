@@ -1,6 +1,6 @@
 {
   "id": "adb465e8-86e0-4111-9aaa-6b0c7697a471",
-  "prevId": "f3416e82-a650-4cd3-8c2c-b1b8a25556d1",
+  "prevId": "50e26e00-d8c0-4d13-9812-2bcbc4780548",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -14707,7 +14707,7 @@
         },
         "password_reset_token_end_reason_check": {
           "name": "password_reset_token_end_reason_check",
-          "value": "\"password_reset_token\".\"end_reason\" is null or \"password_reset_token\".\"end_reason\" in ('used', 'replaced', 'password_reset')"
+          "value": "\"password_reset_token\".\"end_reason\" is null or \"password_reset_token\".\"end_reason\" in ('used', 'replaced', 'password_reset', 'email_changed')"
         },
         "password_reset_token_ended_check": {
           "name": "password_reset_token_ended_check",

@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, deletePayRatesOf, deleteTeacherLoginFixture, insertPayRateFixture, insertTeacherLoginFixture, payRatesOf, SEED, seedUser, type TeacherLoginFixture } from "./db";
+import { auditEntriesOf, deletePayRatesOf, deleteTeacherLoginFixture, insertPayRateFixture, lastApprovedPayrollEnd, insertTeacherLoginFixture, payRatesOf, SEED, seedUser, type TeacherLoginFixture } from "./db";
 import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
 
 // Teacher pay rates (issue #141) on the seeded fake center A, at 375 and 1280 px. Every test makes its own
@@ -163,8 +163,16 @@ test("the owner adds, previews, corrects and deletes rates", async ({ page, base
   // AC3: a start day inside an approved period warns that approved statements stay as they are.
   await dialog(page).getByTestId("pay-rate-from").fill("2020-01-15");
   await expect(dialog(page).getByTestId("pay-rate-backdated")).toContainText("Phiếu lương đã duyệt không thay đổi");
-  await dialog(page).getByTestId("pay-rate-from").fill(TODAY);
+  // The warning ends the day after the last approved period. Other specs approve periods far in the future
+  // (approved periods cannot be deleted), so the boundary is read from the database, not assumed to be before today.
+  const lastApproved = (await lastApprovedPayrollEnd(SEED.A))!;
+  expect(lastApproved >= "2020-01-15").toBe(true);
+  await dialog(page).getByTestId("pay-rate-from").fill(lastApproved);
+  await expect(dialog(page).getByTestId("pay-rate-backdated")).toBeVisible();
+  const dayAfter = new Date(Date.parse(`${lastApproved}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  await dialog(page).getByTestId("pay-rate-from").fill(dayAfter);
   await expect(dialog(page).getByTestId("pay-rate-backdated")).toBeHidden();
+  await dialog(page).getByTestId("pay-rate-from").fill(TODAY);
   // The draft was not saved.
   await dialog(page).getByRole("button", { name: "Hủy" }).click();
   await expect(dialog(page)).toBeHidden();

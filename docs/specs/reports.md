@@ -125,7 +125,7 @@ Values from drafts (a pay or commission statement not yet approved, the current 
 
 | Report | Screen | Form today | Conversion issue |
 |---|---|---|---|
-| Students | `/staff/reports/students` | Chart-first | Done (#300) |
+| Students | `/staff/reports/students` | Dashboard | Done (#300, #384) |
 | Cash collected, refunds, transfers, pauses | `/staff/reports/cash-collected` | Chart-first | Done (#322) |
 | Earned and outstanding, overdue by age | `/staff/reports/earned-outstanding` | Dashboard | Done (#323, #386) |
 | Sales dashboard | `/staff/commission/dashboard` | Chart-first | Done (#324) |

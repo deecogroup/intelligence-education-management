@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { branchGroups, trendGroups } from "./overview-chart";
+import { branchGroups, sharePercent, topRows, trendGroups } from "./overview-chart";
 import { branchComparisonRows, isProvisional, previousSummary, rankTeachers, summarizePeriods, summaryOfTeachers, type OverviewRow } from "./overview-model";
-import { PAYROLL_SERIES, parseHidden, toggleHidden, visibleSeries } from "./overview-series";
+import { PAYROLL_SERIES } from "./overview-series";
 
 const row = (o: Partial<OverviewRow> & Pick<OverviewRow, "periodId" | "teacherId" | "totalVnd">): OverviewRow => ({
   startsOn: "2026-11-01",
@@ -74,27 +74,31 @@ describe("chart data and the series registry", () => {
     row({ periodId: "p2", startsOn: "2026-11-01", teacherId: "t", totalVnd: 20, status: "draft" }),
   ];
   const summaries = summarizePeriods(rows);
-  it("lists the trend oldest first with both series", () => {
+  it("lists the trend oldest first with one total per period", () => {
     expect(trendGroups(summaries, PAYROLL_SERIES).map((g) => g.group)).toEqual([
-      { key: "p1", values: { approved: 10, draft: 0 } },
-      { key: "p2", values: { approved: 0, draft: 20 } },
+      { key: "p1", values: { total: 10 } },
+      { key: "p2", values: { total: 20 } },
     ]);
     expect(trendGroups(summaries, PAYROLL_SERIES, 1).map((g) => g.period.id)).toEqual(["p2"]);
   });
   it("gives one group per branch of the period", () => {
-    expect(branchGroups(summaries[0], PAYROLL_SERIES)).toEqual([{ key: "b1", values: { approved: 0, draft: 20 } }]);
+    expect(branchGroups(summaries[0], PAYROLL_SERIES)).toEqual([{ key: "b1", values: { total: 20 } }]);
   });
-  it("hides a series by hide= but never the last visible one", () => {
-    expect(parseHidden("draft")).toEqual(["draft"]);
-    expect(parseHidden("draft,approved")).toEqual([]);
-    expect(parseHidden("zzz")).toEqual([]);
-    expect(visibleSeries(["draft"]).map((s) => s.key)).toEqual(["approved"]);
-    expect(toggleHidden(["draft"], "approved")).toBeNull();
-    expect(toggleHidden(["draft"], "draft")).toEqual([]);
-    expect(toggleHidden([], "draft")).toEqual(["draft"]);
+  it("is one solid series (drafts are marked by the light pattern on the bar, not by a second series)", () => {
+    expect(PAYROLL_SERIES.map((s) => [s.key, s.pattern])).toEqual([["total", "solid"]]);
   });
-  it("marks only the draft series provisional, with a pattern", () => {
-    expect(PAYROLL_SERIES.filter((s) => s.provisional).map((s) => [s.key, s.pattern])).toEqual([["draft", "diagonal"]]);
+});
+
+describe("shares and top rows", () => {
+  it("rounds a share and shows none of nothing", () => {
+    expect(sharePercent(1, 3)).toBe(33);
+    expect(sharePercent(2, 3)).toBe(67);
+    expect(sharePercent(0, 0)).toBeNull();
+  });
+  it("keeps the largest rows, sums the rest and the whole", () => {
+    const rows = [{ totalVnd: 5 }, { totalVnd: 30 }, { totalVnd: 10 }, { totalVnd: 1 }];
+    expect(topRows(rows, 2)).toEqual({ top: [{ totalVnd: 30 }, { totalVnd: 10 }], rest: { count: 2, totalVnd: 6 }, totalVnd: 46 });
+    expect(topRows(rows, 6).rest).toBeNull();
   });
 });
 

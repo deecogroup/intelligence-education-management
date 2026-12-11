@@ -1611,8 +1611,8 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_commission_accrue_pending", pinned, true, "v"],
       ["app_sales_leaderboard", pinned, true, "s"],
     ]);
-    // Added by 0124 (#361): pinned, callable by the app; the limiter and its cleanup write, the
-    // recipient read is stable.
+    // Added by 0124 (#361): pinned, callable by the app; the limiter and its cleanup write. The
+    // recipient read is volatile since 0130 (#370 AC3): it locks the login's row (FOR SHARE).
     expect(
       r
         .filter((x) => /^app_(signed_out_ip_cleanup|signed_out_ip_hit|staff_message_recipient)\(/.test(x.name))
@@ -1620,7 +1620,7 @@ describe("SECURITY DEFINER inventory", () => {
     ).toEqual([
       ["app_signed_out_ip_cleanup", pinned, true, false, "v"],
       ["app_signed_out_ip_hit", pinned, true, false, "v"],
-      ["app_staff_message_recipient", pinned, true, false, "s"],
+      ["app_staff_message_recipient", pinned, true, false, "v"],
     ]);
     // Added by 0094_trial_booking: pinned, callable by the app, writing (volatile).
     expect(r.filter((x) => x.name.startsWith("app_trial_sync_done(")).map((f) => [f.config, f.app, f.volatility])).toEqual([

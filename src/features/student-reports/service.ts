@@ -8,8 +8,8 @@ import { allowedBranchIdsFor, authorize, type PermissionContext } from "@/lib/pe
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { writeXlsx } from "@/lib/xlsx/write";
 import { studentReportFileName, studentReportSheets, type StudentReportExportLabels } from "./export";
-import { buildStudentReport, type EnrolmentGroup, type LeaverGroup, type StudentReport } from "./model";
-import { monthBounds, monthsBetween, type LeavingReasonKey } from "./params";
+import { buildStudentReport, type CourseCount, type EnrolmentGroup, type HeadcountPoint, type LeaverGroup, type StudentReport } from "./model";
+import { addMonths, monthBounds, monthsBetween, type LeavingReasonKey } from "./params";
 
 export type { StudentReport, StudentReportFigures, StudentReportRow } from "./model";
 
@@ -149,6 +149,67 @@ export async function getStudentReport(tx: Tx, ctx: StaffContext, q: StudentRepo
     enrolments: enrolments.map((r) => ({ branchId: r.branch_id, month: r.month, kind: r.kind, count: r.n })),
     leavers: leavers.map((r): LeaverGroup => ({ branchId: r.branch_id, month: r.month, reason: r.reason, count: r.n })),
   });
+}
+
+export type StudentDashboardExtras = {
+  /** One point per month from the month before `from` to `to`, oldest first (the first is only the previous period's closing balance). */
+  headcount: HeadcountPoint[];
+  /** New enrolments of the range per course (branches summed), the same rows as the "new" figure. */
+  newByCourse: CourseCount[];
+};
+
+/**
+ * What the dashboard adds to the figures (issue #384), two grouped queries for the whole range, never one per month or course.
+ * Headcount is a balance read at a month end (today for the current month): the students with an enrolment at the branch
+ * that is not cancelled, started on or before that day and not ended (an enrolment with no end date counts while it is
+ * `active`), leaving out students who had left and not come back by then; paused students still count, as in defaults row
+ * 261, and `paused` is the students whose every such enrolment was paused that day. Pauses are read from the `pause` table
+ * under row security, which only the owner, branch managers and accountants pass: `withPauses` is false for the others and
+ * `paused` is then 0 and not shown. Nothing here is money.
+ */
+export async function getStudentDashboardExtras(tx: Tx, ctx: StaffContext, q: StudentReportQuery & { withPauses: boolean }): Promise<StudentDashboardExtras> {
+  authorizeReport(ctx, q.branchIds);
+  const zone = await tenantTimeZone(tx, ctx.tenantId);
+  const branches = await loadBranches(tx, q.branchIds);
+  const first = addMonths(q.from, -1);
+  if (branches.length === 0) return { headcount: monthsBetween(first, q.to).map((month) => ({ month, studying: 0, paused: 0 })), newByCourse: [] };
+  const ids = uuidArray(branches.map((b) => b.id));
+  const today = todayIn(zone);
+  const { startDate, endExclusiveDate } = monthBounds(q.from, q.to);
+  const pausedOn = q.withPauses
+    ? sql`exists (select 1 from pause p where p.tenant_id = e.tenant_id and p.enrolment_id = e.id and p.status = 'active' and m.asof between p.starts_on and p.ends_on)`
+    : sql`false`;
+  const [heads, courses] = await Promise.all([
+    run<{ month: string; studying: number; paused: number }>(
+      tx,
+      sql`with m as (select to_char(d, 'YYYY-MM') as month, least((d + interval '1 month' - interval '1 day')::date, ${today}::date) as asof
+                       from generate_series(${`${first}-01`}::date, ${`${q.to}-01`}::date, interval '1 month') d),
+               s as (select m.month, e.branch_id, e.student_id, bool_and(${pausedOn}) as paused
+                       from m
+                       join enrolment e on e.tenant_id = ${ctx.tenantId}::uuid and e.branch_id = any(${ids}) and e.status <> 'cancelled'
+                                       and e.start_date <= m.asof and (e.end_date >= m.asof or (e.end_date is null and e.status = 'active'))
+                      where not exists (select 1 from student_leaving l
+                                         where l.tenant_id = e.tenant_id and l.branch_id = e.branch_id and l.student_id = e.student_id
+                                           and l.left_at < ((m.asof + 1)::timestamp at time zone ${zone}::text)
+                                           and (l.returned_at is null or l.returned_at >= ((m.asof + 1)::timestamp at time zone ${zone}::text)))
+                      group by m.month, e.branch_id, e.student_id)
+          select m.month, count(s.student_id)::int as studying, (count(s.student_id) filter (where s.paused))::int as paused
+            from m left join s on s.month = m.month
+           group by m.month order by m.month`,
+    ),
+    run<{ course_id: string; name: string; n: number }>(
+      tx,
+      sql`select c.id as course_id, c.name, count(*)::int as n
+            from (${enrolmentKinds(ctx.tenantId, ids, startDate, endExclusiveDate)}) k
+            join course c on c.tenant_id = k.tenant_id and c.id = k.course_id
+           where k.kind = 'new'
+           group by c.id, c.name`,
+    ),
+  ]);
+  return {
+    headcount: heads.map((r) => ({ month: r.month, studying: r.studying, paused: r.paused })),
+    newByCourse: courses.map((r) => ({ courseId: r.course_id, name: r.name, count: r.n })),
+  };
 }
 
 /** The students behind a figure, at most `max` (the page: 200); `truncated` says there were more. */

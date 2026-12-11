@@ -56,9 +56,10 @@ ALTER TABLE "message" ADD CONSTRAINT "message_type_related_check" CHECK (("messa
 --      app_schedule_notice_message_items(message) (every item, with class and room names).
 --   7. app_portal_session_changes(account, student, sessions): the portal timetable's marks.
 --
--- Numbering: 0131 at journal idx 101 (`when` 1796926000000), after 0129_db_rule_hardening (#196,
--- idx 100; snapshot 0131_snapshot.json chained after 0129_snapshot.json). Renumbered from 0126 so the
--- newest migration carries the highest number (drizzle-kit). 0129 touches none of the objects this
+-- Numbering: 0131 at journal idx 102 (`when` 1796928000000), after 0130_staff_users_followups (#370,
+-- idx 101; snapshot 0131_snapshot.json chained after 0130_snapshot.json). Renumbered from 0126 so the
+-- newest migration carries the highest number (drizzle-kit). 0130 changes only login, reset-link and
+-- user-branch functions and two token policies, none of them touched here. 0129 touches none of the objects this
 -- migration creates or replaces; its anonymous-actor policies on teacher, course and tenant_setting
 -- are `TO iem_app` and so do not apply to app_portal_session_changes (SECURITY DEFINER, owner role),
 -- which reads only class_session (substitute_teacher_id), never teacher.

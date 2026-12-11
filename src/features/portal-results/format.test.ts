@@ -25,6 +25,11 @@ describe("toResult", () => {
   it("keeps a missing score, level and comment as null", () => {
     expect(toResult(row({ score: null, level: "  ", teacher_comment: null }))).toMatchObject({ score: null, level: null, comment: null });
   });
+  it("keeps a missing class name (LEFT JOIN) as null", () => {
+    expect(toResult(row({ class_name: null })).className).toBeNull();
+    expect(toResult(row({ class_name: "  " })).className).toBeNull();
+    expect(toResult(row({ class_name: " Lớp A " })).className).toBe("Lớp A");
+  });
   it("reads a Date column as a plain day", () => {
     expect(toResult(row({ assessed_on: new Date("2026-11-20T00:00:00Z") })).date).toBe("2026-11-20");
   });

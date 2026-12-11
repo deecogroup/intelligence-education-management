@@ -3,7 +3,8 @@
  * table signed_out_ip_hit with app_signed_out_ip_hit / app_signed_out_ip_cleanup, the redeem that
  * cancels queued reset emails, the recipient rule and two staff_message policies) (journal idx 98,
  * after 0122_waiting_list_opening, #145; 0123 is reserved by other open work and chains in between
- * on merge). 0125 (next-level proposal, #146; tests/db/rollback-0125.ts, idx 99) is newer, so
+ * on merge). 0125 (next-level proposal, #146; tests/db/rollback-0125.ts, idx 99, which itself runs
+ * 0129's rollback first, #196, idx 100, and 0129's runs 0130's first, #370, idx 101) is newer, so
  * ROLLBACK_0124 runs ROLLBACK_0125 first and REAPPLY_0124 (= UP_0124 + REAPPLY_0125) re-applies it
  * last, as `pnpm db:rollback` would (newest first). ROLLBACK_0122 (tests/db/rollback-0122.ts) runs
  * ROLLBACK_0124 first and REAPPLY_0122 (= UP_0122 + REAPPLY_0124) re-applies it last; older chains

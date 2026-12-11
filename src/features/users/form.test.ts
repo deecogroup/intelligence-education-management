@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createUserSchema, roleHoldsAllBranches, updateUserSchema, userFieldErrors } from "./form";
+import { branchesStillOnProfile, createUserSchema, roleHoldsAllBranches, updateUserSchema, userFieldErrors } from "./form";
 
 const B1 = "11111111-1111-4111-8111-111111111111";
 
@@ -34,5 +34,16 @@ describe("staff user form (#77)", () => {
   it("only the owner holds every branch", () => {
     expect(roleHoldsAllBranches("owner")).toBe(true);
     for (const r of ["branch_manager", "accountant", "hr", "sales", "teacher"] as const) expect(roleHoldsAllBranches(r)).toBe(false);
+  });
+
+  it("names the profile branches the login held at open and the selection drops (#370)", () => {
+    expect(branchesStillOnProfile(["a", "b"], ["a", "b"], ["a", "b"])).toEqual([]);
+    expect(branchesStillOnProfile(["b"], ["a", "b"], ["a", "b"])).toEqual(["a"]);
+    expect(branchesStillOnProfile([], ["a", "b"], ["a", "b"])).toEqual(["a", "b"]);
+    expect(branchesStillOnProfile(["c"], ["a"], ["a", "c"])).toEqual(["a"]);
+    expect(branchesStillOnProfile(["a"], [], ["a"])).toEqual([]);
+    // A profile branch the login never had (or a closed one) does not warn.
+    expect(branchesStillOnProfile(["a"], ["a", "x"], ["a"])).toEqual([]);
+    expect(branchesStillOnProfile([], ["a", "x"], ["a"])).toEqual(["a"]);
   });
 });
