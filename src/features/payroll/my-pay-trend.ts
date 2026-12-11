@@ -30,3 +30,18 @@ export function myPayTrend(newestFirst: readonly MyPayPeriod[], limit = MY_PAY_T
   const [latest, before] = recent;
   return { bars, change: before ? periodChange(latest.totalVnd, before.totalVnd) : null };
 }
+
+export type MyPayBranchTotal = { branchId: string; branchName: string; totalVnd: number; /** Latest month in the window with a part at this branch (the drill-down target). */ periodId: string };
+
+/** Per-branch totals over the same months as the trend (newest first in, as `listMyPayStatements`); largest first. */
+export function myPayBranchTotals(newestFirst: readonly MyPayPeriod[], limit = MY_PAY_TREND_MONTHS): MyPayBranchTotal[] {
+  const byBranch = new Map<string, MyPayBranchTotal>();
+  for (const p of newestFirst.slice(0, limit)) {
+    for (const part of p.parts) {
+      const row = byBranch.get(part.branchId) ?? { branchId: part.branchId, branchName: part.branchName, totalVnd: 0, periodId: p.periodId };
+      row.totalVnd += part.totalVnd;
+      byBranch.set(part.branchId, row);
+    }
+  }
+  return [...byBranch.values()].sort((a, b) => b.totalVnd - a.totalVnd || a.branchName.localeCompare(b.branchName, "vi"));
+}

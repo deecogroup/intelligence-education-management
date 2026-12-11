@@ -295,7 +295,7 @@
       "kpi": {
         "collected": "Tiền thu",
         "refund": "Hoàn học phí",
-        "net": "Thu ròng",
+        "net": "Thu sau hoàn",
         "outstanding": "Công nợ",
         "overdueStudents": "Học viên quá hạn"
       },
@@ -329,7 +329,7 @@
       "tableMonth": "Tháng",
       "tableCollected": "Tiền thu",
       "tableRefund": "Hoàn học phí",
-      "tableNet": "Thu ròng",
+      "tableNet": "Thu sau hoàn",
       "tableEarned": "Doanh thu đã ghi nhận",
       "emptyTitle": "Trạng thái trống",
       "loadingTitle": "Trạng thái đang tải",
@@ -4626,45 +4626,48 @@
     "introReadOnly": "Các kỳ lương và phiếu lương tại chi nhánh của bạn. Chỉ chủ trung tâm, kế toán và nhân sự được tính lương.",
     "limitedNote": "Chỉ hiển thị chi nhánh của bạn. Giáo viên có thể còn phiếu lương ở chi nhánh khác.",
     "charts": {
+      "loading": "Đang tải bảng lương…",
       "overviewTitle": "Tổng quan kỳ lương {period}",
-      "cardsLabel": "Tổng quan kỳ lương {period}",
-      "latestPeriod": "Kỳ lương mới nhất đã tính",
-      "openPeriod": "Mở kỳ lương {period}",
-      "cards": {
-        "total": "Tổng tiền lương",
-        "teachers": "Giáo viên có phiếu lương",
-        "sessions": "Số buổi dạy",
-        "draft": "Tạm tính (bản nháp)",
-        "approved": "Đã duyệt"
+      "tiles": {
+        "total": "Tổng lương kỳ",
+        "teachers": "Số giáo viên",
+        "draft": "Có bản nháp",
+        "change": "So với kỳ trước",
+        "draftNote": "{count, plural, other {# phiếu nháp}}",
+        "draftWord": "Bản nháp",
+        "changeNote": "So với kỳ lương {period}",
+        "noPrevious": "Chưa có kỳ lương trước để so sánh."
       },
-      "provisionalTotal": "Tạm tính: tổng gồm phiếu lương nháp hoặc buổi chưa có đơn giá.",
-      "provisionalLegend": "Kỳ tạm tính (có buổi chưa có đơn giá)",
       "unpricedNote": "{count, plural, other {# buổi}} chưa có đơn giá, chưa tính tiền.",
-      "teachersValue": "{count, plural, other {# giáo viên}}",
-      "sessionsValue": "{count, plural, other {# buổi}}",
-      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
-      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
-      "changeNone": "= Không đổi so với kỳ trước",
-      "previousZero": "Kỳ trước: 0",
-      "previousPeriod": "So với kỳ lương {period}",
-      "noPreviousPeriod": "Chưa có kỳ lương trước để so sánh.",
-      "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
-      "hideSeries": "Ẩn {series} khỏi biểu đồ",
-      "showSeries": "Hiện {series} trên biểu đồ",
+      "sparkSummary": "{count} kỳ lương gần nhất, từ {from} đến {to}",
+      "trend": {
+        "title": "Tổng lương theo kỳ lương",
+        "subtitle": "{count, plural, other {# kỳ lương}} gần nhất; kỳ còn bản nháp ghi Tạm tính.",
+        "caption": "Tiền lương theo kỳ lương (6 kỳ gần nhất)",
+        "help": "Tổng lương của kỳ gồm phiếu đã duyệt và phiếu nháp. Kỳ còn phiếu nháp hoặc buổi chưa có đơn giá là tạm tính: cột có sọc nhạt, viền nét đứt và ghi chữ Tạm tính."
+      },
       "series": {
-        "approved": {
-          "label": "Đã duyệt",
-          "short": "Đã duyệt"
-        },
-        "draft": {
-          "label": "Tạm tính (bản nháp)",
-          "short": "Tạm tính"
+        "total": {
+          "label": "Tổng lương",
+          "short": "Tổng lương"
         }
       },
-      "trendCaption": "Tiền lương theo kỳ lương (6 kỳ gần nhất)",
-      "branchesCaption": "Tiền lương theo chi nhánh trong kỳ {period}",
-      "rankCaption": "Giáo viên theo tổng tiền lương trong kỳ",
+      "branches": {
+        "title": "Theo chi nhánh",
+        "caption": "Tiền lương theo chi nhánh trong kỳ {period}",
+        "label": "{branch}: {amount}",
+        "labelProvisional": "{branch}: {amount}, trong đó tạm tính {provisional}",
+        "rest": "{count, plural, other {# chi nhánh khác}}"
+      },
+      "teachers": {
+        "title": "Theo giáo viên",
+        "caption": "Giáo viên theo tổng tiền lương trong kỳ",
+        "rest": "{count, plural, other {# giáo viên khác}}",
+        "restLabel": "{name}: {amount}"
+      },
+      "panelSubtitle": "Kỳ lương {period}",
+      "valueShare": "{amount} · {percent}%",
+      "openPeriod": "Mở kỳ lương {period}",
       "periodLabel": "Kỳ lương {period}",
       "periodLabelProvisional": "Kỳ lương {period} (tạm tính, có buổi chưa có đơn giá)",
       "periodShort": "{period}",
@@ -4695,7 +4698,11 @@
         "unpriced": "Chưa có đơn giá",
         "branchCaption": "Tiền lương theo chi nhánh trong kỳ {period}",
         "branch": "Chi nhánh"
-      }
+      },
+      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
+      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
+      "changeNone": "= Không đổi so với kỳ trước",
+      "previousZero": "Kỳ trước: 0"
     },
     "periods": {
       "caption": "Các kỳ lương",
@@ -4723,7 +4730,8 @@
       "deleted": "Đã xóa kỳ lương.",
       "emptyTitle": "Chưa có kỳ lương",
       "emptyBody": "Mở kỳ lương đầu tiên để tính lương cho giáo viên từ các buổi đã dạy.",
-      "emptyReadOnly": "Chưa có kỳ lương nào. Chủ trung tâm, kế toán hoặc nhân sự sẽ mở kỳ lương."
+      "emptyReadOnly": "Chưa có kỳ lương nào. Chủ trung tâm, kế toán hoặc nhân sự sẽ mở kỳ lương.",
+      "title": "Các kỳ lương"
     },
     "create": {
       "title": "Mở kỳ lương",
@@ -4780,7 +4788,10 @@
         "unpaid": "{count, plural, other {# buổi}} dạy sau khi phiếu được duyệt chưa nằm trong phiếu nào; sẽ được điều chỉnh ở kỳ sau.",
         "unpriced": "{count, plural, other {# dòng}} chưa có đơn giá."
       },
-      "downloadExcel": "Tải Excel"
+      "downloadExcel": "Tải Excel",
+      "subtitleWrite": "Tính lương từ các buổi đã dạy, xem xét rồi duyệt.",
+      "subtitleRead": "Phiếu lương của giáo viên tại chi nhánh của bạn.",
+      "helpLabel": "Giải thích"
     },
     "statement": {
       "title": "Phiếu lương của {name}",
@@ -4924,7 +4935,9 @@
         "per_session": "{count} buổi",
         "per_hour": "{count} phút"
       }
-    }
+    },
+    "subtitle": "Kỳ lương của trung tâm và phiếu lương nháp từ các buổi đã dạy.",
+    "subtitleReadOnly": "Kỳ lương và phiếu lương tại chi nhánh của bạn, chỉ xem."
   },
   "payRatesList": {
     "title": "Đơn giá dạy của giáo viên",
@@ -5282,11 +5295,6 @@
   },
   "cashReport": {
     "charts": {
-      "kpiLabel": "Tổng quan",
-      "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
-      "hideSeries": "Ẩn {series} khỏi biểu đồ",
-      "showSeries": "Hiện {series} trên biểu đồ",
       "series": {
         "collected": {
           "short": "Tổng thu"
@@ -5299,20 +5307,13 @@
         }
       },
       "previousPeriod": "So với: tháng {from} đến tháng {to}",
-      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
-      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
-      "changeNone": "= Không đổi so với kỳ trước",
-      "previousZero": "Kỳ trước: 0",
       "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
-      "monthlyCaption": "Tiền thu, hoàn học phí và thu sau hoàn theo tháng",
-      "monthlyHint": "Thu sau hoàn âm được ghi kèm dấu trừ và không vẽ thanh.",
       "methodCaption": "Tiền thu theo hình thức thanh toán",
       "methodHint": "Số tiền mang sang khi chuyển khóa học hoặc chuyển chi nhánh không nằm trong tiền thu.",
       "methodValue": "{amount} ({percent}%)",
-      "branchesCaption": "Tiền thu và hoàn học phí theo chi nhánh",
+      "branchesCaption": "Tiền thu theo chi nhánh",
       "cellLabel": "{scope}, {series}: {amount}",
       "cellLabelOpen": "{scope}, {series}: {amount}. {note}",
-      "methodLabel": "{method}, {percent}% tiền thu: {amount}",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
       "compact": {
@@ -5321,7 +5322,16 @@
         "thousand": "{value} nghìn",
         "unit": "{value}"
       },
-      "showTable": "Xem bảng số liệu"
+      "showTable": "Xem bảng số liệu",
+      "trendTitle": "Tiền thu theo tháng",
+      "trendTitleBoth": "Tiền thu và hoàn học phí theo tháng",
+      "methodTitle": "Theo hình thức thanh toán",
+      "courseTitle": "Theo khóa học",
+      "branchTitle": "Theo chi nhánh",
+      "rankSubtitle": "Tỷ lệ trên tổng tiền thu",
+      "courseCaption": "Tiền thu theo khóa học",
+      "courseRest": "{count, number} khóa học khác",
+      "shareLabel": "{name}, {percent}% tiền thu: {amount}"
     },
     "monthOpenNote": "Tháng hiện tại chưa kết thúc",
     "title": "Thu tiền và hoàn học phí",
@@ -5330,9 +5340,6 @@
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
       "branchAny": "Tất cả chi nhánh",
-      "from": "Từ tháng",
-      "to": "Đến tháng",
-      "apply": "Xem báo cáo",
       "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
     "monthLabel": "Tháng {month}/{year}",
@@ -5341,15 +5348,6 @@
     "exportButton": "Xuất Excel",
     "period": "Từ tháng {from} đến tháng {to}",
     "monthShort": "{month}/{year}",
-    "totals": {
-      "label": "Tổng của báo cáo",
-      "collected": "Tổng thu",
-      "refund": "Số tiền hoàn",
-      "net": "Thu sau hoàn",
-      "transferOut": "Mang sang (chuyển ra)",
-      "transferIn": "Mang sang (chuyển vào)",
-      "pausesStarted": "Bắt đầu bảo lưu"
-    },
     "cashSection": {
       "title": "Tiền thu theo hình thức thanh toán",
       "totalRow": "Tổng cộng"
@@ -5437,6 +5435,16 @@
       "totals": "Tổng cộng",
       "yes": "Có",
       "no": "Không"
+    },
+    "subtitle": "Tiền thu, hoàn học phí, chuyển học phí và bảo lưu theo tháng và chi nhánh",
+    "tiles": {
+      "collected": "Tiền thu",
+      "refund": "Hoàn học phí",
+      "net": "Thu sau hoàn",
+      "transfers": "Chuyển học phí",
+      "transfersNote": "Chuyển khóa học, chuyển chi nhánh",
+      "pausesStarted": "Bắt đầu bảo lưu",
+      "tileName": "{label}: {amount}"
     }
   },
   "studentReport": {
@@ -5446,37 +5454,39 @@
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
       "branchAny": "Tất cả chi nhánh",
-      "from": "Từ tháng",
-      "to": "Đến tháng",
-      "apply": "Xem báo cáo",
       "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
     "charts": {
-      "summaryTitle": "Tổng quan",
-      "trendTitle": "Diễn biến theo tháng",
-      "branchesTitle": "So sánh chi nhánh",
-      "previousPeriod": "So với: tháng {from} đến tháng {to}",
-      "changeUp": "+{change, number} (+{percent}%) so với kỳ trước",
-      "changeDown": "−{change, number} (−{percent}%) so với kỳ trước",
-      "changeNone": "= Không đổi so với kỳ trước",
-      "previousZero": "Kỳ trước: 0",
-      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "trendTitle": "Ghi danh mới và nghỉ học",
+      "trendSubtitle": "Số mỗi tháng, từ tháng {from} đến tháng {to}",
+      "trendCaption": "Số ghi danh mới và số học viên nghỉ học mỗi tháng",
+      "trendHint": "Học viên đang học và Bảo lưu là số dư cuối kỳ nên nằm ở ô số liệu, không vẽ cùng các đường này. Số cuối kỳ của tháng hiện tại tính đến hôm nay.",
+      "headcountHint": "Học viên đang học: học viên có ghi danh chưa hủy, đã bắt đầu và chưa kết thúc vào ngày cuối kỳ, trừ học viên đã nghỉ học và chưa quay lại. Học viên đang bảo lưu vẫn được tính. Bảo lưu: học viên có mọi ghi danh đang tạm dừng vào ngày đó.",
+      "droppedSeries": "{series} nhỏ hơn nhiều so với đường còn lại nên chỉ hiện ở ô số liệu.",
+      "pointLabel": "{series} {count, number}",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
-      "share": "{count} ({percent}%)",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
       "showTable": "Xem bảng số liệu",
-      "seriesShort": {
-        "new": "Mới",
-        "renewal": "Gia hạn",
-        "returning": "Quay lại",
-        "left": "Nghỉ"
-      },
-      "legendLabel": "Chú giải",
-      "hideSeries": "Ẩn {series} khỏi biểu đồ",
-      "showSeries": "Hiện {series} trên biểu đồ",
-      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
-      "trendCaption": "Theo tháng",
-      "branchesCaption": "Theo chi nhánh"
+      "reasonsTitle": "Nghỉ học theo lý do",
+      "reasonsSubtitle": "Từ tháng {from} đến tháng {to}",
+      "reasonsHint": "Mỗi học viên nghỉ học tính một lần trong tháng, theo ngày chuyển sang trạng thái Đã nghỉ.",
+      "reasonsCaption": "Học viên nghỉ học theo lý do",
+      "share": "{count, number} ({percent}%)",
+      "courseTitle": "Theo khóa học",
+      "courseSubtitle": "Ghi danh mới trong kỳ",
+      "courseHint": "Ghi danh tính theo ngày bắt đầu học, không gồm ghi danh đã hủy và ghi danh do chuyển chi nhánh hoặc chuyển khóa. Gia hạn và học viên quay lại học có trong bảng số liệu.",
+      "courseCaption": "Ghi danh mới theo khóa học",
+      "courseRest": "{count} khóa học khác",
+      "courseLabel": "{course}: {count, number} ghi danh mới",
+      "branchTitle": "Theo chi nhánh",
+      "branchSubtitle": "Ghi danh mới và nghỉ học trong kỳ",
+      "branchCaption": "Ghi danh mới và nghỉ học theo chi nhánh",
+      "branchValue": "{added, number} mới · {left, number} nghỉ",
+      "branchValueShare": "{added, number} mới ({percent}%) · {left, number} nghỉ",
+      "branchLabel": "{branch}: {added, number} ghi danh mới, {left, number} nghỉ học",
+      "branchLabelOpen": "Xem danh sách ghi danh mới, {branch}: {added, number} ghi danh mới, {left, number} nghỉ học",
+      "monthNumber": "{month}"
     },
     "monthLabel": "Tháng {month}/{year}",
     "monthShort": "{month}/{year}",
@@ -5485,11 +5495,11 @@
     "exportButton": "Xuất Excel",
     "totalRow": "Tổng cộng",
     "totals": {
-      "label": "Tổng của báo cáo",
       "new": "Ghi danh mới",
       "renewal": "Gia hạn",
       "returning": "Quay lại học",
-      "left": "Nghỉ học"
+      "left": "Nghỉ học",
+      "label": "Tổng của báo cáo"
     },
     "columns": {
       "month": "Tháng",
@@ -5524,10 +5534,6 @@
       "returning": "Quay lại học",
       "left": "Nghỉ học"
     },
-    "sections": {
-      "enrolments": "Ghi danh theo tháng",
-      "leavers": "Học viên nghỉ học và lý do"
-    },
     "empty": {
       "title": "Chưa có số liệu trong khoảng thời gian này",
       "description": "Khi có ghi danh hoặc học viên nghỉ học, số liệu sẽ hiện ở đây."
@@ -5555,6 +5561,21 @@
       "leaversSheet": "Nghỉ học",
       "totals": "Tổng cộng",
       "stillLeft": "Chưa quay lại"
+    },
+    "subtitle": "Ghi danh mới, nghỉ học và lý do nghỉ học theo tháng.",
+    "tiles": {
+      "studying": "Học viên đang học",
+      "new": "Ghi danh mới",
+      "left": "Nghỉ học",
+      "paused": "Bảo lưu",
+      "studyingNote": "Cuối kỳ",
+      "pausedNote": "Cuối kỳ",
+      "count": "{count, number} học viên",
+      "enrolmentsCount": "{count, number} ghi danh"
+    },
+    "sections": {
+      "enrolments": "Ghi danh theo tháng",
+      "leavers": "Học viên nghỉ học và lý do"
     }
   },
   "trials": {
@@ -6751,7 +6772,21 @@
       "series": "Tổng cộng của kỳ lương (đã duyệt)",
       "barLabel": "Kỳ lương {period}: {amount}",
       "listTitle": "Các kỳ lương",
-      "listHint": "Danh sách dưới đây có đủ số liệu của biểu đồ, kèm số tiền từng chi nhánh."
+      "listHint": "Danh sách dưới đây có đủ số liệu của biểu đồ, kèm số tiền từng chi nhánh.",
+      "title": "Lương đã duyệt theo kỳ lương",
+      "subtitle": "Tối đa 6 kỳ gần nhất; chỉ tính phiếu đã duyệt"
+    },
+    "tiles": {
+      "latest": "Lương tháng gần nhất",
+      "sessions": "Số buổi dạy",
+      "latestNote": "Kỳ {period}",
+      "sessionsNote": "Cùng kỳ lương"
+    },
+    "branches": {
+      "title": "Theo chi nhánh",
+      "subtitle": "Tổng lương đã duyệt của các kỳ trong biểu đồ",
+      "caption": "Lương đã duyệt theo chi nhánh",
+      "label": "{branch}: {amount}, xem kỳ lương gần nhất tại chi nhánh này"
     }
   },
   "leave": {
