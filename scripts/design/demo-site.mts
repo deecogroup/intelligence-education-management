@@ -45,7 +45,9 @@ export function assemble(site: string, built: string, mode: "main" | "preview", 
     cpSync(built, target, { recursive: true });
     return;
   }
-  // main: replace everything except preview/ and the git metadata of the checkout.
+  // main: replace everything except preview/ and the git metadata of the checkout. A main build with its
+  // own preview/ folder would clash with the kept previews, so refuse it instead of failing halfway.
+  if (existsSync(path.join(built, PREVIEW_DIR))) throw new Error(`the main build must not contain a ${PREVIEW_DIR}/ folder`);
   const keep = path.join(path.dirname(path.resolve(site)), `.keep-previews-${process.pid}`);
   rmSync(keep, { recursive: true, force: true });
   if (existsSync(previews)) renameSync(previews, keep);

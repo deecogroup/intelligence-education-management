@@ -91,7 +91,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: |
           base="/${REPO_NAME}"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${GITHUB_REF}" != "refs/heads/main" ]; then
             slug="$(pnpm exec tsx scripts/design/demo-site.mts slug "${BRANCH}")"
             base="${base}/preview/${slug}"
           fi
@@ -191,7 +191,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -202,18 +201,29 @@ jobs:
       - name: Restore the published site from the demo-site branch
         run: |
           mkdir site
-          if git ls-remote --exit-code --heads origin demo-site >/dev/null; then
-            git fetch --depth=1 origin demo-site
+          # Exit code 2 means "no such branch" (first run). Any other failure (network, auth) must stop
+          # the job: starting from an empty site would force-push away every live preview.
+          rc=0
+          git ls-remote --exit-code --heads origin refs/heads/demo-site >/dev/null || rc=$?
+          if [ "$rc" = 0 ]; then
+            git fetch --depth=1 origin refs/heads/demo-site
             git archive FETCH_HEAD | tar -x -C site
-          else
+          elif [ "$rc" = 2 ]; then
             echo "No demo-site branch yet: starting an empty site."
+          else
+            echo "::error::git ls-remote failed (exit $rc); not deploying." >&2
+            exit 1
           fi
       - name: Update this part of the site (main at the root, previews under preview/slug)
         run: |
           if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
             node --experimental-strip-types scripts/design/demo-site.mts assemble --site=site --built=built --mode=main
             # Drop previews of branches that were merged or deleted.
-            git ls-remote --heads origin | sed 's|.*refs/heads/||' > heads.txt
+            # Two steps, not a pipe: the default shell has no pipefail, and an empty list would prune
+            # every preview. The list must at least contain main.
+            git ls-remote --heads origin > ls-remote.txt
+            sed 's|.*refs/heads/||' ls-remote.txt > heads.txt
+            grep -qx main heads.txt || { echo "::error::branch list from git ls-remote looks wrong; not pruning." >&2; exit 1; }
             node --experimental-strip-types scripts/design/demo-site.mts prune --site=site --heads=heads.txt
           else
             slug="$(node --experimental-strip-types scripts/design/demo-site.mts slug "${BRANCH}")"
@@ -239,5 +249,7 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
       - name: Print the addresses
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          echo "Demo root - ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Demo root - ${PAGE_URL}" >> "$GITHUB_STEP_SUMMARY"

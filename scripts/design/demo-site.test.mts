@@ -59,6 +59,21 @@ describe("assemble and prune", () => {
     expect(readFileSync(path.join(site, "preview/a-1/index.html"), "utf8")).toBe("fresh");
     expect(readFileSync(path.join(site, "preview/b-2/index.html"), "utf8")).toBe("other");
   });
+  it("refuses a main build that has its own preview/ folder, leaving the site untouched", () => {
+    const site = tmp();
+    put(site, "preview/a-1/index.html", "preview");
+    const built = tmp();
+    put(built, "preview/x.html");
+    expect(() => assemble(site, built, "main")).toThrow(/preview/);
+    expect(readFileSync(path.join(site, "preview/a-1/index.html"), "utf8")).toBe("preview");
+  });
+  it("a main build on an empty site (first run) creates the root", () => {
+    const site = path.join(tmp(), "site");
+    const built = tmp();
+    put(built, "index.html", "new");
+    assemble(site, built, "main");
+    expect(readFileSync(path.join(site, "index.html"), "utf8")).toBe("new");
+  });
   it("rejects a slug that could leave the preview folder", () => {
     expect(() => assemble(tmp(), tmp(), "preview", "../x")).toThrow();
   });
