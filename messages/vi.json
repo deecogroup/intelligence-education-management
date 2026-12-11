@@ -5258,11 +5258,6 @@
   },
   "cashReport": {
     "charts": {
-      "kpiLabel": "Tổng quan",
-      "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
-      "hideSeries": "Ẩn {series} khỏi biểu đồ",
-      "showSeries": "Hiện {series} trên biểu đồ",
       "series": {
         "collected": {
           "short": "Tổng thu"
@@ -5275,20 +5270,13 @@
         }
       },
       "previousPeriod": "So với: tháng {from} đến tháng {to}",
-      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
-      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
-      "changeNone": "= Không đổi so với kỳ trước",
-      "previousZero": "Kỳ trước: 0",
       "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
-      "monthlyCaption": "Tiền thu, hoàn học phí và thu sau hoàn theo tháng",
-      "monthlyHint": "Thu sau hoàn âm được ghi kèm dấu trừ và không vẽ thanh.",
       "methodCaption": "Tiền thu theo hình thức thanh toán",
       "methodHint": "Số tiền mang sang khi chuyển khóa học hoặc chuyển chi nhánh không nằm trong tiền thu.",
       "methodValue": "{amount} ({percent}%)",
-      "branchesCaption": "Tiền thu và hoàn học phí theo chi nhánh",
+      "branchesCaption": "Tiền thu theo chi nhánh",
       "cellLabel": "{scope}, {series}: {amount}",
       "cellLabelOpen": "{scope}, {series}: {amount}. {note}",
-      "methodLabel": "{method}, {percent}% tiền thu: {amount}",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
       "compact": {
@@ -5297,7 +5285,16 @@
         "thousand": "{value} nghìn",
         "unit": "{value}"
       },
-      "showTable": "Xem bảng số liệu"
+      "showTable": "Xem bảng số liệu",
+      "trendTitle": "Tiền thu theo tháng",
+      "trendTitleBoth": "Tiền thu và hoàn học phí theo tháng",
+      "methodTitle": "Theo hình thức thanh toán",
+      "courseTitle": "Theo khóa học",
+      "branchTitle": "Theo chi nhánh",
+      "rankSubtitle": "Tỷ lệ trên tổng tiền thu",
+      "courseCaption": "Tiền thu theo khóa học",
+      "courseRest": "{count, number} khóa học khác",
+      "shareLabel": "{name}, {percent}% tiền thu: {amount}"
     },
     "monthOpenNote": "Tháng hiện tại chưa kết thúc",
     "title": "Thu tiền và hoàn học phí",
@@ -5306,9 +5303,6 @@
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
       "branchAny": "Tất cả chi nhánh",
-      "from": "Từ tháng",
-      "to": "Đến tháng",
-      "apply": "Xem báo cáo",
       "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
     "monthLabel": "Tháng {month}/{year}",
@@ -5317,15 +5311,6 @@
     "exportButton": "Xuất Excel",
     "period": "Từ tháng {from} đến tháng {to}",
     "monthShort": "{month}/{year}",
-    "totals": {
-      "label": "Tổng của báo cáo",
-      "collected": "Tổng thu",
-      "refund": "Số tiền hoàn",
-      "net": "Thu sau hoàn",
-      "transferOut": "Mang sang (chuyển ra)",
-      "transferIn": "Mang sang (chuyển vào)",
-      "pausesStarted": "Bắt đầu bảo lưu"
-    },
     "cashSection": {
       "title": "Tiền thu theo hình thức thanh toán",
       "totalRow": "Tổng cộng"
@@ -5413,6 +5398,16 @@
       "totals": "Tổng cộng",
       "yes": "Có",
       "no": "Không"
+    },
+    "subtitle": "Tiền thu, hoàn học phí, chuyển học phí và bảo lưu theo tháng và chi nhánh",
+    "tiles": {
+      "collected": "Tiền thu",
+      "refund": "Hoàn học phí",
+      "net": "Thu ròng",
+      "transfers": "Chuyển học phí",
+      "transfersNote": "Chuyển khóa học, chuyển chi nhánh",
+      "pausesStarted": "Bắt đầu bảo lưu",
+      "tileName": "{label}: {amount}"
     }
   },
   "studentReport": {

@@ -5,7 +5,7 @@
 import type { PaymentMethod } from "@/db/schema";
 import type { CashFigures, CashRow } from "./cash-model";
 import { cashQuery } from "./cash-params";
-import { CASH_METHODS, toggleCashHidden, type CashDrill, type CashSeries, type CashSeriesKey } from "./cash-series";
+import { CASH_METHODS, type CashDrill, type CashSeries } from "./cash-series";
 import { periodChange, type PeriodChange } from "./pay-commission-chart";
 
 export type CashValueGroup = { key: string; values: Record<string, number> };
@@ -33,21 +33,37 @@ export function cashBranchGroups(branches: readonly { id: string }[], rows: read
   });
 }
 
-export type MethodShare = { method: PaymentMethod; amountVnd: number; /** Whole percent of cash collected; 0 when nothing was collected. */ percent: number };
+export type MethodShare = {
+  method: PaymentMethod;
+  amountVnd: number;
+  /** Whole percent of cash collected; 0 when nothing was collected. */ percent: number;
+};
 
 /** Cash collected by method for the range. Transfers carried between branches are never part of it. */
 export function cashMethodSplit(total: CashFigures): MethodShare[] {
   return CASH_METHODS.map((method) => {
     const amountVnd = total.byMethodVnd[method];
-    return { method, amountVnd, percent: total.collectedVnd > 0 ? Math.round((amountVnd * 100) / total.collectedVnd) : 0 };
+    return {
+      method,
+      amountVnd,
+      percent: total.collectedVnd > 0 ? Math.round((amountVnd * 100) / total.collectedVnd) : 0,
+    };
   });
 }
 
-export type CashCard = { series: CashSeries; value: number; change: PeriodChange };
+export type CashCard = {
+  series: CashSeries;
+  value: number;
+  change: PeriodChange;
+};
 
 /** One card per registry series: the range total and its change against the previous period's total. */
 export function cashCards(series: readonly CashSeries[], total: CashFigures, previous: CashFigures): CashCard[] {
-  return series.map((s) => ({ series: s, value: s.value(total), change: periodChange(s.value(total), s.value(previous)) }));
+  return series.map((s) => ({
+    series: s,
+    value: s.value(total),
+    change: periodChange(s.value(total), s.value(previous)),
+  }));
 }
 
 const PAGE = "/staff/reports/cash-collected";
@@ -62,10 +78,46 @@ export function cashDrillHref(drill: CashDrill, value: number, view: { from: str
   return `${PAGE}${cashQuery({ branchId, from: month ?? view.from, to: month ?? view.to })}#cash-detail-${drill}`;
 }
 
-/** The legend item of `key`: the same page with that series toggled in `hide=`; null when it is the last visible one. */
-export function cashLegendHref(view: { branchId: string | null; from: string; to: string; hide: readonly CashSeriesKey[] }, key: CashSeriesKey): string | null {
-  const next = toggleCashHidden(view.hide, key);
-  if (!next) return null;
-  const q = cashQuery({ branchId: view.branchId, from: view.from, to: view.to });
-  return `${PAGE}${q}${next.length ? `${q ? "&" : "?"}hide=${next.join(",")}` : ""}`;
+/** A refund series only shares the trend with cash when its largest month is at least a quarter of cash's (reports.md section 4: series of similar size); otherwise it is a tile only. */
+export const SIMILAR_SIZE_RATIO = 0.25;
+export function refundSharesTrend(collectedByMonth: readonly number[], refundByMonth: readonly number[]): boolean {
+  const refund = Math.max(0, ...refundByMonth);
+  const cash = Math.max(0, ...collectedByMonth);
+  return refund > 0 && cash > 0 && refund >= cash * SIMILAR_SIZE_RATIO;
+}
+
+/** The sparkline of a tile: its value for each month of the range, oldest first (the branches' rows summed). */
+export function cashSpark(months: readonly string[], rows: readonly CashRow[], series: CashSeries): number[] {
+  return cashMonthlyGroups(months, rows, [series]).map((g) => g.values[series.key]);
+}
+
+export type CourseShare = {
+  courseId: string;
+  name: string;
+  amountVnd: number;
+  paymentCount: number;
+};
+export type CourseRanking = {
+  top: CourseShare[];
+  rest: { count: number; amountVnd: number } | null;
+};
+
+/** Courses ranked by cash collected, the first `limit` and the rest folded into one row. Ties by name so the order is stable. */
+export function cashCourseRanking(courses: readonly CourseShare[], limit: number): CourseRanking {
+  const sorted = [...courses].filter((c) => c.amountVnd > 0).sort((a, b) => b.amountVnd - a.amountVnd || a.name.localeCompare(b.name, "vi") || (a.courseId < b.courseId ? -1 : 1));
+  const rest = sorted.slice(limit);
+  return {
+    top: sorted.slice(0, limit),
+    rest: rest.length
+      ? {
+          count: rest.length,
+          amountVnd: rest.reduce((n, c) => n + c.amountVnd, 0),
+        }
+      : null,
+  };
+}
+
+/** Whole percent of `total`; null when the total is 0 (never a share of nothing). */
+export function sharePercent(value: number, total: number): number | null {
+  return total > 0 ? Math.round((value * 100) / total) : null;
 }
