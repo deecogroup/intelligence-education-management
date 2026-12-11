@@ -31,20 +31,23 @@ export function GroupedBars({
   layout,
   caption,
   testId,
+  framed = true,
 }: {
   series: ChartSeries[];
   groups: ChartGroup[];
   layout: "columns-from-lg" | "rows";
   caption: string;
   testId: string;
+  /** false inside a DashboardPanel: no own border, caption visually hidden. */
+  framed?: boolean;
 }) {
   const max = Math.max(0, ...groups.flatMap((g) => g.cells.map((c) => c.value)));
   const columns = layout === "columns-from-lg";
   const printValues = !columns || groups.length * series.length <= MAX_PRINTED_VALUES;
   const bySeries = new Map(series.map((s) => [s.key, s]));
   return (
-    <figure className="min-w-0 rounded-lg border p-3" data-testid={testId}>
-      <figcaption className="mb-2 text-sm font-semibold">{caption}</figcaption>
+    <figure className={cn("min-w-0", framed && "rounded-lg border p-3")} data-testid={testId}>
+      <figcaption className={framed ? "mb-2 text-sm font-semibold" : "sr-only"}>{caption}</figcaption>
       <ol className={cn("flex flex-col gap-3", columns ? "lg:h-64 lg:flex-row lg:gap-2 lg:pt-4" : "lg:gap-2")}>
         {groups.map((group) => (
           <li key={group.key} className={cn("flex min-w-0 flex-col gap-1", columns ? "lg:h-full lg:flex-1" : "lg:grid lg:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] lg:items-center lg:gap-3")}>
@@ -86,7 +89,7 @@ export function GroupedBars({
                     <span className={cn("max-lg:col-start-1 max-lg:row-start-2 flex h-2 min-w-0 items-center", columns ? "lg:order-2 lg:h-auto lg:min-h-0 lg:flex-1 lg:items-end" : "lg:order-2 lg:h-3")}>
                       <span
                         aria-hidden
-                        className={cn("block h-2 w-[var(--bar)] rounded-sm", COLOR_CLASS[s.color], PATTERN_CLASS[s.pattern], cell.provisional && cell.value > 0 && PROVISIONAL_CLASS, columns ? "lg:h-[var(--bar)] lg:w-full" : "lg:h-3")}
+                        className={cn("block h-2 w-[var(--bar)] rounded-full", COLOR_CLASS[s.color], PATTERN_CLASS[s.pattern], cell.provisional && cell.value > 0 && PROVISIONAL_CLASS, columns ? "lg:h-[var(--bar)] lg:w-full lg:rounded-b-none lg:rounded-t-md" : "lg:h-3")}
                       />
                     </span>
                   </>

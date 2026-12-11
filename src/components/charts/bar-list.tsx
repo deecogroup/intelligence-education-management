@@ -26,11 +26,15 @@ export type BarListItem = {
 /** The own row's outline (a solid 2px line, next to the words in its label). */
 export const HIGHLIGHT_CLASS = "rounded-md outline-2 outline-solid outline-foreground bg-muted/50";
 
-export function BarList({ items, caption, testId }: { items: BarListItem[]; caption: string; testId: string }) {
+/**
+ * `framed={false}`: the list sits inside a DashboardPanel, which already is the card, so no own border and a visually
+ * hidden caption. `share` prints a muted share (`34%`) after the value text. Bars are rounded ends on a light track.
+ */
+export function BarList({ items, caption, testId, framed = true }: { items: BarListItem[]; caption: string; testId: string; framed?: boolean }) {
   const max = Math.max(0, ...items.map((i) => i.value));
   return (
-    <figure className="min-w-0 rounded-lg border p-3" data-testid={testId}>
-      <figcaption className="mb-2 text-sm font-semibold">{caption}</figcaption>
+    <figure className={cn("min-w-0", framed && "rounded-lg border p-3")} data-testid={testId}>
+      <figcaption className={framed ? "mb-2 text-sm font-semibold" : "sr-only"}>{caption}</figcaption>
       <ol className="flex flex-col gap-1">
         {items.map((item) => {
           const style = {
@@ -39,8 +43,8 @@ export function BarList({ items, caption, testId }: { items: BarListItem[]; capt
           const inner = (
             <>
               <span className="col-span-2 min-w-0 text-sm break-words lg:col-span-1">{item.label}</span>
-              <span className="flex h-4 min-w-0 items-center max-lg:col-start-1 max-lg:row-start-2">
-                <span aria-hidden className={cn("block h-3 w-[var(--bar)] rounded-sm bg-muted-foreground", PATTERN_CLASS[item.pattern ?? "solid"])} style={style} />
+              <span className="flex h-4 min-w-0 items-center rounded-full bg-muted max-lg:col-start-1 max-lg:row-start-2">
+                <span aria-hidden className={cn("block h-3 w-[var(--bar)] rounded-full bg-muted-foreground", PATTERN_CLASS[item.pattern ?? "solid"])} style={style} />
               </span>
               <span className="text-right text-sm font-medium tabular-nums max-lg:col-start-2 max-lg:row-start-2">{item.valueText ?? item.value}</span>
             </>

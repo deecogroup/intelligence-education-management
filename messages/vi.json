@@ -206,6 +206,37 @@
       "backToSignIn": "Quay lại đăng nhập"
     }
   },
+  "reportDashboard": {
+    "presetsLabel": "Khoảng thời gian",
+    "presets": {
+      "1": "Tháng này",
+      "3": "3 tháng",
+      "6": "6 tháng",
+      "12": "12 tháng"
+    },
+    "filterLabel": "Bộ lọc báo cáo",
+    "branch": "Chi nhánh",
+    "allBranches": "Tất cả chi nhánh",
+    "apply": "Áp dụng",
+    "help": "Giải thích",
+    "vsPrevious": "so với kỳ trước",
+    "previousZero": "Kỳ trước: 0",
+    "deltaPercent": "{sign}{percent}%",
+    "deltaAmount": "{sign}{amount}",
+    "srUp": "Tăng {amount} ({percent}%) so với kỳ trước",
+    "srUpNoPercent": "Tăng {amount} so với kỳ trước",
+    "srDown": "Giảm {amount} ({percent}%) so với kỳ trước",
+    "srFlat": "Không đổi so với kỳ trước",
+    "srPreviousZero": "Kỳ trước: 0",
+    "provisional": "Tạm tính",
+    "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+    "sparkSummary": "{count} tháng gần nhất, từ {from} đến {to}",
+    "showTable": "Xem bảng số liệu",
+    "loading": "Đang tải báo cáo…",
+    "emptyTitle": "Chưa có dữ liệu trong khoảng này",
+    "emptyDescription": "Chọn khoảng thời gian dài hơn hoặc chi nhánh khác.",
+    "share": "{percent}%"
+  },
   "designSystem": {
     "title": "Hệ thống thiết kế",
     "description": "Các thành phần giao diện dùng chung và màu sắc theo từng trung tâm.",
@@ -217,7 +248,8 @@
       "toast": "Thông báo nhanh",
       "states": "Trạng thái trống và lỗi",
       "badges": "Nhãn trạng thái",
-      "theme": "Màu theo trung tâm"
+      "theme": "Màu theo trung tâm",
+      "dashboard": "Báo cáo dạng dashboard"
     },
     "sample": {
       "tenantName": "Trung tâm Mẫu",
@@ -247,6 +279,65 @@
       "studentB": "Lê Văn Thử",
       "classA": "Lớp mẫu 1",
       "classB": "Lớp mẫu 2"
+    },
+    "dashboard": {
+      "intro": "Mẫu một báo cáo dạng dashboard dựng từ các thành phần dùng chung. Số liệu là dữ liệu mẫu.",
+      "title": "Thu tiền và hoàn tiền (mẫu)",
+      "subtitle": "Tiền thu theo tháng, chi nhánh và hình thức thanh toán.",
+      "asOf": "Tính đến hết ngày 31/12/2026",
+      "export": "Xuất Excel",
+      "helpBody": "Tiền thu là số tiền đã nhận trong tháng, không phải doanh thu đã ghi nhận. Tháng hiện tại có thể thay đổi cho đến hết tháng.",
+      "branches": {
+        "a": "Chi nhánh Mẫu A",
+        "b": "Chi nhánh Mẫu B"
+      },
+      "kpi": {
+        "collected": "Tiền thu",
+        "refund": "Hoàn học phí",
+        "net": "Thu ròng",
+        "outstanding": "Công nợ",
+        "overdueStudents": "Học viên quá hạn"
+      },
+      "unitStudents": "{count} học viên",
+      "trendTitle": "Diễn biến theo tháng",
+      "trendSubtitle": "Tiền thu và doanh thu đã ghi nhận, 6 tháng gần nhất",
+      "series": {
+        "collected": "Tiền thu",
+        "earned": "Doanh thu đã ghi nhận"
+      },
+      "monthLabel": "Tháng {month}/{year}",
+      "monthShort": "T{month}",
+      "pointLabel": "{series} {amount}",
+      "methodTitle": "Theo hình thức thanh toán",
+      "courseTitle": "Theo khóa học",
+      "methods": {
+        "transfer": "Chuyển khoản",
+        "cash": "Tiền mặt",
+        "card": "Quẹt thẻ",
+        "wallet": "Ví điện tử"
+      },
+      "courses": {
+        "a": "Tiếng Anh giao tiếp (Mẫu)",
+        "b": "Tiếng Anh thiếu nhi (Mẫu)",
+        "c": "Luyện thi (Mẫu)",
+        "d": "Tiếng Anh doanh nghiệp (Mẫu)"
+      },
+      "rowLabel": "{label}: {amount}",
+      "valueWithShare": "{value} · {percent}%",
+      "tableTitle": "Số liệu theo tháng",
+      "tableMonth": "Tháng",
+      "tableCollected": "Tiền thu",
+      "tableRefund": "Hoàn học phí",
+      "tableNet": "Thu ròng",
+      "tableEarned": "Doanh thu đã ghi nhận",
+      "emptyTitle": "Trạng thái trống",
+      "loadingTitle": "Trạng thái đang tải",
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value}"
+      }
     }
   },
   "import": {

@@ -10,6 +10,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Toaster } from "@/components/ui/toaster";
 import { resolveTheme } from "@/lib/theme/tenant-theme";
+import { DashboardSample } from "./dashboard-sample";
 import { DialogDemo, FormDemo, RetryButton, ToastDemo } from "./demos";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -146,6 +147,10 @@ export default async function DesignSystemPage() {
           <EmptyState title={tu("empty.title")} description={tu("empty.description")} />
           <ErrorState title={tu("error.title")} description={tu("error.description")} action={<RetryButton />} />
         </div>
+      </Section>
+      <Section title={t("sections.dashboard")}>
+        <p className="text-sm text-muted-foreground">{t("dashboard.intro")}</p>
+        <DashboardSample />
       </Section>
       <Toaster />
     </main>
