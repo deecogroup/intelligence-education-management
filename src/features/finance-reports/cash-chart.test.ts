@@ -134,10 +134,11 @@ describe("cash series registry", () => {
 });
 
 describe("similar size, sparkline, course ranking", () => {
-  it("refunds share the trend only when their peak is at least a quarter of cash's", () => {
+  it("refunds share the trend only when their peak is at least a fifth of cash's", () => {
     expect(refundSharesTrend([40_000_000, 30_000_000], [1_000_000, 0])).toBe(false);
     expect(refundSharesTrend([40_000_000, 30_000_000], [10_000_000, 2_000_000])).toBe(true);
-    expect(refundSharesTrend([40_000_000], [9_999_999])).toBe(false);
+    expect(refundSharesTrend([40_000_000], [7_999_999])).toBe(false);
+    expect(refundSharesTrend([40_000_000], [8_000_000])).toBe(true);
     expect(refundSharesTrend([0, 0], [5])).toBe(false);
     expect(refundSharesTrend([5], [0, 0])).toBe(false);
   });

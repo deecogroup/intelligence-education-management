@@ -78,8 +78,8 @@ export function cashDrillHref(drill: CashDrill, value: number, view: { from: str
   return `${PAGE}${cashQuery({ branchId, from: month ?? view.from, to: month ?? view.to })}#cash-detail-${drill}`;
 }
 
-/** A refund series only shares the trend with cash when its largest month is at least a quarter of cash's (reports.md section 4: series of similar size); otherwise it is a tile only. */
-export const SIMILAR_SIZE_RATIO = 0.25;
+/** A refund series only shares the trend with cash when its largest month is at least about a fifth of cash's (reports.md section 4, "Similar magnitude"); otherwise it is a tile only. */
+export const SIMILAR_SIZE_RATIO = 0.2;
 export function refundSharesTrend(collectedByMonth: readonly number[], refundByMonth: readonly number[]): boolean {
   const refund = Math.max(0, ...refundByMonth);
   const cash = Math.max(0, ...collectedByMonth);

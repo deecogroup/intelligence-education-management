@@ -12,7 +12,7 @@ export type CashDrill = "refunds" | "transfers" | "pauses" | null;
 
 export type CashSeries = {
   key: CashSeriesKey;
-  /** i18n key under cashReport.totals (the label) and cashReport.charts.series (the short chart label). */
+  /** i18n key under cashReport.charts.series (the short chart label); the tile label is cashReport.tiles.<key>. */
   i18nKey: CashSeriesKey;
   color: ChartColor;
   /** Solid for the first series of a chart and for every tile; a pattern only for a second or later bar series (reports.md section 6). */

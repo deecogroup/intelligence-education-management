@@ -295,7 +295,7 @@
       "kpi": {
         "collected": "Tiền thu",
         "refund": "Hoàn học phí",
-        "net": "Thu ròng",
+        "net": "Thu sau hoàn",
         "outstanding": "Công nợ",
         "overdueStudents": "Học viên quá hạn"
       },
@@ -329,7 +329,7 @@
       "tableMonth": "Tháng",
       "tableCollected": "Tiền thu",
       "tableRefund": "Hoàn học phí",
-      "tableNet": "Thu ròng",
+      "tableNet": "Thu sau hoàn",
       "tableEarned": "Doanh thu đã ghi nhận",
       "emptyTitle": "Trạng thái trống",
       "loadingTitle": "Trạng thái đang tải",
@@ -5403,7 +5403,7 @@
     "tiles": {
       "collected": "Tiền thu",
       "refund": "Hoàn học phí",
-      "net": "Thu ròng",
+      "net": "Thu sau hoàn",
       "transfers": "Chuyển học phí",
       "transfersNote": "Chuyển khóa học, chuyển chi nhánh",
       "pausesStarted": "Bắt đầu bảo lưu",
