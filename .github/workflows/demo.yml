@@ -238,18 +238,28 @@ jobs:
           fi
           # Keep the site small (the Pages deploy times out when it grows, #423): on every deploy, drop
           # previews of branches without an open pull request (merged, closed, deleted, or never opened as
-          # one: start the preview again after opening the PR). Kept: main, the branch being deployed and
+          # one: start the preview again after opening the PR) and previews built in an older demo format
+          # (no demo-format.json or a lower number; re-dispatch the branch to rebuild, #432). Kept: main, the branch being deployed and
           # every open PR's head branch. Two steps, not a pipe (no pipefail by default), and any failure
           # of the PR list skips pruning: an empty or broken list must never wipe the previews. An empty
           # list is legitimate (no open PRs), so the guard is the exit code and a valid JSON array.
+          cur=""
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then cur="$(node --experimental-strip-types scripts/design/demo-site.mts slug "${BRANCH}")"; fi
           if gh pr list --state open --limit 1000 --json headRefName > open-prs.json \
             && node -e 'const a=JSON.parse(require("fs").readFileSync("open-prs.json","utf8")); if(!Array.isArray(a)||a.length>=1000) process.exit(1); console.log(a.map((p)=>p.headRefName).join("\n"))' > keep.txt; then
             { echo main; echo "${BRANCH}"; } >> keep.txt
-            node --experimental-strip-types scripts/design/demo-site.mts prune --site=site --heads=keep.txt
+            node --experimental-strip-types scripts/design/demo-site.mts prune --site=site --heads=keep.txt --current="${cur}"
           else
             echo "::warning::Could not read the open pull requests; not pruning previews this time."
           fi
           touch site/.nojekyll
+          {
+            echo "### Assembled site size"
+            echo '```'
+            du -sh site
+            node --experimental-strip-types scripts/design/demo-site.mts sizes --site=site
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Save the site on the demo-site branch (one commit, history is not kept)
         env:
           GH_TOKEN: ${{ github.token }}
