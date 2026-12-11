@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { anonymousContext, withTenant, type Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
+import { PASSWORD_MAX_LENGTH } from "../config";
 import { hashPassword, isAcceptablePassword } from "../password";
 import { hashSessionToken, isWellFormedToken } from "../token";
 import type { InvitationState } from "./contract";
@@ -36,7 +37,7 @@ export async function checkInvitationToken(
 
 export type AcceptResult =
   | { outcome: "accepted"; devicesSignedOut: number }
-  | { outcome: "invalid" | "used" | "expired" | "too_short" };
+  | { outcome: "invalid" | "used" | "expired" | "too_short" | "too_long" };
 
 /**
  * Sets the password with an invitation link (single use). The password is checked and hashed
@@ -49,6 +50,8 @@ export async function acceptInvitation(
   options: { db?: DbOption } = {},
 ): Promise<AcceptResult> {
   if (!isWellFormedToken(input.token)) return { outcome: "invalid" };
+  // Over-long is its own answer (code points, before any hashing or query); the link is not used up.
+  if ([...input.password].length > PASSWORD_MAX_LENGTH) return { outcome: "too_long" };
   if (!isAcceptablePassword(input.password)) return { outcome: "too_short" };
   const passwordHash = await hashPassword(input.password);
   return withTenant(

@@ -18,7 +18,8 @@ import type { UserContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
 import { REAPPLY_0121, ROLLBACK_0121 } from "./rollback-0121";
-import { ACTIONS_0122, CLEAR_0122, DOWN_0122, REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
+import { ACTIONS_0122, CLEAR_0122, DOWN_0122, REAPPLY_0122, ROLLBACK_0122, UP_0122 } from "./rollback-0122";
+import { REAPPLY_0124, ROLLBACK_0124 } from "./rollback-0124";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -355,6 +356,7 @@ describe("rollback of 0122", () => {
           .savepoint((sp) => sp.unsafe(DOWN_0122))
           .then(() => "ran")
           .catch((err: Error) => (/remove them by hand before rolling back 0122/.test(err.message) ? "refused" : err.message));
+        await tx.unsafe(ROLLBACK_0124); // newest first: 0124 (#361), then 0122
         await tx.unsafe(CLEAR_0122);
         await tx.unsafe(DOWN_0122);
         const down = await state(tx);
@@ -383,9 +385,11 @@ describe("rollback of 0122", () => {
     expect(out!.entry).toBe(1); // waiting entries stay
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
-    // 0122 is the newest: ROLLBACK_0121 (#182) runs it first and REAPPLY_0121 re-applies it last;
-    // older chains reach it only through 0121 (no second copy).
-    expect(ROLLBACK_0122).toBe(`${CLEAR_0122}\n${DOWN_0122}`);
+    // 0124 (#361) is newer: ROLLBACK_0122 runs it first and REAPPLY_0122 re-applies it last.
+    // ROLLBACK_0121 (#182) runs 0122 first and REAPPLY_0121 re-applies it last; older chains reach
+    // it only through 0121 (no second copy).
+    expect(ROLLBACK_0122).toBe(`${ROLLBACK_0124}\n${CLEAR_0122}\n${DOWN_0122}`);
+    expect(REAPPLY_0122).toBe(`${UP_0122}\n${REAPPLY_0124}`);
     expect(ROLLBACK_0121.startsWith(`${ROLLBACK_0122}\n`)).toBe(true);
     expect(REAPPLY_0121.endsWith(`\n${REAPPLY_0122}`)).toBe(true);
     expect(ROLLBACK_0120.split(DOWN_0122).length).toBe(2);

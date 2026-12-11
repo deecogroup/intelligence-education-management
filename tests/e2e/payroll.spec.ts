@@ -15,7 +15,7 @@ import {
   type PaySessionFixture,
   type TeacherLoginFixture,
 } from "./db";
-import { fillSignIn, SEED_PASSWORD, seedEmail, signIn } from "./sign-in";
+import { fillSignIn, randomTestIp, SEED_PASSWORD, seedEmail, signIn } from "./sign-in";
 
 // Monthly pay statements (issue #142) on the seeded fake center A, at 375 and 1280 px.
 //  - Owner and HR open a period, calculate: one draft per teacher and branch from the taught sessions (a substitute-
@@ -357,6 +357,7 @@ test("teachers and sales have no payroll menu entry and are refused", async ({ p
 
   // Teacher: the teacher shell has no entry; the staff pages are refused.
   await page.context().clearCookies();
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/login"));
   await fillSignIn(page, seedEmail(CENTER_A.label, "teacher"), SEED_PASSWORD);
   await expect(page).not.toHaveURL(/\/login/);

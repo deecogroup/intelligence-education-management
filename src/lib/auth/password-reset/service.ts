@@ -6,10 +6,11 @@ import { env } from "@/lib/env";
 import { appStaffJobSender, type StaffJobSender } from "@/lib/messaging/staff-message";
 import { staffMessagePayload } from "@/lib/messaging/queue/queues";
 import { normalizeIp, warnOnceIfClientIpUnknown } from "@/lib/request/client-ip";
-import { EMAIL_MAX_LENGTH } from "../config";
+import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH } from "../config";
 import { emailHmac, normalizeEmail } from "../email";
 import { hashPassword, isAcceptablePassword } from "../password";
 import { ipRateLimitBucket } from "../rate-limit";
+import { admitSignedOutRequest, type SignedOutIpLimits } from "../signed-out-limit";
 import { hashSessionToken, isWellFormedToken } from "../token";
 import type { PasswordResetLimits } from "./contract";
 
@@ -38,6 +39,8 @@ async function rows<T>(tx: Tx, q: ReturnType<typeof sql>): Promise<Rows<T>> {
 export type PasswordResetRequestOptions = {
   db?: DbOption;
   limits?: PasswordResetLimits;
+  /** Per-IP limits across centers (#361); defaults to the environment. */
+  signedOutLimits?: SignedOutIpLimits;
   hmacKey?: string;
   /** Tests: where the delivery job goes (defaults to the app's pg-boss instance). */
   jobs?: StaffJobSender;
@@ -63,6 +66,31 @@ export async function requestPasswordReset(
   const email = normalizeEmail(input.email);
   const request: AuditRequest = { ...input.request, ip };
   const lookUp = email.length > 0 && email.length <= EMAIL_MAX_LENGTH;
+
+  // Per-IP limit across every center (#361, ADR 0017), only when an address is looked up: own
+  // transaction, before this request's rows. Refused: nothing is filed or sent and the page
+  // still answers "sent" (the outcome is for the audit log only).
+  if (lookUp) {
+    const admitted = await admitSignedOutRequest(
+      { tenantId: input.tenantId, endpoint: "password_reset_request", ip },
+      { db: options.db, limits: options.signedOutLimits, hmacKey: key },
+    );
+    if (!admitted) {
+      await withTenant(
+        anonymousContext(input.tenantId),
+        (tx) =>
+          writeAudit(tx, {
+            action: "auth.password_reset_requested",
+            entityType: "app_user",
+            entityId: null,
+            metadata: { outcome: "throttled", allCenters: true },
+            request,
+          }),
+        options.db,
+      );
+      return { outcome: "throttled" };
+    }
+  }
 
   return withTenant(
     anonymousContext(input.tenantId),
@@ -112,7 +140,7 @@ export async function checkPasswordResetToken(
 
 export type RedeemResult =
   | { outcome: "reset"; devicesSignedOut: number }
-  | { outcome: "invalid" | "used" | "expired" | "too_short" };
+  | { outcome: "invalid" | "used" | "expired" | "too_short" | "too_long" };
 
 /**
  * Sets the new password with a reset link (single use). The password is checked and hashed
@@ -125,6 +153,8 @@ export async function redeemPasswordReset(
   options: { db?: DbOption } = {},
 ): Promise<RedeemResult> {
   if (!isWellFormedToken(input.token)) return { outcome: "invalid" };
+  // Over-long is its own answer (code points, before any hashing or query); the link is not used up.
+  if ([...input.password].length > PASSWORD_MAX_LENGTH) return { outcome: "too_long" };
   if (!isAcceptablePassword(input.password)) return { outcome: "too_short" };
   const passwordHash = await hashPassword(input.password);
   return withTenant(

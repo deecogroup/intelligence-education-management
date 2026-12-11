@@ -3,7 +3,7 @@
  * waiting_list_entry.offered_at / offered_by, the replaced waiting_list_entry_guard,
  * waiting_list_entry_minimum_notify, the notification kind waiting_list.minimum_reached and entity
  * type class, app_import_used_records with the waiting_list reason, six audit actions) is the
- * newest migration (journal idx 97, after 0121_usage_counts, #182), so every older chain rolls it
+ * newest but one (journal idx 97, after 0121_usage_counts, #182; 0124 sign-in hardening, #361, idx 98 is newer: ROLLBACK_0122 runs ROLLBACK_0124 first and REAPPLY_0122 re-applies it last), so every older chain rolls it
  * back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0121 (tests/db/rollback-0121.ts)
  * runs ROLLBACK_0122 first and REAPPLY_0121 (= UP_0121 + REAPPLY_0122) re-applies it last, and
  * every older chain (ROLLBACK_0120 and before) goes through them. Its
@@ -13,6 +13,7 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { REAPPLY_0124, ROLLBACK_0124 } from "./rollback-0124";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -31,7 +32,7 @@ export const CLEAR_0122 = [
 ].join("\n");
 export const DOWN_0122 = readFileSync(path.join(DIR, "down", "0122_waiting_list_opening.sql"), "utf8");
 export const UP_0122 = readFileSync(path.join(DIR, "0122_waiting_list_opening.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** 0122 is the newest migration: its audit entries cleared, then its down script. */
-export const ROLLBACK_0122 = `${CLEAR_0122}\n${DOWN_0122}`;
-/** Back after ROLLBACK_0122 (the cleared entries, notifications and offers stay gone; the test's transaction is rolled back). */
-export const REAPPLY_0122 = UP_0122;
+/** Newest first: 0124 (ROLLBACK_0124), then 0122's audit entries cleared and its down script. */
+export const ROLLBACK_0122 = `${ROLLBACK_0124}\n${CLEAR_0122}\n${DOWN_0122}`;
+/** Back after ROLLBACK_0122: 0122, then 0124 (the cleared entries, notifications and offers stay gone; the test's transaction is rolled back). */
+export const REAPPLY_0122 = `${UP_0122}\n${REAPPLY_0124}`;

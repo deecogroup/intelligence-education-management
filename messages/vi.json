@@ -185,6 +185,7 @@
       "submitting": "Đang lưu…",
       "errors": {
         "tooShort": "Mật khẩu phải có từ {min} đến {max} ký tự.",
+        "tooLong": "Mật khẩu quá dài, tối đa {max} ký tự.",
         "mismatch": "Hai mật khẩu chưa giống nhau. Vui lòng nhập lại.",
         "unavailable": "Chưa lưu được mật khẩu. Vui lòng thử lại sau ít phút."
       },
@@ -7413,6 +7414,7 @@
     "submitting": "Đang lưu…",
     "errors": {
       "tooShort": "Mật khẩu phải có từ {min} đến {max} ký tự.",
+      "tooLong": "Mật khẩu quá dài, tối đa {max} ký tự.",
       "mismatch": "Hai mật khẩu chưa giống nhau. Vui lòng nhập lại.",
       "unavailable": "Chưa lưu được mật khẩu. Vui lòng thử lại sau ít phút."
     },

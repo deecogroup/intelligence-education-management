@@ -30,6 +30,10 @@ export async function fillSignIn(page: Page, email: string, password: string) {
 
 /** Signs in on `center` through the login page and waits for the staff home. */
 export async function signIn(page: Page, baseURL: string | undefined, center: string, role = "owner") {
+  // Its own client address (TRUSTED_PROXY_HOPS=1 reads the last X-Forwarded-For entry): every
+  // sign-in counts toward the per-IP staff_sign_in bucket across centers (#361), and one suite
+  // signs in far more than 60 times in 15 minutes from the one loopback address.
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
   await page.goto(centerUrl(baseURL, center, "/login"));
   await fillSignIn(page, seedEmail(center, role), SEED_PASSWORD);
   await expect(page).toHaveURL(centerUrl(baseURL, center, "/staff"));

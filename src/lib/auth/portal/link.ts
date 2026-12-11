@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { normalizeIp } from "@/lib/request/client-ip";
 import { PORTAL_HOME } from "../config";
 import { ipRateLimitBucket } from "../rate-limit";
+import { admitSignedOutRequest, type SignedOutIpLimits } from "../signed-out-limit";
 import { isWellFormedToken } from "../token";
 import {
   hashPortalLinkToken,
@@ -55,7 +56,7 @@ export async function redeemPortalLink(
     request: AuditRequest;
     previousSessionToken?: string | null;
   },
-  options: { db?: DbOption } = {},
+  options: { db?: DbOption; signedOutLimits?: SignedOutIpLimits } = {},
 ): Promise<PortalLinkResult> {
   if (!isWellFormedPortalLinkToken(input.linkToken)) return { outcome: "not_found" };
   const hash = hashPortalLinkToken(input.linkToken);
@@ -68,6 +69,12 @@ export async function redeemPortalLink(
   // A failed query's error carries its parameters (the token hash, the IP bucket) and Next logs
   // an uncaught Server Action error: catch here, log a fixed line, keep the cause out (ADR 0010 §4).
   try {
+    // Per-IP limit across every center (#361, ADR 0017): own transaction, before the link is read.
+    const admitted = await admitSignedOutRequest(
+      { tenantId, endpoint: "portal_link", ip },
+      { db: options.db, limits: options.signedOutLimits },
+    );
+    if (!admitted) return { outcome: "rate_limited" };
     return await redeem();
   } catch {
     console.error("portal link redeem failed");

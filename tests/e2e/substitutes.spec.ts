@@ -15,7 +15,7 @@ import {
   type RosterFixture,
   type TeacherLoginFixture,
 } from "./db";
-import { fillSignIn, SEED_PASSWORD, signIn } from "./sign-in";
+import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
 
 // Substitutes (issue #106) on the seeded fake center A, at phone (375 px) and desktop (1280 px), with
 // FEATURE_LEAVE_REQUESTS=on and FEATURE_SUBSTITUTES=on. Each project makes its own teachers (logins) and classes
@@ -64,6 +64,7 @@ async function as(page: Page, baseURL: string | undefined, role: string) {
 }
 async function asLogin(page: Page, baseURL: string | undefined, login: Login) {
   await page.context().clearCookies();
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
   await page.goto(url(baseURL, "/login"));
   await fillSignIn(page, login.email, SEED_PASSWORD);
   await expect(page).not.toHaveURL(/\/login/);
