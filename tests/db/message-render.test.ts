@@ -13,7 +13,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { anonymousContext, contextSettings, type RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
-import { dropAuditRowsOutside } from "./audit-rollback";
+import { dropAuditRowsOutside, dropMessagesRefusedByRollback } from "./audit-rollback";
 import { DOWN_0094, REAPPLY_0094, ROLLBACK_0094 } from "./rollback-0094";
 import { DOWN_0096 } from "./rollback-0096";
 
@@ -697,6 +697,7 @@ describe("rollback of 0033", () => {
         // message_guard and the message CHECKs: ROLLBACK_0094 rolls back 0096 then 0094 first, and
         // REAPPLY_0094 re-applies both last.
         await dropAuditRowsOutside(tx, [DOWN_0096, DOWN_0094, down45, down37, downSql]);
+        await dropMessagesRefusedByRollback(tx); // messages other files committed with newer codes make the downs refuse
         await tx.unsafe(ROLLBACK_0094);
         await tx.unsafe(down45);
         await tx.unsafe(down37);
