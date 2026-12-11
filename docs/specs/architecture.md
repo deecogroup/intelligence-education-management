@@ -10209,7 +10209,7 @@ app_usage_recalculate_month(p_month date)
 Journal idx 97, tag `0122_waiting_list_opening` (`when` 1796918000000, after `0121_usage_counts`,
 idx 96, #182; snapshot `0122_snapshot.json` chained after `0121_snapshot.json`). The audit action
 list = 0121's plus the six below. Serves #145 (spec 03 "Opening
-new classes", release-plan cut line item 3). Defaults rows 24, 41, 213 and 263-268.
+new classes", release-plan cut line item 3). Defaults rows 24, 41, 213 and 275-280.
 
 **No new table.** The waiting list is 0087's `waiting_list_entry` (branch-scoped student records:
 `tenant_branch_isolation` + `app_can_see_student_records()` / `app_can_write_student_records()`;
@@ -10220,7 +10220,7 @@ same `student_id`.
 |---|---|
 | `waiting_list_entry.offered_at`, `offered_by` | "Offered enrolment" (AC3). Nullable; `waiting_list_entry_offered_check`: both or neither; `offered_by` keyed to `app_user` (index `waiting_list_entry_tenant_offered_by_idx`). The app has `UPDATE (offered_at)` only: any non-NULL value it sets is stamped `now()` with `offered_by` = the context's user; setting it again keeps the first stamp; NULL clears both (the mark is reversible). Only while the entry is and stays `waiting` (23514 `waiting_list_entry_offer_not_waiting`); a placed or withdrawn entry keeps its stamp as history. An insert never carries one |
 | `waiting_list_entry_guard` (replaced) | 0087's rules plus: the status moves only from `waiting` to `placed` or `withdrawn` (23514 `waiting_list_entry_status_change`); adding the student again makes a new entry at the end of the queue. `added_at` is stamped with `clock_timestamp()` (0087: `now()`), so the queue (`added_at`, `id`) keeps the insertion order inside a batch (the order of `studentIds`) and inside one transaction |
-| `waiting_list_entry_minimum_notify` | AFTER INSERT FOR EACH STATEMENT (transition table), SECURITY DEFINER (the app has no INSERT on `notification`), not executable by the app. Per class of the inserted rows (class order): advisory lock `waiting_list:<tenant>:<class>`; for a `planned` class with `min_students`, counts its `waiting` entries; when the count is `>= min` and was `< min` without this statement's rows, one `notification` (kind `waiting_list.minimum_reached`, entity `class`) per active branch manager and sales holding the class's branch (`user_branch`), plus every active owner when the branch has no active branch manager; never the adding user (row 264). Exactly once per crossing, also for a batch and for concurrent adds (tested with two connections); a fall below and a new crossing alerts again |
+| `waiting_list_entry_minimum_notify` | AFTER INSERT FOR EACH STATEMENT (transition table), SECURITY DEFINER (the app has no INSERT on `notification`), not executable by the app. Per class of the inserted rows (class order): advisory lock `waiting_list:<tenant>:<class>`; for a `planned` class with `min_students`, counts its `waiting` entries; when the count is `>= min` and was `< min` without this statement's rows, one `notification` (kind `waiting_list.minimum_reached`, entity `class`) per active branch manager and sales holding the class's branch (`user_branch`), plus every active owner when the branch has no active branch manager; never the adding user (row 276). Exactly once per crossing, also for a batch and for concurrent adds (tested with two connections); a fall below and a new crossing alerts again |
 | `notification` | kind list + `waiting_list.minimum_reached`, entity type list + `class` (0113's lists otherwise) |
 | `app_import_used_records` | students imports: a created student with any waiting entry is `('student', id, id, 'waiting_list')` (closes the §5 item "Import undo and waiting lists"); `UNDO_BLOCK_REASONS` + `waiting_list`, label in `messages/vi.json` |
 | audit actions | `waiting_list.added`, `.withdrawn`, `.offered`, `.offer_cleared`, `.placed` (entity `waiting_list_entry`, new in `AUDIT_ENTITY_TYPES`) and `class.opening_confirmed` (entity `class`); metadata schemas in `src/lib/audit/metadata.ts` (ids, statuses, dates, counts; never names or the note). Not restricted; `AUDIT_RESTRICTED_ACTIONS` and `app_audit_action_category` unchanged. `class.created` metadata gains `scheduleLater` |
@@ -10237,10 +10237,10 @@ concurrency, rollback), `tests/db/import-undo-service.test.ts` (reason), the def
 
 **Permissions** (`src/lib/permissions/map.ts`, new resources; `roles.md`):
 - `waiting_lists`: read and write `{ owner: "all", branch_manager: "branch", sales: "branch" }`.
-  HR, accountant and teacher: 403 on the tab, the page data and every action (AC4, row 263). The
+  HR, accountant and teacher: 403 on the tab, the page data and every action (AC4, row 275). The
   database still lets the accountant read entries (student records, 0087): the app is narrower,
   not wider. The tab is not rendered without `can(read)`.
-- `class_opening`: write `{ owner: "all", branch_manager: "branch" }`, read `{}` (row 267: the
+- `class_opening`: write `{ owner: "all", branch_manager: "branch" }`, read `{}` (row 279: the
   manager confirms; sales plan classes, row 41, but do not confirm an opening). Generation itself
   still runs under `app_can_plan_schedule()`.
 
@@ -10249,7 +10249,7 @@ concurrency, rollback), `tests/db/import-undo-service.test.ts` (reason), the def
 Off: no tab, no "schedule later" option, no opening dialog; the actions answer `not_found`. The
 bell: `notificationsEnabled()` becomes `leaveRequestsEnabled() || waitingListsEnabled()`.
 
-**Unscheduled planned class (AC1 "no sessions yet", row 266).** Today `createClass` always
+**Unscheduled planned class (AC1 "no sessions yet", row 278).** Today `createClass` always
 generates sessions. #145 adds a mode, in `src/features/classes/service.ts`:
 - `classInputSchema` gains `scheduleLater: z.boolean().default(false)`. With `true`: status
   `planned`; `teacherId` and `roomId` are optional (`""`/null → NULL; when given, `references`
@@ -10335,7 +10335,7 @@ Rules:
   entries, audit `class.opening_confirmed` (`teacherId`, `roomId`, `startDate`, `created` = sessions generated, `plannedEndDate`, `offered`) (+ `class.clash_overridden` via `"opening_confirmed"`:
   in `CLASH_OVERRIDE_VIA` since 0122's PR; add it to `auditClashOverride`'s `via` union) and one `waiting_list.offered` (`via
   "opening"`) per entry. Refusals inside map as `updateClass` (room taken, `guardFailure`). The
-  class stays `planned` (row 267); a confirmation below the minimum is allowed (the dialog warns).
+  class stays `planned` (row 279); a confirmation below the minimum is allowed (the dialog warns).
   Default selection in the dialog: the first `maxStudents - roster count` waiting entries by queue.
 - `markWaitingPlaced`: `update waiting_list_entry set status = 'placed' where class_id = $1 and
   student_id = any($2) and status = 'waiting' returning id, student_id`; one `waiting_list.placed`
@@ -10360,9 +10360,9 @@ and c.id = n.entity_id` (+ `branch`) under the caller's policies; `NotificationI
 `waitingList: { classId; classCode; className; branchName; minStudents: number | null } | null`
 (null: the class is no longer readable or was deleted). The bell and list render the kind as
 "Lớp {code} đã đủ sĩ số tối thiểu để mở" linking to `/staff/classes/{id}?tab=waiting`. No Zalo or
-email (row 264).
+email (row 276).
 
-**Offered enrolment (AC3; row 268).** Automatic enrolment is out of scope. An offered entry shows
+**Offered enrolment (AC3; row 280).** Automatic enrolment is out of scope. An offered entry shows
 "Đã mời ghi danh" (who, when) and a link to `/staff/students/{studentId}/enrol?courseId=&startDate=`
 (slice A's enrol page reads the two optional search params, validated, only to prefill; nothing
 else changes there). When the student already has an active enrolment in the course the row

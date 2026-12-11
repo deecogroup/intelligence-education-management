@@ -1,6 +1,6 @@
 -- ===== #145 waiting list for a planned class, minimum-to-open alert, opening ====================
 -- Issue #145 (slice C; spec 03 "Opening new classes"; release-plan cut line item 3; defaults rows
--- 24, 41, 213, 263-268; architecture.md §4 "Migrated: waiting list and class opening (#145)").
+-- 24, 41, 213, 275-280; architecture.md §4 "Migrated: waiting list and class opening (#145)").
 -- Journal idx 97 (`when` 1796918000000), tag 0122_waiting_list_opening, after 0121_usage_counts
 -- (#182, idx 96; snapshot chained after 0121's).
 --
@@ -34,7 +34,7 @@
 --    and was under it without this statement's rows, one notification (kind
 --    waiting_list.minimum_reached, entity the class) goes to every active branch manager and
 --    sales of the class's branch (user_branch), and to every active owner when the branch has no
---    active branch manager; never to the user who added (defaults row 264). The lock makes
+--    active branch manager; never to the user who added (defaults row 276). The lock makes
 --    concurrent adds alert exactly once; the #145 service also locks the class row first
 --    (lock order: class row, then the advisory lock, then notification rows).
 -- 3. app_import_used_records: a student created by a students import who is on a waiting list

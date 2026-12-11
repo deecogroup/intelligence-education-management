@@ -1,5 +1,5 @@
 // Waiting list of a planned class and the class opening (issue #145, defaults rows 24, 41, 213 and
-// 263-268). Contract: docs/specs/architecture.md section 4 "Migrated: waiting list and class
+// 275-280). Contract: docs/specs/architecture.md section 4 "Migrated: waiting list and class
 // opening". Rules:
 // - The list is 0087's `waiting_list_entry` (branch-scoped student records); a lead is a student with
 //   status `lead`. Owner, branch manager and sales of the class's branch read and manage it
@@ -10,7 +10,7 @@
 //   waiting entries, the trigger's advisory lock and the notifications, in that order everywhere.
 // - Adding is ONE insert for the whole batch, so the database's statement trigger sees the batch and
 //   alerts the branch's managers and sales once when the list reaches the class minimum.
-// - Offered enrolment is a reversible mark; automatic enrolment is out of scope (row 268).
+// - Offered enrolment is a reversible mark; automatic enrolment is out of scope (row 280).
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { classPattern, schoolClass, student, waitingListEntry, type Tx } from "@/db";
@@ -464,7 +464,7 @@ export type ClassOpened = {
 /**
  * The manager confirms start date, teacher and room of an unscheduled planned class: the sessions
  * are generated with the class's pattern and the chosen waiting entries are marked offered. The
- * class stays `planned` (row 267); a confirmation below the minimum is allowed.
+ * class stays `planned` (row 279); a confirmation below the minimum is allowed.
  */
 export async function confirmClassOpening(deps: ClassDeps, ctx: PermissionContext, raw: unknown): Promise<Result<ClassOpened>> {
   authorize(ctx, "write", "class_opening", null, entity());

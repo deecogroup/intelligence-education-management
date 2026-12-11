@@ -475,6 +475,13 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `payDraftMixed` | Tạm tính (có bản nháp) | Có bản nháp | A payroll row whose total includes a draft part. |
 | `previousZero` | Kỳ trước: 0 | | Shown on a figure card when the previous period is 0, instead of a percentage change. Confirmed by `ux-content`. Also used on the earned and outstanding report (single month: the previous period is the month before). |
 | `changeVsPrevious` | so với kỳ trước | | After a signed change on a figure card: `+3 (+12%) so với kỳ trước`. |
+| `presetThisMonth` | Tháng này | Tháng hiện tại | Period preset (dashboard filter bar, `docs/design/report-dashboards.md`). Shows the current, unfinished month only. |
+| `presetLastMonths` | 3 tháng / 6 tháng / 12 tháng | 3 tháng qua, 3T | Period presets: the last 3, 6 or 12 months including the current one. |
+| `periodRange` | Khoảng thời gian | Kỳ | Accessible name of the preset group. "Kỳ trước" is only for the comparison period. |
+| `applyFilter` | Áp dụng | Xem báo cáo, Lọc | Small button next to the branch picker in the dashboard filter bar (the report refreshes). |
+| `reportHelp` | Giải thích | Chú thích, Hướng dẫn | Summary of the folded help under a panel title; the long explanation lives behind it, not above the report. |
+| `sparklineSummary` | {count} tháng gần nhất, từ {from} đến {to} | | Accessible name of a sparkline (decorative; the figure beside it has the number). |
+| `deltaChip` | +12% / −6% / Kỳ trước: 0 | | Text of a change chip: arrow, sign and percent; the full amount is in the screen-reader text ("Tăng 1.300.000 ₫ (12%) so với kỳ trước"). Minus sign is the true minus `−`. |
 
 ## 11. Common actions
 
@@ -491,6 +498,8 @@ Buttons use these verbs. See `copy-guidelines.md` for how to write them.
 | `undo` | Hoàn tác | `close` | Đóng |
 | `viewAll` | Xem tất cả | `retry` | Thử lại |
 | `showTable` | Xem bảng số liệu | | |
+
+Design demo (GitHub Pages, not part of the app): the badge on every page is "Bản xem thử"; the strip on a preview build of a branch other than main reads "Bản xem trước: nhánh <tên nhánh>". Templates: `scripts/design/demo/`.
 
 "Hủy" means cancel the current action. To cancel a session or an enrolment, name the object: "Hủy buổi học".
 

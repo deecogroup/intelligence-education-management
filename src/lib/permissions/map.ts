@@ -294,14 +294,14 @@ export const PERMISSION_RESOURCES = [
    */
   "sales_dashboard",
   /**
-   * Waiting list of a planned class (issue #145, defaults rows 24, 263-264): see who waits, add,
+   * Waiting list of a planned class (issue #145, defaults rows 24, 275-276): see who waits, add,
    * withdraw and mark "offered". Owner, branch managers and sales of the class's branch. The
    * accountant, HR and teachers get 403 (the database still lets the accountant read entries as
    * student records; the app is narrower).
    */
   "waiting_lists",
   /**
-   * Confirming the opening of a planned class (issue #145, row 267): start date, teacher and room,
+   * Confirming the opening of a planned class (issue #145, row 279): start date, teacher and room,
    * sessions generated. Owner and branch managers of the class's branch; sales plan classes but do
    * not confirm an opening. Generation itself still runs under app_can_plan_schedule().
    */

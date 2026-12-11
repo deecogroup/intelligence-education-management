@@ -1,5 +1,5 @@
 // Waiting list for a planned class and the minimum-to-open alert (issue #145, migration 0122;
-// defaults rows 24, 213, 263-268): the schema the #145 service writes through.
+// defaults rows 24, 213, 275-280): the schema the #145 service writes through.
 // - The offer of enrolment (AC3): waiting_list_entry.offered_at / offered_by, stamped by
 //   waiting_list_entry_guard; only on a waiting entry; offered_by never written by the app.
 // - Status moves only from waiting (placed and withdrawn are final).
