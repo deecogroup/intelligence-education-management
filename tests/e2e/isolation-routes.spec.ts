@@ -128,6 +128,13 @@ const ID_CALLS = CALLS.filter((c) => !Object.hasOwn(LISTING_ROUTES, c.route.patt
 const BRANCH_TRIMMED_ROUTES = new Set(["/api/payroll/periods/[periodId]/export"]);
 
 const hostOf = (baseURL: string | undefined, label: string) => new URL(centerUrl(baseURL, label)).host;
+const MUTATING: ReadonlySet<Method> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+/**
+ * The `Origin` a browser page of `host` sends. Mutating routes refuse a request without a
+ * same-origin `Origin` (issue #255, ADR 0007); the check compares hosts, so the scheme of the
+ * test server does not matter.
+ */
+const originOf = (host: string) => `http://${host}`;
 
 function urlFor(route: ApiRoute, t: Target): string {
   return route.pattern.replace(/\[+\.{0,3}([^\]]+)\]+/g, (_, name: string) => {
@@ -150,9 +157,18 @@ async function callerFor(browser: Browser, baseURL: string | undefined, center: 
 
 /**
  * Calls one route; `host` and `cookie` may be swapped to replay a session on another center.
- * `userAgent` (auditMarker()) tags the audit entries this one request writes.
+ * `userAgent` (auditMarker()) tags the audit entries this one request writes. Writes carry the
+ * `Origin` of `host`, as a page of that center would, unless `origin` says otherwise (`null`:
+ * no `Origin` header).
  */
-async function call(c: Pick<Caller, "api" | "host" | "cookie">, route: ApiRoute, method: Method, t: Target, userAgent = auditMarker()) {
+async function call(
+  c: Pick<Caller, "api" | "host" | "cookie"> & { origin?: string | null },
+  route: ApiRoute,
+  method: Method,
+  t: Target,
+  userAgent = auditMarker(),
+) {
+  const origin = c.origin === undefined ? originOf(c.host) : c.origin;
   const body = method === "GET" || method === "HEAD" ? {} : (BODIES[`${method} ${route.pattern}`]?.(t) ?? { data: {} });
   const res = await c.api.fetch(urlFor(route, t), {
     method,
@@ -161,6 +177,7 @@ async function call(c: Pick<Caller, "api" | "host" | "cookie">, route: ApiRoute,
       host: c.host,
       cookie: c.cookie,
       "user-agent": userAgent,
+      ...(MUTATING.has(method) && origin !== null ? { origin } : {}),
       ...(body.data !== undefined ? { "content-type": "application/json" } : {}),
     },
     data: body.data,
@@ -172,7 +189,7 @@ async function call(c: Pick<Caller, "api" | "host" | "cookie">, route: ApiRoute,
 
 /** Uploads, maps and checks a fresh job in `branchId` as the caller; returns it as a target. */
 async function preparedJob(c: Caller, branchId: string): Promise<Target> {
-  const headers = { host: c.host, cookie: c.cookie };
+  const headers = { host: c.host, cookie: c.cookie, origin: originOf(c.host) };
   const up = await c.api.post("/api/import/files", { headers, multipart: BODIES["POST /api/import/files"]({ branchId, jobId: "", rowNumber: 0, receiptId: "", statementId: "", periodId: "", teacherId: "" }).multipart });
   expect(up.status(), await up.text()).toBe(201);
   const { jobId } = (await up.json()) as { jobId: string };
@@ -361,6 +378,32 @@ test.describe("tenant isolation: center A's session against center B's ids", () 
       for (const { route, method } of CALLS) {
         const res = await call({ ...ownerA, host: hostOf(baseURL, CENTER_B.label) }, route, method, B_SEEDED);
         expect(res.status, `${method} ${route.pattern} on B with A's cookie`).toBe(401);
+      }
+    } finally {
+      await ownerA.close();
+    }
+  });
+});
+
+test.describe("same origin: mutating routes need this center's Origin (issue #255, ADR 0007)", () => {
+  test("every mutating route refuses a missing Origin and another center's Origin with 403, unaudited, even with a valid session", async ({ browser, baseURL }, info) => {
+    apiOnly(info);
+    const ownerA = await callerFor(browser, baseURL, CENTER_A.label, "owner");
+    const userA = seedUser(SEED.A, "owner");
+    try {
+      const own = await preparedJob(ownerA, CENTER_A.branch1);
+      const writes = CALLS.filter((c) => MUTATING.has(c.method));
+      expect(writes.length, "the import wizard has mutating routes").toBeGreaterThan(0);
+      for (const origin of [null, originOf(hostOf(baseURL, CENTER_B.label)), "null"]) {
+        for (const { route, method } of writes) {
+          const ua = auditMarker();
+          const before = await deniedEntriesTagged(SEED.A, userA.id, ua);
+          const res = await call({ ...ownerA, origin }, route, method, own, ua);
+          const label = `${method} ${route.pattern} with Origin ${origin ?? "(none)"} -> ${res.status} ${res.text}`;
+          expect(res.status, label).toBe(403);
+          expect(JSON.parse(res.text), label).toEqual({ error: { code: "auth.forbidden" } });
+          expect(newEntries(before, await deniedEntriesTagged(SEED.A, userA.id, ua)), `${label}: not audited`).toEqual([]);
+        }
       }
     } finally {
       await ownerA.close();
