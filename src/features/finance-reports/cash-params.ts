@@ -1,6 +1,7 @@
 // "Cash collected, refunds, transfers and pauses" report (issue #167): the URL state. Pure.
 // A month range (`from`, `to`, both `YYYY-MM`) and an optional branch, in the URL (a plain GET form).
 import { z } from "zod";
+import { PRESET_MONTHS, type PresetMonths } from "@/components/charts/filter-bar";
 import { reportMonths } from "./params";
 
 type Raw = Record<string, string | string[] | undefined>;
@@ -17,6 +18,8 @@ export type CashReportParams = {
   from: string;
   /** Last month of the range, `YYYY-MM`; never before `from`. */
   to: string;
+  /** The preset (1, 3, 6 or 12 months ending with the current month) whose range equals `from`..`to`; null for a custom range. */
+  months: PresetMonths | null;
 };
 
 /** `YYYY-MM` n months after (or before, when negative) `month`. */
@@ -40,11 +43,37 @@ export function monthBounds(from: string, to: string): { startDate: string; endE
   return { startDate: `${from}-01`, endExclusiveDate, endDate };
 }
 
-/** Lenient: a malformed or unlisted month falls back to the default; a reversed range is swapped. */
+/** `months=` (1, 3, 6 or 12): a valid value is a preset; anything else is ignored. */
+export function parsePresetMonths(v: string | string[] | undefined): PresetMonths | null {
+  const n = Number((first(v) ?? "").trim());
+  return (PRESET_MONTHS as readonly number[]).includes(n) ? (n as PresetMonths) : null;
+}
+
+/** The preset whose range (that many months ending with `currentMonth`) is exactly `from`..`to`, or null. */
+export function presetOfRange(from: string, to: string, currentMonth: string): PresetMonths | null {
+  if (to !== currentMonth) return null;
+  return PRESET_MONTHS.find((n) => addMonths(currentMonth, 1 - n) === from) ?? null;
+}
+
+/**
+ * Lenient: a malformed or unlisted month falls back to the default; a reversed range is swapped.
+ * A valid `months` wins over `from`/`to` and is resolved here, once, into `from`/`to` (reports.md section 1a):
+ * everything downstream (service, drill-down links, export link) reads only the resolved range.
+ */
 export function parseCashParams(raw: Raw, currentMonth: string): CashReportParams {
   const typed = (first(raw.branch) ?? "").trim();
   const parsed = z.uuid().safeParse(typed);
   const branchId = parsed.success ? parsed.data.toLowerCase() : null;
+  const branchProblem = typed !== "" && branchId === null;
+  const preset = parsePresetMonths(raw.months);
+  if (preset !== null)
+    return {
+      branchId,
+      branchProblem,
+      from: addMonths(currentMonth, 1 - preset),
+      to: currentMonth,
+      months: preset,
+    };
   const listed = reportMonths(currentMonth);
   const pick = (v: string | string[] | undefined, fallback: string) => {
     const s = (first(v) ?? "").trim();
@@ -52,7 +81,15 @@ export function parseCashParams(raw: Raw, currentMonth: string): CashReportParam
   };
   const a = pick(raw.from, addMonths(currentMonth, 1 - CASH_DEFAULT_MONTHS));
   const b = pick(raw.to, currentMonth);
-  return { branchId, branchProblem: typed !== "" && branchId === null, from: a <= b ? a : b, to: a <= b ? b : a };
+  const from = a <= b ? a : b;
+  const to = a <= b ? b : a;
+  return {
+    branchId,
+    branchProblem,
+    from,
+    to,
+    months: presetOfRange(from, to, currentMonth),
+  };
 }
 
 export function cashQuery(p: { branchId?: string | null; from?: string | null; to?: string | null }): string {

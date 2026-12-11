@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { cashBranchGroups, cashCards, cashDrillHref, cashLegendHref, cashMethodSplit, cashMonthlyGroups } from "./cash-chart";
+import { cashBranchGroups, cashCards, cashDrillHref, cashMethodSplit, cashMonthlyGroups, cashSpark, cashCourseRanking, refundSharesTrend, sharePercent } from "./cash-chart";
 import { buildCashReport } from "./cash-model";
-import { CASH_CHART_SERIES, CASH_SERIES, cashVisible, parseCashHidden, toggleCashHidden } from "./cash-series";
+import { CASH_CHART_SERIES, CASH_SERIES } from "./cash-series";
+import { monthsBetween } from "./cash-params";
 import { previousMonthRange } from "./pay-commission-chart";
 
 const branches = [
@@ -28,8 +29,11 @@ const input = {
 };
 const model = buildCashReport(input);
 
+// Cash, refunds and net: the money series of the tiles (net is a tile, not a bar).
+const MONEY3 = CASH_SERIES.slice(0, 3);
+
 describe("cash monthly groups", () => {
-  const groups = cashMonthlyGroups(["2026-01", "2026-02", "2026-03"], model.rows, CASH_CHART_SERIES);
+  const groups = cashMonthlyGroups(["2026-01", "2026-02", "2026-03"], model.rows, MONEY3);
   it("sums the branches per month, a month without activity is zeros", () => {
     expect(groups).toEqual([
       { key: "2026-01", values: { collected: 4_750_000, refund: 400_000, net: 4_350_000 } },
@@ -41,7 +45,7 @@ describe("cash monthly groups", () => {
     expect(groups[1].values.net).toBe(-299_999);
   });
   it("adds up to the range total shown in the table, to the dong", () => {
-    for (const s of CASH_CHART_SERIES) expect(groups.reduce((n, g) => n + g.values[s.key], 0)).toBe(s.value(model.total));
+    for (const s of MONEY3) expect(groups.reduce((n, g) => n + g.values[s.key], 0)).toBe(s.value(model.total));
   });
   it("never puts carried transfer money into cash collected", () => {
     expect(groups.reduce((n, g) => n + g.values.collected, 0)).toBe(5_450_001);
@@ -58,16 +62,16 @@ describe("cash monthly groups", () => {
   it("works with one branch (no combined row exists)", () => {
     const one = buildCashReport({ ...input, branches: [branches[0]], payments: input.payments.filter((p) => p.branchId === "b1"), refunds: [input.refunds[0]], transfers: [], pauses: [] });
     expect(one.rows.every((r) => r.branchId !== null)).toBe(true);
-    expect(cashMonthlyGroups(["2026-01"], one.rows, CASH_CHART_SERIES)[0].values).toEqual({ collected: 4_250_000, refund: 400_000, net: 3_850_000 });
+    expect(cashMonthlyGroups(["2026-01"], one.rows, MONEY3)[0].values).toEqual({ collected: 4_250_000, refund: 400_000, net: 3_850_000 });
   });
   it("one month gives one group", () => {
-    expect(cashMonthlyGroups(["2026-01"], model.rows, CASH_CHART_SERIES)).toHaveLength(1);
+    expect(cashMonthlyGroups(["2026-01"], model.rows, MONEY3)).toHaveLength(1);
   });
 });
 
 describe("cash branch groups", () => {
-  const compare = CASH_SERIES.filter((s) => s.branchCompare);
-  it("compares cash collected and refunds per branch over the range, net left out", () => {
+  const compare = CASH_CHART_SERIES;
+  it("compares cash collected and refunds per branch over the range", () => {
     expect(compare.map((s) => s.key)).toEqual(["collected", "refund"]);
     expect(cashBranchGroups(branches, model.rows, compare)).toEqual([
       { key: "b1", values: { collected: 4_250_000, refund: 400_000 } },
@@ -106,36 +110,53 @@ describe("cash cards and previous period", () => {
   });
   it("one card per registry series with the change against the previous total", () => {
     const cards = cashCards(CASH_SERIES, model.total, prev.total);
-    expect(cards.map((c) => c.series.key)).toEqual(["collected", "refund", "net", "transferOut", "transferIn", "pausesStarted"]);
+    expect(cards.map((c) => c.series.key)).toEqual(["collected", "refund", "net", "transfers", "pausesStarted"]);
     const by = Object.fromEntries(cards.map((c) => [c.series.key, c]));
     expect(by.collected.value).toBe(5_450_001);
     expect(by.collected.change).toMatchObject({ previous: 4_000_000, change: 1_450_001, percent: 36 });
     // previous period zero: no percentage
     expect(by.refund.change).toMatchObject({ previous: 0, percent: null });
     expect(by.pausesStarted.value).toBe(1);
-    expect(by.transferOut.value).toBe(9_000_000);
+    expect(by.transfers.value).toBe(model.total.transferOutCount);
   });
 });
 
 describe("cash series registry", () => {
-  it("parses hide= to chart series only and never hides the last one", () => {
-    expect(parseCashHidden("refund,bogus,transferOut")).toEqual(["refund"]);
-    expect(parseCashHidden(["net", "refund"])).toEqual(["refund", "net"]);
-    expect(parseCashHidden("collected,refund,net")).toEqual([]);
-    expect(parseCashHidden(undefined)).toEqual([]);
-  });
-  it("toggle: hides, shows again, refuses the last visible", () => {
-    expect(toggleCashHidden([], "refund")).toEqual(["refund"]);
-    expect(toggleCashHidden(["refund"], "refund")).toEqual([]);
-    expect(toggleCashHidden(["refund", "net"], "collected")).toBeNull();
-  });
-  it("visible keeps registry order", () => {
-    expect(cashVisible(CASH_CHART_SERIES, ["refund"]).map((s) => s.key)).toEqual(["collected", "net"]);
-  });
-  it("every series has a distinct colour+pattern among the chart series", () => {
+  it("every chart series has a distinct colour+pattern; only the first is solid", () => {
     const sig = CASH_CHART_SERIES.map((s) => `${s.color}/${s.pattern}`);
     expect(new Set(sig).size).toBe(sig.length);
-    expect(CASH_CHART_SERIES.every((s) => s.pattern !== "cross")).toBe(true);
+    expect(CASH_CHART_SERIES[0].pattern).toBe("solid");
+    expect(CASH_CHART_SERIES.slice(1).every((s) => s.pattern !== "solid" && s.pattern !== "cross")).toBe(true);
+  });
+  it("tile-only series are solid", () => {
+    expect(CASH_SERIES.filter((s) => !s.chart).every((s) => s.pattern === "solid")).toBe(true);
+  });
+});
+
+describe("similar size, sparkline, course ranking", () => {
+  it("refunds share the trend only when their peak is at least a fifth of cash's", () => {
+    expect(refundSharesTrend([40_000_000, 30_000_000], [1_000_000, 0])).toBe(false);
+    expect(refundSharesTrend([40_000_000, 30_000_000], [10_000_000, 2_000_000])).toBe(true);
+    expect(refundSharesTrend([40_000_000], [7_999_999])).toBe(false);
+    expect(refundSharesTrend([40_000_000], [8_000_000])).toBe(true);
+    expect(refundSharesTrend([0, 0], [5])).toBe(false);
+    expect(refundSharesTrend([5], [0, 0])).toBe(false);
+  });
+  it("a tile's sparkline is its value per month, zeros included", () => {
+    const spark = cashSpark(monthsBetween("2026-01", "2026-03"), model.rows, CASH_SERIES[0]);
+    expect(spark).toHaveLength(3);
+    expect(spark.reduce((a, b) => a + b, 0)).toBe(model.total.collectedVnd);
+  });
+  it("ranks courses by cash, folds the rest and drops zero courses", () => {
+    const c = (id: string, name: string, amountVnd: number) => ({ courseId: id, name, amountVnd, paymentCount: 1 });
+    const r = cashCourseRanking([c("a", "B", 100), c("b", "A", 100), c("c", "C", 300), c("d", "D", 50), c("e", "E", 0)], 2);
+    expect(r.top.map((x) => x.courseId)).toEqual(["c", "b"]);
+    expect(r.rest).toEqual({ count: 2, amountVnd: 150 });
+    expect(cashCourseRanking([c("a", "A", 1)], 5).rest).toBeNull();
+  });
+  it("share is a whole percent, null of nothing", () => {
+    expect(sharePercent(1, 3)).toBe(33);
+    expect(sharePercent(0, 0)).toBeNull();
   });
 });
 
@@ -156,20 +177,5 @@ describe("cashDrillHref", () => {
   });
   it("a value of 0 is not a link", () => {
     expect(cashDrillHref("refunds", 0, view, "2026-02", null)).toBeNull();
-  });
-});
-
-describe("cashLegendHref", () => {
-  const base = { branchId: null, from: "2026-01", to: "2026-03" };
-  it("hides a series and keeps the filters", () => {
-    expect(cashLegendHref({ ...base, hide: [] }, "refund")).toBe("/staff/reports/cash-collected?from=2026-01&to=2026-03&hide=refund");
-    expect(cashLegendHref({ ...base, branchId: "b1", hide: [] }, "net")).toBe("/staff/reports/cash-collected?branch=b1&from=2026-01&to=2026-03&hide=net");
-  });
-  it("shows it again: the hide list shrinks, and disappears when empty", () => {
-    expect(cashLegendHref({ ...base, hide: ["refund", "net"] }, "refund")).toBe("/staff/reports/cash-collected?from=2026-01&to=2026-03&hide=net");
-    expect(cashLegendHref({ ...base, hide: ["refund"] }, "refund")).toBe("/staff/reports/cash-collected?from=2026-01&to=2026-03");
-  });
-  it("the last visible series has no link", () => {
-    expect(cashLegendHref({ ...base, hide: ["refund", "net"] }, "collected")).toBeNull();
   });
 });

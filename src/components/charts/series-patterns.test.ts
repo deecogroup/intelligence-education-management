@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMMISSION_SERIES, PAY_SERIES } from "@/features/finance-reports/series";
-import { CASH_CHART_SERIES } from "@/features/finance-reports/cash-series";
+import { CASH_CHART_SERIES, CASH_SERIES } from "@/features/finance-reports/cash-series";
 import { EARNED_CHART_SERIES } from "@/features/finance-reports/earned-series";
 import type { LineStyle, MarkerShape } from "./trend-line";
 import { MONEY_COMPARE_SERIES, moneyChartSeries } from "@/features/owner-overview/money-series";
@@ -43,6 +43,22 @@ describe("trend line series", () => {
     expect(series.filter((s) => s.pattern !== "solid")).toEqual([]);
     expect(new Set(series.map((s) => s.line)).size).toBe(series.length);
     expect(new Set(series.map((s) => s.marker)).size).toBe(series.length);
+  });
+});
+
+// Dashboard bar charts (reports.md section 6, #382 phase 2): fills are solid; only a second or later bar series of a chart
+// carries a pattern (and the light provisional pattern, which is not a series). The first series, and every tile-only series
+// (no bar of its own), is solid.
+const DASHBOARD_BAR_CHARTS: Record<string, readonly Cfg[]> = {
+  "cash report": CASH_CHART_SERIES,
+};
+describe("dashboard bar series", () => {
+  it.each(Object.entries(DASHBOARD_BAR_CHARTS))("%s: the first series is solid, a later one carries a pattern", (_name, series) => {
+    expect(series[0].pattern).toBe("solid");
+    expect(series.slice(1).filter((s) => s.pattern === "solid")).toEqual([]);
+  });
+  it("cash report: series without a bar are solid", () => {
+    expect(CASH_SERIES.filter((s) => !s.chart).filter((s) => s.pattern !== "solid")).toEqual([]);
   });
 });
 
