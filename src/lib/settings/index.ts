@@ -6,6 +6,7 @@ export {
   getTenantSetting,
   getTenantSettings,
   readStoredSettings,
+  SettingNotReadableError,
   type StoredSetting,
 } from "./read";
 export {
