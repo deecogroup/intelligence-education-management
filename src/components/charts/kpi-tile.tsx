@@ -73,7 +73,9 @@ export function KpiTile({ label, value, valueFull, delta, spark, sparkLabel, pro
       </span>
       {/* aria-label is not allowed on a generic span (ARIA 1.2) and is dropped by some screen readers: the short form is
           hidden from them and the full amount is read from visually hidden text instead. */}
-      <span className="min-w-0 text-2xl leading-none font-semibold tracking-tight tabular-nums lg:text-3xl" data-testid={`${testId}-value`}>
+      {/* The big size needs about 11rem of tile content (a container query): in a row of five tiles at 1280 px a value such
+          as "262,5 nghìn" would otherwise wrap onto two lines (#387). */}
+      <span className="min-w-0 text-2xl leading-none font-semibold tracking-tight tabular-nums lg:@min-[11rem]:text-3xl" data-testid={`${testId}-value`}>
         <span aria-hidden>{value}</span>
         <span className="sr-only">{valueFull ?? value}</span>
       </span>
@@ -88,7 +90,7 @@ export function KpiTile({ label, value, valueFull, delta, spark, sparkLabel, pro
       ) : null}
     </>
   );
-  const base = "flex min-h-touch min-w-0 flex-col gap-2 rounded-xl border bg-card p-3 text-card-foreground shadow-sm lg:p-4";
+  const base = "@container flex min-h-touch min-w-0 flex-col gap-2 rounded-xl border bg-card p-3 text-card-foreground shadow-sm lg:p-4";
   return href ? (
     <Link href={href} className={cn(base, "transition-colors hover:border-primary-text/40 hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none")} data-testid={testId}>
       {body}
