@@ -375,10 +375,10 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`), `signed_out_ip_hit` (#361, `0124`, ADR `0017`; platform-wide, no `tenant_id`: signed-out requests per client IP key across all centers, written only by `app_signed_out_ip_hit()` (anonymous actor of a center) and cleaned only by `app_signed_out_ip_cleanup()` (system, no tenant); called only from `src/lib/auth/`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`), `getCashMonths` (`src/features/finance-reports/cash-service.ts`, the cash report's own aggregate per month and branch; #156) and `getDiscountMonths` (`src/modules/records/discounts.ts`, promotion discount lines per month and branch, defaults row 282; #156, reused by #166) (finance roles only) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()`, marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions, `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions (money section #156: `getEarnedTuitionMonths`, `getCashMonths`, `getDiscountMonths`, `listOverdueFigures`; §4 "Planned: owner money overview"), `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -10203,6 +10203,157 @@ app_usage_recalculate_month(p_month date)
   current month, audit only for an ended month that changed; manual: always audited; a suspended
   center skipped; payload refused when it carries any other key), permission tests (owner 200, each
   other role 403), Playwright at 375 px and 1280 px.
+
+### Planned: owner money overview (issue #156, no migration)
+
+Slice D's first section of Owner → Business performance (spec `07-owner-dashboard.md`, chart-first
+per `reports.md`). **No migration**: every figure comes from slice A functions that already exist or
+are thin read functions added to slice A in this PR (one shared aggregate each, so the finance
+reports and the overview cannot drift). Defaults rows 71, 129, 281-283.
+
+**Decision.** No new SQL function and no snapshot. The heavy part is earned tuition at 13 month
+ends; `app_earned_tuition_inputs_months` (0103) was measured at about 1.15 s for twelve month ends at
+pilot size (3,036 enrolments, 115,190 attendance marks), so thirteen fit the 2 s target if it is the
+only slow call and runs in parallel with the rest. Cash, refunds and discounts are grouped
+aggregates on indexed `(tenant_id, branch_id, paid_at | created_at)` paths; overdue reads the stored
+overdue state (0073). If the measurement in the PR misses the target, the next step is the attendance
+lower bound in 0103's scaling note (an architect migration), not a per-page cache.
+
+**Route and sections.** `/staff/overview` is the business performance hub; each issue adds a section
+page with its own permission and time budget: `/staff/overview/money` (#156), later
+`/staff/overview/students` (#157), `/staff/overview/teaching` (#158), `/staff/overview/costs` (#159);
+#160's comparison works inside each section. `/staff/overview` redirects to the first section the
+user may read (for now: money for finance roles; anyone else gets the audited 403 of the money page).
+A tab bar of the sections the user may read appears only when there is more than one. Nav item
+`overview` (label key `businessOverview`, after `dashboard`), `requires: { action: "read", resource:
+"finance_reports" }` (#157 widens it when it adds a section other roles read). `/staff` (the staff
+home) is unchanged. No feature flag: the money section is complete on its own.
+
+**Permission.** The existing resource `finance_reports` (owner all; branch managers and accountants
+their branches; sales, HR and teachers none). No new resource: every figure is a finance-report
+figure, and the functions behind it already call `authorize(read, finance_reports)` (and
+`app_earned_tuition_inputs*` raises 42501 `earned_tuition_role`). The page calls
+`checkPageAccess(session, "read", "finance_reports", params.branchId)` before any lookup, so a
+refused role or a branch outside the user's finance branches is a 403 with `permission.denied`
+audited. Teacher pay and commission are not in this section (#159). **Page views are not audited**
+(totals only, like the finance reports; row 283); no export is added.
+
+**URL state** (plain GET form, `src/features/owner-overview/money-params.ts`, pure): `branch`
+(UUID, one of the user's finance branches; absent = every finance branch in the switcher scope, via
+`financeBranchIds`), `month` (`YYYY-MM`, one of the 12 months ending with the current local month,
+default the current month; anything else falls back silently as in `parseFinanceParams`), `hide`
+(legend toggles, per chart). The months of the page: `months = [month-12 .. month]` (13, oldest
+first); trend = the last 12; last month = `month-1`; same month last year = `month-12`.
+
+**Figures** (one registry entry each in `src/features/owner-overview/money-series.ts`; card label,
+short label, colour, pattern, value getter, drill kind). Per month and per branch, and combined
+(combined = the request's branches together, never more than the user's finance branches):
+
+| Key | Glossary | Definition and source | Drill-down (same month and branch; branch omitted when combined) |
+|---|---|---|---|
+| `earned` | Doanh thu đã ghi nhận (`earnedRevenue`) | earned in the month (`earnedInPeriodVnd`) from `getEarnedTuitionMonths` (A, 0103), as the earned report | `/staff/reports/earned-outstanding` + `earnedQuery({ branchId, month })` |
+| `collected` | Tiền đã thu (`cashCollected`) | payments not voided by local `paid_at` month, from `getCashMonths` (A, below) = `CashFigures.collectedVnd` | `/staff/reports/cash-collected` + `cashQuery({ branchId, from: m, to: m })` |
+| `receivedNotEarned` | Học phí thu trước (`unearnedTuition`) | at the month end, per enrolment never below 0, `getEarnedTuitionMonths` (`receivedNotEarnedVnd`) | earned report, as `earned` |
+| `outstanding` | Công nợ (`outstanding`) | at the month end, per enrolment never below 0 (`earnedNotPaidVnd`), same call | earned report, as `earned` |
+| `refund` | Hoàn học phí (`refund`) | approved refunds by local `paid_at` month, `getCashMonths` (`refundVnd`) | `cashDrillHref("refunds", value, …, m, branchId)` (the refunds list of that month) |
+| `discount` | wording from ux-content (open) | `getDiscountMonths` (A, below), row 282 | none until #166 builds the list: plain text, never a dead link |
+| `overdue` | Quá hạn by age | **as of today only**, `listOverdueFigures` + `overdueByAge` (A, #118/#168), grouped per branch by filtering the figures | total: `/staff/tuition/overdue` + `overdueQuery({ branchId })`; bucket: `overdueBucketHref(row, branchId)` |
+
+The current local month is provisional for every figure except overdue (row 281): `provisional:
+true` on its cells and cards, label `Tạm tính` plus the note `Tháng hiện tại chưa kết thúc`. Cards
+show the chosen month's value, the change against last month and the change against the same month
+last year (`periodChange` / `changeText` from `src/components/charts/figures.ts`, twice; previous zero
+→ `Kỳ trước: 0`-style text from ux-content, never a percentage). The overdue card shows today's total
+and no change. An enrolment without a price is left out of earned figures, as in the earned report;
+the page repeats its `noPriceCount` note when above 0.
+
+**Functions added to slice A in this PR** (A owns the tables; D only calls them). Each authorises
+first (`authorize(ctx, "read", "finance_reports")`, then each branch), reads as the caller under row
+security, and makes one query for the whole range (reports.md §10):
+
+```ts
+// src/features/finance-reports/cash-service.ts: cashScope + cashModel unchanged, getCashTotals becomes a wrapper.
+getCashMonths(tx, ctx, q: { branchIds: string[]; from: string; to: string }): Promise<{ from: string; to: string; rows: CashRow[]; total: CashFigures }>
+// rows: one per month and branch, plus the combined row per month when there is more than one branch (cash-model's buildCashReport);
+// equal to getCashReport(tx, ctx, q).rows by construction (same cashModel). No detail lists.
+
+// src/modules/records/discounts.ts, exported from src/modules/records/index.ts
+getDiscountMonths(tx, ctx, q: { branchIds: string[]; from: string; to: string }): Promise<DiscountMonths>
+// DiscountMonths = { from, to, cells: { month: string; branchId: string; lineCount: number; discountVnd: number }[] }
+// One grouped query: enrolment_discount d joined to the enrolment's current revision
+// (d.price_revision = (select max(revision) from enrolment_price p where p.tenant_id = d.tenant_id and p.enrolment_id = d.enrolment_id)),
+// month = to_char(d.created_at at time zone <tenant zone>, 'YYYY-MM') within [from-01, to+1-01) in the tenant's calendar
+// (same edges as cashScope), d.branch_id = any(branchIds). Missing cells are 0. #166 reuses it and adds a type split.
+```
+
+Paths used: `enrolment_discount_tenant_branch_created_idx`, `enrolment_price_tenant_enrolment_revision_key`,
+the payment and refund `(tenant_id, branch_id, paid_at)` indexes, `enrolment_overdue_state`. No new
+index.
+
+**Slice D service** (`src/features/owner-overview/money-service.ts`, server-only):
+
+```ts
+export const OVERVIEW_TREND_MONTHS = 12;          // trend; plus one month for "same month last year"
+getOverviewEarned(tx, ctx, q: { branchIds: string[]; month: string }): Promise<EarnedTuitionReport[]>
+  // = getEarnedTuitionMonths(tx, ctx, { branchIds, month, months: 13 })
+getOverviewFlows(tx, ctx, q: { branchIds: string[]; month: string }): Promise<{ cash: CashMonthsResult; discounts: DiscountMonths; overdue: OverdueFigure[] }>
+  // authorize first; getCashMonths and getDiscountMonths for month-12..month, listOverdueFigures(branchIds)
+buildMoneyOverview(input: { month; currentMonth; branches: { id; name }[]; earned; flows }): OwnerMoneyOverview   // pure, money-model.ts
+// OwnerMoneyOverview = {
+//   month, currentMonth, branches,
+//   months: { month: string; provisional: boolean; total: MoneyFigures; byBranch: Record<string, MoneyFigures> }[],  // 13, oldest first
+//   overdue: { total: OverdueByAge; byBranch: Record<string, OverdueByAge> },
+//   noPriceCount: number }
+// MoneyFigures = { earnedVnd, collectedVnd, receivedNotEarnedVnd, outstandingVnd, refundVnd, discountVnd }  (VND integers)
+```
+
+The page runs `getOverviewEarned` and `getOverviewFlows` in **two parallel `withTenant` calls** (one
+connection each, same `ctx`), plus `listAllowedBranches`; total query count is fixed whatever the
+number of months or branches (no N+1, no per-month or per-branch loop over a service). Combined
+figures come from the functions' own totals (earned `totals`, the cash combined row of each month, or the only branch's row when there is one), per branch from
+`byBranch` / branch rows; the model never recomputes a money rule.
+
+**Screen** (`src/app/staff/overview/money/page.tsx`; desktop-first, works at 375 px), in reports.md
+§1 order: title, branch and month filters; cards (7 figures, overdue last); trend charts as
+`GroupedBars` over the 12 months, one unit per chart and never stacked: (1) earned and cash
+collected, two labelled series; (2) refunds and discounts; (3) received-not-earned and outstanding at
+month ends; current month bar provisional (`provisional: true`, group `note`), money `valueText` from
+`compactVnd`, full amount in every `ariaLabel`; overdue by age as a `BarList` (as of today, the date
+printed); branch comparison (only when the request covers more than one finance branch) as
+`GroupedBars` one group per branch for the chosen month with earned, cash collected, refunds and
+discounts; folded table (`Xem bảng số liệu`): month × figure for the combined scope, then per branch,
+full amounts, provisional marked. Figure cards: when this is the second screen needing one, move the
+cash report's card markup to `src/components/charts/figure-card.tsx` with tests (reports.md §6) and
+use it here; otherwise keep it local. Strings in `messages/vi.json` under `ownerOverview.money`; all
+terms from the glossary; the discount label, page title, "Tháng trước" / "Cùng kỳ năm trước" wording
+come from ux-content before the PR is ready.
+
+**Tests.**
+- Unit: params (month list, fallback, branch UUID), `buildMoneyOverview` (13 months, provisional only
+  on the current month, last month and same-month-last-year indices, combined vs per branch, zero
+  months, negative values never drawn), drill hrefs (null for 0, branch omitted when combined, no link
+  for discounts), series registry added to `src/components/charts/series-patterns.test.ts`.
+- DB (`tests/db/owner-money-overview.test.ts`, as `iem_app`, two branches, two tenants): for each of
+  the 13 months the overview's earned, received-not-earned and outstanding equal
+  `getEarnedTuition(month)` totals and `byBranch`; cash collected and refunds equal
+  `getCashReport({ from: m, to: m })` rows to the đồng; overdue equals `getEarnedOutstandingReport`'s
+  `overdue`; `getCashMonths(range).rows` equal `getCashReport(range).rows`; `getDiscountMonths`:
+  superseded revision not counted, cancelled enrolment counted, a line saved at 23:30 local on the last
+  day of a month counts in that month, other tenant's lines absent. Permissions: owner both branches;
+  branch manager and accountant of branch A get only A and a `ForbiddenError` for B's id; HR, sales and
+  teacher get `ForbiddenError` before any query (and 42501 from the database if called directly).
+- Playwright (`tests/e2e/owner-money-overview.spec.ts`): owner sees the seven cards, three trends,
+  overdue buckets, branch comparison and folded table whose figures equal the cards; a card and a bar
+  open the earned, cash or overdue page with the same month and branch; branch manager's HTML has no
+  other branch name or amount and no branch comparison when they hold one branch; HR, sales and teacher
+  get the 403 page; the current month shows the provisional pattern and label; 375 px and 1280 px.
+- Performance (AC5): the PR states the server time of `/staff/overview/money` for the owner over two
+  branches at pilot size (the 0103 data set: about 3,000 enrolments, 9,000 payments, 115,000
+  attendance marks, 13 months), measured locally; target under 2 s at 1280 px. Not a CI assertion.
+
+**Docs to update with the PR:** ownership map (A: `getCashMonths`, `getDiscountMonths`; D: the
+overview reads them), `roles.md` "In code" (owner overview = `finance_reports`), `reports.md` "Where
+each report stands", `scripts/design/demo-routes.mts`.
 
 ### Migrated: waiting list and class opening (issue #145, `drizzle/0122_waiting_list_opening.sql`)
 

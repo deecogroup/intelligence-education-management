@@ -7,6 +7,9 @@ export type SectionPermission = { action: PermissionAction; resource: Permission
 
 export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   "": null,
+  // Business performance (issue #156): the hub (its money section checks the same permission itself) reads finance reports (owner, branch managers
+  // and accountants of their branches); sales, HR and teachers are refused (403, audited).
+  overview: { action: "read", resource: "finance_reports" },
   // Lead pipeline (issue #108): the student-records roles; HR and teachers are refused (403).
   leads: { action: "read", resource: "leads" },
   students: { action: "read", resource: "students" },

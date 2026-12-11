@@ -42,6 +42,7 @@ import {
   UserPlusIcon,
   UsersIcon,
   UsersRoundIcon,
+  TrendingUpIcon,
   WalletIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -69,6 +70,8 @@ export const SHELL_BASE: Record<ShellKind, string> = {
 export const NAV: Record<ShellKind, NavItem[]> = {
   staff: [
     { segment: "", labelKey: "dashboard", icon: LayoutDashboardIcon },
+    // Business performance (issue #156): the money section needs finance reports (owner, branch managers, accountants); #157 widens it when it adds a section other roles read.
+    { segment: "overview", labelKey: "businessOverview", icon: TrendingUpIcon, requires: { action: "read", resource: "finance_reports" } },
     // Lead pipeline (issue #108): the student-records roles; HR and teachers never see it.
     { segment: "leads", labelKey: "leads", icon: UserPlusIcon, requires: { action: "read", resource: "leads" } },
     { segment: "students", labelKey: "students", icon: UsersIcon },
