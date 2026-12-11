@@ -81,7 +81,7 @@ test("the timetable marks moved, cancelled, added, replacement, room and substit
   await expect(at(m.cancelled).getByTestId("portal-session-changes")).toHaveCount(0);
 
   await expect(at(m.added).getByTestId("portal-session-changes")).toHaveText("Buổi học thêm");
-  await expect(at(m.replacement).getByTestId("portal-session-changes")).toHaveText("Buổi học bù");
+  await expect(at(m.replacement).getByTestId("portal-session-changes")).toHaveText("Buổi học thêm vào cuối lịch");
   await expect(at(m.roomChanged).getByTestId("portal-session-changes")).toHaveText("Đổi phòng");
   await expect(at(m.roomChanged).getByText("Đổi lịch", { exact: true })).toBeVisible();
   await expect(at(m.substitute).getByTestId("portal-session-changes")).toHaveText("Giáo viên dạy thay");

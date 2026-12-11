@@ -248,7 +248,7 @@ export const MESSAGE_TEMPLATE_SOURCES = [
       "One text for every kind of change (moved, cancelled, added, room, teacher or substitute): the worker fills {thay_doi} with a short phrase for the first changed session by kind, and {gio} {ngay} with that session's time (the new time; the old one for a cancelled session, which has no new time). The phrase ends with \"và N buổi khác\" when the message covers more sessions. Times are never used unconditionally for the old or the new side: a cancelled session has no new time and an added one no old time (value_missing otherwise).",
       "The room name ({phong}) and the count of further sessions ({so_thay_doi_khac}) are available to a center's own text but not used here: a room is empty for a cancelled session, and a count of 0 would read badly without conditional text.",
       "The teacher's name is never in the message (a substitute is only \"đổi giáo viên\"); the family sees the details on the portal timetable.",
-      "Draft copy by integrations; ux-content to check wording.",
+      "Wording checked by ux-content: polite, one sentence per change, glossary terms (Hủy, Dời, Buổi học thêm, Phòng học, Giáo viên). Phrases stay under the 30-character ZNS limit; with more sessions the suffix is dropped when the phrase would not fit (the first change is still named).",
     ],
   },
   {
