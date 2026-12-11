@@ -162,6 +162,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_CLOSURE_REPLAN must be on or off" })),
+    // Schedule change messages (#139): "on" lets the worker's schedule.notices job gather staff members'
+    // session changes into notices and message the families, and the portal timetable mark changed
+    // sessions. Off by default; the database objects are always in place.
+    FEATURE_SCHEDULE_MESSAGES: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_SCHEDULE_MESSAGES must be on or off" })),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),

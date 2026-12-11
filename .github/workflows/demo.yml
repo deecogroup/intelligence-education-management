@@ -70,6 +70,7 @@ jobs:
       FEATURE_LEAVE_REQUESTS: "on"
       FEATURE_SUBSTITUTES: "on"
       FEATURE_CLOSURE_REPLAN: "on"
+      FEATURE_SCHEDULE_MESSAGES: "on"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

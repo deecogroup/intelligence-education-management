@@ -17,6 +17,9 @@
 //   - usage.count: daily at 01:15, per active tenant, recalculates the active-student counts per
 //     branch for the previous and the current month (usage-count.ts, issue #182); usage.recalculate:
 //     the manual job of `pnpm usage recalculate`, `{ month, tenantId }` only;
+//   - schedule.notices: every minute, per active tenant, gathers closed windows of schedule changes
+//     into notices and files one schedule_change message per affected student (schedule-notices.ts,
+//     issue #139; off unless FEATURE_SCHEDULE_MESSAGES=on);
 //   - ops.queue_alerts: every five minutes, alerts on failed messages and a delivery backlog
 //     (queue-alerts.ts, issue #183). Errors go through the error reporter (ERROR_REPORTER).
 // Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
@@ -41,6 +44,8 @@ import {
   RENEWAL_SYNC_CRON,
   RENEWAL_SYNC_QUEUE,
   RENEWAL_SYNC_TZ,
+  SCHEDULE_NOTICES_CRON,
+  SCHEDULE_NOTICES_QUEUE,
   SWEEP_CRON,
   STAFF_MESSAGE_DELIVER_QUEUE,
   SWEEP_QUEUE,
@@ -63,6 +68,7 @@ import { accrueCommissionTenants } from "./commission-accrual";
 import { expireMakeupTenants } from "./makeup-expiry";
 import { syncOverdueTenants } from "./overdue-sync";
 import { syncRenewalTenants } from "./renewal-sync";
+import { scheduleNoticesTenant, scheduleNoticesTenants } from "./schedule-notices";
 import { countUsageTenants, recalculateUsageTenants } from "./usage-count";
 import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
 
@@ -218,6 +224,17 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     }
   }));
   await boss.schedule(COMMISSION_ACCRUAL_QUEUE, COMMISSION_ACCRUAL_CRON);
+
+  // Schedule change notices (issue #139): closed windows become one message per affected student.
+  await boss.work(SCHEDULE_NOTICES_QUEUE, reported(SCHEDULE_NOTICES_QUEUE, async () => {
+    const total = await scheduleNoticesTenants(
+      await listActiveTenantIds(),
+      (tenantId, name) => log(`schedule.notices: tenant ${tenantId} failed (${name}), next tenant`),
+      (tenantId) => scheduleNoticesTenant(tenantId, { jobs }),
+    );
+    if (total.messages > 0) log(`schedule.notices: ${total.notices} notice(s), ${total.messages} message(s) filed`);
+  }));
+  await boss.schedule(SCHEDULE_NOTICES_QUEUE, SCHEDULE_NOTICES_CRON);
 
   // Queue alerts (issue #183): counts and ages only, through the alert adapter.
   const sender = options.alertSender ?? withCooldown(createAlertSender(config), config.ALERT_COOLDOWN_MINUTES * 60_000);

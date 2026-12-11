@@ -15,6 +15,7 @@ export type TemplateParamKind =
   | "date_range" // dd/MM – dd/MM/yyyy
   | "time" // HH:mm, 24-hour
   | "money" // formatVnd(): 1.500.000 ₫
+  | "phrase" // a short worker-built phrase (never cut)
   | "count" // whole number
   | "percent" // 92%
   | "link"; // signed portal link (ADR 0011 §5)
@@ -89,6 +90,26 @@ export const TEMPLATE_PARAMS = {
   gio_cu: { kind: "time", description: "Start time before the change.", maxLength: 5, example: "18:00" },
   ngay_moi: { kind: "date", description: "Session date after the change.", maxLength: 10, example: "12/12/2026" },
   gio_moi: { kind: "time", description: "Start time after the change.", maxLength: 5, example: "17:30" },
+  thay_doi: {
+    kind: "phrase",
+    description:
+      "What happened to the first changed session of a schedule change message, as one short phrase chosen by the worker from the change kind (moved: \"đã dời từ 18:00 ngày 10/12\", cancelled: \"đã hủy\", added: \"buổi học thêm\", room: \"đổi phòng học\", teacher: \"đổi giáo viên\"); \"và N buổi khác\" is appended when the message covers more sessions. Used after the session's own time {gio} {ngay}, which is the new time (the old one for a cancelled session).",
+    maxLength: 30,
+    example: "đã dời từ 18:00 ngày 10/12",
+  },
+  phong: {
+    kind: "name",
+    description:
+      "Room of the first changed session after the change, as the center named it. Empty for a cancelled or added-without-room session, so a text must not use it unconditionally.",
+    maxLength: 30,
+    example: "Phòng 101 (Mẫu)",
+  },
+  so_thay_doi_khac: {
+    kind: "count",
+    description: "How many more sessions than the first one the schedule change message covers (0 when only one).",
+    maxLength: 3,
+    example: "2",
+  },
   han_nop: { kind: "date", description: "Homework due date.", maxLength: 10, example: "14/12/2026" },
   han_dong: { kind: "date", description: "Payment due date of the instalment or enrolment.", maxLength: 10, example: "15/12/2026" },
   so_tien: {
