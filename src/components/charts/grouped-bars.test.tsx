@@ -57,7 +57,7 @@ describe("GroupedBars", () => {
     expect(out.match(/Tháng 1</g)).toHaveLength(1);
     expect(out.match(/Tháng 2</g)).toHaveLength(1);
   });
-  it("marks a provisional bar with a dashed outline and the group's note, keeping its series pattern", () => {
+  it("marks a provisional bar with a dashed outline and the group's note, keeping its series pattern or taking the light hatch on a solid series", () => {
     const g = group("1", 5, 10);
     g.note = "Tháng hiện tại chưa kết thúc";
     g.cells[0].provisional = true;
@@ -72,10 +72,13 @@ describe("GroupedBars", () => {
     const cell = (key: string) => out.slice(out.indexOf(`data-series="${key}"`)).split("</a>")[0];
     expect(cell("b")).toContain("repeating-linear-gradient(45deg");
     expect(cell("b")).not.toContain("repeating-linear-gradient(0deg");
-    expect(cell("a")).not.toContain("repeating-linear-gradient");
+    // A provisional bar of a solid series gets the light hatch (thin stripes every 8 px, #390), a solid bar of the same chart none.
+    expect(cell("a")).toContain("repeating-linear-gradient(135deg");
+    expect(cell("a")).toContain("1.5px");
     const plain = html([group("1", 5, 10)]);
     expect(plain).not.toContain("outline-dashed");
     expect(plain).not.toContain("data-provisional");
+    expect(plain).not.toContain("repeating-linear-gradient(135deg");
   });
   it("a provisional cell of 0 has no outline marker (a zero bar stays a zero-height bar)", () => {
     const g = group("1", 0, 10);

@@ -16,7 +16,7 @@ import {
 } from "./db";
 import { SEED_PASSWORD, signIn } from "./sign-in";
 
-// Payroll periods and period overview as charts (issue #326, docs/specs/reports.md) on the seeded fake center A, at
+// Payroll periods and period overview as an analytics dashboard (issues #326, #390, docs/specs/reports.md) on the seeded fake center A, at
 // 375 and 1280 px. Two kinds of fixtures, all fake:
 //  - Never approved (removed afterwards): P0 (previous) and P1 (current) in a fixed far-future month per project, with
 //    drafts only: T1 earns at both branches, T2 at branch 1, T3 has a session without a rate at branch 2. They give
@@ -138,11 +138,11 @@ async function shot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`, fullPage: true });
 }
 
-/** The card's full amount (the screen-reader text) as a number, e.g. "650.000 ₫" -> 650000. */
-async function cardAmount(page: Page, key: string) {
-  return Number(await page.getByTestId(`payroll-kpi-value-${key}`).getAttribute("data-value"));
-}
 const digits = (s: string | null) => Number((s ?? "").replace(/[^\d-]/g, ""));
+/** The tile's full amount (the screen-reader text) as a number, e.g. "650.000 ₫" -> 650000. */
+async function cardAmount(page: Page, key: string) {
+  return digits(await page.getByTestId(`payroll-kpi-${key}-value`).locator(".sr-only").textContent());
+}
 
 /** At 375 px nothing sticks out sideways and every link of the charts is a touch target of at least 44 px. */
 async function expectPhoneFit(page: Page, info: TestInfo, links: Locator[]) {
@@ -176,21 +176,20 @@ test("AC1, AC3, AC4, AC9: the owner reads P1 as cards, a ranking and a branch co
   const charts = page.getByTestId("payroll-charts");
   await expect(charts).toBeVisible();
 
-  // Cards: total 750.000 (650.000 + 100.000, the unpriced session counts 0), three teachers, four taught sessions + 1 unpriced = 5, all draft.
-  await expect(page.getByTestId("payroll-kpi-value-total")).toHaveAttribute("data-value", "750000");
-  await expect(page.getByTestId("payroll-kpi-value-draft")).toHaveAttribute("data-value", "750000");
-  await expect(page.getByTestId("payroll-kpi-value-approved")).toHaveAttribute("data-value", "0");
-  await expect(page.getByTestId("payroll-kpi-value-teachers")).toHaveAttribute("data-value", "3");
-  await expect(page.getByTestId("payroll-kpi-value-sessions")).toHaveAttribute("data-value", "5");
-  await expect(page.getByTestId("payroll-kpi-value-total")).toContainText("750.000 ₫");
-  await expect(page.getByTestId("payroll-kpi-value-total")).toContainText("750 nghìn");
-  await expect(page.getByTestId("payroll-kpi-provisional")).toContainText("Tạm tính");
+  // Tiles: total 750.000 (650.000 + 100.000, the unpriced session counts 0), three teachers, all draft; the total is provisional.
+  await expect(page.getByTestId("payroll-kpi-total-value")).toContainText("750.000 ₫");
+  await expect(page.getByTestId("payroll-kpi-total-value")).toContainText("750 nghìn");
+  await expect(page.getByTestId("payroll-kpi-draft-value")).toContainText("750.000 ₫");
+  await expect(page.getByTestId("payroll-kpi-teachers-value")).toContainText("3");
+  await expect(page.getByTestId("payroll-kpi-total")).toContainText("Tạm tính");
+  await expect(page.getByTestId("payroll-kpi-draft")).toContainText("Bản nháp");
   await expect(page.getByTestId("payroll-kpi-unpriced")).toContainText("1 buổi chưa có đơn giá");
-  await expect(page.getByTestId("payroll-kpi-draft")).toContainText("Tạm tính (bản nháp)");
-  // Change against the previous period (P0: 200.000): +550.000 (+275%), printed as text with a sign and the full amount for readers.
-  await expect(page.getByTestId("payroll-kpi-change-total")).toContainText("+550 nghìn (+275%) so với kỳ trước");
-  await expect(page.getByTestId("payroll-kpi-change-total")).toContainText("+550.000 ₫ (+275%) so với kỳ trước");
-  await expect(page.getByTestId("payroll-kpi-change-approved")).toHaveText("Kỳ trước: 0");
+  // Change against the previous period (P0: 200.000): +550.000 (+275%), printed with a sign, and the full amount for readers.
+  await expect(page.getByTestId("payroll-kpi-total-delta")).toContainText("+275%");
+  await expect(page.getByTestId("payroll-kpi-total-delta")).toContainText("Tăng 550.000 ₫ (275%) so với kỳ trước");
+  await expect(page.getByTestId("payroll-kpi-change-value")).toContainText("+550 nghìn");
+  await expect(page.getByTestId("payroll-kpi-change-value")).toContainText("+550.000 ₫");
+  await expect(page.getByTestId("payroll-kpi-draft-delta")).toContainText("Tăng 550.000 ₫ (275%) so với kỳ trước");
   await expect(page.getByTestId("payroll-previous-period")).toContainText("So với kỳ lương");
 
   // Ranking: T1 650.000, T2 100.000, T3 0, each row a link to the statement; draft rows say so (pattern and word).
@@ -199,7 +198,7 @@ test("AC1, AC3, AC4, AC9: the owner reads P1 as cards, a ranking and a branch co
   await expect(items).toHaveCount(3);
   await expect(items.nth(0)).toContainText(t.t1.fullName);
   await expect(items.nth(0)).toContainText("Bản nháp");
-  await expect(items.nth(0)).toContainText("650 nghìn");
+  await expect(items.nth(0)).toContainText("650 nghìn · 87%");
   await expect(items.nth(1)).toContainText(t.t2.fullName);
   await expect(items.nth(2)).toContainText(t.t3.fullName);
   const first = page.getByTestId(`payroll-rank-${t.t1.teacherId}`);
@@ -215,14 +214,15 @@ test("AC1, AC3, AC4, AC9: the owner reads P1 as cards, a ranking and a branch co
   await expect(page.getByTestId(`payroll-rank-${t.t3.teacherId}`)).not.toHaveAttribute("href", /.+/);
   await expect(page.getByTestId(`payroll-rank-${t.t3.teacherId}`)).toContainText("0");
 
-  // Branch comparison: two series side by side per branch; the draft series says "Tạm tính (bản nháp)".
+  // Branch comparison: a ranked list, the total per branch with its share; a branch with a draft says so in its name.
   const branches = page.getByTestId("payroll-chart-branches");
   await expect(branches).toBeVisible();
-  await expect(page.getByTestId(`payroll-bar-branch-draft-${B1.id}`)).toHaveAttribute("aria-label", `${B1.name}, Tạm tính (bản nháp): ${vnd(500000)}`);
-  await expect(page.getByTestId(`payroll-bar-branch-draft-${B2.id}`)).toHaveAttribute("aria-label", `${B2.name}, Tạm tính (bản nháp): ${vnd(250000)}`);
-  await expect(page.getByTestId(`payroll-bar-branch-approved-${B1.id}`)).toHaveAttribute("aria-label", `${B1.name}, Đã duyệt: ${vnd(0)}`);
-  await expect(page.getByTestId("payroll-legend-draft")).toContainText("Tạm tính (bản nháp)");
-  await expect(page.getByTestId("payroll-legend-approved")).toContainText("Đã duyệt");
+  await expect(page.getByTestId(`payroll-bar-branch-${B1.id}`)).toHaveAttribute("aria-label", `${B1.name}: ${vnd(500000)}, trong đó tạm tính ${vnd(500000)}`);
+  await expect(page.getByTestId(`payroll-bar-branch-${B2.id}`)).toHaveAttribute("aria-label", `${B2.name}: ${vnd(250000)}, trong đó tạm tính ${vnd(250000)}`);
+  await expect(page.getByTestId(`payroll-bar-branch-${B1.id}`)).toContainText("67%");
+  // The trend of total per period has the period (P1) as a provisional bar with its word.
+  await expect(page.getByTestId(`payroll-bar-total-${p1}`)).toHaveAttribute("data-provisional", "true");
+  await expect(page.getByTestId(`payroll-chart-trend-note-${p1}`)).toHaveText("Tạm tính");
 
   // The table is folded under "Xem bảng số liệu" and equals the charts to the đồng.
   await expect(page.getByTestId("payroll-teacher-row").first()).toBeHidden();
@@ -244,40 +244,33 @@ test("AC1, AC3, AC4, AC9: the owner reads P1 as cards, a ranking and a branch co
   await expect(page.getByTestId("payroll-calculate-teacher").first()).toBeVisible();
   await expect(page.getByTestId("period-export")).toHaveAttribute("href", `/api/payroll/periods/${p1}/export`);
 
-  await expectPhoneFit(page, info, [first, page.getByTestId("payroll-legend-draft")]);
+  await expectPhoneFit(page, info, [first, page.getByTestId("payroll-trend").getByRole("link", { name: "Xem bảng số liệu" })]);
   await shot(page, info, "owner-period");
 });
 
-test("AC2: an approved and a draft statement of one period are two series side by side, apart by pattern and word", async ({ page, baseURL }, info) => {
+test("AC2: an approved and a draft statement of one period are told apart by the light pattern and the word", async ({ page, baseURL }, info) => {
   const { p2, t } = fx(info);
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(periodUrl(baseURL, p2));
-  await expect(page.getByTestId("payroll-kpi-value-approved")).toHaveAttribute("data-value", "150000");
-  await expect(page.getByTestId("payroll-kpi-value-draft")).toHaveAttribute("data-value", "90000");
-  await expect(page.getByTestId("payroll-kpi-value-total")).toHaveAttribute("data-value", "240000");
-  await expect(page.getByTestId("payroll-kpi-provisional")).toBeVisible();
+  await expect(page.getByTestId("payroll-kpi-total-value")).toContainText("240.000 ₫");
+  await expect(page.getByTestId("payroll-kpi-draft-value")).toContainText("90.000 ₫");
+  await expect(page.getByTestId("payroll-kpi-total")).toContainText("Tạm tính");
   await expect(page.getByTestId("payroll-kpi-unpriced")).toHaveCount(0);
   await expect(page.getByTestId(`payroll-rank-${t.t4.teacherId}`)).toContainText("Đã duyệt");
   await expect(page.getByTestId(`payroll-rank-${t.t5.teacherId}`)).toContainText("Bản nháp");
-  // The draft bar has a pattern (a stripe gradient), the approved one is solid.
+  // The draft bar has the light hatch (a stripe gradient), the approved one is solid.
   const bg = (id: string) => page.getByTestId(id).locator('[aria-hidden="true"]').last().evaluate((e) => getComputedStyle(e).backgroundImage);
   expect(await bg(`payroll-rank-${t.t5.teacherId}`)).toContain("repeating-linear-gradient");
   expect(await bg(`payroll-rank-${t.t4.teacherId}`)).toBe("none");
-  const draftBar = page.getByTestId(`payroll-bar-branch-draft-${B1.id}`);
-  const approvedBar = page.getByTestId(`payroll-bar-branch-approved-${B1.id}`);
-  await expect(draftBar).toHaveAttribute("aria-label", `${B1.name}, Tạm tính (bản nháp): ${vnd(90000)}`);
-  await expect(approvedBar).toHaveAttribute("aria-label", `${B1.name}, Đã duyệt: ${vnd(150000)}`);
-  await expect(draftBar).toContainText("Tạm tính");
-  expect(await draftBar.locator('[aria-hidden="true"]').last().evaluate((e) => getComputedStyle(e).backgroundImage)).toContain("repeating-linear-gradient");
-  // Hiding a series is a view choice: only that series leaves the chart and the legend link says how to bring it back.
-  await page.getByTestId("payroll-legend-draft").click();
-  await expect(page).toHaveURL(/hide=draft/);
-  await expect(page.getByTestId(`payroll-bar-branch-draft-${B1.id}`)).toHaveCount(0);
-  await expect(page.getByTestId(`payroll-bar-branch-approved-${B1.id}`)).toBeVisible();
-  await expect(page.getByTestId("payroll-kpi-value-total")).toHaveAttribute("data-value", "240000");
-  await expect(page.getByTestId("payroll-legend-approved")).toHaveAttribute("data-state", "shown");
-  // The last visible series cannot be hidden: its legend item is no link.
-  await expect(page.getByTestId("payroll-legend-approved")).not.toHaveAttribute("href", /.+/);
+  // Branch 1 holds both statements: its bar says how much of it is provisional and carries the light hatch.
+  const branch = page.getByTestId(`payroll-bar-branch-${B1.id}`);
+  await expect(branch).toHaveAttribute("aria-label", `${B1.name}: ${vnd(240000)}, trong đó tạm tính ${vnd(90000)}`);
+  expect(await branch.locator('[aria-hidden="true"]').last().evaluate((e) => getComputedStyle(e).backgroundImage)).toContain("repeating-linear-gradient");
+  // The period's own bar in the trend is provisional (light hatch, dashed outline, word) and is no link to itself.
+  const own = page.getByTestId(`payroll-bar-total-${p2}`);
+  await expect(own).toHaveAttribute("data-provisional", "true");
+  await expect(own).not.toHaveAttribute("href", /.+/);
+  expect(await own.locator('[aria-hidden="true"]').last().evaluate((e) => getComputedStyle(e).backgroundImage)).toContain("repeating-linear-gradient");
   await shot(page, info, "accountant-period");
 });
 
@@ -286,19 +279,21 @@ test("AC1, AC2, AC6, AC9: the list leads with the latest calculated period and a
   await page.goto(listUrl(baseURL));
   const charts = page.getByTestId("payroll-charts");
   await expect(charts).toBeVisible();
-  // Order: the figure cards, then the trend, then the period list below.
+  // Order: the tiles, then the trend, then the period list below.
   const boxes = await Promise.all([page.getByTestId("payroll-overview").boundingBox(), page.getByTestId("payroll-chart-trend").boundingBox(), page.getByTestId("period-row").first().boundingBox()]);
   expect(boxes[0]!.y).toBeLessThan(boxes[1]!.y);
   expect(boxes[1]!.y).toBeLessThan(boxes[2]!.y);
   await expect(page.getByTestId("period-row").first()).toBeVisible();
-  for (const key of ["total", "teachers", "sessions", "draft", "approved"]) await expect(page.getByTestId(`payroll-kpi-${key}`)).toBeVisible();
-  await expect(page.getByTestId("payroll-kpi-change-total")).toContainText(/so với kỳ trước|Kỳ trước: 0|Chưa có kỳ lương trước/);
+  for (const key of ["total", "teachers", "draft", "change"]) await expect(page.getByTestId(`payroll-kpi-${key}`)).toBeVisible();
+  await expect(page.getByTestId("payroll-previous-period")).toContainText(/So với kỳ lương|Chưa có kỳ lương trước/);
+  // The breakdown by teacher shows the share of each row.
+  await expect(page.getByTestId("payroll-chart-rank")).toContainText(/\d+%/);
 
-  // The cards equal the period's own page (same user, same rows).
-  const href = await page.getByTestId("payroll-kpi-value-total").getByRole("link").getAttribute("href");
+  // The tiles equal the period's own page (same user, same rows).
+  const href = await page.getByTestId("payroll-kpi-total").getAttribute("href");
   const latestId = href!.split("/").pop()!;
-  const cards = { total: await cardAmount(page, "total"), draft: await cardAmount(page, "draft"), approved: await cardAmount(page, "approved") };
-  expect(cards.total).toBe(cards.draft + cards.approved);
+  const cards = { total: await cardAmount(page, "total"), draft: await cardAmount(page, "draft") };
+  expect(cards.total).toBeGreaterThanOrEqual(cards.draft);
 
   // The trend: at most six periods, each bar a link to its period; the folded table has the same figures.
   const rows = page.getByTestId("payroll-trend-row");
@@ -308,7 +303,7 @@ test("AC1, AC2, AC6, AC9: the list leads with the latest calculated period and a
   await openFold(page);
   for (const row of await rows.all()) {
     const id = (await row.getAttribute("data-period-id"))!;
-    for (const [series, cell] of [["approved", "payroll-trend-approved"], ["draft", "payroll-trend-draft"]] as const) {
+    for (const [series, cell] of [["total", "payroll-trend-total"]] as const) {
       const bar = page.getByTestId(`payroll-bar-${series}-${id}`);
       const label = (await bar.getAttribute("aria-label")) ?? "";
       expect(digits(label.split(": ").pop()!), `${series} ${id}`).toBe(digits(await row.getByTestId(cell).textContent()));
@@ -317,15 +312,16 @@ test("AC1, AC2, AC6, AC9: the list leads with the latest calculated period and a
     }
   }
   expect(await rows.first().getAttribute("data-period-id")).toBe(latestId);
-  // The provisional legend item shows when a period of the trend has lines without a pay rate: P1 (T3's unpriced session)
+  // A period with drafts or lines without a pay rate is a provisional bar with its word: P1 (drafts, and T3's unpriced session)
   // is later than every kept P2 (they are placed before 2090) and than any other spec's periods, so it is among the six
   // latest periods whatever else the database holds.
   await expect(page.locator(`[data-testid="payroll-trend-row"][data-period-id="${fx(info).p1}"]`)).toHaveCount(1);
-  await expect(page.getByTestId("payroll-legend-provisional")).toBeVisible();
+  await expect(page.getByTestId(`payroll-bar-total-${fx(info).p1}`)).toHaveAttribute("data-provisional", "true");
+  await expect(page.getByTestId(`payroll-chart-trend-note-${fx(info).p1}`)).toHaveText("Tạm tính");
   // The period list stays below with its actions.
   await expect(page.getByTestId("period-open")).toBeVisible();
 
-  await expectPhoneFit(page, info, [page.getByTestId("payroll-legend-draft")]);
+  await expectPhoneFit(page, info, [page.getByTestId("payroll-trend").getByRole("link", { name: "Xem bảng số liệu" })]);
   await shot(page, info, "owner-list");
 
   // Keyboard: a bar is reachable with Tab and opens the period with Enter.
@@ -362,11 +358,11 @@ test("AC5, AC10: the branch manager sees only branch 1 in every card, bar and to
   await page.goto(periodUrl(baseURL, p1));
   await expect(page.getByTestId("payroll-limited-note")).toBeVisible();
   // 500.000 (T1 400.000 + T2 100.000); T3 has no part at branch 1, the unpriced session is at branch 2.
-  await expect(page.getByTestId("payroll-kpi-value-total")).toHaveAttribute("data-value", "500000");
-  await expect(page.getByTestId("payroll-kpi-value-teachers")).toHaveAttribute("data-value", "2");
-  await expect(page.getByTestId("payroll-kpi-value-sessions")).toHaveAttribute("data-value", "3");
+  await expect(page.getByTestId("payroll-kpi-total-value")).toContainText("500.000 ₫");
+  await expect(page.getByTestId("payroll-kpi-teachers-value")).toContainText("2");
   await expect(page.getByTestId("payroll-kpi-unpriced")).toHaveCount(0);
-  await expect(page.getByTestId("payroll-kpi-change-total")).toContainText("+300 nghìn (+150%) so với kỳ trước");
+  await expect(page.getByTestId("payroll-kpi-change-value")).toContainText("+300 nghìn");
+  await expect(page.getByTestId("payroll-kpi-change-delta")).toContainText("+150%");
   await expect(page.getByTestId("payroll-chart-rank").locator("ol > li")).toHaveCount(2);
   await expect(page.getByTestId(`payroll-rank-${t.t1.teacherId}`)).toContainText("400 nghìn");
   // One branch: no comparison chart, no branch table.
@@ -380,16 +376,15 @@ test("AC5, AC10: the branch manager sees only branch 1 in every card, bar and to
   await shot(page, info, "branch-manager-period");
   await page.goto(listUrl(baseURL));
   // The list: the cards are the latest period's, counted from branch 1 only; the same figure as its own page.
-  const href = await page.getByTestId("payroll-kpi-value-total").getByRole("link").getAttribute("href");
+  const href = await page.getByTestId("payroll-kpi-total").getAttribute("href");
   const total = await cardAmount(page, "total");
   await page.goto(centerUrl(baseURL, CENTER_A.label, href!));
   expect(digits(await page.getByTestId("payroll-grand-total").textContent())).toBe(total);
   // The list page as that role: no trace of branch 2, of T3 or of branch 2's amounts either.
   await page.goto(listUrl(baseURL));
-  // The unpriced session is at branch 2: for this role no period of the trend has a line without a rate, so the
-  // provisional legend item is absent (the trend itself still shows).
+  // The unpriced session is at branch 2: for this role no tile carries the unpriced note (the trend itself still shows).
   await expect(page.getByTestId("payroll-chart-trend")).toBeVisible();
-  await expect(page.getByTestId("payroll-legend-provisional")).toHaveCount(0);
+  await expect(page.getByTestId("payroll-kpi-unpriced")).toHaveCount(0);
   const listHtml = await main(page).innerHTML();
   for (const needle of [B2.name, B2.id, t.t3.fullName, t.t3.teacherId, "250.000", "750.000", "650.000", "250 nghìn", "750 nghìn", "650 nghìn"]) {
     expect(listHtml.includes(needle), needle).toBe(false);
@@ -404,7 +399,7 @@ test("AC10: HR, accountant and the owner see the same figures; sales and teacher
     const p = await ctx.newPage();
     await signIn(p, baseURL, CENTER_A.label, role);
     await p.goto(periodUrl(baseURL, p1));
-    await expect(p.getByTestId("payroll-kpi-value-total"), role).toHaveAttribute("data-value", "750000");
+    await expect(p.getByTestId("payroll-kpi-total-value"), role).toContainText("750.000 ₫");
     await expect(p.getByTestId("payroll-chart-branches"), role).toBeVisible();
     await p.goto(listUrl(baseURL));
     await expect(p.getByTestId("payroll-chart-trend"), role).toBeVisible();
