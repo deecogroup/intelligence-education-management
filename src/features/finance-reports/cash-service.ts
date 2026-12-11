@@ -7,7 +7,7 @@ import { todayIn } from "@/lib/format/date";
 import { authorize } from "@/lib/permissions/map";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { writeXlsx } from "@/lib/xlsx/write";
-import { buildCashReport, type CashFigures, type CashReportModel, type CashPause, type CashPaymentGroup, type CashRefundGroup, type CashTransferGroup } from "./cash-model";
+import { buildCashReport, type CashFigures, type CashReportModel, type CashRow, type CashPause, type CashPaymentGroup, type CashRefundGroup, type CashTransferGroup } from "./cash-model";
 import { cashFileName, cashSheets, type CashExportLabels } from "./cash-export";
 import { monthBounds } from "./cash-params";
 
@@ -113,15 +113,24 @@ async function cashModel(q: Q, sc: Scope): Promise<CashReportModel> {
 
 export type CashTotals = { from: string; to: string; total: CashFigures };
 
+export type CashMonthsResult = { from: string; to: string; rows: CashRow[]; total: CashFigures };
+
 /**
- * Aggregates only (no lists): the totals of a range, for the change against the previous period.
- * The same role and branch checks as getCashReport, first, and the same branch scope, so a total
- * is never shown to a caller the report would refuse.
+ * Aggregates only (no lists): the month rows (one per month and branch, plus the combined row per
+ * month when there is more than one branch) and the range total. The same role and branch checks as
+ * getCashReport, first, and the same model, so the rows equal `getCashReport(...).rows` and a figure
+ * is never shown to a caller the report would refuse. One round of grouped queries for any range.
  */
-export async function getCashTotals(tx: Tx, ctx: StaffContext, q: Q): Promise<CashTotals> {
+export async function getCashMonths(tx: Tx, ctx: StaffContext, q: Q): Promise<CashMonthsResult> {
   const sc = await cashScope(tx, ctx, q);
   const model = await cashModel(q, sc);
-  return { from: q.from, to: q.to, total: model.total };
+  return { from: q.from, to: q.to, rows: model.rows, total: model.total };
+}
+
+/** The totals of a range, for the change against the previous period (a wrapper of getCashMonths). */
+export async function getCashTotals(tx: Tx, ctx: StaffContext, q: Q): Promise<CashTotals> {
+  const { from, to, total } = await getCashMonths(tx, ctx, q);
+  return { from, to, total };
 }
 
 export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: number = CASH_DETAIL_PAGE_MAX): Promise<CashReport> {

@@ -61,6 +61,7 @@
       "title": "Tổng quan",
       "nav": {
         "dashboard": "Tổng quan",
+        "businessOverview": "Hiệu quả kinh doanh",
         "leads": "Học viên tiềm năng",
         "students": "Học viên",
         "enrolments": "Ghi danh",
@@ -7372,6 +7373,111 @@
       "resent": "Đã gửi lại lời mời. Liên kết cũ không còn dùng được.",
       "deactivated": "Đã ngừng hoạt động. Số thiết bị bị đăng xuất: {count}.",
       "reactivated": "Đã cho hoạt động lại và gửi lời mời mới."
+    }
+  },
+  "ownerOverview": {
+    "title": "Hiệu quả kinh doanh",
+    "money": {
+      "title": "Tiền và doanh thu",
+      "intro": "Doanh thu đã ghi nhận, tiền đã thu, học phí thu trước, công nợ, hoàn học phí và giảm giá theo tháng, so với tháng trước và cùng kỳ năm trước. Doanh thu đã ghi nhận tính theo buổi đã học hoặc số ngày đã qua, không phải tiền thu. Quá hạn tính đến hôm nay.",
+      "sections": {
+        "label": "Các phần của hiệu quả kinh doanh",
+        "money": "Tiền và doanh thu"
+      },
+      "filters": {
+        "label": "Bộ lọc",
+        "branch": "Chi nhánh",
+        "branchAny": "Tất cả chi nhánh",
+        "month": "Tháng",
+        "monthOption": "Tháng {month}/{year}",
+        "apply": "Xem",
+        "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+      },
+      "figures": {
+        "earned": "Doanh thu đã ghi nhận",
+        "collected": "Tiền đã thu",
+        "receivedNotEarned": "Học phí thu trước",
+        "outstanding": "Công nợ",
+        "refund": "Hoàn học phí",
+        "discount": "Giảm giá",
+        "overdue": "Quá hạn"
+      },
+      "cards": {
+        "label": "Tổng quan tháng {month}/{year}",
+        "lastMonth": "Tháng trước",
+        "lastYear": "Cùng kỳ năm trước",
+        "changeUp": "{period}: +{change} (+{percent}%)",
+        "changeDown": "{period}: −{change} (−{percent}%)",
+        "changeNone": "{period}: không đổi",
+        "previousZero": "{period}: 0",
+        "overdueAsOf": "Tính đến hôm nay, {date}"
+      },
+      "provisional": "Tạm tính",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "noPriceNote": "{count, plural, other {# ghi danh chưa có học phí áp dụng, chưa tính vào số liệu.}}",
+      "empty": {
+        "title": "Chưa có số liệu",
+        "description": "Khi có học phí đã thu, đã ghi nhận hoặc quá hạn, số liệu sẽ hiện ở đây."
+      },
+      "charts": {
+        "legendLabel": "Chú thích biểu đồ",
+        "legendHint": "Chọn chú giải để ẩn hoặc hiện một loại.",
+        "hideSeries": "Ẩn {series} khỏi biểu đồ",
+        "showSeries": "Hiện {series} trên biểu đồ",
+        "monthTiny": "T{month}",
+        "monthTinyYear": "T{month}/{year}",
+        "monthLabel": "Tháng {month}/{year}",
+        "compact": {
+          "billion": "{value} tỷ",
+          "million": "{value} triệu",
+          "thousand": "{value} nghìn",
+          "unit": "{value}"
+        },
+        "cellLabel": "{series}, {scope}: {amount}",
+        "cellLabelOpen": "{series}, {scope}: {amount}. {note}",
+        "series": {
+          "earned": "Doanh thu đã ghi nhận",
+          "collected": "Tiền đã thu",
+          "receivedNotEarned": "Học phí thu trước",
+          "outstanding": "Công nợ",
+          "refund": "Hoàn học phí",
+          "discount": "Giảm giá"
+        },
+        "revenue": {
+          "title": "Doanh thu đã ghi nhận và tiền đã thu",
+          "caption": "Doanh thu đã ghi nhận và tiền đã thu theo tháng, 12 tháng gần nhất",
+          "hint": "Doanh thu đã ghi nhận không phải tiền thu: hai số này có thể khác nhau trong cùng một tháng."
+        },
+        "adjustments": {
+          "title": "Hoàn học phí và giảm giá",
+          "caption": "Hoàn học phí và giảm giá theo tháng, 12 tháng gần nhất",
+          "hint": "Giảm giá tính theo tháng ghi nhận khoản giảm trong học phí áp dụng hiện tại của ghi danh."
+        },
+        "balances": {
+          "title": "Học phí thu trước và công nợ",
+          "caption": "Học phí thu trước và công nợ cuối mỗi tháng, 12 tháng gần nhất",
+          "hint": "Tính đến hết từng tháng; mỗi ghi danh tính riêng, không bù trừ cho nhau."
+        },
+        "overdueCaption": "Số tiền quá hạn theo số ngày, tính đến hôm nay ({date})",
+        "overdueHint": "Tính đến hôm nay, không phụ thuộc tháng đã chọn. Số ngày tính từ hạn đóng cũ nhất chưa đóng; khoản chỉ tính quá hạn sau thời gian ân hạn của trung tâm. Bấm vào từng nhóm để xem danh sách quá hạn.",
+        "overdueValue": "{amount} · {students, number} học viên",
+        "overdueLabel": "{bucket}: {amount}, {students, number} học viên, {enrolments, number} ghi danh",
+        "overdueLabelOpen": "{bucket}: {amount}, {students, number} học viên, {enrolments, number} ghi danh. Xem danh sách quá hạn",
+        "overdueNone": "Không có khoản quá hạn.",
+        "branchesCaption": "So sánh chi nhánh, tháng {month}/{year}"
+      },
+      "buckets": {
+        "0-7": "0–7 ngày",
+        "8-30": "8–30 ngày",
+        "30+": "Trên 30 ngày"
+      },
+      "table": {
+        "show": "Xem bảng số liệu",
+        "caption": "Số liệu theo tháng: {scope}",
+        "scopeAll": "Tất cả chi nhánh đang xem",
+        "month": "Tháng",
+        "provisionalRow": "{month} ({provisional})"
+      }
     }
   }
 }
