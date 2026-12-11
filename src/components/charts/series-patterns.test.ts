@@ -6,7 +6,7 @@ import type { LineStyle, MarkerShape } from "./trend-line";
 import { MONEY_COMPARE_SERIES, moneyChartSeries } from "@/features/owner-overview/money-series";
 import { OWN_SERIES, TEAM_SERIES } from "@/features/commission/series";
 import { PAYROLL_SERIES } from "@/features/payroll/overview-series";
-import { seriesOf, TREND_CHARTS } from "@/features/sales-dashboard/series";
+import { TREND_SERIES } from "@/features/sales-dashboard/series";
 import { STUDENT_REPORT_SERIES } from "@/features/student-reports/series";
 import { PATTERN_CLASS, type ChartColor, type ChartPattern } from "./chart-style";
 
@@ -26,7 +26,6 @@ const CHARTS: Record<string, readonly Cfg[]> = {
   "commission overview (team)": TEAM_SERIES,
   "commission overview (own)": OWN_SERIES,
   "payroll overview": PAYROLL_SERIES,
-  ...Object.fromEntries(TREND_CHARTS.map((c) => [`sales dashboard: ${c}`, seriesOf(c)])),
 };
 
 // Report dashboards (docs/specs/reports.md sections 6 and 9, #382 phase 2): a trend is a TrendLine, whose series differ by
@@ -36,6 +35,18 @@ type LineCfg = Cfg & { line: LineStyle; marker: MarkerShape };
 const LINE_CHARTS: Record<string, readonly LineCfg[]> = {
   "earned report": EARNED_CHART_SERIES,
 };
+
+// Sales dashboard (#388): columns of revenue with the target as a dashed line. Both are solid (patterns are for the second and
+// later bar series and the light provisional pattern only); the target is told apart by being a dashed line.
+describe("sales dashboard series", () => {
+  it("are all solid, with one columns series and a dashed target line of another colour", () => {
+    expect(TREND_SERIES.filter((s) => s.pattern !== "solid")).toEqual([]);
+    expect(TREND_SERIES.filter((s) => s.form === "columns")).toHaveLength(1);
+    const lines = TREND_SERIES.filter((s) => s.form === "dashed-line");
+    expect(lines).toHaveLength(1);
+    expect(lines[0].color).not.toBe(TREND_SERIES.find((s) => s.form === "columns")!.color);
+  });
+});
 
 describe("trend line series", () => {
   it.each(Object.entries(LINE_CHARTS))("%s: at most three series, solid, no two share a line style or a marker", (_name, series) => {

@@ -4202,20 +4202,14 @@
   "salesDashboard": {
     "title": "Tổng quan bán hàng",
     "titleMine": "Tổng quan bán hàng của tôi",
-    "intro": "Doanh số, ghi danh, quy trình tư vấn và tỷ lệ chuyển đổi của từng tư vấn viên so với chỉ tiêu trong tháng. Doanh số là số tiền tính hoa hồng, giống bảng hoa hồng.",
-    "introMine": "Doanh số và ghi danh của bạn so với chỉ tiêu trong tháng, cùng quy trình tư vấn, tỷ lệ chuyển đổi và thứ hạng.",
     "monthOption": "Tháng {month}/{year}",
     "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
     "salesProblem": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn.",
     "pending": "Số liệu cập nhật sau khoảng 5 phút",
     "filters": {
       "label": "Bộ lọc tổng quan bán hàng",
-      "month": "Tháng",
       "branch": "Chi nhánh",
-      "branchAny": "Tất cả chi nhánh",
-      "person": "Tư vấn viên",
-      "personAny": "Cả chi nhánh",
-      "apply": "Xem"
+      "branchAny": "Tất cả chi nhánh"
     },
     "cards": {
       "revenue": "Doanh số",
@@ -4225,18 +4219,10 @@
       "target": "Chỉ tiêu: {value}",
       "noTarget": "Chưa đặt chỉ tiêu",
       "setTarget": "Đặt chỉ tiêu",
-      "progress": "Tiến độ {percent}%",
       "progressNone": "Tiến độ —",
       "enrolmentCount": "{count} ghi danh",
       "countedNote": "Chỉ tính ghi danh mới",
       "countedBoth": "Tính cả ghi danh mới và gia hạn"
-    },
-    "kinds": {
-      "title": "Ghi danh mới và gia hạn",
-      "titleOf": "Ghi danh mới và gia hạn của {name}",
-      "new": "Ghi danh mới",
-      "renewal": "Gia hạn",
-      "enrolments": "{count} ghi danh"
     },
     "pipeline": {
       "title": "Quy trình tư vấn",
@@ -4263,7 +4249,9 @@
       "you": "Bạn",
       "rank": "Hạng {rank}",
       "notRanked": "Bạn chưa có doanh số trong tháng này",
-      "empty": "Chưa có ai có doanh số trong tháng này"
+      "empty": "Chưa có ai có doanh số trong tháng này",
+      "help": "Xếp hạng theo doanh số của tháng cuối trong khoảng đã chọn. Mỗi dòng mở số liệu của tư vấn viên đó.",
+      "helpMine": "Xếp hạng theo doanh số của tháng cuối trong khoảng đã chọn. Bạn chỉ thấy hạng và tên, không thấy doanh số của người khác."
     },
     "team": {
       "title": "Từng tư vấn viên",
@@ -4294,11 +4282,6 @@
       "description": "Số liệu hiện ở đây khi chi nhánh có chỉ tiêu, doanh số hoặc học viên tiềm năng."
     },
     "charts": {
-      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
-      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
-      "changeNone": "= Không đổi so với kỳ trước",
-      "previousZero": "Kỳ trước: 0",
-      "previousPeriod": "So với: tháng {month}/{year}",
       "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
@@ -4311,34 +4294,32 @@
       "enrolmentCount": "{count} ghi danh",
       "cellLabel": "{scope}, {series}: {value}",
       "cellLabelOpen": "{scope}, {series}: {value}. {note}",
-      "showTable": "Xem bảng số liệu"
+      "showTable": "Xem bảng số liệu",
+      "cellLabelTarget": "{scope}, {series}: {value}, Chỉ tiêu doanh số: {target}",
+      "monthNumber": "{month}"
     },
     "trend": {
-      "title": "Sáu tháng, đến tháng {month}/{year}",
-      "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn Chỉ tiêu để ẩn hoặc hiện.",
-      "hideSeries": "Ẩn {series} khỏi biểu đồ",
-      "showSeries": "Hiện {series} trên biểu đồ",
-      "revenueCaption": "Doanh số theo tháng so với chỉ tiêu",
-      "enrolmentsCaption": "Ghi danh theo tháng so với chỉ tiêu",
-      "hint": "Mỗi cột mở số liệu của tháng đó. Tháng chưa đặt chỉ tiêu không có cột Chỉ tiêu.",
+      "title": "Doanh số theo tháng",
+      "range": "Từ tháng {from} đến tháng {to}",
+      "previousRange": "So với kỳ trước: từ tháng {from} đến tháng {to}",
+      "caption": "Doanh số theo tháng so với chỉ tiêu",
+      "help": "Doanh số là số tiền tính hoa hồng, giống bảng hoa hồng. Mỗi cột mở số liệu của tháng đó. Đường nét đứt là Chỉ tiêu doanh số; tháng chưa đặt chỉ tiêu không có đường nét đứt. Tiến độ chỉ tiêu chỉ tính các tháng đã đặt chỉ tiêu.",
       "series": {
         "revenue": "Doanh số",
         "revenueTarget": "Chỉ tiêu doanh số",
         "enrolments": "Ghi danh",
         "enrolmentTarget": "Chỉ tiêu ghi danh"
-      },
-      "shortSeries": {
-        "revenue": "Doanh số",
-        "revenueTarget": "Chỉ tiêu",
-        "enrolments": "Ghi danh",
-        "enrolmentTarget": "Chỉ tiêu"
       }
     },
     "compare": {
-      "title": "So sánh chi nhánh",
-      "caption": "Doanh số so với chỉ tiêu theo chi nhánh, {month}",
-      "hint": "Mỗi thanh doanh số mở tổng quan của chi nhánh đó. Chi nhánh chưa đặt chỉ tiêu không có thanh Chỉ tiêu.",
+      "title": "Theo chi nhánh",
+      "subtitle": "{range}",
+      "caption": "Doanh số theo chi nhánh. {range}",
+      "hint": "Mỗi dòng mở tổng quan của chi nhánh đó. Phần trăm là tỷ trọng trong tổng doanh số của các chi nhánh.",
+      "value": "{amount} · {percent}%",
+      "rowLabel": "{branch}: Doanh số {amount}",
+      "rowLabelTarget": "{branch}: Doanh số {amount}, Chỉ tiêu doanh số {target}",
+      "open": "Xem tổng quan của chi nhánh",
       "tableCaption": "Doanh số và chỉ tiêu theo chi nhánh",
       "branch": "Chi nhánh"
     },
@@ -4378,7 +4359,17 @@
       "board": "Bảng xếp hạng",
       "rank": "Hạng",
       "person": "Tư vấn viên",
-      "amount": "Doanh số"
+      "amount": "Doanh số",
+      "commission": "Hoa hồng (tạm tính)"
+    },
+    "subtitle": "Doanh số, ghi danh và hoa hồng của đội so với chỉ tiêu",
+    "subtitleMine": "Doanh số, ghi danh và hoa hồng của bạn so với chỉ tiêu",
+    "tiles": {
+      "progress": "Tiến độ chỉ tiêu",
+      "progressValue": "{percent}%",
+      "commission": "Hoa hồng",
+      "commissionMine": "Hoa hồng của tôi",
+      "commissionOf": "Hoa hồng của {name}"
     }
   },
   "commissionStatements": {
