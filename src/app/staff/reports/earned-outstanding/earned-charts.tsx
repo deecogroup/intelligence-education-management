@@ -1,259 +1,213 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BarList, type BarListItem } from "@/components/charts/bar-list";
-import { GroupedBars, ProvisionalSwatch, SeriesSwatch, type ChartGroup, type ChartSeries } from "@/components/charts/grouped-bars";
+import { DashboardPanel, PanelGrid } from "@/components/charts/dashboard-panel";
+import { changeText, compactVnd } from "@/components/charts/figures";
+import { deltaTone, KpiRow, KpiTile, type KpiDelta } from "@/components/charts/kpi-tile";
+import { TrendLine, type TrendLineGroup, type TrendLineSeries } from "@/components/charts/trend-line";
 import {
-  earnedBranchGroups,
-  earnedBranches,
   earnedBranchHref,
-  earnedCards,
+  earnedBranchRanking,
   earnedCourseRanking,
-  earnedLegendHref,
   earnedMonthHref,
   earnedMonthlyGroups,
   earnedTableHref,
+  earnedTiles,
   overdueBucketHref,
+  sharePercent,
   type EarnedView,
 } from "@/features/finance-reports/earned-chart";
-import { EARNED_CHART_SERIES, EARNED_SERIES, earnedVisible, type EarnedSeries } from "@/features/finance-reports/earned-series";
-import { changeText, compactVnd } from "@/features/finance-reports/pay-commission-chart";
+import { EARNED_CHART_SERIES, EARNED_TILE_SERIES, type EarnedSeries } from "@/features/finance-reports/earned-series";
 import type { EarnedOutstandingReport } from "@/features/finance-reports/service";
 import { formatVnd } from "@/lib/format/money";
-import { cn } from "@/lib/utils";
 
-// Reports > Finance > Earned and outstanding, chart-first (issue #323, docs/specs/reports.md): figure cards
-// with the change against the previous month end, the trend of the last six month ends (earned in the month,
-// received-not-earned, outstanding: one unit, never stacked, no cash series: earned revenue and cash are
-// different measures), overdue by age as of today, the courses ranked, with several branches a comparison,
-// then the table folded away as the text alternative. Server components, no client state. Money is compact on
-// charts and cards, full in accessible names and the table.
+// Reports > Finance > Earned and outstanding as an analytics dashboard (issue #386, docs/design/report-dashboards.md):
+// tiles with a change chip and a sparkline over the six month ends (earned in the month, received-not-earned,
+// outstanding, overdue), a trend line of the two flows of similar size (outstanding is a balance, so a tile),
+// breakdown panels (overdue by age as of today, courses, branches), then the table folded away as the text
+// alternative. Server components, no client state. Money is compact on tiles and axes, full in accessible names and
+// the table. Every figure comes from the same permitted report rows as the table.
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
-const LINK_CLASS = "rounded-md underline underline-offset-4 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none";
 const TOP_COURSES = 5;
+const SECTION_LINK = "inline-flex min-h-touch items-center rounded-md px-1 text-sm font-medium text-primary-text underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8";
 
 type Props = {
   report: EarnedOutstandingReport;
   view: EarnedView;
   currentMonth: string;
-  /** Today in the tenant's zone, formatted (the overdue chart is as of today). */
+  /** Today in the tenant's zone, formatted (the overdue panel is as of today). */
   today: string;
   /** More than one branch the user may read finance reports for. */
   showBranch: boolean;
   tableOpen: boolean;
   tables: React.ReactNode;
+  /** The overdue list, already filtered to the same branch (`/staff/tuition/overdue` plus its query). */
+  overdueHref: string;
 };
 
-export function EarnedCharts({ report, view, currentMonth, today, showBranch, tableOpen, tables }: Props) {
+export function EarnedCharts({ report, view, currentMonth, today, showBranch, tableOpen, tables, overdueHref }: Props) {
   const t = useTranslations("earnedOutstanding");
+  const r = useTranslations("reportDashboard");
   const monthText = (m: string) => t("filters.monthOption", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const short = (n: number) => {
     const c = compactVnd(n);
     return t(`charts.compact.${c.unit}`, { value: number.format(Math.abs(c.value)) });
   };
-  const cardLabel = (s: EarnedSeries) => t(`totals.${s.i18nKey}`);
-  const bucketLabel = (b: string) => t(`overdue.buckets.${b as "0-7"}`);
-  const shown = earnedVisible(EARNED_CHART_SERIES, view.hide);
-  const chartSeries: ChartSeries[] = shown.map((s) => ({ key: s.key, label: cardLabel(s), shortLabel: t(`charts.series.${s.key as "earnedInPeriod"}`), color: s.color, pattern: s.pattern }));
   const open = (m: string) => m === currentMonth;
-  const cell = (s: EarnedSeries, value: number, scopeName: string, href: string | null, testId: string, provisional: boolean) => ({
-    seriesKey: s.key,
-    value,
-    valueText: short(value),
-    href,
-    ariaLabel: provisional ? t("charts.cellLabelOpen", { series: cardLabel(s), scope: scopeName, amount: formatVnd(value), note: t("charts.currentMonthOpen") }) : t("charts.cellLabel", { series: cardLabel(s), scope: scopeName, amount: formatVnd(value) }),
-    testId,
-    provisional,
-  });
-  const trendGroups: ChartGroup[] = earnedMonthlyGroups(report.trend, shown).map((g, i) => ({
-    key: g.key,
-    label: monthText(g.key),
-    shortLabel: t(i === 0 || g.key.endsWith("-01") ? "charts.monthTinyYear" : "charts.monthTiny", { month: Number(g.key.slice(5)), year: g.key.slice(2, 4) }),
-    note: open(g.key) ? t("charts.currentMonthOpen") : undefined,
-    cells: shown.map((s) => cell(s, g.values[s.key], monthText(g.key), earnedMonthHref(g.key, g.values[s.key], view), `earned-bar-${s.key}-${g.key}`, open(g.key))),
-  }));
+  const tableHref = earnedTableHref(view);
+  const tiles = earnedTiles(EARNED_TILE_SERIES, report.trend);
+  const label = (s: EarnedSeries) => t(`totals.${s.i18nKey}`);
+  const tileLabel = (s: EarnedSeries) => t(`tiles.${s.key as "earnedInPeriod"}`);
+  const sparkLabel = (v: number[]) => r("sparkSummary", { count: v.length, from: short(v[0]), to: short(v[v.length - 1]) });
+  const delta = (c: NonNullable<(typeof tiles)[number]["change"]>, moreIsBetter: boolean | null): KpiDelta => {
+    const x = changeText(c);
+    if (x.kind === "previousZero") return { direction: "previousZero", text: r("previousZero"), srText: r("srPreviousZero"), tone: "neutral" };
+    if (x.kind === "none") return { direction: "flat", text: r("deltaPercent", { sign: "", percent: 0 }), srText: r("srFlat"), tone: "neutral" };
+    const sign = x.kind === "up" ? "+" : "−";
+    return {
+      direction: x.kind,
+      text: r("deltaPercent", { sign, percent: number.format(x.percent) }),
+      srText: r(x.kind === "up" ? "srUp" : "srDown", { amount: formatVnd(x.change), percent: number.format(x.percent) }),
+      tone: deltaTone(x.kind, moreIsBetter),
+    };
+  };
 
-  const branches = earnedBranches(report.rows);
-  const compareSeries = shown.filter((s) => s.branchCompare);
-  const compare = showBranch && branches.length > 1 && compareSeries.length > 0;
-  const names = new Map(branches.map((b) => [b.id, b.name]));
-  const branchChart: ChartGroup[] = compare
-    ? earnedBranchGroups(branches, report.rows, compareSeries).map((g) => ({
-        key: g.key,
-        label: names.get(g.key) ?? "",
-        cells: compareSeries.map((s) => cell(s, g.values[s.key], names.get(g.key) ?? "", earnedBranchHref(g.key, g.values[s.key], view), `earned-bar-branch-${s.key}-${g.key}`, false)),
-      }))
+  // Trend: the two flows of similar size over the six month ends; the unfinished current month is marked.
+  const trendSeries: TrendLineSeries[] = EARNED_CHART_SERIES.map((s, i) => ({ key: s.key, label: label(s), color: s.color, line: s.line, marker: s.marker, area: i === 0 }));
+  const trendGroups: TrendLineGroup[] = earnedMonthlyGroups(report.trend, EARNED_CHART_SERIES).map((g, i) => {
+    const current = open(g.key);
+    const values = EARNED_CHART_SERIES.map((s) => g.values[s.key]);
+    const note = current ? t("charts.currentMonthOpen") : undefined;
+    return {
+      key: g.key,
+      shortLabel: t(i === 0 || g.key.endsWith("-01") ? "charts.monthTinyYear" : "charts.monthTiny", { month: Number(g.key.slice(5)), year: g.key.slice(2, 4) }),
+      current,
+      note,
+      href: earnedMonthHref(g.key, Math.max(...values), view),
+      ariaLabel: `${monthText(g.key)}: ${EARNED_CHART_SERIES.map((s, k) => t("charts.pointLabel", { series: label(s), amount: formatVnd(values[k]) })).join("; ")}${note ? `. ${note}` : ""}`,
+      testId: `earned-month-${g.key}`,
+      points: EARNED_CHART_SERIES.map((s, k) => ({ seriesKey: s.key, value: values[k], valueText: short(values[k]), provisional: current })),
+    };
+  });
+  const previousMonth = report.trend.length > 1 ? report.trend[report.trend.length - 2].month : null;
+
+  // Breakdowns: courses and branches ranked by earned revenue in the month, with the share of the priced total.
+  const ranking = earnedCourseRanking(report.rows, TOP_COURSES);
+  const branchRanking = earnedBranchRanking(report.rows);
+  const earnedTotal = branchRanking.reduce((n, b) => n + b.earnedInPeriodVnd, 0);
+  const rowItem = (key: string, name: string, earned: number, outstanding: number, href: string | null, testId: string): BarListItem => {
+    const percent = sharePercent(earned, earnedTotal);
+    return {
+      key,
+      label: name,
+      value: earned,
+      valueText: percent === null ? short(earned) : t("charts.valueWithShare", { amount: short(earned), percent }),
+      href,
+      ariaLabel: t(href && earned > 0 ? "charts.courseLabelOpen" : "charts.courseLabel", { course: name, earned: formatVnd(earned), outstanding: formatVnd(outstanding) }),
+      testId,
+    };
+  };
+  const courseItems: BarListItem[] = [
+    ...ranking.top.map((c) => rowItem(c.courseId, c.name, c.earnedInPeriodVnd, c.outstandingVnd, null, `earned-course-${c.courseId}`)),
+    ...(ranking.rest ? [rowItem("rest", t("charts.courseRest", { count: ranking.rest.count }), ranking.rest.earnedInPeriodVnd, ranking.rest.outstandingVnd, tableHref, "earned-course-rest")] : []),
+  ];
+  const compare = showBranch && branchRanking.length > 1;
+  const branchItems: BarListItem[] = compare
+    ? branchRanking.map((b) => rowItem(b.branchId, b.name, b.earnedInPeriodVnd, b.outstandingVnd, earnedBranchHref(b.branchId, b.earnedInPeriodVnd, view), `earned-bar-branch-${b.branchId}`))
     : [];
 
-  const ranking = earnedCourseRanking(report.rows, TOP_COURSES);
-  const tableHref = earnedTableHref(view);
-  const courseItem = (key: string, label: string, earned: number, outstanding: number, href: string | null): BarListItem => ({
-    key,
-    label,
-    value: earned,
-    valueText: t("charts.courseValue", { earned: short(earned), outstanding: short(outstanding) }),
-    href,
-    ariaLabel: t(href && earned > 0 ? "charts.courseLabelOpen" : "charts.courseLabel", { course: label, earned: formatVnd(earned), outstanding: formatVnd(outstanding) }),
-    testId: `earned-course-${key}`,
-  });
-  const courseItems: BarListItem[] = [
-    ...ranking.top.map((c) => courseItem(c.courseId, c.name, c.earnedInPeriodVnd, c.outstandingVnd, null)),
-    ...(ranking.rest ? [courseItem("rest", t("charts.courseRest", { count: ranking.rest.count }), ranking.rest.earnedInPeriodVnd, ranking.rest.outstandingVnd, tableHref)] : []),
-  ];
-
+  const overdueTotal = report.overdue.total.amountVnd;
   const overdueItems: BarListItem[] = report.overdue.buckets.map((b) => {
     const href = overdueBucketHref(b, view.branchId);
-    const args = { bucket: bucketLabel(b.bucket), amount: formatVnd(b.amountVnd), students: b.studentCount, enrolments: b.enrolmentCount };
+    const bucket = t(`overdue.buckets.${b.bucket as "0-7"}`);
+    const percent = sharePercent(b.amountVnd, overdueTotal);
+    const args = { bucket, amount: formatVnd(b.amountVnd), students: b.studentCount, enrolments: b.enrolmentCount };
     return {
       key: b.bucket,
-      label: bucketLabel(b.bucket),
+      label: bucket,
       value: b.amountVnd,
-      valueText: t("charts.overdueValue", { amount: short(b.amountVnd), students: b.studentCount }),
+      valueText: percent === null ? t("charts.overdueValue", { amount: short(b.amountVnd), students: b.studentCount }) : t("charts.overdueValueShare", { amount: short(b.amountVnd), percent, students: b.studentCount }),
       href,
       ariaLabel: t(href ? "charts.overdueLabelOpen" : "charts.overdueLabel", args),
       testId: `earned-overdue-${b.bucket}`,
     };
   });
 
-  const cards = earnedCards(EARNED_SERIES, report.total, report.trend[report.trend.length - 2]?.total ?? report.total);
-  const hasPrevious = report.trend.length > 1;
-  const previousMonth = report.trend[report.trend.length - 2]?.month;
-  const changeLine = (c: ReturnType<typeof changeText>) => {
-    if (c.kind === "previousZero") return t("charts.previousZero");
-    if (c.kind === "none") return t("charts.changeNone");
-    const msg = (change: string) => t(c.kind === "up" ? "charts.changeUp" : "charts.changeDown", { change, percent: c.percent });
-    return (
-      <>
-        <span aria-hidden="true">
-          {c.kind === "up" ? "▲ " : "▼ "}
-          {msg(short(c.change))}
-        </span>
-        <span className="sr-only">{msg(formatVnd(c.change))}</span>
-      </>
-    );
-  };
-
   return (
     <>
-      <section aria-label={t("charts.kpiLabel")} className="flex flex-col gap-3" data-testid="earned-totals">
-        <h2 className="text-lg font-semibold">{t("charts.kpiLabel")}</h2>
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-          {cards.map(({ series: s, value, change }) => {
-            const figure = (
-              <>
-                <span aria-hidden="true">{short(value)}</span>
-                <span className="sr-only">{formatVnd(value)}</span>
-              </>
-            );
-            return (
-              <div key={s.key} className="min-w-0 rounded-lg border p-3" data-testid={`earned-kpi-${s.key}`}>
-                <dt className="text-xs text-muted-foreground">{cardLabel(s)}</dt>
-                <dd className="mt-1 text-xl font-semibold tabular-nums break-words" data-testid={`earned-total-${s.key}`} data-value={value}>
-                  {value > 0 ? (
-                    <Link href={tableHref} className={cn("inline-flex min-h-touch items-center lg:min-h-8", LINK_CLASS)}>
-                      {figure}
-                    </Link>
-                  ) : (
-                    figure
-                  )}
-                </dd>
-                {hasPrevious ? (
-                  <dd className="mt-1 text-xs text-muted-foreground" data-testid={`earned-kpi-change-${s.key}`}>
-                    {changeLine(changeText(change))}
-                  </dd>
-                ) : null}
-              </div>
-            );
-          })}
-        </dl>
-        <p className="text-xs text-muted-foreground">
-          {previousMonth ? <span data-testid="earned-previous-period">{t("charts.previousPeriod", { month: Number(previousMonth.slice(5)), year: previousMonth.slice(0, 4) })}</span> : null}
-          {view.month === currentMonth ? (
-            <span className="block" data-testid="earned-current-month-note">
-              {t("charts.currentMonthOpen")}
-            </span>
-          ) : null}
+      <KpiRow testId="earned-totals">
+        {tiles.map(({ series: s, value, change, spark }) => (
+          <KpiTile
+            key={s.key}
+            testId={`earned-kpi-${s.key}`}
+            label={tileLabel(s)}
+            note={s.key === "earnedInPeriod" ? t("tiles.earnedInPeriodNote") : undefined}
+            value={short(value)}
+            valueFull={formatVnd(value)}
+            delta={change ? delta(change, s.moreIsBetter) : undefined}
+            spark={spark}
+            sparkLabel={sparkLabel(spark)}
+            provisionalLabel={view.month === currentMonth ? r("provisional") : undefined}
+            href={value > 0 ? tableHref : null}
+          />
+        ))}
+        <KpiTile
+          testId="earned-kpi-overdue"
+          label={t("tiles.overdue")}
+          note={t("tiles.overdueNote")}
+          value={short(overdueTotal)}
+          valueFull={formatVnd(overdueTotal)}
+          href={report.overdue.total.enrolmentCount > 0 ? overdueHref : null}
+        />
+      </KpiRow>
+      {report.total.noPriceCount > 0 ? (
+        <p className="text-xs text-muted-foreground" data-testid="earned-no-price-note">
+          {t("noPriceNote", { count: report.total.noPriceCount })}
         </p>
-        {report.total.noPriceCount > 0 ? (
-          <p className="text-sm text-muted-foreground" data-testid="earned-no-price-note">
-            {t("noPriceNote", { count: report.total.noPriceCount })}
-          </p>
-        ) : null}
-      </section>
-
-      <section id="earned-trend" aria-labelledby="earned-trend-title" className="flex scroll-mt-4 flex-col gap-3" data-testid="earned-trend">
-        <h2 id="earned-trend-title" className="text-lg font-semibold">
-          {t("charts.trendTitle")}
-        </h2>
-        <ul aria-label={t("charts.legendLabel")} className="flex flex-wrap gap-2" data-testid="earned-legend">
-          {EARNED_CHART_SERIES.map((s) => {
-            const isHidden = view.hide.includes(s.key);
-            const href = earnedLegendHref(view, s.key);
-            const content = (
-              <>
-                <SeriesSwatch color={s.color} pattern={s.pattern} outline={isHidden} />
-                <span className={cn("text-sm", isHidden && "text-muted-foreground line-through")}>{cardLabel(s)}</span>
-              </>
-            );
-            const cls = "inline-flex min-h-touch items-center gap-2 rounded-md border px-3 lg:min-h-8";
-            const common = { "data-testid": `earned-legend-${s.key}`, "data-state": isHidden ? "hidden" : "shown" } as const;
-            return (
-              <li key={s.key}>
-                {href ? (
-                  <Link href={href} aria-label={t(isHidden ? "charts.showSeries" : "charts.hideSeries", { series: cardLabel(s) })} className={cn(cls, "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none")} {...common}>
-                    {content}
-                  </Link>
-                ) : (
-                  <span className={cls} {...common}>
-                    {content}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-          {report.trend.some((p) => open(p.month)) ? (
-            <li>
-              <span className="inline-flex min-h-touch items-center gap-2 rounded-md border border-dashed px-3 lg:min-h-8" data-testid="earned-legend-open">
-                <ProvisionalSwatch />
-                <span className="text-sm">{t("charts.currentMonthOpen")}</span>
-              </span>
-            </li>
-          ) : null}
-        </ul>
-        <p className="text-xs text-muted-foreground">{t("charts.legendHint")}</p>
-        <GroupedBars series={chartSeries} groups={trendGroups} layout="columns-from-lg" caption={t("charts.trendCaption")} testId="earned-chart" />
-        <p className="text-xs text-muted-foreground" data-testid="earned-chart-hint">
-          {t("charts.trendHint")}
-        </p>
-      </section>
-
-      <section aria-labelledby="earned-overdue-title" className="flex flex-col gap-3" data-testid="earned-overdue">
-        <h2 id="earned-overdue-title" className="text-lg font-semibold">
-          {t("overdue.title")}
-        </h2>
-        <BarList items={overdueItems} caption={t("charts.overdueCaption", { date: today })} testId="earned-chart-overdue" />
-        <p className="text-xs text-muted-foreground" data-testid="earned-overdue-hint">
-          {t("charts.overdueHint")}
-        </p>
-        <p className="text-sm font-medium tabular-nums" data-testid="earned-overdue-total">
-          {report.overdue.total.enrolmentCount === 0 ? t("overdue.none") : t("overdue.totalLine", { amount: formatVnd(report.overdue.total.amountVnd), students: report.overdue.total.studentCount })}
-        </p>
-      </section>
-
-      {courseItems.length > 0 ? (
-        <section aria-labelledby="earned-courses-title" className="flex flex-col gap-3" data-testid="earned-courses">
-          <h2 id="earned-courses-title" className="sr-only">
-            {t("charts.courseCaption")}
-          </h2>
-          <BarList items={courseItems} caption={t("charts.courseCaption")} testId="earned-chart-courses" />
-          <p className="text-xs text-muted-foreground">{t("charts.courseHint")}</p>
-        </section>
       ) : null}
 
-      {compare ? <GroupedBars series={chartSeries.filter((s) => compareSeries.some((c) => c.key === s.key))} groups={branchChart} layout="rows" caption={t("charts.branchesCaption", { month: monthText(view.month) })} testId="earned-chart-branches" /> : null}
+      <div id="earned-trend" className="scroll-mt-4">
+        <DashboardPanel
+          testId="earned-trend"
+          title={t("charts.trendTitle")}
+          subtitle={t("charts.trendSubtitle", { month: monthText(view.month) })}
+          helpLabel={r("help")}
+          help={
+            <div className="flex flex-col gap-2">
+              <p>{t("intro")}</p>
+              <p>{t("charts.trendHint")}</p>
+              {previousMonth ? <p data-testid="earned-previous-period">{t("charts.previousPeriod", { month: Number(previousMonth.slice(5)), year: previousMonth.slice(0, 4) })}</p> : null}
+            </div>
+          }
+          actions={
+            <Link href={tableHref} className={SECTION_LINK}>
+              {t("charts.showTable")}
+            </Link>
+          }
+        >
+          <TrendLine series={trendSeries} groups={trendGroups} axisText={short} caption={t("charts.trendCaption")} testId="earned-chart" />
+        </DashboardPanel>
+      </div>
 
-      <details id="earned-data" className="group scroll-mt-4" open={tableOpen} data-testid="earned-data">
-        <summary className="inline-flex min-h-touch cursor-pointer items-center rounded-md border px-4 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-10">{t("charts.showTable")}</summary>
-        <div className="mt-4 flex flex-col gap-6">{tables}</div>
+      <PanelGrid>
+        <DashboardPanel testId="earned-overdue" title={t("overdue.title")} subtitle={t("charts.overdueSubtitle", { date: today })} helpLabel={r("help")} help={<p>{t("overdue.intro")}</p>}>
+          <BarList framed={false} items={overdueItems} caption={t("charts.overdueCaption", { date: today })} testId="earned-chart-overdue" />
+        </DashboardPanel>
+        {courseItems.length > 0 ? (
+          <DashboardPanel testId="earned-courses" title={t("charts.courseTitle")} subtitle={t("charts.rankSubtitle", { month: monthText(view.month) })} helpLabel={r("help")} help={<p>{t("charts.courseHint")}</p>}>
+            <BarList framed={false} items={courseItems} caption={t("charts.courseCaption")} testId="earned-chart-courses" />
+          </DashboardPanel>
+        ) : null}
+        {compare ? (
+          <DashboardPanel testId="earned-chart-branches" title={t("charts.branchTitle")} subtitle={t("charts.rankSubtitle", { month: monthText(view.month) })}>
+            <BarList framed={false} items={branchItems} caption={t("charts.branchesCaption", { month: monthText(view.month) })} testId="earned-chart-branches-list" />
+          </DashboardPanel>
+        ) : null}
+      </PanelGrid>
+
+      <details id="earned-data" className="group scroll-mt-4 rounded-xl border bg-card p-3 shadow-sm lg:p-5" open={tableOpen} data-testid="earned-data">
+        <summary className="min-h-touch cursor-pointer text-sm font-medium text-primary-text lg:min-h-8">{t("charts.showTable")}</summary>
+        <div className="flex flex-col gap-6 pt-2">{tables}</div>
       </details>
     </>
   );
