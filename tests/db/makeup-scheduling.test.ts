@@ -122,7 +122,12 @@ async function fixture(tx: Tx): Promise<Fixture> {
     sql`select credit_id::text, outcome from app_makeup_credit_sync_marks(${m.class_session_id}::uuid, array[${m.student_id}]::uuid[])`,
   );
   expect(synced.map((s) => s.outcome)).toEqual(["created"]);
-  const room = await one<{ id: string }>(tx, sql`select id::text from room where branch_id = ${B1} and is_active order by capacity desc, id limit 1`);
+  // A room of its own (rolled back with the transaction): no seeded class session or booking can ever
+  // overlap the bookings below, whatever the wall-clock time of the run.
+  const room = await one<{ id: string }>(
+    tx,
+    sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, ${`Phòng học bù ${Math.random().toString(36).slice(2, 8)} (mẫu)`}, 10) returning id::text`,
+  );
   const cls = await one<{ id: string }>(
     tx,
     sql`insert into class (tenant_id, branch_id, course_id, code, name, start_date, max_students, status)
@@ -578,7 +583,7 @@ describe("rollback of 0132 (drizzle/down/0132_makeup_scheduling.sql)", () => {
                         set_config('app.user_id', ${o.userId}, true), set_config('app.role', 'owner', true),
                         set_config('app.branch_ids', ${o.branchIds.join(",")}, true)`;
         const [c] = await tx<{ id: string }[]>`select id from makeup_credit where branch_id = ${B1} and status = 'available' limit 1`;
-        const [room] = await tx<{ id: string }[]>`select id from room where branch_id = ${B1} and is_active order by capacity desc limit 1`;
+        const [room] = await tx<{ id: string }[]>`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, 'Phòng học bù (mẫu)', 10) returning id`;
         let refusedBooking = "no fixture";
         if (c && room) {
           const [b] = await tx<{ id: string }[]>`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, teacher_id, people_count)
