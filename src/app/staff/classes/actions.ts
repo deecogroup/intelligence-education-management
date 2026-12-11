@@ -9,12 +9,15 @@ import { createClass, previewClassClashes, updateClass, type ClassSaved } from "
 import type { ClassClashPreview } from "@/features/clashes/types";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
-import type { Result } from "@/lib/errors";
+import { waitingListsEnabled } from "@/features/waiting-list/flag";
+import { fail, type Result } from "@/lib/errors";
 import { handleStaffAction } from "@/lib/permissions";
 
 export async function createClassAction(input: unknown): Promise<Result<ClassSaved>> {
   return handleStaffAction(async () => {
     const session = await requireStaff();
+    // "Xếp lịch sau" (#145) is behind FEATURE_WAITING_LISTS (off: not found, as if the option did not exist).
+    if (!waitingListsEnabled() && typeof input === "object" && input !== null && "scheduleLater" in input && input.scheduleLater === true) return fail("not_found");
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => createClass({ tx, request }, session, input));
   });

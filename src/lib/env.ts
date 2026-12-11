@@ -121,6 +121,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_STUDENT_MOVE must be on or off" })),
+    // Waiting list of a planned class, "schedule later" and the class opening (#145). Off by default
+    // (no tab, no option, no dialog; the actions answer not found); the notification bell also
+    // shows when this is on.
+    FEATURE_WAITING_LISTS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_WAITING_LISTS must be on or off" })),
     // Staff weekly calendar by room, class or teacher (#140): "on" shows it at /staff/schedule. Off by
     // default (that address keeps the placeholder); the service and the database rules are always in place.
     FEATURE_WEEKLY_CALENDAR: z

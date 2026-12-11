@@ -36,6 +36,11 @@ type Row = {
   branch_name: string | null;
   part_status: "pending" | "approved" | "declined" | null;
   note: string | null;
+  class_id: string | null;
+  class_code: string | null;
+  class_name: string | null;
+  class_branch_name: string | null;
+  class_min_students: number | null;
 };
 
 /**
@@ -59,12 +64,15 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
            p.id::text as part_id, r.id::text as request_id, p.branch_id::text as branch_id, r.teacher_id::text as teacher_id,
            t.full_name as teacher_name, r.starts_on::text as starts_on, r.ends_on::text as ends_on,
            to_char(r.starts_time, 'HH24:MI') as starts_time, to_char(r.ends_time, 'HH24:MI') as ends_time,
-           r.status as request_status, p.status as part_status, p.note, b.name as branch_name
+           r.status as request_status, p.status as part_status, p.note, b.name as branch_name,
+           c.id::text as class_id, c.code as class_code, c.name as class_name, cb.name as class_branch_name, c.min_students::int as class_min_students
       from notification n
       left join leave_request_part p on n.entity_type = 'leave_request_part' and p.id = n.entity_id
       left join leave_request r on r.id = p.leave_request_id
       left join teacher t on t.id = r.teacher_id
       left join branch b on b.id = p.branch_id
+      left join class c on n.entity_type = 'class' and c.id = n.entity_id
+      left join branch cb on cb.id = c.branch_id
      where true ${cursor}
      order by n.created_at desc, n.id desc
      limit ${limit + 1}`)) as unknown as Row[];
@@ -92,6 +100,10 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
             // The manager's note, for the two decision kinds only; the policies decide whether it is readable.
             note: r.kind === "leave.approved" || r.kind === "leave.declined" ? r.note : null,
           }
+        : null,
+    waitingList:
+      r.kind === "waiting_list.minimum_reached" && r.class_id && r.class_code
+        ? { classId: r.class_id, classCode: r.class_code, className: r.class_name ?? "", branchName: r.class_branch_name ?? "", minStudents: r.class_min_students }
         : null,
   }));
   const last = page[page.length - 1];

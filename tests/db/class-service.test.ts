@@ -162,7 +162,7 @@ describe("create", () => {
       {
         action: "class.created",
         branch_id: B1,
-        data: { courseId: starters.id, teacherId: T1.id, roomId: roomB1.id, startDate: "2027-02-01", maxSize: 10, minToOpen: 4, slots: 2 },
+        data: { courseId: starters.id, teacherId: T1.id, roomId: roomB1.id, startDate: "2027-02-01", maxSize: 10, minToOpen: 4, slots: 2, scheduleLater: false },
       },
     ]);
   });
@@ -486,5 +486,69 @@ describe("session hooks", () => {
     expect(first.room).toBe(roomB1.id);
     // The session with its own room (here none) keeps it.
     expect(second.room).toBeNull();
+  });
+});
+
+// Schedule later (issue #145): a planned class without sessions, teacher and room optional; nothing is
+// generated or checked; an unscheduled class is edited without regeneration and cannot be opened by edit.
+describe("schedule later (#145)", () => {
+  const later = (over: Record<string, unknown> = {}) => newClass({ code: "KT-L1", scheduleLater: true, teacherId: "", roomId: null, ...over });
+
+  it("creates a planned class with no teacher, room, clash check or sessions; audited with scheduleLater; listed as unscheduled", async () => {
+    const bm = ctx("branch_manager");
+    const hooks = spyHooks();
+    const seen = await rolledBack(bm, async (tx) => {
+      const created = await createClass({ tx, sessions: hooks }, bm, later());
+      if (!created.ok) throw new Error(JSON.stringify(created));
+      return { created, listed: await find(tx, bm, created.data.id), audits: await audits(tx, created.data.id), sessions: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class_session where class_id = ${created.data.id}`)).n };
+    });
+    expect(seen.created).toMatchObject({ ok: true, data: { overRoomCapacity: false, clashWarnings: [] } });
+    expect(hooks.regenerate).not.toHaveBeenCalled();
+    expect(seen.sessions).toBe(0);
+    expect(seen.listed).toMatchObject({ status: "planned", teacherId: null, roomId: null, teacherName: null, roomName: null, plannedEndDate: null, unscheduled: true });
+    expect(seen.audits).toEqual([{ action: "class.created", branch_id: B1, data: expect.objectContaining({ teacherId: null, roomId: null, scheduleLater: true, slots: 2 }) }]);
+  });
+
+  it("a teacher and room may still be given (checked as today); without scheduleLater both stay required", async () => {
+    const bm = ctx("branch_manager");
+    const seen = await rolledBack(bm, async (tx) => ({
+      given: await createClass({ tx, sessions: spyHooks() }, bm, later({ teacherId: T1.id, roomId: roomB1.id })),
+      otherBranchRoom: await createClass({ tx, sessions: spyHooks() }, bm, later({ code: "KT-L2", roomId: roomB2.id })),
+      required: await createClass({ tx, sessions: spyHooks() }, bm, newClass({ code: "KT-L3", teacherId: "", roomId: null })),
+    }));
+    expect(seen.given.ok).toBe(true);
+    expect(seen.otherBranchRoom).toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect(seen.required).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { teacherId: "validation.invalid", roomId: "validation.invalid" } } });
+  });
+
+  it("edit of an unscheduled class: no regeneration, no readiness or clash check, null teacher and room accepted, status open refused", async () => {
+    const bm = ctx("branch_manager");
+    const hooks = spyHooks();
+    const seen = await rolledBack(bm, async (tx) => {
+      const created = await createClass({ tx, sessions: hooks }, bm, later());
+      if (!created.ok) throw new Error("create");
+      const cls = await find(tx, bm, created.data.id);
+      const moved = await updateClass({ tx, sessions: hooks }, bm, asUpdate(cls, { startDate: "2027-03-01", slots: [{ weekday: 2, startTime: "17:00", endTime: "18:30" }], name: "Lớp Chờ Mở" }));
+      const withTeacher = await updateClass({ tx, sessions: hooks }, bm, asUpdate(await find(tx, bm, cls.id), { teacherId: T1.id, roomId: roomB1.id }));
+      const open = await updateClass({ tx, sessions: hooks }, bm, asUpdate(await find(tx, bm, cls.id), { status: "open" }));
+      const after = await find(tx, bm, cls.id);
+      return { moved, withTeacher, open, after, sessions: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class_session where class_id = ${cls.id}`)).n };
+    });
+    expect(seen.moved.ok).toBe(true);
+    expect(seen.withTeacher.ok).toBe(true);
+    expect(seen.open).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { status: "validation.invalid" } } });
+    expect(hooks.regenerate).not.toHaveBeenCalled();
+    expect(hooks.carryTeacherAndRoom).not.toHaveBeenCalled();
+    expect(seen.sessions).toBe(0);
+    expect(seen.after).toMatchObject({ status: "planned", startDate: "2027-03-01", name: "Lớp Chờ Mở", teacherId: T1.id, roomId: roomB1.id, unscheduled: true });
+  });
+
+  it("a class with sessions still requires teacher and room on edit", async () => {
+    const owner = ctx("owner");
+    const seen = await rolledBack(owner, async (tx) => {
+      const cls = await find(tx, owner, taughtClass.id);
+      return updateClass({ tx, sessions: spyHooks() }, owner, asUpdate(cls, { teacherId: null }));
+    });
+    expect(seen).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { teacherId: "validation.invalid" } } });
   });
 });
