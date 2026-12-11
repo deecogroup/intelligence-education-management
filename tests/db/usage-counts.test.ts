@@ -15,9 +15,9 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0121, DOWN_0121, REAPPLY_0121, ROLLBACK_0121, UP_0121 } from "./rollback-0121";
-import { REAPPLY_0124, ROLLBACK_0124 } from "./rollback-0124";
 import { REAPPLY_0119, ROLLBACK_0119 } from "./rollback-0119";
 import { REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
+import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -344,10 +344,10 @@ describe("rollback of 0121 (owner role, rolled back)", () => {
           .savepoint((sp) => sp.unsafe(DOWN_0121))
           .then(() => "ran")
           .catch((e: Error) => (/remove them by hand before rolling back 0121/.test(e.message) ? "refused" : e.message));
-        await tx.unsafe(CLEAR_0121);
-        await tx.unsafe(DOWN_0121);
+        // 0122 (#145) is newer: ROLLBACK_0121 rolls it back first, then clears 0121's entries and runs its down script.
+        await tx.unsafe(ROLLBACK_0121);
         const down = await state(tx);
-        await tx.unsafe(UP_0121);
+        await tx.unsafe(REAPPLY_0121);
         const up = await state(tx);
         await tx.unsafe(ROLLBACK_0120);
         await tx.unsafe(REAPPLY_0120);
@@ -367,10 +367,9 @@ describe("rollback of 0121 (owner role, rolled back)", () => {
     expect(out!.down).toEqual({ table: false, fn: 0, action: false, older: true });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
-    // 0124 (#361) is newer: ROLLBACK_0121 runs it first and REAPPLY_0121 re-applies it last.
-    expect(ROLLBACK_0121).toBe(`${ROLLBACK_0124}\n${CLEAR_0121}\n${DOWN_0121}`);
-    expect(REAPPLY_0121).toBe(`${UP_0121}\n${REAPPLY_0124}`);
-    // 0121 is older than 0124 only: ROLLBACK_0120 (#144) runs it first and REAPPLY_0120 re-applies it last.
+    expect(ROLLBACK_0121).toBe(`${ROLLBACK_0122}\n${CLEAR_0121}\n${DOWN_0121}`);
+    expect(REAPPLY_0121).toBe(`${UP_0121}\n${REAPPLY_0122}`);
+    // ROLLBACK_0120 (#144) runs 0121 first and REAPPLY_0120 re-applies it last (0122 only through 0121).
     expect(ROLLBACK_0120.startsWith(`${ROLLBACK_0121}\n`)).toBe(true);
     expect(REAPPLY_0120.endsWith(`\n${REAPPLY_0121}`)).toBe(true);
   });

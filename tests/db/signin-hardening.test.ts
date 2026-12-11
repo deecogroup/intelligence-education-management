@@ -417,7 +417,7 @@ describe("app_signed_out_ip_hit: rules", () => {
       await rawContext(tx, { tenantId: A.id, actor: "anonymous" });
       await tx`select app_signed_out_ip_hit('staff_sign_in', ${ended}, 5, 60)`;
       await tx`select app_signed_out_ip_hit('staff_sign_in', ${live}, 5, 86400)`;
-      await tx`update signed_out_ip_hit set window_start = window_start - interval '60 seconds' where ip_key = ${ended}`;
+      await tx`update signed_out_ip_hit set window_start = window_start - interval '86460 seconds' where ip_key = ${ended}`;
       const codes: Record<string, string | null> = {};
       for (const [name, ctx] of [
         ["anonymous", { tenantId: A.id, actor: "anonymous" as const }],

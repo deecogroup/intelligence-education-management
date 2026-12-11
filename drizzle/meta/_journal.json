@@ -684,6 +684,13 @@
     {
       "idx": 97,
       "version": "7",
+      "when": 1796918000000,
+      "tag": "0122_waiting_list_opening",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
       "when": 1796919000000,
       "tag": "0124_signin_hardening",
       "breakpoints": true

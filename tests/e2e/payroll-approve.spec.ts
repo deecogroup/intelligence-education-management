@@ -15,7 +15,7 @@ import {
   type PaySessionFixture,
   type TeacherLoginFixture,
 } from "./db";
-import { fillSignIn, SEED_PASSWORD, signIn } from "./sign-in";
+import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
 
 // Pay statement review, approval and export (issue #143) on the seeded fake center A, at 375 and 1280 px.
 //  - HR adds a bonus and a deduction (the note is required) to a draft part and removes one (AC1).
@@ -422,6 +422,7 @@ test("a teacher reads their own approved months on the phone and nothing else", 
 
   // Teacher U on the phone: "Lương của tôi" from their page, the approved month only.
   await page.context().clearCookies();
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/login"));
   await fillSignIn(page, u.email, SEED_PASSWORD);
   await expect(page).not.toHaveURL(/\/login/);

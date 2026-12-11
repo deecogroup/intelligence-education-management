@@ -13,7 +13,7 @@ import {
   type PaySessionFixture,
   type TeacherLoginFixture,
 } from "./db";
-import { fillSignIn, SEED_PASSWORD, signIn } from "./sign-in";
+import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
 
 // The teacher's pay trend on "Lương của tôi" (issue #327) on the seeded fake center A, at 375 and 1280 px.
 // Approved statements and periods can never be deleted, so every period is a short span at a random free place in
@@ -74,6 +74,7 @@ async function approve(page: Page, baseURL: string | undefined, periodId: string
 }
 async function asTeacher(page: Page, baseURL: string | undefined, email: string) {
   await page.context().clearCookies();
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/login"));
   await fillSignIn(page, email, SEED_PASSWORD);
   await expect(page).not.toHaveURL(/\/login/);

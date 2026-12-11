@@ -46,11 +46,11 @@ CREATE INDEX "signed_out_ip_hit_window_start_idx" ON "signed_out_ip_hit" USING b
 -- so parallel requests see each other's committed rows. tests/db/signin-hardening.test.ts proves
 -- it with ten parallel connections (exactly five counted, #361 AC3).
 --
--- No audit action is added (the list stays 0121's).
+-- No audit action is added (the list stays 0122's).
 --
--- Numbering: journal idx 97 for now, `when` 1796919000000, snapshot 0124_snapshot.json chained
--- after 0121_snapshot.json; 0122 and 0123 are reserved by other open work, and whichever merges
--- later rechains (idx, `when`, prevId, rollback chain).
+-- Numbering: journal idx 98, `when` 1796919000000, snapshot 0124_snapshot.json chained
+-- after 0122_snapshot.json; 0123 is reserved by other open work (its `when` goes between 0122's
+-- 1796918000000 and this one) and whichever merges later rechains (idx, `when`, prevId, rollback chain).
 --
 -- Rollback: drizzle/down/0124_signin_hardening.sql. Drops the two limiter definers and the table
 -- (counters only: limits start again from zero), restores 0114's app_password_reset_redeem, 0118's
@@ -141,8 +141,11 @@ BEGIN
     RAISE EXCEPTION 'signed-out counters are cleaned by the system actor without a tenant only'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
+  -- The plain window_start condition (86400 s is the longest window the table allows) lets the
+  -- window_start index prune; the exact per-row condition follows.
   DELETE FROM public.signed_out_ip_hit h
-   WHERE h.window_start + pg_catalog.make_interval(secs => h.window_seconds) <= now();
+   WHERE h.window_start <= now() - pg_catalog.make_interval(secs => 86400)
+     AND h.window_start + pg_catalog.make_interval(secs => h.window_seconds) <= now();
   GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN v_n;
 END
@@ -248,6 +251,12 @@ BEGIN
   VALUES (v_tenant, l.user_id, p_password_hash, now())
   ON CONFLICT (tenant_id, user_id)
     DO UPDATE SET password_hash = EXCLUDED.password_hash, password_changed_at = EXCLUDED.password_changed_at;
+  -- Lock order: this function locks the token row (above), then updates staff_message. The worker
+  -- locks the staff_message row, then mints a token. Opposite orders can deadlock; PostgreSQL
+  -- aborts one side (40P01) and either losing is safe (the redeem is retried by the user, the
+  -- worker retries the email and then finds it cancelled or the link used). Never use
+  -- FOR UPDATE SKIP LOCKED here or in the worker's claim: skipping would send a link that this
+  -- redeem is cancelling.
   -- #361 AC2: reset emails of the login not sent yet (or waiting for a retry) go no further.
   UPDATE public.staff_message m
      SET status = 'cancelled'

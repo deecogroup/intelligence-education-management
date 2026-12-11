@@ -48,6 +48,20 @@ describe("class input", () => {
     expect(classInputSchema.safeParse({ ...base, [key]: value }).success).toBe(false);
   });
 
+  it("schedule later (#145): teacher and room may be left out, and only then", () => {
+    const later = { ...base, scheduleLater: true, teacherId: "", roomId: null };
+    expect(classInputSchema.parse(later)).toMatchObject({ scheduleLater: true, teacherId: null, roomId: null });
+    expect(classInputSchema.parse({ ...base, scheduleLater: true, teacherId: undefined, roomId: undefined })).toMatchObject({ teacherId: null, roomId: null });
+    expect(classInputSchema.parse(base).scheduleLater).toBe(false);
+    expect(classInputSchema.safeParse({ ...base, scheduleLater: false, teacherId: null }).success).toBe(false);
+    expect(classInputSchema.safeParse({ ...later, teacherId: "not-an-id" }).success).toBe(false);
+    // An update takes null: the service decides by whether the class is unscheduled.
+    const rest: Record<string, unknown> = { ...base, teacherId: "", roomId: null };
+    delete rest.branchId;
+    delete rest.courseId;
+    expect(classUpdateSchema.safeParse({ ...rest, id: C, version: 1, status: "planned" }).success).toBe(true);
+  });
+
   it("refuses bad slot values and more than 14 slots", () => {
     for (const slot of [{ weekday: 0, startTime: "18:00", endTime: "19:00" }, { weekday: 8, startTime: "18:00", endTime: "19:00" }, { weekday: 1, startTime: "6pm", endTime: "19:00" }, { weekday: 1, startTime: "18:00", endTime: "24:00" }]) {
       expect(classInputSchema.safeParse({ ...base, slots: [slot] }).success).toBe(false);

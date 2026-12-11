@@ -20,6 +20,16 @@ import { addSession, cancelSession, moveSession, previewSessionChange, type Sess
 import { sessionChangesEnabled } from "@/features/classes/session-changes-flag";
 import { closureReplanEnabled } from "@/features/holidays/flag";
 import { clearSessionFlag } from "@/features/holidays/replan";
+import { waitingListsEnabled } from "@/features/waiting-list/flag";
+import {
+  addToWaitingList,
+  confirmClassOpening,
+  searchWaitingCandidates,
+  setWaitingOffer,
+  withdrawFromWaitingList,
+  type ClassOpened,
+} from "@/features/waiting-list/service";
+import type { WaitingAdded, WaitingCandidate } from "@/features/waiting-list/types";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { fail, type Result } from "@/lib/errors";
@@ -80,6 +90,68 @@ export async function moveStudentToClassAction(input: unknown): Promise<Result<S
     if (result.ok) {
       revalidatePath(CLASS_PAGE, "page");
       revalidatePath("/staff/classes", "page");
+    }
+    return result;
+  });
+}
+
+// Waiting list of a planned class and the class opening (issue #145). Behind FEATURE_WAITING_LISTS
+// (off: not found). After a save the class detail and the list are revalidated, so the page shows
+// the change without a client refresh.
+
+/** The add dialog's search (read only). */
+export async function searchWaitingCandidatesAction(input: unknown): Promise<Result<{ candidates: WaitingCandidate[]; more: boolean }>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!waitingListsEnabled()) return fail("not_found");
+    return withTenant(session.ctx, (tx) => searchWaitingCandidates(tx, session, input));
+  });
+}
+
+export async function addToWaitingListAction(input: unknown): Promise<Result<WaitingAdded>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!waitingListsEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => addToWaitingList({ tx, request }, session, input));
+    if (result.ok) revalidatePath(CLASS_PAGE, "page");
+    return result;
+  });
+}
+
+export async function withdrawFromWaitingListAction(input: unknown): Promise<Result<{ id: string }>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!waitingListsEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => withdrawFromWaitingList({ tx, request }, session, input));
+    if (result.ok) revalidatePath(CLASS_PAGE, "page");
+    return result;
+  });
+}
+
+export async function setWaitingOfferAction(input: unknown): Promise<Result<{ changed: number }>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!waitingListsEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => setWaitingOffer({ tx, request }, session, input));
+    if (result.ok) revalidatePath(CLASS_PAGE, "page");
+    return result;
+  });
+}
+
+/** "Xác nhận mở lớp": start date, teacher and room; the sessions are generated and the chosen entries offered. */
+export async function confirmClassOpeningAction(input: unknown): Promise<Result<ClassOpened>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    if (!waitingListsEnabled()) return fail("not_found");
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) => confirmClassOpening({ tx, request }, session, input));
+    if (result.ok) {
+      revalidatePath(CLASS_PAGE, "page");
+      revalidatePath("/staff/classes", "page");
+      revalidatePath("/staff/schedule", "page");
     }
     return result;
   });

@@ -503,7 +503,7 @@ describe("pay writes: owner, accountant and HR of the branch only (AC1, AC2, AC6
     expect(updatable("pay_statement")).toEqual(["status", "updated_at", "version"]);
     expect(updatable("payroll_period")).toEqual(["status", "updated_at", "version"]);
     expect(updatable("pay_rate")).toEqual(["amount_vnd", "effective_from", "unit", "updated_at", "version"]);
-    expect(updatable("waiting_list_entry")).toEqual(["note", "status", "updated_at", "version"]);
+    expect(updatable("waiting_list_entry")).toEqual(["note", "offered_at", "status", "updated_at", "version"]); // offered_at: 0122 (#145)
   });
 });
 
