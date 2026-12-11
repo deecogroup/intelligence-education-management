@@ -8,9 +8,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { withTenant } from "@/db";
 import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
 import { DashboardHeader, FilterBar, periodPresets } from "@/components/charts/filter-bar";
-import { cashQuery } from "@/features/finance-reports/cash-params";
+import { cashQuery, parseCashParams } from "@/features/finance-reports/cash-params";
 import { previousMonthRange } from "@/features/finance-reports/pay-commission-chart";
-import { parsePayCommissionParams, payCommissionBranchIds, payCommissionQuery, payrollDrillHref } from "@/features/finance-reports/pay-commission-params";
+import { payCommissionBranchIds, payCommissionQuery, payrollDrillHref } from "@/features/finance-reports/pay-commission-params";
 import type { DrillKind } from "@/features/finance-reports/series";
 import { getPayCommissionReport } from "@/features/finance-reports/pay-commission-service";
 import { monthOf } from "@/features/finance-reports/params";
@@ -57,7 +57,7 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
   const raw = await searchParams;
   const zone = await withTenant(session.ctx, (tx) => tenantTimeZone(tx, session.ctx.tenantId));
   const currentMonth = monthOf(todayIn(zone));
-  const params = parsePayCommissionParams(raw, currentMonth);
+  const params = parseCashParams(raw, currentMonth);
   // Before any lookup: sales and teachers, and a branch named in the URL that is not the user's.
   if (!(await checkPageAccess(session, "read", "pay_report", params.branchId))) {
     return (
