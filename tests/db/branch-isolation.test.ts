@@ -234,6 +234,20 @@ describe("catalog: every table with branch_id is branch-scoped or knowingly tena
     }
     expect(gaps).toEqual(["holiday.INSERT"]);
   });
+
+  it("probe: a write policy whose branch check is weakened with OR true is reported", async () => {
+    let gaps: string[] = [];
+    try {
+      await owner.db.transaction(async (tx) => {
+        await tx.execute(sql`alter policy holiday_write_insert on holiday with check (app_branch_allowed(branch_id) or true)`);
+        gaps = await branchCheckedWriteGaps(tx);
+        throw new Rollback();
+      });
+    } catch (e) {
+      if (!(e instanceof Rollback)) throw e;
+    }
+    expect(gaps).toEqual(["holiday.INSERT"]);
+  });
 });
 
 describe("a user restricted to some branches reads no row of another branch", () => {
