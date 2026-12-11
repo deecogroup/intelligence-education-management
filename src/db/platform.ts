@@ -24,3 +24,22 @@ export async function listActiveTenantIds(db: Db = getDb()): Promise<string[]> {
     return rows.map((r) => r.id);
   });
 }
+
+/**
+ * Deletes the ended windows of the per-IP counters across centers (#361, ADR 0017). Calls the
+ * SECURITY DEFINER function app_signed_out_ip_cleanup() as the `system` actor with no tenant
+ * context (the database refuses it in any other context). Returns how many rows went; the rows
+ * hold a digest of the client IP bucket, never an address.
+ */
+export async function cleanSignedOutIpHits(db: Db = getDb()): Promise<number> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select
+        set_config('app.tenant_id', '', true),
+        set_config('app.actor_type', 'system', true),
+        set_config('app.user_id', '', true),
+        set_config('app.role', '', true),
+        set_config('app.branch_ids', '', true)`);
+    const rows = (await tx.execute(sql`select app_signed_out_ip_cleanup() as n`)) as unknown as { n: number }[];
+    return Number(rows[0]?.n ?? 0);
+  });
+}

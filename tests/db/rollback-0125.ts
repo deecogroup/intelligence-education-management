@@ -2,10 +2,10 @@
  * Rolling back an older migration inside a test: 0125 (next-level proposal, #146:
  * class.preceding_class_id with class_preceding_guard, the renewal due reason next_level,
  * app_renewal_open_next_level and the class.next_level_confirmed audit action) is the newest
- * migration (journal idx 98, after 0122_waiting_list_opening, #145), so every older chain rolls it
- * back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0122 (tests/db/rollback-0122.ts)
- * runs ROLLBACK_0125 first and REAPPLY_0122 (= UP_0122 + REAPPLY_0125) re-applies it last, and every
- * older chain goes through them, so 0125 is reached only through 0122. Its down script refuses while
+ * migration (journal idx 99, after 0124_signin_hardening, #361), so every older chain rolls it
+ * back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0124 (tests/db/rollback-0124.ts)
+ * runs ROLLBACK_0125 first and REAPPLY_0124 (= UP_0124 + REAPPLY_0125) re-applies it last, and every
+ * older chain goes through them, so 0125 is reached only through 0124. Its down script refuses while
  * class.next_level_confirmed entries or renewals with due reason next_level exist, so CLEAR_0125
  * removes them first, with those renewals' follow-up tasks (owner role, inside the test's
  * rolled-back transaction).

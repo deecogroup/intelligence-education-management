@@ -12,7 +12,7 @@ import {
   submitLeaveFixture,
   type TeacherLoginFixture,
 } from "./db";
-import { fillSignIn, SEED_PASSWORD, signIn } from "./sign-in";
+import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
 
 // Leave decisions (issue #105) on the seeded fake center A, at phone (375 px) and desktop (1280 px), with
 // FEATURE_LEAVE_REQUESTS=on. Each project makes its own teacher (a login at both branches) with one class session
@@ -316,6 +316,7 @@ test("sales and the accountant are refused the inbox, a part and the cover list"
 });
 
 test("the teacher reads both decisions and the manager's note in their own notifications page, and in My leave", async ({ page, baseURL }, info) => {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
   await page.goto(url(baseURL, "/login"));
   await fillSignIn(page, teacher.email, SEED_PASSWORD);
   await expect(page).not.toHaveURL(/\/login/);

@@ -20,6 +20,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
 import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
+import { DOWN_0124, REAPPLY_0124, ROLLBACK_0124, UP_0124 } from "./rollback-0124";
 import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125 } from "./rollback-0125";
 
 const [A, B] = SEED_TENANTS;
@@ -335,11 +336,13 @@ describe("rollback of 0125", () => {
     expect(out!.down).toEqual({ column: false, fn: false, guard: false, action: false, reason: false, older: true });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
-    // 0125 is the newest: ROLLBACK_0122 (#145) runs it first and REAPPLY_0122 re-applies it last;
-    // older chains reach it only through 0122 (no second copy).
+    // 0125 is the newest: ROLLBACK_0124 (#361) runs it first and REAPPLY_0124 re-applies it last;
+    // older chains reach it only through 0124 (no second copy).
     expect(ROLLBACK_0125).toBe(`${CLEAR_0125}\n${DOWN_0125}`);
-    expect(ROLLBACK_0122.startsWith(`${ROLLBACK_0125}\n`)).toBe(true);
-    expect(REAPPLY_0122.endsWith(`\n${REAPPLY_0125}`)).toBe(true);
+    expect(ROLLBACK_0124).toBe(`${ROLLBACK_0125}\n${DOWN_0124}`);
+    expect(REAPPLY_0124).toBe(`${UP_0124}\n${REAPPLY_0125}`);
+    expect(ROLLBACK_0122.split(DOWN_0125).length).toBe(2);
+    expect(REAPPLY_0122.split(REAPPLY_0125).length).toBe(2);
     expect(ROLLBACK_0120.split(DOWN_0125).length).toBe(2);
     expect(REAPPLY_0120.split(REAPPLY_0125).length).toBe(2);
   });

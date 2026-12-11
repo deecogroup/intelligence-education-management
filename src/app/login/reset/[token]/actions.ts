@@ -15,7 +15,7 @@ import { isWellFormedToken } from "@/lib/auth/token";
 import { getCurrentSite } from "@/lib/tenancy/current";
 
 /** What the form shows. Codes only; the form maps them to messages/vi.json. */
-export type ResetPasswordState = { error: "too_short" | "mismatch" | "unavailable" } | undefined;
+export type ResetPasswordState = { error: "too_short" | "too_long" | "mismatch" | "unavailable" } | undefined;
 
 export async function resetPasswordAction(_prev: ResetPasswordState, formData: FormData): Promise<ResetPasswordState> {
   if (!(formData instanceof FormData)) return { error: "unavailable" };
@@ -30,7 +30,7 @@ export async function resetPasswordAction(_prev: ResetPasswordState, formData: F
     return { error: "unavailable" };
   }
   // Over-long input is refused before hashing (the form's maxLength is only a convenience).
-  if (password.length > PASSWORD_MAX_LENGTH * 4) return { error: "too_short" };
+  if (password.length > PASSWORD_MAX_LENGTH * 4) return { error: "too_long" };
   if (password !== confirm) return { error: "mismatch" };
 
   let result;
@@ -51,6 +51,8 @@ export async function resetPasswordAction(_prev: ResetPasswordState, formData: F
       redirect(PASSWORD_RESET_DONE_PATH);
     case "too_short":
       return { error: "too_short" };
+    case "too_long":
+      return { error: "too_long" };
     default:
       // Used, expired or not valid any more (another tab used it, 60 minutes passed): the page
       // shows which, from the database.

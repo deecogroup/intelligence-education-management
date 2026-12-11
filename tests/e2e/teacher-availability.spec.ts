@@ -13,7 +13,7 @@ import {
   sessionStatusOf,
   type TeacherLoginFixture,
 } from "./db";
-import { fillSignIn, SEED_PASSWORD, signIn } from "./sign-in";
+import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
 
 // Teacher weekly availability (issue #103) on the seeded fake center A, at phone (375 px) and desktop (1280 px),
 // with FEATURE_TEACHER_AVAILABILITY=on (playwright.config.ts). Each project makes its own teacher (a login at both
@@ -79,6 +79,7 @@ async function shot(page: Page, info: TestInfo, name: string) {
 }
 
 async function signInTeacher(page: Page, baseURL: string | undefined) {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
   await page.goto(url(baseURL, "/login"));
   await fillSignIn(page, teacher.email, SEED_PASSWORD);
   await expect(page).not.toHaveURL(/\/login/);

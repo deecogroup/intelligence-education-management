@@ -61,6 +61,13 @@ export const QUEUE_ALERTS_QUEUE = "ops.queue_alerts";
 export const QUEUE_ALERTS_CRON = "*/5 * * * *";
 
 /**
+ * Scheduled hourly (issue #361, ADR 0017): deletes the ended windows of the per-IP counters across
+ * centers (a platform table, no tenant). No job data.
+ */
+export const SIGNED_OUT_CLEANUP_QUEUE = "auth.signed_out_cleanup";
+export const SIGNED_OUT_CLEANUP_CRON = "17 * * * *";
+
+/**
  * Scheduled daily (issue #182, architecture.md §4 "Migrated: active-student usage counts"): per
  * active tenant, as the system actor, recalculates the active-student counts per branch for the
  * previous and the current month of the center. No job data.
@@ -167,6 +174,13 @@ export const QUEUES = {
     retryLimit: 0,
     expireInSeconds: 1800,
     deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [SIGNED_OUT_CLEANUP_QUEUE]: {
+    policy: "singleton",
+    // The next run an hour later deletes whatever is left; the delete is idempotent.
+    retryLimit: 0,
+    expireInSeconds: 300,
+    deleteAfterSeconds: 24 * 3600,
   },
   [QUEUE_ALERTS_QUEUE]: {
     policy: "singleton",

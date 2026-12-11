@@ -1,6 +1,6 @@
 {
   "id": "fb944c26-1c32-4c3a-be99-371b2da0cbbf",
-  "prevId": "594e46e7-bd12-4f3b-984e-7ca49e8c92c5",
+  "prevId": "dfddd3e7-3389-4a20-8301-6b23f8160216",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -25519,6 +25519,91 @@
         "waiting_list_entry_note_check": {
           "name": "waiting_list_entry_note_check",
           "value": "\"waiting_list_entry\".\"note\" is null or (btrim(\"waiting_list_entry\".\"note\") <> '' and char_length(\"waiting_list_entry\".\"note\") <= 500)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.signed_out_ip_hit": {
+      "name": "signed_out_ip_hit",
+      "schema": "",
+      "columns": {
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ip_key": {
+          "name": "ip_key",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "window_start": {
+          "name": "window_start",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "window_seconds": {
+          "name": "window_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hits": {
+          "name": "hits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "signed_out_ip_hit_window_start_idx": {
+          "name": "signed_out_ip_hit_window_start_idx",
+          "columns": [
+            {
+              "expression": "window_start",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "signed_out_ip_hit_pkey": {
+          "name": "signed_out_ip_hit_pkey",
+          "columns": [
+            "endpoint",
+            "ip_key",
+            "window_start"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "signed_out_ip_hit_endpoint_check": {
+          "name": "signed_out_ip_hit_endpoint_check",
+          "value": "\"signed_out_ip_hit\".\"endpoint\" in ('staff_sign_in', 'portal_code_request', 'portal_code_check', 'portal_link', 'password_reset_request')"
+        },
+        "signed_out_ip_hit_ip_key_check": {
+          "name": "signed_out_ip_hit_ip_key_check",
+          "value": "octet_length(\"signed_out_ip_hit\".\"ip_key\") = 32"
+        },
+        "signed_out_ip_hit_window_seconds_check": {
+          "name": "signed_out_ip_hit_window_seconds_check",
+          "value": "\"signed_out_ip_hit\".\"window_seconds\" between 60 and 86400"
+        },
+        "signed_out_ip_hit_hits_check": {
+          "name": "signed_out_ip_hit_hits_check",
+          "value": "\"signed_out_ip_hit\".\"hits\" between 1 and 100000"
         }
       },
       "isRLSEnabled": false

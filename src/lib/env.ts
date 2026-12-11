@@ -49,11 +49,11 @@ const positiveInt = (fallback: number) =>
     .transform((v) => v ?? fallback);
 
 /** A positive integer from a string variable up to `max` (the database's bounds), with a default. */
-const boundedInt = (fallback: number, max: number) =>
+const boundedInt = (fallback: number, max: number, digits = 4) =>
   z
     .string()
     .trim()
-    .regex(/^[1-9][0-9]{0,3}$/, `must be an integer from 1 to ${max}`)
+    .regex(new RegExp(`^[1-9][0-9]{0,${digits - 1}}$`), `must be an integer from 1 to ${max}`)
     .transform(Number)
     .refine((n) => n <= max, `must be an integer from 1 to ${max}`)
     .optional()
@@ -245,6 +245,21 @@ const schema = z
     PASSWORD_RESET_MAX_PER_EMAIL: boundedInt(5, 1000),
     PASSWORD_RESET_MAX_PER_IP: boundedInt(5, 1000),
     PASSWORD_RESET_WINDOW_MINUTES: boundedInt(60, 1440),
+    // Signed-out limits per client IP across every center (#361, ADR 0017). Each signed-out endpoint
+    // counts requests per IP (IPv4 address or IPv6 /64) over all centers in a fixed window; past the
+    // maximum the endpoint answers as it does for its per-center limit. "off" turns the layer off
+    // (the per-center limits stay). Maximum 1..100000 per window, window 1..1440 minutes.
+    SIGNED_OUT_IP_LIMITS: z.enum(["on", "off"], { error: "SIGNED_OUT_IP_LIMITS must be on or off" }).default("on"),
+    SIGNED_OUT_IP_MAX_STAFF_SIGN_IN: boundedInt(60, 100000, 6),
+    SIGNED_OUT_IP_MAX_PORTAL_CODE_REQUEST: boundedInt(30, 100000, 6),
+    SIGNED_OUT_IP_MAX_PORTAL_CODE_CHECK: boundedInt(60, 100000, 6),
+    SIGNED_OUT_IP_MAX_PORTAL_LINK: boundedInt(60, 100000, 6),
+    SIGNED_OUT_IP_MAX_PASSWORD_RESET_REQUEST: boundedInt(20, 100000, 6),
+    SIGNED_OUT_IP_WINDOW_MINUTES_STAFF_SIGN_IN: boundedInt(15, 1440),
+    SIGNED_OUT_IP_WINDOW_MINUTES_PORTAL_CODE_REQUEST: boundedInt(15, 1440),
+    SIGNED_OUT_IP_WINDOW_MINUTES_PORTAL_CODE_CHECK: boundedInt(15, 1440),
+    SIGNED_OUT_IP_WINDOW_MINUTES_PORTAL_LINK: boundedInt(15, 1440),
+    SIGNED_OUT_IP_WINDOW_MINUTES_PASSWORD_RESET_REQUEST: boundedInt(60, 1440),
     // Development only: "1" names the session cookie `iem_session` without the `__Host-`
     // prefix and without `Secure`, for browsers that refuse Secure cookies on
     // http://<center>.localhost (Safari). Refused when NODE_ENV=production or the root domain is

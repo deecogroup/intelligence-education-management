@@ -18,6 +18,7 @@ import { maskPhone, normalizeVnPhone } from "@/lib/phone";
 import { normalizeIp, warnOnceIfClientIpUnknown } from "@/lib/request/client-ip";
 import { SESSION_ABSOLUTE_MS, SESSION_EXTEND_INTERVAL_MS, SESSION_IDLE_MS } from "../config";
 import { ipRateLimitBucket } from "../rate-limit";
+import { admitSignedOutRequest, type SignedOutIpLimits } from "../signed-out-limit";
 import { generateSessionToken, hashSessionToken } from "../token";
 import { CODE_TTL_MS, codeMatches, generateCode, hashCode, MAX_CODE_ATTEMPTS, unusableCodeHash } from "./code";
 import { isOverCheckLimit, isOverSendLimit, type SendLimits } from "./limits";
@@ -28,7 +29,14 @@ import { isOverCheckLimit, isOverSendLimit, type SendLimits } from "./limits";
 
 type DbOption = Parameters<typeof withTenant>[2];
 
-export type PortalOptions = { db?: DbOption; limits?: SendLimits; hmacKey?: string; route?: OneTimeCodeRoute | null };
+export type PortalOptions = {
+  db?: DbOption;
+  limits?: SendLimits;
+  hmacKey?: string;
+  route?: OneTimeCodeRoute | null;
+  /** Per-IP limits across centers (#361); defaults to the environment. */
+  signedOutLimits?: SignedOutIpLimits;
+};
 
 export function sendLimitsFromEnv(): SendLimits {
   const e = env();
@@ -75,6 +83,7 @@ function auditFailure(
     method: SignInMethod;
     phone: string;
     request: AuditRequest;
+    allCenters?: true;
   },
 ): Promise<void> {
   return audit(
@@ -82,7 +91,12 @@ function auditFailure(
     "portal.sign_in_failed",
     "portal_account",
     input.accountId,
-    { reason: input.reason, method: input.method, recipientMasked: maskPhone(input.phone) },
+    {
+      reason: input.reason,
+      method: input.method,
+      recipientMasked: maskPhone(input.phone),
+      ...(input.allCenters ? { allCenters: true } : {}),
+    },
     { tx, request: input.request, actor: { type: "anonymous" } },
   );
 }
@@ -111,6 +125,29 @@ export async function requestPortalCode(
   const ipBucket = ipRateLimitBucket(ip);
   const request: AuditRequest = { ...input.request, ip };
   const { tenantId } = input;
+
+  // Per-IP limit across every center (#361, ADR 0017): own transaction, before this request's rows.
+  // Audited as the per-center send limit, plus allCenters.
+  const admitted = await admitSignedOutRequest(
+    { tenantId, endpoint: "portal_code_request", ip },
+    { db: options.db, limits: options.signedOutLimits },
+  );
+  if (!admitted) {
+    await withTenant(
+      anonymousContext(tenantId),
+      (tx) =>
+        auditFailure(tx, tenantId, {
+          accountId: null,
+          reason: "rate_limited",
+          method: methodFor(route),
+          phone,
+          request,
+          allCenters: true,
+        }),
+      options.db,
+    );
+    return { ok: false, error: "rate_limited" };
+  }
 
   return withTenant(
     anonymousContext(tenantId),
@@ -194,6 +231,14 @@ export async function verifyPortalCode(
   const limits = options.limits ?? sendLimitsFromEnv();
   const { tenantId } = input;
   const candidate = /^[0-9]{6}$/.test(input.code) ? input.code : null;
+
+  // Per-IP limit across every center (#361, ADR 0017): own transaction, before the code row is
+  // read, so a refused check uses no guess and adds no row. No audit (as the per-IP check limit).
+  const admitted = await admitSignedOutRequest(
+    { tenantId, endpoint: "portal_code_check", ip },
+    { db: options.db, limits: options.signedOutLimits },
+  );
+  if (!admitted) return { ok: false, error: "rate_limited" };
 
   return withTenant(
     anonymousContext(tenantId),

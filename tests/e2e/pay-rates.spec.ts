@@ -3,7 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deletePayRatesOf, deleteTeacherLoginFixture, insertPayRateFixture, insertTeacherLoginFixture, payRatesOf, SEED, seedUser, type TeacherLoginFixture } from "./db";
-import { fillSignIn, SEED_PASSWORD, signIn } from "./sign-in";
+import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
 
 // Teacher pay rates (issue #141) on the seeded fake center A, at 375 and 1280 px. Every test makes its own
 // fixture teacher (a login with a profile at branches 1 and 2, named per project) so the phone and desktop
@@ -76,6 +76,7 @@ async function previewOf(page: Page, branch: string, course: string, day = TODAY
 }
 
 async function signInAsFixture(page: Page, baseURL: string | undefined, email: string) {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/login"));
   await fillSignIn(page, email, SEED_PASSWORD);
   await expect(page).not.toHaveURL(/\/login/);

@@ -219,7 +219,12 @@ const PAY_ADJUSTMENT_METADATA = {
 export const AUDIT_METADATA_SCHEMAS = {
   "auth.sign_in": { method: z.enum(SIGN_IN_METHODS) },
   "auth.sign_out": {},
-  "auth.sign_in_failed": { reason: z.enum(SIGN_IN_FAILURE_REASONS), method: z.enum(SIGN_IN_METHODS) },
+  "auth.sign_in_failed": {
+    reason: z.enum(SIGN_IN_FAILURE_REASONS),
+    method: z.enum(SIGN_IN_METHODS),
+    /** Refused by the per-IP limit across centers (#361), not by the center's own limits. */
+    allCenters: z.literal(true).optional(),
+  },
   "permission.denied": {
     permission: z.string().regex(PERMISSION_KEY),
     role: z.enum(STAFF_ROLES).nullable(),
@@ -333,6 +338,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     reason: z.enum(PORTAL_SIGN_IN_FAILURE_REASONS),
     method: z.enum(SIGN_IN_METHODS),
     recipientMasked: z.string().regex(MASKED_PHONE),
+    /** Refused by the per-IP limit across centers (#361). */
+    allCenters: z.literal(true).optional(),
   },
   "portal.sign_out": {},
   "portal.phone_moved": {
@@ -1431,7 +1438,11 @@ export const AUDIT_METADATA_SCHEMAS = {
   // Staff password reset (#179, migration 0114): an outcome code or a count only; never the
   // email, its HMAC, the IP bucket (the entry's ip_address holds the request's IP), the token or
   // the password.
-  "auth.password_reset_requested": { outcome: z.enum(PASSWORD_RESET_REQUEST_OUTCOMES) },
+  "auth.password_reset_requested": {
+    outcome: z.enum(PASSWORD_RESET_REQUEST_OUTCOMES),
+    /** Throttled by the per-IP limit across centers (#361), not by the center's own limits. */
+    allCenters: z.literal(true).optional(),
+  },
   "auth.password_reset": { devicesSignedOut: COUNT },
   // Substitutes (#106, migration 0115): ids, the lesson's UTC start and flags; never a name, a
   // level, another branch or free text. Keys avoid "session" and "note" (the sanitiser drops them).

@@ -280,7 +280,9 @@ describe("the link: mint, check, redeem", () => {
     const user = await makeLogin(A);
     const { token } = await linkFor(user);
     expect(await redeem(token, "ngan")).toEqual({ outcome: "too_short" });
-    expect(await redeem(token, "x".repeat(129))).toEqual({ outcome: "too_short" });
+    expect(await redeem(token, "x".repeat(129))).toEqual({ outcome: "too_long" });
+    // Code points, not UTF-16 units: 128 emoji fit, 129 do not (checked before hashing).
+    expect(await redeem(token, "\u{1F600}".repeat(129))).toEqual({ outcome: "too_long" });
     expect(await check(token)).toBe("valid");
     expect((await signIn(user.email, OLD_PASSWORD)).ok).toBe(true);
   });
