@@ -1,0 +1,23 @@
+/**
+ * Rolling back an older migration inside a test: 0129 (database rule hardening, #196: the
+ * anonymous-actor SELECT policies on teacher, course and tenant_setting with
+ * app_setting_portal_readable, and the enrolment_roster_closed constraint trigger; journal idx 100,
+ * after 0125_next_level_proposal, #146). 0132 (make-up scheduling, #126;
+ * tests/db/rollback-0132.ts, idx 101) is newer, so ROLLBACK_0129 runs ROLLBACK_0132 first and
+ * REAPPLY_0129 (= UP_0129 + REAPPLY_0132) re-applies it last, as `pnpm db:rollback` would (newest
+ * first). ROLLBACK_0125 (tests/db/rollback-0125.ts) runs ROLLBACK_0129 first and REAPPLY_0125
+ * (= UP_0125 + REAPPLY_0129) re-applies it last, and every older chain goes through them, so 0132
+ * is reached only through 0129. 0129 adds no audit action and stores no data: nothing to clear.
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { REAPPLY_0132, ROLLBACK_0132 } from "./rollback-0132";
+
+const DIR = path.resolve(import.meta.dirname, "../../drizzle");
+
+export const DOWN_0129 = readFileSync(path.join(DIR, "down", "0129_db_rule_hardening.sql"), "utf8");
+export const UP_0129 = readFileSync(path.join(DIR, "0129_db_rule_hardening.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
+/** Newest first: 0132 (ROLLBACK_0132), then 0129's down script (nothing to clear). */
+export const ROLLBACK_0129 = `${ROLLBACK_0132}\n${DOWN_0129}`;
+/** Back after ROLLBACK_0129: 0129, then 0132. */
+export const REAPPLY_0129 = `${UP_0129}\n${REAPPLY_0132}`;

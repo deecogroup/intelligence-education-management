@@ -519,7 +519,7 @@ export const AUDIT_ACTIONS = [
   /** An unused credit was cancelled because its attendance mark was corrected (actor = who corrected it). */
   "makeup_credit.cancelled",
   /**
-   * Make-up scheduling (#126, migration 0128). Staff booked the credit into a session of another
+   * Make-up scheduling (#126, migration 0132). Staff booked the credit into a session of another
    * class (a one-day `makeup` place) or a separate make-up session (a `room_booking`); `moved`
    * when it was already booked elsewhere.
    */
@@ -855,7 +855,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "makeup_credit.granted": "tuition",
   "makeup_credit.expired": "tuition",
   "makeup_credit.cancelled": "tuition",
-  // Make-up scheduling (migration 0128): the same readers.
+  // Make-up scheduling (migration 0132): the same readers.
   "makeup_credit.scheduled": "tuition",
   "makeup_credit.unscheduled": "tuition",
   "makeup_credit.used": "tuition",

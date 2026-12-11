@@ -1307,7 +1307,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_leave_request_submit(p_teacher_id uuid, p_starts_on date, p_ends_on date, p_starts_time time without time zone, p_ends_time time without time zone, p_reason text)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
-      // 0128 (#126 AC3, AC4): a separate make-up session (room booking). The mark: the booking's
+      // 0132 (#126 AC3, AC4): a separate make-up session (room booking). The mark: the booking's
       // teacher in the attendance window, or the owner or a branch manager (refused first); moves one
       // credit booked there to used or back to available as the system actor (context switched and
       // put back); returns ids, kind and the outcome. The roster: the booking's teacher or the
@@ -1320,7 +1320,7 @@ describe("SECURITY DEFINER inventory", () => {
       // withheld decisions as the system actor (context switched for its writes and put back);
       // returns ids and outcomes only, never counts or limits.
       "app_makeup_credit_sync_marks(p_class_session_id uuid, p_student_ids uuid[])",
-      // 0128 (#126 AC4): called by saveAttendance after app_makeup_credit_sync_marks (same callers,
+      // 0132 (#126 AC4): called by saveAttendance after app_makeup_credit_sync_marks (same callers,
       // refused first); moves the credit of a make-up place to used (present, late) or back to
       // available (absent, excused) as the system actor of the session's branch (context switched
       // and put back); returns ids, outcome, kind and the mark only.
@@ -1623,7 +1623,7 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_signed_out_ip_hit", pinned, true, false, "v"],
       ["app_staff_message_recipient", pinned, true, false, "s"],
     ]);
-    // Added by 0128 (#126): pinned, callable by the app, volatile (they switch the context).
+    // Added by 0132 (#126): pinned, callable by the app, volatile (they switch the context).
     expect(
       r.filter((x) => /^app_makeup_(booking_mark|booking_roster|credit_sync_places)\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility]),
     ).toEqual([

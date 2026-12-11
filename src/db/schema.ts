@@ -3329,7 +3329,7 @@ export const classEnrolment = pgTable(
      */
     movedFromId: uuid("moved_from_id"),
     /**
-     * A `makeup` place booked from a make-up credit (#126, migration 0128): the credit it spends,
+     * A `makeup` place booked from a make-up credit (#126, migration 0132): the credit it spends,
      * kept for good (also after the credit went back to available because the student was absent,
      * so a corrected mark finds it again). Same enrolment and student (composite key); set only on
      * INSERT (no UPDATE grant), and only while the credit is available or scheduled
@@ -3393,7 +3393,7 @@ export const classEnrolment = pgTable(
     // is partial (regular places only), so no full index led by the class was left.
     index("class_enrolment_tenant_class_idx").on(t.tenantId, t.classId),
     index("class_enrolment_tenant_branch_idx").on(t.tenantId, t.branchId),
-    // The credit a make-up place spends (0128, #126): same enrolment and student. NO ACTION:
+    // The credit a make-up place spends (0132, #126): same enrolment and student. NO ACTION:
     // credits are never deleted.
     foreignKey({
       name: "class_enrolment_makeup_credit_fk",
@@ -6776,7 +6776,7 @@ export const makeupCredit = pgTable(
     /** The make-up session (same branch) while scheduled or used. */
     scheduledClassSessionId: uuid("scheduled_class_session_id"),
     /**
-     * Or a separate make-up session (#126 AC3, migration 0128): a `room_booking` with purpose
+     * Or a separate make-up session (#126 AC3, migration 0132): a `room_booking` with purpose
      * `makeup` and a teacher, at the same branch, while scheduled or used. At most one of the two
      * is set (makeup_credit_scheduled_check).
      */
@@ -6795,7 +6795,7 @@ export const makeupCredit = pgTable(
   },
   (t) => [
     unique("makeup_credit_tenant_id_id_key").on(t.tenantId, t.id),
-    // Target of class_enrolment_makeup_credit_fk (0128): a make-up place spends a credit of its own
+    // Target of class_enrolment_makeup_credit_fk (0132): a make-up place spends a credit of its own
     // enrolment and student.
     unique("makeup_credit_tenant_id_id_enrolment_student_key").on(t.tenantId, t.id, t.enrolmentId, t.studentId),
     // One live credit per enrolment and missed session; cancelled ones stay as history (0082).

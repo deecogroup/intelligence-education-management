@@ -114,7 +114,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "makeup_credit.granted",
         "makeup_credit.expired",
         "makeup_credit.cancelled",
-        // 0128 (#126): make-up scheduling, the same readers.
+        // 0132 (#126): make-up scheduling, the same readers.
         "makeup_credit.scheduled",
         "makeup_credit.unscheduled",
         "makeup_credit.used",

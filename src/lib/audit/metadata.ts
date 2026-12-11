@@ -1154,7 +1154,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     missedOn: DATE,
     kind: z.enum(MAKEUP_CREDIT_KINDS),
   },
-  // Make-up scheduling (#126, migration 0128). `target` says where the make-up is: `place` (a
+  // Make-up scheduling (#126, migration 0132). `target` says where the make-up is: `place` (a
   // one-day make-up place in `classId`; `placeId` = the class_enrolment row) or `booking` (a
   // separate make-up session, `roomBookingId`). `makeupOn` is its local day, `startsAt` its UTC
   // start. Keys avoid "session" and "note".

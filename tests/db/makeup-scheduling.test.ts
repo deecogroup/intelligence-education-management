@@ -1,4 +1,4 @@
-// Make-up scheduling (issue #126, drizzle/0128_makeup_scheduling.sql; architecture.md §4
+// Make-up scheduling (issue #126, drizzle/0132_makeup_scheduling.sql; architecture.md §4
 // "Migrated: make-up scheduling (#126)"). Runs as the APP role against the seed (tenant A: the
 // branch manager works at branch 1, sales at branch 2, accountant, HR and the teacher at both; the
 // teacher login is teacher 1). Every case rolls back. Covers the database half of the story:
@@ -13,7 +13,7 @@
 // - sessions used: the make-up place's own mark no longer counts, the used credit does (sessions
 //   left and earned tuition), absent on a make-up costs nothing, a booked make-up counts once used;
 // - used -> available only through the definers;
-// - the rollback of 0128 and its place in the chain.
+// - the rollback of 0132 and its place in the chain.
 // The schedule dialog (listing, capacity, clashes, messages) is TypeScript and is tested with the
 // #126 service.
 import { sql } from "drizzle-orm";
@@ -25,7 +25,8 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
-import { CLEAR_0128, DOWN_0128, REAPPLY_0128, ROLLBACK_0128, UP_0128 } from "./rollback-0128";
+import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
+import { CLEAR_0132, DOWN_0132, REAPPLY_0132, ROLLBACK_0132, UP_0132 } from "./rollback-0132";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -196,7 +197,7 @@ const bookingSql = (f: Fixture, startsIn: string, opts: { teacher?: boolean; pur
 
 // ===== Make-up places ===============================================================================
 
-describe("a make-up place names the credit it spends (0128)", () => {
+describe("a make-up place names the credit it spends (0132)", () => {
   it("same enrolment and student, credit available or booked, only on make-up places, never changed", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const f = await fixture(tx);
@@ -335,7 +336,7 @@ describe("app_makeup_credit_sync_places: the make-up's mark moves the credit (#1
 
 // ===== Sessions used =================================================================================
 
-describe("sessions used count a make-up through its credit (0128 §6)", () => {
+describe("sessions used count a make-up through its credit (0132 §6)", () => {
   it("excused miss: not used; make-up present: +1 (the credit, not the mark); absent on the make-up: 0 again", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const f = await fixture(tx);
@@ -460,7 +461,7 @@ describe("separate make-up sessions: a room booking with a teacher (#126 AC3, AC
 
 // ===== Releases ======================================================================================
 
-describe("a cancelled, moved or deleted session releases its make-ups (0128 §5)", () => {
+describe("a cancelled, moved or deleted session releases its make-ups (0132 §5)", () => {
   it("cancelled or moved to another day: credit available, unmarked place removed; a move within the day keeps both", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const f = await fixture(tx);
@@ -495,9 +496,64 @@ describe("a cancelled, moved or deleted session releases its make-ups (0128 §5)
   });
 });
 
+// ===== Ending an enrolment with a booked make-up (0129, #196) ========================================
+
+describe("ending an enrolment with a booked make-up place (0129's enrolment_roster_closed)", () => {
+  // A make-up place is a one-day place (left_on = joined_on): 0129's deferred trigger counts it as
+  // open only when its day is after the enrolment's end date. app_enrolment_end (refunds and
+  // transfers; internal, so through the owner role) removes the places from the end on, make-up
+  // places included, so a booked make-up never blocks ending the enrolment.
+  it("a make-up place after the end date is refused; app_enrolment_end removes it and passes the roster check", async () => {
+    const own = createDb(process.env.DATABASE_OWNER_URL!, { max: 1 });
+    let r: { byHand: string; end: string; place: number; open: number } | undefined;
+    try {
+      await withTenant(
+        ctx("owner"),
+        async (tx) => {
+          const f = await fixture(tx);
+          await book(tx, f, f.laterSession);
+          // Ended by hand with the make-up place (in five days) left after the end date: refused.
+          const byHand = failed(
+            await attempt(
+              tx,
+              sql.raw(`do $$ begin
+                 update class_enrolment set left_on = current_date
+                  where enrolment_id = '${f.enrolmentId}' and tag = 'regular' and (left_on is null or left_on > current_date);
+                 update enrolment set status = 'finished', end_date = current_date where id = '${f.enrolmentId}';
+                 set constraints enrolment_roster_closed immediate;
+               end $$`),
+            ),
+          );
+          await tx.execute(sql`set constraints enrolment_roster_closed deferred`);
+          // Deferred while the function runs (it sets the status before it closes the places), then
+          // checked at once, as at commit.
+          await tx.execute(sql`select app_enrolment_end(${f.enrolmentId}::uuid, current_date + 1)`);
+          const end = failed(await attempt(tx, sql`set constraints enrolment_roster_closed immediate`));
+          const place = (await rows(tx, sql`select 1 from class_enrolment where makeup_credit_id = ${f.creditId}`)).length;
+          const open = (
+            await one<{ n: number }>(
+              tx,
+              sql`select count(*)::int as n from class_enrolment ce join enrolment e on e.tenant_id = ce.tenant_id and e.id = ce.enrolment_id
+                   where e.id = ${f.enrolmentId} and (ce.left_on is null or ce.left_on > e.end_date)`,
+            )
+          ).n;
+          r = { byHand, end, place, open };
+          throw new Rollback();
+        },
+        own.db,
+      ).catch((e) => {
+        if (!(e instanceof Rollback)) throw e;
+      });
+    } finally {
+      await own.close();
+    }
+    expect(r).toEqual({ byHand: "enrolment_roster_open", end: "ok", place: 0, open: 0 });
+  });
+});
+
 // ===== Rollback ======================================================================================
 
-describe("rollback of 0128 (drizzle/down/0128_makeup_scheduling.sql)", () => {
+describe("rollback of 0132 (drizzle/down/0132_makeup_scheduling.sql)", () => {
   const state = async (tx: postgres.TransactionSql) =>
     (
       await tx<{ place: boolean; booking: boolean; fn: boolean; trigger: boolean; action: boolean; older: boolean; rule: boolean }[]>`
@@ -510,7 +566,7 @@ describe("rollback of 0128 (drizzle/down/0128_makeup_scheduling.sql)", () => {
                (select prosrc like '%makeup_credit_id IS NULL%' from pg_proc where proname = 'app_enrolment_sessions_left') as rule`
     )[0];
 
-  it("refuses while a credit is booked into a room booking or a #126 audit entry exists, then removes everything; REAPPLY_0128 restores it", async () => {
+  it("refuses while a credit is booked into a room booking or a #126 audit entry exists, then removes everything; REAPPLY_0132 restores it", async () => {
     const pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     class Done extends Error {}
     let out: Record<string, unknown> | undefined;
@@ -529,7 +585,7 @@ describe("rollback of 0128 (drizzle/down/0128_makeup_scheduling.sql)", () => {
             values (${A.id}, ${B1}, ${room.id}, now() + interval '40 days', now() + interval '40 days 1 hour', 'makeup', ${TEACHER_PROFILE.id}, 1) returning id`;
           await tx`update makeup_credit set status = 'scheduled', scheduled_room_booking_id = ${b.id}, version = version + 1 where id = ${c.id}`;
           refusedBooking = await tx
-            .savepoint((sp) => sp.unsafe(DOWN_0128))
+            .savepoint((sp) => sp.unsafe(DOWN_0132))
             .then(() => "ran")
             .catch((err: Error) => (/separate make-up sessions/.test(err.message) ? "refused" : err.message));
         }
@@ -537,13 +593,13 @@ describe("rollback of 0128 (drizzle/down/0128_makeup_scheduling.sql)", () => {
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', 'makeup_credit.used', 'makeup_credit')`;
         await tx`alter table audit_log force row level security`;
         const refusedAudit = await tx
-          .savepoint((sp) => sp.unsafe(DOWN_0128))
+          .savepoint((sp) => sp.unsafe(DOWN_0132))
           .then(() => "ran")
-          .catch((err: Error) => (/remove them by hand before rolling back 0128/.test(err.message) ? "refused" : err.message));
-        await tx.unsafe(CLEAR_0128);
-        await tx.unsafe(DOWN_0128);
+          .catch((err: Error) => (/remove them by hand before rolling back 0132/.test(err.message) ? "refused" : err.message));
+        await tx.unsafe(CLEAR_0132);
+        await tx.unsafe(DOWN_0132);
         const down = await state(tx);
-        await tx.unsafe(REAPPLY_0128);
+        await tx.unsafe(REAPPLY_0132);
         const up = await state(tx);
         await tx.unsafe(ROLLBACK_0125);
         await tx.unsafe(REAPPLY_0125);
@@ -562,10 +618,15 @@ describe("rollback of 0128 (drizzle/down/0128_makeup_scheduling.sql)", () => {
     expect(out!.down).toEqual({ place: false, booking: false, fn: false, trigger: false, action: false, older: true, rule: false });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
-    // 0128 is the newest: ROLLBACK_0125 runs it first and REAPPLY_0125 re-applies it last.
-    expect(ROLLBACK_0128).toBe(`${CLEAR_0128}\n${DOWN_0128}`);
-    expect(REAPPLY_0128).toBe(UP_0128);
-    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0128}\n${CLEAR_0125}\n${DOWN_0125}`);
-    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0128}`);
+    // 0132 is the newest: ROLLBACK_0129 (#196) runs it first and REAPPLY_0129 re-applies it last;
+    // ROLLBACK_0125 and older reach it only through 0129 (no second copy).
+    expect(ROLLBACK_0132).toBe(`${CLEAR_0132}\n${DOWN_0132}`);
+    expect(REAPPLY_0132).toBe(UP_0132);
+    expect(ROLLBACK_0129).toBe(`${ROLLBACK_0132}\n${DOWN_0129}`);
+    expect(REAPPLY_0129).toBe(`${UP_0129}\n${REAPPLY_0132}`);
+    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0129}\n${CLEAR_0125}\n${DOWN_0125}`);
+    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0129}`);
+    expect(ROLLBACK_0125.split(DOWN_0132).length).toBe(2);
+    expect(REAPPLY_0125.split(UP_0132).length).toBe(2);
   });
 });

@@ -67,14 +67,14 @@ export const PERMISSION_RESOURCES = [
   "makeup_credits",
   /**
    * Scheduling a make-up credit into a session of another class or a separate make-up lesson,
-   * moving it and unbooking it (issue #126, migration 0128). Owner all branches, branch managers and
+   * moving it and unbooking it (issue #126, migration 0132). Owner all branches, branch managers and
    * sales their branches; the accountant (who reads credits) and HR and teachers: none (403, audited).
    * Same as makeup_credit_update, class_enrolment_plan_* and the room_booking writes.
    */
   "makeup_scheduling",
   /**
    * Who is booked into a separate make-up lesson and marking them attended or not (issue #126,
-   * migration 0128): the owner, branch managers of the branch, and the booking's teacher (`own`:
+   * migration 0132): the owner, branch managers of the branch, and the booking's teacher (`own`:
    * room_booking.teacher_id is the caller's profile; the definers app_makeup_booking_roster and
    * app_makeup_booking_mark decide per row). Others: none.
    */
@@ -387,7 +387,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // Issue #125: tests/db/makeup-credits.test.ts keeps this entry and makeup_credit_select /
   // makeup_credit_insert (makeup_credit_exception_role) in agreement for all six roles.
   makeup_credits: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
-  // Issue #126: tests/db/makeup-scheduling.test.ts keeps these entries and the 0128 definers in agreement.
+  // Issue #126: tests/db/makeup-scheduling.test.ts keeps these entries and the 0132 definers in agreement.
   makeup_scheduling: {
     read: { owner: "all", branch_manager: "branch", sales: "branch" },
     write: { owner: "all", branch_manager: "branch", sales: "branch" },

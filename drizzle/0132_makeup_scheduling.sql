@@ -17,13 +17,14 @@ ALTER TABLE "makeup_credit" ADD CONSTRAINT "makeup_credit_scheduled_check" CHECK
 -- ===== #126 hand-written part ==================================================================
 -- Make-up scheduling (issue #126, slice B with C's places and bookings; spec 01 "Make-up
 -- lessons", spec 03 "Capacity" and "Rooms"; defaults rows 5, 196, 209, 219 and 310-318;
--- architecture.md §4 "Migrated: make-up scheduling (#126)"). Journal idx 100 (`when`
--- 1796924000000), tag 0128_makeup_scheduling, after 0125_next_level_proposal (#146, idx 99;
--- snapshot chained after 0125's). 0126 (#139, schedule messages) and 0127 are held by other open
--- work and are not on main: whichever lands later rechains (journal idx, `when`, snapshot prevId,
--- and, for the audit action list, the union of both lists). This migration does not touch the
--- message functions 0126 redefines (app_message_related_holds, app_message_obsolete,
--- app_message_render_values) nor the message CHECKs: the make-up messages use the existing
+-- architecture.md §4 "Migrated: make-up scheduling (#126)"). Journal idx 101 (`when`
+-- 1796927000000), tag 0132_makeup_scheduling, after 0129_db_rule_hardening (#196, idx 100;
+-- snapshot chained after 0129's; renumbered from 0128 so the newest migration carries the highest
+-- number). 0130 (#370) and 0131 (#139, schedule messages) are held by other open work and are not
+-- on main: whichever lands later rechains (journal idx, `when`, snapshot prevId, and, for the audit
+-- action list, the union of both lists). This migration does not touch the message functions 0131
+-- redefines (app_message_related_holds, app_message_obsolete, app_message_render_values) nor the
+-- message CHECKs: the make-up messages use the existing
 -- makeup_confirmation / makeup_reminder types about the make-up's class_session.
 --
 -- Generated part (drizzle-kit, from src/db/schema.ts; statement order edited by hand so the new
@@ -67,7 +68,16 @@ ALTER TABLE "makeup_credit" ADD CONSTRAINT "makeup_credit_scheduled_check" CHECK
 -- scheduled credits; tests and seeds did, without places, and keep working: a credit booked into a
 -- session without a place behaves as before).
 --
--- Rollback: drizzle/down/0128_makeup_scheduling.sql. It refuses while a makeup_credit.scheduled /
+-- 0129 (#196): none of the functions replaced here (app_enrolment_sessions_left,
+-- app_earned_tuition_inputs*, app_audit_action_category) nor the audit action list is touched by
+-- 0129 (it adds no action, so this list is still 0125's plus four). Its enrolment_roster_closed
+-- trigger counts a make-up place (one-day: left_on = joined_on) as open only when its day is after
+-- the enrolment's end date. That is the intended rule (a make-up after the enrolment ended is a
+-- place the student no longer has), and nothing here ends an enrolment: app_enrolment_end (0050,
+-- refunds and transfers) leaves the earlier make-up places as they are (left_on <= end date) and
+-- deletes the places from the end on, make-up places included, so the trigger never refuses it.
+--
+-- Rollback: drizzle/down/0132_makeup_scheduling.sql. It refuses while a makeup_credit.scheduled /
 -- .unscheduled / .used / .released audit entry exists, a credit is booked into a room booking, or a
 -- make-up place names a credit (student-care history is never rewritten by a rollback), then
 -- restores 0082's lifecycle functions, 0063's app_enrolment_sessions_left and
@@ -739,7 +749,7 @@ BEGIN
              WHERE t.tenant_id = v_tenant AND t.from_enrolment_id = ANY (ids.a)) x
      ORDER BY x.enrolment_id, x.end_on, x.end_reason
   ),
-  -- 0128 (#126): sessions taken = marks present, late or absent on the enrolment's places, except
+  -- 0132 (#126): sessions taken = marks present, late or absent on the enrolment's places, except
   -- make-up places booked from a credit (their mark moves the credit instead), dated by the
   -- session's local day; plus make-up credits used for an excused absence, dated by used_at (the
   -- moment the make-up was marked taken; the same rule as the expired credits below, so a late
@@ -961,7 +971,7 @@ BEGIN
   ),
   -- Sessions used per enrolment and tenant-calendar month (bucket = first day of the local month),
   -- with the single-month function's conditions; one pass over attendance for the whole range.
-  -- 0128 (#126): the single-month function's rule (marks on places other than make-up places
+  -- 0132 (#126): the single-month function's rule (marks on places other than make-up places
   -- booked from a credit, plus credits used for an excused absence, dated by used_at).
   att_m AS (
     SELECT u.enrolment_id, (u.local_day - (pg_catalog.date_part('day', u.local_day)::integer - 1)) AS bucket,

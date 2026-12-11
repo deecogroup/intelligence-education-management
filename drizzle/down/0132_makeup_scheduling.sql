@@ -1,4 +1,4 @@
--- Rollback of 0128_makeup_scheduling (#126). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0132_makeup_scheduling (#126). Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while audit_log holds a makeup_credit.scheduled, .unscheduled, .used or .released entry, a
 -- make-up credit is booked into a room booking, or a make-up place names a credit (make-up history is
 -- never deleted or rewritten by a rollback; remove it by hand, an owner decision, first). Then drops
@@ -7,7 +7,7 @@
 -- makeup_credit_guard, 0063's app_enrolment_sessions_left and app_earned_tuition_inputs, 0103's
 -- app_earned_tuition_inputs_months, 0099's app_audit_action_category and 0125's audit action list.
 -- A credit used through a make-up place keeps status `used` (0082 allows it; it then counts through
--- the make-up's attendance mark again, as before 0128). Deploy the previous app first: the #126
+-- the make-up's attendance mark again, as before 0132). Deploy the previous app first: the #126
 -- code calls the functions and writes the columns.
 -- FORCE RLS applies to the owner too; lifted for the checks only (same transaction).
 ALTER TABLE "audit_log" NO FORCE ROW LEVEL SECURITY;
@@ -17,13 +17,13 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "audit_log" WHERE "action" IN ('makeup_credit.scheduled', 'makeup_credit.unscheduled',
                                                           'makeup_credit.used', 'makeup_credit.released')) THEN
-    RAISE EXCEPTION 'audit_log has #126 make-up scheduling entries; remove them by hand before rolling back 0128';
+    RAISE EXCEPTION 'audit_log has #126 make-up scheduling entries; remove them by hand before rolling back 0132';
   END IF;
   IF EXISTS (SELECT 1 FROM "makeup_credit" WHERE "scheduled_room_booking_id" IS NOT NULL) THEN
-    RAISE EXCEPTION 'make-up credits are booked into separate make-up sessions (room bookings); unbook them before rolling back 0128';
+    RAISE EXCEPTION 'make-up credits are booked into separate make-up sessions (room bookings); unbook them before rolling back 0132';
   END IF;
   IF EXISTS (SELECT 1 FROM "class_enrolment" WHERE "makeup_credit_id" IS NOT NULL) THEN
-    RAISE EXCEPTION 'make-up places were booked from credits; remove them by hand before rolling back 0128';
+    RAISE EXCEPTION 'make-up places were booked from credits; remove them by hand before rolling back 0132';
   END IF;
 END $$;
 ALTER TABLE "class_enrolment" FORCE ROW LEVEL SECURITY;

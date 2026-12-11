@@ -350,7 +350,7 @@ function writeFailure(e: unknown): Result<never> | null {
   // attendance_makeup_credit_guard (0082): a booked or used make-up stands on the mark. Before the
   // generic 23514 mapping below.
   if (c.code === "23514" && c.constraint_name === "attendance_makeup_credit") return fail("attendance.makeup_booked");
-  // app_makeup_credit_sync_places (0128): the place's credit was booked elsewhere after an absent mark.
+  // app_makeup_credit_sync_places (0132): the place's credit was booked elsewhere after an absent mark.
   if (c.code === "23514" && c.constraint_name === "makeup_place_credit_moved") return fail("attendance.makeup_moved");
   // A teacher's window closed between the check and the write (policy or class_session_guard).
   // Only a teacher can reach this: the owner's and branch managers' writes are not bound to the
