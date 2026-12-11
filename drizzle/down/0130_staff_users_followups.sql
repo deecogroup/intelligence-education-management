@@ -1,4 +1,4 @@
--- Rollback of 0127_staff_users_followups (#370). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0130_staff_users_followups (#370). Applied by `pnpm db:rollback` as the owner role.
 -- Restores verbatim: 0118's app_user_branch_write_allowed (HR / a branch manager may again write
 -- user_branch for ANY teacher login at a branch they hold) and app_user_status_effects (an email
 -- change no longer ends reset links), 0114's app_password_reset_check and password_reset_token
@@ -8,7 +8,7 @@
 -- Reset links already ended as `email_changed` stay ended: they are rewritten to `replaced` (the
 -- old list's nearest reason; both answer 'expired' in the check and the redeem) so 0114's
 -- end_reason check holds again. Token rows are not audit history; the rewrite bypasses RLS and the
--- "only ends, once" guard for that one statement only. Nothing to refuse: 0127 adds no audit
+-- "only ends, once" guard for that one statement only. Nothing to refuse: 0130 adds no audit
 -- action. The #370 app code calls nothing new, so either app version runs on either schema.
 
 ALTER TABLE password_reset_token NO FORCE ROW LEVEL SECURITY;

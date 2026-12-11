@@ -833,6 +833,18 @@ export const SETTING_KEYS = Object.keys(TENANT_SETTINGS) as [
   ...SettingKey[],
 ];
 
+/**
+ * The only settings the anonymous context (sign-in pages and the parent/student portal) may read
+ * (#196, migration 0129, `app_setting_portal_readable()`; a DB test keeps the two lists equal).
+ * Any other key read there finds no row and reads as its default: read it in a staff or system
+ * context, or through a SECURITY DEFINER function, or add it here and in a migration.
+ */
+export const PORTAL_READABLE_SETTING_KEYS = [
+  "absence.portal_max_days_ahead",
+  "portal.students_see_payments",
+  "portal.link_valid_days",
+] as const satisfies readonly SettingKey[];
+
 type ValueOf<D> = D extends { kind: "integer"; nullable: true }
   ? number | null
   : D extends { kind: "integer" | "minute_of_day" | "vnd" }

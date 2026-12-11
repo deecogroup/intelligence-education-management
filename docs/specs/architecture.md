@@ -90,7 +90,7 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 | `actorType` | `userId` / `role` | `branchIds` | Built by | Reaches |
 |---|---|---|---|---|
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
-| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, §4; `portal_link_token` only through `app_portal_link_redeem` and the cleanup delete since `0040`; `password_reset_token` and `password_reset_request` only through the `app_password_reset_*` definers of `0114`, `tenant_id` readable for counts) and tenant-level rows; a queued `password_reset` `staff_message` only through `app_password_reset_request` (`0114`); no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
+| `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, §4; `portal_link_token` only through `app_portal_link_redeem` and the cleanup delete since `0040`; `password_reset_token` and `password_reset_request` only through the `app_password_reset_*` definers of `0114`, `tenant_id` readable for counts) and tenant-level rows except `teacher` and `course` (none) and `tenant_setting` (the portal's keys only, `app_setting_portal_readable()`, `0129`; the portal's definers run as the owner role and still read them); a queued `password_reset` `staff_message` only through `app_password_reset_request` (`0114`); no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
 | `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (portal links only through `app_portal_link_create`, `0040`), no student records, tuition or schedule writes (no role); reads, inserts (fan-out to guardians, ADR `0011` §3a) and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`), `app_message_render_values` and `app_message_family_guardians` (`0033`), `app_portal_link_create` and `app_tenant_subdomain` (`0040`); reads, inserts and updates `staff_message` and calls `app_staff_message_recipient` (`0112`, the staff email worker) and `app_password_reset_mint` (`0114`, the reset link minter); reads, updates or deletes no `portal_link_token` row itself (only `app_portal_link_create`, as the owner role, ends a message's earlier links); commission and other helpers that name `system` (§5) |
 | `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
 
@@ -445,11 +445,11 @@ getWeeklyCalendar(tx, ctx, { branchId, weekStart /* any local date; its Monday i
 | `guardian` | tenant | `app_can_see_student_records()`; only guardians linked to a student the caller can see; a guardian with no link only for the owner and the transaction that wrote it (all `TO iem_app` since `0009`; the owner role: reads with a records role or as the anonymous actor, writes with a records role). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
 | `student_guardian` | tenant | `app_can_see_student_records()`; only links of students the caller can see (`TO iem_app`; the owner role as for `guardian`, `0009`). Writes (INSERT, UPDATE, DELETE) also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`). | S I U D |
 | `consent_record` | tenant, append-only | `app_can_see_student_records()` (`TO iem_app` since `0009`; the owner role reads with a records role or as the anonymous actor, inserts with a role that writes student records, or as the anonymous actor a `portal` row of an active guardian account for its own guardian, `0020`); only students the caller can see; a named guardian must be linked to the student when the row is written. Inserts also need `app_can_write_student_records()` (restrictive, `TO iem_app`, `0018`) | S I |
-| `course` | tenant | reads: all staff; writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
+| `course` | tenant | reads: all staff, `system`; not the anonymous actor (restrictive `course_not_anonymous`, `TO iem_app`, `0129`; portal definers read it as the owner role); writes: `app_can_manage_course(id)` (defaults row 30) | S I U D |
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
 | `student_former_branch` | branch (the branch left) | `app_can_read_finance(branch_id)` (owner, branch manager, accountant of that branch; restrictive SELECT `TO iem_app`, `0060`). Written only by the trigger `student_former_branch_track` on `student.branch_id` (SECURITY DEFINER, in the mover's context) | S |
-| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`, inserts also `app_can_write_student_records()` (restrictive, `TO iem_app`, `0021`: not the accountant); DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
+| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`, inserts also `app_can_write_student_records()` (restrictive, `TO iem_app`, `0021`: not the accountant); DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers); set to `finished` or `cancelled` only with its roster places closed (deferred constraint trigger `enrolment_roster_closed`, 23514 `enrolment_roster_open`, `0129`, #196, defaults row 320: no `class_enrolment` row of it with `left_on` NULL or after its end date at commit; `app_enrolment_end` closes them in the same transaction) | S I D, U on `status`, `start_date`, `version`, `updated_at` |
 | `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only; revision 1 of a manual enrolment: list price = current fee, agreed price = fee unless owner (`0021`) | S I |
 | `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none. Inserts by the app need a staff role (`TO iem_app`, `0009`); accounts are created at sign-in by `app_portal_open_account` (owner role), which may also move an account to its holder's current phone or detach (phone NULL, `0010`) an account whose holder no longer has its phone | S I U D |
 | `portal_account_student` | tenant | `anonymous` actor: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible and the student in its family; `system` none (all `TO iem_app` since `0009`). Owner role (`portal_account_student_owner`): anonymous or a records role that sees the student, new links in the family only; the sign-in syncs links | S I D |
@@ -457,7 +457,7 @@ getWeeklyCalendar(tx, ctx, { branchId, weekStart /* any local date; its Monday i
 | `session` | tenant | the `anonymous` actor, or the user's own rows; the owner may also read and delete other staff sessions | S I D, U on `last_seen_at`, `idle_expires_at` (`0006_auth_sessions`) |
 | `user_credential` (`0008`) | tenant | the `anonymous` actor (sign-in, invite, reset) or own row only | S I U D |
 | `app_user` (`0118`) | tenant read | writes (restrictive, `TO iem_app`): INSERT and DELETE the owner (`user` actor, role owner); UPDATE the owner, or the anonymous actor for `last_login_at` only (trigger `app_user_guard`, which also keeps `id`, `tenant_id`, `created_at`). Trigger `app_user_last_owner_guard` (every role): never zero active owners (23514, constraint `app_user_last_active_owner`, advisory lock per center). Trigger `app_user_status_effects` (definer): leaving `active` deletes the login's sessions; `disabled` or an email change ends its live invitation link | S I U D |
-| `user_branch` (`0118`, `0127`) | tenant read | INSERT, DELETE (restrictive, `TO iem_app`): `app_user_branch_write_allowed(user_id, branch_id)` = the owner, or HR / a branch manager for a login with role `teacher` **linked to a teacher profile** (since `0127`, #370) at a branch they hold (teacher-profile sync, #36, #106); no UPDATE grant | S I D |
+| `user_branch` (`0118`, `0130`) | tenant read | INSERT, DELETE (restrictive, `TO iem_app`): `app_user_branch_write_allowed(user_id, branch_id)` = the owner, or HR / a branch manager for a login with role `teacher` **linked to a teacher profile** (since `0130`, #370) at a branch they hold (teacher-profile sync, #36, #106); no UPDATE grant. Every other role and the `anonymous`, `system` and `platform` actors are refused (#196 AC1, tested in `tests/db/db-rule-hardening.test.ts`; a platform grant waits for the platform-admin issue, ADR `0006` §5) | S I D |
 | `login_attempt` (`0006_auth_sessions`) | tenant | the `anonymous` actor only (restrictive policy `login_attempt_anonymous_only`, `0008` migration): no signed-in user and no `system` job reads or writes it | S I D |
 | `code_check_failure` (`0010_portal_sign_in_hardening`) | tenant | the `anonymous` actor only (restrictive `code_check_failure_anonymous_only`), like `login_attempt`; IP buckets only (CHECK) | S I D |
 
@@ -615,7 +615,7 @@ getWeeklyCalendar(tx, ctx, { branchId, weekStart /* any local date; its Monday i
 |---|---|---|---|---|
 | `room` | C | branch | writes: owner, branch manager | S I U D |
 | `holiday` (`branch_id` NULL = whole center) | C | tenant read (all staff see every closure) | writes `app_can_write_holiday(branch_id)`: center-wide rows owner only; branch rows owner or branch manager of that branch (defaults row 20) | S I U D |
-| `teacher` (profile; optional `app_user_id` with role `teacher`, unique per tenant) | C | tenant read | writes `app_can_manage_teacher(home_branch_id)`: owner, HR, branch manager, of the home branch | S I U D |
+| `teacher` (profile; optional `app_user_id` with role `teacher`, unique per tenant) | C | tenant read (not the anonymous actor: restrictive `teacher_not_anonymous`, `TO iem_app`, `0129`) | writes `app_can_manage_teacher(home_branch_id)`: owner, HR, branch manager, of the home branch | S I U D |
 | `teacher_branch` | C | tenant read | writes `app_can_manage_teacher(branch_id)` and `app_can_manage_teacher(<teacher's home branch>)` (owner, HR or home-branch manager, for their own branches; `0015`) | S I D |
 | `class` | C | branch | teacher reads only classes they teach or have a session in; writes `app_can_plan_schedule()` (owner, branch manager, sales) | S I U D |
 | `class_pattern` | C | branch | reads follow the class; writes `app_can_plan_schedule()` | S I U D |
@@ -772,7 +772,7 @@ Rollback refuses while `audit_log` holds any of its actions; teacher display nam
   home branch (#36 AC3).
 - **Tenant settings:** `tenant_setting` is written by the app role only as the owner (a
   signed-in user with role `owner`) or a system or platform actor (restrictive
-  `tenant_setting_owner_insert|update|delete`); every actor of the tenant still reads it.
+  `tenant_setting_owner_insert|update|delete`); every staff, `system` and `platform` actor of the tenant reads it, the anonymous actor (portal, sign-in pages) only the keys of `app_setting_portal_readable()` (`PORTAL_READABLE_SETTING_KEYS`, `0129`, #196).
 - **Attendance window** (defaults row 22), enforced for teachers in the database: tenant
   settings `attendance.opens_minutes_before` (default 30) and
   `attendance.teacher_edit_days_after` (default 1), JSON integers, constants in
@@ -1133,7 +1133,7 @@ and triggers use). No audit actions. Tested as `iem_app` in
 | `message` | Platform | branch | SELECT: `system`, or owner and branch managers; INSERT: `system`, or owner, branch manager, accountant, sales, teacher, each only for the types of its role (`app_message_type_allowed`, `MESSAGE_TYPES_BY_ROLE`, ADR `0011` §3: no tuition messages from teachers), with `requested_by` = self and only a queued request (`params = '{}'`, `occasion = ''`; no text, status, channel, template, cost, provider id, error, attempt); for every actor the recipient belongs to the branch (`app_message_recipient_in_branch`: student's home branch or an enrolment there; a guardian linked to the student, and only for owner, branch manager, accountant, sales or `system`, so a teacher enqueues student recipients only); for staff the related record exists, is in the branch and belongs to the student (`app_message_related_belongs`); `related_type` in `MESSAGE_RELATED_TYPES`, the related type the message type's own (`message_type_related_check`, `MESSAGE_RELATED_TYPE_OF`) and a consent request only to a guardian (CHECKs, every actor); UPDATE: `system` only (since `0096` also the owner's or a branch manager's one retry of a `failed` row, see "Migrated: message log"); DELETE: nobody (restrictive `USING (false)`); trigger `message_guard` (final statuses frozen, only delivery columns change, attempts never down, provider id and cost never replaced) | S I, U on the delivery columns |
 | `portal_link_token` | Platform (sign-in table) | tenant | SELECT, UPDATE: `anonymous` only (since `0040` also `system` when `current_user` is the owner role, i.e. inside `app_portal_link_create`); DELETE: `anonymous`, used or expired links only (cleanup); INSERT: `system` only (plain INSERT, no `RETURNING`); since `0040` these policies bind only the definers `app_portal_link_create`/`app_portal_link_redeem` (the app role keeps DELETE and SELECT of `tenant_id` and `expires_at`, see "Migrated: signed portal links"); `expires_at` at most 30 days after `created_at` (CHECK); trigger `portal_link_token_guard` (new link unused, created now; then only `used_at` NULL to now() once and `expires_at` earlier) | D, S on `tenant_id`, `expires_at` (since `0040`; was S I D, U on `used_at`, `expires_at`) |
 | `staff_message` | Platform (integrations) | tenant | SELECT: `system`, or the owner; INSERT: `system` (any type), or the owner filing a `staff_invitation` request (`queued`, no delivery facts, `requested_by` = self), or the anonymous actor inside a definer (`current_user = 'iem_owner'`, i.e. `app_password_reset_request`, `0114`) filing a queued `password_reset` with no requester; UPDATE: `system` only, delivery columns only (column grant); DELETE: nobody (restrictive `USING (false)`); policies have no `TO`, so they bind definers too; trigger `staff_message_guard` (final statuses frozen except the late outcome of `send_unknown`, attempts never down, provider id and cost never replaced); no address, text or link on the row (`0112`, ADR `0011` §9) | S I, U on the delivery columns |
-| `password_reset_token` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only), or `system` or the owner actor inside a definer; INSERT: `system` inside a definer (`app_password_reset_mint`); UPDATE: anonymous or `system` inside a definer, or the owner actor inside `app_user_status_effects` ending live links as `email_changed` on an email change (`0127`, #370), and trigger `password_reset_token_guard` (a row only ends, once); DELETE: anonymous inside a definer (cleanup). One live link per login (partial unique index). Hash only (`0114`, ADR `0004` §9) | S (`tenant_id`) |
+| `password_reset_token` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only), or `system` or the owner actor inside a definer; INSERT: `system` inside a definer (`app_password_reset_mint`); UPDATE: anonymous or `system` inside a definer, or the owner actor inside `app_user_status_effects` ending live links as `email_changed` on an email change (`0130`, #370), and trigger `password_reset_token_guard` (a row only ends, once); DELETE: anonymous inside a definer (cleanup). One live link per login (partial unique index). Hash only (`0114`, ADR `0004` §9) | S (`tenant_id`) |
 | `staff_invitation_token` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only), or any actor inside a definer; INSERT: `system` inside a definer (`app_staff_invitation_mint`); UPDATE: any actor inside a definer (mint, redeem, the resend trigger on `staff_message`, the status/email trigger on `app_user`), and trigger `staff_invitation_token_guard` (a row only ends, once); DELETE: anonymous inside a definer (cleanup). One live link per login (partial unique index); 72 hours (CHECK). Hash only (`0118`, ADR `0004` §10) | S (`tenant_id`) |
 | `password_reset_request` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only); INSERT, DELETE: anonymous inside a definer (`app_password_reset_request`, `app_password_reset_cleanup`); UPDATE: nobody. Email HMAC and IP bucket only, no user id (`0114`) | S (`tenant_id`) |
 
@@ -2853,12 +2853,12 @@ restores the 0045 action list and refuses while `setting.changed` entries exist.
   per-key `version` check (`conflict.stale`), a value equal to the default deletes the row, one
   `setting.changed` audit entry per changed key (metadata `setting`, `oldValue`, `newValue`,
   `wasDefault`, `isDefault`, or `valuesOmitted`); not a restricted action. RLS unchanged
-  (`0015`: owner user, `system` or `platform` writes; every actor reads).
+  (`0015`: owner user, `system` or `platform` writes; every actor reads, the anonymous actor only the portal's keys since `0129`).
 - **Agreement**: the DB test compares the registry with the live function sources
   (`app_setting_int` calls, keys read by SQL, range messages, role defaults) and probes each SQL
   reader with valid and invalid values.
 - **Never in `tenant_setting`**: restricted figures (pay rates, commission rules, targets, prices),
-  because every actor reads the table.
+  because every staff actor reads the table.
 
 ### Migrated: registration form (issue #88, `drizzle/0049_registration_form.sql`)
 
@@ -10572,8 +10572,8 @@ entry or a `next_level` renewal exists (every confirmed proposal has the entry; 
 tasks are never deleted by a rollback), then drops the function, the guard and the column with its
 key, index and CHECK and restores 0063's due reason list and 0122's audit action list verbatim.
 `ROLLBACK_0125` (`tests/db/rollback-0125.ts`) clears the entries, the `next_level` renewals and their
-tasks first (after `ROLLBACK_0127`, #370, idx 100, which is newer; `REAPPLY_0125` = `UP_0125` +
-`REAPPLY_0127`); `ROLLBACK_0124` now runs it first and `REAPPLY_0124` (= `UP_0124` + `REAPPLY_0125`)
+tasks first (after `ROLLBACK_0129`, #196, idx 100, which is newer and itself runs `ROLLBACK_0130`,
+#370, idx 101, first; `REAPPLY_0125` = `UP_0125` + `REAPPLY_0129`); `ROLLBACK_0124` now runs it first and `REAPPLY_0124` (= `UP_0124` + `REAPPLY_0125`)
 re-applies it last, so every older chain inherits it through 0124 and 0122. Tests:
 `tests/db/next-level-proposal-schema.test.ts` (link rules, guard, function: roles, other branch and
 tenant, cancelled, course not offered, input, existing renewal untouched, renewed at once, task
@@ -10898,9 +10898,9 @@ the cancelled messages are visible to the owner in the staff message records onl
 - Tests: unit for both actions' state codes; the service returns `too_long` without a query.
   Defaults row 286.
 
-### Migrated: staff users follow-ups (issue #370, `drizzle/0127_staff_users_followups.sql`)
+### Migrated: staff users follow-ups (issue #370, `drizzle/0130_staff_users_followups.sql`)
 
-Follow-ups from the #77 review. Database part (done in 0127, AC2 and AC3):
+Follow-ups from the #77 review. Database part (done in 0130, AC2 and AC3):
 
 - **AC2, `user_branch` exception narrowed.** `app_user_branch_write_allowed` (0118) keeps the
   owner unchanged; the HR / branch-manager exception now needs a `teacher` login **linked to a
@@ -10924,14 +10924,18 @@ Follow-ups from the #77 review. Database part (done in 0127, AC2 and AC3):
   change and not yet sent goes to the **new** address (defaults row 301). No audit action: the
   owner's `user.updated` (`fields: ["email"]`) is written in the same transaction by `updateUser`.
   No app change is needed for AC3.
-- Journal idx 100, `when` 1796922000000, snapshot `0127_snapshot.json` chained after
-  `0125_snapshot.json` (0125_next_level_proposal, #146, idx 99); 0123 and 0126 are reserved by
-  other open work and whichever merges later rechains (idx, `when`, prevId, rollback chain). Rollback
-  (`drizzle/down/0127_staff_users_followups.sql`) restores 0118's two functions, 0114's check and
+- Journal idx 101, `when` 1796926000000, snapshot `0130_snapshot.json` chained after
+  `0129_snapshot.json` (0129_db_rule_hardening, #196, idx 100); 0123, 0126, 0127 and 0128 are
+  reserved by other open work and whichever merges later rechains (idx, `when`, prevId, rollback
+  chain). 0129's restrictive `teacher_not_anonymous` does not touch it: the narrowed
+  `app_user_branch_write_allowed` reads `teacher` only for a `user` actor, and the changed definers
+  run as the owner role and do not read `teacher`. Rollback
+  (`drizzle/down/0130_staff_users_followups.sql`) restores 0118's two functions, 0114's check and
   token policies and 0124's recipient read verbatim, and rewrites links ended as `email_changed`
-  to `replaced` (still ended; both answer `expired`). `ROLLBACK_0127` (`tests/db/rollback-0127.ts`);
-  `ROLLBACK_0125` runs it first and `REAPPLY_0125` (= `UP_0125` + `REAPPLY_0127`) re-applies it
-  last; `ROLLBACK_0124` reaches it through `ROLLBACK_0125`. Tests: `tests/db/staff-users-followups.test.ts`.
+  to `replaced` (still ended; both answer `expired`). `ROLLBACK_0130` (`tests/db/rollback-0130.ts`);
+  `ROLLBACK_0129` (`tests/db/rollback-0129.ts`) runs it first and `REAPPLY_0129` (= `UP_0129` +
+  `REAPPLY_0130`) re-applies it last; `ROLLBACK_0125` and `ROLLBACK_0124` reach it through
+  `ROLLBACK_0129`. Tests: `tests/db/staff-users-followups.test.ts`.
 
 #### Contract: AC1, the edit dialog for a login linked to a teacher profile (no migration)
 
@@ -11288,7 +11292,7 @@ policies for the database). Access is in the tables above.
   Email uniqueness per center is the existing `app_user_tenant_email_key` on the trimmed,
   lower-case email (`app_user_email_lower_check`); the same email in another center is allowed.
 - `user_branch`: the owner, or HR / a branch manager for a `teacher` login at a branch they hold
-  (the teacher service's login sync; since 0127 the login must be linked to a teacher profile,
+  (the teacher service's login sync; since 0130 the login must be linked to a teacher profile,
   #370); never updated.
 - `staff_invitation_token`: one live set-password link per login, 72 hours, hash only. Minted by
   the worker (`app_staff_invitation_mint`, system; the newest queued invitation to an `invited`

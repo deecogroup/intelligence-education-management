@@ -22,7 +22,7 @@ import { REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
 import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
 import { DOWN_0124, REAPPLY_0124, ROLLBACK_0124, UP_0124 } from "./rollback-0124";
 import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
-import { REAPPLY_0127, ROLLBACK_0127 } from "./rollback-0127";
+import { REAPPLY_0129, ROLLBACK_0129 } from "./rollback-0129";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -315,11 +315,11 @@ describe("rollback of 0125", () => {
           .savepoint((sp) => sp.unsafe(DOWN_0125))
           .then(() => "ran")
           .catch((err: Error) => (/remove them by hand before rolling back 0125/.test(err.message) ? "refused" : err.message));
+        await tx.unsafe(ROLLBACK_0129);
         await tx.unsafe(CLEAR_0125);
         await tx.unsafe(DOWN_0125);
         const down = await state(tx);
-        // 0127 (#370) is still applied here: 0125's own up script only, not REAPPLY_0125 (which re-runs 0127).
-        await tx.unsafe(UP_0125);
+        await tx.unsafe(REAPPLY_0125);
         const up = await state(tx);
         await tx.unsafe(ROLLBACK_0125);
         await tx.unsafe(REAPPLY_0125);
@@ -338,11 +338,12 @@ describe("rollback of 0125", () => {
     expect(out!.down).toEqual({ column: false, fn: false, guard: false, action: false, reason: false, older: true });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
-    // 0127 (#370) is newer: ROLLBACK_0125 runs it first and REAPPLY_0125 re-applies it last.
-    // ROLLBACK_0124 (#361) runs ROLLBACK_0125 first and REAPPLY_0124 re-applies it last;
-    // older chains reach it only through 0124 (no second copy).
-    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0127}\n${CLEAR_0125}\n${DOWN_0125}`);
-    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0127}`);
+    // 0129 (#196) is newer: ROLLBACK_0125 runs it first and REAPPLY_0125 re-applies it last
+    // (0129's own chain runs 0130, #370, first; tests/db/rollback-0129.ts).
+    // ROLLBACK_0124 (#361) runs 0125 first and REAPPLY_0124 re-applies it last; older chains reach
+    // it only through 0124 (no second copy).
+    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0129}\n${CLEAR_0125}\n${DOWN_0125}`);
+    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0129}`);
     expect(ROLLBACK_0124).toBe(`${ROLLBACK_0125}\n${DOWN_0124}`);
     expect(REAPPLY_0124).toBe(`${UP_0124}\n${REAPPLY_0125}`);
     expect(ROLLBACK_0122.split(DOWN_0125).length).toBe(2);

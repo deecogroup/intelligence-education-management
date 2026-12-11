@@ -43,12 +43,14 @@ ALTER TABLE "password_reset_token" ADD CONSTRAINT "password_reset_token_end_reas
 -- aborts one side (40P01) and either losing is safe (the owner saves again, the user tries the
 -- link again, the worker retries the email).
 --
--- Numbering: journal idx 100, `when` 1796922000000, snapshot 0127_snapshot.json chained after
--- 0125_snapshot.json (0125_next_level_proposal, #146, idx 99, `when` 1796921000000); 0123 and 0126
--- are reserved by other open work (0126's `when` goes between 0125's and this one) and whichever
--- merges later rechains (idx, `when`, prevId, rollback chain).
+-- Numbering: journal idx 101, `when` 1796926000000, snapshot 0130_snapshot.json chained after
+-- 0129_snapshot.json (0129_db_rule_hardening, #196, idx 100, `when` 1796924000000); 0123, 0126,
+-- 0127 and 0128 are reserved by other open work and whichever merges later rechains (idx, `when`,
+-- prevId, rollback chain). 0129's restrictive anonymous SELECT policy on teacher does not affect
+-- this migration: app_user_branch_write_allowed reads teacher only for a `user` actor, and the
+-- definers below run as the owner role (policies are TO iem_app) and do not read teacher.
 --
--- Rollback: drizzle/down/0127_staff_users_followups.sql (see its header).
+-- Rollback: drizzle/down/0130_staff_users_followups.sql (see its header).
 
 -- ===== 1. user_branch: the HR / branch-manager exception needs a linked teacher profile =========
 -- CREATE OR REPLACE keeps 0118's grants (EXECUTE for iem_app only) and its two policies.

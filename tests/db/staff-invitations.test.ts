@@ -363,7 +363,7 @@ describe("app_user: owner-only writes (#77 AC6, defaults row 59)", () => {
 });
 
 describe("user_branch: owner, or HR / a branch manager for a teacher login at their own branch", () => {
-  // Since 0127 (#370 AC2) the teacher login must be linked to a teacher profile; the unlinked case
+  // Since 0130 (#370 AC2) the teacher login must be linked to a teacher profile; the unlinked case
   // is in tests/db/staff-users-followups.test.ts.
   it("who may add and remove a login's branch; nobody updates a row", async () => {
     const [B1, B2] = A.branches.map((b) => b.id);

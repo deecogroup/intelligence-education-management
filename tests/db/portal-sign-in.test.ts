@@ -1600,7 +1600,7 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_sales_leaderboard", pinned, true, "s"],
     ]);
     // Added by 0124 (#361): pinned, callable by the app; the limiter and its cleanup write. The
-    // recipient read is volatile since 0127 (#370 AC3): it locks the login's row (FOR SHARE).
+    // recipient read is volatile since 0130 (#370 AC3): it locks the login's row (FOR SHARE).
     expect(
       r
         .filter((x) => /^app_(signed_out_ip_cleanup|signed_out_ip_hit|staff_message_recipient)\(/.test(x.name))

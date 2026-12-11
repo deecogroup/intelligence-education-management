@@ -1,4 +1,4 @@
-// Staff users, follow-ups from the #77 review (issue #370, migration 0127) against the database, as
+// Staff users, follow-ups from the #77 review (issue #370, migration 0130) against the database, as
 // the APP role unless noted:
 // - AC2: HR and branch managers write user_branch only for a teacher login LINKED to a teacher
 //   profile, at a branch they hold (unlinked teacher logins, other roles, other branches and
@@ -8,7 +8,7 @@
 //   changes are untouched; the app role still cannot touch the token table itself; the worker's
 //   recipient read locks the login's row so an email change cannot slip between the address read
 //   and the minted link's commit.
-// - The rollback of 0127 and the chain from 0125 (and so 0124).
+// - The rollback of 0130 and the chain from 0129 (and so 0125 and 0124).
 // Every case runs in one transaction that is rolled back.
 import { randomBytes, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
@@ -21,7 +21,8 @@ import type { RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0124, ROLLBACK_0124 } from "./rollback-0124";
 import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
-import { DOWN_0127, REAPPLY_0127, ROLLBACK_0127, UP_0127 } from "./rollback-0127";
+import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
+import { DOWN_0130, REAPPLY_0130, ROLLBACK_0130, UP_0130 } from "./rollback-0130";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -355,7 +356,7 @@ describe("an email change ends live password reset links (#370 AC3)", () => {
   });
 });
 
-describe("rollback of 0127", () => {
+describe("rollback of 0130", () => {
   type State = { ubw: boolean; effects: boolean; check: boolean; recipientVolatile: string; selectQual: string; constraint: string };
   async function state(tx: postgres.TransactionSql): Promise<State> {
     const [f] = await tx`select pg_get_functiondef('app_user_branch_write_allowed'::regproc) as ubw,
@@ -374,7 +375,7 @@ describe("rollback of 0127", () => {
     };
   }
 
-  it("ROLLBACK_0127 restores 0118's / 0114's / 0124's definitions and rewrites email_changed links; REAPPLY_0127 re-applies cleanly", async () => {
+  it("ROLLBACK_0130 restores 0118's / 0114's / 0124's definitions and rewrites email_changed links; REAPPLY_0130 re-applies cleanly", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
       // A link ended by an email change, so the down script has a row to rewrite.
@@ -385,7 +386,7 @@ describe("rollback of 0127", () => {
       await tx`select app_password_reset_mint(${m.id as string}, ${h})`;
       await rawContext(tx, { tenantId: A.id, actor: "user", userId: userOf("owner").id, role: "owner" });
       await tx`update app_user set email = ${fakeEmail("sua")} where id = ${sales}`;
-      await tx.unsafe(ROLLBACK_0127);
+      await tx.unsafe(ROLLBACK_0130);
       const after = await state(tx);
       await rawContext(tx, { tenantId: A.id, actor: "system" });
       const [r] = await tx`select end_reason from password_reset_token where token_hash = ${h}`;
@@ -393,7 +394,7 @@ describe("rollback of 0127", () => {
       const [c] = await tx`select app_password_reset_check(${h}) as o`;
       const [forced] = await tx`select relforcerowsecurity as f from pg_class where relname = 'password_reset_token'`;
       const [trg] = await tx`select tgenabled::text as e from pg_trigger where tgname = 'password_reset_token_guard'`;
-      await tx.unsafe(REAPPLY_0127);
+      await tx.unsafe(REAPPLY_0130);
       const again = await state(tx);
       return { before, after, again, rewritten: r.end_reason as string, check: c.o as string, forced: forced.f as boolean, guard: trg.e as string };
     });
@@ -410,15 +411,17 @@ describe("rollback of 0127", () => {
     expect(out.again).toEqual(out.before);
   });
 
-  it("the chain: ROLLBACK_0125 (and so ROLLBACK_0124) rolls 0127 back first and REAPPLY_0125 re-applies it last", async () => {
-    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0127}\n${CLEAR_0125}\n${DOWN_0125}`);
-    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0127}`);
+  it("the chain: ROLLBACK_0129 (and so ROLLBACK_0125 and ROLLBACK_0124) rolls 0130 back first and REAPPLY_0129 re-applies it last", async () => {
+    expect(ROLLBACK_0129).toBe(`${ROLLBACK_0130}\n${DOWN_0129}`);
+    expect(REAPPLY_0129).toBe(`${UP_0129}\n${REAPPLY_0130}`);
+    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0129}\n${CLEAR_0125}\n${DOWN_0125}`);
+    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0129}`);
     expect(ROLLBACK_0124.startsWith(`${ROLLBACK_0125}\n`)).toBe(true);
     expect(REAPPLY_0124.endsWith(`\n${REAPPLY_0125}`)).toBe(true);
-    expect(ROLLBACK_0124.split(DOWN_0127).length).toBe(2);
-    expect(REAPPLY_0124.split(UP_0127).length).toBe(2);
-    expect(REAPPLY_0127).toBe(UP_0127);
-    expect(ROLLBACK_0127).toBe(DOWN_0127);
+    expect(ROLLBACK_0124.split(DOWN_0130).length).toBe(2);
+    expect(REAPPLY_0124.split(UP_0130).length).toBe(2);
+    expect(REAPPLY_0130).toBe(UP_0130);
+    expect(ROLLBACK_0130).toBe(DOWN_0130);
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(ROLLBACK_0124);
       const mid = await state(tx);
