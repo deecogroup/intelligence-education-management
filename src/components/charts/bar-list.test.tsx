@@ -52,4 +52,14 @@ describe("BarList", () => {
     const out = html([{ ...item("1", 0), valueText: "" }]);
     expect(out).not.toContain(">0<");
   });
+  it("drops its own frame inside a dashboard panel and hides the caption visually", () => {
+    const out = renderToStaticMarkup(<BarList items={[item("1", 5)]} caption="Nghỉ học" testId="chart" framed={false} />);
+    expect(out).not.toContain("rounded-lg border");
+    expect(out).toContain('class="sr-only"');
+    expect(out).toContain("rounded-full");
+  });
+  it("draws a provisional row with the light hatch, not the heavy default pattern", () => {
+    const out = html([{ ...item("1", 5), pattern: "light" }]);
+    expect(out).toContain("1.5px");
+  });
 });

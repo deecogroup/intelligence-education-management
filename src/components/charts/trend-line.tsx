@@ -1,0 +1,182 @@
+import Link from "next/link";
+import type { CSSProperties } from "react";
+import { cn } from "@/lib/utils";
+import { COLOR_CLASS, type ChartColor } from "./chart-style";
+import { columnCentre, niceMax, topPercent } from "./scale";
+
+// Server-rendered line (and optional area) trend chart for dashboards (docs/design/report-dashboards.md section 4;
+// needs the amendment to ADR 0014 that allows line charts). One unit per chart, at most three series, light
+// gridlines, round axis ticks starting at zero, the current month highlighted by a band and a word.
+// No chart library and no client JavaScript: lines are an SVG stretched over the plot (non-scaling strokes), markers
+// and axis labels are HTML, so text never distorts. Series are told apart by colour AND by line style AND by marker
+// shape (greyscale-safe). Drill-down: each month label under the plot is one real link (touch target 2.75rem on a phone)
+// whose accessible name lists every value of that month; per-series drill-down stays on the KPI tiles and in the folded table.
+export type LineStyle = "solid" | "dashed" | "dotted";
+export type MarkerShape = "circle" | "square" | "diamond";
+export type TrendLineSeries = { key: string; label: string; color: ChartColor; line: LineStyle; marker: MarkerShape; /** Draw a soft area under the line (first series only). */ area?: boolean };
+export type TrendLinePoint = { seriesKey: string; value: number; /** Printed on the highlighted month (short money). */ valueText: string; provisional?: boolean };
+export type TrendLineGroup = {
+  key: string;
+  /** Printed under the plot ("T12", "12/26"). */
+  shortLabel: string;
+  /** Word printed under the label of the highlighted month ("Tháng hiện tại chưa kết thúc"). */
+  note?: string;
+  /** The month to highlight (the current one). */
+  current?: boolean;
+  /** null: not a link. */
+  href: string | null;
+  /** Full month, every value with its full amount: "Tháng 12/2026: Thu 12.500.000 ₫; Hoàn 0 ₫". */
+  ariaLabel: string;
+  testId: string;
+  points: TrendLinePoint[];
+};
+
+const DASH: Record<LineStyle, string | undefined> = { solid: undefined, dashed: "6 4", dotted: "1 4" };
+const STROKE_CLASS: Record<ChartColor, string> = {
+  "chart-1": "stroke-chart-1",
+  "chart-2": "stroke-chart-2",
+  "chart-3": "stroke-chart-3",
+  "chart-4": "stroke-chart-4",
+  "chart-5": "stroke-chart-5",
+  "chart-neutral": "stroke-chart-neutral",
+};
+const FILL_CLASS: Record<ChartColor, string> = {
+  "chart-1": "fill-chart-1",
+  "chart-2": "fill-chart-2",
+  "chart-3": "fill-chart-3",
+  "chart-4": "fill-chart-4",
+  "chart-5": "fill-chart-5",
+  "chart-neutral": "fill-chart-neutral",
+};
+const MARKER_CLASS: Record<MarkerShape, string> = { circle: "rounded-full", square: "rounded-[2px]", diamond: "rotate-45 rounded-[1px]" };
+const TICKS = 5;
+export const MAX_TREND_SERIES = 3;
+
+/** Path points of one series in the 0..100 plot space: x centred on its month's column, y measured from the top. */
+export function linePoints(values: readonly number[], max: number): { x: number; y: number }[] {
+  return values.map((v, i) => ({ x: columnCentre(i, values.length), y: topPercent(v, max) }));
+}
+
+/** Round axis ticks from the top (max) to zero: `[max, 4/5, 3/5, 2/5, 1/5, 0]`. */
+export function axisTicks(max: number): number[] {
+  return Array.from({ length: TICKS + 1 }, (_, i) => (max * (TICKS - i)) / TICKS);
+}
+
+export function LegendLine({ s }: { s: TrendLineSeries }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
+      <svg aria-hidden width="26" height="12" viewBox="0 0 26 12" className="shrink-0">
+        <line x1="1" y1="6" x2="25" y2="6" strokeWidth="2.25" strokeLinecap="round" strokeDasharray={DASH[s.line]} className={STROKE_CLASS[s.color]} />
+      </svg>
+      <span aria-hidden className={cn("inline-block size-2.5", COLOR_CLASS[s.color], MARKER_CLASS[s.marker])} />
+      {s.label}
+    </span>
+  );
+}
+
+export function TrendLine({
+  series,
+  groups,
+  axisText,
+  caption,
+  testId,
+}: {
+  series: TrendLineSeries[];
+  groups: TrendLineGroup[];
+  /** Compact money or count for an axis tick, from the same integer as the data. */
+  axisText: (value: number) => string;
+  caption: string;
+  testId: string;
+}) {
+  const shown = series.slice(0, MAX_TREND_SERIES);
+  const valueOf = (g: TrendLineGroup, key: string) => g.points.find((p) => p.seriesKey === key)?.value ?? 0;
+  const max = niceMax(Math.max(0, ...groups.flatMap((g) => g.points.filter((p) => shown.some((s) => s.key === p.seriesKey)).map((p) => p.value))));
+  const ticks = axisTicks(max);
+  const n = groups.length;
+  return (
+    <figure className="min-w-0" data-testid={testId}>
+      <figcaption className="sr-only">{caption}</figcaption>
+      <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1" data-testid={`${testId}-legend`}>
+        {shown.map((s) => (
+          <li key={s.key}>
+            <LegendLine s={s} />
+          </li>
+        ))}
+      </ul>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+        <div className="relative h-48 w-14 lg:h-64 lg:w-16" aria-hidden>
+          {ticks.map((t, i) => (
+            <span key={i} className="absolute right-0 -translate-y-1/2 text-[11px] leading-none whitespace-nowrap text-muted-foreground tabular-nums" style={{ top: `${(i * 100) / TICKS}%` }}>
+              {axisText(t)}
+            </span>
+          ))}
+        </div>
+        <div className="relative h-48 lg:h-64" data-testid={`${testId}-plot`}>
+          {ticks.map((_, i) => (
+            <span key={i} aria-hidden className={cn("absolute inset-x-0 border-t", i === TICKS ? "border-border" : "border-border/60")} style={{ top: `${(i * 100) / TICKS}%` }} />
+          ))}
+          {groups.map((g, i) =>
+            g.current ? <span key={g.key} aria-hidden data-testid={`${testId}-current`} className="absolute inset-y-0 rounded-md bg-primary-text/8" style={{ left: `${(i * 100) / n}%`, width: `${100 / n}%` }} /> : null,
+          )}
+          <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+            {shown.map((s) => {
+              const pts = linePoints(groups.map((g) => valueOf(g, s.key)), max);
+              const line = pts.map((p) => `${p.x},${p.y}`).join(" ");
+              return (
+                <g key={s.key}>
+                  {s.area && pts.length > 1 ? <polygon points={`${pts[0].x},100 ${line} ${pts[pts.length - 1].x},100`} className={FILL_CLASS[s.color]} opacity={0.07} /> : null}
+                  {pts.length > 1 ? (
+                    <polyline points={line} fill="none" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={DASH[s.line]} vectorEffect="non-scaling-stroke" className={STROKE_CLASS[s.color]} data-series={s.key} />
+                  ) : null}
+                </g>
+              );
+            })}
+          </svg>
+          {shown.map((s) =>
+            groups.map((g, i) => {
+              const p = g.points.find((x) => x.seriesKey === s.key);
+              if (!p) return null;
+              const style: CSSProperties = { left: `${columnCentre(i, n)}%`, top: `${topPercent(p.value, max)}%` };
+              return (
+                <span key={`${s.key}-${g.key}`} aria-hidden className="absolute -translate-x-1/2 -translate-y-1/2" style={style} data-testid={`${testId}-point-${s.key}-${g.key}`}>
+                  <span className={cn("block size-2.5 border-2", MARKER_CLASS[s.marker], p.provisional ? "border-dashed border-foreground bg-card" : cn("border-card", COLOR_CLASS[s.color]))} />
+                  {g.current ? <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-sm bg-card/90 px-1 text-xs font-semibold whitespace-nowrap tabular-nums">{p.valueText}</span> : null}
+                </span>
+              );
+            }),
+          )}
+        </div>
+        <span />
+        <ol className="flex" data-testid={`${testId}-months`}>
+          {groups.map((g) => {
+            const inner = (
+              <>
+                <span className={cn("text-xs tabular-nums", g.current ? "font-semibold text-foreground" : "text-muted-foreground")}>{g.shortLabel}</span>
+                {g.note ? <span className="sr-only">{g.note}</span> : null}
+              </>
+            );
+            const cls = "flex min-h-touch min-w-0 flex-1 flex-col items-center justify-center rounded-md lg:min-h-8";
+            return (
+              <li key={g.key} className="flex min-w-0 flex-1" data-current={g.current ? "true" : undefined}>
+                {g.href ? (
+                  <Link href={g.href} aria-label={g.ariaLabel} title={g.ariaLabel} data-testid={g.testId} className={cn(cls, "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none")}>
+                    {inner}
+                  </Link>
+                ) : (
+                  <span role="img" aria-label={g.ariaLabel} title={g.ariaLabel} data-testid={g.testId} className={cls}>
+                    {inner}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      {groups.some((g) => g.current && g.note) ? (
+        <p className="mt-1 text-xs text-muted-foreground" data-testid={`${testId}-note`}>
+          {groups.find((g) => g.current && g.note)?.note}
+        </p>
+      ) : null}
+    </figure>
+  );
+}

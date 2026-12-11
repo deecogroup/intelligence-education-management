@@ -2,7 +2,7 @@
 
 **Clickable demo: <https://deecogroup.github.io/intelligence-education-management/>** (goes live once the repository owner enables GitHub Pages and sets `DEMO_PAGES=on`, see below). Click through the real screens as the owner, a teacher and a parent, with sample data. Saving, sign-in and downloads do not work in the demo.
 
-What the app looks like, without running it. Each screen is shown at 1280 px (desktop, left) and 375 px (phone, right). For tokens, components and rules, see the text guide [`docs/content/design-system.md`](../content/design-system.md); the live component page is `/design-system` in the running app.
+What the app looks like, without running it. Each screen is shown at 1280 px (desktop, left) and 375 px (phone, right). For tokens, components and rules, see the text guide [`docs/content/design-system.md`](../content/design-system.md); the live component page is `/design-system` in the running app. Reports follow the analytics dashboard pattern in [`report-dashboards.md`](report-dashboards.md) (sample at the bottom of `/design-system`).
 
 All people, centers and numbers in these images are generated sample data from `pnpm db:seed` (names end in "(Mẫu)", phone numbers use the fake `0100 xxx xxx` range). Tall pages are cut at a fixed height.
 
