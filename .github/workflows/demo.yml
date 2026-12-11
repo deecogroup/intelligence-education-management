@@ -183,8 +183,9 @@ jobs:
       group: design-demo-pages
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    # The Pages deploy step may poll for up to 30 minutes on a large site (#423); the rest takes a few.
-    timeout-minutes: 45
+    # deploy-pages@v4 polls for at most 10 minutes (its `timeout` input is capped at 600000 ms, so a
+    # larger value has no effect); restoring, saving and uploading a large site takes several more (#423).
+    timeout-minutes: 25
     permissions:
       contents: write # push the `demo-site` branch (this job only; never for pull requests)
       pull-requests: read # list open PRs to prune old previews
@@ -226,6 +227,7 @@ jobs:
       - name: Update this part of the site (main at the root, previews under preview/slug)
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
             node --experimental-strip-types scripts/design/demo-site.mts assemble --site=site --built=built --mode=main
@@ -264,10 +266,9 @@ jobs:
         with:
           path: site
       - id: deployment
+        # No `timeout` input: v4 caps it at its 10-minute default. A ~450 MB site hit "Timeout reached"
+        # (#423); the fix is keeping the site small (pruning above), not a longer wait.
         uses: actions/deploy-pages@v4
-        with:
-          # Default is 10 minutes; a ~450 MB site was cancelled with "Timeout reached" (#423). In ms.
-          timeout: 1800000
       - name: Print the addresses
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
