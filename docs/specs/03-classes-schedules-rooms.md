@@ -11,7 +11,7 @@
 - **Capacity:** class maximum and room capacity; a session cannot exceed the smaller. Regular, make-up and trial students all count. A manager can override the class maximum but not the room's capacity (assumption).
 - **Rooms:** per branch, with capacity (equipment optional). Bookable for classes, separate make-up sessions, placement tests and trials, meetings and events. No double bookings.
 - **Opening new classes:** waiting list per planned class with a minimum to open; staff alerted when reached, then confirm start date, teacher and room.
-- **Schedule change alerts:** moved, holiday push-back, room change or substitute → Zalo message to parents and update in the portal. Changes made together are combined into one message (assumption).
+- **Schedule change alerts:** moved, cancelled, holiday push-back, room change or substitute → Zalo message to parents and update in the portal. Changes one person makes within 10 minutes are combined into one message per student; none for sessions more than 60 days ahead (defaults rows 60, 269-274; #139).
 - **Next level:** near course end the system proposes a next-level class for the group, tied to the renewal reminder; staff confirm who moves up; each gets a new enrolment.
 
 ## Clash checks

@@ -3383,6 +3383,14 @@
       "recipient_window_hours": {
         "label": "Khoảng thời gian tính số tin nhắn tối đa",
         "help": "Số giờ gần nhất dùng để đếm số tin nhắn đã gửi cho một số điện thoại. Ví dụ: 24 giờ."
+      },
+      "schedule_change_window_minutes": {
+        "label": "Gộp thông báo thay đổi lịch học trong",
+        "help": "Các thay đổi lịch học một người làm trong số phút này, tính từ thay đổi đầu tiên, được gửi chung trong một tin nhắn cho mỗi học viên. Ví dụ: 10 phút."
+      },
+      "schedule_change_horizon_days": {
+        "label": "Chỉ báo thay đổi lịch học trong vòng",
+        "help": "Không gửi tin nhắn về buổi học còn xa hơn số ngày này. Lịch học trên cổng phụ huynh vẫn cập nhật. Ví dụ: 60 ngày."
       }
     },
     "payments": {

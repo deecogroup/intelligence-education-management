@@ -805,12 +805,32 @@ describe("signed portal links (#79 worker side, #230 item 3)", () => {
   });
 
   it("a schedule_change link opens the timetable (/portal/schedule)", async () => {
-    // The message itself cannot render yet (the previous start of a moved session is not recorded
-    // until slice C, so it fails value_missing; see 0033), so the link is minted the way the worker
-    // does, for a real schedule_change message, and opened.
+    // The built-in text cannot render every change kind yet (#139's template), so the link is
+    // minted the way the worker does, for a real schedule_change message, and opened. Since 0123
+    // the message is about a schedule_notice: a session of the child's class is moved and logged,
+    // and the notice job gathers it (app_schedule_notice_collect, as if the window had closed).
     const r = await scenario(async (tx) => {
       const { studentId, session: cs } = await placedSession(tx, false);
-      const id = await insertMessage(tx, "schedule_change", { related_id: cs.id, student_id: studentId, branch_id: cs.branch_id, guardian_id: portal.guardianId });
+      const [next] = await rows<{ id: string }>(
+        tx,
+        sql`select id from class_session where class_id = ${cs.class_id} and status = 'scheduled'
+             and starts_at > now() + interval '1 day' order by starts_at limit 1`,
+      );
+      await tx.execute(sql`update class_session set status = 'moved', starts_at = starts_at + interval '2 hours',
+                             ends_at = ends_at + interval '2 hours', version = version + 1 where id = ${next.id}`);
+      await tx.execute(
+        sql`insert into schedule_change (tenant_id, branch_id, class_id, class_session_id, kind, previous_starts_at, previous_ends_at,
+                                         previous_room_id, previous_teacher_id, starts_at, ends_at, room_id, teacher_id)
+            select tenant_id, branch_id, class_id, id, 'moved', starts_at - interval '2 hours', ends_at - interval '2 hours',
+                   room_id, teacher_id, starts_at, ends_at, room_id, teacher_id
+              from class_session where id = ${next.id}`,
+      );
+      await setRequestContext(tx, system());
+      const [notice] = await rows<{ notice_id: string }>(
+        tx,
+        sql`select notice_id from app_schedule_notice_collect(now() + interval '11 minutes') where student_id = ${studentId}`,
+      );
+      const id = await insertMessage(tx, "schedule_change", { related_id: notice.notice_id, student_id: studentId, branch_id: cs.branch_id, guardian_id: portal.guardianId });
       await setRequestContext(tx, system());
       const url = await mintPortalLink(tx, id, portalLinkTarget("schedule_change"), ORIGIN, () => TOKEN);
       return { url, opened: await open(tx, TOKEN) };

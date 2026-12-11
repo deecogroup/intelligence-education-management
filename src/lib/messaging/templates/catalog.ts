@@ -229,8 +229,9 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     type: "schedule_change",
     i18nKey: "scheduleChange",
     name: "Thay đổi lịch học",
-    trigger: "A session the student is on the roster of is moved to another date or time.",
-    relatedType: "class_session",
+    trigger:
+      "Schedule changes one staff member made within the combining window (moved, cancelled, added, room, teacher or substitute) that concern the student (#139; one message per student and notice).",
+    relatedType: "schedule_notice",
     audience: "guardian_or_student",
     params: ["loi_chao", "ten_hoc_vien", "ten_lop", "gio_cu", "ngay_cu", "gio_moi", "ngay_moi", "lien_ket", "ten_trung_tam"],
     zalo: [

@@ -19,6 +19,7 @@ import { REAPPLY_0099, ROLLBACK_0099 } from "./rollback-0099";
 import { REAPPLY_0103, ROLLBACK_0103 } from "./rollback-0103";
 import { CLEAR_0104, DOWN_0104, REAPPLY_0104, ROLLBACK_0104, UP_0104 } from "./rollback-0104";
 import { REAPPLY_0105, ROLLBACK_0105 } from "./rollback-0105";
+import { REAPPLY_0123, ROLLBACK_0123 } from "./rollback-0123";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -465,11 +466,14 @@ describe("rollback of 0104 (drizzle/down/0104_schedule_change.sql)", () => {
   it("drops the table and restores 0099's action list; the up file restores both", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
+      // 0123 (#139) holds a foreign key and a policy on schedule_change: rolled back first.
+      await tx.unsafe(ROLLBACK_0123);
       await tx.unsafe(CLEAR_0104);
       await dropAuditRowsOutside(tx, DOWN_0104);
       await tx.unsafe(DOWN_0104);
       const down = await state(tx);
       await tx.unsafe(UP_0104);
+      await tx.unsafe(REAPPLY_0123);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

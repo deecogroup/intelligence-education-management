@@ -6,8 +6,8 @@
 |---|---|
 | Message type | `schedule_change` |
 | i18n name | `messageTemplates.types.scheduleChange` |
-| Sent when | A session the student is on the roster of is moved to another date or time. |
-| Related record | `class_session` |
+| Sent when | Schedule changes one staff member made within the combining window (moved, cancelled, added, room, teacher or substitute) that concern the student (#139; one message per student and notice). |
+| Related record | `schedule_notice` |
 | Audience | Guardian (default) or the student, per the student's message recipient choice. Zalo text opens with `{loi_chao}`; SMS uses no form of address. |
 | Stored as | `message_template_default` rows for `zalo` and `sms`, synced by `pnpm db:migrate` |
 

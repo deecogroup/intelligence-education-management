@@ -105,6 +105,16 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
       "functions app_portal_student_classes / app_portal_student_sessions, which filter to the " +
       "account's linked students; never applies to iem_app or any staff context",
   },
+  "schedule_change.schedule_change_portal_read": {
+    roles: ["iem_owner"],
+    cmd: "SELECT",
+    qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
+    withCheckIncludes: null,
+    reason:
+      "portal timetable marks (0123, #139): same shape as class_session_portal_read; read only by " +
+      "the definer app_portal_session_changes, which filters to sessions of the account's linked " +
+      "student; never applies to iem_app or any staff context",
+  },
   "class_enrolment.class_enrolment_portal_read": {
     roles: ["iem_owner"],
     cmd: "SELECT",

@@ -680,6 +680,13 @@
       "when": 1796917000000,
       "tag": "0121_usage_counts",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796919000000,
+      "tag": "0123_schedule_notices",
+      "breakpoints": true
     }
   ]
 }

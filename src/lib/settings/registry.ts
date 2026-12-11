@@ -229,6 +229,42 @@ export const TENANT_SETTINGS = {
     nullable: false,
     default: 24,
   },
+  /**
+   * Defaults row 60 (#139): schedule changes one staff member makes within this many minutes of
+   * their first change go out as one message per student (app_schedule_notice_collect, 0123).
+   */
+  "messaging.schedule_change_window_minutes": {
+    kind: "integer",
+    unit: "minutes",
+    group: "messages",
+    defaultsRow: 60,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [139],
+    db: "app_setting_int",
+    min: 1,
+    max: 120,
+    nullable: false,
+    default: 10,
+  },
+  /**
+   * Defaults row 60 (#139): no schedule change message about a session more than this many days
+   * ahead (the portal timetable still shows the change; app_schedule_notice_student_items, 0123).
+   */
+  "messaging.schedule_change_horizon_days": {
+    kind: "integer",
+    unit: "days",
+    group: "messages",
+    defaultsRow: 60,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [139],
+    db: "app_setting_int",
+    min: 1,
+    max: 365,
+    nullable: false,
+    default: 60,
+  },
 
   // ----- Tuition --------------------------------------------------------------------------------
   /** Defaults row 4: an instalment is overdue 3 days after its due date. */
