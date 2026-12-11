@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MyPayPeriod } from "./my-pay";
-import { myPayBarLabels, myPayTrend } from "./my-pay-trend";
+import { myPayBarLabels, myPayBranchTotals, myPayTrend } from "./my-pay-trend";
 
 const month = (n: number, totalVnd: number, parts = 1): MyPayPeriod => ({
   periodId: `p${n}`,
@@ -49,5 +49,22 @@ describe("myPayBarLabels", () => {
   });
   it("has no labels without bars", () => {
     expect(myPayBarLabels([])).toEqual([]);
+  });
+});
+
+describe("myPayBranchTotals", () => {
+  it("sums each branch over the trend window, largest first, linking to the latest month at that branch", () => {
+    const rows = myPayBranchTotals([month(3, 600_000, 2), month(2, 500_000), month(1, 400_000, 2)]);
+    expect(rows).toEqual([
+      { branchId: "b0", branchName: "B0", totalVnd: 300_000 + 500_000 + 200_000, periodId: "p3" },
+      { branchId: "b1", branchName: "B1", totalVnd: 300_000 + 200_000, periodId: "p3" },
+    ]);
+  });
+  it("ignores months outside the six-month window", () => {
+    const rows = myPayBranchTotals([7, 6, 5, 4, 3, 2, 1].map((n) => month(n, 100_000)));
+    expect(rows).toEqual([{ branchId: "b0", branchName: "B0", totalVnd: 600_000, periodId: "p7" }]);
+  });
+  it("has no rows without an approved month", () => {
+    expect(myPayBranchTotals([])).toEqual([]);
   });
 });

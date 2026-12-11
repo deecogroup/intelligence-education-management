@@ -2,15 +2,19 @@ import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { BarList, type BarListItem } from "@/components/charts/bar-list";
 import { ColumnTrend, type ColumnTrendBar } from "@/components/charts/column-trend";
-import { changeText, compactVnd } from "@/components/charts/figures";
+import { DashboardPanel, PanelGrid } from "@/components/charts/dashboard-panel";
+import { DashboardHeader } from "@/components/charts/filter-bar";
+import { changeText, compactVnd, periodChange, type PeriodChange } from "@/components/charts/figures";
+import { KpiRow, KpiTile, type KpiDelta } from "@/components/charts/kpi-tile";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { NotTeacherState, NoTeacherProfileState } from "@/components/timetable/teacher-states";
 import { EmptyState } from "@/components/ui/empty-state";
 import { withTenant } from "@/db";
 import { getOwnTeacherId } from "@/features/pay-rates/service";
-import { listMyPayStatements } from "@/features/payroll/my-pay";
-import { myPayBarLabels, myPayTrend } from "@/features/payroll/my-pay-trend";
+import { countMyTaughtSessions, listMyPayStatements } from "@/features/payroll/my-pay";
+import { myPayBarLabels, myPayBranchTotals, myPayTrend } from "@/features/payroll/my-pay-trend";
 import { requireStaff } from "@/lib/auth";
 import { formatDateRange } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
@@ -37,11 +41,25 @@ async function TeacherPay() {
   const session = await requireStaff();
   const t = await getTranslations("myPay");
   const tc = await getTranslations("payroll.charts");
+  const r = await getTranslations("reportDashboard");
   const short = (n: number) => {
     const c = compactVnd(n);
     return (n < 0 ? "−" : "") + tc(`compact.${c.unit}`, { value: number.format(Math.abs(c.value)) });
   };
   const heading = <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>;
+  const delta = (c: PeriodChange, money: boolean): KpiDelta => {
+    const x = changeText(c);
+    if (x.kind === "previousZero") return { direction: "previousZero", text: r("previousZero"), srText: r("srPreviousZero"), tone: "neutral" };
+    if (x.kind === "none") return { direction: "flat", text: r("deltaPercent", { sign: "", percent: 0 }), srText: r("srFlat"), tone: "neutral" };
+    const sign = x.kind === "up" ? "+" : "−";
+    const amount = money ? formatVnd(x.change) : number.format(x.change);
+    return {
+      direction: x.kind,
+      text: r("deltaPercent", { sign, percent: number.format(x.percent) }),
+      srText: r(x.kind === "up" ? "srUp" : "srDown", { amount, percent: number.format(x.percent) }),
+      tone: x.kind === "up" ? "good" : "bad",
+    };
+  };
   if (!(await checkPageAccess(session, "read", "teacher_pay", undefined, { subjectUserId: session.userId }))) {
     return (
       <div className="flex flex-col gap-4">
@@ -55,7 +73,9 @@ async function TeacherPay() {
     if (!teacherId) return { kind: session.role === "teacher" ? ("no_profile" as const) : ("not_teacher" as const) };
     const result = await listMyPayStatements({ tx }, session);
     if (!result.ok) throw new Error(`my pay failed: ${result.error.code}`);
-    return { kind: "ok" as const, periods: result.data.periods };
+    // Sessions taught: the latest two months only (two calls, never one per month).
+    const sessions = await countMyTaughtSessions({ tx }, session, result.data.periods.slice(0, 2).map((p) => p.periodId));
+    return { kind: "ok" as const, periods: result.data.periods, sessions };
   });
   if (data.kind !== "ok") {
     return (
@@ -76,44 +96,64 @@ async function TeacherPay() {
     ariaLabel: t("trend.barLabel", { period: formatDateRange(b.startsOn, b.endsOn), amount: formatVnd(b.totalVnd) }),
     testId: `my-pay-bar-${b.periodId}`,
   }));
-  const change = trend?.change ? changeText(trend.change) : null;
-  const changeMessage = (money: (n: number) => string) =>
-    change && (change.kind === "up" || change.kind === "down") ? tc(change.kind === "up" ? "changeUp" : "changeDown", { change: money(change.change), percent: change.percent }) : null;
+  const [latest, before] = data.periods;
+  const spark = (trend?.bars ?? []).map((b) => b.totalVnd);
+  const sparkLabel = (v: number[]) => r("sparkSummary", { count: v.length, from: short(v[0]), to: short(v[v.length - 1]) });
+  const sessionsNow = latest ? (data.sessions.get(latest.periodId) ?? 0) : 0;
+  const sessionsBefore = before ? data.sessions.get(before.periodId) : undefined;
+  const branches = myPayBranchTotals(data.periods);
+  const branchItems: BarListItem[] = branches.length > 1 ? branches.map((b) => ({
+    key: b.branchId,
+    label: b.branchName,
+    value: b.totalVnd,
+    valueText: short(b.totalVnd),
+    href: b.totalVnd > 0 ? `/teacher/pay/${b.periodId}` : null,
+    ariaLabel: t("branches.label", { branch: b.branchName, amount: formatVnd(b.totalVnd) }),
+    testId: `my-pay-branch-${b.branchId}`,
+  })) : [];
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        {heading}
-        <p className="text-sm text-muted-foreground">{t("intro")}</p>
-      </div>
-      {data.periods.length === 0 ? (
+      <DashboardHeader title={t("title")} subtitle={t("intro")} testId="my-pay-header" />
+      {!latest ? (
         <EmptyState title={t("emptyTitle")} description={t("emptyBody")} />
       ) : (
         <>
-          <section aria-label={t("trend.caption")} className="flex flex-col gap-3" data-testid="my-pay-trend">
-            {change ? (
-              <p className="text-sm" data-testid="my-pay-change">
-                {change.kind === "previousZero" ? (
-                  tc("previousZero")
-                ) : change.kind === "none" ? (
-                  tc("changeNone")
-                ) : (
-                  <>
-                    <span aria-hidden="true" className="font-medium">
-                      {change.kind === "up" ? "▲ " : "▼ "}
-                      {changeMessage(short)}
-                    </span>
-                    <span className="sr-only">{changeMessage(formatVnd)}</span>
-                  </>
-                )}
-              </p>
-            ) : null}
+          <KpiRow testId="my-pay-kpis">
+            <KpiTile
+              testId="my-pay-kpi-latest"
+              label={t("tiles.latest")}
+              note={t("tiles.latestNote", { period: formatDateRange(latest.startsOn, latest.endsOn) })}
+              value={short(latest.totalVnd)}
+              valueFull={formatVnd(latest.totalVnd)}
+              delta={before ? delta(periodChange(latest.totalVnd, before.totalVnd), true) : undefined}
+              spark={spark}
+              sparkLabel={sparkLabel(spark)}
+              href={`/teacher/pay/${latest.periodId}`}
+            />
+            <KpiTile
+              testId="my-pay-kpi-sessions"
+              label={t("tiles.sessions")}
+              note={t("tiles.sessionsNote")}
+              value={number.format(sessionsNow)}
+              delta={sessionsBefore === undefined ? undefined : delta(periodChange(sessionsNow, sessionsBefore), false)}
+              href={`/teacher/pay/${latest.periodId}`}
+            />
+          </KpiRow>
+          <DashboardPanel testId="my-pay-trend" title={t("trend.title")} subtitle={t("trend.subtitle")}>
             <ColumnTrend series={{ label: t("trend.series"), color: "chart-1", pattern: "solid" }} bars={bars} caption={t("trend.caption")} testId="my-pay-chart" />
-          </section>
+          </DashboardPanel>
+          {branchItems.length > 0 ? (
+            <PanelGrid>
+              <DashboardPanel testId="my-pay-branches" title={t("branches.title")} subtitle={t("branches.subtitle")}>
+                <BarList framed={false} items={branchItems} caption={t("branches.caption")} testId="my-pay-branches-list" />
+              </DashboardPanel>
+            </PanelGrid>
+          ) : null}
           <div className="flex flex-col gap-1">
             <h2 className="text-lg font-semibold">{t("trend.listTitle")}</h2>
             <p className="text-sm text-muted-foreground">{t("trend.listHint")}</p>
           </div>
-          <ul className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-3" data-testid="my-pay-list">
             {data.periods.map((p) => (
               <li key={p.periodId}>
                 <Link href={`/teacher/pay/${p.periodId}`} className="flex min-h-touch flex-col gap-2 rounded-lg border p-4 hover:bg-muted" data-testid="my-pay-period" data-period-id={p.periodId}>

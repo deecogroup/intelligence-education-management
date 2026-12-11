@@ -5211,9 +5211,10 @@ export const PASSWORD_RESET_TTL_MINUTES = 60;
 /**
  * Why a reset token stopped working before it expired: `used` (it set the password), `replaced`
  * (a newer link was minted for the same login; one live link per login), `password_reset`
- * (another link of the login set the password).
+ * (another link of the login set the password), `email_changed` (the login's email changed while
+ * the link was live: it went to the old address; #370 AC3, migration 0130).
  */
-export const PASSWORD_RESET_TOKEN_END_REASONS = ["used", "replaced", "password_reset"] as const;
+export const PASSWORD_RESET_TOKEN_END_REASONS = ["used", "replaced", "password_reset", "email_changed"] as const;
 export type PasswordResetTokenEndReason = (typeof PASSWORD_RESET_TOKEN_END_REASONS)[number];
 /**
  * What `app_password_reset_request` did (never shown to the requester: the page answers the

@@ -22,8 +22,23 @@ describe("isSameOriginRequest (0004 §7)", () => {
     expect(isSameOriginRequest(h({ origin: "https://mau-a.yourapp.com" }))).toBe(false);
   });
 
-  it("lets requests without Origin through (not a browser page)", () => {
-    expect(isSameOriginRequest(h({ host: "mau-a.yourapp.com" }))).toBe(true);
+  it("refuses a request without Origin (issue #255): browsers always send one on a mutating request", () => {
+    expect(isSameOriginRequest(h({ host: "mau-a.yourapp.com" }))).toBe(false);
+    expect(isSameOriginRequest(h({}))).toBe(false);
+    expect(isSameOriginRequest(h({ host: "mau-a.yourapp.com", origin: "" }))).toBe(false);
+    // Sec-Fetch-Site alone never stands in for Origin, whatever it says.
+    for (const site of ["same-origin", "none", "same-site", "cross-site"]) {
+      expect(isSameOriginRequest(h({ host: "mau-a.yourapp.com", "sec-fetch-site": site })), site).toBe(false);
+    }
+    // Behind a trusted proxy too.
+    expect(isSameOriginRequest(h({ host: "mau-a.yourapp.com", "x-forwarded-host": "mau-a.yourapp.com" }), 1)).toBe(false);
+  });
+
+  it("accepts a matching Origin with or without Sec-Fetch-Site (same-origin or none)", () => {
+    expect(isSameOriginRequest(h({ host: "mau-a.yourapp.com", origin: "https://mau-a.yourapp.com", "sec-fetch-site": "none" }))).toBe(true);
+    expect(isSameOriginRequest(h({ host: "mau-a.yourapp.com", origin: "https://mau-a.yourapp.com", "sec-fetch-site": "same-origin" }))).toBe(true);
+    // A matching Origin does not outweigh a browser saying the page was on another site.
+    expect(isSameOriginRequest(h({ host: "mau-a.yourapp.com", origin: "https://mau-a.yourapp.com", "sec-fetch-site": "cross-site" }))).toBe(false);
   });
 
   it("ignores X-Forwarded-Host without a trusted proxy: Host decides", () => {

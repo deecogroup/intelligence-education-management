@@ -121,3 +121,7 @@ export function branchTotals(report: StudentReport): BranchTotal[] {
   }
   return [...out.values()];
 }
+
+/** Students on the books at a month end (today for the current month), and how many of them were paused. A balance, not a flow. */
+export type HeadcountPoint = { month: string; studying: number; paused: number };
+export type CourseCount = { courseId: string; name: string; count: number };

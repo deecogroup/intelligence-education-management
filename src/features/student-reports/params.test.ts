@@ -18,12 +18,19 @@ describe("parseStudentReportParams", () => {
   });
 });
 
-describe("hide", () => {
-  it("is parsed against the registry and round-trips through the query", () => {
-    expect(parseStudentReportParams({ hide: "left,bogus" }, NOW).hidden).toEqual(["left"]);
-    expect(parseStudentReportParams({}, NOW).hidden).toEqual([]);
-    expect(studentReportQuery({ from: "2026-01", hide: ["renewal", "left"] })).toBe("?from=2026-01&hide=renewal%2Cleft");
-    expect(studentReportQuery({ hide: [] })).toBe("");
+describe("months presets (reports.md section 1a)", () => {
+  it("resolves a preset to from/to ending with the current month, and wins over from/to", () => {
+    expect(parseStudentReportParams({ months: "3" }, NOW)).toMatchObject({ from: "2026-04", to: "2026-06", months: 3 });
+    expect(parseStudentReportParams({ months: "1" }, NOW)).toMatchObject({ from: "2026-06", to: "2026-06", months: 1 });
+    expect(parseStudentReportParams({ months: "12", from: "2026-05", to: "2026-05" }, NOW)).toMatchObject({ from: "2025-07", to: "2026-06", months: 12 });
+  });
+  it("defaults to 6 months and ignores an unknown preset", () => {
+    expect(parseStudentReportParams({}, NOW)).toMatchObject({ from: "2026-01", to: "2026-06", months: 6 });
+    expect(parseStudentReportParams({ months: "7" }, NOW)).toMatchObject({ from: "2026-01", to: "2026-06", months: 6 });
+  });
+  it("a custom range has no active preset, and a range equal to a preset has it", () => {
+    expect(parseStudentReportParams({ from: "2026-03", to: "2026-05" }, NOW).months).toBeNull();
+    expect(parseStudentReportParams({ from: "2026-04", to: "2026-06" }, NOW).months).toBe(3);
   });
 });
 
@@ -49,8 +56,7 @@ describe("queries", () => {
     expect(studentReportQuery({})).toBe("");
     expect(studentReportQuery({ branchId: UUID, from: "2026-01", to: "2026-02" })).toBe(`?branch=${UUID}&from=2026-01&to=2026-02`);
     expect(studentReportListQuery({ kind: "left", month: "2026-02", leavingReason: "none", from: "2026-01", to: "2026-03" })).toBe("?kind=left&month=2026-02&reason=none&from=2026-01&to=2026-03");
-    expect(studentReportListQuery({ kind: "new", from: "2026-01", to: "2026-03", hide: ["left"] })).toBe("?kind=new&from=2026-01&to=2026-03&hide=left");
-    expect(parseStudentReportListParams({ kind: "new", hide: "left,bogus" }, "2026-03").hidden).toEqual(["left"]);
+    expect(studentReportListQuery({ kind: "new", from: "2026-01", to: "2026-03" })).toBe("?kind=new&from=2026-01&to=2026-03");
     expect(studentReportListQuery({ kind: "new", leavingReason: "price", from: "2026-01", to: "2026-03" })).toBe("?kind=new&from=2026-01&to=2026-03");
   });
 });

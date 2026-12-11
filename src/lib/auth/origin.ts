@@ -1,5 +1,5 @@
-// Cross-site request check for mutating Route Handlers (0004 §7). Server Actions get a similar
-// check from Next.js. Center subdomains are one "site" for browsers, so SameSite cookies do
+// Cross-site request check for mutating Route Handlers and the public auth Server Actions
+// (0004 §7, 0007). Other Server Actions get a similar check from Next.js. Center subdomains are one "site" for browsers, so SameSite cookies do
 // not separate centers: the Origin must be this exact host.
 import { env } from "@/lib/env";
 
@@ -9,10 +9,16 @@ import { env } from "@/lib/env";
  * permissions, can be triggered by anyone without a session, and would let a third party fill
  * the log. Only permission denials (ForbiddenError, `permission.denied`) are audited.
  *
- * False when the request was sent by a page of another origin: an `Origin` header whose host
- * differs from the request's host, an `Origin` of `null`, or a browser-reported
- * `Sec-Fetch-Site` of `cross-site` or `same-site` (another subdomain). Requests without either
- * header (non-browser clients, which cannot carry a victim's cookies) pass.
+ * True only when the request carries an `Origin` header naming exactly this host (issue #255,
+ * ADR 0007 "Security around the edges"). False for:
+ * - no `Origin` at all. Browsers send `Origin` on every POST, PUT, PATCH and DELETE (Fetch
+ *   standard), so a mutating request without one is not from our pages; the callers that have
+ *   no browser (webhooks, a future public API) must not use this check and are listed instead
+ *   in NON_BROWSER_MUTATING_ROUTES (src/app/entry-points.test.ts) with what protects them.
+ *   A `Sec-Fetch-Site` header alone never stands in for `Origin`.
+ * - an `Origin` whose host differs from the request's host, an `Origin` of `null`, or one that
+ *   is not an http(s) URL;
+ * - a browser-reported `Sec-Fetch-Site` of `cross-site` or `same-site` (another subdomain).
  *
  * Which host the Origin must match:
  * - Always `Host`: the center is resolved from `Host` (proxy.ts, getCurrentSite), so an Origin
@@ -33,7 +39,7 @@ export function isSameOriginRequest(
   const fetchSite = headers.get("sec-fetch-site");
   if (fetchSite === "cross-site" || fetchSite === "same-site") return false;
   const origin = headers.get("origin");
-  if (origin === null) return true;
+  if (origin === null) return false;
   const host = headers.get("host")?.trim().toLowerCase();
   if (!host) return false;
   let originHost: string;

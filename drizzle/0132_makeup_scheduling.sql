@@ -17,10 +17,11 @@ ALTER TABLE "makeup_credit" ADD CONSTRAINT "makeup_credit_scheduled_check" CHECK
 -- ===== #126 hand-written part ==================================================================
 -- Make-up scheduling (issue #126, slice B with C's places and bookings; spec 01 "Make-up
 -- lessons", spec 03 "Capacity" and "Rooms"; defaults rows 5, 196, 209, 219 and 310-318;
--- architecture.md §4 "Migrated: make-up scheduling (#126)"). Journal idx 101 (`when`
--- 1796927000000), tag 0132_makeup_scheduling, after 0129_db_rule_hardening (#196, idx 100;
--- snapshot chained after 0129's; renumbered from 0128 so the newest migration carries the highest
--- number). 0130 (#370) and 0131 (#139, schedule messages) are held by other open work and are not
+-- architecture.md §4 "Migrated: make-up scheduling (#126)"). Journal idx 102 (`when`
+-- 1796927000000), tag 0132_makeup_scheduling, after 0130_staff_users_followups (#370, idx 101;
+-- snapshot chained after 0130's; renumbered from 0128 so the newest migration carries the highest
+-- number). 0130 changes only login, reset-link and user-branch functions and two token policies,
+-- none of them touched here. 0131 (#139, schedule messages) is held by other open work and is not
 -- on main: whichever lands later rechains (journal idx, `when`, snapshot prevId, and, for the audit
 -- action list, the union of both lists). This migration does not touch the message functions 0131
 -- redefines (app_message_related_holds, app_message_obsolete, app_message_render_values) nor the

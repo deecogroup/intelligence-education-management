@@ -26,6 +26,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
 import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
+import { DOWN_0130, REAPPLY_0130, ROLLBACK_0130, UP_0130 } from "./rollback-0130";
 import { CLEAR_0132, DOWN_0132, REAPPLY_0132, ROLLBACK_0132, UP_0132 } from "./rollback-0132";
 
 const [A] = SEED_TENANTS;
@@ -623,12 +624,16 @@ describe("rollback of 0132 (drizzle/down/0132_makeup_scheduling.sql)", () => {
     expect(out!.down).toEqual({ place: false, booking: false, fn: false, trigger: false, action: false, older: true, rule: false });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
-    // 0132 is the newest: ROLLBACK_0129 (#196) runs it first and REAPPLY_0129 re-applies it last;
-    // ROLLBACK_0125 and older reach it only through 0129 (no second copy).
+    // 0132 is the newest: ROLLBACK_0130 (#370) runs it first and REAPPLY_0130 re-applies it last;
+    // ROLLBACK_0129 and older reach it only through 0130 (no second copy).
     expect(ROLLBACK_0132).toBe(`${CLEAR_0132}\n${DOWN_0132}`);
     expect(REAPPLY_0132).toBe(UP_0132);
-    expect(ROLLBACK_0129).toBe(`${ROLLBACK_0132}\n${DOWN_0129}`);
-    expect(REAPPLY_0129).toBe(`${UP_0129}\n${REAPPLY_0132}`);
+    expect(ROLLBACK_0130).toBe(`${ROLLBACK_0132}\n${DOWN_0130}`);
+    expect(REAPPLY_0130).toBe(`${UP_0130}\n${REAPPLY_0132}`);
+    expect(ROLLBACK_0129).toBe(`${ROLLBACK_0130}\n${DOWN_0129}`);
+    expect(REAPPLY_0129).toBe(`${UP_0129}\n${REAPPLY_0130}`);
+    expect(ROLLBACK_0129.split(DOWN_0132).length).toBe(2);
+    expect(REAPPLY_0129.split(UP_0132).length).toBe(2);
     expect(ROLLBACK_0125).toBe(`${ROLLBACK_0129}\n${CLEAR_0125}\n${DOWN_0125}`);
     expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0129}`);
     expect(ROLLBACK_0125.split(DOWN_0132).length).toBe(2);

@@ -4,16 +4,16 @@
  * used -> available, app_makeup_credit_sync_places, app_makeup_booking_roster / _mark, the release
  * triggers on class_session and room_booking, the sessions-used rule of app_enrolment_sessions_left
  * and the earned-tuition inputs, and four makeup_credit.* audit actions) is the newest migration
- * (journal idx 101, after 0129_db_rule_hardening, #196), so every older chain rolls it back first,
- * as `pnpm db:rollback` would (newest first): ROLLBACK_0129 (tests/db/rollback-0129.ts) runs
- * ROLLBACK_0132 first and REAPPLY_0129 (= UP_0129 + REAPPLY_0132) re-applies it last, and every older
- * chain goes through them, so 0132 is reached only through 0129. Its down script refuses while a
+ * (journal idx 102, after 0130_staff_users_followups, #370), so every older chain rolls it back
+ * first, as `pnpm db:rollback` would (newest first): ROLLBACK_0130 (tests/db/rollback-0130.ts) runs
+ * ROLLBACK_0132 first and REAPPLY_0130 (= UP_0130 + REAPPLY_0132) re-applies it last, and every older
+ * chain goes through them, so 0132 is reached only through 0130. Its down script refuses while a
  * #126 audit entry exists, a credit is booked into a room booking or a make-up place names a credit,
  * so CLEAR_0132 removes those first (owner role, inside the test's rolled-back transaction): the
  * audit entries, the bookings of credits (set back to available) and the places' credit links (the
  * places are deleted when unmarked, else unlinked through the owner role's column write).
- * When 0130 / 0131 land before this migration, it rechains after the newest of them (that file's
- * ROLLBACK then runs this one first and its REAPPLY re-applies this one last).
+ * When 0131 lands before this migration, it rechains after it (ROLLBACK_0131 then runs this one
+ * first and REAPPLY_0131 re-applies this one last).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

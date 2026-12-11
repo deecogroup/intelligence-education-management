@@ -38,7 +38,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/overview/money", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/students/00000000-0000-4000-8003-0000000a0008"],
+    seeds: ["/staff", "/staff/overview/money", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/students/00000000-0000-4000-8003-0000000a0008"],
     prefixes: ["/staff"],
   },
   teacher: {
