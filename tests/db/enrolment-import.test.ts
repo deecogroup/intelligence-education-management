@@ -616,6 +616,11 @@ describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
       // The down also refuses on import.student_enrolled entries (and fails the restored CHECK on
       // newer actions) that other files may have committed: remove them so the job check is what refuses.
       await dropAuditRowsOutside(tx, downSql);
+      // Own the enrolments job instead of relying on a committed one (other files may have cleaned it up).
+      await tx.unsafe("ALTER TABLE import_job NO FORCE ROW LEVEL SECURITY");
+      await tx`insert into import_job (tenant_id, branch_id, created_by, kind, file_key, file_name, headers, total_rows, status)
+               values (${A.id}, ${B2}, ${userId("sales")}, 'enrolments', 'imports/enrolments.xlsx', 'enrolments.xlsx', '{a}', 2, 'validated')`;
+      await tx.unsafe("ALTER TABLE import_job FORCE ROW LEVEL SECURITY");
       await tx.unsafe(downSql);
       return "ran";
     });

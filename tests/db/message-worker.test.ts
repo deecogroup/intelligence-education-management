@@ -1492,7 +1492,17 @@ describe("rollback of 0045", () => {
     const code = await attempt(async (tx) => {
       await dropMessagesRefusedByRollback(tx);
       await tx`alter table message no force row level security`;
-      await tx`update message set status = 'failed', last_error_code = 'internal_error' where id = (select id from message where status = 'queued' limit 1)`;
+      // Own the queued message instead of relying on one that other files have not consumed or committed.
+      await tx`alter table student no force row level security`;
+      await tx`alter table student_guardian no force row level security`;
+      await tx`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, occasion)
+               select sg.tenant_id, s.branch_id, 'consent_request', 'guardian', s.id, sg.guardian_id, 'student', s.id, 'test0045_rollback'
+                 from student_guardian sg join student s on s.tenant_id = sg.tenant_id and s.id = sg.student_id
+                where sg.tenant_id = ${A.id} limit 1`;
+      await tx`alter table student force row level security`;
+      await tx`alter table student_guardian force row level security`;
+      const n = (await tx`update message set status = 'failed', last_error_code = 'internal_error' where occasion = 'test0045_rollback'`).count;
+      if (n !== 1) throw new Error(`expected one failed message to be made, got ${n}`);
       await tx`alter table message force row level security`;
     });
     for (const audit of audits) expect(audit).toMatch(/audit_log has message\.\* entries/);

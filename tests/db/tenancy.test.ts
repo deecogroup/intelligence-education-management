@@ -7,6 +7,7 @@ import { withTenant } from "@/db/tenant";
 import { resolveTenantBySubdomain } from "@/db/resolve-tenant";
 import type { RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { seedTenants } from "../../scripts/db/seed-lib.mts";
 import { listTenantTables, NO_RLS_ALLOWLIST, tablesWithoutForcedRls, tenantTablesWithoutForcedRls } from "./catalog";
 
 const [A, B] = SEED_TENANTS;
@@ -349,6 +350,13 @@ describe("tenant row: the app may edit profile and branding only", () => {
 });
 
 describe("cross-tenant isolation", () => {
+  // These tests count seed rows in every tenant table. Other test files delete or consume some of
+  // them (sessions, codes, tokens, messages) and the file order is not a contract, so restore the
+  // deterministic seed first, as the suite's global setup does (same owner connection, tenant context).
+  beforeAll(async () => {
+    await seedTenants(owner.db);
+  }, 60_000);
+
   for (const [me, other] of [
     [A, B],
     [B, A],

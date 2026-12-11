@@ -15,7 +15,7 @@ export { ProvisionalSwatch, SeriesSwatch };
 
 export type ChartSeries = { key: string; label: string; shortLabel: string; color: ChartColor; pattern: ChartPattern };
 export type ChartCell = { seriesKey: string; value: number; /** Printed instead of the raw value (money in short form); the bar length still follows `value`. */ valueText?: string; href: string | null; ariaLabel: string; testId: string;
-  /** Provisional bar (for example an unfinished month): keeps its series colour and pattern and gains a dashed outline (when its value is above 0); the group's `note` and the legend item say why. */
+  /** Provisional bar (for example an unfinished month): keeps its series colour (a solid series gets the light hatch, docs/design/report-dashboards.md section 5) and gains a dashed outline (when its value is above 0); the group's `note` and the legend item say why. */
   provisional?: boolean };
 export type ChartGroup = { key: string; label: string; shortLabel?: string; /** Printed under the group's label on every width (the word that goes with a provisional bar). */ note?: string; cells: ChartCell[] };
 
@@ -89,7 +89,7 @@ export function GroupedBars({
                     <span className={cn("max-lg:col-start-1 max-lg:row-start-2 flex h-2 min-w-0 items-center", columns ? "lg:order-2 lg:h-auto lg:min-h-0 lg:flex-1 lg:items-end" : "lg:order-2 lg:h-3")}>
                       <span
                         aria-hidden
-                        className={cn("block h-2 w-[var(--bar)] rounded-full", COLOR_CLASS[s.color], PATTERN_CLASS[s.pattern], cell.provisional && cell.value > 0 && PROVISIONAL_CLASS, columns ? "lg:h-[var(--bar)] lg:w-full lg:rounded-b-none lg:rounded-t-md" : "lg:h-3")}
+                        className={cn("block h-2 w-[var(--bar)] rounded-full", COLOR_CLASS[s.color], PATTERN_CLASS[cell.provisional && cell.value > 0 && s.pattern === "solid" ? "light" : s.pattern], cell.provisional && cell.value > 0 && PROVISIONAL_CLASS, columns ? "lg:h-[var(--bar)] lg:w-full lg:rounded-b-none lg:rounded-t-md" : "lg:h-3")}
                       />
                     </span>
                   </>
