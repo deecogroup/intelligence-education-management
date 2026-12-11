@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { TREND_SERIES } from "@/features/finance-reports/series";
+import { TREND_SERIES as PAY_TREND_SERIES } from "@/features/finance-reports/series";
 import { CASH_CHART_SERIES, CASH_SERIES } from "@/features/finance-reports/cash-series";
 import { EARNED_CHART_SERIES } from "@/features/finance-reports/earned-series";
 import type { LineStyle, MarkerShape } from "./trend-line";
 import { MONEY_COMPARE_SERIES, moneyChartSeries } from "@/features/owner-overview/money-series";
 import { OWN_SERIES, TEAM_SERIES } from "@/features/commission/series";
 import { PAYROLL_SERIES } from "@/features/payroll/overview-series";
-import { TREND_SERIES } from "@/features/sales-dashboard/series";
+import { TREND_SERIES as SALES_TREND_SERIES } from "@/features/sales-dashboard/series";
 import { STUDENT_CHART_SERIES } from "@/features/student-reports/series";
 import { PATTERN_CLASS, type ChartColor, type ChartPattern } from "./chart-style";
 
@@ -30,7 +30,7 @@ const CHARTS: Record<string, readonly Cfg[]> = {
 type LineCfg = Cfg & { line: LineStyle; marker: MarkerShape };
 const LINE_CHARTS: Record<string, readonly LineCfg[]> = {
   "earned report": EARNED_CHART_SERIES,
-  "pay report": TREND_SERIES,
+  "pay report": PAY_TREND_SERIES,
   "student report": STUDENT_CHART_SERIES,
 };
 
@@ -38,11 +38,11 @@ const LINE_CHARTS: Record<string, readonly LineCfg[]> = {
 // later bar series and the light provisional pattern only); the target is told apart by being a dashed line.
 describe("sales dashboard series", () => {
   it("are all solid, with one columns series and a dashed target line of another colour", () => {
-    expect(TREND_SERIES.filter((s) => s.pattern !== "solid")).toEqual([]);
-    expect(TREND_SERIES.filter((s) => s.form === "columns")).toHaveLength(1);
-    const lines = TREND_SERIES.filter((s) => s.form === "dashed-line");
+    expect(SALES_TREND_SERIES.filter((s) => s.pattern !== "solid")).toEqual([]);
+    expect(SALES_TREND_SERIES.filter((s) => s.form === "columns")).toHaveLength(1);
+    const lines = SALES_TREND_SERIES.filter((s) => s.form === "dashed-line");
     expect(lines).toHaveLength(1);
-    expect(lines[0].color).not.toBe(TREND_SERIES.find((s) => s.form === "columns")!.color);
+    expect(lines[0].color).not.toBe(SALES_TREND_SERIES.find((s) => s.form === "columns")!.color);
   });
 });
 
