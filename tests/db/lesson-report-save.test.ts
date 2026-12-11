@@ -53,7 +53,9 @@ let owner: postgres.Sql;
 beforeAll(() => {
   app = createDb(process.env.DATABASE_URL!, { max: 1 });
   app2 = createDb(process.env.DATABASE_URL!, { max: 1 });
-  owner = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+  // lock_timeout: the rollback test takes DDL locks; if another connection still holds one, fail with
+  // Postgres' "lock timeout" error well before the 20 s test timeout instead of an opaque timeout.
+  owner = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {}, connection: { lock_timeout: 12_000 } });
 });
 afterAll(async () => {
   await app?.close();
