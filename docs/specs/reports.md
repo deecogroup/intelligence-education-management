@@ -135,6 +135,7 @@ Values from drafts (a pay or commission statement not yet approved, the current 
 | Pay and commission in finance reports | Reports > Finance | In review (#170) | #328 |
 | Sales targets | `/staff/commission/targets` | Entry form with progress | Not converted: an entry screen; progress is on the sales dashboard |
 | Statement detail, approvals, ledger, overdue list | various | Workflow screens | Not converted |
-| Promotion usage, owner overview, branch comparison, usage count | not built | | Pattern required in #166, #156-#160, #182 |
+| Owner overview: money (cards, three trends, overdue by age, branch comparison) | `/staff/overview/money` (hub `/staff/overview`) | Chart-first | Done (#156) |
+| Promotion usage, owner overview students, teaching and costs, usage count | not built | | Pattern required in #166, #157-#160, #182 |
 
 Umbrella: #321.

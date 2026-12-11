@@ -3,6 +3,7 @@ import { COMMISSION_SERIES, PAY_SERIES } from "@/features/finance-reports/series
 import { CASH_CHART_SERIES } from "@/features/finance-reports/cash-series";
 import { EARNED_CHART_SERIES } from "@/features/finance-reports/earned-series";
 import type { LineStyle, MarkerShape } from "./trend-line";
+import { MONEY_COMPARE_SERIES, moneyChartSeries } from "@/features/owner-overview/money-series";
 import { OWN_SERIES, TEAM_SERIES } from "@/features/commission/series";
 import { PAYROLL_SERIES } from "@/features/payroll/overview-series";
 import { seriesOf, TREND_CHARTS } from "@/features/sales-dashboard/series";
@@ -18,6 +19,10 @@ const CHARTS: Record<string, readonly Cfg[]> = {
   "pay report: commission": COMMISSION_SERIES,
   "cash report": CASH_CHART_SERIES,
   "student report": STUDENT_REPORT_SERIES,
+  "owner money overview: revenue": moneyChartSeries("revenue"),
+  "owner money overview: refunds and discounts": moneyChartSeries("adjustments"),
+  "owner money overview: balances": moneyChartSeries("balances"),
+  "owner money overview: branch comparison": MONEY_COMPARE_SERIES,
   "commission overview (team)": TEAM_SERIES,
   "commission overview (own)": OWN_SERIES,
   "payroll overview": PAYROLL_SERIES,

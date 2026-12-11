@@ -52,4 +52,21 @@ describe("FilterBar", () => {
     expect(out).not.toContain("<nav");
     expect(out).not.toContain(`id="f-branch"`);
   });
+  it("a month select replaces the presets: no preset links, one GET form with the select, the branch select and the apply button", () => {
+    const out = renderToStaticMarkup(
+      <FilterBar
+        {...props}
+        presets={[]}
+        hidden={{ hide: "earned" }}
+        period={{ label: "Tháng", name: "month", value: "2026-11", options: [{ value: "2026-12", label: "Tháng 12/2026" }, { value: "2026-11", label: "Tháng 11/2026" }] }}
+      />,
+    );
+    expect(out).not.toContain("<nav");
+    expect(out).toContain('name="month"');
+    expect(out).toContain('for="f-period"');
+    expect(out).toContain('<option value="2026-11" selected');
+    expect(out).toContain('name="hide" value="earned"');
+    expect(out).toContain("Áp dụng");
+    expect(out).not.toContain('name="branch"');
+  });
 });
