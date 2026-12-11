@@ -1,18 +1,19 @@
 "use client";
 
-import { PlusIcon } from "lucide-react";
+import { EllipsisVerticalIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toaster";
 import type { StaffRole } from "@/db/schema";
-import { roleHoldsAllBranches, USER_ROLES } from "@/features/users/form";
+import { branchesStillOnProfile, roleHoldsAllBranches, USER_ROLES } from "@/features/users/form";
 import type { UserItem, UsersScreen } from "@/features/users/service";
 import { formatDateTime } from "@/lib/format/date";
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
@@ -106,6 +107,44 @@ export function UsersView({ screen, timeZone, validity }: { screen: UsersScreen;
     </div>
   );
 
+  /** The table view (1280 px): one row-action menu with the same actions and visibility rules. */
+  const ActionsMenu = ({ u }: { u: UserItem }) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" size="icon" data-testid="user-actions" aria-label={`${t("actions.menu")}: ${u.fullName}`}>
+          <EllipsisVerticalIcon aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {u.status !== "disabled" && (
+          <DropdownMenuItem data-testid="user-edit" onSelect={() => setDialog({ kind: "edit", user: u })}>
+            {t("actions.edit")}
+          </DropdownMenuItem>
+        )}
+        {u.status === "invited" && (
+          <DropdownMenuItem data-testid="user-resend" disabled={pending} onSelect={() => resend(u)}>
+            {t("actions.resend")}
+          </DropdownMenuItem>
+        )}
+        {u.status !== "disabled" && (
+          <DropdownMenuItem
+            data-testid="user-deactivate"
+            disabled={u.isLastActiveOwner}
+            title={u.isLastActiveOwner ? t("lastOwnerHint") : undefined}
+            onSelect={() => setDialog({ kind: "deactivate", user: u })}
+          >
+            {t("actions.deactivate")}
+          </DropdownMenuItem>
+        )}
+        {u.status === "disabled" && (
+          <DropdownMenuItem data-testid="user-reactivate" onSelect={() => setDialog({ kind: "reactivate", user: u })}>
+            {t("actions.reactivate")}
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   const statusBadge = (u: UserItem) => (
     <Badge variant={STATUS_VARIANT[u.status]} data-testid="user-status" data-status={u.status}>
       {t(`status.${u.status}`)}
@@ -141,13 +180,13 @@ export function UsersView({ screen, timeZone, validity }: { screen: UsersScreen;
                   <span className="font-medium">{u.fullName}</span>
                   {u.isSelf && <span className="block text-xs text-muted-foreground">{t("currentUser")}</span>}
                 </TableCell>
-                <TableCell className="align-top whitespace-normal break-all">{u.email}</TableCell>
+                <TableCell className="align-top whitespace-nowrap">{u.email}</TableCell>
                 <TableCell className="align-top whitespace-normal">{tr(u.role)}</TableCell>
                 <TableCell className="align-top whitespace-normal">{branchesOf(u)}</TableCell>
                 <TableCell className="align-top">{statusBadge(u)}</TableCell>
                 <TableCell className="align-top tabular-nums">{lastLogin(u)}</TableCell>
-                <TableCell className="align-top whitespace-normal">
-                  <Actions u={u} />
+                <TableCell className="align-top whitespace-nowrap">
+                  <ActionsMenu u={u} />
                 </TableCell>
               </TableRow>
             ))}
@@ -212,6 +251,9 @@ function UserFormDialog({ screen, user, validity, onClose }: { screen: UsersScre
   const allBranches = roleHoldsAllBranches(role);
   // A closed branch is offered only to a login that still holds it.
   const choices = screen.branches.filter((b) => b.active || user?.branchIds.includes(b.id));
+  const profile = user?.teacherProfile ?? null;
+  const droppedFromProfile = profile ? branchesStillOnProfile(branchIds, profile.branchIds) : [];
+  const droppedNames = droppedFromProfile.map((id) => screen.branches.find((b) => b.id === id)?.name).filter((n): n is string => Boolean(n));
   const emailChangeNote = user?.status === "invited" && email.trim().toLowerCase() !== user.email;
 
   const clear = (key: string) => setFieldErrors((prev) => (key in prev ? Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)) : prev));
@@ -302,7 +344,7 @@ function UserFormDialog({ screen, user, validity, onClose }: { screen: UsersScre
               }}
               aria-invalid={fieldErrors.role ? true : undefined}
               aria-describedby={describedBy("role")}
-              disabled={user?.isLastActiveOwner}
+              disabled={user?.isLastActiveOwner || Boolean(profile)}
             >
               {USER_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -312,13 +354,18 @@ function UserFormDialog({ screen, user, validity, onClose }: { screen: UsersScre
             </select>
             {fieldError("role")}
             {user?.isLastActiveOwner && <p className="text-xs text-muted-foreground">{t("lastOwnerHint")}</p>}
+            {profile && (
+              <p className="text-xs text-muted-foreground" data-testid="user-teacher-note">
+                {t("form.teacherLinkedNote")}
+              </p>
+            )}
           </div>
           {allBranches ? (
             <p className="text-sm" data-testid="user-all-branches">
               {t("form.ownerBranches")}
             </p>
           ) : (
-            <fieldset className="flex flex-col gap-1" aria-describedby={describedBy("branchIds")}>
+            <fieldset className="flex flex-col gap-1" aria-describedby={[describedBy("branchIds"), profile ? `${ids}-profile-warning` : undefined].filter(Boolean).join(" ") || undefined}>
               <legend className="mb-1 text-sm font-medium">{t("form.branches")}</legend>
               <p className="text-xs text-muted-foreground">{t("form.branchesHelp")}</p>
               {choices.map((b) => (
@@ -337,6 +384,15 @@ function UserFormDialog({ screen, user, validity, onClose }: { screen: UsersScre
                 </label>
               ))}
               {fieldError("branchIds")}
+              {profile && (
+                <div id={`${ids}-profile-warning`} role="status" aria-live="polite">
+                  {droppedNames.length > 0 && (
+                    <p className="rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm" data-testid="user-teacher-branch-warning">
+                      {t("form.teacherBranchRemovedWarning", { branches: droppedNames.join(", ") })}
+                    </p>
+                  )}
+                </div>
+              )}
             </fieldset>
           )}
           <DialogFooter>

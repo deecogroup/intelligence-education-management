@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditMarker, deniedEntriesTagged, SEED, seedUser } from "./db";
+import { auditMarker, deleteTeacherLoginFixture, deniedEntriesTagged, insertTeacherLoginFixture, SEED, seedUser, type TeacherLoginFixture } from "./db";
 import { deleteLogin, insertLogin, type LoginFixture } from "./password-reset-fixture";
 import { branchIdsOf, insertInvitedLogin, deleteLoginsWithPrefix, deliverQueuedInvitation, loginByEmail, signInFailureReasons, staffMessagesOf, userAuditOf } from "./staff-invitation-fixture";
 import { fillSignIn, INVALID_MESSAGE, randomTestIp, SEED_PASSWORD, SESSION_COOKIE, signIn } from "./sign-in";
@@ -26,6 +26,7 @@ const prefixOf = (info: TestInfo) => `moi-e2e-${info.project.name}-${info.parall
 const emailOf = (_info: TestInfo, tag: string) => `${prefix}-${tag}@mau-a.example`;
 let prefix = "";
 let fixture: LoginFixture | undefined;
+let teacherFixture: TeacherLoginFixture | undefined;
 
 test.beforeEach(async ({ page }, info) => {
   prefix = prefixOf(info);
@@ -35,6 +36,8 @@ test.afterEach(async () => {
   await deleteLoginsWithPrefix(A, prefix);
   await deleteLogin(A, fixture);
   fixture = undefined;
+  await deleteTeacherLoginFixture(A, teacherFixture);
+  teacherFixture = undefined;
 });
 
 async function shot(page: Page, info: TestInfo, name: string, fullPage = true) {
@@ -45,6 +48,25 @@ async function shot(page: Page, info: TestInfo, name: string, fullPage = true) {
 }
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 const rowOf = (page: Page, email: string) => page.locator('[data-testid="user-row"]:visible, [data-testid="user-card"]:visible').filter({ hasText: email });
+
+/** Clicks a row action: a button on the phone cards, an item of the row action menu in the table. */
+async function rowAction(page: Page, row: Locator, name: RegExp, opts: { disabled?: boolean } = {}) {
+  const menu = row.getByTestId("user-actions");
+  if (await menu.count()) {
+    await menu.click();
+    const item = page.getByRole("menuitem", { name });
+    if (opts.disabled) {
+      await expect(item).toBeDisabled();
+      await page.keyboard.press("Escape");
+      return;
+    }
+    await item.click();
+    return;
+  }
+  const button = row.getByRole("button", { name });
+  if (opts.disabled) return expect(button).toBeDisabled();
+  await button.click();
+}
 
 async function openUsers(page: Page, baseURL: string | undefined) {
   await signIn(page, baseURL, CENTER_A.label, "owner");
@@ -196,7 +218,7 @@ test("AC3: changing the role and branches applies on the user's next request and
   await op.goto(centerUrl(baseURL, CENTER_A.label, "/staff/tuition/ledger"));
   await expect(op.getByText(FORBIDDEN)).toHaveCount(0);
 
-  await row.getByRole("button", { name: /^Sửa/ }).click();
+  await rowAction(page, row, /^Sửa/);
   await expect(page.getByRole("heading", { name: "Sửa người dùng" })).toBeVisible();
   await fillForm(page, { name: "Tên Mới Mẫu", email, role: "Giáo viên", branches: [BRANCH1, BRANCH2] });
   await shot(page, info, "users-edit-form", false);
@@ -223,8 +245,8 @@ test("AC3: changing the role and branches applies on the user's next request and
 test("an owner has no branch picker; the last active owner cannot be deactivated or change role (AC5)", async ({ page, baseURL }, info) => {
   await openUsers(page, baseURL);
   const row = rowOf(page, OWNER.email);
-  await expect(row.getByRole("button", { name: /^Ngừng hoạt động/ })).toBeDisabled();
-  await row.getByRole("button", { name: /^Sửa/ }).click();
+  await rowAction(page, row, /^Ngừng hoạt động/, { disabled: true });
+  await rowAction(page, row, /^Sửa/);
   const dialog = page.getByTestId("user-dialog");
   await expect(dialog.getByLabel("Vai trò")).toBeDisabled();
   await expect(dialog.getByTestId("user-all-branches")).toHaveText("Chủ trung tâm có quyền ở tất cả chi nhánh.");
@@ -246,7 +268,7 @@ test("AC1: resending an invitation ends the earlier link", async ({ page, baseUR
   await expect(rowOf(page, email)).toBeVisible();
   const login = (await loginByEmail(A, email))!;
   const first = await deliverQueuedInvitation(A, login.id);
-  await rowOf(page, email).getByRole("button", { name: /^Gửi lại lời mời/ }).click();
+  await rowAction(page, rowOf(page, email), /^Gửi lại lời mời/);
   await expect(page.getByText("Đã gửi lại lời mời. Liên kết cũ không còn dùng được.")).toBeVisible();
   const second = await deliverQueuedInvitation(A, login.id);
   expect(second.link).not.toBe(first.link);
@@ -271,7 +293,7 @@ test("AC4: deactivating ends the sessions and blocks sign-in; reactivating sends
   await expect(op).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff"));
 
   await openUsers(page, baseURL);
-  await rowOf(page, fixture.email).getByRole("button", { name: /^Ngừng hoạt động/ }).click();
+  await rowAction(page, rowOf(page, fixture.email), /^Ngừng hoạt động/);
   await expect(page.getByRole("heading", { name: "Ngừng hoạt động người dùng này?" })).toBeVisible();
   await shot(page, info, "users-deactivate-confirm", false);
   await page.getByTestId("user-confirm-yes").click();
@@ -287,7 +309,7 @@ test("AC4: deactivating ends the sessions and blocks sign-in; reactivating sends
   await other.close();
   expect((await loginByEmail(A, fixture.email))?.status).toBe("disabled");
 
-  await rowOf(page, fixture.email).getByRole("button", { name: /^Cho hoạt động lại/ }).click();
+  await rowAction(page, rowOf(page, fixture.email), /^Cho hoạt động lại/);
   await page.getByTestId("user-confirm-yes").click();
   await expect(page.getByText("Đã cho hoạt động lại và gửi lời mời mới.")).toBeVisible();
   await expect(rowOf(page, fixture.email)).toContainText("Đã mời");
@@ -333,4 +355,73 @@ test("the owner sees the menu entry", async ({ page, baseURL }, info) => {
   test.skip(isPhone(info), "the menu is a drawer on phones");
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await expect(page.getByRole("link", { name: "Người dùng", exact: true })).toBeVisible();
+});
+
+test("#370 AC1: a login linked to a teacher profile shows a note, keeps its role, and warns (without blocking) when a profile branch is unticked", async ({ page, baseURL }, info) => {
+  teacherFixture = await insertTeacherLoginFixture(A, {
+    email: `gv-${prefix}@mau-a.example`,
+    fullName: `Giáo Viên Gắn Hồ Sơ ${prefix}`,
+    branchId: CENTER_A.branch1,
+    extraBranchIds: [CENTER_A.branch2],
+    password: OLD_PASSWORD,
+    isActive: true,
+  });
+  await openUsers(page, baseURL);
+  await rowAction(page, rowOf(page, teacherFixture.email), /^Sửa/);
+  const dialog = page.getByTestId("user-dialog");
+  await expect(dialog.getByTestId("user-teacher-note")).toContainText("hồ sơ giáo viên");
+  await expect(dialog.getByLabel("Vai trò")).toBeDisabled();
+  await expect(dialog.getByTestId("user-teacher-branch-warning")).toHaveCount(0);
+  await dialog.getByLabel(BRANCH2).setChecked(false);
+  const warning = dialog.getByTestId("user-teacher-branch-warning");
+  await expect(warning).toContainText(BRANCH2);
+  await expect(warning).not.toContainText(BRANCH1);
+  await shot(page, info, "users-teacher-linked-warning", false);
+  await noOverflow(page);
+  await dialog.getByLabel(BRANCH2).setChecked(true);
+  await expect(warning).toHaveCount(0);
+  await dialog.getByLabel(BRANCH2).setChecked(false);
+  // The warning does not block saving.
+  await page.getByTestId("user-save").click();
+  await expect(page.getByText("Đã lưu thay đổi.")).toBeVisible();
+  expect(await branchIdsOf(A, teacherFixture.userId)).toEqual([CENTER_A.branch1]);
+  // A login that is not a teacher's has no note.
+  await expect(dialog).toBeHidden();
+  await expect(rowOf(page, teacherFixture.email)).toContainText(BRANCH1);
+  await rowAction(page, rowOf(page, OWNER.email), /^Sửa/);
+  await expect(page.getByTestId("user-teacher-note")).toHaveCount(0);
+});
+
+test("#370 AC4: at 1280 px each email and the row actions stay on one line, with no horizontal scroll", async ({ page, baseURL }) => {
+  test.skip(page.viewportSize()!.width < 1024, "the table view is 1024 px and up");
+  fixture = await insertLogin(A, { email: `${prefix}-ten-dai-hon-bon-muoi-ky-tu@mau-a.example`, password: OLD_PASSWORD, branchId: CENTER_A.branch1 });
+  expect(fixture.email.length).toBeGreaterThan(40);
+  await openUsers(page, baseURL);
+  const rows = page.getByTestId("user-row");
+  expect(await rows.count()).toBeGreaterThan(1);
+  for (const row of await rows.all()) {
+    const email = row.locator("td").nth(1);
+    const actions = row.locator("td").last();
+    // One line box in the email cell's content (the cell itself is as tall as its row).
+    const lines = await email.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    });
+    expect(lines).toBe(1);
+    // The actions cell holds one button and nothing else.
+    expect(await actions.locator("button").count()).toBe(1);
+    const button = (await actions.getByTestId("user-actions").boundingBox())!;
+    const content = await actions.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const b = range.getBoundingClientRect();
+      return b.height;
+    });
+    expect(content).toBeLessThanOrEqual(button.height + 1);
+  }
+  await noOverflow(page);
+  // The menu offers the same actions as before.
+  await rowOf(page, fixture.email).getByTestId("user-actions").click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Sửa", "Ngừng hoạt động"]);
 });
