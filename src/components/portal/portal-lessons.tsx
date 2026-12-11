@@ -65,7 +65,7 @@ export function Tabs({ active, h }: { active: "lessons" | "syllabus" | "results"
   return (
     <nav
       aria-label={t("label")}
-      className="flex gap-1 rounded-lg bg-muted p-1"
+      className="flex min-w-0 gap-1 overflow-x-auto rounded-lg bg-muted p-1"
     >
       {tabs.map((tab) => (
         <Link
