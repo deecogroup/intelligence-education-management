@@ -1,267 +1,233 @@
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { GroupedBars, SeriesSwatch, type ChartGroup, type ChartSeries } from "@/components/charts/grouped-bars";
-import { branchGroups, changeText, compactVnd, monthlyGroups, periodChange } from "@/features/finance-reports/pay-commission-chart";
-import type { CommissionCell, PayCell } from "@/features/finance-reports/pay-commission-model";
-import { payCommissionQuery } from "@/features/finance-reports/pay-commission-params";
+import type { ReactNode } from "react";
+import { BarList, type BarListItem } from "@/components/charts/bar-list";
+import { DashboardPanel, PanelGrid } from "@/components/charts/dashboard-panel";
+import { filterHref } from "@/components/charts/filter-bar";
+import { changeText, compactVnd, periodChange } from "@/components/charts/figures";
+import { deltaTone, KpiRow, KpiTile, type KpiDelta } from "@/components/charts/kpi-tile";
+import { TrendLine, type TrendLineGroup, type TrendLineSeries } from "@/components/charts/trend-line";
+import { branchGroups, rankBranches, sharePercent, trendSections } from "@/features/finance-reports/pay-commission-chart";
 import type { PayCommissionReport } from "@/features/finance-reports/pay-commission-service";
-import { COMMISSION_SERIES, PAY_SERIES, toggleHidden, visibleOf, type FinanceSeries, type ReportSection, type SeriesKey } from "@/features/finance-reports/series";
+import { TREND_SERIES, type DrillKind } from "@/features/finance-reports/series";
 import { formatVnd } from "@/lib/format/money";
-import { cn } from "@/lib/utils";
-import { CommissionTable, PayTable } from "./pay-commission-tables";
 
-// Reports > Finance > Pay and commission, chart-first (issues #170 and #328, docs/specs/reports.md): per
-// section the figure cards (range totals with the change against the previous period of the same
-// length), one monthly chart (a group per month, one bar per series of the registry, never stacked or
-// added), with several branches a comparison chart, then the data tables folded away as the text
-// alternative. Server components, no client state. Approved = solid; drafts and not-yet-filed amounts
-// are grey with a pattern and always carry their word ("Tạm tính", "Bản nháp"). A section the caller
-// may not read is never rendered (HR: no commission anywhere in the HTML).
+// Reports > Finance > Pay and commission as an analytics dashboard (issues #170, #328, #387, docs/design/report-dashboards.md):
+// tiles with a change chip and a sparkline over the selected months (approved pay, approved commission, provisional pay,
+// commission drafts, commission not yet on a statement), a trend line of the two approved measures when they are of similar
+// size (else the smaller is tile-only), a ranked branch list per measure, then the data tables folded away as the text
+// alternative. Server components, no client state. Approved = solid; drafts and not-yet-filed amounts are never added into an
+// approved figure: they have their own tiles, carry their word ("Tạm tính", "Bản nháp") and mark a month on the trend with a
+// hollow dashed point. A section the caller may not read is never rendered (HR: no commission anywhere in the HTML).
+// The data is the same two service calls as before (the range and the previous period), so no extra queries.
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
-const LINK_CLASS = "rounded-md underline underline-offset-4 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none";
+const TOP_BRANCHES = 6;
+const PATH = "/staff/reports/pay-commission";
+const SECTION_LINK = "inline-flex min-h-touch items-center rounded-md px-1 text-sm font-medium text-primary-text underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8";
 
-export type DrillHref = (kind: NonNullable<FinanceSeries<unknown>["drill"]>, month: string, branchId: string | null) => string | null;
-type Scope = { branchId: string | null; from: string; to: string; hide: SeriesKey[] };
-type Props = { report: PayCommissionReport; previous: PayCommissionReport; showBranch: boolean; scope: Scope; hrefOf: DrillHref; currentMonth: string };
+export type DrillHref = (kind: NonNullable<DrillKind>, month: string, branchId: string | null) => string | null;
+export type PayCommissionView = { branchId: string | null; from: string; to: string; months: number | null };
+type Props = { report: PayCommissionReport; previous: PayCommissionReport; showBranch: boolean; view: PayCommissionView; hrefOf: DrillHref; currentMonth: string; tableOpen: boolean; tables: ReactNode };
 
-function Block<C>({
-  id,
-  title,
-  intro,
-  series,
-  section,
-  total,
-  previousTotal,
-  months,
-  branches,
-  showBranch,
-  scope,
-  hrefOf,
-  currentMonth,
-  previousRange,
-  warning,
-  extraCards,
-  tables,
-}: {
-  id: ReportSection;
-  title: string;
-  intro: string;
-  series: readonly FinanceSeries<C>[];
-  section: { rows: ({ branchId: string; month: string } & C)[]; byMonth: Record<string, C> };
-  total: C;
-  previousTotal: C;
-  months: string[];
-  branches: { id: string; name: string }[];
-  showBranch: boolean;
-  scope: Scope;
-  hrefOf: DrillHref;
-  currentMonth: string;
-  previousRange: { from: string; to: string };
-  warning?: ReactNode;
-  extraCards?: ReactNode;
-  tables: ReactNode;
-}) {
+type Totals = { approvedVnd: number; draftVnd: number };
+
+export function PayCommissionDashboard({ report, previous, showBranch, view, hrefOf, currentMonth, tableOpen, tables }: Props) {
   const t = useTranslations("payCommissionReport");
+  const r = useTranslations("reportDashboard");
+  const { pay, commission } = report;
+  const before = previous.commission;
   const monthText = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });
   const short = (n: number) => {
     const c = compactVnd(n);
-    return (n < 0 ? "−" : "") + t(`charts.compact.${c.unit}`, { value: number.format(Math.abs(c.value)) });
+    return t(`charts.compact.${c.unit}`, { value: number.format(Math.abs(c.value)) });
   };
-  const label = (s: FinanceSeries<C>) => t(`charts.series.${s.i18nKey}.label`);
-  const singleMonth = scope.from === scope.to;
-  const shown = visibleOf(series, scope.hide);
-  const chartSeries: ChartSeries[] = shown.map((s) => ({ key: s.key, label: label(s), shortLabel: t(`charts.series.${s.i18nKey}.short`), color: s.color, pattern: s.pattern }));
-  const cellOf = (s: FinanceSeries<C>, value: number, scopeName: string, month: string | null, branchId: string | null, testId: string) => ({
-    seriesKey: s.key,
-    value,
-    valueText: short(value),
-    href: s.drill && month ? hrefOf(s.drill, month, branchId) : null,
-    ariaLabel: t("charts.cellLabel", { series: label(s), scope: scopeName, amount: formatVnd(value) }),
-    testId,
-  });
-  const monthGroups: ChartGroup[] = monthlyGroups(months, section, shown).map((g) => ({
-    key: g.key,
-    label: monthText(g.key),
-    shortLabel: t(g.key.endsWith("-01") || g.key === months[0] ? "charts.monthTinyYear" : "charts.monthTiny", { month: Number(g.key.slice(5)), year: g.key.slice(2, 4) }),
-    cells: shown.map((s) => cellOf(s, g.values[s.key], monthText(g.key), g.key, scope.branchId, `pc-bar-${s.key}-${g.key}`)),
+  const singleMonth = view.from === view.to;
+  const includesOpenMonth = view.to === currentMonth;
+  const range = { from: shortMonth(view.from), to: shortMonth(view.to) };
+  const tableHref = `${filterHref(PATH, { branch: view.branchId, ...(view.months ? { months: view.months } : { from: view.from, to: view.to }), table: 1 })}#pc-data`;
+
+  const sparkLabel = (v: number[]) => r("sparkSummary", { count: v.length, from: short(v[0]), to: short(v[v.length - 1]) });
+  const delta = (current: number, prior: number): KpiDelta => {
+    const x = changeText(periodChange(current, prior));
+    if (x.kind === "previousZero") return { direction: "previousZero", text: r("previousZero"), srText: r("srPreviousZero"), tone: "neutral" };
+    if (x.kind === "none") return { direction: "flat", text: r("deltaPercent", { sign: "", percent: 0 }), srText: r("srFlat"), tone: "neutral" };
+    const sign = x.kind === "up" ? "+" : "−";
+    return {
+      direction: x.kind,
+      text: r("deltaPercent", { sign, percent: number.format(x.percent) }),
+      srText: r(x.kind === "up" ? "srUp" : "srDown", { amount: formatVnd(x.change), percent: number.format(x.percent) }),
+      // Pay and commission are costs: neither a rise nor a fall is good or bad news by itself.
+      tone: deltaTone(x.kind, null),
+    };
+  };
+
+  type Tile = { key: string; label: string; note?: ReactNode; value: number; prior: number; spark: number[]; provisional?: string; drill: DrillKind };
+  const monthly = (pick: (m: string) => number) => report.months.map(pick);
+  const payUnpriced = pay.total.unpricedLineCount;
+  const tiles: Tile[] = [
+    { key: "pay-approved", label: t("tiles.payApproved"), value: pay.total.approvedVnd, prior: previous.pay.total.approvedVnd, spark: monthly((m) => pay.byMonth[m]?.approvedVnd ?? 0), provisional: includesOpenMonth ? r("provisional") : undefined, drill: "payroll-periods" },
+    ...(commission && before
+      ? [{ key: "commission-approved", label: t("tiles.commissionApproved"), value: commission.total.approvedVnd, prior: before.total.approvedVnd, spark: monthly((m) => commission.byMonth[m]?.approvedVnd ?? 0), provisional: includesOpenMonth ? r("provisional") : undefined, drill: "commission-statements" as const }]
+      : []),
+    {
+      key: "pay-draft",
+      label: t("tiles.payDraft"),
+      note: (
+        <>
+          {t("tiles.payDraftNote")}
+          {payUnpriced > 0 ? (
+            <span className="block" data-testid="pc-kpi-pay-unpriced">
+              {t("tiles.unpriced", { count: payUnpriced })}
+            </span>
+          ) : null}
+        </>
+      ),
+      value: pay.total.draftVnd,
+      prior: previous.pay.total.draftVnd,
+      spark: monthly((m) => pay.byMonth[m]?.draftVnd ?? 0),
+      provisional: r("provisional"),
+      drill: "payroll-periods",
+    },
+    ...(commission && before
+      ? [
+          { key: "commission-draft", label: t("tiles.commissionDraft"), note: t("tiles.commissionDraftNote"), value: commission.total.draftVnd, prior: before.total.draftVnd, spark: monthly((m) => commission.byMonth[m]?.draftVnd ?? 0), provisional: t("tiles.draftWord"), drill: "commission-statements" as const },
+          { key: "commission-unfiled", label: t("tiles.commissionUnfiled"), note: t("tiles.commissionUnfiledNote"), value: commission.total.unfiledVnd, prior: before.total.unfiledVnd, spark: monthly((m) => commission.byMonth[m]?.unfiledVnd ?? 0), provisional: r("provisional"), drill: "commission-lines" as const },
+        ]
+      : []),
+  ];
+
+  // Trend: approved pay and approved commission, only the ones of similar size (the smaller is a tile).
+  const sections = trendSections(pay.total.approvedVnd, commission ? commission.total.approvedVnd : null);
+  const trendDefs = TREND_SERIES.filter((s) => sections.includes(s.section));
+  const trendSeries: TrendLineSeries[] = trendDefs.map((s, i) => ({
+    key: s.key,
+    label: t(`trend.series.${s.i18nKey}`),
+    color: s.color,
+    line: s.line,
+    marker: s.marker,
+    area: i === 0,
   }));
-  const names = new Map(branches.map((b) => [b.id, b.name]));
-  const compare = showBranch && branches.length > 1;
-  const branchChart: ChartGroup[] = compare
-    ? branchGroups(branches, section, shown).map((g) => ({
-        key: g.key,
-        label: names.get(g.key) ?? "",
-        cells: shown.map((s) => cellOf(s, g.values[s.key], names.get(g.key) ?? "", singleMonth ? scope.from : null, g.key, `pc-bar-branch-${s.key}-${g.key}`)),
-      }))
-    : [];
-  const changeLine = (cur: number, prev: number) => {
-    const c = changeText(periodChange(cur, prev));
-    if (c.kind === "previousZero") return t("charts.previousZero");
-    if (c.kind === "none") return t("charts.changeNone");
-    const msg = (change: string) => t(c.kind === "up" ? "charts.changeUp" : "charts.changeDown", { change, percent: c.percent });
+  const approvedOf = (section: "pay" | "commission", m: string) => (section === "pay" ? pay.byMonth[m]?.approvedVnd : commission?.byMonth[m]?.approvedVnd) ?? 0;
+  const trendGroups: TrendLineGroup[] = report.months.map((m, i) => {
+    const current = m === currentMonth;
+    const note = current ? t("charts.currentMonthOpen") : undefined;
+    const pc = pay.byMonth[m];
+    const cc = commission?.byMonth[m];
+    const provisionalOf = (section: "pay" | "commission") => (section === "pay" ? !!pc?.provisional : !!cc?.provisional);
+    const parts = [
+      ...trendSeries.map((s, k) => t("trend.pointLabel", { series: s.label, amount: formatVnd(approvedOf(trendDefs[k].section, m)) })),
+      ...(pc && pc.draftVnd > 0 ? [t("trend.provisionalPay", { amount: formatVnd(pc.draftVnd) })] : []),
+      ...(cc && cc.draftVnd > 0 ? [t("trend.provisionalDraft", { amount: formatVnd(cc.draftVnd) })] : []),
+      ...(cc && cc.unfiledVnd > 0 ? [t("trend.provisionalUnfiled", { amount: formatVnd(cc.unfiledVnd) })] : []),
+    ];
+    const href = sections
+      .map((s) => (approvedOf(s, m) > 0 || provisionalOf(s) ? hrefOf(s === "pay" ? "payroll-periods" : "commission-statements", m, view.branchId) : null))
+      .find((h) => h !== null) ?? null;
+    return {
+      key: m,
+      shortLabel: t(i === 0 || m.endsWith("-01") ? "charts.monthTinyYear" : "charts.monthTiny", { month: Number(m.slice(5)), year: m.slice(2, 4) }),
+      current,
+      note,
+      href,
+      ariaLabel: `${monthText(m)}: ${parts.join("; ")}${sections.some(provisionalOf) ? `. ${t("trend.provisionalMonth")}` : ""}${note ? `. ${note}` : ""}`,
+      testId: `pc-month-${m}`,
+      points: trendDefs.map((s) => ({ seriesKey: s.key, value: approvedOf(s.section, m), valueText: short(approvedOf(s.section, m)), provisional: provisionalOf(s.section) })),
+    };
+  });
+  const dropped = commission && sections.length === 1 ? (sections[0] === "pay" ? "commission" : "pay") : null;
+  const subtitleKey = sections.length === 2 ? "subtitleBoth" : sections[0] === "pay" ? "subtitlePay" : "subtitleCommission";
+
+  // Branch panels: approved amount per branch, largest first, with its share of the approved total; the provisional part is in
+  // the accessible name, never in the bar.
+  const compare = showBranch && report.branches.length > 1;
+  const branchPanel = <C extends Totals>(section: "pay" | "commission", data: { rows: ({ branchId: string; month: string } & C)[]; byMonth: Record<string, C> } | null) => {
+    if (!data) return null;
+    const measures = [
+      { key: "approved", value: (c: C) => c.approvedVnd },
+      { key: "draft", value: (c: C) => c.draftVnd },
+    ];
+    const groups = new Map(branchGroups(report.branches, data, measures).map((g) => [g.key, g.values]));
+    const ranked = rankBranches(report.branches, new Map([...groups].map(([k, v]) => [k, v.approved])), TOP_BRANCHES);
+    const seriesName = t(`trend.series.${section}`);
+    const row = (key: string, name: string, approved: number, provisional: number, href: string | null, testId: string): BarListItem => {
+      const percent = sharePercent(approved, ranked.total);
+      return {
+        key,
+        label: name,
+        value: approved,
+        valueText: percent === null ? short(approved) : t("branches.valueShare", { amount: short(approved), percent }),
+        href: href && approved + provisional > 0 ? href : null,
+        ariaLabel: t(provisional > 0 ? "branches.labelProvisional" : "branches.label", { branch: name, series: seriesName, amount: formatVnd(approved), provisional: formatVnd(provisional) }),
+        testId,
+      };
+    };
+    const drill = section === "pay" ? "payroll-periods" : "commission-statements";
+    const items: BarListItem[] = [
+      ...ranked.top.map((b) => row(b.id, b.name, b.value, groups.get(b.id)?.draft ?? 0, singleMonth ? hrefOf(drill, view.from, b.id) : null, `pc-bar-branch-${section}-approved-${b.id}`)),
+      ...(ranked.rest ? [row("rest", t("branches.rest", { count: ranked.rest.count }), ranked.rest.value, 0, tableHref, `pc-bar-branch-${section}-rest`)] : []),
+    ];
     return (
-      <>
-        <span aria-hidden="true">
-          {c.kind === "up" ? "▲ " : "▼ "}
-          {msg(short(c.change))}
-        </span>
-        <span className="sr-only">{msg(formatVnd(c.change))}</span>
-      </>
+      <DashboardPanel key={section} testId={`pc-branches-${section}`} title={t(section === "pay" ? "branches.payTitle" : "branches.commissionTitle")} subtitle={t("branches.subtitle", range)}>
+        <BarList framed={false} items={items} caption={t(section === "pay" ? "branches.payCaption" : "branches.commissionCaption")} testId={`pc-chart-${section}-branches`} />
+      </DashboardPanel>
     );
   };
-  const cardHref = (s: FinanceSeries<C>) => (s.drill && singleMonth ? hrefOf(s.drill, scope.from, scope.branchId) : null);
-  const legendHref = (key: SeriesKey) => {
-    const next = toggleHidden(scope.hide, key, id);
-    return next ? `/staff/reports/pay-commission${payCommissionQuery({ branchId: scope.branchId, from: scope.from, to: scope.to, hide: next })}` : null;
-  };
 
   return (
-    <section aria-labelledby={`pc-${id}-title`} className="flex flex-col gap-3" data-testid={`pc-section-${id}`}>
-      <h2 id={`pc-${id}-title`} className="text-lg font-semibold">
-        {title}
-      </h2>
-      <p className="text-sm text-muted-foreground">{intro}</p>
-      <dl aria-label={t("charts.kpiLabel", { section: title })} className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
-        {series.map((s) => {
-          const value = s.value(total);
-          const href = value > 0 ? cardHref(s) : null;
-          const figure = (
-            <>
-              <span aria-hidden="true">{short(value)}</span>
-              <span className="sr-only">{formatVnd(value)}</span>
-            </>
-          );
+    <>
+      <KpiRow testId="pc-totals">
+        {tiles.map((x) => {
+          const href = x.value > 0 && singleMonth ? hrefOf(x.drill as NonNullable<DrillKind>, view.from, view.branchId) : null;
           return (
-            <div key={s.key} className="min-w-0 rounded-lg border p-3" data-testid={`pc-kpi-${s.key}`} data-series={s.key}>
-              <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <SeriesSwatch color={s.color} pattern={s.pattern} />
-                {label(s)}
-              </dt>
-              <dd className="mt-1 text-xl font-semibold tabular-nums break-words lg:text-2xl" data-testid={`pc-kpi-value-${s.key}`} data-vnd={value}>
-                {href ? (
-                  <Link href={href} className={cn("inline-flex min-h-touch items-center lg:min-h-8", LINK_CLASS)}>
-                    {figure}
-                  </Link>
-                ) : (
-                  figure
-                )}
-              </dd>
-              <dd className="mt-1 text-xs text-muted-foreground" data-testid={`pc-kpi-change-${s.key}`}>
-                {changeLine(value, s.value(previousTotal))}
-              </dd>
-            </div>
+            <KpiTile
+              key={x.key}
+              testId={`pc-kpi-${x.key}`}
+              label={x.label}
+              note={x.note}
+              value={short(x.value)}
+              valueFull={formatVnd(x.value)}
+              delta={delta(x.value, x.prior)}
+              spark={singleMonth ? undefined : x.spark}
+              sparkLabel={singleMonth ? undefined : sparkLabel(x.spark)}
+              provisionalLabel={x.provisional}
+              href={href}
+            />
           );
         })}
-        {extraCards}
-      </dl>
-      <p className="text-xs text-muted-foreground">
-        <span data-testid={`pc-previous-period-${id}`}>{t("charts.previousPeriod", { from: shortMonth(previousRange.from), to: shortMonth(previousRange.to) })}</span>
-        {scope.to === currentMonth ? (
-          <span className="block" data-testid={`pc-current-month-note-${id}`}>
-            {t("charts.currentMonthOpen")}
-          </span>
-        ) : null}
-      </p>
-      {warning}
-      <ul aria-label={t("charts.legendLabel")} className="flex flex-wrap gap-2" data-testid={`pc-legend-${id}`}>
-        {series.map((s) => {
-          const isHidden = scope.hide.includes(s.key);
-          const href = legendHref(s.key);
-          const content = (
-            <>
-              <SeriesSwatch color={s.color} pattern={s.pattern} outline={isHidden} />
-              <span className={cn("text-sm", isHidden && "text-muted-foreground line-through")}>{label(s)}</span>
-            </>
-          );
-          const cls = "inline-flex min-h-touch items-center gap-2 rounded-md border px-3 lg:min-h-8";
-          const common = { "data-testid": `pc-legend-${s.key}`, "data-state": isHidden ? "hidden" : "shown" } as const;
-          return (
-            <li key={s.key}>
-              {href ? (
-                <Link href={href} aria-label={t(isHidden ? "charts.showSeries" : "charts.hideSeries", { series: label(s) })} className={cn(cls, "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none")} {...common}>
-                  {content}
-                </Link>
-              ) : (
-                <span className={cls} {...common}>
-                  {content}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <p className="text-xs text-muted-foreground">{t("charts.legendHint")}</p>
-      <GroupedBars series={chartSeries} groups={monthGroups} layout="columns-from-lg" caption={t("charts.monthlyCaption", { section: title })} testId={`pc-chart-${id}`} />
-      {compare ? <GroupedBars series={chartSeries} groups={branchChart} layout="rows" caption={t("charts.branchesCaption", { section: title })} testId={`pc-chart-${id}-branches`} /> : null}
-      <details className="group" data-testid={`pc-data-${id}`}>
-        <summary className="inline-flex min-h-touch cursor-pointer items-center rounded-md border px-4 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-10">
-          {t("charts.showTable")}
-        </summary>
-        <div className="mt-4">{tables}</div>
-      </details>
-    </section>
-  );
-}
+      </KpiRow>
 
-export function PayCharts({ report, previous, showBranch, scope, hrefOf, currentMonth }: Props) {
-  const t = useTranslations("payCommissionReport");
-  const pay = report.pay;
-  const unpriced = pay.total.unpricedLineCount;
-  return (
-    <Block<PayCell>
-      id="pay"
-      title={t("pay.title")}
-      intro={t("pay.intro")}
-      series={PAY_SERIES}
-      section={pay}
-      total={pay.total}
-      previousTotal={previous.pay.total}
-      months={report.months}
-      branches={report.branches}
-      showBranch={showBranch}
-      scope={scope}
-      hrefOf={hrefOf}
-      currentMonth={currentMonth}
-      previousRange={{ from: previous.from, to: previous.to }}
-      extraCards={
-        unpriced > 0 ? (
-          <div className="min-w-0 rounded-lg border border-warning/40 bg-warning/10 p-3">
-            <dt className="text-xs text-muted-foreground">{t("columns.unpricedLines")}</dt>
-            <dd className="mt-1 text-xl font-semibold tabular-nums break-words lg:text-2xl" data-testid="pc-kpi-pay-unpriced">
-              {t("unpriced", { count: unpriced })}
-            </dd>
+      <DashboardPanel
+        testId="pc-trend"
+        title={t("trend.title")}
+        subtitle={t(`trend.${subtitleKey}`, range)}
+        helpLabel={t("help")}
+        help={
+          <div className="flex flex-col gap-2">
+            <p>{commission !== null ? t("intro") : t("introPayOnly")}</p>
+            <p>{t(commission !== null ? "trend.hint" : "trend.hintPay")}</p>
+            {dropped ? <p data-testid="pc-trend-tile-only">{t("trend.tileOnly", { series: t(`trend.series.${dropped}`), other: t(`trend.series.${dropped === "pay" ? "commission" : "pay"}`) })}</p> : null}
+            <p data-testid="pc-previous-period">{t("charts.previousPeriod", { from: shortMonth(previous.from), to: shortMonth(previous.to) })}</p>
           </div>
-        ) : null
-      }
-      tables={<PayTable months={report.months} branches={report.branches} pay={pay} />}
-    />
-  );
-}
+        }
+        actions={
+          <Link href={tableHref} className={SECTION_LINK}>
+            {t("charts.showTable")}
+          </Link>
+        }
+      >
+        <TrendLine series={trendSeries} groups={trendGroups} axisText={short} caption={t("trend.caption")} testId="pc-chart" />
+      </DashboardPanel>
 
-export function CommissionCharts({ report, previous, showBranch, scope, hrefOf, currentMonth }: Props) {
-  const t = useTranslations("payCommissionReport");
-  const commission = report.commission;
-  const before = previous.commission;
-  if (commission === null || before === null) return null;
-  return (
-    <Block<CommissionCell>
-      id="commission"
-      title={t("commission.title")}
-      intro={t("commission.intro")}
-      series={COMMISSION_SERIES}
-      section={commission}
-      total={commission.total}
-      previousTotal={before.total}
-      months={report.months}
-      branches={report.branches}
-      showBranch={showBranch}
-      scope={scope}
-      hrefOf={hrefOf}
-      currentMonth={currentMonth}
-      previousRange={{ from: previous.from, to: previous.to }}
-      tables={<CommissionTable months={report.months} branches={report.branches} commission={commission} />}
-    />
+      {compare ? <PanelGrid>
+          {branchPanel("pay", pay)}
+          {branchPanel("commission", commission)}
+        </PanelGrid> : null}
+
+      <details id="pc-data" className="group scroll-mt-4 rounded-xl border bg-card p-3 shadow-sm lg:p-5" open={tableOpen} data-testid="pc-data">
+        <summary className="min-h-touch cursor-pointer text-sm font-medium text-primary-text lg:min-h-8">{t("charts.showTable")}</summary>
+        <div className="flex flex-col gap-6 pt-2">{tables}</div>
+      </details>
+    </>
   );
 }

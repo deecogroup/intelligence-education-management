@@ -5174,7 +5174,8 @@
       "from": "Từ tháng",
       "to": "Đến tháng",
       "apply": "Xem báo cáo",
-      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+      "presetsLabel": "Khoảng thời gian"
     },
     "monthLabel": "Tháng {month}/{year}",
     "monthShort": "{month}/{year}",
@@ -5273,7 +5274,52 @@
       "totals": "Tổng cộng",
       "monthTotal": "Cộng {month}",
       "note": "Tạm tính là số chưa duyệt, còn có thể thay đổi; không cộng vào số đã duyệt."
-    }
+    },
+    "subtitle": "Lương giáo viên và hoa hồng theo tháng và chi nhánh, số đã duyệt tách khỏi số tạm tính.",
+    "subtitleRange": "Từ tháng {from} đến tháng {to}",
+    "tiles": {
+      "payApproved": "Lương đã duyệt",
+      "commissionApproved": "Hoa hồng đã duyệt",
+      "payDraft": "Lương tạm tính",
+      "payDraftNote": "Phiếu lương chưa duyệt",
+      "commissionDraft": "Hoa hồng bản nháp",
+      "commissionDraftNote": "Bảng chưa duyệt",
+      "commissionUnfiled": "Chưa vào bảng",
+      "commissionUnfiledNote": "Hoa hồng chưa lập bảng",
+      "draftWord": "Bản nháp",
+      "unpriced": "{count, number} dòng chưa có đơn giá"
+    },
+    "trend": {
+      "title": "Diễn biến theo tháng",
+      "subtitleBoth": "Lương và hoa hồng đã duyệt, từ tháng {from} đến tháng {to}",
+      "subtitlePay": "Lương đã duyệt, từ tháng {from} đến tháng {to}",
+      "subtitleCommission": "Hoa hồng đã duyệt, từ tháng {from} đến tháng {to}",
+      "caption": "Lương và hoa hồng đã duyệt theo tháng",
+      "series": {
+        "pay": "Lương đã duyệt",
+        "commission": "Hoa hồng đã duyệt"
+      },
+      "pointLabel": "{series} {amount}",
+      "provisionalPay": "Lương tạm tính {amount}",
+      "provisionalDraft": "Hoa hồng bản nháp {amount}",
+      "provisionalUnfiled": "Hoa hồng chưa vào bảng {amount}",
+      "provisionalMonth": "Tháng có số tạm tính",
+      "tileOnly": "{series} nhỏ hơn nhiều so với {other} nên chỉ có ở ô số liệu, không vẽ chung một biểu đồ.",
+      "hint": "Đường chỉ vẽ số đã duyệt. Số tạm tính (bản nháp, hoa hồng chưa vào bảng) có ở các ô số liệu và không cộng vào số đã duyệt; tháng có số tạm tính đánh dấu bằng điểm rỗng viền đứt.",
+      "hintPay": "Đường chỉ vẽ số đã duyệt. Số tạm tính (phiếu lương nháp) có ở ô số liệu và không cộng vào số đã duyệt; tháng có số tạm tính đánh dấu bằng điểm rỗng viền đứt."
+    },
+    "branches": {
+      "payTitle": "Lương theo chi nhánh",
+      "commissionTitle": "Hoa hồng theo chi nhánh",
+      "subtitle": "Số đã duyệt, từ tháng {from} đến tháng {to}",
+      "payCaption": "Lương đã duyệt theo chi nhánh",
+      "commissionCaption": "Hoa hồng đã duyệt theo chi nhánh",
+      "valueShare": "{amount} · {percent}%",
+      "rest": "Các chi nhánh còn lại ({count, number})",
+      "label": "{branch}: {series} {amount}",
+      "labelProvisional": "{branch}: {series} {amount}; tạm tính {provisional}"
+    },
+    "help": "Giải thích"
   },
   "cashReport": {
     "charts": {

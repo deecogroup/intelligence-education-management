@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMISSION_SERIES, PAY_SERIES } from "@/features/finance-reports/series";
+import { TREND_SERIES } from "@/features/finance-reports/series";
 import { CASH_CHART_SERIES } from "@/features/finance-reports/cash-series";
 import { EARNED_CHART_SERIES } from "@/features/finance-reports/earned-series";
 import type { LineStyle, MarkerShape } from "./trend-line";
@@ -15,8 +15,6 @@ import { PATTERN_CLASS, type ChartColor, type ChartPattern } from "./chart-style
 // colour must therefore differ in pattern, and the dots must stay coarser than the stripes.
 type Cfg = { color: ChartColor; pattern: ChartPattern };
 const CHARTS: Record<string, readonly Cfg[]> = {
-  "pay report: pay": PAY_SERIES,
-  "pay report: commission": COMMISSION_SERIES,
   "cash report": CASH_CHART_SERIES,
   "student report": STUDENT_REPORT_SERIES,
   "owner money overview: revenue": moneyChartSeries("revenue"),
@@ -35,6 +33,7 @@ const CHARTS: Record<string, readonly Cfg[]> = {
 type LineCfg = Cfg & { line: LineStyle; marker: MarkerShape };
 const LINE_CHARTS: Record<string, readonly LineCfg[]> = {
   "earned report": EARNED_CHART_SERIES,
+  "pay report": TREND_SERIES,
 };
 
 describe("trend line series", () => {

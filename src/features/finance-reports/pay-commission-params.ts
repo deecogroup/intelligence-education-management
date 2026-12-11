@@ -1,3 +1,6 @@
+import type { PresetMonths } from "@/components/charts/filter-bar";
+import { PRESET_MONTHS } from "@/components/charts/filter-bar";
+import { addMonths, parseCashParams, type CashReportParams } from "./cash-params";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { allowedBranchIdsFor } from "@/lib/permissions/map";
 
@@ -31,4 +34,34 @@ export function payrollDrillHref(opts: { canPayroll: boolean; month: string; bra
   if (!opts.canPayroll) return null;
   if (opts.branchId !== null && !(opts.readableBranchIds.length === 1 && opts.readableBranchIds[0] === opts.branchId)) return null;
   return `/staff/payroll?month=${opts.month}`;
+}
+
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+/** `months=` (1, 3, 6 or 12): a valid value is a preset; anything else is ignored. */
+function parsePresetMonths(v: string | string[] | undefined): PresetMonths | null {
+  const n = Number((first(v) ?? "").trim());
+  return (PRESET_MONTHS as readonly number[]).includes(n) ? (n as PresetMonths) : null;
+}
+
+/** The preset whose range (that many months ending with `currentMonth`) is exactly `from`..`to`, or null. */
+function presetOfRange(from: string, to: string, currentMonth: string): PresetMonths | null {
+  if (to !== currentMonth) return null;
+  return PRESET_MONTHS.find((n) => addMonths(currentMonth, 1 - n) === from) ?? null;
+}
+
+export type PayCommissionParams = CashReportParams & { months: PresetMonths | null };
+
+/**
+ * The URL state: `parseCashParams` plus the optional `months` preset (1, 3, 6 or 12 months ending with the current month,
+ * docs/specs/reports.md section 1a), which wins over `from`/`to` and is resolved here once. Without it the range is read as
+ * before and the preset whose range it equals is the active one.
+ * TODO(PR 407): `parseCashParams` will return `months` itself once PR 407 (cash collected) merges; then drop this wrapper and
+ * the local `parsePresetMonths`/`presetOfRange` copies and use that parser.
+ */
+export function parsePayCommissionParams(raw: Record<string, string | string[] | undefined>, currentMonth: string): PayCommissionParams {
+  const base = parseCashParams(raw, currentMonth);
+  const preset = parsePresetMonths(raw.months);
+  if (preset !== null) return { ...base, from: addMonths(currentMonth, 1 - preset), to: currentMonth, months: preset };
+  return { ...base, months: presetOfRange(base.from, base.to, currentMonth) };
 }

@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { commissionCell, emptyCommissionCell, emptyPayCell, payCell } from "./pay-commission-model";
-import { COMMISSION_SERIES, PAY_SERIES, parseHiddenSeries, toggleHidden, visibleOf } from "./series";
+import { COMMISSION_SERIES, PAY_SERIES, parseHiddenSeries, toggleHidden, TREND_SERIES, visibleOf } from "./series";
 
 describe("registry", () => {
-  it("pay: approved and draft; commission: approved, draft and not-yet-filed, each with a distinct pattern", () => {
+  it("pay: approved and draft; commission: approved, draft and not-yet-filed", () => {
     expect(PAY_SERIES.map((s) => s.key)).toEqual(["pay-approved", "pay-draft"]);
     expect(COMMISSION_SERIES.map((s) => s.key)).toEqual(["commission-approved", "commission-draft", "commission-unfiled"]);
-    for (const list of [PAY_SERIES, COMMISSION_SERIES]) expect(new Set(list.map((s) => s.pattern)).size).toBe(list.length);
   });
-  it("provisional series are never solid, so colour is not the only signal", () => {
-    for (const s of [...PAY_SERIES, ...COMMISSION_SERIES]) expect(s.provisional ? s.pattern !== "solid" : s.pattern === "solid").toBe(true);
+  it("fills are solid; only provisional series use the light pattern, so colour is not the only signal", () => {
+    for (const s of [...PAY_SERIES, ...COMMISSION_SERIES]) expect(s.pattern).toBe(s.provisional ? "light" : "solid");
+  });
+  it("the trend lines are the two approved measures, solid, told apart by line style and marker", () => {
+    expect(TREND_SERIES.map((s) => s.key)).toEqual(["pay-approved", "commission-approved"]);
+    expect(TREND_SERIES.every((s) => s.pattern === "solid")).toBe(true);
+    expect(new Set(TREND_SERIES.map((s) => s.line)).size).toBe(2);
+    expect(new Set(TREND_SERIES.map((s) => s.marker)).size).toBe(2);
   });
   it("reads each value from its own field, never adding one series into another", () => {
     const p = payCell({ ...emptyPayCell(), approvedVnd: 7, draftVnd: 3 });
