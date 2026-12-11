@@ -1,18 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { parseHidden, toggleHidden } from "./series";
 import {
-  branchBarHref,
+  branchRowHref,
   branchFigures,
-  cardChanges,
   hasFigures,
   hasProvisional,
-  legendHref,
+  monthHref,
   monthlyFigures,
   ownMonthlyFigures,
   personFigures,
   personLinesHref,
   statementsHref,
-  trendBarHref,
+  splitPeriod,
+  sumFigures,
   trendMonths,
   type CommissionTrend,
   type TrendView,
@@ -64,15 +63,18 @@ describe("monthlyFigures", () => {
   });
 });
 
-describe("cardChanges", () => {
-  it("compares the last month with the one before", () => {
-    const c = cardChanges(monthlyFigures(trend));
-    expect(c.total).toMatchObject({ current: 2_200_000, previous: 1_500_000, change: 700_000, percent: 47 });
-    expect(c.tier).toMatchObject({ current: 0, previous: 200_000, change: -200_000 });
+describe("splitPeriod and sumFigures", () => {
+  it("splits the period from the one before it and sums each part", () => {
+    const f = monthlyFigures(trend);
+    const { current, previous } = splitPeriod(f, 2);
+    expect(current.map((x) => x.month)).toEqual(["2026-11", "2026-12"]);
+    expect(previous.map((x) => x.month)).toEqual(["2026-09", "2026-10"]);
+    expect(sumFigures(current)).toMatchObject({ approvedVnd: 1_000_000, draftVnd: 400_000, unfiledVnd: 2_300_000, totalVnd: 3_700_000, statementApprovedCount: 1, statementDraftCount: 1 });
+    expect(sumFigures(previous).totalVnd).toBe(0);
   });
-  it("has no percentage when the previous month is zero", () => {
-    const only: CommissionTrend = { months: trend.months, lines: trend.lines.filter((l) => l.month === "2026-12"), statements: [] };
-    expect(cardChanges(monthlyFigures(only)).total.percent).toBeNull();
+  it("has a shorter previous part when the read is short", () => {
+    expect(splitPeriod([1, 2, 3], 2)).toEqual({ current: [2, 3], previous: [1] });
+    expect(splitPeriod([1], 3)).toEqual({ current: [1], previous: [] });
   });
 });
 
@@ -83,6 +85,10 @@ describe("branchFigures and personFigures", () => {
     expect(b[0]).toMatchObject({ unfiledVnd: 300_000, totalVnd: 300_000 });
     expect(b[1]).toMatchObject({ draftVnd: -100_000, unfiledVnd: 2_000_000, totalVnd: 1_900_000 });
     expect(b[0].totalVnd + b[1].totalVnd).toBe(monthlyFigures(trend)[5].totalVnd);
+  });
+  it("sums a period of months for a branch and a person", () => {
+    expect(branchFigures(trend, ["2026-11", "2026-12"], [B1])[0]).toMatchObject({ approvedVnd: 1_000_000, draftVnd: -100_000, unfiledVnd: 2_000_000, totalVnd: 2_900_000 });
+    expect(personFigures(trend, ["2026-11", "2026-12"], B1, S1).totalVnd).toBe(2_900_000);
   });
   it("splits one person's month and flags provisional parts", () => {
     const p = personFigures(trend, "2026-12", B1, S1);
@@ -115,42 +121,22 @@ describe("ownMonthlyFigures (a salesperson)", () => {
   });
 });
 
-describe("series hide", () => {
-  it("drops unknown keys and never hides everything", () => {
-    expect(parseHidden("draft,zzz")).toEqual(["draft"]);
-    expect(parseHidden("approved,draft,unfiled")).toEqual([]);
-    expect(parseHidden(undefined)).toEqual([]);
-    expect(toggleHidden(["draft"], "unfiled")).toEqual(["draft", "unfiled"]);
-    expect(toggleHidden(["draft", "unfiled"], "approved")).toBeNull();
-    expect(toggleHidden(["draft"], "draft")).toEqual([]);
-    expect(toggleHidden([], "draft")).toEqual(["draft"]);
-  });
-});
-
 describe("links", () => {
-  const view: TrendView = { month: "2026-12", currentMonth: "2026-12", branchId: B1, hide: ["draft"] };
-  it("opens the statements of a month for approved and draft amounts, the overview for unfiled", () => {
-    expect(trendBarHref("approved", "2026-11", 1, view)).toBe(`/staff/commission/statements?month=2026-11&branch=${B1}`);
-    expect(trendBarHref("draft", "2026-11", 1, view)).toBe(`/staff/commission/statements?month=2026-11&branch=${B1}`);
-    expect(trendBarHref("unfiled", "2026-11", 1, view)).toBe(`/staff/commission?month=2026-11&branch=${B1}&hide=draft`);
+  const view: TrendView = { month: "2026-12", count: 6, currentMonth: "2026-12", branchId: B1 };
+  it("opens the statements of a month with approved or draft commission, keeping the period and branch", () => {
+    expect(monthHref("2026-11", { approvedVnd: 1, draftVnd: 0 }, view)).toBe(`/staff/commission/statements?month=2026-11&months=6&branch=${B1}`);
+    expect(monthHref("2026-11", { approvedVnd: 0, draftVnd: 5 }, view)).toBe(`/staff/commission/statements?month=2026-11&months=6&branch=${B1}`);
   });
-  it("never links zero, negative or the overview already open", () => {
-    expect(trendBarHref("approved", "2026-11", 0, view)).toBeNull();
-    expect(trendBarHref("draft", "2026-11", -5, view)).toBeNull();
-    expect(trendBarHref("unfiled", "2026-12", 10, view)).toBeNull();
-    expect(branchBarHref("approved", B2, 0, view)).toBeNull();
-    expect(personLinesHref({ month: "2026-12", salesUserId: S1, amount: 0 })).toBeNull();
+  it("never links zero, negative or draft-only-negative months", () => {
+    expect(monthHref("2026-11", { approvedVnd: 0, draftVnd: 0 }, view)).toBeNull();
+    expect(monthHref("2026-11", { approvedVnd: -1, draftVnd: -5 }, view)).toBeNull();
+    expect(branchRowHref(B2, 0, view)).toBeNull();
     expect(personLinesHref({ month: "2026-12", salesUserId: S1, amount: -1 })).toBeNull();
   });
-  it("opens a branch's statements or overview and a person's lines", () => {
-    expect(branchBarHref("approved", B2, 5, view)).toBe(`/staff/commission/statements?month=2026-12&branch=${B2}`);
-    expect(branchBarHref("unfiled", B2, 5, view)).toBe(`/staff/commission?month=2026-12&branch=${B2}&hide=draft`);
-    expect(personLinesHref({ month: "2026-12", branchId: B1, salesUserId: S1, amount: 9 })).toBe(`/staff/commission?month=2026-12&branch=${B1}&salesUserId=${S1}#commission-lines`);
-    expect(statementsHref({ month: "2026-05" })).toBe("/staff/commission/statements?month=2026-05");
-  });
-  it("builds legend links that toggle one series, none for the last visible one", () => {
-    expect(legendHref({ ...view, hide: ["draft", "unfiled"] }, "approved")).toBeNull();
-    expect(legendHref(view, "draft")).toBe(`/staff/commission?month=2026-12&branch=${B1}`);
-    expect(legendHref({ ...view, hide: [] }, "unfiled")).toBe(`/staff/commission?month=2026-12&branch=${B1}&hide=unfiled`);
+  it("opens a branch's overview of the same period and a person's lines of the period", () => {
+    expect(branchRowHref(B2, 5, view)).toBe(`/staff/commission?month=2026-12&months=6&branch=${B2}`);
+    expect(branchRowHref(B1, 5, view)).toBeNull();
+    expect(personLinesHref({ month: "2026-12", months: 3, branchId: B1, salesUserId: S1, amount: 5 })).toBe(`/staff/commission?month=2026-12&months=3&branch=${B1}&salesUserId=${S1}#commission-lines`);
+    expect(statementsHref({ month: "2026-12" })).toBe("/staff/commission/statements?month=2026-12");
   });
 });

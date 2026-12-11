@@ -17,7 +17,7 @@ import { fail, ok, type Result } from "@/lib/errors";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { tenantToday } from "@/lib/tenancy/today";
 import { commissionScope, salesMaySeeRuleColumns, unassignedBranchIds } from "./access";
-import { linesSchema, monthDateBounds, monthOfDate, monthUtcBounds, parseMonth, summarySchema, unassignedSchema } from "./form";
+import { linesSchema, monthOfDate, monthUtcBounds, parseMonth, spanDateBounds, summarySchema, unassignedSchema } from "./form";
 
 /** `today`: the tenant's date and zone when the caller already has them (saves a lookup). */
 export type CommissionDeps = { tx: Tx; now?: () => Date; today?: { today: string; timeZone: string } };
@@ -117,7 +117,7 @@ export async function getCommissionSummary(deps: CommissionDeps, ctx: Permission
   const when = await resolveMonth(deps, ctx, parsed.data.month);
   if (!when) return fail("commission.month_invalid");
   const branchIds = parsed.data.branchId ? [parsed.data.branchId.toLowerCase()] : scope.branchIds;
-  const { from, toExclusive } = monthDateBounds(when.month);
+  const { from, toExclusive } = spanDateBounds(when.month, parsed.data.span);
   const own = scope.ownUserId ? sql`and l.sales_user_id = ${scope.ownUserId}::uuid` : sql``;
 
   const rows = await run<{ branch_id: string; branch_name: string; sales_user_id: string; sales_name: string; base: string; amount: string; n: string }>(
@@ -196,7 +196,7 @@ export async function listCommissionLines(deps: CommissionDeps, ctx: PermissionC
     if (!known) return fail("commission.sales_user_invalid");
   }
   const showRules = ctx.role !== "sales" || (await salesMaySeeRuleColumns(tx));
-  const { from, toExclusive } = monthDateBounds(when.month);
+  const { from, toExclusive } = spanDateBounds(when.month, parsed.data.span);
   const who = salesUserId ? sql`and l.sales_user_id = ${salesUserId}::uuid` : sql``;
 
   const rows = await run<{
