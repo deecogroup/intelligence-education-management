@@ -231,7 +231,7 @@ export const TENANT_SETTINGS = {
   },
   /**
    * Defaults row 60 (#139): schedule changes one staff member makes within this many minutes of
-   * their first change go out as one message per student (app_schedule_notice_collect, 0126).
+   * their first change go out as one message per student (app_schedule_notice_collect, 0131).
    */
   "messaging.schedule_change_window_minutes": {
     kind: "integer",
@@ -249,7 +249,7 @@ export const TENANT_SETTINGS = {
   },
   /**
    * Defaults row 60 (#139): no schedule change message about a session more than this many days
-   * ahead (the portal timetable still shows the change; app_schedule_notice_student_items, 0126).
+   * ahead (the portal timetable still shows the change; app_schedule_notice_student_items, 0131).
    */
   "messaging.schedule_change_horizon_days": {
     kind: "integer",
@@ -868,6 +868,18 @@ export const SETTING_KEYS = Object.keys(TENANT_SETTINGS) as [
   SettingKey,
   ...SettingKey[],
 ];
+
+/**
+ * The only settings the anonymous context (sign-in pages and the parent/student portal) may read
+ * (#196, migration 0129, `app_setting_portal_readable()`; a DB test keeps the two lists equal).
+ * Any other key read there finds no row and reads as its default: read it in a staff or system
+ * context, or through a SECURITY DEFINER function, or add it here and in a migration.
+ */
+export const PORTAL_READABLE_SETTING_KEYS = [
+  "absence.portal_max_days_ahead",
+  "portal.students_see_payments",
+  "portal.link_valid_days",
+] as const satisfies readonly SettingKey[];
 
 type ValueOf<D> = D extends { kind: "integer"; nullable: true }
   ? number | null

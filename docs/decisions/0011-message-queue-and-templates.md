@@ -27,7 +27,7 @@ transition of the same row (§3e); business defaults in rows 235-238.
 Amended for #178 (migration `0112_staff_message`, same delegation): emails to staff logins
 (invitation, password reset; later the weekly owner summary) get their own table `staff_message`
 instead of a staff recipient kind on `message` (§9; replaces the "own recipient kind" plan of §2).
-Amended for #139 (migration `0126_schedule_notices`, same delegation): schedule change messages are
+Amended for #139 (migration `0131_schedule_notices`, same delegation): schedule change messages are
 about a `schedule_notice` (the changes one staff member made within a window), filed by a system
 job, and say what changed since the family was last told, computed at pickup (§3f); business
 defaults in rows 60 and 269-274.

@@ -651,7 +651,7 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
         ["sales", B2, "consent_request", true],
         ["sales", B2, "schedule_change", false],
         ["sales", B2, "absent_notice", false],
-        // 0126 (#139): only the system job files schedule_change (about a schedule_notice).
+        // 0131 (#139): only the system job files schedule_change (about a schedule_notice).
         ["teacher", B1, "schedule_change", false],
         ["teacher", B1, "absent_notice", true],
         ["teacher", B1, "makeup_reminder", true],

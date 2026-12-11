@@ -1352,7 +1352,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_receipt_detail(p_portal_account_id uuid, p_receipt_id uuid)",
       "app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
-      // 0126 (#139 AC4): marks of the account's own child's sessions (original time, added, room
+      // 0131 (#139 AC4): marks of the account's own child's sessions (original time, added, room
       // changed, substitute) from the schedule change log, through schedule_change_portal_read;
       // read-only, no names, reasons or notes.
       "app_portal_session_changes(p_portal_account_id uuid, p_student_id uuid, p_session_ids uuid[])",
@@ -1398,7 +1398,7 @@ describe("SECURITY DEFINER inventory", () => {
       // 0055 (#117 AC5, #164): ranks per branch for a month; revenue for those who read commission,
       // ranks only (no amounts) for sales, through commission_line's owner-role twin.
       "app_sales_leaderboard(p_month date, p_branch_ids uuid[])",
-      // 0126 (#139): the schedule notice job's entry point (system actor with every branch only):
+      // 0131 (#139): the schedule notice job's entry point (system actor with every branch only):
       // the only writer of schedule_notice and schedule_notice_change (the app has SELECT only);
       // returns ids only. And the worker's read of a schedule_change message's items (system actor
       // only, read-only): class and room names, times and kinds; never a teacher, reason or note.
@@ -1535,7 +1535,7 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_record_absence", pinned, true, "v"],
       // 0020_portal_consent: writes consent_record.
       ["app_portal_record_consent", pinned, true, "v"],
-      // 0126_schedule_notices (#139): session change marks, read-only.
+      // 0131_schedule_notices (#139): session change marks, read-only.
       ["app_portal_session_changes", pinned, true, "s"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
       // 0085_portal_attendance: attendance history and make-up credits, read-only.

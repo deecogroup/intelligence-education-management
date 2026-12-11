@@ -20,7 +20,7 @@ import { REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
 import { REAPPLY_0121, ROLLBACK_0121 } from "./rollback-0121";
 import { ACTIONS_0122, CLEAR_0122, DOWN_0122, REAPPLY_0122, ROLLBACK_0122, UP_0122 } from "./rollback-0122";
 import { REAPPLY_0124, ROLLBACK_0124 } from "./rollback-0124";
-import { DOWN_0126, UP_0126 } from "./rollback-0126";
+import { DOWN_0131, UP_0131 } from "./rollback-0131";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -397,7 +397,7 @@ describe("rollback of 0122", () => {
     expect(REAPPLY_0121.endsWith(`\n${REAPPLY_0122}`)).toBe(true);
     expect(ROLLBACK_0120.split(DOWN_0122).length).toBe(2);
     expect(REAPPLY_0120.split(REAPPLY_0122).length).toBe(2);
-    expect(ROLLBACK_0120.split(DOWN_0126).length).toBe(2);
-    expect(REAPPLY_0120.split(UP_0126).length).toBe(2);
+    expect(ROLLBACK_0120.split(DOWN_0131).length).toBe(2);
+    expect(REAPPLY_0120.split(UP_0131).length).toBe(2);
   });
 });

@@ -33,7 +33,7 @@ export type RenderValues = {
   portalAccountId: string | null;
   /** 0043: the session the portal lesson page takes (lesson_report_ready, homework_reminder), else null. */
   classSessionId: string | null;
-  /** 0126 (schedule_change): kind of the first changed session: moved, cancelled, added, room or teacher; else null. */
+  /** 0131 (schedule_change): kind of the first changed session: moved, cancelled, added, room or teacher; else null. */
   changeKind: string | null;
   /** How many sessions the message covers (the first one is described); null for other types. */
   changeCount: number | null;

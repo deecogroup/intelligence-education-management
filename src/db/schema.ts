@@ -3920,7 +3920,7 @@ export const scheduleChange = pgTable(
 );
 
 /**
- * A schedule notice (#139, migration 0126): the schedule changes one staff member made at one
+ * A schedule notice (#139, migration 0131): the schedule changes one staff member made at one
  * branch within the combining window (setting `messaging.schedule_change_window_minutes`, defaults
  * row 60), gathered once the window has closed by the job `schedule.notices`
  * (`app_schedule_notice_collect`, the only writer). Parent messages of type `schedule_change` are
@@ -3968,7 +3968,7 @@ export const scheduleNotice = pgTable(
 );
 
 /**
- * Which notice each schedule change went into (#139, 0126): at most one notice per change (the
+ * Which notice each schedule change went into (#139, 0131): at most one notice per change (the
  * key), so a change is gathered once. Written only by `app_schedule_notice_collect` with its
  * notice; the schedule_change log itself stays append-only and unchanged.
  */
@@ -4488,7 +4488,7 @@ export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
  * re-checks before rendering and records `related_mismatch` (ADR 0011 §3).
  * `student`: the student themselves (consent request); `enrolment`; `class_session`,
  * `lesson_report` and `exercise` (the student is on the class roster); `absence_report`;
- * `schedule_notice` (0126, #139: the schedule changes one staff member made within the combining
+ * `schedule_notice` (0131, #139: the schedule changes one staff member made within the combining
  * window; only the system job files messages about it).
  */
 export const MESSAGE_RELATED_TYPES = [
@@ -4516,7 +4516,7 @@ export const MESSAGE_RELATED_TYPE_OF = {
   renewal_reminder: "enrolment",
   makeup_confirmation: "class_session",
   makeup_reminder: "class_session",
-  /** 0126 (#139): one message per student and notice, combining every change of the notice. */
+  /** 0131 (#139): one message per student and notice, combining every change of the notice. */
   schedule_change: "schedule_notice",
   consent_request: "student",
   trial_confirmation: "class_session",

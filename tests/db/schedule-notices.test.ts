@@ -1,4 +1,4 @@
-// Schedule change messages (issue #139, migration 0126; spec 03 "Schedule change alerts"; defaults
+// Schedule change messages (issue #139, migration 0131; spec 03 "Schedule change alerts"; defaults
 // rows 60 and 269-274; ADR 0011 §3f): app_schedule_notice_collect (the job's entry point: one
 // notice per staff member, branch and window, the students to message), the items rule
 // (app_schedule_notice_student_items through the worker's reads: combined changes, horizon, undo,
@@ -13,11 +13,12 @@ import { anonymousContext, type RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { CLEAR_0126, DOWN_0126, REAPPLY_0126, ROLLBACK_0126, UP_0126 } from "./rollback-0126";
+import { CLEAR_0131, DOWN_0131, REAPPLY_0131, ROLLBACK_0131, UP_0131 } from "./rollback-0131";
 import { REAPPLY_0121, ROLLBACK_0121 } from "./rollback-0121";
 import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
 import { DOWN_0124, REAPPLY_0124, ROLLBACK_0124, UP_0124 } from "./rollback-0124";
 import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
+import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -625,25 +626,29 @@ describe("app_portal_session_changes (AC4)", () => {
 });
 
 // ===== Rollback ==================================================================================
-describe("rollback 0126", () => {
+describe("rollback 0131", () => {
   it("refuses while a message about a notice exists; down and up again; the chain", async () => {
-    expect(ROLLBACK_0126).toBe(`${CLEAR_0126}\n${DOWN_0126}`);
-    expect(REAPPLY_0126).toBe(UP_0126);
-    // 0125 (#146) is older: ROLLBACK_0125 runs 0126's first and REAPPLY_0125 (= UP_0125 +
-    // REAPPLY_0126) re-applies it last; ROLLBACK_0124 and older reach it only through 0125 (no
+    expect(ROLLBACK_0131).toBe(`${CLEAR_0131}\n${DOWN_0131}`);
+    expect(REAPPLY_0131).toBe(UP_0131);
+    // 0129 (#196) is older: ROLLBACK_0129 runs 0131's first and REAPPLY_0129 (= UP_0129 +
+    // REAPPLY_0131) re-applies it last; ROLLBACK_0125 and older reach it only through 0129 (no
     // second copy).
-    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0126}\n${CLEAR_0125}\n${DOWN_0125}`);
-    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0126}`);
+    expect(ROLLBACK_0129).toBe(`${ROLLBACK_0131}\n${DOWN_0129}`);
+    expect(REAPPLY_0129).toBe(`${UP_0129}\n${REAPPLY_0131}`);
+    expect(ROLLBACK_0125).toBe(`${ROLLBACK_0129}\n${CLEAR_0125}\n${DOWN_0125}`);
+    expect(REAPPLY_0125).toBe(`${UP_0125}\n${REAPPLY_0129}`);
+    expect(ROLLBACK_0125.split(DOWN_0131).length).toBe(2);
+    expect(REAPPLY_0125.split(UP_0131).length).toBe(2);
     expect(ROLLBACK_0124).toBe(`${ROLLBACK_0125}\n${DOWN_0124}`);
     expect(REAPPLY_0124).toBe(`${UP_0124}\n${REAPPLY_0125}`);
-    expect(ROLLBACK_0124.split(DOWN_0126).length).toBe(2);
-    expect(REAPPLY_0124.split(UP_0126).length).toBe(2);
+    expect(ROLLBACK_0124.split(DOWN_0131).length).toBe(2);
+    expect(REAPPLY_0124.split(UP_0131).length).toBe(2);
     expect(ROLLBACK_0122.startsWith(`${ROLLBACK_0124}\n`)).toBe(true);
     expect(REAPPLY_0122.endsWith(`\n${REAPPLY_0124}`)).toBe(true);
     expect(ROLLBACK_0121.startsWith(`${ROLLBACK_0122}\n`)).toBe(true);
     expect(REAPPLY_0121.endsWith(`\n${REAPPLY_0122}`)).toBe(true);
-    expect(ROLLBACK_0121.split(DOWN_0126).length).toBe(2);
-    expect(REAPPLY_0121.split(UP_0126).length).toBe(2);
+    expect(ROLLBACK_0121.split(DOWN_0131).length).toBe(2);
+    expect(REAPPLY_0121.split(UP_0131).length).toBe(2);
     const r = await inRollback(
       system(),
       async (tx) => {
@@ -653,15 +658,15 @@ describe("rollback 0126", () => {
         await collect(tx);
         await requestFor(tx, (await noticeOf(tx, id))!, S1.studentId);
         await tx.execute(sql`reset app.tenant_id; reset app.actor_type; reset app.branch_ids; reset app.user_id; reset app.role`);
-        const refused = await fails(tx, sql.raw(DOWN_0126));
-        await tx.execute(sql.raw(ROLLBACK_0126));
+        const refused = await fails(tx, sql.raw(DOWN_0131));
+        await tx.execute(sql.raw(ROLLBACK_0131));
         const gone = await rows<{ n: number }>(
           tx,
           sql`select count(*)::int as n from pg_proc where proname in ('app_schedule_notice_collect', 'app_portal_session_changes',
                 'app_schedule_notice_student_items', 'app_schedule_notice_obsolete', 'app_schedule_notice_message_items')`,
         );
         const tables = await rows<{ n: number }>(tx, sql`select count(*)::int as n from pg_class where relname in ('schedule_notice', 'schedule_notice_change')`);
-        await tx.execute(sql.raw(REAPPLY_0126));
+        await tx.execute(sql.raw(REAPPLY_0131));
         const back = await rows<{ n: number }>(tx, sql`select count(*)::int as n from pg_class where relname in ('schedule_notice', 'schedule_notice_change')`);
         return { refused: refused.message, gone: gone[0].n, tables: tables[0].n, back: back[0].n };
       },

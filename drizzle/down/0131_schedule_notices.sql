@@ -1,4 +1,4 @@
--- Rollback of 0126_schedule_notices (#139). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0131_schedule_notices (#139). Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while a message about a schedule_notice exists (message history is never deleted or
 -- rewritten by a rollback; an owner decision to remove them by hand first). Then drops the
 -- portal marks, the job's entry point, the worker's items read and the two helpers, restores
@@ -14,7 +14,7 @@ ALTER TABLE "message" NO FORCE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "message" WHERE "related_type" = 'schedule_notice') THEN
-    RAISE EXCEPTION 'message has rows about a schedule_notice; remove them by hand before rolling back 0126';
+    RAISE EXCEPTION 'message has rows about a schedule_notice; remove them by hand before rolling back 0131';
   END IF;
 END $$;
 ALTER TABLE "message" FORCE ROW LEVEL SECURITY;

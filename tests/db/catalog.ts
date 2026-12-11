@@ -111,7 +111,7 @@ export const BRANCHLESS_PERMISSIVE_POLICIES: Record<
     qualIncludes: ["(tenant_id = app_current_tenant_id())", "(app_current_actor_type() = 'anonymous'::text)"],
     withCheckIncludes: null,
     reason:
-      "portal timetable marks (0126, #139): same shape as class_session_portal_read; read only by " +
+      "portal timetable marks (0131, #139): same shape as class_session_portal_read; read only by " +
       "the definer app_portal_session_changes, which filters to sessions of the account's linked " +
       "student; never applies to iem_app or any staff context",
   },

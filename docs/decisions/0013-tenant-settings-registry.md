@@ -18,6 +18,9 @@ Constraints:
 - SQL rules (attendance window, quiet hours, payment roles, receipt numbers, student codes,
   portal links) read settings **as the caller** (`SECURITY INVOKER` or definers running under
   the caller's context), so every actor of a center must keep reading `tenant_setting`.
+  (Narrowed by `0129`, #196: the anonymous actor, i.e. sign-in pages and the portal, reads only
+  the family-facing keys in `PORTAL_READABLE_SETTING_KEYS` / `app_setting_portal_readable()`;
+  the SQL readers it reaches run inside definers as the owner role, which the policy does not bind.)
 - Audit metadata may not hold personal data or free text (`src/lib/audit/sanitize.ts`), and
   entries with restricted figures are hidden from roles that cannot read them (`0034`).
 - Edits use integer `version` optimistic locking (`0005`, `0007`).
