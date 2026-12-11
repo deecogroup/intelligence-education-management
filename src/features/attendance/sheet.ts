@@ -129,6 +129,21 @@ export function changedStoredIds(
   });
 }
 
+/**
+ * The excused pre-mark of announced absences (#96 AC2, #438): a student with no saved mark whose
+ * absence report is `recorded` starts as "excused" (version null: nothing is stored until the
+ * teacher saves); a saved mark always wins. `announced` flags the student for the hint.
+ */
+export function withAnnouncedAbsences<R extends { studentId: string; status: AttendanceStatus | null; version: number | null }>(
+  rows: readonly R[],
+  announcedIds: ReadonlySet<string>,
+): (R & { announced: boolean })[] {
+  return rows.map((r) => {
+    const announced = announcedIds.has(r.studentId);
+    return { ...r, announced, status: announced && r.status === null ? "excused" : r.status };
+  });
+}
+
 /** A sheet row as the server returns it (the stored mark, or nulls when none is saved). */
 export type SheetRowSnapshot = { studentId: string; status: AttendanceStatus | null; note: string | null; version: number | null };
 

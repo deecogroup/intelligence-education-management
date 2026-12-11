@@ -2650,6 +2650,7 @@
     "markAllPresent": "Đánh dấu tất cả có mặt",
     "markAllHint": "Chỉ áp dụng cho học viên chưa điểm danh.",
     "unmarkedRow": "Chưa điểm danh",
+    "announcedAbsence": "Đã báo vắng",
     "unmarked": "Còn {count} học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu.",
     "addNote": "Ghi chú",
     "addNoteFor": "Thêm ghi chú cho {name}",

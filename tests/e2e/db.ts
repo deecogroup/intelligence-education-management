@@ -3342,3 +3342,19 @@ export async function deleteNextLevelFixture(t: SeedCenter, f: NextLevelFixture 
     }
   }
 }
+
+/**
+ * Removes the announced absences of fixture students (#438): the reports, their audit entries
+ * (entity absence_report, data.studentId) and the messages filed for them. Run before
+ * deleteRosterFixture (a student with a report cannot be deleted).
+ */
+export async function deleteAbsencesOf(t: SeedCenter, studentIds: string[]): Promise<void> {
+  if (studentIds.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test absences (see .env.example)");
+  await deleteMessagesOf(t, studentIds);
+  await withRlsLifted(ownerUrl, ["absence_report", "audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and action like 'absence.%' and data->>'studentId' in ${q(studentIds)}`;
+    await q`delete from absence_report where tenant_id = ${t.id} and student_id in ${q(studentIds)}`;
+  });
+}

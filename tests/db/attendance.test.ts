@@ -552,3 +552,36 @@ describe("nothing half-saved (AC8)", () => {
     expect(out.session.status).toBe("taught");
   });
 });
+
+describe("announced absences pre-mark the sheet (#438, #96 AC2)", () => {
+  it("pre-marks a recorded absence as excused for the teacher, ignores a needs_review one, keeps a saved mark, and queues no absent notice", async () => {
+    const out = await rolledBack(async (tx) => {
+      const f = await fixture(tx, { teacherId: T1.id, startsIn: -60 });
+      const [announced, review, plain] = f.students;
+      await as(tx, owner());
+      await tx.execute(sql`insert into absence_report (tenant_id, branch_id, student_id, from_date, to_date, reason, source, status)
+        select ${A.id}, ${B1}, ${announced}, (s.starts_at at time zone t.time_zone)::date, (s.starts_at at time zone t.time_zone)::date, 'Ốm (mẫu)', 'staff', 'recorded'
+          from class_session s join tenant t on t.id = s.tenant_id where s.id = ${f.sessionId}`);
+      await tx.execute(sql`insert into absence_report (tenant_id, branch_id, student_id, from_date, to_date, reason, source, status)
+        select ${A.id}, ${B1}, ${review}, (s.starts_at at time zone t.time_zone)::date, (s.starts_at at time zone t.time_zone)::date, null, 'zalo', 'needs_review'
+          from class_session s join tenant t on t.id = s.tenant_id where s.id = ${f.sessionId}`);
+      await as(tx, teacher());
+      const before = (await getAttendanceSheet(tx, teacher(), f.sessionId))!;
+      const marks = f.students.map((studentId) => ({ studentId, status: studentId === plain ? ("present" as const) : studentId === announced ? ("excused" as const) : ("late" as const), note: null, version: null }));
+      const saved = await saveAttendance({ tx }, teacher(), { sessionId: f.sessionId, marks });
+      const after = (await getAttendanceSheet(tx, teacher(), f.sessionId))!;
+      await as(tx, owner());
+      const notices = await rows<{ n: number }>(tx, sql`select count(*)::int as n from message where related_id = ${f.sessionId} and message_type = 'absent_notice'`);
+      return { before, saved, after, announced, review, plain, notices };
+    });
+    const by = (s: AttendanceSheet, id: string) => s.rows.find((r) => r.studentId === id)!;
+    expect(by(out.before, out.announced)).toMatchObject({ status: "excused", version: null, announced: true });
+    expect(by(out.before, out.review)).toMatchObject({ status: null, announced: false });
+    expect(by(out.before, out.plain)).toMatchObject({ status: null, announced: false });
+    expect(out.saved.ok).toBe(true);
+    // Saved marks win: the announced student keeps the stored excused mark with a version.
+    expect(by(out.after, out.announced)).toMatchObject({ status: "excused", version: 1, announced: true });
+    expect(by(out.after, out.plain)).toMatchObject({ status: "present", announced: false });
+    expect(out.notices[0].n).toBe(0);
+  });
+});

@@ -12,6 +12,7 @@ import {
   statusCounts,
   storedFromRows,
   unmarkedIds,
+  withAnnouncedAbsences,
   type SheetMark,
   type StoredMark,
 } from "./sheet";
@@ -167,5 +168,38 @@ describe("re-reading the sheet after a refused save (review)", () => {
     const baseline = new Map<string, StoredMark>([[A, { status: "present", note: null, version: 1 }]]);
     const merged = mergeReloaded(sheet([[A, { status: "present", note: " ghi chú " }]]), baseline, [{ studentId: A, status: "absent", note: null, version: 2 }]);
     expect(merged.get(A)).toEqual({ status: "present", note: " ghi chú " });
+  });
+});
+
+describe("announced absences (#438)", () => {
+  const row = (studentId: string, status: "present" | "absent" | "late" | "excused" | null, version: number | null) => ({ studentId, status, note: null, version });
+
+  it("pre-marks an announced student with no saved mark as excused, still unsaved (no version)", () => {
+    const rows = withAnnouncedAbsences([row(A, null, null), row(B, null, null)], new Set([A]));
+    expect(rows[0]).toMatchObject({ studentId: A, status: "excused", version: null, announced: true });
+    expect(rows[1]).toMatchObject({ studentId: B, status: null, announced: false });
+    // Nothing counts as stored until the teacher saves.
+    expect(storedFromRows(rows).size).toBe(0);
+  });
+
+  it("a saved mark wins over the announcement", () => {
+    const [r] = withAnnouncedAbsences([row(A, "present", 2)], new Set([A]));
+    expect(r).toMatchObject({ status: "present", version: 2, announced: true });
+  });
+
+  it("changing the pre-mark on screen survives a reload; an untouched one stays excused", () => {
+    const fresh = withAnnouncedAbsences([row(A, null, null), row(B, null, null)], new Set([A, B]));
+    const marks = sheet([
+      [A, { status: "present", note: "" }],
+      [B, { status: "excused", note: "" }],
+    ]);
+    const merged = mergeReloaded(marks, new Map(), fresh);
+    expect(merged.get(A)?.status).toBe("present");
+    expect(merged.get(B)?.status).toBe("excused");
+  });
+
+  it("without announcements nothing changes", () => {
+    const rows = withAnnouncedAbsences([row(A, null, null)], new Set());
+    expect(rows[0]).toMatchObject({ status: null, announced: false });
   });
 });

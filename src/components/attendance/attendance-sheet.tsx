@@ -280,6 +280,11 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                       <span className="font-medium break-words" id={`${ids}-name-${i}`}>
                         {r.fullName}
                         {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+                        {r.announced && (
+                          <Badge variant="outline" className="ml-2 align-middle" data-testid="attendance-announced">
+                            {t("announcedAbsence")}
+                          </Badge>
+                        )}
                       </span>
                       <span className="text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
                       {missing && <span className="text-xs font-medium text-destructive">{t("unmarkedRow")}</span>}
