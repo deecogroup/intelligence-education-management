@@ -20,7 +20,7 @@ import {
   CORRECTION_REASONS,
   markAllPresent,
   MAX_ATTENDANCE_NOTE,
-  loadedFromRows,
+  mergeBaseline,
   mergeReloaded,
   normalizeNote,
   storedFromRows,
@@ -163,7 +163,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
 
   function reloadNow() {
     startTransition(async () => {
-      if (await reload(loadedFromRows(rows))) {
+      if (await reload(mergeBaseline(rows, stored))) {
         setError(null);
         setShowUnmarked(true);
       }
@@ -196,7 +196,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
         if (code === "conflict.stale") {
           // Someone else saved meanwhile: take their marks and the new versions, keep ours.
           setReasonOpen(false);
-          return setError((await reload(loadedFromRows(rows))) ? { kind: "reloaded" } : { kind: "reload" });
+          return setError((await reload(mergeBaseline(rows, stored))) ? { kind: "reloaded" } : { kind: "reload" });
         }
         // Every student on screen is marked yet the server misses some: the roster grew.
         if (code === "attendance.roster_changed" || (code === "attendance.incomplete" && unmarked.length === 0)) {

@@ -7,6 +7,7 @@ import {
   CORRECTION_REASONS,
   markAllPresent,
   loadedFromRows,
+  mergeBaseline,
   mergeReloaded,
   normalizeNote,
   planSave,
@@ -216,5 +217,37 @@ describe("announced absences (#438)", () => {
   it("without announcements nothing changes", () => {
     const rows = withAnnouncedAbsences([row(A, null, null)], new Set());
     expect(rows[0]).toMatchObject({ status: null, announced: false });
+  });
+
+  describe("mergeBaseline", () => {
+    it("keeps an unsaved pre-mark so it yields to another user's saved mark on reload", () => {
+      const loaded = withAnnouncedAbsences([row(A, null, null)], new Set([A]));
+      const baseline = mergeBaseline(loaded, storedFromRows(loaded));
+      expect(baseline.get(A)).toEqual({ status: "excused", note: null });
+      const marks = sheet([[A, { status: "excused", note: "" }]]);
+      const merged = mergeReloaded(marks, baseline, [row(A, "present", 1)]);
+      expect(merged.get(A)?.status).toBe("present");
+    });
+
+    it("takes a saved mark that differs from the loaded one", () => {
+      const loaded = [row(A, null, null)];
+      const stored = storedFromRows([row(A, "present", 1)]);
+      expect(mergeBaseline(loaded, stored).get(A)).toEqual({ status: "present", note: null });
+    });
+
+    it("save then conflict: another user's later change wins for untouched students, the teacher's edit is kept", () => {
+      const loaded = [row(A, null, null), row(B, null, null)];
+      // Teacher marks both present and saves (stored v1); loaded rows stay as on page load.
+      const stored = storedFromRows([row(A, "present", 1), row(B, "present", 1)]);
+      // Teacher then edits B only; someone else changes A to late (v2).
+      const marks = sheet([
+        [A, { status: "present", note: "" }],
+        [B, { status: "absent", note: "" }],
+      ]);
+      const fresh = [row(A, "late", 2), row(B, "present", 1)];
+      const merged = mergeReloaded(marks, mergeBaseline(loaded, stored), fresh);
+      expect(merged.get(A)?.status).toBe("late");
+      expect(merged.get(B)?.status).toBe("absent");
+    });
   });
 });

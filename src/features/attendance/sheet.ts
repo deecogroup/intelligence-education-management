@@ -161,6 +161,18 @@ export function loadedFromRows(rows: readonly SheetRowSnapshot[]): Map<string, P
 }
 
 /**
+ * The merge baseline: the marks loaded on the screen (pre-marks included) with the stored marks
+ * laid over them, so it stays current after a successful save (which updates `stored`, not the
+ * loaded rows) and after a reload. Unsaved pre-marks stay in; stored marks win.
+ */
+export function mergeBaseline(
+  rows: readonly SheetRowSnapshot[],
+  stored: ReadonlyMap<string, Pick<StoredMark, "status" | "note">>,
+): Map<string, Pick<StoredMark, "status" | "note">> {
+  return new Map([...loadedFromRows(rows), ...stored].map(([id, m]) => [id, { status: m.status, note: m.note }] as const));
+}
+
+/**
  * The screen's marks after a refused save made it re-read the sheet (conflict.stale,
  * attendance.roster_changed): what the user changed on screen (differs from the baseline it
  * loaded) is kept; a student the user did not touch shows the mark as stored now (so a save
