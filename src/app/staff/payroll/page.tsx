@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
-import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
+import { DashboardPanel, DashboardSkeleton } from "@/components/charts/dashboard-panel";
 import { DashboardHeader, filterHref } from "@/components/charts/filter-bar";
-import { DashboardPanel } from "@/components/charts/dashboard-panel";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { withTenant } from "@/db";
