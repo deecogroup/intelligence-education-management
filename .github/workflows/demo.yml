@@ -151,6 +151,11 @@ jobs:
         # Demo database only (#139): moved, other room, substitute and added sessions for the demo
         # children. Refuses a non-localhost database; the shared seed is not touched.
         run: pnpm exec tsx scripts/design/demo-schedule-marks.mts
+      - name: Add the parent messages about those changes (so the staff message log shows them)
+        # Demo database only (#139): runs the schedule.notices job and the delivery job once with the fake
+        # channel, so /staff/messages lists the "Thay đổi lịch học" messages with their text. Refuses a
+        # non-localhost database; needs FEATURE_SCHEDULE_MESSAGES=on (set above).
+        run: pnpm exec tsx scripts/design/demo-schedule-messages.mts
       - name: Crawl, assemble and scan the demo site
         run: pnpm demo:build
       - name: Smoke test (scripts on)

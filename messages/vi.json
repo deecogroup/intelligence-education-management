@@ -6463,7 +6463,8 @@
         "exercise": "Bài tập",
         "enrolment": "Ghi danh",
         "absence_report": "Đơn xin nghỉ",
-        "student": "Học viên"
+        "student": "Học viên",
+        "schedule_notice": "Thay đổi lịch học"
       },
       "reason": "Lý do gửi lỗi",
       "notFound": "Không tìm thấy tin nhắn này."

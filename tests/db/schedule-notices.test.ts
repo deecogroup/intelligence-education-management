@@ -12,6 +12,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import { anonymousContext, type RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
+import { getMessage } from "@/features/message-log/service";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0131, DOWN_0131, REAPPLY_0131, ROLLBACK_0131, UP_0131 } from "./rollback-0131";
 import { REAPPLY_0121, ROLLBACK_0121 } from "./rollback-0121";
@@ -222,6 +223,23 @@ const iso = (t: string | null) => (t === null ? null : new Date(t).toISOString()
 
 // ===== Gathering =================================================================================
 describe("app_schedule_notice_collect: one notice per staff member, branch and window (AC1)", () => {
+  it("the staff message log opens a schedule change message and names its notice, without a link", async () => {
+    const d = await inRollback(seeded("owner"), async (tx) => {
+      const [s1] = await upcoming(tx, C1.id);
+      const change = await move(tx, s1, 2);
+      await collect(tx, 11);
+      const notice = (await noticeOf(tx, change))!;
+      const id = await requestFor(tx, notice, S1.studentId);
+      const owner = seeded("owner");
+      await as(tx, owner);
+      return getMessage({ tenantId: A.id, userId: owner.userId!, role: "owner", branchIds: owner.branchIds }, id, "log", { tx });
+    });
+    expect(d!.messageType).toBe("schedule_change");
+    expect(d!.related.type).toBe("schedule_notice");
+    expect(d!.related.href).toBeNull();
+    expect(d!.related.label).toMatch(/^\d\d\/\d\d\/\d{4} \d\d:\d\d$/);
+  });
+
   it("combines a manager's move and cancel into one notice; one row per affected student", async () => {
     const r = await inRollback(seeded("branch_manager"), async (tx) => {
       const [s1, s2] = await upcoming(tx, C1.id);

@@ -5,11 +5,12 @@
 // eligibleGuardianPhones in lib.mts) upcoming changes among the first sessions of their timetable:
 // one moved, one with another room than planned, one taught by a substitute and one added. They are
 // written the way the app's services write them (the session row plus a schedule_change log row;
-// the first log row of a session is the plan).
+// the first log row of a session is the plan). Safe to run again: a child that has changes is skipped.
+// The parent messages about these changes are made by demo-schedule-messages.mts, which runs next.
 //
 //   pnpm exec tsx --env-file-if-exists=.env.local scripts/design/demo-schedule-marks.mts
 //
-// Refuses a database that is not on localhost. Generated seed data only. Run it once per fresh seed.
+// Refuses a database that is not on localhost. Generated seed data only.
 import { sql } from "drizzle-orm";
 import { createDb } from "../../src/db/client";
 import { withTenant } from "../../src/db/tenant";
@@ -52,6 +53,9 @@ try {
       const classIds = r.schedule.classEnrolments.filter((ce) => ce.studentId === studentId && ce.leftOn === null).map((ce) => ce.classId);
       if (classIds.length === 0) continue;
       const ids = sql.join(classIds.map((c) => sql`${c}::uuid`), sql`, `);
+      // Run again on the same database: the child already has changes, add none.
+      const had = (await tx.execute(sql`select 1 from schedule_change where tenant_id = ${tenant.id} and class_id in (${ids}) limit 1`)) as unknown as unknown[];
+      if (had.length > 0) continue;
       // The child's next sessions, as the portal lists them, skipping a session already changed.
       const next = (await tx.execute(sql`
         select s.id, s.branch_id, s.class_id, s.room_id, s.teacher_id, s.starts_at, s.ends_at

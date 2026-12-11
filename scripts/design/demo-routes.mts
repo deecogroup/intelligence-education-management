@@ -29,6 +29,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //     /teacher/classes/:id/assessments/:id (the teacher's phone screens, linked from /teacher/sessions/:id), and the
   //     "Bài kiểm tra" section of /staff/students/:id. All are reached by links; the seed gives each center one test sheet
   //     with a result (scripts/db/seed-lib.mts, seedStudentCare), so the lists and the profile section are not empty.
+  //   FEATURE_SCHEDULE_MESSAGES (#139): the parent messages about schedule changes ("Thay đổi lịch học"). Where to look: the staff message log /staff/messages (menu "Tin nhắn"; the filtered view `?type=schedule_change` is saved as `/staff/messages/type-schedule-change`, see QUERY_VARIANTS below) and, from its rows, the text of each message on /staff/messages/:id. The demo workflow runs scripts/design/demo-schedule-messages.mts after demo-schedule-marks.mts (demo database only): it runs the real `schedule.notices` job and the delivery job once with the fake channel, so the messages are the app's own, in the app's templates ("Đã gửi", or "Bỏ qua (chưa có đồng ý)" for a family without consent). The parent side of the same changes is /portal/schedule (change marks).
   //   FEATURE_CLOSURE_REPLAN (#102): the impact and restore dialogs of /staff/holidays and the "Cần xử lý" badges on /staff/classes and /staff/classes/:id.
   //     The dialogs open after a closure is saved or removed (not routes of their own), so the crawl shows the pages; the PR screenshots show the dialogs.
   // Business performance > Money (#156, no flag) is /staff/overview/money, reached from the "Hiệu quả kinh doanh" menu entry (the hub /staff/overview redirects to it); listed as a seed too. The demo has no branch manager role: the owner's view (two branches, with the branch comparison) is what the crawl captures; the branch manager's single-branch view is covered by the Playwright test.
@@ -45,7 +46,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
     prefixes: ["/teacher"],
   },
   // Parent: "Kết quả học tập" (#174, no flag) is /portal/learning/results, linked as the third tab of /portal/learning; listed as a seed
-  // too. "Học phí" (#132, no flag beyond the portal ones) is /portal/payments, a bottom navigation entry; listed as a seed. #176: "/portal" is now the summary home, the timetable moved to /portal/schedule and "Thêm" (/portal/more) holds the absence form and the other pages; both listed as seeds. The demo guardian is chosen among those whose child has the seeded class test result (scripts/design/lib.mts). #139: with FEATURE_SCHEDULE_MESSAGES=on (set in demo.yml) a session of the timetable that differs from the plan shows a change mark; the shared seed has none, so the demo workflow runs scripts/design/demo-schedule-marks.mts (demo database only) before the crawl: it moves one session, changes the room of one, gives one a substitute and adds one among the first sessions of the demo children's timetable, so /portal/schedule shows the marks.
+  // too. "Học phí" (#132, no flag beyond the portal ones) is /portal/payments, a bottom navigation entry; listed as a seed. #176: "/portal" is now the summary home, the timetable moved to /portal/schedule and "Thêm" (/portal/more) holds the absence form and the other pages; both listed as seeds. The demo guardian is chosen among those whose child has the seeded class test result (scripts/design/lib.mts). #139: with FEATURE_SCHEDULE_MESSAGES=on (set in demo.yml) a session of the timetable that differs from the plan shows a change mark; the shared seed has none, so the demo workflow runs scripts/design/demo-schedule-marks.mts (demo database only) before the crawl: it moves one session, changes the room of one, gives one a substitute and adds one among the first sessions of the demo children's timetable, so /portal/schedule shows the marks; demo-schedule-messages.mts then files and delivers the parent messages about them (staff message log, see FEATURE_SCHEDULE_MESSAGES above).
   parent: { seeds: ["/portal", "/portal/schedule", "/portal/more", "/portal/learning/results", "/portal/payments"], prefixes: ["/portal"] },
 };
 
@@ -88,6 +89,7 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
   { role: "owner", path: "/staff/classes/:id", query: "tab=waiting", slug: "tab-waiting" },
   { role: "owner", path: "/staff/classes/:id", query: "tab=next-level", slug: "tab-next-level" },
   { role: "owner", path: "/staff/classes", query: "filter=next-level", slug: "filter-next-level" },
+  { role: "owner", path: "/staff/messages", query: "type=schedule_change", slug: "type-schedule-change" }, // #139: the schedule change messages (demo-schedule-messages.mts)
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
