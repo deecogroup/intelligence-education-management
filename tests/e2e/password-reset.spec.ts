@@ -218,8 +218,12 @@ test("the form refuses a short password and two different ones, and keeps the li
   await page.goto(mail.link);
   // The browser's own minlength check would stop a short password; the server rule is tested by posting it.
   await page.getByLabel("Mật khẩu mới", { exact: true }).evaluate((el) => el.removeAttribute("minlength"));
+  await page.getByLabel("Mật khẩu mới", { exact: true }).evaluate((el) => el.removeAttribute("maxlength"));
+  await page.getByLabel("Nhập lại mật khẩu mới").evaluate((el) => el.removeAttribute("maxlength"));
   await setPassword(page, "ngan");
   await expect(page.getByTestId("reset-error")).toHaveText("Mật khẩu phải có từ 10 đến 128 ký tự.");
+  await setPassword(page, "x".repeat(129));
+  await expect(page.getByTestId("reset-error")).toHaveText("Mật khẩu quá dài, tối đa 128 ký tự.");
   await setPassword(page, NEW_PASSWORD, "MatKhauKhac#2026-q");
   await expect(page.getByTestId("reset-error")).toHaveText("Hai mật khẩu chưa giống nhau. Vui lòng nhập lại.");
   await setPassword(page, NEW_PASSWORD);

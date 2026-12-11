@@ -1,4 +1,5 @@
 // Sign-in rate limiting (0004 §4), decision part. Pure: the counts come from login_attempt.
+import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 
 export type RateLimits = {
@@ -85,4 +86,13 @@ function expandIpv6(ip: string): number[] | null {
   }
   if (tail.length) groups.splice(6, 2, ...tail);
   return groups.length === 8 && groups.every((g) => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? groups : null;
+}
+
+/**
+ * The counter key of one client IP for the signed-out limits across centers (#361, ADR 0017):
+ * HMAC-SHA256 (32 bytes) of the bucket exactly as ipRateLimitBucket() spells it, with the
+ * AUTH_EMAIL_HMAC_KEY. No IP address is stored; the table holds this digest only.
+ */
+export function signedOutIpKey(bucket: string, key: string): Buffer {
+  return createHmac("sha256", key).update("iem:signed-out-ip:" + bucket, "utf8").digest();
 }

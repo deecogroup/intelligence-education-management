@@ -15,7 +15,7 @@ import { isWellFormedToken } from "@/lib/auth/token";
 import { getCurrentSite } from "@/lib/tenancy/current";
 
 /** What the form shows. Codes only; the form maps them to messages/vi.json. */
-export type AcceptInvitationState = { error: "too_short" | "mismatch" | "unavailable" } | undefined;
+export type AcceptInvitationState = { error: "too_short" | "too_long" | "mismatch" | "unavailable" } | undefined;
 
 export async function acceptInvitationAction(_prev: AcceptInvitationState, formData: FormData): Promise<AcceptInvitationState> {
   if (!(formData instanceof FormData)) return { error: "unavailable" };
@@ -30,7 +30,7 @@ export async function acceptInvitationAction(_prev: AcceptInvitationState, formD
     return { error: "unavailable" };
   }
   // Over-long input is refused before hashing (the form's maxLength is only a convenience).
-  if (password.length > PASSWORD_MAX_LENGTH * 4) return { error: "too_short" };
+  if (password.length > PASSWORD_MAX_LENGTH * 4) return { error: "too_long" };
   if (password !== confirm) return { error: "mismatch" };
 
   let result;
@@ -51,6 +51,8 @@ export async function acceptInvitationAction(_prev: AcceptInvitationState, formD
       redirect(INVITATION_DONE_PATH);
     case "too_short":
       return { error: "too_short" };
+    case "too_long":
+      return { error: "too_long" };
     default:
       // Used, expired or not valid any more (another tab used it, the owner sent a new one): the
       // page shows which, from the database.

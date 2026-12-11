@@ -7,11 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { resetPasswordAction, type ResetPasswordState } from "./actions";
 
+const ERROR_KEYS = { too_short: "tooShort", too_long: "tooLong", mismatch: "mismatch", unavailable: "unavailable" } as const;
+
 /** The new-password form. Posts to the Server Action; the token travels in a hidden field. */
 export function ResetForm({ token, min, max }: { token: string; min: number; max: number }) {
   const t = useTranslations("passwordReset.reset");
   const [state, action, pending] = useActionState<ResetPasswordState, FormData>(resetPasswordAction, undefined);
-  const error = state ? t(`errors.${state.error === "too_short" ? "tooShort" : state.error}`, { min, max }) : null;
+  const error = state ? t(`errors.${ERROR_KEYS[state.error]}`, { min, max }) : null;
   return (
     <form className="flex flex-col gap-4" action={action}>
       <input type="hidden" name="token" value={token} />

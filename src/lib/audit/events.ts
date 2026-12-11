@@ -48,10 +48,18 @@ export function auditSignOut(
  */
 export function auditSignInFailed(
   ctx: RequestContext,
-  input: { userId: string | null; reason: SignInFailureReason; method: SignInMethod; request: AuditRequest },
+  input: {
+    userId: string | null;
+    reason: SignInFailureReason;
+    method: SignInMethod;
+    request: AuditRequest;
+    /** Refused by the per-IP limit across centers (#361). */
+    allCenters?: true;
+  },
   { tx }: Options = {},
 ): Promise<void> {
-  return audit(ctx, "auth.sign_in_failed", "app_user", input.userId, { reason: input.reason, method: input.method }, {
+  const metadata = { reason: input.reason, method: input.method, ...(input.allCenters ? { allCenters: true as const } : {}) };
+  return audit(ctx, "auth.sign_in_failed", "app_user", input.userId, metadata, {
     tx,
     request: input.request,
     // Unknown account: no one to name, so the actor is anonymous (audit_log_actor_user_check).
