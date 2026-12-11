@@ -208,7 +208,7 @@ jobs:
           else
             echo "No demo-site branch yet: starting an empty site."
           fi
-      - name: Update this part of the site (main: root; preview: preview/<slug>)
+      - name: Update this part of the site (main at the root, previews under preview/slug)
         run: |
           if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
             node --experimental-strip-types scripts/design/demo-site.mts assemble --site=site --built=built --mode=main
@@ -240,4 +240,4 @@ jobs:
         uses: actions/deploy-pages@v4
       - name: Print the addresses
         run: |
-          echo "Demo root: ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Demo root - ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
