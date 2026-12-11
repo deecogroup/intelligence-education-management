@@ -661,6 +661,8 @@ describe("lock-table use: bulk writes take no advisory lock per new enrolment (#
   const advisory = async (tx: Tx) =>
     (await one<{ n: number }>(tx, sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()`)).n;
 
+  // 60 s: 1,500 inserts that, in a full run, also wait behind the rollback suites' transactions
+  // (every rollback chain starts with 0129's down script, which locks enrolment until it ends).
   it("an import of 1,500 enrolments with prices in 500-row batches holds no advisory lock per enrolment and leaves no drift", async () => {
     const out = await inRollback(seeded("owner"), async (tx) => {
       const owner = seeded("owner").userId;
@@ -705,7 +707,7 @@ describe("lock-table use: bulk writes take no advisory lock per new enrolment (#
     expect(out.drifted).toEqual(clean);
     expect(out.stored).toEqual(out.scheduled.map((id) => ({ enrolment_id: id, d: addDays(TODAY, -40) })));
     expect(out.after).toEqual(clean);
-  });
+  }, 60_000);
 
   it("a payment on an existing enrolment re-takes the writer's money lock: one advisory lock per enrolment, not two", async () => {
     const out = await inRollback(seeded("owner"), async (tx) => {

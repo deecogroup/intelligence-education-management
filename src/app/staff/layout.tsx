@@ -10,6 +10,7 @@ import { salesMaySeeRules } from "@/features/commission-rules/access";
 import { requireStaff } from "@/lib/auth";
 import { NAV } from "@/components/shells/nav-config";
 import { can, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { ClientMessages } from "@/i18n/client-messages";
 import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 
 // The shell shows the center's branding (from the request's host), the signed-in user and the
@@ -20,9 +21,11 @@ import { getTenantTheme } from "@/lib/theme/get-tenant-theme";
 // re-render on client navigation), enforced by src/app/entry-points.test.ts.
 export default function StaffLayout({ children }: LayoutProps<"/staff">) {
   return (
-    <Suspense>
-      <ThemedShell>{children}</ThemedShell>
-    </Suspense>
+    <ClientMessages area="staff">
+      <Suspense>
+        <ThemedShell>{children}</ThemedShell>
+      </Suspense>
+    </ClientMessages>
   );
 }
 
