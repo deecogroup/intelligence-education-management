@@ -1,8 +1,10 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { tenantSetting, type Tx } from "@/db";
+import { env } from "@/lib/env";
 import {
   parseSettingValue,
+  PORTAL_READABLE_SETTING_KEYS,
   SETTING_KEYS,
   settingDefault,
   type SettingKey,
@@ -17,6 +19,34 @@ import {
 // stored (or not readable in the context), or whose stored value does not pass the registry (only
 // possible through a hand edit: saveCenterRules refuses it), reads as the default. The SQL readers raise 22023 on such a value instead, so a
 // malformed setting is still noticed where the database enforces it.
+//
+// Outside production (DEPLOY_ENV, ADR 0009), asking for a key that is not in
+// PORTAL_READABLE_SETTING_KEYS in the anonymous context (or one whose actor type does not resolve,
+// as the RLS policy treats it) throws instead of silently reading the default (issue #417): such a
+// read is a bug, since the database hides the stored value from that context. Production keeps
+// the default so a missed case degrades instead of failing a family's page.
+
+const PORTAL_READABLE: ReadonlySet<string> = new Set(PORTAL_READABLE_SETTING_KEYS);
+
+/** Thrown outside production when the anonymous context asks for a setting it cannot read. */
+export class SettingNotReadableError extends Error {
+  constructor(readonly keys: readonly SettingKey[]) {
+    super(
+      `tenant settings not readable in the anonymous (portal) context: ${keys.join(", ")} ` +
+        "(add the key to PORTAL_READABLE_SETTING_KEYS and app_setting_portal_readable(), or read it in a staff or system context)",
+    );
+    this.name = "SettingNotReadableError";
+  }
+}
+
+async function assertReadableInContext(tx: Tx, keys: readonly SettingKey[]): Promise<void> {
+  const hidden = keys.filter((k) => !PORTAL_READABLE.has(k));
+  if (hidden.length === 0 || env().DEPLOY_ENV === "production") return;
+  const [row] = (await tx.execute(
+    sql`select coalesce(app_current_actor_type() <> 'anonymous', false) as visible`,
+  )) as unknown as { visible: boolean }[];
+  if (!row?.visible) throw new SettingNotReadableError(hidden);
+}
 
 /** One stored row as the settings screen needs it. */
 export type StoredSetting = {
@@ -32,6 +62,7 @@ export async function readStoredSettings(
   keys: readonly SettingKey[] = SETTING_KEYS,
 ): Promise<Map<SettingKey, StoredSetting>> {
   if (keys.length === 0) return new Map();
+  await assertReadableInContext(tx, keys);
   const rows = await tx
     .select({
       key: tenantSetting.key,
