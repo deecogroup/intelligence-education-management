@@ -357,6 +357,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `discountApplied` | Giảm giá đã áp dụng | Giảm giá (bare), Khuyến mãi | Promotion discount lines saved with the enrolment price, counted in the month the price was saved (defaults row 270). |
 | `overdueByAge` | Quá hạn theo số ngày | Nợ xấu, Tuổi nợ | Buckets `0–7 ngày`, `8–30 ngày`, `Trên 30 ngày`, counted to today; "Tính đến hôm nay, {date}". |
 | `sameMonthLastYear` | Cùng kỳ năm trước | Năm ngoái | Change line against the same month a year before; the other line is "Tháng trước". Format "Tháng trước: +1,2 triệu (+5%)", zero base "Tháng trước: 0". |
+| `moneyKpiShort` | Doanh thu ghi nhận · Tiền thu · Thu trước · Công nợ · Quá hạn | Doanh thu (bare) | Short tile labels of the owner money overview (report dashboard pattern, at most 3 words). The accessible name of a tile carries the full glossary term ("Doanh thu đã ghi nhận: 12.500.000 ₫"). The same month last year reads "Cùng kỳ: +8%" beside the change chip against last month. |
 | `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
 
 **Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn · `no_price` Chưa có học phí áp dụng (enrolment imported without a price; issue #84). An instalment shows the same words for what was paid against it (`unpaid`, `partly_paid`, `paid`; issue #83). `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.

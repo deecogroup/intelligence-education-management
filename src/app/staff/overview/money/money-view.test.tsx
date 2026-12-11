@@ -29,31 +29,41 @@ const render = (o: OwnerMoneyOverview) =>
   );
 
 describe("MoneyView", () => {
-  it("shows the empty state and no charts when there is nothing", () => {
+  it("shows the empty state and no dashboard parts when there is nothing", () => {
     const html = render(build([A, B]));
     expect(html).toContain("Chưa có số liệu");
-    for (const id of ["money-cards", "money-chart-revenue", "money-chart-adjustments", "money-chart-balances", "money-overdue", "money-chart-branches", "money-data"]) expect(html).not.toContain(id);
+    for (const id of ["money-cards", "money-trend", "money-chart-trend", "money-overdue", "money-adjustments", "money-chart-branches", "money-data"]) expect(html).not.toContain(id);
   });
 
   it("shows the empty state for a user with no branch", () => {
     expect(render(build([]))).toContain("Chưa có số liệu");
   });
 
-  it("with figures: seven cards, three trends, the current month marked provisional, a plain-text discount", () => {
+  it("with figures: five tiles with chips, the trend, the current month marked provisional, a plain-text discount", () => {
     const o = build([A, B]);
+    o.months[11].total = { earnedVnd: 4_000_000, collectedVnd: 3_000_000, receivedNotEarnedVnd: 100, outstandingVnd: 100, refundVnd: 100, discountVnd: 400 };
     o.months[12].total = { earnedVnd: 5_000_000, collectedVnd: 4_000_000, receivedNotEarnedVnd: 100, outstandingVnd: 200, refundVnd: 300, discountVnd: 400 };
     o.months[12].byBranch[A] = { ...o.months[12].total };
     o.months[12].byBranch[B] = { earnedVnd: 0, collectedVnd: 0, receivedNotEarnedVnd: 0, outstandingVnd: 0, refundVnd: 0, discountVnd: 0 };
     const html = render(o);
-    for (const k of ["earned", "collected", "receivedNotEarned", "outstanding", "refund", "discount", "overdue"]) expect(html).toContain(`data-testid="money-kpi-${k}"`);
-    for (const id of ["revenue", "adjustments", "balances"]) expect(html).toContain(`data-testid="money-chart-${id}"`);
+    for (const k of ["earned", "collected", "receivedNotEarned", "outstanding", "overdue"]) expect(html).toContain(`data-testid="money-kpi-${k}"`);
+    for (const k of ["refund", "discount"]) expect(html).toContain(`data-testid="money-kpi-${k}"`);
+    expect(html).toContain('data-testid="money-chart-trend"');
     expect(html).toContain("Tạm tính");
     expect(html).toContain("Tháng hiện tại chưa kết thúc");
     expect(html).toContain('data-testid="money-chart-branches"');
-    // The discount card has a figure and no link; earned has one.
-    expect(html).toMatch(/data-testid="money-kpi-value-discount"[^>]*>(?!<a )/);
-    expect(html).toMatch(/data-testid="money-kpi-value-earned"[^>]*><a /);
+    // Earned rose against last month: a green chip with a plain +25%; outstanding rose: red. Short labels carry the long glossary label in the accessible name.
+    expect(html).toMatch(/data-testid="money-kpi-earned-delta"[^>]*data-direction="up"/);
+    expect(html).toContain("+25%");
+    expect(html).toContain("Doanh thu đã ghi nhận: 5.000.000");
+    expect(html).toMatch(/bg-success\/10[^"]*"[^>]*data-testid="money-kpi-earned-delta"/);
+    expect(html).toMatch(/bg-destructive\/10[^"]*"[^>]*data-testid="money-kpi-outstanding-delta"/);
+    // The discount has a figure and no link; earned has a tile that is one link.
+    expect(html).toMatch(/<div[^>]*data-testid="money-kpi-discount"/);
+    expect(html).toMatch(/<a [^>]*data-testid="money-kpi-earned"/);
     expect(html).toContain("Không có khoản quá hạn.");
+    // No restating captions or intro paragraph.
+    expect(html).not.toContain("Chọn tên trong chú thích");
   });
 
   it("with one branch there is no branch comparison", () => {

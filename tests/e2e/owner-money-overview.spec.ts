@@ -6,9 +6,10 @@ import { signIn } from "./sign-in";
 import { todayIn } from "../../src/lib/format/date";
 
 // Owner business performance, money section (issue #156), on the seeded fake center A at 375 px and 1280 px.
-// - Owner: seven figure cards, three trends, overdue by age, the branch comparison and the folded table whose numbers
-//   equal the cards.
-// - A card and a bar open the earned, cash or overdue report with the same month and branch.
+// Report dashboard pattern (docs/design/report-dashboards.md): header, filter bar (month and branch selects), five tiles
+// with change chips, the trend panel, overdue by age, refunds and discounts rows, the branch comparison, the folded table.
+// - Owner: seven figures, the trend, overdue by age, the branch comparison and the folded table whose numbers equal the figures.
+// - A tile, a row and a bar open the earned, cash or overdue report with the same month and branch.
 // - A branch manager sees only their branch: no other branch name in the page, no comparison, figures equal the owner's
 //   view of that branch, and naming the other branch is a 403.
 // - HR, sales and teachers: not in the menu, 403 on the page and on the hub, audited once per visit.
@@ -36,77 +37,88 @@ async function shot(page: Page, info: TestInfo, name: string) {
 async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
-const value = async (page: Page, key: string) => Number(await page.getByTestId(`money-kpi-value-${key}`).getAttribute("data-value"));
+// The figure of a tile or row from its full amount for screen readers ("Doanh thu đã ghi nhận: 12.500.000 ₫").
+const value = async (page: Page, key: string) => {
+  const text = (await page.getByTestId(`money-kpi-${key}-value`).locator(".sr-only").textContent())!;
+  return Number(text.split(": ").pop()!.replace(/[^\d−-]/g, "").replace("−", "-"));
+};
 
-test("owner: seven cards, three trends, overdue by age, branch comparison, no overflow", async ({ page, baseURL }, info) => {
+test("owner: seven figures with chips, the trend, overdue by age, branch comparison, no overflow", async ({ page, baseURL }, info) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
   await expect(page.getByRole("heading", { level: 1, name: "Hiệu quả kinh doanh" })).toBeVisible();
-  for (const k of KEYS) await expect(page.getByTestId(`money-kpi-value-${k}`)).toBeVisible();
-  // Every month figure carries both changes; overdue (today) has none.
+  for (const k of KEYS) await expect(page.getByTestId(`money-kpi-${k}`)).toBeVisible();
+  // Every month figure carries the change against last month (chip) and the same month last year (note); overdue (today) has neither.
   for (const k of MONEY_KEYS) {
-    await expect(page.getByTestId(`money-kpi-change-lastMonth-${k}`)).toContainText("Tháng trước");
-    await expect(page.getByTestId(`money-kpi-change-lastYear-${k}`)).toContainText("Cùng kỳ năm trước");
+    await expect(page.getByTestId(`money-kpi-${k}-delta`)).toBeVisible();
+    await expect(page.getByTestId(`money-kpi-${k}-yoy`)).toContainText("Cùng kỳ");
   }
-  await expect(page.getByTestId("money-kpi-change-lastMonth-overdue")).toHaveCount(0);
-  for (const id of ["revenue", "adjustments", "balances"]) await expect(page.getByTestId(`money-chart-${id}`)).toBeVisible();
+  await expect(page.getByTestId("money-kpi-overdue-delta")).toHaveCount(0);
+  await expect(page.getByTestId("money-kpi-overdue-yoy")).toHaveCount(0);
+  await expect(page.getByTestId("money-chart-trend")).toBeVisible();
   await expect(page.getByTestId("money-overdue")).toBeVisible();
+  await expect(page.getByTestId("money-adjustments")).toBeVisible();
   await expect(page.getByTestId("money-chart-branches")).toBeVisible();
+  // One subtitle line and no explanatory paragraph: the explanations are folded into panels.
+  await expect(page.getByTestId("money-trend-help")).not.toHaveAttribute("open", "");
   await noOverflow(page);
   await shot(page, info, "owner-money-overview");
 });
 
-test("owner: the folded table equals the cards, and the branch tables add up to the combined one", async ({ page, baseURL }) => {
+test("owner: the folded table equals the figures, and the branch tables add up to the combined one", async ({ page, baseURL }, info) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
   await page.getByTestId("money-data").locator("summary").click();
+  await shot(page, info, "owner-money-overview-table");
   const cell = async (id: string, key: string, month: string) => Number(await page.getByTestId(`money-cell-${id}-${key}-${month}`).getAttribute("data-value"));
   for (const k of MONEY_KEYS) expect(await cell("all", k, CURRENT), k).toBe(await value(page, k));
   for (const k of MONEY_KEYS) expect(await cell(B1.id, k, CURRENT) + (await cell(B2.id, k, CURRENT)), k).toBe(await cell("all", k, CURRENT));
   await expect(page.getByTestId(`money-row-all-${CURRENT}`)).toContainText("Tạm tính");
 });
 
-test("a card and a bar open the report behind them with the same month and branch", async ({ page, baseURL }) => {
+test("a tile, a row, a trend month and a bar open the report behind them with the same month and branch", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL, `?branch=${B1.id}`));
-  // A card of the earned report (the seed's branch 1 has nothing earned this month, but has outstanding): same month and branch.
-  const earned = page.getByTestId("money-kpi-value-outstanding").getByRole("link");
-  await expect(earned).toHaveAttribute("href", new RegExp(`^/staff/reports/earned-outstanding\\?branch=${B1.id}&month=${CURRENT}$`));
-  await earned.click();
+  // A tile of the earned report (the seed's branch 1 has nothing earned this month, but has outstanding): same month and branch.
+  const outstanding = page.getByTestId("money-kpi-outstanding");
+  await expect(outstanding).toHaveAttribute("href", new RegExp(`^/staff/reports/earned-outstanding\\?branch=${B1.id}&month=${CURRENT}$`));
+  await outstanding.click();
   await expect(page).toHaveURL(new RegExp(`/staff/reports/earned-outstanding\\?branch=${B1.id}&month=${CURRENT}`));
   await expect(page.getByRole("heading", { level: 1, name: "Doanh thu và công nợ" })).toBeVisible();
 
-  // A cash bar of a past month: cash report for that single month and branch.
+  // The cash tile: cash report for the single month and branch.
   await page.goto(url(baseURL, `?branch=${B1.id}`));
-  const bar = page.locator('a[data-testid^="money-bar-collected-"]').first();
-  await expect(bar).toBeVisible();
-  const month = (await bar.getAttribute("data-testid"))!.replace("money-bar-collected-", "");
-  await bar.click();
-  await expect(page).toHaveURL(new RegExp(`/staff/reports/cash-collected\\?branch=${B1.id}&from=${month}&to=${month}`));
-  await expect(page.getByRole("heading", { level: 1, name: "Thu tiền và hoàn học phí" })).toBeVisible();
-
-  // A refunds bar opens the refunds list of its month.
-  await page.goto(url(baseURL));
-  const refund = page.locator('a[data-testid^="money-bar-refund-"]').first();
-  if (await refund.count()) {
-    const m = (await refund.getAttribute("data-testid"))!.replace("money-bar-refund-", "");
-    await expect(refund).toHaveAttribute("href", new RegExp(`from=${m}&to=${m}#cash-detail-refunds$`));
+  const cash = page.getByTestId("money-kpi-collected");
+  if (await cash.evaluate((el) => el.tagName === "A")) {
+    await expect(cash).toHaveAttribute("href", new RegExp(`^/staff/reports/cash-collected\\?branch=${B1.id}&from=${CURRENT}&to=${CURRENT}`));
+    await cash.click();
+    await expect(page.getByRole("heading", { level: 1, name: "Thu tiền và hoàn học phí" })).toBeVisible();
   }
 
-  // A branch bar of the comparison opens that branch only.
+  // A month under the trend opens the earned and outstanding report of that month and branch.
+  await page.goto(url(baseURL, `?branch=${B1.id}`));
+  const month = page.locator('a[data-testid^="money-trend-"]').first();
+  await expect(month).toBeVisible();
+  const key = (await month.getAttribute("data-testid"))!.replace("money-trend-", "");
+  await expect(month).toHaveAttribute("href", `/staff/reports/earned-outstanding?branch=${B1.id}&month=${key}`);
+
+  // The refunds row opens the refunds list of the month.
   await page.goto(url(baseURL));
+  const refund = page.getByTestId("money-kpi-refund");
+  if (await refund.evaluate((el) => el.tagName === "A")) await expect(refund).toHaveAttribute("href", new RegExp(`from=${CURRENT}&to=${CURRENT}#cash-detail-refunds$`));
+
+  // A branch bar of the comparison opens that branch only.
   const branchBar = page.locator(`a[data-testid="money-bar-branch-collected-${B1.id}"], a[data-testid="money-bar-branch-earned-${B1.id}"]`).first();
   await expect(branchBar).toBeVisible();
   await expect(branchBar).toHaveAttribute("href", new RegExp(`branch=${B1.id}`));
 
-  // The discount has no list yet: its card is text, never a dead link.
-  await expect(page.getByTestId("money-kpi-value-discount").getByRole("link")).toHaveCount(0);
-  // Combined: the earned card of all branches leaves the branch out.
-  await page.goto(url(baseURL));
-  await expect(page.getByTestId("money-kpi-value-earned").getByRole("link")).toHaveAttribute("href", `/staff/reports/earned-outstanding?month=${CURRENT}`);
+  // The discount has no list yet: its row is text, never a dead link.
+  await expect(page.getByTestId("money-kpi-discount")).not.toHaveAttribute("href", /.*/);
+  // Combined: the earned tile of all branches leaves the branch out.
+  await expect(page.getByTestId("money-kpi-earned")).toHaveAttribute("href", `/staff/reports/earned-outstanding?month=${CURRENT}`);
 });
 
-test("the overdue card and its age buckets open the overdue list", async ({ page, baseURL }) => {
+test("the overdue tile and its age buckets open the overdue list", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
   const total = await value(page, "overdue");
@@ -114,8 +126,7 @@ test("the overdue card and its age buckets open the overdue list", async ({ page
     await expect(page.getByTestId("money-overdue-none")).toBeVisible();
     return;
   }
-  const card = page.getByTestId("money-kpi-value-overdue").getByRole("link");
-  await expect(card).toHaveAttribute("href", "/staff/tuition/overdue");
+  await expect(page.getByTestId("money-kpi-overdue")).toHaveAttribute("href", "/staff/tuition/overdue");
   const bucket = page.locator('a[data-testid^="money-overdue-"]').first();
   await expect(bucket).toBeVisible();
   await expect(bucket).toHaveAttribute("href", /^\/staff\/tuition\/overdue\?age=/);
@@ -127,41 +138,43 @@ test("the overdue card and its age buckets open the overdue list", async ({ page
 test("the current month is provisional (word and pattern); an earlier month is not", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
-  await expect(page.getByTestId("money-kpi-earned")).toHaveAttribute("data-provisional", "true");
   await expect(page.getByTestId("money-kpi-earned")).toContainText("Tạm tính");
-  await expect(page.getByTestId("money-kpi-overdue")).not.toHaveAttribute("data-provisional", "true");
-  await expect(page.getByTestId("money-current-month-note")).toContainText("Tháng hiện tại chưa kết thúc");
-  await expect(page.getByTestId(`money-chart-revenue-note-${CURRENT}`)).toContainText("Tháng hiện tại chưa kết thúc");
-  await expect(page.getByTestId(`money-bar-earned-${CURRENT}`)).toHaveAttribute("data-provisional", "true");
-  await expect(page.getByTestId(`money-bar-earned-${prevMonth(CURRENT)}`)).not.toHaveAttribute("data-provisional", "true");
-  await expect(page.getByTestId("money-legend-open-revenue")).toBeVisible();
+  await expect(page.getByTestId("money-kpi-overdue")).not.toContainText("Tạm tính");
+  await expect(page.getByTestId("money-chart-trend-note")).toContainText("Tháng hiện tại chưa kết thúc");
+  await expect(page.getByTestId(`money-chart-trend-point-earned-${CURRENT}`)).toBeVisible();
+  await expect(page.getByTestId(`money-trend-${CURRENT}`)).toHaveAttribute("aria-label", /Tháng hiện tại chưa kết thúc/);
+  await expect(page.getByTestId(`money-trend-${prevMonth(CURRENT)}`)).not.toHaveAttribute("aria-label", /chưa kết thúc/);
 
   await page.goto(url(baseURL, `?month=${prevMonth(CURRENT)}`));
-  await expect(page.getByTestId("money-kpi-earned")).not.toHaveAttribute("data-provisional", "true");
-  await expect(page.getByTestId("money-current-month-note")).toHaveCount(0);
-  await expect(page.getByTestId(`money-chart-revenue-note-${CURRENT}`)).toHaveCount(0);
+  await expect(page.getByTestId("money-kpi-earned")).not.toContainText("Tạm tính");
+  await expect(page.getByTestId("money-chart-trend-note")).toHaveCount(0);
+  await expect(page.getByTestId(`money-trend-${CURRENT}`)).toHaveCount(0); // the trend ends with the chosen month
 });
 
-test("filters: a month and a branch change the figures; a bad month or branch is repaired; the legend hides a series", async ({ page, baseURL }) => {
+test("filters: a month and a branch change the figures; a bad month or branch is repaired; hide= is carried and applied", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL, "?month=zzz&branch=nope"));
   await expect(page.getByTestId("money-branch-problem")).toBeVisible();
-  await expect(page.getByTestId("money-kpi-earned")).toHaveAttribute("data-provisional", "true");
+  await expect(page.getByTestId("money-kpi-earned")).toContainText("Tạm tính");
   const filters = page.getByTestId("money-filters");
   await expect(filters.getByLabel("Chi nhánh")).toBeVisible();
   await expect(filters.getByLabel("Tháng")).toBeVisible();
+  await expect(filters.getByRole("button", { name: "Áp dụng" })).toBeVisible();
   const all = await value(page, "earned");
+  // The month select works as a plain GET form.
+  await filters.getByLabel("Tháng").selectOption(prevMonth(CURRENT));
+  await filters.getByRole("button", { name: "Áp dụng" }).click();
+  await expect(page).toHaveURL(new RegExp(`month=${prevMonth(CURRENT)}`));
+  await expect(page.getByTestId("money-kpi-earned")).not.toContainText("Tạm tính");
   await page.goto(url(baseURL, `?branch=${B1.id}`));
   const one = await value(page, "earned");
   expect(one).toBeLessThanOrEqual(all);
   await expect(page.getByTestId("money-chart-branches")).toHaveCount(0); // the request covers one branch: nothing to compare
-  // Hide a series: the bars go, the legend item says so, the last series of a chart cannot be hidden.
-  await page.goto(url(baseURL));
-  await page.getByTestId("money-legend-earned").click();
-  await expect(page).toHaveURL(/hide=earned/);
-  await expect(page.getByTestId("money-legend-earned")).toHaveAttribute("data-state", "hidden");
-  await expect(page.locator('[data-testid^="money-bar-earned-"]')).toHaveCount(0);
-  await expect(page.locator("a[data-testid='money-legend-collected']")).toHaveCount(0); // the last series: plain text, not a toggle
+  // hide=earned: the line is gone, collected stays; the parameter is carried by the form.
+  await page.goto(url(baseURL, "?hide=earned"));
+  await expect(page.locator('[data-testid^="money-chart-trend-point-earned-"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid^="money-chart-trend-point-collected-"]').first()).toBeVisible();
+  await expect(page.getByTestId("money-filters").locator('input[name="hide"]')).toHaveValue("earned");
 });
 
 test("the hub redirects to the money section", async ({ page, baseURL }) => {
@@ -191,6 +204,7 @@ test("branch manager: only their branch, no other branch name, no comparison, fi
   expect(html).not.toContain(other.id);
   await expect(page.getByTestId("money-chart-branches")).toHaveCount(0);
   await expect(page.getByTestId("money-filters").getByLabel("Chi nhánh")).toHaveCount(0);
+  await expect(page.getByTestId("money-filters").getByLabel("Tháng")).toBeVisible();
   const figures: Record<string, number> = {};
   for (const k of KEYS) figures[k] = await value(page, k);
 
@@ -238,7 +252,7 @@ for (const role of ["hr", "sales", "teacher"] as const) {
 test("accountant reads the overview (both branches)", async ({ page, baseURL }, info) => {
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(url(baseURL));
-  for (const k of KEYS) await expect(page.getByTestId(`money-kpi-value-${k}`)).toBeVisible();
+  for (const k of KEYS) await expect(page.getByTestId(`money-kpi-${k}`)).toBeVisible();
   await noOverflow(page);
   await shot(page, info, "accountant-money-overview");
 });

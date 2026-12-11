@@ -9,8 +9,8 @@ import { overdueQuery } from "@/features/follow-ups/params";
 import { periodChange, type PeriodChange } from "@/components/charts/figures";
 import type { OverdueAgeRow } from "@/modules/records";
 import type { MoneyFigures, OwnerMoneyOverview } from "./money-model";
-import { lastMonthOf, MONEY_PAGE, moneyQuery, sameMonthLastYearOf } from "./money-params";
-import { toggleMoneyHidden, type MoneyDrill, type MoneySeries, type MoneySeriesKey } from "./money-series";
+import { lastMonthOf, sameMonthLastYearOf } from "./money-params";
+import type { MoneyDrill, MoneySeries, MoneySeriesKey } from "./money-series";
 
 export type MoneyValueGroup = { key: string; values: Record<string, number> };
 
@@ -92,8 +92,23 @@ export const overdueBucketLink = (row: Pick<OverdueAgeRow, "bucket" | "amountVnd
 
 export type MoneyView = { branchId: string | null; month: string; hide: readonly MoneySeriesKey[] };
 
-/** The legend item of `key`: the same page with that series toggled in `hide=`; null when it is the last visible one of its chart. */
-export function moneyLegendHref(view: MoneyView, key: MoneySeriesKey): string | null {
-  const next = toggleMoneyHidden(view.hide, key);
-  return next ? `${MONEY_PAGE}${moneyQuery({ branchId: view.branchId, month: view.month, hide: next })}` : null;
+
+/** Whether a rise of a figure is good news (cash, revenue), bad news (outstanding, refunds) or no judgement (null); drives the colour of a change chip (`deltaTone`). */
+export const MONEY_MORE_IS_BETTER: Record<MoneySeriesKey, boolean | null> = {
+  earned: true,
+  collected: true,
+  receivedNotEarned: null,
+  outstanding: false,
+  refund: false,
+  discount: null,
+  overdue: false,
+};
+
+/** The sparkline of a tile: the figure of the last `count` months up to the chosen month (oldest first) for the scope; none for the overdue figure (as of today). */
+export function moneySpark(o: OwnerMoneyOverview, series: MoneySeries, branchId: string | null, count = 6): number[] {
+  if (!series.value) return [];
+  return o.months.slice(-count).map((m) => {
+    const f = branchId === null ? m.total : m.byBranch[branchId];
+    return f ? series.value!(f) : 0;
+  });
 }

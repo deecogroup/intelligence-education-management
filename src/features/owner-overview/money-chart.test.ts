@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drawn, moneyBranchGroups, moneyCards, moneyDrillHref, moneyLegendHref, moneyMonthlyGroups, overdueBucketLink, trendMonths } from "./money-chart";
+import { drawn, moneyBranchGroups, moneyCards, moneyDrillHref, MONEY_MORE_IS_BETTER, moneyMonthlyGroups, moneySpark, overdueBucketLink, trendMonths } from "./money-chart";
 import { buildMoneyOverview, zeroMoney, type OwnerMoneyOverview } from "./money-model";
 import { moneyMonths } from "./money-params";
 import { MONEY_SERIES, moneyChartSeries } from "./money-series";
@@ -99,9 +99,16 @@ describe("money chart data", () => {
     });
   });
 
-  it("legend: toggles in hide=, keeps branch and month; null for the last series of a chart", () => {
-    expect(moneyLegendHref({ branchId: A, month: "2026-10", hide: [] }, "earned")).toBe(`/staff/overview/money?branch=${A}&month=2026-10&hide=earned`);
-    expect(moneyLegendHref({ branchId: null, month: "2026-10", hide: ["earned"] }, "earned")).toBe("/staff/overview/money?month=2026-10");
-    expect(moneyLegendHref({ branchId: null, month: "2026-10", hide: ["earned"] }, "collected")).toBeNull();
+  it("tile sparkline: the last six months up to the chosen month, per scope; none for overdue", () => {
+    const o = overview();
+    const earned = MONEY_SERIES.find((x) => x.key === "earned")!;
+    expect(moneySpark(o, earned, null)).toEqual([0, 0, 0, 0, 80, 100]);
+    expect(moneySpark(o, earned, A)).toEqual([0, 0, 0, 0, 0, 60]);
+    expect(moneySpark(o, earned, "unknown-branch")).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(moneySpark(o, MONEY_SERIES.find((x) => x.key === "overdue")!, null)).toEqual([]);
+  });
+
+  it("which way is good news: cash and revenue up, outstanding, overdue and refunds down, no judgement for the rest", () => {
+    expect(MONEY_MORE_IS_BETTER).toMatchObject({ earned: true, collected: true, outstanding: false, overdue: false, refund: false, receivedNotEarned: null, discount: null });
   });
 });
