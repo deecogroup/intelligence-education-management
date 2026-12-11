@@ -191,3 +191,21 @@ export async function getMyPayStatement(deps: PayrollDeps, ctx: PermissionContex
     });
   });
 }
+
+/**
+ * Sessions taught per approved month for the dashboard tiles (issue #391): the session lines of the given periods
+ * (at most the latest two, so two definer calls and never one per month). Counted from the same approved lines the
+ * statement page shows, so a draft or another teacher's session can never be counted.
+ */
+export async function countMyTaughtSessions(deps: PayrollDeps, ctx: PermissionContext, periodIds: readonly string[]): Promise<Map<string, number>> {
+  authorizeOwnPay(ctx);
+  const counts = new Map<string, number>();
+  await wrap(ctx, async () => {
+    for (const id of periodIds) {
+      const rows = await deps.tx.execute<{ n: number }>(sql`select count(*)::int as n from app_my_pay_statement_lines(${id}::uuid) where kind = 'session'`);
+      counts.set(id, [...rows][0]?.n ?? 0);
+    }
+    return ok(null);
+  });
+  return counts;
+}

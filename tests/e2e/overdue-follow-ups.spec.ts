@@ -169,6 +169,13 @@ test("a manager sees every task of the branch and reassigns within it", async ({
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(tasksUrl(baseURL, "?scope=branch"));
   const c = card(page, f.name);
+  // The branch list is paged (50, oldest due first) and earlier tests of a full run leave open tasks of their
+  // own, so the fixture's task may be on a later page: follow "next" until it shows.
+  for (let i = 0; i < 40 && (await c.count()) === 0; i++) {
+    const next = page.getByTestId("task-next");
+    if ((await next.count()) === 0) break;
+    await page.goto(new URL((await next.getAttribute("href"))!, page.url()).toString());
+  }
   await expect(c).toHaveCount(1);
   const select = c.getByLabel("Giao cho");
   await expect(select).toBeVisible();

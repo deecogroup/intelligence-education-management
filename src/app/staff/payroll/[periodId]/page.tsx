@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { z } from "zod";
+import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
 import { PeriodStatusBadge } from "@/components/payroll/status-badge";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
@@ -12,8 +13,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { STACKED_ON_PHONE, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withTenant } from "@/db";
 import { listPayrollOverview } from "@/features/payroll/overview";
-import { previousSummary, rankTeachers, summaryOfTeachers } from "@/features/payroll/overview-model";
-import { parseHidden } from "@/features/payroll/overview-series";
+import { TREND_PERIODS } from "@/features/payroll/overview-chart";
+import { rankTeachers, summaryOfTeachers } from "@/features/payroll/overview-model";
 import { listPayStatements } from "@/features/payroll/service";
 import { requireStaff } from "@/lib/auth";
 import { formatDateRange } from "@/lib/format/date";
@@ -21,7 +22,8 @@ import { formatVnd } from "@/lib/format/money";
 import { allowedBranchIdsFor, checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { ApprovePeriodButton } from "../approve-period-button";
 import { CalculateButton } from "../calculate-button";
-import { PeriodOverview } from "../payroll-charts";
+import { FoldedData, PayrollDashboard } from "../payroll-dashboard";
+import { BranchTable } from "../payroll-tables";
 import { StatusButton } from "../status-button";
 
 // Payroll → period → statements (issue #142). One row per teacher with their parts (one per branch) and the total, the
@@ -30,18 +32,28 @@ import { StatusButton } from "../status-button";
 // exist for the center is a 404; teachers and sales get the refusal page (403, audited). Approval is #143.
 export default function PayrollPeriodPage({ params, searchParams }: PageProps<"/staff/payroll/[periodId]">) {
   return (
-    <Suspense>
+    <Suspense fallback={<Loading />}>
       <PayrollPeriodContent params={params} searchParams={searchParams} />
     </Suspense>
+  );
+}
+
+async function Loading() {
+  const r = await getTranslations("reportDashboard");
+  return (
+    <div className="mx-auto w-full max-w-6xl">
+      <DashboardSkeleton label={r("loading")} />
+    </div>
   );
 }
 
 async function PayrollPeriodContent({ params, searchParams }: Pick<PageProps<"/staff/payroll/[periodId]">, "params" | "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("payroll");
+  const r = await getTranslations("reportDashboard");
   if (!(await checkPageAccess(session, "read", "teacher_pay"))) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>
         <ForbiddenState />
       </div>
@@ -58,14 +70,19 @@ async function PayrollPeriodContent({ params, searchParams }: Pick<PageProps<"/s
   // Issue #326: cards, ranking and branch comparison come from the statements listed below (the same rows, so they equal
   // the table); only the previous period is one more grouped query, as the same user.
   const hasStatements = s.teachers.length > 0;
-  const overview = hasStatements ? await withTenant(session.ctx, (tx) => listPayrollOverview({ tx }, session, { limit: 3, upTo: s.period.startsOn })) : null;
+  const overview = hasStatements ? await withTenant(session.ctx, (tx) => listPayrollOverview({ tx }, session, { limit: TREND_PERIODS, upTo: s.period.startsOn })) : null;
   if (overview && !overview.ok) throw new Error(`payroll overview failed: ${overview.error.code}`);
   const readable = new Set(allowedBranchIdsFor(session, "read", "teacher_pay"));
   const branches = hasStatements ? (await listAllowedBranches(session)).filter((b) => readable.has(b.id)) : [];
-  const hidden = parseHidden((await searchParams).hide);
+  const tableParam = (await searchParams).table;
+  const tableOpen = (Array.isArray(tableParam) ? tableParam[0] : tableParam) === "1";
+  // The period in focus comes from the statements listed below (so the tiles equal the table), the earlier periods from the grouped query.
+  const current = summaryOfTeachers(s.period, s.teachers);
+  const periods = [current, ...(overview?.ok ? overview.data.filter((p) => p.id !== current.id && p.startsOn < current.startsOn) : [])].slice(0, TREND_PERIODS);
+  const tableHref = `/staff/payroll/${s.period.id}?table=1#payroll-data`;
   const range = formatDateRange(s.period.startsOn, s.period.endsOn);
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Link href="/staff/payroll" className="inline-flex min-h-touch items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground md:min-h-0">
           <ArrowLeftIcon aria-hidden className="size-4" />
@@ -77,7 +94,7 @@ async function PayrollPeriodContent({ params, searchParams }: Pick<PageProps<"/s
           </h1>
           <PeriodStatusBadge status={s.period.status} />
         </div>
-        <p className="max-w-prose text-sm text-muted-foreground">{s.period.status === "approved" ? t("period.approvedNote") : s.canEdit ? t("period.introWrite") : t("period.introRead")}</p>
+        <p className="text-sm text-muted-foreground">{s.period.status === "approved" ? t("period.approvedNote") : s.canEdit ? t("period.subtitleWrite") : t("period.subtitleRead")}</p>
       </div>
       <div className="flex flex-wrap items-start gap-3" data-testid="period-actions">
         {s.canEdit && s.period.status !== "approved" && (
@@ -118,15 +135,19 @@ async function PayrollPeriodContent({ params, searchParams }: Pick<PageProps<"/s
       {s.teachers.length === 0 ? (
         <EmptyState title={t("period.empty")} description={s.canCalculate ? t("period.emptyWrite") : undefined} />
       ) : (
-        <PeriodOverview
-          periodId={s.period.id}
-          period={summaryOfTeachers(s.period, s.teachers)}
-          previous={overview?.ok ? previousSummary(overview.data, s.period) : null}
-          ranks={rankTeachers(s.teachers)}
-          branches={branches}
-          compareBranches={branches.length > 1}
-          hidden={hidden}
-          table={
+        <>
+          <PayrollDashboard
+            periods={periods}
+            mode="period"
+            ranks={rankTeachers(s.teachers)}
+            branches={branches}
+            compareBranches={branches.length > 1}
+            tableHref={tableHref}
+            moreTeachersHref={tableHref}
+            help={s.period.status === "approved" ? undefined : <p>{s.canEdit ? t("period.introWrite") : t("period.introRead")}</p>}
+          />
+          <FoldedData open={tableOpen} label={r("showTable")}>
+            {branches.length > 1 ? <BranchTable period={current} branches={branches} /> : null}
             <Table className={STACKED_ON_PHONE}>
               <TableCaption className="sr-only">{t("period.teachersCaption", { period: range })}</TableCaption>
               <TableHeader>
@@ -188,8 +209,8 @@ async function PayrollPeriodContent({ params, searchParams }: Pick<PageProps<"/s
                 ))}
               </TableBody>
             </Table>
-          }
-        />
+          </FoldedData>
+        </>
       )}
       {s.teachers.length > 0 && (
         <p className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border p-3 font-medium">

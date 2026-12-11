@@ -1,16 +1,16 @@
 import { DownloadIcon } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
+import { DashboardHeader, FilterBar, periodPresets } from "@/components/charts/filter-bar";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Label } from "@/components/ui/label";
 import { withTenant } from "@/db";
 import { cashQuery, parseCashParams } from "@/features/finance-reports/cash-params";
-import { parseCashHidden } from "@/features/finance-reports/cash-series";
 import { previousMonthRange } from "@/features/finance-reports/pay-commission-chart";
 import { getCashReport, getCashTotals } from "@/features/finance-reports/cash-service";
-import { monthOf, reportMonths } from "@/features/finance-reports/params";
+import { monthOf } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
@@ -27,14 +27,20 @@ import { CashDetails, CashTables } from "./cash-tables";
 // Filters live in the URL (a plain GET form, so it works before JavaScript loads).
 export default function CashCollectedPage({ searchParams }: PageProps<"/staff/reports/cash-collected">) {
   return (
-    <Suspense>
+    <Suspense fallback={<Loading />}>
       <CashCollectedContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
+async function Loading() {
+  const r = await getTranslations("reportDashboard");
+  return (
+    <div className="mx-auto w-full max-w-6xl">
+      <DashboardSkeleton label={r("loading")} />
+    </div>
+  );
+}
 
 async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/reports/cash-collected">, "searchParams">) {
   const session = await requireStaff();
@@ -48,7 +54,7 @@ async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/rep
   // user's, are refused and audited (issue #6, AC7).
   if (!(await checkPageAccess(session, "read", "finance_reports", params.branchId))) {
     return (
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         {heading}
         <ForbiddenState />
       </div>
@@ -63,78 +69,78 @@ async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/rep
   const [allBranches, [report, previous]] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, (tx) =>
-      Promise.all([getCashReport(tx, session.ctx, { branchIds, from: params.from, to: params.to }), getCashTotals(tx, session.ctx, { branchIds, ...prevRange })]),
+      Promise.all([
+        getCashReport(tx, session.ctx, {
+          branchIds,
+          from: params.from,
+          to: params.to,
+        }),
+        getCashTotals(tx, session.ctx, { branchIds, ...prevRange }),
+      ]),
     ),
   ]);
-  const hide = parseCashHidden(raw.hide);
   const branches = allBranches.filter((b) => financeAllowed.has(b.id));
   // The branch picker and branch column follow the branches this user may read finance reports
   // for, not every branch they hold (a role with finance at one branch sees neither).
   const showBranch = financeAllowed.size > 1;
   const exportHref = `/api/reports/cash-collected/export${cashQuery({ branchId: params.branchId, from: params.from, to: params.to })}`;
-  const monthLabel = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });
-  const months = reportMonths(currentMonth);
-  const hasData =
-    report.total.paymentCount + report.total.refundCount + report.total.transferOutCount + report.total.transferInCount + report.total.pausesStarted + report.total.pausesEnded > 0 ||
-    report.details.pauses.length > 0;
+  const r = await getTranslations("reportDashboard");
+  // Presets drop from/to and keep the branch; the branch form keeps the resolved range (months= for a preset, from/to for a custom one).
+  const path = "/staff/reports/cash-collected";
+  const presets = periodPresets(path, { branch: params.branchId }, params.months, {
+    1: r("presets.1"),
+    3: r("presets.3"),
+    6: r("presets.6"),
+    12: r("presets.12"),
+  });
+  const hasData = report.total.paymentCount + report.total.refundCount + report.total.transferOutCount + report.total.transferInCount + report.total.pausesStarted + report.total.pausesEnded > 0 || report.details.pauses.length > 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {heading}
-        <Button asChild variant="outline">
-          <a href={exportHref} data-testid="cash-export">
-            <DownloadIcon aria-hidden />
-            {t("exportButton")}
-          </a>
-        </Button>
-      </div>
-      <p className="text-sm text-muted-foreground">{t("intro")}</p>
-      <form method="get" action="/staff/reports/cash-collected" role="search" aria-label={t("filters.label")} className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="cash-filters">
-        {hide.length > 0 ? <input type="hidden" name="hide" value={hide.join(",")} /> : null}
-        {showBranch ? (
-          <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">
-            <Label htmlFor="cash-branch">{t("filters.branch")}</Label>
-            <select id="cash-branch" name="branch" defaultValue={params.branchId ?? ""} className={nativeSelect}>
-              <option value="">{t("filters.branchAny")}</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-        {(["from", "to"] as const).map((name) => (
-          <div key={name} className="col-span-1 flex flex-col gap-1.5">
-            <Label htmlFor={`cash-${name}`}>{t(`filters.${name}`)}</Label>
-            <select id={`cash-${name}`} name={name} defaultValue={params[name]} className={nativeSelect}>
-              {months.map((m) => (
-                <option key={m} value={m}>
-                  {monthLabel(m)}
-                </option>
-              ))}
-            </select>
-          </div>
-        ))}
-        <div className="col-span-2 flex items-end gap-2 lg:col-span-1">
-          <Button type="submit">{t("filters.apply")}</Button>
-        </div>
-      </form>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 lg:gap-4">
+      <DashboardHeader
+        title={t("title")}
+        subtitle={t("subtitle")}
+        asOf={t("period", {
+          from: shortMonth(report.from),
+          to: shortMonth(report.to),
+        })}
+        testId="cash-header"
+      />
+      <FilterBar
+        action={path}
+        label={r("filterLabel")}
+        testId="cash-filters"
+        presets={presets}
+        presetsLabel={r("presetsLabel")}
+        hidden={params.months ? { months: params.months } : { from: params.from, to: params.to }}
+        branch={
+          showBranch
+            ? {
+                label: t("filters.branch"),
+                allLabel: t("filters.branchAny"),
+                value: params.branchId,
+                options: branches,
+              }
+            : undefined
+        }
+        applyLabel={r("apply")}
+        actions={
+          <Button asChild variant="outline">
+            <a href={exportHref} data-testid="cash-export">
+              <DownloadIcon aria-hidden />
+              {t("exportButton")}
+            </a>
+          </Button>
+        }
+      />
       {params.branchProblem ? (
         <p role="alert" className="text-sm text-destructive" data-testid="cash-branch-problem">
           {t("filters.branchProblem")}
         </p>
       ) : null}
-      <p className="text-sm font-medium" data-testid="cash-period">
-        {t("period", { from: shortMonth(report.from), to: shortMonth(report.to) })}
-      </p>
-
       {hasData ? null : <EmptyState title={t("empty.title")} description={t("empty.description")} />}
-      {hasData ? (
-        <CashCharts report={report} previous={previous} showBranch={showBranch} view={{ branchId: params.branchId, from: params.from, to: params.to, hide }} currentMonth={currentMonth} tables={<CashTables rows={report.rows} total={report.total} currentMonth={currentMonth} />} />
-      ) : null}
+      {hasData ? <CashCharts report={report} previous={previous} showBranch={showBranch} view={{ branchId: params.branchId, from: params.from, to: params.to }} currentMonth={currentMonth} tables={<CashTables rows={report.rows} total={report.total} currentMonth={currentMonth} />} /> : null}
       {hasData ? <CashDetails refunds={report.details.refunds} transfers={report.details.transfers} pauses={report.details.pauses} truncated={report.details.truncated} showBranch={showBranch} /> : null}
     </div>
   );

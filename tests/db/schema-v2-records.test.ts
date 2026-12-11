@@ -1358,23 +1358,20 @@ describe("B4: sign-in tables", () => {
       app.db,
     );
     expect(r).toEqual({ all: 0, updated: 0, deleted: 0 });
-    const owner = await withTenant(
-      ctx("owner"),
-      async (tx) => ({
-        staff: await count(tx, sql`select count(*)::int as n from session where user_id is not null`),
-        portal: await count(tx, sql`select count(*)::int as n from session where portal_account_id is not null`),
-      }),
-      app.db,
-    );
-    expect(owner.staff).toBeGreaterThan(0);
-    expect(owner.portal).toBe(0);
-    // Ending a teacher's sessions (account disabled): insert one before sign-in, end it as the owner.
-    const ended = await inRolledBack(ctx("owner"), async (tx) => {
+    // Ending a teacher's sessions (account disabled): insert one before sign-in (the seed's sessions
+    // may have been deleted by other test files), read as the owner, end it as the owner.
+    const { seen, ended } = await inRolledBack(ctx("owner"), async (tx) => {
       await switchTo(tx, preSignIn());
       await tx.execute(insertSession(user("teacher").id));
       await switchTo(tx, ctx("owner"));
-      return rows(tx, sql`delete from session where user_id = ${user("teacher").id} returning 1`);
+      const seen = {
+        staff: await count(tx, sql`select count(*)::int as n from session where user_id is not null`),
+        portal: await count(tx, sql`select count(*)::int as n from session where portal_account_id is not null`),
+      };
+      return { seen, ended: await rows(tx, sql`delete from session where user_id = ${user("teacher").id} returning 1`) };
     });
+    expect(seen.staff).toBeGreaterThan(0);
+    expect(seen.portal).toBe(0);
     expect(ended).toHaveLength(1);
   });
 

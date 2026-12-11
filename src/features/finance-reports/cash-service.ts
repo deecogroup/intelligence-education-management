@@ -29,7 +29,12 @@ export type CashRefundDetail = StudentRef & { id: string; branchId: string; bran
 export type CashTransferDetail = StudentRef & { id: string; branchId: string; branchName: string; direction: "out" | "in"; amountVnd: number; transferOn: string; kind: "course" | "branch" };
 export type CashPauseDetail = StudentRef & { id: string; branchId: string; branchName: string; startsOn: string; endsOn: string };
 
+/** Cash collected per course over the range (charts only, never exported); every payment sits on exactly one enrolment, so the amounts add up to the total. */
+export type CashCourseGroup = { courseId: string; name: string; amountVnd: number; paymentCount: number };
+
 export type CashReport = CashReportModel & {
+  /** One row per course with cash in the range, unordered; the screen ranks them. */
+  byCourse: CashCourseGroup[];
   from: string;
   to: string;
   zone: string;
@@ -133,12 +138,12 @@ export async function getCashTotals(tx: Tx, ctx: StaffContext, q: Q): Promise<Ca
   return { from, to, total };
 }
 
-export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: number = CASH_DETAIL_PAGE_MAX): Promise<CashReport> {
+export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: number = CASH_DETAIL_PAGE_MAX, withCourses = true): Promise<CashReport> {
   const sc = await cashScope(tx, ctx, q);
   const { zone, branches, ids, tenantId, startDate, endDate, lo, hi, run } = sc;
   const model = await cashModel(q, sc);
   if (branches.length === 0) {
-    return { ...model, ...q, zone, branchIds: q.branchIds, details: { refunds: [], transfers: [], pauses: [], truncated: { refunds: false, transfers: false, pauses: false } } };
+    return { ...model, ...q, byCourse: [], zone, branchIds: q.branchIds, details: { refunds: [], transfers: [], pauses: [], truncated: { refunds: false, transfers: false, pauses: false } } };
   }
   // Whose money: the student's own row when it is visible (it is at its current branch only), else
   // the copy kept at the branch the student left (student_former_branch, 0060), read at the money
@@ -148,7 +153,7 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
   const whoCols = sql`e.student_id as student_id, coalesce(s.student_code, f.student_code, '') as student_code, coalesce(s.full_name, f.full_name, '') as student_name,
                  (s.id is null) as moved_away, c.name as course_name`;
 
-  const [dRefunds, dTransfers, dPauses] = await Promise.all([
+  const [dRefunds, dTransfers, dPauses, byCourse] = await Promise.all([
     run<{ id: string; branch_id: string; amount_vnd: string; paid_on: string; effective_on: string; method: PaymentMethod | null; ends_enrolment: boolean } & Row>(
       sql`select r.id, r.branch_id, r.amount_vnd, to_char(r.paid_at at time zone ${zone}::text, 'YYYY-MM-DD') as paid_on, r.effective_on::text as effective_on, r.method, r.ends_enrolment,
                  ${whoCols}
@@ -179,6 +184,17 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
            where p.tenant_id = ${tenantId}::uuid and p.branch_id = any(${ids}) and p.status = 'active' and p.starts_on <= ${endDate}::date and p.ends_on >= ${startDate}::date
            order by p.starts_on desc, p.id limit ${detailMax + 1}`,
     ),
+    // One grouped query for the whole range (no query per course): the same payments as the method split, by course.
+    withCourses
+      ? run<{ course_id: string; course_name: string; n: number; amt: string }>(
+          sql`select c.id as course_id, c.name as course_name, count(*)::int as n, coalesce(sum(p.amount_vnd), 0)::text as amt
+            from payment p
+            join enrolment e on e.tenant_id = p.tenant_id and e.id = p.enrolment_id
+            join course c on c.tenant_id = e.tenant_id and c.id = e.course_id
+           where p.tenant_id = ${tenantId}::uuid and p.branch_id = any(${ids}) and p.voided_at is null and p.paid_at >= ${lo} and p.paid_at < ${hi}
+           group by c.id, c.name`,
+        )
+      : Promise.resolve([]),
   ]);
 
   const name = new Map(branches.map((b) => [b.id, b.name]));
@@ -186,6 +202,7 @@ export async function getCashReport(tx: Tx, ctx: StaffContext, q: Q, detailMax: 
   return {
     ...model,
     ...q,
+    byCourse: byCourse.map((r): CashCourseGroup => ({ courseId: r.course_id, name: r.course_name, amountVnd: Number(r.amt), paymentCount: r.n })),
     zone,
     branchIds: q.branchIds,
     details: {
@@ -228,7 +245,7 @@ export type CashFile = { bytes: Uint8Array; fileName: string };
 
 /** Builds the Excel file and writes the audit entries in the same transaction: no file without its entry. */
 export async function buildCashFile(tx: Tx, ctx: StaffContext, q: Q, labels: CashExportLabels, request?: AuditRequest, now: Date = new Date()): Promise<CashFile> {
-  const report = await getCashReport(tx, ctx, q, CASH_EXPORT_DETAIL_MAX);
+  const report = await getCashReport(tx, ctx, q, CASH_EXPORT_DETAIL_MAX, false);
   await recordCashExport(tx, report, request);
   const today = todayIn(report.zone, now);
   return { bytes: writeXlsx(cashSheets(report, labels)), fileName: cashFileName(q.from, q.to, today) };

@@ -123,8 +123,20 @@ test("AC1-AC4, AC6, AC8: several approved months show a vertical trend above the
     await expect(bar).toHaveAttribute("aria-label", new RegExp(`${vnd(e.total).replace(/[.₫]/g, "\\$&")}$`));
     await expect(bar).toContainText(e.compact);
   }
-  await expect(main(page).getByTestId("my-pay-change")).toContainText("▲ +50 nghìn (+13%) so với kỳ trước");
-  await expect(main(page).getByTestId("my-pay-change")).toContainText(vnd(50000));
+  // Dashboard tiles (#391): latest approved month (450.000 against 400.000), sessions of the latest month (2 against 2),
+  // both from approved lines only: the draft month has 5 sessions and must not show anywhere.
+  const latestTile = page.getByTestId("my-pay-kpi-latest");
+  await expect(latestTile).toContainText(vnd(450000));
+  await expect(page.getByTestId("my-pay-kpi-latest-delta")).toContainText("+13%");
+  await expect(page.getByTestId("my-pay-kpi-latest-delta")).toContainText(`Tăng ${vnd(50000)}`);
+  await expect(latestTile).toHaveAttribute("href", `/teacher/pay/${c.id}`);
+  await expect(page.getByTestId("my-pay-kpi-sessions-value")).toHaveText("22"); // visible "2" plus the screen-reader copy "2"
+  await expect(page.getByTestId("my-pay-kpi-sessions-delta")).toHaveAttribute("data-direction", "flat");
+  await expect(main(page)).not.toContainText("5 buổi");
+  // Theo chi nhánh: this teacher was paid at two branches, so the panel is there, from the same approved parts.
+  await expect(page.getByTestId("my-pay-branches")).toBeVisible();
+  await expect(page.getByTestId(`my-pay-branch-${B1.id}`)).toHaveAttribute("aria-label", new RegExp(vnd(200000 + 400000 + 200000).replace(/[.₫]/g, "\\$&")));
+  await expect(page.getByTestId(`my-pay-branch-${B2.id}`)).toHaveAttribute("aria-label", new RegExp(vnd(250000).replace(/[.₫]/g, "\\$&")));
   // The chart sits above the list.
   const chartBox = (await chart.boundingBox())!;
   const listBox = (await page.getByTestId("my-pay-period").first().boundingBox())!;
@@ -184,7 +196,8 @@ test("AC5: one approved month shows its bar and list entry without a change; non
   await expect(page.getByTestId("my-pay-chart")).toBeVisible();
   await expect(page.locator('[data-testid^="my-pay-bar-"]')).toHaveCount(1);
   await expect(page.getByTestId(`my-pay-bar-${m.id}`)).toHaveAttribute("aria-label", new RegExp(`${vnd(300000).replace(/[.₫]/g, "\\$&")}$`));
-  await expect(page.getByTestId("my-pay-change")).toHaveCount(0);
+  await expect(page.getByTestId("my-pay-kpi-latest-delta")).toHaveCount(0);
+  await expect(page.getByTestId("my-pay-branches")).toHaveCount(0);
   await expect(page.getByTestId("my-pay-period")).toHaveCount(1);
   await expect(page.getByTestId("my-pay-period-total")).toHaveText(vnd(300000));
   if (!isDesktop(info)) expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);

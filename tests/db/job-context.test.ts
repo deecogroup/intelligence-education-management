@@ -141,6 +141,96 @@ describe("app.actor_type and app_current_actor_type()", () => {
   });
 });
 
+/**
+ * Adds, under tenant A's context, one row to each sign-in table the anonymous lookup reads that is
+ * currently empty (other DB test files delete the seed's rows). Returns a cleanup that removes only
+ * the rows added here.
+ */
+async function ensureSignInRows(): Promise<{ cleanup: () => Promise<void> }> {
+  const undo: Array<() => Promise<unknown>> = [];
+  const cleanup = async () => {
+    for (const u of undo.reverse()) await u();
+  };
+  try {
+    await addMissingSignInRows(undo);
+  } catch (e) {
+    await cleanup(); // never leave a half-added fixture behind
+    throw e;
+  }
+  return { cleanup };
+}
+
+/** Deletes the fixture row and fails loudly if RLS let nothing through (a silent no-op would leak the row). */
+async function removed(c: RequestContext, db: Db, q: ReturnType<typeof sql>): Promise<void> {
+  const gone = await withTenant(c, (tx) => rows(tx, q), db);
+  if (gone.length !== 1) throw new Error(`fixture cleanup removed ${gone.length} rows, expected 1`);
+}
+
+async function addMissingSignInRows(undo: Array<() => Promise<unknown>>): Promise<void> {
+  const anon = anonymousContext(A.id);
+  const has = (table: string) =>
+    withTenant(anon, async (tx) => (await count(tx, sql`select count(*)::int as n from ${sql.identifier(table)}`)) > 0, app.db);
+  const tokenHash = randomUUID().replaceAll("-", "").repeat(2);
+  const phone = "0100426" + String(Math.floor(Math.random() * 1000)).padStart(3, "0");
+  const marker = Buffer.alloc(32, 0x42);
+
+  // The user-owned rows (credential, portal account and its student link) need the owner connection.
+  const person = await withTenant(
+    ownerCtx(),
+    async (tx) => (await rows<{ guardian_id: string; student_id: string }>(tx, sql`select guardian_id::text, student_id::text from student_guardian limit 1`))[0],
+    ownerDb.db,
+  );
+  const hasCredential = await withTenant(anon, async (tx) => (await count(tx, sql`select count(*)::int as n from user_credential where user_id = ${owner().id}`)) > 0, app.db);
+  if (!hasCredential) {
+    await withTenant(ownerCtx(), (tx) => tx.execute(sql`insert into user_credential (tenant_id, user_id, password_hash) values (${A.id}, ${owner().id}, 'x')`), ownerDb.db);
+    undo.push(() => removed(ownerCtx(), ownerDb.db, sql`delete from user_credential where user_id = ${owner().id} returning 1`));
+  }
+  let accountId: string | null = null;
+  if (!(await has("portal_account")) || !(await has("portal_account_student"))) {
+    if (!(await has("portal_account"))) {
+      accountId = (
+        await withTenant(
+          anon,
+          async (tx) =>
+            (
+              await rows<{ id: string }>(
+                tx,
+                sql`insert into portal_account (tenant_id, kind, guardian_id, phone) values (${A.id}, 'guardian', ${person.guardian_id}, ${phone}) returning id::text`,
+              )
+            )[0].id,
+          ownerDb.db,
+        )
+      );
+      undo.push(() => removed(ownerCtx(), ownerDb.db, sql`delete from portal_account where id = ${accountId} returning 1`));
+    }
+    if (!(await has("portal_account_student"))) {
+      const pa = accountId ?? (await withTenant(anon, async (tx) => (await rows<{ id: string; }>(tx, sql`select id::text from portal_account limit 1`))[0].id, app.db));
+      await withTenant(
+        anon,
+        (tx) => tx.execute(sql`insert into portal_account_student (tenant_id, portal_account_id, student_id) values (${A.id}, ${pa}, ${person.student_id})`),
+        ownerDb.db,
+      );
+      undo.push(() =>
+        removed(ownerCtx(), ownerDb.db, sql`delete from portal_account_student where portal_account_id = ${pa} and student_id = ${person.student_id} returning 1`),
+      );
+    }
+  }
+  if (!(await has("one_time_code"))) {
+    await withTenant(anon, (tx) => tx.execute(sql`insert into one_time_code (tenant_id, phone, code_hash, channel, expires_at)
+      values (${A.id}, ${phone}, ${tokenHash}, 'sms', now() + interval '5 minutes')`), app.db);
+    undo.push(() => removed(anon, app.db, sql`delete from one_time_code where code_hash = ${tokenHash} and phone = ${phone} returning 1`));
+  }
+  if (!(await has("session"))) {
+    await withTenant(anon, (tx) => tx.execute(sql`insert into session (token_hash, tenant_id, user_id, auth_method, idle_expires_at, expires_at)
+      values (${tokenHash}, ${A.id}, ${owner().id}, 'password', now() + interval '1 day', now() + interval '30 days')`), app.db);
+    undo.push(() => removed(anon, app.db, sql`delete from session where token_hash = ${tokenHash} returning 1`));
+  }
+  if (!(await has("login_attempt"))) {
+    const id = await withTenant(anon, async (tx) => (await rows<{ id: string }>(tx, sql`insert into login_attempt (tenant_id, email_hmac, success) values (${A.id}, ${marker}, true) returning id::text`))[0].id, app.db);
+    undo.push(() => removed(anon, app.db, sql`delete from login_attempt where id = ${id} returning 1`));
+  }
+}
+
 describe("a system job cannot read or write sign-in data (#50, ADR 0008)", () => {
   it("reads none of the credentials, codes, sessions, portal accounts or login attempts", async () => {
     for (const table of SIGN_IN_TABLES) {
@@ -170,20 +260,27 @@ describe("a system job cannot read or write sign-in data (#50, ADR 0008)", () =>
   });
 
   it("the anonymous sign-in lookup still reads them", async () => {
-    const r = await withTenant(
-      anonymousContext(A.id),
-      async (tx) => ({
-        credential: await count(tx, sql`select count(*)::int as n from user_credential where user_id = ${owner().id}`),
-        codes: await count(tx, sql`select count(*)::int as n from one_time_code`),
-        sessions: await count(tx, sql`select count(*)::int as n from session`),
-        accounts: await count(tx, sql`select count(*)::int as n from portal_account`),
-        links: await count(tx, sql`select count(*)::int as n from portal_account_student`),
-        attempts: await count(tx, sql`select count(*)::int as n from login_attempt`),
-      }),
-      app.db,
-    );
-    expect(r.credential).toBe(1);
-    for (const [k, v] of Object.entries(r)) expect(v, k).toBeGreaterThan(0);
+    // Other test files delete sign-in rows, so make sure each table has one, committed under tenant
+    // context and removed again in `finally` (only what this test added).
+    const added = await ensureSignInRows();
+    try {
+      const r = await withTenant(
+        anonymousContext(A.id),
+        async (tx) => ({
+          credential: await count(tx, sql`select count(*)::int as n from user_credential where user_id = ${owner().id}`),
+          codes: await count(tx, sql`select count(*)::int as n from one_time_code`),
+          sessions: await count(tx, sql`select count(*)::int as n from session`),
+          accounts: await count(tx, sql`select count(*)::int as n from portal_account`),
+          links: await count(tx, sql`select count(*)::int as n from portal_account_student`),
+          attempts: await count(tx, sql`select count(*)::int as n from login_attempt`),
+        }),
+        app.db,
+      );
+      expect(r.credential).toBe(1);
+      for (const [k, v] of Object.entries(r)) expect(v, k).toBeGreaterThan(0);
+    } finally {
+      await added.cleanup();
+    }
   });
 
   it("an anonymous context has no branches, and a context without a user must name its actor", async () => {

@@ -36,6 +36,16 @@ const PORTAL_PUBLIC = /^portal\/sign-in\//;
 const PUBLIC_ROUTES = new Set(["api/health/route.ts", "api/health/ready/route.ts", "api/health/worker/route.ts", "api/metrics/route.ts"]);
 
 /**
+ * Route Handlers whose mutating methods (POST, PUT, PATCH, DELETE) are called by something other
+ * than a browser page of this center, and so do not check the Origin (issue #255, ADR 0007
+ * "Security around the edges"): `<path under src/app>` with what protects it instead (a
+ * provider signature for a webhook, a bearer token). Adding one needs a reviewer's agreement.
+ * Every other mutating Route Handler refuses a request without a same-origin `Origin`.
+ */
+const NON_BROWSER_MUTATING_ROUTES: Record<string, string> = {};
+const MUTATING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
  * Server Actions that are public on purpose, as `<path under src>#<export>`, with the reason.
  * Adding one needs a reviewer's agreement. A Server Action is a POST anyone can send, so each
  * entry says what protects it instead of a session.
@@ -449,6 +459,29 @@ describe("Route Handlers check the session themselves", () => {
       // Portal routes (the receipt PDF, issue #132) check the portal session, never a staff one.
       const checks = file.startsWith("portal/") ? PORTAL_CHECKS : ROUTE_CHECKS;
       expect(callsAny(sf, h.fn as NonNullable<typeof h.fn>, checks), `${h.name} must call ${[...checks].join("/")}()`).toBe(true);
+    }
+  });
+
+  it.each(routeFiles.map(relApp).filter((f) => !(f in NON_BROWSER_MUTATING_ROUTES)))(
+    "%s: every mutating handler checks the Origin (isSameOriginRequest(), or importJobRoute with mutating: true)",
+    (file) => {
+      const sf = read(path.join(APP, file));
+      for (const h of routeHandlers(sf).filter((x) => MUTATING_METHODS.has(x.name))) {
+        expect(h.fn, `${h.name} must be a function declared in this file`).toBeTruthy();
+        const text = (h.fn as NonNullable<typeof h.fn>).getText(sf).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+        expect(text, `${h.name} must refuse a missing or foreign Origin`).toMatch(/isSameOriginRequest\(|importJobRoute\([^;]*?\{\s*mutating:\s*true\s*\}/);
+      }
+    },
+  );
+
+  it("importJobRoute checks the Origin for mutating calls", () => {
+    expect(code(path.join(SRC, "features", "import", "route-support.ts"))).toMatch(/opts\.mutating && !isSameOriginRequest\(request\.headers\)/);
+  });
+
+  it("the non-browser mutating route list has no stale entries, and each says what protects it", () => {
+    for (const [f, reason] of Object.entries(NON_BROWSER_MUTATING_ROUTES)) {
+      expect(routeFiles.map(relApp)).toContain(f);
+      expect(reason.length).toBeGreaterThan(10);
     }
   });
 
