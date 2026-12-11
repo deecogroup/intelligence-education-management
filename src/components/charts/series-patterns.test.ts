@@ -25,7 +25,6 @@ const CHARTS: Record<string, readonly Cfg[]> = {
   "owner money overview: branch comparison": MONEY_COMPARE_SERIES,
   "commission overview (team)": TEAM_SERIES,
   "commission overview (own)": OWN_SERIES,
-  "payroll overview": PAYROLL_SERIES,
   ...Object.fromEntries(TREND_CHARTS.map((c) => [`sales dashboard: ${c}`, seriesOf(c)])),
 };
 
@@ -36,6 +35,22 @@ type LineCfg = Cfg & { line: LineStyle; marker: MarkerShape };
 const LINE_CHARTS: Record<string, readonly LineCfg[]> = {
   "earned report": EARNED_CHART_SERIES,
 };
+
+// Column dashboards (#390): the first bar series is always solid; a pattern is only for the second and later series of a chart
+// or the light hatch of a provisional bar (set on the bar, never on the series). Payroll is one measure: one solid series.
+const SOLID_BAR_CHARTS: Record<string, readonly Cfg[]> = {
+  "payroll overview": PAYROLL_SERIES,
+};
+
+describe("solid column series", () => {
+  it.each(Object.entries(SOLID_BAR_CHARTS))("%s: the first series is solid, any later one is not the same colour and pattern", (_name, series) => {
+    expect(series[0].pattern).toBe("solid");
+    expect(new Set(series.map((s) => `${s.color}/${s.pattern}`)).size).toBe(series.length);
+  });
+  it("payroll has one series, so no pattern is needed to tell series apart", () => {
+    expect(PAYROLL_SERIES).toHaveLength(1);
+  });
+});
 
 describe("trend line series", () => {
   it.each(Object.entries(LINE_CHARTS))("%s: at most three series, solid, no two share a line style or a marker", (_name, series) => {

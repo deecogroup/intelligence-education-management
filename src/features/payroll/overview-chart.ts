@@ -23,3 +23,16 @@ export function trendGroups(newestFirst: readonly PeriodSummary[], series: reado
 export function branchGroups(period: PeriodSummary, series: readonly PayrollSeries[]): ValueGroup[] {
   return period.branches.map((b) => ({ key: b.branchId, values: valuesOf(series, b) }));
 }
+
+/** A part's share of the whole as a whole percent, or null when the whole is not above 0 (a share of nothing is not shown). */
+export function sharePercent(part: number, total: number): number | null {
+  return total > 0 ? Math.round((part / total) * 100) : null;
+}
+
+/** The `limit` largest rows (the input order breaks ties), the rest summed up, and the total of all rows. */
+export function topRows<T extends { totalVnd: number }>(rows: readonly T[], limit: number): { top: T[]; rest: { count: number; totalVnd: number } | null; totalVnd: number } {
+  const sorted = [...rows].sort((a, b) => b.totalVnd - a.totalVnd);
+  const top = sorted.slice(0, limit);
+  const rest = sorted.slice(limit);
+  return { top, rest: rest.length > 0 ? { count: rest.length, totalVnd: rest.reduce((n, r) => n + r.totalVnd, 0) } : null, totalVnd: sorted.reduce((n, r) => n + r.totalVnd, 0) };
+}

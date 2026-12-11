@@ -4621,45 +4621,48 @@
     "introReadOnly": "Các kỳ lương và phiếu lương tại chi nhánh của bạn. Chỉ chủ trung tâm, kế toán và nhân sự được tính lương.",
     "limitedNote": "Chỉ hiển thị chi nhánh của bạn. Giáo viên có thể còn phiếu lương ở chi nhánh khác.",
     "charts": {
+      "loading": "Đang tải bảng lương…",
       "overviewTitle": "Tổng quan kỳ lương {period}",
-      "cardsLabel": "Tổng quan kỳ lương {period}",
-      "latestPeriod": "Kỳ lương mới nhất đã tính",
-      "openPeriod": "Mở kỳ lương {period}",
-      "cards": {
-        "total": "Tổng tiền lương",
-        "teachers": "Giáo viên có phiếu lương",
-        "sessions": "Số buổi dạy",
-        "draft": "Tạm tính (bản nháp)",
-        "approved": "Đã duyệt"
+      "tiles": {
+        "total": "Tổng lương kỳ",
+        "teachers": "Số giáo viên",
+        "draft": "Có bản nháp",
+        "change": "So với kỳ trước",
+        "draftNote": "{count, plural, other {# phiếu nháp}}",
+        "draftWord": "Bản nháp",
+        "changeNote": "So với kỳ lương {period}",
+        "noPrevious": "Chưa có kỳ lương trước để so sánh."
       },
-      "provisionalTotal": "Tạm tính: tổng gồm phiếu lương nháp hoặc buổi chưa có đơn giá.",
-      "provisionalLegend": "Kỳ tạm tính (có buổi chưa có đơn giá)",
       "unpricedNote": "{count, plural, other {# buổi}} chưa có đơn giá, chưa tính tiền.",
-      "teachersValue": "{count, plural, other {# giáo viên}}",
-      "sessionsValue": "{count, plural, other {# buổi}}",
-      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
-      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
-      "changeNone": "= Không đổi so với kỳ trước",
-      "previousZero": "Kỳ trước: 0",
-      "previousPeriod": "So với kỳ lương {period}",
-      "noPreviousPeriod": "Chưa có kỳ lương trước để so sánh.",
-      "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn tên trong chú thích để ẩn hoặc hiện từng loại.",
-      "hideSeries": "Ẩn {series} khỏi biểu đồ",
-      "showSeries": "Hiện {series} trên biểu đồ",
+      "sparkSummary": "{count} kỳ lương gần nhất, từ {from} đến {to}",
+      "trend": {
+        "title": "Tổng lương theo kỳ lương",
+        "subtitle": "{count, plural, other {# kỳ lương}} gần nhất; kỳ còn bản nháp ghi Tạm tính.",
+        "caption": "Tiền lương theo kỳ lương (6 kỳ gần nhất)",
+        "help": "Tổng lương của kỳ gồm phiếu đã duyệt và phiếu nháp. Kỳ còn phiếu nháp hoặc buổi chưa có đơn giá là tạm tính: cột có sọc nhạt, viền nét đứt và ghi chữ Tạm tính."
+      },
       "series": {
-        "approved": {
-          "label": "Đã duyệt",
-          "short": "Đã duyệt"
-        },
-        "draft": {
-          "label": "Tạm tính (bản nháp)",
-          "short": "Tạm tính"
+        "total": {
+          "label": "Tổng lương",
+          "short": "Tổng lương"
         }
       },
-      "trendCaption": "Tiền lương theo kỳ lương (6 kỳ gần nhất)",
-      "branchesCaption": "Tiền lương theo chi nhánh trong kỳ {period}",
-      "rankCaption": "Giáo viên theo tổng tiền lương trong kỳ",
+      "branches": {
+        "title": "Theo chi nhánh",
+        "caption": "Tiền lương theo chi nhánh trong kỳ {period}",
+        "label": "{branch}: {amount}",
+        "labelProvisional": "{branch}: {amount}, trong đó tạm tính {provisional}",
+        "rest": "{count, plural, other {# chi nhánh khác}}"
+      },
+      "teachers": {
+        "title": "Theo giáo viên",
+        "caption": "Giáo viên theo tổng tiền lương trong kỳ",
+        "rest": "{count, plural, other {# giáo viên khác}}",
+        "restLabel": "{name}: {amount}"
+      },
+      "panelSubtitle": "Kỳ lương {period}",
+      "valueShare": "{amount} · {percent}%",
+      "openPeriod": "Mở kỳ lương {period}",
       "periodLabel": "Kỳ lương {period}",
       "periodLabelProvisional": "Kỳ lương {period} (tạm tính, có buổi chưa có đơn giá)",
       "periodShort": "{period}",
@@ -4690,7 +4693,11 @@
         "unpriced": "Chưa có đơn giá",
         "branchCaption": "Tiền lương theo chi nhánh trong kỳ {period}",
         "branch": "Chi nhánh"
-      }
+      },
+      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
+      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
+      "changeNone": "= Không đổi so với kỳ trước",
+      "previousZero": "Kỳ trước: 0"
     },
     "periods": {
       "caption": "Các kỳ lương",
@@ -4718,7 +4725,8 @@
       "deleted": "Đã xóa kỳ lương.",
       "emptyTitle": "Chưa có kỳ lương",
       "emptyBody": "Mở kỳ lương đầu tiên để tính lương cho giáo viên từ các buổi đã dạy.",
-      "emptyReadOnly": "Chưa có kỳ lương nào. Chủ trung tâm, kế toán hoặc nhân sự sẽ mở kỳ lương."
+      "emptyReadOnly": "Chưa có kỳ lương nào. Chủ trung tâm, kế toán hoặc nhân sự sẽ mở kỳ lương.",
+      "title": "Các kỳ lương"
     },
     "create": {
       "title": "Mở kỳ lương",
@@ -4775,7 +4783,10 @@
         "unpaid": "{count, plural, other {# buổi}} dạy sau khi phiếu được duyệt chưa nằm trong phiếu nào; sẽ được điều chỉnh ở kỳ sau.",
         "unpriced": "{count, plural, other {# dòng}} chưa có đơn giá."
       },
-      "downloadExcel": "Tải Excel"
+      "downloadExcel": "Tải Excel",
+      "subtitleWrite": "Tính lương từ các buổi đã dạy, xem xét rồi duyệt.",
+      "subtitleRead": "Phiếu lương của giáo viên tại chi nhánh của bạn.",
+      "helpLabel": "Giải thích"
     },
     "statement": {
       "title": "Phiếu lương của {name}",
@@ -4919,7 +4930,9 @@
         "per_session": "{count} buổi",
         "per_hour": "{count} phút"
       }
-    }
+    },
+    "subtitle": "Kỳ lương của trung tâm và phiếu lương nháp từ các buổi đã dạy.",
+    "subtitleReadOnly": "Kỳ lương và phiếu lương tại chi nhánh của bạn, chỉ xem."
   },
   "payRatesList": {
     "title": "Đơn giá dạy của giáo viên",
