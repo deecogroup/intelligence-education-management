@@ -375,6 +375,60 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
   });
 }
 
+export type WaitingFixture = { classId: string; roomId: string; code: string; students: { id: string; fullName: string; code: string }[] };
+
+/**
+ * Waiting list fixture (issue #145): a planned class without teacher, room or sessions (weekly
+ * pattern on the weekday of `startDate`, 18:00-19:30 unless given), a spare room at the branch for the opening, and
+ * fake leads (status lead, no enrolment). Remove with deleteWaitingFixture.
+ */
+export async function insertWaitingFixture(
+  t: SeedCenter,
+  input: { code: string; branchId: string; courseId: string; startDate: string; startTime?: string; endTime?: string; min: number | null; max: number; names: string[] },
+): Promise<WaitingFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const room = await one<{ id: string }>(sql`insert into room (tenant_id, branch_id, name, capacity) values (${t.id}, ${input.branchId}, ${`Phòng ${input.code}`}, 12) returning id`);
+    const cls = await one<{ id: string }>(
+      sql`insert into class (tenant_id, branch_id, course_id, code, name, start_date, max_students, min_students, status)
+          values (${t.id}, ${input.branchId}, ${input.courseId}, ${input.code}, ${`Lớp ${input.code} (Mẫu)`}, ${input.startDate}, ${input.max}, ${input.min}, 'planned') returning id`,
+    );
+    const weekday = new Date(`${input.startDate}T12:00:00Z`).getUTCDay() || 7;
+    await tx.execute(sql`insert into class_pattern (tenant_id, branch_id, class_id, weekday, start_time, end_time, time_zone)
+      values (${t.id}, ${input.branchId}, ${cls.id}, ${weekday}, ${input.startTime ?? "18:00"}, ${input.endTime ?? "19:30"}, 'Asia/Ho_Chi_Minh')`);
+    const students: WaitingFixture["students"] = [];
+    for (const [i, fullName] of input.names.entries()) {
+      const code = `${input.code}-${i + 1}`.slice(0, 40);
+      const s = await one<{ id: string }>(sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${code}, ${fullName}) returning id`);
+      students.push({ id: s.id, fullName, code });
+    }
+    return { classId: cls.id, roomId: room.id, code: input.code, students };
+  });
+}
+
+/**
+ * Removes a waiting list fixture: entries, roster rows, sessions, class, room and students, and the
+ * notifications and audit entries the flows wrote for the class (committed entries would block the
+ * migration rollback tests): as the database owner with FORCE RLS lifted, scoped by tenant and class.
+ */
+export async function deleteWaitingFixture(t: SeedCenter, f: WaitingFixture | undefined): Promise<void> {
+  if (!f) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from waiting_list_entry where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
+    await tx.execute(sql`delete from class where id = ${f.classId}`);
+    await tx.execute(sql`delete from room where id = ${f.roomId}`);
+    for (const s of f.students) await tx.execute(sql`delete from student where id = ${s.id}`);
+  });
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the waiting list fixture's audit entries (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log", "notification"], async (q) => {
+    await q`delete from notification where tenant_id = ${t.id} and entity_type = 'class' and entity_id = ${f.classId}`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action like 'waiting_list.%' and data->>'classId' = ${f.classId}`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action in ('class.opening_confirmed', 'class.sessions_generated', 'class.clash_overridden') and entity_id = ${f.classId}`;
+  });
+}
+
 /** Adds a course offered at one branch, with no syllabus, for a syllabus import test (#91). Returns its id. */
 export async function insertCourse(t: SeedCenter, input: { name: string; branchId: string }): Promise<string> {
   return asOwner(t, async (tx) => {

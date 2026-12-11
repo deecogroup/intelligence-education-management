@@ -9,9 +9,10 @@ import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { withTenant } from "@/db";
 import { getClassForAssessments, listSheets } from "@/features/assessments/service";
 import { tenantTimeZone } from "@/features/teachers/timetable";
+import { waitingListsEnabled } from "@/features/waiting-list/flag";
 import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
-import { checkPageAccess } from "@/lib/permissions";
+import { can, checkPageAccess } from "@/lib/permissions";
 import { ClassTabs } from "../class-detail-view";
 
 // Class → Bài kiểm tra (issue #173 AC1, AC3, AC4): the class's test sheets, newest first, with
@@ -59,7 +60,7 @@ async function ClassAssessments({ params }: Pick<PageProps<"/staff/classes/[clas
         </div>
         <p className="text-sm break-words text-muted-foreground">{cls.name}</p>
       </div>
-      <ClassTabs classId={cls.id} tab="assessments" tabs={["sessions", "roster", "assessments"]} />
+      <ClassTabs classId={cls.id} tab="assessments" tabs={["sessions", "roster", ...(waitingListsEnabled() && can(session, "read", "waiting_lists", cls.branchId) ? (["waiting"] as const) : []), "assessments"]} />
       <SheetList classId={cls.id} sheets={data.sheets} canAdd={cls.canAdd} today={data.today} entryBase={`/staff/classes/${cls.id}/assessments`} />
     </div>
   );

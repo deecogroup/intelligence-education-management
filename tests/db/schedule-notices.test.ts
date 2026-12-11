@@ -15,6 +15,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0123, DOWN_0123, REAPPLY_0123, ROLLBACK_0123, UP_0123 } from "./rollback-0123";
 import { REAPPLY_0121, ROLLBACK_0121 } from "./rollback-0121";
+import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -626,8 +627,14 @@ describe("rollback 0123", () => {
   it("refuses while a message about a notice exists; down and up again; the chain", async () => {
     expect(ROLLBACK_0123).toBe(`${CLEAR_0123}\n${DOWN_0123}`);
     expect(REAPPLY_0123).toBe(UP_0123);
-    expect(ROLLBACK_0121.startsWith(ROLLBACK_0123)).toBe(true);
-    expect(REAPPLY_0121.endsWith(REAPPLY_0123)).toBe(true);
+    // 0122 (#145) is older: ROLLBACK_0122 runs 0123's first and REAPPLY_0122 re-applies it last;
+    // ROLLBACK_0121 reaches it only through 0122 (no second copy).
+    expect(ROLLBACK_0122.startsWith(`${ROLLBACK_0123}\n`)).toBe(true);
+    expect(REAPPLY_0122.endsWith(`\n${REAPPLY_0123}`)).toBe(true);
+    expect(ROLLBACK_0121.startsWith(`${ROLLBACK_0122}\n`)).toBe(true);
+    expect(REAPPLY_0121.endsWith(`\n${REAPPLY_0122}`)).toBe(true);
+    expect(ROLLBACK_0121.split(DOWN_0123).length).toBe(2);
+    expect(REAPPLY_0121.split(UP_0123).length).toBe(2);
     const r = await inRollback(
       system(),
       async (tx) => {

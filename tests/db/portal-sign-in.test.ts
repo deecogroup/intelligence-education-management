@@ -1493,6 +1493,11 @@ describe("SECURITY DEFINER inventory", () => {
       // 0118 (#77): trigger on a new staff_invitation message; ends the login's live invitation
       // link as `resent` (the owner's request cannot write staff_invitation_token). Not executable by the app.
       "staff_message_invitation_resent()",
+      // 0122 (#145 AC2): statement trigger on new waiting entries; when a planned class's waiting
+      // list reaches its minimum to open, waiting_list.minimum_reached notifications to the branch
+      // managers and sales of the class's branch (owners when it has no manager; never the adder).
+      // Not executable by the app.
+      "waiting_list_entry_minimum_notify()",
     ]);
     for (const f of r) {
       expect(f.owner, f.name).toBe("iem_owner");

@@ -37,6 +37,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_STUDENT_MOVE: "yes" })).toThrow();
   });
 
+  it("switches the waiting lists (#145) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_WAITING_LISTS).toBe("off");
+    expect(parseEnv({ FEATURE_WAITING_LISTS: "on" }).FEATURE_WAITING_LISTS).toBe("on");
+    expect(() => parseEnv({ FEATURE_WAITING_LISTS: "yes" })).toThrow();
+  });
+
   it("switches the substitute picker (#106) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_SUBSTITUTES).toBe("off");
     expect(parseEnv({ FEATURE_SUBSTITUTES: "on" }).FEATURE_SUBSTITUTES).toBe("on");

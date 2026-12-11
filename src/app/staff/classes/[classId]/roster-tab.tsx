@@ -246,7 +246,8 @@ function MemberList({
   );
 }
 
-function AddStudentsDialog({ cls, roster, onDone }: { cls: ClassView; roster: ClassRoster; onDone: () => void }) {
+/** The add dialog; `initial` ticks one candidate first (the waiting list's "Xếp lớp", #145). */
+export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: ClassView; roster: ClassRoster; onDone: () => void; initial?: RosterCandidate }) {
   const t = useTranslations("classes.roster");
   const errorMessage = useErrorMessage();
   const ids = useId();
@@ -255,7 +256,7 @@ function AddStudentsDialog({ cls, roster, onDone }: { cls: ClassView; roster: Cl
   const [q, setQ] = useState("");
   const [search, setSearch] = useState<{ q: string; candidates: RosterCandidate[]; more: boolean } | null>(null);
   const [searchError, setSearchError] = useState<AppError | null>(null);
-  const [selected, setSelected] = useState<Map<string, RosterCandidate>>(new Map());
+  const [selected, setSelected] = useState<Map<string, RosterCandidate>>(new Map(initial ? [[initial.enrolmentId, initial]] : []));
   const [joinedOn, setJoinedOn] = useState(roster.defaultJoinedOn);
   const [reasonCode, setReasonCode] = useState<OverrideReasonCode | "">("");
   const [error, setError] = useState<AppError | null>(null);

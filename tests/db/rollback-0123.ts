@@ -2,9 +2,9 @@
  * Rolling back an older migration inside a test: 0123 (schedule change messages, #139: the tables
  * schedule_notice and schedule_notice_change, the related type schedule_notice, the notice job's
  * and worker's functions and the portal marks) is the newest migration on this branch (journal idx
- * 97, after 0121_usage_counts, #182), so every older chain rolls it back first, as
- * `pnpm db:rollback` would (newest first): ROLLBACK_0121 (tests/db/rollback-0121.ts) runs
- * ROLLBACK_0123 first and REAPPLY_0121 (= UP_0121 + REAPPLY_0123) re-applies it last, and every
+ * 98, after 0122_waiting_list_opening, #145), so every older chain rolls it back first, as
+ * `pnpm db:rollback` would (newest first): ROLLBACK_0122 (tests/db/rollback-0122.ts) runs
+ * ROLLBACK_0123 first and REAPPLY_0122 (= UP_0122 + REAPPLY_0123) re-applies it last, and every
  * older chain goes through them. Its down script refuses while a message about a schedule_notice
  * exists, so CLEAR_0123 removes them first (owner role, inside the test's rolled-back
  * transaction). No audit actions. The notices go with their tables; re-applying leaves them empty.

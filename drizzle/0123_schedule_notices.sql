@@ -56,7 +56,7 @@ ALTER TABLE "message" ADD CONSTRAINT "message_type_related_check" CHECK (("messa
 --      app_schedule_notice_message_items(message) (every item, with class and room names).
 --   7. app_portal_session_changes(account, student, sessions): the portal timetable's marks.
 --
--- Numbering: 0123 at journal idx 97 (`when` 1796919000000), after 0121_usage_counts (idx 96).
+-- Numbering: 0123 at journal idx 98 (`when` 1796919000000), after 0122_waiting_list_opening (idx 97).
 -- Rollback: drizzle/down/0123_schedule_notices.sql.
 
 -- ===== 1. schedule_notice, schedule_notice_change: RLS and grants ==============================

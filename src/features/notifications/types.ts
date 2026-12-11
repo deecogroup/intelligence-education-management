@@ -28,4 +28,12 @@ export type NotificationItem = {
     /** The manager's note: filled for `leave.approved` and `leave.declined` only. */
     note: string | null;
   } | null;
+  /** `waiting_list.minimum_reached` (#145): the class that reached its minimum; null when it is no longer readable or was deleted. */
+  waitingList: {
+    classId: string;
+    classCode: string;
+    className: string;
+    branchName: string;
+    minStudents: number | null;
+  } | null;
 };
