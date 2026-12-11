@@ -327,7 +327,7 @@ test("a commit refused as already finished shows the not-editable text and canno
   );
   await page.getByRole("button", { name: "Xác nhận nhập" }).click();
   await expect(page.locator("main").getByRole("alert")).toHaveText(
-    "Lần nhập này đã kết thúc (đã lưu hoặc không thành công) nên không thay đổi được nữa. Để nhập tiếp, vui lòng tải file lên lại.",
+    "Lần nhập này đã kết thúc nên không thay đổi được nữa. Để nhập tiếp, vui lòng tải file lên lại.",
   );
   await expect(page.getByRole("button", { name: "Xác nhận nhập" })).toBeDisabled();
 });
