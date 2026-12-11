@@ -270,12 +270,15 @@ test("a month of the trend line is a link that opens with the keyboard", async (
     ),
   );
   const point = page.getByTestId(`student-report-month-${month}`);
+  // Which series the trend shows depends on the data other specs created (a series far below the largest is dropped),
+  // so assert the structure and that the link kind matches the series named in the label.
+  const label = (await point.getAttribute("aria-label")) ?? "";
+  expect(label).toMatch(/^Tháng \d{2}\/\d{4}: .*(Ghi danh mới|Nghỉ học) \d+/);
+  const kind = /Ghi danh mới \d+/.test(label) ? "new" : "left";
   await expect(point).toHaveAttribute(
     "href",
-    /\/staff\/reports\/students\/list\?kind=(new|left)/,
+    new RegExp(`/staff/reports/students/list\\?kind=${kind}`),
   );
-  // The accessible name has the month and both counts in words.
-  await expect(point).toHaveAttribute("aria-label", /Ghi danh mới \d+/);
   await page.waitForLoadState("networkidle");
   await point.focus();
   await expect(point).toBeFocused();
