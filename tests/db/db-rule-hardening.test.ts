@@ -21,6 +21,7 @@ import { getTenantSetting, SettingNotReadableError } from "@/lib/settings";
 import { PORTAL_READABLE_SETTING_KEYS, SETTING_KEYS } from "@/lib/settings/registry";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
+import { REAPPLY_0130, ROLLBACK_0130 } from "./rollback-0130";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -93,7 +94,7 @@ const count = async (tx: Tx, table: "teacher" | "course" | "tenant_setting") =>
 // ===== AC1: user_branch =========================================================================
 describe("user_branch writes (#196 AC1; 0118's policies)", () => {
   // The seed teacher login is linked to the teacher profile T1 (branches 1 and 2), so the HR /
-  // branch-manager exception applies with 0118's rule and with 0127's (#370, linked profile).
+  // branch-manager exception applies with 0118's rule and with 0130's (#370, linked profile).
   const teacherLogin = userOf("teacher").id;
   const salesLogin = userOf("sales").id;
   const add = (t: SeedTenant, u: string, b: string) => sql`insert into user_branch (tenant_id, user_id, branch_id) values (${t.id}, ${u}, ${b})`;
@@ -453,5 +454,8 @@ describe("rollback of 0129", () => {
     }
     const on = { policies: 3, fn: true, trigger: true, userBranch: 3 };
     expect(out).toEqual({ before: on, down: { policies: 0, fn: false, trigger: false, userBranch: 3 }, up: on, last: on });
+    // 0130 (#370) is newer: ROLLBACK_0129 runs it first and REAPPLY_0129 re-applies it last.
+    expect(ROLLBACK_0129).toBe(`${ROLLBACK_0130}\n${DOWN_0129}`);
+    expect(REAPPLY_0129).toBe(`${UP_0129}\n${REAPPLY_0130}`);
   });
 });

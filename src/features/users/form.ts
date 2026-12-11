@@ -54,3 +54,11 @@ export function userFieldErrors(error: z.ZodError): Record<string, ErrorCode> {
   }
   return out;
 }
+
+/**
+ * The branches a linked teacher profile shares with the login as the dialog opened that the selection
+ * now drops (#370), in profile order: profile ∩ login-at-open − selected.
+ */
+export function branchesStillOnProfile(selected: readonly string[], profileBranchIds: readonly string[], loginBranchIds: readonly string[]): string[] {
+  return profileBranchIds.filter((id) => loginBranchIds.includes(id) && !selected.includes(id));
+}

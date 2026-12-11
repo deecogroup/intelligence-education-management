@@ -35,7 +35,7 @@ export function MonthlyTable({ figures, currentMonth, tid }: { figures: MonthFig
   return (
     <DataTable
       caption={t("table.monthly")}
-      head={[t("table.month"), t("trend.series.revenue"), t("trend.series.revenueTarget"), t("trend.series.enrolments"), t("trend.series.enrolmentTarget")]}
+      head={[t("table.month"), t("trend.series.revenue"), t("trend.series.revenueTarget"), t("trend.series.enrolments"), t("trend.series.enrolmentTarget"), t("team.columns.new"), t("team.columns.renewal"), t("table.commission")]}
       testId={`sd-table-monthly-${tid}`}
     >
       {figures.map((f) => (
@@ -51,6 +51,9 @@ export function MonthlyTable({ figures, currentMonth, tid }: { figures: MonthFig
           <td className={CELL}>{f.revenueTargetVnd === null ? dash : formatVnd(f.revenueTargetVnd)}</td>
           <td className={CELL}>{t("charts.enrolmentCount", { count: f.enrolments })}</td>
           <td className={CELL}>{f.enrolmentTarget === null ? dash : t("charts.enrolmentCount", { count: f.enrolmentTarget })}</td>
+          <td className={CELL}>{t("charts.enrolmentCount", { count: f.newEnrolments })}</td>
+          <td className={CELL}>{t("charts.enrolmentCount", { count: f.renewalEnrolments })}</td>
+          <td className={CELL}>{formatVnd(f.commissionVnd)}</td>
         </tr>
       ))}
     </DataTable>

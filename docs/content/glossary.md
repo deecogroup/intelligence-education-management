@@ -307,6 +307,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `score` | Điểm | | |
 | `scoreScale` | Thang điểm | | Scale a class test is marked on (#173), e.g. "Thang điểm 10", with a maximum (`maxScore`, Điểm tối đa). Decimal comma: 7,5. |
 | `classAssessment` | Bài kiểm tra của lớp | | One class test (kind, date, scale) with a score per student (#173). Staff: Lớp học > tab Bài kiểm tra; teachers: button on the session page. |
+| `learningResults` | Kết quả học tập | Điểm số | Portal: page title and menu entry for a student's class test scores (#174). |
+| `learningResultsTab` | Kết quả | | Short label of the third tab on the portal learning pages (Bài học, Chương trình học, Kết quả). |
 
 ## 7. Tuition, payments and finance
 
@@ -486,6 +488,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `payApprovedTile` / `commissionApprovedTile` | Lương đã duyệt / Hoa hồng đã duyệt | | Tiles and trend lines of the pay and commission report (#387): approved amounts only, never including drafts. |
 | `payDraftTile` / `commissionDraftTile` | Lương tạm tính / Hoa hồng bản nháp | | Tiles of the pay and commission report: unapproved pay statements (word on the tile: Tạm tính) and unapproved commission statements (word: Bản nháp). Not-yet-filed commission keeps `commissionUnfiled` (tile word: Tạm tính). Never drawn as trend lines and never added to the approved tiles. |
 | `previousZero` | Kỳ trước: 0 | | Shown on a figure card when the previous period is 0, instead of a percentage change. Confirmed by `ux-content`. Also used on the earned and outstanding report (single month: the previous period is the month before). |
+| `salesProgressTile` | Tiến độ chỉ tiêu | | Sales dashboard tile (#388): percent of the revenue target of the months that have one, with a progress bar. |
+| `commissionMine` | Hoa hồng của tôi | | Sales dashboard tile for a salesperson (managers: "Hoa hồng"): sum of the commission lines of the period, always "Tạm tính" (before any tier bonus of a statement). |
 | `changeVsPrevious` | so với kỳ trước | | After a signed change on a figure card: `+3 (+12%) so với kỳ trước`. |
 | `presetThisMonth` | Tháng này | Tháng hiện tại | Period preset (dashboard filter bar, `docs/design/report-dashboards.md`). Shows the current, unfinished month only. |
 | `presetLastMonths` | 3 tháng / 6 tháng / 12 tháng | 3 tháng qua, 3T | Period presets: the last 3, 6 or 12 months including the current one. |
