@@ -12,6 +12,9 @@ import { studentMoveEnabled } from "@/features/classes/move-flag";
 import { sessionChangesEnabled } from "@/features/classes/session-changes-flag";
 import { closureReplanEnabled } from "@/features/holidays/flag";
 import { flaggedSessionProblems } from "@/features/holidays/replan";
+import { nextLevelEnabled } from "@/features/next-level/flag";
+import { getNextLevelProposal } from "@/features/next-level/service";
+import type { NextLevelView } from "@/features/next-level/types";
 import { getWaitingList } from "@/features/waiting-list/service";
 import { waitingListsEnabled } from "@/features/waiting-list/flag";
 import type { WaitingList } from "@/features/waiting-list/types";
@@ -22,6 +25,7 @@ import type { ClassChangeHistoryItem } from "@/features/classes/session-changes"
 import { ClassDetailView } from "./class-detail-view";
 import type { FlagClearOptions } from "./flag-clear";
 import type { OpeningOptions } from "./waiting-tab";
+import type { NextLevelOptions } from "./next-level-tab";
 import type { SessionEditorOptions } from "./session-editor";
 
 // Class detail (issue #38 AC6, AC8): the class's sessions as a list and a weekly calendar.
@@ -35,6 +39,8 @@ import type { SessionEditorOptions } from "./session-editor";
 // HR has no roster tab (no student names, roles.md).
 // Waiting list tab (`?tab=waiting`, issue #145, FEATURE_WAITING_LISTS): the owner, branch managers and
 // sales of the class's branch; the others get no tab and `?tab=waiting` shows the sessions.
+// Next level tab (`?tab=next-level`, issue #146, FEATURE_NEXT_LEVEL): the same readers (owner, branch managers,
+// sales; the owner and branch managers confirm); accountant, HR and teachers get no tab.
 export default function ClassDetailPage({ params, searchParams }: PageProps<"/staff/classes/[classId]">) {
   return (
     <Suspense>
@@ -57,6 +63,7 @@ async function ClassDetailContent({ params, searchParams }: Pick<PageProps<"/sta
   const id = z.uuid().safeParse((await params).classId);
   if (!id.success) notFound();
   const wantsWaiting = (await searchParams).tab === "waiting";
+  const wantsNextLevel = (await searchParams).tab === "next-level";
   const found = await withTenant(session.ctx, async (tx) => {
     const detail = await getClassDetail(tx, session, id.data.toLowerCase());
     if (!detail) return null;
@@ -104,10 +111,26 @@ async function ClassDetailContent({ params, searchParams }: Pick<PageProps<"/sta
         }
       }
     }
-    return { detail, branchName: b?.name ?? null, roster, editor, flagClear, waiting };
+    // Next level (#146): the proposal is computed when the tab is open; the form's teacher and room choices for a manager.
+    const nextLevelTab = nextLevelEnabled() && can(session, "read", "next_level", detail.cls.branchId);
+    let nextLevel: { view: NextLevelView | null; options: NextLevelOptions | null } | null = null;
+    if (nextLevelTab) {
+      nextLevel = { view: null, options: null };
+      if (wantsNextLevel) {
+        const result = await getNextLevelProposal(tx, session, { classId: detail.cls.id });
+        if (result.ok) {
+          nextLevel.view = result.data;
+          if (result.data.state === "due") {
+            const [opts] = await listClassFormOptions(tx, session, [detail.cls.branchId]);
+            nextLevel.options = { teachers: opts?.teachers ?? [], rooms: opts?.rooms ?? [] };
+          }
+        }
+      }
+    }
+    return { detail, branchName: b?.name ?? null, roster, editor, flagClear, waiting, nextLevel };
   });
   if (!found) notFound();
-  const tab = wantsWaiting && found.waiting?.list ? "waiting" : (await searchParams).tab === "roster" && found.roster ? "roster" : "sessions";
+  const tab = wantsNextLevel && found.nextLevel?.view ? "next-level" : wantsWaiting && found.waiting?.list ? "waiting" : (await searchParams).tab === "roster" && found.roster ? "roster" : "sessions";
   return (
     <ClassDetailView
       detail={found.detail}
@@ -122,6 +145,7 @@ async function ClassDetailContent({ params, searchParams }: Pick<PageProps<"/sta
       flagClear={found.flagClear}
       canMove={studentMoveEnabled()}
       waiting={found.waiting}
+      nextLevel={found.nextLevel}
     />
   );
 }
