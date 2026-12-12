@@ -396,6 +396,16 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
+  it("messaging.payment_reminder_days_before (0134, the payment reminder job)", async () => {
+    agree(
+      await probe(
+        "messaging.payment_reminder_days_before",
+        [[14, 7, 3], [3, 14, 7], [], [1], [60], [1, 2, 3, 4, 5], [7.0], [0], [61], [3, 3], [1, 2, 3, 4, 5, 6], [1.5], ["7"], [null], 7, "14", true, {}],
+        sql`select app_payment_reminder_offsets()`,
+      ),
+    );
+  });
+
   it("money.rounding_unit_vnd and money.rounding_mode (0087, hourly pay lines)", async () => {
     agree(
       await probe(

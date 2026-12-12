@@ -74,6 +74,8 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "follow_up_task.created",
         "follow_up_task.updated",
         "follow_up_task.closed",
+        // 0134 (#119): the escalation of an overdue task.
+        "follow_up_task.escalated",
         // 0056 (#120): an override names the student's overdue amount.
         "enrolment.overdue_override",
         // 0057 (#151): commission rules carry rates and amounts (commission family).

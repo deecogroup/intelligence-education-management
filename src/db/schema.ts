@@ -1425,6 +1425,10 @@ export const paymentSchedule = pgTable(
     index("payment_schedule_tenant_branch_due_date_idx")
       .on(t.tenantId, t.branchId, t.dueDate)
       .where(sql`${t.status} = 'due'`),
+    // 0134 (#119): the payment reminder job's tenant-wide scan of the instalments due soon.
+    index("payment_schedule_tenant_due_date_idx")
+      .on(t.tenantId, t.dueDate)
+      .where(sql`${t.status} = 'due'`),
     index("payment_schedule_tenant_created_by_idx")
       .on(t.tenantId, t.createdBy)
       .where(sql`${t.createdBy} is not null`),
@@ -2404,6 +2408,12 @@ export const followUpTask = pgTable(
     overdueSince: date("overdue_since"),
     /** Renewal tasks (0063): the renewal followed up (same branch and enrolment); NULL for other kinds. */
     renewalId: uuid("renewal_id"),
+    /**
+     * Overdue tasks (0134, #119): when the daily job escalated the task to the branch manager
+     * (`payments.overdue_escalate_days` after overdue_since). Set once, by the job's definer only
+     * (follow_up_task_guard), never cleared: a task is escalated at most once. NULL otherwise.
+     */
+    escalatedAt: timestamp("escalated_at", { withTimezone: true }),
     /** Last contact outcome, trimmed, 1-1000 characters; `outcome_at`/`outcome_by` stamped. */
     outcome: text("outcome"),
     outcomeAt: timestamp("outcome_at", { withTimezone: true }),
@@ -2476,6 +2486,10 @@ export const followUpTask = pgTable(
     index("follow_up_task_tenant_created_by_idx")
       .on(t.tenantId, t.createdBy)
       .where(sql`${t.createdBy} is not null`),
+    // 0134 (#119): the escalation scan of the daily job (open overdue tasks not escalated yet).
+    index("follow_up_task_tenant_escalation_idx")
+      .on(t.tenantId, t.overdueSince)
+      .where(sql`${t.kind} = 'overdue' and ${t.status} = 'open' and ${t.escalatedAt} is null`),
     check("follow_up_task_kind_check", sql`${t.kind} in (${inList(FOLLOW_UP_TASK_KINDS)})`),
     check("follow_up_task_status_check", sql`${t.status} in (${inList(FOLLOW_UP_TASK_STATUSES)})`),
     check(
@@ -2489,6 +2503,7 @@ export const followUpTask = pgTable(
     check("follow_up_task_done_check", sql`(${t.status} = 'done') = (${t.doneAt} is not null)`),
     check("follow_up_task_closed_check", sql`(${t.status} = 'closed') = (${t.closedAt} is not null)`),
     check("follow_up_task_renewal_check", sql`(${t.kind} = 'renewal') = (${t.renewalId} is not null)`),
+    check("follow_up_task_escalated_check", sql`${t.escalatedAt} is null or ${t.kind} = 'overdue'`),
   ],
 );
 
@@ -2904,9 +2919,10 @@ export const NOTIFICATION_KINDS = [
   "leave.approved",
   "leave.declined",
   "waiting_list.minimum_reached",
+  "tuition.overdue_escalated",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
-export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part", "class"] as const;
+export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part", "class", "follow_up_task"] as const;
 export type NotificationEntityType = (typeof NOTIFICATION_ENTITY_TYPES)[number];
 export const SCHEDULE_NOTE_MAX = 500;
 /** ISO weekday of a class pattern: 1 = Monday ... 7 = Sunday (`extract(isodow ...)`). */

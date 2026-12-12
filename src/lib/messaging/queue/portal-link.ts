@@ -25,6 +25,8 @@ export const PORTAL_LINK_TARGET_PATHS: Partial<Record<MessageType, string>> = {
   makeup_confirmation: "/portal/schedule",
   schedule_change: "/portal/schedule",
   consent_request: "/portal/consent",
+  payment_reminder: "/portal/payments",
+  overdue_reminder: "/portal/payments",
 };
 
 /** Where a message's link opens. */

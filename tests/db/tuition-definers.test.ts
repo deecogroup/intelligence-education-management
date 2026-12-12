@@ -49,6 +49,13 @@ const ALLOWLIST: Record<string, string> = {
   // 0119 (#132 AC2): anonymous portal only; one receipt of the account's own child (same rule as
   // above), never a voided payment, without staff names or the void reason.
   app_portal_receipt_detail: "portal: own children only; not voided; no staff names, no reasons",
+  // 0134 (#119 AC1, AC2): the worker's render read, system actor only (42501 otherwise); for a
+  // payment or overdue reminder it returns the open amount and due date of the message's own
+  // enrolment, which the message tells that student's family (ADR 0011 §3g); nothing for other types.
+  app_message_render_values: "system worker only: the amount of the message's own enrolment, for its family",
+  // 0134 (#119): the reminder job's list, system actor only; returns enrolment, branch, student and
+  // occasion (a due date), never an amount.
+  app_tuition_reminders_due: "system job: ids and occasions only; reads amounts to decide only",
 };
 
 type Fn = { name: string; src: string; definer: boolean };

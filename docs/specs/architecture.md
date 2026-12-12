@@ -11356,6 +11356,88 @@ Builder: `platform-engineer` (user administration, #77). Defaults row 300.
 - Screenshots at 375 px and 1280 px in the PR (route `/staff/settings/users` is already in
   `scripts/design/demo-routes.mts`); refresh its image in `docs/design/`.
 
+### Migrated: payment reminders and overdue escalation (issue #119, `drizzle/0134_payment_reminders.sql`, ADR `0011` §3g)
+
+Slice A. Families get reminders before instalment due dates and one overdue message; branch
+managers get long overdue cases (defaults rows 2, 3, 4, 53, 330-333). Database part done in 0134;
+the builder does the job, the worker merge, templates, the notification item and the switch.
+
+**Database (0134).**
+
+- `app_tuition_reminders_due(p_as_of date)` → `(message_type, enrolment_id, branch_id,
+  student_id, occasion)`, `SECURITY DEFINER`, system actor only (42501 `tuition_reminders_role`),
+  `NULL` = today in the tenant time zone. Payment reminders: active enrolments, instalments due 1
+  to max(days) days ahead with something open (allocation rule), one row per enrolment and due
+  date for the smallest configured day `d >= due date - as_of`, occasion `d<d>_<yyyymmdd>`.
+  Overdue reminders: open overdue tasks opened on `as_of` or the two days before whose enrolment
+  is still overdue, occasion `od_<overdue_since>`. Rows already filed (the student request with
+  that key) and types switched off (`message_setting.enabled`) are left out. No amounts.
+- `app_follow_up_overdue_escalate(p_as_of date)` → `(follow_up_task_id, enrolment_id, branch_id,
+  previous_user_id, assigned_user_id, overdue_since)`, `SECURITY DEFINER`, system actor only
+  (42501 `follow_up_escalate_role`). Open overdue tasks with `escalated_at IS NULL` and
+  `overdue_since <= as_of - payments.overdue_escalate_days` (default 7, `app_setting_int`):
+  assigned to the first active branch manager of the branch (by id), else the first active owner;
+  `escalated_at` stamped; one `notification` (`tuition.overdue_escalated`, entity
+  `follow_up_task`) to that user. `FOR UPDATE SKIP LOCKED`. Once per task.
+- `follow_up_task.escalated_at` (timestamptz, overdue tasks only, CHECK
+  `follow_up_task_escalated_check`): no app UPDATE grant; `follow_up_task_guard` lets only a definer
+  under the system actor set it, once (23514 `follow_up_task_escalation`).
+- `app_payment_reminder_offsets()` (internal SQL reader of `messaging.payment_reminder_days_before`,
+  registry `db: "sql"`); `app_message_tuition_values(...)` (internal);
+  `app_message_render_values` (same signature) returns `student_name`, `course_name`,
+  `amount_due_vnd`, `payment_due_date`, `portal_account_id` and `cancelled` for the two types;
+  `app_portal_link_create` mints links for them.
+- Audit action `message_setting.changed` (not restricted) for the switch below. Audit action
+  `follow_up_task.escalated` (tuition; metadata `enrolmentId`, `previousUserId`,
+  `assignedUserId`, `overdueSince`, in `src/lib/audit/metadata.ts`). Notification kind
+  `tuition.overdue_escalated`, entity type `follow_up_task`.
+- Indexes: `payment_schedule_tenant_due_date_idx` (tenant, due_date) where due;
+  `follow_up_task_tenant_escalation_idx` (tenant, overdue_since) where open overdue not escalated.
+
+**Builder contract (TypeScript, not in 0134).**
+
+1. **Escalation in the overdue job** (`src/jobs/overdue-sync.ts`, `syncOverdueTenant`): after
+   `syncOverdueFollowUps(tx)` and its audit entries, in the same transaction, `select * from
+   app_follow_up_overdue_escalate(null::date)` and one `follow_up_task.escalated` audit entry per
+   row (actor system, entity the task, branch the task's). Add a function next to
+   `syncOverdueFollowUps` in `src/modules/records/overdue-sync.ts`; count escalations in the result.
+2. **Reminder job** `src/jobs/tuition-reminders.ts`, queue `tuition.reminders`, cron `50 0 * * *`
+   `Asia/Ho_Chi_Minh` (after the overdue sync at 00:30; the messages wait for quiet hours), added
+   to the migrate step's queue list and the worker like `renewal.sync`. Per active tenant, one
+   `withSystemActor` transaction: rows of `app_tuition_reminders_due(null::date)`, each filed with
+   `enqueueMessage(tx, ctx, { type, branchId, studentId, recipient: { kind: "student" }, relatedId:
+   enrolmentId, occasion })` (no params). One tenant's failure does not stop the next (class name
+   only logged). Idempotent: a second run files nothing.
+3. **Worker:** nothing new: `deliver.ts` already reads `cancelled` and the values; the two types'
+   link target is `/portal/payments` (`PORTAL_LINK_TARGET_PATHS`, done in 0134's commit).
+4. **Templates** (`catalog.ts`, with `ux-content`): add `{lien_ket}` ("Xem chi tiết học phí:
+   {lien_ket}") to the Zalo text of `payment_reminder` and `overdue_reminder`; SMS stays without a
+   link (`SMS_NO_LINK`); remove the "No portal link" note; update `queue.test.ts`'s link map and
+   `docs/content/messages/payment-reminder.md`. The template sync adds new revisions.
+5. **Notification item** (`src/features/notifications`): `listMyNotifications` left-joins
+   `follow_up_task` (entity type `follow_up_task`) with student name, course and branch under the
+   caller's own policies (no amount; `null` when the task is no longer readable, e.g. reassigned to
+   a salesperson the reader is not); the bell shows it and links to the overdue list filtered to
+   the enrolment (or the student's tuition tab). Strings in the i18n files.
+6. **Switch** (AC6, row 333): on Settings → Center rules (messages group), an owner-only "Nhắc học
+   phí" on/off that upserts `message_setting` rows (`enabled`, `updated_by`) for both
+   `payment_reminder` and `overdue_reminder` in one transaction (owner write policies already
+   exist), one `message_setting.changed` audit entry per type changed (0134; metadata
+   `type`, `oldEnabled`, `newEnabled`; entity `message_setting`, id = the type). #130's screen later
+   shows the same rows per type. The reminder days list is already on that screen
+   (`usedBy` now names #119).
+7. **Tests:** unit tests for the job loops (as `renewal-sync.test.ts`); a DB test that the job
+   files, fans out and that a payment before pickup ends `cancelled`; e2e for the switch and the
+   bell item.
+
+Numbering: journal idx 103 (contiguous, as the journal test requires), `when` 1796930000000, snapshot chained after `0132_snapshot.json`.
+0133 (#139, also idx 103 on its branch) is open work and also replaces `app_message_render_values`: whichever lands
+second rechains and carries the other's changes into that function (0134's are marked `-- 0134`).
+Rollback (`drizzle/down/0134_payment_reminders.sql`) refuses while a `follow_up_task.escalated`
+audit entry exists, deletes the escalation notifications and restores 0063, 0132, 0094, 0040 and
+0122 objects verbatim. `ROLLBACK_0134` (`tests/db/rollback-0134.ts`); `ROLLBACK_0132` runs it
+first and `REAPPLY_0132` re-applies it last. Tests: `tests/db/payment-reminders.test.ts`.
+
 ## 5. Open items
 
 - **Platform reads of usage counts** (`0121`, #182): until the platform admin (#185) exists, the

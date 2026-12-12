@@ -27,6 +27,9 @@ transition of the same row (§3e); business defaults in rows 235-238.
 Amended for #178 (migration `0112_staff_message`, same delegation): emails to staff logins
 (invitation, password reset; later the weekly owner summary) get their own table `staff_message`
 instead of a staff recipient kind on `message` (§9; replaces the "own recipient kind" plan of §2).
+Amended for #119 (migration `0134_payment_reminders`, same delegation): the two tuition reminders
+get their values, their "no longer due" rule and portal links, filed by a daily job with
+occasions that name the due date or the overdue episode (§3g); business defaults in rows 330-333.
 
 ## Context
 
@@ -479,6 +482,44 @@ message type (§8a point 4), so neither is restricted. The list does not return 
 **Rollback** (`drizzle/down/0096_message_log.sql`): refuses while a message was retried or the
 audit log holds either action; drops `recipient_phone_masked` with its values (display only).
 
+### 3g. Tuition reminders (amendment for #119, migration `0134_payment_reminders`)
+
+`payment_reminder` and `overdue_reminder` stay about the `enrolment` (no new related type, so the
+CHECKs, the role table of §3 and `app_message_related_holds` are unchanged). What tells their
+messages apart is the **occasion**, written only by the job:
+
+- `d<days>_<yyyymmdd>`: a payment reminder `days` before the instalments due on that date, e.g.
+  `d7_20270115`. The due date, not the instalment id, is the subject: an occasion holds at most 32
+  `[a-z0-9_]` characters (no uuid), the message speaks of a date and an amount, and two instalments
+  due the same day are one reminder. Moving an instalment to another date gives the new date its
+  own reminders; the old date's pending ones become no longer due.
+- `od_<yyyymmdd>`: the overdue reminder of an episode, the date being `follow_up_task.overdue_since`
+  (#118's episode key). One per episode by the idempotency key of §2, whatever reopens the task.
+- `''` (a staff request, §3): the next unpaid instalment, or what is overdue now.
+
+**Filing.** A daily job (`tuition.reminders`, after the overdue sync) calls
+`app_tuition_reminders_due(NULL)` (system actor only) and files each row with `enqueueMessage`
+as a student request (§3a fan-out: the family as the student chose), no params. Filing on the day,
+not weeks ahead, keeps the queue free of rows that a schedule change would make wrong. Types
+switched off (`message_setting.enabled`, row 53) are not listed.
+
+**Values and cancellation.** `app_message_render_values` (same signature) now returns the student,
+the course, and `amount_due_vnd` / `payment_due_date` from the invoker helper
+`app_message_tuition_values(type, enrolment, occasion, today)`, which also says when the reminder
+is no longer due; `cancelled` is then true and the worker cancels it at pickup (§3c). So "a payment
+cancels the pending reminders of that instalment" (#119 AC4) is the §3c re-check, not a trigger on
+`payment`: a payment, a void, a schedule edit, a refund or a transfer are all covered, at the
+state when the message would go. A row already `sending` is not touched. Payment reminder: no
+longer due when nothing is open on the occasion's date, the date has passed, or the enrolment is
+not active. Overdue reminder: when nothing is overdue any more.
+
+**Links.** Both Zalo texts carry `{lien_ket}` to `/portal/payments`; `app_portal_link_create` and
+`render_values.portal_account_id` include the two types (`PORTAL_LINK_MESSAGE_TYPES`).
+
+**Escalation** is not a message: `app_follow_up_overdue_escalate` (run by the overdue job) reassigns
+the task and writes an in-app `notification` (kind `tuition.overdue_escalated`). Contract and
+rules: architecture.md §4 "Migrated: payment reminders and overdue escalation (#119)".
+
 ### 4. Reads the worker needs
 
 - `app_message_rules(p_message_type, p_at DEFAULT now())` (`SECURITY INVOKER`, `STABLE`,
@@ -522,7 +563,8 @@ audit log holds either action; drops `recipient_phone_masked` with its values (d
   though `0032` added `payment_schedule`: the message does not name the instalment, payments
   without an instalment have no allocation rule, and the `system` actor reads no tuition row;
   the migration that settles these fills them with the same signature), and
-  `portal_account_id` for `{lien_ket}`, and since `0037` `cancelled` (§3c). Everything else is NULL: no other student field, no
+  `portal_account_id` for `{lien_ket}`, and since `0037` `cancelled` (§3c). **Since `0134` (§3g):** the two tuition reminders get
+  `student_name`, `course_name`, `amount_due_vnd`, `payment_due_date` and `portal_account_id`. Everything else is NULL: no other student field, no
   guardian data, no notes, no money yet. The worker records `failed` / `value_missing` when a
   value its template uses is NULL. Times are UTC and local dates as stored; the worker formats
   them in the tenant's time zone.

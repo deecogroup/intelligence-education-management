@@ -334,6 +334,13 @@ export const AUDIT_ACTIONS = [
    */
   "setting.changed",
   /**
+   * The owner switched a message type on or off (#119 AC6 "Nhắc học phí", later #130's message
+   * settings), migration 0134. One entry per type changed. Entity = `message_setting`, id = the
+   * message type; no branch (center-wide). Metadata: the type and the old and new `enabled`. Not
+   * restricted (no figures).
+   */
+  "message_setting.changed",
+  /**
    * Office staff opened the print view of an enrolment's registration form ("Phiếu ghi danh",
    * issue #88 AC4, migration 0049): opening the A4 print page generates the form and counts as
    * one print (browser printing itself cannot be observed). Entity = the `enrolment`, branch =
@@ -377,6 +384,12 @@ export const AUDIT_ACTIONS = [
   "follow_up_task.updated",
   /** The system closed a task (no longer overdue, #118 AC5). Entity = the `follow_up_task`. Tuition. */
   "follow_up_task.closed",
+  /**
+   * The daily job escalated an overdue task to the branch manager (#119 AC3, migration 0134,
+   * app_follow_up_overdue_escalate): reassigned and notified, once per task. Entity = the
+   * `follow_up_task`. Tuition. No amounts.
+   */
+  "follow_up_task.escalated",
   /**
    * An owner or branch manager let a student with overdue tuition be enrolled or renewed (#120
    * AC2, migration 0056). Written by the enrol service BEFORE the enrolment, in the same
@@ -818,6 +831,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "follow_up_task.created": "tuition",
   "follow_up_task.updated": "tuition",
   "follow_up_task.closed": "tuition",
+  "follow_up_task.escalated": "tuition",
   "enrolment.overdue_override": "tuition",
   "commission_rule.created": "commission",
   "commission_rule.ended": "commission",
@@ -898,6 +912,7 @@ export const AUDIT_ENTITY_TYPES = [
   "app_user",
   "user_branch",
   "tenant_setting",
+  "message_setting",
   "session",
   "import_job",
   "portal_account",

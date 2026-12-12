@@ -26,6 +26,7 @@ import {
   MESSAGE_RETRYABLE_ERRORS,
   SYLLABUS_IMPORT_MODES,
   MESSAGE_RECIPIENTS,
+  MESSAGE_TYPES,
   PAYMENT_METHODS,
   RENEWAL_DUE_REASONS,
   RENEWAL_LOST_REASONS,
@@ -720,6 +721,11 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** The error the message had when it was retried (message.retry_error_code). */
     errorCode: z.enum(MESSAGE_RETRYABLE_ERRORS),
   },
+  "message_setting.changed": {
+    type: z.enum(MESSAGE_TYPES),
+    oldEnabled: z.boolean(),
+    newEnabled: z.boolean(),
+  },
   "setting.changed": {
     setting: z.enum(SETTING_KEYS),
     oldValue: SETTING_VALUE,
@@ -819,6 +825,15 @@ export const AUDIT_METADATA_SCHEMAS = {
     kind: z.enum(FOLLOW_UP_TASK_KINDS),
     /** Closed by the overdue job because nothing is overdue any more (vs by a manager). */
     automatic: z.boolean(),
+  },
+  "follow_up_task.escalated": {
+    enrolmentId: z.uuid(),
+    /** Who had the task before (NULL: unassigned). */
+    previousUserId: z.uuid().nullable(),
+    /** The branch manager (else the owner) it went to, who also got the in-app notice. */
+    assignedUserId: z.uuid(),
+    /** The oldest unpaid due date of the episode (no amount). */
+    overdueSince: DATE,
   },
   "enrolment.overdue_override": {
     courseId: z.uuid(),
