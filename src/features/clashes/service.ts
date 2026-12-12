@@ -231,6 +231,7 @@ async function teacherClashes(tx: Tx, ctx: PermissionContext, locals: Local[], b
 
   const seen = new Set<string>();
   for (const { l, row, other, verdict } of clashing) {
+    // Privacy boundary: at another branch the caller sees only that the teacher is busy (no class, room or reason), even the owner.
     const otherBranch = row.branch_id !== l.d.branchId;
     let withItem: TeacherClashWith = { kind: "busy" };
     if (!otherBranch) {

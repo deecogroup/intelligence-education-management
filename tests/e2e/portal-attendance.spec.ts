@@ -146,7 +146,7 @@ test("moved, late and not-marked sessions, used and expired credits show with th
   // AC3: the moved past session is marked on the attendance page.
   const moved = page.locator('[data-testid="portal-attendance-session"][data-session-status="moved"]');
   await expect(moved).toHaveCount(1);
-  await expect(moved).toContainText("Đổi lịch");
+  await expect(moved).toContainText("Đã dời");
   // Late and not marked.
   await expect(page.locator('[data-attendance="late"]')).toContainText("Đi trễ");
   await expect(page.locator('[data-attendance="late"]')).toHaveCount(1);
@@ -173,7 +173,7 @@ test("moved, late and not-marked sessions, used and expired credits show with th
   await page.goto(url(baseURL, `/portal/schedule?child=${first.id}`));
   const homeMoved = page.locator('[data-testid="portal-session"][data-moved]');
   await expect(homeMoved).toHaveCount(1);
-  await expect(homeMoved).toContainText("Đổi lịch");
+  await expect(homeMoved).toContainText("Đã dời");
   expect(extras.movedUpcomingSessionId).not.toBe("");
 });
 

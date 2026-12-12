@@ -84,6 +84,7 @@ const change = (id: string, kind: ClassChangeHistoryItem["kind"], over: Partial<
   reasonNote: null,
   replacesChangeId: null,
   changedBy: null,
+  changedByName: null,
   changedAt: "2027-03-01T03:00:00.000Z",
   ...over,
 });
@@ -169,5 +170,26 @@ describe("session editor entry points (#101)", () => {
 
   it("says there is no change yet for an empty history", () => {
     expect(render({ sessionEditor: options, history: [] })).toContain("Chưa có thay đổi lịch học nào.");
+  });
+
+  it("shows who made each change", () => {
+    const out = render({ sessionEditor: options, history: [change("7", "added", { classSessionId: null, next: values, changedByName: "Quản Lý Mẫu" })] });
+    expect(out).toContain("Người thực hiện");
+    expect(out).toContain("Quản Lý Mẫu");
+    expect(out).toContain("Bởi Quản Lý Mẫu");
+  });
+
+  it("says the history is capped only when it reaches the cap", () => {
+    const many = Array.from({ length: 50 }, (_, i) => change(`m${i}`, "added", { classSessionId: null, next: values }));
+    expect(render({ sessionEditor: options, history: many })).toContain("Hiển thị 50 thay đổi mới nhất.");
+    expect(render({ sessionEditor: options, history: many.slice(0, 3) })).not.toContain("class-change-history-limit");
+  });
+
+  it("offers 'add session' (and the history) for a class with no sessions", () => {
+    const empty = { ...detail, sessions: [] };
+    const out = render({ sessionEditor: options, history: [], detail: empty });
+    expect(out).toContain('data-testid="add-session"');
+    expect(out).toContain("class-change-history");
+    expect(render({ sessionEditor: null, history: null, detail: empty })).not.toContain('data-testid="add-session"');
   });
 });

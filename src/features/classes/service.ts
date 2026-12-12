@@ -953,7 +953,7 @@ export async function previewClassClashes(tx: Tx, ctx: PermissionContext, raw: u
     ctx,
     current,
     input,
-    { schedule, teacher: input.teacherId !== current.teacherId, room: input.roomId !== current.roomId, max: input.maxStudents !== null && input.maxStudents !== current.maxStudents },
+    { schedule, teacher: input.teacherId !== current.teacherId, room: input.roomId !== current.roomId, max: input.maxStudents !== current.maxStudents },
     now,
   );
   if (!proposal) return ok(await empty(current.plannedEndDate));

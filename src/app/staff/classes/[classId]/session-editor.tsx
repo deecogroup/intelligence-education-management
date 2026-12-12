@@ -281,6 +281,11 @@ function EditorForm({
               </div>
             </div>
             {fieldError("startsAt") && <p className="text-xs text-destructive">{te(fieldError("startsAt") as never)}</p>}
+            {fieldError("endsAt") && (
+              <p className="text-xs text-destructive" data-testid="session-editor-ends-error">
+                {te(fieldError("endsAt") as never)}
+              </p>
+            )}
             {timesInvalid && (
               <p className="text-xs text-destructive" role="alert">
                 {t("invalidTimes")}

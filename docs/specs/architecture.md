@@ -727,7 +727,9 @@ app_teacher_timetable(p_teacher_id uuid, p_from timestamptz, p_to timestamptz)
                  class_session_id uuid, class_id uuid, room_id uuid, status text)
   -- SECURITY INVOKER until 0086, then SECURITY DEFINER for the `user` actor only (§4 "Migrated:
   -- availability, ..."); kind: 'teacher' | 'substitute' | 'replaced' (details, sessions the
-  -- caller may see) or 'busy' (branch and times only, from teacher_busy_slot)
+  -- caller may see) or 'busy' (branch and times only, from teacher_busy_slot). It returns every
+  -- branch's rows with class_id and room_id where the caller may see them; only the clash check
+  -- (`teacherClashes`, the `otherBranch` line) strips class and room from another branch's rows.
 ```
 
 ```ts
