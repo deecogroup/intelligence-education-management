@@ -3441,7 +3441,11 @@ export async function deleteClassAuditEntries(t: SeedCenter, classId: string): P
 export async function deliverMessagesOf(t: SeedCenter, studentIds: string[], now: Date): Promise<string[]> {
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to read messages (see .env.example)");
+  const appUrl = process.env.DATABASE_URL;
+  if (!appUrl) throw new Error("DATABASE_URL is needed to deliver messages (see .env.example)");
   const outcomes: string[] = [];
+  const { db, close } = createDb(appUrl, { max: 1 });
+  try {
   for (let round = 0; round < 4; round++) {
     const due = await withRlsLifted(ownerUrl, ["message"], async (q) =>
       [...(await q<{ id: string; status: string }[]>`select id, status from message where tenant_id = ${t.id} and student_id in ${q(studentIds)}
@@ -3453,13 +3457,16 @@ export async function deliverMessagesOf(t: SeedCenter, studentIds: string[], now
       roundOutcomes.push(
         await deliverMessage(
           { tenantId: t.id, messageId: m.id },
-          { channels: [createFakeQueueChannel("zalo"), createFakeQueueChannel("sms")], jobs: { async sendDeliver() {} }, now: () => now },
+          { channels: [createFakeQueueChannel("zalo"), createFakeQueueChannel("sms")], jobs: { async sendDeliver() {} }, now: () => now, db },
         ),
       );
     }
     outcomes.push(...roundOutcomes);
     // Everything held (the clock is inside quiet hours): trying again changes nothing.
     if (roundOutcomes.every((o) => o === "held_quiet_hours")) break;
+  }
+  } finally {
+    await close();
   }
   return outcomes;
 }

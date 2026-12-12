@@ -1,6 +1,6 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { deletePaymentFixture, enrolmentFixtureOfStudent, expirePromotion, insertPromotionFixture, instalmentsOf, paymentsOf, promotionUse, receiptOfEnrolment, SEED, seedUser, type ScheduleFixture } from "./db";
+import { deletePaymentFixture, removeGuardiansOf, enrolmentFixtureOfStudent, expirePromotion, insertPromotionFixture, instalmentsOf, paymentsOf, promotionUse, receiptOfEnrolment, SEED, seedUser, type ScheduleFixture } from "./db";
 import { uniqueFakePhone } from "./fake-phone";
 import { signIn } from "./sign-in";
 
@@ -25,7 +25,10 @@ const promotionIds: string[] = [];
 const fixtures: ScheduleFixture[] = [];
 test.afterAll(async () => {
   for (const id of promotionIds.splice(0)) await expirePromotion(A, id);
-  for (const f of fixtures.splice(0)) await deletePaymentFixture(A, f);
+  for (const f of fixtures.splice(0)) {
+    await removeGuardiansOf(A, f.studentId);
+    await deletePaymentFixture(A, f);
+  }
 });
 
 async function noOverflow(page: Page) {

@@ -3,12 +3,12 @@ import { CENTER_A, centerUrl } from "./center-url";
 import {
   absentNoticesOf,
   attendanceOf,
-  deleteAbsencesOf,
   deleteClassAuditEntries,
   deleteMessageConsentOf,
   deleteMessagesOf,
   deletePortalFamilyFixture,
   deliverMessagesOf,
+  exercisesOf,
   grantMessageConsent,
   insertPortalFamilyFixture,
   insertSoonSession,
@@ -43,7 +43,6 @@ test.afterEach(async () => {
   if (!f) return;
   await deleteMessagesOf(A, f.studentIds);
   await deleteMessageConsentOf(A, f.studentIds);
-  await deleteAbsencesOf(A, f.studentIds);
   await deleteClassAuditEntries(A, f.classId);
   await deletePortalFamilyFixture(A, f);
 });
@@ -68,7 +67,7 @@ test("the teacher takes attendance and saves the report; the parent's message is
     teacherDisplayName: `Cô Lan ${tag}`,
     phones: [unknownFakePhone(), unknownFakePhone(), unknownFakePhone()],
   }));
-  const [announced, present] = f.children;
+  const [noConsentChild, present] = f.children;
   const session = await insertSoonSession(A, f, { teacherId: T1.id, courseId: COURSE.id, lessonNo: 1, minutesFromNow: -10 });
   await grantMessageConsent(A, present.id);
 
@@ -76,7 +75,7 @@ test("the teacher takes attendance and saves the report; the parent's message is
   await signIn(page, baseURL, CENTER_A.label, "teacher");
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/teacher/sessions/${session.sessionId}/attendance`));
   await expect(page.locator("[data-student-id]")).toHaveCount(4);
-  for (const s of [announced, present, f.classmate, f.adult]) await choice(page, s.fullName, "Có mặt").click();
+  for (const s of [noConsentChild, present, f.classmate, f.adult]) await choice(page, s.fullName, "Có mặt").click();
   await page.getByTestId("attendance-save").click();
   await expect(page.getByText("Đã lưu điểm danh.")).toBeVisible();
   const marks = await attendanceOf(A, session.sessionId);
@@ -86,12 +85,16 @@ test("the teacher takes attendance and saves the report; the parent's message is
   // AC2: the report, pre-filled from the lesson, with one exercise; saved.
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/teacher/sessions/${session.sessionId}/report`));
   await expect(page.getByLabel("Chủ đề bài học")).toHaveValue(LESSON1.title);
+  const planned = LESSON1.plannedExercises[0];
+  const exerciseTick = page.getByTestId("lesson-report-exercises").locator("label").filter({ hasText: planned.title }).getByRole("checkbox");
+  await expect(exerciseTick).toBeChecked();
   await page.getByLabel("Nhận xét của giáo viên (không bắt buộc)").fill("Cả lớp tham gia tốt (mẫu)");
   await page.getByTestId("lesson-report-save").click();
   await expect(page.getByText("Đã lưu báo cáo buổi học.")).toBeVisible();
   expect((await lessonReportOf(A, session.sessionId))?.topic).toBe(LESSON1.title);
+  expect((await exercisesOf(A, session.sessionId)).map((e) => e.title)).toContain(planned.title);
   const queued = await lessonReportMessagesOf(A, session.sessionId);
-  expect(queued.map((m) => m.student_id)).toEqual(expect.arrayContaining([announced.id, present.id]));
+  expect(queued.map((m) => m.student_id)).toEqual(expect.arrayContaining([noConsentChild.id, present.id]));
   expect(queued.every((m) => m.status === "queued")).toBe(true);
   expect(await absentNoticesOf(A, session.sessionId)).toEqual([]);
 
@@ -125,6 +128,7 @@ test("the teacher takes attendance and saves the report; the parent's message is
     await pp.goto(centerUrl(baseURL, CENTER_A.label, `/portal/learning/${session.sessionId}?child=${present.id}`));
     const detail = pp.getByTestId("portal-lesson-detail");
     await expect(detail.getByRole("heading", { level: 1 })).toHaveText(LESSON1.title);
+    await expect(pp.getByTestId("portal-exercise").filter({ hasText: planned.title })).toHaveCount(1);
     await expect(pp.getByTestId("portal-lesson-note")).toHaveText("Cả lớp tham gia tốt (mẫu)");
     await expect(pp.getByTestId("portal-lesson-attendance")).toContainText("Có mặt");
     expect(await pp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
