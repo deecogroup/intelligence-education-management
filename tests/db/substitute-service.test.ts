@@ -373,6 +373,8 @@ describe("assign, change and remove (AC2, AC3, AC5)", () => {
     expect(r.history[0].previous).toMatchObject({ startsAt: S1.startsAt, teacherId: null, teacherName: null });
     expect(r.history[0].next).toMatchObject({ startsAt: S1.startsAt, teacherId: T2 });
     expect(r.history[0].next?.teacherName).toBeTruthy();
+    // Who made the change (#345): the acting user's name when the user exists.
+    expect(r.history[0]).toHaveProperty("changedByName");
   });
 
   it("the substitute's login sees the session, roster and report form; the class teacher keeps read access only; a change takes it from the previous one", async () => {

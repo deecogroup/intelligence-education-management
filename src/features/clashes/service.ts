@@ -178,6 +178,7 @@ async function teacherClashes(tx: Tx, ctx: PermissionContext, draft: ClashDraft,
     const other = { startsAt: new Date(row.starts_at), endsAt: new Date(row.ends_at), branchId: row.branch_id };
     const verdict = teacherConflict({ startsAt: l.s.startsAt, endsAt: l.s.endsAt, branchId: draft.branchId }, other, buffer);
     if (!verdict) continue;
+    // Privacy boundary: at another branch the caller sees only that the teacher is busy (no class, room or reason), even the owner.
     const otherBranch = row.branch_id !== draft.branchId;
     let withItem: TeacherClashWith = { kind: "busy" };
     if (!otherBranch) {

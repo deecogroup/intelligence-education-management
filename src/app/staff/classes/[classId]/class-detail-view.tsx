@@ -15,6 +15,7 @@ import type { ClassRoster } from "@/features/classes/roster";
 import type { ClassDetail, ClassSessionView } from "@/features/classes/service";
 import type { ClassSessionStatus, ClassStatus } from "@/db/schema";
 import { formatDate, formatDateRange, formatDayMonth, formatTimeRange } from "@/lib/format/date";
+import { CLASS_CHANGE_HISTORY_LIMIT } from "@/features/classes/history-limit";
 import type { ClassChangeHistoryItem } from "@/features/classes/session-changes";
 import { toLocal } from "@/features/classes/plan";
 import { FlagClearDialog, FlagProblems, type FlagClearOptions } from "./flag-clear";
@@ -155,10 +156,21 @@ export function ClassDetailView({
       ) : tab === "roster" && roster ? (
         <RosterTab cls={cls} roster={roster} today={today} canMove={canMove} />
       ) : sessions.length === 0 ? (
+        <>
         <EmptyState
           title={cls.unscheduled ? t("detail.sessions.emptyUnscheduled") : t("detail.sessions.empty")}
           description={cls.unscheduled ? t("detail.sessions.emptyUnscheduledBody") : isTeacher ? t("detail.sessions.emptyTeacher") : t("detail.sessions.emptyBody")}
+          action={
+            sessionEditor && !cls.unscheduled ? (
+              <Button type="button" onClick={() => setTarget({ kind: "add" })} data-testid="add-session">
+                {t("sessionEditor.add")}
+              </Button>
+            ) : undefined
+          }
         />
+        {sessionEditor && history && <ChangeHistory history={history} sessions={sessions} timeZone={detail.timeZone} />}
+        {sessionEditor && !cls.unscheduled && <SessionEditor classId={cls.id} target={target} options={sessionEditor} timeZone={detail.timeZone} onClose={() => setTarget(null)} />}
+        </>
       ) : (
         <>
           <WeekCalendar sessions={sessions} today={today} />
@@ -545,6 +557,7 @@ function ChangeHistory({ history, sessions, timeZone }: { history: ClassChangeHi
                   <TableHead className="text-right">{tk("session")}</TableHead>
                   <TableHead>{tk("change")}</TableHead>
                   <TableHead>{tk("reason")}</TableHead>
+                  <TableHead>{tk("changedBy")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -554,6 +567,7 @@ function ChangeHistory({ history, sessions, timeZone }: { history: ClassChangeHi
                     <TableCell className="text-right tabular-nums">{sessionNo(c)}</TableCell>
                     <TableCell>{change(c)}</TableCell>
                     <TableCell>{c.reasonCode ? tr(c.reasonCode) : "—"}</TableCell>
+                    <TableCell>{c.changedByName ?? "—"}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -567,9 +581,15 @@ function ChangeHistory({ history, sessions, timeZone }: { history: ClassChangeHi
                 </span>
                 {change(c)}
                 {c.reasonCode && <span className="text-muted-foreground">{tr(c.reasonCode)}</span>}
+                {c.changedByName && <span className="text-xs text-muted-foreground">{tk("by", { name: c.changedByName })}</span>}
               </li>
             ))}
           </ul>
+          {history.length >= CLASS_CHANGE_HISTORY_LIMIT && (
+            <p className="text-xs text-muted-foreground" data-testid="class-change-history-limit">
+              {tk("limit", { count: CLASS_CHANGE_HISTORY_LIMIT })}
+            </p>
+          )}
         </>
       )}
     </Section>

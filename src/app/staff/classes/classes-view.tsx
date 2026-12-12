@@ -21,7 +21,7 @@ import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { summarize } from "@/features/clashes/rules";
 import type { ClassClashesDetails, ClashOverrideReasonCode } from "@/features/clashes/types";
-import { ClashPanel, type ClashPanelReport } from "./clash-panel";
+import { ClashPanel, useClashLines, type ClashPanelReport } from "./clash-panel";
 import { createClassAction, previewClassClashesAction, updateClassAction } from "./actions";
 
 type BranchOption = { id: string; name: string };
@@ -347,6 +347,7 @@ function ClassForm({
   }, [requestKey]);
   const checking = requestKey !== null && answer?.key !== requestKey;
   const clashReport = requestKey === null ? null : (answer?.report ?? null);
+  const clashLines = useClashLines(clashReport?.timeZone, clashReport?.travelBufferMinutes);
   const clashSummary = clashReport ? summarize(clashReport.clashes, clashReport.canOverride) : null;
 
   const fieldError = (field: string) => error?.fields?.[field];
@@ -423,7 +424,15 @@ function ClassForm({
         }
         return setError(result.error);
       }
-      toast.success(t("form.saved"));
+      const warnings = result.data.clashWarnings ?? [];
+      if (warnings.length > 0) {
+        const lines = clashLines.lines(warnings);
+        toast.warning(t("form.savedWithWarnings", { count: warnings.length }), {
+          description: lines.map((l) => (l.count > 1 ? `${l.text} (${clashLines.dates(l)})` : `${clashLines.when(l.clash)}: ${l.text}`)).join("\n"),
+          duration: 15000,
+          style: { whiteSpace: "pre-line" },
+        });
+      } else toast.success(t("form.saved"));
       onDone();
       router.refresh();
     });
@@ -657,7 +666,7 @@ function ClassForm({
             {t("form.overRoom", { count: room.capacity })}
           </p>
         )}
-        <ClashPanel report={clashReport} checking={checking} reason={reason} onReason={(r) => { setReason(r); setReasonError(false); }} reasonError={reasonError} />
+        <ClashPanel failed={requestKey !== null && !checking && answer?.report === null} report={clashReport} checking={checking} reason={reason} onReason={(r) => { setReason(r); setReasonError(false); }} reasonError={reasonError} />
         {cls && (
           <div className="grid gap-4 md:grid-cols-2">
             {cls.status === "planned" || cls.status === "open"

@@ -132,7 +132,7 @@ export function WeeklyCalendarView({
   };
 
   const switcher = (
-    <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
+    <div className="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-center md:gap-6">
       {branches.length > 1 && (
         <nav aria-label={t("branch")} className="flex flex-wrap gap-2">
           {branches.map((b) => (
@@ -142,7 +142,7 @@ export function WeeklyCalendarView({
           ))}
         </nav>
       )}
-      <nav aria-label={t("viewLabel")} className="flex flex-wrap gap-2" data-testid="calendar-views">
+      <nav aria-label={t("viewLabel")} className={cn("flex flex-wrap gap-2", branches.length > 1 && "border-t pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6")} data-testid="calendar-views">
         {CALENDAR_VIEWS.map((v: CalendarView) => (
           <Link key={v} href={`/staff/schedule?branch=${calendar.branchId}&view=${v}&week=${week.start}`} aria-current={v === calendar.view ? "page" : undefined} className={chip(v === calendar.view)} data-view={v}>
             {t(`views.${v}`)}

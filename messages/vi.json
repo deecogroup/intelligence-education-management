@@ -2085,6 +2085,7 @@
       "saving": "Đang lưu…",
       "cancel": "Hủy",
       "saved": "Đã lưu lớp học.",
+      "savedWithWarnings": "Đã lưu lớp học. Có {count} điểm cần lưu ý:",
       "scheduleLater": "Xếp lịch sau",
       "scheduleLaterHint": "Lớp chờ mở: chưa tạo buổi học, chưa cần giáo viên và phòng học. Quản lý chi nhánh xác nhận mở lớp khi danh sách chờ đủ sĩ số tối thiểu.",
       "plannedStartDate": "Ngày khai giảng dự kiến",
@@ -2109,8 +2110,9 @@
         "warning": "Cần lưu ý"
       },
       "date": "{weekday} {date} · {time}",
-      "showAll": "Xem tất cả {count} mục",
+      "showAll": "Xem thêm {count} mục",
       "showLess": "Thu gọn",
+      "repeated": "{count} buổi: {dates}",
       "teacherSession": "Giáo viên đang dạy lớp {code} – {name} ({time}).",
       "teacherSubstitute": "Giáo viên đang dạy thay lớp {code} – {name} ({time}).",
       "teacherBooking": "Giáo viên có lượt đặt phòng {purpose} ({time}).",
@@ -2170,7 +2172,7 @@
       "reasonPlaceholder": "Chọn lý do",
       "reasonRequired": "Vui lòng chọn lý do hủy buổi học.",
       "note": "Ghi chú (không bắt buộc)",
-      "noteHint": "Ghi chú chỉ người xếp lịch xem được, không gửi cho phụ huynh.",
+      "noteHint": "Ghi chú không gửi cho phụ huynh. Người xếp lịch và giáo viên được nêu trong thay đổi này xem được.",
       "reasons": {
         "teacher_unavailable": "Giáo viên bận",
         "room_unavailable": "Phòng học không dùng được",
@@ -2202,6 +2204,9 @@
         "session": "Buổi",
         "change": "Thay đổi",
         "reason": "Lý do",
+        "changedBy": "Người thực hiện",
+        "by": "Bởi {name}",
+        "limit": "Hiển thị {count} thay đổi mới nhất.",
         "kind": {
           "moved": "Dời buổi học",
           "cancelled": "Hủy buổi học",
@@ -2571,7 +2576,7 @@
       "note": "{count} buổi học tiếp theo, giờ theo giờ của trung tâm.",
       "date": "{weekday}, {date}",
       "cancelled": "Đã hủy",
-      "moved": "Đổi lịch",
+      "moved": "Đã dời",
       "makeup": "Học bù",
       "teacher": "Giáo viên: {name}",
       "changes": {
@@ -2906,7 +2911,7 @@
     "notMarked": "Chưa điểm danh",
     "marks": {
       "cancelled": "Đã hủy",
-      "moved": "Đổi lịch",
+      "moved": "Đã dời",
       "makeup": "Học bù"
     },
     "history": {
@@ -6749,8 +6754,7 @@
       "saving": "Đang lưu…",
       "saved": "Đã lưu lịch rảnh.",
       "saveAnyway": "Vẫn lưu lịch rảnh",
-      "keepEditing": "Tiếp tục sửa",
-      "reset": "Hoàn tác thay đổi"
+      "keepEditing": "Tiếp tục sửa"
     },
     "clash": {
       "title": "Chưa lưu được: giờ rảnh trùng với chi nhánh khác",
