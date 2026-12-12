@@ -253,7 +253,7 @@ test.describe("branch manager: the approval queue", () => {
     await expect(page.getByText("Đã bỏ (không gửi)", { exact: true }).locator("visible=true").first()).toBeVisible();
     await page.goto(url(baseURL, `/staff/messages/${w.discard}`));
     await expect(page.getByTestId("message-status")).toHaveText("Đã bỏ (không gửi)");
-    await expect(page.getByTestId("message-decision")).toContainText("Đã bỏ, không gửi");
+    await expect(page.getByTestId("message-decision")).toContainText("Đã bỏ");
     await expect(page.getByTestId("message-decision")).toContainText(BM.fullName);
     await expect(page.getByTestId("message-decision-bar")).toHaveCount(0);
     await shot(page, "message-discarded");

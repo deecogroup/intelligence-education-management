@@ -1148,7 +1148,7 @@
     },
     "template": {
       "unknown_param": "Có thông tin không dùng được cho loại tin này: {names}. Hãy xóa hoặc chọn thông tin trong danh sách.",
-      "stray_brace": "Có dấu ngoặc nhọn không đúng. Mỗi thông tin phải nằm trọn trong một cặp dấu ngoặc nhọn.",
+      "stray_brace": "Có dấu ngoặc nhọn chưa đúng. Mỗi thông tin phải nằm trọn trong một cặp dấu ngoặc nhọn.",
       "too_long": "Nội dung quá dài khi mọi thông tin ở độ dài lớn nhất ({used, number}/{limit, number}). Hãy rút ngắn.",
       "link_in_sms": "SMS không chèn được liên kết đăng nhập. Hãy bỏ phần liên kết khỏi nội dung SMS.",
       "invalid_zalo_id": "Mã mẫu Zalo chỉ gồm chữ không dấu, số, dấu gạch dưới hoặc dấu gạch ngang, tối đa 64 ký tự."
@@ -6842,7 +6842,7 @@
       "ngay_moi": "Ngày học sau khi đổi",
       "gio_moi": "Giờ học sau khi đổi",
       "thay_doi": "Thay đổi của buổi học, ví dụ: đã dời từ 18:00 ngày 10/12",
-      "phong": "Phòng học mới (có thể để trống nên cần cân nhắc khi dùng)",
+      "phong": "Phòng học mới (có thể chưa có)",
       "so_thay_doi_khac": "Số buổi khác cũng thay đổi",
       "han_nop": "Hạn nộp bài tập",
       "han_dong": "Hạn đóng học phí",
@@ -6861,7 +6861,7 @@
   },
   "messageApproval": {
     "title": "Chờ duyệt",
-    "intro": "Tin nhắn của các loại tin đặt cách gửi “Cần duyệt” chờ ở đây. Bấm “Xem nội dung” để đọc tin, rồi duyệt để gửi đi hoặc bỏ để không gửi.",
+    "intro": "Tin thuộc loại đặt cách gửi “Cần duyệt” chờ ở đây. Bấm “Xem nội dung” để đọc tin, rồi chọn Duyệt để gửi hoặc Bỏ để không gửi.",
     "filterLabel": "Lọc theo chi nhánh",
     "branch": "Chi nhánh",
     "branchAny": "Tất cả chi nhánh",
@@ -6924,11 +6924,11 @@
     "error": "Không xử lý được. Vui lòng tải lại trang rồi thử lại.",
     "decision": {
       "approved": "Đã duyệt",
-      "discarded": "Đã bỏ, không gửi",
-      "discardedNote": "Tin này không được gửi đến người nhận."
+      "discarded": "Đã bỏ",
+      "discardedNote": "Tin này không được gửi cho người nhận."
     },
     "detail": {
-      "waiting": "Tin này đang chờ duyệt. Nội dung bên dưới là bản sẽ gửi; khi duyệt, tin được soạn lại theo thông tin lúc đó nên có thể khác đôi chút."
+      "waiting": "Tin này đang chờ duyệt. Nội dung bên dưới là bản sẽ gửi. Khi duyệt, tin được soạn lại theo thông tin lúc đó nên có thể khác đôi chút."
     }
   },
   "availability": {
