@@ -330,8 +330,8 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
                       <input
                         type="checkbox"
                         className="mt-1 size-4 accent-primary"
-                        checked={notifyFamily && familyMessage.consent}
-                        disabled={!familyMessage.consent}
+                        checked={notifyFamily && familyMessage.consent && !!preview.firstSession}
+                        disabled={!familyMessage.consent || !preview.firstSession}
                         onChange={(e) => setNotifyFamily(e.target.checked)}
                         data-testid="move-notify-family"
                       />
