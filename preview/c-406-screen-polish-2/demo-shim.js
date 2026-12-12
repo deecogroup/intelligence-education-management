@@ -1,0 +1,91 @@
+/* Demo shim (ADR 0015): runs first on every captured screen of the static demo. There is no server
+   behind the demo, so anything that would save, send or download shows a short notice instead.
+   Plain JavaScript, no dependencies. /intelligence-education-management/preview/c-406-screen-polish-2 is replaced at build time. */
+(function () {
+  "use strict";
+  var BASE = "/intelligence-education-management/preview/c-406-screen-polish-2";
+  // Screens that differ only by a query (tabs, filters) are saved as pages of their own; the app's links
+  // compute their address in the browser (with the query), so a click goes to the saved page instead.
+  var VARIANTS = {"/staff/classes?filter=next-level":"/staff/classes/filter-next-level","/staff/messages?type=schedule_change":"/staff/messages/type-schedule-change","/staff/messages?type=class_change":"/staff/messages/type-class-change","/staff/classes/00000000-0000-4000-8008-0000000a3002?tab=waiting":"/staff/classes/00000000-0000-4000-8008-0000000a3002/tab-waiting","/staff/classes/00000000-0000-4000-8008-0000000a3002?tab=next-level":"/staff/classes/00000000-0000-4000-8008-0000000a3002/tab-next-level","/staff/classes/24ab4a2e-2dcd-4468-ac7c-da4289c2f204?tab=waiting":"/staff/classes/24ab4a2e-2dcd-4468-ac7c-da4289c2f204/tab-waiting","/staff/classes/24ab4a2e-2dcd-4468-ac7c-da4289c2f204?tab=next-level":"/staff/classes/24ab4a2e-2dcd-4468-ac7c-da4289c2f204/tab-next-level","/staff/classes/00000000-0000-4000-8008-0000000a3001?tab=waiting":"/staff/classes/00000000-0000-4000-8008-0000000a3001/tab-waiting","/staff/classes/00000000-0000-4000-8008-0000000a3001?tab=next-level":"/staff/classes/00000000-0000-4000-8008-0000000a3001/tab-next-level"};
+  var MESSAGE = "Đây là bản xem thử: thao tác này không được lưu.";
+  var timer = null;
+
+  function toast(text) {
+    var el = document.querySelector(".demo-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "demo-toast";
+      el.setAttribute("role", "status");
+      (document.body || document.documentElement).appendChild(el);
+    }
+    el.textContent = text || MESSAGE;
+    el.hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(function () { el.hidden = true; }, 3000);
+  }
+
+  // Forms (server actions and plain forms): never submit, never reach the app's own handlers.
+  document.addEventListener("submit", function (e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    toast();
+  }, true);
+
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var u;
+    try { u = new URL(a.href, location.href); } catch { return; }
+    if (u.origin !== location.origin || u.pathname.indexOf(BASE + "/") !== 0) return;
+    // The saved link already points at the page (its attribute was rewritten); the app's own click handler
+    // would still go to the query address, so take over in both cases.
+    var here = u.pathname.slice(BASE.length);
+    var to = VARIANTS[here + u.search];
+    if (!to) {
+      for (var k in VARIANTS) if (VARIANTS[k] === here) to = here;
+    }
+    if (!to) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    // Static demo page, not a Next.js route: a plain navigation is intended.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    location.href = BASE + to;
+  }, true);
+
+  // Links that leave the demo or download something.
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a) return;
+    var u;
+    try { u = new URL(a.href, location.href); } catch { return; }
+    if (u.origin !== location.origin) return;
+    var inDemo = u.pathname === BASE || u.pathname.indexOf(BASE + "/") === 0;
+    if (a.hasAttribute("download") || !inDemo || u.pathname.indexOf(BASE + "/api/") === 0) {
+      e.preventDefault();
+      toast();
+    }
+  }, true);
+
+  // Requests: actions and uploads do nothing (and never finish); the router's data requests fail
+  // at once, so Next falls back to a normal page load of the saved page (the static host cannot
+  // answer them); anything else goes through.
+  var realFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    try {
+      var isReq = typeof Request !== "undefined" && input instanceof Request;
+      var u = new URL(isReq ? input.url : String(input), location.href);
+      var headers = new Headers((init && init.headers) || (isReq ? input.headers : undefined));
+      var method = String((init && init.method) || (isReq ? input.method : "GET")).toUpperCase();
+      if (u.origin === location.origin) {
+        if (headers.has("next-action") || method !== "GET" || u.pathname.indexOf(BASE + "/api/") === 0) {
+          toast();
+          return new Promise(function () {});
+        }
+        if (headers.has("rsc") || u.searchParams.has("_rsc")) {
+          return Promise.resolve(new Response("", { status: 404 }));
+        }
+      }
+    } catch { /* fall through to the real fetch */ }
+    return realFetch(input, init);
+  };
+})();
