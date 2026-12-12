@@ -2710,6 +2710,11 @@ export async function deleteMakeupSchedulingOf(t: SeedCenter, studentIds: string
   });
 }
 
+/** Removes the attendance marks of a class (the owner's context): a make-up mark blocks removing its one-day place. */
+export async function deleteAttendanceOfClass(t: SeedCenter, classId: string): Promise<void> {
+  await asOwner(t, (tx) => tx.execute(sql`delete from attendance where class_id = ${classId}`));
+}
+
 /** Moves a booking `minutes` earlier (the owner's context): a lesson that is already under way, which the screens cannot book. */
 export async function moveBookingEarlier(t: SeedCenter, bookingId: string, minutes: number): Promise<void> {
   await asOwner(t, (tx) =>
