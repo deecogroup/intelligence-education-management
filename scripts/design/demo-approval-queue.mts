@@ -6,7 +6,7 @@
 // text. One of them is then discarded through the real approval service, so the message log also
 // shows an "Đã bỏ (không gửi)" message.
 //
-//   pnpm exec tsx --env-file-if-exists=.env.local scripts/design/demo-approval-queue.mts
+//   NODE_OPTIONS=--conditions=react-server pnpm exec tsx --env-file-if-exists=.env.local scripts/design/demo-approval-queue.mts
 //
 // Safe to run again (the messages are filed once). Refuses a database that is not on localhost.
 // Generated seed data only. The shared seed and the tests are untouched.

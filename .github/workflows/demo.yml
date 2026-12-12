@@ -179,7 +179,7 @@ jobs:
         # This sets "Xin đồng ý nhận tin" to staff approval for the demo center, files a few consent requests with the
         # real enqueue and delivery steps (fake channel) and discards one, in the throwaway database. Refuses a
         # non-localhost database; the shared seed and the tests are untouched.
-        run: pnpm exec tsx scripts/design/demo-approval-queue.mts
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-approval-queue.mts
       - name: Book one make-up credit into a class session and one into a separate lesson (demo database only)
         # The shared seed has unused make-up credits but no booking (#126), so the booked state, the "Học bù" chip on
         # a roster and the teacher's "Buổi học bù riêng" list and sheet would not show. This adds a second class of a
