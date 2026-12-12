@@ -1391,6 +1391,12 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_student_tuition(p_portal_account_id uuid, p_student_id uuid)",
       // 0119 (#132 AC3): whether the account may see the child's tuition (the readers' rule), a boolean only.
       "app_portal_tuition_visible(p_portal_account_id uuid, p_student_id uuid)",
+      // 0138 (#112): which sibling enrolment and current enrolment qualify a student for a sibling
+      // or early-renewal promotion (ids and a date only). The wrapper: owner, branch manager, sales of
+      // the student's branch, or the system actor. The core: guard-only (not executable by the app);
+      // widens app.branch_ids to the center's branches for its reads and restores the caller's.
+      "app_promotion_conditions(p_student_id uuid, p_as_of date)",
+      "app_promotion_conditions_core(p_student_id uuid, p_branch_id uuid, p_exclude_enrolment_id uuid, p_as_of date)",
       // 0032_payments: the only writers of payment, receipt, receipt_counter and payment accrual
       // requests (the app has SELECT only on them); bound by the tables' policies in the caller's context.
       // 0038_payment_record (#84): no instalment argument; note and overpayment confirmation.

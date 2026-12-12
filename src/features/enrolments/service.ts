@@ -47,6 +47,7 @@ import { getTenantSetting } from "@/lib/settings/read";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
 import { tenantToday } from "@/lib/tenancy/today";
 import { markLeadEnrolled } from "@/features/leads/service";
+import type { QuoteLine } from "@/features/pricing/quote";
 import { priceDecision } from "@/features/pricing/service";
 
 export type EnrolmentDeps = {
@@ -161,6 +162,8 @@ const DISCOUNT_ERRORS: Record<string, ErrorCode> = {
   enrolment_discount_promotion_unavailable: "enrolments.promotion_unavailable",
   enrolment_discount_usage_limit: "enrolments.promotion_used_up",
   enrolment_discount_not_combinable: "enrolments.promotions_not_combinable",
+  // A sibling / early-renewal condition changed between the quote and the save (#112): the form refreshes.
+  enrolment_discount_condition_not_met: "enrolments.promotion_unavailable",
   enrolment_price_list_price_fee: "conflict.stale",
   // The app's arithmetic disagrees with the database: a bug, or terms edited between reads.
   enrolment_discount_over_promotion_value: "conflict.stale",
@@ -436,9 +439,9 @@ export async function createEnrolment(
   // The price with the ticked promotions, recomputed here from the promotions valid today (#111,
   // defaults rows 199-201), before anything is written (a failed Result does not roll back).
   // The owner's own price (a different agreed price) takes no promotions.
-  let lines: { promotionId: string; amountVnd: number }[] = [];
+  let lines: QuoteLine[] = [];
   if (fee !== null && agreed === fee) {
-    const decision = await priceDecision(tx, { branchId: s.branchId, courseId: c.id, listPriceVnd: fee, promotionIds: input.promotionIds });
+    const decision = await priceDecision(tx, { branchId: s.branchId, studentId: s.id, courseId: c.id, listPriceVnd: fee, promotionIds: input.promotionIds, today });
     if (!decision.ok) {
       return fail(decision.error === "not_combinable" ? "enrolments.promotions_not_combinable" : "enrolments.promotion_unavailable", {
         meta: { promotionId: decision.promotionId },
@@ -525,6 +528,8 @@ export async function createEnrolment(
           priceRevision: 1,
           promotionId: l.promotionId,
           amountVnd: l.amountVnd,
+          conditionEnrolmentId: l.conditionEnrolmentId,
+          payBy: l.payBy,
         });
       }
       await tx.execute(sql`set constraints enrolment_price_agreed_fee, enrolment_discount_agreed_price immediate`);

@@ -33,7 +33,7 @@ import {
 } from "@/db";
 import { checkClashes } from "@/features/clashes/service";
 import type { Clash, ClashDraft, ClashReport, ProposedSession } from "@/features/clashes/types";
-import { CLASH_OVERRIDE_REASON_CODES, writeAudit, type AuditRequest, type SessionFlagProblem } from "@/lib/audit";
+import { CLASH_OVERRIDE_REASON_CODES, writeAudit, type AuditEntry, type AuditRequest, type SessionFlagProblem } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { getTenantSettings } from "@/lib/settings";
@@ -429,23 +429,14 @@ async function insertSession(
 // Write steps shared with the closure re-plan (#102): the caller holds the class and session locks
 // and runs them in a savepoint; relinking the lessons and the planned end stay with the caller.
 
-type WriteCtx = { ctx: PermissionContext; request?: AuditRequest };
+export type WriteCtx = { ctx: PermissionContext; request?: AuditRequest };
 
-/** Cancels a session: session first, then its log row, then the `class_session.cancelled` entry. */
-export async function writeCancel(
-  sp: Tx,
-  w: WriteCtx,
-  cls: { id: string; branchId: string },
-  session: { id: string; startsAt: Date; endsAt: Date; roomId: string | null; teacherId: string | null },
-  opts: { reasonCode: ScheduleChangeReasonCode; reasonNote?: string | null; holidayId?: string; /** The id the replacement will get (written to the entry), if any. */ replacementId?: string | null },
-): Promise<{ version: number; changeId: string }> {
-  const { ctx } = w;
-  const [row] = await sp
-    .update(classSession)
-    .set({ status: "cancelled", clashFlaggedAt: null, version: sql`${classSession.version} + 1` })
-    .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.id, session.id)))
-    .returning({ version: classSession.version });
-  const changeId = await insertChange(sp, ctx, {
+type CancelOpts = { reasonCode: ScheduleChangeReasonCode; reasonNote?: string | null; holidayId?: string; /** The id the replacement will get (written to the entry), if any. */ replacementId?: string | null };
+type CancelledSession = { id: string; startsAt: Date; endsAt: Date; roomId: string | null; teacherId: string | null };
+
+/** The log row of a cancelled session (also written set-based by the closure re-plan, #454). */
+export function cancelChangeRow(cls: { id: string; branchId: string }, session: CancelledSession, opts: CancelOpts): Omit<ChangeRow, "tenantId" | "id" | "changedBy" | "changedAt"> {
+  return {
     branchId: cls.branchId,
     classId: cls.id,
     classSessionId: session.id,
@@ -456,8 +447,12 @@ export async function writeCancel(
     previousTeacherId: session.teacherId,
     reasonCode: opts.reasonCode,
     reasonNote: opts.reasonNote ?? null,
-  });
-  await writeAudit(sp, {
+  };
+}
+
+/** The `class_session.cancelled` entry. */
+export function cancelAuditEntry(w: WriteCtx, cls: { id: string; branchId: string }, session: CancelledSession, changeId: string, opts: CancelOpts): AuditEntry {
+  return {
     action: "class_session.cancelled",
     entityType: "class_session",
     entityId: session.id,
@@ -472,33 +467,47 @@ export async function writeCancel(
       ...(opts.holidayId ? { holidayId: opts.holidayId } : {}),
     },
     request: w.request,
-  });
+  };
+}
+
+/** Cancels a session: session first, then its log row, then the `class_session.cancelled` entry. */
+export async function writeCancel(
+  sp: Tx,
+  w: WriteCtx,
+  cls: { id: string; branchId: string },
+  session: CancelledSession,
+  opts: CancelOpts,
+): Promise<{ version: number; changeId: string }> {
+  const { ctx } = w;
+  const [row] = await sp
+    .update(classSession)
+    .set({ status: "cancelled", clashFlaggedAt: null, version: sql`${classSession.version} + 1` })
+    .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.id, session.id)))
+    .returning({ version: classSession.version });
+  const changeId = await insertChange(sp, ctx, cancelChangeRow(cls, session, opts));
+  await writeAudit(sp, cancelAuditEntry(w, cls, session, changeId, opts));
   return { version: row.version, changeId };
 }
 
-/** Adds a session (a one-off or a replacement) with the next sequence number: session, log row, `class_session.added`. */
-export async function writeAddedSession(
-  sp: Tx,
-  w: WriteCtx,
-  cls: ClassRow,
-  v: { startsAt: Date; endsAt: Date; roomId: string | null; teacherId: string | null },
-  opts: {
-    kind: "added" | "replacement";
-    /** kind `replacement`: the cancel row and the cancelled session it makes up for. */
-    replacesChangeId?: string;
-    replacesSessionId?: string;
-    reasonCode?: ScheduleChangeReasonCode | null;
-    reasonNote?: string | null;
-    holidayId?: string;
-    /** Set when the check found a problem: the session is flagged for manual fixing (#102 AC3). */
-    flaggedAt?: Date | null;
-    problems?: SessionFlagProblem[];
-    id?: string;
-  },
-): Promise<{ id: string; sequenceNo: number; startsAt: Date; endsAt: Date; version: number; changeId: string }> {
-  const { ctx } = w;
-  const added = await insertSession(sp, ctx, cls, v, { id: opts.id, flaggedAt: opts.flaggedAt ?? null });
-  const changeId = await insertChange(sp, ctx, {
+type AddedValues = { startsAt: Date; endsAt: Date; roomId: string | null; teacherId: string | null };
+type AddedOpts = {
+  kind: "added" | "replacement";
+  /** kind `replacement`: the cancel row and the cancelled session it makes up for. */
+  replacesChangeId?: string;
+  replacesSessionId?: string;
+  reasonCode?: ScheduleChangeReasonCode | null;
+  reasonNote?: string | null;
+  holidayId?: string;
+  /** Set when the check found a problem: the session is flagged for manual fixing (#102 AC3). */
+  flaggedAt?: Date | null;
+  problems?: SessionFlagProblem[];
+  id?: string;
+};
+type AddedSession = { id: string; sequenceNo: number; startsAt: Date; endsAt: Date };
+
+/** The log row of an added session (also written set-based by the closure re-plan, #454). */
+export function addedChangeRow(cls: { id: string; branchId: string }, added: AddedSession, v: AddedValues, opts: AddedOpts): Omit<ChangeRow, "tenantId" | "id" | "changedBy" | "changedAt"> {
+  return {
     branchId: cls.branchId,
     classId: cls.id,
     classSessionId: added.id,
@@ -508,8 +517,12 @@ export async function writeAddedSession(
     roomId: v.roomId,
     teacherId: v.teacherId,
     ...(opts.kind === "replacement" ? { replacesChangeId: opts.replacesChangeId } : { reasonCode: opts.reasonCode ?? null, reasonNote: opts.reasonNote ?? null }),
-  });
-  await writeAudit(sp, {
+  };
+}
+
+/** The `class_session.added` entry. */
+export function addedAuditEntry(w: WriteCtx, cls: { id: string; branchId: string }, added: AddedSession, changeId: string, v: AddedValues, opts: AddedOpts): AuditEntry {
+  return {
     action: "class_session.added",
     entityType: "class_session",
     entityId: added.id,
@@ -529,7 +542,21 @@ export async function writeAddedSession(
       ...(opts.problems ? { flagged: opts.flaggedAt != null, problems: opts.problems } : {}),
     },
     request: w.request,
-  });
+  };
+}
+
+/** Adds a session (a one-off or a replacement) with the next sequence number: session, log row, `class_session.added`. */
+export async function writeAddedSession(
+  sp: Tx,
+  w: WriteCtx,
+  cls: ClassRow,
+  v: AddedValues,
+  opts: AddedOpts,
+): Promise<{ id: string; sequenceNo: number; startsAt: Date; endsAt: Date; version: number; changeId: string }> {
+  const { ctx } = w;
+  const added = await insertSession(sp, ctx, cls, v, { id: opts.id, flaggedAt: opts.flaggedAt ?? null });
+  const changeId = await insertChange(sp, ctx, addedChangeRow(cls, added, v, opts));
+  await writeAudit(sp, addedAuditEntry(w, cls, added, changeId, v, opts));
   return { ...added, changeId };
 }
 

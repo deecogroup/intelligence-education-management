@@ -13,8 +13,14 @@ import { withTenant } from "../../src/db/tenant";
 import { SEED_TENANTS } from "../db/seed-data.mts";
 import { CENTER } from "./lib.mts";
 
-const dbUrl = process.env.DATABASE_URL;
-if (!dbUrl || !/@(localhost|127\.0\.0\.1)[:/]/.test(dbUrl)) throw new Error("demo-next-level: DATABASE_URL must be a localhost database");
+const dbUrl = process.env.DATABASE_URL ?? "";
+let host = "";
+try {
+  host = new URL(dbUrl).hostname;
+} catch {
+  // Falls through to the refusal below.
+}
+if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) throw new Error("demo-next-level: DATABASE_URL must be a localhost database");
 
 const { db, close } = createDb(dbUrl, { max: 1 });
 try {

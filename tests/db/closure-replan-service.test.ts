@@ -5,6 +5,8 @@
 // the restore (move back, add, skips), clearing a flag (override rule), and who may call it.
 // Every case rolls back. Classes are made in 2030, far from the seed's sessions.
 import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
@@ -319,6 +321,36 @@ describe("confirm (AC2, AC5)", () => {
     expect(seen.clearedAudit).toHaveLength(1);
   });
 
+  it("sales at their own branch (2) cannot clear a teacher clash, with or without an override (not an override role), but can once the clash is gone", async () => {
+    const seen = await rolledBack(owner, async (tx) => {
+      // A branch 2 class taught by teacher 1, who also teaches at branch 1 (a one-off session there will clash).
+      const c1 = await makeClass(tx, owner, { branchId: B2, courseId: monthly.id, roomId: roomB2.id, teacherId: T1.id });
+      // Starts the week after the replacement's date: one session per start instant.
+      const other = await makeClass(tx, owner, { roomId: roomB1Big.id, teacherId: T2.id, startDate: "2030-06-10" });
+      const closure = await makeClosure(tx, owner, { branchId: B2 });
+      const slot = (await preview(tx, owner, closure)).classes[0].sessions[0].replacement!;
+      const busy = await addSession(deps(tx), owner, { classId: other, startsAt: slot.startsAt, endsAt: slot.endsAt, roomId: roomB1Big.id, teacherId: T1.id, clashOverride: { reasonCode: "manager_decision" } });
+      const result = await confirm(tx, owner, await preview(tx, owner, closure));
+      const target = (await sessionsOf(tx, c1)).find((s) => s.flagged)!;
+      const noOverride = await clearSessionFlag(deps(tx), sales, { id: target.id, version: target.version });
+      const withOverride = await clearSessionFlag(deps(tx), sales, { id: target.id, version: target.version, clashOverride: { reasonCode: "manager_decision" } });
+      const stillFlagged = (await sessionsOf(tx, c1)).find((s) => s.id === target.id)!.flagged;
+      // The busy session goes away: nothing left to override.
+      const busyId = okData<{ id: string }>(busy).id;
+      await tx.execute(sql`delete from class_session where id = ${busyId}`);
+      const gone = await clearSessionFlag(deps(tx), sales, { id: target.id, version: target.version });
+      return { busy, result, noOverride, withOverride, stillFlagged, gone, flaggedAfter: (await sessionsOf(tx, c1)).filter((s) => s.flagged).length, overrides: await auditsOf(tx, "class.clash_overridden") };
+    });
+    expect(code(seen.busy)).toBe("ok");
+    expect(okData<ClosureReplanResult>(seen.result)).toMatchObject({ flagged: 1 });
+    expect(code(seen.noOverride)).toBe("classes.clashes");
+    expect(code(seen.withOverride)).toBe("classes.clash_override_not_allowed");
+    expect(seen.stillFlagged).toBe(true);
+    expect(code(seen.gone)).toBe("ok");
+    expect(seen.flaggedAfter).toBe(0);
+    expect(seen.overrides.filter((o) => o.data.via === "session_flag_cleared")).toHaveLength(0);
+  });
+
   it("a room taken by another class at that time: the replacement is created without the room and flagged room + no_room", async () => {
     const seen = await rolledBack(owner, async (tx) => {
       const c1 = await makeClass(tx, owner);
@@ -349,6 +381,30 @@ describe("confirm (AC2, AC5)", () => {
     expect(seen.p.classes[0].sessions[0].replacement!.problems).toEqual(["no_room", "no_teacher"]);
     expect(okData<ClosureReplanResult>(seen.result)).toMatchObject({ replaced: 2, flagged: 2 });
     expect(seen.added[0].data).toMatchObject({ flagged: true, problems: ["no_room", "no_teacher"] });
+  });
+});
+
+describe("confirm: classes are checked in order (#454)", () => {
+  it("replacements of two classes of one teacher that land at the same time: the class before is not flagged, the one after is (it sees the first one's replacement)", async () => {
+    const seen = await rolledBack(owner, async (tx) => {
+      const a = await makeClass(tx, owner, { code: "ORD-A", slots: [{ weekday: 1, startTime: "18:00", endTime: "19:30" }], roomId: roomB1.id });
+      const b = await makeClass(tx, owner, { code: "ORD-B", slots: [{ weekday: 3, startTime: "18:00", endTime: "19:30" }], roomId: roomB1Big.id });
+      // B now meets on Monday as well (its sessions stay as they are): the next free Monday is the same for both.
+      await tx.execute(sql`update class_pattern set weekday = 1 where class_id = ${b}`);
+      const closure = await makeClosure(tx, owner);
+      const p = await preview(tx, owner, closure);
+      const result = okData<ClosureReplanResult>(await confirm(tx, owner, p));
+      return { a, b, p, result, sa: await sessionsOf(tx, a), sb: await sessionsOf(tx, b) };
+    });
+    const replacement = (rows: S[]) => rows.filter((r) => r.status === "scheduled").sort((x, y) => iso(y.starts_at).localeCompare(iso(x.starts_at)))[0];
+    expect(iso(replacement(seen.sa).starts_at)).toBe(iso(replacement(seen.sb).starts_at));
+    // The preview checks each class alone: nothing is flagged there.
+    expect(seen.p.classes.flatMap((k) => k.sessions.flatMap((x) => x.replacement!.problems))).toEqual([]);
+    expect(seen.result).toMatchObject({ cancelled: 2, replaced: 2, flagged: 1 });
+    const [first, second] = seen.result.classes;
+    expect(first.classId < second.classId).toBe(true);
+    expect(first.flaggedSessionIds).toEqual([]);
+    expect(second.flaggedSessionIds).toHaveLength(1);
   });
 });
 
@@ -385,6 +441,65 @@ describe("batches", () => {
     expect(seen.ms).toBeLessThan(15_000);
     expect(code(seen.tooMany)).toBe("validation.invalid");
   });
+});
+
+describe("statement count (contract: the same for 3 and 30 classes)", () => {
+  /** Runs `fn` in a rolled-back request transaction on a connection that counts every statement it sends. */
+  async function counting<T>(c: StaffContext, fn: (tx: Tx, mark: () => void, since: () => number) => Promise<T>): Promise<T> {
+    let n = 0;
+    const client = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {}, debug: () => void n++ });
+    try {
+      const db = drizzle(client) as unknown as Db;
+      let at = 0;
+      let out: T | undefined;
+      await withTenant(
+        c,
+        async (tx) => {
+          out = await fn(tx, () => (at = n), () => n - at);
+          throw new Rollback();
+        },
+        db,
+      ).catch((e) => {
+        if (!(e instanceof Rollback)) throw e;
+      });
+      return out as T;
+    } finally {
+      await client.end({ timeout: 5 });
+    }
+  }
+  /** `classes` classes meeting on Monday to Wednesday at their own hour, all hit by one closure; returns the statements the confirm took. */
+  const confirmStatements = (classes: number) =>
+    counting(owner, async (tx, mark, since) => {
+      for (let i = 0; i < classes; i++) {
+        const hour = String(6 + Math.floor(i / 3)).padStart(2, "0");
+        await makeClass(tx, owner, { code: `SC-${i}`, slots: [{ weekday: (i % 3) + 1, startTime: `${hour}:00`, endTime: `${hour}:45` }] });
+      }
+      const closure = await makeClosure(tx, owner);
+      mark();
+      const p = await preview(tx, owner, closure);
+      const previewStatements = since();
+      mark();
+      const result = okData<ClosureReplanResult>(await confirm(tx, owner, p));
+      return { affected: p.classes.length, cancelled: result.cancelled, previewStatements, confirmStatements: since() };
+    });
+
+  // The counts are taken once; the setup is checked in a normal test, so a broken setup cannot hide behind a count that is 0.
+  let counted: { few: Awaited<ReturnType<typeof confirmStatements>>; many: Awaited<ReturnType<typeof confirmStatements>> };
+  const counts = async () => (counted ??= { few: await confirmStatements(3), many: await confirmStatements(30) });
+  it("the statement-count setup affects and cancels every class (3 and 30), with statements counted", async () => {
+    const { few, many } = await counts();
+    expect(few.affected).toBe(3);
+    expect(many.affected).toBe(30);
+    expect(few.cancelled).toBe(3);
+    expect(many.cancelled).toBe(30);
+    expect(few.confirmStatements).toBeGreaterThan(0);
+    expect(few.previewStatements).toBeGreaterThan(0);
+  }, 120_000);
+  it("confirming a closure's re-plan sends as many statements for 30 affected classes as for 3", async () => {
+    const { few, many } = await counts();
+    expect(many.confirmStatements).toBe(few.confirmStatements);
+    expect(many.previewStatements).toBe(few.previewStatements);
+  }, 120_000);
 });
 
 describe("restore (AC4)", () => {
@@ -611,7 +726,7 @@ describe("permissions", () => {
       out.bmOther = await forbidden(previewClosureReplan(tx, bm, { holidayId: theirs }));
       out.bmRestoreCenter = await forbidden(previewClosureRestore(tx, bm, { ...before, branchId: null }));
       out.ownerCenter = code(await previewClosureReplan(tx, owner, { holidayId: center }));
-      out.salesClear = await forbidden(clearSessionFlag(deps(tx), ctx("hr"), { id: sid, version: 1 }));
+      out.hrClear = await forbidden(clearSessionFlag(deps(tx), ctx("hr"), { id: sid, version: 1 }));
       return out;
     });
     for (const role of ["accountant", "hr", "sales", "teacher"]) expect(seen[role], role).toEqual([true, true, true, true]);
@@ -620,7 +735,7 @@ describe("permissions", () => {
     expect(seen.bmOther).toBe(true);
     expect(seen.bmRestoreCenter).toBe(true);
     expect(seen.ownerCenter).toBe("ok");
-    expect(seen.salesClear).toBe(true);
+    expect(seen.hrClear).toBe(true);
     // Another tenant's closure does not exist for this owner.
     const hidden = await rolledBack(owner, async (tx) => makeClosure(tx, owner));
     const missing = await rolledBack(ctx("owner", B), async (tx) => previewClosureReplan(tx, ctx("owner", B), { holidayId: hidden }));

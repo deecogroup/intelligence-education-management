@@ -19,6 +19,7 @@ import { REAPPLY_0133, ROLLBACK_0133 } from "./rollback-0133";
 import { CLEAR_0135, DOWN_0135, REAPPLY_0135, ROLLBACK_0135, UP_0135 } from "./rollback-0135";
 import { CLEAR_0136, DOWN_0136, REAPPLY_0136, ROLLBACK_0136, UP_0136 } from "./rollback-0136";
 import { DOWN_0137, REAPPLY_0137, ROLLBACK_0137, UP_0137 } from "./rollback-0137";
+import { DOWN_0138, UP_0138 } from "./rollback-0138";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -524,7 +525,8 @@ describe("rollback of 0136 (drizzle/down/0136_payment_reminders.sql)", () => {
     try {
       await pg.begin(async (tx) => {
         const before = await state(tx);
-        await tx.unsafe(ROLLBACK_0137); // 0137 (#450) is newer: rolled back first, as db:rollback would
+        // 0137 (#450) and 0138 (#112) are newer: rolled back first (ROLLBACK_0137 runs 0138's), as db:rollback would
+        await tx.unsafe(ROLLBACK_0137);
         await tx`alter table audit_log no force row level security`;
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', 'follow_up_task.escalated', 'follow_up_task')`;
         await tx`alter table audit_log force row level security`;
@@ -565,5 +567,10 @@ describe("rollback of 0136 (drizzle/down/0136_payment_reminders.sql)", () => {
     expect(REAPPLY_0133.split(UP_0136).length).toBe(2);
     expect(ROLLBACK_0133.split(DOWN_0137).length).toBe(2);
     expect(REAPPLY_0133.split(UP_0137).length).toBe(2);
+    // 0138 (#112, idx 107) is reached once, only through 0137.
+    expect(ROLLBACK_0136.split(DOWN_0138).length).toBe(2);
+    expect(REAPPLY_0136.split(UP_0138).length).toBe(2);
+    expect(ROLLBACK_0133.split(DOWN_0138).length).toBe(2);
+    expect(REAPPLY_0133.split(UP_0138).length).toBe(2);
   });
 });

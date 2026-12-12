@@ -832,15 +832,6 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
       // In the savepoint too: when regeneration refuses (a session was taught or given
       // attendance meanwhile), the class edit is rolled back with it.
       const hooks = deps.sessions ?? classSessionHooks;
-      if (!unscheduled && (changed.includes("teacherId") || changed.includes("roomId"))) {
-        await hooks.carryTeacherAndRoom(sp, ctx, {
-          classId: current.id,
-          teacher: changed.includes("teacherId") ? { from: current.teacherId, to: input.teacherId } : undefined,
-          room: changed.includes("roomId") ? { from: current.roomId, to: input.roomId } : undefined,
-          from: now,
-        });
-      }
-
       await writeAudit(sp, {
         action: "class.updated",
         entityType: "class",
@@ -857,6 +848,19 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
       });
       await auditClashOverride(sp, gate, current, "class_updated", deps.request);
       if (scheduleChanged) await hooks.regenerate(sp, ctx, { classId: current.id, reason: "schedule_changed", request: deps.request });
+      // After regeneration (#455): a schedule change deletes and re-plans every session with the new
+      // teacher and room, so carrying first would move sessions about to be deleted into the new room
+      // and trip room_double_booking on a state the clash check never judged. Now it only touches
+      // the sessions that survive (all of them, when the schedule did not change).
+      if (!unscheduled && (changed.includes("teacherId") || changed.includes("roomId"))) {
+        await hooks.carryTeacherAndRoom(sp, ctx, {
+          classId: current.id,
+          teacher: changed.includes("teacherId") ? { from: current.teacherId, to: input.teacherId } : undefined,
+          room: changed.includes("roomId") ? { from: current.roomId, to: input.roomId } : undefined,
+          from: now,
+        });
+      }
+
     });
   } catch (e) {
     if (e instanceof ScheduleLockedError) return scheduleLocked();

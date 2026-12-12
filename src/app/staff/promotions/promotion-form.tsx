@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
-import { emptyPromotionDraft, formatPercentBp, parsePromotionDraft, PROMOTION_DISCOUNT_TYPES, PROMOTION_NAME_MAX, type PromotionDraft } from "@/features/promotions/form";
+import { emptyPromotionDraft, formatPercentBp, MAX_RENEWAL_WINDOW_DAYS, parsePromotionDraft, PROMOTION_DISCOUNT_TYPES, PROMOTION_KINDS, PROMOTION_NAME_MAX, type PromotionDraft } from "@/features/promotions/form";
 import type { PromotionItem, PromotionsScreen } from "@/features/promotions/service";
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { createPromotionAction, updatePromotionAction } from "./actions";
@@ -19,6 +19,8 @@ const nativeSelect =
 function draftOf(p: PromotionItem): PromotionDraft {
   return {
     name: p.name,
+    kind: p.kind,
+    renewalWindowDays: p.renewalWindowDays !== null ? String(p.renewalWindowDays) : "",
     discountType: p.discountType,
     percent: p.percentBp !== null ? formatPercentBp(p.percentBp) : "",
     amount: p.amountVnd !== null ? String(p.amountVnd) : "",
@@ -50,6 +52,8 @@ export function PromotionFormDialog({ screen, trigger, editing, onClose }: { scr
   const [fieldErrors, setFieldErrors] = useState<Record<string, ErrorCode>>({});
   const [error, setError] = useState<AppError | null>(null);
   const isOwner = screen.canActivate;
+  // The kind and the window decide who qualifies: editable only while the promotion is a draft (#112).
+  const kindLocked = editing !== undefined && editing.status !== "draft";
 
   const set = (patch: Partial<PromotionDraft>, clear: string[] = []) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -128,6 +132,48 @@ export function PromotionFormDialog({ screen, trigger, editing, onClose }: { scr
             <Label htmlFor={`${ids}-name`}>{t("form.name")}</Label>
             <Input id={`${ids}-name`} data-testid="promotion-name-input" maxLength={PROMOTION_NAME_MAX + 50} autoComplete="off" value={draft.name} placeholder={t("form.nameHint")} onChange={(e) => set({ name: e.target.value }, ["name"])} aria-invalid={fe("name") ? true : undefined} aria-describedby={errorId("name")} />
             {fieldError("name")}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${ids}-kind`}>{t("form.kind")}</Label>
+              <select
+                id={`${ids}-kind`}
+                data-testid="promotion-kind"
+                className={nativeSelect}
+                value={draft.kind}
+                disabled={kindLocked}
+                aria-describedby={`${ids}-kind-hint`}
+                onChange={(e) => set({ kind: e.target.value as PromotionDraft["kind"] }, ["renewalWindowDays"])}
+              >
+                {PROMOTION_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {t(`form.kinds.${k}`)}
+                  </option>
+                ))}
+              </select>
+              <p id={`${ids}-kind-hint`} className="text-xs text-muted-foreground" data-testid="promotion-kind-hint">
+                {kindLocked ? t("form.kindLocked") : t(`form.kindHints.${draft.kind}`)}
+              </p>
+            </div>
+            {draft.kind === "early_renewal" && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`${ids}-window`}>{t("form.renewalWindowDays")}</Label>
+                <Input
+                  id={`${ids}-window`}
+                  data-testid="promotion-window-days"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={3}
+                  disabled={kindLocked}
+                  value={draft.renewalWindowDays}
+                  onChange={(e) => set({ renewalWindowDays: e.target.value }, ["renewalWindowDays"])}
+                  aria-invalid={fe("renewalWindowDays") ? true : undefined}
+                  aria-describedby={errorId("renewalWindowDays")}
+                />
+                {fieldError("renewalWindowDays") ?? <p className="text-xs text-muted-foreground">{t("form.renewalWindowHint", { max: MAX_RENEWAL_WINDOW_DAYS })}</p>}
+              </div>
+            )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

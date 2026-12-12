@@ -27,9 +27,9 @@ import { nativeSelect, useFieldErrors } from "../../student-form";
 // on save and the form refreshes when a promotion went away or the price changed.
 const REFRESH_CODES = new Set(["enrolments.promotion_unavailable", "enrolments.promotion_used_up", "enrolments.promotions_not_combinable", "enrolments.quote_changed"]);
 
-async function fetchQuote(studentId: string, courseId: string, selectedPromotionIds: string[]): Promise<PriceQuote | null> {
+async function fetchQuote(studentId: string, courseId: string, selectedPromotionIds?: string[]): Promise<PriceQuote | null> {
   try {
-    const r = await quotePriceAction({ studentId, courseId, selectedPromotionIds });
+    const r = await quotePriceAction({ studentId, courseId, ...(selectedPromotionIds ? { selectedPromotionIds } : {}) });
     return r.ok ? r.data : null;
   } catch {
     return null;
@@ -59,7 +59,8 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
   useEffect(() => {
     if (!courseId || !options.canApplyPromotions) return;
     let current = true;
-    fetchQuote(s.id, courseId, []).then((q) => {
+    // No selection sent: the server ticks the sibling / early-renewal promotions that apply (row 339).
+    fetchQuote(s.id, courseId).then((q) => {
       if (!current) return;
       setQuoteFailed(q === null);
       if (q) {
@@ -99,7 +100,7 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
 
   const pq = priceQuote && priceQuote.courseId === courseId ? priceQuote : null;
   const quoteLoading = options.canApplyPromotions && Boolean(courseId) && pq === null && !quoteFailed;
-  const live = pq && pq.feeVnd !== null ? computeQuote({ listPriceVnd: pq.feeVnd, promotions: pq.promotions, selectedIds, rounding: pq.rounding }) : null;
+  const live = pq && pq.feeVnd !== null ? computeQuote({ listPriceVnd: pq.feeVnd, promotions: pq.promotions, selectedIds, conditions: pq.conditions, rounding: pq.rounding }) : null;
   const quote = live?.ok ? live.quote : null;
   const typedPrice = options.canChangePrice && price.trim() !== "";
   const hasLines = (quote?.lines.length ?? 0) > 0;
@@ -148,6 +149,11 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
     });
   }
 
+  const conditionText = (c: NonNullable<QuoteOption["condition"]>, today: string) => {
+    if (c.kind === "sibling") return c.studentName ? t("promotions.reason.sibling", { name: c.studentName }) : t("promotions.reason.siblingOtherBranch");
+    if (today < c.windowOpensOn) return t("promotions.reason.earlyRenewalSoon", { endsOn: formatDate(c.endsOn), opensOn: formatDate(c.windowOpensOn) });
+    return t("promotions.reason.earlyRenewal", { endsOn: formatDate(c.endsOn), payBy: formatDate(c.endsOn) });
+  };
   const formError = error && !error.fields ? error.code : null;
   const duplicateWarning = Boolean(selected?.activeEnrolment) || error?.code === "enrolments.already_enrolled";
   const fee = selected?.feeVnd ?? null;
@@ -242,7 +248,14 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <Label htmlFor={`${ids}-promo-${o.promotionId}`} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
-                      <span className="break-words">{o.name}</span>
+                      <span className="break-words">
+                        {o.name}
+                        {o.automatic && (
+                          <span className="ml-2 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground" data-testid="enrol-promotion-auto">
+                            {t("promotions.automatic")}
+                          </span>
+                        )}
+                      </span>
                       <span className="ml-auto whitespace-nowrap tabular-nums" data-testid="enrol-promotion-amount">
                         {o.valueVnd > 0 ? `−${formatVnd(o.valueVnd)}` : formatVnd(0)}
                       </span>
@@ -252,6 +265,11 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
                       {o.validTo ? ` · ${t("promotions.until", { date: formatDate(o.validTo) })}` : ""}
                       {!o.combinable ? ` · ${t("promotions.notCombinableFlag")}` : ""}
                     </p>
+                    {o.condition && pq && (
+                      <p className="text-xs text-muted-foreground" data-testid="enrol-promotion-condition">
+                        {conditionText(o.condition, pq.today)}
+                      </p>
+                    )}
                     {reason && (
                       <p className="text-xs text-muted-foreground" data-testid="enrol-promotion-reason">
                         {t(`promotions.disabled.${reason}`)}

@@ -16,6 +16,7 @@ import { getEnrolmentSchedule } from "@/features/payment-schedules/service";
 import { toPaymentItems } from "@/features/payments/list";
 import { canRecordPayment, readPaymentSettings } from "@/features/payments/service";
 import { getPauseScreen, getPlannedEnd } from "@/features/pauses/service";
+import { describeDiscountLines } from "@/features/pricing/discount-lines";
 import { getRefundScreen } from "@/features/refunds/service";
 import { getTransferScreen } from "@/features/transfers/service";
 import { listEnrolmentPayments } from "@/modules/records";
@@ -24,6 +25,7 @@ import { requireStaff } from "@/lib/auth";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
+import { tenantToday } from "@/lib/tenancy/today";
 import { PaymentList } from "../../../payment-list";
 import { RecordPaymentDialog } from "../../../record-payment-dialog";
 import { PauseCard } from "./pause-card";
@@ -81,8 +83,13 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
     // Issue #123: the planned end of a month course (every role: dates only), and the pause card for the roles that read pauses.
     const end = await getPlannedEnd(tx, v.enrolment.id);
     const pause = end ? await getPauseScreen({ tx, request }, session, v.enrolment, end) : null;
+    // Issue #112: the discounts and why they applied (staff who read tuition only; never in the portal).
+    const discounts = await describeDiscountLines(tx, [v.enrolment.id]);
+    const { today } = await tenantToday({ tx }, session.ctx.tenantId);
     return {
       ...v,
+      discounts,
+      today,
       end,
       pause,
       payments,
@@ -159,6 +166,36 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
             <dd className="font-medium tabular-nums" data-testid="agreed-price">
               {formatVnd(agreed)}
             </dd>
+            {view.discounts.length > 0 ? (
+              <>
+                <dt className="text-muted-foreground">{t("fields.discounts")}</dt>
+                <dd className="flex flex-col gap-2" data-testid="enrolment-discounts">
+                  {view.discounts.map((d) => (
+                    <div key={d.promotionId} data-testid="enrolment-discount">
+                      <span className="flex flex-wrap justify-between gap-x-3">
+                        <span className="break-words">{d.promotionName}</span>
+                        <span className="tabular-nums">−{formatVnd(d.amountVnd)}</span>
+                      </span>
+                      {d.kind === "sibling" ? (
+                        <span className="block text-xs text-muted-foreground" data-testid="enrolment-discount-reason">
+                          {d.conditionStudentName ? t("discountReason.sibling", { name: d.conditionStudentName }) : t("discountReason.siblingOtherBranch")}
+                        </span>
+                      ) : null}
+                      {d.kind === "early_renewal" && d.payBy ? (
+                        <span className="block text-xs text-muted-foreground" data-testid="enrolment-discount-reason">
+                          {t("discountReason.earlyRenewal", { payBy: formatDate(d.payBy) })}
+                        </span>
+                      ) : null}
+                      {d.payBy && d.payBy < view.today && d.paidInFull === false ? (
+                        <span className="mt-1 block rounded-md border border-warning/40 bg-warning/10 px-2 py-1 text-xs" role="status" data-testid="enrolment-discount-late">
+                          {t("discountReason.late", { payBy: formatDate(d.payBy) })}
+                        </span>
+                      ) : null}
+                    </div>
+                  ))}
+                </dd>
+              </>
+            ) : null}
             {s.instalmentCount > 0 ? (
               <>
                 <dt className="text-muted-foreground">{t("fields.scheduled")}</dt>

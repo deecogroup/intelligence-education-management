@@ -94,7 +94,7 @@ import {
 import type { Tx } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
 import { setRequestContext, withSystemActor, withTenant } from "../../src/db/tenant";
-import { FAKE_MARK, firstRosteredEnrolment, SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
+import { FAKE_MARK, firstRosteredEnrolment, SEED_LEAVE_ENDS_ON, SEED_LEAVE_STARTS_ON, SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
 /** argon2id with the 0004-auth parameters (19 MiB, 2 passes, parallelism 1). */
 export const SEED_ARGON2_OPTIONS = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
@@ -884,7 +884,7 @@ async function seedStaffTime(tx: Tx, t: SeedTenant): Promise<void> {
   const teacherLogin = t.users.find((u) => u.role === "teacher")!;
   const seedOwner = t.users.find((u) => u.role === "owner")!;
   await setRequestContext(tx, { tenantId, userId: teacherLogin.id, role: "teacher", branchIds: teacherLogin.branchIds });
-  await tx.execute(sql`select * from app_leave_request_submit(${t1.id}::uuid, '2027-01-11'::date, '2027-01-15'::date, null::time, null::time, ${"Việc gia đình (mẫu)"})`);
+  await tx.execute(sql`select * from app_leave_request_submit(${t1.id}::uuid, ${SEED_LEAVE_STARTS_ON}::date, ${SEED_LEAVE_ENDS_ON}::date, null::time, null::time, ${"Việc gia đình (mẫu)"})`);
   await setRequestContext(tx, { tenantId, userId: seedOwner.id, role: "owner", branchIds: t.branches.map((b) => b.id) });
   // Teacher 1 covers the last session of teacher 3's class at branch 2, then the cover is undone.
   const lastOfT3 = sc.sessions

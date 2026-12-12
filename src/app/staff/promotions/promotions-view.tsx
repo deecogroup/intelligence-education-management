@@ -97,7 +97,12 @@ function PromotionRowView({ item: p, onEdit, onAct }: { item: PromotionItem; onE
     <TableRow data-testid="promotion-row" data-promotion-id={p.id} data-state={p.state}>
       <TableCell className="min-w-36 whitespace-normal font-medium max-md:w-full">
         <span data-testid="promotion-name">{p.name}</span>
-        {p.kind !== "standard" && <span className="block text-xs font-normal text-muted-foreground">{t(`kinds.${p.kind}` as never)}</span>}
+        {p.kind !== "standard" && (
+          <span className="block text-xs font-normal text-muted-foreground" data-testid="promotion-kind-label">
+            {t(`kinds.${p.kind}` as never)}
+            {p.kind === "early_renewal" && p.renewalWindowDays !== null ? ` · ${t("windowDays", { days: p.renewalWindowDays })}` : ""}
+          </span>
+        )}
         <span className="block text-xs font-normal text-muted-foreground">{p.combinable ? t("combinableYes") : t("combinableNo")}</span>
       </TableCell>
       <TableCell className="whitespace-nowrap font-medium tabular-nums">{discount}</TableCell>
