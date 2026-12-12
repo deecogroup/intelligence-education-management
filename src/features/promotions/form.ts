@@ -6,12 +6,15 @@
 // Percent is basis points (1250 = 12,5 %), typed with up to two decimals. Money is whole VND. Dates are
 // calendar days `YYYY-MM-DD` in the center's time zone (inclusive, defaults row 126).
 import { z } from "zod";
-import { PROMOTION_NAME_MAX, PROMOTION_STATES, PROMOTION_DISCOUNT_TYPES, type PromotionDiscountType, type PromotionState } from "@/db/schema";
+import { PROMOTION_NAME_MAX, PROMOTION_STATES, PROMOTION_DISCOUNT_TYPES, PROMOTION_KINDS, type PromotionDiscountType, type PromotionKind, type PromotionState } from "@/db/schema";
 import type { ErrorCode } from "@/lib/errors";
 import { parseVnd } from "@/lib/format/money";
 
-export { PROMOTION_DISCOUNT_TYPES, PROMOTION_NAME_MAX, PROMOTION_STATES };
-export type { PromotionDiscountType, PromotionState };
+export { PROMOTION_DISCOUNT_TYPES, PROMOTION_KINDS, PROMOTION_NAME_MAX, PROMOTION_STATES };
+export type { PromotionDiscountType, PromotionKind, PromotionState };
+
+/** Early-renewal window: days before the current course's last day (promotion_renewal_window_check). */
+export const MAX_RENEWAL_WINDOW_DAYS = 365;
 
 /** Largest amount the `promotion_value_check` allows (exclusive bound 10^12). */
 export const MAX_PROMOTION_VND = 999_999_999_999;
@@ -39,6 +42,10 @@ export const PROMOTION_STATE_FILTERS = ["all", ...PROMOTION_STATES] as const;
 export const promotionBodySchema = z
   .strictObject({
     name: z.string().trim().min(1, "validation.required").max(PROMOTION_NAME_MAX, "validation.too_long"),
+    /** Standard, sibling or early renewal (#112). Changeable only while the promotion is a draft. */
+    kind: z.enum(PROMOTION_KINDS, "validation.required"),
+    /** Early renewal only: 1-365 days; null for the other kinds. */
+    renewalWindowDays: z.int("validation.invalid").min(1, "validation.invalid").max(MAX_RENEWAL_WINDOW_DAYS, "validation.invalid").nullable().default(null),
     discountType: z.enum(PROMOTION_DISCOUNT_TYPES),
     /** Basis points, when discountType is percent. Above 10000 (100 %) is refused. */
     percentBp: z.int("validation.invalid").min(1, "validation.invalid").max(10000, "promotion.percent_over").nullable(),
@@ -56,6 +63,9 @@ export const promotionBodySchema = z
   })
   .superRefine((v, ctx) => {
     const add = (path: string, message: ErrorCode) => ctx.addIssue({ code: "custom", path: [path], message });
+    if (v.kind === "early_renewal") {
+      if (v.renewalWindowDays === null) add("renewalWindowDays", "validation.required");
+    } else if (v.renewalWindowDays !== null) add("renewalWindowDays", "validation.invalid");
     if (v.discountType === "percent") {
       if (v.percentBp === null) add("percentBp", "validation.required");
       if (v.amountVnd !== null) add("amountVnd", "validation.invalid");
@@ -125,6 +135,9 @@ export function formatPercentBp(value: number): string {
 
 export type PromotionDraft = {
   name: string;
+  kind: PromotionKind;
+  /** Typed days; used for early renewal only. */
+  renewalWindowDays: string;
   discountType: PromotionDiscountType;
   percent: string;
   amount: string;
@@ -140,6 +153,8 @@ export type PromotionDraft = {
 
 export const emptyPromotionDraft = (today: string, branchIds: string[]): PromotionDraft => ({
   name: "",
+  kind: "standard",
+  renewalWindowDays: "",
   discountType: "percent",
   percent: "",
   amount: "",
@@ -155,7 +170,7 @@ export const emptyPromotionDraft = (today: string, branchIds: string[]): Promoti
 
 export type DraftParse = { ok: true; body: PromotionBodyInput } | { ok: false; errors: Record<string, ErrorCode> };
 
-/** Field keys: `name`, `percentBp`, `amountVnd`, `courseIds`, `branchIds`, `validFrom`, `validTo`, `usageLimit`. */
+/** Field keys: `name`, `renewalWindowDays`, `percentBp`, `amountVnd`, `courseIds`, `branchIds`, `validFrom`, `validTo`, `usageLimit`. */
 export function parsePromotionDraft(d: PromotionDraft): DraftParse {
   const errors: Record<string, ErrorCode> = {};
   let percentBp: number | null = null;
@@ -173,6 +188,16 @@ export function parsePromotionDraft(d: PromotionDraft): DraftParse {
     const v = parseVnd(d.amount);
     if (v === null || v < 1 || v > MAX_PROMOTION_VND) errors.amountVnd = "validation.invalid";
     else amountVnd = v;
+  }
+  let renewalWindowDays: number | null = null;
+  if (d.kind === "early_renewal") {
+    const text = d.renewalWindowDays.trim();
+    if (text === "") errors.renewalWindowDays = "validation.required";
+    else {
+      const n = /^\d{1,4}$/.test(text) ? Number(text) : NaN;
+      if (!Number.isInteger(n) || n < 1 || n > MAX_RENEWAL_WINDOW_DAYS) errors.renewalWindowDays = "validation.invalid";
+      else renewalWindowDays = n;
+    }
   }
   let usageLimit: number | null = null;
   if (d.usageLimit.trim() !== "") {
@@ -192,6 +217,8 @@ export function parsePromotionDraft(d: PromotionDraft): DraftParse {
     ok: true,
     body: {
       name: d.name.trim(),
+      kind: d.kind,
+      renewalWindowDays,
       discountType: d.discountType,
       percentBp,
       amountVnd,

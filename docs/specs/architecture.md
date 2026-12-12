@@ -3415,8 +3415,10 @@ definer that reads tuition since `0050`), then refuses with 23514 and a constrai
 `enrolment_discount_price_decision` (revision not written by this transaction),
 `enrolment_discount_no_list_price` (the revision has no list price),
 `enrolment_discount_promotion_unavailable` (not active, not valid today in the tenant zone, not at
-the branch or not for the course, or not readable by the caller; since `0084` also a kind other
-than `standard`, for every role, until #112), `enrolment_discount_usage_limit`,
+the branch or not for the course, or not readable by the caller; from `0084` to `0138` also a
+kind other than `standard`; since `0138` a conditional kind whose condition the line does not meet
+is `enrolment_discount_condition_not_met`, see "Migrated: sibling and early-renewal discounts"),
+`enrolment_discount_usage_limit`,
 `enrolment_discount_over_promotion_value` (DETAIL `amount_vnd=<n> max_vnd=<n>`: an amount
 promotion gives at most `least(amount_vnd, list)`; a percent promotion at most
 `ceil(list × percent_bp / 10000)` capped at the list, i.e. the exact value rounded up to whole
@@ -6100,6 +6102,7 @@ the failure at once (the action rolls back), as the service does today for the f
 | Postgres error | When | `Result` |
 |---|---|---|
 | 23514 `enrolment_discount_promotion_unavailable` | expired, withdrawn, not at the branch / course since the quote (AC5); a sibling / early-renewal promotion (never offered by the app) | `enrolments.promotion_unavailable` (409; UI refreshes the quote) |
+| 23514 `enrolment_discount_condition_not_met` (0138, #112) | a sibling / early-renewal condition no longer holds, or the line's condition columns differ from the database's | `enrolments.promotion_unavailable` (409; UI refreshes the quote) |
 | 23514 `enrolment_discount_usage_limit` | last use taken by someone else | `enrolments.promotion_used_up` (409; refresh) |
 | 23514 `enrolment_discount_not_combinable` | combinable flag changed since the quote | `enrolments.promotions_not_combinable` (409; refresh) |
 | 23514 `enrolment_price_list_price_fee` | fee changed since the read (unchanged) | `conflict.stale` |
@@ -11562,7 +11565,8 @@ renewal change below. No table, column, CHECK, policy or audit action. Rollback
 `drizzle/down/0137_slice_c_review_fixes.sql` refuses nothing, drops the new trigger and restores
 0050's `app_enrolment_end`, 0136's `app_message_render_values`, 0015's `class_session_guard` and
 0106's `app_leave_request_sessions` verbatim (credits it released stay `available`).
-`ROLLBACK_0137` (`tests/db/rollback-0137.ts`) is its down script; `ROLLBACK_0136` now runs it
+`ROLLBACK_0137` (`tests/db/rollback-0137.ts`) is `ROLLBACK_0138` (#112, idx 107, newer) and then
+its down script, `REAPPLY_0137` = `UP_0137` + `REAPPLY_0138`; `ROLLBACK_0136` now runs it
 first and `REAPPLY_0136` (= `UP_0136` + `REAPPLY_0137`) re-applies it last, so older chains
 (0135's included) reach it once, through 0136. Tests:
 `tests/db/slice-c-review-fixes.test.ts`, plus cases in `leave-requests.test.ts`,
@@ -11656,6 +11660,170 @@ first and `REAPPLY_0136` (= `UP_0136` + `REAPPLY_0137`) re-applies it last, so o
 **Skipped.** #422 item 4 (a shared separate make-up from the dialog) is a feature, not a fix: it
 needs a story. #422 item 6 (attendance save blocked by one moved make-up) is intended and tested.
 #447 item 3 (class code instead of name in the message) waits for real class-name lengths.
+
+### Migrated: sibling and early-renewal discounts (issue #112, `drizzle/0138_sibling_early_renewal.sql`)
+
+Slice D. The price calculator applies sibling and early-renewal promotions by itself when their
+conditions hold (#112 AC1-AC5; spec 05; defaults rows 56, 57, 335-341). Feeds #128 (renewal
+reminders show the early-renewal price). Database part done in 0138; the builder does the quote,
+the service, the two forms and the price-section reason.
+
+**Database (0138).**
+
+- `enrolment_discount.condition_enrolment_id` (uuid, FK `(tenant_id, condition_enrolment_id)` →
+  `enrolment`, `ON DELETE SET NULL (condition_enrolment_id)`, partial index
+  `enrolment_discount_tenant_condition_enrolment_idx`) and `enrolment_discount.pay_by` (date).
+  `standard` lines: both NULL. `sibling` lines: the sibling's active enrolment (may be at another
+  branch), `pay_by` NULL. `early_renewal` lines: the student's current enrolment and its end date.
+  Append-only as before; tuition readers only (owner, branch manager, accountant, sales of the
+  line's branch); HR and teachers read no line; no owner-role twin, so no portal or system definer
+  reads them (the reason never reaches the portal). Existing lines are all standard (0084 refused
+  the other kinds): no backfill.
+- `app_promotion_conditions(p_student_id uuid, p_as_of date DEFAULT NULL)` →
+  `(branch_id, as_of, sibling_enrolment_id, sibling_student_id, current_enrolment_id,
+  current_ends_on)`, one row, `SECURITY DEFINER`. Owner, branch manager and sales (the roles that
+  enrol), or the `system` actor (#128's job); anyone else 42501 `promotion_conditions_role`. A
+  student the caller cannot see (another branch, another center): no row. `as_of` NULL = today in
+  the tenant zone. Ids and a date only, never a name or an amount.
+- `app_promotion_conditions_core(student, branch, exclude_enrolment, as_of)`: the rule, guard-only
+  (no EXECUTE for `iem_app`). It widens `app.branch_ids` to the center's branches for its own reads
+  (siblings at other branches, row 336) and restores the caller's before returning (the import
+  functions' pattern; a test checks the restore).
+  - **Sibling** (row 335): a student sharing at least one guardian with this one, with an
+    `active` enrolment at any branch, that ranks before this student. Rank = the earliest active
+    enrolment's `(start_date, created_at, id)`, the enrolment being priced excluded; a student
+    with no other active enrolment ranks last. The earliest such sibling enrolment is returned.
+    So the first child pays full, the second and later qualify, and the first child renewing
+    does not become "second".
+  - **Current enrolment** (row 337): an `active` enrolment of the student at the branch (the
+    student's; renewals are per branch), not the one being priced, whose end date is known and
+    `>= as_of`; the one ending first. End date = `coalesce(end_date, start_date + month_count
+    months - 1 day for month courses)`, exactly `app_renewal_sync`'s rule (`RENEWAL_END_DATE_SQL`).
+    A session course without `end_date` never qualifies.
+- `enrolment_discount_guard` (0084's body): the "standard only" refusal is replaced by a
+  condition check, for every role (23514 `enrolment_discount_condition_not_met`, DETAIL
+  `kind=<kind>`): standard → both columns NULL; sibling → `condition_enrolment_id` = the core's
+  sibling enrolment (the line's own enrolment excluded), `pay_by` NULL; early_renewal →
+  `condition_enrolment_id` = the core's current enrolment, `pay_by` = its end date, and today
+  `>= end − renewal_window_days` (today `<= end` holds by the core). Every other check is
+  unchanged, so conditional kinds respect status, dates, branch, course, usage limit, cap and the
+  combinable flag like standard ones (AC3). AC4 needs nothing: no active promotion of the kind, no
+  option.
+- **"Payment before the end date" is not enforced by the database** (row 338). The discount is
+  decided when the enrolment is saved inside the window; `pay_by` records the date and the app
+  flags late payment (below). Chosen over voiding or re-pricing automatically: a price change is
+  an owner decision (later revisions are owner-only), nothing is written by a job, and the rule
+  can change without a migration.
+- No audit action, notification, message type or setting changes. Numbering: journal idx 107,
+  `when` 1796936000000, after `0137_slice_c_review_fixes` (#450, idx 106); snapshot
+  `0138_snapshot.json` chained after `0137_snapshot.json` (0137 replaces none of 0138's functions
+  and 0138 none of 0137's). Rollback
+  `drizzle/down/0138_sibling_early_renewal.sql` refuses while a line of a sibling or early-renewal
+  promotion (or a line with a condition) exists, then restores 0084's guard verbatim and drops the
+  functions and columns. `ROLLBACK_0137` runs `ROLLBACK_0138` first and `REAPPLY_0137`
+  (= `UP_0137` and then `REAPPLY_0138`) re-applies it last (`tests/db/rollback-0138.ts`,
+  `tests/db/rollback-0137.ts`), so older chains (0136's, 0135's, ...) reach it once, through 0137. Tests:
+  `tests/db/sibling-early-renewal.test.ts` (ranking, cross-branch, current enrolment, roles,
+  tenants, branch restore, every refusal, combinable, readers, SET NULL, rollback);
+  `tests/db/leads-promotions.test.ts` now expects `enrolment_discount_condition_not_met` for
+  conditional lines without a condition.
+
+**Contract for slice D (builder).**
+
+1. **Pure rule, `src/features/pricing/quote.ts`** (still no database, shared with the enrol form):
+
+   ```ts
+   export type QuotePromotion = { /* as today */ renewalWindowDays: number | null };
+   export type QuoteConditions = {
+     today: string;   // the day the quote is for (tenant zone), = app_promotion_conditions.as_of
+     sibling: { enrolmentId: string; studentId: string; studentName: string | null } | null; // name null: not visible to the caller
+     current: { enrolmentId: string; endsOn: string } | null;
+   };
+   export type QuoteCondition =
+     | { kind: "sibling"; enrolmentId: string; studentId: string; studentName: string | null }
+     | { kind: "early_renewal"; enrolmentId: string; endsOn: string; windowOpensOn: string };
+   export type QuoteDisabledReason = "not_combinable" | "no_value" | "nothing_left" | "conditions_not_met"; // replaces needs_conditions
+   export type QuoteOption = QuotePromotion & {
+     valueVnd: number; selected: boolean; disabledReason: QuoteDisabledReason | null;
+     automatic: boolean;                 // kind !== "standard"
+     condition: QuoteCondition | null;   // the reason (staff only); early_renewal also when the window is not open yet
+   };
+   export type QuoteLine = { promotionId: string; amountVnd: number; conditionEnrolmentId: string | null; payBy: string | null };
+   export type QuoteError = "promotion_unavailable" | "not_combinable" | "no_value" | "nothing_left" | "conditions_not_met";
+   export function computeQuote(input: { listPriceVnd: number; promotions: readonly QuotePromotion[];
+     selectedIds: readonly string[]; conditions: QuoteConditions; rounding: VndRoundingRule }): QuoteResult;
+   /** The automatic selection (row 339). */
+   export function autoSelection(input: { listPriceVnd: number; promotions: readonly QuotePromotion[];
+     conditions: QuoteConditions; rounding: VndRoundingRule }): string[];
+   ```
+
+   - Met: `sibling` ⇔ `conditions.sibling !== null`; `early_renewal` ⇔ `current !== null` and
+     `endsOn − renewalWindowDays <= today <= endsOn` (calendar-day arithmetic on ISO dates in
+     UTC; no time zones in the pure code). Not met → option `conditions_not_met`; selected → error
+     `conditions_not_met`. Standard promotions as today.
+   - Lines of met conditional promotions carry `conditionEnrolmentId` (sibling: the sibling
+     enrolment; early renewal: the current one) and `payBy` (early renewal: `endsOn`), exactly what
+     the guard checks; standard lines `null, null`.
+   - `autoSelection`: the met conditional promotions with a value > 0, ordered by value
+     descending, then `promotions` order; take the first, then each next one only if it and
+     everything taken are combinable. Never a standard promotion.
+   - Unit tests: met / not met at each window edge (opens on, last day, day after), sibling
+     null, auto-selection with combinable and non-combinable pairs, line fields, the old cases.
+
+2. **Service, `src/features/pricing/service.ts`.**
+   - `quotePrice` input: `selectedPromotionIds` becomes optional (`z.array(...).max(10).optional()`):
+     **absent = automatic** (`autoSelection`), present (also `[]`) = exactly that selection. Same
+     `authorize` as today (HR, teacher, accountant: audited 403). After the fee: one
+     `select * from app_promotion_conditions(student)`; when `sibling_student_id` is set, the
+     name with `select full_name from student where id = …` under row security (`null` when the
+     sibling is at a branch the caller cannot see: the UI says "anh/chị/em ở chi nhánh khác").
+     `readApplicable` adds `renewal_window_days` (not returned by `app_promotions_applicable`:
+     read it with one `select id, renewal_window_days from promotion where id = any(...)` under
+     row security, or extend the function in a later migration; the first is enough).
+     `PriceQuote` adds `conditions: QuoteConditions` and `autoSelectedIds: string[]`.
+   - `priceDecision(tx, { branchId, courseId, studentId, listPriceVnd, promotionIds })` adds
+     `studentId` and reads the conditions in the same transaction, before the enrolment insert.
+     `createEnrolment` writes `condition_enrolment_id` and `pay_by` from each `QuoteLine`.
+     23514 `enrolment_discount_condition_not_met` → `enrolments.promotion_unavailable` (409, the
+     form refreshes the quote; add the constraint to the table in "Error codes the app maps"). The
+     form keeps sending the selection it shows and `expectedAgreedPriceVnd`, so a condition that
+     changed between quote and save is a `quote_changed` / refresh, never a silent price.
+   - Audit unchanged: `enrolment.created` keeps `promotionIds` and `discountVnd` (no sibling id or
+     name in the audit log).
+
+3. **Enrol form price section** (`src/app/staff/students/...`): the first quote is requested
+   without `selectedPromotionIds`, so automatic promotions arrive ticked (row 339); afterwards the
+   client recomputes with `computeQuote` as today. Automatic options show a "Tự động" mark and the
+   reason line: sibling "Anh/chị/em: <tên>" (or "ở chi nhánh khác"), early renewal "Khoá hiện tại
+   kết thúc <ngày>; thanh toán đến hết ngày <ngày>" (wording from `ux-content`, strings in i18n). Only
+   staff reach this screen; the reason is never put in a portal DTO or a message.
+
+4. **Promotion form** (`src/features/promotions/form.ts`, `service.ts`): a kind selector
+   (standard / sibling / early renewal), `renewalWindowDays` 1-365 required for early renewal and
+   absent otherwise (`promotion_renewal_window_check`). Kind and window are editable only while the
+   promotion is a draft; the service's `promotion.not_editable` for non-standard kinds goes.
+   Who: unchanged (owner creates and activates; a branch manager drafts for their branches).
+
+5. **Price section of an existing enrolment (late payment, row 338).** Export from
+   `src/features/pricing/` `describeDiscountLines(tx, enrolmentIds: string[])` →
+   `{ enrolmentId, promotionId, promotionName, kind, amountVnd, conditionEnrolmentId,
+   conditionStudentName: string | null, payBy: string | null, paidInFull: boolean | null }[]`,
+   one query under row security (lines, promotion, `left join enrolment`/`student` for the name;
+   payments of the enrolments summed with `voided_at is null and (paid_at at time zone tenant
+   zone)::date <= pay_by`; `paidInFull` null without `pay_by`, compared with the current agreed
+   price). The enrolment page (slice A) shows "chưa thanh toán đủ trước <ngày>" when `payBy <
+   today` and `paidInFull` is false. Tuition readers only (the caller has `read tuition`).
+
+**Contract for #128 (renewal reminders, slice B).** The reminder job runs as `system`. It
+already may call `app_promotion_conditions(student, as_of)`; it may **not** read `course_fee` or
+`promotion` (tuition and promotion policies). #128 asks the architect for a system-only definer
+(e.g. `app_renewal_offer_inputs(renewal_id, as_of)` → the next course's fee at the branch and the
+promotions applicable on `as_of`, with `renewal_window_days`), then builds the price with the
+same pure code: `computeQuote({ ..., selectedIds: autoSelection(...), conditions })`, so the
+reminder and the calculator always agree. Default (row 341): before or inside the window, quote
+`as_of = max(today, windowOpensOn)` (at most `endsOn`) and show the early price with "from … to
+…"; after the end, the normal price. The message carries the amount and the dates only, never
+the sibling name. `quotePrice` itself stays staff-only.
 
 ## 5. Open items
 

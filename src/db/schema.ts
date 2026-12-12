@@ -6063,6 +6063,21 @@ export const enrolmentDiscount = pgTable(
     priceRevision: smallint("price_revision").notNull(),
     promotionId: uuid("promotion_id").notNull(),
     amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
+    /**
+     * The enrolment that met a conditional promotion's condition (#112, migration 0138): for a
+     * `sibling` promotion the sibling's active enrolment (any branch of the center), for an
+     * `early_renewal` promotion the student's current enrolment that ends within the window. NULL
+     * for `standard` promotions. Checked by enrolment_discount_guard against
+     * app_promotion_conditions; staff-only reason ("sibling of ...", "renews ... early"). ON DELETE
+     * SET NULL (condition_enrolment_id) in the migration: the line and its amount stay.
+     */
+    conditionEnrolmentId: uuid("condition_enrolment_id"),
+    /**
+     * Early renewal only (#112 AC2): the current enrolment's end date (tenant calendar) by which the
+     * new enrolment should be paid. Never enforced by the database; a line not paid in full by then
+     * is flagged to staff (derived, architecture.md "#112").
+     */
+    payBy: date("pay_by"),
     /** Set by the database (the context's user). */
     createdBy: uuid("created_by"),
     createdAt: createdAt(),
@@ -6099,6 +6114,15 @@ export const enrolmentDiscount = pgTable(
     index("enrolment_discount_tenant_created_by_idx")
       .on(t.tenantId, t.createdBy)
       .where(sql`${t.createdBy} is not null`),
+    // Migration: ON DELETE SET NULL (condition_enrolment_id).
+    foreignKey({
+      name: "enrolment_discount_condition_enrolment_fk",
+      columns: [t.tenantId, t.conditionEnrolmentId],
+      foreignColumns: [enrolment.tenantId, enrolment.id],
+    }).onDelete("set null"),
+    index("enrolment_discount_tenant_condition_enrolment_idx")
+      .on(t.tenantId, t.conditionEnrolmentId)
+      .where(sql`${t.conditionEnrolmentId} is not null`),
     check(
       "enrolment_discount_amount_vnd_check",
       sql`${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000`,

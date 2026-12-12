@@ -155,6 +155,8 @@ const PERCENT_BP = z.number().int().min(0).max(10_000);
 const PROMOTION_TERMS = {
   status: z.enum(PROMOTION_STATUSES),
   kind: z.enum(PROMOTION_KINDS),
+  /** Early renewal only (#112). */
+  renewalWindowDays: COUNT.nullable().optional(),
   discountType: z.enum(PROMOTION_DISCOUNT_TYPES),
   percentBp: PERCENT_BP.nullable(),
   amountVnd: VND.nullable(),
