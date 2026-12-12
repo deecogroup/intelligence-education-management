@@ -11625,15 +11625,17 @@ first and `REAPPLY_0136` (= `UP_0136` + `REAPPLY_0137`) re-applies it last, so o
    browser into `holiday.sessions_restored` (entity id) and into each `class_session.moved` /
    `added` entry. Before any write, after `authorizeScope`, accept the id only if one of these holds,
    else return `fail("validation.invalid")` and write nothing:
-   - a `holiday` row with that id exists in the tenant and the caller can read it (a closure that
-     was shortened or edited; row security answers for another branch or tenant);
+   - a `holiday` row with that id exists in the tenant and its `branch_id IS NOT DISTINCT FROM
+     input.branchId` (a closure that was shortened or edited). The holiday read policy
+     (`tenant_isolation`, 0005) is tenant-wide: row security hides another tenant's closure but not
+     another branch's, so the branch must match explicitly;
    - no such row, and an `audit_log` entry of this tenant with `action = 'holiday.deleted'`,
      `entity_type = 'holiday'`, `entity_id = holidayId`, `branch_id IS NOT DISTINCT FROM
      input.branchId`, and `data->>'startDate' <= input.startDate` and `data->>'endDate' >=
      input.endDate` exists (the restore covers days of the closure that was removed). `holiday.*`
      entries are in the general audit category, readable by every staff role of the tenant, so this
      is a plain read under the caller's row security, one indexed query (add the read as a small
-     helper in `src/lib/audit`, e.g. `findAuditEntry(tx, { action, entityType, entityId })`,
+     helper in `src/lib/audit`: `findAuditEntries(tx, { action, entityType, entityId })`,
      owned by `platform-engineer`, rather than querying `audit_log` from the holidays module).
    Tests (`tests/db/closure-replan-service.test.ts`): a made-up id, the id of another branch's
    holiday for a branch manager, the id of a deleted closure whose range does not cover the input,

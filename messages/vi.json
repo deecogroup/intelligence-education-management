@@ -6498,7 +6498,7 @@
     "done": {
       "queued": "Đã xếp lịch học bù. Xác nhận và nhắc lịch sẽ gửi cho phụ huynh.",
       "no_consent": "Đã xếp lịch học bù. Phụ huynh chưa đồng ý nhận tin nhắn nên chưa gửi xác nhận.",
-      "queuedNoReminder": "Đã xếp lịch học bù và gửi tin xác nhận cho phụ huynh. Không gửi tin nhắc lịch vì buổi học sắp diễn ra.",
+      "queuedNoReminder": "Đã xếp lịch học bù. Xác nhận sẽ gửi cho phụ huynh. Không gửi nhắc lịch vì buổi học sắp diễn ra.",
       "not_sent": "Đã xếp lịch học bù.",
       "separate": "Đã xếp buổi học bù riêng.",
       "separateMoved": "Đã đổi sang buổi học bù riêng."
