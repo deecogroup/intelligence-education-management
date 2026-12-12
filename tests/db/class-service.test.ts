@@ -17,6 +17,9 @@ import { todayIn } from "@/lib/format/date";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TAUGHT_BEFORE, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
+// Fixed clock for edits: the hard-coded 2027 dates below stay in the future whatever the real date (#458).
+const NOW = new Date("2026-12-01T00:00:00.000Z");
+
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
 const { rooms, teachers, classes: seedClasses, sessions: seedSessions, classEnrolments } = A.records.schedule;
@@ -266,16 +269,16 @@ describe("create", () => {
       const second = await createClass({ tx }, owner, newClass({ code: "KT-11", teacherId: T2.id, roomId: roomB1Big.id, slots: sat }));
       if (!first.ok || !second.ok) throw new Error(JSON.stringify({ first, second }));
       const c2 = await find(tx, owner, second.data.id);
-      const room = await updateClass({ tx }, owner, asUpdate(c2, { roomId: roomB1.id }));
-      const pattern = await updateClass({ tx }, owner, asUpdate(c2, { slots: [{ weekday: 6, startTime: "19:00", endTime: "20:00" }], roomId: roomB1.id }));
+      const room = await updateClass({ tx, now: () => NOW }, owner, asUpdate(c2, { roomId: roomB1.id }));
+      const pattern = await updateClass({ tx, now: () => NOW }, owner, asUpdate(c2, { slots: [{ weekday: 6, startTime: "19:00", endTime: "20:00" }], roomId: roomB1.id }));
       // A later slot of the same day in the room it already has: no clash, saves.
-      const free = await updateClass({ tx }, owner, asUpdate(c2, { slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] }));
+      const free = await updateClass({ tx, now: () => NOW }, owner, asUpdate(c2, { slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] }));
       const after = await find(tx, owner, second.data.id);
       // A pattern-only change in the room the class already has, onto a time another class holds in that room.
       const third = await createClass({ tx }, owner, newClass({ code: "KT-12", teacherId: T2.id, roomId: roomB1Big.id, slots: [{ weekday: 6, startTime: "21:30", endTime: "22:30" }] }));
       if (!third.ok) throw new Error(JSON.stringify(third));
       const c3 = await find(tx, owner, third.data.id);
-      const own = await updateClass({ tx }, owner, asUpdate(c3, { slots: [{ weekday: 6, startTime: "21:00", endTime: "22:00" }] }));
+      const own = await updateClass({ tx, now: () => NOW }, owner, asUpdate(c3, { slots: [{ weekday: 6, startTime: "21:00", endTime: "22:00" }] }));
       const ownAfter = await find(tx, owner, third.data.id);
       return { room, pattern, free, c2, after, own, ownAfter };
     });
@@ -301,14 +304,17 @@ describe("create", () => {
       const second = await createClass({ tx }, owner, newClass({ code: "KT-21", teacherId: T2.id, roomId: roomB1Big.id, slots: sat }));
       if (!first.ok || !second.ok) throw new Error(JSON.stringify({ first, second }));
       const c2 = await find(tx, owner, second.data.id);
-      const r = await updateClass({ tx }, owner, asUpdate(c2, { roomId: roomB1.id, slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] }));
+      const r = await updateClass({ tx, now: () => NOW }, owner, asUpdate(c2, { roomId: roomB1.id, slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] }));
       const after = await find(tx, owner, second.data.id);
-      const rooms = await tx.execute(sql`select distinct room_id from class_session where class_id = ${second.data.id}`);
-      return { r, after, rooms: (rooms as unknown as { room_id: string }[]).map((x) => x.room_id) };
+      const sessions = (await tx.execute(
+        sql`select room_id::text as room, teacher_id::text as teacher, to_char(starts_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') as local_start from class_session where class_id = ${second.data.id}`,
+      )) as unknown as { room: string; teacher: string; local_start: string }[];
+      return { r, after, sessions };
     });
     expect(seen.r).toMatchObject({ ok: true });
     expect(seen.after).toMatchObject({ roomId: roomB1.id, slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] });
-    expect(seen.rooms).toEqual([roomB1.id]);
+    expect(seen.sessions.length).toBeGreaterThan(0);
+    expect(seen.sessions.every((x) => x.room === roomB1.id && x.teacher === T2.id && x.local_start === "20:00")).toBe(true);
   });
 
   it("0086 backstop: a writer that takes the room after the check (23P01) is still class.room_double_booked on roomId, with details.clashes, and nothing is written", async () => {
@@ -366,7 +372,7 @@ describe("create", () => {
       return {
         listed,
         create: await refusal(createClass({ tx }, c, newClass())),
-        update: await refusal(updateClass({ tx }, c, { ...asUpdate(listed[0] ?? ({ id: taughtClass.id } as ClassView)), name: "X" })),
+        update: await refusal(updateClass({ tx, now: () => NOW }, c, { ...asUpdate(listed[0] ?? ({ id: taughtClass.id } as ClassView)), name: "X" })),
         options: await listClassFormOptions(tx, c, c.branchIds),
       };
     });
@@ -412,12 +418,12 @@ describe("edit", () => {
     const bm = ctx("branch_manager");
     const seen = await rolledBack(bm, async (tx) => {
       const before = await find(tx, bm, taughtClass.id);
-      const pattern = await updateClass({ tx }, bm, asUpdate(before, { slots: [{ weekday: 2, startTime: "18:00", endTime: "19:30" }] }));
-      const start = await updateClass({ tx }, bm, asUpdate(before, { startDate: "2026-11-09" }));
-      const open = await updateClass({ tx }, bm, asUpdate(before, { status: "open" }));
+      const pattern = await updateClass({ tx, now: () => NOW }, bm, asUpdate(before, { slots: [{ weekday: 2, startTime: "18:00", endTime: "19:30" }] }));
+      const start = await updateClass({ tx, now: () => NOW }, bm, asUpdate(before, { startDate: "2026-11-09" }));
+      const open = await updateClass({ tx, now: () => NOW }, bm, asUpdate(before, { status: "open" }));
       const opened = await find(tx, bm, taughtClass.id);
-      const back = await updateClass({ tx }, bm, asUpdate(opened, { status: "planned" }));
-      const finished = await updateClass({ tx }, bm, asUpdate(opened, { status: "finished" }));
+      const back = await updateClass({ tx, now: () => NOW }, bm, asUpdate(opened, { status: "planned" }));
+      const finished = await updateClass({ tx, now: () => NOW }, bm, asUpdate(opened, { status: "finished" }));
       return { pattern, start, open, opened, back, finished };
     });
     expect(seen.pattern).toEqual({ ok: false, error: { code: "classes.schedule_locked", fields: { slots: "classes.schedule_locked" } } });
@@ -437,14 +443,14 @@ describe("edit", () => {
       const created = await createClass({ tx }, owner, newClass({ slots: tueThu }));
       if (!created.ok) throw new Error(JSON.stringify(created));
       const c1 = await find(tx, owner, created.data.id);
-      const nameOnly = await updateClass({ tx, sessions: hooks }, owner, asUpdate(c1, { name: "Tên Mới" }));
+      const nameOnly = await updateClass({ tx, sessions: hooks, now: () => NOW }, owner, asUpdate(c1, { name: "Tên Mới" }));
       const regenAfterName = (hooks.regenerate as ReturnType<typeof vi.fn>).mock.calls.length;
       const c2 = await find(tx, owner, c1.id);
       const slots = [{ weekday: 6, startTime: "08:00", endTime: "09:30" }, { weekday: 2, startTime: "17:00", endTime: "18:30" }];
-      const pattern = await updateClass({ tx, sessions: hooks }, owner, asUpdate(c2, { slots, startDate: "2027-01-05", status: "open" }));
+      const pattern = await updateClass({ tx, sessions: hooks, now: () => NOW }, owner, asUpdate(c2, { slots, startDate: "2027-01-05", status: "open" }));
       const c3 = await find(tx, owner, c1.id);
-      const back = await updateClass({ tx, sessions: hooks }, owner, asUpdate(c3, { status: "planned" }));
-      const stale = await updateClass({ tx }, owner, asUpdate(c2, { name: "Cũ" }));
+      const back = await updateClass({ tx, sessions: hooks, now: () => NOW }, owner, asUpdate(c3, { status: "planned" }));
+      const stale = await updateClass({ tx, now: () => NOW }, owner, asUpdate(c2, { name: "Cũ" }));
       return { nameOnly, regenAfterName, pattern, c3, back, stale, audits: await audits(tx, c1.id) };
     });
     expect(seen.nameOnly).toMatchObject({ ok: true });
@@ -473,9 +479,9 @@ describe("edit", () => {
     const seen = {
       bm: await rolledBack(bm, async (tx) => ({
         listed: (await listClasses(tx, bm, [B1, B2])).map((c) => c.branchId),
-        update: await updateClass({ tx }, bm, { ...base, id: b2Class.id, version: 1 }),
+        update: await updateClass({ tx, now: () => NOW }, bm, { ...base, id: b2Class.id, version: 1 }),
       })),
-      sales: await rolledBack(sales, (tx) => updateClass({ tx }, sales, { ...base, id: taughtClass.id, version: 1 })),
+      sales: await rolledBack(sales, (tx) => updateClass({ tx, now: () => NOW }, sales, { ...base, id: taughtClass.id, version: 1 })),
     };
     expect(new Set(seen.bm.listed)).toEqual(new Set([B1]));
     expect(seen.bm.update).toEqual({ ok: false, error: { code: "not_found" } });
@@ -590,9 +596,9 @@ describe("schedule later (#145)", () => {
       const created = await createClass({ tx, sessions: hooks }, bm, later());
       if (!created.ok) throw new Error("create");
       const cls = await find(tx, bm, created.data.id);
-      const moved = await updateClass({ tx, sessions: hooks }, bm, asUpdate(cls, { startDate: "2027-03-01", slots: [{ weekday: 2, startTime: "17:00", endTime: "18:30" }], name: "Lớp Chờ Mở" }));
-      const withTeacher = await updateClass({ tx, sessions: hooks }, bm, asUpdate(await find(tx, bm, cls.id), { teacherId: T1.id, roomId: roomB1.id }));
-      const open = await updateClass({ tx, sessions: hooks }, bm, asUpdate(await find(tx, bm, cls.id), { status: "open" }));
+      const moved = await updateClass({ tx, sessions: hooks, now: () => NOW }, bm, asUpdate(cls, { startDate: "2027-03-01", slots: [{ weekday: 2, startTime: "17:00", endTime: "18:30" }], name: "Lớp Chờ Mở" }));
+      const withTeacher = await updateClass({ tx, sessions: hooks, now: () => NOW }, bm, asUpdate(await find(tx, bm, cls.id), { teacherId: T1.id, roomId: roomB1.id }));
+      const open = await updateClass({ tx, sessions: hooks, now: () => NOW }, bm, asUpdate(await find(tx, bm, cls.id), { status: "open" }));
       const after = await find(tx, bm, cls.id);
       return { moved, withTeacher, open, after, sessions: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class_session where class_id = ${cls.id}`)).n };
     });
@@ -609,7 +615,7 @@ describe("schedule later (#145)", () => {
     const owner = ctx("owner");
     const seen = await rolledBack(owner, async (tx) => {
       const cls = await find(tx, owner, taughtClass.id);
-      return updateClass({ tx, sessions: spyHooks() }, owner, asUpdate(cls, { teacherId: null }));
+      return updateClass({ tx, sessions: spyHooks(), now: () => NOW }, owner, asUpdate(cls, { teacherId: null }));
     });
     expect(seen).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { teacherId: "validation.invalid" } } });
   });
