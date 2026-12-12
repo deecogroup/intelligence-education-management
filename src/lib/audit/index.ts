@@ -10,7 +10,7 @@ export {
   type AuditMetadata,
 } from "./sanitize";
 export { AUDIT_METADATA_SCHEMAS, validateAuditMetadata } from "./metadata";
-export { audit, writeAudit, type AuditActor, type AuditEntry, type AuditRequest } from "./write";
+export { audit, writeAudit, writeAuditMany, type AuditActor, type AuditEntry, type AuditRequest } from "./write";
 export {
   auditPermissionDenied,
   auditRequestFromHeaders,

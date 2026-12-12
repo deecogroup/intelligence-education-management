@@ -384,6 +384,30 @@ describe("confirm (AC2, AC5)", () => {
   });
 });
 
+describe("confirm: classes are checked in order (#454)", () => {
+  it("replacements of two classes of one teacher that land at the same time: the class before is not flagged, the one after is (it sees the first one's replacement)", async () => {
+    const seen = await rolledBack(owner, async (tx) => {
+      const a = await makeClass(tx, owner, { code: "ORD-A", slots: [{ weekday: 1, startTime: "18:00", endTime: "19:30" }], roomId: roomB1.id });
+      const b = await makeClass(tx, owner, { code: "ORD-B", slots: [{ weekday: 3, startTime: "18:00", endTime: "19:30" }], roomId: roomB1Big.id });
+      // B now meets on Monday as well (its sessions stay as they are): the next free Monday is the same for both.
+      await tx.execute(sql`update class_pattern set weekday = 1 where class_id = ${b}`);
+      const closure = await makeClosure(tx, owner);
+      const p = await preview(tx, owner, closure);
+      const result = okData<ClosureReplanResult>(await confirm(tx, owner, p));
+      return { a, b, p, result, sa: await sessionsOf(tx, a), sb: await sessionsOf(tx, b) };
+    });
+    const replacement = (rows: S[]) => rows.filter((r) => r.status === "scheduled").sort((x, y) => iso(y.starts_at).localeCompare(iso(x.starts_at)))[0];
+    expect(iso(replacement(seen.sa).starts_at)).toBe(iso(replacement(seen.sb).starts_at));
+    // The preview checks each class alone: nothing is flagged there.
+    expect(seen.p.classes.flatMap((k) => k.sessions.flatMap((x) => x.replacement!.problems))).toEqual([]);
+    expect(seen.result).toMatchObject({ cancelled: 2, replaced: 2, flagged: 1 });
+    const [first, second] = seen.result.classes;
+    expect(first.classId < second.classId).toBe(true);
+    expect(first.flaggedSessionIds).toEqual([]);
+    expect(second.flaggedSessionIds).toHaveLength(1);
+  });
+});
+
 describe("batches", () => {
   it("lists and confirms at most 200 sessions; `remaining` says how many are left, and the second batch finishes", async () => {
     const seen = await rolledBack(owner, async (tx) => {
@@ -459,11 +483,7 @@ describe("statement count (contract: the same for 3 and 30 classes)", () => {
       return { affected: p.classes.length, cancelled: result.cancelled, previewStatements, confirmStatements: since() };
     });
 
-  // KNOWN GAP (#369 item 1): the contract asks for a fixed statement count, but today the preview takes about
-  // 10 statements and the confirm about 25 per affected class (41 and 82 for 3 classes, about 340 and 750 for 30),
-  // because each class and session is cancelled, added and clash-checked one by one. `it.fails` keeps the suite
-  // green and turns red the day the count becomes fixed: then change it to `it` and delete this note.
-  // The counts are taken once; the setup is checked in a normal test, so a broken setup cannot hide behind `it.fails`.
+  // The counts are taken once; the setup is checked in a normal test, so a broken setup cannot hide behind a count that is 0.
   let counted: { few: Awaited<ReturnType<typeof confirmStatements>>; many: Awaited<ReturnType<typeof confirmStatements>> };
   const counts = async () => (counted ??= { few: await confirmStatements(3), many: await confirmStatements(30) });
   it("the statement-count setup affects and cancels every class (3 and 30), with statements counted", async () => {
@@ -475,7 +495,7 @@ describe("statement count (contract: the same for 3 and 30 classes)", () => {
     expect(few.confirmStatements).toBeGreaterThan(0);
     expect(few.previewStatements).toBeGreaterThan(0);
   }, 120_000);
-  it.fails("confirming a closure's re-plan sends as many statements for 30 affected classes as for 3", async () => {
+  it("confirming a closure's re-plan sends as many statements for 30 affected classes as for 3", async () => {
     const { few, many } = await counts();
     expect(many.confirmStatements).toBe(few.confirmStatements);
     expect(many.previewStatements).toBe(few.previewStatements);

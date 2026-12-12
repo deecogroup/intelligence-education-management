@@ -15,11 +15,15 @@ import { and, asc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { classPattern, classSession, holiday, schoolClass, scheduleChange, type ClassSessionStatus, type Tx } from "@/db";
-import { checkClashes } from "@/features/clashes/service";
-import type { ClashDraft } from "@/features/clashes/types";
+import { checkClashes, checkClashesMany } from "@/features/clashes/service";
+import type { Clash, ClashDraft } from "@/features/clashes/types";
 import { addDays, localToUtc, toLocal, type Closure, type PlanSlot } from "@/features/classes/plan";
 import { relinkClassLessons } from "@/features/classes/lessons";
 import {
+  addedAuditEntry,
+  addedChangeRow,
+  cancelAuditEntry,
+  cancelChangeRow,
   loadClassAndSession,
   updatePlannedEnd,
   writeAddedSession,
@@ -28,7 +32,7 @@ import {
   type ClassRow,
 } from "@/features/classes/session-changes";
 import { auditClashOverride, gateClashes, guardFailure, tenantTimeZone, type ClassDeps } from "@/features/classes/service";
-import { CLASH_OVERRIDE_REASON_CODES, findAuditEntries, writeAudit, type SessionFlagProblem } from "@/lib/audit";
+import { CLASH_OVERRIDE_REASON_CODES, findAuditEntries, writeAudit, writeAuditMany, type AuditEntry, type AuditRequest, type SessionFlagProblem } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { clashesByKey, closedOn, planReplacements, problemsOf } from "./replan-plan";
@@ -120,11 +124,7 @@ async function countAffected(tx: Tx, ctx: PermissionContext, scope: Scope, b: Bo
   return r?.n ?? 0;
 }
 
-type PlanData = {
-  slots: Map<string, PlanSlot[]>;
-  closures: Closure[];
-  sessions: Map<string, { id: string; startsAt: Date; status: string }[]>;
-};
+type PlanData = { slots: Map<string, PlanSlot[]>; closures: Closure[]; sessions: Map<string, { id: string; startsAt: Date; status: string; sequenceNo: number }[]> };
 /** Patterns, closures and every session of the classes: one statement each, whatever the class count. */
 async function planData(tx: Tx, ctx: PermissionContext, classIds: readonly string[], ignoreHolidayId?: string): Promise<PlanData> {
   const [patterns, closureRows, sessions] = await Promise.all([
@@ -134,20 +134,17 @@ async function planData(tx: Tx, ctx: PermissionContext, classIds: readonly strin
           .from(classPattern)
           .where(and(eq(classPattern.tenantId, ctx.tenantId), inArray(classPattern.classId, [...classIds])))
       : [],
-    tx
-      .select({ id: holiday.id, branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate })
-      .from(holiday)
-      .where(eq(holiday.tenantId, ctx.tenantId)),
+    tx.select({ id: holiday.id, branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate }).from(holiday).where(eq(holiday.tenantId, ctx.tenantId)),
     classIds.length
       ? tx
-          .select({ id: classSession.id, classId: classSession.classId, startsAt: classSession.startsAt, status: classSession.status })
+          .select({ id: classSession.id, classId: classSession.classId, startsAt: classSession.startsAt, status: classSession.status, sequenceNo: classSession.sequenceNo })
           .from(classSession)
           .where(and(eq(classSession.tenantId, ctx.tenantId), inArray(classSession.classId, [...classIds])))
       : [],
   ]);
   const slots = new Map<string, PlanSlot[]>();
   for (const p of patterns) slots.set(p.classId, [...(slots.get(p.classId) ?? []), { weekday: p.weekday, startTime: p.startTime, endTime: p.endTime, timeZone: p.timeZone }]);
-  const bySession = new Map<string, { id: string; startsAt: Date; status: string }[]>();
+  const bySession = new Map<string, PlanData["sessions"] extends Map<string, infer V> ? V : never>();
   for (const s of sessions) bySession.set(s.classId, [...(bySession.get(s.classId) ?? []), s]);
   return { slots, closures: closureRows.filter((c) => c.id !== ignoreHolidayId), sessions: bySession };
 }
@@ -187,25 +184,38 @@ const affectedColumns = {
   maxStudents: schoolClass.maxStudents,
 };
 
-/** Replacement slots of one class's affected sessions, with the problems of each (one clash check). */
-async function proposeForClass(
-  tx: Tx,
-  ctx: PermissionContext,
-  c: { id: string; branchId: string; teacherId: string | null; roomId: string | null; maxStudents: number },
-  affected: { id: string; startsAt: Date }[],
-  data: PlanData,
-): Promise<{ id: string; slot: { startsAt: Date; endsAt: Date } | null; problems: SessionFlagProblem[] }[]> {
+type ClassInput = { id: string; branchId: string; teacherId: string | null; roomId: string | null; maxStudents: number };
+type Proposal = { id: string; slot: { startsAt: Date; endsAt: Date } | null; problems: SessionFlagProblem[] };
+/** One class's affected sessions with their replacement slots and the clash draft that checks them (#454: drafts are checked together). */
+type Planned = { c: ClassInput; affected: { id: string; startsAt: Date }[]; plan: { id: string; slot: { startsAt: Date; endsAt: Date } | null }[]; draft: ClashDraft | null };
+
+function planClass(c: ClassInput, affected: { id: string; startsAt: Date }[], data: PlanData): Planned {
   const plan = planReplacements({ affected, all: data.sessions.get(c.id) ?? [], slots: data.slots.get(c.id) ?? [], branchId: c.branchId, closures: data.closures });
   const placed = plan.flatMap((p) => (p.slot ? [{ key: p.id, startsAt: p.slot.startsAt, endsAt: p.slot.endsAt, teacherId: c.teacherId, roomId: c.roomId }] : []));
-  const byKey = new Map<string, ReturnType<typeof clashesByKey> extends Map<string, infer V> ? V : never>();
-  if (placed.length > 0) {
-    const draft: ClashDraft = { branchId: c.branchId, classId: c.id, sessions: placed, excludeSessionIds: affected.map((a) => a.id), maxStudents: c.maxStudents };
-    for (const [k, v] of clashesByKey((await checkClashes(tx, ctx, draft)).clashes)) byKey.set(k, v);
-  }
-  return plan.map((p) => ({
-    ...p,
-    problems: p.slot ? problemsOf(byKey.get(p.id) ?? [], { hasRoom: c.roomId !== null, hasTeacher: c.teacherId !== null }) : [],
-  }));
+  const draft: ClashDraft | null =
+    placed.length > 0 ? { branchId: c.branchId, classId: c.id, sessions: placed, excludeSessionIds: affected.map((a) => a.id), maxStudents: c.maxStudents } : null;
+  return { c, affected, plan, draft };
+}
+
+/**
+ * The replacements of several classes with the problems of each: one batched clash check for all of
+ * them, however many classes. `hidden`: replacement session id -> index (in `planned`) of its class,
+ * for a caller that wrote them first; a class then sees only those of the classes before it.
+ */
+async function proposeMany(tx: Tx, ctx: PermissionContext, planned: readonly Planned[], hidden?: ReadonlyMap<string, number>): Promise<Proposal[][]> {
+  const draftIndex = new Map<number, number>();
+  const drafts: ClashDraft[] = [];
+  planned.forEach((p, i) => {
+    if (!p.draft) return;
+    draftIndex.set(i, drafts.length);
+    drafts.push(p.draft);
+  });
+  const hiddenFrom = hidden && new Map([...hidden].flatMap(([id, i]) => (draftIndex.has(i) ? [[id, draftIndex.get(i)!] as const] : [])));
+  const reports = await checkClashesMany(tx, ctx, drafts, { hiddenFrom });
+  return planned.map((p, i) => {
+    const by = draftIndex.has(i) ? clashesByKey(reports[draftIndex.get(i)!].clashes) : new Map<string, Clash[]>();
+    return p.plan.map((q) => ({ ...q, problems: q.slot ? problemsOf(by.get(q.id) ?? [], { hasRoom: p.c.roomId !== null, hasTeacher: p.c.teacherId !== null }) : [] }));
+  });
 }
 
 /**
@@ -254,10 +264,16 @@ export async function previewClosureReplan(tx: Tx, ctx: PermissionContext, raw: 
       .orderBy(asc(classSession.startsAt)),
   ]);
   const classes: ClosureReplanPreview["classes"] = [];
-  for (const classId of classIds) {
-    const mine = rows.filter((r) => r.classId === classId);
+  const mineOf = classIds.map((classId) => rows.filter((r) => r.classId === classId));
+  const planned = mineOf.map((mine) => {
     const first = mine[0];
-    const proposals = await proposeForClass(tx, ctx, { id: classId, branchId: first.branchId, teacherId: first.teacherId, roomId: first.roomId, maxStudents: first.maxStudents }, mine, data);
+    return planClass({ id: first.classId, branchId: first.branchId, teacherId: first.teacherId, roomId: first.roomId, maxStudents: first.maxStudents }, mine, data);
+  });
+  const proposed = await proposeMany(tx, ctx, planned);
+  classIds.forEach((classId, i) => {
+    const mine = mineOf[i];
+    const first = mine[0];
+    const proposals = proposed[i];
     const byId = new Map(proposals.map((p) => [p.id, p]));
     const batch = new Set(mine.map((m) => m.id));
     const stands = (data.sessions.get(classId) ?? []).filter((s) => s.status !== "cancelled" && !batch.has(s.id)).map((s) => s.startsAt);
@@ -281,9 +297,11 @@ export async function previewClosureReplan(tx: Tx, ctx: PermissionContext, raw: 
           replacement: p.slot ? { startsAt: iso(p.slot.startsAt), endsAt: iso(p.slot.endsAt), problems: p.problems } : null,
         };
       }),
-      kept: keptRows.filter((k) => k.classId === classId).map((k) => ({ id: k.id, startsAt: iso(k.startsAt), reason: k.status === "taught" ? ("taught" as const) : ("has_attendance" as const) })),
+      kept: keptRows
+        .filter((k) => k.classId === classId)
+        .map((k) => ({ id: k.id, startsAt: iso(k.startsAt), reason: k.status === "taught" ? ("taught" as const) : ("has_attendance" as const) })),
     });
-  }
+  });
   return ok({ ...base, classes });
 }
 
@@ -366,6 +384,225 @@ async function lockSessions(tx: Tx, ctx: PermissionContext, sessionIds: readonly
 // -------------------------------------------------------------------------------------------
 // Replan: confirm
 
+type LockedClass = ClassRow & { code: string; name: string; plannedEndDate: string | null };
+type LockedSession = Awaited<ReturnType<typeof lockSessions>>[number];
+type Run = {
+  tx: Tx;
+  ctx: PermissionContext;
+  w: { ctx: PermissionContext; request?: AuditRequest };
+  h: typeof holiday.$inferSelect;
+  data: PlanData;
+  now: Date;
+  planned: (Planned & { cls: LockedClass; mine: LockedSession[] })[];
+  result: ClosureReplanResult;
+};
+type Written = Pick<ClosureReplanResult, "cancelled" | "replaced" | "flagged" | "noSlot" | "classes">;
+
+const FALLBACK_CODES = ["class.room_double_booked", "classes.room_inactive", "classes.teacher_not_at_branch", "classes.teacher_inactive"];
+/** A database refusal that `withFallback` answers by retrying the session without its room or teacher. */
+function isFallbackFailure(e: unknown): boolean {
+  const f = guardFailure(e);
+  return Boolean(f && !f.ok && FALLBACK_CODES.includes(f.error.code));
+}
+
+/**
+ * The whole batch in a fixed number of statements: cancel the sessions (one update), their log rows,
+ * the replacements and their log rows (multi-row inserts), one clash check for every class (after
+ * the replacements are in, each class seeing only those of the classes before it, as one-by-one
+ * would), the flags, the audit entries (one insert, in the order one-by-one writes them), the lesson
+ * links and the planned ends. Rows, entries and results are those of `writeReplanOneByOne`.
+ */
+async function writeReplanSet(run: Run): Promise<Written> {
+  const { tx, ctx, w, h, data, now, planned } = run;
+  type Item = { cls: LockedClass; s: LockedSession; slot: { startsAt: Date; endsAt: Date } | null; replacementId: string | null; sequenceNo: number; plannedIndex: number };
+  const items: Item[] = [];
+  planned.forEach((p, plannedIndex) => {
+    const byId = new Map(p.plan.map((q) => [q.id, q]));
+    let seq = (data.sessions.get(p.cls.id) ?? []).reduce((m, x) => Math.max(m, x.sequenceNo), 0);
+    for (const s of p.mine) {
+      const slot = byId.get(s.id)!.slot;
+      items.push({ cls: p.cls, s, slot, replacementId: slot ? randomUUID() : null, sequenceNo: slot ? ++seq : 0, plannedIndex });
+    }
+  });
+  const valuesOf = (it: Item) => ({ startsAt: it.slot!.startsAt, endsAt: it.slot!.endsAt, roomId: it.cls.roomId, teacherId: it.cls.teacherId });
+  const cancelOpts = (it: Item) => ({ reasonCode: "center_closed" as const, holidayId: h.id, replacementId: it.replacementId });
+
+  await tx
+    .update(classSession)
+    .set({ status: "cancelled", clashFlaggedAt: null, version: sql`${classSession.version} + 1` })
+    .where(
+      and(
+        eq(classSession.tenantId, ctx.tenantId),
+        inArray(
+          classSession.id,
+          items.map((it) => it.s.id),
+        ),
+      ),
+    );
+  const cancelRows = await tx
+    .insert(scheduleChange)
+    .values(items.map((it) => ({ ...cancelChangeRow(it.cls, it.s, cancelOpts(it)), tenantId: ctx.tenantId })))
+    .returning({ id: scheduleChange.id, classSessionId: scheduleChange.classSessionId });
+  const cancelChange = new Map(cancelRows.map((r) => [r.classSessionId, r.id]));
+
+  const slotted = items.filter((it) => it.slot);
+  const replacementChange = new Map<string, string>();
+  if (slotted.length > 0) {
+    await tx
+      .insert(classSession)
+      .values(
+        slotted.map((it) => ({
+          id: it.replacementId!,
+          tenantId: ctx.tenantId,
+          branchId: it.cls.branchId,
+          classId: it.cls.id,
+          sequenceNo: it.sequenceNo,
+          startsAt: it.slot!.startsAt,
+          endsAt: it.slot!.endsAt,
+          roomId: it.cls.roomId,
+          teacherId: it.cls.teacherId,
+        })),
+      );
+    const rows = await tx
+      .insert(scheduleChange)
+      .values(
+        slotted.map((it) => ({
+          ...addedChangeRow(it.cls, { id: it.replacementId!, sequenceNo: it.sequenceNo, ...it.slot! }, valuesOf(it), { kind: "replacement", replacesChangeId: cancelChange.get(it.s.id) }),
+          tenantId: ctx.tenantId,
+        })),
+      )
+      .returning({ id: scheduleChange.id, classSessionId: scheduleChange.classSessionId });
+    for (const r of rows) replacementChange.set(r.classSessionId!, r.id);
+  }
+
+  // The check, with the replacements in: a class sees those of the classes before it only.
+  const proposed = await proposeMany(tx, ctx, planned, new Map(slotted.map((it) => [it.replacementId!, it.plannedIndex])));
+  const problemsOfSession = new Map(proposed.flatMap((list) => list.map((q) => [q.id, merge(q.problems, [])] as const)));
+  const flaggedItems = slotted.filter((it) => needsFlag(problemsOfSession.get(it.s.id)!));
+  if (flaggedItems.length > 0) {
+    await tx
+      .update(classSession)
+      .set({ clashFlaggedAt: now })
+      .where(
+        and(
+          eq(classSession.tenantId, ctx.tenantId),
+          inArray(
+            classSession.id,
+            flaggedItems.map((it) => it.replacementId!),
+          ),
+        ),
+      );
+  }
+
+  const entries: AuditEntry[] = [];
+  for (const it of items) {
+    entries.push(cancelAuditEntry(w, it.cls, it.s, cancelChange.get(it.s.id)!, cancelOpts(it)));
+    if (!it.slot) continue;
+    const problems = problemsOfSession.get(it.s.id)!;
+    entries.push(
+      addedAuditEntry(w, it.cls, { id: it.replacementId!, sequenceNo: it.sequenceNo, ...it.slot }, replacementChange.get(it.replacementId!)!, valuesOf(it), {
+        kind: "replacement",
+        replacesChangeId: cancelChange.get(it.s.id),
+        replacesSessionId: it.s.id,
+        holidayId: h.id,
+        flaggedAt: needsFlag(problems) ? now : null,
+        problems,
+      }),
+    );
+  }
+  await writeAuditMany(tx, entries);
+
+  const classIds = planned.map((p) => p.cls.id);
+  await relinkClassesLessons(tx, classIds);
+  const plannedEnds = await updatePlannedEnds(tx, ctx, classIds);
+  return {
+    cancelled: items.length,
+    replaced: slotted.length,
+    flagged: flaggedItems.length,
+    noSlot: items.length - slotted.length,
+    classes: planned.map((p) => ({
+      classId: p.cls.id,
+      plannedEndDate: plannedEnds.get(p.cls.id) ?? null,
+      flaggedSessionIds: flaggedItems.filter((it) => it.cls.id === p.cls.id).map((it) => it.replacementId!),
+    })),
+  };
+}
+
+/** `relinkClassLessons` for several classes in one statement, in the order given. */
+async function relinkClassesLessons(tx: Tx, classIds: readonly string[]): Promise<void> {
+  if (classIds.length === 0) return;
+  await tx.execute(
+    sql`select app_relink_class_lessons(c.id) from unnest(array[${sql.join(
+      classIds.map((id) => sql`${id}`),
+      sql`, `,
+    )}]::uuid[]) with ordinality as c(id, n) order by c.n`,
+  );
+}
+
+/** `updatePlannedEnd` for several classes in one statement: the local date of each class's last session that is not cancelled. */
+async function updatePlannedEnds(tx: Tx, ctx: PermissionContext, classIds: readonly string[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (classIds.length === 0) return out;
+  const timeZone = await tenantTimeZone(tx, ctx.tenantId);
+  const rows = (await tx.execute(sql`
+    update class c
+       set planned_end_date = (
+         select (max(s.starts_at) at time zone ${timeZone})::date
+           from class_session s
+          where s.tenant_id = c.tenant_id and s.class_id = c.id and s.status <> 'cancelled')
+     where c.tenant_id = ${ctx.tenantId} and c.id in (${sql.join(
+       classIds.map((id) => sql`${id}::uuid`),
+       sql`, `,
+     )})
+    returning c.id::text as id, c.planned_end_date::text as planned_end_date`)) as unknown as { id: string; planned_end_date: string | null }[];
+  for (const r of rows) out.set(r.id, r.planned_end_date);
+  return out;
+}
+
+/** The one-by-one write: per class, in a savepoint, each session cancelled and replaced in its own savepoint with the room/teacher fallback. */
+async function writeReplanOneByOne(run: Run): Promise<void> {
+  const { tx, ctx, w, h, now, planned, result } = run;
+  for (let i = 0; i < planned.length; i++) {
+    const { cls, mine } = planned[i];
+    const classId = cls.id;
+    // After the classes before it were written: the check sees their replacements.
+    const proposals = (await proposeMany(tx, ctx, [planned[i]]))[0];
+    const byId = new Map(proposals.map((p) => [p.id, p]));
+    const flaggedIds: string[] = [];
+    const plannedEndDate = await tx.transaction(async (sp) => {
+      for (const s of mine) {
+        const p = byId.get(s.id)!;
+        const replacementId = p.slot ? randomUUID() : null;
+        const { changeId } = await writeCancel(sp, w, cls, s, { reasonCode: "center_closed", holidayId: h.id, replacementId });
+        result.cancelled++;
+        if (!p.slot || !replacementId) {
+          result.noSlot++;
+          continue;
+        }
+        const slot = p.slot;
+        const { value: added, extra } = await withFallback(sp, { roomId: cls.roomId, teacherId: cls.teacherId }, (s2, v, more) => {
+          const problems = merge(p.problems, more);
+          return writeAddedSession(
+            s2,
+            w,
+            cls,
+            { startsAt: slot.startsAt, endsAt: slot.endsAt, roomId: v.roomId, teacherId: v.teacherId },
+            { kind: "replacement", replacesChangeId: changeId, replacesSessionId: s.id, holidayId: h.id, id: replacementId, flaggedAt: needsFlag(problems) ? now : null, problems },
+          );
+        });
+        result.replaced++;
+        if (needsFlag(merge(p.problems, extra))) {
+          result.flagged++;
+          flaggedIds.push(added.id);
+        }
+      }
+      await relinkClassLessons(sp, classId);
+      return updatePlannedEnd(sp, ctx, classId);
+    });
+    result.classes.push({ classId, plannedEndDate, flaggedSessionIds: flaggedIds });
+  }
+}
+
 /**
  * Cancels the given affected sessions (reason `center_closed`) and adds their replacements (AC2,
  * AC3, AC5) in one transaction. Sessions that are no longer affected are reported in `skipped`; a
@@ -427,45 +664,35 @@ export async function confirmClosureReplan(deps: ClassDeps, ctx: PermissionConte
   const result: ClosureReplanResult = { cancelled: 0, replaced: 0, flagged: 0, noSlot: 0, skipped, classes: [], remaining: 0 };
   const now = deps.now?.() ?? new Date();
   const w = { ctx, request: deps.request };
-  for (const classId of todoClassIds) {
+  const planned = todoClassIds.map((classId) => {
     const cls = classes.get(classId)!;
     const mine = todo.filter((s) => s.classId === classId).sort((a, c) => a.startsAt.getTime() - c.startsAt.getTime() || a.id.localeCompare(c.id));
-    // After the classes before it were written: the check sees their replacements.
-    const proposals = await proposeForClass(tx, ctx, cls, mine, data);
-    const byId = new Map(proposals.map((p) => [p.id, p]));
-    const flaggedIds: string[] = [];
-    const plannedEndDate = await tx.transaction(async (sp) => {
-      for (const s of mine) {
-        const p = byId.get(s.id)!;
-        const replacementId = p.slot ? randomUUID() : null;
-        const { changeId } = await writeCancel(sp, w, cls, s, { reasonCode: "center_closed", holidayId: h.id, replacementId });
-        result.cancelled++;
-        if (!p.slot || !replacementId) {
-          result.noSlot++;
-          continue;
-        }
-        const slot = p.slot;
-        const { value: added, extra } = await withFallback(sp, { roomId: cls.roomId, teacherId: cls.teacherId }, (s2, v, more) => {
-          const problems = merge(p.problems, more);
-          return writeAddedSession(
-            s2,
-            w,
-            cls,
-            { startsAt: slot.startsAt, endsAt: slot.endsAt, roomId: v.roomId, teacherId: v.teacherId },
-            { kind: "replacement", replacesChangeId: changeId, replacesSessionId: s.id, holidayId: h.id, id: replacementId, flaggedAt: needsFlag(problems) ? now : null, problems },
+    return { cls, mine, ...planClass(cls, mine, data) };
+  });
+  const run = { tx, ctx, w, h, data, now, planned, result };
+  // Set-based first (#454): the same statements for 3 and 30 classes. A write the database refuses
+  // for one session (a room taken meanwhile, a room or teacher that cannot be used) cannot be
+  // retried for that session alone inside one multi-row statement: the savepoint rolls back and the
+  // classes are written one by one, session by session, with the fallback of each (`withFallback`).
+  const fast =
+    planned.length === 0
+      ? { cancelled: 0, replaced: 0, flagged: 0, noSlot: 0, classes: [] }
+      : await tx
+          .transaction((sp) => writeReplanSet({ ...run, tx: sp }))
+          .then(
+            (done) => done,
+            (e: unknown) => {
+              if (!isFallbackFailure(e)) throw e;
+              return null;
+            },
           );
-        });
-        result.replaced++;
-        if (needsFlag(merge(p.problems, extra))) {
-          result.flagged++;
-          flaggedIds.push(added.id);
-        }
-      }
-      await relinkClassLessons(sp, classId);
-      return updatePlannedEnd(sp, ctx, classId);
-    });
-    result.classes.push({ classId, plannedEndDate, flaggedSessionIds: flaggedIds });
-  }
+  if (fast) {
+    result.cancelled = fast.cancelled;
+    result.replaced = fast.replaced;
+    result.flagged = fast.flagged;
+    result.noSlot = fast.noSlot;
+    result.classes = fast.classes;
+  } else await writeReplanOneByOne(run);
   if (result.cancelled > 0) {
     await writeAudit(tx, {
       action: "holiday.sessions_replanned",
@@ -570,14 +797,19 @@ async function loadRestore(
   const first = rows.reduce((m, r) => (r.startsAt < m ? r.startsAt : m), rows[0].startsAt);
   const last = rows.reduce((m, r) => (r.startsAt > m ? r.startsAt : m), rows[0].startsAt);
   const [closures, live, replacements] = await Promise.all([
-    tx
-      .select({ id: holiday.id, branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate })
-      .from(holiday)
-      .where(eq(holiday.tenantId, ctx.tenantId)),
+    tx.select({ id: holiday.id, branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate }).from(holiday).where(eq(holiday.tenantId, ctx.tenantId)),
     tx
       .select({ classId: classSession.classId, startsAt: classSession.startsAt })
       .from(classSession)
-      .where(and(eq(classSession.tenantId, ctx.tenantId), inArray(classSession.classId, classIds), sql`${classSession.status} <> 'cancelled'`, gte(classSession.startsAt, first), lte(classSession.startsAt, last))),
+      .where(
+        and(
+          eq(classSession.tenantId, ctx.tenantId),
+          inArray(classSession.classId, classIds),
+          sql`${classSession.status} <> 'cancelled'`,
+          gte(classSession.startsAt, first),
+          lte(classSession.startsAt, last),
+        ),
+      ),
     tx
       .select({
         replacesChangeId: scheduleChange.replacesChangeId,
@@ -588,7 +820,16 @@ async function loadRestore(
       })
       .from(scheduleChange)
       .innerJoin(classSession, and(eq(classSession.tenantId, scheduleChange.tenantId), eq(classSession.id, scheduleChange.classSessionId)))
-      .where(and(eq(scheduleChange.tenantId, ctx.tenantId), eq(scheduleChange.kind, "replacement"), inArray(scheduleChange.replacesChangeId, rows.map((r) => r.cancelChangeId)))),
+      .where(
+        and(
+          eq(scheduleChange.tenantId, ctx.tenantId),
+          eq(scheduleChange.kind, "replacement"),
+          inArray(
+            scheduleChange.replacesChangeId,
+            rows.map((r) => r.cancelChangeId),
+          ),
+        ),
+      ),
   ]);
   const standing = closures.filter((c) => c.id !== opts.ignoreHolidayId);
   const liveAt = new Set(live.map((l) => `${l.classId}|${l.startsAt.getTime()}`));
@@ -658,13 +899,13 @@ export async function previewClosureRestore(tx: Tx, ctx: PermissionContext, raw:
  * closure still exists for the same branch scope (shortened or edited) or was deleted in this tenant for the same branch
  * scope with a range that covers the restored days (`holiday.deleted` entry).
  */
-async function closureIdKnown(
-  tx: Tx,
-  ctx: PermissionContext,
-  input: { holidayId: string; branchId: string | null; startDate: string; endDate: string },
-): Promise<boolean> {
+async function closureIdKnown(tx: Tx, ctx: PermissionContext, input: { holidayId: string; branchId: string | null; startDate: string; endDate: string }): Promise<boolean> {
   const id = input.holidayId.toLowerCase();
-  const [row] = await tx.select({ branchId: holiday.branchId }).from(holiday).where(and(eq(holiday.tenantId, ctx.tenantId), eq(holiday.id, id))).limit(1);
+  const [row] = await tx
+    .select({ branchId: holiday.branchId })
+    .from(holiday)
+    .where(and(eq(holiday.tenantId, ctx.tenantId), eq(holiday.id, id)))
+    .limit(1);
   // Holidays are readable by every role of the tenant (only writes are limited by branch), so the
   // branch of the row must also be the branch being restored.
   if (row) return (row.branchId ?? null) === input.branchId;
@@ -672,13 +913,7 @@ async function closureIdKnown(
   return entries.some((e) => {
     const start = e.data?.startDate;
     const end = e.data?.endDate;
-    return (
-      (e.branchId ?? null) === input.branchId &&
-      typeof start === "string" &&
-      typeof end === "string" &&
-      start <= input.startDate &&
-      end >= input.endDate
-    );
+    return (e.branchId ?? null) === input.branchId && typeof start === "string" && typeof end === "string" && start <= input.startDate && end >= input.endDate;
   });
 }
 
@@ -889,8 +1124,19 @@ export async function pendingCounts(tx: Tx, ctx: PermissionContext, closures: re
   const out = new Map<string, number>();
   if (closures.length === 0) return out;
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
-  const from = localToUtc(closures.reduce((m, c) => (c.startDate < m ? c.startDate : m), closures[0].startDate), "00:00", timeZone);
-  const to = localToUtc(addDays(closures.reduce((m, c) => (c.endDate > m ? c.endDate : m), closures[0].endDate), 1), "00:00", timeZone);
+  const from = localToUtc(
+    closures.reduce((m, c) => (c.startDate < m ? c.startDate : m), closures[0].startDate),
+    "00:00",
+    timeZone,
+  );
+  const to = localToUtc(
+    addDays(
+      closures.reduce((m, c) => (c.endDate > m ? c.endDate : m), closures[0].endDate),
+      1,
+    ),
+    "00:00",
+    timeZone,
+  );
   const rows = (await tx.execute(sql`
     select h.id::text as id, count(cs.id)::int as n
     from holiday h
@@ -899,7 +1145,10 @@ export async function pendingCounts(tx: Tx, ctx: PermissionContext, closures: re
       and cs.starts_at >= ${from.toISOString()}::timestamptz and cs.starts_at < ${to.toISOString()}::timestamptz
       and (cs.starts_at at time zone ${timeZone})::date between h.start_date and h.end_date
     where h.tenant_id = ${ctx.tenantId}
-      and h.id in (${sql.join(closures.map((c) => sql`${c.id}::uuid`), sql`, `)})
+      and h.id in (${sql.join(
+        closures.map((c) => sql`${c.id}::uuid`),
+        sql`, `,
+      )})
       and not exists (select 1 from attendance a where a.tenant_id = cs.tenant_id and a.class_session_id = cs.id)
     group by h.id`)) as unknown as { id: string; n: number }[];
   for (const r of rows) out.set(r.id, r.n);
