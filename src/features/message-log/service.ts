@@ -12,7 +12,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db";
-import type { GuardianRelationship, MessageError, MessageRetryableError, MessageStatus, MessageType } from "@/db/schema";
+import type { GuardianRelationship, MessageApprovalDecision, MessageError, MessageRetryableError, MessageStatus, MessageType } from "@/db/schema";
 import { addDays } from "@/features/message-log/params";
 import { localMidnightUtc } from "@/features/commission/form";
 import { tenantTimeZone } from "@/features/teachers/timetable";
@@ -67,6 +67,7 @@ type RowDb = {
   last_error_code: MessageError | null;
   retry_error_code: MessageRetryableError | null;
   retried: boolean;
+  approval_decision: MessageApprovalDecision | null;
   cost_vnd: string | number | null;
 };
 
@@ -80,7 +81,7 @@ const ROW_COLUMNS = sql.raw(`
     m.recipient_kind,
     case when m.recipient_kind = 'guardian' then g.full_name else s.full_name end as recipient_name,
     sg.relationship, m.recipient_phone_masked, m.message_type, m.channel, m.status,
-    m.last_error_code, m.retry_error_code, (m.retried_at is not null) as retried, m.cost_vnd`);
+    m.last_error_code, m.retry_error_code, (m.retried_at is not null) as retried, m.approval_decision, m.cost_vnd`);
 
 const ROW_FROM = sql`
       from message m
@@ -110,6 +111,7 @@ function toRow(r: RowDb): MessageLogRow {
     errorCode: r.last_error_code,
     retryErrorCode: r.retry_error_code,
     retried: r.retried === true,
+    approvalDecision: r.approval_decision ?? null,
     costVnd: r.cost_vnd === null || r.cost_vnd === undefined ? null : Number(r.cost_vnd),
   };
 }
@@ -203,6 +205,8 @@ type DetailDb = RowDb & {
   requested_by_name: string | null;
   retried_at: string | null;
   retried_by_name: string | null;
+  approval_decided_at: string | null;
+  approval_decided_by_name: string | null;
   related_type: MessageRelated["type"];
   related_id: string;
 };
@@ -226,10 +230,12 @@ export async function getMessage(
              to_char(m.last_attempt_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as last_attempt_at,
              to_char(m.send_after at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as send_after,
              to_char(m.retried_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as retried_at,
-             ru.full_name as requested_by_name, tu.full_name as retried_by_name
+             to_char(m.approval_decided_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as approval_decided_at,
+             ru.full_name as requested_by_name, tu.full_name as retried_by_name, du.full_name as approval_decided_by_name
         ${ROW_FROM}
         left join app_user ru on ru.tenant_id = m.tenant_id and ru.id = m.requested_by
         left join app_user tu on tu.tenant_id = m.tenant_id and tu.id = m.retried_by
+        left join app_user du on du.tenant_id = m.tenant_id and du.id = m.approval_decided_by
        where m.tenant_id = ${ctx.tenantId}::uuid and m.id = ${id}::uuid`)) as unknown as DetailDb[];
     const r = found[0];
     if (!r) return null;
@@ -253,12 +259,15 @@ export async function getMessage(
       requestedByName: r.requested_by_name,
       retriedAt: r.retried_at === null ? null : toDate(r.retried_at),
       retriedByName: r.retried_by_name,
+      approvalDecidedByName: r.approval_decided_by_name,
+      approvalDecidedAt: r.approval_decided_at === null ? null : toDate(r.approval_decided_at),
       related,
       canRetry:
         r.status === "failed" &&
         r.retried_at === null &&
         r.last_error_code !== "send_unknown" &&
         can(ctx, "write", "message_log", r.branch_id),
+      canDecide: r.status === "waiting_approval" && can(ctx, "write", "message_approval", r.branch_id),
     };
   });
 }

@@ -8,7 +8,7 @@ import { EnqueueRefusedError, enqueueMessage } from "./enqueue";
 import { bossJobSender } from "./jobs";
 import { DELIVER_PAYLOAD_KEYS, DELIVER_QUEUE, QUEUES, deliverPayload, parseDeliverPayload } from "./queues";
 import { sweepTenants } from "./sweep";
-import { decideRules, rateLimited, type MessageRecipientFacts, type MessageRules } from "./rules";
+import { decideRules, filedRules, rateLimited, type MessageRecipientFacts, type MessageRules } from "./rules";
 import { renderMessage, templateValues, type RenderValues } from "./values";
 
 const T = "00000000-0000-4000-8000-0000000000a1";
@@ -60,10 +60,35 @@ describe("sending rules (#80 AC2–AC4)", () => {
     });
     expect(decideRules("consent_request", rules, { ...ok, messagesConsent: null })).toEqual({ kind: "deliver" });
   });
-  it("a switched-off type is skipped and an approval type waits, before anything else", () => {
+  it("a switched-off type is skipped before anything else", () => {
     const bad = { ...ok, linked: false, messagesConsent: null };
     expect(decideRules("absent_notice", { ...rules, enabled: false }, bad)).toEqual({ kind: "skip", status: "skipped_disabled" });
-    expect(decideRules("absent_notice", { ...rules, sendingMode: "staff_approval" }, bad)).toEqual({ kind: "approval" });
+    expect(decideRules("absent_notice", { ...rules, enabled: false, sendingMode: "staff_approval" }, ok)).toEqual({ kind: "skip", status: "skipped_disabled" });
+  });
+  it("approval comes after recipient, consent and address (#130): a message that would be skipped or fail never waits", () => {
+    const approval = { ...rules, sendingMode: "staff_approval" as const };
+    expect(decideRules("absent_notice", approval, ok)).toEqual({ kind: "approval" });
+    expect(decideRules("absent_notice", approval, { ...ok, linked: false })).toEqual({ kind: "fail", error: "not_linked" });
+    expect(decideRules("absent_notice", approval, { ...ok, recipientAllowed: false })).toEqual({ kind: "fail", error: "recipient_not_allowed" });
+    expect(decideRules("absent_notice", approval, { ...ok, messagesConsent: null })).toEqual({ kind: "skip", status: "skipped_no_consent" });
+    expect(decideRules("absent_notice", approval, { ...ok, phone: null })).toEqual({ kind: "fail", error: "no_address" });
+    // a consent request needs no consent but still waits when its type needs approval
+    expect(decideRules("consent_request", approval, { ...ok, messagesConsent: null })).toEqual({ kind: "approval" });
+  });
+  it("approval comes before quiet hours; an approved message is not held again but keeps the other rules", () => {
+    const approval = { ...rules, sendingMode: "staff_approval" as const, quietUntil: until };
+    expect(decideRules("absent_notice", approval, ok)).toEqual({ kind: "approval" });
+    expect(decideRules("absent_notice", approval, ok, true)).toEqual({ kind: "hold", until });
+    expect(decideRules("absent_notice", { ...approval, quietUntil: null }, ok, true)).toEqual({ kind: "deliver" });
+    expect(decideRules("absent_notice", approval, { ...ok, messagesConsent: "withdrawn" }, true)).toEqual({ kind: "skip", status: "skipped_no_consent" });
+  });
+  it("the mode and switch filed with the message win over today's settings (#130 AC3); rows filed before 0141 use today's", () => {
+    const today = { ...rules, sendingMode: "automatic" as const, enabled: true };
+    expect(filedRules(today, { ruleSendingMode: "staff_approval", ruleEnabled: true })).toMatchObject({ sendingMode: "staff_approval", enabled: true });
+    expect(filedRules(today, { ruleSendingMode: "automatic", ruleEnabled: false })).toMatchObject({ sendingMode: "automatic", enabled: false });
+    const later = { ...rules, sendingMode: "staff_approval" as const, enabled: false };
+    expect(filedRules(later, { ruleSendingMode: null, ruleEnabled: null })).toMatchObject({ sendingMode: "staff_approval", enabled: false });
+    expect(filedRules(later, { ruleSendingMode: "automatic", ruleEnabled: true })).toMatchObject({ sendingMode: "automatic", enabled: true });
   });
   it("fails for a recipient no longer valid, before consent and quiet hours", () => {
     const quiet = { ...rules, quietUntil: until };

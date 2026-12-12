@@ -14,7 +14,8 @@ import { requireStaff } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
-import { STATUS_VARIANT } from "../message-list";
+import { DecisionButton } from "../decision-button";
+import { STATUS_VARIANT, statusLabelKey } from "../message-list";
 import { RetryButton } from "./retry-button";
 
 // One message (issue #131 AC3, AC4): the rendered text, the related record, the delivery facts, and for
@@ -33,6 +34,7 @@ async function MessagePageContent({ params, searchParams }: Pick<PageProps<"/sta
   const session = await requireStaff();
   if (!(await checkPageAccess(session, "read", "message_log"))) return <ForbiddenState />;
   const t = await getTranslations("messageLog");
+  const tApproval = await getTranslations("messageApproval");
   const id = z.uuid().safeParse((await params).messageId);
   if (!id.success) notFound();
   const from = (await searchParams).from;
@@ -78,7 +80,7 @@ async function MessagePageContent({ params, searchParams }: Pick<PageProps<"/sta
         <h1 className="flex flex-wrap items-center gap-3 text-xl font-semibold lg:text-2xl">
           {t("detail.title")}
           <Badge variant={STATUS_VARIANT[m.status]} data-testid="message-status">
-            {t(`status.${m.status}`)}
+            {t(`status.${statusLabelKey(m)}`)}
           </Badge>
         </h1>
       </div>
@@ -97,6 +99,27 @@ async function MessagePageContent({ params, searchParams }: Pick<PageProps<"/sta
               : t("retry.retriedAtNoName", { time: formatDateTime(m.retriedAt, timeZone) })}
           </span>
           {m.retryErrorCode ? <span className="text-muted-foreground">{t("retry.earlierReason", { reason: t(`error.${m.retryErrorCode}`) })}</span> : null}
+        </div>
+      ) : null}
+
+      {m.approvalDecision ? (
+        <div className="flex flex-col gap-1 rounded-md border p-3 text-sm" data-testid="message-decision">
+          <span>
+            {(m.approvalDecision === "discarded" ? tApproval("decision.discarded") : tApproval("decision.approved")) +
+              (m.approvalDecidedAt ? ` · ${formatDateTime(m.approvalDecidedAt, timeZone)}` : "") +
+              (m.approvalDecidedByName ? ` · ${m.approvalDecidedByName}` : "")}
+          </span>
+          {m.approvalDecision === "discarded" ? <span className="text-muted-foreground">{tApproval("decision.discardedNote")}</span> : null}
+        </div>
+      ) : null}
+
+      {m.canDecide ? (
+        <div className="flex flex-col gap-2" data-testid="message-decision-bar">
+          <p className="text-sm text-muted-foreground">{tApproval("detail.waiting")}</p>
+          <div className="flex flex-wrap gap-2">
+            <DecisionButton ids={[m.id]} decision="approve" />
+            <DecisionButton ids={[m.id]} decision="discard" />
+          </div>
         </div>
       ) : null}
 

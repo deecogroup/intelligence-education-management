@@ -101,7 +101,9 @@
         "roomCalendar": "Lịch phòng học",
         "auditLog": "Nhật ký thao tác",
         "users": "Người dùng",
-        "usage": "Học viên hoạt động"
+        "usage": "Học viên hoạt động",
+        "messageApproval": "Chờ duyệt",
+        "messageSettings": "Mẫu tin nhắn"
       }
     },
     "teacher": {
@@ -1143,6 +1145,13 @@
       "already_entered": "Điểm của học viên này vừa được nhập ở nơi khác. Vui lòng tải lại trang.",
       "has_results": "Bài kiểm tra đã có điểm. Xóa điểm của từng học viên trước khi xóa bài kiểm tra.",
       "student_branch": "Học viên đang thuộc chi nhánh khác với lớp nên chưa nhập được điểm. Kiểm tra chi nhánh của học viên."
+    },
+    "template": {
+      "unknown_param": "Có thông tin không dùng được cho loại tin này: {names}. Hãy xóa hoặc chọn thông tin trong danh sách.",
+      "stray_brace": "Có dấu ngoặc nhọn không đúng. Mỗi thông tin phải nằm trọn trong một cặp dấu ngoặc nhọn.",
+      "too_long": "Nội dung quá dài khi mọi thông tin ở độ dài lớn nhất ({used, number}/{limit, number}). Hãy rút ngắn.",
+      "link_in_sms": "SMS không chèn được liên kết đăng nhập. Hãy bỏ phần liên kết khỏi nội dung SMS.",
+      "invalid_zalo_id": "Mã mẫu Zalo chỉ gồm chữ không dấu, số, dấu gạch dưới hoặc dấu gạch ngang, tối đa 64 ký tự."
     },
     "waiting_list": {
       "class_not_planned": "Lớp này không còn ở trạng thái “Chờ mở lớp” nên không thêm hay đổi danh sách chờ được. Vui lòng tải lại trang.",
@@ -6642,7 +6651,8 @@
       "skipped_no_consent": "Bỏ qua (chưa có đồng ý)",
       "skipped_disabled": "Bỏ qua (loại tin đã tắt)",
       "forwarded": "Đã chuyển cho phụ huynh",
-      "cancelled": "Đã hủy"
+      "cancelled": "Đã hủy",
+      "discarded": "Đã bỏ (không gửi)"
     },
     "error": {
       "invalid_phone": "Số điện thoại không hợp lệ",
@@ -6745,6 +6755,174 @@
       "empty": "Chưa có tin nhắn nào gửi cho học viên này.",
       "viewAll": "Xem trong lịch sử gửi tin",
       "more": "Xem thêm"
+    }
+  },
+  "messageSettings": {
+    "title": "Mẫu tin nhắn và cách gửi",
+    "intro": "Chọn cách gửi và chỉnh nội dung từng loại tin nhắn gửi cho phụ huynh và học viên. Nội dung đang dùng là mẫu có sẵn hoặc bản trung tâm đã chỉnh.",
+    "appliesFromNow": "Thay đổi cách gửi, bật hoặc tắt chỉ áp dụng cho tin nhắn được tạo từ bây giờ. Tin đã tạo trước đó vẫn đi theo cách cũ.",
+    "edit": "Sửa nội dung",
+    "back": "Quay lại mẫu tin nhắn",
+    "paramsLine": "Thông tin có thể chèn: {params}",
+    "tuitionNote": "Hai loại tin nhắc học phí cũng bật hoặc tắt được ở mục Quy định của trung tâm (Nhắc học phí). Hai nơi dùng chung một thiết lập.",
+    "setting": {
+      "title": "Cách gửi",
+      "mode": "Cách gửi",
+      "automatic": "Tự động",
+      "staff_approval": "Cần duyệt",
+      "on": "Bật",
+      "off": "Tắt",
+      "hintAutomatic": "Tin nhắn được gửi tự động khi đến giờ gửi (ngoài giờ không gửi tin).",
+      "hintApproval": "Tin nhắn chờ nhân viên duyệt ở mục Chờ duyệt rồi mới được gửi.",
+      "appliesFromNow": "Chỉ áp dụng cho tin nhắn được tạo từ bây giờ.",
+      "save": "Lưu cách gửi",
+      "saving": "Đang lưu…",
+      "saved": "Đã lưu cách gửi."
+    },
+    "editor": {
+      "channel": {
+        "zalo": "Zalo",
+        "sms": "SMS"
+      },
+      "sourceBuiltin": "Mẫu có sẵn",
+      "sourceOverride": "Bản của trung tâm (phiên bản {revision, number})",
+      "sourceOverrideShort": "Phiên bản {revision, number}",
+      "body": "Nội dung tin nhắn",
+      "limitZalo": "{used, number}/{limit, number} ký tự (tính khi mọi thông tin ở độ dài lớn nhất)",
+      "limitSms": "{used, number}/{limit, number} tin SMS (tính khi mọi thông tin ở độ dài lớn nhất)",
+      "params": "Thông tin có thể chèn",
+      "paramsHint": "Bấm để chèn vào vị trí con trỏ. Chỉ dùng được các thông tin trong danh sách này.",
+      "paramsMeaning": "Ý nghĩa từng thông tin",
+      "insertParam": "Chèn {name}: {label}",
+      "noLinkInSms": "SMS không chèn được liên kết đăng nhập.",
+      "zaloId": "Mã mẫu Zalo",
+      "zaloIdHint": "Mã của mẫu đã đăng ký với Zalo. Chỉ chủ trung tâm nhập được. Không có mã thì tin gửi qua SMS.",
+      "zaloIdWillClear": "Nội dung Zalo đã đổi nên mã mẫu cũ sẽ bị xóa. Hãy nhập mã mới nếu Zalo đã duyệt mẫu mới.",
+      "zaloIdShown": "Mã mẫu Zalo: {id}",
+      "zaloIdNone": "Chưa có mã mẫu Zalo",
+      "preview": "Xem trước với dữ liệu mẫu",
+      "previewNone": "Chưa xem trước được.",
+      "previewNote": "Dữ liệu trong bản xem trước là dữ liệu giả.",
+      "save": "Lưu phiên bản mới",
+      "saving": "Đang lưu…",
+      "saved": "Đã lưu phiên bản {revision, number}.",
+      "unchanged": "Không có thay đổi để lưu.",
+      "reset": "Dùng mẫu có sẵn",
+      "resetConfirm": "Quay về mẫu có sẵn? Bản của trung tâm vẫn được giữ trong lịch sử phiên bản.",
+      "resetNo": "Không đổi",
+      "resetDone": "Đã quay về mẫu có sẵn.",
+      "discard": "Bỏ thay đổi"
+    },
+    "history": {
+      "title": "Lịch sử phiên bản",
+      "empty": "Trung tâm chưa chỉnh nội dung loại tin này.",
+      "version": "{channel}, phiên bản {revision, number}",
+      "active": "Đang dùng"
+    },
+    "params": {
+      "loi_chao": "Lời chào đầu tin (Kính gửi Quý phụ huynh, hoặc Chào bạn,)",
+      "ten_trung_tam": "Tên trung tâm",
+      "ten_hoc_vien": "Họ tên học viên",
+      "ten_lop": "Tên lớp",
+      "ten_lop_cu": "Tên lớp cũ (khi chuyển lớp)",
+      "ten_khoa_hoc": "Tên khóa học",
+      "ten_chi_nhanh": "Tên chi nhánh",
+      "ngay": "Ngày của buổi học",
+      "tu_ngay": "Ngày đầu tiên nghỉ",
+      "den_ngay": "Ngày cuối cùng nghỉ",
+      "gio": "Giờ bắt đầu buổi học",
+      "ngay_cu": "Ngày học trước khi đổi",
+      "gio_cu": "Giờ học trước khi đổi",
+      "ngay_moi": "Ngày học sau khi đổi",
+      "gio_moi": "Giờ học sau khi đổi",
+      "thay_doi": "Thay đổi của buổi học, ví dụ: đã dời từ 18:00 ngày 10/12",
+      "phong": "Phòng học mới (có thể để trống nên cần cân nhắc khi dùng)",
+      "so_thay_doi_khac": "Số buổi khác cũng thay đổi",
+      "han_nop": "Hạn nộp bài tập",
+      "han_dong": "Hạn đóng học phí",
+      "so_tien": "Số tiền còn phải đóng",
+      "so_buoi": "Số buổi còn lại",
+      "lien_ket": "Liên kết đăng nhập vào cổng phụ huynh và học viên (chỉ dùng cho Zalo)",
+      "ten_khoa_hoc_tiep": "Khóa học đề nghị gia hạn",
+      "thoi_han_khoa": "Tình trạng khóa học hiện tại, ví dụ: còn lại 3 buổi",
+      "han_uu_dai": "Thời hạn áp dụng mức học phí gia hạn",
+      "khoang_ngay": "Tuần báo cáo (từ thứ Hai đến Chủ nhật)",
+      "tien_da_thu": "Tiền đã thu trong tuần",
+      "so_tien_qua_han": "Học phí quá hạn cuối tuần",
+      "ty_le_chuyen_can": "Tỷ lệ chuyên cần của tuần",
+      "so_hoc_vien_can_gia_han": "Số học viên cần gia hạn"
+    }
+  },
+  "messageApproval": {
+    "title": "Chờ duyệt",
+    "intro": "Tin nhắn của các loại tin đặt cách gửi “Cần duyệt” chờ ở đây. Bấm “Xem nội dung” để đọc tin, rồi duyệt để gửi đi hoặc bỏ để không gửi.",
+    "filterLabel": "Lọc theo chi nhánh",
+    "branch": "Chi nhánh",
+    "branchAny": "Tất cả chi nhánh",
+    "filter": "Lọc",
+    "count": "{count, number} tin đang chờ duyệt",
+    "columns": {
+      "createdAt": "Tạo lúc",
+      "branch": "Chi nhánh",
+      "student": "Học viên",
+      "recipient": "Người nhận",
+      "type": "Loại tin",
+      "requestedBy": "Người yêu cầu",
+      "actions": "Thao tác"
+    },
+    "recipientGuardian": "Phụ huynh",
+    "recipientStudent": "Học viên",
+    "requestedBySystem": "Hệ thống tự động",
+    "open": "Xem nội dung",
+    "openLabel": "Xem nội dung tin gửi {student}",
+    "empty": {
+      "title": "Không có tin nào chờ duyệt",
+      "description": "Khi có tin thuộc loại cần duyệt, tin sẽ hiện ở đây."
+    },
+    "page": {
+      "first": "Về đầu danh sách",
+      "next": "Xem thêm"
+    },
+    "type": {
+      "absent_notice": "Báo vắng mặt",
+      "absence_confirmation": "Xác nhận đơn xin nghỉ",
+      "lesson_report_ready": "Nhận xét buổi học",
+      "homework_reminder": "Nhắc bài tập",
+      "payment_reminder": "Nhắc đóng học phí",
+      "overdue_reminder": "Nhắc học phí quá hạn",
+      "renewal_reminder": "Nhắc gia hạn",
+      "makeup_confirmation": "Xác nhận học bù",
+      "makeup_reminder": "Nhắc học bù",
+      "schedule_change": "Thay đổi lịch học",
+      "consent_request": "Xin đồng ý nhận tin",
+      "trial_confirmation": "Xác nhận buổi học thử",
+      "class_change": "Chuyển lớp"
+    },
+    "button": {
+      "approve": "Duyệt",
+      "discard": "Bỏ",
+      "approveAll": "Duyệt tất cả",
+      "discardAll": "Bỏ tất cả"
+    },
+    "confirm": {
+      "approve": "Duyệt và gửi tin nhắn này?",
+      "discard": "Bỏ tin nhắn này? Tin sẽ không được gửi và được ghi lại trong lịch sử gửi tin là đã bỏ.",
+      "approveAll": "Duyệt và gửi {count, number} tin đang hiện trên trang này?",
+      "discardAll": "Bỏ {count, number} tin đang hiện trên trang này? Các tin sẽ không được gửi."
+    },
+    "confirmNo": "Không",
+    "working": "Đang xử lý…",
+    "approved": "Đã duyệt {count, number} tin.",
+    "discarded": "Đã bỏ {count, number} tin.",
+    "skipped": "{count, number} tin đã được người khác xử lý hoặc không thuộc chi nhánh của bạn nên không đổi.",
+    "error": "Không xử lý được. Vui lòng tải lại trang rồi thử lại.",
+    "decision": {
+      "approved": "Đã duyệt",
+      "discarded": "Đã bỏ, không gửi",
+      "discardedNote": "Tin này không được gửi đến người nhận."
+    },
+    "detail": {
+      "waiting": "Tin này đang chờ duyệt. Nội dung bên dưới là bản sẽ gửi; khi duyệt, tin được soạn lại theo thông tin lúc đó nên có thể khác đôi chút."
     }
   },
   "availability": {

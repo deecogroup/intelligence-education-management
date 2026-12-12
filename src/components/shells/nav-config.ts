@@ -1,6 +1,8 @@
 import {
   AlarmClockIcon,
   BadgeCheckIcon,
+  MailCheckIcon,
+  MessageSquareMoreIcon,
   FileSpreadsheetIcon,
   BadgePercentIcon,
   BookOpenIcon,
@@ -56,7 +58,7 @@ export type NavItem = {
   /** Other sections of the shell whose pages light this item up too (portal "Thêm" holds absence and attendance). */
   alsoActiveFor?: string[];
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "message_approval" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -114,6 +116,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon, requires: { action: "read", resource: "promotions" } },
     // Message log (issue #131): owner and branch managers; everyone else never sees it.
     { segment: "messages", labelKey: "messages", icon: MessageSquareTextIcon, requires: { action: "read", resource: "message_log" } },
+    // Messages waiting for approval (issue #130): owner and branch managers of the message's branch.
+    { segment: "messages/approval", labelKey: "messageApproval", icon: MailCheckIcon, requires: { action: "read", resource: "message_approval" } },
     { segment: "reports", labelKey: "reports", icon: ChartColumnIcon },
     // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
     { segment: "reports/earned-outstanding", labelKey: "reportsEarnedOutstanding", icon: LandmarkIcon, requires: { action: "read", resource: "finance_reports" } },
@@ -126,6 +130,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // read, so a branch manager sees only the second entry. Other roles see neither.
     { segment: "settings", labelKey: "settings", icon: SettingsIcon, requires: { action: "read", resource: "settings" } },
     { segment: "settings/rules", labelKey: "centerRules", icon: SlidersHorizontalIcon, requires: { action: "read", resource: "center_rules" } },
+    // Message texts, Zalo template ids, sending modes (issue #130): the owner only.
+    { segment: "settings/messages", labelKey: "messageSettings", icon: MessageSquareMoreIcon, requires: { action: "read", resource: "message_templates" } },
     // Commission rules (issue #151): owner edits; accountant and branch manager read; sales only when the center allows (layout checks the setting).
     { segment: "settings/commission-rules", labelKey: "commissionRules", icon: PercentIcon, requires: { action: "read", resource: "commission_rules" } },
     // Users (issue #77): the owner only (the `users` resource; defaults row 59 is open).

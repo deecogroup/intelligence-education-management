@@ -393,6 +393,9 @@ describe("rules (#80 AC2–AC4)", () => {
     });
     expect(r.outcome).toBe("waiting_approval");
     expect(r.row).toMatchObject({ status: "waiting_approval", attempts: 0 });
+    // #130: it waits with the text the family would get and the template it came from (the approver reads it).
+    expect(r.row.rendered_text).toContain("vắng mặt");
+    expect(r.row.default_template_id).not.toBeNull();
   });
 
   it("skips a message whose type is switched off", async () => {
@@ -424,6 +427,129 @@ describe("rules (#80 AC2–AC4)", () => {
     });
     expect(r.outcome).toBe("failed");
     expect(r.row).toMatchObject({ status: "failed", last_error_code: "recipient_not_allowed", rendered_text: null });
+  });
+});
+
+/** As the owner: the sending mode and switch of a type (a row, like the editor writes it). */
+async function setMode(tx: Tx, type: MessageType, mode: "automatic" | "staff_approval", enabled = true) {
+  await setRequestContext(tx, staff("owner"));
+  await tx.execute(
+    sql`insert into message_setting (tenant_id, message_type, sending_mode, enabled, updated_by)
+        values (${A.id}, ${type}, ${mode}, ${enabled}, ${userOf("owner").id})
+        on conflict (tenant_id, message_type) do update set sending_mode = ${mode}, enabled = ${enabled}`,
+  );
+}
+
+describe("staff approval (#130, ADR 0011 §3i)", () => {
+  it("an approved message is not held again, and the other rules still run (quiet hours)", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      await setMode(tx, "absent_notice", "staff_approval");
+      const id = await insertMessage(tx, "absent_notice", p);
+      const first = await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx));
+      await setRequestContext(tx, staff("owner"));
+      await tx.execute(
+        sql`update message set status = 'queued', send_after = greatest(send_after, now()), approval_decision = 'approved',
+                   approval_decided_by = ${userOf("owner").id}, approval_decided_at = now() where id = ${id}`,
+      );
+      // Approved at night: not waiting again, but held for quiet hours like any message.
+      const night = await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx, { at: NIGHT }));
+      const heldRow = await readMessage(tx, id);
+      const later = await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx, { at: QUIET_END }));
+      return { first, night, heldRow, later, row: await readMessage(tx, id) };
+    });
+    expect(r.first).toBe("waiting_approval");
+    expect(r.night).toBe("held_quiet_hours");
+    expect(r.heldRow.status).toBe("held_quiet_hours");
+    expect(r.later).toBe("sent");
+    expect(r.row.status).toBe("sent");
+  });
+
+  it("a waiting message is never picked up again until decided", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      await setMode(tx, "absent_notice", "staff_approval");
+      const id = await insertMessage(tx, "absent_notice", p);
+      await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx));
+      return { again: await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx)), row: await readMessage(tx, id) };
+    });
+    expect(r.again).toBe("not_pending");
+    expect(r.row.status).toBe("waiting_approval");
+  });
+
+  it("a message that would fail or be skipped anyway does not wait (no consent, no address, no template values)", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "withdrawn");
+      await setMode(tx, "absent_notice", "staff_approval");
+      const id = await insertMessage(tx, "absent_notice", p);
+      return { outcome: await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx)), row: await readMessage(tx, id) };
+    });
+    expect(r.outcome).toBe("skipped_no_consent");
+  });
+
+  it("no channel configured fails before the queue (channel check comes before approval)", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      await setMode(tx, "absent_notice", "staff_approval");
+      const id = await insertMessage(tx, "absent_notice", p);
+      return { outcome: await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx, { channels: [] })), row: await readMessage(tx, id) };
+    });
+    expect(r.outcome).toBe("failed");
+    expect(r.row).toMatchObject({ status: "failed", last_error_code: "channel_not_configured" });
+  });
+
+  it("a setting changed between filing and pickup does not apply to the filed message (AC3), in both directions", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      // Filed as automatic, then switched to approval: still goes out.
+      await setMode(tx, "absent_notice", "automatic");
+      const a = await insertMessage(tx, "absent_notice", p);
+      await setMode(tx, "absent_notice", "staff_approval");
+      const sent = await deliverMessage({ tenantId: A.id, messageId: a }, deps(tx));
+      // Filed under approval, then switched to automatic: still waits.
+      const b = await insertMessage(tx, "absent_notice", p, "guardian", A, "test0130b");
+      await setMode(tx, "absent_notice", "automatic");
+      const waits = await deliverMessage({ tenantId: A.id, messageId: b }, deps(tx));
+      // Filed on, then switched off: still goes out; filed off, then switched on: still skipped.
+      await setMode(tx, "absent_notice", "automatic", false);
+      const c = await insertMessage(tx, "absent_notice", p, "guardian", A, "test0130c");
+      await setMode(tx, "absent_notice", "automatic", true);
+      const skipped = await deliverMessage({ tenantId: A.id, messageId: c }, deps(tx));
+      return { sent, waits, skipped };
+    });
+    expect(r).toEqual({ sent: "sent", waits: "waiting_approval", skipped: "skipped_disabled" });
+  });
+
+  it("a fan-out guardian row keeps the mode and switch filed with its student request", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      await setMode(tx, "absent_notice", "automatic");
+      const id = await insertMessage(tx, "absent_notice", p, "student");
+      await setMode(tx, "absent_notice", "staff_approval");
+      const outcome = await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx));
+      await setRequestContext(tx, system());
+      const copies = await rows<{ rule_sending_mode: string; rule_enabled: boolean; status: string }>(
+        tx,
+        sql`select rule_sending_mode, rule_enabled, status from message
+             where student_id = ${p.student_id} and occasion = 'test0080' and recipient_kind = 'guardian'`,
+      );
+      return { outcome, copies };
+    });
+    expect(r.outcome).toBe("forwarded");
+    expect(r.copies.length).toBeGreaterThan(0);
+    for (const c of r.copies) expect(c).toMatchObject({ rule_sending_mode: "automatic", rule_enabled: true });
   });
 });
 

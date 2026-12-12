@@ -414,6 +414,12 @@ export const ERROR_CODES = [
   "assessments.already_entered",
   "assessments.has_results",
   "assessments.student_branch",
+  // Message templates (#130): the owner's text is refused with the field it is about
+  "template.unknown_param",
+  "template.stray_brace",
+  "template.too_long",
+  "template.link_in_sms",
+  "template.invalid_zalo_id",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -786,6 +792,11 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "assessments.already_entered": 409,
   "assessments.has_results": 409,
   "assessments.student_branch": 409,
+  "template.unknown_param": 422,
+  "template.stray_brace": 422,
+  "template.too_long": 422,
+  "template.link_in_sms": 422,
+  "template.invalid_zalo_id": 422,
 };
 
 export type AppError = {

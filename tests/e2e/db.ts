@@ -4009,3 +4009,99 @@ export async function renewalPreviewAuditOf(t: SeedCenter, renewalId: string): P
     )) as unknown as { actor_user_id: string | null; data: Record<string, unknown> }[],
   );
 }
+
+// ---- Message templates, sending modes and the approval queue (issue #130) ----
+
+/**
+ * One test at a time edits the message settings and templates of the seed centers: the phone and
+ * desktop projects run in parallel against one database, and both edit the same type.
+ */
+export async function withMessageSettingsLock<T>(fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await s`select pg_advisory_lock(130130)`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}
+
+export type StoredMessageSetting = MessageSettingRow & { version: number };
+
+/** The stored setting of a message type, or null when the center has none (the defaults apply). */
+export async function messageSettingOf(t: SeedCenter, type: string): Promise<StoredMessageSetting | null> {
+  return asOwner(t, async (tx) =>
+    ((await tx.execute(sql`select sending_mode, enabled, version from message_setting where message_type = ${type}`)) as unknown as StoredMessageSetting[])[0] ?? null,
+  );
+}
+
+/** Puts a message type's setting back (null = no row), as the database owner. Restore what messageSettingOf returned. */
+export async function putMessageSetting(t: SeedCenter, type: string, row: StoredMessageSetting | null): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to change message settings (see .env.example)");
+  await withRlsLifted(ownerUrl, ["message_setting", "audit_log"], async (q) => {
+    await q`delete from message_setting where tenant_id = ${t.id} and message_type = ${type}`;
+    if (row) await q`insert into message_setting (tenant_id, message_type, sending_mode, enabled, version) values (${t.id}, ${type}, ${row.sending_mode}, ${row.enabled}, ${row.version})`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action = 'message_setting.changed' and entity_id = ${type} and data ? 'oldMode'`;
+  });
+}
+
+export type StoredTemplate = { channel: string; revision: number; body: string; zalo_template_id: string | null; active: boolean; created_by: string | null };
+
+/** The center's own revisions of a type (any channel), newest first. */
+export async function templateRevisionsOf(t: SeedCenter, type: string): Promise<StoredTemplate[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select channel, revision, body, zalo_template_id, active, created_by::text from message_template
+      where message_type = ${type} order by revision desc, channel`)) as unknown as StoredTemplate[],
+  );
+}
+
+/** Removes a type's own revisions and the #130 audit entries about them (they would block the 0141 rollback test). */
+export async function removeTemplateRevisions(t: SeedCenter, type: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test templates (see .env.example)");
+  await withRlsLifted(ownerUrl, ["message_template", "audit_log"], async (q) => {
+    const ids = (await q`select id from message_template where tenant_id = ${t.id} and message_type = ${type}`).map((r) => r.id as string);
+    if (ids.length > 0) {
+      await q`delete from audit_log where tenant_id = ${t.id} and action in ('message_template.saved', 'message_template.reset') and entity_id in ${q(ids)}`;
+      await q`delete from message_template where id in ${q(ids)}`;
+    }
+  });
+}
+
+export type WaitingMessageInput = { branchId: string; studentId: string; text: string };
+
+/**
+ * Messages waiting for approval of a fixture student (it needs one guardian, see addGuardiansTo):
+ * consent requests moved to `waiting_approval` with a stored text, inserted as the database owner with
+ * FORCE RLS lifted on `message`. Returns the new ids in input order. Remove with deleteMessageLogRows.
+ */
+export async function insertWaitingMessages(t: SeedCenter, rows: WaitingMessageInput[]): Promise<string[]> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to insert test messages (see .env.example)");
+  return withRlsLifted(ownerUrl, ["message", "student_guardian"], async (q) => {
+    const ids: string[] = [];
+    let n = 0;
+    for (const r of rows) {
+      const [g] = await q`select guardian_id as id from student_guardian where student_id = ${r.studentId} and tenant_id = ${t.id} limit 1`;
+      // One message per (record, type, occasion, recipient): each gets its own occasion.
+      const occasion = `e2e130_${Date.now().toString(36)}_${++n}`;
+      const [m] = await q`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, occasion, status, rendered_text)
+        values (${t.id}, ${r.branchId}, 'consent_request', 'guardian', ${r.studentId}, ${g.id}, 'student', ${r.studentId}, ${occasion}, 'waiting_approval', ${r.text})
+        returning id`;
+      ids.push(m.id as string);
+    }
+    return ids;
+  });
+}
+
+export type MessageDecisionRow = { status: string; approval_decision: string | null; approval_decided_by: string | null; decided: boolean };
+
+/** The status and approval decision of a message as stored. */
+export async function messageDecisionOf(t: SeedCenter, id: string): Promise<MessageDecisionRow> {
+  return asOwner(t, async (tx) =>
+    ((await tx.execute(sql`select status, approval_decision, approval_decided_by::text, approval_decided_at is not null as decided from message where id = ${id}`)) as unknown as MessageDecisionRow[])[0],
+  );
+}
