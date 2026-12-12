@@ -182,6 +182,26 @@ export const TENANT_SETTINGS = {
     default: [14, 7, 3],
   },
   /**
+   * Defaults rows 3 and 342: renewal reminders 14, 7 and 3 days before the current course's last
+   * day (#128). An empty list = no automatic renewal reminders.
+   */
+  "messaging.renewal_reminder_days_before": {
+    kind: "integer_list",
+    unit: "days",
+    group: "messages",
+    defaultsRow: 3,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [128],
+    // 0139: app_renewal_reminder_offsets (the renewal reminder job, app_renewal_reminders_due).
+    db: "sql",
+    min: 1,
+    max: 60,
+    minItems: 0,
+    maxItems: 5,
+    default: [14, 7, 3],
+  },
+  /**
    * Defaults row 106: a message left `sending` this long (the worker stopped during the channel
    * call) is marked failed / send_unknown and never re-sent (#230, 0045). Read by the sweeper's
    * app_setting_int call in src/lib/messaging/queue/sweep.ts (MESSAGE_SEND_UNKNOWN_DEFAULTS).

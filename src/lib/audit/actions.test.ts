@@ -93,6 +93,8 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "renewal.closed",
         "renewal.contacted",
         "renewal.updated",
+        // 0139 (#128 AC3): the reminder preview shows the renewal price.
+        "renewal.reminder_previewed",
         // 0072 (#153): statements carry commission totals (commission family).
         "commission_statement.built",
         "commission_statement.discarded",
@@ -152,9 +154,9 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
     }
   });
 
-  it("restricts every renewal action of #127 to the tuition readers (= the renewal readers; 0068)", () => {
+  it("restricts every renewal action of #127 and #128 to the tuition readers (= the renewal readers; 0068, 0139)", () => {
     const renewal = AUDIT_ACTIONS.filter((a) => a.startsWith("renewal.") || a.startsWith("renewal_rule."));
-    expect(renewal).toHaveLength(10);
+    expect(renewal).toHaveLength(11);
     for (const action of renewal) expect(auditActionCategory(action), action).toBe("tuition");
   });
 

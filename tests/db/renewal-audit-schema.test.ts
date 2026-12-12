@@ -42,6 +42,8 @@ const RENEWAL_ACTIONS = [
   "renewal.closed",
   "renewal.contacted",
   "renewal.updated",
+  // 0139 (#128 AC3): the reminder preview.
+  "renewal.reminder_previewed",
 ] as const;
 
 let app: { db: Db; close: () => Promise<void> };
@@ -87,7 +89,7 @@ async function attempt(tx: Tx, q: ReturnType<typeof sql>): Promise<number | PgFa
 }
 
 describe("renewal audit actions (0068)", () => {
-  it("AUDIT_ACTIONS lists the ten renewal actions", () => {
+  it("AUDIT_ACTIONS lists the eleven renewal actions", () => {
     expect(AUDIT_ACTIONS.filter((a) => a.startsWith("renewal"))).toEqual([...RENEWAL_ACTIONS]);
   });
 

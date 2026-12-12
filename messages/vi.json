@@ -3470,6 +3470,10 @@
         "label": "Nhắc đóng học phí trước hạn",
         "help": "Trung tâm nhắc phụ huynh đóng học phí khi còn từng số ngày này đến hạn. Ví dụ: 14, 7 và 3 ngày trước hạn."
       },
+      "renewal_reminder_days_before": {
+        "label": "Nhắc gia hạn trước khi khóa học kết thúc",
+        "help": "Trung tâm nhắc phụ huynh gia hạn khi còn từng số ngày này đến ngày học cuối của khóa học. Ví dụ: 14, 7 và 3 ngày trước ngày học cuối."
+      },
       "send_unknown_after_minutes": {
         "label": "Chờ bao lâu thì coi tin nhắn chưa rõ kết quả gửi",
         "help": "Nếu hệ thống bị gián đoạn lúc đang gửi, sau số phút này tin nhắn được ghi là chưa rõ đã gửi hay chưa. Tin nhắn không tự gửi lại, để phụ huynh không nhận hai lần."
@@ -7490,6 +7494,7 @@
       "renewal_closed": "Hệ thống đóng việc gia hạn",
       "renewal_contacted": "Ghi nhận đã liên hệ gia hạn",
       "renewal_updated": "Sửa việc gia hạn",
+      "renewal_reminder_previewed": "Xem trước tin nhắn nhắc gia hạn",
       "commission_statement_built": "Lập bảng hoa hồng",
       "commission_statement_discarded": "Hủy bảng hoa hồng nháp",
       "commission_statement_approved": "Duyệt bảng hoa hồng",

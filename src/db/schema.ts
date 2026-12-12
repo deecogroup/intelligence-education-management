@@ -2324,6 +2324,10 @@ export const renewal = pgTable(
       foreignColumns: [appUser.tenantId, appUser.id],
     }),
     index("renewal_tenant_branch_status_idx").on(t.tenantId, t.branchId, t.status, t.dueOn),
+    // The renewal reminder job's scan of open renewals across branches (0139, #128).
+    index("renewal_tenant_open_idx")
+      .on(t.tenantId, t.enrolmentId)
+      .where(sql`${t.status} in ('due', 'reminded')`),
     index("renewal_tenant_student_idx").on(t.tenantId, t.studentId),
     index("renewal_tenant_renewed_enrolment_idx")
       .on(t.tenantId, t.renewedEnrolmentId)

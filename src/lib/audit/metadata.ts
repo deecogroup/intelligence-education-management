@@ -1104,6 +1104,13 @@ export const AUDIT_METADATA_SCHEMAS = {
     nextCourseId: z.uuid().nullable(),
     salespersonUserId: z.uuid().nullable(),
   },
+  "renewal.reminder_previewed": {
+    enrolmentId: z.uuid(),
+    /** The course the reminder offers (the renewal's next course, else the current one); null when none can be priced. */
+    offerCourseId: z.uuid().nullable(),
+    /** The type's sending mode when previewed (staff approval or automatic). */
+    approvalMode: z.boolean(),
+  },
   "student_report.list_viewed": {
     /** Which figure was opened: new enrolments, renewals, other re-enrolments or leavers. */
     kind: z.enum(STUDENT_REPORT_KINDS),
