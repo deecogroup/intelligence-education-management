@@ -25,11 +25,6 @@ export function defaultOfferSelection(waitingInQueueOrder: readonly { id: string
   return waitingInQueueOrder.slice(0, freePlaces(maxStudents, rosterCount)).map((e) => e.id);
 }
 
-/** Queue order: oldest first, then by id (the same order the database list uses). */
-export function queueOrder<T extends { addedAt: string; id: string }>(entries: readonly T[]): T[] {
-  return [...entries].sort((a, b) => (a.addedAt < b.addedAt ? -1 : a.addedAt > b.addedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-}
-
 export type CandidateFacts = {
   studentBranchId: string;
   classBranchId: string;

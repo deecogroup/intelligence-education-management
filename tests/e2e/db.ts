@@ -293,6 +293,14 @@ export async function deleteClassesCoded(t: SeedCenter, codes: string[]): Promis
   });
 }
 
+/** Removes classes whose code starts with `prefix` (leftovers of a killed run; the prefix must not contain % or _). */
+export async function deleteClassesCodedLike(t: SeedCenter, prefix: string): Promise<void> {
+  if (!/^[A-Za-z0-9-]+$/.test(prefix)) throw new Error("deleteClassesCodedLike: the prefix may hold only letters, digits and hyphens");
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from class where tenant_id = ${t.id} and code like ${`${prefix}%`}`);
+  });
+}
+
 export type RosterFixture = { classId: string; roomId: string; students: { id: string; enrolmentId: string; fullName: string; code: string }[] };
 
 /**

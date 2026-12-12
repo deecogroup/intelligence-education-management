@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidateProblem, crossedMinimum, defaultOfferSelection, freePlaces, minimumReached, queueOrder } from "./rules";
+import { candidateProblem, crossedMinimum, defaultOfferSelection, freePlaces, minimumReached } from "./rules";
 
 describe("crossedMinimum", () => {
   it("is true only when the add takes the count from below the minimum to at or above it", () => {
@@ -27,17 +27,6 @@ describe("default offer selection", () => {
   it("selects nothing for a full or over-full class", () => {
     expect(freePlaces(10, 12)).toBe(0);
     expect(defaultOfferSelection(queue, 10, 10)).toEqual([]);
-  });
-});
-
-describe("queueOrder", () => {
-  it("sorts by added time, then id", () => {
-    const sorted = queueOrder([
-      { id: "b", addedAt: "2030-01-02T00:00:00Z" },
-      { id: "z", addedAt: "2030-01-01T00:00:00Z" },
-      { id: "a", addedAt: "2030-01-02T00:00:00Z" },
-    ]);
-    expect(sorted.map((e) => e.id)).toEqual(["z", "a", "b"]);
   });
 });
 

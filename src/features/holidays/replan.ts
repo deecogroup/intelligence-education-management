@@ -668,7 +668,7 @@ async function closureIdKnown(
   // Holidays are readable by every role of the tenant (only writes are limited by branch), so the
   // branch of the row must also be the branch being restored.
   if (row) return (row.branchId ?? null) === input.branchId;
-  const entries = await findAuditEntries(tx, { action: "holiday.deleted", entityType: "holiday", entityId: id });
+  const entries = await findAuditEntries(tx, ctx, { action: "holiday.deleted", entityType: "holiday", entityId: id });
   return entries.some((e) => {
     const start = e.data?.startDate;
     const end = e.data?.endDate;
