@@ -292,6 +292,25 @@ describe("create", () => {
     expect(seen.ownAfter).toMatchObject({ roomId: roomB1Big.id, slots: [{ weekday: 6, startTime: "21:30", endTime: "22:30" }] });
   });
 
+  it("#455: an edit changing both room and pattern saves when only the old slot overlaps another class in the new room (sessions are replaced before the room is carried)", async () => {
+    const owner = ctx("owner");
+    const sat = [{ weekday: 6, startTime: "18:00", endTime: "19:30" }];
+    const seen = await rolledBack(owner, async (tx) => {
+      const first = await createClass({ tx }, owner, newClass({ code: "KT-20", slots: sat }));
+      // Another teacher and room: the class's old slot in roomB1 would overlap KT-20, its new slot does not.
+      const second = await createClass({ tx }, owner, newClass({ code: "KT-21", teacherId: T2.id, roomId: roomB1Big.id, slots: sat }));
+      if (!first.ok || !second.ok) throw new Error(JSON.stringify({ first, second }));
+      const c2 = await find(tx, owner, second.data.id);
+      const r = await updateClass({ tx }, owner, asUpdate(c2, { roomId: roomB1.id, slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] }));
+      const after = await find(tx, owner, second.data.id);
+      const rooms = await tx.execute(sql`select distinct room_id from class_session where class_id = ${second.data.id}`);
+      return { r, after, rooms: (rooms as unknown as { room_id: string }[]).map((x) => x.room_id) };
+    });
+    expect(seen.r).toMatchObject({ ok: true });
+    expect(seen.after).toMatchObject({ roomId: roomB1.id, slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] });
+    expect(seen.rooms).toEqual([roomB1.id]);
+  });
+
   it("0086 backstop: a writer that takes the room after the check (23P01) is still class.room_double_booked on roomId, with details.clashes, and nothing is written", async () => {
     const owner = ctx("owner");
     const seen = await rolledBack(owner, async (tx) => {
