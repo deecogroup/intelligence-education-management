@@ -143,6 +143,13 @@ jobs:
         # owner approves the branch 1 part, in this throwaway database only (#359). The pictures it
         # writes stay in the runner and are not used.
         run: pnpm exec tsx scripts/design/capture-screens.mts --only=leave
+      - name: Decline the seed's second leave part and add realistic teacher availability (demo database only)
+        # #359, #369: the cover list and the "Đã xử lý" tab need a decided part of each kind, and the closure re-plan
+        # preview should show mostly available teachers. Both scripts use the app's own tables and service in the
+        # throwaway database, refuse a non-localhost database, and leave the shared seed and the tests untouched.
+        run: |
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-leave-decisions.mts
+          pnpm exec tsx scripts/design/demo-teacher-availability.mts
       - name: Make a seed class due for a next-level proposal (demo database only)
         # The shared seed names no next course on its renewal rules and its classes end after the 28-day lead
         # (#146), so the tab "Lên trình độ" would show nothing. This writes demo-only values into the

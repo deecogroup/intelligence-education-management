@@ -627,6 +627,22 @@ function makeSchedule(
   return { rooms, holidays, teachers, classes, sessions, classEnrolments, attendance, ...makeCare(t, courses, classes, sessions, classEnrolments) };
 }
 
+/** Plain topic names for the seed lessons (the screens add "Bài n" themselves; fake, generic topics). */
+const SEED_LESSON_TOPICS = [
+  "Chào hỏi và giới thiệu bản thân",
+  "Gia đình và bạn bè",
+  "Số đếm và màu sắc",
+  "Trường học và đồ dùng học tập",
+  "Thức ăn và đồ uống",
+  "Động vật quanh em",
+  "Thời tiết và các mùa",
+  "Đồ chơi và sở thích",
+  "Ngôi nhà và các phòng",
+  "Nghề nghiệp",
+  "Đi chợ và mua sắm",
+  "Kỳ nghỉ và du lịch",
+];
+
 /** Lessons per seed syllabus: fewer than every course's session count (the editor's warning case). */
 export const SEED_SYLLABUS_LESSONS = 12;
 
@@ -652,7 +668,7 @@ function makeCare(
       syllabusId: sy.id,
       courseId: sy.courseId,
       sequenceNo: k + 1,
-      title: `Bài ${k + 1}: Chủ đề mẫu ${k + 1}`,
+      title: SEED_LESSON_TOPICS[k % SEED_LESSON_TOPICS.length],
       vocabulary: `Từ vựng mẫu của bài ${k + 1}`,
       grammar: `Ngữ pháp mẫu của bài ${k + 1}`,
       skills: "Nghe, nói",
@@ -1202,6 +1218,10 @@ export function buildSeedTenants(seed = DEFAULT_SEED): [SeedTenant, SeedTenant] 
     makeTenant(createRng(deriveSeed(seed, "tenant-b")), "b", "#047857"),
   ];
 }
+
+/** The seed teacher's own leave request (one part per branch); the seed submits it and demo scripts look it up. */
+export const SEED_LEAVE_STARTS_ON = "2027-01-11";
+export const SEED_LEAVE_ENDS_ON = "2027-01-15";
 
 export const SEED_TENANTS = buildSeedTenants();
 

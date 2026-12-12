@@ -10,6 +10,7 @@ import { signIn } from "./sign-in";
 const A = SEED.A;
 const B1 = A.branches[0].id;
 const B1_COURSE = A.records.courses.find((c) => c.branchIds.length === 1 && c.branchIds[0] === B1 && c.billingUnit === "sessions")!;
+const FIRST_LESSON = A.records.schedule.syllabusLessons.find((l) => l.courseId === B1_COURSE.id && l.sequenceNo === 1)!;
 const MONTHS_COURSE = A.records.courses.find((c) => c.billingUnit === "months")!;
 
 test("staff who manage the course add a lesson, cannot remove a taught one, and remove theirs again", async ({ page, baseURL }, info) => {
@@ -62,7 +63,10 @@ test("a teacher reads the syllabus without edit controls, with the lesson-count 
   // AC2: fewer lessons than sessions is pointed out (saving stays allowed for editors).
   await expect(page.getByTestId("syllabus-mismatch")).toContainText(`${B1_COURSE.sessionCount} buổi`);
   await expect(page.getByText("Bạn chỉ có quyền xem chương trình học này.")).toBeVisible();
-  await expect(page.getByTestId("syllabus-lesson").first()).toContainText("Bài 1");
+  // The row shows the number label ("Bài học 1") and the plain seed topic as its title.
+  const first = page.getByTestId("syllabus-lesson").first();
+  await expect(first.getByRole("heading", { level: 2 })).toContainText("Bài học 1");
+  await expect(first).toContainText(FIRST_LESSON.title);
   await expect(page.getByRole("button", { name: "Lưu chương trình học" })).toHaveCount(0);
   await expect(page.getByLabel("Tên bài học")).toHaveCount(0);
 });
