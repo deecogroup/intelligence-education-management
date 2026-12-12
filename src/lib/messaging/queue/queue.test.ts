@@ -125,6 +125,9 @@ function renderValuesFor(type: MessageType): RenderValues {
       return { ...none, ...student, ...session, previousStartsAt: "2026-12-09T11:00:00Z", changeKind: "moved", changeCount: 1 };
     case "consent_request":
       return { ...none, ...student };
+    // 0135 (#378): placeholder until the worker reads previous_class_name (integrations-ai).
+    case "class_change":
+      return { ...none, ...student, ...session, branchName: "Quận 1 (Mẫu)", roomName: "Phòng 101 (Mẫu)" };
   }
 }
 
