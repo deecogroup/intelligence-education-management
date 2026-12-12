@@ -3,7 +3,7 @@
 import { PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -147,8 +147,13 @@ function BranchEditor({ b, timeZone, branchNames }: { b: AvailabilityBranchScree
   const [pending, startTransition] = useTransition();
   const [dayErrors, setDayErrors] = useState<Partial<Record<Weekday, string>>>({});
   const [dateError, setDateError] = useState(false);
+  // Days set to "Không rảnh" show as one line until opened (or touched), so the form is shorter on a phone (#359).
+  const [opened, setOpened] = useState<Set<Weekday>>(() => new Set());
+  // The day just opened by "Sửa": its status control takes focus once rendered, since the button is gone.
+  const focusDay = useRef<Weekday | null>(null);
 
   const setDay = (w: Weekday, fn: (d: DayState) => DayState) => {
+    setOpened((o) => (o.has(w) ? o : new Set(o).add(w)));
     setState((s) => ({ ...s, [w]: fn(s[w]) }));
     setFlow({ step: "edit" });
     setError(null);
@@ -244,11 +249,33 @@ function BranchEditor({ b, timeZone, branchNames }: { b: AvailabilityBranchScree
             {WEEKDAYS.map((w) => {
               const s = state[w];
               const dayName = tw(String(w) as never);
+              if (s.mode === "none" && !opened.has(w) && !dayErrors[w]) {
+                return (
+                  <div key={w} className="flex min-h-touch items-center justify-between gap-2 rounded-md border px-3" data-testid="availability-day" data-weekday={w} data-collapsed="true">
+                    <p className="text-sm">
+                      <span className="font-semibold">{dayName}</span>
+                      <span className="text-muted-foreground"> · {t("form.mode.none")}</span>
+                    </p>
+                    <Button type="button" variant="ghost" size="sm" className="min-h-touch" aria-label={t("form.openDay", { day: dayName })} onClick={() => { focusDay.current = w; setOpened((o) => new Set(o).add(w)); }}>
+                      {t("form.openDayShort")}
+                    </Button>
+                  </div>
+                );
+              }
               return (
                 <fieldset key={w} className="flex flex-col gap-2 rounded-md border p-3" data-testid="availability-day" data-weekday={w}>
                   <legend className="px-1 text-sm font-semibold">{dayName}</legend>
                   <Select value={s.mode} onValueChange={(v) => setDay(w, (d) => ({ mode: v as Mode, ranges: v === "ranges" && d.ranges.length === 0 ? [{ ...DEFAULT_RANGE }] : d.ranges }))}>
-                    <SelectTrigger aria-label={t("form.dayStatus", { day: dayName })} data-testid="availability-mode">
+                    <SelectTrigger
+                      aria-label={t("form.dayStatus", { day: dayName })}
+                      data-testid="availability-mode"
+                      ref={(el) => {
+                        if (el && focusDay.current === w) {
+                          focusDay.current = null;
+                          el.focus();
+                        }
+                      }}
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

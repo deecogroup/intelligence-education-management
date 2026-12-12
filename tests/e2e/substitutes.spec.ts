@@ -156,6 +156,18 @@ test("the manager approves the leave, opens the picker from the cover list, sees
   await noOverflow(page);
   await shot(page, info, "picker-suggestions");
 
+  // The name search runs on the server and ignores accents and case (#364); clearing it brings the list back.
+  const plain = subB.fullName.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  await page.getByRole("searchbox", { name: "Tìm giáo viên theo tên" }).fill(plain);
+  await page.getByRole("button", { name: "Tìm", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]q=/);
+  await expect(page.getByTestId("candidate")).toHaveCount(1);
+  await expect(candidate(page, subB.fullName)).toBeVisible();
+  await noOverflow(page);
+  await page.getByTestId("picker-search-clear").click();
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  await expect(candidate(page, subA.fullName)).toBeVisible();
+
   // Assigning asks first.
   await a.getByTestId("candidate-assign").click();
   const dialog = page.getByTestId("substitute-confirm-dialog");

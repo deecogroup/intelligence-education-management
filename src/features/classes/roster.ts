@@ -28,6 +28,7 @@
 //   overlapping rows of one enrolment: 23P01), class_enrolment_tenant_enrolment_open_key
 //   (23505). Their refusals answer the same codes as the checks here. Defaults used: rows 23,
 //   24, 41 and 88.
+import { escapeLike } from "@/lib/sql/like";
 import { and, asc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { classEnrolment, enrolment, room, schoolClass, student, tenant, type ClassEnrolmentTag, type Tx } from "@/db";
@@ -220,7 +221,6 @@ const searchSchema = z.strictObject({
     .transform((s) => (s ?? "").normalize("NFC").trim().replace(/\s+/g, " ")),
 });
 
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /** Roster rows that keep an enrolment from another placement: this class at all, or any class not left by `day`. */
 const placedCondition = (tenantId: string, classId: string, day: string): SQL =>

@@ -783,9 +783,6 @@
       "branch_in_use": "Giáo viên còn lớp hoặc buổi học sắp tới tại chi nhánh này. Vui lòng đổi giáo viên của các lớp đó trước khi bỏ chi nhánh.",
       "link_needs_all_branches": "Chỉ chủ trung tâm hoặc người quản lý tất cả chi nhánh dạy của giáo viên này mới đổi được người dùng liên kết."
     },
-    "class": {
-      "room_double_booked": "Phòng học này vừa được dùng cho lớp hoặc lượt đặt phòng khác trong khung giờ này. Vui lòng chọn phòng khác hoặc đổi giờ học."
-    },
     "class_sessions": {
       "taught": "Buổi học này đã dạy nên không dời hoặc hủy được.",
       "has_attendance": "Buổi học này đã có điểm danh nên không dời hoặc hủy được.",
@@ -799,6 +796,7 @@
       "branch_not_allowed": "Chỉ chủ trung tâm hoặc người quản lý cả hai chi nhánh mới thêm được chi nhánh cho giáo viên."
     },
     "classes": {
+      "room_double_booked": "Trùng lịch: phòng học này vừa được dùng cho lớp hoặc lượt đặt phòng khác trong khung giờ này. Vui lòng chọn phòng khác hoặc đổi giờ học.",
       "clashes": "Lớp bị trùng lịch. Vui lòng xem danh sách trùng lịch bên dưới rồi đổi giáo viên, phòng học hoặc lịch học.",
       "clash_override_not_allowed": "Chỉ quản lý chi nhánh hoặc chủ trung tâm được lưu lớp khi bị trùng lịch giáo viên hoặc học viên. Vui lòng nhờ quản lý chi nhánh lưu lớp này.",
       "code_taken": "Chi nhánh đã có lớp học với mã lớp này. Vui lòng nhập mã khác.",
@@ -6794,6 +6792,8 @@
       "to": "Đến",
       "addRange": "Thêm khung giờ",
       "removeRange": "Xóa khung giờ {n} của {day}",
+      "openDay": "Sửa lịch rảnh {day}",
+      "openDayShort": "Sửa",
       "timeError": "Giờ kết thúc phải sau giờ bắt đầu.",
       "save": "Lưu lịch rảnh",
       "saving": "Đang lưu…",
@@ -7234,6 +7234,14 @@
     "othersHint": "Các giáo viên còn lại của trung tâm, kèm lý do chưa được gợi ý.",
     "othersEmpty": "Không còn giáo viên nào khác.",
     "noTeachers": "Trung tâm chưa có giáo viên nào khác để chọn.",
+    "search": {
+      "label": "Tìm giáo viên theo tên",
+      "placeholder": "Nhập tên giáo viên",
+      "submit": "Tìm",
+      "clear": "Xóa tìm kiếm",
+      "noMatch": "Không tìm thấy giáo viên nào có tên “{q}”.",
+      "truncated": "Chỉ hiển thị {max} giáo viên đầu tiên. Hãy tìm theo tên để thu hẹp danh sách."
+    },
     "notEditable": "Buổi học này đã kết thúc, đã có điểm danh hoặc nhận xét, hoặc lớp đã đóng nên không đổi được giáo viên dạy thay.",
     "labels": {
       "otherBranch": "Chi nhánh khác",
@@ -8048,7 +8056,8 @@
     "caption": "Học viên của lớp được đề xuất vào lớp kế tiếp",
     "none": {
       "title": "Chưa có đề xuất lớp kế tiếp",
-      "body": "Cần có quy tắc gia hạn đã chọn khóa kế tiếp tại chi nhánh này, và lớp chưa kết thúc, vẫn còn buổi học."
+      "body": "Cần có quy tắc gia hạn đã chọn khóa kế tiếp tại chi nhánh này, và lớp chưa kết thúc, vẫn còn buổi học.",
+      "successor": "Lớp kế tiếp:"
     },
     "notYet": {
       "title": "Đề xuất lớp kế tiếp sẽ hiện từ ngày {date}",
