@@ -11,7 +11,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { addDays, localToUtc, mondayOf } from "@/features/classes/plan";
 import { createClass, previewClassClashes, updateClass } from "@/features/classes/service";
-import { checkClashes } from "@/features/clashes/service";
+import { checkClashes, checkClashesMany } from "@/features/clashes/service";
 import type { Clash, ClashDraft, ClashReport, ProposedSession } from "@/features/clashes/types";
 import { createRoomBooking } from "@/features/room-bookings/service";
 import type { StaffContext } from "@/lib/auth/session";
@@ -291,6 +291,74 @@ describe("student clashes (defaults row 224)", () => {
     expect(of(seen.noOverlap, "student")).toEqual([]);
     expect(of(seen.newClass, "student")).toEqual([]);
     expect(of(seen.added, "student")).toHaveLength(1);
+  });
+});
+
+describe("checkClashesMany (#462)", () => {
+  const sessionId = async (tx: Tx, classId: string, seq: number) => (await rows<{ id: string }>(tx, sql`select id::text from class_session where class_id = ${classId} and sequence_no = ${seq}`))[0].id;
+
+  it("two drafts at different branches, one teacher: each sees its own branch's session by name and the other branch only as busy; equal to checking each alone", async () => {
+    const c = owner(); // holds both branches
+    const seen = await rolledBack(c, async (tx) => {
+      await addSession(tx, { classId: TN1A.id, branchId: B1, seq: 901, from: "10:00", to: "11:00", teacherId: T1.id, roomId: R101.id });
+      await addSession(tx, { classId: TN1B.id, branchId: B2, seq: 902, from: "10:00", to: "11:00", teacherId: T1.id, roomId: R202.id });
+      const d1 = draft([proposed("10:30", "11:30", { teacherId: T1.id })], { branchId: B1, kinds: ["teacher"] });
+      const d2 = draft([proposed("10:30", "11:30", { teacherId: T1.id })], { branchId: B2, kinds: ["teacher"] });
+      return { many: await checkClashesMany(tx, c, [d1, d2]), one: [await checkClashes(tx, c, d1), await checkClashes(tx, c, d2)] };
+    });
+    expect(seen.many).toEqual(seen.one);
+    const [r1, r2] = seen.many;
+    for (const r of [r1, r2]) expect(of(r, "teacher").map((x) => x.otherBranch).sort()).toEqual([false, true]);
+    // Same branch: named. Other branch: busy, with no class, id, room or time.
+    const own = (r: ClashReport) => of(r, "teacher").find((x) => !x.otherBranch)!.with;
+    expect(own(r1)).toEqual({ kind: "session", classSessionId: expect.any(String), classId: TN1A.id, className: TN1A.name, classCode: "TN1-A", startsAt: iso(at("10:00")), endsAt: iso(at("11:00")), role: "teacher" });
+    expect(own(r2)).toMatchObject({ kind: "session", classId: TN1B.id, className: TN1B.name });
+    const hidden = (r: ClashReport, secrets: string[]) => {
+      const busy = of(r, "teacher").find((x) => x.otherBranch)!;
+      expect(busy.with).toEqual({ kind: "busy" });
+      for (const secret of secrets) expect(JSON.stringify(busy)).not.toContain(secret);
+    };
+    hidden(r1, [TN1B.name, "TN1-B", TN1B.id, R202.id, B2]);
+    hidden(r2, [TN1A.name, "TN1-A", TN1A.id, R101.id, B1]);
+  });
+
+  it("hiddenFrom, room: a draft does not see the session of itself or a later draft, and sees an earlier draft's", async () => {
+    const c = owner();
+    const seen = await rolledBack(c, async (tx) => {
+      await addSession(tx, { classId: GTB1.id, branchId: B1, seq: 901, from: "09:00", to: "10:00", roomId: R101.id, teacherId: T2.id });
+      const id = await sessionId(tx, GTB1.id, 901);
+      const d = () => draft([proposed("09:30", "10:30", { roomId: R101.id })], { kinds: ["room"] });
+      const none = await checkClashesMany(tx, c, [d(), d()]);
+      const hidden0 = await checkClashesMany(tx, c, [d(), d()], { hiddenFrom: new Map([[id, 0]]) });
+      const hidden1 = await checkClashesMany(tx, c, [d(), d()], { hiddenFrom: new Map([[id, 1]]) });
+      return { none, hidden0, hidden1 };
+    });
+    expect(seen.none.map((r) => of(r, "room").length)).toEqual([1, 1]);
+    expect(seen.hidden0.map((r) => of(r, "room").length)).toEqual([0, 1]);
+    expect(seen.hidden1.map((r) => of(r, "room").length)).toEqual([0, 0]);
+  });
+
+  it("hiddenFrom, students: same rule for the other place of a student", async () => {
+    const c = owner();
+    const seen = await rolledBack(c, async (tx) => {
+      const [st] = await rows<{ student_id: string }>(
+        tx,
+        sql`select e.student_id::text from class_enrolment e join student s on s.id = e.student_id where e.class_id = ${TN1A.id} and e.left_on is null order by s.student_code limit 1`,
+      );
+      await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on, tag)
+        values (${A.id}, ${B1}, ${GTB1.id}, null, ${st.student_id}, ${DAY}, ${DAY}, 'trial')`);
+      await addSession(tx, { classId: GTB1.id, branchId: B1, seq: 901, from: "17:00", to: "18:30", roomId: R102.id, teacherId: T2.id });
+      const id = await sessionId(tx, GTB1.id, 901);
+      const d = () => draft([proposed("17:30", "19:00")], { kinds: ["student"], studentIds: [st.student_id] });
+      return {
+        none: await checkClashesMany(tx, c, [d(), d()]),
+        hidden0: await checkClashesMany(tx, c, [d(), d()], { hiddenFrom: new Map([[id, 0]]) }),
+        hidden1: await checkClashesMany(tx, c, [d(), d()], { hiddenFrom: new Map([[id, 1]]) }),
+      };
+    });
+    expect(seen.none.map((r) => of(r, "student").length)).toEqual([1, 1]);
+    expect(seen.hidden0.map((r) => of(r, "student").length)).toEqual([0, 1]);
+    expect(seen.hidden1.map((r) => of(r, "student").length)).toEqual([0, 0]);
   });
 });
 
