@@ -1041,7 +1041,7 @@ export type ScheduleFixture = { studentId: string; enrolmentId: string; priceVnd
  */
 export async function insertScheduleFixture(
   t: SeedCenter,
-  input: { code: string; fullName: string; branchId: string; courseId: string; startDate: string; priceVnd: number; instalments?: { dueDate: string; amountVnd: number }[]; salespersonUserId?: string | null },
+  input: { code: string; fullName: string; branchId: string; courseId: string; startDate: string; priceVnd: number; instalments?: { dueDate: string; amountVnd: number }[]; salespersonUserId?: string | null; endDate?: string | null },
 ): Promise<ScheduleFixture> {
   return asOwner(t, async (tx) => {
     const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
@@ -1049,8 +1049,8 @@ export async function insertScheduleFixture(
       sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${input.code}, ${input.fullName}) returning id`,
     );
     const e = await one<{ id: string }>(
-      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, source, salesperson_user_id)
-          values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, ${input.startDate}, 'manual', ${input.salespersonUserId ?? null}) returning id`,
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date, source, salesperson_user_id)
+          values (${t.id}, ${input.branchId}, ${s.id}, ${input.courseId}, ${input.startDate}, ${input.endDate ?? null}::date, 'manual', ${input.salespersonUserId ?? null}) returning id`,
     );
     await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
       values (${t.id}, ${input.branchId}, ${e.id}, 1,
@@ -2581,13 +2581,29 @@ export async function deletePromotionsNamed(t: SeedCenter, names: string[]): Pro
  */
 export async function insertPromotionFixture(
   t: SeedCenter,
-  input: { name: string; status: "draft" | "active"; branchIds: string[]; validFrom: string; validTo?: string | null; percentBp?: number; amountVnd?: number; combinable?: boolean; usageLimit?: number | null },
+  input: {
+    name: string;
+    status: "draft" | "active";
+    branchIds: string[];
+    validFrom: string;
+    validTo?: string | null;
+    percentBp?: number;
+    amountVnd?: number;
+    combinable?: boolean;
+    usageLimit?: number | null;
+    /** #112: `sibling` or `early_renewal` (with `renewalWindowDays`); standard by default. */
+    kind?: "standard" | "sibling" | "early_renewal";
+    renewalWindowDays?: number;
+    /** Restricts the promotion to these courses (all courses by default). */
+    courseIds?: string[];
+  },
 ): Promise<string> {
   return asOwner(t, async (tx) => {
     const amount = input.amountVnd !== undefined;
-    const [row] = (await tx.execute(sql`insert into promotion (tenant_id, name, discount_type, percent_bp, amount_vnd, all_courses, valid_from, valid_to, status, combinable, usage_limit)
-      values (${t.id}, ${input.name}, ${amount ? "amount" : "percent"}, ${amount ? null : (input.percentBp ?? 500)}, ${amount ? input.amountVnd! : null}, true, ${input.validFrom}::date, ${input.validTo ?? null}::date, ${input.status}, ${input.combinable ?? false}, ${input.usageLimit ?? null}) returning id`)) as unknown as { id: string }[];
+    const [row] = (await tx.execute(sql`insert into promotion (tenant_id, name, kind, renewal_window_days, discount_type, percent_bp, amount_vnd, all_courses, valid_from, valid_to, status, combinable, usage_limit)
+      values (${t.id}, ${input.name}, ${input.kind ?? "standard"}, ${input.kind === "early_renewal" ? (input.renewalWindowDays ?? 14) : null}, ${amount ? "amount" : "percent"}, ${amount ? null : (input.percentBp ?? 500)}, ${amount ? input.amountVnd! : null}, ${input.courseIds === undefined}, ${input.validFrom}::date, ${input.validTo ?? null}::date, ${input.status}, ${input.combinable ?? false}, ${input.usageLimit ?? null}) returning id`)) as unknown as { id: string }[];
     for (const b of input.branchIds) await tx.execute(sql`insert into promotion_branch (tenant_id, promotion_id, branch_id) values (${t.id}, ${row.id}, ${b})`);
+    for (const c of input.courseIds ?? []) await tx.execute(sql`insert into promotion_course (tenant_id, promotion_id, course_id) values (${t.id}, ${row.id}, ${c})`);
     return row.id;
   });
 }
@@ -3793,4 +3809,138 @@ export async function enrolmentOfStudents(t: SeedCenter, studentIds: string[]): 
     }[],
   );
   return new Map(rows.map((r) => [r.student_id, r.id]));
+}
+
+
+// ===== Sibling and early-renewal discounts (issue #112) ===========================================
+
+/** A course of sessions offered at one branch with a fee there, so a promotion can be scoped to it. Remove with deleteCoursesNamed after detachPromotionCourses. */
+export async function insertPricedCourse(t: SeedCenter, input: { name: string; branchId: string; feeVnd: number }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [c] = (await tx.execute(
+      sql`insert into course (tenant_id, name, billing_unit, session_count, session_minutes) values (${t.id}, ${input.name}, 'sessions', 12, 90) returning id`,
+    )) as unknown as { id: string }[];
+    await tx.execute(sql`insert into course_branch (tenant_id, course_id, branch_id) values (${t.id}, ${c.id}, ${input.branchId})`);
+    await tx.execute(sql`insert into course_fee (tenant_id, course_id, branch_id, fee_vnd) values (${t.id}, ${c.id}, ${input.branchId}, ${input.feeVnd})`);
+    return c.id;
+  });
+}
+
+/** Removes the course links of the promotions of a course (they are ended by then), so the course can be removed. */
+export async function detachPromotionCourses(t: SeedCenter, courseId: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from promotion_course where tenant_id = ${t.id} and course_id = ${courseId}`);
+  });
+}
+
+/** Removes every enrolment in a course (discount lines and prices go with them). */
+export async function deleteEnrolmentsInCourse(t: SeedCenter, courseId: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from enrolment where tenant_id = ${t.id} and course_id = ${courseId}`);
+  });
+}
+
+/** Sets the end date of an enrolment (a course of sessions has none until one is recorded). */
+export async function setEnrolmentEndDate(t: SeedCenter, enrolmentId: string, endDate: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update enrolment set end_date = ${endDate}::date where id = ${enrolmentId}`);
+  });
+}
+
+/** The kind and window of a promotion by exact name. */
+export async function promotionKindOf(t: SeedCenter, name: string): Promise<{ id: string; kind: string; renewal_window_days: number | null; status: string } | null> {
+  return asOwner(t, async (tx) => {
+    const r = (await tx.execute(sql`select id, kind, renewal_window_days, status from promotion where tenant_id = ${t.id} and name = ${name}`)) as unknown as { id: string; kind: string; renewal_window_days: number | null; status: string }[];
+    return r[0] ?? null;
+  });
+}
+
+/** The discount lines of an enrolment with their conditions, as the owner. */
+export async function discountConditionsOf(t: SeedCenter, enrolmentId: string): Promise<{ promotion_id: string; amount_vnd: string; condition_enrolment_id: string | null; pay_by: string | null }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(sql`select promotion_id, amount_vnd, condition_enrolment_id, pay_by::text as pay_by from enrolment_discount where enrolment_id = ${enrolmentId} order by created_at`)) as unknown as {
+      promotion_id: string;
+      amount_vnd: string;
+      condition_enrolment_id: string | null;
+      pay_by: string | null;
+    }[],
+  );
+}
+
+/** A fake student with no enrolment (the younger child of a family fixture). Remove with deleteBareStudent. */
+export async function insertBareStudent(t: SeedCenter, input: { code: string; fullName: string; branchId: string }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [s] = (await tx.execute(sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${t.id}, ${input.branchId}, ${input.code}, ${input.fullName}) returning id`)) as unknown as { id: string }[];
+    return s.id;
+  });
+}
+
+/** Removes a student made by insertBareStudent (enrolments made for it by a test go first, see deleteEnrolmentsInCourse). */
+export async function deleteBareStudent(t: SeedCenter, studentId: string | undefined): Promise<void> {
+  if (!studentId) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from enrolment where student_id = ${studentId}`);
+    await tx.execute(sql`delete from student where id = ${studentId}`);
+  });
+}
+
+/** An active enrolment of an existing student (no price), optionally with an end date; removed with deleteBareStudent. */
+export async function addEnrolmentTo(t: SeedCenter, input: { studentId: string; branchId: string; courseId: string; startDate: string; endDate?: string | null }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [e] = (await tx.execute(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date, source)
+          values (${t.id}, ${input.branchId}, ${input.studentId}, ${input.courseId}, ${input.startDate}::date, ${input.endDate ?? null}::date, 'manual') returning id`,
+    )) as unknown as { id: string }[];
+    return e.id;
+  });
+}
+
+/** Makes fake promotions combinable (as the owner). */
+export async function setPromotionsCombinable(t: SeedCenter, ids: string[]): Promise<void> {
+  await asOwner(t, async (tx) => {
+    for (const id of ids) await tx.execute(sql`update promotion set combinable = true, version = version + 1 where id = ${id}`);
+  });
+}
+
+/** One fake parent linked to several students (siblings share a guardian, defaults row 334). Remove with removeSharedGuardian. */
+export async function addSharedGuardian(t: SeedCenter, studentIds: string[], input: { fullName: string; phone: string }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [g] = (await tx.execute(sql`insert into guardian (tenant_id, full_name, phone) values (${t.id}, ${input.fullName}, ${input.phone}) returning id`)) as unknown as { id: string }[];
+    for (const s of studentIds) await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship, is_primary) values (${t.id}, ${s}, ${g.id}, 'mother', true)`);
+    return g.id;
+  });
+}
+
+export async function removeSharedGuardian(t: SeedCenter, guardianId: string | undefined): Promise<void> {
+  if (!guardianId) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from student_guardian where guardian_id = ${guardianId}`);
+    await tx.execute(sql`delete from guardian where id = ${guardianId}`);
+  });
+}
+
+/**
+ * Removes the renewal rows, renewal follow-up tasks and their audit entries of the students' enrolments (the
+ * renewal sync opens one for a course ending soon, and a renewal points at the enrolment that renewed it), so the
+ * enrolments can be removed.
+ */
+export async function clearRenewalsOfStudents(t: SeedCenter, studentIds: string[]): Promise<void> {
+  if (studentIds.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove renewal rows (see .env.example)");
+  await withRlsLifted(
+    ownerUrl,
+    ["follow_up_task", "audit_log", "renewal"],
+    async (q) => {
+      const enrolments = ((await q`select id from enrolment where tenant_id = ${t.id} and student_id in ${q(studentIds)}`) as unknown as { id: string }[]).map((r) => r.id);
+      if (enrolments.length === 0) return;
+      const renewals = ((await q`select id from renewal where tenant_id = ${t.id} and (enrolment_id in ${q(enrolments)} or renewed_enrolment_id in ${q(enrolments)})`) as unknown as { id: string }[]).map((r) => r.id);
+      const tasks = ((await q`select id from follow_up_task where tenant_id = ${t.id} and enrolment_id in ${q(enrolments)} and kind = 'renewal'`) as unknown as { id: string }[]).map((r) => r.id);
+      const ids = [...renewals, ...tasks];
+      await q`delete from audit_log where tenant_id = ${t.id} and (data->>'enrolmentId' in ${q(enrolments)} ${ids.length ? q`or entity_id in ${q(ids)}` : q``})`;
+      await q`delete from follow_up_task where tenant_id = ${t.id} and enrolment_id in ${q(enrolments)} and kind = 'renewal'`;
+      await q`delete from renewal where tenant_id = ${t.id} and (enrolment_id in ${q(enrolments)} or renewed_enrolment_id in ${q(enrolments)})`;
+    },
+    { renewalSyncOf: t.id },
+  );
 }

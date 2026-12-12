@@ -68,3 +68,28 @@ describe("the server schema", () => {
     expect(isIsoDate("2026-12-9")).toBe(false);
   });
 });
+
+describe("promotion kind and early-renewal window (#112)", () => {
+  it("a standard draft sends no window", () => {
+    expect(parsePromotionDraft(draft())).toMatchObject({ ok: true, body: { kind: "standard", renewalWindowDays: null } });
+  });
+  it("a sibling promotion needs no window", () => {
+    expect(parsePromotionDraft(draft({ kind: "sibling", renewalWindowDays: "30" }))).toMatchObject({ ok: true, body: { kind: "sibling", renewalWindowDays: null } });
+  });
+  it("early renewal needs a window of 1-365 days", () => {
+    expect(parsePromotionDraft(draft({ kind: "early_renewal", renewalWindowDays: "14" }))).toMatchObject({ ok: true, body: { kind: "early_renewal", renewalWindowDays: 14 } });
+    expect(parsePromotionDraft(draft({ kind: "early_renewal", renewalWindowDays: "365" })).ok).toBe(true);
+    for (const bad of ["", "0", "366", "1.5", "abc", "-3"]) {
+      const r = parsePromotionDraft(draft({ kind: "early_renewal", renewalWindowDays: bad }));
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.errors.renewalWindowDays).toBeDefined();
+    }
+  });
+  it("the server schema refuses a window on other kinds and none on early renewal", () => {
+    const base = { ...(parsePromotionDraft(draft()) as { ok: true; body: object }).body };
+    expect(createPromotionSchema.safeParse({ status: "draft", body: { ...base, kind: "sibling", renewalWindowDays: 10 } }).success).toBe(false);
+    expect(createPromotionSchema.safeParse({ status: "draft", body: { ...base, kind: "early_renewal", renewalWindowDays: null } }).success).toBe(false);
+    expect(createPromotionSchema.safeParse({ status: "draft", body: { ...base, kind: "early_renewal", renewalWindowDays: 10 } }).success).toBe(true);
+    expect(createPromotionSchema.safeParse({ status: "draft", body: base }).success).toBe(true);
+  });
+});

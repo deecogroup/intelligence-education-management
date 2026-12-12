@@ -6102,6 +6102,7 @@ the failure at once (the action rolls back), as the service does today for the f
 | Postgres error | When | `Result` |
 |---|---|---|
 | 23514 `enrolment_discount_promotion_unavailable` | expired, withdrawn, not at the branch / course since the quote (AC5); a sibling / early-renewal promotion (never offered by the app) | `enrolments.promotion_unavailable` (409; UI refreshes the quote) |
+| 23514 `enrolment_discount_condition_not_met` (0138, #112) | a sibling / early-renewal condition no longer holds, or the line's condition columns differ from the database's | `enrolments.promotion_unavailable` (409; UI refreshes the quote) |
 | 23514 `enrolment_discount_usage_limit` | last use taken by someone else | `enrolments.promotion_used_up` (409; refresh) |
 | 23514 `enrolment_discount_not_combinable` | combinable flag changed since the quote | `enrolments.promotions_not_combinable` (409; refresh) |
 | 23514 `enrolment_price_list_price_fee` | fee changed since the read (unchanged) | `conflict.stale` |

@@ -15,13 +15,38 @@ export type QuotePromotion = {
   validTo: string | null;
   usageLimit: number | null;
   timesUsed: number;
+  /** Early renewal only (#112): days before the current course's last day the window opens. null otherwise. */
+  renewalWindowDays: number | null;
 };
+
+/** What the database found for the student today (app_promotion_conditions, #112). Ids and dates only. */
+export type QuoteConditions = {
+  /** The day the quote is for (tenant zone) = app_promotion_conditions.as_of. */
+  today: string;
+  /** name null: the sibling is at a branch the caller cannot see. */
+  sibling: { enrolmentId: string; studentId: string; studentName: string | null } | null;
+  current: { enrolmentId: string; endsOn: string } | null;
+};
+
+/** The reason a conditional promotion applies (staff only, defaults row 339). */
+export type QuoteCondition =
+  | { kind: "sibling"; enrolmentId: string; studentId: string; studentName: string | null }
+  | { kind: "early_renewal"; enrolmentId: string; endsOn: string; windowOpensOn: string };
+
+export const NO_CONDITIONS: QuoteConditions = { today: "1970-01-01", sibling: null, current: null };
+
+/** ISO date minus days, calendar arithmetic in UTC. */
+function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
 export type QuoteDisabledReason =
   | "not_combinable" // another selected promotion, or this one, is not combinable (AC2)
   | "no_value" // its value on this list price rounds to 0 dong
   | "nothing_left" // the promotions already selected take the price to 0
-  | "needs_conditions"; // sibling / early_renewal: conditions are #112's, not offered yet
+  | "conditions_not_met"; // sibling / early_renewal: the student does not qualify today (#112)
 
 export type QuoteOption = QuotePromotion & {
   /** What it gives on the list price alone. */
@@ -29,9 +54,13 @@ export type QuoteOption = QuotePromotion & {
   selected: boolean;
   /** null = can be ticked / unticked. */
   disabledReason: QuoteDisabledReason | null;
+  /** kind !== "standard": ticked by itself when its condition holds (row 338). */
+  automatic: boolean;
+  /** The reason (staff only); early_renewal also when the window is not open yet. */
+  condition: QuoteCondition | null;
 };
 
-export type QuoteLine = { promotionId: string; amountVnd: number };
+export type QuoteLine = { promotionId: string; amountVnd: number; conditionEnrolmentId: string | null; payBy: string | null };
 
 export type Quote = {
   listPriceVnd: number;
@@ -42,7 +71,7 @@ export type Quote = {
   agreedPriceVnd: number;
 };
 
-export type QuoteError = "promotion_unavailable" | "not_combinable" | "no_value" | "nothing_left" | "needs_conditions";
+export type QuoteError = "promotion_unavailable" | "not_combinable" | "no_value" | "nothing_left" | "conditions_not_met";
 
 export type QuoteResult = { ok: true; quote: Quote } | { ok: false; error: QuoteError; promotionId: string };
 
@@ -54,23 +83,61 @@ export function promotionValue(listPriceVnd: number, p: Pick<QuotePromotion, "di
   return Math.min(roundVnd(BigInt(listPriceVnd) * BigInt(bp), BigInt(10000), rounding), listPriceVnd);
 }
 
+type Met = { met: boolean; condition: QuoteCondition | null };
+
+function conditionOf(p: QuotePromotion, c: QuoteConditions): Met {
+  if (p.kind === "sibling") {
+    return c.sibling
+      ? { met: true, condition: { kind: "sibling", enrolmentId: c.sibling.enrolmentId, studentId: c.sibling.studentId, studentName: c.sibling.studentName } }
+      : { met: false, condition: null };
+  }
+  if (p.kind === "early_renewal") {
+    if (!c.current || p.renewalWindowDays === null) return { met: false, condition: null };
+    const windowOpensOn = addDays(c.current.endsOn, -p.renewalWindowDays);
+    return {
+      met: windowOpensOn <= c.today && c.today <= c.current.endsOn,
+      condition: { kind: "early_renewal", enrolmentId: c.current.enrolmentId, endsOn: c.current.endsOn, windowOpensOn },
+    };
+  }
+  return { met: true, condition: null };
+}
+
+/** The automatic selection (defaults row 338): met conditional promotions, the most valuable first, while combinable. */
+export function autoSelection(input: { listPriceVnd: number; promotions: readonly QuotePromotion[]; conditions: QuoteConditions; rounding: VndRoundingRule }): string[] {
+  const { listPriceVnd, rounding, conditions } = input;
+  const candidates = input.promotions
+    .map((p, index) => ({ p, index, value: promotionValue(listPriceVnd, p, rounding) }))
+    .filter((v) => v.p.kind !== "standard" && v.value > 0 && conditionOf(v.p, conditions).met)
+    .sort((a, b) => b.value - a.value || a.index - b.index);
+  const taken: typeof candidates = [];
+  let left = listPriceVnd;
+  for (const v of candidates) {
+    if (taken.length > 0 && (!v.p.combinable || taken.some((t) => !t.p.combinable))) continue;
+    if (left === 0) continue;
+    taken.push(v);
+    left -= Math.min(v.value, left);
+  }
+  return taken.map((v) => v.p.promotionId);
+}
+
 export function computeQuote(input: {
   listPriceVnd: number;
   promotions: readonly QuotePromotion[];
   selectedIds: readonly string[];
+  conditions: QuoteConditions;
   rounding: VndRoundingRule;
 }): QuoteResult {
-  const { listPriceVnd, promotions, rounding } = input;
+  const { listPriceVnd, promotions, rounding, conditions } = input;
   if (!Number.isSafeInteger(listPriceVnd) || listPriceVnd < 0) throw new RangeError("computeQuote: listPriceVnd must be an integer >= 0");
   const selectedSet = new Set(input.selectedIds);
   const known = new Set(promotions.map((p) => p.promotionId));
   for (const id of selectedSet) if (!known.has(id)) return { ok: false, error: "promotion_unavailable", promotionId: id };
 
-  const valued = promotions.map((p) => ({ p, value: promotionValue(listPriceVnd, p, rounding), selected: selectedSet.has(p.promotionId) }));
+  const valued = promotions.map((p) => ({ p, value: promotionValue(listPriceVnd, p, rounding), selected: selectedSet.has(p.promotionId), cond: conditionOf(p, conditions) }));
   const chosen = valued.filter((v) => v.selected);
 
-  const needs = chosen.find((v) => v.p.kind !== "standard");
-  if (needs) return { ok: false, error: "needs_conditions", promotionId: needs.p.promotionId };
+  const unmet = chosen.find((v) => !v.cond.met);
+  if (unmet) return { ok: false, error: "conditions_not_met", promotionId: unmet.p.promotionId };
   if (chosen.length > 1) {
     const blocker = chosen.find((v) => !v.p.combinable);
     if (blocker) return { ok: false, error: "not_combinable", promotionId: blocker.p.promotionId };
@@ -82,20 +149,21 @@ export function computeQuote(input: {
     if (v.value === 0) return { ok: false, error: "no_value", promotionId: v.p.promotionId };
     const amountVnd = Math.min(v.value, left);
     if (amountVnd === 0) return { ok: false, error: "nothing_left", promotionId: v.p.promotionId };
-    lines.push({ promotionId: v.p.promotionId, amountVnd });
+    const c = v.cond.condition;
+    lines.push({ promotionId: v.p.promotionId, amountVnd, conditionEnrolmentId: c ? c.enrolmentId : null, payBy: c?.kind === "early_renewal" ? c.endsOn : null });
     left -= amountVnd;
   }
 
   const anyBlocking = chosen.length > 0 && chosen.some((v) => !v.p.combinable);
   const options: QuoteOption[] = valued.map((v) => {
     let disabledReason: QuoteDisabledReason | null = null;
-    if (v.p.kind !== "standard") disabledReason = "needs_conditions";
+    if (!v.cond.met) disabledReason = "conditions_not_met";
     else if (!v.selected) {
       if (chosen.length > 0 && (!v.p.combinable || anyBlocking)) disabledReason = "not_combinable";
       else if (v.value === 0) disabledReason = "no_value";
       else if (left === 0) disabledReason = "nothing_left";
     }
-    return { ...v.p, valueVnd: v.value, selected: v.selected, disabledReason };
+    return { ...v.p, valueVnd: v.value, selected: v.selected, disabledReason, automatic: v.p.kind !== "standard", condition: v.cond.condition };
   });
 
   return { ok: true, quote: { listPriceVnd, options, lines, discountVnd: listPriceVnd - left, agreedPriceVnd: left } };

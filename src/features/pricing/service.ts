@@ -4,7 +4,8 @@
 // - The branch is the student's and the day is today in the tenant's zone, both decided here (AC1).
 // - Owner, branch managers and sales of the branch may ask; the accountant, HR and teachers get an
 //   audited 403 (AC6, row 203). A student the user cannot see is not_found.
-// - Only promotions of kind `standard` can be applied; the others are listed as needs_conditions (#112).
+// - Sibling and early-renewal promotions apply when their conditions hold (#112, rows 334-340): the
+//   database reports the conditions (app_promotion_conditions); an absent selection = automatic ones.
 // - Read-only: no locks and no audit entry; the saved enrolment is audited.
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -14,7 +15,7 @@ import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { getVndRoundingRule } from "@/lib/money/round";
 import type { VndRoundingRule } from "@/lib/money/round-core";
 import { tenantToday } from "@/lib/tenancy/today";
-import { computeQuote, type Quote, type QuoteError, type QuotePromotion, type QuoteResult } from "./quote";
+import { autoSelection, computeQuote, type Quote, type QuoteConditions, type QuoteError, type QuotePromotion, type QuoteResult } from "./quote";
 
 export type PricingDeps = { tx: Tx; now?: () => Date };
 
@@ -32,13 +33,18 @@ export type PriceQuote = {
   promotions: QuotePromotion[];
   /** computeQuote(fee, promotions, the valid part of the selection); null without a fee. */
   quote: Quote | null;
+  /** The sibling / current-enrolment facts the conditional promotions are judged on (staff only). */
+  conditions: QuoteConditions;
+  /** The automatic selection (row 338); the form ticks these on the first quote. */
+  autoSelectedIds: string[];
   selectionError: { error: QuoteError; promotionId: string } | null;
 };
 
 const quoteSchema = z.strictObject({
   studentId: z.uuid(),
   courseId: z.uuid(),
-  selectedPromotionIds: z.array(z.uuid()).max(10).default([]),
+  /** Absent = the automatic selection; present (also empty) = exactly that. */
+  selectedPromotionIds: z.array(z.uuid()).max(10).optional(),
 });
 
 type ApplicableRow = {
@@ -54,6 +60,32 @@ type ApplicableRow = {
   times_used: number;
 };
 
+type ConditionsRow = {
+  as_of: string;
+  sibling_enrolment_id: string | null;
+  sibling_student_id: string | null;
+  current_enrolment_id: string | null;
+  current_ends_on: string | null;
+};
+
+/**
+ * The student's conditions for sibling and early-renewal promotions (`app_promotion_conditions`,
+ * 0138). The sibling's name is read under row security: null when the sibling studies at a branch
+ * the caller cannot see. Callers have authorized the enrolment of this student.
+ */
+async function readConditions(tx: Tx, studentId: string, today: string): Promise<QuoteConditions> {
+  const rows = (await tx.execute(sql`select * from app_promotion_conditions(${studentId}::uuid)`)) as unknown as ConditionsRow[];
+  const r = rows[0];
+  if (!r) return { today, sibling: null, current: null };
+  let sibling: QuoteConditions["sibling"] = null;
+  if (r.sibling_enrolment_id && r.sibling_student_id) {
+    const [n] = await tx.select({ fullName: student.fullName }).from(student).where(eq(student.id, r.sibling_student_id));
+    sibling = { enrolmentId: r.sibling_enrolment_id, studentId: r.sibling_student_id, studentName: n?.fullName ?? null };
+  }
+  const current = r.current_enrolment_id && r.current_ends_on ? { enrolmentId: r.current_enrolment_id, endsOn: String(r.current_ends_on).slice(0, 10) } : null;
+  return { today: String(r.as_of).slice(0, 10), sibling, current };
+}
+
 /**
  * The promotions applicable today at the branch for the course (`app_promotions_applicable`, the
  * function behind listApplicablePromotions, #110), in the shape the quote works on. No permission
@@ -61,6 +93,12 @@ type ApplicableRow = {
  */
 async function readApplicable(tx: Tx, branchId: string, courseId: string): Promise<QuotePromotion[]> {
   const rows = (await tx.execute(sql`select * from app_promotions_applicable(${branchId}::uuid, ${courseId}::uuid)`)) as unknown as ApplicableRow[];
+  const windows = new Map<string, number | null>();
+  if (rows.length > 0) {
+    const ids = sql.join(rows.map((r) => sql`${r.promotion_id}::uuid`), sql`, `);
+    const w = (await tx.execute(sql`select id, renewal_window_days from promotion where id in (${ids})`)) as unknown as { id: string; renewal_window_days: number | null }[];
+    for (const x of w) windows.set(x.id, x.renewal_window_days);
+  }
   return rows.map((r) => ({
     promotionId: r.promotion_id,
     name: r.name,
@@ -72,6 +110,7 @@ async function readApplicable(tx: Tx, branchId: string, courseId: string): Promi
     validTo: r.valid_to === null ? null : String(r.valid_to).slice(0, 10),
     usageLimit: r.usage_limit,
     timesUsed: r.times_used,
+    renewalWindowDays: windows.get(r.promotion_id) ?? null,
   }));
 }
 
@@ -99,21 +138,23 @@ export async function quotePrice(deps: PricingDeps, ctx: PermissionContext, raw:
   const [{ today }, rounding] = await Promise.all([tenantToday(deps, ctx.tenantId), getVndRoundingRule(tx)]);
   const base = { studentId: s.id, branchId: s.branchId, courseId: c.id, today, rounding };
   const feeVnd = c.feeVnd ?? null;
-  if (feeVnd === null) return ok({ ...base, feeVnd, promotions: [], quote: null, selectionError: null });
+  if (feeVnd === null) return ok({ ...base, feeVnd, promotions: [], quote: null, conditions: { today, sibling: null, current: null }, autoSelectedIds: [], selectionError: null });
 
   const promotions = await readApplicable(tx, s.branchId, c.id);
-  let selected = [...new Set(input.selectedPromotionIds)];
+  const conditions = await readConditions(tx, s.id, today);
+  const autoSelectedIds = autoSelection({ listPriceVnd: feeVnd, promotions, conditions, rounding });
+  let selected = [...new Set(input.selectedPromotionIds ?? autoSelectedIds)];
   let selectionError: PriceQuote["selectionError"] = null;
-  let result: QuoteResult = computeQuote({ listPriceVnd: feeVnd, promotions, selectedIds: selected, rounding });
+  let result: QuoteResult = computeQuote({ listPriceVnd: feeVnd, promotions, selectedIds: selected, conditions, rounding });
   // An invalid selection: the quote of the selection without the offending promotion, plus the reason.
   for (let i = 0; !result.ok && i <= selected.length; i++) {
     selectionError ??= { error: result.error, promotionId: result.promotionId };
     const drop = result.promotionId;
     selected = selected.filter((id) => id !== drop);
-    result = computeQuote({ listPriceVnd: feeVnd, promotions, selectedIds: selected, rounding });
+    result = computeQuote({ listPriceVnd: feeVnd, promotions, selectedIds: selected, conditions, rounding });
   }
   if (!result.ok) return fail("internal");
-  return ok({ ...base, feeVnd, promotions, quote: result.quote, selectionError });
+  return ok({ ...base, feeVnd, promotions, quote: result.quote, conditions, autoSelectedIds, selectionError });
 }
 
 /**
@@ -123,8 +164,10 @@ export async function quotePrice(deps: PricingDeps, ctx: PermissionContext, raw:
  */
 export async function priceDecision(
   tx: Tx,
-  input: { branchId: string; courseId: string; listPriceVnd: number; promotionIds: string[] },
+  input: { branchId: string; studentId: string; courseId: string; listPriceVnd: number; promotionIds: string[] },
 ): Promise<QuoteResult> {
   const promotions = await readApplicable(tx, input.branchId, input.courseId);
-  return computeQuote({ listPriceVnd: input.listPriceVnd, promotions, selectedIds: input.promotionIds, rounding: await getVndRoundingRule(tx) });
+  // No row = a student the caller cannot see: nothing is met, so the fallback day does not matter.
+  const conditions = await readConditions(tx, input.studentId, new Date().toISOString().slice(0, 10));
+  return computeQuote({ listPriceVnd: input.listPriceVnd, promotions, selectedIds: input.promotionIds, conditions, rounding: await getVndRoundingRule(tx) });
 }
