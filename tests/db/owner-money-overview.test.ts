@@ -102,7 +102,7 @@ async function fixture(tx: Tx) {
 async function promotion(tx: Tx) {
   const saved = await createPromotion({ tx }, ctx("owner"), {
     status: "active",
-    body: { name: "Ưu đãi tổng quan (mẫu)", discountType: "percent", percentBp: 1000, amountVnd: null, allCourses: true, courseIds: [], allBranches: false, branchIds: [B1, B2], validFrom: TODAY, validTo: null, combinable: true, usageLimit: null },
+    body: { name: "Ưu đãi tổng quan (mẫu)", kind: "standard", discountType: "percent", percentBp: 1000, amountVnd: null, allCourses: true, courseIds: [], allBranches: false, branchIds: [B1, B2], validFrom: TODAY, validTo: null, combinable: true, usageLimit: null },
   });
   if (!saved.ok) throw new Error(JSON.stringify(saved));
   return saved.data.promotionId;

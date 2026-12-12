@@ -30,6 +30,7 @@ import { REAPPLY_0133, ROLLBACK_0133 } from "./rollback-0133";
 import { ROLLBACK_0135 } from "./rollback-0135";
 import { CLEAR_0136, DOWN_0136, REAPPLY_0136, ROLLBACK_0136, UP_0136 } from "./rollback-0136";
 import { DOWN_0137, REAPPLY_0137, ROLLBACK_0137, UP_0137 } from "./rollback-0137";
+import { REAPPLY_0138, ROLLBACK_0138 } from "./rollback-0138";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -464,8 +465,9 @@ describe("rollback of 0137 (drizzle/down/0137_slice_c_review_fixes.sql)", () => 
   });
 
   it("is chained newest first: ROLLBACK_0136 runs ROLLBACK_0137 first and REAPPLY_0136 re-applies it last", async () => {
-    expect(ROLLBACK_0137).toBe(DOWN_0137);
-    expect(REAPPLY_0137).toBe(UP_0137);
+    // 0138 (#112, idx 107) is newer: ROLLBACK_0137 runs it first and REAPPLY_0137 re-applies it last.
+    expect(ROLLBACK_0137).toBe(`${ROLLBACK_0138}\n${DOWN_0137}`);
+    expect(REAPPLY_0137).toBe(`${UP_0137}\n${REAPPLY_0138}`);
     expect(ROLLBACK_0136).toBe(`${ROLLBACK_0137}\n${CLEAR_0136}\n${DOWN_0136}`);
     expect(REAPPLY_0136).toBe(`${UP_0136}\n${REAPPLY_0137}`);
     // Older chains reach 0137 once, only through 0136 (0135's included).

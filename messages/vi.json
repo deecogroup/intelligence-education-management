@@ -1834,12 +1834,19 @@
         "notCombinableFlag": "không cộng dồn với ưu đãi khác",
         "finalPrice": "Học phí áp dụng sau ưu đãi",
         "saving": "Đã giảm {amount} so với học phí niêm yết.",
+        "automatic": "Tự động",
+        "reason": {
+          "sibling": "Anh/chị/em: {name}",
+          "siblingOtherBranch": "Có anh/chị/em đang học ở chi nhánh khác",
+          "earlyRenewal": "Khóa hiện tại kết thúc {endsOn}; thanh toán đến hết ngày {payBy}",
+          "earlyRenewalSoon": "Khóa hiện tại kết thúc {endsOn}; ưu đãi áp dụng từ {opensOn}"
+        },
         "priceLocked": "Đang áp dụng ưu đãi nên không nhập học phí riêng được. Bỏ chọn ưu đãi để nhập.",
         "disabled": {
           "not_combinable": "Không cộng dồn được với ưu đãi đã chọn.",
           "no_value": "Ưu đãi này không giảm được đồng nào cho học phí này.",
           "nothing_left": "Học phí đã được giảm hết, không áp dụng thêm được.",
-          "needs_conditions": "Ưu đãi này cần điều kiện riêng nên chưa chọn được ở đây.",
+          "conditions_not_met": "Học viên chưa đủ điều kiện nhận ưu đãi này.",
           "override": "Đang nhập học phí áp dụng riêng nên không chọn ưu đãi. Xóa học phí đã nhập để chọn."
         }
       },
@@ -3051,7 +3058,14 @@
     "title": "Lịch đóng học phí",
     "subtitle": "{name} · {code} · {branch}",
     "enrolment": "Ghi danh",
+    "discountReason": {
+      "sibling": "Anh/chị/em: {name}",
+      "siblingOtherBranch": "Có anh/chị/em đang học ở chi nhánh khác",
+      "earlyRenewal": "Gia hạn sớm, thanh toán đến hết ngày {payBy}",
+      "late": "Chưa thanh toán đủ đến hết ngày {payBy}"
+    },
     "fields": {
+      "discounts": "Ưu đãi",
       "course": "Khóa học",
       "branch": "Chi nhánh",
       "startDate": "Ngày bắt đầu",
@@ -6323,6 +6337,7 @@
       "sibling": "Ưu đãi anh chị em",
       "early_renewal": "Ưu đãi gia hạn sớm"
     },
+    "windowDays": "trong {days} ngày trước khi khóa kết thúc",
     "empty": {
       "title": "Chưa có ưu đãi nào",
       "description": "Bấm “Thêm ưu đãi” để tạo ưu đãi đầu tiên.",
@@ -6330,6 +6345,20 @@
       "filtered": "Không có ưu đãi nào ở trạng thái này."
     },
     "form": {
+      "kind": "Loại ưu đãi",
+      "kinds": {
+        "standard": "Ưu đãi thường",
+        "sibling": "Ưu đãi anh chị em",
+        "early_renewal": "Ưu đãi gia hạn sớm"
+      },
+      "kindHints": {
+        "standard": "Nhân viên tự chọn khi ghi danh.",
+        "sibling": "Tự áp dụng cho học viên có anh/chị/em đang học (kể cả ở chi nhánh khác). Con đầu vẫn đóng học phí đầy đủ.",
+        "early_renewal": "Tự áp dụng khi khóa hiện tại của học viên sắp kết thúc trong số ngày bên dưới."
+      },
+      "kindLocked": "Loại ưu đãi và số ngày chỉ đổi được khi ưu đãi còn là bản nháp.",
+      "renewalWindowDays": "Số ngày trước khi khóa kết thúc",
+      "renewalWindowHint": "Từ 1 đến {max} ngày, tính đến hết ngày cuối của khóa hiện tại.",
       "name": "Tên ưu đãi",
       "nameHint": "Ví dụ: Ưu đãi đăng ký sớm (mẫu)",
       "type": "Loại giảm",

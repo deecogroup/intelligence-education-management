@@ -101,6 +101,8 @@ export type PromotionItem = {
   id: string;
   name: string;
   kind: PromotionKind;
+  /** Early renewal only (#112). */
+  renewalWindowDays: number | null;
   status: PromotionStatus;
   /** What it is today in the center's time zone (computed by the database, nothing stored). */
   state: PromotionState;
@@ -202,11 +204,11 @@ export async function listPromotions(deps: PromotionDeps, ctx: PermissionContext
   const promotions: PromotionItem[] = rows.map(({ p, state }) => {
     const branches = (branchesOf.get(p.id) ?? []).map((b) => ({ id: b.id, name: b.name }));
     const mine = isManager && p.status === "draft" && branches.length > 0 && branches.every((b) => ctx.branchIds.includes(b.id));
-    const standard = p.kind === "standard";
     return {
       id: p.id,
       name: p.name,
       kind: p.kind,
+      renewalWindowDays: p.renewalWindowDays,
       status: p.status,
       state,
       discountType: p.discountType,
@@ -222,7 +224,7 @@ export async function listPromotions(deps: PromotionDeps, ctx: PermissionContext
       usageLimit: p.usageLimit,
       timesUsed: p.timesUsed,
       version: p.version,
-      canEdit: standard && p.status !== "withdrawn" && (isOwner || mine),
+      canEdit: p.status !== "withdrawn" && (isOwner || mine),
       canActivate: isOwner && (p.status === "draft" || p.status === "withdrawn"),
       canWithdraw: isOwner && p.status === "active" && (state === "active" || state === "scheduled"),
       canDelete: (isOwner || mine) && p.timesUsed === 0,
@@ -322,9 +324,10 @@ async function resolveBranches(tx: Tx, ctx: PermissionContext, body: PromotionBo
 
 const courseIdsOf = (body: PromotionBody): string[] => (body.allCourses ? [] : [...new Set(body.courseIds.map((c) => c.toLowerCase()))].sort());
 
-const termsAudit = (p: Pick<PromotionRow, "status" | "kind" | "discountType" | "percentBp" | "amountVnd" | "allCourses" | "validFrom" | "validTo" | "combinable" | "usageLimit">, t: Terms) => ({
+const termsAudit = (p: Pick<PromotionRow, "status" | "kind" | "renewalWindowDays" | "discountType" | "percentBp" | "amountVnd" | "allCourses" | "validFrom" | "validTo" | "combinable" | "usageLimit">, t: Terms) => ({
   status: p.status,
   kind: p.kind,
+  renewalWindowDays: p.renewalWindowDays,
   discountType: p.discountType,
   percentBp: p.percentBp,
   amountVnd: p.amountVnd,
@@ -380,7 +383,8 @@ export async function createPromotion(deps: PromotionDeps, ctx: PermissionContex
         .values({
           tenantId: ctx.tenantId,
           name: body.name,
-          kind: "standard",
+          kind: body.kind,
+          renewalWindowDays: body.kind === "early_renewal" ? body.renewalWindowDays : null,
           discountType: body.discountType,
           percentBp: body.discountType === "percent" ? body.percentBp : null,
           amountVnd: body.discountType === "amount" ? body.amountVnd : null,
@@ -422,7 +426,10 @@ export async function updatePromotion(deps: PromotionDeps, ctx: PermissionContex
   if (!row) return fail("not_found");
   const before = await loadTerms(tx, ctx, id);
   if (!managerMayTouch(ctx, row, before)) throw refuse(ctx);
-  if (row.kind !== "standard" || row.status === "withdrawn") return fail("promotion.not_editable");
+  if (row.status === "withdrawn") return fail("promotion.not_editable");
+  // The kind and the window decide who qualifies: changed only while nothing is offered yet (#112).
+  const nextWindow = body.kind === "early_renewal" ? body.renewalWindowDays : null;
+  if (row.status !== "draft" && (body.kind !== row.kind || nextWindow !== row.renewalWindowDays)) return fail("promotion.not_editable");
   if (row.version !== version) return fail("conflict.stale");
   if (body.usageLimit !== null && body.usageLimit < row.timesUsed) return fail("validation.invalid", { fields: { usageLimit: "promotion.usage_below_used" } });
   const branchIds = await resolveBranches(tx, ctx, body);
@@ -431,6 +438,8 @@ export async function updatePromotion(deps: PromotionDeps, ctx: PermissionContex
 
   const next = {
     name: body.name,
+    kind: body.kind,
+    renewalWindowDays: nextWindow,
     discountType: body.discountType,
     percentBp: body.discountType === "percent" ? body.percentBp : null,
     amountVnd: body.discountType === "amount" ? body.amountVnd : null,
@@ -442,6 +451,8 @@ export async function updatePromotion(deps: PromotionDeps, ctx: PermissionContex
   };
   const fields: PromotionAuditField[] = [];
   if (next.name !== row.name) fields.push("name");
+  if (next.kind !== row.kind) fields.push("kind");
+  if (next.renewalWindowDays !== row.renewalWindowDays) fields.push("renewalWindowDays");
   if (next.discountType !== row.discountType) fields.push("discountType");
   if (next.percentBp !== row.percentBp || next.amountVnd !== row.amountVnd) fields.push("value");
   if (next.allCourses !== row.allCourses || !sameList(after.courseIds, before.courseIds)) fields.push("courses");
