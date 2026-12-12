@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPromotionSchema, emptyPromotionDraft, fieldErrorsOf, formatPercentBp, isIsoDate, parsePercentTyped, parsePromotionDraft, type PromotionDraft } from "./form";
+import { createPromotionSchema, updatePromotionSchema, emptyPromotionDraft, fieldErrorsOf, formatPercentBp, isIsoDate, parsePercentTyped, parsePromotionDraft, type PromotionDraft } from "./form";
 
 const B1 = "00000000-0000-4000-8000-00000000a011";
 const C1 = "00000000-0000-4000-8000-00000000a0c1";
@@ -51,7 +51,7 @@ describe("the form as typed", () => {
 });
 
 describe("the server schema", () => {
-  const body = { name: "A", discountType: "percent", percentBp: 10001, amountVnd: null, allCourses: true, courseIds: [], allBranches: true, branchIds: [], validFrom: "2026-12-09", validTo: null, combinable: false, usageLimit: null };
+  const body = { name: "A", kind: "standard", discountType: "percent", percentBp: 10001, amountVnd: null, allCourses: true, courseIds: [], allBranches: true, branchIds: [], validFrom: "2026-12-09", validTo: null, combinable: false, usageLimit: null };
   it("names the field, not the wrapper, and refuses a percent above 10000 basis points", () => {
     const r = createPromotionSchema.safeParse({ status: "draft", body });
     expect(r.success).toBe(false);
@@ -70,6 +70,15 @@ describe("the server schema", () => {
 });
 
 describe("promotion kind and early-renewal window (#112)", () => {
+  it("an update or create body without kind is refused (no silent default to standard)", () => {
+    const r = parsePromotionDraft(draft({ kind: "sibling" }));
+    if (!r.ok) throw new Error("expected ok");
+    const noKind: Partial<typeof r.body> = { ...r.body };
+    delete noKind.kind;
+    expect(updatePromotionSchema.safeParse({ promotionId: B1, version: 0, body: noKind }).success).toBe(false);
+    expect(updatePromotionSchema.safeParse({ promotionId: B1, version: 0, body: r.body }).success).toBe(true);
+    expect(createPromotionSchema.safeParse({ status: "draft", body: noKind }).success).toBe(false);
+  });
   it("a standard draft sends no window", () => {
     expect(parsePromotionDraft(draft())).toMatchObject({ ok: true, body: { kind: "standard", renewalWindowDays: null } });
   });

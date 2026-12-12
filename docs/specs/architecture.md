@@ -11685,7 +11685,7 @@ the service, the two forms and the price-section reason.
    without `selectedPromotionIds`, so automatic promotions arrive ticked (row 338); afterwards the
    client recomputes with `computeQuote` as today. Automatic options show a "Tự động" mark and the
    reason line: sibling "Anh/chị/em: <tên>" (or "ở chi nhánh khác"), early renewal "Khoá hiện tại
-   kết thúc <ngày>; thanh toán trước <ngày>" (wording from `ux-content`, strings in i18n). Only
+   kết thúc <ngày>; thanh toán đến hết ngày <ngày>" (wording from `ux-content`, strings in i18n). Only
    staff reach this screen; the reason is never put in a portal DTO or a message.
 
 4. **Promotion form** (`src/features/promotions/form.ts`, `service.ts`): a kind selector

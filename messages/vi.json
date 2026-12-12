@@ -1837,7 +1837,7 @@
         "reason": {
           "sibling": "Anh/chị/em: {name}",
           "siblingOtherBranch": "Có anh/chị/em đang học ở chi nhánh khác",
-          "earlyRenewal": "Khóa hiện tại kết thúc {endsOn}; thanh toán trước {payBy}",
+          "earlyRenewal": "Khóa hiện tại kết thúc {endsOn}; thanh toán đến hết ngày {payBy}",
           "earlyRenewalSoon": "Khóa hiện tại kết thúc {endsOn}; ưu đãi áp dụng từ {opensOn}"
         },
         "priceLocked": "Đang áp dụng ưu đãi nên không nhập học phí riêng được. Bỏ chọn ưu đãi để nhập.",
@@ -3060,8 +3060,8 @@
     "discountReason": {
       "sibling": "Anh/chị/em: {name}",
       "siblingOtherBranch": "Có anh/chị/em đang học ở chi nhánh khác",
-      "earlyRenewal": "Gia hạn sớm, thanh toán trước {payBy}",
-      "late": "Chưa thanh toán đủ trước {payBy}"
+      "earlyRenewal": "Gia hạn sớm, thanh toán đến hết ngày {payBy}",
+      "late": "Chưa thanh toán đủ đến hết ngày {payBy}"
     },
     "fields": {
       "discounts": "Ưu đãi",

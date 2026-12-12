@@ -43,7 +43,7 @@ export const promotionBodySchema = z
   .strictObject({
     name: z.string().trim().min(1, "validation.required").max(PROMOTION_NAME_MAX, "validation.too_long"),
     /** Standard, sibling or early renewal (#112). Changeable only while the promotion is a draft. */
-    kind: z.enum(PROMOTION_KINDS).default("standard"),
+    kind: z.enum(PROMOTION_KINDS, "validation.required"),
     /** Early renewal only: 1-365 days; null for the other kinds. */
     renewalWindowDays: z.int("validation.invalid").min(1, "validation.invalid").max(MAX_RENEWAL_WINDOW_DAYS, "validation.invalid").nullable().default(null),
     discountType: z.enum(PROMOTION_DISCOUNT_TYPES),

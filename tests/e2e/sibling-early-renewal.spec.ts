@@ -306,7 +306,7 @@ test("AC2, AC3: a student whose course ends within the window sees early renewal
   const o = offer(page, early.name);
   await expect(o.getByRole("checkbox")).toBeChecked();
   await expect(o.getByTestId("enrol-promotion-auto")).toBeVisible();
-  await expect(o.getByTestId("enrol-promotion-condition")).toHaveText(`Khóa hiện tại kết thúc ${formatDate(inside.endsOn)}; thanh toán trước ${formatDate(inside.endsOn)}`);
+  await expect(o.getByTestId("enrol-promotion-condition")).toHaveText(`Khóa hiện tại kết thúc ${formatDate(inside.endsOn)}; thanh toán đến hết ngày ${formatDate(inside.endsOn)}`);
   expect(await finalPrice(page)).toBe(FEE - pct(1500));
   await noOverflow(page);
   await shot(page, info, "enrol-early-renewal-auto");
@@ -317,7 +317,7 @@ test("AC2, AC3: a student whose course ends within the window sees early renewal
   const lines = await discountConditionsOf(A, use.lines[0].enrolmentId);
   expect(lines[0]).toMatchObject({ condition_enrolment_id: inside.enrolmentId, pay_by: inside.endsOn });
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${inside.studentId}/enrolments/${use.lines[0].enrolmentId}`));
-  await expect(page.getByTestId("enrolment-discount-reason")).toHaveText(`Gia hạn sớm, thanh toán trước ${formatDate(inside.endsOn)}`);
+  await expect(page.getByTestId("enrolment-discount-reason")).toHaveText(`Gia hạn sớm, thanh toán đến hết ngày ${formatDate(inside.endsOn)}`);
   // Paid late is flagged only after the pay-by day has passed: not yet.
   await expect(page.getByTestId("enrolment-discount-late")).toHaveCount(0);
 });

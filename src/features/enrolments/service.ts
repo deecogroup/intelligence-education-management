@@ -441,7 +441,7 @@ export async function createEnrolment(
   // The owner's own price (a different agreed price) takes no promotions.
   let lines: QuoteLine[] = [];
   if (fee !== null && agreed === fee) {
-    const decision = await priceDecision(tx, { branchId: s.branchId, studentId: s.id, courseId: c.id, listPriceVnd: fee, promotionIds: input.promotionIds });
+    const decision = await priceDecision(tx, { branchId: s.branchId, studentId: s.id, courseId: c.id, listPriceVnd: fee, promotionIds: input.promotionIds, today });
     if (!decision.ok) {
       return fail(decision.error === "not_combinable" ? "enrolments.promotions_not_combinable" : "enrolments.promotion_unavailable", {
         meta: { promotionId: decision.promotionId },

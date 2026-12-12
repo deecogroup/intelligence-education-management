@@ -73,6 +73,7 @@ const ok = <T,>(r: { ok: boolean; data?: T; error?: unknown }): T => {
 };
 const body = (extra: Record<string, unknown> = {}) => ({
   name: "Ưu đãi QA (mẫu)",
+  kind: "standard",
   discountType: "percent",
   percentBp: 1000,
   amountVnd: null,

@@ -9,7 +9,7 @@
 // - Read-only: no locks and no audit entry; the saved enrolment is audited.
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { course, courseBranch, courseFee, student, type Tx } from "@/db";
+import { course, courseBranch, courseFee, enrolment, student, type Tx } from "@/db";
 import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { getVndRoundingRule } from "@/lib/money/round";
@@ -79,7 +79,13 @@ async function readConditions(tx: Tx, studentId: string, today: string): Promise
   if (!r) return { today, sibling: null, current: null };
   let sibling: QuoteConditions["sibling"] = null;
   if (r.sibling_enrolment_id && r.sibling_student_id) {
-    const [n] = await tx.select({ fullName: student.fullName }).from(student).where(eq(student.id, r.sibling_student_id));
+    // Same rule as the enrolment page (describeDiscountLines): the name shows only when the caller can
+    // see the sibling's enrolment (its branch) and the student, both under row security.
+    const [n] = await tx
+      .select({ fullName: student.fullName })
+      .from(enrolment)
+      .innerJoin(student, and(eq(student.tenantId, enrolment.tenantId), eq(student.id, enrolment.studentId)))
+      .where(eq(enrolment.id, r.sibling_enrolment_id));
     sibling = { enrolmentId: r.sibling_enrolment_id, studentId: r.sibling_student_id, studentName: n?.fullName ?? null };
   }
   const current = r.current_enrolment_id && r.current_ends_on ? { enrolmentId: r.current_enrolment_id, endsOn: String(r.current_ends_on).slice(0, 10) } : null;
@@ -164,10 +170,10 @@ export async function quotePrice(deps: PricingDeps, ctx: PermissionContext, raw:
  */
 export async function priceDecision(
   tx: Tx,
-  input: { branchId: string; studentId: string; courseId: string; listPriceVnd: number; promotionIds: string[] },
+  input: { branchId: string; studentId: string; courseId: string; listPriceVnd: number; promotionIds: string[]; today: string },
 ): Promise<QuoteResult> {
   const promotions = await readApplicable(tx, input.branchId, input.courseId);
-  // No row = a student the caller cannot see: nothing is met, so the fallback day does not matter.
-  const conditions = await readConditions(tx, input.studentId, new Date().toISOString().slice(0, 10));
+  // `today` is the tenant's day (tenantToday); the conditions row carries its own as_of when present.
+  const conditions = await readConditions(tx, input.studentId, input.today);
   return computeQuote({ listPriceVnd: input.listPriceVnd, promotions, selectedIds: input.promotionIds, conditions, rounding: await getVndRoundingRule(tx) });
 }
