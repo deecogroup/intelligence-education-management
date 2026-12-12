@@ -1219,6 +1219,10 @@ export function buildSeedTenants(seed = DEFAULT_SEED): [SeedTenant, SeedTenant] 
   ];
 }
 
+/** The seed teacher's own leave request (one part per branch); the seed submits it and demo scripts look it up. */
+export const SEED_LEAVE_STARTS_ON = "2027-01-11";
+export const SEED_LEAVE_ENDS_ON = "2027-01-15";
+
 export const SEED_TENANTS = buildSeedTenants();
 
 /**

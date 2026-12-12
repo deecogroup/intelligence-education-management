@@ -53,7 +53,8 @@ try {
   // Typical extra slots: a weekday evening for teachers who teach in the evening, and a weekend slot.
   const [t1, t2, t3] = sc.teachers;
   const [b1, b2] = tenant.branches.map((b) => b.id);
-  want(t1.id, b1, 5, toMin("18:00"), toMin("21:00"));
+  // Tuesday: teacher 1 teaches only Mon/Wed at branch 1 and Fri at branch 2, so this overlaps no class.
+  want(t1.id, b1, 2, toMin("18:00"), toMin("21:00"));
   want(t2.id, b1, 6, toMin("08:00"), toMin("12:00"));
   want(t2.id, b1, 1, toMin("18:00"), toMin("21:00"));
   want(t1.id, b2, 6, toMin("13:00"), toMin("17:00"));
@@ -64,6 +65,8 @@ try {
     for (const w of wanted.values()) {
       const had = (await tx.execute(sql`select 1 from teacher_availability where tenant_id = ${tenant.id} and teacher_id = ${w.teacherId}::uuid and branch_id = ${w.branchId}::uuid and weekday = ${w.weekday} and kind = 'available' and start_time = ${toHhmm(w.start)}::time and end_time = ${toHhmm(w.end)}::time limit 1`)) as unknown as unknown[];
       if (had.length > 0) continue;
+      // Deliberate, demo-only: a direct insert skips saveAvailabilityWeek (cross-branch and travel-buffer checks, audit
+      // log). Never copy this into app code; the app must always go through saveAvailabilityWeek.
       await tx.execute(sql`insert into teacher_availability (tenant_id, teacher_id, branch_id, weekday, kind, start_time, end_time, valid_from, valid_to)
         values (${tenant.id}, ${w.teacherId}, ${w.branchId}, ${w.weekday}, 'available', ${toHhmm(w.start)}, ${toHhmm(w.end)}, '2026-11-01', null)`);
       added++;

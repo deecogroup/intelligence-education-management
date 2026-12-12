@@ -12,7 +12,7 @@ import { sql } from "drizzle-orm";
 import { createDb } from "../../src/db/client";
 import { withTenant } from "../../src/db/tenant";
 import { decideLeavePart } from "../../src/features/leave/decisions";
-import { SEED_TENANTS } from "../db/seed-data.mts";
+import { SEED_LEAVE_STARTS_ON, SEED_TENANTS } from "../db/seed-data.mts";
 import { CENTER } from "./lib.mts";
 
 const dbUrl = process.env.DATABASE_URL;
@@ -40,8 +40,10 @@ try {
       select p.id::text, p.version, p.branch_id::text, p.status
         from leave_request_part p
         join leave_request r on r.id = p.leave_request_id
-       where p.tenant_id = ${tenant.id} and r.teacher_id = ${teacherId}::uuid and r.starts_on = '2027-01-11'
+       where p.tenant_id = ${tenant.id} and r.teacher_id = ${teacherId}::uuid and r.starts_on = ${SEED_LEAVE_STARTS_ON}::date
        order by p.branch_id`)) as unknown as Part[];
+    // Fail loudly if the seed's leave is missing (wrong or unseeded database); decided parts are fine.
+    if (parts.length === 0) throw new Error(`demo-leave-decisions: no leave part found for the seed request starting ${SEED_LEAVE_STARTS_ON}; is the database seeded?`);
     const [{ n }] = (await tx.execute(sql`select count(*)::int as n from leave_request_part where tenant_id = ${tenant.id} and status = 'approved'`)) as unknown as { n: number }[];
     const decide = async (p: Part | undefined, decision: "approved" | "declined", note: string) => {
       if (!p || p.status !== "pending") return;
