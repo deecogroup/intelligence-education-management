@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { deleteClassesCoded, SEED } from "./db";
+import { deleteClassesCoded, deleteClassesCodedLike, SEED } from "./db";
 import { signIn } from "./sign-in";
 
 // Classes (issue #37) on the seeded fake center A, at 375 and 1280 px: a branch manager
@@ -16,6 +16,11 @@ const room101 = rooms.find((r) => r.branchId === B1.id && r.capacity === 12)!;
 const room201 = rooms.find((r) => r.branchId !== B1.id && r.capacity === 12)!;
 
 const created: string[] = [];
+// A killed run leaves its classes (and so its room windows) behind: remove this project's and repeat's own
+// leftovers first. The prefix includes the project and repeat, so a parallel project's classes stay.
+test.beforeAll(async ({}, info) => {
+  for (const who of ["bm", "sales"]) await deleteClassesCodedLike(SEED.A, `E2E-${who}-${info.project.name}${info.repeatEachIndex}-`);
+});
 // Each class is removed when its test ends, so a repeated run finds the room free again.
 test.afterEach(async () => {
   await deleteClassesCoded(SEED.A, created.splice(0));
@@ -25,7 +30,13 @@ test.afterEach(async () => {
 // 18:00-19:30 and Phòng 201 holds LT-T on Saturday 08:00-10:00 until the end of March 2027, and the
 // phone and desktop projects (and repeated runs) run this file in parallel. So each project and
 // repeat creates its classes in its own window of the same two rooms, free of seeded sessions.
-const windowIndex = (info: TestInfo) => (info.project.name === "phone" ? 0 : 1) + 2 * info.repeatEachIndex;
+const windowIndex = (info: TestInfo) => {
+  if (!["phone", "desktop"].includes(info.project.name)) throw new Error(`classes.spec has no window for the project ${info.project.name}`);
+  const i = (info.project.name === "phone" ? 0 : 1) + 2 * info.repeatEachIndex;
+  // One window per project and repeat; more would share a window and collide in the room (0086).
+  if (i >= WEEKLY.length || i >= SATURDAY.length) throw new Error(`classes.spec has windows for ${Math.min(WEEKLY.length, SATURDAY.length) / 2} repeats; add windows to run more with --repeat-each`);
+  return i;
+};
 const WEEKLY = [
   { days: [1, 3], start: "20:00", end: "21:30", clashStart: "20:30", clashEnd: "21:30" },
   { days: [2, 4], start: "18:00", end: "19:30", clashStart: "19:00", clashEnd: "20:00" },

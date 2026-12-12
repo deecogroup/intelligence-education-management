@@ -402,6 +402,76 @@ describe("the substitute is the owner's and branch managers' (#364 item 1)", () 
   });
 });
 
+describe("the caller's context survives a failure inside the definers that borrow the system one (#450 item 3)", () => {
+  // Both take the system actor with set_config(..., true) and put the caller's values back at the end.
+  // A failure in between must not leave the system context to the caller: the change is transaction-local,
+  // so rolling the failed statement back (a savepoint, as every service write has) restores it.
+  /** Runs `fn` in a savepoint that must fail; returns the error text. */
+  async function failing(tx: Tx, fn: () => Promise<unknown>): Promise<string> {
+    try {
+      await tx.transaction(async (sp) => {
+        void sp;
+        await fn();
+      });
+    } catch (e) {
+      const c = (e as { cause?: { message?: string; where?: string } }).cause;
+      // The message and the PL/pgSQL call stack: the stack names the function that failed.
+      return `${c?.message ?? (e as Error).message}\n${c?.where ?? ""}`;
+    }
+    throw new Error("expected the statement to fail");
+  }
+
+  it("app_enrolment_end: a failure while the credits are released (version overflow) leaves the accountant's context in place", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const f = await fixture(tx);
+      const day = addDays(TODAY, 5);
+      const s = await session(tx, f, 1, day, "09:00");
+      await book(tx, f, s.id, day);
+      // The release adds 1 to the credit's version: at the integer maximum it overflows after the context was switched.
+      await tx.execute(sql`update makeup_credit set version = 2147483647 where id = ${f.creditId}`);
+      await as(tx, ctx("owner"));
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'refunds.approval_required', 'false'::jsonb)
+                           on conflict (tenant_id, key) do update set value = excluded.value`);
+      await as(tx, ctx("accountant"));
+      const before = await settings(tx);
+      const error = await failing(tx, () =>
+        tx.execute(sql`select status from app_request_refund(${f.enrolmentId}::uuid, 0::bigint, 0::bigint, null::integer, true, ${addDays(TODAY, 1)}::date,
+          'Gia đình chuyển nhà (mẫu)', 'cash', now(), gen_random_uuid())`),
+      );
+      return { before, error, after: await settings(tx) };
+    });
+    expect(r.error).toMatch(/out of range/);
+    expect(r.error).toMatch(/function app_enrolment_end\b/);
+    expect(r.before).toEqual({ actor: "user", role: "accountant", user_id: user("accountant").id, branches: user("accountant").branchIds.join(",") });
+    expect(r.after).toEqual(r.before);
+  });
+
+  it("class_session_makeup_reminder_shift: a failure while the reminder is shifted (time out of range) leaves the branch manager's context in place", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const f = await fixture(tx);
+      const day = addDays(TODAY, 5);
+      const s = await session(tx, f, 1, day, "08:00");
+      await book(tx, f, s.id, day);
+      await as(tx, SYSTEM);
+      // A queued reminder at the end of time: adding the five hours of the move overflows after the context was switched.
+      await tx.execute(
+        sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id, occasion, status, send_after)
+            values (${A.id}, ${B1}, 'makeup_reminder', 'student', ${f.studentId}, 'class_session', ${s.id}, '', 'queued', '294276-12-31 22:00:00+00')`,
+      );
+      await as(tx, ctx("branch_manager"));
+      const before = await settings(tx);
+      const error = await failing(tx, () =>
+        tx.execute(sql`update class_session set starts_at = starts_at + interval '5 hours', ends_at = ends_at + interval '5 hours', version = version + 1 where id = ${s.id}`),
+      );
+      return { before, error, after: await settings(tx) };
+    });
+    expect(r.error).toMatch(/out of range/);
+    expect(r.error).toMatch(/function class_session_makeup_reminder_shift\b/);
+    expect(r.before).toEqual({ actor: "user", role: "branch_manager", user_id: user("branch_manager").id, branches: B1 });
+    expect(r.after).toEqual(r.before);
+  });
+});
+
 describe("rollback of 0137 (drizzle/down/0137_slice_c_review_fixes.sql)", () => {
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
