@@ -200,7 +200,9 @@ async function teacherClashes(tx: Tx, ctx: PermissionContext, locals: Local[], b
   const bookingsOf = new Map<string, { id: string; purpose: RoomBookingPurpose; startsAt: string; endsAt: string }[]>();
   for (const b of bookings) {
     const key = `${b.teacher_id}|${b.branch_id}`;
-    bookingsOf.set(key, [...(bookingsOf.get(key) ?? []), { id: b.id, purpose: b.purpose, startsAt: iso(b.starts_at), endsAt: iso(b.ends_at) }]);
+    const list = bookingsOf.get(key) ?? [];
+    list.push({ id: b.id, purpose: b.purpose, startsAt: iso(b.starts_at), endsAt: iso(b.ends_at) });
+    bookingsOf.set(key, list);
   }
 
   // Only the rows that really conflict (the timetable window is wider than the buffer rule).
