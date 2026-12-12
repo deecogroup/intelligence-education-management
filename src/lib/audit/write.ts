@@ -83,8 +83,21 @@ export function writeAudit(tx: Tx, entry: AuditEntry): Promise<void> {
   return insertAudit(tx, entry, null);
 }
 
+/**
+ * Writes several entries of the caller's transaction in one statement (set-based writers, #454):
+ * each entry is checked and stored exactly as `writeAudit` would, in the order given.
+ */
+export async function writeAuditMany(tx: Tx, entries: readonly AuditEntry[]): Promise<void> {
+  if (entries.length === 0) return;
+  await tx.insert(auditLog).values(entries.map((e) => auditRow(e, null)));
+}
+
 /** `tenantId` null: the transaction's tenant. Otherwise RLS refuses a mismatch with the transaction. */
 async function insertAudit(tx: Tx, entry: AuditEntry, tenantId: string | null): Promise<void> {
+  await tx.insert(auditLog).values(auditRow(entry, tenantId));
+}
+
+function auditRow(entry: AuditEntry, tenantId: string | null) {
   const e = entrySchema.parse(entry);
   const entityId = e.entityId ?? null;
   if (entityId !== null && containsPersonalData(entityId)) {
@@ -111,7 +124,7 @@ async function insertAudit(tx: Tx, entry: AuditEntry, tenantId: string | null): 
                      when ${resolvedUserId} is null then 'anonymous' else 'user' end`
           : sql`case when ${resolvedUserId} is null then 'anonymous' else 'user' end`;
 
-  await tx.insert(auditLog).values({
+  return {
     tenantId: tenantId ?? sql`app_current_tenant_id()`,
     // A branch id from another tenant (or a deleted one) would fail the foreign key and abort
     // the caller's transaction; look it up under RLS instead and store null if not found.
@@ -125,7 +138,7 @@ async function insertAudit(tx: Tx, entry: AuditEntry, tenantId: string | null): 
     requestId: requestId && REQUEST_ID.test(requestId) ? requestId : null,
     ipAddress: normalizeIp(entry.request?.ip),
     userAgent: cleanUserAgent(entry.request?.userAgent),
-  });
+  };
 }
 
 /**

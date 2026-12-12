@@ -9741,6 +9741,16 @@ runs on confirm.
    refusal and no override entry in this flow: the flag is the record (AC3). No slot: the session is
    cancelled without a replacement (`noSlot`).
 4. Per class: `relinkClassLessons`, `updatePlannedEnd` (once, not per session).
+   **Set-based (#454):** steps 3 and 4 run as a fixed number of statements however many classes the
+   batch has (the preview likewise: 19 statements for 3 or 30 classes, the confirm 30): one update
+   cancels the sessions, multi-row inserts write the cancel rows, the replacements and their rows, one
+   `checkClashesMany` checks every class after the replacements are in (each class sees only the
+   replacements of the classes before it, so the result is the one-by-one check's), one update sets the
+   flags, one insert writes the per-session entries (same order and metadata, from the helpers of
+   `session-changes.ts`), one statement relinks the lessons and one sets the planned ends. When the
+   database refuses a write (23P01 room taken, 23514 room or teacher not usable), the savepoint of
+   the batch rolls back and the classes are written one by one as described above (the retry with no
+   room or teacher needs a statement per session).
 5. One `holiday.sessions_replanned` entry with the counts when anything changed; the per-session
    `class_session.cancelled` / `.added` entries come from the helpers. `remaining` = affected count
    after the writes. The client repeats confirm with the next preview until `remaining` is 0.
