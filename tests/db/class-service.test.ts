@@ -230,13 +230,20 @@ describe("create", () => {
     const slots = [{ weekday: 6, startTime: "18:00", endTime: "19:30" }];
     const seen = await rolledBack(owner, async (tx) => {
       const first = await createClass({ tx }, owner, newClass({ code: "KT-07", slots }));
+      const countsOf = async () => ({
+        created: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from audit_log where action = 'class.created'`)).n,
+        sessions: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class_session where room_id = ${roomB1.id}`)).n,
+      });
+      const before = await countsOf();
       // Another teacher, so the room is the only clash; an override does not help a room clash.
       const second = await createClass({ tx }, owner, newClass({ code: "KT-08", teacherId: T2.id, slots: [{ weekday: 6, startTime: "19:00", endTime: "20:00" }] }));
       return {
         first,
         second,
         written: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class where code = 'KT-08'`)).n,
-        sessions: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class_session where class_id not in (select id from class)`)).n,
+        // The refused class left no audit row and no session in the room (a foreign key forbids orphans, so count the room's sessions).
+        before,
+        after: await countsOf(),
       };
     });
     expect(seen.first).toMatchObject({ ok: true });
@@ -246,7 +253,33 @@ describe("create", () => {
     expect(clashes.filter((c) => c.kind === "room").every((c) => c.severity === "block" && c.with.kind === "session" && c.with.classCode === "KT-07")).toBe(true);
     expect(clashes.some((c) => c.kind === "room")).toBe(true);
     expect(seen.written).toBe(0);
-    expect(seen.sessions).toBe(0);
+    expect(seen.before.sessions).toBeGreaterThan(0);
+    expect(seen.after).toEqual(seen.before);
+  });
+
+  it("#100: editing a class so that its room, or its pattern, overlaps another class in the room is refused as classes.clashes (a room clash) and nothing is saved", async () => {
+    const owner = ctx("owner");
+    const sat = [{ weekday: 6, startTime: "18:00", endTime: "19:30" }];
+    const seen = await rolledBack(owner, async (tx) => {
+      const first = await createClass({ tx }, owner, newClass({ code: "KT-10", slots: sat }));
+      // Another teacher and room, so the edit below is the first time the two classes share the room.
+      const second = await createClass({ tx }, owner, newClass({ code: "KT-11", teacherId: T2.id, roomId: roomB1Big.id, slots: sat }));
+      if (!first.ok || !second.ok) throw new Error(JSON.stringify({ first, second }));
+      const c2 = await find(tx, owner, second.data.id);
+      const room = await updateClass({ tx }, owner, asUpdate(c2, { roomId: roomB1.id }));
+      const pattern = await updateClass({ tx }, owner, asUpdate(c2, { slots: [{ weekday: 6, startTime: "19:00", endTime: "20:00" }], roomId: roomB1.id }));
+      // A later slot of the same day in the room it already has: no clash, saves.
+      const free = await updateClass({ tx }, owner, asUpdate(c2, { slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] }));
+      const after = await find(tx, owner, second.data.id);
+      return { room, pattern, free, c2, after };
+    });
+    for (const r of [seen.room, seen.pattern]) {
+      expect(r).toMatchObject({ ok: false, error: { code: "classes.clashes" } });
+      const clashes = (r as unknown as { error: { details: { clashes: { kind: string; with: { classCode: string } }[] } } }).error.details.clashes;
+      expect(clashes.some((c) => c.kind === "room" && c.with.classCode === "KT-10")).toBe(true);
+    }
+    expect(seen.free).toMatchObject({ ok: true });
+    expect(seen.after).toMatchObject({ roomId: roomB1Big.id, slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] });
   });
 
   it("0086 backstop: a writer that takes the room after the check (23P01) is still class.room_double_booked on roomId, with details.clashes, and nothing is written", async () => {

@@ -19,8 +19,16 @@ const tn1a = classes.find((c) => c.code === "TN1-A")!;
 const gtb1 = classes.find((c) => c.code === "GT-B1")!;
 const NOT_FOUND = "Không tìm thấy trang";
 
-/** A year of this project only (phone and desktop run in parallel); 1 January is a Monday. */
-const year = (info: TestInfo) => (isDesktop(info) ? 2035 : 2046);
+/**
+ * A year of this project and repeat only (phone and desktop run in parallel, and since 0086 two classes
+ * cannot share Phòng 102 at the same time); 1 January is a Monday in each of them, none is a leap year (the expected end date counts 24 sessions to 26 March), all in the future.
+ */
+const MONDAY_YEARS = { desktop: [2035, 2029, 2057], phone: [2046, 2063, 2074] };
+const year = (info: TestInfo) => {
+  const years = MONDAY_YEARS[isDesktop(info) ? "desktop" : "phone"];
+  if (info.repeatEachIndex >= years.length) throw new Error(`class-sessions.spec has years for ${years.length} repeats only`);
+  return years[info.repeatEachIndex];
+};
 
 const created: string[] = [];
 test.beforeAll(async ({}, info) => {

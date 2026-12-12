@@ -6462,8 +6462,9 @@ columns in `tests/db/schema-v2-schedule.test.ts`.
   overlapped before 0086 are left alone (the migration does not refuse, so a deploy cannot be
   blocked); only a change that keeps them overlapping is refused. Find them with a self-join of
   `class_session` on `(tenant_id, room_id)` with overlapping times and `status <> 'cancelled'`.
-  Builders: class create and edit, session moves and `carryTeacherAndRoom` must map `23P01
-  room_double_booking` to a field error (until #100 lands they surface as a server error);
+  Builders: class create and edit (and so `carryTeacherAndRoom` inside an edit) map `23P01
+  room_double_booking` to `class.room_double_booked` since #100; one-off session moves, cancels and
+  adds (`session-changes`) and room bookings map it the same way;
   `checkClashes` (#100) reads sessions and bookings of the room to explain a clash before saving.
 - **Busy, nothing more (defaults row 35).** The app's `SELECT` on `teacher_busy_slot` is now
   column-level, without `source_type`/`source_id`, so no role can tell a leave slot from a session
@@ -11635,7 +11636,7 @@ first and `REAPPLY_0136` (= `UP_0136` + `REAPPLY_0137`) re-applies it last, so o
      input.endDate` exists (the restore covers days of the closure that was removed). `holiday.*`
      entries are in the general audit category, readable by every staff role of the tenant, so this
      is a plain read under the caller's row security, one indexed query (add the read as a small
-     helper in `src/lib/audit`: `findAuditEntries(tx, { action, entityType, entityId })`,
+     helper in `src/lib/audit`: `findAuditEntries(tx, ctx, { action, entityType, entityId })`,
      owned by `platform-engineer`, rather than querying `audit_log` from the holidays module).
    Tests (`tests/db/closure-replan-service.test.ts`): a made-up id, the id of another branch's
    holiday for a branch manager, the id of a deleted closure whose range does not cover the input,
@@ -11645,7 +11646,7 @@ first and `REAPPLY_0136` (= `UP_0136` + `REAPPLY_0137`) re-applies it last, so o
    `fileClassChangeMessage` and the move preview (`src/features/classes/move.ts`, lines 416 and
    517) treat the move as `disabled` also when `message_setting` has a row for `class_change` with
    `enabled = false` (no row = enabled, defaults row 53). Read it through a new helper
-   `messageTypeEnabled(tx, type): Promise<boolean>` in `src/lib/messaging` (owned by
+   `messageTypeEnabled(tx, ctx, type): Promise<boolean>` in `src/lib/messaging` (owned by
    `integrations-ai`; `message_setting` is readable by every signed-in role of the tenant, so the
    mover's own context works). Order of checks unchanged otherwise: setting off (center setting
    or type setting) gives `disabled` before the tick box. The preview's `enabled` flag follows the
@@ -11768,7 +11769,7 @@ needs a story. #422 item 6 (attendance save blocked by one moved make-up) is int
     it should ignore `makeup` places.
   - **Clash mapping (#100)**: class create and edit map `23P01 room_double_booking` to
     `class.room_double_booked` with `details.clashes` and check every clash before writing
-    (§4 "Migrated: clash checks"); one-off session moves adopt the same contract when they ship.
+    (§4 "Migrated: clash checks"); one-off session moves adopt the same contract (#101).
   - **Teacher branches vs `user_branch`** (below) now also decide which leave parts a teacher sees
     in the table (`app_leave_request_parts` returns all of them regardless).
 - **Own statements from former branches** (`0006` §2): decided for pay by `0087` (#116, defaults row
