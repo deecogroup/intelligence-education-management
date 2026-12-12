@@ -30,6 +30,7 @@ import { REAPPLY_0137, ROLLBACK_0137 } from "./rollback-0137";
 import { REAPPLY_0138, ROLLBACK_0138 } from "./rollback-0138";
 import { CLEAR_0139, DOWN_0139, REAPPLY_0139, ROLLBACK_0139, UP_0139 } from "./rollback-0139";
 import { DOWN_0140, REAPPLY_0140, ROLLBACK_0140, UP_0140 } from "./rollback-0140";
+import { REAPPLY_0141, ROLLBACK_0141 } from "./rollback-0141";
 
 const [A] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -317,9 +318,10 @@ describe("rollback of 0140 (drizzle/down/0140_makeup_enrolment_ended_guard.sql)"
     expect(out.up).toEqual(out.before);
   });
 
-  it("is the newest: ROLLBACK_0139 runs it first, REAPPLY_0139 re-applies it last, and older chains reach it once", async () => {
-    expect(ROLLBACK_0140).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0140}`);
-    expect(REAPPLY_0140).toBe(UP_0140);
+  it("is chained: 0141 rolled back first and re-applied last; ROLLBACK_0139 runs it first, REAPPLY_0139 re-applies it last, and older chains reach it once", async () => {
+    // 0141 (#130, idx 110) is newer: ROLLBACK_0140 runs it first and REAPPLY_0140 re-applies it last.
+    expect(ROLLBACK_0140).toBe(`${ROLLBACK_0141}\n${DOWN_0140}`);
+    expect(REAPPLY_0140).toBe(`${UP_0140}\n${REAPPLY_0141}`);
     expect(ROLLBACK_0139).toBe(`${ROLLBACK_0140}\n${CLEAR_0139}\n${DOWN_0139}`);
     expect(REAPPLY_0139).toBe(`${UP_0139}\n${REAPPLY_0140}`);
     for (const chain of [ROLLBACK_0138, ROLLBACK_0137, ROLLBACK_0133, ROLLBACK_0132]) {

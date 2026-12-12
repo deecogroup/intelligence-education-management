@@ -6,8 +6,9 @@
  * twins of course_fee, promotion and promotion_branch, the index renewal_tenant_open_idx and the
  * audit action renewal.reminder_previewed) is journal idx 108, after 0138_sibling_early_renewal
  * (#112). 0140 (make-up credit of an ended enrolment, #450 item 1; tests/db/rollback-0140.ts, idx
- * 109) is newer, so ROLLBACK_0139 runs ROLLBACK_0140 first (which fires pending deferred checks
- * first) and REAPPLY_0139 (= UP_0139 + REAPPLY_0140) re-applies it last. Every older chain rolls
+ * 109) is newer, so ROLLBACK_0139 runs ROLLBACK_0140 first (which itself runs 0141's rollback
+ * first, #130, idx 110, and so fires pending deferred checks first) and REAPPLY_0139 (= UP_0139 +
+ * REAPPLY_0140, which re-applies 0141 last) re-applies it last. Every older chain rolls
  * 0139 back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0138
  * (tests/db/rollback-0138.ts) runs ROLLBACK_0139 first and REAPPLY_0138 (= UP_0138 +
  * REAPPLY_0139) re-applies it last, so 0139 is reached only through 0138 (and every older chain

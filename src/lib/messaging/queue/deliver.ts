@@ -9,20 +9,23 @@
 //   2. related record check (app_message_render_values.related_ok) → `failed` / related_mismatch;
 //   3. a student-kind request fans out to the guardians (§3a) → `forwarded` when the student is
 //      not a recipient themselves;
-//   4. rules (./rules.ts): disabled, approval, recipient, consent, address, quiet hours;
-//   5. render (Zalo template, else SMS) → `failed` / value_missing or template_missing;
+//   4. rules (./rules.ts): disabled, recipient, consent, address (the mode and switch are the ones
+//      filed with the message, 0141);
+//   5. channel configured, render (Zalo template, else SMS) → `failed` / value_missing or
+//      template_missing; then staff approval (`waiting_approval` with the rendered text, unless the
+//      message was approved already), then quiet hours (ADR 0011 §3i);
 //   6. the per-recipient rate check (app_message_recipient_rate, 0045) → `failed` / rate_limited;
 //   7. `sending` committed, then the channel call outside any transaction; then `sent`, a Zalo →
 //      SMS fallback once, a retry after 1, 5, 30 minutes, or `failed`. A row the sweeper marked
 //      `failed` / send_unknown meanwhile (the call outlived messaging.send_unknown_after_minutes)
 //      takes the call's late outcome instead, audited as `message.send_resolved` (0045, ADR 0011 §8a).
 import { sql } from "drizzle-orm";
-import { TenantNotActiveError, withSystemActor, type MessageError, type MessageStatus, type MessageTemplateChannel, type MessageType, type Tx } from "@/db";
+import { TenantNotActiveError, withSystemActor, type MessageApprovalDecision, type MessageError, type MessageSendingMode, type MessageStatus, type MessageTemplateChannel, type MessageType, type Tx } from "@/db";
 import { MAX_DELIVERY_ATTEMPTS, nextRetryAt } from "./backoff";
 import { PERMANENT_CHANNEL_ERRORS, type QueueChannel, type QueueChannelResult } from "./channels";
 import type { JobSender } from "./jobs";
 import { deliverPayload, type DeliverPayload } from "./queues";
-import { decideRules, rateLimited, type MessageRecipientFacts, type MessageRules, type RecipientRate } from "./rules";
+import { decideRules, filedRules, rateLimited, type MessageRecipientFacts, type MessageRules, type RecipientRate } from "./rules";
 import { mintPortalLink, portalLinkTarget, readPortalOrigin } from "./portal-link";
 import { renderMessage, templateValues, type RenderValues } from "./values";
 import { PORTAL_LINK_PLACEHOLDER_TOKEN, portalLinkUrl, redactPortalLinkTokens } from "@/lib/auth/portal/link-contract";
@@ -81,6 +84,10 @@ type Row = {
   template_id: string | null;
   default_template_id: string | null;
   last_error_code: MessageError | null;
+  /** Stamped when the message was filed (0141); null for rows filed before. */
+  rule_sending_mode: MessageSendingMode | null;
+  rule_enabled: boolean | null;
+  approval_decision: MessageApprovalDecision | null;
 };
 
 type Template = {
@@ -107,7 +114,7 @@ async function lockRow(tx: Tx, id: string): Promise<Row | undefined> {
   const [r] = await rows<Row>(
     tx,
     sql`select id, branch_id, message_type, recipient_kind, student_id, params, status, send_after, attempts, template_id,
-               default_template_id, last_error_code
+               default_template_id, last_error_code, rule_sending_mode, rule_enabled, approval_decision
           from message where id = ${id} for update`,
   );
   return r;
@@ -277,6 +284,18 @@ async function setStatus(tx: Tx, id: string, status: "skipped_disabled" | "skipp
   await tx.execute(sql`update message set status = ${status} where id = ${id}`);
 }
 
+/** Holds the message for staff approval with the text the family would get (link redacted) and its template. */
+async function setWaitingApproval(tx: Tx, id: string, a: Attempt) {
+  await tx.execute(
+    sql`update message
+           set status = 'waiting_approval',
+               template_id = ${a.template.source === "tenant" ? a.template.id : null},
+               default_template_id = ${a.template.source === "default" ? a.template.id : null},
+               template_revision = ${a.template.revision}, rendered_text = ${a.storedText}
+         where id = ${id}`,
+  );
+}
+
 async function setFailed(tx: Tx, id: string, error: MessageError) {
   await tx.execute(sql`update message set status = 'failed', last_error_code = ${error} where id = ${id}`);
 }
@@ -381,9 +400,11 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
             const inserted = await rows<{ id: string }>(
               tx,
               sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id,
-                                       related_type, related_id, occasion, params, send_after, requested_by)
+                                       related_type, related_id, occasion, params, send_after, requested_by,
+                                       rule_sending_mode, rule_enabled)
                   select m.tenant_id, m.branch_id, m.message_type, 'guardian', m.student_id, ${g.guardian_id},
-                         m.related_type, m.related_id, m.occasion, m.params, m.send_after, m.requested_by
+                         m.related_type, m.related_id, m.occasion, m.params, m.send_after, m.requested_by,
+                         m.rule_sending_mode, m.rule_enabled
                     from message m where m.id = ${messageId}
                   on conflict do nothing
                   returning id`,
@@ -397,16 +418,15 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           }
         }
 
-        const rules = await messageRules(tx, row.message_type, at);
-        if (!rules) return "not_found";
-        const decision = decideRules(row.message_type, rules, recipient);
+        const current = await messageRules(tx, row.message_type, at);
+        if (!current) return "not_found";
+        // The mode and switch filed with the message, not today's (0141, ADR 0011 §3i).
+        const rules = filedRules(current, { ruleSendingMode: row.rule_sending_mode, ruleEnabled: row.rule_enabled });
+        const decision = decideRules(row.message_type, rules, recipient, row.approval_decision === "approved");
         switch (decision.kind) {
           case "skip":
             await setStatus(tx, messageId, decision.status);
             return decision.status;
-          case "approval":
-            await setStatus(tx, messageId, "waiting_approval");
-            return "waiting_approval";
           case "fail":
             await setFailed(tx, messageId, decision.error);
             return "failed";
@@ -435,6 +455,13 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         if (error) {
           await setFailed(tx, messageId, error);
           return "failed";
+        }
+
+        // Staff approval comes after the rendering, so the approver reads what the family would get
+        // and a message that would fail anyway never reaches the queue (ADR 0011 §3i).
+        if (decision.kind === "approval") {
+          await setWaitingApproval(tx, messageId, attempts[0]);
+          return "waiting_approval";
         }
 
         if (decision.kind === "hold") {

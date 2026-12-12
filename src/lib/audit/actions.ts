@@ -783,6 +783,33 @@ export const AUDIT_ACTIONS = [
    * entries (tuition family).
    */
   "class.next_level_confirmed",
+  /**
+   * The owner saved a new revision of a message template override (#130 AC2, migration 0141): a
+   * new wording, a new Zalo template id, or both. Entity = the new `message_template` row; no
+   * branch (center-wide). Metadata: type, channel, revision and what changed; never the text.
+   * Not restricted (product copy, no figures).
+   */
+  "message_template.saved",
+  /**
+   * The owner went back to the built-in text of a message type and channel (#130, migration
+   * 0141): the active override was switched off. Entity = that `message_template` row. Metadata:
+   * type, channel and the revision switched off. Not restricted.
+   */
+  "message_template.reset",
+  /**
+   * The owner or a branch manager approved a message waiting for approval (#130 AC4, migration
+   * 0141): the row went back to `queued` (approval_decision = approved) and the worker sends it
+   * without asking again. Entity = the `message`, branch = its branch. Metadata: whether it was
+   * part of "approve all". Never the recipient, text or message type (ADR 0011 §8a point 4), so
+   * not restricted.
+   */
+  "message.approved",
+  /**
+   * The owner or a branch manager discarded a message waiting for approval (#130 AC4, migration
+   * 0141): the row is `cancelled` (approval_decision = discarded); nothing is sent. Same entity,
+   * branch and metadata rules as `message.approved`. Not restricted.
+   */
+  "message.discarded",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -920,6 +947,7 @@ export const AUDIT_ENTITY_TYPES = [
   "user_branch",
   "tenant_setting",
   "message_setting",
+  "message_template",
   "session",
   "import_job",
   "portal_account",

@@ -38,6 +38,10 @@ Amended for #128 (migration `0139_renewal_reminders`, same delegation): renewal 
 by a daily job with occasions `d<days>`, priced by the worker at pickup from a definer's inputs with
 the TypeScript price rules, cancelled when no longer due, and counted on the renewal when sent
 (§3h); business defaults in rows 342-347.
+Amended for #130 (migration `0141_message_templates_approval`, same delegation): each message keeps
+the sending mode and switch of its type as they were when it was filed, and a message waiting for
+approval is approved or discarded by the owner or a branch manager of its branch (§3i); the
+template editor writes revisions through 0030's policies; business defaults in rows 348-353.
 
 ## Context
 
@@ -611,6 +615,82 @@ and sales of the branch, the text the reminder would have now (active template, 
 the price from `app_renewal_offer_inputs` called in their own context, a placeholder link), and
 audits `renewal.reminder_previewed`. Approving `waiting_approval` rows stays with #130.
 
+### 3i. Template editor, sending modes and the approval queue (amendment for #130, migration `0141_message_templates_approval`)
+
+Numbered 0141 (journal idx 110, after `0140_makeup_enrolment_ended_guard`, which changes no audit
+action and no function 0141 touches).
+
+**Templates (AC1, AC2): no schema change.** `message_template` (§2) already is the versioned
+override table: the owner (only: `message_template_owner_insert` / `_owner_update`) adds revision
+n+1 and switches the previous override off in one transaction; going back to the built-in text
+switches the active override off; `message_template_guard` keeps every stored revision's text,
+parameters and Zalo template id fixed, so `message.template_revision` keeps its meaning. A new Zalo
+template id is a new revision too, so "Zalo template ids are edited only by the owner" holds by the
+same policy. Which parameters a type may use, and the channel length limits, are the catalog's
+(`catalog.ts`, `params.ts`, `limits.ts`); the app refuses an unknown parameter, a stray brace, a
+text over the limit at maximum parameter length and `{lien_ket}` in SMS (row 351), and stores
+`parameters = placeholders(body)`. *Not* in the database: the per-type parameter list would be a
+second copy of the catalog, and an unknown parameter cannot leak data (the worker's values come
+from `app_message_render_values` per type; a placeholder without a value fails `value_missing`).
+
+**Sending mode and switch apply to messages filed afterwards (AC3).** *Options:* (a) the worker
+reads the settings at pickup (as before: a change also caught messages held for quiet hours or
+scheduled later, and a retry) / **(b) the settings are stamped on the message when it is filed** /
+(c) the enqueue helper sets the status at insert. *Decision: (b).* Columns `rule_sending_mode`,
+`rule_enabled` (`message_rule_check`), set by trigger `message_rules_filed` (BEFORE INSERT, every
+role, invoker) from `message_setting` (no row: automatic, enabled, row 53). A caller cannot choose
+them: the trigger overwrites them, except on a guardian row whose values equal those of the
+student request it fans out from (§3a; the worker copies them), so the fan-out a few seconds later
+does not pick up a change made in between. They never change afterwards (`message_guard`: not
+delivery columns; no column grant). Rows filed before 0141 keep NULL and the worker reads
+`app_message_rules` for them. (c) was rejected because fan-out must come before the rules (§3a)
+and the rule order (consent, address) belongs to the worker. Row 348.
+
+**Approval (AC4).** *Options:* a `SECURITY DEFINER` approve function / **a status transition under
+the caller's own policies, as the retry of §3e** / a new final status `discarded`.
+
+*Decision:* the transition, and discard = `cancelled` with a decision column, not a new status
+(every definer listing final statuses, the log filters and `app_message_obsolete` callers already
+treat `cancelled` as "not sent, not due"; a new status would replace several function bodies for a
+label). Columns `approval_decision` (`approved` / `discarded`), `approval_decided_by` (FK to
+`app_user`), `approval_decided_at`, set together (`message_approval_check`: a discarded row is
+`cancelled`; an approved row is never `waiting_approval` again).
+
+- `message_guard`: a `waiting_approval` row leaves that status **only** by a signed-in owner or
+  branch manager: approved -> `queued` with `send_after = greatest(old send_after, now())`, or
+  discarded -> `cancelled` with `send_after` unchanged; `approval_decided_by` = the caller,
+  `approval_decided_at = now()`, every other column unchanged. This holds for every role: the
+  worker, the sweeper or a definer cannot release or drop a waiting message. The decision columns
+  never change otherwise.
+- `message_update` gains: old row `waiting_approval`, new row `queued` or `cancelled` with
+  `approval_decided_by` = the caller, for owner and branch manager; `tenant_branch_isolation` limits
+  a branch manager to their branches. Accountant, HR, sales and teacher cannot read `message`
+  (`message_select`), so their UPDATE matches no row. A set-based UPDATE over the ids shown on the
+  screen is "approve all" / "discard all".
+- The worker skips the approval step for a row with `approval_decision = 'approved'` (so it is not
+  held again, §8), and runs every other check again (related record, no longer due, consent,
+  quiet hours, rate). An approved row that later fails transiently or is retried keeps its decision.
+- **Order of the rules (amends §8):** switched off, recipient still valid, consent, address,
+  rendering, **then** approval, then quiet hours. A message that would be skipped or fail anyway
+  never reaches the queue, and a waiting row stores its `rendered_text` (link redacted, as always)
+  and template revision, so the approver reads what the family would get; after approval the
+  worker renders again with current values (row 353).
+- Audit `message.approved` / `message.discarded` (actor the staff user, entity the message, branch
+  the message's, metadata `bulk` only: no recipient, text or type, §8a point 4; not restricted),
+  in the same transaction; the approval's delivery job is sent in the same transaction too.
+- A discarded schedule change notice is "not told": 0133's carry-over includes its changes in the
+  next notice to the family (row 353).
+
+**Audit for templates and modes:** `message_template.saved` (type, channel, revision,
+`wordingChanged`, `providerTemplateChanged`; never the text) and `message_template.reset`; the
+existing `message_setting.changed` gains optional `oldMode` / `newMode` (TypeScript metadata only).
+None is restricted, so `app_audit_action_category` is unchanged.
+
+**Rollback** (`drizzle/down/0141_message_templates_approval.sql`): refuses while a message carries a
+decision or `audit_log` holds a #130 action; restores 0096's `message_guard` and `message_update`
+verbatim and 0139's action list; drops the trigger, columns, checks and indexes (pending messages
+fall back to the settings at pickup).
+
 ### 4. Reads the worker needs
 
 - `app_message_rules(p_message_type, p_at DEFAULT now())` (`SECURITY INVOKER`, `STABLE`,
@@ -1056,9 +1136,9 @@ rows.
 - Message types, statuses and error codes are `CHECK` lists: adding one is a migration.
 - A message whose outcome is unknown is never re-sent automatically (§8a): until the owner
   decides otherwise (row 106), a family may miss a notice rather than get it twice.
-- Approval of `waiting_approval` messages (week 4) needs an UPDATE path for owners and branch
-  managers (a status-only policy or a definer), a later migration; retrying a `failed` message
-  from the log is `0096` (§3e), the one staff UPDATE of `message` so far.
+- Approval of `waiting_approval` messages is `0141` (§3i): a guarded transition for owners and
+  branch managers, like the retry of a `failed` message (`0096`, §3e); these are the two staff
+  UPDATEs of `message`.
 - `message_template_default` is the second table without `tenant_id` that the app reads
   (after `tenant`); it has forced RLS like every other table, so the suite's rules still hold.
 - Staff emails (invitation, password reset, owner summary) are `staff_message` rows (§9), never

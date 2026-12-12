@@ -24,6 +24,8 @@ import {
   CLASS_ASSESSMENT_KINDS,
   MESSAGE_CHANNELS,
   MESSAGE_RETRYABLE_ERRORS,
+  MESSAGE_SENDING_MODES,
+  MESSAGE_TEMPLATE_CHANNELS,
   SYLLABUS_IMPORT_MODES,
   MESSAGE_RECIPIENTS,
   MESSAGE_TYPES,
@@ -727,6 +729,9 @@ export const AUDIT_METADATA_SCHEMAS = {
     type: z.enum(MESSAGE_TYPES),
     oldEnabled: z.boolean(),
     newEnabled: z.boolean(),
+    /** #130 (0141): the sending mode before and after; left out by #119's switch, which never changes it. */
+    oldMode: z.enum(MESSAGE_SENDING_MODES).optional(),
+    newMode: z.enum(MESSAGE_SENDING_MODES).optional(),
   },
   "setting.changed": {
     setting: z.enum(SETTING_KEYS),
@@ -1714,6 +1719,31 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Renewals opened early (due reason next_level) and renewal follow-up tasks created by it. */
     renewalsOpened: COUNT,
     tasksCreated: COUNT,
+  },
+  // Message templates and approval (0141, #130): no text, recipient or (for messages) type.
+  "message_template.saved": {
+    type: z.enum(MESSAGE_TYPES),
+    channel: z.enum(MESSAGE_TEMPLATE_CHANNELS),
+    /** The new revision's number. */
+    revision: z.number().int().min(1),
+    /** The wording differs from the text in use before (override or built-in). Not `body…`: the sanitiser drops free-text keys. */
+    wordingChanged: z.boolean(),
+    /** The Zalo template id differs from the one in use before (Zalo only; always false for SMS). Not `zalo…`: the sanitiser drops such keys. */
+    providerTemplateChanged: z.boolean(),
+  },
+  "message_template.reset": {
+    type: z.enum(MESSAGE_TYPES),
+    channel: z.enum(MESSAGE_TEMPLATE_CHANNELS),
+    /** The override revision switched off. */
+    revision: z.number().int().min(1),
+  },
+  "message.approved": {
+    /** Part of "approve all" on the approval queue (false: approved one by one). */
+    bulk: z.boolean(),
+  },
+  "message.discarded": {
+    /** Part of "discard all" on the approval queue (false: discarded one by one). */
+    bulk: z.boolean(),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

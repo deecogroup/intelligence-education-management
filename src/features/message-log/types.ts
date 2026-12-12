@@ -3,6 +3,7 @@
 // by hand", ADR 0011 §3e.
 import type {
   GuardianRelationship,
+  MessageApprovalDecision,
   MessageError,
   MessageRetryableError,
   MessageStatus,
@@ -61,6 +62,11 @@ export type MessageLogRow = {
   errorCode: MessageError | null;
   retryErrorCode: MessageRetryableError | null;
   retried: boolean;
+  /**
+   * What the approver decided about a message that waited for approval (0141, #130): `discarded`
+   * rows are `cancelled` and were never sent. Null for messages that never waited, or still wait.
+   */
+  approvalDecision: MessageApprovalDecision | null;
   /** Whole đồng. */
   costVnd: number | null;
 };
@@ -92,8 +98,13 @@ export type MessageDetail = MessageLogRow & {
   requestedByName: string | null;
   retriedAt: Date | null;
   retriedByName: string | null;
+  /** Who approved or discarded it, and when (null while it waits or when it never waited). */
+  approvalDecidedByName: string | null;
+  approvalDecidedAt: Date | null;
   related: MessageRelated;
   canRetry: boolean;
+  /** A waiting message the caller may approve or discard (`message_approval` write at its branch). */
+  canDecide: boolean;
 };
 
 export const RETRY_REFUSALS = ["not_found", "not_failed", "send_unknown", "already_retried"] as const;

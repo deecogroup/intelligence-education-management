@@ -433,6 +433,28 @@ describe("other resources", () => {
     for (const role of ["accountant", "sales"] as const) expect(() => authorize(ctx(role), "write", "makeup_credits", X), role).toThrow(ForbiddenError);
   });
 
+  it("message templates and approval queue (issue #130): templates the owner only; approval the owner and branch managers", () => {
+    expect(allowed("message_templates", "read")).toEqual(["owner"]);
+    expect(allowed("message_templates", "write")).toEqual(["owner"]);
+    expect(allowed("message_approval", "read")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("message_approval", "write")).toEqual(["owner", "branch_manager"]);
+    for (const role of STAFF_ROLES) {
+      expect(can(ctx(role), "write", "message_templates", null), `${role} templates`).toBe(role === "owner");
+      expect(can(ctx(role), "write", "message_approval", Y), `${role} approval Y`).toBe(role === "owner");
+    }
+    // a branch manager decides only in their own branches
+    expect(can(ctx("branch_manager"), "write", "message_approval", X)).toBe(true);
+    expect(can(ctx("branch_manager"), "write", "message_approval", Y)).toBe(false);
+    for (const role of ["branch_manager", "accountant", "hr", "sales", "teacher"] as const) {
+      expect(() => authorize(ctx(role), "read", "message_templates"), `${role} templates`).toThrow(ForbiddenError);
+      expect(() => authorize(ctx(role), "write", "message_templates"), `${role} templates`).toThrow(ForbiddenError);
+    }
+    for (const role of ["accountant", "hr", "sales", "teacher"] as const) {
+      expect(() => authorize(ctx(role), "read", "message_approval", X), `${role} approval`).toThrow(ForbiddenError);
+      expect(() => authorize(ctx(role), "write", "message_approval", X), `${role} approval`).toThrow(ForbiddenError);
+    }
+  });
+
   it("message log (issue #131): the owner and branch managers read and retry, everyone else 403", () => {
     expect(allowed("message_log", "read")).toEqual(["owner", "branch_manager"]);
     expect(allowed("message_log", "write")).toEqual(["owner", "branch_manager"]);

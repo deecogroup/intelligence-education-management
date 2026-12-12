@@ -4523,6 +4523,14 @@ export const CONSENT_EXEMPT_MESSAGE_TYPES = ["consent_request"] as const satisfi
 /** message_setting.sending_mode (defaults row 53: every type `automatic` until the owner says). */
 export const MESSAGE_SENDING_MODES = ["automatic", "staff_approval"] as const;
 export type MessageSendingMode = (typeof MESSAGE_SENDING_MODES)[number];
+/**
+ * message.approval_decision (0141, issue #130 AC4, ADR 0011 §3i): what the owner or a branch
+ * manager of the branch decided about a `waiting_approval` message. `approved`: the row went back
+ * to `queued` and the worker sends it without asking again; `discarded`: the row is `cancelled`
+ * and nothing is sent. Set once, with approval_decided_by and approval_decided_at.
+ */
+export const MESSAGE_APPROVAL_DECISIONS = ["approved", "discarded"] as const;
+export type MessageApprovalDecision = (typeof MESSAGE_APPROVAL_DECISIONS)[number];
 /** Who a message goes to: a guardian of the student, or the student. */
 export const MESSAGE_RECIPIENT_KINDS = ["guardian", "student"] as const;
 export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
@@ -4934,6 +4942,25 @@ export const message = pgTable(
     retriedAt: timestamp("retried_at", { withTimezone: true }),
     retriedBy: uuid("retried_by"),
     retryErrorCode: text("retry_error_code").$type<MessageRetryableError>(),
+    /**
+     * The type's sending mode and on/off switch when the message was filed (0141, issue #130 AC3,
+     * ADR 0011 §3i): set on INSERT by trigger message_rules_filed from message_setting (no row:
+     * automatic, enabled), for every actor; a guardian row of the worker's fan-out keeps its
+     * student request's values. The worker decides "switched off" and "needs approval" from these,
+     * so a change of the settings applies to messages filed afterwards only. NULL on rows filed
+     * before 0141 (the worker then reads app_message_rules, as before). Never changed afterwards.
+     */
+    ruleSendingMode: text("rule_sending_mode").$type<MessageSendingMode>(),
+    ruleEnabled: boolean("rule_enabled"),
+    /**
+     * The decision on a `waiting_approval` message (0141, issue #130 AC4, ADR 0011 §3i): approved
+     * (back to `queued`, never held for approval again) or discarded (`cancelled`), by whom (owner
+     * or branch manager of the branch) and when. Set together, once, by the transitions
+     * message_guard admits; never changed afterwards.
+     */
+    approvalDecision: text("approval_decision").$type<MessageApprovalDecision>(),
+    approvalDecidedBy: uuid("approval_decided_by"),
+    approvalDecidedAt: timestamp("approval_decided_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -4989,6 +5016,11 @@ export const message = pgTable(
       columns: [t.tenantId, t.retriedBy],
       foreignColumns: [appUser.tenantId, appUser.id],
     }),
+    foreignKey({
+      name: "message_approval_decided_by_fk",
+      columns: [t.tenantId, t.approvalDecidedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
     // Message log (#131, 0096): keyset pages (created_at DESC, id DESC) per branch, and across the
     // tenant for an owner's "all branches" view.
     index("message_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt.desc(), t.id.desc()),
@@ -5011,6 +5043,13 @@ export const message = pgTable(
     index("message_tenant_retried_by_idx")
       .on(t.tenantId, t.retriedBy)
       .where(sql`${t.retriedBy} is not null`),
+    // The approval queue (0141, #130 AC4): a branch's waiting messages, oldest first, keyset pages.
+    index("message_tenant_branch_waiting_idx")
+      .on(t.tenantId, t.branchId, t.createdAt, t.id)
+      .where(sql`${t.status} = 'waiting_approval'`),
+    index("message_tenant_approval_decided_by_idx")
+      .on(t.tenantId, t.approvalDecidedBy)
+      .where(sql`${t.approvalDecidedBy} is not null`),
     index("message_tenant_guardian_idx")
       .on(t.tenantId, t.guardianId)
       .where(sql`${t.guardianId} is not null`),
@@ -5109,6 +5148,17 @@ export const message = pgTable(
     check(
       "message_retry_check",
       sql`(${t.retriedAt} is null) = (${t.retriedBy} is null) and (${t.retriedAt} is null) = (${t.retryErrorCode} is null) and (${t.retryErrorCode} is null or ${t.retryErrorCode} in (${inList(MESSAGE_RETRYABLE_ERRORS)}))`,
+    ),
+    // 0141 (#130 AC3): both rules filed together, a known sending mode.
+    check(
+      "message_rule_check",
+      sql`(${t.ruleSendingMode} is null) = (${t.ruleEnabled} is null) and (${t.ruleSendingMode} is null or ${t.ruleSendingMode} in (${inList(MESSAGE_SENDING_MODES)}))`,
+    ),
+    // 0141 (#130 AC4): the decision columns are set together; a discarded message is cancelled,
+    // an approved one is never waiting for approval again.
+    check(
+      "message_approval_check",
+      sql`(${t.approvalDecision} is null) = (${t.approvalDecidedBy} is null) and (${t.approvalDecision} is null) = (${t.approvalDecidedAt} is null) and (${t.approvalDecision} is null or ${t.approvalDecision} in (${inList(MESSAGE_APPROVAL_DECISIONS)})) and (${t.approvalDecision} is distinct from 'discarded' or ${t.status} = 'cancelled') and (${t.approvalDecision} is distinct from 'approved' or ${t.status} <> 'waiting_approval')`,
     ),
   ],
 );

@@ -52,7 +52,8 @@ export async function dropAuditRowsOutside(tx: postgres.TransactionSql, downSql:
 /**
  * The same for message rows. The down scripts of 0033, 0037, 0045, 0094 and 0096 refuse while a message
  * uses something they take away (error codes internal_error / send_unknown / rate_limited /
- * value_missing, status forwarded / cancelled, retried_at, message_type trial_confirmation), and other
+ * value_missing, status forwarded / cancelled, retried_at, message_type trial_confirmation; 0141: an approval
+ * decision), and other
  * DB test files commit such messages. Delete them, and the link tokens that point at them, inside the
  * caller's rolled-back transaction (FORCE RLS and the token guard are lifted for it only).
  */
@@ -62,7 +63,7 @@ export async function dropMessagesRefusedByRollback(tx: postgres.TransactionSql)
   await tx`alter table portal_link_token disable trigger portal_link_token_guard`;
   const where = tx`status in ('forwarded', 'cancelled')
     or last_error_code in ('internal_error', 'send_unknown', 'rate_limited', 'value_missing')
-    or retried_at is not null or message_type = 'trial_confirmation'`;
+    or retried_at is not null or message_type = 'trial_confirmation' or approval_decision is not null`;
   await tx`delete from portal_link_token where message_id in (select id from message where ${where})`;
   await tx`delete from message where ${where}`;
   await tx`alter table portal_link_token enable trigger portal_link_token_guard`;
