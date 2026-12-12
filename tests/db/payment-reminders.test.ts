@@ -1,4 +1,4 @@
-// Payment reminders, the overdue reminder and escalation (issue #119, drizzle/0134_payment_reminders.sql,
+// Payment reminders, the overdue reminder and escalation (issue #119, drizzle/0136_payment_reminders.sql,
 // ADR 0011 §3g): the job's list (app_tuition_reminders_due), what the worker renders for the two
 // tuition reminders and when they are no longer due (app_message_render_values), the escalation
 // (app_follow_up_overdue_escalate) with its guard and notification, roles, tenant isolation and the
@@ -15,7 +15,9 @@ import { todayIn } from "@/lib/format/date";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { CLEAR_0134, DOWN_0134, REAPPLY_0134, ROLLBACK_0134, UP_0134 } from "./rollback-0134";
+import { REAPPLY_0133, ROLLBACK_0133 } from "./rollback-0133";
+import { CLEAR_0135, DOWN_0135, REAPPLY_0135, ROLLBACK_0135, UP_0135 } from "./rollback-0135";
+import { CLEAR_0136, DOWN_0136, REAPPLY_0136, ROLLBACK_0136, UP_0136 } from "./rollback-0136";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -500,19 +502,21 @@ describe("roles and tenant isolation", () => {
   });
 });
 
-describe("rollback of 0134 (drizzle/down/0134_payment_reminders.sql)", () => {
-  it("refuses while a follow_up_task.escalated entry exists, then removes everything; REAPPLY_0134 restores it", async () => {
+describe("rollback of 0136 (drizzle/down/0136_payment_reminders.sql)", () => {
+  it("refuses while a follow_up_task.escalated entry exists, then removes everything; REAPPLY_0136 restores it", async () => {
     const pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     const state = async (tx: postgres.TransactionSql) =>
       (
-        await tx<{ col: boolean; fn: boolean; action: boolean; kind: boolean; render: boolean; link: boolean }[]>`
+        await tx<{ col: boolean; fn: boolean; action: boolean; kind: boolean; render: boolean; link: boolean; notice: boolean; classChange: boolean }[]>`
           select exists (select 1 from information_schema.columns where table_name = 'follow_up_task' and column_name = 'escalated_at') as col,
                  exists (select 1 from pg_proc where proname = 'app_tuition_reminders_due') as fn,
                  (select pg_get_constraintdef(oid) like '%''follow_up_task.escalated''%' from pg_constraint where conname = 'audit_log_action_check') as action,
                  (select pg_get_constraintdef(oid) like '%''tuition.overdue_escalated''%' from pg_constraint where conname = 'notification_kind_check') as kind,
                  (select prosrc like '%app_message_tuition_values%' from pg_proc where proname = 'app_message_render_values') as render,
                  (select prosrc like '%''payment_reminder''%' from pg_proc where proname = 'app_portal_link_create') as link,
-                 (select prosrc like '%app_schedule_notice_student_items%' from pg_proc where proname = 'app_message_render_values') as notice`
+                 (select prosrc like '%app_schedule_notice_student_items%' from pg_proc where proname = 'app_message_render_values') as notice,
+                 (select pg_get_function_result(oid) like '%previous_class_name%' and prosrc like '%app_class_change_first_session%'
+                    from pg_proc where proname = 'app_message_render_values') as "classChange"`
       )[0];
     class Done extends Error {}
     let out: Record<string, unknown> | undefined;
@@ -523,13 +527,13 @@ describe("rollback of 0134 (drizzle/down/0134_payment_reminders.sql)", () => {
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', 'follow_up_task.escalated', 'follow_up_task')`;
         await tx`alter table audit_log force row level security`;
         const refused = await tx
-          .savepoint((sp) => sp.unsafe(DOWN_0134))
+          .savepoint((sp) => sp.unsafe(DOWN_0136))
           .then(() => "ran")
-          .catch((err: Error) => (/remove them by hand before rolling back 0134/.test(err.message) ? "refused" : err.message));
-        await tx.unsafe(CLEAR_0134);
-        await tx.unsafe(DOWN_0134);
+          .catch((err: Error) => (/remove them by hand before rolling back 0136/.test(err.message) ? "refused" : err.message));
+        await tx.unsafe(CLEAR_0136);
+        await tx.unsafe(DOWN_0136);
         const down = await state(tx);
-        await tx.unsafe(REAPPLY_0134);
+        await tx.unsafe(REAPPLY_0136);
         const up = await state(tx);
         out = { before, refused, down, up };
         throw new Done();
@@ -539,13 +543,21 @@ describe("rollback of 0134 (drizzle/down/0134_payment_reminders.sql)", () => {
     } finally {
       await pg.end({ timeout: 5 });
     }
-    // notice: 0134 replaces 0133's app_message_render_values and its down script restores 0133's body.
-    const on = { col: true, fn: true, action: true, kind: true, render: true, link: true, notice: true };
+    // notice, classChange: 0136 replaces 0135's app_message_render_values (0133's schedule_notice
+    // branch and 0135's class_change branch and previous_class_name column kept) and its down
+    // script restores 0135's body.
+    const on = { col: true, fn: true, action: true, kind: true, render: true, link: true, notice: true, classChange: true };
     expect(out!.before).toEqual(on);
     expect(out!.refused).toBe("refused");
-    expect(out!.down).toEqual({ col: false, fn: false, action: false, kind: false, render: false, link: false, notice: true });
+    expect(out!.down).toEqual({ col: false, fn: false, action: false, kind: false, render: false, link: false, notice: true, classChange: true });
     expect(out!.up).toEqual(on);
-    expect(ROLLBACK_0134).toBe(`${CLEAR_0134}\n${DOWN_0134}`);
-    expect(REAPPLY_0134).toBe(UP_0134);
+    expect(ROLLBACK_0136).toBe(`${CLEAR_0136}\n${DOWN_0136}`);
+    expect(REAPPLY_0136).toBe(UP_0136);
+    // 0135 (#378, idx 104) is older: ROLLBACK_0135 runs 0136's first and REAPPLY_0135 re-applies
+    // it last; every older chain reaches 0136 only through 0135 (once).
+    expect(ROLLBACK_0135).toBe(`${ROLLBACK_0136}\n${CLEAR_0135}\n${DOWN_0135}`);
+    expect(REAPPLY_0135).toBe(`${UP_0135}\n${REAPPLY_0136}`);
+    expect(ROLLBACK_0133.split(DOWN_0136).length).toBe(2);
+    expect(REAPPLY_0133.split(UP_0136).length).toBe(2);
   });
 });

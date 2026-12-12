@@ -173,7 +173,7 @@ export const TENANT_SETTINGS = {
     scope: "center",
     managerVisible: true,
     usedBy: [119],
-    // 0134: app_payment_reminder_offsets (the payment reminder job, app_tuition_reminders_due).
+    // 0136: app_payment_reminder_offsets (the payment reminder job, app_tuition_reminders_due).
     db: "sql",
     min: 1,
     max: 60,
@@ -281,6 +281,17 @@ export const TENANT_SETTINGS = {
     nullable: false,
     default: 24,
   },
+  /** Defaults row 321 (#378): tell the family when a student is moved to another class (the move dialog can untick it). Read by the app only. */
+  "messaging.class_change_enabled": {
+    kind: "boolean",
+    group: "messages",
+    defaultsRow: 321,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [378],
+    db: null,
+    default: true,
+  },
 
   // ----- Tuition --------------------------------------------------------------------------------
   /** Defaults row 4: an instalment is overdue 3 days after its due date. */
@@ -307,7 +318,7 @@ export const TENANT_SETTINGS = {
     scope: "center",
     managerVisible: true,
     usedBy: [119],
-    // 0134: app_follow_up_overdue_escalate (the daily overdue job).
+    // 0136: app_follow_up_overdue_escalate (the daily overdue job).
     db: "app_setting_int",
     min: 0,
     max: 90,

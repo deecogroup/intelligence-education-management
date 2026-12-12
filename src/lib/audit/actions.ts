@@ -335,7 +335,7 @@ export const AUDIT_ACTIONS = [
   "setting.changed",
   /**
    * The owner switched a message type on or off (#119 AC6 "Nhắc học phí", later #130's message
-   * settings), migration 0134. One entry per type changed. Entity = `message_setting`, id = the
+   * settings), migration 0136. One entry per type changed. Entity = `message_setting`, id = the
    * message type; no branch (center-wide). Metadata: the type and the old and new `enabled`. Not
    * restricted (no figures).
    */
@@ -385,7 +385,7 @@ export const AUDIT_ACTIONS = [
   /** The system closed a task (no longer overdue, #118 AC5). Entity = the `follow_up_task`. Tuition. */
   "follow_up_task.closed",
   /**
-   * The daily job escalated an overdue task to the branch manager (#119 AC3, migration 0134,
+   * The daily job escalated an overdue task to the branch manager (#119 AC3, migration 0136,
    * app_follow_up_overdue_escalate): reassigned and notified, once per task. Entity = the
    * `follow_up_task`. Tuition. No amounts.
    */

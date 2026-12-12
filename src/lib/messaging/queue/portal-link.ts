@@ -24,6 +24,7 @@ export const PORTAL_LINK_TARGET_PATHS: Partial<Record<MessageType, string>> = {
   homework_reminder: "/portal/learning",
   makeup_confirmation: "/portal/schedule",
   schedule_change: "/portal/schedule",
+  class_change: "/portal/schedule",
   consent_request: "/portal/consent",
   payment_reminder: "/portal/payments",
   overdue_reminder: "/portal/payments",

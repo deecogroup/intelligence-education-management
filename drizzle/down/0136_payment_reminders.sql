@@ -1,20 +1,20 @@
--- Rollback of 0134_payment_reminders (#119). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0136_payment_reminders (#119). Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while audit_log holds a follow_up_task.escalated or message_setting.changed entry (audit history is never deleted
 -- by a rollback; remove it by hand, an owner decision, first). Deletes the
 -- tuition.overdue_escalated notifications (in-app notices only; the task keeps its assignee).
 -- Drops the #119 functions, escalated_at with its CHECK and index, and the reminder index, and
--- restores verbatim: 0063's follow_up_task_guard, 0132's app_audit_action_category, 0133's
--- app_message_render_values, 0040's app_portal_link_create, 0122's notification lists and 0132's
+-- restores verbatim: 0063's follow_up_task_guard, 0132's app_audit_action_category, 0135's
+-- app_message_render_values (with previous_class_name), 0040's app_portal_link_create, 0122's notification lists and 0132's
 -- audit action list. Messages already filed keep their rows (occasions such as `d14_20270115`
 -- and `od_20270115` pass 0030's occasion CHECK); after the rollback the worker renders tuition
--- reminders without amounts again (value_missing), as before 0134. Deploy the previous app first:
+-- reminders without amounts again (value_missing), as before 0136. Deploy the previous app first:
 -- the #119 code calls the functions.
 -- FORCE RLS applies to the owner too; lifted for the check and the cleanup only (same transaction).
 ALTER TABLE "audit_log" NO FORCE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "audit_log" WHERE "action" IN ('follow_up_task.escalated', 'message_setting.changed')) THEN
-    RAISE EXCEPTION 'audit_log has #119 follow_up_task.escalated or message_setting.changed entries; remove them by hand before rolling back 0134';
+    RAISE EXCEPTION 'audit_log has #119 follow_up_task.escalated or message_setting.changed entries; remove them by hand before rolling back 0136';
   END IF;
 END $$;
 ALTER TABLE "audit_log" FORCE ROW LEVEL SECURITY;
@@ -89,14 +89,15 @@ BEGIN
 END
 $$;
 
--- 0133's app_message_render_values, verbatim (same signature; 0133 re-created it with the
--- schedule_notice columns change_kind, change_count and room_name).
+-- 0135's app_message_render_values, verbatim (same signature; 0135 re-created it with the
+-- class_change column previous_class_name).
 CREATE OR REPLACE FUNCTION app_message_render_values(p_message_id uuid)
   RETURNS TABLE (related_ok boolean, center_name text, student_name text, class_name text, branch_name text,
                  session_starts_at timestamptz, previous_starts_at timestamptz, due_date date,
                  absence_from date, absence_to date, course_name text, amount_due_vnd bigint,
                  payment_due_date date, sessions_left integer, portal_account_id uuid, cancelled boolean,
-                 class_session_id uuid, change_kind text, change_count integer, room_name text)
+                 class_session_id uuid, change_kind text, change_count integer, room_name text,
+                 previous_class_name text)
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
   AS $$
@@ -107,6 +108,7 @@ DECLARE
   v_class uuid;
   v_session uuid;
   v_room uuid;
+  v_previous_class uuid;
 BEGIN
   IF v_tenant IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'system' THEN
     RAISE EXCEPTION 'message values are read by the message worker (system actor) only'
@@ -169,6 +171,20 @@ BEGIN
     IF v_room IS NOT NULL AND change_kind IN ('moved', 'room') THEN
       SELECT r.name INTO room_name FROM public.room r WHERE r.tenant_id = v_tenant AND r.id = v_room;
     END IF;
+  ELSIF m.related_type = 'class_enrolment' THEN
+    -- 0135 (#378): the new place of a move; the old class through moved_from_id; the first
+    -- session of the new class still to come (app_class_change_first_session) and its room.
+    SELECT ce.class_id, o.class_id INTO v_class, v_previous_class
+      FROM public.class_enrolment ce
+      LEFT JOIN public.class_enrolment o ON o.tenant_id = ce.tenant_id AND o.id = ce.moved_from_id
+     WHERE ce.tenant_id = v_tenant AND ce.id = m.related_id;
+    SELECT c.name INTO class_name FROM public.class c WHERE c.tenant_id = v_tenant AND c.id = v_class;
+    SELECT c.name INTO previous_class_name FROM public.class c WHERE c.tenant_id = v_tenant AND c.id = v_previous_class;
+    SELECT f.starts_at, f.room_id INTO session_starts_at, v_room
+      FROM public.app_class_change_first_session(m.related_id, now()) f;
+    IF v_room IS NOT NULL THEN
+      SELECT r.name INTO room_name FROM public.room r WHERE r.tenant_id = v_tenant AND r.id = v_room;
+    END IF;
   END IF;
   IF v_session IS NOT NULL THEN
     SELECT cs.class_id, cs.starts_at INTO v_class, session_starts_at
@@ -182,12 +198,12 @@ BEGIN
       class_session_id := v_session;
     END IF;
   END IF;
-  IF m.message_type IN ('makeup_confirmation', 'makeup_reminder', 'trial_confirmation') THEN
+  IF m.message_type IN ('makeup_confirmation', 'makeup_reminder', 'trial_confirmation', 'class_change') THEN
     SELECT b.name INTO branch_name FROM public.branch b WHERE b.tenant_id = v_tenant AND b.id = m.branch_id;
   END IF;
 
   IF m.message_type IN ('lesson_report_ready', 'homework_reminder', 'makeup_confirmation', 'schedule_change',
-                        'consent_request') THEN
+                        'consent_request', 'class_change') THEN
     SELECT pa.id INTO portal_account_id
       FROM public.portal_account pa
      WHERE pa.tenant_id = v_tenant AND pa.status = 'active' AND pa.phone IS NOT NULL

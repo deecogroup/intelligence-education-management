@@ -100,6 +100,7 @@ function renderValuesFor(type: MessageType): RenderValues {
     changeKind: null,
     changeCount: null,
     roomName: null,
+    previousClassName: null,
   };
   const student = { studentName: "Lê Thu Hà (Mẫu)" };
   const session = { className: "A1-01 (Mẫu)", sessionStartsAt: "2026-12-10T11:00:00Z" };
@@ -125,6 +126,8 @@ function renderValuesFor(type: MessageType): RenderValues {
       return { ...none, ...student, ...session, previousStartsAt: "2026-12-09T11:00:00Z", changeKind: "moved", changeCount: 1 };
     case "consent_request":
       return { ...none, ...student };
+    case "class_change":
+      return { ...none, ...student, ...session, branchName: "Quận 1 (Mẫu)", previousClassName: "A0-02 (Mẫu)" };
   }
 }
 
@@ -158,6 +161,7 @@ describe("template values from the render read (#80 AC7)", () => {
     payment_reminder: { zalo: "lien_ket", sms: null },
     overdue_reminder: { zalo: "lien_ket", sms: null },
     schedule_change: { zalo: "lien_ket", sms: null },
+    class_change: { zalo: "lien_ket", sms: null },
   };
   it.each(MESSAGE_TYPES)("%s renders as expected from its values", (type) => {
     const src = MESSAGE_TEMPLATE_SOURCES.find((s) => s.type === type)!;

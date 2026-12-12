@@ -396,7 +396,7 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
-  it("messaging.payment_reminder_days_before (0134, the payment reminder job)", async () => {
+  it("messaging.payment_reminder_days_before (0136, the payment reminder job)", async () => {
     agree(
       await probe(
         "messaging.payment_reminder_days_before",

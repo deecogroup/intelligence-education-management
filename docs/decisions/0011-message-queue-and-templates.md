@@ -31,7 +31,7 @@ Amended for #139 (migration `0133_schedule_notices`, same delegation): schedule 
 about a `schedule_notice` (the changes one staff member made within a window), filed by a system
 job, and say what changed since the family was last told, computed at pickup (§3f); business
 defaults in rows 60 and 269-274.
-Amended for #119 (migration `0134_payment_reminders`, same delegation): the two tuition reminders
+Amended for #119 (migration `0136_payment_reminders`, same delegation): the two tuition reminders
 get their values, their "no longer due" rule and portal links, filed by a daily job with
 occasions that name the due date or the overdue episode (§3g); business defaults in rows 330-333.
 
@@ -522,7 +522,9 @@ message type (§8a point 4), so neither is restricted. The list does not return 
 **Rollback** (`drizzle/down/0096_message_log.sql`): refuses while a message was retried or the
 audit log holds either action; drops `recipient_phone_masked` with its values (display only).
 
-### 3g. Tuition reminders (amendment for #119, migration `0134_payment_reminders`)
+### 3g. Tuition reminders (amendment for #119, migration `0136_payment_reminders`)
+
+Numbered 0136 (journal idx 105, after `0135_class_change_message`, #378); 0134 is unused.
 
 `payment_reminder` and `overdue_reminder` stay about the `enrolment` (no new related type, so the
 CHECKs, the role table of §3 and `app_message_related_holds` are unchanged). What tells their
@@ -543,7 +545,8 @@ as a student request (§3a fan-out: the family as the student chose), no params.
 not weeks ahead, keeps the queue free of rows that a schedule change would make wrong. Types
 switched off (`message_setting.enabled`, row 53) are not listed.
 
-**Values and cancellation.** `app_message_render_values` (same signature) now returns the student,
+**Values and cancellation.** `app_message_render_values` (0135's signature, with
+`previous_class_name`; 0135's body plus the #119 lines) now returns the student,
 the course, and `amount_due_vnd` / `payment_due_date` from the invoker helper
 `app_message_tuition_values(type, enrolment, occasion, today)`, which also says when the reminder
 is no longer due; `cancelled` is then true and the worker cancels it at pickup (§3c). So "a payment
@@ -603,7 +606,7 @@ rules: architecture.md §4 "Migrated: payment reminders and overdue escalation (
   though `0032` added `payment_schedule`: the message does not name the instalment, payments
   without an instalment have no allocation rule, and the `system` actor reads no tuition row;
   the migration that settles these fills them with the same signature), and
-  `portal_account_id` for `{lien_ket}`, and since `0037` `cancelled` (§3c). **Since `0134` (§3g):** the two tuition reminders get
+  `portal_account_id` for `{lien_ket}`, and since `0037` `cancelled` (§3c). **Since `0136` (§3g):** the two tuition reminders get
   `student_name`, `course_name`, `amount_due_vnd`, `payment_due_date` and `portal_account_id`. Everything else is NULL: no other student field, no
   guardian data, no notes, no money yet. The worker records `failed` / `value_missing` when a
   value its template uses is NULL. Times are UTC and local dates as stored; the worker formats

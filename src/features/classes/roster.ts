@@ -35,6 +35,7 @@ import { OVERRIDE_REASON_CODES, writeAudit, type AuditRequest, type OverrideReas
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
+import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { markWaitingPlaced } from "@/features/waiting-list/service";
 import {
   canOverrideMaximum,
@@ -90,7 +91,7 @@ export type ClassRoster = {
 
 export type RosterCandidate = { enrolmentId: string; studentCode: string; fullName: string };
 
-export type RosterDeps = { tx: Tx; request?: AuditRequest; now?: () => Date };
+export type RosterDeps = { tx: Tx; request?: AuditRequest; now?: () => Date; jobs?: JobSender };
 
 /** Refusals name the class (the denial log has no roster-row entity). */
 export const entity = (classId?: string) => ({ entity: { type: "class" as const, id: classId } });

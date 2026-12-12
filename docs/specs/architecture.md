@@ -10060,7 +10060,7 @@ past place that is some place's `moved_from_id` shows "moved to class Y from D" 
 unique index, no N+1). Attendance, session rosters, make-up credits, earned tuition and the portal
 need no change: they follow `class_enrolment` dates per class and enrolment.
 
-**Parent message (AC3): follow-up.** No message type fits: `schedule_change` (catalog) describes one
+**Parent message (AC3): follow-up.** Built in #378 with the new roster place as the related record, not a session: see "Migrated: class change message (#378)" below, which supersedes the rest of this paragraph. No message type fits: `schedule_change` (catalog) describes one
 session moved to another time and its render values (`previous_starts_at`) are not filled until
 #139. The follow-up adds message type `class_change` (related record: the first non-cancelled
 session of the new class from `movedOn` on which the enrolment is not paused; recipient kind
@@ -10093,6 +10093,100 @@ attendance in the old class on or after the date refused, lesson gap unconfirmed
 confirmed, a second move of the same place (old place now left) refused, concurrent move and add on
 the target cannot pass the limit, fixed statement count for targets (no N+1). Playwright at 1280 px
 (manager moves a student, roster shows both notes) and 375 px (dialog usable).
+
+### Migrated: class change message (issue #378, `drizzle/0135_class_change_message.sql`)
+
+Follow-up of #144 AC3 (the parent is told about a move). Journal idx 104, tag
+`0135_class_change_message` (`when` 1796930000000, after `0133_schedule_notices`, idx 103, #139;
+snapshot `0135_snapshot.json` chained after `0133_snapshot.json`). 0134 is unused (it was claimed
+by #119, which rechained after 0135 as `0136_payment_reminders`). No table, policy or audit action.
+Rollback `drizzle/down/0135_class_change_message.sql` refuses while a `class_change` message,
+center template or message setting exists, deletes the built-in `class_change` templates (the
+template sync writes them again after the next migrate) and restores 0133's (render values, obsolete,
+related holds), 0030's (`app_message_related_belongs`) and 0094's (`app_message_rules`,
+`app_message_type_allowed`) functions and 0133's message CHECKs verbatim. `ROLLBACK_0135`
+(`tests/db/rollback-0135.ts`) clears those rows first; `ROLLBACK_0133` now runs it first and
+`REAPPLY_0133` (= `UP_0133` + `REAPPLY_0135`) re-applies it last; `ROLLBACK_0135` itself runs
+`ROLLBACK_0136` (#119) first. Tests: `tests/db/class-change-message.test.ts`.
+
+**What the message is about: the new roster place, not a session.** Type `class_change`, related
+type `class_enrolment` (new in `message_related_type_check`), related id = the place the move
+inserted (`moved_from_id` set). This replaces the "first session" design sketched in the #144
+section: the old class is one join away through `moved_from_id`; the first session is derived when
+the worker renders, so a session cancelled or moved between the move and the send neither fails
+nor misleads the message; one move gives one message (the idempotency key holds the place id).
+
+| Object | Rule |
+|---|---|
+| Six message CHECKs | `class_change` in the four type lists; `class_enrolment` related type; pair `class_change:class_enrolment` (generated from `MESSAGE_TYPES`, `MESSAGE_RELATED_TYPES`, `MESSAGE_RELATED_TYPE_OF`) |
+| `app_message_type_allowed` | owner, branch manager (every type) and **sales** (+ `class_change`); never teacher, accountant, HR. `MESSAGE_TYPES_BY_ROLE.sales` matches (the #144 movers, defaults row 41) |
+| `app_message_rules` | knows the type; a center may switch it off or put it on staff approval through `message_setting` like any type |
+| `app_class_change_first_session(place uuid, at timestamptz)` → `(class_session_id, starts_at, room_id)` | invoker SQL, **granted to the app**: the first session of the place's class, not cancelled, starting after `at`, on a local day within the place's `joined_on .. left_on`, on which its enrolment is not paused; nothing for a place without `moved_from_id`, or one the caller cannot see. "After `at`", not "from the move date": a move dated in the past names the next session to come |
+| `app_message_related_belongs` (staff enqueue check) | + `class_enrolment`: the student's place in the message's branch, with `moved_from_id` set |
+| `app_message_related_holds` | + the same `class_enrolment` case. Place deleted (move undone) before pickup → `failed` / `related_mismatch`, like a cancelled trial |
+| `app_message_obsolete` | `class_change` is `cancelled` at pickup when the place was moved out of again (the later move files its own message) or `app_class_change_first_session(place, now())` returns nothing |
+| `app_message_render_values` | new last column **`previous_class_name`** (NULL for other types). For `class_change`: `student_name`, `class_name` = new class, `previous_class_name` = old class, `session_starts_at` + `room_name` = first session to come (room NULL when the session has none), `branch_name` = message branch, `portal_account_id` as for `schedule_change` (link types). Never a teacher, figure, enrolment or lesson offset |
+
+**Center rule (owner question, defaults row 321).** New tenant setting
+**`messaging.class_change_enabled`**: boolean, default **true**, group `messages`, `defaultsRow: 321`,
+scope `center`, `managerVisible: true`, `usedBy: [378]`, `db: null` (read by TypeScript only). On
+by default because #144 AC3 is the accepted story and the move stays behind `FEATURE_STUDENT_MOVE`
+until the owner turns it on; switching it off later is one click on Center rules and the dialog's
+tick box covers "the front desk tells them in person" for a single move. `message_setting.enabled`
+still applies on top (a filed message then ends `skipped_disabled`); the setting decides whether a
+message is filed at all, so nothing shows in the message log when the center does not use it.
+
+**Service contract** (slice C, `src/features/classes/move.ts`; builder):
+
+```ts
+// moveStudentSchema gains one field (strictObject):
+notifyFamily: z.boolean().default(true),   // the dialog's tick box "Gửi tin nhắn cho gia đình"
+
+export type ClassChangeMessageOutcome =
+  | "queued"       // a class_change request was filed
+  | "not_sent"     // staff unticked it
+  | "disabled"     // messaging.class_change_enabled is off
+  | "no_consent"   // the student's latest `messages` consent is not granted
+  | "no_session";  // the new class has no session to come for this place
+// previewStudentMove result gains:
+familyMessage: { enabled: boolean; consent: boolean };  // tick box shown when enabled; consent=false shows why it will not be sent
+// moveStudentToClass result (StudentMoved) gains:
+message: ClassChangeMessageOutcome;
+```
+
+In `moveStudentToClass`, after the new place is inserted (the enqueue check needs it) and after the
+`class.student_moved` audit and `markWaitingPlaced`, in the **same transaction** (`deps.tx`, the
+mover's context, so the message commits or rolls back with the move):
+
+1. `enabled = (await getTenantSettings(tx, ["messaging.class_change_enabled"]))["messaging.class_change_enabled"]`;
+   off → `"disabled"`. `!input.notifyFamily` → `"not_sent"`.
+2. `messagesConsentGranted(tx, ctx, place.studentId)` (move it out of `features/trials/service.ts`
+   into a shared module, e.g. `src/features/students/consent.ts`, keeping the trials and make-up
+   imports working) false → `"no_consent"`.
+3. `select 1 from app_class_change_first_session(newId, now())` (pass `deps.now?.()` when set)
+   empty → `"no_session"` (nothing is filed: the worker would only cancel it).
+4. Else `await enqueueMessage(tx, { ...ctx, branchIds: [...ctx.branchIds] }, { type: "class_change",
+   branchId: to.branchId, studentId: place.studentId, recipient: { kind: "student" }, relatedId: newId },
+   deps.jobs)` → `"queued"`. Staff request: no `params`, no `occasion`. Recipient kind `student`:
+   the worker fans it out to the family as the student chose, re-checks consent, quiet hours and
+   `message_setting` (ADR 0011 §3a).
+
+Add `familyNotice` (the outcome) to the `class.student_moved` audit metadata allowlist
+(`src/lib/audit/metadata.ts`; not `message`: the sanitiser drops keys containing "message"). `RosterDeps` gains `jobs?: JobSender` if it lacks it. Tests (builder,
+`tests/db/class-move-service.test.ts`): each outcome; sales files it (allowed by the database);
+the message row is rolled back with a refused move; one message per move.
+
+**Worker and copy (integrations-ai, ux-content):** `deliver.ts` selects `previous_class_name`;
+`RenderValues.previousClassName`; a new template parameter for the old class (e.g. `ten_lop_cu`,
+with `maxLength` as `ten_lop`) in `params.ts` and `templateValues`; `ngay` / `gio` already come from
+`session_starts_at` (no `change_kind`). Portal link: add `class_change` to
+`PORTAL_LINK_MESSAGE_TYPES` / `PORTAL_LINK_TARGET_PATHS` with the timetable path used by
+`schedule_change`, or leave `{lien_ket}` out of the text. Catalog entry (`catalog.ts`, Zalo and SMS,
+related type `class_enrolment`): student, old class, new class, first session date and time, branch;
+`{phong}` only if every session has a room (otherwise the worker fails `value_missing` when the
+first session has none). Message-log label `type.class_change` in `messages/vi.json`; settings
+label and help for `messaging.class_change_enabled`; `queue.test.ts` values for `class_change`
+(placeholder case added with the migration) and `params.test.ts` type count.
 
 ### Migrated: active-student usage counts (issue #182, `drizzle/0121_usage_counts.sql`)
 
@@ -11360,13 +11454,13 @@ Builder: `platform-engineer` (user administration, #77). Defaults row 300.
 - Screenshots at 375 px and 1280 px in the PR (route `/staff/settings/users` is already in
   `scripts/design/demo-routes.mts`); refresh its image in `docs/design/`.
 
-### Migrated: payment reminders and overdue escalation (issue #119, `drizzle/0134_payment_reminders.sql`, ADR `0011` §3g)
+### Migrated: payment reminders and overdue escalation (issue #119, `drizzle/0136_payment_reminders.sql`, ADR `0011` §3g)
 
 Slice A. Families get reminders before instalment due dates and one overdue message; branch
-managers get long overdue cases (defaults rows 2, 3, 4, 53, 330-333). Database part done in 0134;
+managers get long overdue cases (defaults rows 2, 3, 4, 53, 330-333). Database part done in 0136;
 the builder does the job, the worker merge, templates, the notification item and the switch.
 
-**Database (0134).**
+**Database (0136).**
 
 - `app_tuition_reminders_due(p_as_of date)` → `(message_type, enrolment_id, branch_id,
   student_id, occasion)`, `SECURITY DEFINER`, system actor only (42501 `tuition_reminders_role`),
@@ -11402,7 +11496,7 @@ the builder does the job, the worker merge, templates, the notification item and
 - Indexes: `payment_schedule_tenant_due_date_idx` (tenant, due_date) where due;
   `follow_up_task_tenant_escalation_idx` (tenant, overdue_since) where open overdue not escalated.
 
-**Builder contract (TypeScript, not in 0134).**
+**Builder contract (TypeScript, not in 0136).**
 
 1. **Escalation in the overdue job** (`src/jobs/overdue-sync.ts`, `syncOverdueTenant`): after
    `syncOverdueFollowUps(tx)` and its audit entries, in the same transaction, `select * from
@@ -11417,7 +11511,7 @@ the builder does the job, the worker merge, templates, the notification item and
    enrolmentId, occasion })` (no params). One tenant's failure does not stop the next (class name
    only logged). Idempotent: a second run files nothing.
 3. **Worker:** nothing new: `deliver.ts` already reads `cancelled` and the values; the two types'
-   link target is `/portal/payments` (`PORTAL_LINK_TARGET_PATHS`, done in 0134's commit).
+   link target is `/portal/payments` (`PORTAL_LINK_TARGET_PATHS`, done in the migration's commit).
 4. **Templates** (`catalog.ts`, with `ux-content`): add `{lien_ket}` ("Xem chi tiết học phí:
    {lien_ket}") to the Zalo text of `payment_reminder` and `overdue_reminder`; SMS stays without a
    link (`SMS_NO_LINK`); remove the "No portal link" note; update `queue.test.ts`'s link map and
@@ -11430,7 +11524,7 @@ the builder does the job, the worker merge, templates, the notification item and
 6. **Switch** (AC6, row 333): on Settings → Center rules (messages group), an owner-only "Nhắc học
    phí" on/off that upserts `message_setting` rows (`enabled`, `updated_by`) for both
    `payment_reminder` and `overdue_reminder` in one transaction (owner write policies already
-   exist), one `message_setting.changed` audit entry per type changed (0134; metadata
+   exist), one `message_setting.changed` audit entry per type changed (0136; metadata
    `type`, `oldEnabled`, `newEnabled`; entity `message_setting`, id = the type). #130's screen later
    shows the same rows per type. The reminder days list is already on that screen
    (`usedBy` now names #119).
@@ -11438,18 +11532,22 @@ the builder does the job, the worker merge, templates, the notification item and
    files, fans out and that a payment before pickup ends `cancelled`; e2e for the switch and the
    bell item.
 
-Numbering: journal idx 104 (contiguous, as the journal test requires), `when` 1796930000000,
-after `0133_schedule_notices` (#139, idx 103); snapshot chained after `0133_snapshot.json`.
-`app_message_render_values` is 0133's body (with its schedule_notice columns) plus the `-- 0134`
-lines. 0134 replaces `follow_up_task_guard`, `app_audit_action_category`,
-`app_message_render_values` and `app_portal_link_create` (listed in the migration header);
-0135 (#378, open work) also replaces `app_message_render_values` (and `app_message_related_holds`,
-`app_message_obsolete`, which 0134 leaves at 0133's): whichever lands second carries the other's
-changes. Rollback (`drizzle/down/0134_payment_reminders.sql`) refuses while a
-`follow_up_task.escalated` or `message_setting.changed` audit entry exists, deletes the escalation
-notifications and restores 0063, 0132, 0133 (`app_message_render_values`), 0040 and 0122 objects
-verbatim. `ROLLBACK_0134` (`tests/db/rollback-0134.ts`); `ROLLBACK_0133` runs it first and
-`REAPPLY_0133` re-applies it last. Tests: `tests/db/payment-reminders.test.ts`.
+Numbering: journal idx 105 (contiguous, as the journal test requires), `when` 1796932000000,
+after `0135_class_change_message` (#378, idx 104); snapshot `0136_snapshot.json` chained after
+`0135_snapshot.json`. The number 0134 is unused (this migration was 0134 until 0135 reached main
+first). `app_message_render_values` is 0135's body (with 0133's schedule_notice columns and 0135's
+class_change branch and `previous_class_name` column, same signature, replaced in place) plus the
+`-- 0136` lines. 0136 replaces `follow_up_task_guard`, `app_audit_action_category`,
+`app_message_render_values` and `app_portal_link_create` (listed in the migration header); it
+leaves 0135's `app_message_related_holds`, `app_message_obsolete`, `app_message_related_belongs`,
+`app_message_rules`, `app_message_type_allowed` and message CHECKs as they are (0135 only added
+class_change branches, so the two tuition reminders behave as before). Rollback
+(`drizzle/down/0136_payment_reminders.sql`) refuses while a `follow_up_task.escalated` or
+`message_setting.changed` audit entry exists, deletes the escalation notifications and restores
+0063, 0132, 0135 (`app_message_render_values`), 0040 and 0122 objects verbatim. `ROLLBACK_0136`
+(`tests/db/rollback-0136.ts`); `ROLLBACK_0135` runs it first and `REAPPLY_0135` (= `UP_0135` +
+`REAPPLY_0136`) re-applies it last, so older chains reach it once, through 0135. Tests:
+`tests/db/payment-reminders.test.ts`.
 
 ## 5. Open items
 

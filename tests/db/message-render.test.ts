@@ -177,7 +177,7 @@ const NEEDED: Record<MessageType, string[]> = {
   absence_confirmation: ["absence_from", "absence_to", "center_name", "student_name"],
   lesson_report_ready: ["center_name", "class_name", "portal_account_id", "session_starts_at", "student_name"],
   homework_reminder: ["center_name", "class_name", "due_date", "portal_account_id", "student_name"],
-  // 0134 (#119): student, course and the portal link; the amount and due date come from the
+  // 0136 (#119): student, course and the portal link; the amount and due date come from the
   // occasion, which this test's 'test0033' does not name (tests/db/payment-reminders.test.ts).
   payment_reminder: ["center_name", "course_name", "portal_account_id", "student_name"],
   overdue_reminder: ["center_name", "course_name", "portal_account_id", "student_name"],
@@ -190,6 +190,9 @@ const NEEDED: Record<MessageType, string[]> = {
   consent_request: ["center_name", "portal_account_id", "student_name"],
   // 0094 (#154): as the make-up reminder; no portal link (a lead's family has no account yet).
   trial_confirmation: ["branch_name", "center_name", "class_name", "session_starts_at", "student_name"],
+  // 0135 (#378): about a moved roster place (class_enrolment), values from the new class's first
+  // session to come and the old class; tested in class-change-message.test.ts.
+  class_change: [],
 };
 
 describe("app_message_render_values (system actor only)", () => {
@@ -197,7 +200,7 @@ describe("app_message_render_values (system actor only)", () => {
     const r = await inRolledBack(staff("owner"), async (tx) => {
       const out: Record<string, { got: Values; want: Record<string, unknown>; portalGuardian: boolean }> = {};
       let n = 0;
-      for (const type of MESSAGE_TYPES.filter((t) => t !== "schedule_change")) {
+      for (const type of MESSAGE_TYPES.filter((t) => t !== "schedule_change" && t !== "class_change")) {
         const p = await pick(tx, MESSAGE_RELATED_TYPE_OF[type]);
         // The facts the staff way.
         const [want] = await rows<Record<string, unknown>>(
@@ -230,7 +233,7 @@ describe("app_message_render_values (system actor only)", () => {
       }
       return out;
     });
-    for (const type of MESSAGE_TYPES.filter((t) => t !== "schedule_change")) {
+    for (const type of MESSAGE_TYPES.filter((t) => t !== "schedule_change" && t !== "class_change")) {
       const { got, want, portalGuardian } = r[type];
       expect(got.related_ok, type).toBe(true);
       const needed = NEEDED[type].filter((k) => k !== "portal_account_id" || portalGuardian);
@@ -293,8 +296,9 @@ describe("app_message_render_values (system actor only)", () => {
     const r = await inRolledBack(staff("owner"), async (tx) => {
       const out: { type: string; how: string; got: Values[] }[] = [];
       let n = 100;
-      // schedule_change (about a schedule_notice since 0133): schedule-notices.test.ts.
-      for (const type of MESSAGE_TYPES.filter((t) => t !== "schedule_change")) {
+      // schedule_change (about a schedule_notice since 0133): schedule-notices.test.ts; class_change
+      // (about a moved place since 0135): class-change-message.test.ts.
+      for (const type of MESSAGE_TYPES.filter((t) => t !== "schedule_change" && t !== "class_change")) {
         const p = await pick(tx, MESSAGE_RELATED_TYPE_OF[type]);
         const otherBranch = A.branches.map((b) => b.id).find((b) => b !== p.branch_id)!;
         // A student of the record's branch who does not own it (for class records: not on the
@@ -334,7 +338,7 @@ describe("app_message_render_values (system actor only)", () => {
       }
       return out;
     });
-    expect(r.length).toBeGreaterThanOrEqual((MESSAGE_TYPES.length - 1) * 2 - 1);
+    expect(r.length).toBeGreaterThanOrEqual((MESSAGE_TYPES.length - 2) * 2 - 1);
     for (const { type, how, got } of r) {
       expect(got.length, `${type}: ${how}`).toBe(1);
       expect(got[0].related_ok, `${type}: ${how}`).toBe(false);

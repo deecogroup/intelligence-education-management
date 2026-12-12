@@ -1644,6 +1644,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     lessonGap: z.number().int().min(-1000).max(1000).nullable(),
     /** The new roster went past the class maximum (owner or branch manager, defaults row 24). */
     overMaximum: z.boolean(),
+    /** #378: what became of the family message (named notice: keys containing "message" are dropped by the sanitiser) (queued, not_sent, disabled, no_consent, no_session). */
+    familyNotice: z.enum(["queued", "not_sent", "disabled", "no_consent", "no_session"]),
     reasonCode: z.enum(OVERRIDE_REASON_CODES),
   },
   // Active-student usage counts (#182, migration 0121): never a count.

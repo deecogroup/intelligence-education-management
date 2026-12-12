@@ -21,6 +21,7 @@ import { addDays } from "@/features/classes/plan";
 import { addStudentsToClass, getClassRoster } from "@/features/classes/roster";
 import type { StaffContext } from "@/lib/auth/session";
 import { todayIn } from "@/lib/format/date";
+import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -619,5 +620,111 @@ describe("a move racing an add on the last place", () => {
       }
       await pool.close();
     }
+  });
+});
+
+// ---- The family message (issue #378) ----------------------------------------------------------
+function recordingJobs(): JobSender & { sent: unknown[] } {
+  const sent: unknown[] = [];
+  return { sent, async sendDeliver(_tx, payload) { sent.push(payload); } };
+}
+const setSetting = (tx: Tx, key: string, value: unknown) =>
+  tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, ${key}, ${JSON.stringify(value)}::jsonb)
+                 on conflict (tenant_id, key) do update set value = excluded.value`);
+const grantMessages = (tx: Tx, studentId: string, decision = "granted") =>
+  tx.execute(sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id)
+    values (${A.id}, ${studentId}, 'messages', ${decision}, 'staff', 'test-378', ${owner().userId})`);
+const classChangeMessages = (tx: Tx, studentId: string) =>
+  rows<{ related_id: string; recipient_kind: string; branch_id: string }>(
+    tx,
+    sql`select related_id::text, recipient_kind, branch_id::text from message where student_id = ${studentId} and message_type = 'class_change'`,
+  );
+
+describe("the family message (#378)", () => {
+  type Setup = { consent?: boolean; setting?: boolean; toLessons?: (number | null)[] };
+  async function moveWith(c: StaffContext, o: Setup, extra: Record<string, unknown> = {}, worldOpts: Opts = {}) {
+    return rolledBack(owner(), async (tx) => {
+      const w = await world(tx, worldOpts);
+      if (o.consent !== false) await grantMessages(tx, w.student);
+      if (o.setting === false) await setSetting(tx, "messaging.class_change_enabled", false);
+      await as(tx, c);
+      const jobs = recordingJobs();
+      const preview = await previewStudentMove(tx, c, input(w, extra));
+      const r = await moveStudentToClass({ tx, jobs }, c, input(w, extra));
+      await as(tx, owner()); // the message log is not for every role to read
+      const msgs = await classChangeMessages(tx, w.student);
+      const audit = await auditsOf(tx, "class.student_moved", w.to);
+      return { w, r, preview, msgs, jobs, audit };
+    });
+  }
+
+  it("queued: one message for the new place, recipient the student, branch of the target; audit names the outcome", async () => {
+    const out = await moveWith(manager(), {});
+    if (!out.r.ok) throw new Error(out.r.error.code);
+    expect(out.r.data.message).toBe("queued");
+    expect(out.msgs).toEqual([{ related_id: out.r.data.classEnrolmentId, recipient_kind: "student", branch_id: B1 }]);
+    expect(out.jobs.sent).toHaveLength(1);
+    expect(out.audit[0].data).toMatchObject({ familyNotice: "queued" });
+    if (!out.preview.ok) throw new Error("preview");
+    expect(out.preview.data.familyMessage).toEqual({ enabled: true, consent: true });
+  });
+
+  it("sales files it too (allowed by the database)", async () => {
+    const out = await moveWith(sales(), {}, {}, { branchId: B2 });
+    if (!out.r.ok) throw new Error(out.r.error.code);
+    expect(out.r.data.message).toBe("queued");
+    expect(out.msgs).toHaveLength(1);
+  });
+
+  it("not_sent when the box is unticked; nothing filed", async () => {
+    const out = await moveWith(manager(), {}, { notifyFamily: false });
+    if (!out.r.ok) throw new Error(out.r.error.code);
+    expect(out.r.data.message).toBe("not_sent");
+    expect(out.msgs).toHaveLength(0);
+    expect(out.jobs.sent).toHaveLength(0);
+  });
+
+  it("disabled when the center setting is off (wins over the box); the preview says so", async () => {
+    const out = await moveWith(manager(), { setting: false });
+    if (!out.r.ok) throw new Error(out.r.error.code);
+    expect(out.r.data.message).toBe("disabled");
+    expect(out.msgs).toHaveLength(0);
+    if (!out.preview.ok) throw new Error("preview");
+    expect(out.preview.data.familyMessage.enabled).toBe(false);
+  });
+
+  it("no_consent without a granted messages consent; the preview says so", async () => {
+    const out = await moveWith(manager(), { consent: false });
+    if (!out.r.ok) throw new Error(out.r.error.code);
+    expect(out.r.data.message).toBe("no_consent");
+    expect(out.msgs).toHaveLength(0);
+    if (!out.preview.ok) throw new Error("preview");
+    expect(out.preview.data.familyMessage).toEqual({ enabled: true, consent: false });
+  });
+
+  it("no_session when the new class has no session to come", async () => {
+    const out = await moveWith(manager(), {}, {}, { toLessons: [] });
+    if (!out.r.ok) throw new Error(out.r.error.code);
+    expect(out.r.data.message).toBe("no_session");
+    expect(out.msgs).toHaveLength(0);
+  });
+
+  it("a refused move files nothing; a second try after the first move is refused and still one message", async () => {
+    const out = await rolledBack(owner(), async (tx) => {
+      const w = await world(tx, { toLessons: [6, 7] }); // lessons skipped: needs the tick
+      await grantMessages(tx, w.student);
+      await as(tx, manager());
+      const refused = await moveStudentToClass({ tx, jobs: recordingJobs() }, manager(), input(w));
+      const afterRefused = await classChangeMessages(tx, w.student);
+      const ok1 = await moveStudentToClass({ tx, jobs: recordingJobs() }, manager(), input(w, { lessonGapConfirmed: true }));
+      const again = await moveStudentToClass({ tx, jobs: recordingJobs() }, manager(), input(w, { lessonGapConfirmed: true }));
+      const afterAll = await classChangeMessages(tx, w.student);
+      return { refused: code(refused), afterRefused, ok1: code(ok1), again: code(again), afterAll };
+    });
+    expect(out.refused).toBe("classes.move_lesson_gap_unconfirmed");
+    expect(out.afterRefused).toHaveLength(0);
+    expect(out.ok1).toBe("ok");
+    expect(out.again).not.toBe("ok");
+    expect(out.afterAll).toHaveLength(1);
   });
 });

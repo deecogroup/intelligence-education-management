@@ -167,6 +167,12 @@ jobs:
         # a roster and the teacher's "Buổi học bù riêng" list and sheet would not show. This adds a second class of a
         # course and books through the app's own service, in the throwaway database; the shared seed and the tests are untouched.
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-makeup.mts
+      - name: Move one student to the second class and deliver the parent message (demo database only)
+        # #378: the real move service with the tick box "Gửi tin báo cho phụ huynh" on, then the delivery job once with
+        # the fake channel, so /staff/messages lists a sent "Chuyển lớp" message and its page shows the text. It adds a
+        # second class of one course (TN1-C) to move into. Refuses a non-localhost database; needs FEATURE_STUDENT_MOVE=on
+        # (set above). The shared seed is untouched.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-class-change-message.mts
       - name: Crawl, assemble and scan the demo site
         run: pnpm demo:build
       - name: Smoke test (scripts on)

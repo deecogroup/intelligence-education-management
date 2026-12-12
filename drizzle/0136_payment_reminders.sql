@@ -29,7 +29,7 @@ ALTER TABLE "notification" ADD CONSTRAINT "notification_entity_type_check" CHECK
 --      longer due" of a tuition reminder (internal).
 --   5. app_tuition_reminders_due(as_of): the reminders the daily job files (system actor only).
 --   6. app_follow_up_overdue_escalate(as_of): reassign + notify, once per task (system actor only).
---   7. app_message_render_values: 0133's, plus the student name, course, amount and due date of
+--   7. app_message_render_values: 0135's, plus the student name, course, amount and due date of
 --      the two tuition reminders, `cancelled` when no longer due (AC4), and their portal account.
 --   8. app_portal_link_create: 0040's, plus the two tuition reminders (links open the portal's
 --      payments page, PORTAL_LINK_TARGET_PATHS).
@@ -38,30 +38,30 @@ ALTER TABLE "notification" ADD CONSTRAINT "notification_entity_type_check" CHECK
 -- each), and sends overdue reminders only for episodes that became overdue in the last three
 -- days (defaults row 332): debts imported at go-live, or already old when a task opens, get none.
 --
--- Numbering: 0134 at journal idx 104 (`when` 1796930000000), after 0133_schedule_notices (#139,
--- idx 103, `when` 1796928000000); snapshot 0134_snapshot.json chained after 0133_snapshot.json.
--- ROLLBACK_0133 runs ROLLBACK_0134 first (tests/db/rollback-0133.ts).
+-- Numbering: 0136 at journal idx 105 (`when` 1796932000000), after 0135_class_change_message
+-- (#378, idx 104, `when` 1796930000000); snapshot 0136_snapshot.json chained after
+-- 0135_snapshot.json. The number 0134 is unused (this migration was 0134 before 0135 landed on
+-- main first). ROLLBACK_0135 runs ROLLBACK_0136 first (tests/db/rollback-0135.ts).
 --
 -- Functions this migration replaces (whoever lands a later migration that also replaces one of
--- them must carry the "0134" changes into its body, and its down script restores these bodies):
---   follow_up_task_guard()                         (0063's body + "0134")
---   app_audit_action_category(text)                (0132's body + "0134")
---   app_message_render_values(uuid)                (0133's body + "0134"; same signature as 0133)
---   app_portal_link_create(uuid, text, text)       (0040's body + "0134")
--- It does NOT replace app_message_related_holds or app_message_obsolete (0133's stay current):
--- the tuition reminders' "no longer due" rule is app_message_tuition_values, read inside
--- app_message_render_values. 0135 (#378, open work) replaces app_message_related_holds,
--- app_message_obsolete and app_message_render_values: if it lands after this one, its
--- app_message_render_values must keep the "0134" lines (occasion read, v_today/v_obsolete, the
--- student name for every type, the payment_reminder/overdue_reminder branch, the two types in the
--- portal account list) and its down script restores this migration's body.
--- Audit action list: 0133 adds none, so the list above is 0132's (= main's) plus the two #119
--- actions. 0133's message CHECKs, follow_up_task, the notification lists and
--- app_portal_link_create are untouched by 0133.
--- Rollback: drizzle/down/0134_payment_reminders.sql.
+-- them must carry the "0136" changes into its body, and its down script restores these bodies):
+--   follow_up_task_guard()                         (0063's body + "0136")
+--   app_audit_action_category(text)                (0132's body + "0136")
+--   app_message_render_values(uuid)                (0135's body + "0136"; same signature as 0135,
+--                                                    incl. previous_class_name; replaced in place)
+--   app_portal_link_create(uuid, text, text)       (0040's body + "0136")
+-- It does NOT replace app_message_related_holds, app_message_obsolete, app_message_related_belongs,
+-- app_message_rules, app_message_type_allowed or the message CHECKs (0135's stay current; 0135
+-- only added class_change branches to them, so payment_reminder and overdue_reminder behave as
+-- under 0133): the tuition reminders' "no longer due" rule is app_message_tuition_values, read
+-- inside app_message_render_values.
+-- Audit action list: 0133 and 0135 add none, so the list above is 0132's (= main's) plus the two
+-- #119 actions. 0135 does not touch follow_up_task, the notification lists or
+-- app_portal_link_create.
+-- Rollback: drizzle/down/0136_payment_reminders.sql.
 
 -- ===== 1. follow_up_task_guard ================================================================
--- 0063's guard, plus (marked "0134"): escalated_at is NULL on insert; it changes only from NULL
+-- 0063's guard, plus (marked "0136"): escalated_at is NULL on insert; it changes only from NULL
 -- to set, on an overdue task, inside a definer (owner role) under the system actor, i.e. in
 -- app_follow_up_overdue_escalate, and is stamped now() here (23514 follow_up_task_escalation
 -- otherwise). Staff may still reassign an escalated task; it is not escalated again.
@@ -100,7 +100,7 @@ BEGIN
     NEW.done_at := NULL;
     NEW.done_by := NULL;
     NEW.closed_at := NULL;
-    NEW.escalated_at := NULL; -- 0134
+    NEW.escalated_at := NULL; -- 0136
     NEW.created_by := public.app_current_user_id();
     NEW.created_at := pg_catalog.now();
     NEW.updated_at := pg_catalog.now();
@@ -133,7 +133,7 @@ BEGIN
     RAISE EXCEPTION 'tasks are closed by the system or a manager'
       USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'follow_up_task_sales';
   END IF;
-  -- 0134: escalated_at is set once, by the escalation definer under the system actor (stamped
+  -- 0136: escalated_at is set once, by the escalation definer under the system actor (stamped
   -- here), and never changes afterwards.
   IF NEW.escalated_at IS DISTINCT FROM OLD.escalated_at THEN
     IF NOT (OLD.escalated_at IS NULL AND NEW.escalated_at IS NOT NULL AND NEW.kind = 'overdue'
@@ -518,8 +518,9 @@ GRANT EXECUTE ON FUNCTION app_follow_up_overdue_escalate(date) TO iem_app;
 --> statement-breakpoint
 
 -- ===== 7. What the worker renders =============================================================
--- 0133's app_message_render_values (same signature, replaced in place; 0133's schedule_notice
--- branch and columns kept verbatim), plus (marked "0134"):
+-- 0135's app_message_render_values (same signature, replaced in place; 0133's schedule_notice
+-- branch and 0135's class_change branch and previous_class_name column kept verbatim), plus
+-- (marked "0136"):
 -- the message's occasion is read; the student name is returned for every type (until now not
 -- for the two tuition reminders, whose values were not settled); for payment_reminder and
 -- overdue_reminder: the course name, amount_due_vnd and payment_due_date from
@@ -531,7 +532,8 @@ CREATE OR REPLACE FUNCTION app_message_render_values(p_message_id uuid)
                  session_starts_at timestamptz, previous_starts_at timestamptz, due_date date,
                  absence_from date, absence_to date, course_name text, amount_due_vnd bigint,
                  payment_due_date date, sessions_left integer, portal_account_id uuid, cancelled boolean,
-                 class_session_id uuid, change_kind text, change_count integer, room_name text)
+                 class_session_id uuid, change_kind text, change_count integer, room_name text,
+                 previous_class_name text)
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
   AS $$
@@ -539,18 +541,19 @@ CREATE OR REPLACE FUNCTION app_message_render_values(p_message_id uuid)
 DECLARE
   v_tenant uuid := public.app_current_tenant_id();
   m record;
-  v_today date; -- 0134
-  v_obsolete boolean; -- 0134
+  v_today date; -- 0136
+  v_obsolete boolean; -- 0136
   v_class uuid;
   v_session uuid;
   v_room uuid;
+  v_previous_class uuid;
 BEGIN
   IF v_tenant IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'system' THEN
     RAISE EXCEPTION 'message values are read by the message worker (system actor) only'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
   SELECT x.message_type, x.recipient_kind, x.branch_id, x.student_id, x.guardian_id, x.related_type, x.related_id,
-         x.occasion -- 0134
+         x.occasion -- 0136
     INTO m
     FROM public.message x WHERE x.tenant_id = v_tenant AND x.id = p_message_id
      AND x.status NOT IN ('sent', 'failed', 'skipped_no_consent', 'skipped_disabled', 'forwarded', 'cancelled');
@@ -567,7 +570,7 @@ BEGIN
 
   SELECT t.name, (pg_catalog.now() AT TIME ZONE t.time_zone)::date INTO center_name, v_today
     FROM public.tenant t WHERE t.id = v_tenant;
-  -- 0134: the tuition reminders name the student too.
+  -- 0136: the tuition reminders name the student too.
   SELECT s.full_name INTO student_name FROM public.student s WHERE s.tenant_id = v_tenant AND s.id = m.student_id;
 
   -- The session and class the message is about.
@@ -590,7 +593,7 @@ BEGIN
       FROM public.enrolment e JOIN public.course c ON c.tenant_id = e.tenant_id AND c.id = e.course_id
      WHERE e.tenant_id = v_tenant AND e.id = m.related_id;
   ELSIF m.message_type IN ('payment_reminder', 'overdue_reminder') THEN
-    -- 0134 (#119): the course, and the amount and due date the occasion names (or, for a staff
+    -- 0136 (#119): the course, and the amount and due date the occasion names (or, for a staff
     -- request, the next unpaid instalment / what is overdue now); no longer due -> cancelled.
     SELECT c.name INTO course_name
       FROM public.enrolment e JOIN public.course c ON c.tenant_id = e.tenant_id AND c.id = e.course_id
@@ -616,6 +619,20 @@ BEGIN
     IF v_room IS NOT NULL AND change_kind IN ('moved', 'room') THEN
       SELECT r.name INTO room_name FROM public.room r WHERE r.tenant_id = v_tenant AND r.id = v_room;
     END IF;
+  ELSIF m.related_type = 'class_enrolment' THEN
+    -- 0135 (#378): the new place of a move; the old class through moved_from_id; the first
+    -- session of the new class still to come (app_class_change_first_session) and its room.
+    SELECT ce.class_id, o.class_id INTO v_class, v_previous_class
+      FROM public.class_enrolment ce
+      LEFT JOIN public.class_enrolment o ON o.tenant_id = ce.tenant_id AND o.id = ce.moved_from_id
+     WHERE ce.tenant_id = v_tenant AND ce.id = m.related_id;
+    SELECT c.name INTO class_name FROM public.class c WHERE c.tenant_id = v_tenant AND c.id = v_class;
+    SELECT c.name INTO previous_class_name FROM public.class c WHERE c.tenant_id = v_tenant AND c.id = v_previous_class;
+    SELECT f.starts_at, f.room_id INTO session_starts_at, v_room
+      FROM public.app_class_change_first_session(m.related_id, now()) f;
+    IF v_room IS NOT NULL THEN
+      SELECT r.name INTO room_name FROM public.room r WHERE r.tenant_id = v_tenant AND r.id = v_room;
+    END IF;
   END IF;
   IF v_session IS NOT NULL THEN
     SELECT cs.class_id, cs.starts_at INTO v_class, session_starts_at
@@ -629,12 +646,12 @@ BEGIN
       class_session_id := v_session;
     END IF;
   END IF;
-  IF m.message_type IN ('makeup_confirmation', 'makeup_reminder', 'trial_confirmation') THEN
+  IF m.message_type IN ('makeup_confirmation', 'makeup_reminder', 'trial_confirmation', 'class_change') THEN
     SELECT b.name INTO branch_name FROM public.branch b WHERE b.tenant_id = v_tenant AND b.id = m.branch_id;
   END IF;
 
   IF m.message_type IN ('lesson_report_ready', 'homework_reminder', 'makeup_confirmation', 'schedule_change',
-                        'consent_request', 'payment_reminder', 'overdue_reminder') THEN -- 0134
+                        'consent_request', 'class_change', 'payment_reminder', 'overdue_reminder') THEN -- 0136
     SELECT pa.id INTO portal_account_id
       FROM public.portal_account pa
      WHERE pa.tenant_id = v_tenant AND pa.status = 'active' AND pa.phone IS NOT NULL
@@ -684,7 +701,7 @@ BEGIN
    WHERE x.tenant_id = v_tenant AND x.id = p_message_id
      AND x.status IN ('queued', 'held_quiet_hours')
      AND x.message_type IN ('lesson_report_ready', 'homework_reminder', 'makeup_confirmation', 'schedule_change',
-                            'consent_request', 'payment_reminder', 'overdue_reminder'); -- 0134
+                            'consent_request', 'payment_reminder', 'overdue_reminder'); -- 0136
   IF NOT FOUND OR NOT public.app_message_related_holds(m.message_type, m.related_type, m.related_id, m.student_id,
                                                         m.branch_id) THEN
     RETURN;

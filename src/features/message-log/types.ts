@@ -76,7 +76,7 @@ export type MessageLogPage = {
 export type StudentMessagesPage = { rows: MessageLogRow[]; nextCursor: MessageLogCursor | null };
 
 export type MessageRelated = {
-  type: "class_session" | "lesson_report" | "exercise" | "enrolment" | "absence_report" | "student" | "schedule_notice";
+  type: "class_session" | "lesson_report" | "exercise" | "enrolment" | "absence_report" | "student" | "schedule_notice" | "class_enrolment";
   id: string;
   /** Null when the record is gone or the caller cannot read it (the screen says so). */
   label: string | null;
