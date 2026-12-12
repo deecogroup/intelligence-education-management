@@ -11122,7 +11122,8 @@ scheduleMakeup(deps, ctx, raw): Promise<Result<MakeupScheduled>>
   // 5. a scheduled credit (a move): unscheduleInTx (below) first; moved = true.
   // 6. target session: placeMakeup (C) then UPDATE makeup_credit SET status 'scheduled', scheduled_class_session_id.
   //    target separate: createRoomBooking (C: purpose makeup, peopleCount 1, teacherId) then UPDATE makeup_credit
-  //    SET status 'scheduled', scheduled_room_booking_id. Map 23514 makeup_credit_booking -> makeup.booking_invalid.
+  //    SET status 'scheduled', scheduled_room_booking_id. Map 23514 makeup_credit_booking -> makeup.booking_invalid
+  //    and (0140, #450) 23514 makeup_credit_enrolment_ended -> makeup.enrolment_ended.
   // 7. messages (target session only): confirmation: !sendConfirmation -> "not_sent"; the student's latest
   //    consent_record (scope messages) granted -> enqueueMessage(tx, ctx, { type: "makeup_confirmation",
   //    branchId, studentId, recipient: { kind: "student" }, relatedId: classSessionId }, deps.jobs) -> "queued";
@@ -11841,11 +11842,11 @@ the sibling name. `quotePrice` itself stays staff-only.
 
 Journal idx 108, tag `0139_renewal_reminders` (`when` 1796938000000, after
 `0138_sibling_early_renewal`; snapshot `0139_snapshot.json` chained after `0138_snapshot.json`).
-0140 is claimed by other work. Rollback `drizzle/down/0139_renewal_reminders.sql` (refuses while a
+0140 (#450 item 1) is newer. Rollback `drizzle/down/0139_renewal_reminders.sql` (refuses while a
 `renewal.reminder_previewed` audit entry exists; restores 0137's `app_message_render_values`,
 0136's `app_portal_link_create` and `app_audit_action_category`, the pre-0139 read policies of
 `course_fee`, `promotion`, `promotion_branch`); `ROLLBACK_0138` runs `ROLLBACK_0139` first
-(`tests/db/rollback-0139.ts`). Tests: `tests/db/renewal-reminders.test.ts`. Business defaults: rows
+(`tests/db/rollback-0139.ts`), which runs `ROLLBACK_0140` first. Tests: `tests/db/renewal-reminders.test.ts`. Business defaults: rows
 2, 3, 61, 138, 295, 337-341 and 342-347.
 
 **Schema.** No table, column or message type. Partial index `renewal_tenant_open_idx (tenant_id,
@@ -11926,6 +11927,37 @@ or a smaller day exists.
 - Settings screen: `messaging.renewal_reminder_days_before` is registered (labels in
   `messages/vi.json`, drafts for ux-content); the Center rules screen shows it with the other day
   lists.
+
+### Migrated: make-up of an ended enrolment (issue #450 item 1, `drizzle/0140_makeup_enrolment_ended_guard.sql`)
+
+Follow-up of the PR 449 review. Journal idx 109, tag `0140_makeup_enrolment_ended_guard` (`when`
+1796940000000, after `0139_renewal_reminders`, idx 108; snapshot `0140_snapshot.json` = 0139's,
+chained after it: `src/db/schema.ts` does not change). No table, column, CHECK, policy, grant or
+audit action.
+
+- **Database.** `makeup_credit_guard` (0132's body, verbatim plus the lines marked `-- 0140`; no
+  migration after 0132 replaced it): when a credit is booked into a separate make-up (status
+  `scheduled` with `scheduled_room_booking_id` set or changed, or booked again from `available`),
+  its enrolment must be `active` (read under the caller's row security; one the caller cannot see
+  is refused too), else 23514 `makeup_credit_enrolment_ended`. Checked before
+  `makeup_credit_booking`, in the service's order. Unbooking, using (the booking is kept),
+  expiry and cancellation are not checked; the definers that touch credits (`app_enrolment_end`
+  releasing make-ups from the end day on, 0137, and so refunds and transfers;
+  `app_makeup_booking_mark`; `app_makeup_credit_sync_places`; the release triggers) never book a
+  credit into a room booking. A credit kept booked before the end day (0137) stays booked and may
+  still be unbooked or used, but not moved to another separate make-up. A session make-up is
+  unchanged (its place already needs an active enrolment, `class_enrolment_course_guard`). No
+  backfill.
+- **App.** `scheduleMakeup` keeps its own check (`makeup.enrolment_ended`, defaults row 334) and maps
+  23514 `makeup_credit_enrolment_ended` from the credit update to the same error (an enrolment
+  ended by a refund or transfer between the check and the write); the savepoint undoes the room
+  booking.
+- **Rollback.** `drizzle/down/0140_makeup_enrolment_ended_guard.sql` refuses nothing and restores
+  0132's guard verbatim. `ROLLBACK_0140` (`tests/db/rollback-0140.ts`) fires pending deferred
+  checks and runs it; `ROLLBACK_0139` now runs it first and `REAPPLY_0139` (= `UP_0139` +
+  `REAPPLY_0140`) re-applies it last, so older chains reach it once, through 0139. Tests:
+  `tests/db/makeup-enrolment-ended.test.ts`, plus the race case in
+  `tests/db/makeup-scheduling-service.test.ts`.
 
 ## 5. Open items
 
