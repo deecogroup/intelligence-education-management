@@ -1,49 +1,40 @@
-// Commission overview trend (issue #325, docs/specs/reports.md section 6): the series registry. Approved, draft and
-// not-yet-filed commission are separate series, never added into each other (defaults row 240); draft and
-// not-yet-filed are told apart from approved by pattern and word. A salesperson has their own two series (their
-// approved statements, and the running total of the unfinished month). Pure.
+// Commission overview and statements (issue #325, #389, docs/specs/reports.md sections 6 and 7): the series registry.
+// Approved, draft and not-yet-filed commission are separate figures, never added into each other (defaults row 240).
+// The trend is a line each of approved, draft (dashed, square markers) and not-yet-filed (dotted, diamond markers): the
+// two provisional lines are the markers of what may still change, and a month with only not-yet-filed commission still
+// draws something. A salesperson has their own two series: approved
+// statements, and the running total of the unfinished month (a single provisional point). Fills are solid; lines
+// differ by style and marker, never by pattern. Pure.
 import type { ChartColor, ChartPattern } from "@/components/charts/chart-style";
+import type { LineStyle, MarkerShape } from "@/components/charts/trend-line";
 
 export type CommissionStage = "approved" | "draft" | "unfiled";
 export type OwnSeriesKey = "ownApproved" | "ownRunning";
 export type SeriesKey = CommissionStage | OwnSeriesKey;
 
 export type CommissionSeries = {
-  /** Also the `hide=` value in the URL (team series only). */
+  /** i18n key under commission.series (`<key>.label`, `<key>.short`). */
   key: SeriesKey;
-  /** i18n key under commission.trend.series (`<key>.label`, `<key>.short`). */
   color: ChartColor;
   pattern: ChartPattern;
-  /** Drafts and estimates carry a pattern, a dashed outline and the word. */
+  line: LineStyle;
+  marker: MarkerShape;
+  /** Drafts and estimates are marked with the word and a dashed line. */
   provisional: boolean;
+  /** A line of the monthly trend. */
+  chart: boolean;
 };
 
 export const TEAM_SERIES: readonly CommissionSeries[] = [
-  { key: "approved", color: "chart-1", pattern: "solid", provisional: false },
-  { key: "draft", color: "chart-neutral", pattern: "diagonal", provisional: true },
-  { key: "unfiled", color: "chart-neutral", pattern: "dots", provisional: true },
+  { key: "approved", color: "chart-1", pattern: "solid", line: "solid", marker: "circle", provisional: false, chart: true },
+  { key: "draft", color: "chart-neutral", pattern: "solid", line: "dashed", marker: "square", provisional: true, chart: true },
+  { key: "unfiled", color: "chart-neutral", pattern: "solid", line: "dotted", marker: "diamond", provisional: true, chart: true },
 ];
 
 export const OWN_SERIES: readonly CommissionSeries[] = [
-  { key: "ownApproved", color: "chart-1", pattern: "solid", provisional: false },
-  { key: "ownRunning", color: "chart-neutral", pattern: "dots", provisional: true },
+  { key: "ownApproved", color: "chart-1", pattern: "solid", line: "solid", marker: "circle", provisional: false, chart: true },
+  { key: "ownRunning", color: "chart-neutral", pattern: "solid", line: "dashed", marker: "square", provisional: true, chart: true },
 ];
 
-const KEYS: readonly CommissionStage[] = TEAM_SERIES.map((s) => s.key as CommissionStage);
-
-/** `hide=` against the registry: unknown values dropped; a chart never loses its last series. */
-export function parseHidden(raw: string | string[] | undefined): CommissionStage[] {
-  const text = Array.isArray(raw) ? raw.join(",") : (raw ?? "");
-  const wanted = new Set(text.split(",").map((s) => s.trim()));
-  const hidden = KEYS.filter((k) => wanted.has(k));
-  return hidden.length < KEYS.length ? hidden : [];
-}
-
-/** The next `hide` list when the legend item `key` is followed; null when that would hide the last visible series. */
-export function toggleHidden(hidden: readonly CommissionStage[], key: CommissionStage): CommissionStage[] | null {
-  if (hidden.includes(key)) return hidden.filter((k) => k !== key);
-  if (KEYS.every((k) => k === key || hidden.includes(k))) return null;
-  return [...hidden, key];
-}
-
-export const visibleTeamSeries = (hidden: readonly CommissionStage[]): CommissionSeries[] => TEAM_SERIES.filter((s) => !hidden.includes(s.key as CommissionStage));
+/** The lines of the team's trend chart. */
+export const TEAM_CHART_SERIES = TEAM_SERIES.filter((s) => s.chart);

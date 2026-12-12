@@ -1274,3 +1274,13 @@ function makePay(t: "a" | "b", [b1, b2]: string[], courses: SeedCourse[], studen
   }));
   return { rates, periods, statements, lines, waitingList };
 }
+
+/**
+ * The first class-roster row of a branch whose student belongs to that branch: the seed's "first rostered
+ * student of the branch". The seeded class test result (seedStudentCare) is written for this student, and the
+ * design capture (scripts/design/lib.mts) signs in as one of their guardians so "Kết quả học tập" is not empty.
+ * One rule, here, so the two cannot drift apart.
+ */
+export function firstRosteredEnrolment(records: Pick<SeedRecords, "students" | "schedule">, branchId: string): SeedClassEnrolment | undefined {
+  return records.schedule.classEnrolments.find((ce) => ce.branchId === branchId && records.students.find((s) => s.id === ce.studentId)?.branchId === branchId);
+}

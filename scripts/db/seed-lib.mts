@@ -94,7 +94,7 @@ import {
 import type { Tx } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
 import { setRequestContext, withSystemActor, withTenant } from "../../src/db/tenant";
-import { FAKE_MARK, SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
+import { FAKE_MARK, firstRosteredEnrolment, SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
 /** argon2id with the 0004-auth parameters (19 MiB, 2 passes, parallelism 1). */
 export const SEED_ARGON2_OPTIONS = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
@@ -588,7 +588,7 @@ async function seedStudentCare(tx: Tx, t: SeedTenant): Promise<void> {
       teacherComment: "Phát âm tốt, cần luyện thêm ngữ pháp (mẫu).",
       enteredBy: t.users.find((u) => u.role === "owner")!.id,
     });
-    const rostered = sc.classEnrolments.find((ce) => ce.branchId === b.id && r.students.find((s) => s.id === ce.studentId)?.branchId === b.id);
+    const rostered = firstRosteredEnrolment(r, b.id);
     if (rostered) {
       // A class test sheet (0116, #173) with the mid-course result on it.
       const [sheet] = await tx

@@ -16,7 +16,8 @@ export type ResultRow = {
   assessed_on: string | Date;
   class_id: string;
   class_code: string;
-  class_name: string;
+  /** Null when the class row is not visible (the reader uses a LEFT JOIN). */
+  class_name: string | null;
   score: string | null;
   max_score: string | null;
   scale: string | null;
@@ -29,7 +30,8 @@ export type PortalResult = {
   kind: ResultKind | null;
   /** `yyyy-mm-dd`, the center's calendar day. */
   date: string;
-  className: string;
+  /** Null when the class name is unknown: the view then shows no class line. */
+  className: string | null;
   /** "7,5" or null when only a level or comment was entered. */
   score: string | null;
   /** "10" */
@@ -56,7 +58,7 @@ export function toResult(r: ResultRow): PortalResult {
     id: r.assessment_id,
     kind: resultKind(r.kind),
     date: dayOf(r.assessed_on),
-    className: r.class_name,
+    className: text(r.class_name),
     score: safeDecimal(r.score),
     maxScore: safeDecimal(r.max_score),
     scale: text(r.scale),

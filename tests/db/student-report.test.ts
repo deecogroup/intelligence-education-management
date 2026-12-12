@@ -19,6 +19,7 @@ import { makeStudentReportExportLabels } from "@/features/student-reports/labels
 import { figureChanges, previousRange } from "@/features/student-reports/model";
 import {
   buildStudentReportFile,
+  getStudentDashboardExtras,
   getStudentReport,
   listStudentReportItems,
   recordStudentReportListView,
@@ -350,6 +351,55 @@ describe("leavers", () => {
         expect(hit).toMatchObject({ studentName: null, studentCode: null, branchId: B1 });
       },
     );
+  });
+});
+
+describe("dashboard extras (#384)", () => {
+  const extras = (tx: Tx, c: StaffContext, branchIds: string[], withPauses: boolean, from = FROM, to = TO) => getStudentDashboardExtras(tx, c, { branchIds, from, to, withPauses });
+
+  it("headcount is a month-end balance with one point per month from the month before the range; pauses and leavers move it", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const before = await extras(tx, ctx("owner"), [B1], true);
+      expect(before.headcount.map((p) => p.month)).toEqual(["2025-12", "2026-01", "2026-02", "2026-03"]);
+      // Studying in January and February (ends 2026-02-15), another from February on, paused on 2026-03-31.
+      const a = await enrol(tx, B1, "2026-01-05");
+      await tx.execute(sql`update enrolment set end_date = '2026-02-15' where id = ${a.enrolmentId}::uuid`);
+      const b = await enrol(tx, B1, "2026-02-10");
+      await tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason) values (${A.id}, ${B1}, ${b.enrolmentId}, '2026-03-20', '2026-04-10', 'Việc gia đình (mẫu)')`);
+      // A cancelled enrolment never counts.
+      await enrol(tx, B1, "2026-01-06", { status: "cancelled" });
+      const after = await extras(tx, ctx("owner"), [B1], true);
+      const d = (m: string, k: "studying" | "paused") => after.headcount.find((p) => p.month === m)![k] - before.headcount.find((p) => p.month === m)![k];
+      expect(d("2025-12", "studying")).toBe(0);
+      expect(d("2026-01", "studying")).toBe(1);
+      expect(d("2026-02", "studying")).toBe(1); // a ended on the 15th, b started on the 10th: only b at the month end
+      expect(d("2026-03", "studying")).toBe(1);
+      expect(d("2026-02", "paused")).toBe(0);
+      expect(d("2026-03", "paused")).toBe(1);
+      // Without the pause permission the paused count is not read at all.
+      const blind = await extras(tx, ctx("owner"), [B1], false);
+      expect(blind.headcount.every((p) => p.paused === 0)).toBe(true);
+      expect(blind.headcount.find((p) => p.month === "2026-03")!.studying).toBe(after.headcount.find((p) => p.month === "2026-03")!.studying);
+    });
+  });
+
+  it("new enrolments by course add up to the report's new figure, for the same branches", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      await enrol(tx, B1, "2026-01-05");
+      await enrol(tx, B1, "2026-02-05", { courseId: OTHER_B1.id });
+      const [rep, ex] = await Promise.all([report(tx, ctx("owner"), [B1]), extras(tx, ctx("owner"), [B1], true)]);
+      expect(ex.newByCourse.reduce((n, c) => n + c.count, 0)).toBe(rep.total.newCount);
+      expect(ex.newByCourse.find((c) => c.courseId === OTHER_B1.id)!.count).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it("the same permission rules as the report: HR is refused, a branch manager sees their branch, another branch is refused", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      await forbidden(extras(tx, ctx("hr"), [B1], false));
+      await forbidden(extras(tx, ctx("branch_manager"), [B2 === user("branch_manager").branchIds[0] ? B1 : B2], false));
+      const own = await extras(tx, ctx("branch_manager"), user("branch_manager").branchIds, true);
+      expect(own.headcount.length).toBe(4);
+    });
   });
 });
 

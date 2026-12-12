@@ -3,7 +3,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import {
   absentNoticesOf,
   attendanceOf,
-  deleteAbsenceReportsOf,
+  deleteAbsencesOf,
   deleteClassAuditEntries,
   deleteMessageConsentOf,
   deleteMessagesOf,
@@ -27,8 +27,8 @@ import { randomTestIp, signIn } from "./sign-in";
 // parent signs in to the portal and opens that lesson page (AC2). The fixture family's students stay as
 // `left` rows by the portal fixtures' design; everything else is removed.
 //
-// AC3 (a pre-announced absence shows as excused on the teacher's sheet) is a test.fixme below: the
-// teacher's attendance sheet does not read app_session_absences() (issue #96 AC2 is not wired in the app).
+// AC3 (a pre-announced absence shows as excused on the teacher's sheet, saving it queues no absent
+// notice) is covered by tests/e2e/attendance-premark.spec.ts (#438), not repeated here.
 const A = SEED.A;
 const B1 = A.branches[0].id;
 const COURSE = A.records.courses.find((c) => c.branchIds.includes(B1))!;
@@ -43,7 +43,7 @@ test.afterEach(async () => {
   if (!f) return;
   await deleteMessagesOf(A, f.studentIds);
   await deleteMessageConsentOf(A, f.studentIds);
-  await deleteAbsenceReportsOf(A, f.studentIds);
+  await deleteAbsencesOf(A, f.studentIds);
   await deleteClassAuditEntries(A, f.classId);
   await deletePortalFamilyFixture(A, f);
 });
@@ -58,8 +58,7 @@ function quietClock() {
   return { night: at, morning: new Date(at.getTime() + 12 * HOUR) };
 }
 
-test("phone: the teacher takes attendance and saves the report; the parent's message is held in quiet hours, then sent, and the portal lesson page shows it", async ({ page, baseURL, browser }, info) => {
-  test.skip(info.project.name !== "phone", "phone-first teacher flow (375 px)");
+test("the teacher takes attendance and saves the report; the parent's message is held in quiet hours, then sent, and the portal lesson page shows it", async ({ page, baseURL, browser }) => {
   test.setTimeout(180_000);
   const tag = `W3${Date.now() % 1_000_000}${Math.floor(Math.random() * 100)}`;
   const f = (fixture = await insertPortalFamilyFixture(A, {
@@ -132,39 +131,4 @@ test("phone: the teacher takes attendance and saves the report; the parent's mes
   } finally {
     await parent.close();
   }
-});
-
-// Issue #96 AC2 / #113 AC3: after staff record an announced absence for today's lesson, the teacher's
-// attendance sheet shows that student already marked "Vắng có phép", and saving it queues no absent
-// notice. Product gap: nothing in src/ reads app_session_absences(), so the sheet starts unmarked.
-test.fixme("phone: an announced absence is pre-marked excused on the teacher's sheet and no absent notice is sent", async ({ page, baseURL }, info) => {
-  test.skip(info.project.name !== "phone", "phone-first teacher flow (375 px)");
-  const tag = `W3A${Date.now() % 1_000_000}${Math.floor(Math.random() * 100)}`;
-  const f = (fixture = await insertPortalFamilyFixture(A, {
-    tag,
-    branchId: B1,
-    courseId: COURSE.id,
-    teacherDisplayName: `Cô Lan ${tag}`,
-    phones: [unknownFakePhone(), unknownFakePhone(), unknownFakePhone()],
-  }));
-  const [announced] = f.children;
-  const session = await insertSoonSession(A, f, { teacherId: T1.id, courseId: COURSE.id, lessonNo: 1, minutesFromNow: -10 });
-
-  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
-  await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${announced.id}`));
-  await page.getByTestId("profile-absences-link").click();
-  await page.getByLabel("Từ ngày").fill(session.day);
-  await page.getByLabel("Lý do", { exact: true }).fill("Con bị sốt (mẫu)");
-  await page.getByRole("button", { name: "Lưu", exact: true }).click();
-  await expect(page.getByTestId("absence-saved")).toBeVisible();
-
-  await page.context().clearCookies();
-  await signIn(page, baseURL, CENTER_A.label, "teacher");
-  await page.goto(centerUrl(baseURL, CENTER_A.label, `/teacher/sessions/${session.sessionId}/attendance`));
-  await expect(choice(page, announced.fullName, "Vắng có phép")).toBeChecked();
-  for (const s of [f.children[1], f.classmate, f.adult]) await choice(page, s.fullName, "Có mặt").click();
-  await page.getByTestId("attendance-save").click();
-  await expect(page.getByText("Đã lưu điểm danh.")).toBeVisible();
-  expect((await attendanceOf(A, session.sessionId)).get(announced.id)?.status).toBe("excused");
-  expect(await absentNoticesOf(A, session.sessionId)).toEqual([]);
 });

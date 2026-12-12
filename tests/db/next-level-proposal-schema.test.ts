@@ -344,7 +344,8 @@ describe("rollback of 0125", () => {
     expect(out!.down).toEqual({ column: false, fn: false, guard: false, action: false, reason: false, older: true });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
-    // 0129 (#196) is newer: ROLLBACK_0125 runs it first and REAPPLY_0125 re-applies it last.
+    // 0129 (#196) is newer: ROLLBACK_0125 runs it first and REAPPLY_0125 re-applies it last
+    // (0129's own chain runs 0130, #370, first; tests/db/rollback-0129.ts).
     // ROLLBACK_0124 (#361) runs 0125 first and REAPPLY_0124 re-applies it last; older chains reach
     // it only through 0124 (no second copy).
     expect(ROLLBACK_0125).toBe(`${ROLLBACK_0129}\n${CLEAR_0125}\n${DOWN_0125}`);

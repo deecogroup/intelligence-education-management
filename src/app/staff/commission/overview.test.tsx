@@ -2,21 +2,20 @@ import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import vi from "../../../../messages/vi.json";
-import type { CommissionStatementSummary } from "@/features/commission-statements/service";
 import type { CommissionSummary } from "@/features/commission/service";
 import { branchFigures, monthlyFigures, ownMonthlyFigures, trendMonths, type CommissionTrend, type TrendView } from "@/features/commission/trend";
-import { OwnCards, TeamCards } from "./overview-cards";
-import { BranchCompare, OwnTrend, PersonRanking, TeamTrend } from "./overview-charts";
+import { OwnBody } from "./overview-own";
+import { TeamBody } from "./overview-team";
 import { BranchTable, MonthlyTable, OwnMonthlyTable, PersonTable } from "./overview-tables";
 import { StatementsHeader } from "./statements/statements-header";
 
-// States the seed cannot be made to show without changing shared data (#325): draft and approved statements in the
+// States the seed cannot be made to show without changing shared data (#325, #389): draft and approved statements in the
 // six months, the unfinished month, several branches, a negative amount, and what a salesperson's page may contain.
 const B1 = "00000000-0000-4000-8000-0000000b0001";
 const B2 = "00000000-0000-4000-8000-0000000b0002";
 const S1 = "00000000-0000-4000-8000-0000000a0001";
 const S2 = "00000000-0000-4000-8000-0000000a0002";
-const view: TrendView = { month: "2026-12", currentMonth: "2026-12", branchId: null, hide: [] };
+const view: TrendView = { month: "2026-12", count: 6, currentMonth: "2026-12", branchId: null };
 const wrap = (node: React.ReactNode) =>
   renderToStaticMarkup(
     <NextIntlClientProvider locale="vi" messages={vi} timeZone="Asia/Ho_Chi_Minh">
@@ -52,86 +51,69 @@ const rowsOf = (month: string): CommissionSummary["rows"] =>
     return { ...r, baseVnd: l.reduce((n, x) => n + x.baseVnd, 0), amountVnd: l.reduce((n, x) => n + x.amountVnd, 0), lineCount: l.reduce((n, x) => n + x.lineCount, 0) };
   });
 
-describe("TeamTrend", () => {
-  const out = wrap(<TeamTrend figures={figures} view={view} />);
-  it("draws approved apart from drafts and not-yet-filed, every bar with its series pattern and its word", () => {
-    for (const s of ["approved", "draft", "unfiled"]) expect(out).toContain(`data-testid="cm-bar-${s}-2026-11"`);
-    expect(out).toContain("Tháng 11/2026, Đã duyệt: 1.234.567 ₫");
-    expect(out).toContain("Tháng 11/2026, Bản nháp (tạm tính): 876.543 ₫");
-    expect(out).toContain("Tháng 12/2026, Tạm tính (chưa vào bảng): 1.900.000 ₫");
-    expect(out).toMatch(/data-series="draft"[^>]*data-provisional="true"/);
-    expect(out).not.toMatch(/data-series="approved"[^>]*data-provisional="true"/);
-    // The provisional bars keep their series pattern (draft: stripes, unfiled: dots) next to the dashed outline.
-    expect(out).toContain("repeating-linear-gradient(45deg");
-    expect(out).toContain("radial-gradient");
-    expect(out).toContain("outline-dashed");
-  });
-  it("names the unfinished month and its legend item, and keeps compact labels with full amounts in names", () => {
-    expect(out).toContain("Tháng hiện tại chưa kết thúc");
-    expect(out).toContain('data-testid="cm-legend-provisional-team"');
-    expect(out).toContain("1,2 triệu");
-    expect(out).toContain("Tháng 12/2026, Tạm tính (chưa vào bảng): 1.900.000 ₫. Tháng hiện tại chưa kết thúc");
-  });
-  it("links statements for approved and draft bars, the month for unfiled, and never a zero or the month shown", () => {
-    expect(hrefOf(out, "cm-bar-approved-2026-11")).toBe("/staff/commission/statements?month=2026-11");
-    expect(hrefOf(out, "cm-bar-draft-2026-11")).toBe("/staff/commission/statements?month=2026-11");
-    expect(isLink(out, "cm-bar-approved-2026-12")).toBe(false); // zero
-    expect(isLink(out, "cm-bar-unfiled-2026-12")).toBe(false); // the month already open
-    expect(isLink(out, "cm-bar-draft-2026-10")).toBe(false); // zero
-    const earlier = wrap(<TeamTrend figures={figures} view={{ ...view, month: "2026-11" }} />);
-    expect(hrefOf(earlier, "cm-bar-unfiled-2026-12")).toBe("/staff/commission?month=2026-12");
-  });
-  it("hides a series through the legend and never lets the last one go", () => {
-    expect(out).toContain("hide=draft");
-    const hidden = wrap(<TeamTrend figures={figures} view={{ ...view, hide: ["draft", "unfiled"] }} />);
-    expect(hidden).not.toContain("cm-bar-draft-");
-    expect(hidden).not.toContain("cm-bar-unfiled-");
-    expect(hidden).toContain('data-testid="cm-legend-approved-team"');
-    expect(isLink(hidden, "cm-legend-approved-team")).toBe(false);
-  });
-  it("draws nothing when there is no figure, and no bar link for a negative amount", () => {
-    expect(wrap(<TeamTrend figures={monthlyFigures({ months: trend.months, lines: [], statements: [] })} view={view} />)).toBe("");
-    const neg = monthlyFigures({ months: trend.months, lines: [{ month: "2026-12", branchId: B1, salesUserId: S1, stage: "unfiled", baseVnd: 0, amountVnd: -500_000, lineCount: 1 }], statements: [] });
-    const o = wrap(<TeamTrend figures={neg} view={{ ...view, month: "2026-12" }} />);
-    expect(o).toContain("−500 nghìn");
-    expect(isLink(o, "cm-bar-unfiled-2026-12")).toBe(false);
-    expect(o).toContain('data-testid="cm-legend-provisional-team"'); // a negative-only provisional month still shows the legend item
-  });
-});
+const tables = <p data-testid="tables-slot" />;
+const twoBranches = [
+  { id: B1, name: "Chi nhánh 1 (mẫu)" },
+  { id: B2, name: "Chi nhánh 2 (mẫu)" },
+];
 
-describe("PersonRanking", () => {
-  it("marks a row with provisional parts by pattern and word, sorts by amount, and links only rows with an amount", () => {
-    const out = wrap(<PersonRanking rows={rowsOf("2026-12")} trend={trend} view={view} showBranch />);
+describe("TeamBody", () => {
+  const out = wrap(<TeamBody rows={rowsOf("2026-12")} trend={trend} view={view} compare={twoBranches} showBranchOnRank tables={tables} />);
+  it("has the four tiles of the period with the parts apart, never added into each other", () => {
+    for (const k of ["approved", "draft", "unfiled", "statements"]) expect(out).toContain(`data-testid="cm-kpi-${k}"`);
+    // Six months: approved 900.000 + 1.234.567, draft 876.543, unfiled 2.000.000 - 100.000; full amounts are in the tile text.
+    expect(out).toContain("2.134.567 ₫");
+    expect(out).toContain("876.543 ₫");
+    expect(out).toContain("1.900.000 ₫");
+    expect(out).toContain("2 bảng");
+  });
+  it("marks the draft and not-yet-filed tiles Tạm tính, and not the approved one", () => {
+    const tile = (k: string) => out.slice(out.indexOf(`data-testid="cm-kpi-${k}"`), out.indexOf(`data-testid="cm-kpi-${k}-value"`));
+    expect(tile("draft")).toContain("Tạm tính");
+    expect(tile("unfiled")).toContain("Tạm tính");
+    expect(tile("approved")).not.toContain("Tạm tính");
+  });
+  it("links the approved, draft and statements tiles to the statements, and the unfiled tile to nothing", () => {
+    expect(hrefOf(out, "cm-kpi-approved")).toBe("/staff/commission/statements?month=2026-12&months=6");
+    expect(hrefOf(out, "cm-kpi-draft")).toBe("/staff/commission/statements?month=2026-12&months=6");
+    expect(isLink(out, "cm-kpi-unfiled")).toBe(false);
+  });
+  it("draws approved, draft and not-yet-filed as lines, the provisional ones dashed or dotted with hollow markers, with full amounts in each month's name", () => {
+    expect(out).toMatch(/stroke-dasharray="6 4"[^>]*data-series="draft"/);
+    expect(out).toMatch(/stroke-dasharray="1 4"[^>]*data-series="unfiled"/);
+    expect(out).toContain("Tháng 11/2026: Đã duyệt: 1.234.567 ₫; Bản nháp (tạm tính): 876.543 ₫; Tạm tính (chưa vào bảng): 0 ₫");
+    expect(out).toContain("Tháng 12/2026: Đã duyệt: 0 ₫; Bản nháp (tạm tính): 0 ₫; Tạm tính (chưa vào bảng): 1.900.000 ₫. Tháng hiện tại chưa kết thúc");
+    expect(out).toContain("border-dashed border-foreground");
+    expect(out).toContain('data-current="true"');
+    expect(hrefOf(out, "cm-month-2026-11")).toBe("/staff/commission/statements?month=2026-11&months=6");
+    expect(isLink(out, "cm-month-2026-12")).toBe(false); // only unfiled commission: no statement to open
+    expect(isLink(out, "cm-month-2026-09")).toBe(false); // nothing at all
+  });
+  it("has the panels per salesperson and per branch, provisional rows by pattern and word, and the tables slot", () => {
+    expect(out).toContain("Theo tư vấn viên");
+    expect(out).toContain("Theo chi nhánh");
     expect(out.indexOf("Tư Vấn Một (Mẫu) · Chi nhánh 1 (mẫu)")).toBeLessThan(out.indexOf("Tư Vấn Hai (Mẫu) · Chi nhánh 2 (mẫu)"));
-    expect(out).toContain("2 triệu · Tạm tính");
-    expect(out).toContain("Gồm số tạm tính (bản nháp hoặc chưa vào bảng).");
+    expect(out).toContain("Tạm tính");
     expect(out).toContain("repeating-linear-gradient(45deg");
-    expect(out).toContain(`salesUserId=${S1}`);
-    // The second row has a negative total: not a link, its name does not offer to open anything.
-    expect(out).not.toContain(`salesUserId=${S2}`);
-    const second = out.slice(out.indexOf('data-testid="cm-rank-row-1"'));
-    expect(second).not.toContain("Mở các dòng hoa hồng");
-    expect(out).toContain("−100 nghìn");
+    expect(out).toContain("Gồm số tạm tính (bản nháp hoặc chưa vào bảng).");
+    expect(out).toContain('data-testid="tables-slot"');
   });
-  it("is solid and says nothing about provisional for approved-only amounts", () => {
-    const out = wrap(<PersonRanking rows={rowsOf("2026-10").slice(0, 1)} trend={trend} view={{ ...view, month: "2026-10" }} showBranch={false} />);
-    expect(out).not.toContain("Tạm tính");
-    expect(out).not.toContain("repeating-linear-gradient");
+  it("opens a person's lines of the period and a branch's overview, and links nothing with an amount of 0 or less", () => {
+    expect(hrefOf(out, "cm-rank-row-0")).toBe(`/staff/commission?month=2026-12&months=6&salesUserId=${S1}#commission-lines`);
+    expect(isLink(out, "cm-rank-row-1")).toBe(false); // a negative total
+    expect(hrefOf(out, "cm-branch-row-0")).toBe(`/staff/commission?month=2026-12&months=6&branch=${B1}`);
   });
-});
-
-describe("BranchCompare and its table", () => {
-  const branches = branchFigures(trend, "2026-12", [B1, B2]).map((b, i) => ({ ...b, name: `Chi nhánh ${i + 1} (mẫu)` }));
-  it("has the three series per branch, links by series, and the table equals the bars to the dong", () => {
-    const out = wrap(<BranchCompare branches={branches} view={view} />);
-    expect(out).toContain("Chi nhánh 1 (mẫu), Tạm tính (chưa vào bảng): 2.000.000 ₫");
-    expect(out).toContain(`branch=${B1}`);
-    expect(isLink(out, "cm-bar-branch-approved-0")).toBe(false);
-    expect(hrefOf(out, "cm-bar-branch-unfiled-0")).toBe(`/staff/commission?month=2026-12&branch=${B1}`);
-    const table = wrap(<BranchTable branches={branches} />);
-    expect(table).toContain("2.000.000");
-    expect(table).toContain("-100.000 ₫");
-    expect(table).toContain("Tạm tính (chưa vào bảng)");
+  it("leaves out the branch panel for one branch and the person panel without rows", () => {
+    const one = wrap(<TeamBody rows={rowsOf("2026-12")} trend={trend} view={view} compare={[]} showBranchOnRank={false} tables={tables} />);
+    expect(one).not.toContain('data-testid="cm-compare"');
+    const none = wrap(<TeamBody rows={[]} trend={trend} view={view} compare={[]} showBranchOnRank={false} tables={tables} />);
+    expect(none).not.toContain('data-testid="cm-rank"');
+  });
+  it("the period of one month compares with the month before and still draws six months", () => {
+    const one = wrap(<TeamBody rows={rowsOf("2026-12")} trend={trend} view={{ ...view, count: 1 }} compare={[]} showBranchOnRank={false} tables={tables} />);
+    expect(one).toContain("1.900.000 ₫");
+    expect(one).not.toContain("2.134.567 ₫");
+    expect(one).toContain("cm-month-2026-07");
   });
 });
 
@@ -144,35 +126,17 @@ describe("tables", () => {
     expect(out).toContain("Bản nháp (tạm tính)");
     expect(out).toContain("Thưởng bậc (bản nháp, tạm tính)");
   });
-  it("the person table splits each person by status", () => {
-    const out = wrap(<PersonTable rows={rowsOf("2026-11")} trend={trend} month="2026-11" />);
+  it("the person table splits each person by status over the months given", () => {
+    const out = wrap(<PersonTable rows={rowsOf("2026-11")} trend={trend} months={["2026-11"]} />);
     expect(out).toContain("1.234.567");
     expect(out).toContain("876.543");
   });
-});
-
-describe("TeamCards", () => {
-  const summary: CommissionSummary = { month: "2026-12", rows: rowsOf("2026-12"), totals: { baseVnd: 21_000_000, amountVnd: 1_900_000 }, pendingCount: 2 };
-  it("has the five figures, the change against last month, the parts apart and provisional words", () => {
-    const out = wrap(<TeamCards summary={summary} figures={figures} branchId={null} monthText="tháng 12/2026" />);
-    expect(out).toContain('data-testid="commission-total-amount"');
-    expect(out).toContain("1.900.000");
-    expect(out).toContain("Tạm tính (chưa vào bảng): 1.900.000 ₫");
-    // 1.900.000 against 2.111.110 the month before: a drop, written with words and numbers (full amount for screen readers).
-    expect(tagOf(out, "cm-card-total-change")).not.toBe("");
-    expect(out).toContain("−211,1 nghìn (−10%) so với kỳ trước");
-    expect(out).toContain("−211.110 ₫ (−10%) so với kỳ trước");
-    expect(out).toContain("Thưởng bậc đã duyệt");
-    expect(out).toContain("4 dòng");
-    expect(out).toContain("2 khoản");
-    expect(out).toContain("Bản nháp và khoản chưa vào bảng là số tạm tính");
-    // The tier card of a month with nothing approved is plain text, not a dead link.
-    expect(out).not.toContain('data-testid="cm-card-tier-link"');
-  });
-  it("links the tier bonus card to the statements of a month that has one", () => {
-    const nov = { ...summary, month: "2026-11" };
-    const out = wrap(<TeamCards summary={nov} figures={figures.slice(0, 5)} branchId={B1} monthText="tháng 11/2026" />);
-    expect(out).toContain(`href="/staff/commission/statements?month=2026-11&amp;branch=${B1}"`);
+  it("the branch table equals the branch figures to the dong", () => {
+    const branches = branchFigures(trend, ["2026-12"], [B1, B2]).map((b, i) => ({ ...b, name: `Chi nhánh ${i + 1} (mẫu)` }));
+    const table = wrap(<BranchTable branches={branches} />);
+    expect(table).toContain("2.000.000");
+    expect(table).toContain("-100.000 ₫");
+    expect(table).toContain("Tạm tính (chưa vào bảng)");
   });
 });
 
@@ -186,56 +150,59 @@ describe("a salesperson's page", () => {
     statements: [{ month: "2026-11", branchId: B2, status: "approved", statementCount: 1, tierBonusVnd: 0, totalVnd: 412_345 }],
   };
   const f = ownMonthlyFigures(own);
-  const summary: CommissionSummary = { month: "2026-12", rows: [], totals: { baseVnd: 8_000_000, amountVnd: 800_000 }, pendingCount: 0 };
   const html = wrap(
     <>
-      <OwnCards summary={summary} figures={f} monthText="tháng 12/2026" currentMonth="2026-12" />
-      <OwnTrend figures={f} view={view} />
-      <OwnMonthlyTable figures={f} currentMonth="2026-12" />
+      <OwnBody trend={own} view={view} tables={<OwnMonthlyTable figures={f} currentMonth="2026-12" />} />
     </>,
   );
-  it("shows the running total marked Tạm tính with the change against last month, and last month's lines", () => {
-    expect(html).toContain("800.000");
-    expect(html).toContain("Tạm tính");
-    expect(html).toContain("Tạm tính: tháng chưa kết thúc");
-    expect(html).toContain("Tháng 11/2026 (các dòng hoa hồng): 400.000 ₫");
-    expect(html).toContain("so với kỳ trước");
+  it("shows the approved statements and the lines' total marked Tạm tính while the month is open, with the change chip", () => {
+    expect(html).toContain("412.345 ₫");
+    expect(html).toContain("1.200.000 ₫");
+    const earned = html.slice(html.indexOf('data-testid="cm-kpi-earned"'), html.indexOf('data-testid="cm-kpi-earned-value"'));
+    expect(earned).toContain("Tạm tính");
+    expect(html).toContain('data-testid="cm-kpi-earned-delta"');
+    expect(html).toContain("1 bảng");
   });
-  it("draws their approved statement and the provisional running bar, the table equals them to the dong", () => {
-    expect(html).toContain("Tháng 11/2026, Đã duyệt (bảng hoa hồng): 412.345 ₫");
-    expect(html).toContain("Tháng 12/2026, Tạm tính (các dòng hiện có): 800.000 ₫. Tháng hiện tại chưa kết thúc");
+  it("draws their approved statement and the provisional running point for the open month, the table equals them", () => {
+    expect(html).toContain("Tháng 11/2026: Đã duyệt (bảng hoa hồng): 412.345 ₫");
+    expect(html).toContain("Tháng 12/2026: Đã duyệt (bảng hoa hồng): 0 ₫; Tạm tính (các dòng hiện có): 800.000 ₫. Tháng hiện tại chưa kết thúc");
     expect(html).toContain("412.345");
-    expect(html).toMatch(/data-series="ownRunning"[^>]*data-provisional="true"/);
+    expect(html).toContain("border-dashed border-foreground");
   });
   it("has no draft, no team series, no ranking, no tier, no rate and no id of anyone", () => {
-    for (const word of ["Bản nháp", "cm-bar-draft", "cm-bar-unfiled", "cm-rank", "Thưởng bậc", "Tỷ lệ", "Số tiền cố định", S1, S2, B1]) expect(html, word).not.toContain(word);
-    expect(html).not.toContain("hide=");
+    for (const word of ["Bản nháp", "cm-kpi-draft", "cm-kpi-unfiled", "cm-rank", "cm-compare", "Thưởng bậc", "Tỷ lệ", "Số tiền cố định", S1, S2, B1]) expect(html, word).not.toContain(word);
   });
-  it("draws nothing for a salesperson with no approved statement and no running figure", () => {
-    expect(wrap(<OwnTrend figures={ownMonthlyFigures({ months: own.months, lines: [], statements: [] })} view={view} />)).toBe("");
+  it("is not marked provisional when the period does not reach the open month", () => {
+    const past = wrap(<OwnBody trend={{ ...own, months: trendMonths("2026-11") }} view={{ ...view, month: "2026-11" }} tables={null} />);
+    expect(past).not.toContain("Tạm tính");
+  });
+  it("draws no trend for a salesperson with no approved statement and no running figure", () => {
+    const empty = wrap(<OwnBody trend={{ months: own.months, lines: [], statements: [] }} view={view} tables={null} />);
+    expect(empty).not.toContain('data-testid="cm-trend"');
   });
 });
 
 describe("StatementsHeader", () => {
-  const st = (status: "draft" | "approved", total: number, n: string): CommissionStatementSummary =>
-    ({ id: `i${n}`, version: 1, status, month: "2026-11", branchId: B1, branchName: "Chi nhánh 1 (mẫu)", salesUserId: S1, salesName: "Tư Vấn (Mẫu)", lineCount: 1, revenueVnd: 0, linesTotalVnd: total, tierBonusVnd: 0, totalVnd: total, builtAt: "", approvedAt: null, approvedByName: null }) as CommissionStatementSummary;
-  const statements = [st("approved", 1_434_567, "1"), st("approved", 100_000, "2"), st("draft", 926_543, "3")];
-  it("shows the totals by status with the draft marked provisional, and the approved trend with its table", () => {
-    const out = wrap(<StatementsHeader month="2026-11" currentMonth="2026-12" statements={statements} trend={trend} branchId={null} showDraft />);
-    expect(out).toContain("1.534.567");
-    expect(out).toContain("926.543");
+  it("shows the period's approved, draft and not-yet-filed totals with the draft marked provisional, and the statement trend with its table", () => {
+    const out = wrap(<StatementsHeader trend={trend} view={{ ...view, month: "2026-11" }} showDraft listHref="#statement-list" />);
+    expect(out).toContain("1.434.567 ₫");
+    expect(out).toContain("926.543 ₫");
+    expect(out).toContain("1.900.000 ₫");
     expect(out).toContain("2 bảng");
-    expect(out).toContain("Bản nháp (tạm tính)");
+    expect(out).toContain("Bản nháp");
     expect(out).toContain("Tạm tính");
-    expect(out).toContain('data-testid="st-bar-approved-2026-11"');
-    expect(out).toContain("Tháng 11/2026, Đã duyệt: 1.434.567 ₫");
-    // The month shown and a month with 0 are not links.
-    expect(isLink(out, "st-bar-approved-2026-11")).toBe(false);
+    expect(hrefOf(out, "cm-kpi-approved")).toBeUndefined();
+    expect(hrefOf(out, "st-kpi-approved")).toBe("#statement-list");
+    expect(hrefOf(out, "st-kpi-unfiled")).toBe("/staff/commission?month=2026-11&months=6");
+    expect(out).toContain("Tháng 11/2026: Đã duyệt: 1.434.567 ₫; Bản nháp (tạm tính): 926.543 ₫");
+    expect(isLink(out, "st-month-2026-11")).toBe(false); // the month listed below
     expect(out).toContain("st-table-month-2026-10");
   });
-  it("for a salesperson has no draft card and no draft word", () => {
-    const out = wrap(<StatementsHeader month="2026-11" currentMonth="2026-12" statements={[statements[0]]} trend={trend} branchId={null} showDraft={false} />);
-    expect(out).not.toContain("st-card-draft");
+  it("for a salesperson has no draft and no not-yet-filed tile and no draft word", () => {
+    const out = wrap(<StatementsHeader trend={{ ...trend, lines: [], statements: trend.statements.filter((s) => s.status === "approved") }} view={{ ...view, month: "2026-11" }} showDraft={false} listHref="#statement-list" />);
+    expect(out).not.toContain("st-kpi-draft");
+    expect(out).not.toContain("st-kpi-unfiled");
     expect(out).not.toContain("Bản nháp");
+    expect(out).toContain("1.434.567 ₫");
   });
 });

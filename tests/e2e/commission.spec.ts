@@ -31,6 +31,10 @@ const isDesktop = (info: TestInfo) => info.project.name === "desktop";
 const FORBIDDEN = "Bạn không có quyền xem trang này";
 const url = (baseURL: string | undefined, path = "") => centerUrl(baseURL, CENTER_A.label, `/staff/commission${path}`);
 const digits = (s: string | null) => Number((s ?? "").replace(/[^\d-]/g, ""));
+const prevMonth = () => {
+  const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit" }).format(new Date()).split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+};
 const SALES = seedUser(A, "sales");
 
 async function shot(page: Page, info: TestInfo, name: string) {
@@ -80,8 +84,10 @@ test("AC1, AC5: sales see the running total, the picker and their own line once 
   await signIn(page, baseURL, CENTER_A.label, "sales");
   await page.goto(url(baseURL));
   await expect(page.getByRole("heading", { level: 1, name: "Hoa hồng của tôi" })).toBeVisible();
-  await expect(page.getByTestId("commission-total-amount")).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Tháng" })).toBeVisible();
+  await expect(page.getByTestId("cm-kpi-earned")).toBeVisible();
+  // The period presets (no month picker any more, #389); a salesperson has no branch picker.
+  await expect(page.getByTestId("commission-filters-preset-6")).toHaveAttribute("aria-current", "true");
+  await expect(page.getByTestId("commission-filters").getByRole("combobox", { name: "Chi nhánh" })).toHaveCount(0);
   const line = page.getByTestId(isDesktop(info) ? "commission-line" : "commission-line-card").filter({ hasText: name });
   await expect(line).toHaveCount(1);
   await expect(line).toContainText("Thu tiền");
@@ -89,7 +95,8 @@ test("AC1, AC5: sales see the running total, the picker and their own line once 
   await expect(line).toContainText(receipt.number);
   const lineAmount = digits(await (isDesktop(info) ? line.getByTestId("commission-line-amount") : line.locator("dd").last()).textContent());
   expect(lineAmount).toBeGreaterThan(0);
-  expect(digits(await page.getByTestId("commission-total-amount").textContent())).toBeGreaterThanOrEqual(lineAmount);
+  // The tile's full amount is its visually hidden text (the short form is aria-hidden).
+  expect(digits(await page.getByTestId("cm-kpi-earned-value").locator(".sr-only").textContent())).toBeGreaterThanOrEqual(lineAmount);
   // The rate and the fixed amount are the commission rules: hidden from sales while the center hides them.
   await expect(page.getByText("Tỷ lệ", { exact: true })).toHaveCount(0);
   await expect(page.getByTestId("commission-team-table")).toHaveCount(0);
@@ -105,10 +112,12 @@ test("AC1: the month picker moves to another month and a bad month is ignored wi
   await page.goto(url(baseURL));
   const lineOf = page.getByTestId(isDesktop(info) ? "commission-line" : "commission-line-card").filter({ hasText: name });
   await expect(lineOf).toHaveCount(1);
-  await expect(page.getByRole("combobox", { name: "Tháng" }).locator("option")).toHaveCount(12);
-  await page.getByRole("combobox", { name: "Tháng" }).selectOption({ index: 1 });
-  await page.getByRole("button", { name: "Xem" }).click();
-  await expect(page).toHaveURL(/month=\d{4}-\d{2}/);
+  // "Tháng này" is a plain link; the lines are those of the whole period, so an older last month (an old link) has none.
+  await page.getByTestId("commission-filters-preset-1").click();
+  await expect(page).toHaveURL(/months=1/);
+  await expect(page.getByTestId("commission-filters-preset-1")).toHaveAttribute("aria-current", "true");
+  await expect(lineOf).toHaveCount(1);
+  await page.goto(url(baseURL, `?month=${prevMonth()}&months=1`));
   await expect(lineOf).toHaveCount(0);
   await page.goto(url(baseURL, "?month=zzz"));
   await expect(page.getByTestId("commission-month-problem")).toBeVisible();

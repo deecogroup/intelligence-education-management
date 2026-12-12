@@ -65,7 +65,7 @@ export function Tabs({ active, h }: { active: "lessons" | "syllabus" | "results"
   return (
     <nav
       aria-label={t("label")}
-      className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1"
+      className="flex min-w-0 gap-1 overflow-x-auto rounded-lg bg-muted p-1"
     >
       {tabs.map((tab) => (
         <Link
@@ -73,7 +73,7 @@ export function Tabs({ active, h }: { active: "lessons" | "syllabus" | "results"
           href={withChild(tab.href, h.child, h.children)}
           aria-current={active === tab.key ? "page" : undefined}
           className={cn(
-            "flex min-h-touch items-center justify-center rounded-md px-2 text-center text-sm font-medium",
+            "flex min-h-touch flex-auto items-center justify-center rounded-md px-2 text-center text-sm font-medium whitespace-nowrap",
             active === tab.key
               ? "bg-background shadow-sm"
               : "text-muted-foreground hover:text-foreground",

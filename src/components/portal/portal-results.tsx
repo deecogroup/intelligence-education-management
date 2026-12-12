@@ -67,7 +67,7 @@ function ResultCard({ item }: { item: PortalResult }) {
         </span>
         <Badge variant="secondary">{item.kind ? tk(item.kind) : t("genericKind")}</Badge>
       </span>
-      <span className="font-medium break-words">{item.className}</span>
+      {item.className !== null && <span className="font-medium break-words">{item.className}</span>}
       {item.score !== null && (
         <span className="flex flex-wrap items-baseline gap-x-2 text-sm" data-testid="portal-result-score">
           <span className="text-muted-foreground">{t("score")}:</span>

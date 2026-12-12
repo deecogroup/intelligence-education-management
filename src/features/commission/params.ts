@@ -30,9 +30,10 @@ export function pickerMonths(current: string, chosen: string): string[] {
   return list.includes(chosen) ? list : [...list, chosen].sort().reverse();
 }
 
-export function commissionQuery(p: { month?: string | null; branchId?: string | null; salesUserId?: string | null }): string {
+export function commissionQuery(p: { month?: string | null; months?: number | null; branchId?: string | null; salesUserId?: string | null }): string {
   const s = new URLSearchParams();
   if (p.month) s.set("month", p.month);
+  if (p.months) s.set("months", String(p.months));
   if (p.branchId) s.set("branch", p.branchId);
   if (p.salesUserId) s.set("salesUserId", p.salesUserId);
   const q = s.toString();

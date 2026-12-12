@@ -10,6 +10,7 @@ import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { addMonths, monthOfDate } from "@/features/commission/form";
+import { getCommissionSummary } from "@/features/commission/service";
 import { getSalesDashboard } from "@/features/sales-dashboard/service";
 import { monthlyFigures } from "@/features/sales-dashboard/trend";
 import { getSalesTrend } from "@/features/sales-dashboard/trend-service";
@@ -239,6 +240,27 @@ describe("getSalesTrend: one read of six months (#324)", () => {
     const was = monthlyFigures(r.before, { branchId: B2, salesUserId: SALES }, "new_and_renewal");
     expect(mine[5].revenueVnd - was[5].revenueVnd).toBe(222_000 + 333_000);
     expect(mine[5].revenueTargetVnd).toBe(5_000_000);
+  });
+
+  it("reads `span` months in one go (the period and the one before it, #388) and carries the commission of each month, narrowed to the caller for sales", async () => {
+    const c = ctx("sales");
+    const r = await inRollback(OWNER, async (tx) => {
+      await fixture(tx);
+      const summary = data(await getCommissionSummary({ tx }, OWNER, { month: THIS }));
+      const owner = await trend(tx, OWNER, { span: 12 });
+      await as(tx, c);
+      const own = await trend(tx, c, { span: 12 });
+      const ownSummary = data(await getCommissionSummary({ tx }, c, { month: THIS }));
+      return { summary, owner, own, ownSummary };
+    });
+    expect(r.owner.months).toHaveLength(12);
+    expect(r.owner.months[11]).toBe(THIS);
+    const sum = (t: typeof r.owner) => t.rows.filter((x) => x.month === THIS).reduce((a, x) => a + x.commissionVnd, 0);
+    // The month's commission equals the commission summary's amount (same lines, same month).
+    expect(sum(r.owner)).toBe(r.summary.totals.amountVnd);
+    expect(sum(r.own)).toBe(r.ownSummary.totals.amountVnd);
+    expect(r.own.rows.length).toBeGreaterThan(0);
+    for (const x of r.own.rows) expect(x.salesUserId).toBe(SALES);
   });
 
   it("sales asking for another person or another branch is refused (own, branch); HR and teachers are refused before any query", async () => {
