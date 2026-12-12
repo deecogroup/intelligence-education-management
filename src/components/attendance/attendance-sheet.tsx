@@ -20,6 +20,7 @@ import {
   CORRECTION_REASONS,
   markAllPresent,
   MAX_ATTENDANCE_NOTE,
+  mergeBaseline,
   mergeReloaded,
   normalizeNote,
   storedFromRows,
@@ -138,7 +139,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
    * Re-reads the sheet after a refused save: new versions and roster, the user's changes kept.
    * False when it could not be read (the user can press "Tải lại" again).
    */
-  async function reload(baseline: ReadonlyMap<string, Stored>): Promise<boolean> {
+  async function reload(baseline: ReadonlyMap<string, Pick<Stored, "status" | "note">>): Promise<boolean> {
     let res: Result<AttendanceSheet>;
     try {
       res = await reloadAttendanceAction(sheet.session.id);
@@ -162,7 +163,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
 
   function reloadNow() {
     startTransition(async () => {
-      if (await reload(stored)) {
+      if (await reload(mergeBaseline(rows, stored))) {
         setError(null);
         setShowUnmarked(true);
       }
@@ -195,7 +196,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
         if (code === "conflict.stale") {
           // Someone else saved meanwhile: take their marks and the new versions, keep ours.
           setReasonOpen(false);
-          return setError((await reload(stored)) ? { kind: "reloaded" } : { kind: "reload" });
+          return setError((await reload(mergeBaseline(rows, stored))) ? { kind: "reloaded" } : { kind: "reload" });
         }
         // Every student on screen is marked yet the server misses some: the roster grew.
         if (code === "attendance.roster_changed" || (code === "attendance.incomplete" && unmarked.length === 0)) {
@@ -280,6 +281,11 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                       <span className="font-medium break-words" id={`${ids}-name-${i}`}>
                         {r.fullName}
                         {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+                        {r.announced && (
+                          <Badge variant="outline" className="ml-2 align-middle" data-testid="attendance-announced">
+                            {t("announcedAbsence")}
+                          </Badge>
+                        )}
                       </span>
                       <span className="text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
                       {missing && <span className="text-xs font-medium text-destructive">{t("unmarkedRow")}</span>}
