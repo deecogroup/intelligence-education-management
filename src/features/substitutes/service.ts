@@ -12,6 +12,8 @@
 //   `class_session.substitute_teacher_id` update (the database writes the `substitution` row and moves
 //   the busy slot); the `schedule_change` row of kind `substitute`; the audit entry.
 // - No parent message and no notice to the substitute here (out of scope, #139 reads the log).
+import { escapeLike } from "@/lib/sql/like";
+import { sliceWithTruncation } from "@/lib/sql/page";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { classSession, MANUAL_SCHEDULE_CHANGE_REASON_CODES, SCHEDULE_CHANGE_REASON_CODES, SCHEDULE_NOTE_MAX, schoolClass, scheduleChange, teacher, type Tx } from "@/db";
@@ -54,7 +56,6 @@ const assignSchema = z.strictObject({
 const removeSchema = z.strictObject(common);
 /** `q`: part of a teacher's name, matched without accents or case (app_fold_text), #364. */
 const pickerSchema = z.strictObject({ sessionId: idSchema, q: z.string().trim().max(PICKER_QUERY_MAX).optional() });
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 type Deps = { tx: Tx; request?: AuditRequest; now?: () => Date };
 
@@ -159,8 +160,7 @@ export async function getSubstitutePicker(tx: Tx, ctx: PermissionContext, raw: u
        order by (t.id = ${session.substituteTeacherId}::uuid) desc nulls last, lower(t.full_name), t.id
        limit ${MAX_CANDIDATES + 1}`),
   );
-  const truncated = found.length > MAX_CANDIDATES;
-  const people = truncated ? found.slice(0, MAX_CANDIDATES) : found;
+  const { page: people, truncated } = sliceWithTruncation(found, MAX_CANDIDATES);
   if (people.length === 0) return ok(picker(session, [], buffer, canOverride, timeZone, query, false));
   const ids = people.map((p) => p.id as string);
   const idArray = uuidList(ids);

@@ -321,7 +321,7 @@ async function loadView(tx: Tx, ctx: PermissionContext, classId: string, now: Da
         waitingCount: successor.waiting_count,
       }
     : null;
-  // A finished class has no proposal, but its next-level class (when there is one) stays reachable (#406).
+  // A class in state none has no proposal, but its next-level class (when there is one) stays reachable (#406).
   const empty = { proposal: null, successor: state === "none" ? successorView : null, students: [], canConfirm: false };
   if ((state !== "due" && state !== "confirmed") || !nextCourse || !last) return ok({ ...base, ...empty });
   const students = await loadStudents(tx, ctx, { classId: cls.id, branchId: cls.branchId, nextCourseId: nextCourse.id, successorId: successor?.id ?? null, lastDate: last, today });

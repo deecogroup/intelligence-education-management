@@ -125,6 +125,11 @@ test("a teacher sets ranges and a day off on the phone, overlapping ranges are r
   // Overlapping ranges are refused next to the day, nothing is saved.
   // Days without hours are one line each until opened (#359); the remove-range "×" has a name and a 44 px target.
   await expect(b1.locator('[data-testid="availability-day"][data-collapsed="true"]')).toHaveCount(7);
+  // Opening a day moves focus to its status control (the "Sửa" button is gone).
+  await expect(async () => {
+    await dayOf(b1, 4).getByRole("button", { name: "Sửa lịch rảnh Thứ Năm" }).click();
+    await expect(dayOf(b1, 4).getByRole("combobox", { name: "Trạng thái Thứ Năm" })).toBeFocused({ timeout: 1000 });
+  }).toPass();
   await setMode(page, b1, 4, "ranges");
   await expect(b1.locator('[data-testid="availability-day"][data-collapsed="true"]')).toHaveCount(6);
   const removeBox = await dayOf(b1, 4).getByRole("button", { name: "Xóa khung giờ 1 của Thứ Năm" }).boundingBox();
