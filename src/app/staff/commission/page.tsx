@@ -1,52 +1,65 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
+import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
+import { DashboardHeader, FilterBar, periodPresets } from "@/components/charts/filter-bar";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { withTenant } from "@/db";
 import { getCommissionSummary, listCommissionLines } from "@/features/commission/service";
-import { parseHidden } from "@/features/commission/series";
+import { chartMonthCount, commissionPeriod, parsePresetMonths } from "@/features/commission/period";
 import { branchFigures, hasFigures, monthlyFigures, ownMonthlyFigures, type TrendView } from "@/features/commission/trend";
 import { getCommissionTrend } from "@/features/commission/trend-service";
-import { commissionQuery, parseCommissionParams, pickerMonths } from "@/features/commission/params";
+import { commissionQuery, parseCommissionParams } from "@/features/commission/params";
 import { monthOfDate } from "@/features/commission/form";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
 import { can, checkPageAccess, listAllowedBranches } from "@/lib/permissions";
-import { CommissionFilters } from "./commission-filters";
 import { CommissionLines } from "./commission-lines";
 import { CommissionTeam } from "./commission-team";
-import { BranchCompare, OwnTrend, PersonRanking, TeamTrend } from "./overview-charts";
-import { Folded } from "./overview-parts";
+import { OwnBody } from "./overview-own";
 import { BranchTable, MonthlyTable, OwnMonthlyTable, PersonTable } from "./overview-tables";
-import { OwnCards, TeamCards } from "./overview-cards";
+import { TeamBody } from "./overview-team";
 
-// Commission (issue #152, slice D). Sales: "My commission", the running total for a month (phone
-// first), a month picker and their own lines. Owner, branch managers and accountants: commission per
-// salesperson and branch (desktop first), a branch filter, a drill-down to one salesperson's lines
-// (?salesUserId=) and a link to the unassigned payments. HR and teachers, a salesperson asking for
-// someone else's lines and a branch that is not the user's get the refusal page (403, audited) before
-// anything is looked up. Filters live in the URL (a plain GET form).
+// Commission (issues #152, #389, slice D), an analytics dashboard (docs/design/report-dashboards.md). Sales: "My
+// commission", their approved statements and running total (phone first) and their own lines. Owner, branch managers and
+// accountants: commission per salesperson and branch (desktop first), a branch filter, a drill-down to one salesperson's
+// lines (?salesUserId=) and a link to the unassigned payments. HR and teachers, a salesperson asking for someone else's
+// lines and a branch that is not the user's get the refusal page (403, audited) before anything is looked up. Filters
+// live in the URL: `months` (1, 3, 6 or 12; default 6, resolved into the period before anything is read), `month` (last
+// month of the period; default the current one), `branch`, `salesUserId` (managers only).
 export default function CommissionPage({ searchParams }: PageProps<"/staff/commission">) {
   return (
-    <Suspense>
+    <Suspense fallback={<Loading />}>
       <CommissionContent searchParams={searchParams} />
     </Suspense>
+  );
+}
+
+async function Loading() {
+  const r = await getTranslations("reportDashboard");
+  return (
+    <div className="mx-auto w-full max-w-6xl">
+      <DashboardSkeleton label={r("loading")} />
+    </div>
   );
 }
 
 async function CommissionContent({ searchParams }: Pick<PageProps<"/staff/commission">, "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("commission");
+  const r = await getTranslations("reportDashboard");
   const isSales = session.role === "sales";
-  const params = parseCommissionParams(await searchParams);
+  const raw = await searchParams;
+  const params = { ...parseCommissionParams(raw), months: parsePresetMonths(raw.months) };
   const heading = <h1 className="text-xl font-semibold lg:text-2xl">{isSales ? t("titleMine") : t("title")}</h1>;
   // A salesperson's own rows are filtered by owner: say whose, so asking for another is refused as "own".
   const subjectUserId = params.salesUserId ?? (isSales ? session.userId : undefined);
   if (!(await checkPageAccess(session, "read", "commission", params.branchId, { subjectUserId }))) {
     return (
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         {heading}
         <ForbiddenState />
       </div>
@@ -54,12 +67,15 @@ async function CommissionContent({ searchParams }: Pick<PageProps<"/staff/commis
   }
   const zone = await withTenant(session.ctx, (tx) => tenantTimeZone(tx, session.ctx.tenantId));
   const currentMonth = monthOfDate(todayIn(zone));
-  const input = { month: params.month, branchId: params.branchId ?? undefined };
-  // The trend is one read for the whole range of six months (never one per month), as the same user.
+  const period = commissionPeriod(params, currentMonth);
+  const input = { month: period.to, branchId: params.branchId ?? undefined, span: period.count };
+  // One trend read covers the period and the one before it (the change chips), at least six months for the chart: never one
+  // read per month, always as the same user.
+  const trendSpan = Math.max(2 * period.count, chartMonthCount(period.count));
   const [branches, summaryResult, trendResult, linesResult] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, (tx) => getCommissionSummary({ tx }, session.ctx, input)),
-    withTenant(session.ctx, (tx) => getCommissionTrend({ tx }, session.ctx, input)),
+    withTenant(session.ctx, (tx) => getCommissionTrend({ tx }, session.ctx, { month: period.to, branchId: input.branchId, span: trendSpan })),
     // Sales always see their lines; the others only for a drilled-down salesperson.
     isSales || params.salesUserId
       ? withTenant(session.ctx, (tx) => listCommissionLines({ tx }, session.ctx, { ...input, salesUserId: params.salesUserId ?? undefined }))
@@ -69,12 +85,11 @@ async function CommissionContent({ searchParams }: Pick<PageProps<"/staff/commis
   if (!trendResult.ok) throw new Error(`commission trend failed: ${trendResult.error.code}`);
   const summary = summaryResult.data;
   const trend = trendResult.data;
-  const view: TrendView = { month: summary.month, currentMonth, branchId: isSales ? null : params.branchId, hide: isSales ? [] : parseHidden((await searchParams).hide) };
+  const view: TrendView = { month: period.to, count: period.count, currentMonth, branchId: isSales ? null : params.branchId };
   const salesProblem = linesResult !== null && !linesResult.ok && linesResult.error.code === "commission.sales_user_invalid";
   if (linesResult && !linesResult.ok && !salesProblem) throw new Error(`commission lines failed: ${linesResult.error.code}`);
   const lines = linesResult?.ok ? linesResult.data.lines : [];
-  const months = pickerMonths(currentMonth, summary.month);
-  const monthText = t("monthLabel", { month: summary.month.slice(5), year: summary.month.slice(0, 4) });
+  const monthShort = (m: string) => `${m.slice(5)}/${m.slice(0, 4)}`;
   const pending = summary.pendingCount > 0 ? (
     <p role="status" className="rounded-md border border-dashed p-3 text-sm text-muted-foreground" data-testid="commission-pending">
       {t("pending", { count: summary.pendingCount })}
@@ -94,87 +109,96 @@ async function CommissionContent({ searchParams }: Pick<PageProps<"/staff/commis
       ) : null}
     </>
   );
+  const presetLabels = { 1: r("presets.1"), 3: r("presets.3"), 6: r("presets.6"), 12: r("presets.12") } as const;
+  // The presets keep the branch and the person but drop `month`, so a bookmark keeps moving (reports.md section 1a).
+  const presetParams = { branch: isSales ? null : params.branchId, salesUserId: isSales ? null : params.salesUserId };
+  const asOf = t("trend.range", { from: monthShort(period.from), to: monthShort(period.to) });
+  const filterBar = (actions?: React.ReactNode) => (
+    <FilterBar
+      action="/staff/commission"
+      label={t("filters.label")}
+      testId="commission-filters"
+      presets={periodPresets("/staff/commission", presetParams, period.active, presetLabels)}
+      presetsLabel={r("presetsLabel")}
+      branch={!isSales && branches.length > 1 ? { label: t("filters.branch"), allLabel: t("filters.branchAny"), value: params.branchId, options: branches } : undefined}
+      hidden={{ months: params.months, month: params.month, salesUserId: isSales ? null : params.salesUserId }}
+      applyLabel={r("apply")}
+      actions={actions}
+    />
+  );
 
   if (isSales) {
     const own = ownMonthlyFigures(trend);
+    const ownChart = own.slice(own.length - chartMonthCount(period.count));
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-        {heading}
-        <p className="text-sm text-muted-foreground">{t("introMine")}</p>
-        <CommissionFilters action="/staff/commission" month={summary.month} months={months} branchId={null} branches={[]} />
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 lg:gap-4">
+        <DashboardHeader title={t("titleMine")} subtitle={t("subtitleMine")} asOf={asOf} testId="commission-header" />
+        {filterBar()}
         {problems}
-        <OwnCards summary={summary} figures={own} monthText={monthText} currentMonth={currentMonth} />
         {pending}
-        <OwnTrend figures={own} view={view} />
+        <OwnBody trend={trend} view={view} tables={<OwnMonthlyTable figures={ownChart} currentMonth={currentMonth} />} />
         <section aria-labelledby="commission-lines-title" className="flex flex-col gap-3">
           <h2 id="commission-lines-title" className="text-lg font-semibold">
             {t("lines.title")}
           </h2>
           {lines.length === 0 ? <EmptyState title={t("lines.empty.title")} description={t("lines.empty.description")} /> : <CommissionLines lines={lines} />}
         </section>
-        <Folded id="cm-data" testId="cm-data">
-          <OwnMonthlyTable figures={own} currentMonth={currentMonth} />
-        </Folded>
       </div>
     );
   }
 
   const drilledName = params.salesUserId ? summary.rows.find((r) => r.salesUserId === params.salesUserId)?.salesName : undefined;
   const canSeeUnassigned = can(session, "read", "commission_unassigned");
-  const hidden: Record<string, string> = { ...(params.salesUserId ? { salesUserId: params.salesUserId } : {}), ...(view.hide.length ? { hide: view.hide.join(",") } : {}) };
   const figures = monthlyFigures(trend);
+  const chartFigures = figures.slice(figures.length - chartMonthCount(period.count));
+  const periodMonths = figures.slice(figures.length - period.count).map((f) => f.month);
   const empty = summary.rows.length === 0 && !hasFigures(figures, ["approved", "draft", "unfiled"]);
   // The branch comparison: more than one branch in view (the user holds several and none is picked), never for one.
-  const compareBranches = !params.branchId && branches.length > 1 ? branchFigures(trend, summary.month, branches.map((b) => b.id)).map((f, i) => ({ ...f, name: branches[i].name })) : [];
-  const showBranchOnRank = !params.branchId && branches.length > 1;
+  const showBranchCompare = !params.branchId && branches.length > 1;
+  const compare = showBranchCompare ? branches.map((b) => ({ id: b.id, name: b.name })) : [];
+  const compareTable = showBranchCompare ? branchFigures(trend, periodMonths, branches.map((b) => b.id)).map((f, i) => ({ ...f, name: branches[i].name })) : [];
+  const unassigned = canSeeUnassigned ? (
+    <Button asChild variant="outline">
+      <Link href={`/staff/commission/unassigned${commissionQuery({ month: period.to, branchId: params.branchId })}`} data-testid="commission-unassigned-link">
+        {t("unassignedLink")}
+      </Link>
+    </Button>
+  ) : undefined;
+  const tables = (
+    <>
+      {empty ? null : <MonthlyTable figures={chartFigures} currentMonth={currentMonth} />}
+      {summary.rows.length > 0 ? <PersonTable rows={summary.rows} trend={trend} months={periodMonths} /> : null}
+      {compareTable.length > 1 ? <BranchTable branches={compareTable} /> : null}
+      <section aria-labelledby="commission-team-title" className="flex flex-col gap-3">
+        <h3 id="commission-team-title" className="text-base font-semibold">
+          {t("team.title")}
+        </h3>
+        {summary.rows.length === 0 ? (
+          <EmptyState title={t("team.empty.title")} description={t("team.empty.description")} />
+        ) : (
+          <CommissionTeam summary={summary} linesHref={(row) => `/staff/commission${commissionQuery({ month: period.to, months: params.months, branchId: params.branchId, salesUserId: row.salesUserId })}`} />
+        )}
+      </section>
+    </>
+  );
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {heading}
-        {canSeeUnassigned ? (
-          <Link href={`/staff/commission/unassigned${commissionQuery({ month: summary.month, branchId: params.branchId })}`} className="text-sm text-primary underline-offset-4 hover:underline" data-testid="commission-unassigned-link">
-            {t("unassignedLink")}
-          </Link>
-        ) : null}
-      </div>
-      <p className="text-sm text-muted-foreground">{t("introTeam")}</p>
-      <CommissionFilters action="/staff/commission" month={summary.month} months={months} branchId={params.branchId} branches={branches} hidden={hidden} />
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 lg:gap-4">
+      <DashboardHeader title={t("title")} subtitle={t("subtitleTeam")} asOf={asOf} testId="commission-header" />
+      {filterBar(unassigned)}
       {problems}
-      <TeamCards summary={summary} figures={figures} branchId={params.branchId} monthText={monthText} />
       {pending}
-      {empty ? null : (
-        <>
-          <TeamTrend figures={figures} view={view} />
-          {summary.rows.length > 0 ? (
-            <div className={compareBranches.length > 1 ? "grid grid-cols-1 gap-6 lg:grid-cols-2" : undefined}>
-              <PersonRanking rows={summary.rows} trend={trend} view={view} showBranch={showBranchOnRank} />
-              {compareBranches.length > 1 ? <BranchCompare branches={compareBranches} view={view} /> : null}
-            </div>
-          ) : null}
-        </>
+      {empty ? (
+        <EmptyState title={t("team.empty.title")} description={t("team.empty.description")} />
+      ) : (
+        <TeamBody rows={summary.rows} trend={trend} view={view} compare={compare} showBranchOnRank={showBranchCompare} tables={tables} />
       )}
-      <Folded id="cm-data" testId="cm-data">
-        {empty ? null : <MonthlyTable figures={figures} currentMonth={currentMonth} />}
-        {summary.rows.length > 0 ? <PersonTable rows={summary.rows} trend={trend} month={summary.month} /> : null}
-        {compareBranches.length > 1 ? <BranchTable branches={compareBranches} /> : null}
-        <section aria-labelledby="commission-team-title" className="flex flex-col gap-3">
-          <h3 id="commission-team-title" className="text-base font-semibold">
-            {t("team.title")}
-          </h3>
-          {summary.rows.length === 0 ? (
-            <EmptyState title={t("team.empty.title")} description={t("team.empty.description")} />
-          ) : (
-            <CommissionTeam summary={summary} linesHref={(r) => `/staff/commission${commissionQuery({ month: summary.month, branchId: params.branchId, salesUserId: r.salesUserId })}`} />
-          )}
-        </section>
-      </Folded>
       {params.salesUserId && !salesProblem ? (
         <section id="commission-lines" aria-labelledby="commission-lines-title" className="flex scroll-mt-4 flex-col gap-3" data-testid="commission-drilldown">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="commission-lines-title" className="text-lg font-semibold">
               {drilledName ? t("lines.titleFor", { name: drilledName }) : t("lines.title")}
             </h2>
-            <Link href={`/staff/commission${commissionQuery({ month: summary.month, branchId: params.branchId })}`} className="text-sm text-primary underline-offset-4 hover:underline">
+            <Link href={`/staff/commission${commissionQuery({ month: params.month, months: params.months, branchId: params.branchId })}`} className="inline-flex min-h-touch items-center text-sm text-primary-text underline-offset-4 hover:underline lg:min-h-8">
               {t("team.back")}
             </Link>
           </div>

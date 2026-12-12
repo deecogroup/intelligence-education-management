@@ -70,9 +70,16 @@ export function monthUtcBounds(month: string, zone: string): { from: string; to:
 
 const optionalMonth = z.string().trim().optional();
 const optionalId = z.uuid().optional();
+/** Months of a period ending with `month` (the dashboard presets 1, 3, 6, 12; the trend read takes up to 24). Default: 1 for the summary and the lines, 6 for the trend. */
+const optionalSpan = z.number().int().min(1).max(24).optional();
 
-export const summarySchema = z.strictObject({ month: optionalMonth, branchId: optionalId });
-export const linesSchema = z.strictObject({ month: optionalMonth, branchId: optionalId, salesUserId: optionalId });
+/** The half-open date range of the `span` months ending with `month` (span 1 is the month itself). */
+export function spanDateBounds(month: string, span = 1): { from: string; toExclusive: string } {
+  return { from: monthDateBounds(addMonths(month, 1 - span)).from, toExclusive: monthDateBounds(month).toExclusive };
+}
+
+export const summarySchema = z.strictObject({ month: optionalMonth, branchId: optionalId, span: optionalSpan });
+export const linesSchema = z.strictObject({ month: optionalMonth, branchId: optionalId, salesUserId: optionalId, span: optionalSpan });
 export const unassignedSchema = z.strictObject({ month: optionalMonth, branchId: optionalId });
 
 /**

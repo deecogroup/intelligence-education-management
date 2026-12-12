@@ -16,7 +16,7 @@ import { tenantToday } from "@/lib/tenancy/today";
 import { commissionScope } from "./access";
 import { monthDateBounds, monthOfDate, parseMonth, summarySchema } from "./form";
 import type { CommissionStage } from "./series";
-import { trendMonths, type CommissionTrend, type TrendLineRow, type TrendStatementRow } from "./trend";
+import { TREND_MONTHS, trendMonths, type CommissionTrend, type TrendLineRow, type TrendStatementRow } from "./trend";
 
 export type CommissionTrendDeps = { tx: Tx; now?: () => Date; today?: { today: string; timeZone: string } };
 
@@ -48,7 +48,7 @@ export async function getCommissionTrend(deps: CommissionTrendDeps, ctx: Permiss
     if (!m) return fail("commission.month_invalid");
     month = m;
   }
-  const months = trendMonths(month);
+  const months = trendMonths(month, parsed.data.span ?? TREND_MONTHS);
   const own = scope.ownUserId;
   const branchIds = parsed.data.branchId ? [parsed.data.branchId.toLowerCase()] : scope.branchIds;
   const ids = uuidArray(branchIds);

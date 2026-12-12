@@ -2664,6 +2664,7 @@
     "markAllPresent": "Đánh dấu tất cả có mặt",
     "markAllHint": "Chỉ áp dụng cho học viên chưa điểm danh.",
     "unmarkedRow": "Chưa điểm danh",
+    "announcedAbsence": "Đã báo vắng",
     "unmarked": "Còn {count} học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu.",
     "addNote": "Ghi chú",
     "addNoteFor": "Thêm ghi chú cho {name}",
@@ -4243,20 +4244,14 @@
   "salesDashboard": {
     "title": "Tổng quan bán hàng",
     "titleMine": "Tổng quan bán hàng của tôi",
-    "intro": "Doanh số, ghi danh, quy trình tư vấn và tỷ lệ chuyển đổi của từng tư vấn viên so với chỉ tiêu trong tháng. Doanh số là số tiền tính hoa hồng, giống bảng hoa hồng.",
-    "introMine": "Doanh số và ghi danh của bạn so với chỉ tiêu trong tháng, cùng quy trình tư vấn, tỷ lệ chuyển đổi và thứ hạng.",
     "monthOption": "Tháng {month}/{year}",
     "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
     "salesProblem": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn.",
     "pending": "Số liệu cập nhật sau khoảng 5 phút",
     "filters": {
       "label": "Bộ lọc tổng quan bán hàng",
-      "month": "Tháng",
       "branch": "Chi nhánh",
-      "branchAny": "Tất cả chi nhánh",
-      "person": "Tư vấn viên",
-      "personAny": "Cả chi nhánh",
-      "apply": "Xem"
+      "branchAny": "Tất cả chi nhánh"
     },
     "cards": {
       "revenue": "Doanh số",
@@ -4266,18 +4261,10 @@
       "target": "Chỉ tiêu: {value}",
       "noTarget": "Chưa đặt chỉ tiêu",
       "setTarget": "Đặt chỉ tiêu",
-      "progress": "Tiến độ {percent}%",
       "progressNone": "Tiến độ —",
       "enrolmentCount": "{count} ghi danh",
       "countedNote": "Chỉ tính ghi danh mới",
       "countedBoth": "Tính cả ghi danh mới và gia hạn"
-    },
-    "kinds": {
-      "title": "Ghi danh mới và gia hạn",
-      "titleOf": "Ghi danh mới và gia hạn của {name}",
-      "new": "Ghi danh mới",
-      "renewal": "Gia hạn",
-      "enrolments": "{count} ghi danh"
     },
     "pipeline": {
       "title": "Quy trình tư vấn",
@@ -4304,7 +4291,9 @@
       "you": "Bạn",
       "rank": "Hạng {rank}",
       "notRanked": "Bạn chưa có doanh số trong tháng này",
-      "empty": "Chưa có ai có doanh số trong tháng này"
+      "empty": "Chưa có ai có doanh số trong tháng này",
+      "help": "Xếp hạng theo doanh số của tháng cuối trong khoảng đã chọn. Mỗi dòng mở số liệu của tư vấn viên đó.",
+      "helpMine": "Xếp hạng theo doanh số của tháng cuối trong khoảng đã chọn. Bạn chỉ thấy hạng và tên, không thấy doanh số của người khác."
     },
     "team": {
       "title": "Từng tư vấn viên",
@@ -4335,11 +4324,6 @@
       "description": "Số liệu hiện ở đây khi chi nhánh có chỉ tiêu, doanh số hoặc học viên tiềm năng."
     },
     "charts": {
-      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
-      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
-      "changeNone": "= Không đổi so với kỳ trước",
-      "previousZero": "Kỳ trước: 0",
-      "previousPeriod": "So với: tháng {month}/{year}",
       "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
@@ -4352,34 +4336,32 @@
       "enrolmentCount": "{count} ghi danh",
       "cellLabel": "{scope}, {series}: {value}",
       "cellLabelOpen": "{scope}, {series}: {value}. {note}",
-      "showTable": "Xem bảng số liệu"
+      "showTable": "Xem bảng số liệu",
+      "cellLabelTarget": "{scope}, {series}: {value}, Chỉ tiêu doanh số: {target}",
+      "monthNumber": "{month}"
     },
     "trend": {
-      "title": "Sáu tháng, đến tháng {month}/{year}",
-      "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn Chỉ tiêu để ẩn hoặc hiện.",
-      "hideSeries": "Ẩn {series} khỏi biểu đồ",
-      "showSeries": "Hiện {series} trên biểu đồ",
-      "revenueCaption": "Doanh số theo tháng so với chỉ tiêu",
-      "enrolmentsCaption": "Ghi danh theo tháng so với chỉ tiêu",
-      "hint": "Mỗi cột mở số liệu của tháng đó. Tháng chưa đặt chỉ tiêu không có cột Chỉ tiêu.",
+      "title": "Doanh số theo tháng",
+      "range": "Từ tháng {from} đến tháng {to}",
+      "previousRange": "So với kỳ trước: từ tháng {from} đến tháng {to}",
+      "caption": "Doanh số theo tháng so với chỉ tiêu",
+      "help": "Doanh số là số tiền tính hoa hồng, giống bảng hoa hồng. Mỗi cột mở số liệu của tháng đó. Đường nét đứt là Chỉ tiêu doanh số; tháng chưa đặt chỉ tiêu không có đường nét đứt. Tiến độ chỉ tiêu chỉ tính các tháng đã đặt chỉ tiêu.",
       "series": {
         "revenue": "Doanh số",
         "revenueTarget": "Chỉ tiêu doanh số",
         "enrolments": "Ghi danh",
         "enrolmentTarget": "Chỉ tiêu ghi danh"
-      },
-      "shortSeries": {
-        "revenue": "Doanh số",
-        "revenueTarget": "Chỉ tiêu",
-        "enrolments": "Ghi danh",
-        "enrolmentTarget": "Chỉ tiêu"
       }
     },
     "compare": {
-      "title": "So sánh chi nhánh",
-      "caption": "Doanh số so với chỉ tiêu theo chi nhánh, {month}",
-      "hint": "Mỗi thanh doanh số mở tổng quan của chi nhánh đó. Chi nhánh chưa đặt chỉ tiêu không có thanh Chỉ tiêu.",
+      "title": "Theo chi nhánh",
+      "subtitle": "{range}",
+      "caption": "Doanh số theo chi nhánh. {range}",
+      "hint": "Mỗi dòng mở tổng quan của chi nhánh đó. Phần trăm là tỷ trọng trong tổng doanh số của các chi nhánh.",
+      "value": "{amount} · {percent}%",
+      "rowLabel": "{branch}: Doanh số {amount}",
+      "rowLabelTarget": "{branch}: Doanh số {amount}, Chỉ tiêu doanh số {target}",
+      "open": "Xem tổng quan của chi nhánh",
       "tableCaption": "Doanh số và chỉ tiêu theo chi nhánh",
       "branch": "Chi nhánh"
     },
@@ -4419,27 +4401,39 @@
       "board": "Bảng xếp hạng",
       "rank": "Hạng",
       "person": "Tư vấn viên",
-      "amount": "Doanh số"
+      "amount": "Doanh số",
+      "commission": "Hoa hồng (tạm tính)"
+    },
+    "subtitle": "Doanh số, ghi danh và hoa hồng của đội so với chỉ tiêu",
+    "subtitleMine": "Doanh số, ghi danh và hoa hồng của bạn so với chỉ tiêu",
+    "tiles": {
+      "progress": "Tiến độ chỉ tiêu",
+      "progressValue": "{percent}%",
+      "commission": "Hoa hồng",
+      "commissionMine": "Hoa hồng của tôi",
+      "commissionOf": "Hoa hồng của {name}"
     }
   },
   "commissionStatements": {
     "header": {
-      "label": "Tổng hợp tháng",
-      "draft": "Bản nháp (tạm tính)",
-      "approved": "Đã duyệt",
-      "statementCount": "{count} bảng",
-      "provisionalNote": "Bản nháp là số tạm tính, còn có thể thay đổi; không cộng vào số đã duyệt.",
-      "trendTitle": "Sáu tháng, đến tháng {month}/{year}",
-      "trendCaption": "Hoa hồng đã duyệt theo tháng (tổng các bảng, gồm thưởng bậc)",
-      "trendHint": "Mỗi cột mở các bảng hoa hồng của tháng đó. Tháng chưa có bảng đã duyệt có cột 0.",
-      "cellLabel": "{scope}, Đã duyệt: {value}",
+      "draft": "Bản nháp",
+      "approved": "Hoa hồng đã duyệt",
+      "provisionalNote": "Bản nháp là số tạm tính, còn có thể thay đổi; không cộng vào số đã duyệt. Danh sách bên dưới là các bảng của tháng cuối trong khoảng.",
+      "trendTitle": "Tổng các bảng theo tháng",
+      "trendCaption": "Tổng các bảng hoa hồng theo tháng: đã duyệt và bản nháp (gồm thưởng bậc)",
+      "trendHint": "Chọn một tháng để mở các bảng hoa hồng của tháng đó. Tháng chưa có bảng đã duyệt có giá trị 0.",
       "tableMonthly": "Hoa hồng đã duyệt theo tháng",
       "tableMonth": "Tháng",
       "tableApproved": "Đã duyệt (tổng các bảng)",
       "tableCount": "Số bảng đã duyệt",
-      "monthTiny": "T{month}",
-      "monthTinyYear": "T{month}/{year}",
-      "showTable": "Xem bảng số liệu"
+      "count": "Số bảng",
+      "series": {
+        "approved": "Đã duyệt",
+        "draft": "Bản nháp (tạm tính)"
+      },
+      "pointLabel": "{series}: {amount}",
+      "trendCaptionMine": "Tổng các bảng hoa hồng đã duyệt theo tháng (gồm thưởng bậc)",
+      "tableDraft": "Bản nháp (tạm tính)"
     },
     "title": "Bảng hoa hồng",
     "titleMine": "Bảng hoa hồng của tôi",
@@ -4479,7 +4473,8 @@
         "mineTitle": "Chưa có bảng hoa hồng nào được duyệt trong tháng này",
         "mineDescription": "Bảng hiện ở đây sau khi chủ trung tâm duyệt."
       },
-      "exportMonth": "Xuất Excel cả tháng"
+      "exportMonth": "Xuất Excel cả tháng",
+      "title": "Bảng hoa hồng {month}"
     },
     "build": {
       "button": "Tạo bảng hoa hồng",
@@ -4635,7 +4630,9 @@
       "tierPercent": "từ {threshold}: {percent}% trên toàn bộ",
       "tierFixed": "từ {threshold}: thưởng {amount}",
       "tierHidden": "Đã đạt một bậc"
-    }
+    },
+    "subtitle": "Số liệu các bảng hoa hồng theo khoảng thời gian và danh sách bảng của tháng",
+    "subtitleMine": "Các bảng hoa hồng đã được duyệt của bạn"
   },
   "payroll": {
     "title": "Bảng lương",
@@ -5209,7 +5206,8 @@
       "from": "Từ tháng",
       "to": "Đến tháng",
       "apply": "Xem báo cáo",
-      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+      "presetsLabel": "Khoảng thời gian"
     },
     "monthLabel": "Tháng {month}/{year}",
     "monthShort": "{month}/{year}",
@@ -5308,7 +5306,52 @@
       "totals": "Tổng cộng",
       "monthTotal": "Cộng {month}",
       "note": "Tạm tính là số chưa duyệt, còn có thể thay đổi; không cộng vào số đã duyệt."
-    }
+    },
+    "subtitle": "Lương giáo viên và hoa hồng theo tháng và chi nhánh, số đã duyệt tách khỏi số tạm tính.",
+    "subtitleRange": "Từ tháng {from} đến tháng {to}",
+    "tiles": {
+      "payApproved": "Lương đã duyệt",
+      "commissionApproved": "Hoa hồng đã duyệt",
+      "payDraft": "Lương tạm tính",
+      "payDraftNote": "Phiếu lương chưa duyệt",
+      "commissionDraft": "Hoa hồng bản nháp",
+      "commissionDraftNote": "Bảng chưa duyệt",
+      "commissionUnfiled": "Chưa vào bảng",
+      "commissionUnfiledNote": "Hoa hồng chưa lập bảng",
+      "draftWord": "Bản nháp",
+      "unpriced": "{count, number} dòng chưa có đơn giá"
+    },
+    "trend": {
+      "title": "Diễn biến theo tháng",
+      "subtitleBoth": "Lương và hoa hồng đã duyệt, từ tháng {from} đến tháng {to}",
+      "subtitlePay": "Lương đã duyệt, từ tháng {from} đến tháng {to}",
+      "subtitleCommission": "Hoa hồng đã duyệt, từ tháng {from} đến tháng {to}",
+      "caption": "Lương và hoa hồng đã duyệt theo tháng",
+      "series": {
+        "pay": "Lương đã duyệt",
+        "commission": "Hoa hồng đã duyệt"
+      },
+      "pointLabel": "{series} {amount}",
+      "provisionalPay": "Lương tạm tính {amount}",
+      "provisionalDraft": "Hoa hồng bản nháp {amount}",
+      "provisionalUnfiled": "Hoa hồng chưa vào bảng {amount}",
+      "provisionalMonth": "Tháng có số tạm tính",
+      "tileOnly": "{series} nhỏ hơn nhiều so với {other} nên chỉ có ở ô số liệu, không vẽ chung một biểu đồ.",
+      "hint": "Đường chỉ vẽ số đã duyệt. Số tạm tính (bản nháp, hoa hồng chưa vào bảng) có ở các ô số liệu và không cộng vào số đã duyệt; tháng có số tạm tính đánh dấu bằng điểm rỗng viền đứt.",
+      "hintPay": "Đường chỉ vẽ số đã duyệt. Số tạm tính (phiếu lương nháp) có ở ô số liệu và không cộng vào số đã duyệt; tháng có số tạm tính đánh dấu bằng điểm rỗng viền đứt."
+    },
+    "branches": {
+      "payTitle": "Lương theo chi nhánh",
+      "commissionTitle": "Hoa hồng theo chi nhánh",
+      "subtitle": "Số đã duyệt, từ tháng {from} đến tháng {to}",
+      "payCaption": "Lương đã duyệt theo chi nhánh",
+      "commissionCaption": "Hoa hồng đã duyệt theo chi nhánh",
+      "valueShare": "{amount} · {percent}%",
+      "rest": "Các chi nhánh còn lại ({count, number})",
+      "label": "{branch}: {series} {amount}",
+      "labelProvisional": "{branch}: {series} {amount}; tạm tính {provisional}"
+    },
+    "help": "Giải thích"
   },
   "cashReport": {
     "charts": {
@@ -6025,11 +6068,6 @@
   },
   "commission": {
     "charts": {
-      "changeUp": "+{change} (+{percent}%) so với kỳ trước",
-      "changeDown": "−{change} (−{percent}%) so với kỳ trước",
-      "changeNone": "= Không đổi so với kỳ trước",
-      "previousZero": "Kỳ trước: 0",
-      "previousPeriod": "So với: tháng {month}/{year}",
       "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
       "provisional": "Tạm tính",
       "monthTiny": "T{month}",
@@ -6040,24 +6078,10 @@
         "thousand": "{value} nghìn",
         "unit": "{value}"
       },
-      "cellLabel": "{scope}, {series}: {value}",
-      "cellLabelOpen": "{scope}, {series}: {value}. {note}",
-      "showTable": "Xem bảng số liệu",
-      "legendLabel": "Chú thích biểu đồ",
-      "legendHint": "Chọn một loại để ẩn hoặc hiện.",
-      "hideSeries": "Ẩn {series} khỏi biểu đồ",
-      "showSeries": "Hiện {series} trên biểu đồ",
-      "lineCount": "{count} dòng",
-      "itemCount": "{count} khoản",
-      "statementCount": "{count} bảng"
+      "statementCount": "{count} bảng",
+      "pointLabel": "{series}: {amount}"
     },
     "overview": {
-      "label": "Tổng quan",
-      "tier": "Thưởng bậc đã duyệt",
-      "pending": "Khoản chờ tính hoa hồng",
-      "approvedLine": "Đã duyệt: {amount}",
-      "draftLine": "Bản nháp (tạm tính): {amount}",
-      "unfiledLine": "Tạm tính (chưa vào bảng): {amount}",
       "provisionalNote": "Bản nháp và khoản chưa vào bảng là số tạm tính, còn có thể thay đổi; không cộng vào số đã duyệt."
     },
     "series": {
@@ -6083,15 +6107,17 @@
       }
     },
     "trend": {
-      "title": "Sáu tháng, đến tháng {month}/{year}",
+      "title": "Hoa hồng theo tháng",
+      "titleMine": "Hoa hồng đã duyệt theo tháng",
+      "range": "Từ tháng {from} đến tháng {to}",
       "caption": "Hoa hồng theo tháng: đã duyệt, bản nháp và chưa vào bảng",
       "captionMine": "Hoa hồng đã duyệt theo tháng và hoa hồng tạm tính của tháng hiện tại",
-      "hint": "Cột đã duyệt và bản nháp mở các bảng hoa hồng của tháng đó; cột chưa vào bảng mở tổng quan của tháng đó. Bản nháp và khoản chưa vào bảng là số tạm tính.",
-      "hintMine": "Cột đã duyệt mở bảng hoa hồng của tháng đó. Cột tạm tính là các dòng hoa hồng của tháng hiện tại, còn có thể thay đổi."
+      "hint": "Chọn một tháng để mở các bảng hoa hồng của tháng đó. Đường nét đứt là bản nháp, đường chấm là hoa hồng chưa vào bảng; cả hai là số tạm tính.",
+      "hintMine": "Chọn một tháng để mở bảng hoa hồng của tháng đó. Điểm tạm tính là các dòng hoa hồng của tháng hiện tại, còn có thể thay đổi."
     },
     "rank": {
-      "title": "Hoa hồng theo tư vấn viên",
-      "caption": "Hoa hồng của từng tư vấn viên, {month}",
+      "title": "Theo tư vấn viên",
+      "caption": "Hoa hồng của từng tư vấn viên, {period}",
       "hint": "Hàng vẽ sọc có số tạm tính (bản nháp hoặc chưa vào bảng). Hàng có hoa hồng mở các dòng hoa hồng của tư vấn viên đó.",
       "rowName": "{name} · {branch}",
       "label": "{name}: {amount}.",
@@ -6099,9 +6125,11 @@
       "open": "Mở các dòng hoa hồng của tư vấn viên này."
     },
     "compare": {
-      "title": "So sánh chi nhánh",
-      "caption": "Hoa hồng theo chi nhánh, {month}",
-      "hint": "Thanh đã duyệt và bản nháp mở các bảng hoa hồng của chi nhánh; thanh chưa vào bảng mở tổng quan của chi nhánh."
+      "title": "Theo chi nhánh",
+      "caption": "Hoa hồng theo chi nhánh, {period}",
+      "hint": "Hàng vẽ sọc có số tạm tính. Hàng có hoa hồng mở tổng quan của chi nhánh đó.",
+      "label": "{name}: {amount}.",
+      "open": "Mở tổng quan của chi nhánh này."
     },
     "table": {
       "month": "Tháng",
@@ -6116,31 +6144,19 @@
       "approvedMine": "Đã duyệt (bảng hoa hồng)",
       "runningMine": "Tạm tính (các dòng hiện có)"
     },
-    "mine": {
-      "previousLine": "Tháng {month}/{year} (các dòng hoa hồng): {amount}",
-      "provisionalNote": "Tạm tính: tháng chưa kết thúc, còn có thể thay đổi."
-    },
     "title": "Hoa hồng",
     "titleMine": "Hoa hồng của tôi",
     "introMine": "Hoa hồng từ các khoản thu trên ghi danh bạn phụ trách. Hủy thanh toán hoặc hoàn học phí sẽ trừ lại hoa hồng trong tháng xảy ra việc đó.",
-    "introTeam": "Hoa hồng của từng tư vấn viên trong tháng, gồm cả các khoản đã trừ do hủy thanh toán hoặc hoàn học phí.",
+    "introTeam": "Hoa hồng của từng tư vấn viên trong khoảng thời gian đã chọn, gồm cả các khoản đã trừ do hủy thanh toán hoặc hoàn học phí.",
     "monthLabel": "tháng {month}/{year}",
     "monthOption": "Tháng {month}/{year}",
     "filters": {
       "label": "Bộ lọc hoa hồng",
-      "month": "Tháng",
       "branch": "Chi nhánh",
-      "branchAny": "Tất cả chi nhánh",
-      "apply": "Xem"
+      "branchAny": "Tất cả chi nhánh"
     },
     "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
     "salesProblem": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn.",
-    "totals": {
-      "label": "Tổng hoa hồng",
-      "amount": "Hoa hồng {month}",
-      "base": "Số tiền tính hoa hồng",
-      "lines": "Số dòng"
-    },
     "pending": "Có {count} khoản thu hoặc hoàn học phí đang được tính hoa hồng. Số liệu sẽ cập nhật trong khoảng 5 phút.",
     "kinds": {
       "payment": "Thu tiền",
@@ -6171,7 +6187,7 @@
       "title": "Chi tiết hoa hồng",
       "titleFor": "Chi tiết hoa hồng của {name}",
       "empty": {
-        "title": "Chưa có hoa hồng trong tháng này",
+        "title": "Chưa có hoa hồng trong khoảng này",
         "description": "Hoa hồng xuất hiện sau khi có khoản thu trên ghi danh bạn phụ trách."
       }
     },
@@ -6181,7 +6197,7 @@
       "viewLines": "Xem chi tiết",
       "back": "Tất cả tư vấn viên",
       "empty": {
-        "title": "Chưa có hoa hồng trong tháng này",
+        "title": "Chưa có hoa hồng trong khoảng này",
         "description": "Hoa hồng xuất hiện sau khi có khoản thu trên ghi danh có tư vấn viên ghi nhận."
       }
     },
@@ -6204,6 +6220,17 @@
         "branch": "Chi nhánh"
       },
       "count": "{count} khoản thu"
+    },
+    "subtitleTeam": "Hoa hồng đã duyệt, bản nháp và chưa vào bảng của đội tư vấn",
+    "subtitleMine": "Hoa hồng đã duyệt và các dòng hoa hồng của bạn",
+    "tiles": {
+      "approved": "Hoa hồng đã duyệt",
+      "draft": "Bản nháp",
+      "unfiled": "Chưa vào bảng",
+      "statements": "Số bảng",
+      "statementsMine": "Số bảng đã duyệt",
+      "mineEarned": "Hoa hồng phát sinh",
+      "base": "Số tiền tính hoa hồng"
     }
   },
   "promotions": {

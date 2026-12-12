@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { COMMISSION_SERIES, PAY_SERIES } from "@/features/finance-reports/series";
+import { TREND_SERIES as PAY_TREND_SERIES } from "@/features/finance-reports/series";
 import { CASH_CHART_SERIES, CASH_SERIES } from "@/features/finance-reports/cash-series";
 import { EARNED_CHART_SERIES } from "@/features/finance-reports/earned-series";
 import type { LineStyle, MarkerShape } from "./trend-line";
 import { MONEY_COMPARE_SERIES, moneyChartSeries } from "@/features/owner-overview/money-series";
-import { OWN_SERIES, TEAM_SERIES } from "@/features/commission/series";
+import { OWN_SERIES, TEAM_CHART_SERIES } from "@/features/commission/series";
 import { PAYROLL_SERIES } from "@/features/payroll/overview-series";
-import { seriesOf, TREND_CHARTS } from "@/features/sales-dashboard/series";
+import { TREND_SERIES as SALES_TREND_SERIES } from "@/features/sales-dashboard/series";
 import { STUDENT_CHART_SERIES } from "@/features/student-reports/series";
 import { PATTERN_CLASS, type ChartColor, type ChartPattern } from "./chart-style";
 
@@ -15,16 +15,11 @@ import { PATTERN_CLASS, type ChartColor, type ChartPattern } from "./chart-style
 // colour must therefore differ in pattern, and the dots must stay coarser than the stripes.
 type Cfg = { color: ChartColor; pattern: ChartPattern };
 const CHARTS: Record<string, readonly Cfg[]> = {
-  "pay report: pay": PAY_SERIES,
-  "pay report: commission": COMMISSION_SERIES,
   "cash report": CASH_CHART_SERIES,
   "owner money overview: revenue": moneyChartSeries("revenue"),
   "owner money overview: refunds and discounts": moneyChartSeries("adjustments"),
   "owner money overview: balances": moneyChartSeries("balances"),
   "owner money overview: branch comparison": MONEY_COMPARE_SERIES,
-  "commission overview (team)": TEAM_SERIES,
-  "commission overview (own)": OWN_SERIES,
-  ...Object.fromEntries(TREND_CHARTS.map((c) => [`sales dashboard: ${c}`, seriesOf(c)])),
 };
 
 // Report dashboards (docs/specs/reports.md sections 6 and 9, #382 phase 2): a trend is a TrendLine, whose series differ by
@@ -33,8 +28,23 @@ const CHARTS: Record<string, readonly Cfg[]> = {
 type LineCfg = Cfg & { line: LineStyle; marker: MarkerShape };
 const LINE_CHARTS: Record<string, readonly LineCfg[]> = {
   "earned report": EARNED_CHART_SERIES,
+  "commission overview and statements (team)": TEAM_CHART_SERIES,
+  "commission overview (own)": OWN_SERIES,
+  "pay report": PAY_TREND_SERIES,
   "student report": STUDENT_CHART_SERIES,
 };
+
+// Sales dashboard (#388): columns of revenue with the target as a dashed line. Both are solid (patterns are for the second and
+// later bar series and the light provisional pattern only); the target is told apart by being a dashed line.
+describe("sales dashboard series", () => {
+  it("are all solid, with one columns series and a dashed target line of another colour", () => {
+    expect(SALES_TREND_SERIES.filter((s) => s.pattern !== "solid")).toEqual([]);
+    expect(SALES_TREND_SERIES.filter((s) => s.form === "columns")).toHaveLength(1);
+    const lines = SALES_TREND_SERIES.filter((s) => s.form === "dashed-line");
+    expect(lines).toHaveLength(1);
+    expect(lines[0].color).not.toBe(SALES_TREND_SERIES.find((s) => s.form === "columns")!.color);
+  });
+});
 
 // Column dashboards (#390): the first bar series is always solid; a pattern is only for the second and later series of a chart
 // or the light hatch of a provisional bar (set on the bar, never on the series). Payroll is one measure: one solid series.

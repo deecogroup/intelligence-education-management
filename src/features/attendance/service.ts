@@ -49,6 +49,7 @@ import {
   normalizeNote,
   planSave,
   statusCounts,
+  withAnnouncedAbsences,
   type AttendanceStatus,
   type StoredMark,
 } from "./sheet";
@@ -76,6 +77,8 @@ export type AttendanceRow = {
   status: AttendanceStatus | null;
   note: string | null;
   version: number | null;
+  /** The family announced an absence for this session (a `recorded` report). With no saved mark the row starts as excused. */
+  announced: boolean;
 };
 
 export type AttendanceSheet = {
@@ -213,6 +216,19 @@ async function sessionRoster(tx: Tx, sessionId: string): Promise<RosterRow[]> {
 }
 
 /**
+ * Students of the session with an announced absence (`recorded` reports only; a `needs_review`
+ * report is not an announcement yet). The reason is not read: it may name a health matter.
+ * Call only after loadSession/kindFor have decided the caller may see the session:
+ * app_session_absences() (SECURITY DEFINER) checks the tenant and role, not the session.
+ */
+async function announcedAbsentIds(tx: Tx, sessionId: string): Promise<Set<string>> {
+  const rows = (await tx.execute(
+    sql`select student_id from app_session_absences(${sessionId}::uuid) where status = 'recorded'`,
+  )) as unknown as { student_id: string }[];
+  return new Set(rows.map((r) => r.student_id));
+}
+
+/**
  * The attendance sheet of a session (AC1, AC6, AC7), or null when the caller may not see the
  * session (404). Roles without attendance (none today) are refused (403).
  */
@@ -227,7 +243,7 @@ export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, session
   const [roster, stored] = [await sessionRoster(tx, s.id), await storedMarks(tx, ctx, s.id)];
   const byStudent = new Map(stored.map((r) => [r.studentId, r]));
   const notesVisible = notesVisibleTo(ctx, kind);
-  const rows: AttendanceRow[] = roster.map((r) => {
+  const base = roster.map((r) => {
     const m = byStudent.get(r.student_id);
     return {
       studentId: r.student_id,
@@ -253,6 +269,8 @@ export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, session
             : state === "closed" && ctx.role === "teacher"
               ? "closed"
               : null;
+  // Pre-mark only a sheet the caller can save: a read-only one shows what is stored.
+  const rows: AttendanceRow[] = withAnnouncedAbsences(base, readOnlyReason === null ? await announcedAbsentIds(tx, s.id) : new Set());
   const last = stored.reduce<Date | null>((acc, r) => (acc === null || r.updatedAt > acc ? r.updatedAt : acc), null);
   const start = toLocal(new Date(s.starts_ms), timeZone);
   return {
