@@ -2,11 +2,11 @@
 -- managers (issue #130, slice B; spec 01 "Messages"; ADR 0011 §3i; defaults rows 53 and 348-353;
 -- architecture.md §4 "Migrated: message templates and approval (#130)").
 --
--- Numbering: 0141 at journal idx 109 (`when` 1796942000000), after 0139_renewal_reminders (#128,
--- idx 108); snapshot 0141_snapshot.json chained after 0139_snapshot.json. 0140 is claimed by
--- another branch and was not on main when this was written: whichever of 0140 / 0141 merges second
--- rechains its journal idx, snapshot prevId and the audit action list (a union) after the other.
--- ROLLBACK_0139 runs ROLLBACK_0141 first (tests/db/rollback-0139.ts, rollback-0141.ts).
+-- Numbering: 0141 at journal idx 110 (`when` 1796942000000), after
+-- 0140_makeup_enrolment_ended_guard (#450, idx 109); snapshot 0141_snapshot.json chained after
+-- 0140_snapshot.json. 0140 adds no audit action and replaces only makeup_credit_guard, so nothing
+-- here overlaps it. ROLLBACK_0140 runs ROLLBACK_0141 first (tests/db/rollback-0140.ts,
+-- rollback-0141.ts); ROLLBACK_0139 reaches it through 0140.
 --
 -- Generated part (drizzle-kit, from src/db/schema.ts):
 --   * message.rule_sending_mode / rule_enabled (message_rule_check: set together, a known mode):
@@ -15,7 +15,7 @@
 --     approval_decided_at (message_approval_check: set together; `discarded` only on a cancelled
 --     row; an approved row never waits for approval again) (AC4).
 --   * message_tenant_branch_waiting_idx: the approval queue of a branch, oldest first.
---   * The audit action list = 0139's (0137 and 0138 left it unchanged) plus message_template.saved,
+--   * The audit action list = 0139's (0137, 0138 and 0140 left it unchanged) plus message_template.saved,
 --     message_template.reset, message.approved and message.discarded. None is restricted (no
 --     text, recipient, figure or, for messages, type in metadata; ADR 0011 §8a point 4), so
 --     app_audit_action_category is not replaced (it stays 0139's).

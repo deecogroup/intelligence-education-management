@@ -17,6 +17,7 @@ import { type RequestContext } from "@/db/context";
 import { writeAudit } from "@/lib/audit/write";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0139, ROLLBACK_0139 } from "./rollback-0139";
+import { DOWN_0140, REAPPLY_0140, ROLLBACK_0140, UP_0140 } from "./rollback-0140";
 import { CLEAR_0141, DOWN_0141, REAPPLY_0141, ROLLBACK_0141, UP_0141 } from "./rollback-0141";
 
 const [A, B] = SEED_TENANTS;
@@ -615,12 +616,16 @@ describe("rollback of 0141 (drizzle/down/0141_message_templates_approval.sql)", 
     expect(UP_0141).toContain("0141 (#130 AC4)");
   });
 
-  it("is the newest: ROLLBACK_0139 runs it first and REAPPLY_0139 re-applies it last", () => {
+  it("is the newest: ROLLBACK_0140 runs it first and REAPPLY_0140 re-applies it last; ROLLBACK_0139 reaches it once, through 0140", () => {
     expect(ROLLBACK_0141).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${CLEAR_0141}\n${DOWN_0141}`);
     expect(REAPPLY_0141).toBe(UP_0141);
+    expect(ROLLBACK_0140).toBe(`${ROLLBACK_0141}\n${DOWN_0140}`);
+    expect(REAPPLY_0140).toBe(`${UP_0140}\n${REAPPLY_0141}`);
     expect(ROLLBACK_0139.startsWith(ROLLBACK_0141)).toBe(true);
     expect(REAPPLY_0139.endsWith(REAPPLY_0141)).toBe(true);
     expect(ROLLBACK_0139.split(DOWN_0141).length).toBe(2);
+    expect(ROLLBACK_0139.indexOf(DOWN_0141)).toBeLessThan(ROLLBACK_0139.indexOf(DOWN_0140));
+    expect(REAPPLY_0139.indexOf(UP_0141)).toBeGreaterThan(REAPPLY_0139.indexOf(UP_0140));
   });
 });
 

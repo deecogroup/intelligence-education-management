@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  appUser,
   attendance,
   classPattern,
   classSession,
@@ -36,6 +37,7 @@ import { CLASH_OVERRIDE_REASON_CODES, writeAudit, type AuditEntry, type AuditReq
 import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { getTenantSettings } from "@/lib/settings";
+import { CLASS_CHANGE_HISTORY_LIMIT } from "./history-limit";
 import { relinkClassLessons } from "./lessons";
 import { replacementSlot, toLocal, type PlanSlot } from "./plan";
 import {
@@ -823,10 +825,10 @@ const listQuery = z.strictObject({
  * detail history and for the parent messages (#139). Needs read access to classes at each branch;
  * row security narrows a teacher to the rows that name them.
  */
-export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unknown): Promise<ScheduleChangeView[]> {
+export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unknown, opts: { newest?: number } = {}): Promise<ScheduleChangeView[]> {
   const input = listQuery.parse(q);
   for (const b of input.branchIds) authorize(ctx, "read", "classes", b, entity(input.classId));
-  const rows = await tx
+  const base = tx
     .select()
     .from(scheduleChange)
     .where(
@@ -837,9 +839,12 @@ export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unk
         lte(scheduleChange.changedAt, new Date(input.to)),
         input.classId ? eq(scheduleChange.classId, input.classId) : undefined,
       ),
-    )
-    // A cancellation and its replacement share changed_at (one transaction): the replacement last.
-    .orderBy(asc(scheduleChange.changedAt), asc(sql`${scheduleChange.replacesChangeId} is not null`), asc(scheduleChange.id));
+    );
+  // A cancellation and its replacement share changed_at (one transaction): the replacement last.
+  // With `newest: n` only the n newest rows are read (newest first in SQL), then put back in the oldest-first order.
+  const rows = opts.newest
+    ? (await base.orderBy(desc(scheduleChange.changedAt), desc(sql`${scheduleChange.replacesChangeId} is not null`), desc(scheduleChange.id)).limit(opts.newest)).reverse()
+    : await base.orderBy(asc(scheduleChange.changedAt), asc(sql`${scheduleChange.replacesChangeId} is not null`), asc(scheduleChange.id));
   return rows.map((r) => ({
     id: r.id,
     classId: r.classId,
@@ -864,13 +869,18 @@ export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unk
 
 /** A change of the class history with the room and teacher names resolved (class detail, planners). */
 export type ClassChangeHistoryItem = Omit<ScheduleChangeView, "previous" | "next"> & {
+  /** Who made the change (the staff user's name; null when unknown or the user no longer exists). */
+  changedByName: string | null;
   previous: (ScheduleChangeValues & { roomName: string | null; teacherName: string | null }) | null;
   next: (ScheduleChangeValues & { roomName: string | null; teacherName: string | null }) | null;
 };
 
-/** The class's schedule change history, newest first, with names for rooms and teachers. */
+/** The class's schedule change history, newest first (at most CLASS_CHANGE_HISTORY_LIMIT), with names for rooms, teachers and who changed it. */
 export async function getClassChangeHistory(tx: Tx, ctx: PermissionContext, classId: string, branchId: string): Promise<ClassChangeHistoryItem[]> {
-  const changes = await listScheduleChanges(tx, ctx, { branchIds: [branchId], from: "2000-01-01T00:00:00Z", to: "2999-12-31T00:00:00Z", classId });
+  const changes = await listScheduleChanges(tx, ctx, { branchIds: [branchId], from: "2000-01-01T00:00:00Z", to: "2999-12-31T00:00:00Z", classId }, { newest: CLASS_CHANGE_HISTORY_LIMIT });
+  const userIds = [...new Set(changes.flatMap((c) => (c.changedBy ? [c.changedBy] : [])))];
+  const users = userIds.length ? await tx.select({ id: appUser.id, name: appUser.fullName }).from(appUser).where(and(eq(appUser.tenantId, ctx.tenantId), inArray(appUser.id, userIds))) : [];
+  const userName = new Map(users.map((u) => [u.id, u.name]));
   const ids = (pick: (v: ScheduleChangeValues) => string | null) => [...new Set(changes.flatMap((c) => [c.previous, c.next].flatMap((v) => (v && pick(v) ? [pick(v)!] : []))))];
   const roomIds = ids((v) => v.roomId);
   const teacherIds = ids((v) => v.teacherId);
@@ -880,5 +890,5 @@ export async function getClassChangeHistory(tx: Tx, ctx: PermissionContext, clas
   const teacherName = new Map(teachers.map((t) => [t.id, t.name]));
   const named = (v: ScheduleChangeValues | null) =>
     v ? { ...v, roomName: v.roomId ? (roomName.get(v.roomId) ?? null) : null, teacherName: v.teacherId ? (teacherName.get(v.teacherId) ?? null) : null } : null;
-  return changes.map((c) => ({ ...c, previous: named(c.previous), next: named(c.next) })).reverse();
+  return changes.map((c) => ({ ...c, changedByName: c.changedBy ? (userName.get(c.changedBy) ?? null) : null, previous: named(c.previous), next: named(c.next) })).reverse();
 }

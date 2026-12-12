@@ -4,16 +4,16 @@
  * the approval decision columns with message_guard's and message_update's approve / discard
  * transition; the approval queue index; the audit actions message_template.saved,
  * message_template.reset, message.approved and message.discarded) is the newest migration
- * (journal idx 109, after 0139_renewal_reminders, #128), so every older chain rolls it back first,
- * as `pnpm db:rollback` would (newest first): ROLLBACK_0139 (tests/db/rollback-0139.ts) runs
- * ROLLBACK_0141 first and REAPPLY_0139 (= UP_0139 + REAPPLY_0141) re-applies it last, so 0141 is
- * reached only through 0139 (and every older chain only through 0139's). 0140 is held by another
- * branch: whichever merges second puts its own file between the two. Its down script refuses while
+ * (journal idx 110, after 0140_makeup_enrolment_ended_guard, #450), so every older chain rolls it
+ * back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0140 (tests/db/rollback-0140.ts)
+ * runs ROLLBACK_0141 first and REAPPLY_0140 (= UP_0140 + REAPPLY_0141) re-applies it last, so 0141
+ * is reached only through 0140 (and every older chain, ROLLBACK_0139 included, only through
+ * 0140's). Its down script refuses while
  * audit_log holds one of the new actions or a message carries a decision, so CLEAR_0141 removes
  * those entries (owner role, inside the test's rolled-back transaction); a test that decided a
  * message rolls back its own transaction before any chain runs. Pending deferred trigger events
  * (an enrolment inserted earlier in the test: enrolment_renewal_match) are fired first
- * (SET CONSTRAINTS ALL IMMEDIATE, moved here from ROLLBACK_0139); `pnpm db:rollback` runs the down
+ * (SET CONSTRAINTS ALL IMMEDIATE, moved here from ROLLBACK_0140); `pnpm db:rollback` runs the down
  * script in a fresh transaction with nothing pending. It restores 0096's message_guard and
  * message_update and 0139's audit action list.
  */

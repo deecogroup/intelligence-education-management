@@ -570,6 +570,8 @@ export async function scheduleMakeup(deps: MakeupSchedulingDeps, ctx: Permission
         version = u.version;
       } catch (e) {
         const c = pgError(e);
+        // 0140 (#450): the enrolment ended after the check above (a refund or transfer in between).
+        if (c.code === "23514" && c.constraint_name === "makeup_credit_enrolment_ended") return fail("makeup.enrolment_ended");
         if (c.code === "23514" && c.constraint_name === "makeup_credit_booking") return fail("makeup.booking_invalid");
         throw e;
       }

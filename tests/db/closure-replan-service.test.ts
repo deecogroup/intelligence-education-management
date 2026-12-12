@@ -360,9 +360,23 @@ describe("confirm (AC2, AC5)", () => {
       // Another class's one-off in the same room at that time (the preview found it free).
       const taken = await addSession(deps(tx), owner, { classId: other, startsAt: slot.startsAt, endsAt: slot.endsAt, roomId: roomB1.id, teacherId: T2.id });
       const p = await preview(tx, owner, closure);
-      return { c1, taken, p, result: await confirm(tx, owner, p), after: await sessionsOf(tx, c1), added: await auditsOf(tx, "class_session.added") };
+      return {
+        c1,
+        taken,
+        p,
+        result: await confirm(tx, owner, p),
+        after: await sessionsOf(tx, c1),
+        added: await auditsOf(tx, "class_session.added"),
+        cancelledAudits: await auditsOf(tx, "class_session.cancelled"),
+        changes: await rowsOf<{ kind: string }>(tx, sql`select kind from schedule_change where class_id = ${c1} order by kind`),
+      };
     });
     expect(code(seen.taken)).toBe("ok");
+    // No double write on the fallback path: 2 cancels and 2 replacements, one audit entry per session.
+    expect(seen.changes.map((x) => x.kind)).toEqual(["cancelled", "cancelled", "replacement", "replacement"]);
+    expect(seen.cancelledAudits.filter((a) => seen.after.some((s) => s.id === a.entity_id))).toHaveLength(2);
+    expect(seen.added.filter((a) => seen.after.some((s) => s.id === a.entity_id))).toHaveLength(2);
+    expect(new Set(seen.added.map((a) => a.entity_id)).size).toBe(seen.added.length);
     expect(seen.p.classes[0].sessions[0].replacement!.problems).toEqual(["room"]);
     expect(okData<ClosureReplanResult>(seen.result)).toMatchObject({ replaced: 2, flagged: 1 });
     const flagged = seen.after.find((x) => x.flagged)!;

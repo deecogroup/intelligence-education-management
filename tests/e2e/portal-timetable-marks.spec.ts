@@ -68,12 +68,12 @@ test("the timetable marks moved, cancelled, added, replacement, room and substit
   await expect(items).toHaveCount(10);
   const at = (i: number) => items.nth(i);
 
-  // Moved: "Dời từ HH:mm dd/MM/yyyy" with the planned start in the center's time zone; no separate "Đổi lịch" badge.
+  // Moved: "Dời từ HH:mm dd/MM/yyyy" with the planned start in the center's time zone; no separate "Đã dời" badge.
   const date = local(m.moved.originalStartsAt, { day: "2-digit", month: "2-digit", year: "numeric" });
   const time = local(m.moved.originalStartsAt, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   await expect(at(m.moved.index).getByRole("list", { name: "Thay đổi so với lịch ban đầu" })).toContainText(`Dời từ ${time} ${date}`);
   await expect(at(m.moved.index)).toContainText("20:00–21:30");
-  await expect(at(m.moved.index).getByText("Đổi lịch", { exact: true })).toHaveCount(0);
+  await expect(at(m.moved.index).getByText("Đã dời", { exact: true })).toHaveCount(0);
 
   // Cancelled: its badge, no change mark (the plan time is unchanged).
   await expect(at(m.cancelled)).toHaveAttribute("data-cancelled", "true");
@@ -83,7 +83,7 @@ test("the timetable marks moved, cancelled, added, replacement, room and substit
   await expect(at(m.added).getByTestId("portal-session-changes")).toHaveText("Buổi học thêm");
   await expect(at(m.replacement).getByTestId("portal-session-changes")).toHaveText("Buổi học thêm vào cuối lịch");
   await expect(at(m.roomChanged).getByTestId("portal-session-changes")).toHaveText("Đổi phòng");
-  await expect(at(m.roomChanged).getByText("Đổi lịch", { exact: true })).toBeVisible();
+  await expect(at(m.roomChanged).getByText("Đã dời", { exact: true })).toBeVisible();
   await expect(at(m.substitute).getByTestId("portal-session-changes")).toHaveText("Giáo viên dạy thay");
   // An unchanged session carries no marks.
   await expect(at(6).getByTestId("portal-session-changes")).toHaveCount(0);

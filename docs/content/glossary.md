@@ -252,7 +252,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 
 **Room booking purpose** (`roomBookingPurpose`, #107): `placement_test` Kiểm tra đầu vào · `trial` Học thử · `makeup` Học bù · `meeting` Họp · `event` Sự kiện
 
-**Session status** (`sessionStatus`): `scheduled` Đã lên lịch · `moved` Đã dời · `cancelled` Đã hủy · `taught` Đã dạy
+**Session status** (`sessionStatus`): `scheduled` Đã lên lịch · `moved` Đã dời · `cancelled` Đã hủy · `taught` Đã dạy. The same word is the badge on the parent portal (home and attendance), never "Đổi lịch".
 
 **Class status** (`classStatus`, #37): `planned` Chờ mở lớp · `open` Đã mở lớp · `finished` Đã kết thúc · `cancelled` Đã hủy
 

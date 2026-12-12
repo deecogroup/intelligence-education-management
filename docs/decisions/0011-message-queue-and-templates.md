@@ -617,8 +617,8 @@ audits `renewal.reminder_previewed`. Approving `waiting_approval` rows stays wit
 
 ### 3i. Template editor, sending modes and the approval queue (amendment for #130, migration `0141_message_templates_approval`)
 
-Numbered 0141 (journal idx 109, after `0139_renewal_reminders`); 0140 is held by another branch,
-and whichever of the two merges second rechains after the other.
+Numbered 0141 (journal idx 110, after `0140_makeup_enrolment_ended_guard`, which changes no audit
+action and no function 0141 touches).
 
 **Templates (AC1, AC2): no schema change.** `message_template` (§2) already is the versioned
 override table: the owner (only: `message_template_owner_insert` / `_owner_update`) adds revision

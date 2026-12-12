@@ -18,7 +18,7 @@ import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0138, REAPPLY_0138, ROLLBACK_0138, UP_0138 } from "./rollback-0138";
 import { CLEAR_0139, DOWN_0139, REAPPLY_0139, ROLLBACK_0139, UP_0139 } from "./rollback-0139";
-import { REAPPLY_0141, ROLLBACK_0141 } from "./rollback-0141";
+import { REAPPLY_0140, ROLLBACK_0140 } from "./rollback-0140";
 import { REAPPLY_0137, ROLLBACK_0137 } from "./rollback-0137";
 import { REAPPLY_0133, ROLLBACK_0133 } from "./rollback-0133";
 
@@ -471,10 +471,10 @@ describe("rollback of 0139 (drizzle/down/0139_renewal_reminders.sql)", () => {
     expect(out!.up).toEqual(on);
   });
 
-  it("runs after 0141's rollback; ROLLBACK_0138 runs it first, REAPPLY_0138 re-applies it last, and older chains reach it once", () => {
-    // 0141 (#130, tests/db/rollback-0141.ts) is newer: its rollback runs first, its re-apply last.
-    expect(ROLLBACK_0139).toBe(`${ROLLBACK_0141}\n${CLEAR_0139}\n${DOWN_0139}`);
-    expect(REAPPLY_0139).toBe(`${UP_0139}\n${REAPPLY_0141}`);
+  it("is chained: 0140 rolled back first and re-applied last; ROLLBACK_0138 runs it first, REAPPLY_0138 re-applies it last, and older chains reach it once", () => {
+    // 0140 (#450 item 1, idx 109) is newer: ROLLBACK_0139 runs it first and REAPPLY_0139 re-applies it last.
+    expect(ROLLBACK_0139).toBe(`${ROLLBACK_0140}\n${CLEAR_0139}\n${DOWN_0139}`);
+    expect(REAPPLY_0139).toBe(`${UP_0139}\n${REAPPLY_0140}`);
     expect(ROLLBACK_0138).toBe(`${ROLLBACK_0139}\n${DOWN_0138}`);
     expect(REAPPLY_0138).toBe(`${UP_0138}\n${REAPPLY_0139}`);
     for (const chain of [ROLLBACK_0138, ROLLBACK_0137, ROLLBACK_0133]) {

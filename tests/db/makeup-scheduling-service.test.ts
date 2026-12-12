@@ -675,6 +675,51 @@ describe("a separate make-up lesson (AC3)", () => {
     expect(out.credit.scheduled_room_booking_id).toBeNull();
   });
 
+  it("the enrolment ends after the service's check (a refund or transfer in between): the database refuses (0140), answered as makeup.enrolment_ended; nothing is booked", async () => {
+    const out = await rolledBack(async (tx) => {
+      const k = await newCase(tx);
+      const room = await one<{ id: string }>(tx, sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, ${`Phòng riêng ${tag()}`}, 5) returning id::text`);
+      // The race: right after the service has read the credit (its enrolment still active), the
+      // enrolment ends, as app_enrolment_end would leave it.
+      let ended = false;
+      const racing = new Proxy(tx, {
+        get(target, prop) {
+          if (prop === "execute") {
+            return async (q: ReturnType<typeof sql>) => {
+              const r = await target.execute(q);
+              const first = (r as unknown as Record<string, unknown>[])[0];
+              if (!ended && first && "enrolmentStatus" in first) {
+                ended = true;
+                await as(target, owner());
+                await target.execute(sql`update class_enrolment set left_on = current_date - 1 where enrolment_id = ${k.enrolmentId} and left_on is null`);
+                await target.execute(sql`update enrolment set status = 'finished', end_date = current_date - 1 where id = ${k.enrolmentId}`);
+                await as(target, manager());
+              }
+              return r;
+            };
+          }
+          const v = Reflect.get(target, prop, target) as unknown;
+          return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+        },
+      });
+      const result = await schedule(racing, manager(), k, { kind: "separate", roomId: room.id, teacherId: T2.id, ...slot(4) });
+      await as(tx, owner());
+      return {
+        ended,
+        result,
+        credit: await credit(tx, k.creditId),
+        bookings: (await rows(tx, sql`select 1 from room_booking where room_id = ${room.id}`)).length,
+        audit: await auditsOf(tx, "makeup_credit.scheduled", k.creditId),
+      };
+    });
+    expect(out.ended).toBe(true);
+    expect(code(out.result)).toBe("makeup.enrolment_ended");
+    expect(out.credit.status).toBe("available");
+    expect(out.credit.scheduled_room_booking_id).toBeNull();
+    expect(out.bookings).toBe(0);
+    expect(out.audit).toEqual([]);
+  });
+
   it("a busy room is refused with the clash, a busy teacher is a warning, bad lengths and past times are invalid", async () => {
     const out = await rolledBack(async (tx) => {
       const k = await newCase(tx);

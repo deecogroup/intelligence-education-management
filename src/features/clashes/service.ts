@@ -200,7 +200,9 @@ async function teacherClashes(tx: Tx, ctx: PermissionContext, locals: Local[], b
   const bookingsOf = new Map<string, { id: string; purpose: RoomBookingPurpose; startsAt: string; endsAt: string }[]>();
   for (const b of bookings) {
     const key = `${b.teacher_id}|${b.branch_id}`;
-    bookingsOf.set(key, [...(bookingsOf.get(key) ?? []), { id: b.id, purpose: b.purpose, startsAt: iso(b.starts_at), endsAt: iso(b.ends_at) }]);
+    const list = bookingsOf.get(key) ?? [];
+    list.push({ id: b.id, purpose: b.purpose, startsAt: iso(b.starts_at), endsAt: iso(b.ends_at) });
+    bookingsOf.set(key, list);
   }
 
   // Only the rows that really conflict (the timetable window is wider than the buffer rule).
@@ -229,6 +231,7 @@ async function teacherClashes(tx: Tx, ctx: PermissionContext, locals: Local[], b
 
   const seen = new Set<string>();
   for (const { l, row, other, verdict } of clashing) {
+    // Privacy boundary: at another branch the caller sees only that the teacher is busy (no class, room or reason), even the owner.
     const otherBranch = row.branch_id !== l.d.branchId;
     let withItem: TeacherClashWith = { kind: "busy" };
     if (!otherBranch) {
