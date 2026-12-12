@@ -10,7 +10,7 @@ import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import type { Result } from "@/lib/errors";
 import { handleStaffAction } from "@/lib/permissions";
-import { saveCenterRules, type CenterRulesSaved } from "@/lib/settings";
+import { saveCenterRules, setTuitionReminders, type CenterRulesSaved } from "@/lib/settings";
 
 export async function saveCenterRulesAction(
   input: unknown,
@@ -20,6 +20,21 @@ export async function saveCenterRulesAction(
     const request = auditRequestFromHeaders(await headers());
     const result = await withTenant(session.ctx, (tx) =>
       saveCenterRules({ tx, request }, session, input),
+    );
+    if (result.ok) revalidatePath("/staff/settings/rules");
+    return result;
+  });
+}
+
+/** The owner's "Nhắc học phí" switch (issue #119): both tuition reminder types on or off. */
+export async function setTuitionRemindersAction(
+  input: unknown,
+): Promise<Result<{ enabled: boolean; changed: number }>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    const request = auditRequestFromHeaders(await headers());
+    const result = await withTenant(session.ctx, (tx) =>
+      setTuitionReminders({ tx, request }, session, input),
     );
     if (result.ok) revalidatePath("/staff/settings/rules");
     return result;

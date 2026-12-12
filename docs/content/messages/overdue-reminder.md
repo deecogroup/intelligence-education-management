@@ -17,6 +17,7 @@
 {loi_chao}
 Trung tâm xin thông báo học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien} đã quá hạn đóng (hạn đóng: {han_dong}).
 Còn phải đóng: {so_tien}
+Xem chi tiết học phí: {lien_ket}
 Vui lòng liên hệ trung tâm để hoàn tất việc đóng học phí.
 Nếu đã đóng học phí, vui lòng bỏ qua tin nhắn này.
 Trân trọng,
@@ -38,6 +39,7 @@ Trân trọng,
 | `{ten_hoc_vien}` | name | 30 | Zalo, SMS | Student's full name (family, middle, given). | Lê Thu Hà (Mẫu) |
 | `{han_dong}` | date | 10 | Zalo, SMS | Payment due date of the instalment or enrolment. | 15/12/2026 |
 | `{so_tien}` | money | 20 | Zalo, SMS | Unpaid part of the instalment the reminder is about (amount of the instalment minus payments applied to it), or the enrolment's balance when it has no payment schedule. Never the total of several instalments. Full amount, never compact. Labelled "Số tiền phải đóng" before the due date and "Còn phải đóng" when overdue. | 1.500.000 ₫ |
+| `{lien_ket}` | link | 200 | Zalo | Signed portal link created by the worker (ADR 0011 §5): https:// + tenant subdomain (up to 63) + root domain + /l/ + 43-character token. In Zalo ZNS it becomes the button URL when the template is registered. Zalo texts only: at this length it does not fit in an SMS. | https://mau-a.example.com/l/Xy7mau |
 | `{ten_trung_tam}` | name | 30 | Zalo, SMS | The center's name as entered in tenant settings. | Trung tâm Mẫu A |
 
 ## Example (fake data)
@@ -46,6 +48,7 @@ Trân trọng,
 Kính gửi Quý phụ huynh,
 Trung tâm xin thông báo học phí khóa học Tiếng Anh thiếu nhi A1 (Mẫu) của học viên Lê Thu Hà (Mẫu) đã quá hạn đóng (hạn đóng: 15/12/2026).
 Còn phải đóng: 1.500.000 ₫
+Xem chi tiết học phí: https://mau-a.example.com/l/Xy7mau
 Vui lòng liên hệ trung tâm để hoàn tất việc đóng học phí.
 Nếu đã đóng học phí, vui lòng bỏ qua tin nhắn này.
 Trân trọng,
@@ -58,7 +61,7 @@ Trung tâm Mẫu A: Học phí khóa học Tiếng Anh thiếu nhi A1 (Mẫu) c�
 
 ## Length
 
-- Zalo: 369 characters with every parameter at its maximum (limit 400); example 326.
+- Zalo: 369 characters without the button line "Xem chi tiết học phí: {lien_ket}" with every parameter at its maximum (limit 400); example 326.
 - SMS: 264 characters, 4 segments with every parameter at its maximum (limit 4); example 223 characters, 4 segments.
 
 ## Open points

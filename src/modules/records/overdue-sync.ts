@@ -89,3 +89,66 @@ export async function auditSyncedTasks(
     });
   }
 }
+
+export type EscalatedTask = {
+  taskId: string;
+  enrolmentId: string;
+  branchId: string;
+  previousUserId: string | null;
+  assignedUserId: string;
+  overdueSince: string;
+};
+
+/**
+ * Runs app_follow_up_overdue_escalate(NULL) (issue #119, system actor only): open overdue tasks
+ * overdue for `payments.overdue_escalate_days` (default 7) are reassigned to the branch manager
+ * (else the owner) and the new assignee gets an in-app notification. Once per task. `asOf` (a
+ * yyyy-mm-dd day) is for tests that fake the clock; the job passes none (today in the tenant time
+ * zone). Returns the rows changed; the caller writes one audit entry per row (auditEscalatedTasks).
+ */
+export async function escalateOverdueFollowUps(tx: Tx, asOf?: string): Promise<EscalatedTask[]> {
+  const rows = (await tx.execute(
+    sql`select follow_up_task_id::text, enrolment_id::text, branch_id::text, previous_user_id::text,
+               assigned_user_id::text, overdue_since::text
+          from app_follow_up_overdue_escalate(${asOf ?? null}::date)`,
+  )) as unknown as {
+    follow_up_task_id: string;
+    enrolment_id: string;
+    branch_id: string;
+    previous_user_id: string | null;
+    assigned_user_id: string;
+    overdue_since: string;
+  }[];
+  return rows.map((r) => ({
+    taskId: r.follow_up_task_id,
+    enrolmentId: r.enrolment_id,
+    branchId: r.branch_id,
+    previousUserId: r.previous_user_id,
+    assignedUserId: r.assigned_user_id,
+    overdueSince: r.overdue_since,
+  }));
+}
+
+/** One `follow_up_task.escalated` audit entry per escalated task (entity = the task, branch = its branch). */
+export async function auditEscalatedTasks(
+  tx: Tx,
+  tasks: readonly EscalatedTask[],
+  opts: { actor?: AuditActor; request?: AuditRequest } = {},
+): Promise<void> {
+  for (const t of tasks) {
+    await writeAudit(tx, {
+      action: "follow_up_task.escalated",
+      entityType: "follow_up_task",
+      entityId: t.taskId,
+      branchId: t.branchId,
+      actor: opts.actor,
+      request: opts.request,
+      metadata: {
+        enrolmentId: t.enrolmentId,
+        previousUserId: t.previousUserId,
+        assignedUserId: t.assignedUserId,
+        overdueSince: t.overdueSince,
+      },
+    });
+  }
+}

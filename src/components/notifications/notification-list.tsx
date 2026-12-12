@@ -33,7 +33,9 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
               <CardContent className="flex flex-col gap-2 p-3 md:p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="min-w-0 break-words text-sm" data-testid="notification-text">
-                    {n.waitingList
+                    {n.overdue
+                      ? t("kind.overdueEscalated", { student: n.overdue.studentName, course: n.overdue.courseName, branch: n.overdue.branchName })
+                      : n.waitingList
                       ? t("kind.waitingListMinimum", { code: n.waitingList.classCode, name: n.waitingList.className, branch: n.waitingList.branchName })
                       : n.leave && isLeaveKind(n.kind)
                         ? t(`kind.${KIND_KEY[n.kind]}`, { name: n.leave.teacherName, branch: n.leave.branchName, range: leaveRangeText(n.leave) })
@@ -57,6 +59,13 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                     <Button asChild variant="outline" size="sm">
                       <Link href={target(role, n.leave)} data-testid="notification-open">
                         {t("open")}
+                      </Link>
+                    </Button>
+                  )}
+                  {n.overdue && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={`/staff/students/${n.overdue.studentId}/enrolments/${n.overdue.enrolmentId}`} data-testid="notification-open">
+                        {t("openOverdue")}
                       </Link>
                     </Button>
                   )}

@@ -10,6 +10,8 @@ import { generatePortalLinkToken, hashPortalLinkToken } from "../../src/lib/auth
 import { withTenant } from "../../src/db/tenant";
 import { createFakeQueueChannel } from "../../src/lib/messaging/queue/channels";
 import { deliverMessage } from "../../src/lib/messaging/queue/deliver";
+import { enqueueMessage } from "../../src/lib/messaging/queue/enqueue";
+import { auditEscalatedTasks, auditSyncedTasks, escalateOverdueFollowUps, syncOverdueFollowUpsFor } from "../../src/modules/records/overdue-sync";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
 export const SEED = { A: SEED_TENANTS[0], B: SEED_TENANTS[1] };
@@ -3600,4 +3602,173 @@ export async function deliverMessagesOf(t: SeedCenter, studentIds: string[], now
     await close();
   }
   return outcomes;
+}
+
+// ===== Payment reminders and overdue escalation (issue #119) =======================================
+
+const hcmDay = (offsetDays: number) => localDay(offsetDays);
+/** A yyyy-mm-dd day `offsetDays` from the center's today (Asia/Ho_Chi_Minh). */
+export const tuitionDay = hcmDay;
+/** Adds days to a yyyy-mm-dd day. */
+export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * One exclusive session lock around a test that changes tenant-wide tuition reminder state (the
+ * "Nhắc học phí" switch, the escalation run with a faked date): the phone and desktop projects run
+ * in parallel and both would otherwise see each other's tasks and settings.
+ */
+export async function withTuitionRemindersLock<T>(fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  const KEY = 119119;
+  try {
+    await s`select pg_advisory_lock(${KEY})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}
+
+/** Gives a fixture enrolment a price and a payment schedule (through the app's definers, as the owner). */
+export async function setPaymentScheduleFixture(
+  t: SeedCenter,
+  enrolmentId: string,
+  priceVnd: number,
+  items: { dueDate: string; amountVnd: number }[],
+): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+      select e.tenant_id, e.branch_id, e.id, 1,
+             (select fee_vnd from course_fee where course_id = e.course_id and branch_id = e.branch_id), ${priceVnd}
+        from enrolment e where e.id = ${enrolmentId}`);
+    const [{ stamp }] = (await tx.execute(sql`select schedule_stamp as stamp from app_payment_schedule_status(array[${enrolmentId}]::uuid[])`)) as unknown as { stamp: string }[];
+    await tx.execute(sql`select * from app_replace_payment_schedule(${enrolmentId}::uuid, ${stamp}, ${JSON.stringify(items)}::jsonb)`);
+  });
+}
+
+type SystemTx = Parameters<Parameters<typeof withTenant>[1]>[0];
+async function asSystem<T>(t: SeedCenter, fn: (tx: SystemTx, ctx: Parameters<typeof withTenant>[0]) => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    const ctx = { actorType: "system" as const, tenantId: t.id, userId: null, role: null, branchIds: t.branches.map((b) => b.id) };
+    return await withTenant(ctx, (tx) => fn(tx, ctx), db);
+  } finally {
+    await close();
+  }
+}
+
+/**
+ * The overdue job's step for the given enrolments only, as the system actor (what src/jobs/overdue-sync.ts
+ * does tenant-wide): opens their follow-up tasks and writes the audit entries. Returns the task ids.
+ */
+export async function openOverdueTasksFor(t: SeedCenter, enrolmentIds: string[]): Promise<string[]> {
+  return asSystem(t, async (tx) => {
+    const changes = await syncOverdueFollowUpsFor(tx, enrolmentIds);
+    await auditSyncedTasks(tx, changes, { actor: { type: "system" } });
+    return changes.filter((c) => c.change === "created").map((c) => c.taskId);
+  });
+}
+
+/**
+ * The reminder job's step with the faked day `asOf` (what src/jobs/tuition-reminders.ts does with
+ * today), limited to the fixture's students so other tests' messages are untouched: every row of
+ * app_tuition_reminders_due(asOf) for them is filed with enqueueMessage. Returns the rows.
+ */
+export async function fileTuitionRemindersFor(
+  t: SeedCenter,
+  studentIds: string[],
+  asOf: string,
+): Promise<{ type: string; enrolmentId: string; occasion: string; filed: boolean }[]> {
+  return asSystem(t, async (tx, ctx) => {
+    const due = (await tx.execute(
+      sql`select message_type::text, enrolment_id::text, branch_id::text, student_id::text, occasion from app_tuition_reminders_due(${asOf}::date)`,
+    )) as unknown as { message_type: "payment_reminder" | "overdue_reminder"; enrolment_id: string; branch_id: string; student_id: string; occasion: string }[];
+    const out: { type: string; enrolmentId: string; occasion: string; filed: boolean }[] = [];
+    for (const r of due.filter((d) => studentIds.includes(d.student_id))) {
+      const id = await enqueueMessage(
+        tx,
+        ctx,
+        { type: r.message_type, branchId: r.branch_id, studentId: r.student_id, recipient: { kind: "student" }, relatedId: r.enrolment_id, occasion: r.occasion },
+        { async sendDeliver() {} } as never,
+      );
+      out.push({ type: r.message_type, enrolmentId: r.enrolment_id, occasion: r.occasion, filed: id !== null });
+    }
+    return out;
+  });
+}
+
+/**
+ * The escalation step of the overdue job with the faked day `asOf`, as the system actor, with its
+ * audit entries (src/jobs/overdue-sync.ts). It is tenant-wide: call it with a day long before any
+ * other test's overdue task, inside withTuitionRemindersLock.
+ */
+export async function escalateOverdueAsOf(t: SeedCenter, asOf: string): Promise<{ taskId: string; assignedUserId: string; overdueSince: string }[]> {
+  return asSystem(t, async (tx) => {
+    const tasks = await escalateOverdueFollowUps(tx, asOf);
+    await auditEscalatedTasks(tx, tasks, { actor: { type: "system" } });
+    return tasks.map((x) => ({ taskId: x.taskId, assignedUserId: x.assignedUserId, overdueSince: x.overdueSince }));
+  });
+}
+
+/** What the fixture's follow-up tasks look like now (as the owner). */
+export async function overdueTaskOf(t: SeedCenter, enrolmentId: string): Promise<{ id: string; overdue_since: string; escalated: boolean; assigned_user_id: string | null } | undefined> {
+  return asOwner(t, async (tx) =>
+    ((await tx.execute(
+      sql`select id, overdue_since::text, escalated_at is not null as escalated, assigned_user_id from follow_up_task where enrolment_id = ${enrolmentId} and kind = 'overdue' order by created_at desc limit 1`,
+    )) as unknown as { id: string; overdue_since: string; escalated: boolean; assigned_user_id: string | null }[])[0],
+  );
+}
+
+/** Removes the bell notifications about the given follow-up tasks (written by the escalation; as the owner, RLS lifted). */
+export async function deleteTuitionNotificationsOf(t: SeedCenter, taskIds: string[]): Promise<void> {
+  if (taskIds.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test notifications (see .env.example)");
+  await withRlsLifted(ownerUrl, ["notification"], async (q) => {
+    await q`delete from notification where tenant_id = ${t.id} and entity_id in ${q(taskIds)}`;
+  });
+}
+
+/** The tuition reminder switch as stored (both message types), and whether it is on (no row = on). */
+export async function tuitionReminderRows(t: SeedCenter): Promise<{ type: string; enabled: boolean }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(
+      sql`select message_type as type, enabled from message_setting where message_type in ('payment_reminder', 'overdue_reminder') order by message_type`,
+    )) as unknown as { type: string; enabled: boolean }[],
+  );
+}
+
+/** `message_setting.changed` audit entries for the two tuition reminder types since `since`. */
+export async function tuitionSwitchAuditSince(t: SeedCenter, since: Date): Promise<{ entity_id: string; data: Record<string, unknown>; actor_type: string }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(
+      sql`select entity_id, data, actor_type from audit_log where action = 'message_setting.changed' and entity_id in ('payment_reminder', 'overdue_reminder')
+            and occurred_at >= ${since.toISOString()}::timestamptz order by entity_id`,
+    )) as unknown as { entity_id: string; data: Record<string, unknown>; actor_type: string }[],
+  );
+}
+
+/** Puts the switch back to its default (no rows) and removes the audit entries written since `since`. */
+export async function resetTuitionReminderSwitch(t: SeedCenter, since: Date): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to reset the reminder switch (see .env.example)");
+  await withRlsLifted(ownerUrl, ["message_setting", "audit_log"], async (q) => {
+    await q`delete from message_setting where tenant_id = ${t.id} and message_type in ('payment_reminder', 'overdue_reminder')`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action = 'message_setting.changed' and entity_id in ('payment_reminder', 'overdue_reminder')
+      and occurred_at >= ${since.toISOString()}::timestamptz`;
+  });
+}
+
+/** The enrolment of each fixture student (the fixture lists enrolments and students in separate orders). */
+export async function enrolmentOfStudents(t: SeedCenter, studentIds: string[]): Promise<Map<string, string>> {
+  const rows = await asOwner(t, async (tx) =>
+    (await tx.execute(sql`select student_id::text, id::text from enrolment where student_id in (${sql.join(studentIds.map((id) => sql`${id}::uuid`), sql`, `)})`)) as unknown as {
+      student_id: string;
+      id: string;
+    }[],
+  );
+  return new Map(rows.map((r) => [r.student_id, r.id]));
 }

@@ -157,6 +157,11 @@ jobs:
         # channel, so /staff/messages lists the "Thay đổi lịch học" messages with their text. Refuses a
         # non-localhost database; needs FEATURE_SCHEDULE_MESSAGES=on (set above).
         run: pnpm exec tsx scripts/design/demo-schedule-messages.mts
+      - name: Run the overdue job once (so the bell shows an escalated tuition case)
+        # Demo database only (#119): opens the follow-up tasks of the seed's overdue enrolments and escalates
+        # the long overdue ones, so /staff/notifications shows the "Học phí quá hạn" item. Refuses a
+        # non-localhost database; the shared seed is not touched.
+        run: pnpm exec tsx scripts/design/demo-overdue-escalation.mts
       - name: Book one make-up credit into a class session and one into a separate lesson (demo database only)
         # The shared seed has unused make-up credits but no booking (#126), so the booked state, the "Học bù" chip on
         # a roster and the teacher's "Buổi học bù riêng" list and sheet would not show. This adds a second class of a

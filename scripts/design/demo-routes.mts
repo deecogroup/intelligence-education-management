@@ -33,13 +33,14 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //   FEATURE_SCHEDULE_MESSAGES (#139): the parent messages about schedule changes ("Thay đổi lịch học"). Where to look: the staff message log /staff/messages (menu "Tin nhắn"; the filtered view `?type=schedule_change` is saved as `/staff/messages/type-schedule-change`, see QUERY_VARIANTS below) and, from its rows, the text of each message on /staff/messages/:id. The demo workflow runs scripts/design/demo-schedule-messages.mts after demo-schedule-marks.mts (demo database only): it runs the real `schedule.notices` job and the delivery job once with the fake channel, so the messages are the app's own, in the app's templates ("Đã gửi", or "Bỏ qua (chưa có đồng ý)" for a family without consent). The parent side of the same changes is /portal/schedule (change marks).
   //   FEATURE_CLOSURE_REPLAN (#102): the impact and restore dialogs of /staff/holidays and the "Cần xử lý" badges on /staff/classes and /staff/classes/:id.
   //     The dialogs open after a closure is saved or removed (not routes of their own), so the crawl shows the pages; the PR screenshots show the dialogs.
+  // Payment reminders and overdue escalation (#119, no flag): Settings → Center rules (/staff/settings/rules, "Nhắc học phí" switch in the messages group, owner only; listed as a seed) and the escalated tuition case on /staff/notifications (the item "Học phí ... đã quá hạn lâu"). The demo workflow runs scripts/design/demo-overdue-escalation.mts before the crawl (demo database only): it runs the real overdue job once, so the owner has the item.
   // Business performance > Money (#156, no flag) is /staff/overview/money, reached from the "Hiệu quả kinh doanh" menu entry (the hub /staff/overview redirects to it); listed as a seed too. The demo has no branch manager role: the owner's view (two branches, with the branch comparison) is what the crawl captures; the branch manager's single-branch view is covered by the Playwright test.
   // Seeds below are the entry points that no seed page links to; detail pages are reached from them.
   // Settings → Usage (#182) is owner-only and shows the seeded counts: listed as a seed.
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/overview/money", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/students/00000000-0000-4000-8003-0000000a0008"],
+    seeds: ["/staff", "/staff/overview/money", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/students/00000000-0000-4000-8003-0000000a0008"],
     prefixes: ["/staff"],
   },
   teacher: {

@@ -114,7 +114,7 @@ function renderValuesFor(type: MessageType): RenderValues {
       return { ...none, ...student, className: session.className, dueDate: "2026-12-14" };
     case "payment_reminder":
     case "overdue_reminder":
-      return none;
+      return { ...none, ...student, courseName: "Tiếng Anh thiếu nhi A1 (Mẫu)", amountDueVnd: 1_500_000, paymentDueDate: "2026-12-15" };
     case "renewal_reminder":
       return { ...none, ...student, courseName: "Tiếng Anh thiếu nhi A1 (Mẫu)", sessionsLeft: 3 };
     case "makeup_confirmation":
@@ -148,15 +148,15 @@ describe("template values from the render read (#80 AC7)", () => {
   });
 
   // Per type and channel: which built-in texts render from the values the database returns.
-  // Without a link, Zalo texts with {lien_ket} cannot render (they go by SMS); payment and
-  // overdue reminders have no amount until payment schedules exist.
+  // Without a link, Zalo texts with {lien_ket} cannot render (they go by SMS). The two tuition
+  // reminders (#119) carry the link to the portal's payments; their SMS has none.
   const NOT_RENDERED: Partial<Record<MessageType, { zalo: string; sms: string | null }>> = {
     lesson_report_ready: { zalo: "lien_ket", sms: null },
     homework_reminder: { zalo: "lien_ket", sms: null },
     makeup_confirmation: { zalo: "lien_ket", sms: null },
     consent_request: { zalo: "lien_ket", sms: null },
-    payment_reminder: { zalo: "ten_khoa_hoc", sms: "ten_khoa_hoc" },
-    overdue_reminder: { zalo: "ten_khoa_hoc", sms: "ten_khoa_hoc" },
+    payment_reminder: { zalo: "lien_ket", sms: null },
+    overdue_reminder: { zalo: "lien_ket", sms: null },
     schedule_change: { zalo: "lien_ket", sms: null },
   };
   it.each(MESSAGE_TYPES)("%s renders as expected from its values", (type) => {
@@ -234,8 +234,20 @@ describe("template values from the render read (#80 AC7)", () => {
     expect(r.ok && r.text).toContain("lớp A1-01 (Mẫu) ngày 10/12/2026");
   });
 
+  it("puts the portal link in the two tuition reminders' Zalo text and none in their SMS (#119)", () => {
+    for (const type of ["payment_reminder", "overdue_reminder"] as const) {
+      const src = MESSAGE_TEMPLATE_SOURCES.find((s) => s.type === type)!;
+      const v = templateValues(renderValuesFor(type), { ...ctx, link: "https://mau-a.example.com/portal" });
+      const z = renderMessage(src.zalo, v);
+      expect(z.ok && z.text).toContain("Xem chi tiết học phí: https://mau-a.example.com/portal");
+      expect(z.ok && z.text).toContain("1.500.000");
+      const sms = renderMessage(src.sms, v);
+      expect(sms.ok && sms.text).not.toContain("http");
+    }
+  });
+
   it("lets a system job's params fill gaps only, never names, the greeting or the link", () => {
-    const v = templateValues(renderValuesFor("payment_reminder"), {
+    const v = templateValues({ ...renderValuesFor("payment_reminder"), amountDueVnd: null, paymentDueDate: null }, {
       ...ctx,
       params: { so_tien: "1.500.000 ₫", han_dong: "15/12/2026", ten_trung_tam: "Khác", lien_ket: "https://evil.example", loi_chao: "x", so_buoi: 3 },
     });

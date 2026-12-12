@@ -89,7 +89,7 @@ test("owner sees every group with current values and badges, and screenshots", a
     "Cổng phụ huynh và học viên",
   ]) {
     await expect(
-      page.getByRole("heading", { level: 2, name: g }),
+      page.getByRole("heading", { level: 2, name: g, exact: true }),
     ).toBeVisible();
   }
   // Default values, the "not applied yet" mark for a setting no story reads yet.
