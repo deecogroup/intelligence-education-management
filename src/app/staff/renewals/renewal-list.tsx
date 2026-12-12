@@ -16,6 +16,8 @@ export type RenewalView = {
   branchNames: Record<string, string> | null;
   canWrite: boolean;
   canManage: boolean;
+  /** The renewal reminder waits for staff approval and the caller may write: show the preview (#128 AC3). */
+  canPreview: boolean;
   /** Courses offered at each branch (the next course picker) and who may hold a renewal there. */
   coursesByBranch: Record<string, { id: string; name: string }[]>;
   salespeopleByBranch: Record<string, { id: string; name: string }[]>;
@@ -25,6 +27,7 @@ export type RenewalView = {
 const choicesOf = (view: RenewalView, row: RenewalRow): RenewalChoices => ({
   canWrite: view.canWrite,
   canManage: view.canManage,
+  canPreview: view.canPreview,
   timeZone: view.timeZone,
   courses: view.coursesByBranch[row.branchId] ?? [],
   salespeople: view.salespeopleByBranch[row.branchId] ?? [],

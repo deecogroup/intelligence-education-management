@@ -117,7 +117,16 @@ function renderValuesFor(type: MessageType): RenderValues {
     case "overdue_reminder":
       return { ...none, ...student, courseName: "Tiếng Anh thiếu nhi A1 (Mẫu)", amountDueVnd: 1_500_000, paymentDueDate: "2026-12-15" };
     case "renewal_reminder":
-      return { ...none, ...student, courseName: "Tiếng Anh thiếu nhi A1 (Mẫu)", sessionsLeft: 3 };
+      return {
+        ...none,
+        ...student,
+        courseName: "Tiếng Anh thiếu nhi A1 (Mẫu)",
+        sessionsLeft: 3,
+        nextCourseName: "Tiếng Anh thiếu nhi A2 (Mẫu)",
+        amountDueVnd: 4_500_000,
+        offerFrom: "2026-12-10",
+        offerTo: "2026-12-20",
+      };
     case "makeup_confirmation":
     case "makeup_reminder":
     case "trial_confirmation":
@@ -160,6 +169,7 @@ describe("template values from the render read (#80 AC7)", () => {
     consent_request: { zalo: "lien_ket", sms: null },
     payment_reminder: { zalo: "lien_ket", sms: null },
     overdue_reminder: { zalo: "lien_ket", sms: null },
+    renewal_reminder: { zalo: "lien_ket", sms: null },
     schedule_change: { zalo: "lien_ket", sms: null },
     class_change: { zalo: "lien_ket", sms: null },
   };
@@ -248,6 +258,43 @@ describe("template values from the render read (#80 AC7)", () => {
       const sms = renderMessage(src.sms, v);
       expect(sms.ok && sms.text).not.toContain("http");
     }
+  });
+
+  describe("renewal reminder (#128)", () => {
+    const src = MESSAGE_TEMPLATE_SOURCES.find((s) => s.type === "renewal_reminder")!;
+    const link = "https://mau-a.example.com/portal";
+    const text = (over: Partial<RenderValues>, channel: "zalo" | "sms" = "zalo") => {
+      const r = renderMessage(src[channel], templateValues({ ...renderValuesFor("renewal_reminder"), ...over }, { ...ctx, link }));
+      return r.ok ? r.text : r;
+    };
+
+    it("names the next course, the amount and the offer period, with the portal link in Zalo only", () => {
+      const z = text({});
+      expect(z).toContain("còn lại 3 buổi");
+      expect(z).toContain("Khóa học tiếp theo: Tiếng Anh thiếu nhi A2 (Mẫu)");
+      expect(z).toContain("4.500.000");
+      expect(z).toContain("ưu đãi đến hết ngày 20/12/2026");
+      expect(z).toContain(link);
+      expect(text({}, "sms")).not.toContain("http");
+    });
+    it("says where the window opens when it has not opened yet, and the plain price without an offer", () => {
+      expect(text({ offerOpensLater: true })).toContain("ưu đãi từ 10/12 đến 20/12/2026");
+      expect(text({ offerFrom: null, offerTo: null })).toContain("theo bảng học phí hiện hành");
+    });
+    it("reads for a course sold by months (no sessions left): the last day instead", () => {
+      const z = text({ sessionsLeft: null, courseEndsOn: "2026-12-31" });
+      expect(z).toContain("kết thúc ngày 31/12/2026");
+    });
+    it("cannot render without an offer (value_missing), and a job's params cannot fill the offer", () => {
+      expect(text({ nextCourseName: null, amountDueVnd: null })).toMatchObject({ ok: false, error: "value_missing" });
+      const v = templateValues({ ...renderValuesFor("renewal_reminder"), nextCourseName: null, amountDueVnd: null }, {
+        ...ctx,
+        params: { ten_khoa_hoc_tiep: "Khác", han_uu_dai: "x", thoi_han_khoa: "y" },
+      });
+      expect(v.ten_khoa_hoc_tiep).toBeNull();
+      expect(v.han_uu_dai).toBeNull();
+      expect(v.thoi_han_khoa).toBe("còn lại 3 buổi");
+    });
   });
 
   it("lets a system job's params fill gaps only, never names, the greeting or the link", () => {

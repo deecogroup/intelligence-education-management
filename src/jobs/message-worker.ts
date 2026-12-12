@@ -12,6 +12,8 @@
 //     their date (makeup-expiry.ts, issue #125);
 //   - tuition.reminders: daily, per active tenant, files the payment and overdue reminders that are
 //     due today (tuition-reminders.ts, issue #119);
+//   - renewal.reminders: daily after renewal.sync, per active tenant, files the renewal reminders
+//     that are due today (renewal-reminders.ts, issue #128);
 //   - renewal.sync: daily, per active tenant, creates due renewals and their follow-up tasks and
 //     closes, reopens and renews them (renewal-sync.ts, issue #127);
 //   - commission.accrue: every five minutes, per active tenant, turns pending commission accrual
@@ -45,6 +47,9 @@ import {
   OVERDUE_SYNC_CRON,
   OVERDUE_SYNC_QUEUE,
   OVERDUE_SYNC_TZ,
+  RENEWAL_REMINDERS_CRON,
+  RENEWAL_REMINDERS_QUEUE,
+  RENEWAL_REMINDERS_TZ,
   RENEWAL_SYNC_CRON,
   RENEWAL_SYNC_QUEUE,
   RENEWAL_SYNC_TZ,
@@ -76,6 +81,7 @@ import { runQueueAlerts, thresholdsFromEnv } from "./queue-alerts";
 import { accrueCommissionTenants } from "./commission-accrual";
 import { expireMakeupTenants } from "./makeup-expiry";
 import { syncOverdueTenants } from "./overdue-sync";
+import { renewalRemindersTenant, renewalRemindersTenants } from "./renewal-reminders";
 import { syncRenewalTenants } from "./renewal-sync";
 import { tuitionRemindersTenant, tuitionRemindersTenants } from "./tuition-reminders";
 import { scheduleNoticesTenant, scheduleNoticesTenants } from "./schedule-notices";
@@ -211,6 +217,17 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     log(`renewal.sync: ${total.created} renewal(s) created, ${total.renewed} renewed, ${total.reopened} reopened, ${total.closed} closed, ${total.tasks} task(s) opened`);
   }));
   await boss.schedule(RENEWAL_SYNC_QUEUE, RENEWAL_SYNC_CRON, null, { tz: RENEWAL_SYNC_TZ });
+
+  // Daily renewal reminders (issue #128): after the renewal sync, files the day's reminders.
+  await boss.work(RENEWAL_REMINDERS_QUEUE, reported(RENEWAL_REMINDERS_QUEUE, async () => {
+    const total = await renewalRemindersTenants(
+      await listActiveTenantIds(),
+      (tenantId, name) => log(`renewal.reminders: tenant ${tenantId} failed (${name}), next tenant`),
+      (tenantId) => renewalRemindersTenant(tenantId, { jobs }),
+    );
+    log(`renewal.reminders: ${total.due} due, ${total.filed} message(s) filed`);
+  }));
+  await boss.schedule(RENEWAL_REMINDERS_QUEUE, RENEWAL_REMINDERS_CRON, null, { tz: RENEWAL_REMINDERS_TZ });
 
   // Active-student usage counts (issue #182): previous and current month per center, as the system actor.
   await boss.work(USAGE_COUNT_QUEUE, reported(USAGE_COUNT_QUEUE, async () => {

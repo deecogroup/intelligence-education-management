@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -12,7 +12,7 @@ import { RENEWAL_LOST_REASONS, type RenewalLostReason } from "@/db/schema";
 import { formatDate, fromLocalInput, toLocalInput } from "@/lib/format/date";
 import type { AppError, Result } from "@/lib/errors";
 import { RENEWAL_NOTE_MAX, type RenewalRow } from "@/features/renewals/types";
-import { linkRenewalAction, markRenewalLostAction, recordRenewalContactAction, reopenRenewalAction, updateRenewalAction } from "./actions";
+import { linkRenewalAction, markRenewalLostAction, previewRenewalReminderAction, recordRenewalContactAction, reopenRenewalAction, updateRenewalAction } from "./actions";
 
 const nativeSelect =
   "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:h-10 md:text-sm";
@@ -22,6 +22,8 @@ export type RenewalChoices = {
   /** What the caller may do: write = contact, lost, link, next course; manage = reopen, salesperson. */
   canWrite: boolean;
   canManage: boolean;
+  /** Show "preview the reminder": the reminder waits for staff approval (#128 AC3). */
+  canPreview: boolean;
   /** The center's time zone: the contact time is shown and entered in it. */
   timeZone: string;
   /** Courses offered at the renewal's branch (for the next course). */
@@ -30,7 +32,7 @@ export type RenewalChoices = {
   salespeople: { id: string; name: string }[];
 };
 
-type Kind = "contact" | "lost" | "link" | "reopen" | "edit";
+type Kind = "contact" | "lost" | "link" | "reopen" | "edit" | "preview";
 
 /**
  * Row actions of one renewal (issue #127): record a contact, mark lost with a reason, link a later
@@ -66,6 +68,11 @@ export function RenewalActions({ row, choices }: { row: RenewalRow; choices: Ren
           <Button type="button" variant="outline" size="sm" className={btn} onClick={() => setOpen("edit")} aria-label={t("editLabel", { name })} data-testid="renewal-edit">
             {t("edit")}
           </Button>
+          {choices.canPreview ? (
+            <Button type="button" variant="outline" size="sm" className={btn} onClick={() => setOpen("preview")} aria-label={t("previewLabel", { name })} data-testid="renewal-preview">
+              {t("preview")}
+            </Button>
+          ) : null}
           <Button asChild variant="outline" size="sm" className={btn}>
             <Link href={`/staff/students/${row.studentId}/enrol`} aria-label={t("enrolLabel", { name })} data-testid="renewal-enrol">
               {t("enrol")}
@@ -78,8 +85,59 @@ export function RenewalActions({ row, choices }: { row: RenewalRow; choices: Ren
           {t("reopen")}
         </Button>
       ) : null}
-      {open ? <ActionDialog kind={open} row={row} choices={choices} name={name} onClose={() => setOpen(null)} /> : null}
+      {open === "preview" ? <ReminderPreviewDialog row={row} name={name} onClose={() => setOpen(null)} /> : null}
+      {open && open !== "preview" ? <ActionDialog kind={open} row={row} choices={choices} name={name} onClose={() => setOpen(null)} /> : null}
     </div>
+  );
+}
+
+/**
+ * The reminder text as the family would get it (issue #128 AC3), loaded when the dialog opens.
+ * The price is computed by the server at this moment; nothing is saved or sent.
+ */
+function ReminderPreviewDialog({ row, name, onClose }: { row: RenewalRow; name: string; onClose: () => void }) {
+  const t = useTranslations("renewals.preview");
+  const te = useTranslations("errors");
+  const [state, setState] = useState<{ text: string } | { error: AppError } | null>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    previewRenewalReminderAction({ renewalId: row.id }).then(
+      (r) => setState(r.ok ? { text: r.data.text } : { error: r.error }),
+      () => setState({ error: { code: "internal" } }),
+    );
+  }, [row.id]);
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-lg" data-testid="renewal-preview-dialog">
+        <DialogHeader>
+          <DialogTitle>{t("title")}</DialogTitle>
+          <DialogDescription>{t("description", { name })}</DialogDescription>
+        </DialogHeader>
+        {state === null ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            {t("loading")}
+          </p>
+        ) : "text" in state ? (
+          <>
+            <pre className="max-h-[50vh] overflow-auto rounded-md border bg-muted p-3 font-sans text-sm break-words whitespace-pre-wrap" data-testid="renewal-preview-text">
+              {state.text}
+            </pre>
+            <p className="text-xs text-muted-foreground">{t("note")}</p>
+          </>
+        ) : (
+          <p className="text-sm text-destructive" role="alert" data-testid="renewal-preview-error">
+            {te(state.error.code as never)}
+          </p>
+        )}
+        <DialogFooter>
+          <Button type="button" variant="outline" className="h-touch md:h-10" onClick={onClose}>
+            {t("close")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

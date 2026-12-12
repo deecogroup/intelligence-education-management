@@ -35,6 +35,8 @@ export const PORTAL_LINK_MESSAGE_TYPES = [
   // 0136 (#119): the tuition reminders open the portal's payments page.
   "payment_reminder",
   "overdue_reminder",
+  // 0139 (#128): the renewal reminder opens the portal home (no renewal page yet).
+  "renewal_reminder",
 ] as const satisfies readonly MessageType[];
 
 /** Where a link opens when the caller has no more precise page. */

@@ -1095,7 +1095,9 @@
       "next_course_not_offered": "Khóa học tiếp theo chưa mở tại chi nhánh này. Vui lòng chọn khóa khác.",
       "salesperson_not_eligible": "Người này không thể phụ trách gia hạn ở chi nhánh này. Vui lòng chọn người khác.",
       "rule_trigger_required": "Vui lòng nhập điều kiện đến hạn gia hạn: số ngày trước ngày kết thúc (khóa tính theo tháng) hoặc số buổi còn lại (khóa tính theo buổi).",
-      "course_not_offered": "Khóa học chưa mở tại chi nhánh đã chọn."
+      "course_not_offered": "Khóa học chưa mở tại chi nhánh đã chọn.",
+      "preview_not_needed": "Tin nhắc gia hạn đang được gửi tự động nên không cần duyệt trước. Vui lòng tải lại trang.",
+      "preview_failed": "Chưa xem trước được tin nhắc gia hạn: khóa học tiếp theo chưa có học phí niêm yết tại chi nhánh hoặc chưa có mẫu tin nhắn."
     },
     "promotion": {
       "percent_over": "Phần trăm giảm phải từ 0,01 đến 100.",
@@ -6050,8 +6052,17 @@
       "reopenLabel": "Mở lại gia hạn của {name}",
       "enrol": "Ghi danh khóa tiếp theo",
       "enrolLabel": "Ghi danh khóa tiếp theo cho {name}",
+      "preview": "Xem tin nhắc",
+      "previewLabel": "Xem trước tin nhắc gia hạn của {name}",
       "edit": "Sửa",
       "editLabel": "Sửa gia hạn của {name}"
+    },
+    "preview": {
+      "title": "Xem trước tin nhắc gia hạn",
+      "description": "Tin nhắn gia đình của {name} sẽ nhận khi được gửi. Học phí và thời hạn ưu đãi được tính ngay lúc này.",
+      "loading": "Đang tải tin nhắn…",
+      "note": "Liên kết ở trên chỉ là ví dụ: khi gửi, hệ thống tạo liên kết riêng cho từng người nhận. Xem trước không gửi tin nhắn nào.",
+      "close": "Đóng"
     },
     "contact": {
       "title": "Ghi nhận liên hệ",

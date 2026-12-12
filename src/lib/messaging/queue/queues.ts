@@ -41,6 +41,15 @@ export const TUITION_REMINDERS_QUEUE = "tuition.reminders";
 /** 00:50 in TUITION_REMINDERS_TZ, after the overdue sync (00:30); the messages wait for quiet hours. */
 export const TUITION_REMINDERS_CRON = "50 0 * * *";
 export const TUITION_REMINDERS_TZ = "Asia/Ho_Chi_Minh";
+
+/**
+ * Daily at 00:55: files the renewal reminders that are due today (app_renewal_reminders_due,
+ * issue #128), per active tenant, as the system actor. No job data. After the renewal sync
+ * (00:45), which creates and closes the renewals the reminders are about.
+ */
+export const RENEWAL_REMINDERS_QUEUE = "renewal.reminders";
+export const RENEWAL_REMINDERS_CRON = "55 0 * * *";
+export const RENEWAL_REMINDERS_TZ = "Asia/Ho_Chi_Minh";
 /**
  * Scheduled daily (issue #125): expires available make-up credits past their date
  * (app_makeup_credit_expire_due), per active tenant, as the system actor. No job data.
@@ -164,6 +173,14 @@ export const QUEUES = {
   [TUITION_REMINDERS_QUEUE]: {
     policy: "singleton",
     // One retry after 5 minutes. Filing is idempotent (the message idempotency key), so a retry is safe.
+    retryLimit: 1,
+    retryDelay: 300,
+    expireInSeconds: 1800,
+    deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [RENEWAL_REMINDERS_QUEUE]: {
+    policy: "singleton",
+    // Like the tuition reminders: one retry after 5 minutes; filing is idempotent.
     retryLimit: 1,
     retryDelay: 300,
     expireInSeconds: 1800,
