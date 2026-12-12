@@ -24,7 +24,7 @@ import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
 import { getTenantSettings } from "@/lib/settings";
 import { candidateAvailability, candidateClashes, isSuggested, levelMatch, rankCandidates, substituteEditable } from "./rules";
-import { MAX_CANDIDATES, type SubstituteCandidate, type SubstitutePicker, type SubstituteSaved, type SubstituteSession, type TimetableItem } from "./types";
+import { MAX_CANDIDATES, PICKER_QUERY_MAX, type SubstituteCandidate, type SubstitutePicker, type SubstituteSaved, type SubstituteSession, type TimetableItem } from "./types";
 
 type Row = Record<string, unknown>;
 const rowsOf = <T>(r: unknown) => r as T[];
@@ -52,7 +52,9 @@ const assignSchema = z.strictObject({
   clashOverride: z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish(),
 });
 const removeSchema = z.strictObject(common);
-const pickerSchema = z.strictObject({ sessionId: idSchema });
+/** `q`: part of a teacher's name, matched without accents or case (app_fold_text), #364. */
+const pickerSchema = z.strictObject({ sessionId: idSchema, q: z.string().trim().max(PICKER_QUERY_MAX).optional() });
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 type Deps = { tx: Tx; request?: AuditRequest; now?: () => Date };
 
@@ -129,6 +131,8 @@ export async function getSubstitutePicker(tx: Tx, ctx: PermissionContext, raw: u
   const parsed = pickerSchema.safeParse(raw);
   if (!parsed.success) return fail("validation.invalid");
   const sessionId = parsed.data.sessionId.toLowerCase();
+  const query = parsed.data.q ?? "";
+  const like = `%${escapeLike(query)}%`;
 
   const [row] = rowsOf<Row>(await tx.execute(sql`${SESSION_SELECT} where s.tenant_id = ${ctx.tenantId}::uuid and s.id = ${sessionId}::uuid`));
   if (!row) return fail("not_found");
@@ -144,17 +148,20 @@ export async function getSubstitutePicker(tx: Tx, ctx: PermissionContext, raw: u
   const startsAt = new Date(session.startsAt);
   const endsAt = new Date(session.endsAt);
 
-  const people = rowsOf<Row>(
+  const found = rowsOf<Row>(
     await tx.execute(sql`
       select t.id::text, t.full_name, t.levels, t.home_branch_id::text, hb.name as home_branch_name,
              exists (select 1 from teacher_branch tb where tb.tenant_id = t.tenant_id and tb.teacher_id = t.id and tb.branch_id = ${session.branchId}::uuid) as at_branch
         from teacher t
         left join branch hb on hb.id = t.home_branch_id
        where t.tenant_id = ${ctx.tenantId}::uuid and t.is_active and t.id is distinct from ${session.teacherId || null}::uuid
+         ${query ? sql`and app_fold_text(t.full_name) like app_fold_text(${like})` : sql``}
        order by (t.id = ${session.substituteTeacherId}::uuid) desc nulls last, lower(t.full_name), t.id
-       limit ${MAX_CANDIDATES}`),
+       limit ${MAX_CANDIDATES + 1}`),
   );
-  if (people.length === 0) return ok(picker(session, [], buffer, canOverride, timeZone));
+  const truncated = found.length > MAX_CANDIDATES;
+  const people = truncated ? found.slice(0, MAX_CANDIDATES) : found;
+  if (people.length === 0) return ok(picker(session, [], buffer, canOverride, timeZone, query, false));
   const ids = people.map((p) => p.id as string);
   const idArray = uuidList(ids);
 
@@ -237,11 +244,11 @@ export async function getSubstitutePicker(tx: Tx, ctx: PermissionContext, raw: u
     };
     return { ...base, suggested: isSuggested(base) };
   });
-  return ok(picker(session, candidates, buffer, canOverride, timeZone));
+  return ok(picker(session, candidates, buffer, canOverride, timeZone, query, truncated));
 }
 
-function picker(session: SubstituteSession, candidates: SubstituteCandidate[], travelBufferMinutes: number, canOverride: boolean, timeZone: string): SubstitutePicker {
-  return { session, ...rankCandidates(candidates), travelBufferMinutes, canOverride, timeZone };
+function picker(session: SubstituteSession, candidates: SubstituteCandidate[], travelBufferMinutes: number, canOverride: boolean, timeZone: string, query: string, truncated: boolean): SubstitutePicker {
+  return { session, ...rankCandidates(candidates), travelBufferMinutes, canOverride, timeZone, query, truncated };
 }
 
 // -------------------------------------------------------------------------------------------

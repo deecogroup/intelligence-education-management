@@ -204,7 +204,7 @@ export function guardFailure(e: unknown): Result<never> | null {
   }
   // 0086: a session of this class would overlap another session or a room booking in the room.
   if (c.code === "23P01" && c.constraint_name === "room_double_booking") {
-    return fail("class.room_double_booked", { fields: { roomId: "class.room_double_booked" } });
+    return fail("classes.room_double_booked", { fields: { roomId: "classes.room_double_booked" } });
   }
   if (c.code === "23505" && c.constraint_name === "class_tenant_branch_code_key") {
     return fail("classes.code_taken", { fields: { code: "classes.code_taken" } });
@@ -596,7 +596,7 @@ export async function roomTakenFailure(tx: Tx, ctx: PermissionContext, proposal:
       clashes = [];
     }
   }
-  return fail("class.room_double_booked", { fields: { roomId: "class.room_double_booked" }, details: { clashes } });
+  return fail("classes.room_double_booked", { fields: { roomId: "classes.room_double_booked" }, details: { clashes } });
 }
 
 export const isRoomTaken = (e: unknown) => {

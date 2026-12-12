@@ -10,6 +10,7 @@ import { withTenant } from "@/db";
 import { sessionWhen } from "@/features/leave/format";
 import { substitutesEnabled } from "@/features/substitutes/flag";
 import { getSubstitutePicker } from "@/features/substitutes/service";
+import { PICKER_QUERY_MAX } from "@/features/substitutes/types";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { auditForbidden, checkPageAccess, isForbiddenError } from "@/lib/permissions";
@@ -21,15 +22,15 @@ import { PickerView } from "./picker-view";
 // branch managers of the lesson's branch; HR, accountants, sales and teachers are refused. A lesson the
 // caller cannot see (another branch, another center, unknown) is a 404. Desktop-first, usable at 375 px.
 // Behind FEATURE_SUBSTITUTES.
-export default function SubstitutePickerPage({ params }: PageProps<"/staff/leave/cover/[sessionId]">) {
+export default function SubstitutePickerPage({ params, searchParams }: PageProps<"/staff/leave/cover/[sessionId]">) {
   return (
     <Suspense>
-      <SubstitutePickerPageContent params={params} />
+      <SubstitutePickerPageContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function SubstitutePickerPageContent({ params }: Pick<PageProps<"/staff/leave/cover/[sessionId]">, "params">) {
+async function SubstitutePickerPageContent({ params, searchParams }: Pick<PageProps<"/staff/leave/cover/[sessionId]">, "params" | "searchParams">) {
   const session = await requireStaff();
   if (!substitutesEnabled()) notFound();
   const t = await getTranslations("substitutes");
@@ -43,10 +44,13 @@ async function SubstitutePickerPageContent({ params }: Pick<PageProps<"/staff/le
   if (!(await checkPageAccess(session, "read", "substitutes"))) return forbidden;
   const id = z.uuid().safeParse((await params).sessionId);
   if (!id.success) notFound();
+  // `?q=`: a name search (server side, without accents); a repeated or oversized value is ignored.
+  const rawQ = (await searchParams).q;
+  const q = typeof rawQ === "string" ? rawQ.trim().slice(0, PICKER_QUERY_MAX) : "";
   let data;
   try {
     data = await withTenant(session.ctx, async (tx) => {
-      const result = await getSubstitutePicker(tx, session, { sessionId: id.data.toLowerCase() });
+      const result = await getSubstitutePicker(tx, session, { sessionId: id.data.toLowerCase(), ...(q ? { q } : {}) });
       return result.ok ? result.data : null;
     });
   } catch (e) {
@@ -66,7 +70,7 @@ async function SubstitutePickerPageContent({ params }: Pick<PageProps<"/staff/le
         </Link>
         {heading}
       </div>
-      <PickerView data={data} when={when} />
+      <PickerView data={data} when={when} sessionId={id.data.toLowerCase()} />
     </div>
   );
 }

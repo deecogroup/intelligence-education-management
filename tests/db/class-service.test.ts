@@ -317,7 +317,7 @@ describe("create", () => {
     expect(seen.sessions.every((x) => x.room === roomB1.id && x.teacher === T2.id && x.local_start === "20:00")).toBe(true);
   });
 
-  it("0086 backstop: a writer that takes the room after the check (23P01) is still class.room_double_booked on roomId, with details.clashes, and nothing is written", async () => {
+  it("0086 backstop: a writer that takes the room after the check (23P01) is still classes.room_double_booked on roomId, with details.clashes, and nothing is written", async () => {
     const owner = ctx("owner");
     const seen = await rolledBack(owner, async (tx) => {
       // Takes the room between the check and the write: the hook runs inside the save's savepoint.
@@ -334,7 +334,7 @@ describe("create", () => {
       return { r, written: one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from class where code = 'KT-09'`)).n };
     });
     // The savepoint rolled the competing row back too, so the clash list may be empty ("just taken").
-    expect(seen.r).toEqual({ ok: false, error: { code: "class.room_double_booked", fields: { roomId: "class.room_double_booked" }, details: { clashes: expect.any(Array) } } });
+    expect(seen.r).toEqual({ ok: false, error: { code: "classes.room_double_booked", fields: { roomId: "classes.room_double_booked" }, details: { clashes: expect.any(Array) } } });
     expect(seen.written).toBe(0);
   });
 

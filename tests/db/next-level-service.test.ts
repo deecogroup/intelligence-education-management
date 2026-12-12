@@ -185,6 +185,24 @@ describe("state and proposal", () => {
     expect(r.v.students.map((s) => s.fullName)).toEqual([...r.v.students.map((s) => s.fullName)].sort());
   });
 
+  it("a finished class with a next-level class still shows that class (and nothing else) for the link (#406)", async () => {
+    const r = await rolledBack(owner(), async (tx) => {
+      const finished = await world(tx, { status: "finished", n: 1 });
+      const plain = await world(tx, { status: "finished", n: 1 });
+      const [succ] = await rows<{ id: string; code: string }>(
+        tx,
+        sql`insert into class (tenant_id, branch_id, course_id, code, name, start_date, max_students, status, preceding_class_id)
+            values (${A.id}, ${B1}, ${NEXT[B1 as keyof typeof NEXT].id}, ${`KT406-${tag()}`.slice(0, 28)}, 'Lớp Kế Tiếp (Mẫu)', ${addDays(LAST, 7)}, 10, 'planned', ${finished.classId}) returning id, code`,
+      );
+      return { succ, withLink: await view(tx, owner(), finished.classId), without: await view(tx, owner(), plain.classId) };
+    });
+    expect(r.withLink.state).toBe("none");
+    expect(r.withLink.successor).toMatchObject({ id: r.succ.id, code: r.succ.code, status: "planned" });
+    expect(r.withLink.students).toEqual([]);
+    expect(r.withLink.canConfirm).toBe(false);
+    expect(r.without.successor).toBeNull();
+  });
+
   it("is not yet before the lead days (with the day it appears), and none without a rule naming a next course or when finished", async () => {
     const r = await rolledBack(owner(), async (tx) => {
       const far = await world(tx, { last: sundayFrom(d(60)), n: 1 });

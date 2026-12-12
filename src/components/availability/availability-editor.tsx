@@ -147,8 +147,11 @@ function BranchEditor({ b, timeZone, branchNames }: { b: AvailabilityBranchScree
   const [pending, startTransition] = useTransition();
   const [dayErrors, setDayErrors] = useState<Partial<Record<Weekday, string>>>({});
   const [dateError, setDateError] = useState(false);
+  // Days set to "Không rảnh" show as one line until opened (or touched), so the form is shorter on a phone (#359).
+  const [opened, setOpened] = useState<Set<Weekday>>(() => new Set());
 
   const setDay = (w: Weekday, fn: (d: DayState) => DayState) => {
+    setOpened((o) => (o.has(w) ? o : new Set(o).add(w)));
     setState((s) => ({ ...s, [w]: fn(s[w]) }));
     setFlow({ step: "edit" });
     setError(null);
@@ -244,6 +247,19 @@ function BranchEditor({ b, timeZone, branchNames }: { b: AvailabilityBranchScree
             {WEEKDAYS.map((w) => {
               const s = state[w];
               const dayName = tw(String(w) as never);
+              if (s.mode === "none" && !opened.has(w) && !dayErrors[w]) {
+                return (
+                  <div key={w} className="flex min-h-touch items-center justify-between gap-2 rounded-md border px-3" data-testid="availability-day" data-weekday={w} data-collapsed="true">
+                    <p className="text-sm">
+                      <span className="font-semibold">{dayName}</span>
+                      <span className="text-muted-foreground"> · {t("form.mode.none")}</span>
+                    </p>
+                    <Button type="button" variant="ghost" size="sm" className="min-h-touch" aria-label={t("form.openDay", { day: dayName })} aria-expanded={false} onClick={() => setOpened((o) => new Set(o).add(w))}>
+                      {t("form.openDayShort")}
+                    </Button>
+                  </div>
+                );
+              }
               return (
                 <fieldset key={w} className="flex flex-col gap-2 rounded-md border p-3" data-testid="availability-day" data-weekday={w}>
                   <legend className="px-1 text-sm font-semibold">{dayName}</legend>

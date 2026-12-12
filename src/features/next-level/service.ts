@@ -310,24 +310,26 @@ async function loadView(tx: Tx, ctx: PermissionContext, classId: string, now: Da
     timeZone,
     today,
   };
-  const empty = { proposal: null, successor: null, students: [], canConfirm: false };
+  const successorView = successor
+    ? {
+        id: successor.id,
+        code: successor.code,
+        name: successor.name,
+        status: successor.status,
+        startDate: successor.start_date,
+        unscheduled: successor.status === "planned" && !successor.has_sessions,
+        waitingCount: successor.waiting_count,
+      }
+    : null;
+  // A finished class has no proposal, but its next-level class (when there is one) stays reachable (#406).
+  const empty = { proposal: null, successor: state === "none" ? successorView : null, students: [], canConfirm: false };
   if ((state !== "due" && state !== "confirmed") || !nextCourse || !last) return ok({ ...base, ...empty });
   const students = await loadStudents(tx, ctx, { classId: cls.id, branchId: cls.branchId, nextCourseId: nextCourse.id, successorId: successor?.id ?? null, lastDate: last, today });
   const proposal = state === "due" ? await buildProposal(tx, ctx, cls, nextCourse, { lastDate: last, today, timeZone, students }) : null;
   return ok({
     ...base,
     proposal,
-    successor: successor
-      ? {
-          id: successor.id,
-          code: successor.code,
-          name: successor.name,
-          status: successor.status,
-          startDate: successor.start_date,
-          unscheduled: successor.status === "planned" && !successor.has_sessions,
-          waitingCount: successor.waiting_count,
-        }
-      : null,
+    successor: successorView,
     students,
     canConfirm: canWriteHere(ctx, cls.branchId),
   });
