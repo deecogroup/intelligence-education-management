@@ -12,6 +12,7 @@ import { getMessageTypeSettings, listTemplateRevisions } from "@/features/messag
 import { requireStaff } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format/date";
 import { checkPageAccess } from "@/lib/permissions";
+import { TUITION_REMINDER_TYPES } from "@/lib/settings";
 import { tenantToday } from "@/lib/tenancy/today";
 import { SettingForm } from "../setting-form";
 import { TemplateEditor } from "./template-editor";
@@ -69,6 +70,7 @@ async function MessageTypeSettingsPageContent({ params }: Pick<PageProps<"/staff
         </CardHeader>
         <CardContent>
           <SettingForm key={m.version ?? 0} type={m.type} sendingMode={m.sendingMode} enabled={m.enabled} version={m.version} />
+          {(TUITION_REMINDER_TYPES as readonly string[]).includes(m.type) ? <p className="mt-3 text-sm text-muted-foreground">{t("tuitionNote")}</p> : null}
         </CardContent>
       </Card>
 

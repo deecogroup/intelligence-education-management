@@ -59,26 +59,35 @@ test.describe("owner: templates and sending modes", () => {
         await page.goto(url(baseURL, "/staff/settings/messages"));
         await expect(page.getByRole("heading", { level: 1, name: "Mẫu tin nhắn và cách gửi" })).toBeVisible();
 
-        // AC1: every type, with the text in use, a preview with fake data, the parameters and the limits.
+        // AC1 (list): every type as a compact row with its mode, switch and whether the text is built-in or edited;
+        // texts, previews and limits are on the editor only.
         const cards = page.getByTestId("message-types").locator("> li");
         await expect(cards).toHaveCount(13);
         const card = page.getByTestId(`type-${TYPE}`);
-        await expect(card.getByTestId("text-zalo").getByTestId("text-body")).toContainText("{ten_hoc_vien}");
-        await expect(card.getByTestId("text-zalo").getByTestId("text-preview")).toContainText("Lê Thu Hà (Mẫu)");
-        expect(await card.getByTestId("text-preview").first().innerText()).not.toContain("{");
-        await expect(card.getByTestId("text-sms").getByTestId("text-length")).toContainText("tin SMS");
-        await expect(card.getByTestId("text-zalo").getByTestId("text-length")).toContainText("ký tự");
-        await expect(card.getByTestId("type-params")).toContainText("{ten_lop}");
-        await expect(card.getByTestId("text-zalo").getByTestId("text-source")).toHaveAttribute("data-source", "builtin");
+        await expect(card.getByTestId("type-mode")).toBeVisible();
+        await expect(card.getByTestId("type-enabled")).toBeVisible();
+        await expect(card.getByTestId("type-source")).toHaveAttribute("data-source", "builtin");
+        await expect(card.getByTestId("text-body")).toHaveCount(0);
+        await expect(card.getByTestId("text-preview")).toHaveCount(0);
         // The seed's one edited SMS text is listed as the center's own.
-        await expect(page.getByTestId("type-absent_notice").getByTestId("text-sms").getByTestId("text-source")).toHaveAttribute("data-source", "override");
+        await expect(page.getByTestId("type-absent_notice").getByTestId("type-source")).toHaveAttribute("data-source", "override");
         expect(await noOverflow(page)).toBe(true);
+        expect((await page.evaluate(() => document.documentElement.scrollHeight)) < 6000).toBe(true);
         await shot(page, "settings-list");
 
         // The editor of one type.
         await card.getByTestId(`edit-${TYPE}`).click();
         await expect(page).toHaveURL(url(baseURL, `/staff/settings/messages/${TYPE}`));
         await expect(page.getByTestId("type-title")).toHaveText("Nhắc buổi học bù");
+        // AC1 (editor): the text in use, the parameters, a preview with fake data and the limits, for both channels.
+        const zaloView = page.getByTestId("editor-zalo");
+        await expect(zaloView.getByTestId("editor-body")).toHaveValue(/\{ten_hoc_vien\}/);
+        await expect(zaloView.getByTestId("editor-preview")).toContainText("Lê Thu Hà (Mẫu)");
+        expect(await zaloView.getByTestId("editor-preview").innerText()).not.toContain("{");
+        await expect(zaloView.getByTestId("param-ten_lop")).toBeVisible();
+        await expect(zaloView.getByTestId("editor-length")).toContainText("ký tự");
+        await expect(page.getByTestId("editor-sms").getByTestId("editor-length")).toContainText("tin SMS");
+        await expect(zaloView.getByTestId("editor-source")).toHaveAttribute("data-source", "builtin");
         const sms = page.getByTestId("editor-sms");
         const zalo = page.getByTestId("editor-zalo");
 
@@ -130,10 +139,10 @@ test.describe("owner: templates and sending modes", () => {
         expect(stored.every((r) => r.created_by === OWNER.id)).toBe(true);
         expect(stored.find((r) => r.channel === "sms")!.body).toBe("Nhắc học bù (thử): {ten_hoc_vien}");
 
-        // The history lists the versions; the list shows the edited text.
+        // The history lists the versions; the list shows the text as edited.
         await expect(page.getByTestId("history-row")).toHaveCount(3);
         await page.goto(url(baseURL, "/staff/settings/messages"));
-        await expect(page.getByTestId(`type-${TYPE}`).getByTestId("text-sms").getByTestId("text-body")).toHaveText("Nhắc học bù (thử): {ten_hoc_vien}");
+        await expect(page.getByTestId(`type-${TYPE}`).getByTestId("type-source")).toHaveAttribute("data-source", "override");
 
         // AC3: staff approval, saved with the version loaded; the list shows it.
         await page.goto(url(baseURL, `/staff/settings/messages/${TYPE}`));
@@ -144,11 +153,13 @@ test.describe("owner: templates and sending modes", () => {
         expect(setting).toMatchObject({ sending_mode: "staff_approval", enabled: true });
         await page.goto(url(baseURL, "/staff/settings/messages"));
         await expect(page.getByTestId(`type-${TYPE}`).getByTestId("type-mode")).toHaveText("Cần duyệt");
-        // And switched off.
+        // And switched off, in the editor.
+        await page.goto(url(baseURL, `/staff/settings/messages/${TYPE}`));
         const form = page.getByTestId(`setting-form-${TYPE}`);
         await form.getByTestId("setting-enabled").uncheck();
         await form.getByTestId("setting-save").click();
         await expect(page.getByText("Đã lưu cách gửi.")).toBeVisible();
+        await page.goto(url(baseURL, "/staff/settings/messages"));
         await expect(page.getByTestId(`type-${TYPE}`).getByTestId("type-enabled")).toHaveText("Tắt");
         expect(await messageSettingOf(A, TYPE)).toMatchObject({ sending_mode: "staff_approval", enabled: false });
 

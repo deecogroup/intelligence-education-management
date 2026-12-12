@@ -6768,8 +6768,10 @@
     "intro": "Chọn cách gửi và chỉnh nội dung từng loại tin nhắn gửi cho phụ huynh và học viên. Nội dung đang dùng là mẫu có sẵn hoặc bản trung tâm đã chỉnh.",
     "appliesFromNow": "Thay đổi cách gửi, bật hoặc tắt chỉ áp dụng cho tin nhắn được tạo từ bây giờ. Tin đã tạo trước đó vẫn đi theo cách cũ.",
     "edit": "Sửa nội dung",
+    "editLabel": "Sửa nội dung tin: {name}",
+    "sourceBuiltin": "Mẫu có sẵn",
+    "sourceEdited": "Đã chỉnh sửa",
     "back": "Quay lại mẫu tin nhắn",
-    "paramsLine": "Thông tin có thể chèn: {params}",
     "tuitionNote": "Hai loại tin nhắc học phí cũng bật hoặc tắt được ở mục Quy định của trung tâm (Nhắc học phí). Hai nơi dùng chung một thiết lập.",
     "setting": {
       "title": "Cách gửi",

@@ -158,7 +158,8 @@ async function ApprovalPageContent({ searchParams }: Pick<PageProps<"/staff/mess
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                   <dt className="text-muted-foreground">{t("columns.student")}</dt>
                   <dd className="break-words">
-                    {r.studentName} · {open(r)}
+                    {r.studentName}
+                    <span className="mt-1 block">{open(r)}</span>
                   </dd>
                   <dt className="text-muted-foreground">{t("columns.recipient")}</dt>
                   <dd>{recipient(r)}</dd>
