@@ -72,7 +72,7 @@ test("sales preview the reminder under staff approval; it shows the next course 
       const dialog = page.getByTestId("renewal-preview-dialog");
       const text = dialog.getByTestId("renewal-preview-text");
       await expect(text).toContainText("Khóa học tiếp theo:");
-      await expect(text).toContainText(/Học phí áp dụng: [\d.]+\s₫/);
+      await expect(text).toContainText(/Học phí: [\d.]+\s₫/);
       await expect(text).toContainText("Học Viên Nhắc Gia Hạn");
       await expect(text).toContainText("Xem chi tiết: ");
       await shot(page, info, "renewal-preview");

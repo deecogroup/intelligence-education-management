@@ -273,12 +273,12 @@ describe("template values from the render read (#80 AC7)", () => {
       expect(z).toContain("còn lại 3 buổi");
       expect(z).toContain("Khóa học tiếp theo: Tiếng Anh thiếu nhi A2 (Mẫu)");
       expect(z).toContain("4.500.000");
-      expect(z).toContain("ưu đãi đến hết ngày 20/12/2026");
+      expect(z).toContain("áp dụng đến hết ngày 20/12/2026");
       expect(z).toContain(link);
       expect(text({}, "sms")).not.toContain("http");
     });
     it("says where the window opens when it has not opened yet, and the plain price without an offer", () => {
-      expect(text({ offerOpensLater: true })).toContain("ưu đãi từ 10/12 đến 20/12/2026");
+      expect(text({ offerOpensLater: true })).toContain("áp dụng từ 10/12 đến 20/12/2026");
       expect(text({ offerFrom: null, offerTo: null })).toContain("theo bảng học phí hiện hành");
     });
     it("reads for a course sold by months (no sessions left): the last day instead", () => {

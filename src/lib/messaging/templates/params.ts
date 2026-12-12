@@ -151,9 +151,9 @@ export const TEMPLATE_PARAMS = {
   han_uu_dai: {
     kind: "phrase",
     description:
-      "The period the renewal amount {so_tien} holds, one phrase chosen by the worker (renewal reminder): \"ưu đãi đến hết ngày dd/MM/yyyy\" with an early-renewal offer open, \"ưu đãi từ dd/MM đến dd/MM/yyyy\" before its window opens, \"theo bảng học phí hiện hành\" without one. Never the reason for a discount and never another student's name (defaults row 340).",
+      "The period the renewal amount {so_tien} holds, one phrase chosen by the worker, read after \"áp dụng\" in the texts (renewal reminder): \"đến hết ngày dd/MM/yyyy\" with an early-renewal offer open, \"từ dd/MM đến dd/MM/yyyy\" before its window opens, \"theo bảng học phí hiện hành\" without one. Never the reason for a discount and never another student's name (defaults row 340).",
     maxLength: 30,
-    example: "ưu đãi đến hết ngày 10/01/2027",
+    example: "đến hết ngày 10/01/2027",
   },
   khoang_ngay: { kind: "date_range", description: "The week, Monday to Sunday.", maxLength: 18, example: "07/12 – 13/12/2026" },
   tien_da_thu: { kind: "money", description: "Cash collected in the week (Tiền đã thu).", maxLength: 20, example: `42.500.000${NBSP}₫` },

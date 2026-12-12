@@ -58,13 +58,13 @@ export async function previewRenewalReminder(deps: RenewalPreviewDeps, ctx: Perm
   if (!inputs) return fail("not_found");
   const offer = renewalOffer(inputs, await readRoundingRule(tx));
   const [names] = (await tx.execute(
-    sql`select t.name as center, t.time_zone as zone, s.full_name as student, c.name as course, b.name as branch
+    sql`select t.name as center, t.time_zone as zone, s.full_name as student, s.message_recipient as recipient, c.name as course, b.name as branch
           from tenant t
           join student s on s.tenant_id = t.id and s.id = ${r.student_id}::uuid
           join course c on c.tenant_id = t.id and c.id = ${inputs.currentCourseId}::uuid
           join branch b on b.tenant_id = t.id and b.id = ${r.branch_id}::uuid
          where t.id = ${ctx.tenantId}::uuid`,
-  )) as unknown as { center: string; zone: string; student: string; course: string; branch: string }[];
+  )) as unknown as { center: string; zone: string; student: string; recipient: string; course: string; branch: string }[];
   const [template] = (await tx.execute(
     sql`select body from (
           select body, 0 as rank from message_template where message_type = 'renewal_reminder' and channel = 'zalo' and active
@@ -105,7 +105,7 @@ export async function previewRenewalReminder(deps: RenewalPreviewDeps, ctx: Perm
     };
     const rendered = renderMessage(
       template.body,
-      templateValues(values, { recipientKind: "guardian", timeZone: names.zone, params: {}, link: portalLinkUrl(deps.origin, PORTAL_LINK_PLACEHOLDER_TOKEN) }),
+      templateValues(values, { recipientKind: names.recipient === "student" ? "student" : "guardian", timeZone: names.zone, params: {}, link: portalLinkUrl(deps.origin, PORTAL_LINK_PLACEHOLDER_TOKEN) }),
     );
     if (rendered.ok) text = rendered.text;
   }

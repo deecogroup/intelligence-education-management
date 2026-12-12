@@ -158,7 +158,7 @@ describe("renewal.reminders job and worker (#128)", () => {
     } else {
       expect(r.expected.amountVnd).toBe(r.expected.listPriceVnd - 150000);
       expect(r.expected.opensLater).toBe(opensLater);
-      expect(text).toContain(opensLater ? "ưu đãi từ" : "ưu đãi đến hết ngày");
+      expect(text).toContain(opensLater ? "áp dụng từ" : "áp dụng đến hết ngày");
     }
     // No portal account for this guardian: the link is the plain portal address, never a token.
     expect(r.texts[0]).toContain("https://mau-a.example.test/portal");
@@ -197,7 +197,7 @@ describe("staff preview of the renewal reminder (#128 AC3)", () => {
     expect(r.owner).toMatchObject({ ok: true });
     if (r.owner.ok) {
       expect(r.owner.data.text).toContain(`Khóa học tiếp theo: ${NEXT.name}`);
-      expect(r.owner.data.text).toContain("ưu đãi đến hết ngày");
+      expect(r.owner.data.text).toContain("áp dụng đến hết ngày");
       expect(r.owner.data.text).toContain("https://mau-a.example.test/l/");
     }
     expect(r.bad).toMatchObject({ ok: false, error: { code: "validation.invalid" } });

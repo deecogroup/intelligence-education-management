@@ -125,8 +125,8 @@ export function courseStandingPhrase(sessionsLeft: number | null, endsOn: string
 export function offerPeriodPhrase(amountVnd: number | null, from: string | null, to: string | null, opensLater: boolean): string | null {
   if (amountVnd === null) return null;
   if (!to) return "theo bảng học phí hiện hành";
-  if (opensLater && from) return `ưu đãi từ ${formatDate(from).slice(0, 5)} đến ${formatDate(to)}`;
-  return `ưu đãi đến hết ngày ${formatDate(to)}`;
+  if (opensLater && from) return `từ ${formatDate(from).slice(0, 5)} đến ${formatDate(to)}`;
+  return `đến hết ngày ${formatDate(to)}`;
 }
 
 /** Every template parameter's value for this message; null where it is not available. */
