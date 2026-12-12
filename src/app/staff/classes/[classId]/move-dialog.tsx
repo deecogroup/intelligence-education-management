@@ -44,6 +44,7 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
   const [capacityReason, setCapacityReason] = useState<OverrideReasonCode | "">("");
   const [clashReason, setClashReason] = useState<ClashOverrideReasonCode | "">("");
   const [gapConfirmed, setGapConfirmed] = useState(false);
+  const [notifyFamily, setNotifyFamily] = useState(true);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
 
@@ -101,6 +102,7 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
   const clashSummary = preview?.clashes;
   const clashBlocked = clashSummary ? clashSummary.blocked || (clashSummary.needsOverride && !clashSummary.canOverride) : false;
   const needsClashReason = !!clashSummary && !clashSummary.blocked && clashSummary.needsOverride && clashSummary.canOverride;
+  const familyMessage = preview?.familyMessage ?? { enabled: false, consent: true };
   const capacity = preview?.capacity ?? null;
   const needsCapacityReason = capacity?.overMaximum === true;
   const limit = capacity ? rosterLimit(capacity.maxStudents, capacity.roomCapacity) : 0;
@@ -133,6 +135,7 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
           lessonGapConfirmed: gapConfirmed,
           reasonCode: needsCapacityReason && capacityReason ? capacityReason : null,
           clashOverride: needsClashReason && clashReason ? { reasonCode: clashReason } : null,
+          notifyFamily: notifyFamily,
         });
       } catch {
         result = { ok: false as const, error: { code: "internal" as const } };
@@ -144,7 +147,9 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
         setRound((n) => n + 1);
         return;
       }
-      toast.success(tm("done", { name: member.fullName, code: target?.code ?? "" }));
+      const done = tm("done", { name: member.fullName, code: target?.code ?? "" });
+      const outcome = result.data.message === "disabled" ? "" : tm(`result.${result.data.message}`);
+      toast.success(outcome ? `${done} ${outcome}` : done);
       onDone();
     });
   }
@@ -319,6 +324,24 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
                   </div>
                 )}
                 {gap && gap.offset === null && preview.firstSession && <p className="text-xs text-muted-foreground">{tm("gapUnknown")}</p>}
+                {familyMessage.enabled && (
+                  <div className="flex flex-col gap-1 text-sm" data-testid="move-notify">
+                    <label className="flex min-h-touch cursor-pointer items-start gap-3 md:min-h-0">
+                      <input
+                        type="checkbox"
+                        className="mt-1 size-4 accent-primary"
+                        checked={notifyFamily && familyMessage.consent}
+                        disabled={!familyMessage.consent}
+                        onChange={(e) => setNotifyFamily(e.target.checked)}
+                        data-testid="move-notify-family"
+                      />
+                      <span>{tm("notifyFamily")}</span>
+                    </label>
+                    <p className="pl-7 text-xs text-muted-foreground">
+                      {!familyMessage.consent ? tm("notifyFamilyNoConsent") : !preview.firstSession ? tm("notifyFamilyNoSession") : tm("notifyFamilyHint")}
+                    </p>
+                  </div>
+                )}
                 <ClashPanel
                   report={{ ...preview.clashes, sessionCount: preview.sessionCount, timeZone: preview.timeZone }}
                   checking={false}

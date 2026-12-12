@@ -2387,7 +2387,17 @@
         "submit": "Chuyển lớp",
         "saving": "Đang lưu…",
         "cancel": "Hủy",
-        "done": "Đã chuyển {name} sang lớp {code}."
+        "done": "Đã chuyển {name} sang lớp {code}.",
+        "notifyFamily": "Gửi tin báo cho phụ huynh",
+        "notifyFamilyHint": "Phụ huynh nhận tin nêu lớp cũ, lớp mới và buổi học đầu tiên của lớp mới.",
+        "notifyFamilyNoConsent": "Chưa ghi nhận đồng ý nhận tin nhắn của phụ huynh nên hệ thống sẽ không gửi tin báo. Có thể ghi nhận đồng ý tại hồ sơ học viên.",
+        "notifyFamilyNoSession": "Lớp mới chưa có buổi học nào từ ngày này nên sẽ không gửi tin báo.",
+        "result": {
+          "queued": "Đã gửi tin báo cho phụ huynh.",
+          "not_sent": "Chưa gửi tin báo cho phụ huynh.",
+          "no_consent": "Chưa gửi tin báo vì chưa ghi nhận đồng ý nhận tin nhắn.",
+          "no_session": "Chưa gửi tin báo vì lớp mới chưa có buổi học nào từ ngày này."
+        }
       },
       "reason": {
         "family_request": "Theo yêu cầu của gia đình",

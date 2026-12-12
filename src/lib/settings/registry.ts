@@ -280,6 +280,17 @@ export const TENANT_SETTINGS = {
     nullable: false,
     default: 24,
   },
+  /** Defaults row 321 (#378): tell the family when a student is moved to another class (the move dialog can untick it). Read by the app only. */
+  "messaging.class_change_enabled": {
+    kind: "boolean",
+    group: "messages",
+    defaultsRow: 321,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [378],
+    db: null,
+    default: true,
+  },
 
   // ----- Tuition --------------------------------------------------------------------------------
   /** Defaults row 4: an instalment is overdue 3 days after its due date. */

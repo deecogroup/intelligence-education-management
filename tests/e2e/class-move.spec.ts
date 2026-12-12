@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { addDays } from "../../src/features/classes/plan";
 import { formatDate, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
-import { deleteRosterFixture, insertClassSessions, insertRosterFixture, SEED, type RosterFixture } from "./db";
+import { classChangeMessagesOf, deleteMessageConsentOf, deleteRosterFixture, grantMessageConsent, insertClassSessions, insertRosterFixture, SEED, type RosterFixture } from "./db";
 import { signIn } from "./sign-in";
 
 // Moving a student to another class of the same course (issue #144) on the seeded fake center A, at
@@ -46,7 +46,10 @@ const rosterRow = (page: Page, info: TestInfo, code: string) => (isDesktop(info)
 const fixtures: RosterFixture[] = [];
 test.afterAll(async () => {
   // Newest first: a moved student's enrolment is still placed in the target class until its fixture is gone.
-  for (const f of fixtures.splice(0).reverse()) await deleteRosterFixture(SEED.A, f);
+  for (const f of fixtures.splice(0).reverse()) {
+    await deleteMessageConsentOf(SEED.A, f.students.map((s) => s.id)); // a consent record references its student
+    await deleteRosterFixture(SEED.A, f);
+  }
 });
 
 async function pair(info: TestInfo, name: string) {
@@ -82,6 +85,7 @@ async function openRoster(page: Page, baseURL: string | undefined, classId: stri
 test("a branch manager moves a student to another class: preview, lesson warning, notes on both rosters", async ({ page, baseURL }, info) => {
   const { from, to } = await pair(info, "BM");
   const student = from.students[0];
+  await grantMessageConsent(SEED.A, student.id);
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await openRoster(page, baseURL, from.classId);
   await shot(page, info, "roster-move-action");
@@ -108,6 +112,10 @@ test("a branch manager moves a student to another class: preview, lesson warning
   await expect(gap.getByText(/^Bài 4:/)).toBeVisible();
   await expect(gap.getByText(/^Bài 5:/)).toBeVisible();
   await expect(dialog.getByTestId("clash-none")).toBeVisible();
+  // #378: the family message box is offered and ticked (consent is recorded).
+  const notify = dialog.getByRole("checkbox", { name: "Gửi tin báo cho phụ huynh" });
+  await expect(notify).toBeChecked();
+  await expect(notify).toBeEnabled();
   await noOverflow(page);
   await shot(page, info, "move-dialog-preview", dialog);
   await dialog.getByRole("button", { name: "Chuyển lớp" }).click();
@@ -115,6 +123,10 @@ test("a branch manager moves a student to another class: preview, lesson warning
   await gap.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Chuyển lớp" }).click();
   await expect(dialog).toBeHidden();
+  await expect(page.getByText("Đã gửi tin báo cho phụ huynh.")).toBeAttached();
+  const filed = await classChangeMessagesOf(SEED.A, student.id);
+  expect(filed).toHaveLength(1);
+  expect(filed[0].recipient_kind).toBe("student");
 
   // The old roster: the student left yesterday, with the "moved to" note (the page revalidated, no reload).
   await page.getByTestId("roster-past").locator("summary").click();
@@ -130,6 +142,26 @@ test("a branch manager moves a student to another class: preview, lesson warning
   // No second move out of the moved-out place: the old roster offers none for the student any more.
   await openRoster(page, baseURL, from.classId);
   await expect(page.getByRole("button", { name: `Chuyển ${student.fullName} sang lớp khác` })).toHaveCount(0);
+});
+
+test("without a messages consent the family box is disabled with the reason, and nothing is sent", async ({ page, baseURL }, info) => {
+  const { from, to } = await pair(info, "NC");
+  const student = from.students[0];
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  await openRoster(page, baseURL, from.classId);
+  await rosterRow(page, info, student.code).getByRole("button", { name: `Chuyển ${student.fullName} sang lớp khác` }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByTestId("move-targets").getByRole("radio", { name: new RegExp(to.code) }).check();
+  const notify = dialog.getByRole("checkbox", { name: "Gửi tin báo cho phụ huynh" });
+  await expect(notify).toBeDisabled();
+  await expect(notify).not.toBeChecked();
+  await expect(dialog.getByTestId("move-notify")).toContainText("Chưa ghi nhận đồng ý nhận tin nhắn của phụ huynh");
+  await noOverflow(page);
+  await dialog.getByTestId("move-lesson-gap").getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Chuyển lớp" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Chưa gửi tin báo vì chưa ghi nhận đồng ý nhận tin nhắn.")).toBeAttached();
+  expect(await classChangeMessagesOf(SEED.A, student.id)).toHaveLength(0);
 });
 
 test("teacher and accountant get no move action on the roster", async ({ page, baseURL }, info) => {
