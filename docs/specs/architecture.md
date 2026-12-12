@@ -10171,8 +10171,8 @@ mover's context, so the message commits or rolls back with the move):
    the worker fans it out to the family as the student chose, re-checks consent, quiet hours and
    `message_setting` (ADR 0011 §3a).
 
-Add `message` (the outcome) to the `class.student_moved` audit metadata allowlist
-(`src/lib/audit/metadata.ts`). `RosterDeps` gains `jobs?: JobSender` if it lacks it. Tests (builder,
+Add `familyNotice` (the outcome) to the `class.student_moved` audit metadata allowlist
+(`src/lib/audit/metadata.ts`; not `message`: the sanitiser drops keys containing "message"). `RosterDeps` gains `jobs?: JobSender` if it lacks it. Tests (builder,
 `tests/db/class-move-service.test.ts`): each outcome; sales files it (allowed by the database);
 the message row is rolled back with a refused move; one message per move.
 
