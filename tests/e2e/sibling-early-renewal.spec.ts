@@ -29,7 +29,7 @@ import {
 import { uniqueFakePhone } from "./fake-phone";
 import { signIn } from "./sign-in";
 
-// Issue #112: sibling and early-renewal discounts (defaults rows 334-340), at 375 px and 1280 px.
+// Issue #112: sibling and early-renewal discounts (defaults rows 335-341), at 375 px and 1280 px.
 // Every promotion and course here is made per run with the project's own tag, and the promotions are
 // scoped to that run's own course, so the automatic selection never changes another spec's price.
 // Promotions that were used are ended (a used one cannot be deleted: money rows), the rest deleted.

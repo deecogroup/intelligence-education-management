@@ -1,7 +1,7 @@
 // The discount lines of enrolments for the enrolment page's price section (issue #112; architecture.md
-// "Migrated: sibling and early-renewal discounts", contract 5; defaults rows 337, 339). Staff who read
+// "Migrated: sibling and early-renewal discounts", contract 5; defaults rows 338, 340). Staff who read
 // tuition only: the lines, the sibling's name and the payments are all behind row security, so HR and
-// teachers get nothing. Never goes to the portal: the reason is staff-only (row 339).
+// teachers get nothing. Never goes to the portal: the reason is staff-only (row 340).
 import { sql } from "drizzle-orm";
 import type { PromotionKind, Tx } from "@/db";
 

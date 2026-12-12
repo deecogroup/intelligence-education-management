@@ -59,7 +59,7 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
   useEffect(() => {
     if (!courseId || !options.canApplyPromotions) return;
     let current = true;
-    // No selection sent: the server ticks the sibling / early-renewal promotions that apply (row 338).
+    // No selection sent: the server ticks the sibling / early-renewal promotions that apply (row 339).
     fetchQuote(s.id, courseId).then((q) => {
       if (!current) return;
       setQuoteFailed(q === null);

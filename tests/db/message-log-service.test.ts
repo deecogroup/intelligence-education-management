@@ -376,6 +376,31 @@ describe("opening a message (AC3)", () => {
     });
   });
 
+  it("a branch manager opening a class change message whose place is at another branch gets the related record as gone (#447)", async () => {
+    await scenario(async (tx, as) => {
+      // The message is at branch 1 (the manager's), about a place at branch 2 (row security hides it).
+      const p = await pairOf(tx, as, B1);
+      await as(system(A));
+      const [m] = await rows<{ id: string; related_id: string }>(
+        tx,
+        sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, occasion)
+            select ${A.id}, ${B1}, 'class_change', 'student', ${p.student_id}, null, 'class_enrolment', ce.id, ${`t378x${++seq}`}
+              from class_enrolment ce where ce.branch_id = ${B2} limit 1 returning id, related_id::text`,
+      );
+      expect(m, "a seeded place at branch 2").toBeTruthy();
+      const bm = staff("branch_manager");
+      expect(bm.branchIds).toEqual([B1]);
+      await as(bm);
+      const d = await getMessage(bm, m.id, "log", { tx });
+      expect(d).not.toBeNull();
+      expect(d!.related).toEqual({ type: "class_enrolment", id: m.related_id, label: null, href: null });
+      // The owner (both branches) gets the class.
+      await as(staff("owner"));
+      const o = await getMessage(staff("owner"), m.id, "log", { tx });
+      expect(o!.related.href).toMatch(/^\/staff\/classes\/[0-9a-f-]{36}$/);
+    });
+  });
+
   it("answers null and writes nothing for another branch's message, another center's message and an unknown id", async () => {
     await scenario(async (tx, as) => {
       const id = await insert(tx, as, B2, await pairOf(tx, as, B2), { status: "sent" });

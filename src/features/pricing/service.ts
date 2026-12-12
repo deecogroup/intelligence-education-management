@@ -4,7 +4,7 @@
 // - The branch is the student's and the day is today in the tenant's zone, both decided here (AC1).
 // - Owner, branch managers and sales of the branch may ask; the accountant, HR and teachers get an
 //   audited 403 (AC6, row 203). A student the user cannot see is not_found.
-// - Sibling and early-renewal promotions apply when their conditions hold (#112, rows 334-340): the
+// - Sibling and early-renewal promotions apply when their conditions hold (#112, rows 335-341): the
 //   database reports the conditions (app_promotion_conditions); an absent selection = automatic ones.
 // - Read-only: no locks and no audit entry; the saved enrolment is audited.
 import { and, eq, sql } from "drizzle-orm";
@@ -35,7 +35,7 @@ export type PriceQuote = {
   quote: Quote | null;
   /** The sibling / current-enrolment facts the conditional promotions are judged on (staff only). */
   conditions: QuoteConditions;
-  /** The automatic selection (row 338); the form ticks these on the first quote. */
+  /** The automatic selection (row 339); the form ticks these on the first quote. */
   autoSelectedIds: string[];
   selectionError: { error: QuoteError; promotionId: string } | null;
 };

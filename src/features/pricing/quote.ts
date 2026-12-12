@@ -28,7 +28,7 @@ export type QuoteConditions = {
   current: { enrolmentId: string; endsOn: string } | null;
 };
 
-/** The reason a conditional promotion applies (staff only, defaults row 339). */
+/** The reason a conditional promotion applies (staff only, defaults row 340). */
 export type QuoteCondition =
   | { kind: "sibling"; enrolmentId: string; studentId: string; studentName: string | null }
   | { kind: "early_renewal"; enrolmentId: string; endsOn: string; windowOpensOn: string };
@@ -54,7 +54,7 @@ export type QuoteOption = QuotePromotion & {
   selected: boolean;
   /** null = can be ticked / unticked. */
   disabledReason: QuoteDisabledReason | null;
-  /** kind !== "standard": ticked by itself when its condition holds (row 338). */
+  /** kind !== "standard": ticked by itself when its condition holds (row 339). */
   automatic: boolean;
   /** The reason (staff only); early_renewal also when the window is not open yet. */
   condition: QuoteCondition | null;
@@ -102,7 +102,7 @@ function conditionOf(p: QuotePromotion, c: QuoteConditions): Met {
   return { met: true, condition: null };
 }
 
-/** The automatic selection (defaults row 338): met conditional promotions, the most valuable first, while combinable. */
+/** The automatic selection (defaults row 339): met conditional promotions, the most valuable first, while combinable. */
 export function autoSelection(input: { listPriceVnd: number; promotions: readonly QuotePromotion[]; conditions: QuoteConditions; rounding: VndRoundingRule }): string[] {
   const { listPriceVnd, rounding, conditions } = input;
   const candidates = input.promotions

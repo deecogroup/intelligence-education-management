@@ -110,7 +110,7 @@ describe("quotePrice with conditional promotions (AC1-AC3, AC5)", () => {
       await setRequestContext(tx, ctx("sales"));
       const asSales = await quotePrice({ tx }, ctx("sales"), { studentId: f.younger, courseId: COURSE.id });
       expect(asSales.ok && asSales.data.autoSelectedIds).toEqual([sib]);
-      // The sibling studies at a branch the salesperson cannot see: no name (row 335).
+      // The sibling studies at a branch the salesperson cannot see: no name (row 336).
       expect(asSales.ok && asSales.data.conditions.sibling).toMatchObject({ enrolmentId: f.elderEnrolment, studentName: null });
     });
   });

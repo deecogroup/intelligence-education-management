@@ -641,12 +641,14 @@ const classChangeMessages = (tx: Tx, studentId: string) =>
   );
 
 describe("the family message (#378)", () => {
-  type Setup = { consent?: boolean; setting?: boolean; toLessons?: (number | null)[] };
+  type Setup = { consent?: boolean; setting?: boolean; typeOff?: boolean; typeBackOn?: boolean; toLessons?: (number | null)[] };
   async function moveWith(c: StaffContext, o: Setup, extra: Record<string, unknown> = {}, worldOpts: Opts = {}) {
     return rolledBack(owner(), async (tx) => {
       const w = await world(tx, worldOpts);
       if (o.consent !== false) await grantMessages(tx, w.student);
       if (o.setting === false) await setSetting(tx, "messaging.class_change_enabled", false);
+      if (o.typeOff) await tx.execute(sql`insert into message_setting (tenant_id, message_type, enabled, updated_by) values (${A.id}, 'class_change', false, ${owner().userId}) on conflict (tenant_id, message_type) do update set enabled = false`);
+      if (o.typeBackOn) await tx.execute(sql`delete from message_setting where tenant_id = ${A.id} and message_type = 'class_change'`);
       await as(tx, c);
       const jobs = recordingJobs();
       const preview = await previewStudentMove(tx, c, input(w, extra));
@@ -691,6 +693,24 @@ describe("the family message (#378)", () => {
     expect(out.msgs).toHaveLength(0);
     if (!out.preview.ok) throw new Error("preview");
     expect(out.preview.data.familyMessage.enabled).toBe(false);
+  });
+
+  it("disabled when the class_change message type is switched off (#447); queued again once the row is gone", async () => {
+    const off = await moveWith(manager(), { typeOff: true });
+    if (!off.r.ok) throw new Error(off.r.error.code);
+    expect(off.r.data.message).toBe("disabled");
+    expect(off.msgs).toHaveLength(0);
+    expect(off.jobs.sent).toHaveLength(0);
+    if (!off.preview.ok) throw new Error("preview");
+    expect(off.preview.data.familyMessage.enabled).toBe(false);
+    // Off wins over an unticked box too.
+    const unticked = await moveWith(manager(), { typeOff: true }, { notifyFamily: false });
+    if (!unticked.r.ok) throw new Error(unticked.r.error.code);
+    expect(unticked.r.data.message).toBe("disabled");
+    const back = await moveWith(manager(), { typeOff: true, typeBackOn: true });
+    if (!back.r.ok) throw new Error(back.r.error.code);
+    expect(back.r.data.message).toBe("queued");
+    expect(back.msgs).toHaveLength(1);
   });
 
   it("no_consent without a granted messages consent; the preview says so", async () => {

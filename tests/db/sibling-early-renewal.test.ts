@@ -1,5 +1,5 @@
 // Sibling and early-renewal discounts (issue #112, drizzle/0138_sibling_early_renewal.sql; defaults
-// rows 56, 57, 334-339): app_promotion_conditions (who qualifies, roles, branches, tenants), the
+// rows 56, 57, 335-340): app_promotion_conditions (who qualifies, roles, branches, tenants), the
 // condition check of enrolment_discount_guard (lines of every kind, combinable flag, usage), who
 // reads the stored reason, ON DELETE SET NULL of the condition enrolment, and the rollback.
 // Rolled-back transactions on the seeded database as the APP role; the families, enrolments and
@@ -13,7 +13,11 @@ import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { DOWN_0138, REAPPLY_0138 } from "./rollback-0138";
+import { REAPPLY_0133, ROLLBACK_0133 } from "./rollback-0133";
+import { REAPPLY_0135, ROLLBACK_0135 } from "./rollback-0135";
+import { REAPPLY_0136, ROLLBACK_0136 } from "./rollback-0136";
+import { DOWN_0137, REAPPLY_0137, ROLLBACK_0137, UP_0137 } from "./rollback-0137";
+import { DOWN_0138, REAPPLY_0138, ROLLBACK_0138, UP_0138 } from "./rollback-0138";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -141,7 +145,7 @@ async function family(tx: Tx) {
   return { g, elder, younger, elderEnrolment };
 }
 
-describe("app_promotion_conditions: sibling (AC1, rows 334, 335)", () => {
+describe("app_promotion_conditions: sibling (AC1, rows 335, 336)", () => {
   it("the second child qualifies through the elder's active enrolment at another branch; the first child does not", async () => {
     const r = await inRollback(staff("owner"), async (tx) => {
       const f = await family(tx);
@@ -186,7 +190,7 @@ describe("app_promotion_conditions: sibling (AC1, rows 334, 335)", () => {
   });
 });
 
-describe("app_promotion_conditions: current enrolment (AC2, row 336)", () => {
+describe("app_promotion_conditions: current enrolment (AC2, row 337)", () => {
   it("the active enrolment at the branch ending first, on or after the day; month courses by their length; session courses only with an end date", async () => {
     const r = await inRollback(staff("owner"), async (tx) => {
       const t = await today(tx);
@@ -444,5 +448,22 @@ describe("rollback of 0138 (drizzle/down/0138_sibling_early_renewal.sql)", () =>
     expect(out!.refused).toBe("refused");
     expect(out!.down).toEqual({ col: false, fn: false, guard: false });
     expect(out!.up).toEqual({ col: true, fn: true, guard: true });
+  });
+});
+
+describe("rollback chain of 0138 (idx 107, after 0137_slice_c_review_fixes)", () => {
+  it("is the newest: ROLLBACK_0137 runs it first, REAPPLY_0137 re-applies it last, and older chains reach it once", () => {
+    expect(ROLLBACK_0138).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0138}`);
+    expect(REAPPLY_0138).toBe(UP_0138);
+    expect(ROLLBACK_0137).toBe(`${ROLLBACK_0138}\n${DOWN_0137}`);
+    expect(REAPPLY_0137).toBe(`${UP_0137}\n${REAPPLY_0138}`);
+    for (const chain of [ROLLBACK_0137, ROLLBACK_0136, ROLLBACK_0135, ROLLBACK_0133]) {
+      expect(chain.split(DOWN_0138).length).toBe(2);
+      expect(chain.indexOf(DOWN_0138)).toBeLessThan(chain.indexOf(DOWN_0137));
+    }
+    for (const chain of [REAPPLY_0137, REAPPLY_0136, REAPPLY_0135, REAPPLY_0133]) {
+      expect(chain.split(UP_0138).length).toBe(2);
+      expect(chain.indexOf(UP_0138)).toBeGreaterThan(chain.indexOf(UP_0137));
+    }
   });
 });

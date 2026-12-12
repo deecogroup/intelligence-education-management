@@ -28,7 +28,7 @@ import {
   type ClassRow,
 } from "@/features/classes/session-changes";
 import { auditClashOverride, gateClashes, guardFailure, tenantTimeZone, type ClassDeps } from "@/features/classes/service";
-import { CLASH_OVERRIDE_REASON_CODES, writeAudit, type SessionFlagProblem } from "@/lib/audit";
+import { CLASH_OVERRIDE_REASON_CODES, findAuditEntries, writeAudit, type SessionFlagProblem } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { clashesByKey, closedOn, planReplacements, problemsOf } from "./replan-plan";
@@ -654,6 +654,35 @@ export async function previewClosureRestore(tx: Tx, ctx: PermissionContext, raw:
 }
 
 /**
+ * #369 item 4: the closure id comes from the browser and is audited, so accept it only when the
+ * closure still exists for the same branch scope (shortened or edited) or was deleted in this tenant for the same branch
+ * scope with a range that covers the restored days (`holiday.deleted` entry).
+ */
+async function closureIdKnown(
+  tx: Tx,
+  ctx: PermissionContext,
+  input: { holidayId: string; branchId: string | null; startDate: string; endDate: string },
+): Promise<boolean> {
+  const id = input.holidayId.toLowerCase();
+  const [row] = await tx.select({ branchId: holiday.branchId }).from(holiday).where(and(eq(holiday.tenantId, ctx.tenantId), eq(holiday.id, id))).limit(1);
+  // Holidays are readable by every role of the tenant (only writes are limited by branch), so the
+  // branch of the row must also be the branch being restored.
+  if (row) return (row.branchId ?? null) === input.branchId;
+  const entries = await findAuditEntries(tx, { action: "holiday.deleted", entityType: "holiday", entityId: id });
+  return entries.some((e) => {
+    const start = e.data?.startDate;
+    const end = e.data?.endDate;
+    return (
+      (e.branchId ?? null) === input.branchId &&
+      typeof start === "string" &&
+      typeof end === "string" &&
+      start <= input.startDate &&
+      end >= input.endDate
+    );
+  });
+}
+
+/**
  * Puts the chosen sessions back on their original day (AC4): the replacement moves back (`moved`,
  * reason `closure_removed`) or, when it was taught or gone, a one-off session is added there.
  * Clashing ones are put back and flagged. The cancelled session and its history stay.
@@ -664,6 +693,7 @@ export async function confirmClosureRestore(deps: ClassDeps, ctx: PermissionCont
   const input = parsed.data;
   authorizeScope(ctx, input.branchId);
   const { tx } = deps;
+  if (!(await closureIdKnown(tx, ctx, input))) return invalid();
   const now = deps.now?.() ?? new Date();
   const scope: Scope = { branchId: input.branchId, startDate: input.startDate, endDate: input.endDate };
   const only = input.cancelledSessionIds.map((x) => x.toLowerCase());

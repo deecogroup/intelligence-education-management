@@ -3902,7 +3902,7 @@ export async function setPromotionsCombinable(t: SeedCenter, ids: string[]): Pro
   });
 }
 
-/** One fake parent linked to several students (siblings share a guardian, defaults row 334). Remove with removeSharedGuardian. */
+/** One fake parent linked to several students (siblings share a guardian, defaults row 335). Remove with removeSharedGuardian. */
 export async function addSharedGuardian(t: SeedCenter, studentIds: string[], input: { fullName: string; phone: string }): Promise<string> {
   return asOwner(t, async (tx) => {
     const [g] = (await tx.execute(sql`insert into guardian (tenant_id, full_name, phone) values (${t.id}, ${input.fullName}, ${input.phone}) returning id`)) as unknown as { id: string }[];

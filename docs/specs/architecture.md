@@ -11550,12 +11550,120 @@ class_change branches, so the two tuition reminders behave as before). Rollback
 0063, 0132, 0135 (`app_message_render_values`), 0040 and 0122 objects verbatim. `ROLLBACK_0136`
 (`tests/db/rollback-0136.ts`); `ROLLBACK_0135` runs it first and `REAPPLY_0135` (= `UP_0135` +
 `REAPPLY_0136`) re-applies it last, so older chains reach it once, through 0135. Tests:
-`tests/db/payment-reminders.test.ts`.
+`tests/db/payment-reminders.test.ts`. 0137 (#450, idx 106) is newer: `ROLLBACK_0136` runs
+`ROLLBACK_0137` first and `REAPPLY_0136` re-applies it last.
+
+### Migrated: slice C review follow-ups (issue #450, `drizzle/0137_slice_c_review_fixes.sql`)
+
+Non-blocking items from the reviews of #126 (#422), #106 (#364), #104 (#353), #102 (#369) and
+#378 (#447). Journal idx 106, tag `0137_slice_c_review_fixes` (`when` 1796934000000, after
+`0136_payment_reminders`, idx 105; snapshot `0137_snapshot.json` = 0136's, chained after it:
+`src/db/schema.ts` does not change). Of the four functions replaced here, 0136 also replaced
+`app_message_render_values` only: 0137's body is 0136's (every `-- 0136` line kept) with the
+renewal change below. No table, column, CHECK, policy or audit action. Rollback
+`drizzle/down/0137_slice_c_review_fixes.sql` refuses nothing, drops the new trigger and restores
+0050's `app_enrolment_end`, 0136's `app_message_render_values`, 0015's `class_session_guard` and
+0106's `app_leave_request_sessions` verbatim (credits it released stay `available`).
+`ROLLBACK_0137` (`tests/db/rollback-0137.ts`) is `ROLLBACK_0138` (#112, idx 107, newer) and then
+its down script, `REAPPLY_0137` = `UP_0137` + `REAPPLY_0138`; `ROLLBACK_0136` now runs it
+first and `REAPPLY_0136` (= `UP_0136` + `REAPPLY_0137`) re-applies it last, so older chains
+(0135's included) reach it once, through 0136. Tests:
+`tests/db/slice-c-review-fixes.test.ts`, plus cases in `leave-requests.test.ts`,
+`message-log-service.test.ts` and `message-render.test.ts`; the definer inventory
+(`tests/db/portal-sign-in.test.ts`) gains `class_session_makeup_reminder_shift()`.
+
+**Database (done in 0137).**
+
+- **Ending an enrolment releases its booked make-ups** (#422 item 1). `app_enrolment_end` (called
+  only by the refund and transfer definers) first puts every credit of the enrolment that is
+  `scheduled` into a class session or a separate make-up booking on or after the end day (tenant's
+  local day) back to `available` (same result as "Hủy lịch"); the make-up places of those days are
+  then removed with the enrolment's other places from that day on (0050). A make-up booked before
+  the end day stays booked (its place lies inside the enrolment's dates). The recording or
+  approving role may be an accountant, who cannot write `makeup_credit`: the release runs as the
+  `system` actor of every branch of the tenant (a make-up may be at another branch than the
+  credit), only when `current_user` is the owner role (inside the definers), and the caller's four
+  context settings are put back. Not audited separately (the refund or transfer is). Money:
+  unchanged (neither a scheduled nor an available credit counts as a session used).
+- **Renewal reminder "sessions left"** (#422 item 3). `app_message_render_values` reads it from
+  `app_enrolment_sessions_left` (0132's rule: a make-up's own mark does not count, a used or expired
+  credit does, cancelled sessions do not; purchased = the enrolment's, else the course's length;
+  NULL for courses sold by months). So an enrolment of a course sold by sessions with no
+  `sessions_purchased` now renders the course's length minus sessions used instead of nothing.
+- **Same-day move keeps the reminder in step** (#422 item 5). New trigger
+  `class_session_makeup_reminder_shift` (AFTER UPDATE OF `starts_at` on `class_session`, SECURITY
+  DEFINER, not executable by the app): a session moved within the same local day shifts its
+  `queued` `makeup_reminder` messages' `send_after` by the move (held, sent, final and other types
+  untouched). The worker already re-defers a job that comes early and the sweeper finds one that
+  became due earlier, so no job change is needed. Another day: `class_session_makeup_release`
+  (0132) unbooks instead and the reminder fails as `related_mismatch`.
+- **Substitute: owner and branch managers only** (#364 item 1). `class_session_guard` refuses
+  (42501 `class_session_substitute_role`) a signed-in user other than the owner or a branch
+  manager who inserts a session with a substitute or sets, changes or removes one, except clearing
+  it in the same update that makes the substitute the session's teacher (`session-changes.ts`
+  move with `clearSubstitute`, `carryTeacherAndRoom`, the closure restore). The `system` actor
+  and the context-less owner role (seed, migrations) are not limited. No app change: the
+  `substitutes` service already refuses other roles before writing.
+- **Leave preview limited to the caller's branches** (#353 item 2). `app_leave_request_sessions`
+  returns every branch's sessions to the teacher (their own leave); anyone else allowed to submit
+  for them (owner, HR, home-branch manager) gets only rows at their own branches. The app calls it
+  for the teacher only (`previewLeaveSessions`); `app_leave_request_submit` is unchanged (one part
+  per branch).
+- **Class change message about another branch's place** (#447 item 1): test only. A branch
+  manager opening, in the message log, a `class_change` of their branch whose place is at another
+  branch gets the related record with no label or link (row security on `class_enrolment`).
+
+**Contract for the builder (no migration).**
+
+1. **Make-up dialog: no reminder promised when none was queued** (#422 item 2; slice B, with
+   `ux-content`). `scheduleMakeup` already returns `reminderQueued`. In
+   `src/app/staff/students/[studentId]/schedule-makeup-dialog.tsx` (line 229), when
+   `d.confirmation === "queued"` and `!d.reminderQueued`, show the new key
+   `makeupScheduling.done.queuedNoReminder`; otherwise keep `done.${d.confirmation}`. `ux-content`
+   writes the Vietnamese text in `messages/vi.json` (meaning: the make-up is booked and the
+   confirmation goes to the family; no reminder because the lesson is too soon) and checks
+   `done.queued` still reads right. Unit test the choice of key (queued with and without reminder,
+   no_consent, not_sent). Screenshot of the toast at 375 px and 1280 px.
+2. **Restore confirm: validate the closure id before auditing it** (#369 item 4; slice C).
+   `confirmClosureRestore` (`src/features/holidays/replan.ts`) writes `input.holidayId` from the
+   browser into `holiday.sessions_restored` (entity id) and into each `class_session.moved` /
+   `added` entry. Before any write, after `authorizeScope`, accept the id only if one of these holds,
+   else return `fail("validation.invalid")` and write nothing:
+   - a `holiday` row with that id exists in the tenant and its `branch_id IS NOT DISTINCT FROM
+     input.branchId` (a closure that was shortened or edited). The holiday read policy
+     (`tenant_isolation`, 0005) is tenant-wide: row security hides another tenant's closure but not
+     another branch's, so the branch must match explicitly;
+   - no such row, and an `audit_log` entry of this tenant with `action = 'holiday.deleted'`,
+     `entity_type = 'holiday'`, `entity_id = holidayId`, `branch_id IS NOT DISTINCT FROM
+     input.branchId`, and `data->>'startDate' <= input.startDate` and `data->>'endDate' >=
+     input.endDate` exists (the restore covers days of the closure that was removed). `holiday.*`
+     entries are in the general audit category, readable by every staff role of the tenant, so this
+     is a plain read under the caller's row security, one indexed query (add the read as a small
+     helper in `src/lib/audit`: `findAuditEntries(tx, { action, entityType, entityId })`,
+     owned by `platform-engineer`, rather than querying `audit_log` from the holidays module).
+   Tests (`tests/db/closure-replan-service.test.ts`): a made-up id, the id of another branch's
+   holiday for a branch manager, the id of a deleted closure whose range does not cover the input,
+   and another tenant's deleted closure are refused with no audit entry and no session change; the
+   dialog's real flows (deleted closure, shortened closure) still pass.
+3. **Class change outcome reads the per-type message setting** (#447 item 2; slice C).
+   `fileClassChangeMessage` and the move preview (`src/features/classes/move.ts`, lines 416 and
+   517) treat the move as `disabled` also when `message_setting` has a row for `class_change` with
+   `enabled = false` (no row = enabled, defaults row 53). Read it through a new helper
+   `messageTypeEnabled(tx, type): Promise<boolean>` in `src/lib/messaging` (owned by
+   `integrations-ai`; `message_setting` is readable by every signed-in role of the tenant, so the
+   mover's own context works). Order of checks unchanged otherwise: setting off (center setting
+   or type setting) gives `disabled` before the tick box. The preview's `enabled` flag follows the
+   same rule so the dialog disables the box. Tests: the move outcome is `disabled` and no message
+   row is written when the type is switched off; `queued` again when the row is deleted.
+
+**Skipped.** #422 item 4 (a shared separate make-up from the dialog) is a feature, not a fix: it
+needs a story. #422 item 6 (attendance save blocked by one moved make-up) is intended and tested.
+#447 item 3 (class code instead of name in the message) waits for real class-name lengths.
 
 ### Migrated: sibling and early-renewal discounts (issue #112, `drizzle/0138_sibling_early_renewal.sql`)
 
 Slice D. The price calculator applies sibling and early-renewal promotions by itself when their
-conditions hold (#112 AC1-AC5; spec 05; defaults rows 56, 57, 334-340). Feeds #128 (renewal
+conditions hold (#112 AC1-AC5; spec 05; defaults rows 56, 57, 335-341). Feeds #128 (renewal
 reminders show the early-renewal price). Database part done in 0138; the builder does the quote,
 the service, the two forms and the price-section reason.
 
@@ -11578,15 +11686,15 @@ the service, the two forms and the price-section reason.
   the tenant zone. Ids and a date only, never a name or an amount.
 - `app_promotion_conditions_core(student, branch, exclude_enrolment, as_of)`: the rule, guard-only
   (no EXECUTE for `iem_app`). It widens `app.branch_ids` to the center's branches for its own reads
-  (siblings at other branches, row 335) and restores the caller's before returning (the import
+  (siblings at other branches, row 336) and restores the caller's before returning (the import
   functions' pattern; a test checks the restore).
-  - **Sibling** (row 334): a student sharing at least one guardian with this one, with an
+  - **Sibling** (row 335): a student sharing at least one guardian with this one, with an
     `active` enrolment at any branch, that ranks before this student. Rank = the earliest active
     enrolment's `(start_date, created_at, id)`, the enrolment being priced excluded; a student
     with no other active enrolment ranks last. The earliest such sibling enrolment is returned.
     So the first child pays full, the second and later qualify, and the first child renewing
     does not become "second".
-  - **Current enrolment** (row 336): an `active` enrolment of the student at the branch (the
+  - **Current enrolment** (row 337): an `active` enrolment of the student at the branch (the
     student's; renewals are per branch), not the one being priced, whose end date is known and
     `>= as_of`; the one ending first. End date = `coalesce(end_date, start_date + month_count
     months - 1 day for month courses)`, exactly `app_renewal_sync`'s rule (`RENEWAL_END_DATE_SQL`).
@@ -11600,19 +11708,20 @@ the service, the two forms and the price-section reason.
   unchanged, so conditional kinds respect status, dates, branch, course, usage limit, cap and the
   combinable flag like standard ones (AC3). AC4 needs nothing: no active promotion of the kind, no
   option.
-- **"Payment before the end date" is not enforced by the database** (row 337). The discount is
+- **"Payment before the end date" is not enforced by the database** (row 338). The discount is
   decided when the enrolment is saved inside the window; `pay_by` records the date and the app
   flags late payment (below). Chosen over voiding or re-pricing automatically: a price change is
   an owner decision (later revisions are owner-only), nothing is written by a job, and the rule
   can change without a migration.
-- No audit action, notification, message type or setting changes. Numbering: journal idx 106,
-  `when` 1796936000000, after `0136_payment_reminders` (idx 105); snapshot `0138_snapshot.json`
-  chained after `0136_snapshot.json`. 0137 is claimed by a parallel branch: whichever merges second
-  rechains (idx, `when`, `prevId`, rollback helpers). Rollback
+- No audit action, notification, message type or setting changes. Numbering: journal idx 107,
+  `when` 1796936000000, after `0137_slice_c_review_fixes` (#450, idx 106); snapshot
+  `0138_snapshot.json` chained after `0137_snapshot.json` (0137 replaces none of 0138's functions
+  and 0138 none of 0137's). Rollback
   `drizzle/down/0138_sibling_early_renewal.sql` refuses while a line of a sibling or early-renewal
   promotion (or a line with a condition) exists, then restores 0084's guard verbatim and drops the
-  functions and columns. `ROLLBACK_0136` runs `ROLLBACK_0138` first and `REAPPLY_0136`
-  (= `UP_0136` and then `REAPPLY_0138`) re-applies it last (`tests/db/rollback-0138.ts`). Tests:
+  functions and columns. `ROLLBACK_0137` runs `ROLLBACK_0138` first and `REAPPLY_0137`
+  (= `UP_0137` and then `REAPPLY_0138`) re-applies it last (`tests/db/rollback-0138.ts`,
+  `tests/db/rollback-0137.ts`), so older chains (0136's, 0135's, ...) reach it once, through 0137. Tests:
   `tests/db/sibling-early-renewal.test.ts` (ranking, cross-branch, current enrolment, roles,
   tenants, branch restore, every refusal, combinable, readers, SET NULL, rollback);
   `tests/db/leads-promotions.test.ts` now expects `enrolment_discount_condition_not_met` for
@@ -11642,7 +11751,7 @@ the service, the two forms and the price-section reason.
    export type QuoteError = "promotion_unavailable" | "not_combinable" | "no_value" | "nothing_left" | "conditions_not_met";
    export function computeQuote(input: { listPriceVnd: number; promotions: readonly QuotePromotion[];
      selectedIds: readonly string[]; conditions: QuoteConditions; rounding: VndRoundingRule }): QuoteResult;
-   /** The automatic selection (row 338). */
+   /** The automatic selection (row 339). */
    export function autoSelection(input: { listPriceVnd: number; promotions: readonly QuotePromotion[];
      conditions: QuoteConditions; rounding: VndRoundingRule }): string[];
    ```
@@ -11682,7 +11791,7 @@ the service, the two forms and the price-section reason.
      name in the audit log).
 
 3. **Enrol form price section** (`src/app/staff/students/...`): the first quote is requested
-   without `selectedPromotionIds`, so automatic promotions arrive ticked (row 338); afterwards the
+   without `selectedPromotionIds`, so automatic promotions arrive ticked (row 339); afterwards the
    client recomputes with `computeQuote` as today. Automatic options show a "Tự động" mark and the
    reason line: sibling "Anh/chị/em: <tên>" (or "ở chi nhánh khác"), early renewal "Khoá hiện tại
    kết thúc <ngày>; thanh toán đến hết ngày <ngày>" (wording from `ux-content`, strings in i18n). Only
@@ -11694,7 +11803,7 @@ the service, the two forms and the price-section reason.
    promotion is a draft; the service's `promotion.not_editable` for non-standard kinds goes.
    Who: unchanged (owner creates and activates; a branch manager drafts for their branches).
 
-5. **Price section of an existing enrolment (late payment, row 337).** Export from
+5. **Price section of an existing enrolment (late payment, row 338).** Export from
    `src/features/pricing/` `describeDiscountLines(tx, enrolmentIds: string[])` →
    `{ enrolmentId, promotionId, promotionName, kind, amountVnd, conditionEnrolmentId,
    conditionStudentName: string | null, payBy: string | null, paidInFull: boolean | null }[]`,
@@ -11710,7 +11819,7 @@ already may call `app_promotion_conditions(student, as_of)`; it may **not** read
 (e.g. `app_renewal_offer_inputs(renewal_id, as_of)` → the next course's fee at the branch and the
 promotions applicable on `as_of`, with `renewal_window_days`), then builds the price with the
 same pure code: `computeQuote({ ..., selectedIds: autoSelection(...), conditions })`, so the
-reminder and the calculator always agree. Default (row 340): before or inside the window, quote
+reminder and the calculator always agree. Default (row 341): before or inside the window, quote
 `as_of = max(today, windowOpensOn)` (at most `endsOn`) and show the early price with "from … to
 …"; after the end, the normal price. The message carries the amount and the dates only, never
 the sibling name. `quotePrice` itself stays staff-only.

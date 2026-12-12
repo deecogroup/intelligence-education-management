@@ -4,7 +4,7 @@ ALTER TABLE "enrolment_discount" ADD CONSTRAINT "enrolment_discount_condition_en
 CREATE INDEX "enrolment_discount_tenant_condition_enrolment_idx" ON "enrolment_discount" USING btree ("tenant_id","condition_enrolment_id") WHERE "enrolment_discount"."condition_enrolment_id" is not null;--> statement-breakpoint
 -- ===== #112 hand-written part ==================================================================
 -- Sibling and early-renewal discounts applied by the price calculator (issue #112, slice D;
--- spec 05 "Promotion types"; defaults rows 56, 57 and 334-340; architecture.md §4 "Migrated:
+-- spec 05 "Promotion types"; defaults rows 56, 57 and 335-341; architecture.md §4 "Migrated:
 -- sibling and early-renewal discounts (#112)"). Generated above from src/db/schema.ts: two
 -- nullable columns on enrolment_discount, condition_enrolment_id (FK (tenant_id,
 -- condition_enrolment_id) -> enrolment, ON DELETE SET NULL (condition_enrolment_id), hand-edited
@@ -15,7 +15,7 @@ CREATE INDEX "enrolment_discount_tenant_condition_enrolment_idx" ON "enrolment_d
 --   1. app_promotion_conditions_core(student, branch, exclude_enrolment, as_of): internal
 --      (no EXECUTE for iem_app). Which sibling enrolment and which current enrolment qualify the
 --      student for a sibling / early-renewal promotion on as_of. Looks across every branch of the
---      center for siblings (a family may study at two branches, defaults rows 38, 335), so it
+--      center for siblings (a family may study at two branches, defaults rows 38, 336), so it
 --      widens app.branch_ids to the center's branches for its own reads and restores the
 --      caller's before it returns (the import functions' pattern, 0011/0012/0019). Returns ids
 --      and a date only, never a name or an amount.
@@ -33,7 +33,7 @@ CREATE INDEX "enrolment_discount_tenant_condition_enrolment_idx" ON "enrolment_d
 --      combinable, over list price), so the conditional kinds respect the combinable flag
 --      exactly like standard ones (#112 AC3).
 --
--- The rules of (1) (defaults rows 334-337):
+-- The rules of (1) (defaults rows 335-338):
 --   * Sibling: another student sharing at least one guardian with the student, with an
 --     'active' enrolment at any branch, that ranks before the student: the student's own key is
 --     its earliest active enrolment (start_date, created_at, id), the enrolment being priced
@@ -44,14 +44,16 @@ CREATE INDEX "enrolment_discount_tenant_condition_enrolment_idx" ON "enrolment_d
 --     branch, 0063), not the one being priced, whose end date is known and on or after as_of;
 --     the one ending first. End date = coalesce(end_date, start_date + month_count months - 1 day
 --     for month courses), exactly app_renewal_sync's rule (0063 step 3, RENEWAL_END_DATE_SQL);
---     a session course without an end_date has none and never qualifies (row 336).
---   * "Paid before the end date" is not enforced here (row 337): pay_by records the date and the
+--     a session course without an end_date has none and never qualifies (row 337).
+--   * "Paid before the end date" is not enforced here (row 338): pay_by records the date and the
 --     app flags a line whose enrolment was not paid in full by then; nothing is voided.
 --
--- Numbering: 0138 at journal idx 106 (`when` 1796936000000), after 0136_payment_reminders (#119,
--- idx 105); snapshot 0138_snapshot.json chained after 0136_snapshot.json. 0137 is claimed by a
--- parallel branch; whichever merges second rechains (idx, `when`, prevId). ROLLBACK_0136 runs
--- ROLLBACK_0138 first (tests/db/rollback-0136.ts). No audit action, notification or message
+-- Numbering: 0138 at journal idx 107 (`when` 1796936000000), after 0137_slice_c_review_fixes
+-- (#450, idx 106); snapshot 0138_snapshot.json chained after 0137_snapshot.json. 0137 replaces
+-- none of the functions here and none of its functions (app_enrolment_end,
+-- app_message_render_values, class_session_guard, app_leave_request_sessions,
+-- class_session_makeup_reminder_shift) is touched or depended on here. ROLLBACK_0137 runs
+-- ROLLBACK_0138 first (tests/db/rollback-0137.ts). No audit action, notification or message
 -- change. Rollback: drizzle/down/0138_sibling_early_renewal.sql.
 --
 -- Functions this migration replaces (a later migration that replaces one carries the "0138"
