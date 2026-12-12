@@ -427,8 +427,10 @@ function ClassForm({
       const warnings = result.data.clashWarnings ?? [];
       if (warnings.length > 0) {
         const lines = clashLines.lines(warnings);
-        toast.warning(t("form.savedWithWarnings", { count: warnings.length }), {
-          description: lines.map((l) => (l.count > 1 ? `${l.text} (${clashLines.dates(l)})` : `${clashLines.when(l.clash)}: ${l.text}`)).join("\n"),
+        const shown = lines.slice(0, 5).map((l) => (l.count > 1 ? `${l.text} (${clashLines.dates(l)})` : `${clashLines.when(l.clash)}: ${l.text}`));
+        if (lines.length > shown.length) shown.push(t("form.savedWithWarningsMore", { count: lines.length - shown.length }));
+        toast.warning(t("form.savedWithWarnings", { count: lines.length }), {
+          description: shown.join("\n"),
           duration: 15000,
           style: { whiteSpace: "pre-line" },
         });

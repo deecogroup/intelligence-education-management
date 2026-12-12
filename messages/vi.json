@@ -2086,6 +2086,7 @@
       "cancel": "Hủy",
       "saved": "Đã lưu lớp học.",
       "savedWithWarnings": "Đã lưu lớp học. Có {count} điểm cần lưu ý:",
+      "savedWithWarningsMore": "và {count} mục khác",
       "scheduleLater": "Xếp lịch sau",
       "scheduleLaterHint": "Lớp chờ mở: chưa tạo buổi học, chưa cần giáo viên và phòng học. Quản lý chi nhánh xác nhận mở lớp khi danh sách chờ đủ sĩ số tối thiểu.",
       "plannedStartDate": "Ngày khai giảng dự kiến",

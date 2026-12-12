@@ -15,7 +15,7 @@ import * as schema from "@/db/schema";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { toLocal } from "@/features/classes/plan";
-import { getClassChangeHistory } from "@/features/classes/session-changes";
+import { getClassChangeHistory, listScheduleChanges } from "@/features/classes/session-changes";
 import { decideLeavePart, listNeedsSubstitute } from "@/features/leave/decisions";
 import { submitLeaveRequest } from "@/features/leave/service";
 import { assignSubstitute, getSubstitutePicker, removeSubstitute } from "@/features/substitutes/service";
@@ -374,7 +374,46 @@ describe("assign, change and remove (AC2, AC3, AC5)", () => {
     expect(r.history[0].next).toMatchObject({ startsAt: S1.startsAt, teacherId: T2 });
     expect(r.history[0].next?.teacherName).toBeTruthy();
     // Who made the change (#345): the acting user's name when the user exists.
-    expect(r.history[0]).toHaveProperty("changedByName");
+    expect(r.history[0].changedByName).toBe(user("branch_manager").fullName);
+  });
+
+  it("the class history names who changed it; a change without a known user has no name, and only the newest 50 are kept (#345)", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      await as(tx, BM);
+      // Teacher 2 covers the session; each insert logs one more `substitute` row describing it as it now is.
+      await tx.execute(sql`update class_session set substitute_teacher_id = ${T2}::uuid where id = ${S1.id}::uuid`);
+      const [cur] = await rows<{ room: string | null }>(tx, sql`select room_id::text as room from class_session where id = ${S1.id}::uuid`);
+      const log = (n: number) =>
+        tx.execute(
+          sql`insert into schedule_change (tenant_id, branch_id, class_id, class_session_id, kind, starts_at, ends_at, room_id, teacher_id)
+              select ${A.id}, ${B1}::uuid, ${S1.classId}::uuid, ${S1.id}::uuid, 'substitute', ${S1.startsAt}::timestamptz, ${S1.endsAt}::timestamptz, ${cur.room}::uuid, ${T2}::uuid
+                from generate_series(1, ${n})`,
+        );
+      await log(1);
+      const named = await getClassChangeHistory(tx, BM, S1.classId, B1);
+      // A change by a user who is deleted afterwards (the log keeps the row, `changed_by` becomes null): no name.
+      await as(tx, OWNER);
+      const [gone] = await rows<{ id: string }>(
+        tx,
+        sql`insert into app_user (tenant_id, email, full_name, role) values (${A.id}, 'quan.ly.da.xoa@example.test', 'Quản lý đã xóa (mẫu)', 'branch_manager') returning id::text`,
+      );
+      await as(tx, { ...BM, userId: gone.id });
+      await log(1);
+      await as(tx, OWNER);
+      await tx.execute(sql`delete from app_user where id = ${gone.id}::uuid`);
+      await as(tx, BM);
+      const all = await getClassChangeHistory(tx, BM, S1.classId, B1);
+      // More than the cap: the newest 50 are kept, newest first.
+      await log(55);
+      const capped = await getClassChangeHistory(tx, BM, S1.classId, B1);
+      const full = await listScheduleChanges(tx, BM, { branchIds: [B1], from: "2000-01-01T00:00:00Z", to: "2999-12-31T00:00:00Z", classId: S1.classId });
+      return { named, all, capped, full };
+    });
+    expect(r.named.map((c) => c.changedByName)).toEqual([user("branch_manager").fullName]);
+    expect(r.all.map((c) => c.changedByName).sort()).toEqual([user("branch_manager").fullName, null].sort());
+    expect(r.capped).toHaveLength(50);
+    expect(r.full.length).toBeGreaterThan(50);
+    expect(r.capped.map((c) => c.id)).toEqual(r.full.slice(-50).map((c) => c.id).reverse());
   });
 
   it("the substitute's login sees the session, roster and report form; the class teacher keeps read access only; a change takes it from the previous one", async () => {
