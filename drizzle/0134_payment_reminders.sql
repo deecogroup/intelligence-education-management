@@ -35,8 +35,8 @@ ALTER TABLE "notification" ADD CONSTRAINT "notification_entity_type_check" CHECK
 --      payments page, PORTAL_LINK_TARGET_PATHS).
 -- No new table, no backfill: existing open overdue tasks are not escalated yet (escalated_at
 -- NULL), so the first run escalates every one already past the escalation day (one notification
--- each), and sends overdue reminders only for tasks opened in the last three days (defaults row
--- 332).
+-- each), and sends overdue reminders only for episodes that became overdue in the last three
+-- days (defaults row 332): debts imported at go-live, or already old when a task opens, get none.
 --
 -- Numbering: 0134 at journal idx 104 (`when` 1796930000000), after 0133_schedule_notices (#139,
 -- idx 103, `when` 1796928000000); snapshot 0134_snapshot.json chained after 0133_snapshot.json.
@@ -247,13 +247,15 @@ REVOKE ALL ON FUNCTION app_payment_reminder_offsets() FROM PUBLIC;
 --   of the enrolment due on that date; amount = what is still open on them (amount - paid -
 --   released, the allocation rule app_payment_allocation_rows), due date = that date. Obsolete
 --   (the worker cancels it, ADR 0011 §3c) when nothing is open on that date any more (paid,
---   moved, removed, released), when the date has passed, or when the enrolment is not active.
+--   moved, removed, released), on and after the due date (nothing goes on the due date, defaults
+--   row 330), or when the enrolment is not active.
 -- * payment_reminder, occasion '' (a staff request): the next unpaid instalment
 --   (app_enrolment_next_due); obsolete when nothing is unpaid.
 -- * overdue_reminder, occasion `od_<yyyymmdd>` (the job; the date names the overdue episode,
 --   follow_up_task.overdue_since) or '' (staff): what is overdue now (app_tuition_overdue_rows as
 --   of p_today: the open amount of the overdue instalments and the oldest such due date);
---   obsolete when nothing is overdue any more.
+--   obsolete when nothing is overdue any more, and for the job's `od_` reminder also when staff
+--   marked that episode's task done (defaults row 332).
 -- * Any other occasion: no values (the worker records value_missing), not obsolete.
 -- Invoker; internal (no EXECUTE for the app): called by app_message_render_values (owner role
 -- under the system actor), which reads tuition through app_tuition_definer_read().
@@ -290,7 +292,7 @@ BEGIN
       SELECT pg_catalog.sum(a.amount_vnd - a.paid_vnd - a.released_vnd)::bigint INTO amount_due_vnd
         FROM public.app_payment_allocation_rows(ARRAY[p_enrolment_id]) a
        WHERE a.status <> 'paid' AND a.due_date = v_due;
-      IF amount_due_vnd IS NULL OR amount_due_vnd <= 0 OR p_today > v_due THEN
+      IF amount_due_vnd IS NULL OR amount_due_vnd <= 0 OR p_today >= v_due THEN
         amount_due_vnd := NULL;
         obsolete := true;
       ELSE
@@ -298,9 +300,24 @@ BEGIN
       END IF;
     END IF;
   ELSIF p_message_type = 'overdue_reminder' AND (p_occasion = '' OR p_occasion ~ '^od_[0-9]{8}$') THEN
+    IF p_occasion <> '' THEN
+      BEGIN
+        v_due := pg_catalog.to_date(pg_catalog.substr(p_occasion, 4), 'YYYYMMDD'); -- the episode
+      EXCEPTION WHEN invalid_datetime_format OR datetime_field_overflow THEN
+        v_due := NULL;
+      END;
+    END IF;
     SELECT o.overdue_vnd, o.overdue_since INTO amount_due_vnd, payment_due_date
       FROM public.app_tuition_overdue_rows(ARRAY[p_enrolment_id], p_today) o;
-    obsolete := payment_due_date IS NULL;
+    obsolete := payment_due_date IS NULL
+                -- The job's reminder names its episode: staff marked that task done (row 332).
+                OR EXISTS (SELECT 1 FROM public.follow_up_task t
+                            WHERE t.tenant_id = v_tenant AND t.enrolment_id = p_enrolment_id AND t.kind = 'overdue'
+                              AND t.status = 'done' AND t.overdue_since = v_due);
+    IF obsolete THEN
+      amount_due_vnd := NULL;
+      payment_due_date := NULL;
+    END IF;
   END IF;
   RETURN NEXT;
 END
@@ -324,9 +341,12 @@ REVOKE ALL ON FUNCTION app_message_tuition_values(text, uuid, text, date) FROM P
 --   up to three reminders, one per day reached, and an instalment added late (or a missed job
 --   run) gets only the latest one. Nothing on or after the due date (the overdue rules take over).
 -- * overdue_reminder (AC2, defaults rows 4 and 332): one per overdue episode: an open overdue
---   follow-up task (#118) whose enrolment is still overdue as of p_as_of and that was opened on
---   p_as_of or the two days before (a missed run still sends it; a center that switches
---   reminders on, or this migration's first run, does not message every old debt); occasion
+--   follow-up task (#118) whose enrolment is still overdue as of p_as_of, that was opened on
+--   p_as_of or the two days before, AND whose episode became overdue in that time
+--   (overdue_since >= app_tuition_overdue_before(p_as_of - 3), i.e. its oldest unpaid instalment
+--   was first overdue on p_as_of - 2 or later). A missed run still sends it; a center that
+--   switches reminders on, this migration's first run, or a tenant's go-live after the Excel
+--   import (the first sync opens tasks for every old debt that day) messages no old debt; occasion
 --   `od_<overdue_since>`, the episode's key (the task's unique key), so a task closed and opened
 --   again for the same instalment (a payment voided) sends nothing new.
 -- Reads tuition and tasks through the owner-role policies (system actor); returns no amount.
@@ -343,6 +363,7 @@ DECLARE
   v_days integer[];
   v_max integer;
   v_ids uuid[];
+  v_first_overdue date;
 BEGIN
   IF v_tenant IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'system' THEN
     RAISE EXCEPTION 'tuition reminders are listed by the reminder job (system actor) only'
@@ -388,7 +409,10 @@ BEGIN
     END IF;
   END IF;
 
-  -- Overdue reminders: one per episode, for episodes opened in the last three days.
+  -- Overdue reminders: one per episode, for episodes that BECAME overdue in the last three days
+  -- (an instalment due on v_first_overdue is overdue for the first time on v_as_of - 2) and whose
+  -- task was opened in that time.
+  v_first_overdue := public.app_tuition_overdue_before(v_as_of - 3);
   IF (SELECT coalesce(ms.enabled, true) FROM (SELECT 1) one
         LEFT JOIN public.message_setting ms ON ms.tenant_id = v_tenant AND ms.message_type = 'overdue_reminder') THEN
     RETURN QUERY
@@ -400,6 +424,7 @@ BEGIN
        AND st.oldest_unpaid_due_date < public.app_tuition_overdue_before(v_as_of)
      WHERE t.tenant_id = v_tenant AND t.kind = 'overdue' AND t.status = 'open'
        AND (t.created_at AT TIME ZONE v_tz)::date BETWEEN v_as_of - 2 AND v_as_of
+       AND t.overdue_since >= v_first_overdue
        AND NOT EXISTS (SELECT 1 FROM public.message x
                         WHERE x.tenant_id = v_tenant AND x.related_type = 'enrolment' AND x.related_id = t.enrolment_id
                           AND x.message_type = 'overdue_reminder'
@@ -422,7 +447,8 @@ GRANT EXECUTE ON FUNCTION app_tuition_reminders_due(date) TO iem_app;
 -- not escalated yet whose overdue_since is at least payments.overdue_escalate_days before p_as_of
 -- (defaults row 4: 7 days after the due date) is escalated once:
 -- * reassigned to the first active branch manager of its branch (by id, the rule of
---   app_follow_up_overdue_apply), else the first active owner (by id) (defaults row 331);
+--   app_follow_up_overdue_apply), else the first active owner (by id) (defaults row 331), with
+--   version + 1 (a task page loaded before the job gets conflict.stale on its next save);
 -- * escalated_at stamped (follow_up_task_guard: once, by this definer only);
 -- * one in-app notification for that user (kind tuition.overdue_escalated, entity the task; ids only).
 -- A task with nobody to escalate to stays as it is (tried again tomorrow). Rows locked by a staff
@@ -471,7 +497,7 @@ BEGIN
       INTO v_target;
     CONTINUE WHEN v_target IS NULL;
     UPDATE public.follow_up_task t
-       SET assigned_user_id = v_target, escalated_at = pg_catalog.now()
+       SET assigned_user_id = v_target, escalated_at = pg_catalog.now(), version = t.version + 1
      WHERE t.tenant_id = v_tenant AND t.id = r.id;
     INSERT INTO public.notification (tenant_id, recipient_user_id, kind, entity_type, entity_id)
     VALUES (v_tenant, v_target, 'tuition.overdue_escalated', 'follow_up_task', r.id);

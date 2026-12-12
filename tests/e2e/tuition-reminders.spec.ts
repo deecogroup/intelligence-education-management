@@ -15,6 +15,7 @@ import {
   insertPortalFamilyFixture,
   openOverdueTasksFor,
   overdueTaskOf,
+  replacePaymentScheduleFixture,
   resetTuitionReminderSwitch,
   SEED,
   setPaymentScheduleFixture,
@@ -30,8 +31,10 @@ import { signIn } from "./sign-in";
 // Issue #119 (and #155 AC1): payment reminders, the overdue reminder and the escalation after 7 days,
 // and the owner's "Nhắc học phí" switch. Dates are faked: the database functions take the day, so no
 // test waits for a schedule. The first child's instalment is due in 7 days (the 7-day reminder), the
-// second child's was due long ago (an overdue task, the one overdue reminder, the escalation to the
-// branch manager's bell 7 days after the task's overdue_since). The delivery job runs with a faked
+// second child's became overdue yesterday (an overdue task and the one overdue reminder: only a debt
+// that became overdue in the last three days gets one, defaults row 332), and is then moved to a due
+// date long ago (a new overdue episode, its task escalated to the branch manager's bell 7 days after
+// its overdue_since). The delivery job runs with a faked
 // clock outside quiet hours and the messages land in the center's fake outbox (/dev/outbox).
 // Tests that change tenant-wide state (the escalation date, the switch) hold one lock, because the
 // phone and desktop projects run in parallel against one database.
@@ -84,10 +87,12 @@ test("a payment reminder 7 days before the due date and the overdue reminder rea
 
     const today = tuitionDay(0);
     const dueSoon = tuitionDay(7);
+    // Overdue since yesterday (due 5 days ago; payments.overdue_grace_days defaults to 3).
+    const dueRecent = tuitionDay(-5);
     // Long before any other test's overdue task, so the faked-date escalation below reaches only this one.
     const dueLong = tuitionDay(-(500 + (Date.now() % 100)));
     await setPaymentScheduleFixture(A, eUpcoming, 1_500_000, [{ dueDate: dueSoon, amountVnd: 1_500_000 }]);
-    await setPaymentScheduleFixture(A, eLate, 2_000_000, [{ dueDate: dueLong, amountVnd: 2_000_000 }]);
+    await setPaymentScheduleFixture(A, eLate, 2_000_000, [{ dueDate: dueRecent, amountVnd: 2_000_000 }]);
 
     // The overdue job opens the task of the late enrolment (not the upcoming one).
     const opened = await openOverdueTasksFor(A, [eUpcoming, eLate]);
@@ -131,14 +136,27 @@ test("a payment reminder 7 days before the due date and the overdue reminder rea
     // A table row on desktop, a card on the phone: the visible link to the enrolment either way.
     await expect(page.getByRole("link", { name: new RegExp(late.fullName.replace(/[()]/g, "\\$&")) }).first()).toBeVisible();
 
+    // The escalation needs a task long overdue (see dueLong): the instalment moves to a date long
+    // ago. The overdue job closes the first task (nothing overdue for a moment) and opens one for the
+    // old date, which (opened today but overdue for long) files no overdue reminder.
+    await replacePaymentScheduleFixture(A, eLate, [{ dueDate: dueSoon, amountVnd: 2_000_000 }]);
+    await openOverdueTasksFor(A, [eLate]);
+    await replacePaymentScheduleFixture(A, eLate, [{ dueDate: dueLong, amountVnd: 2_000_000 }]);
+    const reopened = await openOverdueTasksFor(A, [eLate]);
+    taskIds = [...opened, ...reopened];
+    expect(reopened).toHaveLength(1);
+    const oldTask = (await overdueTaskOf(A, eLate))!;
+    expect(oldTask.overdue_since).toBe(dueLong);
+    expect((await fileTuitionRemindersFor(A, ids, today)).filter((r) => r.type === "overdue_reminder")).toEqual([]);
+
     // 6 days after the task's overdue date: nothing. 7 days: the task goes to the branch manager, who has a bell item.
-    const since = task.overdue_since;
-    expect((await escalateOverdueAsOf(A, addDays(since, 6))).map((r) => r.taskId)).not.toContain(task.id);
+    const since = oldTask.overdue_since;
+    expect((await escalateOverdueAsOf(A, addDays(since, 6))).map((r) => r.taskId)).not.toContain(oldTask.id);
     expect((await overdueTaskOf(A, eLate))!.escalated).toBe(false);
     const escalated = await escalateOverdueAsOf(A, addDays(since, 7));
-    expect(escalated.map((r) => r.taskId)).toEqual([task.id]);
+    expect(escalated.map((r) => r.taskId)).toEqual([oldTask.id]);
     expect((await overdueTaskOf(A, eLate))!.escalated).toBe(true);
-    expect((await escalateOverdueAsOf(A, addDays(since, 8))).map((r) => r.taskId)).not.toContain(task.id);
+    expect((await escalateOverdueAsOf(A, addDays(since, 8))).map((r) => r.taskId)).not.toContain(oldTask.id);
 
     const ctx = await browser.newContext({ viewport: page.viewportSize() ?? undefined });
     try {

@@ -11373,15 +11373,17 @@ the builder does the job, the worker merge, templates, the notification item and
   `NULL` = today in the tenant time zone. Payment reminders: active enrolments, instalments due 1
   to max(days) days ahead with something open (allocation rule), one row per enrolment and due
   date for the smallest configured day `d >= due date - as_of`, occasion `d<d>_<yyyymmdd>`.
-  Overdue reminders: open overdue tasks opened on `as_of` or the two days before whose enrolment
-  is still overdue, occasion `od_<overdue_since>`. Rows already filed (the student request with
+  Overdue reminders: open overdue tasks opened on `as_of` or the two days before, whose episode
+  also became overdue in that time (`overdue_since >= app_tuition_overdue_before(as_of - 3)`, so
+  debts imported at go-live or already old when their task opens get none) and whose enrolment is
+  still overdue, occasion `od_<overdue_since>`. Rows already filed (the student request with
   that key) and types switched off (`message_setting.enabled`) are left out. No amounts.
 - `app_follow_up_overdue_escalate(p_as_of date)` → `(follow_up_task_id, enrolment_id, branch_id,
   previous_user_id, assigned_user_id, overdue_since)`, `SECURITY DEFINER`, system actor only
   (42501 `follow_up_escalate_role`). Open overdue tasks with `escalated_at IS NULL` and
   `overdue_since <= as_of - payments.overdue_escalate_days` (default 7, `app_setting_int`):
-  assigned to the first active branch manager of the branch (by id), else the first active owner;
-  `escalated_at` stamped; one `notification` (`tuition.overdue_escalated`, entity
+  assigned to the first active branch manager of the branch (by id), else the first active owner,
+  with `version + 1` (a stale task page gets `conflict.stale`); `escalated_at` stamped; one `notification` (`tuition.overdue_escalated`, entity
   `follow_up_task`) to that user. `FOR UPDATE SKIP LOCKED`. Once per task.
 - `follow_up_task.escalated_at` (timestamptz, overdue tasks only, CHECK
   `follow_up_task_escalated_check`): no app UPDATE grant; `follow_up_task_guard` lets only a definer
@@ -11389,7 +11391,9 @@ the builder does the job, the worker merge, templates, the notification item and
 - `app_payment_reminder_offsets()` (internal SQL reader of `messaging.payment_reminder_days_before`,
   registry `db: "sql"`); `app_message_tuition_values(...)` (internal);
   `app_message_render_values` (same signature) returns `student_name`, `course_name`,
-  `amount_due_vnd`, `payment_due_date`, `portal_account_id` and `cancelled` for the two types;
+  `amount_due_vnd`, `payment_due_date`, `portal_account_id` and `cancelled` for the two types
+  (`cancelled` for a payment reminder from its due date on, and for the job's `od_` overdue reminder
+  also once staff marked that episode's task done);
   `app_portal_link_create` mints links for them.
 - Audit action `message_setting.changed` (not restricted) for the switch below. Audit action
   `follow_up_task.escalated` (tuition; metadata `enrolmentId`, `previousUserId`,

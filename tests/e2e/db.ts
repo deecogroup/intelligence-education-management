@@ -3647,6 +3647,18 @@ export async function setPaymentScheduleFixture(
   });
 }
 
+/** Replaces the payment schedule of a fixture enrolment that already has a price (setPaymentScheduleFixture first). */
+export async function replacePaymentScheduleFixture(
+  t: SeedCenter,
+  enrolmentId: string,
+  items: { dueDate: string; amountVnd: number }[],
+): Promise<void> {
+  await asOwner(t, async (tx) => {
+    const [{ stamp }] = (await tx.execute(sql`select schedule_stamp as stamp from app_payment_schedule_status(array[${enrolmentId}]::uuid[])`)) as unknown as { stamp: string }[];
+    await tx.execute(sql`select * from app_replace_payment_schedule(${enrolmentId}::uuid, ${stamp}, ${JSON.stringify(items)}::jsonb)`);
+  });
+}
+
 type SystemTx = Parameters<Parameters<typeof withTenant>[1]>[0];
 async function asSystem<T>(t: SeedCenter, fn: (tx: SystemTx, ctx: Parameters<typeof withTenant>[0]) => Promise<T>): Promise<T> {
   const url = process.env.DATABASE_URL;

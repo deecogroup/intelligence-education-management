@@ -239,12 +239,22 @@ describe("what the worker renders, and cancellation on payment (AC1, AC4)", () =
     expect(r.staffLike.cancelled).toBe(false);
     expect(r.staffLike.payment_due_date).not.toBeNull();
   });
+
+  it("is no longer due on the due date itself (defaults row 330), though the amount is still open", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const open = await lastUnpaidOn(tx, E1.id, day(0));
+      const m = await fileAndRender(tx, "payment_reminder", `d3_${ymd(day(0))}`);
+      return { open, rendered: await m.render() };
+    });
+    expect(r.open).toBeGreaterThan(0);
+    expect(r.rendered).toMatchObject({ cancelled: true, amount_due_vnd: null, payment_due_date: null });
+  });
 });
 
 describe("overdue reminder (AC2) and escalation (AC3)", () => {
-  type Task = { id: string; assigned_user_id: string | null; escalated_at: string | null; overdue_since: string };
+  type Task = { id: string; assigned_user_id: string | null; escalated_at: string | null; overdue_since: string; version: number };
   const taskOf = async (tx: Tx) =>
-    (await rows<Task>(tx, sql`select id, assigned_user_id, escalated_at::text, overdue_since::text from follow_up_task where enrolment_id = ${E1.id} and kind = 'overdue' and status = 'open'`))[0];
+    (await rows<Task>(tx, sql`select id, assigned_user_id, escalated_at::text, overdue_since::text, version from follow_up_task where enrolment_id = ${E1.id} and kind = 'overdue' and status = 'open'`))[0];
   async function overdueSince(tx: Tx, daysAgo: number) {
     await lastUnpaidOn(tx, E1.id, day(-daysAgo));
     await setRequestContext(tx, system());
@@ -269,9 +279,11 @@ describe("overdue reminder (AC2) and escalation (AC3)", () => {
            where u.role = 'branch_manager' and u.status = 'active' and ub.branch_id = ${E1.branchId} order by u.id limit 1`,
     );
 
-  it("one overdue reminder per episode, for an episode opened in the last three days, with the overdue amount", async () => {
+  // With the default grace (payments.overdue_grace_days = 3) an instalment due N days ago became
+  // overdue N - 4 days ago: 5 days ago = overdue since yesterday, inside the three-day window.
+  it("one overdue reminder per episode, for an episode that became overdue in the last three days, with the overdue amount", async () => {
     const r = await inRollback(staff("owner"), async (tx) => {
-      const task = await overdueSince(tx, 10);
+      const task = await overdueSince(tx, 5);
       const now = forE1(await due(tx, null), "overdue_reminder");
       const later = forE1(await due(tx, day(3)), "overdue_reminder");
       const m = await fileAndRender(tx, "overdue_reminder", `od_${ymd(task.overdue_since)}`);
@@ -285,10 +297,53 @@ describe("overdue reminder (AC2) and escalation (AC3)", () => {
       return { task, now, later, rendered, od, afterFiled };
     });
     expect(r.task).toBeDefined();
+    expect(r.task.overdue_since).toBe(day(-5));
     expect(r.now).toEqual([`od_${ymd(r.task.overdue_since)}`]);
     expect(r.later).toEqual([]);
     expect(r.rendered).toMatchObject({ cancelled: false, amount_due_vnd: r.od.overdue_vnd, payment_due_date: r.od.overdue_since });
     expect(r.afterFiled).toEqual([]);
+  });
+
+  it("the window follows when the debt became overdue: first overdue 2 days ago is in, 3 days ago is out", async () => {
+    const at = (dueDaysAgo: number) =>
+      inRollback(staff("owner"), async (tx) => {
+        await overdueSince(tx, dueDaysAgo);
+        return forE1(await due(tx, null), "overdue_reminder").length;
+      });
+    expect(await at(6)).toBe(1);
+    expect(await at(7)).toBe(0);
+  });
+
+  it("go-live: a debt overdue for 60 days whose task opens today gets no overdue reminder, but is escalated", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const task = await overdueSince(tx, 60);
+      const [{ opened }] = await rows<{ opened: string }>(
+        tx,
+        sql`select (created_at at time zone 'Asia/Ho_Chi_Minh')::date::text as opened from follow_up_task where id = ${task.id}`,
+      );
+      const reminders = forE1(await due(tx, null), "overdue_reminder");
+      const escalated = (await escalate(tx)).filter((x) => x.enrolment_id === E1.id);
+      return { task, opened, reminders, escalated };
+    });
+    expect(r.opened).toBe(TODAY);
+    expect(r.task.overdue_since).toBe(day(-60));
+    expect(r.reminders).toEqual([]);
+    expect(r.escalated.map((x) => x.follow_up_task_id)).toEqual([r.task.id]);
+  });
+
+  it("an overdue reminder is no longer due once staff marked its task done (defaults row 332)", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const task = await overdueSince(tx, 5);
+      const m = await fileAndRender(tx, "overdue_reminder", `od_${ymd(task.overdue_since)}`);
+      const before = await m.render();
+      const staffAsk = await fileAndRender(tx, "overdue_reminder", "");
+      await tx.execute(sql`update follow_up_task set status = 'done', version = version + 1 where id = ${task.id}`);
+      return { before, after: await m.render(), staffAfter: await staffAsk.render() };
+    });
+    expect(r.before.cancelled).toBe(false);
+    expect(r.after).toMatchObject({ cancelled: true, amount_due_vnd: null, payment_due_date: null });
+    // A staff request (occasion '') is not tied to the episode's task: it goes while still overdue.
+    expect(r.staffAfter.cancelled).toBe(false);
   });
 
   it("an overdue reminder is no longer due once nothing is overdue", async () => {
@@ -325,6 +380,8 @@ describe("overdue reminder (AC2) and escalation (AC3)", () => {
     ]);
     expect(r.task.assigned_user_id).toBe(r.mgr.id);
     expect(r.task.escalated_at).not.toBeNull();
+    // The reassignment bumps the version: a task page loaded before the job gets a stale conflict.
+    expect(r.task.version).toBe(r.early.version + 1);
     expect(r.second).toEqual([]);
     // The seed branch manager is the first active one of branch 1.
     expect(staff("branch_manager").userId).toBe(r.mgr.id);
