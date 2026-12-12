@@ -36,4 +36,16 @@ export type NotificationItem = {
     branchName: string;
     minStudents: number | null;
   } | null;
+  /**
+   * `tuition.overdue_escalated` (#119): the overdue case that came to the caller. No amount. null
+   * when the task is no longer readable by the caller (e.g. reassigned to someone they cannot see).
+   */
+  overdue: {
+    taskId: string;
+    enrolmentId: string;
+    studentId: string;
+    studentName: string;
+    courseName: string;
+    branchName: string;
+  } | null;
 };

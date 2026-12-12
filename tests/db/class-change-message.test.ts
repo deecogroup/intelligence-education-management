@@ -21,7 +21,8 @@ import { todayIn } from "@/lib/format/date";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0133, DOWN_0133, REAPPLY_0133, ROLLBACK_0133, UP_0133 } from "./rollback-0133";
 import { CLEAR_0135, DOWN_0135, REAPPLY_0135, ROLLBACK_0135, UP_0135 } from "./rollback-0135";
-import { REAPPLY_0137, ROLLBACK_0137 } from "./rollback-0137";
+import { DOWN_0136, REAPPLY_0136, ROLLBACK_0136, UP_0136 } from "./rollback-0136";
+import { DOWN_0137, UP_0137 } from "./rollback-0137";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -367,6 +368,7 @@ describe("rollback of 0135 (drizzle/down/0135_class_change_message.sql)", () => 
       await tx`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id)
                values (${A.id}, ${place.branchId}, 'class_change', 'student', ${place.studentId}, 'class_enrolment', ${crypto.randomUUID()})`;
       await tx`alter table message force row level security`;
+      await tx.unsafe(ROLLBACK_0136); // 0136 (#119) is newer: rolled back first, as db:rollback would
       await tx.unsafe(DOWN_0135);
       return "ran";
     });
@@ -376,11 +378,13 @@ describe("rollback of 0135 (drizzle/down/0135_class_change_message.sql)", () => 
   it("restores 0133's state, deletes the built-in templates, and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
+      await tx.unsafe(ROLLBACK_0136); // 0136 (#119) is newer: rolled back first, as db:rollback would
       await tx.unsafe(CLEAR_0135);
       await tx.unsafe(DOWN_0135);
       const down = await state(tx);
       const templates = (await tx<{ n: number }[]>`select count(*)::int as n from message_template_default where message_type = 'class_change'`)[0].n;
       await tx.unsafe(UP_0135);
+      await tx.unsafe(REAPPLY_0136);
       return { before, down, templates, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -391,8 +395,15 @@ describe("rollback of 0135 (drizzle/down/0135_class_change_message.sql)", () => 
   });
 
   it("is chained newest first: ROLLBACK_0133 runs ROLLBACK_0135 first and REAPPLY_0133 re-applies it last", async () => {
-    expect(ROLLBACK_0135).toBe(`${ROLLBACK_0137}\n${CLEAR_0135}\n${DOWN_0135}`);
-    expect(REAPPLY_0135).toBe(`${UP_0135}\n${REAPPLY_0137}`);
+    // 0136 (#119, idx 105) is newer and replaces 0135's app_message_render_values: ROLLBACK_0135
+    // runs ROLLBACK_0136 first and REAPPLY_0135 re-applies it last; older chains reach 0136 once.
+    expect(ROLLBACK_0135).toBe(`${ROLLBACK_0136}\n${CLEAR_0135}\n${DOWN_0135}`);
+    expect(REAPPLY_0135).toBe(`${UP_0135}\n${REAPPLY_0136}`);
+    expect(ROLLBACK_0133.split(DOWN_0136).length).toBe(2);
+    expect(REAPPLY_0133.split(UP_0136).length).toBe(2);
+    // 0137 (#450, idx 106) is newer still: reached once, through 0136.
+    expect(ROLLBACK_0133.split(DOWN_0137).length).toBe(2);
+    expect(REAPPLY_0133.split(UP_0137).length).toBe(2);
     expect(ROLLBACK_0133).toBe(`${ROLLBACK_0135}\n${CLEAR_0133}\n${DOWN_0133}`);
     expect(REAPPLY_0133).toBe(`${UP_0133}\n${REAPPLY_0135}`);
     const out = await ownerRolledBack(async (tx) => {

@@ -20,3 +20,8 @@ export {
   type SaveCenterRulesInput,
   type SettingsDeps,
 } from "./service";
+export {
+  readTuitionRemindersEnabled,
+  setTuitionReminders,
+  TUITION_REMINDER_TYPES,
+} from "./tuition-reminders";

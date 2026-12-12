@@ -41,6 +41,12 @@ type Row = {
   class_name: string | null;
   class_branch_name: string | null;
   class_min_students: number | null;
+  task_id: string | null;
+  task_enrolment_id: string | null;
+  task_student_id: string | null;
+  task_student_name: string | null;
+  task_course_name: string | null;
+  task_branch_name: string | null;
 };
 
 /**
@@ -65,7 +71,9 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
            t.full_name as teacher_name, r.starts_on::text as starts_on, r.ends_on::text as ends_on,
            to_char(r.starts_time, 'HH24:MI') as starts_time, to_char(r.ends_time, 'HH24:MI') as ends_time,
            r.status as request_status, p.status as part_status, p.note, b.name as branch_name,
-           c.id::text as class_id, c.code as class_code, c.name as class_name, cb.name as class_branch_name, c.min_students::int as class_min_students
+           c.id::text as class_id, c.code as class_code, c.name as class_name, cb.name as class_branch_name, c.min_students::int as class_min_students,
+           ft.id::text as task_id, ft.enrolment_id::text as task_enrolment_id, ts.id::text as task_student_id, ts.full_name as task_student_name,
+           tc.name as task_course_name, tb.name as task_branch_name
       from notification n
       left join leave_request_part p on n.entity_type = 'leave_request_part' and p.id = n.entity_id
       left join leave_request r on r.id = p.leave_request_id
@@ -73,6 +81,11 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
       left join branch b on b.id = p.branch_id
       left join class c on n.entity_type = 'class' and c.id = n.entity_id
       left join branch cb on cb.id = c.branch_id
+      left join follow_up_task ft on n.entity_type = 'follow_up_task' and ft.id = n.entity_id
+      left join enrolment te on te.id = ft.enrolment_id
+      left join student ts on ts.id = te.student_id
+      left join course tc on tc.id = te.course_id
+      left join branch tb on tb.id = ft.branch_id
      where true ${cursor}
      order by n.created_at desc, n.id desc
      limit ${limit + 1}`)) as unknown as Row[];
@@ -104,6 +117,17 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
     waitingList:
       r.kind === "waiting_list.minimum_reached" && r.class_id && r.class_code
         ? { classId: r.class_id, classCode: r.class_code, className: r.class_name ?? "", branchName: r.class_branch_name ?? "", minStudents: r.class_min_students }
+        : null,
+    overdue:
+      r.kind === "tuition.overdue_escalated" && r.task_id && r.task_enrolment_id && r.task_student_id
+        ? {
+            taskId: r.task_id,
+            enrolmentId: r.task_enrolment_id,
+            studentId: r.task_student_id,
+            studentName: r.task_student_name ?? "",
+            courseName: r.task_course_name ?? "",
+            branchName: r.task_branch_name ?? "",
+          }
         : null,
   }));
   const last = page[page.length - 1];

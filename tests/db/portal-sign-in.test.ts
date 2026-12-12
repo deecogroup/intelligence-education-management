@@ -1275,6 +1275,9 @@ describe("SECURITY DEFINER inventory", () => {
       "app_find_guardian_by_phone(p_phone text)",
       // 0050 (#118): creates and closes overdue follow-up tasks (system actor, or owner / branch
       // manager / accountant for their branches); reads overdue amounts through the owner policies.
+      // 0136 (#119 AC3): escalates long overdue tasks (system actor only): reassigns, stamps and
+      // notifies; returns task, enrolment, branch, users and the episode date, never an amount.
+      "app_follow_up_overdue_escalate(p_as_of date)",
       "app_follow_up_overdue_sync(p_as_of date)",
       // 0073_overdue_state (#257): the overdue task of the enrolments a payment changed (system actor
       // or a tuition writer of their branches); returns task ids and changes only.
@@ -1475,6 +1478,9 @@ describe("SECURITY DEFINER inventory", () => {
       // lead policies' owner-role twins (app.trial_done_writer on around its writes, put back);
       // returns ids only.
       "app_trial_sync_done(p_class_session_id uuid)",
+      // 0136 (#119 AC1, AC2): the tuition reminders to file today (system actor only); ids and
+      // occasions only.
+      "app_tuition_reminders_due(p_as_of date)",
       // 0121 (#182): the only writer of active_student_count (the app has SELECT only); the usage
       // job's `system` actor with every branch of the center; counts per branch, no student ids.
       "app_usage_recalculate_month(p_month date)",

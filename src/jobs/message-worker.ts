@@ -10,6 +10,8 @@
 //     (overdue-sync.ts, issue #118);
 //   - makeup.expire: daily at 00:40, per active tenant, expires available make-up credits past
 //     their date (makeup-expiry.ts, issue #125);
+//   - tuition.reminders: daily, per active tenant, files the payment and overdue reminders that are
+//     due today (tuition-reminders.ts, issue #119);
 //   - renewal.sync: daily, per active tenant, creates due renewals and their follow-up tasks and
 //     closes, reopens and renews them (renewal-sync.ts, issue #127);
 //   - commission.accrue: every five minutes, per active tenant, turns pending commission accrual
@@ -46,6 +48,9 @@ import {
   RENEWAL_SYNC_CRON,
   RENEWAL_SYNC_QUEUE,
   RENEWAL_SYNC_TZ,
+  TUITION_REMINDERS_CRON,
+  TUITION_REMINDERS_QUEUE,
+  TUITION_REMINDERS_TZ,
   SCHEDULE_NOTICES_CRON,
   SCHEDULE_NOTICES_QUEUE,
   SIGNED_OUT_CLEANUP_CRON,
@@ -72,6 +77,7 @@ import { accrueCommissionTenants } from "./commission-accrual";
 import { expireMakeupTenants } from "./makeup-expiry";
 import { syncOverdueTenants } from "./overdue-sync";
 import { syncRenewalTenants } from "./renewal-sync";
+import { tuitionRemindersTenant, tuitionRemindersTenants } from "./tuition-reminders";
 import { scheduleNoticesTenant, scheduleNoticesTenants } from "./schedule-notices";
 import { countUsageTenants, recalculateUsageTenants } from "./usage-count";
 import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
@@ -173,9 +179,20 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     const total = await syncOverdueTenants(await listActiveTenantIds(), (tenantId, name) =>
       log(`tuition.overdue_sync: tenant ${tenantId} failed (${name}), next tenant`),
     );
-    log(`tuition.overdue_sync: ${total.created} task(s) opened, ${total.closed} closed`);
+    log(`tuition.overdue_sync: ${total.created} task(s) opened, ${total.closed} closed, ${total.escalated} escalated`);
   }));
   await boss.schedule(OVERDUE_SYNC_QUEUE, OVERDUE_SYNC_CRON, null, { tz: OVERDUE_SYNC_TZ });
+
+  // Daily tuition reminders (issue #119): after the overdue sync, files the day's reminders.
+  await boss.work(TUITION_REMINDERS_QUEUE, reported(TUITION_REMINDERS_QUEUE, async () => {
+    const total = await tuitionRemindersTenants(
+      await listActiveTenantIds(),
+      (tenantId, name) => log(`tuition.reminders: tenant ${tenantId} failed (${name}), next tenant`),
+      (tenantId) => tuitionRemindersTenant(tenantId, { jobs }),
+    );
+    log(`tuition.reminders: ${total.due} due, ${total.filed} message(s) filed`);
+  }));
+  await boss.schedule(TUITION_REMINDERS_QUEUE, TUITION_REMINDERS_CRON, null, { tz: TUITION_REMINDERS_TZ });
 
   // Daily make-up credit expiry (issue #125): before the renewal sync, so sessions left are current.
   await boss.work(MAKEUP_EXPIRE_QUEUE, reported(MAKEUP_EXPIRE_QUEUE, async () => {

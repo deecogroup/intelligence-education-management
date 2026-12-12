@@ -1,7 +1,7 @@
 -- Rollback of 0137_slice_c_review_fixes (#450). Applied by `pnpm db:rollback` as the owner role.
 -- Nothing to refuse: 0137 adds no table, column, CHECK, policy or audit action. Drops the trigger
 -- class_session_makeup_reminder_shift and its function, and restores 0050's app_enrolment_end,
--- 0135's app_message_render_values, 0015's class_session_guard and 0106's
+-- 0136's app_message_render_values, 0015's class_session_guard and 0106's
 -- app_leave_request_sessions, verbatim (same signatures, so CREATE OR REPLACE keeps the grants).
 -- Make-up credits released by an ended enrolment stay `available`; reminders already moved stay
 -- at their new time. Deploy the previous app first (nothing in the app depends on 0137).
@@ -33,7 +33,8 @@ BEGIN
 END
 $$;
 
--- 0135's app_message_render_values, verbatim.
+-- 0136's app_message_render_values, verbatim (0135's body plus the `-- 0136` lines; 0136's own
+-- rollback restores 0135's).
 CREATE OR REPLACE FUNCTION app_message_render_values(p_message_id uuid)
   RETURNS TABLE (related_ok boolean, center_name text, student_name text, class_name text, branch_name text,
                  session_starts_at timestamptz, previous_starts_at timestamptz, due_date date,
@@ -48,6 +49,8 @@ CREATE OR REPLACE FUNCTION app_message_render_values(p_message_id uuid)
 DECLARE
   v_tenant uuid := public.app_current_tenant_id();
   m record;
+  v_today date; -- 0136
+  v_obsolete boolean; -- 0136
   v_class uuid;
   v_session uuid;
   v_room uuid;
@@ -57,7 +60,8 @@ BEGIN
     RAISE EXCEPTION 'message values are read by the message worker (system actor) only'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  SELECT x.message_type, x.recipient_kind, x.branch_id, x.student_id, x.guardian_id, x.related_type, x.related_id
+  SELECT x.message_type, x.recipient_kind, x.branch_id, x.student_id, x.guardian_id, x.related_type, x.related_id,
+         x.occasion -- 0136
     INTO m
     FROM public.message x WHERE x.tenant_id = v_tenant AND x.id = p_message_id
      AND x.status NOT IN ('sent', 'failed', 'skipped_no_consent', 'skipped_disabled', 'forwarded', 'cancelled');
@@ -72,10 +76,10 @@ BEGIN
   END IF;
   cancelled := public.app_message_obsolete(m.message_type, m.related_type, m.related_id, m.student_id);
 
-  SELECT t.name INTO center_name FROM public.tenant t WHERE t.id = v_tenant;
-  IF m.message_type NOT IN ('payment_reminder', 'overdue_reminder') THEN
-    SELECT s.full_name INTO student_name FROM public.student s WHERE s.tenant_id = v_tenant AND s.id = m.student_id;
-  END IF;
+  SELECT t.name, (pg_catalog.now() AT TIME ZONE t.time_zone)::date INTO center_name, v_today
+    FROM public.tenant t WHERE t.id = v_tenant;
+  -- 0136: the tuition reminders name the student too.
+  SELECT s.full_name INTO student_name FROM public.student s WHERE s.tenant_id = v_tenant AND s.id = m.student_id;
 
   -- The session and class the message is about.
   IF m.related_type = 'class_session' THEN
@@ -96,6 +100,15 @@ BEGIN
       INTO course_name, sessions_left
       FROM public.enrolment e JOIN public.course c ON c.tenant_id = e.tenant_id AND c.id = e.course_id
      WHERE e.tenant_id = v_tenant AND e.id = m.related_id;
+  ELSIF m.message_type IN ('payment_reminder', 'overdue_reminder') THEN
+    -- 0136 (#119): the course, and the amount and due date the occasion names (or, for a staff
+    -- request, the next unpaid instalment / what is overdue now); no longer due -> cancelled.
+    SELECT c.name INTO course_name
+      FROM public.enrolment e JOIN public.course c ON c.tenant_id = e.tenant_id AND c.id = e.course_id
+     WHERE e.tenant_id = v_tenant AND e.id = m.related_id;
+    SELECT tv.amount_due_vnd, tv.payment_due_date, tv.obsolete INTO amount_due_vnd, payment_due_date, v_obsolete
+      FROM public.app_message_tuition_values(m.message_type, m.related_id, m.occasion, v_today) tv;
+    cancelled := cancelled OR coalesce(v_obsolete, false);
   ELSIF m.related_type = 'absence_report' THEN
     SELECT a.from_date, a.to_date INTO absence_from, absence_to
       FROM public.absence_report a WHERE a.tenant_id = v_tenant AND a.id = m.related_id;
@@ -146,7 +159,7 @@ BEGIN
   END IF;
 
   IF m.message_type IN ('lesson_report_ready', 'homework_reminder', 'makeup_confirmation', 'schedule_change',
-                        'consent_request', 'class_change') THEN
+                        'consent_request', 'class_change', 'payment_reminder', 'overdue_reminder') THEN -- 0136
     SELECT pa.id INTO portal_account_id
       FROM public.portal_account pa
      WHERE pa.tenant_id = v_tenant AND pa.status = 'active' AND pa.phone IS NOT NULL

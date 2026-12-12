@@ -26,7 +26,9 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { addDays } from "@/features/classes/plan";
 import { todayIn } from "@/lib/format/date";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { CLEAR_0135, DOWN_0135, REAPPLY_0135, ROLLBACK_0135, UP_0135 } from "./rollback-0135";
+import { REAPPLY_0133, ROLLBACK_0133 } from "./rollback-0133";
+import { ROLLBACK_0135 } from "./rollback-0135";
+import { CLEAR_0136, DOWN_0136, REAPPLY_0136, ROLLBACK_0136, UP_0136 } from "./rollback-0136";
 import { DOWN_0137, REAPPLY_0137, ROLLBACK_0137, UP_0137 } from "./rollback-0137";
 
 const [A] = SEED_TENANTS;
@@ -429,7 +431,7 @@ describe("rollback of 0137 (drizzle/down/0137_slice_c_review_fixes.sql)", () => 
   const FUNCTIONS = ["app_enrolment_end", "app_message_render_values", "class_session_guard", "app_leave_request_sessions"] as const;
   const PREVIOUS: Record<(typeof FUNCTIONS)[number], string> = {
     app_enrolment_end: body("0050_refunds_transfers_pauses.sql", "app_enrolment_end"),
-    app_message_render_values: body("0135_class_change_message.sql", "app_message_render_values"),
+    app_message_render_values: body("0136_payment_reminders.sql", "app_message_render_values"),
     class_session_guard: body("0015_schedule_chain.sql", "class_session_guard"),
     app_leave_request_sessions: body("0106_leave_requests.sql", "app_leave_request_sessions"),
   };
@@ -461,21 +463,26 @@ describe("rollback of 0137 (drizzle/down/0137_slice_c_review_fixes.sql)", () => 
     expect(out.up).toEqual(out.before);
   });
 
-  it("is chained newest first: ROLLBACK_0135 runs ROLLBACK_0137 first and REAPPLY_0135 re-applies it last", async () => {
+  it("is chained newest first: ROLLBACK_0136 runs ROLLBACK_0137 first and REAPPLY_0136 re-applies it last", async () => {
     expect(ROLLBACK_0137).toBe(DOWN_0137);
     expect(REAPPLY_0137).toBe(UP_0137);
-    expect(ROLLBACK_0135).toBe(`${ROLLBACK_0137}\n${CLEAR_0135}\n${DOWN_0135}`);
-    expect(REAPPLY_0135).toBe(`${UP_0135}\n${REAPPLY_0137}`);
+    expect(ROLLBACK_0136).toBe(`${ROLLBACK_0137}\n${CLEAR_0136}\n${DOWN_0136}`);
+    expect(REAPPLY_0136).toBe(`${UP_0136}\n${REAPPLY_0137}`);
+    // Older chains reach 0137 once, only through 0136 (0135's included).
+    expect(ROLLBACK_0135.split(DOWN_0137).length).toBe(2);
+    expect(ROLLBACK_0135.split(ROLLBACK_0136).length).toBe(2);
+    expect(ROLLBACK_0133.split(DOWN_0137).length).toBe(2);
+    expect(REAPPLY_0133.split(UP_0137).length).toBe(2);
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0135);
-      const at0133 = await state(tx);
-      await tx.unsafe(REAPPLY_0135);
-      return { before, at0133, after: await state(tx) };
+      await tx.unsafe(ROLLBACK_0133);
+      const at0132 = await state(tx);
+      await tx.unsafe(REAPPLY_0133);
+      return { before, at0132, after: await state(tx) };
     });
     if (out instanceof Error) throw out;
-    expect(out.at0133.trigger).toBe(false);
-    expect(out.at0133.sources.class_session_guard).toBe(PREVIOUS.class_session_guard);
+    expect(out.at0132.trigger).toBe(false);
+    expect(out.at0132.sources.class_session_guard).toBe(PREVIOUS.class_session_guard);
     expect(out.after).toEqual(out.before);
   });
 });

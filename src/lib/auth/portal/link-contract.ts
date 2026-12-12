@@ -32,6 +32,9 @@ export const PORTAL_LINK_MESSAGE_TYPES = [
   "schedule_change",
   "class_change",
   "consent_request",
+  // 0136 (#119): the tuition reminders open the portal's payments page.
+  "payment_reminder",
+  "overdue_reminder",
 ] as const satisfies readonly MessageType[];
 
 /** Where a link opens when the caller has no more precise page. */

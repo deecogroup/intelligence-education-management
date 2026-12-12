@@ -1,7 +1,7 @@
 -- ===== #450 hand-written part ==================================================================
 -- Slice C review follow-ups (issue #450; items from #422, #364, #353 and #447; architecture.md
 -- §4 "Migrated: slice C review follow-ups (#450)"). No generated part: src/db/schema.ts does not
--- change (snapshot 0137_snapshot.json is 0135's, chained after it). No table, column, policy, CHECK
+-- change (snapshot 0137_snapshot.json is 0136's, chained after it). No table, column, policy, CHECK
 -- or audit action. Hand-written:
 --
 --   1. app_enrolment_end (0050; #422 item 1): ending an enrolment (refund that ends it, transfer,
@@ -14,9 +14,9 @@
 --      the tenant, with the caller's settings put back. Money: none (a scheduled credit counts as
 --      nothing, an available one neither). Make-ups booked before the end day are kept (the place
 --      is inside the enrolment's dates). Not audited separately: the refund or transfer is.
---   2. app_message_render_values (0135's, verbatim but for the renewal_reminder branch; #422
---      item 3): "sessions left" through app_enrolment_sessions_left, i.e. 0132's sessions-used
---      rule (a make-up's own mark does not count, a used or expired credit does; cancelled
+--   2. app_message_render_values (0136's, with its `-- 0136` lines, verbatim but for the
+--      renewal_reminder branch; #422 item 3): "sessions left" through
+--      app_enrolment_sessions_left, i.e. 0132's sessions-used rule (a make-up's own mark does not count, a used or expired credit does; cancelled
 --      sessions do not; purchased = the enrolment's, else the course's, for courses sold by
 --      sessions only). Same signature and grants.
 --   3. class_session_makeup_reminder_shift (new trigger, SECURITY DEFINER; #422 item 5): a session
@@ -38,11 +38,10 @@
 --      teacher only (previewLeaveSessions); the submit (app_leave_request_submit) is unchanged and
 --      still makes one part per branch.
 --
--- Numbering: 0137 at journal idx 105 (`when` 1796932000000), after 0135_class_change_message
--- (#378, idx 104). 0136 is claimed by another open branch: whichever merges second rechains its
--- journal entry and snapshot after the other and, if both replace the same function, unions the
--- bodies (here: app_enrolment_end, app_message_render_values, class_session_guard,
--- app_leave_request_sessions).
+-- Numbering: 0137 at journal idx 106 (`when` 1796934000000), after 0136_payment_reminders
+-- (#119, idx 105). Of the functions replaced here, 0136 also replaced app_message_render_values
+-- only: this body is 0136's (every `-- 0136` line kept) with the renewal_reminder change.
+-- app_enrolment_end, class_session_guard and app_leave_request_sessions were not touched by 0136.
 -- Rollback: drizzle/down/0137_slice_c_review_fixes.sql (restores the four functions verbatim and
 -- drops the trigger and its function; credits released by item 1 stay available).
 
@@ -124,6 +123,8 @@ CREATE OR REPLACE FUNCTION app_message_render_values(p_message_id uuid)
 DECLARE
   v_tenant uuid := public.app_current_tenant_id();
   m record;
+  v_today date; -- 0136
+  v_obsolete boolean; -- 0136
   v_class uuid;
   v_session uuid;
   v_room uuid;
@@ -133,7 +134,8 @@ BEGIN
     RAISE EXCEPTION 'message values are read by the message worker (system actor) only'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
-  SELECT x.message_type, x.recipient_kind, x.branch_id, x.student_id, x.guardian_id, x.related_type, x.related_id
+  SELECT x.message_type, x.recipient_kind, x.branch_id, x.student_id, x.guardian_id, x.related_type, x.related_id,
+         x.occasion -- 0136
     INTO m
     FROM public.message x WHERE x.tenant_id = v_tenant AND x.id = p_message_id
      AND x.status NOT IN ('sent', 'failed', 'skipped_no_consent', 'skipped_disabled', 'forwarded', 'cancelled');
@@ -148,10 +150,10 @@ BEGIN
   END IF;
   cancelled := public.app_message_obsolete(m.message_type, m.related_type, m.related_id, m.student_id);
 
-  SELECT t.name INTO center_name FROM public.tenant t WHERE t.id = v_tenant;
-  IF m.message_type NOT IN ('payment_reminder', 'overdue_reminder') THEN
-    SELECT s.full_name INTO student_name FROM public.student s WHERE s.tenant_id = v_tenant AND s.id = m.student_id;
-  END IF;
+  SELECT t.name, (pg_catalog.now() AT TIME ZONE t.time_zone)::date INTO center_name, v_today
+    FROM public.tenant t WHERE t.id = v_tenant;
+  -- 0136: the tuition reminders name the student too.
+  SELECT s.full_name INTO student_name FROM public.student s WHERE s.tenant_id = v_tenant AND s.id = m.student_id;
 
   -- The session and class the message is about.
   IF m.related_type = 'class_session' THEN
@@ -170,6 +172,15 @@ BEGIN
      WHERE e.tenant_id = v_tenant AND e.id = m.related_id;
     SELECT l.sessions_left INTO sessions_left
       FROM public.app_enrolment_sessions_left(ARRAY[m.related_id]) l;
+  ELSIF m.message_type IN ('payment_reminder', 'overdue_reminder') THEN
+    -- 0136 (#119): the course, and the amount and due date the occasion names (or, for a staff
+    -- request, the next unpaid instalment / what is overdue now); no longer due -> cancelled.
+    SELECT c.name INTO course_name
+      FROM public.enrolment e JOIN public.course c ON c.tenant_id = e.tenant_id AND c.id = e.course_id
+     WHERE e.tenant_id = v_tenant AND e.id = m.related_id;
+    SELECT tv.amount_due_vnd, tv.payment_due_date, tv.obsolete INTO amount_due_vnd, payment_due_date, v_obsolete
+      FROM public.app_message_tuition_values(m.message_type, m.related_id, m.occasion, v_today) tv;
+    cancelled := cancelled OR coalesce(v_obsolete, false);
   ELSIF m.related_type = 'absence_report' THEN
     SELECT a.from_date, a.to_date INTO absence_from, absence_to
       FROM public.absence_report a WHERE a.tenant_id = v_tenant AND a.id = m.related_id;
@@ -220,7 +231,7 @@ BEGIN
   END IF;
 
   IF m.message_type IN ('lesson_report_ready', 'homework_reminder', 'makeup_confirmation', 'schedule_change',
-                        'consent_request', 'class_change') THEN
+                        'consent_request', 'class_change', 'payment_reminder', 'overdue_reminder') THEN -- 0136
     SELECT pa.id INTO portal_account_id
       FROM public.portal_account pa
      WHERE pa.tenant_id = v_tenant AND pa.status = 'active' AND pa.phone IS NOT NULL

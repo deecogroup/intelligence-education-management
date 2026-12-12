@@ -34,7 +34,7 @@ import type {
   CenterRulesSaved,
   CenterRulesView as View,
 } from "@/lib/settings/service";
-import { saveCenterRulesAction } from "./actions";
+import { saveCenterRulesAction, setTuitionRemindersAction } from "./actions";
 import {
   draftOf,
   formatValue,
@@ -54,7 +54,7 @@ const FOCUS_MARGIN = "scroll-mt-32 scroll-mb-24";
 // time (hour and minute selects), select, switch, role checkboxes, day chips, text. The server
 // validates (registry types and cross-setting rules); its field errors are shown next to the
 // field. Branch managers get the same screen as plain text rows without buttons.
-export function CenterRulesView({ view }: { view: View }) {
+export function CenterRulesView({ view, tuitionReminders }: { view: View; tuitionReminders: boolean }) {
   const t = useTranslations("centerRules");
   const anyNotApplied = view.groups.some((g) => g.rules.some((r) => !r.inUse));
   return (
@@ -83,14 +83,89 @@ export function CenterRulesView({ view }: { view: View }) {
         ))}
       </nav>
       {view.groups.map(({ group, rules }) => (
-        <GroupForm
-          key={group}
-          group={group}
-          rules={rules}
-          editable={view.editable}
-        />
+        <div key={group} className="flex flex-col gap-6">
+          {group === "messages" && (
+            <TuitionRemindersSwitch enabled={tuitionReminders} editable={view.editable} />
+          )}
+          <GroupForm group={group} rules={rules} editable={view.editable} />
+        </div>
       ))}
     </div>
+  );
+}
+
+// "Nhắc học phí" (issue #119, defaults row 333): one on/off for both tuition reminder messages
+// (before the due date, and once when overdue). It saves at once (no save bar): the owner flips it
+// and the state is announced; everyone else reads the state without the control.
+function TuitionRemindersSwitch({ enabled, editable }: { enabled: boolean; editable: boolean }) {
+  const t = useTranslations("centerRules.tuitionReminders");
+  const te = useTranslations("errors");
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<AppError | null>(null);
+  const [status, setStatus] = useState("");
+  const headingId = useId();
+  const hintId = useId();
+
+  function toggle(next: boolean) {
+    setError(null);
+    setStatus("");
+    startTransition(async () => {
+      let result: Result<{ enabled: boolean; changed: number }>;
+      try {
+        result = await setTuitionRemindersAction({ enabled: next });
+      } catch {
+        result = { ok: false, error: { code: "internal" } };
+      }
+      if (!result.ok) return setError(result.error);
+      const done = next ? t("savedOn") : t("savedOff");
+      toast.success(done);
+      setStatus(done);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Card data-testid="tuition-reminders" data-enabled={enabled}>
+      <CardHeader>
+        <CardTitle>
+          <h2 id={headingId}>{t("label")}</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2">
+        <p id={hintId} className="text-sm text-muted-foreground">
+          {t("hint")}
+        </p>
+        {editable ? (
+          <label className="flex min-h-touch items-center gap-3 text-sm md:min-h-0">
+            <input
+              type="checkbox"
+              role="switch"
+              data-testid="tuition-reminders-switch"
+              className="size-5 accent-primary"
+              checked={enabled}
+              disabled={pending}
+              onChange={(e) => toggle(e.target.checked)}
+              aria-labelledby={headingId}
+              aria-describedby={hintId}
+            />
+            {enabled ? t("on") : t("off")}
+          </label>
+        ) : (
+          <p className="text-sm font-medium" data-testid="tuition-reminders-state">
+            {enabled ? t("on") : t("off")}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {te(error.code as never)}
+          </p>
+        )}
+        <p role="status" aria-live="polite" className="text-sm text-muted-foreground empty:hidden">
+          {status}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 

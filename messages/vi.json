@@ -3395,6 +3395,14 @@
       "sales": "Tư vấn và bán hàng",
       "portal": "Cổng phụ huynh và học viên"
     },
+    "tuitionReminders": {
+      "label": "Nhắc học phí",
+      "hint": "Tự động nhắn cho phụ huynh nhắc đóng học phí trước hạn và một lần khi quá hạn. Khi tắt, trung tâm sẽ không gửi các tin nhắc học phí này.",
+      "on": "Bật",
+      "off": "Tắt",
+      "savedOn": "Đã bật nhắc học phí.",
+      "savedOff": "Đã tắt nhắc học phí."
+    },
     "badge": {
       "changed": "Đã thay đổi",
       "notApplied": "Chưa có tác dụng"
@@ -7226,7 +7234,7 @@
     "title": "Thông báo",
     "intro": "Các thông báo gửi đến bạn trong hệ thống.",
     "emptyTitle": "Chưa có thông báo",
-    "emptyBody": "Khi có đơn xin nghỉ, kết quả duyệt đơn hoặc lớp đủ sĩ số tối thiểu để mở, thông báo sẽ hiện ở đây.",
+    "emptyBody": "Khi có đơn xin nghỉ, kết quả duyệt đơn, lớp đủ sĩ số tối thiểu để mở hoặc học phí quá hạn cần xử lý, thông báo sẽ hiện ở đây.",
     "markAll": "Đánh dấu đã đọc tất cả",
     "marking": "Đang cập nhật…",
     "unread": "Chưa đọc",
@@ -7240,10 +7248,12 @@
       "withdrawn": "{name} đã hủy đơn xin nghỉ {range}.",
       "approved": "{branch} đã duyệt đơn xin nghỉ {range} của bạn.",
       "declined": "{branch} đã từ chối đơn xin nghỉ {range} của bạn.",
-      "waitingListMinimum": "Lớp {code} tại {branch} đã đủ sĩ số tối thiểu để mở."
+      "waitingListMinimum": "Lớp {code} tại {branch} đã đủ sĩ số tối thiểu để mở.",
+      "overdueEscalated": "Học phí khóa học {course} của {student} tại {branch} đã quá hạn lâu và được chuyển cho bạn xử lý."
     },
     "note": "Ghi chú: {note}",
-    "openWaitingList": "Xem danh sách chờ"
+    "openWaitingList": "Xem danh sách chờ",
+    "openOverdue": "Xem ghi danh"
   },
   "usage": {
     "title": "Học viên hoạt động theo tháng",
@@ -7419,6 +7429,7 @@
       "message_viewed": "Xem nội dung tin nhắn",
       "message_retried": "Gửi lại tin nhắn lỗi",
       "setting_changed": "Đổi quy định của trung tâm",
+      "message_setting_changed": "Bật hoặc tắt một loại tin nhắn",
       "registration_form_printed": "In phiếu ghi danh",
       "refund_requested": "Đề nghị hoàn học phí",
       "refund_approved": "Duyệt hoàn học phí",
@@ -7429,6 +7440,7 @@
       "follow_up_task_created": "Tạo việc nhắc đóng học phí",
       "follow_up_task_updated": "Cập nhật việc nhắc đóng học phí",
       "follow_up_task_closed": "Hệ thống đóng việc nhắc đóng học phí",
+      "follow_up_task_escalated": "Hệ thống chuyển việc nhắc học phí quá hạn cho quản lý chi nhánh",
       "enrolment_overdue_override": "Cho ghi danh dù học viên còn nợ học phí",
       "commission_rule_created": "Thêm cách tính hoa hồng",
       "commission_rule_ended": "Đặt tháng kết thúc cho cách tính hoa hồng",
@@ -7532,6 +7544,7 @@
       "app_user": "Tài khoản nhân viên",
       "user_branch": "Chi nhánh của nhân viên",
       "tenant_setting": "Quy định của trung tâm",
+      "message_setting": "Cài đặt tin nhắn",
       "session": "Phiên đăng nhập",
       "import_job": "Lần nhập từ Excel",
       "portal_account": "Tài khoản cổng thông tin",

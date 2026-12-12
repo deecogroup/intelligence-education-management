@@ -21,10 +21,10 @@ describe("daily overdue job (#118)", () => {
       onError,
       async (id) => {
         if (id === "b") throw new RangeError("secret value 123");
-        return { created: 2, closed: 1 };
+        return { created: 2, closed: 1, escalated: 1 };
       },
     );
-    expect(total).toEqual({ created: 4, closed: 2 });
+    expect(total).toEqual({ created: 4, closed: 2, escalated: 2 });
     expect(onError).toHaveBeenCalledOnce();
     expect(onError).toHaveBeenCalledWith("b", "RangeError");
   });

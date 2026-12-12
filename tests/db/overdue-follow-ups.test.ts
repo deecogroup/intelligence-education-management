@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
+import { withSystemActor } from "@/db";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { syncOverdueTenant, syncOverdueTenants } from "@/jobs/overdue-sync";
@@ -217,21 +218,33 @@ describe("follow-up tasks and the daily job (#118 AC2, AC4, AC5)", () => {
       // The job ran as the system actor inside this transaction; tuition audit entries are read by the owner.
       await as(tx, "owner");
       const created = await audits(tx, "follow_up_task.created");
+      const escalated = await audits(tx, "follow_up_task.escalated");
+      const notices = await rows<{ user_id: string; entity_id: string }>(tx, sql`select recipient_user_id as user_id, entity_id from notification where kind = 'tuition.overdue_escalated'`);
       const t1 = await taskOf(tx, E1.id);
       const t2 = await taskOf(tx, E2.id);
       const second = await syncOverdueTenant(A.id, { db: tx as unknown as Db });
       await as(tx, "owner");
-      return { first, second, created, t1, t2, auditCount: (await audits(tx, "follow_up_task.created")).length };
+      return { first, second, created, escalated, notices, t1, t2, auditCount: (await audits(tx, "follow_up_task.created")).length };
     });
     expect(r.first.created).toBeGreaterThanOrEqual(2);
     expect(r.first.closed).toBe(0);
-    expect(r.second).toEqual({ created: 0, closed: 0 });
+    expect(r.second).toEqual({ created: 0, closed: 0, escalated: 0 });
     // One audit entry per task created, none for the second run.
     expect(r.auditCount).toBe(r.first.created);
     expect(r.created.every((a) => a.actor_type === "system")).toBe(true);
     // The credited salesperson works at branch 2 only: branch 1 goes to its manager.
     expect(r.t1.assigned_user_id).toBe(user("branch_manager").id);
-    expect(r.t2.assigned_user_id).toBe(user("sales").id);
+    // Overdue 40 days (more than the escalation days): the same run escalates it to the owner
+    // (branch 2 has no manager), once, with one audit entry and one bell notification (#119).
+    expect(r.t2.assigned_user_id).toBe(user("owner").id);
+    expect(r.first.escalated).toBeGreaterThanOrEqual(2);
+    expect(r.escalated).toHaveLength(r.first.escalated);
+    expect(r.escalated.every((a) => a.actor_type === "system")).toBe(true);
+    expect(r.escalated.find((a) => a.entity_id === r.t2.id)).toMatchObject({
+      branch_id: B2,
+      metadata: { enrolmentId: E2.id, previousUserId: user("sales").id, assignedUserId: user("owner").id, overdueSince: daysAgo(40) },
+    });
+    expect(r.notices.find((n) => n.entity_id === r.t2.id)?.user_id).toBe(user("owner").id);
     expect(r.created.find((a) => a.entity_id === r.t2.id)).toMatchObject({
       branch_id: B2,
       metadata: { enrolmentId: E2.id, kind: "overdue", assignedUserId: user("sales").id, dueOn: TODAY, overdueSince: daysAgo(40) },
@@ -273,7 +286,8 @@ describe("follow-up tasks and the daily job (#118 AC2, AC4, AC5)", () => {
   it("a salesperson records an outcome with its date, then marks done; overdue stays and the list shows the note (AC4)", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       await makeOverdue(tx);
-      await syncOverdueTenant(A.id, { db: tx as unknown as Db });
+      // Open the tasks only: the job would also escalate E2 (overdue 40 days) from the salesperson to the owner.
+      await withSystemActor(A.id, (stx) => syncOverdueFollowUps(stx), tx as unknown as Db);
       await as(tx, "sales");
       const c = ctx("sales");
       const t = await taskOf(tx, E2.id);
@@ -384,16 +398,16 @@ describe("follow-up tasks and the daily job (#118 AC2, AC4, AC5)", () => {
         (id, name) => errors.push(`${id}:${name}`),
         async (id) => {
           if (id === B.id) throw new TypeError("boom");
-          return { created: 1, closed: 2 };
+          return { created: 1, closed: 2, escalated: 1 };
         },
       );
       return { closed, closedAudit, errors, total };
     });
-    expect(r.closed).toEqual({ created: 0, closed: 1 });
+    expect(r.closed).toEqual({ created: 0, closed: 1, escalated: 0 });
     expect(r.closedAudit).toHaveLength(1);
     expect(r.closedAudit[0]).toMatchObject({ actor_type: "system", metadata: { enrolmentId: E2.id, automatic: true } });
     expect(r.errors).toEqual([`${B.id}:TypeError`]);
-    expect(r.total).toEqual({ created: 2, closed: 4 });
+    expect(r.total).toEqual({ created: 2, closed: 4, escalated: 2 });
   });
 
   it("a user context cannot run the job's system-only call for another date through these readers", async () => {

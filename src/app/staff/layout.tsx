@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { BranchSwitcher } from "@/components/shells/branch-switcher";
 import { SignedInUserMenu } from "@/components/shells/signed-in-user-menu";
+import { notificationsEnabled } from "@/features/notifications/flag";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { StaffShell } from "@/components/shells/staff-shell";
 import { withTenant } from "@/db";
@@ -56,7 +57,7 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   return (
     <StaffShell theme={theme} hiddenSegments={hiddenSegments} branchSwitcher={switcher} userMenu={
         <>
-          {leaveRequestsEnabled() && <NotificationBell session={session} />}
+          {notificationsEnabled() && <NotificationBell session={session} />}
           <SignedInUserMenu session={session} />
         </>
       }>
