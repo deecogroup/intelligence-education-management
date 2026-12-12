@@ -97,6 +97,9 @@ function renderValuesFor(type: MessageType): RenderValues {
     sessionsLeft: null,
     classSessionId: null,
     portalAccountId: null,
+    changeKind: null,
+    changeCount: null,
+    roomName: null,
   };
   const student = { studentName: "Lê Thu Hà (Mẫu)" };
   const session = { className: "A1-01 (Mẫu)", sessionStartsAt: "2026-12-10T11:00:00Z" };
@@ -119,7 +122,7 @@ function renderValuesFor(type: MessageType): RenderValues {
     case "trial_confirmation":
       return { ...none, ...student, ...session, branchName: "Quận 1 (Mẫu)" };
     case "schedule_change":
-      return { ...none, ...student, ...session };
+      return { ...none, ...student, ...session, previousStartsAt: "2026-12-09T11:00:00Z", changeKind: "moved", changeCount: 1 };
     case "consent_request":
       return { ...none, ...student };
   }
@@ -146,8 +149,7 @@ describe("template values from the render read (#80 AC7)", () => {
 
   // Per type and channel: which built-in texts render from the values the database returns.
   // Without a link, Zalo texts with {lien_ket} cannot render (they go by SMS); payment and
-  // overdue reminders have no amount until payment schedules exist; a schedule change has no
-  // previous time until session moves are recorded (value_missing).
+  // overdue reminders have no amount until payment schedules exist.
   const NOT_RENDERED: Partial<Record<MessageType, { zalo: string; sms: string | null }>> = {
     lesson_report_ready: { zalo: "lien_ket", sms: null },
     homework_reminder: { zalo: "lien_ket", sms: null },
@@ -155,7 +157,7 @@ describe("template values from the render read (#80 AC7)", () => {
     consent_request: { zalo: "lien_ket", sms: null },
     payment_reminder: { zalo: "ten_khoa_hoc", sms: "ten_khoa_hoc" },
     overdue_reminder: { zalo: "ten_khoa_hoc", sms: "ten_khoa_hoc" },
-    schedule_change: { zalo: "gio_cu", sms: "gio_cu" },
+    schedule_change: { zalo: "lien_ket", sms: null },
   };
   it.each(MESSAGE_TYPES)("%s renders as expected from its values", (type) => {
     const src = MESSAGE_TEMPLATE_SOURCES.find((s) => s.type === type)!;
@@ -174,6 +176,55 @@ describe("template values from the render read (#80 AC7)", () => {
         }
       }
     }
+  });
+
+  describe("schedule change texts per kind (#139)", () => {
+    const zalo = MESSAGE_TEMPLATE_SOURCES.find((s) => s.type === "schedule_change")!;
+    const base = renderValuesFor("schedule_change");
+    const link = "https://mau-a.example.com/l/Xy7mau";
+    const text = (v: Partial<RenderValues>, channel: "zalo" | "sms" = "zalo") => {
+      const r = renderMessage(zalo[channel], templateValues({ ...base, ...v }, { ...ctx, link }));
+      if (!r.ok) throw new Error(`${r.error} ${r.param}`);
+      return r.text;
+    };
+    // Times in Asia/Ho_Chi_Minh (UTC+7): 11:00Z is 18:00, 10:30Z is 17:30.
+    it("moved: the new time is the session's, the old one is in the phrase", () => {
+      const t = text({ sessionStartsAt: "2026-12-10T10:30:00Z" });
+      expect(t).toContain("Buổi học lớp A1-01 (Mẫu) lúc 17:30 ngày 10/12/2026: đã dời từ 18:00 ngày 09/12.");
+      expect(text({ sessionStartsAt: "2026-12-10T10:30:00Z" }, "sms")).toContain("lúc 17:30 ngày 10/12/2026: đã dời từ 18:00 ngày 09/12.");
+    });
+    it("cancelled: no new time, the old time is the session's", () => {
+      const t = text({ changeKind: "cancelled", sessionStartsAt: null, previousStartsAt: "2026-12-09T11:00:00Z" });
+      expect(t).toContain("lúc 18:00 ngày 09/12/2026: đã hủy.");
+    });
+    it("added: no old time, the new time is the session's", () => {
+      const t = text({ changeKind: "added", previousStartsAt: null, sessionStartsAt: "2026-12-10T10:30:00Z" });
+      expect(t).toContain("lúc 17:30 ngày 10/12/2026: buổi học thêm.");
+    });
+    it("room and teacher: same time", () => {
+      expect(text({ changeKind: "room", roomName: "Phòng 2 (Mẫu)" })).toContain("lúc 18:00 ngày 10/12/2026: đổi phòng học.");
+      expect(text({ changeKind: "teacher" }, "sms")).toContain("lúc 18:00 ngày 10/12/2026: đổi giáo viên.");
+    });
+    it("more sessions: the phrase says how many others, within 30 characters", () => {
+      const v = (kind: string, count: number) => templateValues({ ...base, changeKind: kind, changeCount: count }, { ...ctx, link });
+      expect(v("moved", 3).thay_doi).toBe("đã dời và 2 buổi khác");
+      expect(v("moved", 3).so_thay_doi_khac).toBe("2");
+      expect(v("moved", 1).so_thay_doi_khac).toBe("0");
+      for (const kind of ["moved", "cancelled", "added", "room", "teacher"]) {
+        for (const count of [1, 2, 99, 100, 500]) expect([...v(kind, count).thay_doi!].length, `${kind} ${count}`).toBeLessThanOrEqual(30);
+      }
+      expect(v("teacher", 500).thay_doi).toBe("đổi giáo viên và 99+ buổi khác");
+    });
+    it("exposes the room, and nothing for other types", () => {
+      expect(templateValues({ ...base, roomName: "Phòng 2 (Mẫu)" }, ctx).phong).toBe("Phòng 2 (Mẫu)");
+      const other = templateValues(renderValuesFor("absent_notice"), ctx);
+      expect([other.thay_doi, other.phong, other.so_thay_doi_khac]).toEqual([null, null, null]);
+      expect(other.ngay).toBe("10/12/2026");
+    });
+    it("an unknown kind has no phrase: value_missing, never a guess", () => {
+      const r = renderMessage(zalo.sms, templateValues({ ...base, changeKind: "other" }, ctx));
+      expect(r).toEqual({ ok: false, error: "value_missing", param: "thay_doi" });
+    });
   });
 
   it("puts the link in the Zalo text when there is one", () => {

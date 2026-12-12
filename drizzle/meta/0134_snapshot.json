@@ -1,6 +1,6 @@
 {
   "id": "685c638f-2187-4b8a-b579-a83b770f5ff6",
-  "prevId": "a47aebca-ba3a-420f-9a8d-319980fed2e3",
+  "prevId": "adb465e8-86e0-4111-9aaa-6b0c7697a471",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -13388,11 +13388,11 @@
         },
         "message_related_type_check": {
           "name": "message_related_type_check",
-          "value": "\"message\".\"related_type\" in ('student', 'enrolment', 'class_session', 'lesson_report', 'exercise', 'absence_report')"
+          "value": "\"message\".\"related_type\" in ('student', 'enrolment', 'class_session', 'lesson_report', 'exercise', 'absence_report', 'schedule_notice')"
         },
         "message_type_related_check": {
           "name": "message_type_related_check",
-          "value": "(\"message\".\"message_type\" || ':' || \"message\".\"related_type\") in ('absent_notice:class_session', 'absence_confirmation:absence_report', 'lesson_report_ready:lesson_report', 'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment', 'renewal_reminder:enrolment', 'makeup_confirmation:class_session', 'makeup_reminder:class_session', 'schedule_change:class_session', 'consent_request:student', 'trial_confirmation:class_session')"
+          "value": "(\"message\".\"message_type\" || ':' || \"message\".\"related_type\") in ('absent_notice:class_session', 'absence_confirmation:absence_report', 'lesson_report_ready:lesson_report', 'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment', 'renewal_reminder:enrolment', 'makeup_confirmation:class_session', 'makeup_reminder:class_session', 'schedule_change:schedule_notice', 'consent_request:student', 'trial_confirmation:class_session')"
         },
         "message_occasion_check": {
           "name": "message_occasion_check",
@@ -16820,28 +16820,6 @@
           "method": "btree",
           "with": {}
         },
-        "payment_schedule_tenant_due_date_idx": {
-          "name": "payment_schedule_tenant_due_date_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "due_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"payment_schedule\".\"status\" = 'due'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "payment_schedule_tenant_created_by_idx": {
           "name": "payment_schedule_tenant_created_by_idx",
           "columns": [
@@ -16860,6 +16838,28 @@
           ],
           "isUnique": false,
           "where": "\"payment_schedule\".\"created_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_schedule_tenant_due_date_idx": {
+          "name": "payment_schedule_tenant_due_date_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "due_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"payment_schedule\".\"status\" = 'due'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -20949,6 +20949,293 @@
           "value": "case \"schedule_change\".\"kind\"\n            when 'moved' then \"schedule_change\".\"previous_starts_at\" is not null and \"schedule_change\".\"starts_at\" is not null\n            when 'cancelled' then \"schedule_change\".\"previous_starts_at\" is not null and \"schedule_change\".\"starts_at\" is null and \"schedule_change\".\"room_id\" is null\n                                  and \"schedule_change\".\"teacher_id\" is null and \"schedule_change\".\"reason_code\" is not null\n            when 'substitute' then \"schedule_change\".\"previous_starts_at\" is null and \"schedule_change\".\"starts_at\" is not null and \"schedule_change\".\"previous_room_id\" is null\n                                   and \"schedule_change\".\"previous_teacher_id\" is distinct from \"schedule_change\".\"teacher_id\"\n            else \"schedule_change\".\"previous_starts_at\" is null and \"schedule_change\".\"starts_at\" is not null and \"schedule_change\".\"previous_room_id\" is null\n                 and \"schedule_change\".\"previous_teacher_id\" is null\n          end\n          and (\"schedule_change\".\"kind\" = 'replacement') = (\"schedule_change\".\"replaces_change_id\" is not null)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.schedule_notice": {
+      "name": "schedule_notice",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changed_by": {
+          "name": "changed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "window_starts_at": {
+          "name": "window_starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "window_ends_at": {
+          "name": "window_ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "formed_at": {
+          "name": "formed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        }
+      },
+      "indexes": {
+        "schedule_notice_tenant_branch_formed_idx": {
+          "name": "schedule_notice_tenant_branch_formed_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "formed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "schedule_notice_tenant_changed_by_idx": {
+          "name": "schedule_notice_tenant_changed_by_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "changed_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"schedule_notice\".\"changed_by\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "schedule_notice_tenant_id_tenant_id_fk": {
+          "name": "schedule_notice_tenant_id_tenant_id_fk",
+          "tableFrom": "schedule_notice",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "schedule_notice_branch_fk": {
+          "name": "schedule_notice_branch_fk",
+          "tableFrom": "schedule_notice",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "schedule_notice_changed_by_fk": {
+          "name": "schedule_notice_changed_by_fk",
+          "tableFrom": "schedule_notice",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "changed_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "schedule_notice_tenant_id_id_key": {
+          "name": "schedule_notice_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "schedule_notice_tenant_id_branch_key": {
+          "name": "schedule_notice_tenant_id_branch_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "schedule_notice_window_check": {
+          "name": "schedule_notice_window_check",
+          "value": "\"schedule_notice\".\"window_ends_at\" > \"schedule_notice\".\"window_starts_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.schedule_notice_change": {
+      "name": "schedule_notice_change",
+      "schema": "",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "schedule_change_id": {
+          "name": "schedule_change_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notice_id": {
+          "name": "notice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "schedule_notice_change_tenant_notice_idx": {
+          "name": "schedule_notice_change_tenant_notice_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "notice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "schedule_notice_change_tenant_id_tenant_id_fk": {
+          "name": "schedule_notice_change_tenant_id_tenant_id_fk",
+          "tableFrom": "schedule_notice_change",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "schedule_notice_change_notice_fk": {
+          "name": "schedule_notice_change_notice_fk",
+          "tableFrom": "schedule_notice_change",
+          "tableTo": "schedule_notice",
+          "columnsFrom": [
+            "tenant_id",
+            "notice_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "schedule_notice_change_change_fk": {
+          "name": "schedule_notice_change_change_fk",
+          "tableFrom": "schedule_notice_change",
+          "tableTo": "schedule_change",
+          "columnsFrom": [
+            "tenant_id",
+            "schedule_change_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "schedule_notice_change_pkey": {
+          "name": "schedule_notice_change_pkey",
+          "columns": [
+            "tenant_id",
+            "schedule_change_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.class": {

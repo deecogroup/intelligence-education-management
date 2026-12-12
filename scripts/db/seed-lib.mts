@@ -182,6 +182,15 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
           lateral app_usage_recalculate_month(m.month::date) r`),
       db,
     );
+    // The schedule notice job's part (#139; 0133): the seeded schedule changes (one per branch)
+    // gathered into notices as the job gathers them (app_schedule_notice_collect, system actor
+    // only), as if their window had closed, so both tables have rows in every branch. The seed
+    // files no message (the job's enqueue is application code).
+    await withSystemActor(
+      t.id,
+      (tx) => tx.execute(sql`select * from app_schedule_notice_collect(now() + interval '2 hours')`),
+      db,
+    );
     // The message worker's part (#74): it marks one message sent and creates a portal link.
     await withSystemActor(t.id, (tx) => seedMessageDelivery(tx, t), db);
     // The staff email worker's part (#178; 0112): one delivered password reset to the teacher's

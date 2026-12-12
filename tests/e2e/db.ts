@@ -3246,6 +3246,88 @@ export async function withStudentPaymentsSettingLock<T>(mode: "shared" | "exclus
   }
 }
 
+export type ScheduleMarksFixture = {
+  /** The session each mark sits on (indexes into `PortalFamilyFixture.sessions`). */
+  moved: { index: number; originalStartsAt: Date };
+  cancelled: number;
+  added: number;
+  replacement: number;
+  roomChanged: number;
+  substitute: number;
+  /** Removed by deleteScheduleMarksFixture, after the class is gone. */
+  substituteTeacherId: string;
+};
+
+/**
+ * Schedule change marks for a portal family fixture (#139 AC4): the log rows (and the session writes the
+ * `schedule_change_guard` wants) for a moved session (+2 hours, from its own plan), the already cancelled
+ * one, an added one, a replacement for the cancelled one, a room change (the previous room is a
+ * snapshot id) and a substitute (a fresh teacher at the branch). Sessions 0 to 5 of the fixture; times
+ * come from the fixture, so they are on the center's local days. Remove the class first (the log goes
+ * with it), then call deleteScheduleMarksFixture.
+ */
+export async function insertScheduleMarksFixture(t: SeedCenter, f: PortalFamilyFixture, input: { tag: string; branchId: string }): Promise<ScheduleMarksFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const s = f.sessions;
+    const log = (i: number, kind: string, cols: ReturnType<typeof sql>, vals: ReturnType<typeof sql>) =>
+      one<{ id: string }>(
+        sql`insert into schedule_change (tenant_id, branch_id, class_id, class_session_id, kind, ${cols})
+            values (${t.id}, ${input.branchId}, ${f.classId}, ${s[i].id}, ${kind}, ${vals}) returning id`,
+      );
+    const iso = (d: Date) => d.toISOString();
+    // 0: moved two hours later.
+    const movedStart = new Date(s[0].startsAt.getTime() + 2 * 3_600_000);
+    const movedEnd = new Date(s[0].endsAt.getTime() + 2 * 3_600_000);
+    await tx.execute(sql`update class_session set status = 'moved', starts_at = ${iso(movedStart)}, ends_at = ${iso(movedEnd)} where id = ${s[0].id}`);
+    await log(
+      0,
+      "moved",
+      sql`previous_starts_at, previous_ends_at, previous_room_id, previous_teacher_id, starts_at, ends_at, room_id, teacher_id`,
+      sql`${iso(s[0].startsAt)}, ${iso(s[0].endsAt)}, ${f.roomId}, ${f.teacherId}, ${iso(movedStart)}, ${iso(movedEnd)}, ${f.roomId}, ${f.teacherId}`,
+    );
+    // 1: the fixture's cancelled session.
+    const cancelled = await log(1, "cancelled", sql`previous_starts_at, previous_ends_at, previous_room_id, previous_teacher_id, reason_code`, sql`${iso(s[1].startsAt)}, ${iso(s[1].endsAt)}, ${f.roomId}, ${f.teacherId}, 'other'`);
+    // 2: added; 3: the replacement of 1.
+    const after = (i: number) => sql`${iso(s[i].startsAt)}, ${iso(s[i].endsAt)}, ${f.roomId}, ${f.teacherId}`;
+    await log(2, "added", sql`starts_at, ends_at, room_id, teacher_id`, after(2));
+    await tx.execute(sql`insert into schedule_change (tenant_id, branch_id, class_id, class_session_id, kind, starts_at, ends_at, room_id, teacher_id, replaces_change_id)
+                         values (${t.id}, ${input.branchId}, ${f.classId}, ${s[3].id}, 'replacement', ${iso(s[3].startsAt)}, ${iso(s[3].endsAt)}, ${f.roomId}, ${f.teacherId}, ${cancelled.id})`);
+    // 4: same time, another room than the plan's (a snapshot id: no foreign key).
+    await tx.execute(sql`update class_session set status = 'moved' where id = ${s[4].id}`);
+    const otherRoom = await one<{ id: string }>(sql`select gen_random_uuid() as id`);
+    await log(
+      4,
+      "moved",
+      sql`previous_starts_at, previous_ends_at, previous_room_id, previous_teacher_id, starts_at, ends_at, room_id, teacher_id`,
+      sql`${iso(s[4].startsAt)}, ${iso(s[4].endsAt)}, ${otherRoom.id}, ${f.teacherId}, ${iso(s[4].startsAt)}, ${iso(s[4].endsAt)}, ${f.roomId}, ${f.teacherId}`,
+    );
+    // 5: a substitute teaches it (a plain session with a log row; the plan is the log's first row).
+    const sub = await one<{ id: string }>(
+      sql`insert into teacher (tenant_id, full_name, display_name, home_branch_id, employment_type)
+          values (${t.id}, ${`Giáo Viên Dạy Thay ${input.tag} (Mẫu)`}, ${`Thầy Thay ${input.tag}`}, ${input.branchId}, 'part_time') returning id`,
+    );
+    await tx.execute(sql`insert into teacher_branch (tenant_id, teacher_id, branch_id) values (${t.id}, ${sub.id}, ${input.branchId})`);
+    await tx.execute(sql`update class_session set substitute_teacher_id = ${sub.id} where id = ${s[5].id}`);
+    await log(
+      5,
+      "substitute",
+      sql`starts_at, ends_at, room_id, teacher_id`,
+      sql`${iso(s[5].startsAt)}, ${iso(s[5].endsAt)}, ${f.roomId}, ${sub.id}`,
+    );
+    return { moved: { index: 0, originalStartsAt: s[0].startsAt }, cancelled: 1, added: 2, replacement: 3, roomChanged: 4, substitute: 5, substituteTeacherId: sub.id };
+  });
+}
+
+/** Removes the substitute teacher of insertScheduleMarksFixture; call after deletePortalFamilyFixture. */
+export async function deleteScheduleMarksFixture(t: SeedCenter, m: ScheduleMarksFixture | undefined): Promise<void> {
+  if (!m) return;
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`delete from teacher_branch where teacher_id = ${m.substituteTeacherId}`);
+    await tx.execute(sql`delete from teacher where id = ${m.substituteTeacherId}`);
+  });
+}
+
 export type NextLevelFixture = {
   classId: string;
   roomId: string;

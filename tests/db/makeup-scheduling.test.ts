@@ -28,7 +28,8 @@ import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./r
 import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
 import { DOWN_0130, REAPPLY_0130, ROLLBACK_0130, UP_0130 } from "./rollback-0130";
 import { CLEAR_0132, DOWN_0132, REAPPLY_0132, ROLLBACK_0132, UP_0132 } from "./rollback-0132";
-import { DOWN_0134, REAPPLY_0134, ROLLBACK_0134, UP_0134 } from "./rollback-0134";
+import { DOWN_0133, REAPPLY_0133, ROLLBACK_0133, UP_0133 } from "./rollback-0133";
+import { DOWN_0134, UP_0134 } from "./rollback-0134";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -603,8 +604,8 @@ describe("rollback of 0132 (drizzle/down/0132_makeup_scheduling.sql)", () => {
           .savepoint((sp) => sp.unsafe(DOWN_0132))
           .then(() => "ran")
           .catch((err: Error) => (/remove them by hand before rolling back 0132/.test(err.message) ? "refused" : err.message));
-        // 0134 (#119, idx 103) is newer: rolled back first (REAPPLY_0132 re-applies it last).
-        await tx.unsafe(ROLLBACK_0134);
+        // 0133 (#139, idx 103) is newer: rolled back first (REAPPLY_0132 re-applies it last).
+        await tx.unsafe(ROLLBACK_0133);
         await tx.unsafe(CLEAR_0132);
         await tx.unsafe(DOWN_0132);
         const down = await state(tx);
@@ -627,11 +628,16 @@ describe("rollback of 0132 (drizzle/down/0132_makeup_scheduling.sql)", () => {
     expect(out!.down).toEqual({ place: false, booking: false, fn: false, trigger: false, action: false, older: true, rule: false });
     expect(out!.up).toEqual(on);
     expect(out!.last).toEqual(on);
+    // 0133 (#139, idx 103) is newer: ROLLBACK_0132 runs it first and REAPPLY_0132 re-applies it last.
     // ROLLBACK_0130 (#370) runs 0132 first and REAPPLY_0130 re-applies it last; ROLLBACK_0129 and
-    // older reach it only through 0130 (no second copy). 0134 (#119) is newer: ROLLBACK_0132 runs it
-    // first and REAPPLY_0132 re-applies it last.
-    expect(ROLLBACK_0132).toBe(`${ROLLBACK_0134}\n${CLEAR_0132}\n${DOWN_0132}`);
-    expect(REAPPLY_0132).toBe(`${UP_0132}\n${REAPPLY_0134}`);
+    // older reach both only through 0130 (no second copy).
+    expect(ROLLBACK_0132).toBe(`${ROLLBACK_0133}\n${CLEAR_0132}\n${DOWN_0132}`);
+    expect(REAPPLY_0132).toBe(`${UP_0132}\n${REAPPLY_0133}`);
+    expect(ROLLBACK_0132.split(DOWN_0133).length).toBe(2);
+    expect(REAPPLY_0132.split(UP_0133).length).toBe(2);
+    expect(ROLLBACK_0125.split(DOWN_0133).length).toBe(2);
+    expect(REAPPLY_0125.split(UP_0133).length).toBe(2);
+    // 0134 (#119, idx 104) is newer still, reached only through 0133, once.
     expect(ROLLBACK_0125.split(DOWN_0134).length).toBe(2);
     expect(REAPPLY_0125.split(UP_0134).length).toBe(2);
     expect(ROLLBACK_0130).toBe(`${ROLLBACK_0132}\n${DOWN_0130}`);

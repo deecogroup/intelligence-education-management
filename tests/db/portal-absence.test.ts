@@ -898,10 +898,11 @@ describe("absent notices that are no longer due (#98)", () => {
                            values (${A.id}, ${B1}, ${f.an}, ${addDays(f.today, 1)}::date, ${addDays(f.today, 1)}::date, ${f.s1}, ${REASON}, 'staff', 'recorded')`);
       await setRequestContext(tx, system());
       expect([(await cancelled(tx, n1)).cancelled, (await cancelled(tx, n3)).cancelled]).toEqual([true, false]);
-      // A schedule change about a session the student is not marked on goes out.
+      // A make-up reminder about a session the student is not marked on goes out (schedule_change
+      // is about a schedule_notice since 0133, #139).
       const sc = randomUUID();
       await tx.execute(sql`insert into message (id, tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id)
-                           values (${sc}, ${A.id}, ${B1}, 'schedule_change', 'student', ${f.an}, 'class_session', ${f.s40})`);
+                           values (${sc}, ${A.id}, ${B1}, 'makeup_reminder', 'student', ${f.an}, 'class_session', ${f.s40})`);
       expect(await cancelled(tx, sc)).toEqual({ related_ok: true, cancelled: false });
       // related_ok false: cancelled is NULL like every value.
       const gone = await notice(tx, f, f.s1, f.binh);

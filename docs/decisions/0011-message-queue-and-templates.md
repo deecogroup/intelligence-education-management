@@ -27,6 +27,10 @@ transition of the same row (§3e); business defaults in rows 235-238.
 Amended for #178 (migration `0112_staff_message`, same delegation): emails to staff logins
 (invitation, password reset; later the weekly owner summary) get their own table `staff_message`
 instead of a staff recipient kind on `message` (§9; replaces the "own recipient kind" plan of §2).
+Amended for #139 (migration `0133_schedule_notices`, same delegation): schedule change messages are
+about a `schedule_notice` (the changes one staff member made within a window), filed by a system
+job, and say what changed since the family was last told, computed at pickup (§3f); business
+defaults in rows 60 and 269-274.
 Amended for #119 (migration `0134_payment_reminders`, same delegation): the two tuition reminders
 get their values, their "no longer due" rule and portal links, filed by a daily job with
 occasions that name the due date or the overdue episode (§3g); business defaults in rows 330-333.
@@ -429,6 +433,42 @@ name): the report's session for `lesson_report_ready`, the exercise's session fo
 path `portal_link_token_target_path_check` accepts; without a session id it keeps
 `PORTAL_LINK_TARGET_PATHS`. The page itself re-checks the account, the child and the roster on
 every request.
+
+### 3f. Schedule change messages: notices, computed at pickup (amendment for #139)
+
+Families must hear once about a burst of schedule changes (a planner moves three sessions, a
+closure cancels and replaces twenty), never about a change that was undone before sending, and
+never twice about the same session (#139 AC1-AC3; spec 03; defaults row 60).
+
+**Options:** (a) each session-change service enqueues one message per change and student, with
+`send_after` delayed by the window; (b) the services enqueue into a per-staff "open batch" they find
+or create; (c) **a system job reads the append-only change log, gathers each staff member's changes
+of a branch into a notice once the window has closed, and files one message per student about the
+notice; what the message says is computed when the worker picks it up.**
+
+**Decision: (c).** Every writer of the log (#101 move, cancel, add; #106 substitute; #102 closure
+re-plan and restore) already writes it in the same transaction as the session, so no writer can
+forget the message and none changes; no staff role files the type (it needs no staff enqueue path,
+and `app_message_related_belongs` has no `schedule_notice` case). Computing the content at pickup
+reuses §3c: an undo, a later notice that carries this one, a student who left or was paused, a
+session past or beyond the horizon all make the message `cancelled`. (a) sends one message per
+change and cannot see undos; (b) needs a staff-side writer of a shared row in every service and
+still cannot cancel. The cost: a message is computed from the log and the message table at pickup
+(one definer, `app_schedule_notice_student_items`), and "told" means "a message about that notice
+reached the family" (`sending` or `sent`), not "this session was in the text": a session left out of
+a told notice (beyond the horizon then) is later described from the state after that notice
+(defaults row 272).
+
+- `schedule_notice` (+ `schedule_notice_change`, the link of each change to its notice) is written
+  only by `app_schedule_notice_collect` (definer, `system` actor with every branch); the job then
+  files student-kind `schedule_change` requests through `enqueueMessage` (fan-out §3a, rules,
+  consent, quiet hours, rate as for every type: AC5).
+- The window runs from the staff member's first ungathered change (fixed, not sliding), at most
+  `messaging.schedule_change_window_minutes` (default 10) before the message can go; changes older
+  than a day are never gathered (the job or the flag was off).
+- Render values gain `change_kind`, `change_count`, `room_name` (the first item); every item is read
+  through `app_schedule_notice_message_items`. Contract: `architecture.md` §4 "Migrated: schedule
+  change messages (#139)".
 
 ### 3e. The message log and the retry by hand (amendment for #131)
 

@@ -9,7 +9,8 @@
  * REAPPLY_0132) re-applies it last. Every older chain rolls 0130 back first, as `pnpm db:rollback`
  * would (newest first): ROLLBACK_0129 (tests/db/rollback-0129.ts) runs ROLLBACK_0130 first and
  * REAPPLY_0129 (= UP_0129 + REAPPLY_0130) re-applies it last; older chains reach it through 0129
- * (ROLLBACK_0125 runs ROLLBACK_0129 first), so 0132 is reached only through 0130. 0130 adds no audit
+ * (ROLLBACK_0125 runs ROLLBACK_0129 first), so 0132 is reached only through 0130 (and 0133, idx 103,
+ * only through 0132: ROLLBACK_0132 runs ROLLBACK_0133 first). 0130 adds no audit
  * action, so there is nothing to clear; its down script rewrites links ended as `email_changed` to
  * `replaced` itself.
  */

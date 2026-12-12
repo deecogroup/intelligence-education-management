@@ -454,7 +454,8 @@ describe("rollback of 0134 (drizzle/down/0134_payment_reminders.sql)", () => {
                  (select pg_get_constraintdef(oid) like '%''follow_up_task.escalated''%' from pg_constraint where conname = 'audit_log_action_check') as action,
                  (select pg_get_constraintdef(oid) like '%''tuition.overdue_escalated''%' from pg_constraint where conname = 'notification_kind_check') as kind,
                  (select prosrc like '%app_message_tuition_values%' from pg_proc where proname = 'app_message_render_values') as render,
-                 (select prosrc like '%''payment_reminder''%' from pg_proc where proname = 'app_portal_link_create') as link`
+                 (select prosrc like '%''payment_reminder''%' from pg_proc where proname = 'app_portal_link_create') as link,
+                 (select prosrc like '%app_schedule_notice_student_items%' from pg_proc where proname = 'app_message_render_values') as notice`
       )[0];
     class Done extends Error {}
     let out: Record<string, unknown> | undefined;
@@ -481,10 +482,11 @@ describe("rollback of 0134 (drizzle/down/0134_payment_reminders.sql)", () => {
     } finally {
       await pg.end({ timeout: 5 });
     }
-    const on = { col: true, fn: true, action: true, kind: true, render: true, link: true };
+    // notice: 0134 replaces 0133's app_message_render_values and its down script restores 0133's body.
+    const on = { col: true, fn: true, action: true, kind: true, render: true, link: true, notice: true };
     expect(out!.before).toEqual(on);
     expect(out!.refused).toBe("refused");
-    expect(out!.down).toEqual({ col: false, fn: false, action: false, kind: false, render: false, link: false });
+    expect(out!.down).toEqual({ col: false, fn: false, action: false, kind: false, render: false, link: false, notice: true });
     expect(out!.up).toEqual(on);
     expect(ROLLBACK_0134).toBe(`${CLEAR_0134}\n${DOWN_0134}`);
     expect(REAPPLY_0134).toBe(UP_0134);

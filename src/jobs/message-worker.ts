@@ -17,6 +17,9 @@
 //   - usage.count: daily at 01:15, per active tenant, recalculates the active-student counts per
 //     branch for the previous and the current month (usage-count.ts, issue #182); usage.recalculate:
 //     the manual job of `pnpm usage recalculate`, `{ month, tenantId }` only;
+//   - schedule.notices: every minute, per active tenant, gathers closed windows of schedule changes
+//     into notices and files one schedule_change message per affected student (schedule-notices.ts,
+//     issue #139; off unless FEATURE_SCHEDULE_MESSAGES=on);
 //   - auth.signed_out_cleanup: hourly, deletes the ended windows of the per-IP sign-in counters
 //     across centers (db/platform.ts, issue #361);
 //   - ops.queue_alerts: every five minutes, alerts on failed messages and a delivery backlog
@@ -43,6 +46,8 @@ import {
   RENEWAL_SYNC_CRON,
   RENEWAL_SYNC_QUEUE,
   RENEWAL_SYNC_TZ,
+  SCHEDULE_NOTICES_CRON,
+  SCHEDULE_NOTICES_QUEUE,
   SIGNED_OUT_CLEANUP_CRON,
   SIGNED_OUT_CLEANUP_QUEUE,
   SWEEP_CRON,
@@ -67,6 +72,7 @@ import { accrueCommissionTenants } from "./commission-accrual";
 import { expireMakeupTenants } from "./makeup-expiry";
 import { syncOverdueTenants } from "./overdue-sync";
 import { syncRenewalTenants } from "./renewal-sync";
+import { scheduleNoticesTenant, scheduleNoticesTenants } from "./schedule-notices";
 import { countUsageTenants, recalculateUsageTenants } from "./usage-count";
 import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
 
@@ -222,6 +228,17 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     }
   }));
   await boss.schedule(COMMISSION_ACCRUAL_QUEUE, COMMISSION_ACCRUAL_CRON);
+
+  // Schedule change notices (issue #139): closed windows become one message per affected student.
+  await boss.work(SCHEDULE_NOTICES_QUEUE, reported(SCHEDULE_NOTICES_QUEUE, async () => {
+    const total = await scheduleNoticesTenants(
+      await listActiveTenantIds(),
+      (tenantId, name) => log(`schedule.notices: tenant ${tenantId} failed (${name}), next tenant`),
+      (tenantId) => scheduleNoticesTenant(tenantId, { jobs }),
+    );
+    if (total.messages > 0) log(`schedule.notices: ${total.notices} notice(s), ${total.messages} message(s) filed`);
+  }));
+  await boss.schedule(SCHEDULE_NOTICES_QUEUE, SCHEDULE_NOTICES_CRON);
 
   // Per-IP counters across centers (issue #361, ADR 0017): ended windows deleted every hour.
   await boss.work(SIGNED_OUT_CLEANUP_QUEUE, reported(SIGNED_OUT_CLEANUP_QUEUE, async () => {

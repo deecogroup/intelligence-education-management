@@ -71,7 +71,7 @@ describe("portal home", () => {
           children: [child, { studentId: "00000000-0000-4000-8000-000000000002", fullName: "Học viên Hai" }],
           showSwitcher: false,
           child,
-          nextSession: { id: "s", className: "Lớp mẫu", date: "07/12/2026", weekday: 1, startTime: "18:00", endTime: "19:30", cancelled: false, moved: false, makeup: true, branchName: "Chi nhánh mẫu", roomName: null, teacherName: null },
+          nextSession: { id: "s", className: "Lớp mẫu", date: "07/12/2026", weekday: 1, startTime: "18:00", endTime: "19:30", cancelled: false, moved: false, makeup: true, branchName: "Chi nhánh mẫu", roomName: null, teacherName: null, originalDate: null, originalStartTime: null, added: null, roomChanged: false, substitute: false },
           latestLesson: { sessionId: "00000000-0000-4000-8000-0000000000aa", className: "Lớp mẫu", date: "2026-12-03", time: "18:00–19:30", topic: "Chủ đề mẫu", partial: false, exerciseCount: 1, attendance: "present" },
           homework: [{ sessionId: "x", className: "Lớp mẫu", title: "Bài tập mẫu", dueDate: "2026-12-11", inDays: 1 }],
           credits: { available: 2, soonestValidUntil: "2026-12-31" },

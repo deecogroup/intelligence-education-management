@@ -80,6 +80,7 @@ jobs:
       FEATURE_LEAVE_REQUESTS: "on"
       FEATURE_SUBSTITUTES: "on"
       FEATURE_CLOSURE_REPLAN: "on"
+      FEATURE_SCHEDULE_MESSAGES: "on"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -147,6 +148,15 @@ jobs:
         # (#146), so the tab "Lên trình độ" would show nothing. This writes demo-only values into the
         # throwaway database; the shared seed and the tests are untouched.
         run: pnpm exec tsx scripts/design/demo-next-level.mts
+      - name: Add sample schedule changes (so the portal timetable shows its change marks)
+        # Demo database only (#139): moved, other room, substitute and added sessions for the demo
+        # children. Refuses a non-localhost database; the shared seed is not touched.
+        run: pnpm exec tsx scripts/design/demo-schedule-marks.mts
+      - name: Add the parent messages about those changes (so the staff message log shows them)
+        # Demo database only (#139): runs the schedule.notices job and the delivery job once with the fake
+        # channel, so /staff/messages lists the "Thay đổi lịch học" messages with their text. Refuses a
+        # non-localhost database; needs FEATURE_SCHEDULE_MESSAGES=on (set above).
+        run: pnpm exec tsx scripts/design/demo-schedule-messages.mts
       - name: Book one make-up credit into a class session and one into a separate lesson (demo database only)
         # The shared seed has unused make-up credits but no booking (#126), so the booked state, the "Học bù" chip on
         # a roster and the teacher's "Buổi học bù riêng" list and sheet would not show. This adds a second class of a

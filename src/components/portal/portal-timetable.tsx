@@ -1,11 +1,12 @@
-import { CalendarClockIcon, ChevronRightIcon, SchoolIcon, UserRoundXIcon } from "lucide-react";
+import { ArrowRightLeftIcon, CalendarClockIcon, CalendarPlusIcon, ChevronRightIcon, DoorOpenIcon, SchoolIcon, UserRoundIcon, UserRoundXIcon } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ChildSwitcher } from "@/components/shells/child-switcher";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { childHref } from "@/features/portal-timetable/selection";
-import type { PortalSessionView } from "@/features/portal-timetable/format";
+import { hasChangeMark, type PortalSessionView } from "@/features/portal-timetable/format";
 import type { PortalClassView, PortalTimetable } from "@/features/portal-timetable/service";
 import { formatTimeRange } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
@@ -145,7 +146,7 @@ function SessionItem({ item }: { item: PortalSessionView }) {
           {formatTimeRange(item.startTime, item.endTime)}
         </span>
         {item.cancelled && <Badge variant="destructive">{t("sessions.cancelled")}</Badge>}
-        {item.moved && !item.cancelled && <Badge variant="warning">{t("sessions.moved")}</Badge>}
+        {item.moved && !item.cancelled && !item.originalStartTime && <Badge variant="warning">{t("sessions.moved")}</Badge>}
         {item.makeup && <Badge variant="secondary">{t("sessions.makeup")}</Badge>}
       </div>
       <span className="text-sm break-words">{item.className}</span>
@@ -153,6 +154,35 @@ function SessionItem({ item }: { item: PortalSessionView }) {
         {[item.roomName ?? t("noRoom"), item.branchName].join(" · ")}
       </span>
       {item.teacherName && <span className="text-sm break-words text-muted-foreground">{t("sessions.teacher", { name: item.teacherName })}</span>}
+      {hasChangeMark(item) && <ChangeMarks item={item} />}
     </li>
+  );
+}
+
+// #139 AC4: what differs from the plan, as text with an icon (never colour alone), one chip per change.
+function ChangeMarks({ item }: { item: PortalSessionView }) {
+  const t = useTranslations("portalHome.sessions.changes");
+  const marks: { key: string; icon: ReactNode; text: string }[] = [];
+  if (item.originalStartTime && item.originalDate) {
+    marks.push({ key: "moved", icon: <ArrowRightLeftIcon aria-hidden className="size-3.5 shrink-0" />, text: t("movedFrom", { time: item.originalStartTime, date: item.originalDate }) });
+  }
+  if (item.added) {
+    marks.push({ key: "added", icon: <CalendarPlusIcon aria-hidden className="size-3.5 shrink-0" />, text: t(item.added) });
+  }
+  if (item.roomChanged) marks.push({ key: "room", icon: <DoorOpenIcon aria-hidden className="size-3.5 shrink-0" />, text: t("room") });
+  if (item.substitute) marks.push({ key: "substitute", icon: <UserRoundIcon aria-hidden className="size-3.5 shrink-0" />, text: t("substitute") });
+  return (
+    <ul aria-label={t("label")} className="flex flex-wrap gap-1" data-testid="portal-session-changes">
+      {marks.map((m) => (
+        <li
+          key={m.key}
+          data-change={m.key}
+          className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium break-words text-foreground"
+        >
+          {m.icon}
+          {m.text}
+        </li>
+      ))}
+    </ul>
   );
 }

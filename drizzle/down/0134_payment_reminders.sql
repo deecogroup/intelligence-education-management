@@ -3,7 +3,7 @@
 -- by a rollback; remove it by hand, an owner decision, first). Deletes the
 -- tuition.overdue_escalated notifications (in-app notices only; the task keeps its assignee).
 -- Drops the #119 functions, escalated_at with its CHECK and index, and the reminder index, and
--- restores verbatim: 0063's follow_up_task_guard, 0132's app_audit_action_category, 0094's
+-- restores verbatim: 0063's follow_up_task_guard, 0132's app_audit_action_category, 0133's
 -- app_message_render_values, 0040's app_portal_link_create, 0122's notification lists and 0132's
 -- audit action list. Messages already filed keep their rows (occasions such as `d14_20270115`
 -- and `od_20270115` pass 0030's occasion CHECK); after the rollback the worker renders tuition
@@ -89,13 +89,14 @@ BEGIN
 END
 $$;
 
--- 0094's app_message_render_values, verbatim (same signature).
+-- 0133's app_message_render_values, verbatim (same signature; 0133 re-created it with the
+-- schedule_notice columns change_kind, change_count and room_name).
 CREATE OR REPLACE FUNCTION app_message_render_values(p_message_id uuid)
   RETURNS TABLE (related_ok boolean, center_name text, student_name text, class_name text, branch_name text,
                  session_starts_at timestamptz, previous_starts_at timestamptz, due_date date,
                  absence_from date, absence_to date, course_name text, amount_due_vnd bigint,
                  payment_due_date date, sessions_left integer, portal_account_id uuid, cancelled boolean,
-                 class_session_id uuid)
+                 class_session_id uuid, change_kind text, change_count integer, room_name text)
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
   AS $$
@@ -105,6 +106,7 @@ DECLARE
   m record;
   v_class uuid;
   v_session uuid;
+  v_room uuid;
 BEGIN
   IF v_tenant IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'system' THEN
     RAISE EXCEPTION 'message values are read by the message worker (system actor) only'
@@ -152,6 +154,21 @@ BEGIN
   ELSIF m.related_type = 'absence_report' THEN
     SELECT a.from_date, a.to_date INTO absence_from, absence_to
       FROM public.absence_report a WHERE a.tenant_id = v_tenant AND a.id = m.related_id;
+  ELSIF m.related_type = 'schedule_notice' THEN
+    -- 0133 (#139): the first item and the number of items (3).
+    SELECT i.class_id, i.kind, i.previous_starts_at, i.starts_at, i.room_id, (count(*) OVER ())::integer
+      INTO v_class, change_kind, previous_starts_at, session_starts_at, v_room, change_count
+      FROM public.app_schedule_notice_student_items(m.related_id, m.student_id, now()) i
+     ORDER BY LEAST(i.previous_starts_at, i.starts_at), i.class_session_id
+     LIMIT 1;
+    IF v_class IS NOT NULL THEN
+      SELECT c.name INTO class_name FROM public.class c WHERE c.tenant_id = v_tenant AND c.id = v_class;
+    ELSE
+      change_count := 0;
+    END IF;
+    IF v_room IS NOT NULL AND change_kind IN ('moved', 'room') THEN
+      SELECT r.name INTO room_name FROM public.room r WHERE r.tenant_id = v_tenant AND r.id = v_room;
+    END IF;
   END IF;
   IF v_session IS NOT NULL THEN
     SELECT cs.class_id, cs.starts_at INTO v_class, session_starts_at

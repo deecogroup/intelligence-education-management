@@ -3956,6 +3956,86 @@ export const scheduleChange = pgTable(
 );
 
 /**
+ * A schedule notice (#139, migration 0133): the schedule changes one staff member made at one
+ * branch within the combining window (setting `messaging.schedule_change_window_minutes`, defaults
+ * row 60), gathered once the window has closed by the job `schedule.notices`
+ * (`app_schedule_notice_collect`, the only writer). Parent messages of type `schedule_change` are
+ * about a notice (`related_type` `schedule_notice`): one per affected student, listing what
+ * changed for that student since the family was last told. Platform-written, read by the `system`
+ * actor and the owner and branch managers of the branch (who read messages); never updated or
+ * deleted (goes with its tenant).
+ */
+export const scheduleNotice = pgTable(
+  "schedule_notice",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    /** Who made the changes (schedule_change.changed_by); NULL when unknown or the login was deleted. */
+    changedBy: uuid("changed_by"),
+    /** The first change's `changed_at`. */
+    windowStartsAt: timestamp("window_starts_at", { withTimezone: true }).notNull(),
+    /** windowStartsAt + the window: changes up to (not including) this instant are combined. */
+    windowEndsAt: timestamp("window_ends_at", { withTimezone: true }).notNull(),
+    /** When the job gathered it; with `id`, the order "later notice" uses (clock time, under the tenant's lock). */
+    formedAt: timestamp("formed_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    unique("schedule_notice_tenant_id_id_key").on(t.tenantId, t.id),
+    unique("schedule_notice_tenant_id_branch_key").on(t.tenantId, t.id, t.branchId),
+    foreignKey({
+      name: "schedule_notice_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Migration: ON DELETE SET NULL (changed_by).
+    foreignKey({
+      name: "schedule_notice_changed_by_fk",
+      columns: [t.tenantId, t.changedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("set null"),
+    // The worker's "a later notice of this branch" and "notices before this one" reads.
+    index("schedule_notice_tenant_branch_formed_idx").on(t.tenantId, t.branchId, t.formedAt),
+    index("schedule_notice_tenant_changed_by_idx").on(t.tenantId, t.changedBy).where(sql`${t.changedBy} is not null`),
+    check("schedule_notice_window_check", sql`${t.windowEndsAt} > ${t.windowStartsAt}`),
+  ],
+);
+
+/**
+ * Which notice each schedule change went into (#139, 0133): at most one notice per change (the
+ * key), so a change is gathered once. Written only by `app_schedule_notice_collect` with its
+ * notice; the schedule_change log itself stays append-only and unchanged.
+ */
+export const scheduleNoticeChange = pgTable(
+  "schedule_notice_change",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    scheduleChangeId: uuid("schedule_change_id").notNull(),
+    noticeId: uuid("notice_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "schedule_notice_change_pkey", columns: [t.tenantId, t.scheduleChangeId] }),
+    foreignKey({
+      name: "schedule_notice_change_notice_fk",
+      columns: [t.tenantId, t.noticeId, t.branchId],
+      foreignColumns: [scheduleNotice.tenantId, scheduleNotice.id, scheduleNotice.branchId],
+    }).onDelete("cascade"),
+    // The log row goes with its class (schedule_change_class_fk cascade); its link goes with it.
+    foreignKey({
+      name: "schedule_notice_change_change_fk",
+      columns: [t.tenantId, t.scheduleChangeId],
+      foreignColumns: [scheduleChange.tenantId, scheduleChange.id],
+    }).onDelete("cascade"),
+    index("schedule_notice_change_tenant_notice_idx").on(t.tenantId, t.noticeId),
+  ],
+);
+
+/**
  * A room booked outside a class (spec 03): placement test, trial, separate make-up session,
  * meeting or event. Never overlaps another live booking or a class session that is not cancelled
  * in the same room (trigger + advisory lock per room, not an exclusion constraint: 0086). An
@@ -4443,7 +4523,9 @@ export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
  * message's branch and belongs to the student (app_message_related_belongs, 0030); the worker
  * re-checks before rendering and records `related_mismatch` (ADR 0011 §3).
  * `student`: the student themselves (consent request); `enrolment`; `class_session`,
- * `lesson_report` and `exercise` (the student is on the class roster); `absence_report`.
+ * `lesson_report` and `exercise` (the student is on the class roster); `absence_report`;
+ * `schedule_notice` (0133, #139: the schedule changes one staff member made within the combining
+ * window; only the system job files messages about it).
  */
 export const MESSAGE_RELATED_TYPES = [
   "student",
@@ -4452,6 +4534,7 @@ export const MESSAGE_RELATED_TYPES = [
   "lesson_report",
   "exercise",
   "absence_report",
+  "schedule_notice",
 ] as const;
 export type MessageRelatedType = (typeof MESSAGE_RELATED_TYPES)[number];
 /**
@@ -4469,7 +4552,8 @@ export const MESSAGE_RELATED_TYPE_OF = {
   renewal_reminder: "enrolment",
   makeup_confirmation: "class_session",
   makeup_reminder: "class_session",
-  schedule_change: "class_session",
+  /** 0133 (#139): one message per student and notice, combining every change of the notice. */
+  schedule_change: "schedule_notice",
   consent_request: "student",
   trial_confirmation: "class_session",
 } as const satisfies Record<MessageType, MessageRelatedType>;

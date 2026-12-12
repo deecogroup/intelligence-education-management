@@ -25,6 +25,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_CLOSURE_REPLAN: "yes" })).toThrow();
   });
 
+  it("switches the schedule change messages (#139) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_SCHEDULE_MESSAGES).toBe("off");
+    expect(parseEnv({ FEATURE_SCHEDULE_MESSAGES: "on" }).FEATURE_SCHEDULE_MESSAGES).toBe("on");
+    expect(() => parseEnv({ FEATURE_SCHEDULE_MESSAGES: "yes" })).toThrow();
+  });
+
   it("switches the student move (#144) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_STUDENT_MOVE).toBe("off");
     expect(parseEnv({ FEATURE_STUDENT_MOVE: "on" }).FEATURE_STUDENT_MOVE).toBe("on");

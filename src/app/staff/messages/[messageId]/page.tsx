@@ -139,6 +139,8 @@ async function MessagePageContent({ params, searchParams }: Pick<PageProps<"/sta
             <Link href={m.related.href} className="text-primary-text underline-offset-4 hover:underline" data-testid="message-related-link">
               {m.related.label}
             </Link>
+          ) : m.related.label ? (
+            <span data-testid="message-related-label">{m.related.label}</span>
           ) : (
             <span data-testid="message-related-missing">{t("detail.relatedMissing")}</span>
           )}

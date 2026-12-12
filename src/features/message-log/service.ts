@@ -315,6 +315,13 @@ async function resolveRelated(tx: Tx, ctx: PermissionContext, m: DetailDb, tz: s
       if (!row?.student_id) return gone;
       return { type: "absence_report", id: rid, label: row.name, href: `/staff/students/${row.student_id}/absences` };
     }
+    case "schedule_notice": {
+      // The notice has no page: its label is the time the changes were gathered (#139).
+      const row = await one(sql`select to_char(sn.formed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as starts_at
+          from schedule_notice sn where sn.tenant_id = ${tenant}::uuid and sn.id = ${rid}::uuid`);
+      if (!row?.starts_at) return gone;
+      return { type: "schedule_notice", id: rid, label: at(row.starts_at), href: null };
+    }
     case "student": {
       const row = await one(sql`select s.id as student_id, s.full_name as name from student s
          where s.tenant_id = ${tenant}::uuid and s.id = ${rid}::uuid`);

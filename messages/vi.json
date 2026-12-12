@@ -2562,6 +2562,14 @@
       "moved": "Đổi lịch",
       "makeup": "Học bù",
       "teacher": "Giáo viên: {name}",
+      "changes": {
+        "label": "Thay đổi so với lịch ban đầu",
+        "movedFrom": "Dời từ {time} {date}",
+        "added": "Buổi học thêm",
+        "replacement": "Buổi học thêm vào cuối lịch",
+        "room": "Đổi phòng",
+        "substitute": "Giáo viên dạy thay"
+      },
       "emptyTitle": "Chưa có buổi học sắp tới",
       "emptyChild": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
       "emptySelf": "Buổi học sẽ hiện ở đây khi trung tâm xếp lịch. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
@@ -3439,6 +3447,14 @@
       "recipient_window_hours": {
         "label": "Khoảng thời gian tính số tin nhắn tối đa",
         "help": "Số giờ gần nhất dùng để đếm số tin nhắn đã gửi cho một số điện thoại. Ví dụ: 24 giờ."
+      },
+      "schedule_change_window_minutes": {
+        "label": "Gộp thay đổi lịch học vào một tin nhắn trong",
+        "help": "Các thay đổi lịch học do cùng một người làm trong số phút này, tính từ thay đổi đầu tiên, được gửi chung trong một tin nhắn cho mỗi học viên. Ví dụ: 10 phút."
+      },
+      "schedule_change_horizon_days": {
+        "label": "Chỉ gửi tin về buổi học trong vòng",
+        "help": "Không gửi tin nhắn về buổi học còn xa hơn số ngày này kể từ hôm nay. Lịch học trên cổng phụ huynh vẫn cập nhật. Ví dụ: 60 ngày."
       },
       "makeup_reminder_hours_before": {
         "label": "Nhắc buổi học bù trước giờ học",
@@ -6627,7 +6643,8 @@
         "exercise": "Bài tập",
         "enrolment": "Ghi danh",
         "absence_report": "Đơn xin nghỉ",
-        "student": "Học viên"
+        "student": "Học viên",
+        "schedule_notice": "Thay đổi lịch học"
       },
       "reason": "Lý do gửi lỗi",
       "notFound": "Không tìm thấy tin nhắn này."
