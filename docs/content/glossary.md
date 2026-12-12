@@ -272,6 +272,12 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `reviewQueue` | Cần xử lý | Hàng đợi | Fallback queue for unclear reports. |
 | `makeUpCredit` | Lượt học bù | Credit, buổi bù | |
 | `makeUpSession` | Buổi học bù | | |
+| `makeUpSeparateLesson` | Buổi học bù riêng | Buổi bù riêng lẻ, lớp bù | A make-up lesson that is not a session of a class: a room and a teacher booked for the credit only (#126). Always "buổi học bù riêng", never "lớp bù". Tab name: "Buổi học cùng khóa" (a session of a class of the same course) / "Buổi học bù riêng". |
+| `makeUpSchedule` | Xếp lịch học bù | Đặt lịch bù | Button on an unused credit and the dialog title (#126). Submit: "Xếp lịch". |
+| `makeUpReschedule` | Đổi lịch | Dời lịch | Button on a scheduled credit and its dialog (#126): the credit goes to another session or lesson. An exception to "Dời" for sessions: here the credit changes place, no session is moved. |
+| `makeUpUnschedule` | Hủy lịch | Xóa lịch | Button on a scheduled credit (#126), with the confirmation "Hủy lịch học bù". The credit returns to "Chưa dùng". Same pattern as "Hủy lịch học thử". |
+| `makeUpTag` | Học bù | | The chip on a roster or attendance sheet for a student who is there on a make-up credit. |
+| `makeUpMark` | Điểm danh học bù | | Teacher sheet of a separate make-up lesson: "Có mặt" / "Vắng". |
 
 **Attendance status** (`attendanceStatus`, defaults #1)
 

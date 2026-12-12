@@ -54,7 +54,16 @@ export type TeacherClashWith =
   /** Anything else (another branch above all): no detail at all. */
   | { kind: "busy" };
 
-export type StudentClashWith = { classSessionId: string; classId: string; className: string; classCode: string; startsAt: string; endsAt: string };
+export type StudentClashWith = {
+  classSessionId: string;
+  classId: string;
+  className: string;
+  classCode: string;
+  startsAt: string;
+  endsAt: string;
+  /** #126: the other lesson is a separate make-up lesson (a room booking; `classSessionId` and `classId` are its id, the names are empty). */
+  separateMakeup?: boolean;
+};
 
 export type Clash = ClashBase &
   (

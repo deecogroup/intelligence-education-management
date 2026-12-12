@@ -2684,6 +2684,50 @@ async function deleteMakeupRowsOf(t: SeedCenter, classId: string, studentIds: st
 }
 
 /**
+ * Removes what make-up scheduling (issue #126) made for these students: the one-day places in classes, the
+ * credits, the separate-lesson bookings the credits pointed at, their audit entries and messages. Call it
+ * before deleteRosterFixture of the home and target classes (a place references its credit, a mark its credit).
+ */
+export async function deleteMakeupSchedulingOf(t: SeedCenter, studentIds: string[]): Promise<void> {
+  if (studentIds.length === 0) return;
+  await deleteMessagesOf(t, studentIds);
+  await asOwner(t, (tx) => tx.execute(sql`delete from class_enrolment where student_id in ${studentIds} and makeup_credit_id is not null`));
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove make-up fixture rows (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log", "makeup_credit", "makeup_credit_withheld", "room_booking"], async (q) => {
+    const credits = (await q`select id::text, scheduled_room_booking_id::text as booking from makeup_credit where tenant_id = ${t.id} and student_id in ${q(studentIds)}`) as unknown as { id: string; booking: string | null }[];
+    const ids = credits.map((c) => c.id);
+    const bookings = credits.map((c) => c.booking).filter((b): b is string => b !== null);
+    if (ids.length > 0) await q`delete from audit_log where tenant_id = ${t.id} and action like 'makeup_credit.%' and entity_id in ${q(ids)}`;
+    await q`delete from makeup_credit_withheld where tenant_id = ${t.id} and student_id in ${q(studentIds)}`;
+    await q`delete from makeup_credit where tenant_id = ${t.id} and student_id in ${q(studentIds)}`;
+    if (bookings.length > 0) {
+      await q`delete from audit_log where tenant_id = ${t.id} and entity_type = 'room_booking' and entity_id in ${q(bookings)}`;
+      await q`delete from room_booking where tenant_id = ${t.id} and id in ${q(bookings)}`;
+    }
+  });
+}
+
+/** Moves a booking `minutes` earlier (the owner's context): a lesson that is already under way, which the screens cannot book. */
+export async function moveBookingEarlier(t: SeedCenter, bookingId: string, minutes: number): Promise<void> {
+  await asOwner(t, (tx) =>
+    tx.execute(sql`update room_booking set starts_at = starts_at - make_interval(mins => ${minutes}), ends_at = ends_at - make_interval(mins => ${minutes}) where id = ${bookingId}`),
+  );
+}
+
+/** The credit's status and what it points at (the owner's context). */
+export async function makeupCreditPlace(t: SeedCenter, creditId: string): Promise<{ status: string; classSessionId: string | null; roomBookingId: string | null }> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select status, scheduled_class_session_id::text as "classSessionId", scheduled_room_booking_id::text as "roomBookingId" from makeup_credit where id = ${creditId}`)) as unknown as {
+      status: string;
+      classSessionId: string | null;
+      roomBookingId: string | null;
+    }[];
+    return r;
+  });
+}
+
+/**
  * Serialises tests that change the tenant-wide make-up settings (exclusive) against tests that rely on
  * their defaults (shared): the phone and desktop projects run in parallel. A session advisory lock on a
  * dedicated connection, held while `fn` runs.

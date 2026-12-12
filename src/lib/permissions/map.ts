@@ -66,6 +66,20 @@ export const PERMISSION_RESOURCES = [
    */
   "makeup_credits",
   /**
+   * Scheduling a make-up credit into a session of another class or a separate make-up lesson,
+   * moving it and unbooking it (issue #126, migration 0132). Owner all branches, branch managers and
+   * sales their branches; the accountant (who reads credits) and HR and teachers: none (403, audited).
+   * Same as makeup_credit_update, class_enrolment_plan_* and the room_booking writes.
+   */
+  "makeup_scheduling",
+  /**
+   * Who is booked into a separate make-up lesson and marking them attended or not (issue #126,
+   * migration 0132): the owner, branch managers of the branch, and the booking's teacher (`own`:
+   * room_booking.teacher_id is the caller's profile; the definers app_makeup_booking_roster and
+   * app_makeup_booking_mark decide per row). Others: none.
+   */
+  "makeup_booking_marks",
+  /**
    * The message log (issue #131, migration 0096): every message sent, held, skipped or failed
    * with its cost, its text and related record, and the one retry by hand of a failed message.
    * Owner and branch managers of the branch (read and write); accountant, HR, sales and teachers:
@@ -373,6 +387,15 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // Issue #125: tests/db/makeup-credits.test.ts keeps this entry and makeup_credit_select /
   // makeup_credit_insert (makeup_credit_exception_role) in agreement for all six roles.
   makeup_credits: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
+  // Issue #126: tests/db/makeup-scheduling.test.ts keeps these entries and the 0132 definers in agreement.
+  makeup_scheduling: {
+    read: { owner: "all", branch_manager: "branch", sales: "branch" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
+  },
+  makeup_booking_marks: {
+    read: { owner: "all", branch_manager: "branch", teacher: "own" },
+    write: { owner: "all", branch_manager: "branch", teacher: "own" },
+  },
   // Issue #131: tests/db/message-log.test.ts keeps this entry and message_select / message_update
   // (0096) in agreement for all six roles.
   message_log: {

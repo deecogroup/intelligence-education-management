@@ -36,6 +36,7 @@ import type { LeadTrial } from "@/features/trials/types";
 import { listMakeupCredits } from "@/features/makeup-credits/service";
 import type { MakeupCreditsView } from "@/features/makeup-credits/types";
 import { MakeupCreditsSection } from "./makeup-credits-section";
+import { makeupSchedulingEnabled } from "@/features/makeup-credits/scheduling-flag";
 import { MessagesSection } from "./messages-section";
 import { AssessmentsSection } from "./assessments-section";
 import { listStudentAssessments, type StudentAssessment } from "@/features/assessments/service";
@@ -113,11 +114,16 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
         : null;
     // Make-up credits (issue #125): the student-records readers; the exception reason and form only for managers.
     const makeup = can(session, "read", "makeup_credits", p.branchId) ? await listMakeupCredits(tx, session, p.id) : null;
+    // Make-up scheduling (issue #126): the buttons only for a scheduler of the branch, flag on.
+    const makeupScheduling =
+      makeup && makeupSchedulingEnabled() && can(session, "write", "makeup_scheduling", p.branchId)
+        ? { role: session.role, consentGranted: await messagesConsentGranted(tx, session, p.id) }
+        : null;
     // Messages (issue #131): owner and branch managers only; for everyone else the section is absent.
     const messages = can(session, "read", "message_log", p.branchId) ? await listStudentMessages(session, p.id, null, undefined, { tx }) : null;
     // Test results (issue #173 AC3): the student-records roles of the branch (row security returns nothing to anyone else).
     const assessments = can(session, "read", "class_assessments", p.branchId) ? await listStudentAssessments(tx, session, p.id) : null;
-    return { p, timeZone, makeup, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking };
+    return { p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking };
   });
   if (!profile) notFound();
   return (
@@ -125,6 +131,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       profile={profile.p}
       timeZone={profile.timeZone}
       makeup={profile.makeup}
+      makeupScheduling={profile.makeupScheduling}
       assessments={profile.assessments}
       messages={profile.messages}
       schedules={profile.schedules}
@@ -173,6 +180,7 @@ function Profile({
   profile: p,
   timeZone,
   makeup,
+  makeupScheduling,
   assessments,
   messages,
   schedules,
@@ -200,6 +208,8 @@ function Profile({
   timeZone: string;
   /** Make-up credits (issue #125); null for roles that read none. */
   makeup: MakeupCreditsView | null;
+  /** The schedule buttons' inputs (issue #126); null unless the viewer may schedule make-ups here and the flag is on. */
+  makeupScheduling: { role: StaffRole; consentGranted: boolean } | null;
   /** Test results (issue #173); null for roles that read none. */
   assessments: StudentAssessment[] | null;
   /** The student's latest messages (issue #131); null for roles that read no message log. */
@@ -516,7 +526,7 @@ function Profile({
         </Section>
         {makeup ? (
           <Section title={tm("title")} testId="profile-makeup-credits" className="lg:col-span-2">
-            <MakeupCreditsSection view={makeup} />
+            <MakeupCreditsSection view={makeup} timeZone={timeZone} scheduling={makeupScheduling ? { ...makeupScheduling, studentName: p.fullName } : null} />
           </Section>
         ) : null}
         {assessments ? (

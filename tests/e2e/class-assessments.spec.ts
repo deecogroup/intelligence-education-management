@@ -56,7 +56,9 @@ test.afterAll(async () => {
 
 /** A fixture class of teacher 1 at branch 1 with two roster students and one session today. */
 async function classFixture(label: string) {
-  const startsAt = new Date(Date.now() + 60 * 60_000);
+  // The session starts now, so it is always on the current local day: the add-test form defaults to the
+  // tenant's today, and an offset such as "+ 60 minutes" would make f.today tomorrow between 23:00 and 24:00.
+  const startsAt = new Date();
   const code = `E2E-AS-${label}-${Date.now().toString(36)}`.slice(0, 30);
   const today = todayIn(VN, startsAt);
   const f = await insertTimetableFixture(SEED.A, {

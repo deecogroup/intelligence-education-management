@@ -518,6 +518,18 @@ export const AUDIT_ACTIONS = [
   "makeup_credit.expired",
   /** An unused credit was cancelled because its attendance mark was corrected (actor = who corrected it). */
   "makeup_credit.cancelled",
+  /**
+   * Make-up scheduling (#126, migration 0132). Staff booked the credit into a session of another
+   * class (a one-day `makeup` place) or a separate make-up session (a `room_booking`); `moved`
+   * when it was already booked elsewhere.
+   */
+  "makeup_credit.scheduled",
+  /** Staff unbooked a booked credit (it is available again; the make-up place is removed). */
+  "makeup_credit.unscheduled",
+  /** The make-up was taken: present or late on the make-up place, or marked attended on the separate session (actor = who saved). */
+  "makeup_credit.used",
+  /** The student did not come (absent or excused on the make-up), or a mark was corrected: the credit is available again. */
+  "makeup_credit.released",
   // Teacher pay rates (#141, migration 0089). Entity = the `pay_rate`, branch = the rate's branch
   // (one row per branch: "all branches" writes one entry per row, so the branch rule of the pay
   // family applies). Metadata: the teacher's id, scope, course id, unit, amounts in VND and dates;
@@ -843,6 +855,11 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "makeup_credit.granted": "tuition",
   "makeup_credit.expired": "tuition",
   "makeup_credit.cancelled": "tuition",
+  // Make-up scheduling (migration 0132): the same readers.
+  "makeup_credit.scheduled": "tuition",
+  "makeup_credit.unscheduled": "tuition",
+  "makeup_credit.used": "tuition",
+  "makeup_credit.released": "tuition",
   // Teacher pay rates (migration 0089): the pay readers of the rate's branch.
   "pay_rate.created": "pay",
   "pay_rate.changed": "pay",
@@ -963,7 +980,7 @@ export type ClashOverrideReasonCode = (typeof CLASH_OVERRIDE_REASON_CODES)[numbe
 export const OVERRIDABLE_CLASH_KINDS = ["teacher", "student"] as const;
 
 /** What the override was given with (`class.clash_overridden` metadata.via; TypeScript only, later stories add values). */
-export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned", "session_flag_cleared", "student_moved", "opening_confirmed", "next_level_confirmed"] as const;
+export const CLASH_OVERRIDE_VIA = ["class_created", "class_updated", "trial_booked", "session_moved", "session_added", "substitute_assigned", "session_flag_cleared", "student_moved", "opening_confirmed", "next_level_confirmed", "makeup_scheduled"] as const;
 
 /**
  * Why a session is flagged for fixing by hand after a closure re-plan (#102 AC3; audit metadata

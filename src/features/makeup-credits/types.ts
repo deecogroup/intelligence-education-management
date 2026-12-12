@@ -8,6 +8,18 @@ export const EXCEPTION_REASON_MAX = 500;
 export const GRANTABLE_DAYS = 120;
 export const GRANTABLE_LIMIT = 50;
 
+/** The make-up of a scheduled or used credit (#126). Times are UTC ISO strings. */
+export type MakeupCreditPlace = {
+  kind: "session" | "separate";
+  startsAt: string;
+  endsAt: string;
+  /** `CODE · name` of the class for a session; null for a separate lesson. */
+  classLabel: string | null;
+  roomName: string | null;
+  /** Not started yet: it can be moved or unbooked. */
+  upcoming: boolean;
+};
+
 export type MakeupCreditRow = {
   id: string;
   version: number;
@@ -24,6 +36,8 @@ export type MakeupCreditRow = {
   expired: boolean;
   /** Local date of the make-up session while scheduled or used. */
   scheduledOn: string | null;
+  /** Where the make-up is while scheduled or used (issue #126): a class's session or a separate lesson. */
+  scheduled: MakeupCreditPlace | null;
   usedAt: string | null;
   expiredAt: string | null;
   cancelledAt: string | null;

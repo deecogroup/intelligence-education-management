@@ -4,6 +4,7 @@ import { CheckCheckIcon, MessageSquarePlusIcon, RotateCwIcon } from "lucide-reac
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useMemo, useRef, useState, useTransition } from "react";
+import { MakeupTag } from "@/components/makeup-tag";
 import { TrialTag } from "@/components/trial-tag";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -281,6 +282,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                       <span className="font-medium break-words" id={`${ids}-name-${i}`}>
                         {r.fullName}
                         {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+                        {r.tag === "makeup" && <MakeupTag className="ml-2 align-middle" />}
                         {r.announced && (
                           <Badge variant="outline" className="ml-2 align-middle" data-testid="attendance-announced">
                             {t("announcedAbsence")}
@@ -571,6 +573,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                   <TableCell className="font-medium">
                     {r.fullName}
                     {r.tag === "trial" && <TrialTag className="ml-2" />}
+                    {r.tag === "makeup" && <MakeupTag className="ml-2" />}
                   </TableCell>
                   <TableCell className="tabular-nums">{r.studentCode}</TableCell>
                   <TableCell>{r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}</TableCell>
@@ -586,6 +589,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                   <span className="min-w-0 font-medium break-words">
                     {r.fullName}
                     {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+                    {r.tag === "makeup" && <MakeupTag className="ml-2 align-middle" />}
                   </span>
                   {r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}
                 </div>

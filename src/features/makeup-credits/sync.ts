@@ -66,6 +66,60 @@ export async function syncMakeupMarks(
   return rows;
 }
 
+export type MakeupPlaceSyncRow = { studentId: string; creditId: string; outcome: "used" | "released" };
+
+type PlaceSyncDbRow = {
+  student_id: string;
+  enrolment_id: string;
+  credit_id: string;
+  class_enrolment_id: string;
+  outcome: "used" | "released";
+  kind: MakeupCreditKind;
+  mark: "present" | "late" | "absent" | "excused";
+};
+
+/**
+ * Attendance on a make-up place moves the credit it spends (#126 AC4, architecture.md §4 "Migrated:
+ * make-up scheduling"): present or late -> used, absent or excused -> available (also from used,
+ * when a mark is corrected). Calls app_makeup_credit_sync_places once for the students whose mark
+ * was inserted or changed and writes one `makeup_credit.used` / `.released` entry per row. Call it
+ * inside the save's savepoint right after syncMakeupMarks; it returns nothing for a session
+ * without make-up places. A database refusal propagates (23514 makeup_place_credit_moved).
+ */
+export async function syncMakeupPlaces(
+  tx: Tx,
+  session: MakeupSyncSession,
+  studentIds: readonly string[],
+  request?: AuditRequest,
+): Promise<MakeupPlaceSyncRow[]> {
+  if (studentIds.length === 0) return [];
+  const ids = sql`array[${sql.join(studentIds.map((id) => sql`${id}`), sql`, `)}]::uuid[]`;
+  const raw = (await tx.execute(
+    sql`select student_id, enrolment_id, credit_id, class_enrolment_id, outcome, kind, mark
+          from app_makeup_credit_sync_places(${session.sessionId}::uuid, ${ids})`,
+  )) as unknown as PlaceSyncDbRow[];
+  for (const r of raw) {
+    const common = {
+      enrolmentId: r.enrolment_id,
+      studentId: r.student_id,
+      kind: r.kind,
+      target: "place" as const,
+      classId: session.classId,
+      roomBookingId: null,
+      makeupOn: session.missedOn,
+    };
+    await writeAudit(tx, {
+      action: r.outcome === "used" ? "makeup_credit.used" : "makeup_credit.released",
+      entityType: "makeup_credit",
+      entityId: r.credit_id,
+      branchId: session.branchId,
+      metadata: r.outcome === "used" ? common : { ...common, mark: r.mark === "absent" ? "absent" : "excused" },
+      request,
+    });
+  }
+  return raw.map((r) => ({ studentId: r.student_id, creditId: r.credit_id, outcome: r.outcome }));
+}
+
 /** One audit entry per row that changed something; `existing` and `not_eligible` write nothing. */
 export async function auditMakeupSync(tx: Tx, session: MakeupSyncSession, rows: readonly MakeupSyncRow[], request?: AuditRequest): Promise<void> {
   const base = { branchId: session.branchId, request };

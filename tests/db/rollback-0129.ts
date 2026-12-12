@@ -8,7 +8,8 @@
  * REAPPLY_0130) re-applies it last. Every older chain rolls 0129 back first, as `pnpm db:rollback`
  * would (newest first): ROLLBACK_0125 (tests/db/rollback-0125.ts) runs ROLLBACK_0129 first and
  * REAPPLY_0125 (= UP_0125 + REAPPLY_0129) re-applies it last, and every older chain goes through
- * them. 0129 adds no audit action and stores no data: nothing to clear.
+ * them. 0132 (make-up scheduling, #126, idx 102) is reached only through 0130 (ROLLBACK_0130
+ * runs ROLLBACK_0132 first). 0129 adds no audit action and stores no data: nothing to clear.
  *
  * Locks (#417): DOWN_0129 and UP_0129 drop and create a trigger and policies, so every chain through
  * 0129 (everything from 0125 down) holds ACCESS EXCLUSIVE locks on enrolment, tenant_setting, course

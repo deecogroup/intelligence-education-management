@@ -23,6 +23,7 @@ import { REAPPLY_0124, ROLLBACK_0124 } from "./rollback-0124";
 import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
 import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
 import { DOWN_0130, REAPPLY_0130, ROLLBACK_0130, UP_0130 } from "./rollback-0130";
+import { DOWN_0132, REAPPLY_0132, ROLLBACK_0132, UP_0132 } from "./rollback-0132";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -420,8 +421,11 @@ describe("rollback of 0130", () => {
     expect(REAPPLY_0124.endsWith(`\n${REAPPLY_0125}`)).toBe(true);
     expect(ROLLBACK_0124.split(DOWN_0130).length).toBe(2);
     expect(REAPPLY_0124.split(UP_0130).length).toBe(2);
-    expect(REAPPLY_0130).toBe(UP_0130);
-    expect(ROLLBACK_0130).toBe(DOWN_0130);
+    // 0132 (#126, idx 102) is newer: ROLLBACK_0130 runs it first, REAPPLY_0130 re-applies it last.
+    expect(ROLLBACK_0130).toBe(`${ROLLBACK_0132}\n${DOWN_0130}`);
+    expect(REAPPLY_0130).toBe(`${UP_0130}\n${REAPPLY_0132}`);
+    expect(ROLLBACK_0124.split(DOWN_0132).length).toBe(2);
+    expect(REAPPLY_0124.split(UP_0132).length).toBe(2);
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(ROLLBACK_0124);
       const mid = await state(tx);
