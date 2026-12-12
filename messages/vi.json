@@ -7475,7 +7475,7 @@
       "message_viewed": "Xem nội dung tin nhắn",
       "message_retried": "Gửi lại tin nhắn lỗi",
       "setting_changed": "Đổi quy định của trung tâm",
-      "message_setting_changed": "Bật hoặc tắt một loại tin nhắn",
+      "message_setting_changed": "Đổi cách gửi hoặc bật, tắt một loại tin nhắn",
       "registration_form_printed": "In phiếu ghi danh",
       "refund_requested": "Đề nghị hoàn học phí",
       "refund_approved": "Duyệt hoàn học phí",
@@ -7583,7 +7583,11 @@
       "waiting_list_offer_cleared": "Bỏ đánh dấu đã mời ghi danh",
       "waiting_list_placed": "Xếp học viên trong danh sách chờ vào lớp",
       "class_opening_confirmed": "Xác nhận mở lớp và tạo buổi học",
-      "class_next_level_confirmed": "Xác nhận đề xuất lớp lên trình độ"
+      "class_next_level_confirmed": "Xác nhận đề xuất lớp lên trình độ",
+      "message_template_saved": "Lưu mẫu tin nhắn",
+      "message_template_reset": "Dùng lại mẫu tin nhắn có sẵn",
+      "message_approved": "Duyệt tin nhắn chờ duyệt",
+      "message_discarded": "Bỏ tin nhắn chờ duyệt"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -7592,6 +7596,7 @@
       "user_branch": "Chi nhánh của nhân viên",
       "tenant_setting": "Quy định của trung tâm",
       "message_setting": "Cài đặt tin nhắn",
+      "message_template": "Mẫu tin nhắn",
       "session": "Phiên đăng nhập",
       "import_job": "Lần nhập từ Excel",
       "portal_account": "Tài khoản cổng thông tin",
