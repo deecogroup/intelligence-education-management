@@ -185,7 +185,7 @@ const NEEDED: Record<MessageType, string[]> = {
   renewal_reminder: ["center_name", "course_name", "sessions_left", "student_name"],
   makeup_confirmation: ["branch_name", "center_name", "class_name", "portal_account_id", "session_starts_at", "student_name"],
   makeup_reminder: ["branch_name", "center_name", "class_name", "session_starts_at", "student_name"],
-  // 0131 (#139): about a schedule_notice, values from its items; tested in schedule-notices.test.ts.
+  // 0133 (#139): about a schedule_notice, values from its items; tested in schedule-notices.test.ts.
   schedule_change: [],
   consent_request: ["center_name", "portal_account_id", "student_name"],
   // 0094 (#154): as the make-up reminder; no portal link (a lead's family has no account yet).
@@ -293,7 +293,7 @@ describe("app_message_render_values (system actor only)", () => {
     const r = await inRolledBack(staff("owner"), async (tx) => {
       const out: { type: string; how: string; got: Values[] }[] = [];
       let n = 100;
-      // schedule_change (about a schedule_notice since 0131): schedule-notices.test.ts.
+      // schedule_change (about a schedule_notice since 0133): schedule-notices.test.ts.
       for (const type of MESSAGE_TYPES.filter((t) => t !== "schedule_change")) {
         const p = await pick(tx, MESSAGE_RELATED_TYPE_OF[type]);
         const otherBranch = A.branches.map((b) => b.id).find((b) => b !== p.branch_id)!;
@@ -464,7 +464,7 @@ describe("app_message_render_values (system actor only)", () => {
       await setRequestContext(tx, system());
       const out: Record<string, string | null> = {};
       let n = 600;
-      // schedule_change (also a link type) is about a schedule_notice since 0131: schedule-notices.test.ts.
+      // schedule_change (also a link type) is about a schedule_notice since 0133: schedule-notices.test.ts.
       for (const type of ["absent_notice", "makeup_reminder", "makeup_confirmation"] as const) {
         const id = msgId(++n);
         await tx.execute(insertMessage(id, type, q));

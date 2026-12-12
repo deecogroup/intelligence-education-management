@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { NotTeacherState, NoTeacherProfileState } from "@/components/timetable/teacher-states";
+import { MakeupTag } from "@/components/makeup-tag";
 import { TrialTag } from "@/components/trial-tag";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -146,6 +147,7 @@ async function TeacherSession({ params }: Pick<PageProps<"/teacher/sessions/[ses
                   <span className="min-w-0 break-words">
                     {r.fullName}
                     {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+                    {r.tag === "makeup" && <MakeupTag className="ml-2 align-middle" />}
                   </span>
                 </li>
               ))}

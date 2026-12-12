@@ -114,6 +114,11 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "makeup_credit.granted",
         "makeup_credit.expired",
         "makeup_credit.cancelled",
+        // 0132 (#126): make-up scheduling, the same readers.
+        "makeup_credit.scheduled",
+        "makeup_credit.unscheduled",
+        "makeup_credit.used",
+        "makeup_credit.released",
         // 0089 (#141): pay rates carry a teacher's rate (pay family).
         "pay_rate.created",
         "pay_rate.changed",

@@ -4,6 +4,7 @@ import { CheckCheckIcon, MessageSquarePlusIcon, RotateCwIcon } from "lucide-reac
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useMemo, useRef, useState, useTransition } from "react";
+import { MakeupTag } from "@/components/makeup-tag";
 import { TrialTag } from "@/components/trial-tag";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import {
   CORRECTION_REASONS,
   markAllPresent,
   MAX_ATTENDANCE_NOTE,
+  mergeBaseline,
   mergeReloaded,
   normalizeNote,
   storedFromRows,
@@ -138,7 +140,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
    * Re-reads the sheet after a refused save: new versions and roster, the user's changes kept.
    * False when it could not be read (the user can press "Tải lại" again).
    */
-  async function reload(baseline: ReadonlyMap<string, Stored>): Promise<boolean> {
+  async function reload(baseline: ReadonlyMap<string, Pick<Stored, "status" | "note">>): Promise<boolean> {
     let res: Result<AttendanceSheet>;
     try {
       res = await reloadAttendanceAction(sheet.session.id);
@@ -162,7 +164,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
 
   function reloadNow() {
     startTransition(async () => {
-      if (await reload(stored)) {
+      if (await reload(mergeBaseline(rows, stored))) {
         setError(null);
         setShowUnmarked(true);
       }
@@ -195,7 +197,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
         if (code === "conflict.stale") {
           // Someone else saved meanwhile: take their marks and the new versions, keep ours.
           setReasonOpen(false);
-          return setError((await reload(stored)) ? { kind: "reloaded" } : { kind: "reload" });
+          return setError((await reload(mergeBaseline(rows, stored))) ? { kind: "reloaded" } : { kind: "reload" });
         }
         // Every student on screen is marked yet the server misses some: the roster grew.
         if (code === "attendance.roster_changed" || (code === "attendance.incomplete" && unmarked.length === 0)) {
@@ -280,6 +282,12 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                       <span className="font-medium break-words" id={`${ids}-name-${i}`}>
                         {r.fullName}
                         {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+                        {r.tag === "makeup" && <MakeupTag className="ml-2 align-middle" />}
+                        {r.announced && (
+                          <Badge variant="outline" className="ml-2 align-middle" data-testid="attendance-announced">
+                            {t("announcedAbsence")}
+                          </Badge>
+                        )}
                       </span>
                       <span className="text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
                       {missing && <span className="text-xs font-medium text-destructive">{t("unmarkedRow")}</span>}
@@ -565,6 +573,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                   <TableCell className="font-medium">
                     {r.fullName}
                     {r.tag === "trial" && <TrialTag className="ml-2" />}
+                    {r.tag === "makeup" && <MakeupTag className="ml-2" />}
                   </TableCell>
                   <TableCell className="tabular-nums">{r.studentCode}</TableCell>
                   <TableCell>{r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}</TableCell>
@@ -580,6 +589,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                   <span className="min-w-0 font-medium break-words">
                     {r.fullName}
                     {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
+                    {r.tag === "makeup" && <MakeupTag className="ml-2 align-middle" />}
                   </span>
                   {r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}
                 </div>

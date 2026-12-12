@@ -30,3 +30,32 @@ describe("ColumnTrend", () => {
     expect(html([bar("a", 1)])).toContain("min-w-touch");
   });
 });
+
+describe("ColumnTrend target line", () => {
+  const withTarget = (bars: ColumnTrendBar[]) => renderToStaticMarkup(<ColumnTrend series={series} bars={bars} caption="Xu hướng" testId="trend" target={{ label: "Chỉ tiêu", color: "chart-neutral" }} />);
+  it("draws a dashed line only for a bar with a target, never at zero, and scales bars against it", () => {
+    const out = withTarget([
+      { ...bar("a", 100), target: 400, targetTestId: "t-a" },
+      { ...bar("b", 200), target: null, targetTestId: "t-b" },
+    ]);
+    expect(out).toContain('data-testid="t-a"');
+    expect(out).not.toContain('data-testid="t-b"');
+    expect(out).toContain("border-dashed");
+    expect(out).toContain("--bar:25%");
+    expect(out).toContain("--target:100%");
+    expect(out).toContain("Chỉ tiêu");
+  });
+  it("draws no target and no legend entry without a target prop", () => {
+    expect(html([{ ...bar("a", 100), target: 400 }])).not.toContain("border-dashed");
+  });
+});
+
+describe("ColumnTrend provisional bar", () => {
+  it("draws an unfinished period with the light pattern and says so in the legend", () => {
+    const out = renderToStaticMarkup(<ColumnTrend series={series} bars={[bar("a", 100), { ...bar("b", 50), provisional: true }]} caption="Xu hướng" testId="trend" provisionalLabel="Chưa kết thúc" />);
+    expect(out).toContain('data-provisional="true"');
+    expect(out).toContain("repeating-linear-gradient(135deg");
+    expect(out).toContain("Chưa kết thúc");
+    expect(html([bar("a", 1)])).not.toContain("data-provisional");
+  });
+});

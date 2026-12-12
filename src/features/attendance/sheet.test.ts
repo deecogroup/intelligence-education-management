@@ -6,12 +6,15 @@ import {
   changedStoredIds,
   CORRECTION_REASONS,
   markAllPresent,
+  loadedFromRows,
+  mergeBaseline,
   mergeReloaded,
   normalizeNote,
   planSave,
   statusCounts,
   storedFromRows,
   unmarkedIds,
+  withAnnouncedAbsences,
   type SheetMark,
   type StoredMark,
 } from "./sheet";
@@ -167,5 +170,84 @@ describe("re-reading the sheet after a refused save (review)", () => {
     const baseline = new Map<string, StoredMark>([[A, { status: "present", note: null, version: 1 }]]);
     const merged = mergeReloaded(sheet([[A, { status: "present", note: " ghi chú " }]]), baseline, [{ studentId: A, status: "absent", note: null, version: 2 }]);
     expect(merged.get(A)).toEqual({ status: "present", note: " ghi chú " });
+  });
+});
+
+describe("announced absences (#438)", () => {
+  const row = (studentId: string, status: "present" | "absent" | "late" | "excused" | null, version: number | null) => ({ studentId, status, note: null, version });
+
+  it("pre-marks an announced student with no saved mark as excused, still unsaved (no version)", () => {
+    const rows = withAnnouncedAbsences([row(A, null, null), row(B, null, null)], new Set([A]));
+    expect(rows[0]).toMatchObject({ studentId: A, status: "excused", version: null, announced: true });
+    expect(rows[1]).toMatchObject({ studentId: B, status: null, announced: false });
+    // Nothing counts as stored until the teacher saves.
+    expect(storedFromRows(rows).size).toBe(0);
+  });
+
+  it("a saved mark wins over the announcement", () => {
+    const [r] = withAnnouncedAbsences([row(A, "present", 2)], new Set([A]));
+    expect(r).toMatchObject({ status: "present", version: 2, announced: true });
+  });
+
+  it("changing the pre-mark on screen survives a reload; an untouched one stays excused", () => {
+    const fresh = withAnnouncedAbsences([row(A, null, null), row(B, null, null)], new Set([A, B]));
+    const marks = sheet([
+      [A, { status: "present", note: "" }],
+      [B, { status: "excused", note: "" }],
+    ]);
+    const merged = mergeReloaded(marks, new Map(), fresh);
+    expect(merged.get(A)?.status).toBe("present");
+    expect(merged.get(B)?.status).toBe("excused");
+  });
+
+  it("an untouched pre-mark yields to a mark someone else saved; a touched one is kept", () => {
+    const loaded = withAnnouncedAbsences([row(A, null, null), row(B, null, null)], new Set([A, B]));
+    const marks = sheet([
+      [A, { status: "excused", note: "" }],
+      [B, { status: "late", note: "" }],
+    ]);
+    const fresh = [row(A, "present", 1), row(B, "present", 1)];
+    const merged = mergeReloaded(marks, loadedFromRows(loaded), fresh);
+    expect(merged.get(A)).toEqual({ status: "present", note: "" });
+    expect(merged.get(B)).toEqual({ status: "late", note: "" });
+    // Not dirty: the screen mark equals the stored mark.
+    expect(changedStoredIds([A], merged, storedFromRows(fresh))).toEqual([]);
+  });
+
+  it("without announcements nothing changes", () => {
+    const rows = withAnnouncedAbsences([row(A, null, null)], new Set());
+    expect(rows[0]).toMatchObject({ status: null, announced: false });
+  });
+
+  describe("mergeBaseline", () => {
+    it("keeps an unsaved pre-mark so it yields to another user's saved mark on reload", () => {
+      const loaded = withAnnouncedAbsences([row(A, null, null)], new Set([A]));
+      const baseline = mergeBaseline(loaded, storedFromRows(loaded));
+      expect(baseline.get(A)).toEqual({ status: "excused", note: null });
+      const marks = sheet([[A, { status: "excused", note: "" }]]);
+      const merged = mergeReloaded(marks, baseline, [row(A, "present", 1)]);
+      expect(merged.get(A)?.status).toBe("present");
+    });
+
+    it("takes a saved mark that differs from the loaded one", () => {
+      const loaded = [row(A, null, null)];
+      const stored = storedFromRows([row(A, "present", 1)]);
+      expect(mergeBaseline(loaded, stored).get(A)).toEqual({ status: "present", note: null });
+    });
+
+    it("save then conflict: another user's later change wins for untouched students, the teacher's edit is kept", () => {
+      const loaded = [row(A, null, null), row(B, null, null)];
+      // Teacher marks both present and saves (stored v1); loaded rows stay as on page load.
+      const stored = storedFromRows([row(A, "present", 1), row(B, "present", 1)]);
+      // Teacher then edits B only; someone else changes A to late (v2).
+      const marks = sheet([
+        [A, { status: "present", note: "" }],
+        [B, { status: "absent", note: "" }],
+      ]);
+      const fresh = [row(A, "late", 2), row(B, "present", 1)];
+      const merged = mergeReloaded(marks, mergeBaseline(loaded, stored), fresh);
+      expect(merged.get(A)?.status).toBe("late");
+      expect(merged.get(B)?.status).toBe("absent");
+    });
   });
 });

@@ -156,6 +156,21 @@ describe("other resources", () => {
     expect(can(ctx("owner"), "write", "room_bookings", Y)).toBe(true);
   });
 
+  it("make-up scheduling (#126): owner, branch managers and sales schedule; teachers only mark their own separate lessons", () => {
+    expect(allowed("makeup_scheduling", "read")).toEqual(["owner", "branch_manager", "sales"]);
+    expect(allowed("makeup_scheduling", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    for (const role of ["accountant", "hr", "teacher"] as const) expect(() => authorize(ctx(role), "write", "makeup_scheduling", X), role).toThrow(ForbiddenError);
+    expect(can(ctx("sales"), "write", "makeup_scheduling", X)).toBe(true);
+    expect(can(ctx("sales"), "write", "makeup_scheduling", Y)).toBe(false);
+    expect(can(ctx("owner"), "write", "makeup_scheduling", Y)).toBe(true);
+    expect(allowed("makeup_booking_marks", "write")).toEqual(["owner", "branch_manager", "teacher"]);
+    expect(allowed("makeup_booking_marks", "read")).toEqual(["owner", "branch_manager", "teacher"]);
+    for (const role of ["accountant", "hr", "sales"] as const) expect(() => authorize(ctx(role), "read", "makeup_booking_marks", X), role).toThrow(ForbiddenError);
+    // A teacher is refused unless the caller says the row is theirs (the definers decide per booking).
+    expect(() => authorize(ctx("teacher"), "write", "makeup_booking_marks", X)).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("teacher"), "write", "makeup_booking_marks", X, { ownRows: true })).not.toThrow();
+  });
+
   it("schedule calendar (#140): office roles and HR read, nobody writes, teachers have none", () => {
     expect(allowed("schedule_calendar", "read")).toEqual(["owner", "branch_manager", "accountant", "sales", "hr"].sort((x, y) => STAFF_ROLES.indexOf(x as never) - STAFF_ROLES.indexOf(y as never)));
     expect(allowed("schedule_calendar", "write")).toEqual([]);

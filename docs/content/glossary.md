@@ -272,6 +272,12 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `reviewQueue` | Cần xử lý | Hàng đợi | Fallback queue for unclear reports. |
 | `makeUpCredit` | Lượt học bù | Credit, buổi bù | |
 | `makeUpSession` | Buổi học bù | | |
+| `makeUpSeparateLesson` | Buổi học bù riêng | Buổi bù riêng lẻ, lớp bù | A make-up lesson that is not a session of a class: a room and a teacher booked for the credit only (#126). Always "buổi học bù riêng", never "lớp bù". Tab name: "Buổi học cùng khóa" (a session of a class of the same course) / "Buổi học bù riêng". |
+| `makeUpSchedule` | Xếp lịch học bù | Đặt lịch bù | Button on an unused credit and the dialog title (#126). Submit: "Xếp lịch". |
+| `makeUpReschedule` | Đổi lịch | Dời lịch | Button on a scheduled credit and its dialog (#126): the credit goes to another session or lesson. An exception to "Dời" for sessions: here the credit changes place, no session is moved. |
+| `makeUpUnschedule` | Hủy lịch | Xóa lịch | Button on a scheduled credit (#126), with the confirmation "Hủy lịch học bù". The credit returns to "Chưa dùng". Same pattern as "Hủy lịch học thử". |
+| `makeUpTag` | Học bù | | The chip on a roster or attendance sheet for a student who is there on a make-up credit. |
+| `makeUpMark` | Điểm danh học bù | | Teacher sheet of a separate make-up lesson: "Có mặt" / "Vắng". |
 
 **Attendance status** (`attendanceStatus`, defaults #1)
 
@@ -485,7 +491,11 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `payrollTotalPeriod` | Tổng lương kỳ | | Tile of the payroll dashboard (#390): approved plus draft pay of the period; "Tạm tính" while a draft or an unpriced session is in it. |
 | `payrollHasDraft` | Có bản nháp | | Tile of the payroll dashboard: the draft part of the period, with the word "Bản nháp". |
 | `payDraftMixed` | Tạm tính (có bản nháp) | Có bản nháp | A payroll row whose total includes a draft part. |
+| `payApprovedTile` / `commissionApprovedTile` | Lương đã duyệt / Hoa hồng đã duyệt | | Tiles and trend lines of the pay and commission report (#387): approved amounts only, never including drafts. |
+| `payDraftTile` / `commissionDraftTile` | Lương tạm tính / Hoa hồng bản nháp | | Tiles of the pay and commission report: unapproved pay statements (word on the tile: Tạm tính) and unapproved commission statements (word: Bản nháp). Not-yet-filed commission keeps `commissionUnfiled` (tile word: Tạm tính). Never drawn as trend lines and never added to the approved tiles. |
 | `previousZero` | Kỳ trước: 0 | | Shown on a figure card when the previous period is 0, instead of a percentage change. Confirmed by `ux-content`. Also used on the earned and outstanding report (single month: the previous period is the month before). |
+| `salesProgressTile` | Tiến độ chỉ tiêu | | Sales dashboard tile (#388): percent of the revenue target of the months that have one, with a progress bar. |
+| `commissionMine` | Hoa hồng của tôi | | Sales dashboard tile for a salesperson (managers: "Hoa hồng"): sum of the commission lines of the period, always "Tạm tính" (before any tier bonus of a statement). |
 | `changeVsPrevious` | so với kỳ trước | | After a signed change on a figure card: `+3 (+12%) so với kỳ trước`. |
 | `presetThisMonth` | Tháng này | Tháng hiện tại | Period preset (dashboard filter bar, `docs/design/report-dashboards.md`). Shows the current, unfinished month only. |
 | `presetLastMonths` | 3 tháng / 6 tháng / 12 tháng | 3 tháng qua, 3T | Period presets: the last 3, 6 or 12 months including the current one. |

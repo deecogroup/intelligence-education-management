@@ -56,14 +56,19 @@ ALTER TABLE "message" ADD CONSTRAINT "message_type_related_check" CHECK (("messa
 --      app_schedule_notice_message_items(message) (every item, with class and room names).
 --   7. app_portal_session_changes(account, student, sessions): the portal timetable's marks.
 --
--- Numbering: 0131 at journal idx 102 (`when` 1796928000000), after 0130_staff_users_followups (#370,
--- idx 101; snapshot 0131_snapshot.json chained after 0130_snapshot.json). Renumbered from 0126 so the
--- newest migration carries the highest number (drizzle-kit). 0130 changes only login, reset-link and
--- user-branch functions and two token policies, none of them touched here. 0129 touches none of the objects this
+-- Numbering: 0133 at journal idx 103 (`when` 1796928000000), after 0132_makeup_scheduling (#126,
+-- idx 102; snapshot 0133_snapshot.json chained after 0132_snapshot.json, which follows 0130's).
+-- Renumbered from 0126, then from 0131 when 0132 (#126) landed on main first, so the newest
+-- migration carries the highest number (drizzle-kit takes the last snapshot by file name). 0130 changes only login, reset-link and user-branch
+-- functions and two token policies, none of them touched here. 0132 changes make-up credit, place,
+-- booking, sessions-used and audit-category functions and the audit action list; it leaves the
+-- message CHECKs and the message functions replaced here alone, and its make-up messages keep the
+-- makeup_confirmation / makeup_reminder types about a class_session, which the CHECKs below keep.
+-- This migration adds no audit action, so the audit list stays 0132's. 0129 touches none of the objects this
 -- migration creates or replaces; its anonymous-actor policies on teacher, course and tenant_setting
 -- are `TO iem_app` and so do not apply to app_portal_session_changes (SECURITY DEFINER, owner role),
 -- which reads only class_session (substitute_teacher_id), never teacher.
--- Rollback: drizzle/down/0131_schedule_notices.sql.
+-- Rollback: drizzle/down/0133_schedule_notices.sql.
 
 -- ===== 1. schedule_notice, schedule_notice_change: RLS and grants ==============================
 ALTER TABLE schedule_notice ENABLE ROW LEVEL SECURITY;
@@ -567,7 +572,7 @@ BEGIN
     SELECT a.from_date, a.to_date INTO absence_from, absence_to
       FROM public.absence_report a WHERE a.tenant_id = v_tenant AND a.id = m.related_id;
   ELSIF m.related_type = 'schedule_notice' THEN
-    -- 0131 (#139): the first item and the number of items (3).
+    -- 0133 (#139): the first item and the number of items (3).
     SELECT i.class_id, i.kind, i.previous_starts_at, i.starts_at, i.room_id, (count(*) OVER ())::integer
       INTO v_class, change_kind, previous_starts_at, session_starts_at, v_room, change_count
       FROM public.app_schedule_notice_student_items(m.related_id, m.student_id, now()) i

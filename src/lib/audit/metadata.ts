@@ -1154,6 +1154,63 @@ export const AUDIT_METADATA_SCHEMAS = {
     missedOn: DATE,
     kind: z.enum(MAKEUP_CREDIT_KINDS),
   },
+  // Make-up scheduling (#126, migration 0132). `target` says where the make-up is: `place` (a
+  // one-day make-up place in `classId`; `placeId` = the class_enrolment row) or `booking` (a
+  // separate make-up session, `roomBookingId`). `makeupOn` is its local day, `startsAt` its UTC
+  // start. Keys avoid "session" and "note".
+  "makeup_credit.scheduled": {
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    kind: z.enum(MAKEUP_CREDIT_KINDS),
+    target: z.enum(["place", "booking"]),
+    classId: z.uuid().nullable(),
+    placeId: z.uuid().nullable(),
+    roomBookingId: z.uuid().nullable(),
+    makeupOn: DATE,
+    startsAt: INSTANT,
+    /** It was booked elsewhere before (a move). */
+    moved: z.boolean(),
+    /** Same syllabus lesson as the missed session (AC1 ordering). */
+    sameLesson: z.boolean(),
+    /** Placed past the class maximum (owner or branch manager, with a reason code). */
+    overMaximum: z.boolean(),
+    reasonCode: z.enum(OVERRIDE_REASON_CODES),
+    /** A student clash was overridden (owner or branch manager); class sessions also get class.clash_overridden. */
+    clashReason: z.enum(CLASH_OVERRIDE_REASON_CODES),
+    /** Confirmation outcome: queued, no_consent or not_sent. */
+    confirmation: z.enum(["queued", "no_consent", "not_sent"]),
+    /** A reminder was filed for the day before. */
+    reminderQueued: z.boolean(),
+  },
+  "makeup_credit.unscheduled": {
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    target: z.enum(["place", "booking"]),
+    classId: z.uuid().nullable(),
+    roomBookingId: z.uuid().nullable(),
+    makeupOn: DATE,
+    startsAt: INSTANT,
+  },
+  "makeup_credit.used": {
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    kind: z.enum(MAKEUP_CREDIT_KINDS),
+    target: z.enum(["place", "booking"]),
+    classId: z.uuid().nullable(),
+    roomBookingId: z.uuid().nullable(),
+    makeupOn: DATE,
+  },
+  "makeup_credit.released": {
+    enrolmentId: z.uuid(),
+    studentId: z.uuid(),
+    kind: z.enum(MAKEUP_CREDIT_KINDS),
+    target: z.enum(["place", "booking"]),
+    classId: z.uuid().nullable(),
+    roomBookingId: z.uuid().nullable(),
+    makeupOn: DATE,
+    /** The mark that released it: absent or excused (place), or not attended (booking). */
+    mark: z.enum(["absent", "excused", "not_attended"]),
+  },
   // Teacher pay rates (#141, migration 0089): restricted as pay. `scope` replaces the level's text
   // (free text stays on the row); amounts are whole đồng; days are the tenant's local dates.
   "pay_rate.created": {

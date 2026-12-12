@@ -1307,11 +1307,24 @@ describe("SECURITY DEFINER inventory", () => {
       "app_leave_request_submit(p_teacher_id uuid, p_starts_on date, p_ends_on date, p_starts_time time without time zone, p_ends_time time without time zone, p_reason text)",
       // 0027_lesson_report_save: the pre-fill and the re-link trigger (planner context switch, architecture.md §4).
       "app_lesson_report_prefill(p_class_session_id uuid)",
+      // 0132 (#126 AC3, AC4): a separate make-up session (room booking). The mark: the booking's
+      // teacher in the attendance window, or the owner or a branch manager (refused first); moves one
+      // credit booked there to used or back to available as the system actor (context switched and
+      // put back); returns ids, kind and the outcome. The roster: the booking's teacher or the
+      // student-records roles of its branch (no rows for anyone else); credit ids, student ids and
+      // names, status; no phone, guardian or figure.
+      "app_makeup_booking_mark(p_room_booking_id uuid, p_credit_id uuid, p_attended boolean)",
+      "app_makeup_booking_roster(p_room_booking_id uuid)",
       // 0082 (#125 AC1, AC2): called by saveAttendance (owner, branch manager, or the session's
       // teacher in their window; refuses anyone else first); creates excused make-up credits and
       // withheld decisions as the system actor (context switched for its writes and put back);
       // returns ids and outcomes only, never counts or limits.
       "app_makeup_credit_sync_marks(p_class_session_id uuid, p_student_ids uuid[])",
+      // 0132 (#126 AC4): called by saveAttendance after app_makeup_credit_sync_marks (same callers,
+      // refused first); moves the credit of a make-up place to used (present, late) or back to
+      // available (absent, excused) as the system actor of the session's branch (context switched
+      // and put back); returns ids, outcome, kind and the mark only.
+      "app_makeup_credit_sync_places(p_class_session_id uuid, p_student_ids uuid[])",
       // 0033_message_render: the worker's fan-out targets and render values (system actor only).
       "app_message_family_guardians(p_message_id uuid)",
       // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).
@@ -1352,7 +1365,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_receipt_detail(p_portal_account_id uuid, p_receipt_id uuid)",
       "app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
-      // 0131 (#139 AC4): marks of the account's own child's sessions (original time, added, room
+      // 0133 (#139 AC4): marks of the account's own child's sessions (original time, added, room
       // changed, substitute) from the schedule change log, through schedule_change_portal_read;
       // read-only, no names, reasons or notes.
       "app_portal_session_changes(p_portal_account_id uuid, p_student_id uuid, p_session_ids uuid[])",
@@ -1398,7 +1411,7 @@ describe("SECURITY DEFINER inventory", () => {
       // 0055 (#117 AC5, #164): ranks per branch for a month; revenue for those who read commission,
       // ranks only (no amounts) for sales, through commission_line's owner-role twin.
       "app_sales_leaderboard(p_month date, p_branch_ids uuid[])",
-      // 0131 (#139): the schedule notice job's entry point (system actor with every branch only):
+      // 0133 (#139): the schedule notice job's entry point (system actor with every branch only):
       // the only writer of schedule_notice and schedule_notice_change (the app has SELECT only);
       // returns ids only. And the worker's read of a schedule_change message's items (system actor
       // only, read-only): class and room names, times and kinds; never a teacher, reason or note.
@@ -1535,7 +1548,7 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_record_absence", pinned, true, "v"],
       // 0020_portal_consent: writes consent_record.
       ["app_portal_record_consent", pinned, true, "v"],
-      // 0131_schedule_notices (#139): session change marks, read-only.
+      // 0133_schedule_notices (#139): session change marks, read-only.
       ["app_portal_session_changes", pinned, true, "s"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
       // 0085_portal_attendance: attendance history and make-up credits, read-only.
@@ -1621,6 +1634,14 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_signed_out_ip_cleanup", pinned, true, false, "v"],
       ["app_signed_out_ip_hit", pinned, true, false, "v"],
       ["app_staff_message_recipient", pinned, true, false, "v"],
+    ]);
+    // Added by 0132 (#126): pinned, callable by the app, volatile (they switch the context).
+    expect(
+      r.filter((x) => /^app_makeup_(booking_mark|booking_roster|credit_sync_places)\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility]),
+    ).toEqual([
+      ["app_makeup_booking_mark", pinned, true, "v"],
+      ["app_makeup_booking_roster", pinned, true, "v"],
+      ["app_makeup_credit_sync_places", pinned, true, "v"],
     ]);
     // Added by 0094_trial_booking: pinned, callable by the app, writing (volatile).
     expect(r.filter((x) => x.name.startsWith("app_trial_sync_done(")).map((f) => [f.config, f.app, f.volatility])).toEqual([

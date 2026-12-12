@@ -129,12 +129,47 @@ export function changedStoredIds(
   });
 }
 
+/**
+ * The excused pre-mark of announced absences (#96 AC2, #438): a student with no saved mark whose
+ * absence report is `recorded` starts as "excused" (version null: nothing is stored until the
+ * teacher saves); a saved mark always wins. `announced` flags the student for the hint.
+ */
+export function withAnnouncedAbsences<R extends { studentId: string; status: AttendanceStatus | null; version: number | null }>(
+  rows: readonly R[],
+  announcedIds: ReadonlySet<string>,
+): (R & { announced: boolean })[] {
+  return rows.map((r) => {
+    const announced = announcedIds.has(r.studentId);
+    return { ...r, announced, status: announced && r.status === null ? "excused" : r.status };
+  });
+}
+
 /** A sheet row as the server returns it (the stored mark, or nulls when none is saved). */
 export type SheetRowSnapshot = { studentId: string; status: AttendanceStatus | null; note: string | null; version: number | null };
 
 /** The stored marks of a sheet's rows, by student (the screen's baseline). */
 export function storedFromRows(rows: readonly SheetRowSnapshot[]): Map<string, StoredMark> {
   return new Map(rows.flatMap((r) => (r.status && r.version ? [[r.studentId, { status: r.status, note: r.note, version: r.version }] as const] : [])));
+}
+
+/**
+ * The marks as loaded on the screen, pre-marks included (the merge baseline of mergeReloaded):
+ * an untouched pre-mark is not the user's edit, so a mark someone else saved meanwhile wins.
+ */
+export function loadedFromRows(rows: readonly SheetRowSnapshot[]): Map<string, Pick<StoredMark, "status" | "note">> {
+  return new Map(rows.flatMap((r) => (r.status ? [[r.studentId, { status: r.status, note: r.note }] as const] : [])));
+}
+
+/**
+ * The merge baseline: the marks loaded on the screen (pre-marks included) with the stored marks
+ * laid over them, so it stays current after a successful save (which updates `stored`, not the
+ * loaded rows) and after a reload. Unsaved pre-marks stay in; stored marks win.
+ */
+export function mergeBaseline(
+  rows: readonly SheetRowSnapshot[],
+  stored: ReadonlyMap<string, Pick<StoredMark, "status" | "note">>,
+): Map<string, Pick<StoredMark, "status" | "note">> {
+  return new Map([...loadedFromRows(rows), ...stored].map(([id, m]) => [id, { status: m.status, note: m.note }] as const));
 }
 
 /**

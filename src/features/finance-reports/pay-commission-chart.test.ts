@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchGroups, changeText, compactVnd, monthlyGroups, periodChange, previousMonthRange } from "./pay-commission-chart";
+import { branchGroups, changeText, compactVnd, monthlyGroups, periodChange, previousMonthRange, rankBranches, sharePercent, trendSections } from "./pay-commission-chart";
 import { commissionCell, emptyCommissionCell, emptyPayCell, payCell } from "./pay-commission-model";
 import { COMMISSION_SERIES, PAY_SERIES } from "./series";
 
@@ -63,5 +63,45 @@ describe("compactVnd", () => {
     expect(compactVnd(400000)).toEqual({ unit: "thousand", value: 400 });
     expect(compactVnd(12_500_000)).toEqual({ unit: "million", value: 12.5 });
     expect(compactVnd(2_500_000_000)).toEqual({ unit: "billion", value: 2.5 });
+  });
+});
+
+describe("trend sections (similar magnitude)", () => {
+  it("draws both approved measures when one is at least a fifth of the other", () => {
+    expect(trendSections(1_000_000, 200_000)).toEqual(["pay", "commission"]);
+    expect(trendSections(300_000, 1_000_000)).toEqual(["pay", "commission"]);
+    expect(trendSections(0, 0)).toEqual(["pay", "commission"]);
+  });
+  it("keeps only the larger one when the other is under a fifth of it (the smaller is tile-only)", () => {
+    expect(trendSections(1_000_000, 199_999)).toEqual(["pay"]);
+    expect(trendSections(100_000, 1_000_000)).toEqual(["commission"]);
+    expect(trendSections(0, 5)).toEqual(["commission"]);
+  });
+  it("without commission (HR) only pay", () => {
+    expect(trendSections(0, null)).toEqual(["pay"]);
+    expect(trendSections(5, null)).toEqual(["pay"]);
+  });
+});
+
+describe("branch ranking", () => {
+  const branches = [
+    { id: "a", name: "Chi nhánh A" },
+    { id: "b", name: "Chi nhánh B" },
+    { id: "c", name: "Chi nhánh C" },
+  ];
+  it("orders by value, largest first, ties by name, and sums the rest after the limit", () => {
+    const r = rankBranches(branches, new Map([["a", 10], ["b", 30], ["c", 10]]), 2);
+    expect(r.top.map((b) => b.id)).toEqual(["b", "a"]);
+    expect(r.rest).toEqual({ count: 1, value: 10 });
+    expect(r.total).toBe(50);
+  });
+  it("a branch without a value is 0 and there is no rest within the limit", () => {
+    const r = rankBranches(branches, new Map([["a", 5]]), 6);
+    expect(r.top.map((b) => [b.id, b.value])).toEqual([["a", 5], ["b", 0], ["c", 0]]);
+    expect(r.rest).toBeNull();
+  });
+  it("share is a whole percent of the same total, null for a total of 0", () => {
+    expect(sharePercent(1, 3)).toBe(33);
+    expect(sharePercent(0, 0)).toBeNull();
   });
 });

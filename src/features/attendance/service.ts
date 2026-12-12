@@ -35,7 +35,7 @@ import { toLocal } from "@/features/classes/plan";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format/date";
-import { syncMakeupMarks } from "@/features/makeup-credits/sync";
+import { syncMakeupMarks, syncMakeupPlaces } from "@/features/makeup-credits/sync";
 import { syncTrialDone } from "@/features/trials/sync";
 import { getTenantSetting } from "@/lib/settings/read";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
@@ -49,6 +49,7 @@ import {
   normalizeNote,
   planSave,
   statusCounts,
+  withAnnouncedAbsences,
   type AttendanceStatus,
   type StoredMark,
 } from "./sheet";
@@ -76,6 +77,8 @@ export type AttendanceRow = {
   status: AttendanceStatus | null;
   note: string | null;
   version: number | null;
+  /** The family announced an absence for this session (a `recorded` report). With no saved mark the row starts as excused. */
+  announced: boolean;
 };
 
 export type AttendanceSheet = {
@@ -213,6 +216,19 @@ async function sessionRoster(tx: Tx, sessionId: string): Promise<RosterRow[]> {
 }
 
 /**
+ * Students of the session with an announced absence (`recorded` reports only; a `needs_review`
+ * report is not an announcement yet). The reason is not read: it may name a health matter.
+ * Call only after loadSession/kindFor have decided the caller may see the session:
+ * app_session_absences() (SECURITY DEFINER) checks the tenant and role, not the session.
+ */
+async function announcedAbsentIds(tx: Tx, sessionId: string): Promise<Set<string>> {
+  const rows = (await tx.execute(
+    sql`select student_id from app_session_absences(${sessionId}::uuid) where status = 'recorded'`,
+  )) as unknown as { student_id: string }[];
+  return new Set(rows.map((r) => r.student_id));
+}
+
+/**
  * The attendance sheet of a session (AC1, AC6, AC7), or null when the caller may not see the
  * session (404). Roles without attendance (none today) are refused (403).
  */
@@ -227,7 +243,7 @@ export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, session
   const [roster, stored] = [await sessionRoster(tx, s.id), await storedMarks(tx, ctx, s.id)];
   const byStudent = new Map(stored.map((r) => [r.studentId, r]));
   const notesVisible = notesVisibleTo(ctx, kind);
-  const rows: AttendanceRow[] = roster.map((r) => {
+  const base = roster.map((r) => {
     const m = byStudent.get(r.student_id);
     return {
       studentId: r.student_id,
@@ -253,6 +269,8 @@ export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, session
             : state === "closed" && ctx.role === "teacher"
               ? "closed"
               : null;
+  // Pre-mark only a sheet the caller can save: a read-only one shows what is stored.
+  const rows: AttendanceRow[] = withAnnouncedAbsences(base, readOnlyReason === null ? await announcedAbsentIds(tx, s.id) : new Set());
   const last = stored.reduce<Date | null>((acc, r) => (acc === null || r.updatedAt > acc ? r.updatedAt : acc), null);
   const start = toLocal(new Date(s.starts_ms), timeZone);
   return {
@@ -350,6 +368,8 @@ function writeFailure(e: unknown): Result<never> | null {
   // attendance_makeup_credit_guard (0082): a booked or used make-up stands on the mark. Before the
   // generic 23514 mapping below.
   if (c.code === "23514" && c.constraint_name === "attendance_makeup_credit") return fail("attendance.makeup_booked");
+  // app_makeup_credit_sync_places (0132): the place's credit was booked elsewhere after an absent mark.
+  if (c.code === "23514" && c.constraint_name === "makeup_place_credit_moved") return fail("attendance.makeup_moved");
   // A teacher's window closed between the check and the write (policy or class_session_guard).
   // Only a teacher can reach this: the owner's and branch managers' writes are not bound to the
   // window (policies), and other roles are refused before any write.
@@ -471,6 +491,14 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
       // cancels its unused credit; a booked or used one refuses the change (attendance_makeup_credit).
       const changed = [...plan.inserts.map((m) => m.studentId), ...plan.corrections.filter((c) => c.previous.status !== c.status).map((c) => c.studentId)];
       await syncMakeupMarks(
+        sp,
+        { sessionId: s.id, classId: s.class_id, branchId: s.branch_id, missedOn: toLocal(new Date(s.starts_ms), timeZone).date },
+        changed,
+        deps.request,
+      );
+      // Make-up places (#126 AC4): present or late on a make-up place uses its credit; absent or
+      // excused returns it (also when a mark is corrected). Always on: no make-up place, no rows.
+      await syncMakeupPlaces(
         sp,
         { sessionId: s.id, classId: s.class_id, branchId: s.branch_id, missedOn: toLocal(new Date(s.starts_ms), timeZone).date },
         changed,

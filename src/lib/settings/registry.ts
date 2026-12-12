@@ -231,7 +231,7 @@ export const TENANT_SETTINGS = {
   },
   /**
    * Defaults row 60 (#139): schedule changes one staff member makes within this many minutes of
-   * their first change go out as one message per student (app_schedule_notice_collect, 0131).
+   * their first change go out as one message per student (app_schedule_notice_collect, 0133).
    */
   "messaging.schedule_change_window_minutes": {
     kind: "integer",
@@ -249,7 +249,7 @@ export const TENANT_SETTINGS = {
   },
   /**
    * Defaults row 60 (#139): no schedule change message about a session more than this many days
-   * ahead (the portal timetable still shows the change; app_schedule_notice_student_items, 0131).
+   * ahead (the portal timetable still shows the change; app_schedule_notice_student_items, 0133).
    */
   "messaging.schedule_change_horizon_days": {
     kind: "integer",
@@ -264,6 +264,21 @@ export const TENANT_SETTINGS = {
     max: 365,
     nullable: false,
     default: 60,
+  },
+  /** Defaults row 317 (#126): the make-up reminder goes this many hours before the lesson. Read by the app only. */
+  "messaging.makeup_reminder_hours_before": {
+    kind: "integer",
+    unit: "hours",
+    group: "messages",
+    defaultsRow: 317,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [126],
+    db: null,
+    min: 1,
+    max: 72,
+    nullable: false,
+    default: 24,
   },
 
   // ----- Tuition --------------------------------------------------------------------------------
@@ -668,6 +683,21 @@ export const TENANT_SETTINGS = {
     max: 50,
     nullable: true,
     default: null,
+  },
+  /** Defaults row 311 (#126): how many days ahead (today included) the make-up scheduler lists lessons. Read by the app only. */
+  "makeup.search_days": {
+    kind: "integer",
+    unit: "days",
+    group: "student_care",
+    defaultsRow: 311,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [126],
+    db: null,
+    min: 7,
+    max: 90,
+    nullable: false,
+    default: 28,
   },
   /** Defaults row 19: student code prefix (app_next_student_codes, 0012). */
   "students.code_prefix": {
