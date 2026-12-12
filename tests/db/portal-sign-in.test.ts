@@ -1492,6 +1492,10 @@ describe("SECURITY DEFINER inventory", () => {
       // (teachers correct marks); returns nothing. Not executable by the app.
       "attendance_makeup_credit_guard()",
       "class_session_busy_sync()",
+      // 0137 (#450, #422 item 5): trigger on a session moved within the same local day; shifts the
+      // session's queued makeup_reminder messages by the move as the system actor of every branch
+      // (planners cannot update message; context put back). Not executable by the app.
+      "class_session_makeup_reminder_shift()",
       // 0086 (#76): the substitution log row of a session's substitute change (app: SELECT only).
       "class_session_substitution_log()",
       // 0051_leads_promotions (#75): a discount line's checks raise the promotion's usage count

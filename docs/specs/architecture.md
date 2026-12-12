@@ -11454,6 +11454,108 @@ Builder: `platform-engineer` (user administration, #77). Defaults row 300.
 - Screenshots at 375 px and 1280 px in the PR (route `/staff/settings/users` is already in
   `scripts/design/demo-routes.mts`); refresh its image in `docs/design/`.
 
+### Migrated: slice C review follow-ups (issue #450, `drizzle/0137_slice_c_review_fixes.sql`)
+
+Non-blocking items from the reviews of #126 (#422), #106 (#364), #104 (#353), #102 (#369) and
+#378 (#447). Journal idx 105, tag `0137_slice_c_review_fixes` (`when` 1796932000000, after
+`0135_class_change_message`, idx 104; snapshot `0137_snapshot.json` = 0135's, chained after it:
+`src/db/schema.ts` does not change). 0136 is claimed by another branch: whichever merges second
+rechains after the other and unions any function both replace. No table, column, CHECK, policy or
+audit action. Rollback `drizzle/down/0137_slice_c_review_fixes.sql` refuses nothing, drops the new
+trigger and restores 0050's `app_enrolment_end`, 0135's `app_message_render_values`, 0015's
+`class_session_guard` and 0106's `app_leave_request_sessions` verbatim (credits it released stay
+`available`). `ROLLBACK_0137` (`tests/db/rollback-0137.ts`) is its down script; `ROLLBACK_0135`
+now runs it first and `REAPPLY_0135` (= `UP_0135` + `REAPPLY_0137`) re-applies it last. Tests:
+`tests/db/slice-c-review-fixes.test.ts`, plus cases in `leave-requests.test.ts`,
+`message-log-service.test.ts` and `message-render.test.ts`; the definer inventory
+(`tests/db/portal-sign-in.test.ts`) gains `class_session_makeup_reminder_shift()`.
+
+**Database (done in 0137).**
+
+- **Ending an enrolment releases its booked make-ups** (#422 item 1). `app_enrolment_end` (called
+  only by the refund and transfer definers) first puts every credit of the enrolment that is
+  `scheduled` into a class session or a separate make-up booking on or after the end day (tenant's
+  local day) back to `available` (same result as "Hủy lịch"); the make-up places of those days are
+  then removed with the enrolment's other places from that day on (0050). A make-up booked before
+  the end day stays booked (its place lies inside the enrolment's dates). The recording or
+  approving role may be an accountant, who cannot write `makeup_credit`: the release runs as the
+  `system` actor of every branch of the tenant (a make-up may be at another branch than the
+  credit), only when `current_user` is the owner role (inside the definers), and the caller's four
+  context settings are put back. Not audited separately (the refund or transfer is). Money:
+  unchanged (neither a scheduled nor an available credit counts as a session used).
+- **Renewal reminder "sessions left"** (#422 item 3). `app_message_render_values` reads it from
+  `app_enrolment_sessions_left` (0132's rule: a make-up's own mark does not count, a used or expired
+  credit does, cancelled sessions do not; purchased = the enrolment's, else the course's length;
+  NULL for courses sold by months). So an enrolment of a course sold by sessions with no
+  `sessions_purchased` now renders the course's length minus sessions used instead of nothing.
+- **Same-day move keeps the reminder in step** (#422 item 5). New trigger
+  `class_session_makeup_reminder_shift` (AFTER UPDATE OF `starts_at` on `class_session`, SECURITY
+  DEFINER, not executable by the app): a session moved within the same local day shifts its
+  `queued` `makeup_reminder` messages' `send_after` by the move (held, sent, final and other types
+  untouched). The worker already re-defers a job that comes early and the sweeper finds one that
+  became due earlier, so no job change is needed. Another day: `class_session_makeup_release`
+  (0132) unbooks instead and the reminder fails as `related_mismatch`.
+- **Substitute: owner and branch managers only** (#364 item 1). `class_session_guard` refuses
+  (42501 `class_session_substitute_role`) a signed-in user other than the owner or a branch
+  manager who inserts a session with a substitute or sets, changes or removes one, except clearing
+  it in the same update that makes the substitute the session's teacher (`session-changes.ts`
+  move with `clearSubstitute`, `carryTeacherAndRoom`, the closure restore). The `system` actor
+  and the context-less owner role (seed, migrations) are not limited. No app change: the
+  `substitutes` service already refuses other roles before writing.
+- **Leave preview limited to the caller's branches** (#353 item 2). `app_leave_request_sessions`
+  returns every branch's sessions to the teacher (their own leave); anyone else allowed to submit
+  for them (owner, HR, home-branch manager) gets only rows at their own branches. The app calls it
+  for the teacher only (`previewLeaveSessions`); `app_leave_request_submit` is unchanged (one part
+  per branch).
+- **Class change message about another branch's place** (#447 item 1): test only. A branch
+  manager opening, in the message log, a `class_change` of their branch whose place is at another
+  branch gets the related record with no label or link (row security on `class_enrolment`).
+
+**Contract for the builder (no migration).**
+
+1. **Make-up dialog: no reminder promised when none was queued** (#422 item 2; slice B, with
+   `ux-content`). `scheduleMakeup` already returns `reminderQueued`. In
+   `src/app/staff/students/[studentId]/schedule-makeup-dialog.tsx` (line 229), when
+   `d.confirmation === "queued"` and `!d.reminderQueued`, show the new key
+   `makeupScheduling.done.queuedNoReminder`; otherwise keep `done.${d.confirmation}`. `ux-content`
+   writes the Vietnamese text in `messages/vi.json` (meaning: the make-up is booked and the
+   confirmation goes to the family; no reminder because the lesson is too soon) and checks
+   `done.queued` still reads right. Unit test the choice of key (queued with and without reminder,
+   no_consent, not_sent). Screenshot of the toast at 375 px and 1280 px.
+2. **Restore confirm: validate the closure id before auditing it** (#369 item 4; slice C).
+   `confirmClosureRestore` (`src/features/holidays/replan.ts`) writes `input.holidayId` from the
+   browser into `holiday.sessions_restored` (entity id) and into each `class_session.moved` /
+   `added` entry. Before any write, after `authorizeScope`, accept the id only if one of these holds,
+   else return `fail("validation.invalid")` and write nothing:
+   - a `holiday` row with that id exists in the tenant and the caller can read it (a closure that
+     was shortened or edited; row security answers for another branch or tenant);
+   - no such row, and an `audit_log` entry of this tenant with `action = 'holiday.deleted'`,
+     `entity_type = 'holiday'`, `entity_id = holidayId`, `branch_id IS NOT DISTINCT FROM
+     input.branchId`, and `data->>'startDate' <= input.startDate` and `data->>'endDate' >=
+     input.endDate` exists (the restore covers days of the closure that was removed). `holiday.*`
+     entries are in the general audit category, readable by every staff role of the tenant, so this
+     is a plain read under the caller's row security, one indexed query (add the read as a small
+     helper in `src/lib/audit`, e.g. `findAuditEntry(tx, { action, entityType, entityId })`,
+     owned by `platform-engineer`, rather than querying `audit_log` from the holidays module).
+   Tests (`tests/db/closure-replan-service.test.ts`): a made-up id, the id of another branch's
+   holiday for a branch manager, the id of a deleted closure whose range does not cover the input,
+   and another tenant's deleted closure are refused with no audit entry and no session change; the
+   dialog's real flows (deleted closure, shortened closure) still pass.
+3. **Class change outcome reads the per-type message setting** (#447 item 2; slice C).
+   `fileClassChangeMessage` and the move preview (`src/features/classes/move.ts`, lines 416 and
+   517) treat the move as `disabled` also when `message_setting` has a row for `class_change` with
+   `enabled = false` (no row = enabled, defaults row 53). Read it through a new helper
+   `messageTypeEnabled(tx, type): Promise<boolean>` in `src/lib/messaging` (owned by
+   `integrations-ai`; `message_setting` is readable by every signed-in role of the tenant, so the
+   mover's own context works). Order of checks unchanged otherwise: setting off (center setting
+   or type setting) gives `disabled` before the tick box. The preview's `enabled` flag follows the
+   same rule so the dialog disables the box. Tests: the move outcome is `disabled` and no message
+   row is written when the type is switched off; `queued` again when the row is deleted.
+
+**Skipped.** #422 item 4 (a shared separate make-up from the dialog) is a feature, not a fix: it
+needs a story. #422 item 6 (attendance save blocked by one moved make-up) is intended and tested.
+#447 item 3 (class code instead of name in the message) waits for real class-name lengths.
+
 ## 5. Open items
 
 - **Platform reads of usage counts** (`0121`, #182): until the platform admin (#185) exists, the

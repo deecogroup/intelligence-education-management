@@ -247,7 +247,7 @@ describe("app_message_render_values (system actor only)", () => {
     expect(r.consent_request.portalGuardian).toBe(true);
   });
 
-  it("sessions left: purchased minus present, late and absent; an excused absence is not used; none for months", async () => {
+  it("sessions left: purchased (else the course's length) minus present, late and absent; an excused absence is not used; none for months", async () => {
     // On the owner connection: the app role may not change sessions_purchased, which the case varies.
     const ownerDb = createDb(process.env.DATABASE_OWNER_URL!, { max: 1 });
     const r = await inRolledBack(staff("owner"), async (tx) => {
@@ -280,12 +280,28 @@ describe("app_message_render_values (system actor only)", () => {
       // Fewer sessions purchased than used: never below 0.
       await tx.execute(sql`update enrolment set sessions_purchased = 1 where id = ${p.related_id}`);
       const floor = (await read(msgId(800))).sessions_left;
-      // No sessions purchased (a course sold by months): no count, the worker records value_missing.
+      // No sessions purchased on the enrolment: the course's length (0132's rule, through
+      // app_enrolment_sessions_left since 0137, #422 item 3).
       await tx.execute(sql`update enrolment set sessions_purchased = null where id = ${p.related_id}`);
-      const months = await read(msgId(800));
-      return { purchased, used, before, excused, floor, months: [months.sessions_left, months.course_name !== null] };
+      const [{ length }] = await rows<{ length: number }>(
+        tx,
+        sql`select c.session_count as length from enrolment e join course c on c.id = e.course_id where e.id = ${p.related_id}`,
+      );
+      const fallback = (await read(msgId(800))).sessions_left;
+      // A course sold by months: no count, the worker records value_missing.
+      const [m] = await rows<{ related_id: string; student_id: string; branch_id: string; guardian_id: string | null }>(
+        tx,
+        sql`select e.id as related_id, e.student_id, e.branch_id, null::uuid as guardian_id
+              from enrolment e join course c on c.id = e.course_id where c.billing_unit = 'months' order by e.id limit 1`,
+      );
+      await setRequestContext(tx, system());
+      await tx.execute(insertMessage(msgId(801), "renewal_reminder", m, "student"));
+      const months = await read(msgId(801));
+      return { purchased, used, before, excused, floor, length, fallback, months: [months.sessions_left, months.course_name !== null] };
     }, ownerDb.db).finally(() => ownerDb.close());
     expect(r.months).toEqual([null, true]);
+    expect(r.length).toBeGreaterThan(0);
+    expect(r.fallback).toBe(Math.max(0, r.length - (r.used - 1)));
     expect(r.used).toBeGreaterThan(0);
     expect(r.before).toBe(Math.max(0, r.purchased - r.used));
     expect(r.excused).toBe(Math.max(0, r.purchased - r.used + 1));

@@ -21,6 +21,7 @@ import { todayIn } from "@/lib/format/date";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0133, DOWN_0133, REAPPLY_0133, ROLLBACK_0133, UP_0133 } from "./rollback-0133";
 import { CLEAR_0135, DOWN_0135, REAPPLY_0135, ROLLBACK_0135, UP_0135 } from "./rollback-0135";
+import { REAPPLY_0137, ROLLBACK_0137 } from "./rollback-0137";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -390,8 +391,8 @@ describe("rollback of 0135 (drizzle/down/0135_class_change_message.sql)", () => 
   });
 
   it("is chained newest first: ROLLBACK_0133 runs ROLLBACK_0135 first and REAPPLY_0133 re-applies it last", async () => {
-    expect(ROLLBACK_0135).toBe(`${CLEAR_0135}\n${DOWN_0135}`);
-    expect(REAPPLY_0135).toBe(UP_0135);
+    expect(ROLLBACK_0135).toBe(`${ROLLBACK_0137}\n${CLEAR_0135}\n${DOWN_0135}`);
+    expect(REAPPLY_0135).toBe(`${UP_0135}\n${REAPPLY_0137}`);
     expect(ROLLBACK_0133).toBe(`${ROLLBACK_0135}\n${CLEAR_0133}\n${DOWN_0133}`);
     expect(REAPPLY_0133).toBe(`${UP_0133}\n${REAPPLY_0135}`);
     const out = await ownerRolledBack(async (tx) => {
