@@ -28,7 +28,7 @@ import { toLocal } from "@/features/classes/plan";
 import { cancelRoomBooking, createRoomBooking, findRoomUseMany } from "@/features/room-bookings/service";
 import type { RoomBookingView } from "@/features/room-bookings/types";
 import { tenantTimeZone } from "@/features/teachers/timetable";
-import { messagesConsentGranted } from "@/features/trials/service";
+import { messagesConsentGranted } from "@/features/students/consent";
 import { fail, ok, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";

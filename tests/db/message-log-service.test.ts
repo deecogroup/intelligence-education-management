@@ -357,6 +357,24 @@ describe("opening a message (AC3)", () => {
     });
   });
 
+  it("the related place of a class change message links to the new class page (#378)", async () => {
+    await scenario(async (tx, as) => {
+      const p = await pairOf(tx, as, B1);
+      await as(system(A));
+      const [m] = await rows<{ id: string; class_id: string }>(
+        tx,
+        sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, occasion)
+            select ${A.id}, ${B1}, 'class_change', 'student', ${p.student_id}, null, 'class_enrolment', ce.id, ${`t378x${++seq}`}
+              from class_enrolment ce where ce.branch_id = ${B1} limit 1 returning id, (select class_id from class_enrolment where id = related_id) as class_id`,
+      );
+      await as(staff("owner"));
+      const d = await getMessage(staff("owner"), m.id, "log", { tx });
+      expect(d!.related.type).toBe("class_enrolment");
+      expect(d!.related.href).toBe(`/staff/classes/${m.class_id}`);
+      expect(d!.related.label).toBeTruthy();
+    });
+  });
+
   it("answers null and writes nothing for another branch's message, another center's message and an unknown id", async () => {
     await scenario(async (tx, as) => {
       const id = await insert(tx, as, B2, await pairOf(tx, as, B2), { status: "sent" });

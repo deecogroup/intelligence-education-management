@@ -252,6 +252,31 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     ],
   },
   {
+    type: "class_change",
+    i18nKey: "classChange",
+    name: "Chuyển lớp",
+    trigger:
+      "Staff moved a student to another class of the same course (#144, #378): one message per move, about the new roster place, naming the old class, the new class and the first lesson still to come. Filed only with recorded consent and when messaging.class_change_enabled is on (defaults row 321).",
+    relatedType: "class_enrolment",
+    audience: "guardian_or_student",
+    params: ["loi_chao", "ten_hoc_vien", "ten_lop_cu", "ten_lop", "gio", "ngay", "ten_chi_nhanh", "lien_ket", "ten_trung_tam"],
+    zalo: [
+      "{loi_chao}",
+      "Trung tâm xin thông báo học viên {ten_hoc_vien} đã được chuyển từ lớp {ten_lop_cu} sang lớp {ten_lop}.",
+      "Buổi học đầu tiên của lớp mới: {gio} ngày {ngay}, tại {ten_chi_nhanh}.",
+      "Nếu có thắc mắc, vui lòng liên hệ trung tâm.",
+      "Xem lịch học: {lien_ket}",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} đã chuyển từ lớp {ten_lop_cu} sang lớp {ten_lop}. Buổi học đầu tiên: {gio} ngày {ngay}, tại {ten_chi_nhanh}.",
+    notes: [
+      SMS_NO_LINK,
+      "{gio} {ngay} are the first lesson still to come in the new class (app_class_change_first_session), {ten_chi_nhanh} the message's branch.",
+      "The room name ({phong}) is left out on purpose: the first session may have no room (room_name is NULL), and a text may not use a parameter that can be empty.",
+      "The teacher's name and any figure (tuition, balance, lesson count) are never in the message; the family sees the details on the portal timetable.",
+    ],
+  },
+  {
     type: "consent_request",
     i18nKey: "consentRequest",
     name: "Đề nghị xác nhận đồng ý",

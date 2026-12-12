@@ -70,6 +70,13 @@ export const TEMPLATE_PARAMS = {
     maxLength: 30,
     example: "A1-01 (Mẫu)",
   },
+  ten_lop_cu: {
+    kind: "name",
+    description:
+      "Name of the class a student moved out of (class change message; texts put it after \"từ lớp\", like {ten_lop} after \"sang lớp\").",
+    maxLength: 30,
+    example: "A0-02 (Mẫu)",
+  },
   ten_khoa_hoc: {
     kind: "name",
     description: "Course name of the enrolment.",

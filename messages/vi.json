@@ -1189,6 +1189,7 @@
       "makeupConfirmation": "Xác nhận buổi học bù",
       "makeupReminder": "Nhắc buổi học bù",
       "scheduleChange": "Thay đổi lịch học",
+      "classChange": "Chuyển lớp",
       "consentRequest": "Đề nghị xác nhận đồng ý",
       "trialConfirmation": "Xác nhận buổi học thử",
       "weeklyOwnerSummary": "Báo cáo tuần"
@@ -2386,7 +2387,17 @@
         "submit": "Chuyển lớp",
         "saving": "Đang lưu…",
         "cancel": "Hủy",
-        "done": "Đã chuyển {name} sang lớp {code}."
+        "done": "Đã chuyển {name} sang lớp {code}.",
+        "notifyFamily": "Gửi tin báo cho phụ huynh",
+        "notifyFamilyHint": "Phụ huynh nhận tin nêu lớp cũ, lớp mới và buổi học đầu tiên của lớp mới.",
+        "notifyFamilyNoConsent": "Chưa ghi nhận đồng ý nhận tin nhắn của phụ huynh nên hệ thống sẽ không gửi tin báo. Có thể ghi nhận đồng ý tại hồ sơ học viên.",
+        "notifyFamilyNoSession": "Lớp mới chưa có buổi học nào từ ngày này nên sẽ không gửi tin báo.",
+        "result": {
+          "queued": "Đã gửi tin báo cho phụ huynh.",
+          "not_sent": "Chưa gửi tin báo cho phụ huynh.",
+          "no_consent": "Chưa gửi tin báo vì chưa ghi nhận đồng ý nhận tin nhắn.",
+          "no_session": "Chưa gửi tin báo vì lớp mới chưa có buổi học nào từ ngày này."
+        }
       },
       "reason": {
         "family_request": "Theo yêu cầu của gia đình",
@@ -3459,6 +3470,10 @@
       "makeup_reminder_hours_before": {
         "label": "Nhắc buổi học bù trước giờ học",
         "help": "Phụ huynh nhận tin nhắc học bù trước giờ học đúng số giờ này. Nếu xếp lịch khi còn chưa đến 1 giờ trước mốc nhắc thì không gửi tin nhắc."
+      },
+      "class_change_enabled": {
+        "label": "Báo cho phụ huynh khi học viên chuyển lớp",
+        "help": "Khi nhân viên chuyển học viên sang lớp khác, phụ huynh nhận một tin nhắn nêu lớp cũ, lớp mới và buổi học đầu tiên của lớp mới. Chỉ gửi khi đã có đồng ý nhận tin. Nhân viên vẫn có thể bỏ chọn gửi tin cho từng lần chuyển lớp."
       }
     },
     "payments": {
@@ -6603,7 +6618,8 @@
       "makeup_reminder": "Nhắc học bù",
       "schedule_change": "Thay đổi lịch học",
       "consent_request": "Xin đồng ý nhận tin",
-      "trial_confirmation": "Xác nhận buổi học thử"
+      "trial_confirmation": "Xác nhận buổi học thử",
+      "class_change": "Chuyển lớp"
     },
     "channel": {
       "fake": "Thử nghiệm",
@@ -6644,7 +6660,8 @@
         "enrolment": "Ghi danh",
         "absence_report": "Đơn xin nghỉ",
         "student": "Học viên",
-        "schedule_notice": "Thay đổi lịch học"
+        "schedule_notice": "Thay đổi lịch học",
+        "class_enrolment": "Lớp mới"
       },
       "reason": "Lý do gửi lỗi",
       "notFound": "Không tìm thấy tin nhắn này."

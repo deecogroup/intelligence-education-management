@@ -1161,6 +1161,16 @@ export async function lessonReportMessagesOf(t: SeedCenter, sessionId: string): 
   );
 }
 
+/** The class_change messages filed for fake students (#378), read as the database owner (staff cannot read messages). */
+export async function classChangeMessagesOf(t: SeedCenter, studentId: string): Promise<{ related_id: string; recipient_kind: string; status: string }[]> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to read messages (see .env.example)");
+  return withRlsLifted(ownerUrl, ["message"], async (tx) => [
+    ...(await tx<{ related_id: string; recipient_kind: string; status: string }[]>`select related_id, recipient_kind, status from message
+      where tenant_id = ${t.id} and student_id = ${studentId} and message_type = 'class_change'`),
+  ]);
+}
+
 /** Removes the messages of fake students (a message references its student), as the database owner. */
 export async function deleteMessagesOf(t: SeedCenter, studentIds: string[]): Promise<void> {
   if (studentIds.length === 0) return;

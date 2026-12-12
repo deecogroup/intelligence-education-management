@@ -23,6 +23,8 @@ import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { getTenantSettings } from "@/lib/settings";
+import { messagesConsentGranted } from "@/features/students/consent";
+import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
 import { markWaitingPlaced } from "@/features/waiting-list/service";
 import { defaultMovedOn, lastDayInOld, lessonGap as computeLessonGap, moveDateBounds, moveDateProblem, type LessonGap, type LessonRef, type MoveDateInput } from "./move-rules";
 import { entity, plannersClass, rosterGuardFailure, type RosterDeps } from "./roster";
@@ -43,6 +45,8 @@ export const moveStudentSchema = z.strictObject({
   /** Past the class maximum (owner, branch manager; defaults row 24). */
   reasonCode: z.enum(OVERRIDE_REASON_CODES).nullish(),
   clashOverride: z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish(),
+  /** The dialog's tick box "Gửi tin báo cho phụ huynh" (#378). */
+  notifyFamily: z.boolean().default(true),
 });
 export type MoveStudentInput = z.input<typeof moveStudentSchema>;
 
@@ -79,9 +83,13 @@ export type MovePreview = {
   /** Sessions of the new class from the move date that were checked (at most 400), and the tenant's zone for the times shown. */
   sessionCount: number;
   timeZone: string;
+  /** #378: the tick box is offered when `enabled`; `consent: false` means the family would not get the message. */
+  familyMessage: { enabled: boolean; consent: boolean };
 };
 
-export type StudentMoved = { classEnrolmentId: string; movedOn: string; overMaximum: boolean; lessonGap: number | null };
+export type ClassChangeMessageOutcome = "queued" | "not_sent" | "disabled" | "no_consent" | "no_session";
+
+export type StudentMoved = { classEnrolmentId: string; movedOn: string; overMaximum: boolean; lessonGap: number | null; message: ClassChangeMessageOutcome };
 
 const toHhMm = (t: string) => t.slice(0, 5);
 
@@ -405,6 +413,8 @@ export async function previewStudentMove(tx: Tx, ctx: PermissionContext, raw: un
     };
   }
   const decision = capacityDecision({ current: capacity.count, adding: 1, maxStudents: to.maxStudents, roomCapacity: capacity.roomCapacity, role: ctx.role, hasReason: true });
+  const enabled = (await getTenantSettings(tx, ["messaging.class_change_enabled"]))["messaging.class_change_enabled"];
+  const consent = await messagesConsentGranted(tx, ctx, r.data.place.studentId);
   return ok({
     movedOn: r.data.movedOn,
     lastDayInOld: lastDayInOld(r.data.movedOn),
@@ -420,10 +430,11 @@ export async function previewStudentMove(tx: Tx, ctx: PermissionContext, raw: un
     clashes,
     sessionCount: r.data.sessions.length,
     timeZone: r.data.timeZone,
+    familyMessage: { enabled, consent },
   });
 }
 
-/** Moves the student: all or nothing. The parent message is a follow-up (the flag stays off in production until it lands). */
+/** Moves the student: all or nothing, with the family message (#378) filed in the same transaction. */
 export async function moveStudentToClass(deps: RosterDeps, ctx: PermissionContext, raw: unknown): Promise<Result<StudentMoved>> {
   const { tx } = deps;
   const r = await resolveMove(tx, ctx, raw, true, deps.now?.() ?? new Date());
@@ -469,6 +480,8 @@ export async function moveStudentToClass(deps: RosterDeps, ctx: PermissionContex
     if (known) return known;
     throw e;
   }
+  // #378: the message commits or rolls back with the move. Filed before the audit entry, which names the outcome.
+  const message = await fileClassChangeMessage(deps, ctx, { newId, branchId: to.branchId, studentId: place.studentId, notifyFamily: input.notifyFamily });
   await writeAudit(tx, {
     action: "class.student_moved",
     entityType: "class_enrolment",
@@ -483,6 +496,7 @@ export async function moveStudentToClass(deps: RosterDeps, ctx: PermissionContex
       movedOn,
       lessonGap: gap.offset,
       overMaximum: decision.overMaximum,
+      familyNotice: message,
       ...(decision.overMaximum && reasonCode ? { reasonCode } : {}),
     },
     request: deps.request,
@@ -490,5 +504,28 @@ export async function moveStudentToClass(deps: RosterDeps, ctx: PermissionContex
   await auditClashOverride(tx, gate, { id: to.id, branchId: to.branchId }, "student_moved", deps.request);
   // #145: the student waiting for the target class is placed now (after the roster rows: lock order).
   await markWaitingPlaced(tx, ctx, { classId: to.id, placed: [{ studentId: place.studentId, classEnrolmentId: newId }], request: deps.request });
-  return ok({ classEnrolmentId: newId, movedOn, overMaximum: decision.overMaximum, lessonGap: gap.offset });
+  return ok({ classEnrolmentId: newId, movedOn, overMaximum: decision.overMaximum, lessonGap: gap.offset, message });
+}
+
+/** Files the class change message for the new place, or says why not (contract: architecture.md, issue #378). */
+async function fileClassChangeMessage(
+  deps: RosterDeps,
+  ctx: PermissionContext,
+  p: { newId: string; branchId: string; studentId: string; notifyFamily: boolean },
+): Promise<ClassChangeMessageOutcome> {
+  const { tx } = deps;
+  const enabled = (await getTenantSettings(tx, ["messaging.class_change_enabled"]))["messaging.class_change_enabled"];
+  if (!enabled) return "disabled";
+  if (!p.notifyFamily) return "not_sent";
+  if (!(await messagesConsentGranted(tx, ctx, p.studentId))) return "no_consent";
+  const at = deps.now?.() ?? new Date();
+  const first = (await tx.execute(sql`select 1 as one from app_class_change_first_session(${p.newId}::uuid, ${at.toISOString()}::timestamptz) limit 1`)) as unknown as unknown[];
+  if (first.length === 0) return "no_session";
+  await enqueueMessage(
+    tx,
+    { ...ctx, branchIds: [...ctx.branchIds] },
+    { type: "class_change", branchId: p.branchId, studentId: p.studentId, recipient: { kind: "student" }, relatedId: p.newId },
+    deps.jobs,
+  );
+  return "queued";
 }

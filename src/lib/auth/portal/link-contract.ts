@@ -30,6 +30,7 @@ export const PORTAL_LINK_MESSAGE_TYPES = [
   "homework_reminder",
   "makeup_confirmation",
   "schedule_change",
+  "class_change",
   "consent_request",
 ] as const satisfies readonly MessageType[];
 

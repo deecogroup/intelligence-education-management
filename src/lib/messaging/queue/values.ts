@@ -39,6 +39,8 @@ export type RenderValues = {
   changeCount: number | null;
   /** Room after the change (moved and room kinds); null when none or not a schedule change. */
   roomName: string | null;
+  /** 0135 (class_change): the class the student moved out of; null for other types. */
+  previousClassName: string | null;
 };
 
 export type ValuesContext = {
@@ -113,6 +115,7 @@ export function templateValues(v: RenderValues, ctx: ValuesContext): Values {
     ten_trung_tam: v.centerName,
     ten_hoc_vien: v.studentName,
     ten_lop: v.className,
+    ten_lop_cu: v.previousClassName,
     ten_khoa_hoc: v.courseName,
     ten_chi_nhanh: v.branchName,
     ngay,

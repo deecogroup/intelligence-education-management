@@ -322,6 +322,14 @@ async function resolveRelated(tx: Tx, ctx: PermissionContext, m: DetailDb, tz: s
       if (!row?.starts_at) return gone;
       return { type: "schedule_notice", id: rid, label: at(row.starts_at), href: null };
     }
+    case "class_enrolment": {
+      // The student's new place after a class change (#378): the new class, linked to its page.
+      const row = await one(sql`select ce.class_id, c.name
+          from class_enrolment ce join class c on c.tenant_id = ce.tenant_id and c.id = ce.class_id
+         where ce.tenant_id = ${tenant}::uuid and ce.id = ${rid}::uuid`);
+      if (!row?.class_id) return gone;
+      return { type: "class_enrolment", id: rid, label: row.name, href: `/staff/classes/${row.class_id}` };
+    }
     case "student": {
       const row = await one(sql`select s.id as student_id, s.full_name as name from student s
          where s.tenant_id = ${tenant}::uuid and s.id = ${rid}::uuid`);

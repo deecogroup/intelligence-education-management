@@ -4490,6 +4490,12 @@ export const MESSAGE_TYPES = [
   "consent_request",
   /** A lead's trial lesson was booked (#154 AC3, migration 0094); sent only with recorded consent. */
   "trial_confirmation",
+  /**
+   * The student was moved to another class of the same course (#378, #144 AC3, migration 0135):
+   * about the new roster place (class_enrolment with moved_from_id); the worker names the old and
+   * new class and the first session of the new class still to come.
+   */
+  "class_change",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 /** Types sent without recorded `messages` consent (defaults row 27). One-time codes never queue. */
@@ -4509,7 +4515,8 @@ export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
  * `student`: the student themselves (consent request); `enrolment`; `class_session`,
  * `lesson_report` and `exercise` (the student is on the class roster); `absence_report`;
  * `schedule_notice` (0133, #139: the schedule changes one staff member made within the combining
- * window; only the system job files messages about it).
+ * window; only the system job files messages about it). `class_enrolment` (0135, #378: a roster
+ * place made by a move, i.e. with moved_from_id, of the student in the message's branch).
  */
 export const MESSAGE_RELATED_TYPES = [
   "student",
@@ -4519,6 +4526,7 @@ export const MESSAGE_RELATED_TYPES = [
   "exercise",
   "absence_report",
   "schedule_notice",
+  "class_enrolment",
 ] as const;
 export type MessageRelatedType = (typeof MESSAGE_RELATED_TYPES)[number];
 /**
@@ -4540,6 +4548,8 @@ export const MESSAGE_RELATED_TYPE_OF = {
   schedule_change: "schedule_notice",
   consent_request: "student",
   trial_confirmation: "class_session",
+  /** 0135 (#378): the new place of a move; the old class through its moved_from_id. */
+  class_change: "class_enrolment",
 } as const satisfies Record<MessageType, MessageRelatedType>;
 /**
  * Which message types a signed-in staff role may enqueue (message_insert through
@@ -4561,6 +4571,8 @@ export const MESSAGE_TYPES_BY_ROLE = {
     "renewal_reminder",
     "consent_request",
     "trial_confirmation",
+    // 0135 (#378): sales move students between classes (#144, defaults row 41).
+    "class_change",
   ],
   hr: [],
   teacher: [

@@ -16,9 +16,10 @@
 // - Cancel (defaults row 233): deletes the place, refused once attendance exists; no stage change.
 // - Lock order: class (placeTrial), then lead (app_lead_move). The student is never locked.
 // - Audit entries carry ids, the local day, stages and outcomes only; no names, phones or text.
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { consentRecord, lead, classSession, type Tx } from "@/db";
+import { lead, classSession, type Tx } from "@/db";
+import { messagesConsentGranted } from "@/features/students/consent";
 import { CLASH_OVERRIDE_REASON_CODES, OVERRIDE_REASON_CODES, writeAudit, type AuditRequest } from "@/lib/audit";
 import { checkClashes } from "@/features/clashes/service";
 import type { ClassClashesDetails } from "@/features/clashes/types";
@@ -48,17 +49,6 @@ export type BookTrialInput = z.input<typeof bookTrialSchema>;
 const cancelTrialSchema = z.strictObject({ placeId: z.uuid() });
 
 const leadEntity = (studentId?: string) => ({ entity: { type: "student" as const, id: studentId } });
-
-/** Whether the student's latest `messages` consent is granted (nothing recorded = no consent). */
-export async function messagesConsentGranted(tx: Tx, ctx: PermissionContext, studentId: string): Promise<boolean> {
-  const [latest] = await tx
-    .select({ decision: consentRecord.decision })
-    .from(consentRecord)
-    .where(and(eq(consentRecord.tenantId, ctx.tenantId), eq(consentRecord.studentId, studentId), eq(consentRecord.scope, "messages")))
-    .orderBy(desc(consentRecord.occurredAt), desc(consentRecord.id))
-    .limit(1);
-  return latest?.decision === "granted";
-}
 
 /** AC1-AC3: books a lead into a session as a trial for the session's day. */
 export async function bookTrial(deps: TrialDeps, ctx: PermissionContext, raw: unknown): Promise<Result<TrialBooked>> {
