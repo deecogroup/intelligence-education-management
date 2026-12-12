@@ -18,6 +18,7 @@ message type. The owner reviews wording; a center can override a type and channe
 | [Xác nhận buổi học bù](makeup-confirmation.md) | `makeup_confirmation` | Yes |
 | [Nhắc buổi học bù](makeup-reminder.md) | `makeup_reminder` | Yes |
 | [Thay đổi lịch học](schedule-change.md) | `schedule_change` | Yes |
+| [Chuyển lớp](class-change.md) | `class_change` | Yes |
 | [Đề nghị xác nhận đồng ý](consent-request.md) | `consent_request` | Yes |
 | [Xác nhận buổi học thử](trial-confirmation.md) | `trial_confirmation` | Yes |
 | [Báo cáo tuần](weekly-owner-summary.md) | `weekly_owner_summary` | No (draft, week 5) |

@@ -1189,6 +1189,7 @@
       "makeupConfirmation": "Xác nhận buổi học bù",
       "makeupReminder": "Nhắc buổi học bù",
       "scheduleChange": "Thay đổi lịch học",
+      "classChange": "Chuyển lớp",
       "consentRequest": "Đề nghị xác nhận đồng ý",
       "trialConfirmation": "Xác nhận buổi học thử",
       "weeklyOwnerSummary": "Báo cáo tuần"
@@ -3459,6 +3460,10 @@
       "makeup_reminder_hours_before": {
         "label": "Nhắc buổi học bù trước giờ học",
         "help": "Phụ huynh nhận tin nhắc học bù trước giờ học đúng số giờ này. Nếu xếp lịch khi còn chưa đến 1 giờ trước mốc nhắc thì không gửi tin nhắc."
+      },
+      "class_change_enabled": {
+        "label": "Báo cho phụ huynh khi học viên chuyển lớp",
+        "help": "Khi nhân viên chuyển học viên sang lớp khác, phụ huynh nhận một tin nhắn nêu lớp cũ, lớp mới và buổi học đầu tiên của lớp mới. Chỉ gửi khi đã có đồng ý nhận tin. Nhân viên vẫn có thể bỏ chọn gửi tin cho từng lần chuyển lớp."
       }
     },
     "payments": {
@@ -6603,7 +6608,8 @@
       "makeup_reminder": "Nhắc học bù",
       "schedule_change": "Thay đổi lịch học",
       "consent_request": "Xin đồng ý nhận tin",
-      "trial_confirmation": "Xác nhận buổi học thử"
+      "trial_confirmation": "Xác nhận buổi học thử",
+      "class_change": "Chuyển lớp"
     },
     "channel": {
       "fake": "Thử nghiệm",
