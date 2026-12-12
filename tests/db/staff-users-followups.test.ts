@@ -24,6 +24,7 @@ import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./r
 import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
 import { DOWN_0130, REAPPLY_0130, ROLLBACK_0130, UP_0130 } from "./rollback-0130";
 import { DOWN_0133, REAPPLY_0133, ROLLBACK_0133, UP_0133 } from "./rollback-0133";
+import { DOWN_0136, UP_0136 } from "./rollback-0136";
 import { CLEAR_0132, DOWN_0132, REAPPLY_0132, ROLLBACK_0132, UP_0132 } from "./rollback-0132";
 
 const [A, B] = SEED_TENANTS;
@@ -432,6 +433,9 @@ describe("rollback of 0130", () => {
     expect(REAPPLY_0132).toBe(`${UP_0132}\n${REAPPLY_0133}`);
     expect(ROLLBACK_0124.split(DOWN_0133).length).toBe(2);
     expect(REAPPLY_0124.split(UP_0133).length).toBe(2);
+    // 0136 (#119, idx 105) is newer still, reached only through 0133 and 0135, once.
+    expect(ROLLBACK_0124.split(DOWN_0136).length).toBe(2);
+    expect(REAPPLY_0124.split(UP_0136).length).toBe(2);
     const out = await ownerRolledBack(async (tx) => {
       await tx.unsafe(ROLLBACK_0124);
       const mid = await state(tx);

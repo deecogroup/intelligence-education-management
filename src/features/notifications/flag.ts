@@ -1,8 +1,10 @@
 import "server-only";
-import { leaveRequestsEnabled } from "@/features/leave/flag";
-import { waitingListsEnabled } from "@/features/waiting-list/flag";
 
-/** The bell and the list page show when a feature that writes notifications is on (leave #104, waiting lists #145). */
+/**
+ * The bell and the list page always show for signed-in staff: since #119 the database writes a
+ * notice that has no feature flag (`tuition.overdue_escalated`, the overdue escalation), next to
+ * the leave (#104) and waiting list (#145) notices, which have their own flags upstream.
+ */
 export function notificationsEnabled(): boolean {
-  return leaveRequestsEnabled() || waitingListsEnabled();
+  return true;
 }

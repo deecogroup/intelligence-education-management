@@ -7,11 +7,11 @@
 // handled correctly, only at the same clock time. The job is idempotent: a second run the same
 // day changes nothing. One tenant's failure does not stop the next (class name only is logged).
 import { TenantNotActiveError, withSystemActor } from "@/db";
-import { auditSyncedTasks, syncOverdueFollowUps } from "@/modules/records/overdue-sync";
+import { auditEscalatedTasks, auditSyncedTasks, escalateOverdueFollowUps, syncOverdueFollowUps } from "@/modules/records/overdue-sync";
 
 type Db = NonNullable<Parameters<typeof withSystemActor>[2]>;
 
-export type OverdueSyncResult = { created: number; closed: number };
+export type OverdueSyncResult = { created: number; closed: number; escalated: number };
 
 /** Syncs one tenant in one transaction (the sync and its audit entries commit together). */
 export async function syncOverdueTenant(tenantId: string, deps: { db?: Db } = {}): Promise<OverdueSyncResult> {
@@ -21,7 +21,11 @@ export async function syncOverdueTenant(tenantId: string, deps: { db?: Db } = {}
       async (tx) => {
         const changes = await syncOverdueFollowUps(tx);
         await auditSyncedTasks(tx, changes, { actor: { type: "system" } });
+        // Issue #119: tasks overdue for N days go to the branch manager, with a bell notification.
+        const escalated = await escalateOverdueFollowUps(tx);
+        await auditEscalatedTasks(tx, escalated, { actor: { type: "system" } });
         return {
+          escalated: escalated.length,
           created: changes.filter((c) => c.change === "created").length,
           closed: changes.filter((c) => c.change === "closed").length,
         };
@@ -29,7 +33,7 @@ export async function syncOverdueTenant(tenantId: string, deps: { db?: Db } = {}
       deps.db,
     );
   } catch (e) {
-    if (e instanceof TenantNotActiveError) return { created: 0, closed: 0 };
+    if (e instanceof TenantNotActiveError) return { created: 0, closed: 0, escalated: 0 };
     throw e;
   }
 }
@@ -40,12 +44,13 @@ export async function syncOverdueTenants(
   onError: (tenantId: string, errorName: string) => void,
   syncOne: (tenantId: string) => Promise<OverdueSyncResult> = (id) => syncOverdueTenant(id),
 ): Promise<OverdueSyncResult> {
-  const total: OverdueSyncResult = { created: 0, closed: 0 };
+  const total: OverdueSyncResult = { created: 0, closed: 0, escalated: 0 };
   for (const tenantId of tenantIds) {
     try {
       const r = await syncOne(tenantId);
       total.created += r.created;
       total.closed += r.closed;
+      total.escalated += r.escalated;
     } catch (e) {
       onError(tenantId, e instanceof Error ? e.constructor.name : typeof e);
     }

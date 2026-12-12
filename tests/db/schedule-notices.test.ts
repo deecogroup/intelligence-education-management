@@ -16,6 +16,7 @@ import { getMessage } from "@/features/message-log/service";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { CLEAR_0133, DOWN_0133, REAPPLY_0133, ROLLBACK_0133, UP_0133 } from "./rollback-0133";
 import { REAPPLY_0135, ROLLBACK_0135 } from "./rollback-0135";
+import { DOWN_0136, UP_0136 } from "./rollback-0136";
 import { REAPPLY_0121, ROLLBACK_0121 } from "./rollback-0121";
 import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
 import { DOWN_0124, REAPPLY_0124, ROLLBACK_0124, UP_0124 } from "./rollback-0124";
@@ -653,6 +654,9 @@ describe("rollback 0133", () => {
     // first and REAPPLY_0133 re-applies it last.
     expect(ROLLBACK_0133).toBe(`${ROLLBACK_0135}\n${CLEAR_0133}\n${DOWN_0133}`);
     expect(REAPPLY_0133).toBe(`${UP_0133}\n${REAPPLY_0135}`);
+    // 0136 (#119, idx 105) is newer still, reached only through 0135, once.
+    expect(ROLLBACK_0121.split(DOWN_0136).length).toBe(2);
+    expect(REAPPLY_0121.split(UP_0136).length).toBe(2);
     // 0132 (#126, idx 102) is older: ROLLBACK_0132 runs 0133's first and REAPPLY_0132 (= UP_0132 +
     // REAPPLY_0133) re-applies it last; ROLLBACK_0130 and older reach it only through 0132 (no
     // second copy).

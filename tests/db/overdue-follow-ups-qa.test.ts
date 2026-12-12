@@ -141,7 +141,7 @@ describe("void re-opens as a new task; one task per episode (#118 AC2, AC5)", ()
     expect(r.closedRun.closed).toBe(1);
     expect(r.afterPay).toBeUndefined();
     expect(r.reopenedRun.created).toBeGreaterThanOrEqual(1);
-    expect(r.again).toEqual({ created: 0, closed: 0 });
+    expect(r.again).toEqual({ created: 0, closed: 0, escalated: 0 });
     expect(r.tasks.map((t) => t.status).sort()).toEqual(["closed", "open"]);
   });
 });

@@ -18,6 +18,7 @@
 Trung tâm xin thông báo học phí khóa học {ten_khoa_hoc} của học viên {ten_hoc_vien}:
 Số tiền phải đóng: {so_tien}
 Hạn đóng: {han_dong}
+Xem chi tiết học phí: {lien_ket}
 Nếu đã đóng học phí, vui lòng bỏ qua tin nhắn này.
 Trân trọng,
 {ten_trung_tam}
@@ -38,6 +39,7 @@ Trân trọng,
 | `{ten_hoc_vien}` | name | 30 | Zalo, SMS | Student's full name (family, middle, given). | Lê Thu Hà (Mẫu) |
 | `{so_tien}` | money | 20 | Zalo, SMS | Unpaid part of the instalment the reminder is about (amount of the instalment minus payments applied to it), or the enrolment's balance when it has no payment schedule. Never the total of several instalments. Full amount, never compact. Labelled "Số tiền phải đóng" before the due date and "Còn phải đóng" when overdue. | 1.500.000 ₫ |
 | `{han_dong}` | date | 10 | Zalo, SMS | Payment due date of the instalment or enrolment. | 15/12/2026 |
+| `{lien_ket}` | link | 200 | Zalo | Signed portal link created by the worker (ADR 0011 §5): https:// + tenant subdomain (up to 63) + root domain + /l/ + 43-character token. In Zalo ZNS it becomes the button URL when the template is registered. Zalo texts only: at this length it does not fit in an SMS. | https://mau-a.example.com/l/Xy7mau |
 | `{ten_trung_tam}` | name | 30 | Zalo, SMS | The center's name as entered in tenant settings. | Trung tâm Mẫu A |
 
 ## Example (fake data)
@@ -47,6 +49,7 @@ Kính gửi Quý phụ huynh,
 Trung tâm xin thông báo học phí khóa học Tiếng Anh thiếu nhi A1 (Mẫu) của học viên Lê Thu Hà (Mẫu):
 Số tiền phải đóng: 1.500.000 ₫
 Hạn đóng: 15/12/2026
+Xem chi tiết học phí: https://mau-a.example.com/l/Xy7mau
 Nếu đã đóng học phí, vui lòng bỏ qua tin nhắn này.
 Trân trọng,
 Trung tâm Mẫu A
@@ -58,10 +61,10 @@ Trung tâm Mẫu A: Học phí khóa học Tiếng Anh thiếu nhi A1 (Mẫu) c�
 
 ## Length
 
-- Zalo: 297 characters with every parameter at its maximum (limit 400); example 254.
+- Zalo: 297 characters without the button line "Xem chi tiết học phí: {lien_ket}" with every parameter at its maximum (limit 400); example 254.
 - SMS: 228 characters, 4 segments with every parameter at its maximum (limit 4); example 187 characters, 3 segments.
 
 ## Open points
 
-- No portal link: the portal has no tuition screen yet.
+- SMS has no link: at its maximum length (200 characters) a portal link does not fit in 4 UCS-2 segments with the rest of the text. The Zalo text keeps the link. A shorter link (short code route) would let SMS carry it again (README open points).
 - Decision: one reminder per instalment of the payment schedule (spec 02 "Instalments"). `{so_tien}` is the unpaid part of THAT instalment ("Số tiền phải đóng"), not the enrolment's whole balance; for an enrolment without a schedule it is the balance due on `{han_dong}`. To confirm with the owner (defaults row 96).

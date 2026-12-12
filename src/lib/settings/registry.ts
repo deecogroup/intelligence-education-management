@@ -172,8 +172,9 @@ export const TENANT_SETTINGS = {
     defaultsRow: 3,
     scope: "center",
     managerVisible: true,
-    usedBy: [],
-    db: null,
+    usedBy: [119],
+    // 0136: app_payment_reminder_offsets (the payment reminder job, app_tuition_reminders_due).
+    db: "sql",
     min: 1,
     max: 60,
     minItems: 0,
@@ -316,8 +317,9 @@ export const TENANT_SETTINGS = {
     defaultsRow: 4,
     scope: "center",
     managerVisible: true,
-    usedBy: [],
-    db: null,
+    usedBy: [119],
+    // 0136: app_follow_up_overdue_escalate (the daily overdue job).
+    db: "app_setting_int",
     min: 0,
     max: 90,
     nullable: false,
