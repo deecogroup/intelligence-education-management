@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { clashDecision, endFromLength, reminderSendAt, searchWindow, separateLengthOk } from "./scheduling-rules";
+import { clashDecision, endFromLength, makeupDoneKey, reminderSendAt, searchWindow, separateLengthOk } from "./scheduling-rules";
 import { scheduleMakeupSchema } from "./scheduling-schema";
 
 const at = (s: string) => new Date(s);
 
 describe("make-up scheduling rules (#126)", () => {
+  it("chooses the done message by confirmation and reminder (#422)", () => {
+    expect(makeupDoneKey({ confirmation: "queued", reminderQueued: true })).toBe("done.queued");
+    expect(makeupDoneKey({ confirmation: "queued", reminderQueued: false })).toBe("done.queuedNoReminder");
+    expect(makeupDoneKey({ confirmation: "no_consent", reminderQueued: false })).toBe("done.no_consent");
+    expect(makeupDoneKey({ confirmation: "not_sent", reminderQueued: false })).toBe("done.not_sent");
+  });
+
   it("searches today for the setting's number of days", () => {
     expect(searchWindow("2027-03-01", 28)).toEqual({ from: "2027-03-01", to: "2027-03-28" });
     expect(searchWindow("2027-02-20", 14)).toEqual({ from: "2027-02-20", to: "2027-03-05" });

@@ -13,7 +13,7 @@ import type { StaffRole } from "@/db/schema";
 import { toLocal } from "@/features/classes/plan";
 import { groupOptionsByDay, seatsLeft, type MakeupSessionOption } from "@/features/classes/makeup-rules";
 import type { ClassClashesDetails, ClashOverrideReasonCode } from "@/features/clashes/types";
-import { endFromLength } from "@/features/makeup-credits/scheduling-rules";
+import { endFromLength, makeupDoneKey } from "@/features/makeup-credits/scheduling-rules";
 import { SEPARATE_MAX_MINUTES, SEPARATE_MIN_MINUTES, type MakeupOptions, type MakeupScheduled, type SeparateOptions } from "@/features/makeup-credits/scheduling-types";
 import type { OverrideReasonCode } from "@/lib/audit/actions";
 import type { AppError, Result } from "@/lib/errors";
@@ -226,7 +226,7 @@ export function ScheduleMakeupDialog({
       if (result.ok) {
         const d = result.data;
         if (d.booked.kind === "separate") toast.success(t(d.moved ? "done.separateMoved" : "done.separate"));
-        else toast.success(t(`done.${d.confirmation}`));
+        else toast.success(t(makeupDoneKey(d) as never));
         setOpen(false);
         return;
       }

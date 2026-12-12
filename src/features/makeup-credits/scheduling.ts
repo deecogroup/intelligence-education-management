@@ -93,6 +93,7 @@ type CreditRow = {
   kind: "excused" | "exception";
   branchId: string;
   enrolmentId: string;
+  enrolmentStatus: string;
   studentId: string;
   courseId: string;
   courseName: string;
@@ -110,7 +111,7 @@ type CreditRow = {
 async function loadCredit(tx: Tx, ctx: PermissionContext, creditId: string, timeZone: string, lock: boolean): Promise<CreditRow | null> {
   const rows = (await tx.execute(sql`
     select m.id::text as id, m.version::int as version, m.status, m.kind, m.branch_id::text as "branchId",
-           m.enrolment_id::text as "enrolmentId", m.student_id::text as "studentId",
+           m.enrolment_id::text as "enrolmentId", e.status as "enrolmentStatus", m.student_id::text as "studentId",
            co.id::text as "courseId", co.name as "courseName", co.level as "courseLevel", co.session_minutes::int as "sessionMinutes",
            ms.syllabus_lesson_id::text as "missedLessonId",
            (ms.starts_at at time zone ${timeZone})::date::text as "missedOn",
@@ -458,6 +459,8 @@ export async function scheduleMakeup(deps: MakeupSchedulingDeps, ctx: Permission
   } else {
     startsAt = new Date(input.target.startsAt);
     endsAt = new Date(input.target.endsAt);
+    // A credit of an ended enrolment goes back to available (defaults row 334); it is not booked into a separate lesson.
+    if (credit.enrolmentStatus !== "active") return fail("makeup.enrolment_ended");
     if (!separateLengthOk(startsAt, endsAt) || startsAt <= now) {
       return fail("validation.invalid", { fields: { startsAt: "validation.invalid" } });
     }
