@@ -1,0 +1,448 @@
+// Sibling and early-renewal discounts (issue #112, drizzle/0138_sibling_early_renewal.sql; defaults
+// rows 56, 57, 334-339): app_promotion_conditions (who qualifies, roles, branches, tenants), the
+// condition check of enrolment_discount_guard (lines of every kind, combinable flag, usage), who
+// reads the stored reason, ON DELETE SET NULL of the condition enrolment, and the rollback.
+// Rolled-back transactions on the seeded database as the APP role; the families, enrolments and
+// promotions are made inside them as the owner (generated, obviously fake).
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDb, type Db, type Tx } from "@/db/client";
+import type { RequestContext } from "@/db/context";
+import type { StaffRole } from "@/db/schema";
+import { setRequestContext, withTenant } from "@/db/tenant";
+import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { DOWN_0138, REAPPLY_0138 } from "./rollback-0138";
+
+const [A, B] = SEED_TENANTS;
+const [B1, B2] = A.branches.map((b) => b.id);
+type Tenant = (typeof SEED_TENANTS)[number];
+const staff = (role: StaffRole, t: Tenant = A): RequestContext => {
+  const u = t.users.find((x) => x.role === role)!;
+  return { tenantId: t.id, userId: u.id, role, branchIds: role === "owner" ? t.branches.map((b) => b.id) : u.branchIds };
+};
+const system = (t: Tenant = A): RequestContext => ({ actorType: "system", tenantId: t.id, userId: null, role: null, branchIds: t.branches.map((b) => b.id) });
+// Sessions course at both branches; month course (3 months) at branch 2 only.
+const SESSIONS = A.records.courses.find((c) => c.billingUnit === "sessions" && c.branchIds.length === 2)!;
+const MONTHS = A.records.courses.find((c) => c.billingUnit === "months")!;
+
+let app: { db: Db; close: () => Promise<void> };
+beforeAll(() => {
+  app = createDb(process.env.DATABASE_URL!, { max: 1 });
+});
+afterAll(async () => {
+  await app?.close();
+});
+
+class Rollback extends Error {}
+async function inRollback<T>(c: RequestContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  let out: T | undefined;
+  await withTenant(
+    c,
+    async (tx) => {
+      out = await fn(tx);
+      throw new Rollback();
+    },
+    app.db,
+  ).catch((e) => {
+    if (!(e instanceof Rollback)) throw e;
+  });
+  return out as T;
+}
+const rows = async <T,>(tx: Tx, q: ReturnType<typeof sql>) => (await tx.execute(q)) as unknown as T[];
+type PgFailure = { code?: string; constraint?: string; message: string };
+async function fails(tx: Tx, q: ReturnType<typeof sql>): Promise<PgFailure> {
+  try {
+    await tx.transaction(async (sp) => {
+      await sp.execute(q);
+    });
+  } catch (e) {
+    const err = e as { message: string; code?: string; constraint_name?: string; cause?: { message: string; code?: string; constraint_name?: string } };
+    const c = err.cause ?? err;
+    return { code: c.code, constraint: c.constraint_name, message: c.message };
+  }
+  throw new Error("expected the statement to fail");
+}
+
+const today = async (tx: Tx) => (await rows<{ d: string }>(tx, sql`select app_tenant_today()::text as d`))[0].d;
+const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+async function addStudent(tx: Tx, branchId: string): Promise<string> {
+  const id = randomUUID();
+  await tx.execute(sql`insert into student (id, tenant_id, branch_id, student_code, status, full_name, date_of_birth)
+    values (${id}, ${A.id}, ${branchId}, ${"SE-" + id.slice(0, 8)}, 'enrolled', 'Học viên mẫu (FAKE)', (current_date - interval '9 years')::date)`);
+  return id;
+}
+async function addGuardian(tx: Tx): Promise<string> {
+  const id = randomUUID();
+  const phone = "09" + String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
+  await tx.execute(sql`insert into guardian (id, tenant_id, full_name, phone) values (${id}, ${A.id}, 'Phụ huynh mẫu (FAKE)', ${phone})`);
+  return id;
+}
+const link = (tx: Tx, studentId: string, guardianId: string) =>
+  tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship) values (${A.id}, ${studentId}, ${guardianId}, 'mother')`);
+async function addEnrolment(
+  tx: Tx,
+  o: { studentId: string; branchId: string; courseId?: string; start: string; end?: string | null; status?: string },
+): Promise<string> {
+  const months = o.courseId === MONTHS.id;
+  const [e] = await rows<{ id: string }>(
+    tx,
+    sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date, sessions_purchased, status)
+        values (${A.id}, ${o.branchId}, ${o.studentId}, ${o.courseId ?? SESSIONS.id}, ${o.start}, ${o.end ?? null},
+                ${months ? null : 24}, ${o.status ?? "active"}) returning id`,
+  );
+  return e.id;
+}
+/** A new enrolment at the branch with its revision-1 price (list = the course fee there). */
+async function priced(tx: Tx, studentId: string, branchId: string, agreed: number, courseId = SESSIONS.id): Promise<{ id: string; fee: number }> {
+  const fee = A.records.courses.find((c) => c.id === courseId)!.feeVnd;
+  const id = await addEnrolment(tx, { studentId, branchId, courseId, start: "2027-03-01" });
+  await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+                       values (${A.id}, ${branchId}, ${id}, 1, ${fee}, ${agreed})`);
+  return { id, fee };
+}
+const line = (branchId: string, enrolmentId: string, promotionId: string, amount: number, cond: string | null = null, payBy: string | null = null) =>
+  sql`insert into enrolment_discount (tenant_id, branch_id, enrolment_id, price_revision, promotion_id, amount_vnd, condition_enrolment_id, pay_by)
+      values (${A.id}, ${branchId}, ${enrolmentId}, 1, ${promotionId}, ${amount}, ${cond}::uuid, ${payBy}::date)`;
+async function promotion(
+  tx: Tx,
+  kind: "standard" | "sibling" | "early_renewal",
+  o: { amount?: number; window?: number; combinable?: boolean; branches?: string[]; limit?: number } = {},
+): Promise<string> {
+  const [p] = await rows<{ id: string }>(
+    tx,
+    sql`insert into promotion (tenant_id, name, kind, renewal_window_days, discount_type, amount_vnd, valid_from, combinable, usage_limit, status, all_courses)
+        values (${A.id}, ${`Ưu đãi ${kind} (mẫu)`}, ${kind}, ${kind === "early_renewal" ? (o.window ?? 7) : null}, 'amount', ${o.amount ?? 100_000},
+                '2026-01-01', ${o.combinable ?? true}, ${o.limit ?? null}, 'active', true) returning id`,
+  );
+  for (const b of o.branches ?? [B1, B2]) await tx.execute(sql`insert into promotion_branch (tenant_id, promotion_id, branch_id) values (${A.id}, ${p.id}, ${b})`);
+  return p.id;
+}
+type Cond = { branch_id: string; as_of: string; sibling_enrolment_id: string | null; sibling_student_id: string | null; current_enrolment_id: string | null; current_ends_on: string | null };
+const conditions = (tx: Tx, studentId: string, asOf: string | null = null) =>
+  rows<Cond>(tx, sql`select branch_id, as_of::text, sibling_enrolment_id, sibling_student_id, current_enrolment_id, current_ends_on::text
+                       from app_promotion_conditions(${studentId}::uuid, ${asOf}::date)`);
+const timesUsed = async (tx: Tx, id: string) => Number((await rows<{ n: number }>(tx, sql`select times_used as n from promotion where id = ${id}`))[0].n);
+const commitChecks = (tx: Tx) => tx.execute(sql`set constraints enrolment_price_agreed_fee, enrolment_discount_agreed_price immediate`);
+
+/**
+ * A family as the owner: guardian G with an elder child (branch 1, active enrolment since
+ * 2026-01-05) and a younger child (branch 2, no enrolment yet).
+ */
+async function family(tx: Tx) {
+  const g = await addGuardian(tx);
+  const elder = await addStudent(tx, B1);
+  const younger = await addStudent(tx, B2);
+  await link(tx, elder, g);
+  await link(tx, younger, g);
+  const elderEnrolment = await addEnrolment(tx, { studentId: elder, branchId: B1, start: "2026-01-05" });
+  return { g, elder, younger, elderEnrolment };
+}
+
+describe("app_promotion_conditions: sibling (AC1, rows 334, 335)", () => {
+  it("the second child qualifies through the elder's active enrolment at another branch; the first child does not", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await family(tx);
+      const younger = await conditions(tx, f.younger);
+      const elder = await conditions(tx, f.elder);
+      // The younger enrols too: the elder still ranks first (its enrolment is older).
+      const youngerEnrolment = await addEnrolment(tx, { studentId: f.younger, branchId: B2, start: "2026-09-01" });
+      const elderAfter = await conditions(tx, f.elder);
+      const youngerAfter = await conditions(tx, f.younger);
+      // The elder's enrolment finishes: the younger is now the first child; the elder, enrolling again, is the second.
+      await tx.execute(sql`update enrolment set status = 'finished' where id = ${f.elderEnrolment}`);
+      const elderLater = await conditions(tx, f.elder);
+      const youngerLater = await conditions(tx, f.younger);
+      return { f, younger, elder, elderAfter, youngerAfter, youngerEnrolment, elderLater, youngerLater };
+    });
+    expect(r.younger).toEqual([expect.objectContaining({ branch_id: B2, sibling_enrolment_id: r.f.elderEnrolment, sibling_student_id: r.f.elder })]);
+    expect(r.elder).toEqual([expect.objectContaining({ branch_id: B1, sibling_enrolment_id: null, sibling_student_id: null })]);
+    expect(r.elderAfter[0].sibling_enrolment_id).toBeNull();
+    expect(r.youngerAfter[0].sibling_enrolment_id).toBe(r.f.elderEnrolment);
+    expect(r.elderLater[0]).toMatchObject({ sibling_enrolment_id: r.youngerEnrolment, sibling_student_id: r.f.younger });
+    expect(r.youngerLater[0].sibling_enrolment_id).toBeNull();
+  });
+
+  it("no guardian in common, or a sibling without an active enrolment: no sibling", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const g1 = await addGuardian(tx);
+      const g2 = await addGuardian(tx);
+      const a = await addStudent(tx, B2);
+      const b = await addStudent(tx, B2);
+      await link(tx, a, g1);
+      await link(tx, b, g2);
+      await addEnrolment(tx, { studentId: a, branchId: B2, start: "2026-01-05" });
+      const unrelated = await conditions(tx, b);
+      const c = await addStudent(tx, B2);
+      await link(tx, c, g1);
+      await tx.execute(sql`update enrolment set status = 'cancelled' where student_id = ${a}`);
+      const cancelled = await conditions(tx, c);
+      return { unrelated, cancelled };
+    });
+    expect(r.unrelated[0].sibling_enrolment_id).toBeNull();
+    expect(r.cancelled[0].sibling_enrolment_id).toBeNull();
+  });
+});
+
+describe("app_promotion_conditions: current enrolment (AC2, row 336)", () => {
+  it("the active enrolment at the branch ending first, on or after the day; month courses by their length; session courses only with an end date", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const t = await today(tx);
+      const s = await addStudent(tx, B2);
+      const none = await conditions(tx, s);
+      const open = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05" }); // sessions, no end date
+      const openOnly = await conditions(tx, s);
+      // Month course of 3 months started so that it ends in 10 days.
+      const [{ start }] = await rows<{ start: string }>(tx, sql`select ((${plusDays(t, 11)}::date - interval '3 months')::date)::text as start`);
+      const month = await addEnrolment(tx, { studentId: s, branchId: B2, courseId: MONTHS.id, start });
+      const monthOnly = await conditions(tx, s);
+      const soon = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05", end: plusDays(t, 4) });
+      const both = await conditions(tx, s);
+      const past = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05", end: plusDays(t, -1) });
+      const withPast = await conditions(tx, s);
+      const later = await conditions(tx, s, plusDays(t, 5)); // as of a later day: the month course
+      return { t, open, month, soon, past, none, openOnly, monthOnly, both, withPast, later };
+    });
+    expect(r.none[0]).toMatchObject({ current_enrolment_id: null, current_ends_on: null, as_of: r.t });
+    expect(r.openOnly[0].current_enrolment_id).toBeNull();
+    expect(r.monthOnly[0]).toMatchObject({ current_enrolment_id: r.month, current_ends_on: plusDays(r.t, 10) });
+    expect(r.both[0]).toMatchObject({ current_enrolment_id: r.soon, current_ends_on: plusDays(r.t, 4) });
+    expect(r.withPast[0].current_enrolment_id).toBe(r.soon);
+    expect(r.later[0]).toMatchObject({ current_enrolment_id: r.month, as_of: plusDays(r.t, 5) });
+  });
+});
+
+describe("app_promotion_conditions: who may ask (roles, branches, tenants)", () => {
+  it("owner, branch manager and sales of the student's branch and the system; accountant, HR and teacher get 42501", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await family(tx);
+      const out: Record<string, unknown> = {};
+      for (const [name, c, student] of [
+        ["owner", staff("owner"), f.younger],
+        ["branch_manager", staff("branch_manager"), f.elder],
+        ["sales", staff("sales"), f.younger],
+        ["system", system(), f.younger],
+      ] as const) {
+        await setRequestContext(tx, c);
+        out[name] = (await conditions(tx, student)).length;
+      }
+      for (const role of ["accountant", "hr", "teacher"] as const) {
+        await setRequestContext(tx, staff(role));
+        out[role] = await fails(tx, sql`select * from app_promotion_conditions(${f.younger}::uuid)`);
+      }
+      // Sales (branch 2) learn the id of the elder's branch-1 enrolment, never the elder's record.
+      await setRequestContext(tx, staff("sales"));
+      out.salesSeesElder = (await rows(tx, sql`select 1 from student where id = ${f.elder}`)).length;
+      out.salesAskElder = (await conditions(tx, f.elder)).length; // a student of another branch: no row
+      // Tenant B's owner: tenant A's student does not exist.
+      await setRequestContext(tx, staff("owner", B));
+      out.otherTenant = (await conditions(tx, f.younger)).length;
+      return out;
+    });
+    expect(r).toMatchObject({ owner: 1, branch_manager: 1, sales: 1, system: 1, salesSeesElder: 0, salesAskElder: 0, otherTenant: 0 });
+    for (const role of ["accountant", "hr", "teacher"]) expect(r[role], role).toMatchObject({ code: "42501", constraint: "promotion_conditions_role" });
+  });
+
+  it("the caller's branches are restored after the call", async () => {
+    const r = await inRollback(staff("sales"), async (tx) => {
+      const before = await rows<{ b: string }>(tx, sql`select current_setting('app.branch_ids') as b`);
+      await rows(tx, sql`select * from app_promotion_conditions(${A.records.students.find((s) => s.branchId === B2)!.id}::uuid)`);
+      const after = await rows<{ b: string }>(tx, sql`select current_setting('app.branch_ids') as b`);
+      return { before: before[0].b, after: after[0].b };
+    });
+    expect(r.after).toBe(r.before);
+    expect(r.after).toBe(B2);
+  });
+
+  it("the core function is not callable by the app role", async () => {
+    const r = await inRollback(staff("owner"), (tx) =>
+      fails(tx, sql`select * from app_promotion_conditions_core(${randomUUID()}::uuid, ${B1}::uuid, null, current_date)`),
+    );
+    expect(r.code).toBe("42501");
+  });
+});
+
+describe("enrolment_discount_guard: the condition of each kind (AC1-AC4)", () => {
+  it("a sibling line naming the sibling enrolment is accepted for sales (times_used + 1); without it, with another one or with a pay-by date it is refused", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await family(tx);
+      const promo = await promotion(tx, "sibling");
+      const other = await addEnrolment(tx, { studentId: await addStudent(tx, B2), branchId: B2, start: "2026-01-05" });
+      await setRequestContext(tx, staff("sales"));
+      const e = await priced(tx, f.younger, B2, SESSIONS.feeVnd - 100_000);
+      const out: Record<string, unknown> = {};
+      out.missing = await fails(tx, line(B2, e.id, promo, 100_000));
+      out.wrong = await fails(tx, line(B2, e.id, promo, 100_000, other));
+      out.payBy = await fails(tx, line(B2, e.id, promo, 100_000, f.elderEnrolment, "2027-01-01"));
+      await tx.execute(line(B2, e.id, promo, 100_000, f.elderEnrolment));
+      await commitChecks(tx);
+      out.stored = await rows(tx, sql`select condition_enrolment_id, pay_by from enrolment_discount where enrolment_id = ${e.id}`);
+      await setRequestContext(tx, staff("owner"));
+      out.used = await timesUsed(tx, promo);
+      return { f, out };
+    });
+    for (const k of ["missing", "wrong", "payBy"]) {
+      expect(r.out[k], k).toMatchObject({ code: "23514", constraint: "enrolment_discount_condition_not_met" });
+    }
+    expect(r.out.stored).toEqual([{ condition_enrolment_id: r.f.elderEnrolment, pay_by: null }]);
+    expect(r.out.used).toBe(1);
+  });
+
+  it("the first child cannot get the sibling discount (branch manager, branch 1)", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await family(tx);
+      await addEnrolment(tx, { studentId: f.younger, branchId: B2, start: "2026-09-01" });
+      const promo = await promotion(tx, "sibling");
+      const youngerEnrolment = (await rows<{ id: string }>(tx, sql`select id from enrolment where student_id = ${f.younger}`))[0].id;
+      await setRequestContext(tx, staff("branch_manager"));
+      const e = await priced(tx, f.elder, B1, SESSIONS.feeVnd - 100_000);
+      return fails(tx, line(B1, e.id, promo, 100_000, youngerEnrolment));
+    });
+    expect(r).toMatchObject({ code: "23514", constraint: "enrolment_discount_condition_not_met" });
+  });
+
+  it("an early-renewal line inside the window with the end date as pay-by is accepted; outside the window or with another date it is refused", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const t = await today(tx);
+      const s = await addStudent(tx, B2);
+      const current = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05", end: plusDays(t, 5) });
+      const wide = await promotion(tx, "early_renewal", { window: 7 });
+      const narrow = await promotion(tx, "early_renewal", { window: 3 });
+      await setRequestContext(tx, staff("sales"));
+      const e = await priced(tx, s, B2, SESSIONS.feeVnd - 100_000);
+      const out: Record<string, unknown> = {};
+      out.narrow = await fails(tx, line(B2, e.id, narrow, 100_000, current, plusDays(t, 5)));
+      out.noPayBy = await fails(tx, line(B2, e.id, wide, 100_000, current));
+      out.otherPayBy = await fails(tx, line(B2, e.id, wide, 100_000, current, plusDays(t, 6)));
+      out.noCurrent = await fails(tx, line(B2, e.id, wide, 100_000, null, plusDays(t, 5)));
+      await tx.execute(line(B2, e.id, wide, 100_000, current, plusDays(t, 5)));
+      await commitChecks(tx);
+      out.stored = await rows(tx, sql`select condition_enrolment_id, pay_by::text from enrolment_discount where enrolment_id = ${e.id}`);
+      return { t, current, out };
+    });
+    for (const k of ["narrow", "noPayBy", "otherPayBy", "noCurrent"]) {
+      expect(r.out[k], k).toMatchObject({ code: "23514", constraint: "enrolment_discount_condition_not_met" });
+    }
+    expect(r.out.stored).toEqual([{ condition_enrolment_id: r.current, pay_by: plusDays(r.t, 5) }]);
+  });
+
+  it("a standard line with a condition is refused; a standard line without one still goes through", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await family(tx);
+      const std = await promotion(tx, "standard");
+      await setRequestContext(tx, staff("sales"));
+      const e = await priced(tx, f.younger, B2, SESSIONS.feeVnd - 100_000);
+      const withCond = await fails(tx, line(B2, e.id, std, 100_000, f.elderEnrolment));
+      await tx.execute(line(B2, e.id, std, 100_000));
+      await commitChecks(tx);
+      return withCond;
+    });
+    expect(r).toMatchObject({ code: "23514", constraint: "enrolment_discount_condition_not_met" });
+  });
+
+  it("the combinable flag applies as for standard promotions (AC3)", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const t = await today(tx);
+      const f = await family(tx);
+      const current = await addEnrolment(tx, { studentId: f.younger, branchId: B2, start: "2026-02-01", end: plusDays(t, 2) });
+      const sib = await promotion(tx, "sibling", { combinable: false });
+      const early = await promotion(tx, "early_renewal", { combinable: true });
+      const sib2 = await promotion(tx, "sibling", { combinable: true });
+      await setRequestContext(tx, staff("sales"));
+      const e1 = await priced(tx, f.younger, B2, SESSIONS.feeVnd - 200_000);
+      await tx.execute(line(B2, e1.id, sib, 100_000, f.elderEnrolment));
+      const blocked = await fails(tx, line(B2, e1.id, early, 100_000, current, plusDays(t, 2)));
+      const e2 = await priced(tx, f.younger, B2, SESSIONS.feeVnd - 200_000);
+      await tx.execute(line(B2, e2.id, sib2, 100_000, f.elderEnrolment));
+      await tx.execute(line(B2, e2.id, early, 100_000, current, plusDays(t, 2)));
+      // e1 has one line of 100,000 for a 200,000 discount: fix its price before the commit check.
+      await setRequestContext(tx, staff("owner"));
+      await tx.execute(sql`delete from enrolment where id = ${e1.id}`);
+      await commitChecks(tx);
+      return blocked;
+    });
+    expect(r).toMatchObject({ code: "23514", constraint: "enrolment_discount_not_combinable" });
+  });
+});
+
+describe("reading the reason (AC5): tuition readers only", () => {
+  it("owner, branch manager (own branch), sales and accountant read the line and its condition; HR and teacher read nothing; another tenant nothing", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await family(tx);
+      const promo = await promotion(tx, "sibling");
+      await setRequestContext(tx, staff("sales"));
+      const e = await priced(tx, f.younger, B2, SESSIONS.feeVnd - 100_000);
+      await tx.execute(line(B2, e.id, promo, 100_000, f.elderEnrolment));
+      await commitChecks(tx);
+      const out: Record<string, number> = {};
+      for (const role of ["owner", "branch_manager", "accountant", "hr", "sales", "teacher"] as const) {
+        await setRequestContext(tx, staff(role));
+        out[role] = (await rows(tx, sql`select condition_enrolment_id from enrolment_discount where enrolment_id = ${e.id}`)).length;
+      }
+      await setRequestContext(tx, staff("owner", B));
+      out.otherTenant = (await rows(tx, sql`select 1 from enrolment_discount where enrolment_id = ${e.id}`)).length;
+      return out;
+    });
+    // The branch manager works at branch 1 only; the line is at branch 2.
+    expect(r).toEqual({ owner: 1, branch_manager: 0, accountant: 1, hr: 0, sales: 1, teacher: 0, otherTenant: 0 });
+  });
+
+  it("deleting the condition enrolment keeps the line and clears the reference (ON DELETE SET NULL)", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await family(tx);
+      const promo = await promotion(tx, "sibling");
+      const e = await priced(tx, f.younger, B2, SESSIONS.feeVnd - 100_000);
+      await tx.execute(line(B2, e.id, promo, 100_000, f.elderEnrolment));
+      await commitChecks(tx);
+      await tx.execute(sql`delete from enrolment where id = ${f.elderEnrolment}`);
+      return rows(tx, sql`select condition_enrolment_id, amount_vnd::int as amount_vnd from enrolment_discount where enrolment_id = ${e.id}`);
+    });
+    expect(r).toEqual([{ condition_enrolment_id: null, amount_vnd: 100_000 }]);
+  });
+});
+
+describe("rollback of 0138 (drizzle/down/0138_sibling_early_renewal.sql)", () => {
+  it("refuses while a sibling line exists; otherwise restores 0084's guard and drops the columns; REAPPLY_0138 restores it", async () => {
+    const pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+    const state = async (tx: postgres.TransactionSql) =>
+      (
+        await tx<{ col: boolean; fn: boolean; guard: boolean }[]>`
+          select exists (select 1 from information_schema.columns where table_name = 'enrolment_discount' and column_name = 'pay_by') as col,
+                 exists (select 1 from pg_proc where proname = 'app_promotion_conditions') as fn,
+                 (select prosrc like '%enrolment_discount_condition_not_met%' from pg_proc where proname = 'enrolment_discount_guard') as guard`
+      )[0];
+    class Done extends Error {}
+    let out: Record<string, unknown> | undefined;
+    try {
+      await pg.begin(async (tx) => {
+        const before = await state(tx);
+        // The seed's active promotion has discount lines; made a sibling promotion, they look like sibling lines.
+        const seedPromo = A.records.growth.promotions.find((p) => p.status === "active")!;
+        await tx`alter table promotion no force row level security`;
+        await tx`update promotion set kind = 'sibling' where id = ${seedPromo.id}`;
+        const refused = await tx
+          .savepoint((sp) => sp.unsafe(DOWN_0138))
+          .then(() => "ran")
+          .catch((err: Error) => (/before rolling back 0138/.test(err.message) ? "refused" : err.message));
+        await tx`update promotion set kind = 'standard' where id = ${seedPromo.id}`;
+        await tx`alter table promotion force row level security`;
+        await tx.unsafe(DOWN_0138);
+        const down = await state(tx);
+        await tx.unsafe(REAPPLY_0138);
+        const up = await state(tx);
+        out = { before, refused, down, up };
+        throw new Done();
+      });
+    } catch (err) {
+      if (!(err instanceof Done)) throw err;
+    } finally {
+      await pg.end({ timeout: 5 });
+    }
+    expect(out!.before).toEqual({ col: true, fn: true, guard: true });
+    expect(out!.refused).toBe("refused");
+    expect(out!.down).toEqual({ col: false, fn: false, guard: false });
+    expect(out!.up).toEqual({ col: true, fn: true, guard: true });
+  });
+});

@@ -880,9 +880,10 @@ describe("enrolment_discount (AC4, #111)", () => {
     }
   });
 
-  it("sibling and early-renewal promotions are refused for every role, the owner included, until #112 (0084, review of #111)", async () => {
-    // Their conditions are #112's and checked nowhere yet. Since 0084 non-owners record lines, so
-    // without this check a tuition writer could apply one straight through SQL (reproduced in review).
+  it("sibling and early-renewal promotions without their condition are refused for every role, the owner included (0084, review of #111; 0138, #112)", async () => {
+    // Since 0084 non-owners record lines, so without this check a tuition writer could apply one
+    // straight through SQL (reproduced in review). Since 0138 a line must name the enrolment that
+    // meets the condition (tests/db/sibling-early-renewal.test.ts); one without is refused.
     await inRollback(ctx("owner"), async (tx) => {
       const made: Record<string, string> = {};
       for (const kind of ["sibling", "early_renewal"] as const) {
@@ -902,7 +903,7 @@ describe("enrolment_discount (AC4, #111)", () => {
         for (const [kind, id] of Object.entries(made)) {
           expect(await fails(tx, discountRow(e, id, 100_000)), `${role} ${kind}`).toMatchObject({
             code: "23514",
-            constraint: "enrolment_discount_promotion_unavailable",
+            constraint: "enrolment_discount_condition_not_met",
           });
         }
         // A standard promotion on the same enrolment still goes through.

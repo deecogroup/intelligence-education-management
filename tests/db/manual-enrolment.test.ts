@@ -476,7 +476,8 @@ describe("rollback of 0084 (drizzle/down/0084_promotion_price_decisions.sql)", (
     expect(out.before).toMatchObject({ trg: 1, fn: 1 });
     expect(out.before.fee).toMatch(/NEW\.agreed_price_vnd < 0 OR NEW\.agreed_price_vnd > v_fee/);
     expect(out.before.disc).toMatch(/\+ 9999999\) \/ 10000000\) \* 1000/);
-    expect(out.before.disc).toMatch(/v_promo\.kind <> 'standard'/);
+    // 0138 (#112) replaced 0084's "standard only" with the condition check; ROLLBACK_0084 rolls it back first.
+    expect(out.before.disc).toMatch(/enrolment_discount_condition_not_met/);
     expect(out.down.disc).not.toMatch(/v_promo\.kind/);
     expect(out.down).toMatchObject({ trg: 0, fn: 0 });
     expect(out.down.fee).toMatch(/IF NEW\.agreed_price_vnd <> v_fee THEN/);
