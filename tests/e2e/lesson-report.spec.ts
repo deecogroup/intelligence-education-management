@@ -4,6 +4,7 @@ import { addDays } from "../../src/features/classes/plan";
 import { formatDateTime, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deleteRosterFixture, exercisesOf, insertTimetableFixture, lessonReportMessagesOf, lessonReportOf, SEED, seedUser, setSessionLesson, type RosterFixture } from "./db";
+import { localDaysAgo, localDaysFromNow } from "./local-date";
 import { signIn } from "./sign-in";
 
 // Lesson report (issue #92) on the seeded fake center A, with its own fixture classes (teacher 1,
@@ -168,11 +169,11 @@ test("desktop: without a lesson the topic is required; a branch manager saves af
   await exercises.getByRole("button", { name: "Thêm bài tập" }).click();
   await expect(exercises.getByText("Lớp chưa có buổi học sau. Hãy chọn hạn nộp.")).toBeVisible();
   await exercises.getByLabel("Tên bài tập").fill("Ôn từ vựng (mẫu)");
-  const day = new Date(Date.now() - 4 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const day = localDaysAgo(4);
   await exercises.getByLabel("Hạn nộp").fill(day);
   await page.getByTestId("lesson-report-save").click();
   await expect(exercises.getByText(/^Hạn nộp không được trước ngày học/)).toBeVisible();
-  await exercises.getByLabel("Hạn nộp").fill(new Date(Date.now() + 2 * 24 * 60 * 60_000).toISOString().slice(0, 10));
+  await exercises.getByLabel("Hạn nộp").fill(localDaysFromNow(2));
 
   // AC2: after the window, a reason first.
   await page.getByTestId("lesson-report-save").click();
