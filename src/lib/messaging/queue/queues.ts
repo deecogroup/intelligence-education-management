@@ -61,6 +61,15 @@ export const QUEUE_ALERTS_QUEUE = "ops.queue_alerts";
 export const QUEUE_ALERTS_CRON = "*/5 * * * *";
 
 /**
+ * Scheduled every minute (issue #139, architecture.md §4 "Migrated: schedule change messages"): per
+ * active tenant, as the system actor, gathers staff members' schedule changes whose combining
+ * window has closed into notices (app_schedule_notice_collect) and files one schedule_change
+ * message per affected student. Does nothing while FEATURE_SCHEDULE_MESSAGES is off. No job data.
+ */
+export const SCHEDULE_NOTICES_QUEUE = "schedule.notices";
+export const SCHEDULE_NOTICES_CRON = "* * * * *";
+
+/**
  * Scheduled hourly (issue #361, ADR 0017): deletes the ended windows of the per-IP counters across
  * centers (a platform table, no tenant). No job data.
  */
@@ -158,6 +167,14 @@ export const QUEUES = {
     // the accrual is idempotent (a done request is never handled twice).
     retryLimit: 0,
     expireInSeconds: 600,
+    deleteAfterSeconds: 24 * 3600,
+  },
+  [SCHEDULE_NOTICES_QUEUE]: {
+    policy: "singleton",
+    // No pg-boss retry: the next run a minute later gathers whatever is still ungathered (the
+    // collection and the message idempotency key make a repeat harmless).
+    retryLimit: 0,
+    expireInSeconds: 300,
     deleteAfterSeconds: 24 * 3600,
   },
   [USAGE_COUNT_QUEUE]: {

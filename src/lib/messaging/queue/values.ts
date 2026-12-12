@@ -33,6 +33,12 @@ export type RenderValues = {
   portalAccountId: string | null;
   /** 0043: the session the portal lesson page takes (lesson_report_ready, homework_reminder), else null. */
   classSessionId: string | null;
+  /** 0133 (schedule_change): kind of the first changed session: moved, cancelled, added, room or teacher; else null. */
+  changeKind: string | null;
+  /** How many sessions the message covers (the first one is described); null for other types. */
+  changeCount: number | null;
+  /** Room after the change (moved and room kinds); null when none or not a schedule change. */
+  roomName: string | null;
 };
 
 export type ValuesContext = {
@@ -65,10 +71,43 @@ const dateOrNull = (v: string | null) => (v ? formatDate(v) : null);
 /** Parameters only the worker fills: a job's params can never set them. */
 const WORKER_ONLY: ReadonlySet<TemplateParamName> = new Set(["loi_chao", "lien_ket"]);
 
+/** Longest `thay_doi` (TEMPLATE_PARAMS.thay_doi.maxLength). */
+const THAY_DOI_MAX = 30;
+
+/** The short phrase for the first change by kind (see params.ts `thay_doi`); null for an unknown kind. */
+export function changePhrase(kind: string | null, count: number | null, oldDate: string | null, oldTime: string | null): string | null {
+  const others = Math.max((count ?? 1) - 1, 0);
+  let base: string | null;
+  switch (kind) {
+    case "moved":
+      // The old time only when it is the whole story; with more sessions the text stays short.
+      base = others === 0 && oldDate && oldTime ? `đã dời từ ${oldTime} ngày ${oldDate.slice(0, 5)}` : "đã dời";
+      break;
+    case "cancelled":
+      base = "đã hủy";
+      break;
+    case "added":
+      base = "buổi học thêm";
+      break;
+    case "room":
+      base = "đổi phòng học";
+      break;
+    case "teacher":
+      base = "đổi giáo viên";
+      break;
+    default:
+      return null;
+  }
+  const phrase = others === 0 ? base : `${base} và ${others > 99 ? "99+" : others} buổi khác`;
+  return [...phrase].length <= THAY_DOI_MAX ? phrase : base;
+}
+
 /** Every template parameter's value for this message; null where it is not available. */
 export function templateValues(v: RenderValues, ctx: ValuesContext): Values {
-  const [ngay, gio] = localDateAndTime(v.sessionStartsAt, ctx.timeZone);
+  const [newDate, newTime] = localDateAndTime(v.sessionStartsAt, ctx.timeZone);
   const [ngayCu, gioCu] = localDateAndTime(v.previousStartsAt, ctx.timeZone);
+  // A schedule change: the session's own time is the new one, or the old one when cancelled (no new time).
+  const [ngay, gio] = v.changeKind !== null && newDate === null ? [ngayCu, gioCu] : [newDate, newTime];
   const values: Values = {
     loi_chao: GREETINGS[ctx.recipientKind],
     ten_trung_tam: v.centerName,
@@ -78,8 +117,8 @@ export function templateValues(v: RenderValues, ctx: ValuesContext): Values {
     ten_chi_nhanh: v.branchName,
     ngay,
     gio,
-    ngay_moi: ngay,
-    gio_moi: gio,
+    ngay_moi: newDate,
+    gio_moi: newTime,
     ngay_cu: ngayCu,
     gio_cu: gioCu,
     tu_ngay: dateOrNull(v.absenceFrom),
@@ -88,6 +127,9 @@ export function templateValues(v: RenderValues, ctx: ValuesContext): Values {
     han_dong: dateOrNull(v.paymentDueDate),
     so_tien: v.amountDueVnd === null ? null : formatVnd(v.amountDueVnd),
     so_buoi: v.sessionsLeft === null ? null : String(v.sessionsLeft),
+    thay_doi: changePhrase(v.changeKind, v.changeCount, ngayCu, gioCu),
+    phong: v.roomName,
+    so_thay_doi_khac: v.changeCount === null ? null : String(Math.max(v.changeCount - 1, 0)),
     lien_ket: ctx.link,
   };
   if (ctx.params && typeof ctx.params === "object" && !Array.isArray(ctx.params)) {

@@ -3,8 +3,10 @@
  * class_enrolment.makeup_credit_id and makeup_credit.scheduled_room_booking_id, the lifecycle move
  * used -> available, app_makeup_credit_sync_places, app_makeup_booking_roster / _mark, the release
  * triggers on class_session and room_booking, the sessions-used rule of app_enrolment_sessions_left
- * and the earned-tuition inputs, and four makeup_credit.* audit actions) is the newest migration
- * (journal idx 102, after 0130_staff_users_followups, #370), so every older chain rolls it back
+ * and the earned-tuition inputs, and four makeup_credit.* audit actions) is journal idx 102, after
+ * 0130_staff_users_followups (#370). 0133 (schedule change messages, #139; tests/db/rollback-0133.ts,
+ * idx 103) is newer, so ROLLBACK_0132 runs ROLLBACK_0133 first and REAPPLY_0132 (= UP_0132 +
+ * REAPPLY_0133) re-applies it last. Every older chain rolls 0132 back
  * first, as `pnpm db:rollback` would (newest first): ROLLBACK_0130 (tests/db/rollback-0130.ts) runs
  * ROLLBACK_0132 first and REAPPLY_0130 (= UP_0130 + REAPPLY_0132) re-applies it last, and every older
  * chain goes through them, so 0132 is reached only through 0130. Its down script refuses while a
@@ -12,11 +14,12 @@
  * so CLEAR_0132 removes those first (owner role, inside the test's rolled-back transaction): the
  * audit entries, the bookings of credits (set back to available) and the places' credit links (the
  * places are deleted when unmarked, else unlinked through the owner role's column write).
- * When 0131 lands before this migration, it rechains after it (ROLLBACK_0131 then runs this one
- * first and REAPPLY_0131 re-applies this one last).
+ * 0133 touches none of the objects 0132 changes (it adds no audit action and leaves the make-up
+ * functions alone), so the two rollbacks are independent apart from their order.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { REAPPLY_0133, ROLLBACK_0133 } from "./rollback-0133";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -43,7 +46,7 @@ export const CLEAR_0132 = [
 ].join("\n");
 export const DOWN_0132 = readFileSync(path.join(DIR, "down", "0132_makeup_scheduling.sql"), "utf8");
 export const UP_0132 = readFileSync(path.join(DIR, "0132_makeup_scheduling.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** 0132 is the newest migration: its audit entries, bookings and place links cleared, then its down script. */
-export const ROLLBACK_0132 = `${CLEAR_0132}\n${DOWN_0132}`;
-/** Back after ROLLBACK_0132 (the cleared rows stay gone; the test's transaction is rolled back). */
-export const REAPPLY_0132 = UP_0132;
+/** Newest first: 0133 (ROLLBACK_0133), then 0132's audit entries, bookings and place links cleared, then its down script. */
+export const ROLLBACK_0132 = `${ROLLBACK_0133}\n${CLEAR_0132}\n${DOWN_0132}`;
+/** Back after ROLLBACK_0132: 0132, then 0133 (the cleared rows stay gone; the test's transaction is rolled back). */
+export const REAPPLY_0132 = `${UP_0132}\n${REAPPLY_0133}`;

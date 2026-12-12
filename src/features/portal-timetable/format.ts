@@ -34,7 +34,45 @@ export type PortalSessionView = {
   branchName: string;
   roomName: string | null;
   teacherName: string | null;
+  /** Schedule change marks (#139); all empty unless the change marks are on and the session differs from the plan. */
+  /** `dd/MM/yyyy` of the planned start, only when a move changed the time. */
+  originalDate: string | null;
+  /** `HH:mm` of the planned start, only when a move changed the time. */
+  originalStartTime: string | null;
+  /** The session was added to the schedule (`replacement`: it makes up for a cancelled one). */
+  added: "added" | "replacement" | null;
+  roomChanged: boolean;
+  substitute: boolean;
 };
+
+/** One row of app_portal_session_changes (#139), instants as the database gives them. */
+export type PortalSessionChange = {
+  classSessionId: string;
+  originalStartsAt: Date | null;
+  originalEndsAt: Date | null;
+  addedAs: string | null;
+  roomChanged: boolean;
+  substitute: boolean;
+};
+
+/** True when any change mark applies to the view. */
+export function hasChangeMark(v: PortalSessionView): boolean {
+  return v.originalStartTime !== null || v.added !== null || v.roomChanged || v.substitute;
+}
+
+/** The view with the change marks of its session (pure; the change is compared with the plan by the database). */
+export function withChange(view: PortalSessionView, change: PortalSessionChange | undefined, timeZone: string): PortalSessionView {
+  if (!change) return view;
+  const original = change.originalStartsAt ? toLocal(change.originalStartsAt, timeZone) : null;
+  return {
+    ...view,
+    originalDate: original ? formatDate(original.date) : null,
+    originalStartTime: original ? original.time : null,
+    added: change.addedAs === "added" || change.addedAs === "replacement" ? change.addedAs : null,
+    roomChanged: change.roomChanged === true,
+    substitute: change.substitute === true,
+  };
+}
 
 export function toSessionView(row: PortalSessionRow, timeZone: string): PortalSessionView {
   const start = toLocal(row.startsAt, timeZone);
@@ -52,5 +90,10 @@ export function toSessionView(row: PortalSessionRow, timeZone: string): PortalSe
     branchName: row.branchName,
     roomName: row.roomName,
     teacherName: row.teacherDisplayName,
+    originalDate: null,
+    originalStartTime: null,
+    added: null,
+    roomChanged: false,
+    substitute: false,
   };
 }

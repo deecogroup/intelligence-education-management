@@ -377,7 +377,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`), `signed_out_ip_hit` (#361, `0124`, ADR `0017`; platform-wide, no `tenant_id`: signed-out requests per client IP key across all centers, written only by `app_signed_out_ip_hit()` (anonymous actor of a center) and cleaned only by `app_signed_out_ip_cleanup()` (system, no tenant); called only from `src/lib/auth/`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`), `getCashMonths` (`src/features/finance-reports/cash-service.ts`, the cash report's own aggregate per month and branch; #156) and `getDiscountMonths` (`src/modules/records/discounts.ts`, promotion discount lines per month and branch, defaults row 282; #156, reused by #166) (finance roles only) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`; make-up scheduling `0132`, #126: B's `src/features/makeup-credits/scheduling.ts` books credits through C's `src/features/classes/makeup-places.ts` and `src/features/room-bookings/` functions, never by writing `class_enrolment` or `room_booking` itself), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()` and, for students confirmed for a next-level class, `app_renewal_open_next_level()` (#146, `0125`), marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
-| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `getNextLevelProposal` / `listNextLevelDue` / `confirmNextLevel` (#146, `0125`: the next-level proposal is computed on read; a confirmed one is a planned class with `class.preceding_class_id`, the only writer of that column, and its waiting list), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it), `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
+| **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `getNextLevelProposal` / `listNextLevelDue` / `confirmNextLevel` (#146, `0125`: the next-level proposal is computed on read; a confirmed one is a planned class with `class.preceding_class_id`, the only writer of that column, and its waiting list), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it); #139 (`0133`) gathers the log into `schedule_notice` / `schedule_notice_change` (Platform-written by the definer `app_schedule_notice_collect` for the `schedule.notices` job, branch-scoped) and marks the portal timetable through `app_portal_session_changes`, `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher`, `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions (money section #156: `getEarnedTuitionMonths`, `getCashMonths`, `getDiscountMonths`, `listOverdueFigures`; §4 "Planned: owner money overview"), `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
 Notes on the hub:
@@ -10380,7 +10380,9 @@ Rollback `drizzle/down/0122_waiting_list_opening.sql` refuses while an entry of 
 exists (every offer has one), deletes the `waiting_list.minimum_reached` notifications, drops the
 trigger, the column grant and the two columns (entries stay), and restores 0087's guard, 0063's
 `app_import_used_records`, 0113's notification lists and 0121's audit list verbatim.
-`ROLLBACK_0122` (`tests/db/rollback-0122.ts`) clears the entries first; `ROLLBACK_0121`
+`ROLLBACK_0122` (`tests/db/rollback-0122.ts`) runs `ROLLBACK_0124` (#361, idx 98; which runs
+`ROLLBACK_0125`, #146, idx 99, first, which runs `ROLLBACK_0129`, #196, idx 100, first, which runs `ROLLBACK_0130`, #370, idx 101, first, which runs `ROLLBACK_0132`, #126, idx 102, first, which runs `ROLLBACK_0133`, #139, idx 103, first) first, then clears the entries; `REAPPLY_0122` = `UP_0122` +
+`REAPPLY_0124`. `ROLLBACK_0121`
 (`tests/db/rollback-0121.ts`) now runs it first and `REAPPLY_0121` (= `UP_0121` + `REAPPLY_0122`)
 re-applies it last, so every older chain (`ROLLBACK_0120` and before) inherits it through 0121. Tests: `tests/db/waiting-list-opening.test.ts` (offer stamping, final statuses, alert
 recipients at a branch with and without a manager, batch, open class, no minimum, re-crossing,
@@ -10573,7 +10575,7 @@ tasks are never deleted by a rollback), then drops the function, the guard and t
 key, index and CHECK and restores 0063's due reason list and 0122's audit action list verbatim.
 `ROLLBACK_0125` (`tests/db/rollback-0125.ts`) clears the entries, the `next_level` renewals and their
 tasks first (after `ROLLBACK_0129`, #196, idx 100, which is newer and itself runs `ROLLBACK_0130`,
-#370, idx 101, first, which in turn runs `ROLLBACK_0132`, #126, idx 102, first; `REAPPLY_0125` = `UP_0125` + `REAPPLY_0129`); `ROLLBACK_0124` now runs it first and `REAPPLY_0124` (= `UP_0124` + `REAPPLY_0125`)
+#370, idx 101, first, which in turn runs `ROLLBACK_0132`, #126, idx 102, first, which in turn runs `ROLLBACK_0133`, #139, idx 103, first; `REAPPLY_0125` = `UP_0125` + `REAPPLY_0129`); `ROLLBACK_0124` now runs it first and `REAPPLY_0124` (= `UP_0124` + `REAPPLY_0125`)
 re-applies it last, so every older chain inherits it through 0124 and 0122. Tests:
 `tests/db/next-level-proposal-schema.test.ts` (link rules, guard, function: roles, other branch and
 tenant, cancelled, course not offered, input, existing renewal untouched, renewed at once, task
@@ -10766,11 +10768,10 @@ shows 3 "Lên trình độ" renewals with tasks; after enrolling one, "Xếp l�
 Journal idx 102, tag `0132_makeup_scheduling` (`when` 1796927000000, after `0130_staff_users_followups`,
 idx 101, #370; snapshot `0132_snapshot.json` chained after `0130_snapshot.json`; renumbered from 0128
 so the newest migration carries the highest number). 0130 changes only login, reset-link and
-user-branch functions and two token policies, none of which 0132 touches. 0131 (#139, schedule messages,
-PR 397) is held by other open work: whichever lands later rechains (journal idx, `when`, snapshot
-prevId, the audit action list as a union). 0132 deliberately leaves the message CHECKs and the
+user-branch functions and two token policies, none of which 0132 touches. 0133 (#139, schedule messages,
+PR 397) landed later and is rechained after 0132 (idx 103). 0132 deliberately leaves the message CHECKs and the
 worker's functions (`app_message_related_holds`, `app_message_obsolete`,
-`app_message_render_values`, all redefined by 0131) alone. 0129 touches none of the functions 0132
+`app_message_render_values`, all redefined by 0133) alone. 0129 touches none of the functions 0132
 replaces; its `enrolment_roster_closed` trigger counts a one-day make-up place as open only when its
 day is after the enrolment's end date, and `app_enrolment_end` (refunds, transfers) deletes such
 places, so ending an enrolment with booked make-ups is not refused. The audit action list is 0125's plus four;
@@ -10780,7 +10781,8 @@ into a room booking or a make-up place names a credit, then restores verbatim 00
 `app_makeup_credit_transition_ok` and `makeup_credit_guard`, 0063's `makeup_credit_scheduled_check`,
 `app_enrolment_sessions_left` and `app_earned_tuition_inputs`, 0103's
 `app_earned_tuition_inputs_months`, 0099's category function and 0125's audit list.
-`ROLLBACK_0132` (`tests/db/rollback-0132.ts`) clears those rows first; `ROLLBACK_0130` runs it first
+`ROLLBACK_0132` (`tests/db/rollback-0132.ts`) runs `ROLLBACK_0133` (#139, idx 103) first, then clears
+those rows; `REAPPLY_0132` = `UP_0132` + `REAPPLY_0133`. `ROLLBACK_0130` runs it first
 and `REAPPLY_0130` (= `UP_0130` + `REAPPLY_0132`) re-applies it last, so every older chain
 (`ROLLBACK_0129` and before) inherits it once. Tests: `tests/db/makeup-scheduling.test.ts` (places, the sync by role and mark, the booking path
 by role, releases, sessions used, rollback and chain); definer inventory in
@@ -11158,11 +11160,10 @@ Rollback (`drizzle/down/0124_signin_hardening.sql`) drops the table and the two 
 functions and restores 0114's `app_password_reset_redeem`, 0118's `app_staff_message_recipient`
 (invoker) and 0112's `staff_message_select` / `staff_message_update` verbatim; nothing to
 refuse (no audit action, counters only, cancelled emails stay cancelled). Journal idx 98, `when`
-1796919000000, snapshot `0124_snapshot.json` chained after `0122_snapshot.json`; 0123 is reserved
-by other open work (its `when` goes between 0122's and this one), whichever merges later rechains
-(idx, `when`, `prevId`, chain). `ROLLBACK_0124` (`tests/db/rollback-0124.ts`; 0125, #146, is
-newer: it runs `ROLLBACK_0125` first, then the down script, and `REAPPLY_0124` = `UP_0124` +
-`REAPPLY_0125`); `ROLLBACK_0122` runs it first and `REAPPLY_0122` (= `UP_0122` + `REAPPLY_0124`) re-applies
+1796919000000, snapshot `0124_snapshot.json` chained after `0122_snapshot.json`. `ROLLBACK_0124`
+(`tests/db/rollback-0124.ts`; 0125, #146, is newer: it runs `ROLLBACK_0125` first, then the down
+script, and `REAPPLY_0124` = `UP_0124` + `REAPPLY_0125`; 0129, #196, 0130, #370, 0132, #126, and 0133, #139, are
+reached only through 0125); `ROLLBACK_0122` runs it first and `REAPPLY_0122` (= `UP_0122` + `REAPPLY_0124`) re-applies
 it last (`ROLLBACK_0121` and older reach it through 0122). Seed: nothing.
 
 **Lock order and deadlocks.** `app_password_reset_redeem` locks the `password_reset_token` row and
@@ -11297,6 +11298,9 @@ Follow-ups from the #77 review. Database part (done in 0130, AC2 and AC3):
   `REAPPLY_0130`) re-applies it last; `ROLLBACK_0125` and `ROLLBACK_0124` reach it through
   `ROLLBACK_0129`. 0132 (make-up scheduling, #126, idx 102) is newer: `ROLLBACK_0130` runs
   `ROLLBACK_0132` first and `REAPPLY_0130` (= `UP_0130` + `REAPPLY_0132`) re-applies it last.
+  0133 (schedule change messages, #139, idx 103) is newer still and is reached only through 0132:
+  `ROLLBACK_0132` runs `ROLLBACK_0133` first and `REAPPLY_0132` (= `UP_0132` + `REAPPLY_0133`)
+  re-applies it last.
   Tests: `tests/db/staff-users-followups.test.ts`.
 
 #### Contract: AC1, the edit dialog for a login linked to a teacher profile (no migration)
@@ -11608,6 +11612,142 @@ Closed: lesson links after a teacher's report (#92): the `lesson_report_relink` 
 Closed: make-up and trial roster tags (#76): `makeup` and `trial` one-day places, trial without an
 enrolment, in `drizzle/0086_availability_leave_rooms.sql` (§4 "Migrated: availability, leave
 requests, substitutions and room bookings").
+
+### Migrated: schedule change messages (issue #139, `drizzle/0133_schedule_notices.sql`)
+
+Journal idx 103, tag `0133_schedule_notices` (`when` 1796928000000, after
+`0132_makeup_scheduling`, idx 102, #126; snapshot `0133_snapshot.json` chained after
+`0132_snapshot.json`; renumbered from 0126, then from 0131 when 0132 landed on main first, so the
+newest migration carries the highest number: drizzle-kit takes the last snapshot by file name). It touches no object 0122, 0124, 0125, 0129, 0130 or 0132 redefined
+(0132 changes make-up credit, place, booking, sessions-used and audit-category functions and the
+audit action list, and leaves the message CHECKs and message functions alone; its make-up messages
+keep the existing `makeup_confirmation` / `makeup_reminder` types about a `class_session`, which
+0133's CHECKs keep) (0130 changes only login, reset-link
+and user-branch functions and two token policies) (0129's anonymous-actor policies are `TO
+iem_app` and do not reach the definer `app_portal_session_changes`, which reads no `teacher` row) (0133 changes only
+`message` CHECKs and message functions) and adds no audit action, so the audit list stays 0132's (0125's plus four). Rollback `drizzle/down/0133_schedule_notices.sql` refuses while a message about a
+`schedule_notice` exists, then drops the functions, the portal policy and the two tables and
+restores 0094's `app_message_render_values`, `app_message_obsolete`, `app_message_related_holds` and
+message CHECKs verbatim (0132 changed none of them). `ROLLBACK_0133` (`tests/db/rollback-0133.ts`)
+deletes those messages first; `ROLLBACK_0132` (`tests/db/rollback-0132.ts`) runs it first and
+`REAPPLY_0132` (= `UP_0132` + `REAPPLY_0133`) re-applies it last, so every older chain
+(`ROLLBACK_0130` and before) inherits it through 0132 (no second copy). Tests: `tests/db/schedule-notices.test.ts`. Slice C (the job and
+the portal marks) with integrations (worker values, template). Defaults rows 60, 269-274; ADR `0011`
+§3f. Flag `FEATURE_SCHEDULE_MESSAGES` (the job does nothing and the portal shows no new marks while
+it is off).
+
+**Design.** The change log (`schedule_change`, #101, #106, #102) is the only input: every writer
+(move, cancel, add, replacement, substitute, closure re-plan and restore) already logs, so no writer
+changes. A system job gathers the log into **notices**: the changes one staff member made at one
+branch from their first change not yet gathered up to the window later (`[first, first + window)`,
+setting `messaging.schedule_change_window_minutes`, default 10), once that window has closed. One
+`schedule_change` message per affected student and notice (`related_type = 'schedule_notice'`, the
+idempotency key gives one per student). What a message says is computed by the database **when
+the worker picks it up**, so undoing a change before sending cancels it (AC3) and a later notice
+carries an unsent earlier one (one message, not two).
+
+| Object | Rule |
+|---|---|
+| `schedule_notice` | `branch_id`, `changed_by` (FK `app_user`, SET NULL), `window_starts_at`, `window_ends_at` (CHECK end > start), `formed_at` (`clock_timestamp()` under the tenant's lock; `(formed_at, id)` is the "later notice" order). Index `(tenant, branch, formed_at)` |
+| `schedule_notice_change` | PK `(tenant, schedule_change_id)`: a change is in at most one notice; FK to the notice `(tenant, notice, branch)` and to the change, both cascade. Index `(tenant, notice_id)`. `schedule_change` stays append-only and unchanged |
+| Row security (both) | `tenant_branch_isolation`; restrictive SELECT: `system`, or owner and branch managers (who read messages); INSERT only `current_user = 'iem_owner'` with the `system` actor (the definer below); UPDATE and DELETE `false`. App role: SELECT only |
+| `schedule_change_portal_read` | `ON schedule_change FOR SELECT TO iem_owner USING (tenant = current AND actor = 'anonymous')`, the `class_session_portal_read` shape (listed in `BRANCHLESS_PERMISSIVE_POLICIES`); only `app_portal_session_changes` uses it |
+| Message CHECKs | `MESSAGE_RELATED_TYPES` + `schedule_notice`; `MESSAGE_RELATED_TYPE_OF.schedule_change = "schedule_notice"` (was `class_session`; no such message existed). `MESSAGE_TYPES_BY_ROLE` unchanged: `app_message_related_belongs` has no `schedule_notice` case, so **staff can never file this type** (42501); only the job does |
+
+**The items rule** (`app_schedule_notice_student_items(notice, student, at)`, invoker, no app grant;
+defaults rows 269-272). One row per session whose state differs between what the family was last
+told and the newest gathered change:
+
+- *Sessions*: those of the notice's changes, plus those of earlier notices of the branch (formed
+  within the horizon) addressed to this student whose message is still pending (`queued`,
+  `waiting_approval`, `held_quiet_hours`) or `cancelled`.
+- *Told*: a notice whose message to the student (any recipient row) is `sending` or `sent`. A
+  session's chain = its gathered changes after the newest change of a told notice; *before* = state
+  before the chain's first change, *after* = state after its last change (changes not yet gathered
+  wait for the next notice). Changes are ordered by `changed_at`, then id: two changes of one
+  session in one transaction have no order (no service writes that).
+- *Kind*: `cancelled` (existed, now cancelled), `added` (added or replacement session that did not
+  exist), `moved` (start or end differs; room and teacher may differ too), `room` (same times),
+  `teacher` (same times and room; `coalesce(substitute, teacher)` differs). Nothing when before =
+  after (an undo). A `cancelled` and an `added` session of the same class at exactly the same times
+  cancel out (closure removed and the session put back, #102).
+- *Roster*: a place of the student in the session's class on the session's local day (after, or
+  before for a cancelled one), enrolment not paused that day (0054). Trial and make-up places count.
+- *Horizon* (AC2): the later of before/after starts after `at`, the earlier is at most
+  `messaging.schedule_change_horizon_days` (default 60) days after `at`.
+
+`app_schedule_notice_obsolete(notice, student, at)` (invoker): a later notice of the branch has a
+message for the student, or no item is left. `app_message_obsolete` returns it for
+`schedule_change`, so the worker's existing §3c path sets `cancelled` (AC3).
+
+**Functions** (definers: pinned `search_path`, `iem_owner`, EXECUTE to `iem_app` only):
+
+```sql
+app_schedule_notice_collect(p_at timestamptz DEFAULT now())
+  RETURNS TABLE (notice_id uuid, branch_id uuid, student_id uuid)
+  -- VOLATILE. system actor with every branch (42501), advisory lock per tenant. Loops: the
+  -- (branch, changed_by) whose oldest ungathered change (changed_at in (p_at - 1 day, p_at],
+  -- session not deleted) is oldest, if oldest + window <= p_at: insert the notice and link its
+  -- changes; return the students with a place in one of its classes (any dates) who have an item
+  -- and pass app_message_recipient_in_branch. Changes older than a day are never messaged (job or
+  -- flag off). Ids only.
+app_schedule_notice_message_items(p_message_id uuid)
+  RETURNS TABLE (class_session_id uuid, class_name text, kind text,
+                 previous_starts_at timestamptz, previous_ends_at timestamptz, previous_room_name text,
+                 starts_at timestamptz, ends_at timestamptz, room_name text)
+  -- STABLE. system actor (42501); a non-final schedule_change message whose notice holds; every
+  -- item ordered by the earlier start; no teacher, reason or note.
+app_message_render_values(p_message_id uuid)   -- re-created: + change_kind text, change_count integer, room_name text
+  -- schedule_change: student_name, portal_account_id, cancelled (obsolete), and the FIRST item:
+  -- class_name, previous_starts_at (before; NULL for added), session_starts_at (after; NULL for
+  -- cancelled), room_name (after, for moved and room), change_kind; change_count = items.
+  -- Other types: the three new columns NULL, everything else as 0094.
+app_portal_session_changes(p_portal_account_id uuid, p_student_id uuid, p_session_ids uuid[])
+  RETURNS TABLE (class_session_id uuid, original_starts_at timestamptz, original_ends_at timestamptz,
+                 added_as text, room_changed boolean, substitute boolean, last_changed_at timestamptz)
+  -- STABLE. anonymous portal actor (42501 via app_portal_account_student_ids); <= 50 ids (54000).
+  -- Only sessions the student may see (a place in the class on its day, or a booked make-up) that
+  -- have a log row; compared with the FIRST log row (the plan), not with what was told.
+  -- original_*: set only when the times differ now; added_as: 'added' | 'replacement' | NULL.
+```
+
+`app_message_related_holds`: pair `schedule_change:schedule_notice` (replaces
+`schedule_change:class_session`); a `schedule_notice` holds while it exists in the message's branch
+(a student no longer concerned gets `cancelled`, not `related_mismatch`).
+
+**Contract for the builder (slice C) and integrations-ai** (behind `FEATURE_SCHEDULE_MESSAGES`):
+
+1. **Job** `schedule.notices` (`src/jobs/schedule-notices.ts`, registered in `message-worker.ts`,
+   queue constants in `queues.ts`): every minute, per active tenant, `withSystemActor(tenantId)`:
+   `select * from app_schedule_notice_collect(now())`, then for each row `enqueueMessage(tx, ctx,
+   { type: "schedule_change", branchId, studentId, recipient: { kind: "student" }, relatedId:
+   noticeId })` in the same transaction (one transaction per tenant; jobs sent after commit as
+   `enqueueMessage` does). Skips the tenant when the flag is off. A tenant's failure does not stop
+   the next (as `makeup-expiry.ts`). Unit test the loop; DB test that a run files one request per
+   student and a second run none. Never a message from the session-change services themselves.
+2. **Worker** (`deliver.ts`, `values.ts`): select the three new columns; `RenderValues` gains
+   `changeKind`, `changeCount`, `roomName`. The existing §3c path cancels obsolete messages; nothing
+   else changes in the rules (enabled, approval, consent, quiet hours, rate, fan-out all apply,
+   AC5). New template params (declare in `params.ts`, fill in `templateValues`): `thay_doi` (one
+   short phrase for the first item by kind, from i18n, e.g. moved: "dời sang {gio_moi} {ngay_moi}",
+   cancelled: "tạm nghỉ", added: "học thêm", room: "đổi sang phòng {phong}", teacher: "có giáo viên
+   dạy thay"), `phong` (room name), `so_thay_doi_khac` (`changeCount - 1`). If the template lists
+   every item instead, read `app_schedule_notice_message_items` (one query per message). `ngay_cu`
+   / `gio_cu` = before of the first item (NULL for `added`), `ngay_moi` / `gio_moi` = after (NULL
+   for `cancelled`): the template must not use them unconditionally (`value_missing`).
+3. **Template copy** (ux-content, `catalog.ts`, glossary): one Zalo and one SMS text for all kinds
+   (ZNS: fixed parameters, no conditionals), e.g. "Lịch học của học viên {ten_hoc_vien} thay đổi:
+   buổi {ten_lop} ngày {ngay_cu} {thay_doi}{va_khac}. Xem lịch học: {lien_ket}". Replace the current
+   moved-only text and its notes; `relatedType` is already `schedule_notice`.
+4. **Portal timetable** (`src/features/portal-timetable/service.ts`, `format.ts`): after
+   `app_portal_student_sessions`, one call to `app_portal_session_changes(account, child,
+   <the listed ids>)`; `PortalSessionView` gains `originalDate`, `originalStartTime` (formatted in
+   the tenant zone, null when unchanged), `added: "added" | "replacement" | null`, `roomChanged`,
+   `substitute`. Marks (copy from ux-content): moved "Dời từ HH:mm dd/MM", added "Buổi học thêm" /
+   "Buổi học bù", room "Đổi phòng", substitute "Giáo viên dạy thay"; cancelled stays as today.
+   Shown with the flag on only. Playwright at 375 and 1280 px.
+5. **Tests**: `tests/db/schedule-notices.test.ts` covers the database rules; the builder adds the
+   job's DB test, unit tests for `templateValues` per kind, and the portal service with marks.
 
 ### Migrated: staff messages (issue #178, `drizzle/0112_staff_message.sql`)
 

@@ -13,6 +13,8 @@ export function RetryButton({ messageId }: { messageId: string }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [problem, setProblem] = useState<string | null>(null);
+  // Set by a refusal: the screen is stale, so the button goes and the reason stays (no server refresh).
+  const [refused, setRefused] = useState<string | null>(null);
 
   const submit = () =>
     start(async () => {
@@ -23,9 +25,21 @@ export function RetryButton({ messageId }: { messageId: string }) {
         toast.success(t("done"));
         return; // the action revalidated the page: the fresh render arrives with the response (no view entry, #314)
       }
-      setProblem("reason" in result ? t(`result.${result.reason}`) : t("result.error"));
-      // A refusal means the screen is stale (already retried): the action revalidated the page too.
+      const text = "reason" in result ? t(`result.${result.reason}`) : t("result.error");
+      // A refusal means the screen is stale (already retried): the action does not refresh it.
+      if ("reason" in result) {
+        setOpen(false);
+        setRefused(text);
+      } else setProblem(text);
     });
+
+  if (refused) {
+    return (
+      <p role="alert" className="text-sm text-destructive" data-testid="message-retry-problem">
+        {refused}
+      </p>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2">
