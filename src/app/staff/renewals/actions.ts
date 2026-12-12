@@ -8,6 +8,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
+import { previewRenewalReminder, type RenewalReminderPreview } from "@/features/renewals/reminder-preview";
 import { linkRenewal, markRenewalLost, recordRenewalContact, reopenRenewal, updateRenewal, type RenewalDeps } from "@/features/renewals/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
@@ -53,4 +54,20 @@ export async function reopenRenewalAction(input: unknown) {
 /** Changes the next course and/or the credited salesperson. */
 export async function updateRenewalAction(input: unknown) {
   return run(updateRenewal, input);
+}
+
+/**
+ * Staff preview of a renewal reminder (issue #128 AC3): the text the family would get, with a
+ * placeholder link. Inserts no message; audited (`renewal.reminder_previewed`). Nothing changes,
+ * so nothing is revalidated.
+ */
+export async function previewRenewalReminderAction(input: unknown): Promise<Result<RenewalReminderPreview>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    const h = await headers();
+    const request = auditRequestFromHeaders(h);
+    const host = h.get("host") ?? "localhost";
+    const origin = `${/^(localhost|127\.0\.0\.1)([:.]|$)/.test(host) || host.endsWith(".localhost") || host.includes(".localhost:") ? "http" : "https"}://${host}`;
+    return withTenant(session.ctx, (tx) => previewRenewalReminder({ tx, request, origin }, session, input));
+  });
 }

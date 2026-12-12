@@ -34,6 +34,10 @@ defaults in rows 60 and 269-274.
 Amended for #119 (migration `0136_payment_reminders`, same delegation): the two tuition reminders
 get their values, their "no longer due" rule and portal links, filed by a daily job with
 occasions that name the due date or the overdue episode (§3g); business defaults in rows 330-333.
+Amended for #128 (migration `0139_renewal_reminders`, same delegation): renewal reminders are filed
+by a daily job with occasions `d<days>`, priced by the worker at pickup from a definer's inputs with
+the TypeScript price rules, cancelled when no longer due, and counted on the renewal when sent
+(§3h); business defaults in rows 342-347.
 
 ## Context
 
@@ -562,6 +566,50 @@ not active. Overdue reminder: when nothing is overdue any more.
 **Escalation** is not a message: `app_follow_up_overdue_escalate` (run by the overdue job) reassigns
 the task and writes an in-app `notification` (kind `tuition.overdue_escalated`). Contract and
 rules: architecture.md §4 "Migrated: payment reminders and overdue escalation (#119)".
+
+### 3h. Renewal reminders (amendment for #128, migration `0139_renewal_reminders`)
+
+`renewal_reminder` stays about the `enrolment` (one renewal per enrolment), so the CHECKs, the role
+table of §3 and `app_message_related_holds` are unchanged. The job's occasion is `d<days>` (e.g.
+`d7`): one reminder per reminder day and enrolment, with no date in it, because the last day of a
+course sold by sessions is an estimate that moves (a date in the occasion would repeat a reminder
+when it moves). A staff request keeps `''`.
+
+**Filing.** A daily job (`renewal.reminders`, after `renewal.sync`) calls
+`app_renewal_reminders_due(NULL)` (system actor only) and files each row with `enqueueMessage` as a
+student request, no params. Listed: open renewals whose reminder day (days before the last day,
+setting `messaging.renewal_reminder_days_before`) fell due today or in the two days before, the
+latest such day only, never one already passed by a later day; a reminder day older than that is
+not sent late (go-live, a center switching on). Types switched off are not listed.
+
+**Price at pickup, not at filing.** The amount, next course and early-renewal dates are not stored
+in `params`: the worker computes them when it picks the message up, from
+`app_renewal_offer_inputs(enrolment, today)` (list price, promotions applicable at the branch, the
+early-renewal and sibling conditions of `app_promotion_conditions_core`) with `autoSelection` and
+`computeQuote` (`src/features/pricing/quote.ts`). One pricing rule serves the enrol form, the
+reminder and the staff preview; a fee, promotion, renewal or payment change between filing and
+sending is reflected; a reminder approved late after the window shows the normal price (row 341).
+The definer returns figures to the system actor, so it is on the reviewed allowlist of
+`tests/db/tuition-definers.test.ts`. For it, `course_fee`, `promotion` and `promotion_branch` get
+owner-role read twins admitting the system actor (the app role's policies are unchanged).
+
+**Cancellation (AC2).** `app_message_render_values` returns `cancelled` for a renewal reminder when
+`app_renewal_reminder_obsolete` holds: the renewal is no longer open, the enrolment is cancelled or
+paused that day, or a payment was recorded for a later enrolment of the student at the branch made
+since the renewal opened. The §3c re-check, so also a staff request about an enrolment without an
+open renewal is cancelled.
+
+**Counted when sent.** Trigger `message_renewal_reminder_sent` (AFTER UPDATE OF status, to `sent`)
+sets `renewal.reminders_sent` to the number of distinct sent occasions, which makes the renewal
+`reminded` (0063 derives it). It never blocks the delivery (errors become a WARNING).
+
+**Links.** `app_portal_link_create` and `render_values.portal_account_id` include
+`renewal_reminder`; the app adds it to `PORTAL_LINK_MESSAGE_TYPES` with its target page.
+
+**Preview (AC3).** Not a stored message: the renewal list renders, for the owner, branch managers
+and sales of the branch, the text the reminder would have now (active template, the same values,
+the price from `app_renewal_offer_inputs` called in their own context, a placeholder link), and
+audits `renewal.reminder_previewed`. Approving `waiting_approval` rows stays with #130.
 
 ### 4. Reads the worker needs
 

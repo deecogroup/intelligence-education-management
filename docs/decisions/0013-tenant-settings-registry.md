@@ -172,6 +172,7 @@ resolves branch value, then center value, then default. Center-scoped keys keep 
 |---|---|---|---|---|---|
 | `messaging.quiet_hours_start_minute` / `_end_minute` | minute of day | 1260 (21:00) / 420 (07:00) | messages | 2 | `app_message_rules` (0030) |
 | `messaging.payment_reminder_days_before` | day list (1–60, ≤ 5) | [14, 7, 3] | messages | 3 | – |
+| `messaging.renewal_reminder_days_before` (added by #128, `0139`) | day list (1–60, ≤ 5) | [14, 7, 3] | messages | 3, 342 | `app_renewal_reminder_offsets` |
 | `messaging.send_unknown_after_minutes` | minutes (5–1440) | 10 | messages | 106 | message sweeper's `app_setting_int` call (#230, `sweep.ts`) |
 | `messaging.max_per_recipient` / `recipient_window_hours` | count (1–1000) / hours (1–168) | 20 / 24 | messages | 107 | `app_message_recipient_rate` (0045) |
 | `payments.overdue_grace_days` / `payments.overdue_escalate_days` | days (0–60 / 0–90) | 3 / 7 | tuition | 4 | – |

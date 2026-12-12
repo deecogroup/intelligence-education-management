@@ -41,6 +41,17 @@ export type RenderValues = {
   roomName: string | null;
   /** 0135 (class_change): the class the student moved out of; null for other types. */
   previousClassName: string | null;
+  /**
+   * 0139 (renewal_reminder), filled by the worker from the renewal offer (never read from the
+   * message row, never stored): the course offered, the current course's last day, and the early
+   * offer's first and last day (null without an early-renewal discount). `amountDueVnd` carries
+   * the offer's amount and `sessionsLeft` the current course's sessions left (null for months).
+   */
+  nextCourseName?: string | null;
+  courseEndsOn?: string | null;
+  offerFrom?: string | null;
+  offerTo?: string | null;
+  offerOpensLater?: boolean;
 };
 
 export type ValuesContext = {
@@ -71,7 +82,7 @@ function localDateAndTime(iso: string | null, timeZone: string): [string | null,
 const dateOrNull = (v: string | null) => (v ? formatDate(v) : null);
 
 /** Parameters only the worker fills: a job's params can never set them. */
-const WORKER_ONLY: ReadonlySet<TemplateParamName> = new Set(["loi_chao", "lien_ket"]);
+const WORKER_ONLY: ReadonlySet<TemplateParamName> = new Set(["loi_chao", "lien_ket", "ten_khoa_hoc_tiep", "thoi_han_khoa", "han_uu_dai"]);
 
 /** Longest `thay_doi` (TEMPLATE_PARAMS.thay_doi.maxLength). */
 const THAY_DOI_MAX = 30;
@@ -104,6 +115,20 @@ export function changePhrase(kind: string | null, count: number | null, oldDate:
   return [...phrase].length <= THAY_DOI_MAX ? phrase : base;
 }
 
+/** `còn lại N buổi` for a course counted in sessions, else `kết thúc ngày …`; null when neither is known. */
+export function courseStandingPhrase(sessionsLeft: number | null, endsOn: string | null): string | null {
+  if (sessionsLeft !== null) return `còn lại ${sessionsLeft} buổi`;
+  return endsOn ? `kết thúc ngày ${formatDate(endsOn)}` : null;
+}
+
+/** The period the renewal amount holds (see params.ts `han_uu_dai`); null when the offer has no price. */
+export function offerPeriodPhrase(amountVnd: number | null, from: string | null, to: string | null, opensLater: boolean): string | null {
+  if (amountVnd === null) return null;
+  if (!to) return "theo bảng học phí hiện hành";
+  if (opensLater && from) return `từ ${formatDate(from).slice(0, 5)} đến ${formatDate(to)}`;
+  return `đến hết ngày ${formatDate(to)}`;
+}
+
 /** Every template parameter's value for this message; null where it is not available. */
 export function templateValues(v: RenderValues, ctx: ValuesContext): Values {
   const [newDate, newTime] = localDateAndTime(v.sessionStartsAt, ctx.timeZone);
@@ -134,6 +159,9 @@ export function templateValues(v: RenderValues, ctx: ValuesContext): Values {
     phong: v.roomName,
     so_thay_doi_khac: v.changeCount === null ? null : String(Math.max(v.changeCount - 1, 0)),
     lien_ket: ctx.link,
+    ten_khoa_hoc_tiep: v.nextCourseName ?? null,
+    thoi_han_khoa: courseStandingPhrase(v.sessionsLeft, v.courseEndsOn ?? null),
+    han_uu_dai: offerPeriodPhrase(v.nextCourseName ? v.amountDueVnd : null, v.offerFrom ?? null, v.offerTo ?? null, v.offerOpensLater === true),
   };
   if (ctx.params && typeof ctx.params === "object" && !Array.isArray(ctx.params)) {
     for (const [name, value] of Object.entries(ctx.params as Record<string, unknown>)) {

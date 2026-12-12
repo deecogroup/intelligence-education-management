@@ -31,6 +31,7 @@ import { ROLLBACK_0135 } from "./rollback-0135";
 import { CLEAR_0136, DOWN_0136, REAPPLY_0136, ROLLBACK_0136, UP_0136 } from "./rollback-0136";
 import { DOWN_0137, REAPPLY_0137, ROLLBACK_0137, UP_0137 } from "./rollback-0137";
 import { REAPPLY_0138, ROLLBACK_0138 } from "./rollback-0138";
+import { ROLLBACK_0139 } from "./rollback-0139";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -522,6 +523,9 @@ describe("rollback of 0137 (drizzle/down/0137_slice_c_review_fixes.sql)", () => 
 
   it("restores the four previous bodies verbatim, drops the trigger, keeps the grants, and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
+      // 0139 (#128, idx 108) is newer and replaces app_message_render_values again: rolled back
+      // first (it restores 0137's body), as db:rollback would.
+      await tx.unsafe(ROLLBACK_0139);
       const before = await state(tx);
       await tx.unsafe(DOWN_0137);
       const down = await state(tx);

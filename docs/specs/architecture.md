@@ -11835,6 +11835,96 @@ reminder and the calculator always agree. Default (row 341): before or inside th
 …"; after the end, the normal price. The message carries the amount and the dates only, never
 the sibling name. `quotePrice` itself stays staff-only.
 
+### Migrated: renewal reminders (issue #128, `drizzle/0139_renewal_reminders.sql`, ADR `0011` §3h)
+
+Journal idx 108, tag `0139_renewal_reminders` (`when` 1796938000000, after
+`0138_sibling_early_renewal`; snapshot `0139_snapshot.json` chained after `0138_snapshot.json`).
+0140 is claimed by other work. Rollback `drizzle/down/0139_renewal_reminders.sql` (refuses while a
+`renewal.reminder_previewed` audit entry exists; restores 0137's `app_message_render_values`,
+0136's `app_portal_link_create` and `app_audit_action_category`, the pre-0139 read policies of
+`course_fee`, `promotion`, `promotion_branch`); `ROLLBACK_0138` runs `ROLLBACK_0139` first
+(`tests/db/rollback-0139.ts`). Tests: `tests/db/renewal-reminders.test.ts`. Business defaults: rows
+2, 3, 61, 138, 295, 337-341 and 342-347.
+
+**Schema.** No table, column or message type. Partial index `renewal_tenant_open_idx (tenant_id,
+enrolment_id) WHERE status IN ('due', 'reminded')` (the job's scan). Audit action
+`renewal.reminder_previewed` (tuition; metadata `enrolmentId`, `offerCourseId`, `approvalMode`;
+entity the `renewal`, branch its branch). Owner-role read twins `restricted_tuition_owner_select`
+on `course_fee` and `restricted_promotion_owner_select` on `promotion` and `promotion_branch` (same
+rule as the app role's policy, now `TO iem_app`, plus the `system` actor): only definers running as
+the system actor gain fees and promotions; the app role's system context still reads none (tested).
+Tenant setting `messaging.renewal_reminder_days_before` (registry: day list 1-60, at most 5,
+default [14, 7, 3], `db: "sql"`).
+
+**Contract.**
+
+```
+app_renewal_reminders_due(p_as_of date)          -- SECURITY DEFINER, system actor only (42501 renewal_reminders_role)
+  -> (renewal_id, enrolment_id, branch_id, student_id, occasion 'd<days>')   -- ids only, ordered by branch, enrolment
+app_renewal_offer_inputs(p_enrolment_id uuid, p_as_of date DEFAULT NULL)    -- SECURITY DEFINER
+  -- system, or owner / branch_manager / sales (renewal of their branches); else 42501 renewal_offer_role
+  -> one row or none: renewal_id, renewal_status, branch_id, student_id, enrolment_id, as_of,
+     current_course_id, ends_on, ends_on_estimated, sessions_left,
+     offer_course_id, offer_course_name, list_price_vnd (NULL = cannot be priced),
+     sibling_enrolment_id, sibling_student_id, condition_enrolment_id, condition_ends_on,
+     promotions jsonb [{promotion_id, name, kind, discount_type, percent_bp, amount_vnd, combinable,
+                        valid_from, valid_to, usage_limit, times_used, renewal_window_days}]
+-- internal (no app EXECUTE):
+app_renewal_reminder_offsets() -> integer[]                    -- the setting, largest first; 22023 if invalid
+app_renewal_reminder_ends_on(p_enrolment_ids uuid[]) -> (enrolment_id, ends_on, estimated, sessions_left)
+app_renewal_reminder_obsolete(p_enrolment_id uuid, p_today date) -> boolean
+```
+
+`app_message_render_values` (same signature): for `renewal_reminder`, `cancelled` also when
+`app_renewal_reminder_obsolete` holds, and `portal_account_id` is filled. `app_portal_link_create`
+mints links for `renewal_reminder`. Trigger `message_renewal_reminder_sent` keeps
+`renewal.reminders_sent` = distinct sent occasions (open renewals only; never blocks the send).
+
+**Rules** (in the function comments): last day = `RENEWAL_END_DATE_SQL`, or for a session course
+without an end date the local day of the `sessions_left`-th unmarked, not cancelled session of the
+student's regular places (NULL when fewer are planned). A reminder day `d` is listed when
+`last day - d` is between `as_of - 2` and `as_of` (smallest such `d`), the last day is after
+`as_of`, the renewal is open and due on or before `as_of`, the enrolment active and not obsolete,
+a `next_level` renewal only once its course's own rule is reached, the offer course (next course,
+else the current course) active, offered and priced at the branch, and no job reminder with that
+or a smaller day exists.
+
+**For the builder (#128).**
+- Job `src/jobs/renewal-reminders.ts`, a copy of `src/jobs/tuition-reminders.ts`: per active
+  tenant in `withSystemActor`, rows of `app_renewal_reminders_due(null)` filed with
+  `enqueueMessage({ type: "renewal_reminder", branchId, studentId, recipient: { kind: "student" },
+  relatedId: enrolment_id, occasion })`, no params; queue `renewal.reminders` scheduled daily after
+  `renewal.sync` (`src/lib/messaging/queue/queues.ts`, worker registration as `tuition.reminders`).
+- Pricing: one pure function in `src/features/renewals/offer.ts` (no `server-only`), e.g.
+  `renewalOffer(inputs: RenewalOfferInputs, rounding: VndRoundingRule): RenewalOffer | null` that
+  maps the row to `QuotePromotion[]` and `QuoteConditions` and runs `autoSelection` then
+  `computeQuote` (never re-implement discounts). Defaults row 341: when `as_of <=
+  condition_ends_on`, judge the conditions on `condition_ends_on` (every early-renewal window
+  contains its last day) so a reminder sent before the window opens shows the early price, with
+  "valid from" = max(as_of, last day - window days) and "to" = the line's `payBy`; after the last
+  day judge on `as_of` (normal price). Returns `{ offerCourseId, offerCourseName, amountVnd,
+  listPriceVnd, offerFrom, offerTo }` or null when `list_price_vnd` is NULL. A reader
+  `readRenewalOfferInputs(tx, enrolmentId, asOf?)` in `src/features/renewals/offer-read.ts` calls
+  the definer (system or staff context alike).
+- Worker (`src/lib/messaging/queue/deliver.ts`, integrations-ai owns it): for `renewal_reminder`,
+  after `related_ok` and `cancelled`, compute the offer with the two functions above in the same
+  system transaction and fill the new template values (next course, amount, offer dates); a null
+  offer leaves them empty, so the template's placeholders give `value_missing`. Never put the
+  sibling's name or a reason in the text (row 340).
+- Template (ux-content, `catalog.ts`, row 96): the renewal reminder text gains the next course,
+  the amount, the offer dates and `{lien_ket}`, and a variant that works for month courses
+  (`{so_buoi}` is NULL for them). Add `renewal_reminder` to `PORTAL_LINK_MESSAGE_TYPES` and
+  `PORTAL_LINK_TARGET_PATHS` (portal home until a renewal page exists).
+- Preview (AC3): a server action on the renewal list, permission `renewals` write for the
+  renewal's branch (owner, branch manager, sales; HR, teacher and the accountant 403, audited),
+  shown when `app_message_rules('renewal_reminder')` says `staff_approval`. It renders the active
+  template with `templateValues` / `renderMessage` (`src/lib/messaging/queue/values.ts`) from the
+  same offer and a placeholder link (`PORTAL_LINK_PLACEHOLDER_TOKEN`), writes
+  `renewal.reminder_previewed`, and never inserts a message.
+- Settings screen: `messaging.renewal_reminder_days_before` is registered (labels in
+  `messages/vi.json`, drafts for ux-content); the Center rules screen shows it with the other day
+  lists.
+
 ## 5. Open items
 
 - **Platform reads of usage counts** (`0121`, #182): until the platform admin (#185) exists, the

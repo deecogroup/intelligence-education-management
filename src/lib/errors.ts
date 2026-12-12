@@ -382,6 +382,8 @@ export const ERROR_CODES = [
   "renewals.salesperson_not_eligible",
   "renewals.rule_trigger_required",
   "renewals.course_not_offered",
+  "renewals.preview_not_needed",
+  "renewals.preview_failed",
   // Promotion setup (#110)
   "promotion.percent_over",
   "promotion.dates_invalid",
@@ -756,6 +758,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "renewals.salesperson_not_eligible": 422,
   "renewals.rule_trigger_required": 422,
   "renewals.course_not_offered": 422,
+  "renewals.preview_not_needed": 409,
+  "renewals.preview_failed": 422,
   "promotion.percent_over": 422,
   "promotion.dates_invalid": 422,
   "promotion.courses_required": 422,

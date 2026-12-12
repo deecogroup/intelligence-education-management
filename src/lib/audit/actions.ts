@@ -469,6 +469,12 @@ export const AUDIT_ACTIONS = [
   "renewal.contacted",
   /** Staff changed a renewal's next course, or the owner or a branch manager its credited salesperson. */
   "renewal.updated",
+  /**
+   * The owner, a branch manager or a salesperson of the branch opened the renewal reminder preview
+   * (#128 AC3, migration 0139): the text the family would get now, with the next course and its
+   * price. Entity = the `renewal`, branch = its branch. Read-only; one entry per preview.
+   */
+  "renewal.reminder_previewed",
   // Commission statements (#153, migration 0072). Entity = the `commission_statement` (export of a
   // month: the `branch`), branch = the statement's branch. Metadata: ids, the month, counts and VND
   // only (totals may be negative). Commission: read by the owner, branch managers and accountants of
@@ -847,6 +853,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "renewal.closed": "tuition",
   "renewal.contacted": "tuition",
   "renewal.updated": "tuition",
+  "renewal.reminder_previewed": "tuition",
   "commission_statement.built": "commission",
   "commission_statement.discarded": "commission",
   "commission_statement.approved": "commission",

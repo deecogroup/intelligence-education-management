@@ -3952,3 +3952,60 @@ export async function clearRenewalsOfStudents(t: SeedCenter, studentIds: string[
     { renewalSyncOf: t.id },
   );
 }
+
+// ===== Renewal reminder preview (issue #128 AC3) ===================================================
+
+/**
+ * Serialises the tests that change the renewal reminder's sending mode: it is tenant-wide and the
+ * phone and desktop projects run in parallel against one database.
+ */
+export async function withRenewalReminderModeLock<T>(fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  const KEY = 128128;
+  try {
+    await s`select pg_advisory_lock(${KEY})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}
+
+export type MessageSettingRow = { sending_mode: string; enabled: boolean };
+
+/** The stored sending setting of the renewal reminder, or null when the center has none (the default). */
+export async function renewalReminderSettingOf(t: SeedCenter): Promise<MessageSettingRow | null> {
+  return asOwner(t, async (tx) =>
+    ((await tx.execute(sql`select sending_mode, enabled from message_setting where message_type = 'renewal_reminder'`)) as unknown as MessageSettingRow[])[0] ?? null,
+  );
+}
+
+/** Sets the renewal reminder's sending setting (null = the default: no row), as the database owner. Restore what renewalReminderSettingOf returned. */
+export async function putRenewalReminderSetting(t: SeedCenter, row: MessageSettingRow | null): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to change message settings (see .env.example)");
+  await withRlsLifted(ownerUrl, ["message_setting"], async (q) => {
+    await q`delete from message_setting where tenant_id = ${t.id} and message_type = 'renewal_reminder'`;
+    if (row) await q`insert into message_setting (tenant_id, message_type, sending_mode, enabled) values (${t.id}, 'renewal_reminder', ${row.sending_mode}, ${row.enabled})`;
+  });
+}
+
+/** How many messages of the student exist (any type), as the database owner. */
+export async function messageCountOfStudent(t: SeedCenter, studentId: string): Promise<number> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to count messages (see .env.example)");
+  return withRlsLifted(ownerUrl, ["message"], async (q) => {
+    const [r] = await q<{ n: number }[]>`select count(*)::int as n from message where tenant_id = ${t.id} and student_id = ${studentId}`;
+    return r.n;
+  });
+}
+
+/** The `renewal.reminder_previewed` entries of a renewal (as the owner), newest first. */
+export async function renewalPreviewAuditOf(t: SeedCenter, renewalId: string): Promise<{ actor_user_id: string | null; data: Record<string, unknown> }[]> {
+  return asOwner(t, async (tx) =>
+    (await tx.execute(
+      sql`select actor_user_id, data from audit_log where action = 'renewal.reminder_previewed' and entity_id = ${renewalId} order by occurred_at desc`,
+    )) as unknown as { actor_user_id: string | null; data: Record<string, unknown> }[],
+  );
+}

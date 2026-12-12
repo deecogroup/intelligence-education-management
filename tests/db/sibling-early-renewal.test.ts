@@ -18,6 +18,7 @@ import { REAPPLY_0135, ROLLBACK_0135 } from "./rollback-0135";
 import { REAPPLY_0136, ROLLBACK_0136 } from "./rollback-0136";
 import { DOWN_0137, REAPPLY_0137, ROLLBACK_0137, UP_0137 } from "./rollback-0137";
 import { DOWN_0138, REAPPLY_0138, ROLLBACK_0138, UP_0138 } from "./rollback-0138";
+import { REAPPLY_0139, ROLLBACK_0139 } from "./rollback-0139";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -422,6 +423,8 @@ describe("rollback of 0138 (drizzle/down/0138_sibling_early_renewal.sql)", () =>
     try {
       await pg.begin(async (tx) => {
         const before = await state(tx);
+        // 0139 (#128, idx 108) is newer and calls app_promotion_conditions_core: rolled back first, as db:rollback would.
+        await tx.unsafe(ROLLBACK_0139);
         // The seed's active promotion has discount lines; made a sibling promotion, they look like sibling lines.
         const seedPromo = A.records.growth.promotions.find((p) => p.status === "active")!;
         await tx`alter table promotion no force row level security`;
@@ -452,9 +455,10 @@ describe("rollback of 0138 (drizzle/down/0138_sibling_early_renewal.sql)", () =>
 });
 
 describe("rollback chain of 0138 (idx 107, after 0137_slice_c_review_fixes)", () => {
-  it("is the newest: ROLLBACK_0137 runs it first, REAPPLY_0137 re-applies it last, and older chains reach it once", () => {
-    expect(ROLLBACK_0138).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0138}`);
-    expect(REAPPLY_0138).toBe(UP_0138);
+  it("ROLLBACK_0137 runs it first, REAPPLY_0137 re-applies it last, and older chains reach it once", () => {
+    // 0139 (#128, idx 108) is newer: ROLLBACK_0138 runs it first and REAPPLY_0138 re-applies it last.
+    expect(ROLLBACK_0138).toBe(`${ROLLBACK_0139}\n${DOWN_0138}`);
+    expect(REAPPLY_0138).toBe(`${UP_0138}\n${REAPPLY_0139}`);
     expect(ROLLBACK_0137).toBe(`${ROLLBACK_0138}\n${DOWN_0137}`);
     expect(REAPPLY_0137).toBe(`${UP_0137}\n${REAPPLY_0138}`);
     for (const chain of [ROLLBACK_0137, ROLLBACK_0136, ROLLBACK_0135, ROLLBACK_0133]) {

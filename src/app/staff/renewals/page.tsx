@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Label } from "@/components/ui/label";
 import { withTenant } from "@/db";
 import { hasRenewalFilters, parseRenewalListParams, renewalListQuery } from "@/features/renewals/params";
+import { renewalReminderNeedsApproval } from "@/features/renewals/reminder-preview";
 import { listRenewalCourses, listRenewalSalespeople, listRenewals } from "@/features/renewals/service";
 import { RENEWAL_STATUS_FILTERS } from "@/features/renewals/types";
 import { tenantToday } from "@/lib/tenancy/today";
@@ -76,7 +77,9 @@ async function RenewalsPageContent({ searchParams }: Pick<PageProps<"/staff/rene
         listRenewalSalespeople(tx, session, [...new Set([...rowBranches, ...filterBranches])]),
         tenantToday({ tx }, session.ctx.tenantId),
       ]);
-      return { list, courses, salespeople, timeZone: tz.timeZone };
+      // The preview (#128 AC3) exists only while the reminder waits for staff approval.
+      const needsApproval = can(session, "write", "renewals") ? await renewalReminderNeedsApproval(tx) : false;
+      return { list, courses, salespeople, timeZone: tz.timeZone, needsApproval };
     }),
   ]);
   const showBranch = session.branchIds.length > 1;
@@ -92,6 +95,7 @@ async function RenewalsPageContent({ searchParams }: Pick<PageProps<"/staff/rene
     branchNames: showBranch ? Object.fromEntries(branches.map((b) => [b.id, b.name])) : null,
     canWrite: can(session, "write", "renewals"),
     canManage: can(session, "write", "renewal_management"),
+    canPreview: data.needsApproval,
     coursesByBranch,
     salespeopleByBranch: group(data.salespeople, (s) => ({ id: s.userId, name: s.name })),
   };

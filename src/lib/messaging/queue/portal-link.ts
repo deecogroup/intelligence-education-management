@@ -28,6 +28,8 @@ export const PORTAL_LINK_TARGET_PATHS: Partial<Record<MessageType, string>> = {
   consent_request: "/portal/consent",
   payment_reminder: "/portal/payments",
   overdue_reminder: "/portal/payments",
+  // 0139 (#128): portal home until a renewal page exists.
+  renewal_reminder: PORTAL_HOME_PATH,
 };
 
 /** Where a message's link opens. */

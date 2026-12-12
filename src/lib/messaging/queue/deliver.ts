@@ -29,6 +29,8 @@ import { PORTAL_LINK_PLACEHOLDER_TOKEN, portalLinkUrl, redactPortalLinkTokens } 
 import type { MessageSendResolvedOutcome } from "@/lib/audit/actions";
 import { writeAudit } from "@/lib/audit/write";
 import { env } from "@/lib/env";
+import { renewalOffer } from "@/features/renewals/offer";
+import { readRenewalOfferInputs, readRoundingRule } from "@/features/renewals/offer-read";
 import { maskPhone } from "@/lib/phone";
 import { placeholders } from "@/lib/messaging/templates/render";
 
@@ -168,6 +170,30 @@ async function renderValues(tx: Tx, id: string): Promise<RenderValues | undefine
     changeCount: r.change_count,
     roomName: r.room_name,
     previousClassName: r.previous_class_name,
+  };
+}
+
+/**
+ * The renewal reminder's price facts (issue #128), computed at pickup in the system transaction,
+ * with the very rules of the enrol form (renewalOffer). Nothing is stored: a null offer (the
+ * course cannot be priced) leaves the values empty so the text fails with value_missing. The
+ * text never carries a reason for a discount or a sibling's name (defaults row 340).
+ */
+async function withRenewalOffer(tx: Tx, messageId: string, values: RenderValues): Promise<RenderValues> {
+  const [m] = await rows<{ related_id: string | null }>(tx, sql`select related_id from message where id = ${messageId}`);
+  if (!m?.related_id) return values;
+  const inputs = await readRenewalOfferInputs(tx, m.related_id);
+  if (!inputs) return values;
+  const offer = renewalOffer(inputs, await readRoundingRule(tx));
+  return {
+    ...values,
+    sessionsLeft: inputs.sessionsLeft,
+    courseEndsOn: inputs.endsOn,
+    nextCourseName: offer?.offerCourseName ?? null,
+    amountDueVnd: offer ? offer.amountVnd : null,
+    offerFrom: offer?.offerFrom ?? null,
+    offerTo: offer?.offerTo ?? null,
+    offerOpensLater: offer?.opensLater ?? false,
   };
 }
 
@@ -328,8 +354,9 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           return "not_due";
         }
 
-        const values = await renderValues(tx, messageId);
-        if (!values) return "not_found";
+        const read = await renderValues(tx, messageId);
+        if (!read) return "not_found";
+        let values: RenderValues = read;
         if (!values.relatedOk) {
           await setFailed(tx, messageId, "related_mismatch");
           return "failed";
@@ -340,6 +367,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           await setStatus(tx, messageId, "cancelled");
           return "cancelled";
         }
+        if (row.message_type === "renewal_reminder") values = await withRenewalOffer(tx, messageId, values);
         const recipient = await recipientFacts(tx, messageId);
         if (!recipient) return "not_found";
 

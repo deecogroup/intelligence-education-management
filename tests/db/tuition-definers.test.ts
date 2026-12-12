@@ -56,6 +56,14 @@ const ALLOWLIST: Record<string, string> = {
   // 0136 (#119): the reminder job's list, system actor only; returns enrolment, branch, student and
   // occasion (a due date), never an amount.
   app_tuition_reminders_due: "system job: ids and occasions only; reads amounts to decide only",
+  // 0139 (#128 AC1): the renewal reminder job's list, system actor only; returns renewal, enrolment,
+  // branch, student and occasion (a reminder day), never an amount (reads fees and payments to decide only).
+  app_renewal_reminders_due: "system job: ids and occasions only; reads fees and payments to decide only",
+  // 0139 (#128 AC1, AC3): the price inputs of a renewal (list price of its next course at its branch
+  // and the promotions applicable there), for the system worker (that family's reminder) or the
+  // owner, a branch manager or a salesperson of the renewal's branch (who may quote the same price
+  // with quotePrice); the accountant, HR, teachers and the portal get 42501.
+  app_renewal_offer_inputs: "system worker or quoting staff of the branch: the renewal's own offer price",
 };
 
 type Fn = { name: string; src: string; definer: boolean };
