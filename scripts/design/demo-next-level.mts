@@ -20,7 +20,7 @@ try {
 } catch {
   // Falls through to the refusal below.
 }
-if (!["localhost", "127.0.0.1", "[::1]", "::1"].includes(host)) throw new Error("demo-next-level: DATABASE_URL must be a localhost database");
+if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) throw new Error("demo-next-level: DATABASE_URL must be a localhost database");
 
 const { db, close } = createDb(dbUrl, { max: 1 });
 try {

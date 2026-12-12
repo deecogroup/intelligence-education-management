@@ -271,7 +271,13 @@ describe("create", () => {
       // A later slot of the same day in the room it already has: no clash, saves.
       const free = await updateClass({ tx }, owner, asUpdate(c2, { slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] }));
       const after = await find(tx, owner, second.data.id);
-      return { room, pattern, free, c2, after };
+      // A pattern-only change in the room the class already has, onto a time another class holds in that room.
+      const third = await createClass({ tx }, owner, newClass({ code: "KT-12", teacherId: T2.id, roomId: roomB1Big.id, slots: [{ weekday: 6, startTime: "21:30", endTime: "22:30" }] }));
+      if (!third.ok) throw new Error(JSON.stringify(third));
+      const c3 = await find(tx, owner, third.data.id);
+      const own = await updateClass({ tx }, owner, asUpdate(c3, { slots: [{ weekday: 6, startTime: "21:00", endTime: "22:00" }] }));
+      const ownAfter = await find(tx, owner, third.data.id);
+      return { room, pattern, free, c2, after, own, ownAfter };
     });
     for (const r of [seen.room, seen.pattern]) {
       expect(r).toMatchObject({ ok: false, error: { code: "classes.clashes" } });
@@ -280,6 +286,10 @@ describe("create", () => {
     }
     expect(seen.free).toMatchObject({ ok: true });
     expect(seen.after).toMatchObject({ roomId: roomB1Big.id, slots: [{ weekday: 6, startTime: "20:00", endTime: "21:30" }] });
+    expect(seen.own).toMatchObject({ ok: false, error: { code: "classes.clashes" } });
+    const ownClashes = (seen.own as unknown as { error: { details: { clashes: { kind: string; with: { classCode: string } }[] } } }).error.details.clashes;
+    expect(ownClashes.some((c) => c.kind === "room" && c.with.classCode === "KT-11")).toBe(true);
+    expect(seen.ownAfter).toMatchObject({ roomId: roomB1Big.id, slots: [{ weekday: 6, startTime: "21:30", endTime: "22:30" }] });
   });
 
   it("0086 backstop: a writer that takes the room after the check (23P01) is still class.room_double_booked on roomId, with details.clashes, and nothing is written", async () => {

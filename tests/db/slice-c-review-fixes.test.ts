@@ -413,8 +413,9 @@ describe("the caller's context survives a failure inside the definers that borro
         await fn();
       });
     } catch (e) {
-      const c = (e as { cause?: { message?: string } }).cause;
-      return c?.message ?? (e as Error).message;
+      const c = (e as { cause?: { message?: string; where?: string } }).cause;
+      // The message and the PL/pgSQL call stack: the stack names the function that failed.
+      return `${c?.message ?? (e as Error).message}\n${c?.where ?? ""}`;
     }
     throw new Error("expected the statement to fail");
   }
@@ -439,6 +440,7 @@ describe("the caller's context survives a failure inside the definers that borro
       return { before, error, after: await settings(tx) };
     });
     expect(r.error).toMatch(/out of range/);
+    expect(r.error).toMatch(/function app_enrolment_end\b/);
     expect(r.before).toEqual({ actor: "user", role: "accountant", user_id: user("accountant").id, branches: user("accountant").branchIds.join(",") });
     expect(r.after).toEqual(r.before);
   });
@@ -463,6 +465,7 @@ describe("the caller's context survives a failure inside the definers that borro
       return { before, error, after: await settings(tx) };
     });
     expect(r.error).toMatch(/out of range/);
+    expect(r.error).toMatch(/function class_session_makeup_reminder_shift\b/);
     expect(r.before).toEqual({ actor: "user", role: "branch_manager", user_id: user("branch_manager").id, branches: B1 });
     expect(r.after).toEqual(r.before);
   });

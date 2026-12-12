@@ -463,14 +463,20 @@ describe("statement count (contract: the same for 3 and 30 classes)", () => {
   // 10 statements and the confirm about 25 per affected class (41 and 82 for 3 classes, about 340 and 750 for 30),
   // because each class and session is cancelled, added and clash-checked one by one. `it.fails` keeps the suite
   // green and turns red the day the count becomes fixed: then change it to `it` and delete this note.
-  it.fails("confirming a closure's re-plan sends as many statements for 30 affected classes as for 3", async () => {
-    const few = await confirmStatements(3);
-    const many = await confirmStatements(30);
+  // The counts are taken once; the setup is checked in a normal test, so a broken setup cannot hide behind `it.fails`.
+  let counted: { few: Awaited<ReturnType<typeof confirmStatements>>; many: Awaited<ReturnType<typeof confirmStatements>> };
+  const counts = async () => (counted ??= { few: await confirmStatements(3), many: await confirmStatements(30) });
+  it("the statement-count setup affects and cancels every class (3 and 30), with statements counted", async () => {
+    const { few, many } = await counts();
     expect(few.affected).toBe(3);
     expect(many.affected).toBe(30);
     expect(few.cancelled).toBe(3);
     expect(many.cancelled).toBe(30);
     expect(few.confirmStatements).toBeGreaterThan(0);
+    expect(few.previewStatements).toBeGreaterThan(0);
+  }, 120_000);
+  it.fails("confirming a closure's re-plan sends as many statements for 30 affected classes as for 3", async () => {
+    const { few, many } = await counts();
     expect(many.confirmStatements).toBe(few.confirmStatements);
     expect(many.previewStatements).toBe(few.previewStatements);
   }, 120_000);
