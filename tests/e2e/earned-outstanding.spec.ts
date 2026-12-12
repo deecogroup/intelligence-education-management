@@ -3,6 +3,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deletePaymentFixture, insertNoPriceEnrolmentFixture, insertScheduleFixture, recordPaymentFixture, SEED, seedUser, type ScheduleFixture } from "./db";
+import { localDaysAgo } from "./local-date";
 import { signIn } from "./sign-in";
 
 // "Earned and outstanding" report (issue #168) on the seeded fake center A, at 375 px and 1280 px.
@@ -24,7 +25,7 @@ async function shot(page: Page, info: TestInfo, name: string) {
 const B1 = A.branches[0];
 const TZ = "Asia/Ho_Chi_Minh";
 const digits = (s: string | null) => Number((s ?? "").replace(/[^\d-]/g, ""));
-const isoDaysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const isoDaysAgo = localDaysAgo;
 const thisMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date()).slice(0, 7);
 const monthsAgo = (n: number) => {
   const [y, m] = thisMonth().split("-").map(Number);

@@ -15,6 +15,7 @@ import { defaultRange } from "@/features/message-log/params";
 import type { MessageLogFilters, MessageLogRow } from "@/features/message-log/types";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
 import type { DeliverPayload } from "@/lib/messaging/queue/queues";
+import { todayIn } from "@/lib/format/date";
 import { isForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -71,10 +72,10 @@ function recordingJobs(): JobSender & { sent: DeliverPayload[] } {
   };
 }
 
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = todayIn("Asia/Ho_Chi_Minh");
 const FILTERS = (over: Partial<MessageLogFilters> = {}): MessageLogFilters => ({
   ...defaultRange(TODAY),
-  to: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10),
+  to: todayIn("Asia/Ho_Chi_Minh", new Date(Date.now() + 2 * 86_400_000)),
   branchId: null,
   types: [],
   statuses: [],

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesTagged, auditMarker, deleteAuditFixture, deleteAuditViewedSince, insertAuditFixture, SEED, seedUser } from "./db";
+import { localDaysAgo } from "./local-date";
 import { signIn, signInTagged } from "./sign-in";
 
 // Audit log viewer (issue #180) on the seeded fake center A, at 375 px and 1280 px. Each project (phone, desktop)
@@ -98,7 +99,7 @@ test("owner filters by action, user and dates, and sees old and new values", asy
   await shot(page, "filtered");
 
   // The date filter: a range that ends before that entry was written shows nothing of this fixture.
-  const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
+  const day = (offset: number) => localDaysAgo(offset);
   await page.goto(url(baseURL, `?user=${BM.id}&action=setting.changed&from=${day(3)}&to=${day(0)}`));
   await expect(mine(page)).toHaveCount(0);
   await page.goto(url(baseURL, `?user=${BM.id}&action=setting.changed&from=${day(12)}&to=${day(8)}`));

@@ -161,7 +161,11 @@ test("a separate lesson: the teacher opens the make-up sheet from the timetable,
     const c = await newCase(info);
     const [, binh] = c.credits;
     // 20 minutes from now in the center's time zone (the marking window opens 30 minutes before the start).
-    const at = toLocal(new Date(Date.now() + 20 * 60_000), VN);
+    const atMs = Date.now() + 20 * 60_000;
+    const at = toLocal(new Date(atMs), VN);
+    // The lesson is moved 40 minutes earlier below, which can put it on the previous local day, and in the
+    // previous week on a Monday between 00:00 and 00:20: open the week it ends up in, not "this week".
+    const movedDay = toLocal(new Date(atMs - 40 * 60_000), VN).date;
 
     await signIn(page, baseURL, CENTER_A.label, "branch_manager");
     await page.goto(profile(baseURL, binh.studentId));
@@ -202,7 +206,7 @@ test("a separate lesson: the teacher opens the make-up sheet from the timetable,
 
     // The teacher: the booking is on the timetable and the sheet marks the student present.
     await signIn(page, baseURL, CENTER_A.label, "teacher");
-    await page.goto(centerUrl(baseURL, CENTER_A.label, "/teacher/timetable"));
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `/teacher/timetable?week=${movedDay}`));
     const link = page.locator(`[data-testid="timetable-makeup"][href="/teacher/makeup/${place.roomBookingId}"]`);
     await expect(link).toBeVisible();
     await link.click();

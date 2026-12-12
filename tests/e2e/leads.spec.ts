@@ -10,6 +10,7 @@ import {
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, auditEntriesTagged, auditMarker, deleteLeadAssignmentFixtures, deniedEntriesOf, insertLeadFixture, SEED, seedUser } from "./db";
 import { signIn, signInTagged } from "./sign-in";
+import { localDaysFromNow } from "./local-date";
 import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #108: sales add a lead and move it through the pipeline; the accountant reads only; HR and
@@ -22,8 +23,7 @@ const SHOTS = process.env.LEAD_SHOTS_DIR;
 
 const freshPhone = uniqueFakePhone;
 const spaced = (p: string) => `${p.slice(0, 4)} ${p.slice(4, 7)} ${p.slice(7)}`;
-const inDays = (n: number) =>
-  new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const inDays = localDaysFromNow;
 
 async function shot(
   page: Page,

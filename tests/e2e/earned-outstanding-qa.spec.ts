@@ -3,6 +3,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { deletePaymentFixture, insertScheduleFixture, SEED, type ScheduleFixture } from "./db";
+import { localDaysAgo } from "./local-date";
 import { signIn } from "./sign-in";
 
 // QA gap tests for the "Earned and outstanding" report (issue #168) on the seeded fake center A,
@@ -25,7 +26,7 @@ function bucketFigures(label: string | null) {
   if (!m) throw new Error(`unexpected bucket label: ${label}`);
   return { amount: digits(m[1]), students: Number(m[2]), enrolments: Number(m[3]) };
 }
-const isoDaysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const isoDaysAgo = localDaysAgo;
 
 async function retried<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {

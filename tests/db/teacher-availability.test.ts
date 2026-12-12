@@ -14,6 +14,7 @@ import type { StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { anonymousContext, type RequestContext, type UserContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { dropAuditRowsOutside } from "./audit-rollback";
 import { REAPPLY_0103, ROLLBACK_0103 } from "./rollback-0103";
 import { REAPPLY_0104, ROLLBACK_0104 } from "./rollback-0104";
 import { CLEAR_0105, DOWN_0105, REAPPLY_0105, ROLLBACK_0105, UP_0105 } from "./rollback-0105";
@@ -213,11 +214,11 @@ describe("rollback of 0105 (drizzle/down/0105_teacher_availability.sql)", () => 
       await pg.begin(async (tx) => {
         const before = await state(tx);
         // An entry of the new action blocks the rollback (audit history is never deleted by it).
-        await tx`alter table audit_log no force row level security`;
         // Entries of later migrations' actions committed by other files (e.g. the password reset
-        // and sign-in suites) would fail 0104's restored list: remove them (rolled back), as the
-        // 0016 rollback test does; which files ran first depends on the scheduler.
-        await tx`delete from audit_log`;
+        // and sign-in suites) would fail 0104's restored list: remove them (rolled back); which
+        // files ran first depends on the scheduler (#413).
+        await dropAuditRowsOutside(tx, ROLLBACK_0103);
+        await tx`alter table audit_log no force row level security`;
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id, branch_id)
                  values (${A.id}, 'system', 'availability.saved', 'teacher', ${T1.id}, ${B1})`;
         await tx`alter table audit_log force row level security`;
