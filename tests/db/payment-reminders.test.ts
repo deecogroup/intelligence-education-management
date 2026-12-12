@@ -18,6 +18,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0133, ROLLBACK_0133 } from "./rollback-0133";
 import { CLEAR_0135, DOWN_0135, REAPPLY_0135, ROLLBACK_0135, UP_0135 } from "./rollback-0135";
 import { CLEAR_0136, DOWN_0136, REAPPLY_0136, ROLLBACK_0136, UP_0136 } from "./rollback-0136";
+import { DOWN_0137, REAPPLY_0137, ROLLBACK_0137, UP_0137 } from "./rollback-0137";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -523,6 +524,7 @@ describe("rollback of 0136 (drizzle/down/0136_payment_reminders.sql)", () => {
     try {
       await pg.begin(async (tx) => {
         const before = await state(tx);
+        await tx.unsafe(ROLLBACK_0137); // 0137 (#450) is newer: rolled back first, as db:rollback would
         await tx`alter table audit_log no force row level security`;
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', 'follow_up_task.escalated', 'follow_up_task')`;
         await tx`alter table audit_log force row level security`;
@@ -551,13 +553,17 @@ describe("rollback of 0136 (drizzle/down/0136_payment_reminders.sql)", () => {
     expect(out!.refused).toBe("refused");
     expect(out!.down).toEqual({ col: false, fn: false, action: false, kind: false, render: false, link: false, notice: true, classChange: true });
     expect(out!.up).toEqual(on);
-    expect(ROLLBACK_0136).toBe(`${CLEAR_0136}\n${DOWN_0136}`);
-    expect(REAPPLY_0136).toBe(UP_0136);
+    // 0137 (#450, idx 106) is newer and replaces 0136's app_message_render_values: ROLLBACK_0136
+    // runs it first and REAPPLY_0136 re-applies it last.
+    expect(ROLLBACK_0136).toBe(`${ROLLBACK_0137}\n${CLEAR_0136}\n${DOWN_0136}`);
+    expect(REAPPLY_0136).toBe(`${UP_0136}\n${REAPPLY_0137}`);
     // 0135 (#378, idx 104) is older: ROLLBACK_0135 runs 0136's first and REAPPLY_0135 re-applies
     // it last; every older chain reaches 0136 only through 0135 (once).
     expect(ROLLBACK_0135).toBe(`${ROLLBACK_0136}\n${CLEAR_0135}\n${DOWN_0135}`);
     expect(REAPPLY_0135).toBe(`${UP_0135}\n${REAPPLY_0136}`);
     expect(ROLLBACK_0133.split(DOWN_0136).length).toBe(2);
     expect(REAPPLY_0133.split(UP_0136).length).toBe(2);
+    expect(ROLLBACK_0133.split(DOWN_0137).length).toBe(2);
+    expect(REAPPLY_0133.split(UP_0137).length).toBe(2);
   });
 });

@@ -1,6 +1,14 @@
 // Pure rules of make-up scheduling (issue #126). Client-safe.
 import { SEPARATE_MAX_MINUTES, SEPARATE_MIN_MINUTES } from "./scheduling-types";
 
+/**
+ * #422 item 2: the toast after booking into another class's lesson. A queued confirmation with no
+ * queued reminder (the lesson is too soon) must not promise the reminder.
+ */
+export function makeupDoneKey(d: { confirmation: "queued" | "no_consent" | "not_sent"; reminderQueued: boolean }): string {
+  return d.confirmation === "queued" && !d.reminderQueued ? "done.queuedNoReminder" : `done.${d.confirmation}`;
+}
+
 const addDays = (day: string, days: number): string => {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

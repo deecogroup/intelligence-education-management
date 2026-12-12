@@ -884,6 +884,7 @@
       "expired": "Thời hạn học bù của buổi vắng này đã hết nên không cấp được lượt học bù.",
       "credit_not_available": "Lượt học bù này đã dùng, đã hết hạn hoặc đã hủy nên không xếp lịch được. Vui lòng tải lại trang.",
       "credit_expired": "Lượt học bù này đã quá hạn sử dụng nên không xếp lịch được.",
+      "enrolment_ended": "Ghi danh của lượt học bù này đã kết thúc nên không xếp buổi học bù riêng được.",
       "not_eligible": "Chỉ xếp học bù vào buổi học của cùng khóa học và cùng chi nhánh, khi học viên còn đang học khóa đó. Vui lòng chọn buổi khác.",
       "session_not_open": "Buổi học này đã bắt đầu, đã dạy hoặc đã hủy nên không xếp học bù được. Vui lòng chọn buổi khác.",
       "already_on_roster": "Học viên đã có lịch học thử hoặc học bù ở lớp này trong ngày đó.",
@@ -6497,6 +6498,7 @@
     "done": {
       "queued": "Đã xếp lịch học bù. Xác nhận và nhắc lịch sẽ gửi cho phụ huynh.",
       "no_consent": "Đã xếp lịch học bù. Phụ huynh chưa đồng ý nhận tin nhắn nên chưa gửi xác nhận.",
+      "queuedNoReminder": "Đã xếp lịch học bù. Xác nhận sẽ gửi cho phụ huynh. Không gửi nhắc lịch vì buổi học sắp diễn ra.",
       "not_sent": "Đã xếp lịch học bù.",
       "separate": "Đã xếp buổi học bù riêng.",
       "separateMoved": "Đã đổi sang buổi học bù riêng."

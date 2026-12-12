@@ -218,9 +218,18 @@ describe("part days (0106, #104 AC1)", () => {
 
 describe("app_leave_request_sessions: who may preview (0106, #104 AC1; roles denied)", () => {
   it("the teacher, the owner, HR and the home-branch manager; not another teacher, sales, the accountant, the portal or a job", async () => {
-    for (const c of [teacherCtx(), owner(), hr(), bmB1()]) {
+    for (const c of [teacherCtx(), owner(), hr()]) {
       expect(await inRolledBack(c, (tx) => rows(tx, preview(T1.id, "2027-01-18", "2027-01-22"))), c.role).toHaveLength(3);
     }
+    // 0137 (#353): someone other than the teacher sees only the sessions at their own branches
+    // (the branch-1 manager: Monday and Wednesday at branch 1, not Friday at branch 2).
+    const bm = await inRolledBack(bmB1(), (tx) => rows<Preview>(tx, preview(T1.id, "2027-01-18", "2027-01-22")));
+    expect(bm.map((s) => s.branch_id)).toEqual([B1, B1]);
+    const hrB1 = await inRolledBack(ctx("hr", { branchIds: [B1] }), (tx) => rows<Preview>(tx, preview(T1.id, "2027-01-18", "2027-01-22")));
+    expect(hrB1.map((s) => s.branch_id)).toEqual([B1, B1]);
+    // The teacher at a single branch context still sees every branch's sessions (their own leave).
+    const own = await inRolledBack(ctx("teacher", { branchIds: [B1] }), (tx) => rows<Preview>(tx, preview(T1.id, "2027-01-18", "2027-01-22")));
+    expect(own.map((s) => s.branch_id).sort()).toEqual([B1, B1, B2].sort());
     for (const c of [ctx("sales", { branchIds: [B1, B2] }), ctx("accountant"), ctx("branch_manager", { branchIds: [B2] })]) {
       expect(await fails(c, preview(T1.id, "2027-01-18", "2027-01-22")), c.role).toMatchObject({ code: "42501", constraint: "leave_submit_role" });
     }

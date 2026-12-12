@@ -8,7 +8,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
+import { setRequestContext, withTenant } from "@/db/tenant";
 import { createClass, getClassDetail, listClasses } from "@/features/classes/service";
 import { addSession, cancelSession } from "@/features/classes/session-changes";
 import { confirmClosureReplan, confirmClosureRestore, clearSessionFlag, flaggedSessionProblems, previewClosureReplan, previewClosureRestore } from "@/features/holidays/replan";
@@ -62,6 +62,7 @@ async function rolledBack<T>(c: StaffContext, fn: (tx: Tx) => Promise<T>): Promi
   });
   return out as T;
 }
+const as = (tx: Tx, c: StaffContext) => setRequestContext(tx, c);
 const rowsOf = async <T,>(tx: Tx, q: ReturnType<typeof sql>) => (await tx.execute(q)) as unknown as T[];
 type Answer = { ok: true; data: unknown } | { ok: false; error: { code: string; details?: unknown } };
 const okData = <T,>(r: Answer): T => {
@@ -468,6 +469,104 @@ describe("restore (AC4)", () => {
     });
     expect(seen.withIt.total).toBe(0);
     expect(seen.ignoring.total).toBe(2);
+  });
+});
+
+describe("restore: the closure id is checked before it is audited (#369 item 4)", () => {
+  const ownerB = ctx("owner", B);
+  /** Every refusal writes nothing: no summary entry, no schedule change, sessions as they were. */
+  async function refused(tx: Tx, c: StaffContext, holidayId: string, c1: string, over: Record<string, unknown> = {}) {
+    const standing = await sessionsOf(tx, c1);
+    const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, c, { ...before, ignoreHolidayId: holidayId }, NOW));
+    const r = await confirmClosureRestore(deps(tx), c, {
+      holidayId,
+      ...before,
+      ...over,
+      cancelledSessionIds: offer.classes.flatMap((k) => k.sessions.map((s) => s.cancelledId)),
+    });
+    return {
+      code: code(r),
+      sessionsSame: JSON.stringify(await sessionsOf(tx, c1)) === JSON.stringify(standing),
+      summary: await auditsOf(tx, "holiday.sessions_restored"),
+      restored: await rowsOf(tx, sql`select 1 from schedule_change where class_id = ${c1} and reason_code = 'closure_removed'`),
+    };
+  }
+  async function replannedDeleted(tx: Tx, c: StaffContext, over: Record<string, unknown> = {}) {
+    const c1 = await makeClass(tx, c);
+    const closure = await makeClosure(tx, c, over);
+    const p = await preview(tx, c, closure);
+    await confirm(tx, c, p);
+    await deleteHoliday({ tx }, c, { id: closure, version: p.holidayVersion });
+    return { c1, closure };
+  }
+
+  it("a made-up id is refused", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const { c1 } = await replannedDeleted(tx, bm);
+      return refused(tx, bm, "11111111-1111-4111-8111-111111111111", c1);
+    });
+    expect(seen).toMatchObject({ code: "validation.invalid", sessionsSame: true, summary: [], restored: [] });
+  });
+
+  it("the id of another branch's closure is refused for a branch manager (readable, but another branch)", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const { c1 } = await replannedDeleted(tx, bm);
+      await as(tx, owner);
+      const other = await makeClosure(tx, owner, { name: "Nghỉ chi nhánh 2 (mẫu)", branchId: B2 });
+      await as(tx, bm);
+      return refused(tx, bm, other, c1);
+    });
+    expect(seen).toMatchObject({ code: "validation.invalid", sessionsSame: true, summary: [], restored: [] });
+  });
+
+  it("the id of a deleted closure whose range does not cover the input is refused; a deleted one for another branch too", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      // The closure covered only 4 and 5 March; the restore asks for 4 to 6 March.
+      const { c1, closure } = await replannedDeleted(tx, bm, { endDate: "2030-03-05" });
+      const narrow = await refused(tx, bm, closure, c1);
+      // Same id, another branch scope in the input.
+      const wrongBranch = await refused(tx, owner, closure, c1, { branchId: B2 });
+      return { narrow, wrongBranch };
+    });
+    expect(seen.narrow).toMatchObject({ code: "validation.invalid", sessionsSame: true, summary: [], restored: [] });
+    expect(seen.wrongBranch.code).toBe("validation.invalid");
+    expect(seen.wrongBranch.summary).toEqual([]);
+  });
+
+  it("another center's deleted closure is refused", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const { c1 } = await replannedDeleted(tx, bm);
+      await as(tx, ownerB);
+      const made = await createHoliday({ tx }, ownerB, { name: "Nghỉ trung tâm khác (mẫu)", startDate: "2030-03-04", endDate: "2030-03-06", branchId: B.branches[0].id });
+      if (!made.ok) throw new Error(JSON.stringify(made));
+      const gone = await deleteHoliday({ tx }, ownerB, { id: made.data.id, version: 1 });
+      if (!gone.ok) throw new Error(JSON.stringify(gone));
+      await as(tx, bm);
+      return refused(tx, bm, made.data.id, c1);
+    });
+    expect(seen).toMatchObject({ code: "validation.invalid", sessionsSame: true, summary: [], restored: [] });
+  });
+
+  it("the real flows still pass: a deleted closure, and a shortened one", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const { c1, closure } = await replannedDeleted(tx, bm);
+      const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, before, NOW));
+      const deleted = await confirmClosureRestore(deps(tx), bm, { holidayId: closure, ...before, cancelledSessionIds: offer.classes.flatMap((k) => k.sessions.map((s) => s.cancelledId)) });
+      return { c1, deleted };
+    });
+    expect(okData<ClosureRestoreResult>(seen.deleted)).toMatchObject({ movedBack: 2 });
+    const kept = await rolledBack(bm, async (tx) => {
+      const c1 = await makeClass(tx, bm);
+      const closure = await makeClosure(tx, bm);
+      const p = await preview(tx, bm, closure);
+      await confirm(tx, bm, p);
+      // Shortened to 4 March only: the row still exists.
+      await tx.execute(sql`update holiday set end_date = '2030-03-04' where id = ${closure}`);
+      const range = { branchId: B1, startDate: "2030-03-06", endDate: "2030-03-06" };
+      const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, range, NOW));
+      return { c1, r: await confirmClosureRestore(deps(tx), bm, { holidayId: closure, ...range, cancelledSessionIds: offer.classes.flatMap((k) => k.sessions.map((s) => s.cancelledId)) }) };
+    });
+    expect(okData<ClosureRestoreResult>(kept.r)).toMatchObject({ movedBack: 1 });
   });
 });
 

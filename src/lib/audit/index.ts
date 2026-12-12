@@ -19,4 +19,5 @@ export {
   auditSignOut,
 } from "./events";
 export { beginPageView } from "./page-view";
+export { findAuditEntries, type FoundAuditEntry } from "./find";
 export { auditPageView, type PageViewRequest } from "./view";

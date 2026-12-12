@@ -659,6 +659,22 @@ describe("a separate make-up lesson (AC3)", () => {
     expect(out.places).toBe(0);
   });
 
+  it("a separate lesson is refused when the credit's enrolment has ended (#450); the credit stays available", async () => {
+    const out = await rolledBack(async (tx) => {
+      const k = await newCase(tx);
+      const room = await one<{ id: string }>(tx, sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, ${`Phòng riêng ${tag()}`}, 5) returning id::text`);
+      await as(tx, owner());
+      await tx.execute(sql`update class_enrolment set left_on = current_date - 1 where enrolment_id = ${k.enrolmentId} and left_on is null`);
+      await tx.execute(sql`update enrolment set status = 'finished', end_date = current_date - 1 where id = ${k.enrolmentId}`);
+      const result = await schedule(tx, manager(), k, { kind: "separate", roomId: room.id, teacherId: T2.id, ...slot(4) });
+      await as(tx, owner());
+      return { result, credit: await credit(tx, k.creditId) };
+    });
+    expect(code(out.result)).toBe("makeup.enrolment_ended");
+    expect(out.credit.status).toBe("available");
+    expect(out.credit.scheduled_room_booking_id).toBeNull();
+  });
+
   it("a busy room is refused with the clash, a busy teacher is a warning, bad lengths and past times are invalid", async () => {
     const out = await rolledBack(async (tx) => {
       const k = await newCase(tx);

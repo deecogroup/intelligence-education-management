@@ -25,6 +25,7 @@ import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { getTenantSettings } from "@/lib/settings";
 import { messagesConsentGranted } from "@/features/students/consent";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
+import { messageTypeEnabled } from "@/lib/messaging/type-enabled";
 import { markWaitingPlaced } from "@/features/waiting-list/service";
 import { defaultMovedOn, lastDayInOld, lessonGap as computeLessonGap, moveDateBounds, moveDateProblem, type LessonGap, type LessonRef, type MoveDateInput } from "./move-rules";
 import { entity, plannersClass, rosterGuardFailure, type RosterDeps } from "./roster";
@@ -413,7 +414,7 @@ export async function previewStudentMove(tx: Tx, ctx: PermissionContext, raw: un
     };
   }
   const decision = capacityDecision({ current: capacity.count, adding: 1, maxStudents: to.maxStudents, roomCapacity: capacity.roomCapacity, role: ctx.role, hasReason: true });
-  const enabled = (await getTenantSettings(tx, ["messaging.class_change_enabled"]))["messaging.class_change_enabled"];
+  const enabled = await classChangeMessageEnabled(tx);
   const consent = await messagesConsentGranted(tx, ctx, r.data.place.studentId);
   return ok({
     movedOn: r.data.movedOn,
@@ -507,6 +508,12 @@ export async function moveStudentToClass(deps: RosterDeps, ctx: PermissionContex
   return ok({ classEnrolmentId: newId, movedOn, overMaximum: decision.overMaximum, lessonGap: gap.offset, message });
 }
 
+/** The center setting and the per-type setting (#447 item 2) must both be on. */
+async function classChangeMessageEnabled(tx: Tx): Promise<boolean> {
+  const center = (await getTenantSettings(tx, ["messaging.class_change_enabled"]))["messaging.class_change_enabled"];
+  return center && (await messageTypeEnabled(tx, "class_change"));
+}
+
 /** Files the class change message for the new place, or says why not (contract: architecture.md, issue #378). */
 async function fileClassChangeMessage(
   deps: RosterDeps,
@@ -514,7 +521,7 @@ async function fileClassChangeMessage(
   p: { newId: string; branchId: string; studentId: string; notifyFamily: boolean },
 ): Promise<ClassChangeMessageOutcome> {
   const { tx } = deps;
-  const enabled = (await getTenantSettings(tx, ["messaging.class_change_enabled"]))["messaging.class_change_enabled"];
+  const enabled = await classChangeMessageEnabled(tx);
   if (!enabled) return "disabled";
   if (!p.notifyFamily) return "not_sent";
   if (!(await messagesConsentGranted(tx, ctx, p.studentId))) return "no_consent";
