@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Toaster } from "@/components/ui/toaster";
 import { resolveTheme } from "@/lib/theme/tenant-theme";
 import { DashboardSample } from "./dashboard-sample";
-import { DialogDemo, FormDemo, RetryButton, ToastDemo } from "./demos";
+import { DateTimeDemo, DialogDemo, FormDemo, RetryButton, ToastDemo } from "./demos";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("designSystem");
@@ -88,6 +88,10 @@ export default async function DesignSystemPage() {
 
       <Section title={t("sections.form")}>
         <FormDemo />
+      </Section>
+
+      <Section title={t("sections.dateTime")}>
+        <DateTimeDemo />
       </Section>
 
       <Section title={t("sections.badges")}>

@@ -12,9 +12,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { TimeInput } from "@/components/ui/time-input";
 import { toast } from "@/components/ui/toaster";
 
 export function FormDemo() {
@@ -36,6 +38,22 @@ export function FormDemo() {
             <SelectItem value="b">{t("courseB")}</SelectItem>
           </SelectContent>
         </Select>
+      </div>
+    </div>
+  );
+}
+
+export function DateTimeDemo() {
+  const t = useTranslations("designSystem.sample");
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="ds-date">{t("dateLabel")}</Label>
+        <DateInput id="ds-date" name="date" defaultValue="2026-09-05" data-testid="ds-date" />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="ds-time">{t("timeLabel")}</Label>
+        <TimeInput id="ds-time" name="time" defaultValue="18:30" data-testid="ds-time" />
       </div>
     </div>
   );
