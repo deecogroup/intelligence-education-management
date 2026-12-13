@@ -164,7 +164,23 @@ export function TrendLine({
               return (
                 <span key={`${s.key}-${g.key}`} aria-hidden className="absolute -translate-x-1/2 -translate-y-1/2" style={style} data-testid={`${testId}-point-${s.key}-${g.key}`}>
                   <span className={cn("block size-2.5 border-2", MARKER_CLASS[s.marker], p.provisional ? "border-dashed border-foreground bg-card" : cn("border-card", COLOR_CLASS[s.color]))} />
-                  {g.current ? <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-sm bg-card/90 px-1 text-xs font-semibold whitespace-nowrap tabular-nums">{p.valueText}</span> : null}
+                </span>
+              );
+            }),
+          )}
+          {shown.map((s) =>
+            groups.map((g, i) => {
+              const p = g.points.find((x) => x.seriesKey === s.key);
+              if (!p || !g.current) return null;
+              // The value is printed over the highlighted month. At the first and last column it is anchored to the
+              // plot edge instead of centred, so it never sticks out of the chart whatever the font's text width.
+              const edge = i === 0 ? "start" : i === n - 1 ? "end" : "centre";
+              const left = edge === "start" ? (i * 100) / n : edge === "end" ? ((i + 1) * 100) / n : columnCentre(i, n);
+              const shift = edge === "start" ? "0%" : edge === "end" ? "-100%" : "-50%";
+              const style: CSSProperties = { left: `${left}%`, top: `${topPercent(p.value, max)}%`, transform: `translate(${shift}, calc(-100% - 0.5rem))`, maxWidth: "100%" };
+              return (
+                <span key={`${s.key}-${g.key}-value`} aria-hidden className="absolute rounded-sm bg-card/90 px-1 text-xs font-semibold whitespace-nowrap tabular-nums" style={style} data-testid={`${testId}-value-${s.key}-${g.key}`}>
+                  {p.valueText}
                 </span>
               );
             }),
