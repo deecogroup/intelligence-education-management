@@ -11,6 +11,7 @@
 // - Adding is ONE insert for the whole batch, so the database's statement trigger sees the batch and
 //   alerts the branch's managers and sales once when the list reaches the class minimum.
 // - Offered enrolment is a reversible mark; automatic enrolment is out of scope (row 280).
+import { escapeLike } from "@/lib/sql/like";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { classPattern, schoolClass, student, waitingListEntry, type Tx } from "@/db";
@@ -55,7 +56,6 @@ export type WaitingDeps = { tx: Tx; request?: AuditRequest; now?: () => Date };
 const entity = (classId?: string) => ({ entity: { type: "class" as const, id: classId } });
 const lower = (id: string) => id.toLowerCase();
 const distinct = (xs: string[]) => new Set(xs.map(lower)).size === xs.length;
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 const iso = (v: Date | string) => (v instanceof Date ? v : new Date(v)).toISOString();
 
 type ClassRow = {

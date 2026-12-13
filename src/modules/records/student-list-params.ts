@@ -83,11 +83,6 @@ export function parseStudentSearch(term: string): StudentSearch {
   return { text, phoneDigits };
 }
 
-/** Escapes LIKE wildcards so a term is matched literally (`\` is the default escape). */
-export function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
-
 /** Opaque cursor: base64url of the last row's sort key (lower-cased name) and id. */
 export function encodeStudentCursor(c: StudentCursor): string {
   return Buffer.from(JSON.stringify([c.name, c.id]), "utf8").toString(

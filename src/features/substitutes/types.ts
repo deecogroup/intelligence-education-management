@@ -5,6 +5,8 @@ import type { Clash } from "@/features/clashes/types";
 
 /** The suggestion list reads at most this many teachers (by name); the rest of a big center is not offered. */
 export const MAX_CANDIDATES = 200;
+/** The longest name search the picker takes. */
+export const PICKER_QUERY_MAX = 100;
 
 export type LevelMatch = "match" | "any_level" | "no_course_level" | "mismatch";
 export type CandidateAvailability = "available" | "not_recorded" | "outside_hours" | "day_off";
@@ -66,6 +68,10 @@ export type SubstitutePicker = {
   /** The caller's role is in `schedule.clash_override_roles`. */
   canOverride: boolean;
   timeZone: string;
+  /** The name search applied ("" for none). */
+  query: string;
+  /** More teachers matched than the page holds (MAX_CANDIDATES): search by name to narrow the list. */
+  truncated: boolean;
 };
 
 export type SubstituteSaved = {

@@ -6468,7 +6468,7 @@ columns in `tests/db/schema-v2-schedule.test.ts`.
   blocked); only a change that keeps them overlapping is refused. Find them with a self-join of
   `class_session` on `(tenant_id, room_id)` with overlapping times and `status <> 'cancelled'`.
   Builders: class create and edit (and so `carryTeacherAndRoom` inside an edit) map `23P01
-  room_double_booking` to `class.room_double_booked` since #100; one-off session moves, cancels and
+  room_double_booking` to `classes.room_double_booked` since #100; one-off session moves, cancels and
   adds (`session-changes`) and room bookings map it the same way;
   `checkClashes` (#100) reads sessions and bookings of the room to explain a clash before saving.
 - **Busy, nothing more (defaults row 35).** The app's `SELECT` on `teacher_busy_slot` is now
@@ -6982,7 +6982,7 @@ advisory lock per room, READ COMMITTED only).
   visible or was cancelled meanwhile) the error has an empty list and the dialog says "the room was
   just taken, try again".
 - **Class sessions report a room clash the same way (#100; contract in "Migrated: clash checks").** Class create/edit, session moves and
-  `carryTeacherAndRoom` keep mapping 23P01 `room_double_booking` to `class.room_double_booked` on
+  `carryTeacherAndRoom` keep mapping 23P01 `room_double_booking` to `classes.room_double_booked` on
   `roomId` (`guardFailure` in `src/features/classes/service.ts`) and may attach `findRoomUse(...)`
   items for the session's time (excluding its own `class_session` id) in `details.clashes`; #100
   (`checkClashes`) reuses `findRoomUse` for the room part.
@@ -7264,7 +7264,7 @@ Order in the save (one `withTenant`, before the savepoint that writes): validate
 | neither | ignored (no entry) | saved, `clashWarnings` = the warnings |
 
 A 23P01 `room_double_booking` from the write (a concurrent writer took the room) keeps the code
-`class.room_double_booked` on `roomId` and now carries `details.clashes` (`checkClashes` with
+`classes.room_double_booked` on `roomId` and now carries `details.clashes` (`checkClashes` with
 `kinds: ["room"]`, run after the savepoint rolled back; may be empty: "the room was just taken").
 `carryTeacherAndRoom` and regeneration need no change beyond `planClassSessions`.
 
@@ -7282,7 +7282,7 @@ Never a class name, the other branch's class or session, a student name or free 
 | `forbidden` | 403 | not a planner of the branch (HR, accountant, teacher, other branch) |
 | `classes.clashes` | 409 | blocked, or override needed and not given; `details: { clashes: Clash[]; canOverride: boolean }` |
 | `classes.clash_override_not_allowed` | 403 | override given by a role outside `schedule.clash_override_roles` (sales by default) |
-| `class.room_double_booked` | 409 | 23P01 from the write (concurrent writer); `details.clashes` |
+| `classes.room_double_booked` | 409 | 23P01 from the write (concurrent writer); `details.clashes` |
 
 **Builder checklist (#100).** Registry: `schedule.clash_override_roles` (defaults row 222) and
 `usedBy: [100]` on it and on `schedule.travel_buffer_minutes`; i18n for both settings' labels, the
@@ -8408,7 +8408,7 @@ type ScheduleChangeView = { id: string; classId: string; classSessionId: string 
      first weekly-pattern slot strictly after its last session that is not cancelled, skipping days
      closed for the center or the branch (as generation, defaults rows 20 and 28), with the class's
      current teacher and room. A pure helper next to `planSessions` in `plan.ts`, unit-tested.
-   - 23P01 `room_double_booking` → `class.room_double_booked` with `details.clashes` (as #100);
+   - 23P01 `room_double_booking` → `classes.room_double_booked` with `details.clashes` (as #100);
      23514 teacher not at the branch → `classes.teacher_not_at_branch`; inactive room or teacher →
      `classes.room_inactive` / `classes.teacher_inactive`.
 6. Insert the `schedule_change` row(s) (after the session write; the guard checks them):
@@ -8441,7 +8441,7 @@ log stays append-only).
 | `class_sessions.cancelled` | 409 | move or cancel of a cancelled session |
 | `class_sessions.in_past` | 409 | sales: the new start is not after now |
 | `classes.class_closed` | 409 | class finished or cancelled |
-| `classes.clashes`, `classes.clash_override_not_allowed`, `class.room_double_booked` | 409 / 403 / 409 | as #100 |
+| `classes.clashes`, `classes.clash_override_not_allowed`, `classes.room_double_booked` | 409 / 403 / 409 | as #100 |
 
 **Builder checklist (#101).** Errors in `src/lib/errors.ts` and i18n (ux-content, glossary): the
 four `class_sessions.*` codes, the reason codes, the editor; tests: unit (replacement slot helper,
@@ -10616,7 +10616,7 @@ Rules:
 `waiting_list.already_waiting` 409, `waiting_list.already_in_class` 409,
 `waiting_list.entry_not_waiting` 409, `class_opening.already_scheduled` 409. Reused:
 `validation.invalid`, `not_found`, `auth.forbidden` (403), `conflict.stale`, `classes.*` above,
-`class.room_double_booked`.
+`classes.room_double_booked`.
 
 **Notifications (AC2).** `listMyNotifications` adds `left join class c on n.entity_type = 'class'
 and c.id = n.entity_id` (+ `branch`) under the caller's policies; `NotificationItem` gains
@@ -10805,7 +10805,7 @@ Rules:
      new sessions; **student clashes are not gated** (no `studentIds` in the draft: nobody is placed
      yet; they are shown by `previewNextLevel` and checked by #39 when the student is placed). Its
      failures pass through (`classes.clashes`, `classes.clash_override_not_allowed`,
-     `class.room_double_booked`, field errors); 23505 `class_tenant_preceding_class_key` →
+     `classes.room_double_booked`, field errors); 23505 `class_tenant_preceding_class_key` →
      `next_level.already_confirmed`. `class.clash_overridden` via `next_level_confirmed`.
   2. The waiting entries: one INSERT for the batch through a helper exported from the waiting-list
      service (`insertWaitingEntries(sp, ctx, cls, studentIds, { offer: true, via: "next_level" })`,
@@ -10837,7 +10837,7 @@ Rules:
 
 **Errors** (new, `src/lib/errors.ts` + i18n): `next_level.not_due` 409, `next_level.already_confirmed`
 409, `next_level.student_not_in_class` 422. Reused: `validation.invalid`, `not_found`,
-`auth.forbidden`, `conflict.stale`, `classes.*`, `class.room_double_booked`, `waiting_list.*`.
+`auth.forbidden`, `conflict.stale`, `classes.*`, `classes.room_double_booked`, `waiting_list.*`.
 
 **Renewal list and reminders.** The renewal list shows `next_level` renewals like any other (reason
 "Lên trình độ"). For #128 (not built): the family reminder of a `next_level` renewal does not start
@@ -12070,7 +12070,7 @@ audit action.
     make-up another way. `transferEnrolment` reads places of an enrolment covering the transfer day:
     it should ignore `makeup` places.
   - **Clash mapping (#100)**: class create and edit map `23P01 room_double_booking` to
-    `class.room_double_booked` with `details.clashes` and check every clash before writing
+    `classes.room_double_booked` with `details.clashes` and check every clash before writing
     (§4 "Migrated: clash checks"); one-off session moves adopt the same contract (#101).
   - **Teacher branches vs `user_branch`** (below) now also decide which leave parts a teacher sees
     in the table (`app_leave_request_parts` returns all of them regardless).

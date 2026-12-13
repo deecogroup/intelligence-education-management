@@ -93,7 +93,7 @@ export const ERROR_CODES = [
   "classes.teacher_not_at_branch",
   "classes.teacher_inactive",
   "classes.room_inactive",
-  "class.room_double_booked",
+  "classes.room_double_booked",
   // Clash warnings when creating a class (#100)
   "classes.clashes",
   "classes.clash_override_not_allowed",
@@ -499,7 +499,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "classes.teacher_not_at_branch": 422,
   "classes.teacher_inactive": 422,
   "classes.room_inactive": 422,
-  "class.room_double_booked": 409,
+  "classes.room_double_booked": 409,
   "classes.clashes": 409,
   "classes.clash_override_not_allowed": 403,
   "classes.schedule_locked": 409,

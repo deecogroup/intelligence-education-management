@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
@@ -7,12 +8,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toaster";
 import { CLASH_OVERRIDE_REASON_CODES, type ClashOverrideReasonCode } from "@/features/clashes/types";
 import { SCHEDULE_NOTE_MAX } from "@/db/schema";
+import { MAX_CANDIDATES, PICKER_QUERY_MAX } from "@/features/substitutes/types";
 import { assignSubstituteAction, removeSubstituteAction } from "@/features/substitutes/actions";
 import type { SubstituteCandidate, SubstitutePicker } from "@/features/substitutes/types";
 import type { AppError } from "@/lib/errors";
@@ -24,7 +27,7 @@ type Target = { kind: "assign"; candidate: SubstituteCandidate } | { kind: "remo
  * (labels only: another branch's class, hours and leave are never shown), and assign, change or remove with a
  * confirmation. A teacher whose lesson clashes needs an override reason from a role that may give one (#100).
  */
-export function PickerView({ data, when }: { data: SubstitutePicker; when: string }) {
+export function PickerView({ data, when, sessionId }: { data: SubstitutePicker; when: string; sessionId: string }) {
   const t = useTranslations("substitutes");
   const [target, setTarget] = useState<Target | null>(null);
   const { session } = data;
@@ -70,6 +73,30 @@ export function PickerView({ data, when }: { data: SubstitutePicker; when: strin
         </CardContent>
       </Card>
 
+      <form method="get" action={`/staff/leave/cover/${sessionId}`} role="search" aria-label={t("search.label")} className="flex flex-col gap-2 sm:flex-row sm:items-end" data-testid="picker-search">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <Label htmlFor="picker-search-q">{t("search.label")}</Label>
+          <Input id="picker-search-q" name="q" type="search" defaultValue={data.query} maxLength={PICKER_QUERY_MAX} placeholder={t("search.placeholder")} autoComplete="off" enterKeyHint="search" />
+        </div>
+        <div className="flex gap-2">
+          <Button type="submit" size="lg" className="flex-1 sm:flex-none">
+            {t("search.submit")}
+          </Button>
+          {data.query && (
+            <Button asChild type="button" variant="outline" size="lg" className="flex-1 sm:flex-none">
+              <Link href={`/staff/leave/cover/${sessionId}`} data-testid="picker-search-clear">
+                {t("search.clear")}
+              </Link>
+            </Button>
+          )}
+        </div>
+      </form>
+      {data.truncated && (
+        <p className="text-sm text-muted-foreground" role="status" data-testid="picker-truncated">
+          {t("search.truncated", { max: MAX_CANDIDATES })}
+        </p>
+      )}
+
       <section className="flex flex-col gap-3" aria-labelledby="picker-suggested" data-testid="picker-suggested">
         <div>
           <h2 id="picker-suggested" className="text-lg font-semibold">
@@ -79,7 +106,7 @@ export function PickerView({ data, when }: { data: SubstitutePicker; when: strin
         </div>
         {data.suggested.length === 0 ? (
           <p className="text-sm text-muted-foreground" data-testid="picker-suggested-empty">
-            {data.others.length === 0 ? t("noTeachers") : t("suggestedEmpty")}
+            {data.others.length === 0 ? (data.query ? t("search.noMatch", { q: data.query }) : t("noTeachers")) : t("suggestedEmpty")}
           </p>
         ) : (
           <ul className="flex flex-col gap-2">{data.suggested.map(card)}</ul>
