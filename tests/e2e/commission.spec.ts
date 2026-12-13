@@ -162,6 +162,11 @@ test("AC4: the owner sees a payment with no salesperson on the unassigned list, 
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL, "/unassigned"));
   await expect(page.getByRole("heading", { level: 1, name: "Khoản thu chưa có tư vấn viên" })).toBeVisible();
+  // The filter shows its Vietnamese labels, not raw message keys (issue #442).
+  const filters = page.getByTestId("commission-filters");
+  await expect(filters.getByLabel("Tháng")).toBeVisible();
+  await expect(filters.getByRole("button", { name: "Xem" })).toBeVisible();
+  await expect(filters).not.toContainText("commission.filters");
   const row = page.getByTestId(isDesktop(info) ? "unassigned-row" : "unassigned-card").filter({ hasText: name });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("2.500.000");
