@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -17,7 +16,7 @@ import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { createEnrolmentAction, quotePriceAction } from "../../actions";
-import { nativeSelect, useFieldErrors } from "../../student-form";
+import { isRedirect, nativeSelect, useFieldErrors } from "../../student-form";
 
 // Enrol form (issue #34). The course decides the sessions and the list price (AC2); only the
 // owner may type another agreed price, with a reason code (AC3, defaults row 21). An active
@@ -38,7 +37,6 @@ async function fetchQuote(studentId: string, courseId: string, selectedPromotion
 
 export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill?: { courseId?: string; startDate?: string } }) {
   const t = useTranslations("students.enrol");
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<AppError | null>(null);
   const [courseId, setCourseId] = useState(prefill?.courseId ?? (options.courses.length === 1 ? options.courses[0].id : ""));
@@ -127,7 +125,13 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
           overrideDuplicate: confirmDuplicate,
           ...(reasonCode ? { overdueOverride: { reasonCode } } : {}),
         });
-      } catch {
+      } catch (e) {
+        // A saved enrolment is opened by the action's own redirect (see createEnrolmentAction); Next
+        // has already started that navigation, so only the message is left to show.
+        if (isRedirect(e)) {
+          toast.success(t("saved"));
+          return;
+        }
         result = { ok: false, error: { code: "internal" } };
       }
       if (!result.ok) {
@@ -145,7 +149,6 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
         return;
       }
       toast.success(t("saved"));
-      router.push(`/staff/students/${s.id}`);
     });
   }
 
