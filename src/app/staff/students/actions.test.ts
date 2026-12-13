@@ -137,11 +137,12 @@ describe("enrol action (#473)", () => {
   it("a saved enrolment redirects to the student's profile and revalidates", async () => {
     m.results.createEnrolment = { ok: true, data: { id: "e1", studentId: "s1" } };
     await expect(createEnrolmentAction({})).rejects.toMatchObject({ digest: expect.stringContaining("/staff/students/s1") });
-    expect(m.revalidated.length).toBeGreaterThan(0);
+    expect(m.revalidated).toEqual(["/staff/students"]);
   });
 
   it("a refusal is returned, not redirected", async () => {
     m.results.createEnrolment = { ok: false, error: { code: "enrolments.overdue_blocked" } };
     expect(await createEnrolmentAction({})).toEqual({ ok: false, error: { code: "enrolments.overdue_blocked" } });
+    expect(m.revalidated).toEqual([]);
   });
 });

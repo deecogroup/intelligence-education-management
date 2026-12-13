@@ -78,7 +78,7 @@ test("enrolling lands on the profile with exactly one student.viewed entry (issu
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     const studentId = page.url().split("/").pop()!;
     const count = async () => (await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === studentId).length;
-    await page.waitForTimeout(700);
+    await expect.poll(count).toBeGreaterThanOrEqual(1);
     const afterCreate = await count();
     await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${studentId}/enrol`));
     await page.getByLabel("Khóa học").selectOption(COURSE.id);
