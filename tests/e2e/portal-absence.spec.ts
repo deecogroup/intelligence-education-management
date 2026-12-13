@@ -42,7 +42,7 @@ async function expectNoHorizontalScroll(page: Page) {
 async function expectTouchTargets(page: Page) {
   if (page.viewportSize()!.width > 400) return;
   const form = page.getByTestId("absence-form");
-  for (const el of await form.locator('[data-testid="absence-reason"], input:not([type="radio"]), textarea, button').all()) {
+  for (const el of await form.locator('[data-testid="absence-reason"], input:not([type="radio"]):not([type="hidden"]), textarea, button').all()) {
     const box = (await el.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
   }

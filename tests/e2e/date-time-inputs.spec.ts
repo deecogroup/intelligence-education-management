@@ -13,7 +13,8 @@ test("student form: the date of birth shows dd/mm/yyyy, helps typing and refuses
   const dob = page.getByLabel("Ngày sinh");
   await expect(dob).toHaveAttribute("placeholder", "dd/mm/yyyy");
   expect(await dob.evaluate((el) => (el as HTMLInputElement).type)).toBe("text");
-  expect((await dob.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(dob).toBeVisible();
+  expect((await dob.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 
   // Digits only on a numeric keypad: the slashes are inserted.
   await dob.pressSequentially("04052016");
@@ -47,7 +48,7 @@ test("class form: times are 24-hour HH:mm and the dialog buttons are at least 44
   await expect(to).toHaveValue("19:45");
   await expect(from).not.toHaveValue(/AM|PM/i);
 
-  await to.fill("7:45 PM");
+  await to.fill("25:00");
   await to.blur();
   await expect(dialog.getByRole("alert").filter({ hasText: "Giờ không hợp lệ" })).toBeVisible();
 

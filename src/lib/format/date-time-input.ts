@@ -45,7 +45,11 @@ export function normalizeTimeValue(value: string): string {
  * `deleting` leaves the text alone so Backspace is never undone.
  */
 export function maskDateTyping(raw: string, deleting: boolean): string {
-  if (deleting || !/^\d+$/.test(raw)) return raw;
+  if (deleting) return raw;
+  // "dd/mm" followed by a digit: the second slash goes in.
+  const mid = /^(\d{2})\/(\d{2})(\d{1,4})$/.exec(raw);
+  if (mid) return `${mid[1]}/${mid[2]}/${mid[3]}`;
+  if (!/^\d+$/.test(raw)) return raw;
   const d = raw.slice(0, 8);
   if (d.length < 2) return d;
   if (d.length === 2) return `${d}/`;

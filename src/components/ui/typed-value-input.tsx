@@ -78,7 +78,16 @@ export function TypedValueInput({
     ref.current?.setCustomValidity(message);
   }, [message]);
 
-  const showError = touched && message !== "";
+  // A complete entry is judged at once; a partial one when the user leaves the field or tries to submit.
+  useEffect(() => {
+    const el = ref.current?.form;
+    if (!el) return;
+    const onSubmit = () => setTouched(true);
+    el.addEventListener("submit", onSubmit, true);
+    return () => el.removeEventListener("submit", onSubmit, true);
+  }, []);
+
+  const showError = (touched || text.trim().length >= config.maxLength) && message !== "";
 
   return (
     <>
@@ -108,7 +117,10 @@ export function TypedValueInput({
           onValueChange?.(next);
         }}
         onBlur={(e) => {
-          setTouched(true);
+          // Going straight to a button (Save) must not insert a message line under the pointer
+          // between mouse down and mouse up, or the click lands on the wrong spot. The submit
+          // listener above shows the message right after instead.
+          if (!(e.relatedTarget instanceof HTMLButtonElement)) setTouched(true);
           if (parsed) setText(config.format(parsed));
           onBlur?.(e);
         }}
