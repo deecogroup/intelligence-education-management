@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, SEED, seedUser } from "./db";
-import { signIn } from "./sign-in";
+import { auditEntriesOf, auditEntriesTagged, auditMarker, SEED, seedUser } from "./db";
+import { signIn, signInTagged } from "./sign-in";
 import { uniqueFakePhone } from "./fake-phone";
 
 // Issue #34: sales enrols a student in a course from the profile, at 375 px and 1280 px. The
@@ -59,4 +59,37 @@ test("the accountant sees no enrol button and is refused on the enrol page", asy
   await expect(page.locator("main").getByRole("link", { name: "Ghi danh", exact: true })).toHaveCount(0);
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${student.id}/enrol`));
   await expect(page.getByText("Bạn không có quyền", { exact: false })).toBeVisible();
+});
+
+// Issue #473: saving an enrolment opens the profile by a server redirect (like a saved student, #348), so
+// opening the profile writes exactly one student.viewed entry (a client push after the action made Next refresh twice).
+test("enrolling lands on the profile with exactly one student.viewed entry (issue #473)", async ({ browser, baseURL }) => {
+  const info = test.info();
+  const ua = auditMarker();
+  const since = new Date(Date.now() - 2000);
+  const name = `Học Viên Ghi Danh Một Lần ${info.project.name === "phone" ? "P" : "D"}${Date.now() % 100000} (Mẫu)`;
+  const { page, context } = await signInTagged(browser, baseURL, CENTER_A.label, "owner", ua, info.project.use.viewport ?? null);
+  try {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/new"));
+    await page.getByLabel("Họ tên học viên").fill(name);
+    await page.getByLabel("Số điện thoại phụ huynh").fill(freshPhone());
+    await page.getByLabel("Họ tên phụ huynh").fill("Phụ Huynh Ghi Danh (Mẫu)");
+    await page.getByRole("button", { name: "Lưu" }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    const studentId = page.url().split("/").pop()!;
+    const count = async () => (await auditEntriesTagged(A, "student.viewed", ua, since)).filter((e) => e.entity_id === studentId).length;
+    await expect.poll(count).toBeGreaterThanOrEqual(1);
+    const afterCreate = await count();
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${studentId}/enrol`));
+    await page.getByLabel("Khóa học").selectOption(COURSE.id);
+    await expect(page.getByTestId("enrol-summary")).toBeVisible();
+    await page.getByRole("button", { name: "Lưu ghi danh" }).click();
+    await expect(page.getByTestId("profile-enrolments")).toContainText(COURSE.name);
+    expect(new URL(page.url()).pathname).toBe(`/staff/students/${studentId}`);
+    await page.waitForTimeout(1000);
+    // The profile the redirect opened is one view; a second render would make it two.
+    expect(await count()).toBe(afterCreate + 1);
+  } finally {
+    await context.close();
+  }
 });

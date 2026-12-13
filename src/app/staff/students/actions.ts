@@ -96,21 +96,23 @@ async function runPayment<T>(command: Command<T>, input: unknown, enrolmentIds: 
  * issues a plain refresh of the new URL once the queue drains (action.didRevalidate ->
  * needsRefresh), which renders the profile a second time and writes a second student.viewed entry
  * (issue #331 CI: about one save in three). A redirect keeps it one round trip and one render. That
- * render carries the next-action header, so auditPageView() writes the entry only when the actor
- * has not viewed the student in the last 30 minutes (a create: never; an edit: the edit page was
- * the view). A refusal is still returned as a result and keeps the form on screen.
+ * render of the target page does not carry the next-action header (observed with Next 16, issue #473), so
+ * it counts as an ordinary view and auditPageView() writes exactly one student.viewed entry. After an
+ * edit that is a second entry next to the edit page's: it over-logs and never under-logs, which is
+ * acceptable, and the 30-minute de-duplication does not apply to this path. A refusal is still
+ * returned as a result and keeps the form on screen.
  */
-async function saveAndOpen(command: Command<{ id: string }>, input: unknown): Promise<Result<{ id: string }>> {
+async function saveAndOpen<T>(command: Command<T>, input: unknown, studentId: (value: T) => string): Promise<Result<T>> {
   const result = await run(command, input, true);
-  if (result.ok) redirect(`/staff/students/${result.data.id}`);
+  if (result.ok) redirect(`/staff/students/${studentId(result.data)}`);
   return result;
 }
 
 export async function createStudentAction(input: unknown) {
-  return saveAndOpen(createStudent, input);
+  return saveAndOpen(createStudent, input, (d) => d.id);
 }
 export async function updateStudentAction(input: unknown) {
-  return saveAndOpen(updateStudent, input);
+  return saveAndOpen(updateStudent, input, (d) => d.id);
 }
 export async function addGuardianAction(input: unknown) {
   return run(addGuardian, input, true);
@@ -128,8 +130,9 @@ export async function recordConsentAction(input: unknown) {
   return run(recordConsent, input, true);
 }
 /** Enrol a student in a course (issue #34). */
-export async function createEnrolmentAction(input: unknown) {
-  return run(createEnrolment, input, true);
+export async function createEnrolmentAction(input: unknown): Promise<Result<{ id: string; studentId: string }>> {
+  // Opens the profile by a server redirect, like a saved student (see saveAndOpen; issue #473).
+  return saveAndOpen(createEnrolment, input, (d) => d.studentId);
 }
 
 /**
