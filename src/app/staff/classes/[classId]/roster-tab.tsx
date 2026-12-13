@@ -23,6 +23,7 @@ import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { MoveDialog } from "./move-dialog";
 import { addStudentsToClassAction, removeStudentFromClassAction, searchRosterCandidatesAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 const ROW_BUTTON = "min-h-touch md:min-h-0";
 /** Reasons offered for going past the class maximum (codes of OVERRIDE_REASON_CODES). */
@@ -423,16 +424,15 @@ export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: Class
         </fieldset>
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${ids}-joinedOn`}>{t("addDialog.joinedOn")}</Label>
-          <Input
+          <DateInput
             id={`${ids}-joinedOn`}
-            type="date"
             className="md:w-48"
             required
             min={roster.joinedOnMin}
             max={roster.joinedOnMax}
             value={joinedOn}
-            onChange={(e) => {
-              setJoinedOn(e.target.value);
+            onValueChange={(v) => {
+              setJoinedOn(v);
               setError(null);
             }}
             aria-invalid={joinedError ? true : undefined}
@@ -547,16 +547,15 @@ function RemoveDialog({ classId, member, today, onDone }: { classId: string; mem
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${ids}-leftOn`}>{t("removeDialog.leftOn")}</Label>
-          <Input
+          <DateInput
             id={`${ids}-leftOn`}
-            type="date"
             className="md:w-48"
             required
             min={joinedOn}
             max={member.leftOn ?? undefined}
             value={leftOn}
-            onChange={(e) => {
-              setLeftOn(e.target.value);
+            onValueChange={(v) => {
+              setLeftOn(v);
               setError(null);
             }}
             aria-invalid={fieldError ? true : undefined}

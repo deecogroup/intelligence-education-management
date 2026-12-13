@@ -7,7 +7,6 @@ import { useEffect, useId, useRef, useState, useTransition, type ReactNode, type
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { REASON_CHOICES, type ReasonChoice, type Refusal } from "@/features/portal-absence/schema";
 import type { PortalAbsencePreview, PortalAbsenceSubmitted } from "@/features/portal-absence/service";
@@ -15,6 +14,7 @@ import type { AppError } from "@/lib/errors";
 import { formatDate, formatTimeRange } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import { previewPortalAbsenceAction, submitPortalAbsenceAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 const SHOWN_FIELDS = ["fromDate", "toDate", "reasonChoice", "reasonNote"];
 
@@ -190,27 +190,25 @@ export function AbsenceForm({
         <Card>
           <CardContent className="flex flex-col gap-4 pt-4 md:pt-6">
             <Field id={`${ids}-fromDate`} label={t("fromDate")} required={t("required")} error={errorLine("fromDate")}>
-              <Input
+              <DateInput
                 id={`${ids}-fromDate`}
                 name="fromDate"
-                type="date"
                 lang="vi"
                 required
                 min={today}
                 value={fromDate}
-                onChange={(e) => changeDates(e.target.value, toDate)}
+                onValueChange={(v) => changeDates(v, toDate)}
                 {...invalid("fromDate")}
               />
             </Field>
             <Field id={`${ids}-toDate`} label={t("toDate")} hint={t("toDateHint")} error={errorLine("toDate")}>
-              <Input
+              <DateInput
                 id={`${ids}-toDate`}
                 name="toDate"
-                type="date"
                 lang="vi"
                 min={fromDate || today}
                 value={toDate}
-                onChange={(e) => changeDates(fromDate, e.target.value)}
+                onValueChange={(v) => changeDates(fromDate, v)}
                 {...invalid("toDate")}
               />
             </Field>

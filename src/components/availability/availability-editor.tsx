@@ -7,7 +7,6 @@ import { useId, useRef, useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
@@ -25,6 +24,8 @@ import {
 } from "@/features/availability/types";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate, formatTimeRange } from "@/lib/format/date";
+import { DateInput } from "@/components/ui/date-input";
+import { TimeInput } from "@/components/ui/time-input";
 
 // Teacher availability editor (issue #103 AC1, AC2, AC3, AC4). One card per branch: the plans in
 // force, then a form for the week from a day: per weekday "not available", "available" with one or
@@ -228,14 +229,13 @@ function BranchEditor({ b, timeZone, branchNames }: { b: AvailabilityBranchScree
           >
             <div className="flex flex-col gap-2">
               <Label htmlFor={`${ids}-from`}>{t("form.validFrom")}</Label>
-              <Input
+              <DateInput
                 id={`${ids}-from`}
-                type="date"
                 value={validFrom}
                 min={a.today}
                 required
-                onChange={(e) => {
-                  setValidFrom(e.target.value);
+                onValueChange={(v) => {
+                  setValidFrom(v);
                   setFlow({ step: "edit" });
                 }}
                 aria-invalid={dateError || undefined}
@@ -294,11 +294,10 @@ function BranchEditor({ b, timeZone, branchNames }: { b: AvailabilityBranchScree
                             <Label htmlFor={`${ids}-${w}-${i}-s`} className="text-xs">
                               {t("form.from")}
                             </Label>
-                            <Input
+                            <TimeInput
                               id={`${ids}-${w}-${i}-s`}
-                              type="time"
                               value={r.start}
-                              onChange={(e) => setDay(w, (d) => ({ ...d, ranges: d.ranges.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)) }))}
+                              onValueChange={(v) => setDay(w, (d) => ({ ...d, ranges: d.ranges.map((x, j) => (j === i ? { ...x, start: v } : x)) }))}
                               aria-label={`${t("form.range", { n: i + 1 })}: ${t("form.from")}`}
                             />
                           </div>
@@ -306,11 +305,10 @@ function BranchEditor({ b, timeZone, branchNames }: { b: AvailabilityBranchScree
                             <Label htmlFor={`${ids}-${w}-${i}-e`} className="text-xs">
                               {t("form.to")}
                             </Label>
-                            <Input
+                            <TimeInput
                               id={`${ids}-${w}-${i}-e`}
-                              type="time"
                               value={r.end}
-                              onChange={(e) => setDay(w, (d) => ({ ...d, ranges: d.ranges.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)) }))}
+                              onValueChange={(v) => setDay(w, (d) => ({ ...d, ranges: d.ranges.map((x, j) => (j === i ? { ...x, end: v } : x)) }))}
                               aria-label={`${t("form.range", { n: i + 1 })}: ${t("form.to")}`}
                             />
                           </div>

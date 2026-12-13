@@ -15,6 +15,7 @@ import { beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { can, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { RenewalCards, RenewalTable, type RenewalView } from "./renewal-list";
+import { DateInput } from "@/components/ui/date-input";
 
 // Renewal list (issue #127). Office staff screen, desktop-first (a table), cards at phone width.
 // Owner, branch managers and sales of their branches act (record a contact, mark lost, link a
@@ -150,11 +151,11 @@ async function RenewalsPageContent({ searchParams }: Pick<PageProps<"/staff/rene
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="renewal-due-from">{t("filters.dueFrom")}</Label>
-          <input id="renewal-due-from" type="date" name="dueFrom" defaultValue={params.dueFrom ?? ""} className={nativeSelect} />
+          <DateInput id="renewal-due-from" name="dueFrom" defaultValue={params.dueFrom ?? ""} />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="renewal-due-to">{t("filters.dueTo")}</Label>
-          <input id="renewal-due-to" type="date" name="dueTo" defaultValue={params.dueTo ?? ""} className={nativeSelect} />
+          <DateInput id="renewal-due-to" name="dueTo" defaultValue={params.dueTo ?? ""} />
         </div>
         {showBranch ? (
           <div className="flex flex-col gap-1.5">

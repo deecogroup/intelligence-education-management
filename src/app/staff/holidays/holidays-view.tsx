@@ -20,6 +20,7 @@ import type { AppError, Result } from "@/lib/errors";
 import { daysInclusive, formatDate, formatDateRange } from "@/lib/format/date";
 import { addSuggestedHolidaysAction, createHolidayAction, deleteHolidayAction, updateHolidayAction } from "./actions";
 import { ImpactDialog, RestoreDialog, useRestoreCount, type RestoreScope } from "./replan-dialogs";
+import { DateInput } from "@/components/ui/date-input";
 
 type BranchOption = { id: string; name: string };
 type Suggestion = PublicHolidaySuggestion & { added: boolean };
@@ -372,12 +373,12 @@ function HolidayForm({
           {field(
             "startDate",
             t("form.startDate"),
-            <Input id={`${ids}-startDate`} name="startDate" type="date" required defaultValue={holiday?.startDate ?? defaultDay} {...invalid("startDate")} />,
+            <DateInput id={`${ids}-startDate`} name="startDate" required defaultValue={holiday?.startDate ?? defaultDay} {...invalid("startDate")} />,
           )}
           {field(
             "endDate",
             t("form.endDate"),
-            <Input id={`${ids}-endDate`} name="endDate" type="date" required defaultValue={holiday?.endDate ?? defaultDay} {...invalid("endDate")} />,
+            <DateInput id={`${ids}-endDate`} name="endDate" required defaultValue={holiday?.endDate ?? defaultDay} {...invalid("endDate")} />,
             t("form.endHint"),
           )}
         </div>

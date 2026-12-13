@@ -23,6 +23,8 @@ import { summarize } from "@/features/clashes/rules";
 import type { ClassClashesDetails, ClashOverrideReasonCode } from "@/features/clashes/types";
 import { ClashPanel, useClashLines, type ClashPanelReport } from "./clash-panel";
 import { createClassAction, previewClassClashesAction, updateClassAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
+import { TimeInput } from "@/components/ui/time-input";
 
 type BranchOption = { id: string; name: string };
 
@@ -506,7 +508,7 @@ function ClassForm({
           {field(
             "startDate",
             later ? t("form.plannedStartDate") : t("form.startDate"),
-            <Input id={`${ids}-startDate`} name="startDate" type="date" required disabled={locked} value={startDate} onChange={(e) => setStartDate(e.target.value)} {...invalid("startDate")} />,
+            <DateInput id={`${ids}-startDate`} name="startDate" required disabled={locked} value={startDate} onValueChange={(v) => setStartDate(v)} {...invalid("startDate")} />,
           )}
         </div>
 
@@ -557,23 +559,21 @@ function ClassForm({
                 </div>
                 <div className="flex flex-col gap-1">
                   <Label htmlFor={`${ids}-${key}-start`}>{t("form.startTime")}</Label>
-                  <Input
+                  <TimeInput
                     id={`${ids}-${key}-start`}
-                    type="time"
                     value={s.startTime}
                     disabled={locked}
-                    onChange={(e) => setSlot(s.key, { startTime: e.target.value })}
+                    onValueChange={(v) => setSlot(s.key, { startTime: v })}
                     {...invalid(key)}
                   />
                 </div>
                 <div className="flex flex-col gap-1">
                   <Label htmlFor={`${ids}-${key}-end`}>{t("form.endTime")}</Label>
-                  <Input
+                  <TimeInput
                     id={`${ids}-${key}-end`}
-                    type="time"
                     value={s.endTime}
                     disabled={locked}
-                    onChange={(e) => setSlot(s.key, { endTime: e.target.value })}
+                    onValueChange={(v) => setSlot(s.key, { endTime: v })}
                     {...invalid(key)}
                   />
                 </div>

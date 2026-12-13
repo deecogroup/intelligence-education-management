@@ -10,6 +10,7 @@ import { formatDate, formatDateTime } from "@/lib/format/date";
 import type { AppError } from "@/lib/errors";
 import { deleteAbsenceAction, recordAbsenceAction } from "../../actions";
 import { useFieldErrors } from "../../student-form";
+import { DateInput } from "@/components/ui/date-input";
 
 type Session = { id: string; startsAt: string; endsAt: string; status: string; className: string };
 type Absence = {
@@ -71,8 +72,8 @@ export function AbsencePanel({ studentId, today, timeZone, absences }: { student
               });
             }}
           >
-            {field("fromDate", t("fromDate"), <Input id={`${ids}-fromDate`} name="fromDate" type="date" required min={today} defaultValue={today} {...invalid("fromDate")} />)}
-            {field("toDate", t("toDate"), <Input id={`${ids}-toDate`} name="toDate" type="date" min={today} {...invalid("toDate")} />)}
+            {field("fromDate", t("fromDate"), <DateInput id={`${ids}-fromDate`} name="fromDate" required min={today} defaultValue={today} {...invalid("fromDate")} />)}
+            {field("toDate", t("toDate"), <DateInput id={`${ids}-toDate`} name="toDate" min={today} {...invalid("toDate")} />)}
             <div className="sm:col-span-2">
               {field("reason", t("reason"), <Input id={`${ids}-reason`} name="reason" required maxLength={500} autoComplete="off" {...invalid("reason")} />)}
             </div>

@@ -12,6 +12,7 @@ import { emptyPromotionDraft, formatPercentBp, MAX_RENEWAL_WINDOW_DAYS, parsePro
 import type { PromotionItem, PromotionsScreen } from "@/features/promotions/service";
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { createPromotionAction, updatePromotionAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 const nativeSelect =
   "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
@@ -245,12 +246,12 @@ export function PromotionFormDialog({ screen, trigger, editing, onClose }: { scr
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${ids}-from`}>{t("form.validFrom")}</Label>
-              <Input id={`${ids}-from`} type="date" data-testid="promotion-valid-from" value={draft.validFrom} onChange={(e) => set({ validFrom: e.target.value }, ["validFrom", "validTo"])} aria-invalid={fe("validFrom") ? true : undefined} aria-describedby={errorId("validFrom")} />
+              <DateInput id={`${ids}-from`} data-testid="promotion-valid-from" value={draft.validFrom} onValueChange={(v) => set({ validFrom: v }, ["validFrom", "validTo"])} aria-invalid={fe("validFrom") ? true : undefined} aria-describedby={errorId("validFrom")} />
               {fieldError("validFrom")}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${ids}-to`}>{t("form.validTo")}</Label>
-              <Input id={`${ids}-to`} type="date" data-testid="promotion-valid-to" value={draft.validTo} onChange={(e) => set({ validTo: e.target.value }, ["validTo"])} aria-invalid={fe("validTo") ? true : undefined} aria-describedby={errorId("validTo")} />
+              <DateInput id={`${ids}-to`} data-testid="promotion-valid-to" value={draft.validTo} onValueChange={(v) => set({ validTo: v }, ["validTo"])} aria-invalid={fe("validTo") ? true : undefined} aria-describedby={errorId("validTo")} />
               {fieldError("validTo") ?? <p className="text-xs text-muted-foreground">{t("form.validToHint")}</p>}
             </div>
           </div>

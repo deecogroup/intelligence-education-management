@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
@@ -19,6 +18,7 @@ import type { AppError } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { ClashPanel } from "../clash-panel";
 import { listMoveTargetsAction, moveStudentToClassAction, previewStudentMoveAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 /** Reasons offered for going past the class maximum (codes of OVERRIDE_REASON_CODES). */
 const CAPACITY_REASONS: OverrideReasonCode[] = ["family_request", "manager_decision", "other"];
@@ -218,16 +218,15 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
         {target && (
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${ids}-movedOn`}>{tm("movedOn")}</Label>
-            <Input
+            <DateInput
               id={`${ids}-movedOn`}
-              type="date"
               className="md:w-48"
               required
               min={target.movedOnMin}
               max={target.movedOnMax}
               value={movedOn}
-              onChange={(e) => {
-                setMovedOn(e.target.value);
+              onValueChange={(v) => {
+                setMovedOn(v);
                 setGapConfirmed(false);
                 setError(null);
               }}

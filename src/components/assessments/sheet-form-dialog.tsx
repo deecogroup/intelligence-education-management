@@ -13,6 +13,7 @@ import { formatDecimal } from "@/features/assessments/score";
 import { CLASS_ASSESSMENT_KINDS, type ClassAssessmentKind } from "@/db/schema";
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { createSheetAction, updateSheetAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 export type SheetFormValues = { id: string; version: number; kind: ClassAssessmentKind; assessedOn: string; maxScore: string; scale: string };
 
@@ -101,14 +102,13 @@ export function SheetFormDialog({
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${ids}-date`}>{t("form.assessedOn")} *</Label>
-            <Input
+            <DateInput
               id={`${ids}-date`}
-              type="date"
               className="md:w-48"
               required
               value={assessedOn}
               aria-invalid={fieldError("assessedOn") ? true : undefined}
-              onChange={(e) => setAssessedOn(e.target.value)}
+              onValueChange={(v) => setAssessedOn(v)}
               data-testid="assessment-date"
             />
             {fieldError("assessedOn") && <p className="text-xs text-destructive">{msg(fieldError("assessedOn")!)}</p>}

@@ -27,6 +27,7 @@ import { ClashPanel, type ClashPanelReport } from "../clash-panel";
 import { previewClassClashesAction } from "../actions";
 import { addToWaitingListAction, confirmClassOpeningAction, searchWaitingCandidatesAction, setWaitingOfferAction, withdrawFromWaitingListAction } from "./actions";
 import { AddStudentsDialog } from "./roster-tab";
+import { DateInput } from "@/components/ui/date-input";
 
 const ROW_BUTTON = "min-h-touch md:min-h-0";
 
@@ -624,7 +625,7 @@ function OpeningDialog({ cls, list, options, onDone }: { cls: ClassView; list: W
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-2">
             <Label htmlFor={`${ids}-startDate`}>{t("startDate")}</Label>
-            <Input id={`${ids}-startDate`} type="date" required value={startDate} onChange={(e) => { setStartDate(e.target.value); setError(null); }} aria-invalid={fieldError("startDate") ? true : undefined} />
+            <DateInput id={`${ids}-startDate`} required value={startDate} onValueChange={(v) => { setStartDate(v); setError(null); }} aria-invalid={fieldError("startDate") ? true : undefined} />
             <p className="text-xs text-muted-foreground">{t("startDateHint")}</p>
           </div>
           <div className="flex min-w-0 flex-col gap-2">

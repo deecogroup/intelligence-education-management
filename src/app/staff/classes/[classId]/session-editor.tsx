@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +17,8 @@ import type { AppError, Result } from "@/lib/errors";
 import { formatDate, formatTimeRange } from "@/lib/format/date";
 import { ClashPanel, type ClashPanelReport } from "../clash-panel";
 import { addSessionAction, cancelSessionAction, moveSessionAction, previewSessionChangeAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
+import { TimeInput } from "@/components/ui/time-input";
 
 export type SessionEditorTarget = { kind: "move" | "cancel"; session: ClassSessionView } | { kind: "add" };
 export type SessionEditorOptions = {
@@ -269,15 +270,15 @@ function EditorForm({
             <div className="grid gap-4 md:grid-cols-3">
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${ids}-date`}>{t("date")}</Label>
-                <Input id={`${ids}-date`} type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-invalid={fieldError("startsAt") ? true : undefined} />
+                <DateInput id={`${ids}-date`} value={date} onValueChange={(v) => setDate(v)} aria-invalid={fieldError("startsAt") ? true : undefined} />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${ids}-start`}>{t("startTime")}</Label>
-                <Input id={`${ids}-start`} type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} aria-invalid={fieldError("startsAt") ? true : undefined} />
+                <TimeInput id={`${ids}-start`} value={startTime} onValueChange={(v) => setStartTime(v)} aria-invalid={fieldError("startsAt") ? true : undefined} />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${ids}-end`}>{t("endTime")}</Label>
-                <Input id={`${ids}-end`} type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} aria-invalid={fieldError("endsAt") ? true : undefined} />
+                <TimeInput id={`${ids}-end`} value={endTime} onValueChange={(v) => setEndTime(v)} aria-invalid={fieldError("endsAt") ? true : undefined} />
               </div>
             </div>
             {fieldError("startsAt") && <p className="text-xs text-destructive">{te(fieldError("startsAt") as never)}</p>}

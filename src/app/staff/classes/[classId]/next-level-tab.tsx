@@ -23,6 +23,8 @@ import type { AppError } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { ClashPanel, type ClashPanelReport } from "../clash-panel";
 import { addStudentsToClassAction, confirmMoreNextLevelStudentsAction, confirmNextLevelAction, previewNextLevelAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
+import { TimeInput } from "@/components/ui/time-input";
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
@@ -246,7 +248,7 @@ function ProposalForm({ view, proposal, options, head }: { view: NextLevelView; 
             </div>
             <div className="flex min-w-0 flex-col gap-2">
               <Label htmlFor={`${ids}-startDate`}>{tf("startDate")}</Label>
-              <Input id={`${ids}-startDate`} type="date" value={startDate} disabled={!canConfirm} onChange={(e) => { setStartDate(e.target.value); touch(); }} aria-invalid={fieldError("startDate") ? true : undefined} />
+              <DateInput id={`${ids}-startDate`} value={startDate} disabled={!canConfirm} onValueChange={(v) => { setStartDate(v); touch(); }} aria-invalid={fieldError("startDate") ? true : undefined} />
               <p className="text-xs text-muted-foreground">{tf("startDateHint")}</p>
             </div>
             <div className="flex min-w-0 flex-col gap-2">
@@ -308,11 +310,11 @@ function ProposalForm({ view, proposal, options, head }: { view: NextLevelView; 
                 </div>
                 <div className="flex flex-col gap-1">
                   <Label htmlFor={`${ids}-s${s.key}-start`}>{tf("startTime")}</Label>
-                  <Input id={`${ids}-s${s.key}-start`} type="time" value={s.startTime} onChange={(e) => setSlot(s.key, { startTime: e.target.value })} />
+                  <TimeInput id={`${ids}-s${s.key}-start`} value={s.startTime} onValueChange={(v) => setSlot(s.key, { startTime: v })} />
                 </div>
                 <div className="flex flex-col gap-1">
                   <Label htmlFor={`${ids}-s${s.key}-end`}>{tf("endTime")}</Label>
-                  <Input id={`${ids}-s${s.key}-end`} type="time" value={s.endTime} onChange={(e) => setSlot(s.key, { endTime: e.target.value })} />
+                  <TimeInput id={`${ids}-s${s.key}-end`} value={s.endTime} onValueChange={(v) => setSlot(s.key, { endTime: v })} />
                 </div>
                 {slots.length > 1 && (
                   <Button type="button" variant="ghost" size="icon" className="col-span-2 min-h-touch w-full md:col-span-1 md:w-10" aria-label={tf("removeSlot", { n: i + 1 })} onClick={() => { setSlots((xs) => xs.filter((x) => x.key !== s.key)); touch(); }}>
