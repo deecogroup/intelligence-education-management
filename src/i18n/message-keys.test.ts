@@ -8,9 +8,10 @@ import vi from "../../messages/vi.json";
 // Handles `const t = useTranslations("ns")` / `await getTranslations("ns")` (also `{ namespace: "ns" }`)
 // and `t("key")`, `t.rich("key")`, `t.raw("key")`, `t.has("key")`. Keys built at run time (template
 // strings, variables) cannot be checked statically; they are skipped, and a file with a call whose
-// key is not a literal is fine. Names bound to a translator in a file are tracked per file; a name
-// bound to several different namespaces in one file is checked against each binding's scope only
-// when the binding is unique, otherwise the key must resolve in at least one of them.
+// key is not a literal is fine (template literals without `${}` count as literal keys). Translators
+// passed as function params or component props are not checked (only local bindings are tracked).
+// A name may be bound several times in one file (e.g. `t` for different namespaces); each call is
+// resolved against the nearest preceding binding of that name, by position in the file.
 
 const SRC = path.resolve(__dirname, "..");
 
@@ -37,12 +38,12 @@ function has(full: string): boolean {
 
 export function findMissing(file: string, source: string): string[] {
   const rel = path.relative(SRC, file);
-  const bindings = new Map<string, Set<string>>();
-  const bind = (name: string, ns: string) => {
-    if (!bindings.has(name)) bindings.set(name, new Set());
-    bindings.get(name)!.add(ns);
+  const bindings = new Map<string, { ns: string; pos: number }[]>();
+  const bind = (name: string, ns: string, pos: number) => {
+    if (!bindings.has(name)) bindings.set(name, []);
+    bindings.get(name)!.push({ ns, pos });
   };
-  for (const m of source.matchAll(/\b(?:const|let)\s+(\w+)\s*=\s*(?:await\s+)?(?:useTranslations|getTranslations)\(\s*(?:\{\s*(?:locale:[^,}]+,\s*)?namespace:\s*)?["']([^"'`]+)["']/g)) bind(m[1], m[2]);
+  for (const m of source.matchAll(/\b(?:const|let)\s+(\w+)\s*=\s*(?:await\s+)?(?:useTranslations|getTranslations)\(\s*(?:\{\s*(?:locale:[^,}]+,\s*)?namespace:\s*)?["']([^"'`]+)["']/g)) bind(m[1], m[2], m.index!);
   // `const [a, t] = await Promise.all([x(), getTranslations("ns")])`: pair names with elements by position.
   for (const m of source.matchAll(/\bconst\s+\[([^\]]*)\]\s*=\s*await\s+Promise\.all\(\[([\s\S]*?)\]\)/g)) {
     const names = m[1].split(",").map((n) => n.trim());
@@ -60,18 +61,19 @@ export function findMissing(file: string, source: string): string[] {
     items.push(cur);
     items.forEach((item, i) => {
       const ns = /(?:useTranslations|getTranslations)\(\s*["']([^"'`]+)["']/.exec(item);
-      if (ns && names[i] && /^\w+$/.test(names[i])) bind(names[i], ns[1]);
+      if (ns && names[i] && /^\w+$/.test(names[i])) bind(names[i], ns[1], m.index!);
     });
   }
   const missing: string[] = [];
-  for (const [name, nss] of bindings) {
-    const re = new RegExp(`(?<![\\w.])${name}(?:\\.(?:rich|raw|has|markup))?\\(\\s*(["'])([A-Za-z][\\w.-]*)\\1`, "g");
+  for (const [name, list] of bindings) {
+    list.sort((x, y) => x.pos - y.pos);
+    const re = new RegExp(`(?<![\\w.])${name}(?:\\.(?:rich|raw|has|markup))?\\(\\s*(["'\`])([A-Za-z][\\w.-]*)\\1`, "g");
     for (const m of source.matchAll(re)) {
       const key = m[2];
-      const ok = [...nss].some((ns) => has(`${ns}.${key}`));
-      if (!ok && !ALLOW_LIST.some((a) => nss.size && [...nss].some((ns) => `${ns}.${key}` === a))) {
-        missing.push(`${rel}: ${[...nss].map((ns) => `${ns}.${key}`).join(" | ")}`);
-      }
+      let b = list[0];
+      for (const x of list) if (x.pos < m.index!) b = x;
+      const full = `${b.ns}.${key}`;
+      if (!has(full) && !ALLOW_LIST.includes(full)) missing.push(`${rel}: ${full}`);
     }
   }
   return missing;
@@ -85,6 +87,19 @@ describe("message keys used in code", () => {
 
   it("detects a missing key (self-check)", () => {
     const src = `const t = useTranslations("commission");\nt("filters.month"); t("filters.nope");`;
+    expect(findMissing(path.join(SRC, "x.tsx"), src)).toEqual(["x.tsx: commission.filters.nope"]);
+  });
+
+  it("resolves a call against the nearest preceding binding (self-check)", () => {
+    const src = [
+      `function A() { const t = useTranslations("commission"); t("filters.month"); }`,
+      `function B() { const t = useTranslations("common"); t("filters.month"); }`,
+    ].join("\n");
+    expect(findMissing(path.join(SRC, "x.tsx"), src)).toEqual(["x.tsx: common.filters.month"]);
+  });
+
+  it("treats template literals without interpolation as literal keys (self-check)", () => {
+    const src = "const t = useTranslations(\"commission\");\nt(`filters.nope`); t(`filters.${x}`);";
     expect(findMissing(path.join(SRC, "x.tsx"), src)).toEqual(["x.tsx: commission.filters.nope"]);
   });
 });
