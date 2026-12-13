@@ -112,7 +112,7 @@ function renderValuesFor(type: MessageType): RenderValues {
     case "lesson_report_ready":
       return { ...none, ...student, ...session };
     case "homework_reminder":
-      return { ...none, ...student, className: session.className, dueDate: "2026-12-14" };
+      return { ...none, ...student, className: session.className, dueDate: "2026-12-14", exerciseCount: 2, exerciseTitles: ["Unit 3 (Mẫu)", "Unit 4 (Mẫu)"] };
     case "payment_reminder":
     case "overdue_reminder":
       return { ...none, ...student, courseName: "Tiếng Anh thiếu nhi A1 (Mẫu)", amountDueVnd: 1_500_000, paymentDueDate: "2026-12-15" };

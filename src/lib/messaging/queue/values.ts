@@ -52,6 +52,9 @@ export type RenderValues = {
   offerFrom?: string | null;
   offerTo?: string | null;
   offerOpensLater?: boolean;
+  /** 0144 (homework_reminder): how many exercises the reminder lists and their titles; null for other types. */
+  exerciseCount?: number | null;
+  exerciseTitles?: readonly string[] | null;
 };
 
 export type ValuesContext = {
@@ -82,7 +85,7 @@ function localDateAndTime(iso: string | null, timeZone: string): [string | null,
 const dateOrNull = (v: string | null) => (v ? formatDate(v) : null);
 
 /** Parameters only the worker fills: a job's params can never set them. */
-const WORKER_ONLY: ReadonlySet<TemplateParamName> = new Set(["loi_chao", "lien_ket", "ten_khoa_hoc_tiep", "thoi_han_khoa", "han_uu_dai"]);
+const WORKER_ONLY: ReadonlySet<TemplateParamName> = new Set(["loi_chao", "lien_ket", "ten_khoa_hoc_tiep", "thoi_han_khoa", "han_uu_dai", "bai_tap"]);
 
 /** Longest `thay_doi` (TEMPLATE_PARAMS.thay_doi.maxLength). */
 const THAY_DOI_MAX = 30;
@@ -115,6 +118,51 @@ export function changePhrase(kind: string | null, count: number | null, oldDate:
   return [...phrase].length <= THAY_DOI_MAX ? phrase : base;
 }
 
+/** Longest `bai_tap` (TEMPLATE_PARAMS.bai_tap.maxLength). */
+const BAI_TAP_MAX = 30;
+/** Longest `ten_lop` (TEMPLATE_PARAMS.ten_lop.maxLength). */
+const TEN_LOP_MAX = 30;
+
+const len = (s: string) => [...s].length;
+
+/**
+ * Names joined with ", " as far as they fit `max` characters, then "<more>" with the number left
+ * out; null when not even one name fits with its suffix.
+ */
+function fitList(items: readonly string[], max: number, more: (n: number) => string): string | null {
+  const all = items.join(", ");
+  if (len(all) <= max) return all;
+  for (let k = items.length - 1; k >= 1; k -= 1) {
+    const phrase = `${items.slice(0, k).join(", ")} ${more(items.length - k)}`;
+    if (len(phrase) <= max) return phrase;
+  }
+  return null;
+}
+
+/**
+ * The homework of a reminder (see params.ts `bai_tap`): every title when they fit, else the
+ * first ones and "và N bài khác", else the count ("3 bài tập"). Null when there are no exercises.
+ */
+export function homeworkPhrase(count: number | null, titles: readonly string[] | null): string | null {
+  if (count === null || count <= 0) return null;
+  const clean = (titles ?? []).map((t) => t.trim()).filter((t) => t !== "");
+  const fitted = clean.length === count ? fitList(clean, BAI_TAP_MAX, (n) => `và ${n > 99 ? "99+" : n} bài khác`) : null;
+  return fitted ?? `${count > 99 ? "99+" : count} bài tập`;
+}
+
+/**
+ * The class names of a homework reminder (joined with ", " by the render read) cut to
+ * `ten_lop`'s maximum: whole names and "và N lớp khác", never a name cut in the middle unless
+ * a single name is itself too long.
+ */
+export function classNamesPhrase(joined: string | null): string | null {
+  if (joined === null || joined.trim() === "") return null;
+  if (len(joined) <= TEN_LOP_MAX) return joined;
+  const names = joined.split(", ").filter((n) => n !== "");
+  const fitted = names.length > 1 ? fitList(names, TEN_LOP_MAX, (n) => `và ${n} lớp khác`) : null;
+  return fitted ?? `${[...names[0]].slice(0, TEN_LOP_MAX - 1).join("")}…`;
+}
+
 /** `còn lại N buổi` for a course counted in sessions, else `kết thúc ngày …`; null when neither is known. */
 export function courseStandingPhrase(sessionsLeft: number | null, endsOn: string | null): string | null {
   if (sessionsLeft !== null) return `còn lại ${sessionsLeft} buổi`;
@@ -135,11 +183,12 @@ export function templateValues(v: RenderValues, ctx: ValuesContext): Values {
   const [ngayCu, gioCu] = localDateAndTime(v.previousStartsAt, ctx.timeZone);
   // A schedule change: the session's own time is the new one, or the old one when cancelled (no new time).
   const [ngay, gio] = v.changeKind !== null && newDate === null ? [ngayCu, gioCu] : [newDate, newTime];
+  const homework = v.exerciseCount !== undefined && v.exerciseCount !== null;
   const values: Values = {
     loi_chao: GREETINGS[ctx.recipientKind],
     ten_trung_tam: v.centerName,
     ten_hoc_vien: v.studentName,
-    ten_lop: v.className,
+    ten_lop: homework ? classNamesPhrase(v.className) : v.className,
     ten_lop_cu: v.previousClassName,
     ten_khoa_hoc: v.courseName,
     ten_chi_nhanh: v.branchName,
@@ -161,6 +210,7 @@ export function templateValues(v: RenderValues, ctx: ValuesContext): Values {
     lien_ket: ctx.link,
     ten_khoa_hoc_tiep: v.nextCourseName ?? null,
     thoi_han_khoa: courseStandingPhrase(v.sessionsLeft, v.courseEndsOn ?? null),
+    bai_tap: homework ? homeworkPhrase(v.exerciseCount ?? null, v.exerciseTitles ?? null) : null,
     han_uu_dai: offerPeriodPhrase(v.nextCourseName ? v.amountDueVnd : null, v.offerFrom ?? null, v.offerTo ?? null, v.offerOpensLater === true),
   };
   if (ctx.params && typeof ctx.params === "object" && !Array.isArray(ctx.params)) {
