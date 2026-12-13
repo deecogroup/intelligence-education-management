@@ -3482,7 +3482,7 @@
       },
       "homework_reminder_minute": {
         "label": "Giờ nhắc bài tập về nhà",
-        "help": "Trung tâm nhắn nhắc bài tập về nhà vào giờ này, một ngày trước hạn nộp. Ví dụ 18:00. Nếu giờ này nằm trong khoảng không gửi tin nhắn, tin nhắn được gửi khi hết khoảng đó."
+        "help": "Trung tâm nhắn phụ huynh và học viên nhắc bài tập về nhà vào giờ này, một ngày trước hạn nộp. Ví dụ 18:00. Nếu giờ này nằm trong khoảng không gửi tin nhắn, tin nhắn được gửi khi hết khoảng đó."
       },
       "send_unknown_after_minutes": {
         "label": "Chờ bao lâu thì coi tin nhắn chưa rõ kết quả gửi",

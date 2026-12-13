@@ -138,7 +138,7 @@ describe("homework.reminders job and worker (#129)", () => {
     expect(r.outcome).toBe("sent");
     expect(r.row).toEqual({ status: "sent", params: {} });
     expect(r.texts).toHaveLength(1);
-    expect(r.texts[0]).toContain("Bài tập: Unit 3 (mẫu), Unit 4 (mẫu).");
+    expect(r.texts[0]).toContain("Gồm: Unit 3 (mẫu), Unit 4 (mẫu).");
     expect(r.texts[0]).toContain("lớp Lớp mẫu bài tập");
   });
 

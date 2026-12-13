@@ -116,12 +116,12 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     zalo: [
       "{loi_chao}",
       "Trung tâm xin nhắc: học viên {ten_hoc_vien} có bài tập về nhà lớp {ten_lop}, hạn nộp ngày {han_nop}.",
-      "Bài tập: {bai_tap}.",
+      "Gồm: {bai_tap}.",
       "Nếu đã nộp, vui lòng bỏ qua tin nhắn này.",
       "Xem bài tập: {lien_ket}",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} có bài tập về nhà lớp {ten_lop}, hạn nộp ngày {han_nop}. Bài tập: {bai_tap}. Nếu đã nộp, vui lòng bỏ qua tin nhắn này.",
+    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} có bài tập về nhà lớp {ten_lop}, hạn nộp ngày {han_nop}. Gồm: {bai_tap}. Nếu đã nộp, vui lòng bỏ qua tin nhắn này.",
     notes: [SMS_NO_LINK],
   },
   {
