@@ -3,6 +3,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { PORTAL_COOKIE, readCodeFromOutbox, requestPortalCode, submitPortalCode } from "./portal";
 import { randomTestIp, signIn } from "./sign-in";
 import { uniqueFakePhone } from "./fake-phone";
+import { isoToDmy } from "./date-fields";
 
 // Issue #45: a parent confirms consent at first portal sign-in (FEATURE_PORTAL_CONSENT=on in
 // playwright.config.ts). Each test makes its own family through the staff form with a fresh fake
@@ -16,7 +17,7 @@ async function newFamily(page: Page, baseURL: string | undefined): Promise<{ nam
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/new"));
   await page.getByLabel("Họ tên học viên").fill(name);
-  await page.getByLabel("Ngày sinh").fill("2015-03-02");
+  await page.getByLabel("Ngày sinh").fill(isoToDmy("2015-03-02"));
   await page.getByLabel("Số điện thoại phụ huynh").fill(phone);
   await page.getByLabel("Họ tên phụ huynh").fill("Phụ Huynh Cổng (Mẫu)");
   await page.getByRole("button", { name: "Lưu" }).click();

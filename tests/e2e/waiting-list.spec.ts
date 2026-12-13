@@ -5,6 +5,7 @@ import { formatDate, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { deleteClassesCoded, deleteWaitingFixture, insertWaitingFixture, SEED, type WaitingFixture } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Waiting list of a planned class and the class opening (issue #145) on the seeded fake center A, at
 // 375 and 1280 px. The owner adds three leads to a planned class with a minimum of 3 (branch 1); the
@@ -147,7 +148,7 @@ test("the owner adds leads to a planned class; the manager gets the minimum aler
   const dialog = page.getByTestId("opening-dialog");
   await expect(dialog.getByRole("heading", { name: `Xác nhận mở lớp ${f.code}` })).toBeVisible();
   await expect(dialog.getByTestId("opening-below-minimum")).toHaveCount(0);
-  await expect(dialog.getByLabel("Ngày khai giảng")).toHaveValue(START);
+  await expect(dialog.getByLabel("Ngày khai giảng")).toHaveValue(isoToDmy(START));
   await expect(dialog.getByTestId("opening-submit")).toBeDisabled();
   await pick(page, dialog, "Giáo viên", T1.fullName);
   await pick(page, dialog, "Phòng học", `Phòng ${f.code} (12 chỗ)`);
@@ -190,7 +191,7 @@ test("the owner adds leads to a planned class; the manager gets the minimum aler
   await expect(link).toHaveAttribute("href", `/staff/students/${f.students[0].id}/enrol?courseId=${starters.id}&startDate=${START}`);
   await link.click();
   await expect(page).toHaveURL(new RegExp(`/staff/students/${f.students[0].id}/enrol\\?courseId=${starters.id}&startDate=${START}$`));
-  await expect(page.getByLabel("Ngày bắt đầu")).toHaveValue(START);
+  await expect(page.getByLabel("Ngày bắt đầu")).toHaveValue(isoToDmy(START));
   await expect(page.getByRole("combobox", { name: "Khóa học" })).toContainText(starters.name);
   await page.goBack();
   await row.getByRole("button", { name: `Bỏ đánh dấu đã mời ghi danh của ${f.students[0].fullName}` }).click();
@@ -266,7 +267,7 @@ test("a class made with \"Xếp lịch sau\" has no teacher, room or sessions an
   await pick(page, dialog, "Khóa học", starters.name);
   await dialog.getByLabel("Mã lớp").fill(code);
   await dialog.getByLabel("Tên lớp").fill("Lớp Xếp Lịch Sau E2E");
-  await dialog.getByLabel("Ngày khai giảng").fill(START);
+  await dialog.getByLabel("Ngày khai giảng").fill(isoToDmy(START));
   const slot = dialog.getByRole("group", { name: "Khung giờ 1" });
   await pick(page, slot, "Thứ", "Chủ nhật");
   await slot.getByLabel("Giờ bắt đầu").fill(hourOf(info).start);

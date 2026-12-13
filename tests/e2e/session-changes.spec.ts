@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deleteClassesCoded, deleteHolidays, insertHoliday, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // One-off session changes (issue #101) on the seeded fake center A, at 375 and 1280 px. A branch
 // manager makes a class far ahead (24 sessions, Mondays and Wednesdays), moves a session onto a
@@ -63,7 +64,7 @@ async function createClassWithSessions(page: Page, baseURL: string | undefined, 
   await pick(page, dialog, "Khóa học", starters.name);
   await dialog.getByLabel("Mã lớp").fill(code);
   await dialog.getByLabel("Tên lớp").fill("Lớp Đổi Lịch E2E");
-  await dialog.getByLabel("Ngày khai giảng").fill(`${year(info)}-01-01`);
+  await dialog.getByLabel("Ngày khai giảng").fill(isoToDmy(`${year(info)}-01-01`));
   const slot1 = dialog.getByRole("group", { name: "Khung giờ 1" });
   await pick(page, slot1, "Thứ", "Thứ Hai");
   await slot1.getByLabel("Giờ bắt đầu").fill("18:00");
@@ -97,7 +98,7 @@ test("a branch manager moves a session onto a closed day, cancels one with its r
   await sessionRow(page, info, 3).locator("[data-move-session]").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Dời buổi 3" })).toBeVisible();
-  await dialog.getByLabel("Ngày học").fill(`${y}-02-15`);
+  await dialog.getByLabel("Ngày học").fill(isoToDmy(`${y}-02-15`));
   const warnings = dialog.getByTestId("clash-group-warning");
   await expect(warnings).toContainText(`Ngày nghỉ của trung tâm: Nghỉ E2E ${y}.`);
   await expect(dialog.getByRole("button", { name: "Dời buổi học" })).toBeEnabled();
@@ -149,7 +150,7 @@ test("a branch manager moves a session onto a closed day, cancels one with its r
   // AC3: add a one-off session on Tuesday 27/03, inside the teacher's seeded availability (Tuesdays 08:00-12:00); it takes the next number.
   await sessions.getByTestId("add-session").click();
   await expect(dialog.getByRole("heading", { name: "Thêm buổi học" })).toBeVisible();
-  await dialog.getByLabel("Ngày học").fill(`${y}-03-27`);
+  await dialog.getByLabel("Ngày học").fill(isoToDmy(`${y}-03-27`));
   await dialog.getByLabel("Giờ bắt đầu").fill("09:00");
   await dialog.getByLabel("Giờ kết thúc").fill("10:30");
   await expect(dialog.getByTestId("clash-none")).toBeVisible();

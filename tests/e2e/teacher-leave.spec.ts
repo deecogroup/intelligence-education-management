@@ -12,6 +12,7 @@ import {
   type TeacherLoginFixture,
 } from "./db";
 import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Teacher leave requests (issue #104) on the seeded fake center A, at phone (375 px) and desktop (1280 px),
 // with FEATURE_LEAVE_REQUESTS=on (playwright.config.ts). Each project makes its own teacher (a login at both
@@ -121,8 +122,8 @@ test("on the phone the teacher previews the sessions by branch, submits, and see
     expect(box.x + box.width).toBeLessThanOrEqual(375);
   }
 
-  await page.getByLabel("Từ ngày").fill(d.day1);
-  await page.getByLabel("Đến ngày").fill(d.day2);
+  await page.getByLabel("Từ ngày").fill(isoToDmy(d.day1));
+  await page.getByLabel("Đến ngày").fill(isoToDmy(d.day2));
   await page.getByLabel("Lý do (không bắt buộc)").fill("Việc gia đình (mẫu)");
   await shot(page, info, "leave-form");
   await previewButton.click();
@@ -167,8 +168,8 @@ test("on the phone the teacher previews the sessions by branch, submits, and see
 
   // The same days again are refused as a duplicate (a double tap), with the reason in words.
   await page.getByTestId("leave-new-link").click();
-  await page.getByLabel("Từ ngày").fill(d.day1);
-  await page.getByLabel("Đến ngày").fill(d.day2);
+  await page.getByLabel("Từ ngày").fill(isoToDmy(d.day1));
+  await page.getByLabel("Đến ngày").fill(isoToDmy(d.day2));
   await page.getByTestId("leave-preview-button").click();
   await page.getByTestId("leave-submit").click();
   await expect(page.getByTestId("leave-error")).toContainText("Bạn đã gửi đơn xin nghỉ đúng thời gian này rồi");
@@ -178,15 +179,15 @@ test("a part day that misses every session goes to the home branch, and a bad ti
   const d = days(info);
   await signInTeacher(page, baseURL);
   await page.goto(url(baseURL, "/teacher/leave/new"));
-  await page.getByLabel("Từ ngày").fill(d.partDay);
-  await page.getByLabel("Đến ngày").fill(d.partDay);
+  await page.getByLabel("Từ ngày").fill(isoToDmy(d.partDay));
+  await page.getByLabel("Đến ngày").fill(isoToDmy(d.partDay));
   // Days refused before the times are looked at (the first day is past by more than 30 days).
-  await page.getByLabel("Từ ngày").fill("2020-01-01");
-  await page.getByLabel("Đến ngày").fill("2020-01-02");
+  await page.getByLabel("Từ ngày").fill(isoToDmy("2020-01-01"));
+  await page.getByLabel("Đến ngày").fill(isoToDmy("2020-01-02"));
   await page.getByTestId("leave-preview-button").click();
   await expect(page.getByTestId("leave-date-error")).toBeVisible();
-  await page.getByLabel("Từ ngày").fill(d.partDay);
-  await page.getByLabel("Đến ngày").fill(d.partDay);
+  await page.getByLabel("Từ ngày").fill(isoToDmy(d.partDay));
+  await page.getByLabel("Đến ngày").fill(isoToDmy(d.partDay));
   await page.getByLabel("Nghỉ một phần ngày").check();
   await page.getByLabel("Từ giờ (ngày đầu)").fill("10:00");
   await page.getByLabel("Đến giờ (ngày cuối)").fill("09:00");

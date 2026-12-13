@@ -6,6 +6,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deleteRosterFixture, exercisesOf, insertTimetableFixture, lessonReportMessagesOf, lessonReportOf, SEED, seedUser, setSessionLesson, type RosterFixture } from "./db";
 import { localDaysAgo, localDaysFromNow } from "./local-date";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Lesson report (issue #92) on the seeded fake center A, with its own fixture classes (teacher 1,
 // branch 1) removed afterwards with their reports and audit entries. Phone (375 px): before
@@ -84,7 +85,7 @@ test("phone: after attendance the teacher saves the pre-filled report, partly co
   const [dd, mm, yyyy] = f.nextDay!.split("/");
   const exercises = page.getByTestId("lesson-report-exercises");
   await expect(exercises.getByRole("checkbox", { name: LESSON1.plannedExercises[0].title })).toBeChecked();
-  await expect(exercises.getByLabel("Hạn nộp").first()).toHaveValue(`${yyyy}-${mm}-${dd}`);
+  await expect(exercises.getByLabel("Hạn nộp").first()).toHaveValue(`${dd}/${mm}/${yyyy}`);
   await exercises.getByRole("button", { name: "Thêm bài tập" }).click();
   await exercises.getByLabel("Tên bài tập").nth(1).fill("Đọc trước bài 2 (mẫu)");
 
@@ -170,10 +171,10 @@ test("desktop: without a lesson the topic is required; a branch manager saves af
   await expect(exercises.getByText("Lớp chưa có buổi học sau. Hãy chọn hạn nộp.")).toBeVisible();
   await exercises.getByLabel("Tên bài tập").fill("Ôn từ vựng (mẫu)");
   const day = localDaysAgo(4);
-  await exercises.getByLabel("Hạn nộp").fill(day);
+  await exercises.getByLabel("Hạn nộp").fill(isoToDmy(day));
   await page.getByTestId("lesson-report-save").click();
   await expect(exercises.getByText(/^Hạn nộp không được trước ngày học/)).toBeVisible();
-  await exercises.getByLabel("Hạn nộp").fill(localDaysFromNow(2));
+  await exercises.getByLabel("Hạn nộp").fill(isoToDmy(localDaysFromNow(2)));
 
   // AC2: after the window, a reason first.
   await page.getByTestId("lesson-report-save").click();

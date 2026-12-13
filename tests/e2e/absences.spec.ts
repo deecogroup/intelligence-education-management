@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Issue #96: the branch manager records an absence a parent announced, from the student's
 // profile, sees the lesson it covers, then deletes it (it has not started), at 375 px and
@@ -31,7 +32,7 @@ test("the branch manager records an announced absence and deletes it before it s
   await page.getByTestId("profile-absences-link").click();
   await expect(page.getByRole("heading", { level: 1, name: "Ghi nhận vắng có báo trước" })).toBeVisible();
 
-  await page.getByLabel("Từ ngày").fill(day);
+  await page.getByLabel("Từ ngày").fill(isoToDmy(day));
   await page.getByLabel("Lý do", { exact: true }).fill(reason);
   await page.getByRole("button", { name: "Lưu", exact: true }).click();
   await expect(page.getByTestId("absence-saved")).toContainText("Có 1 buổi học");

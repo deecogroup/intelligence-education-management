@@ -17,6 +17,7 @@ import {
   type RosterFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Class tests and scores (issue #173) on the seeded fake center A, with its own fixture classes (teacher 1,
 // branch 1) removed afterwards with their sheets, results and audit entries.
@@ -95,7 +96,7 @@ test("phone: the teacher adds a mid-course test, is refused a score above the sc
   await page.getByTestId("assessment-add").click();
   await page.getByTestId("assessment-kind").click();
   await page.getByRole("option", { name: "Kiểm tra giữa khóa" }).click();
-  await expect(page.getByTestId("assessment-date")).toHaveValue(f.today);
+  await expect(page.getByTestId("assessment-date")).toHaveValue(isoToDmy(f.today));
   await page.getByTestId("assessment-max").fill("10");
   await page.getByTestId("assessment-scale").fill("Thang điểm 10 (mẫu)");
   await shot(page, info, "assessment-add-dialog", false);

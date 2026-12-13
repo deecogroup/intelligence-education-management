@@ -16,6 +16,7 @@ import {
   type TeacherLoginFixture,
 } from "./db";
 import { fillSignIn, randomTestIp, SEED_PASSWORD, seedEmail, signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Monthly pay statements (issue #142) on the seeded fake center A, at 375 and 1280 px.
 //  - Owner and HR open a period, calculate: one draft per teacher and branch from the taught sessions (a substitute-
@@ -152,8 +153,8 @@ test("the owner opens a period, calculates and fixes an unpriced line with a rat
   const dialog = page.getByTestId("period-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByTestId("period-startsOn")).not.toHaveValue("");
-  await dialog.getByTestId("period-startsOn").fill(m.startsOn);
-  await dialog.getByTestId("period-endsOn").fill(m.endsOn);
+  await dialog.getByTestId("period-startsOn").fill(isoToDmy(m.startsOn));
+  await dialog.getByTestId("period-endsOn").fill(isoToDmy(m.endsOn));
   await dialog.getByTestId("period-save").click();
   await expect(dialog).toBeHidden();
   await expect.poll(() => payrollPeriodIdStarting(SEED.A, m.startsOn)).not.toBeNull();
@@ -395,14 +396,14 @@ test("an overlapping period is refused and an empty period can be deleted", asyn
   // Overlaps the seeded closed period of January 2020 and this test's own month.
   await page.getByTestId("period-open").click();
   const dialog = page.getByTestId("period-dialog");
-  await dialog.getByTestId("period-startsOn").fill(m.day(10));
-  await dialog.getByTestId("period-endsOn").fill(m.day(20));
+  await dialog.getByTestId("period-startsOn").fill(isoToDmy(m.day(10)));
+  await dialog.getByTestId("period-endsOn").fill(isoToDmy(m.day(20)));
   await dialog.getByTestId("period-save").click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("alert")).toBeVisible();
   // The end before the start is refused before saving.
-  await dialog.getByTestId("period-startsOn").fill(m.day(20));
-  await dialog.getByTestId("period-endsOn").fill(m.day(10));
+  await dialog.getByTestId("period-startsOn").fill(isoToDmy(m.day(20)));
+  await dialog.getByTestId("period-endsOn").fill(isoToDmy(m.day(10)));
   await dialog.getByTestId("period-save").click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   await dialog.getByRole("button", { name: "Hủy" }).click();
