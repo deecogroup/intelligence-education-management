@@ -45,6 +45,7 @@ function useErrorMessage() {
 // "Xếp lớp" for students already enrolled in the next course and "Xác nhận thêm học viên".
 export function NextLevelTab({ view, options }: { view: NextLevelView; options: NextLevelOptions | null }) {
   const t = useTranslations("nextLevel");
+  const tc = useTranslations("nextLevel.confirmed");
   const head = (
     <CardHeader>
       <CardTitle>
@@ -56,8 +57,16 @@ export function NextLevelTab({ view, options }: { view: NextLevelView; options: 
     return (
       <Card data-testid="class-next-level" data-state="none">
         {head}
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
           <EmptyState title={t("none.title")} description={t("none.body")} />
+          {view.successor && (
+            <p className="text-sm" data-testid="next-level-successor-none">
+              <span className="text-muted-foreground">{t("none.successor")} </span>
+              <Link href={`/staff/classes/${view.successor.id}`} className="inline-flex min-h-touch items-center font-medium text-primary underline underline-offset-4 md:min-h-0" aria-label={tc("open", { code: view.successor.code })} data-testid="next-level-successor-link">
+                {view.successor.code}
+              </Link>
+            </p>
+          )}
         </CardContent>
       </Card>
     );

@@ -52,7 +52,7 @@ export async function dropAuditRowsOutside(tx: postgres.TransactionSql, downSql:
 /**
  * The same for message rows. The down scripts of 0033, 0037, 0045, 0094 and 0096 refuse while a message
  * uses something they take away (error codes internal_error / send_unknown / rate_limited /
- * value_missing, status forwarded / cancelled, retried_at, message_type trial_confirmation; 0141: an approval
+ * value_missing, status forwarded / cancelled, retried_at, message_type trial_confirmation; 0143: an approval
  * decision), and other
  * DB test files commit such messages. Delete them, and the link tokens that point at them, inside the
  * caller's rolled-back transaction (FORCE RLS and the token guard are lifted for it only).

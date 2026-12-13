@@ -6,7 +6,7 @@
 //   same transaction. Going back to the built-in text switches the override off.
 // - The text is checked here (unknown parameter, stray brace, length at maximum parameter length,
 //   no link in an SMS); the database only checks its shape.
-// - Mode and on/off are stamped on each message when it is filed (0141), so a change applies to
+// - Mode and on/off are stamped on each message when it is filed (0143), so a change applies to
 //   messages filed afterwards. The "Nhắc học phí" switch of Center rules writes the same rows
 //   (`enabled` of the two tuition types, never the mode) under the same lock.
 import "server-only";

@@ -729,7 +729,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     type: z.enum(MESSAGE_TYPES),
     oldEnabled: z.boolean(),
     newEnabled: z.boolean(),
-    /** #130 (0141): the sending mode before and after; left out by #119's switch, which never changes it. */
+    /** #130 (0143): the sending mode before and after; left out by #119's switch, which never changes it. */
     oldMode: z.enum(MESSAGE_SENDING_MODES).optional(),
     newMode: z.enum(MESSAGE_SENDING_MODES).optional(),
   },
@@ -1720,7 +1720,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     renewalsOpened: COUNT,
     tasksCreated: COUNT,
   },
-  // Message templates and approval (0141, #130): no text, recipient or (for messages) type.
+  // Message templates and approval (0143, #130): no text, recipient or (for messages) type.
   "message_template.saved": {
     type: z.enum(MESSAGE_TYPES),
     channel: z.enum(MESSAGE_TEMPLATE_CHANNELS),

@@ -91,7 +91,15 @@ const DAY_NAMES = ["", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Th�
 const MODES = { none: "Không rảnh", ranges: "Có giờ rảnh", off: "Nghỉ cả ngày" } as const;
 
 async function setMode(page: Page, c: Locator, weekday: number, mode: keyof typeof MODES) {
-  await dayOf(c, weekday).getByRole("combobox", { name: `Trạng thái ${DAY_NAMES[weekday]}` }).click();
+  // A day set to "Không rảnh" is one line until opened.
+  const open = dayOf(c, weekday).getByRole("button", { name: `Sửa lịch rảnh ${DAY_NAMES[weekday]}` });
+  const combo = dayOf(c, weekday).getByRole("combobox", { name: `Trạng thái ${DAY_NAMES[weekday]}` });
+  // Retried: a click before the page has hydrated does nothing.
+  await expect(async () => {
+    if (await open.count()) await open.click();
+    await expect(combo).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await combo.click();
   await page.getByRole("option", { name: MODES[mode], exact: true }).click();
 }
 /** Sets range `n` (1-based) of a day that is in "Có giờ rảnh". */
@@ -115,7 +123,18 @@ test("a teacher sets ranges and a day off on the phone, overlapping ranges are r
   const b1 = card(page, B1.name);
   await expect(b1.getByText("Chưa đăng ký lịch rảnh ở chi nhánh này.")).toBeVisible();
   // Overlapping ranges are refused next to the day, nothing is saved.
+  // Days without hours are one line each until opened (#359); the remove-range "×" has a name and a 44 px target.
+  await expect(b1.locator('[data-testid="availability-day"][data-collapsed="true"]')).toHaveCount(7);
+  // Opening a day moves focus to its status control (the "Sửa" button is gone).
+  await expect(async () => {
+    await dayOf(b1, 4).getByRole("button", { name: "Sửa lịch rảnh Thứ Năm" }).click();
+    await expect(dayOf(b1, 4).getByRole("combobox", { name: "Trạng thái Thứ Năm" })).toBeFocused({ timeout: 1000 });
+  }).toPass();
   await setMode(page, b1, 4, "ranges");
+  await expect(b1.locator('[data-testid="availability-day"][data-collapsed="true"]')).toHaveCount(6);
+  const removeBox = await dayOf(b1, 4).getByRole("button", { name: "Xóa khung giờ 1 của Thứ Năm" }).boundingBox();
+  expect(removeBox!.width).toBeGreaterThanOrEqual(43.5);
+  expect(removeBox!.height).toBeGreaterThanOrEqual(43.5);
   await setRange(b1, 4, 1, "08:00", "10:00");
   await dayOf(b1, 4).getByRole("button", { name: "Thêm khung giờ" }).click();
   await setRange(b1, 4, 2, "09:30", "11:00");

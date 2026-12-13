@@ -10,7 +10,7 @@
 //   3. a student-kind request fans out to the guardians (§3a) → `forwarded` when the student is
 //      not a recipient themselves;
 //   4. rules (./rules.ts): disabled, recipient, consent, address (the mode and switch are the ones
-//      filed with the message, 0141);
+//      filed with the message, 0143);
 //   5. channel configured, render (Zalo template, else SMS) → `failed` / value_missing or
 //      template_missing; then staff approval (`waiting_approval` with the rendered text, unless the
 //      message was approved already), then quiet hours (ADR 0011 §3i);
@@ -84,7 +84,7 @@ type Row = {
   template_id: string | null;
   default_template_id: string | null;
   last_error_code: MessageError | null;
-  /** Stamped when the message was filed (0141); null for rows filed before. */
+  /** Stamped when the message was filed (0143); null for rows filed before. */
   rule_sending_mode: MessageSendingMode | null;
   rule_enabled: boolean | null;
   approval_decision: MessageApprovalDecision | null;
@@ -420,7 +420,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
 
         const current = await messageRules(tx, row.message_type, at);
         if (!current) return "not_found";
-        // The mode and switch filed with the message, not today's (0141, ADR 0011 §3i).
+        // The mode and switch filed with the message, not today's (0143, ADR 0011 §3i).
         const rules = filedRules(current, { ruleSendingMode: row.rule_sending_mode, ruleEnabled: row.rule_enabled });
         const decision = decideRules(row.message_type, rules, recipient, row.approval_decision === "approved");
         switch (decision.kind) {

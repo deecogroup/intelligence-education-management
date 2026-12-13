@@ -324,7 +324,7 @@ async function withFallback<T>(sp: Tx, v: Values, run: (s: Tx, v: Values, extra:
     const code = f.error.code;
     let next: Values;
     let extra: SessionFlagProblem[];
-    if (code === "class.room_double_booked" || code === "classes.room_inactive") {
+    if (code === "classes.room_double_booked" || code === "classes.room_inactive") {
       next = { ...v, roomId: null };
       extra = ["no_room"];
     } else if (code === "classes.teacher_not_at_branch" || code === "classes.teacher_inactive") {
@@ -398,7 +398,7 @@ type Run = {
 };
 type Written = Pick<ClosureReplanResult, "cancelled" | "replaced" | "flagged" | "noSlot" | "classes">;
 
-const FALLBACK_CODES = ["class.room_double_booked", "classes.room_inactive", "classes.teacher_not_at_branch", "classes.teacher_inactive"];
+const FALLBACK_CODES = ["classes.room_double_booked", "classes.room_inactive", "classes.teacher_not_at_branch", "classes.teacher_inactive"];
 /** A database refusal that `withFallback` answers by retrying the session without its room or teacher. */
 function isFallbackFailure(e: unknown): boolean {
   const f = guardFailure(e);

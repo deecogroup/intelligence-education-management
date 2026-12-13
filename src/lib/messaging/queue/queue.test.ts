@@ -82,7 +82,7 @@ describe("sending rules (#80 AC2–AC4)", () => {
     expect(decideRules("absent_notice", { ...approval, quietUntil: null }, ok, true)).toEqual({ kind: "deliver" });
     expect(decideRules("absent_notice", approval, { ...ok, messagesConsent: "withdrawn" }, true)).toEqual({ kind: "skip", status: "skipped_no_consent" });
   });
-  it("the mode and switch filed with the message win over today's settings (#130 AC3); rows filed before 0141 use today's", () => {
+  it("the mode and switch filed with the message win over today's settings (#130 AC3); rows filed before 0143 use today's", () => {
     const today = { ...rules, sendingMode: "automatic" as const, enabled: true };
     expect(filedRules(today, { ruleSendingMode: "staff_approval", ruleEnabled: true })).toMatchObject({ sendingMode: "staff_approval", enabled: true });
     expect(filedRules(today, { ruleSendingMode: "automatic", ruleEnabled: false })).toMatchObject({ sendingMode: "automatic", enabled: false });

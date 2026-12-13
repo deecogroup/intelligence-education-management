@@ -6468,7 +6468,7 @@ columns in `tests/db/schema-v2-schedule.test.ts`.
   blocked); only a change that keeps them overlapping is refused. Find them with a self-join of
   `class_session` on `(tenant_id, room_id)` with overlapping times and `status <> 'cancelled'`.
   Builders: class create and edit (and so `carryTeacherAndRoom` inside an edit) map `23P01
-  room_double_booking` to `class.room_double_booked` since #100; one-off session moves, cancels and
+  room_double_booking` to `classes.room_double_booked` since #100; one-off session moves, cancels and
   adds (`session-changes`) and room bookings map it the same way;
   `checkClashes` (#100) reads sessions and bookings of the room to explain a clash before saving.
 - **Busy, nothing more (defaults row 35).** The app's `SELECT` on `teacher_busy_slot` is now
@@ -6982,7 +6982,7 @@ advisory lock per room, READ COMMITTED only).
   visible or was cancelled meanwhile) the error has an empty list and the dialog says "the room was
   just taken, try again".
 - **Class sessions report a room clash the same way (#100; contract in "Migrated: clash checks").** Class create/edit, session moves and
-  `carryTeacherAndRoom` keep mapping 23P01 `room_double_booking` to `class.room_double_booked` on
+  `carryTeacherAndRoom` keep mapping 23P01 `room_double_booking` to `classes.room_double_booked` on
   `roomId` (`guardFailure` in `src/features/classes/service.ts`) and may attach `findRoomUse(...)`
   items for the session's time (excluding its own `class_session` id) in `details.clashes`; #100
   (`checkClashes`) reuses `findRoomUse` for the room part.
@@ -7264,7 +7264,7 @@ Order in the save (one `withTenant`, before the savepoint that writes): validate
 | neither | ignored (no entry) | saved, `clashWarnings` = the warnings |
 
 A 23P01 `room_double_booking` from the write (a concurrent writer took the room) keeps the code
-`class.room_double_booked` on `roomId` and now carries `details.clashes` (`checkClashes` with
+`classes.room_double_booked` on `roomId` and now carries `details.clashes` (`checkClashes` with
 `kinds: ["room"]`, run after the savepoint rolled back; may be empty: "the room was just taken").
 `carryTeacherAndRoom` and regeneration need no change beyond `planClassSessions`.
 
@@ -7282,7 +7282,7 @@ Never a class name, the other branch's class or session, a student name or free 
 | `forbidden` | 403 | not a planner of the branch (HR, accountant, teacher, other branch) |
 | `classes.clashes` | 409 | blocked, or override needed and not given; `details: { clashes: Clash[]; canOverride: boolean }` |
 | `classes.clash_override_not_allowed` | 403 | override given by a role outside `schedule.clash_override_roles` (sales by default) |
-| `class.room_double_booked` | 409 | 23P01 from the write (concurrent writer); `details.clashes` |
+| `classes.room_double_booked` | 409 | 23P01 from the write (concurrent writer); `details.clashes` |
 
 **Builder checklist (#100).** Registry: `schedule.clash_override_roles` (defaults row 222) and
 `usedBy: [100]` on it and on `schedule.travel_buffer_minutes`; i18n for both settings' labels, the
@@ -8408,7 +8408,7 @@ type ScheduleChangeView = { id: string; classId: string; classSessionId: string 
      first weekly-pattern slot strictly after its last session that is not cancelled, skipping days
      closed for the center or the branch (as generation, defaults rows 20 and 28), with the class's
      current teacher and room. A pure helper next to `planSessions` in `plan.ts`, unit-tested.
-   - 23P01 `room_double_booking` → `class.room_double_booked` with `details.clashes` (as #100);
+   - 23P01 `room_double_booking` → `classes.room_double_booked` with `details.clashes` (as #100);
      23514 teacher not at the branch → `classes.teacher_not_at_branch`; inactive room or teacher →
      `classes.room_inactive` / `classes.teacher_inactive`.
 6. Insert the `schedule_change` row(s) (after the session write; the guard checks them):
@@ -8441,7 +8441,7 @@ log stays append-only).
 | `class_sessions.cancelled` | 409 | move or cancel of a cancelled session |
 | `class_sessions.in_past` | 409 | sales: the new start is not after now |
 | `classes.class_closed` | 409 | class finished or cancelled |
-| `classes.clashes`, `classes.clash_override_not_allowed`, `class.room_double_booked` | 409 / 403 / 409 | as #100 |
+| `classes.clashes`, `classes.clash_override_not_allowed`, `classes.room_double_booked` | 409 / 403 / 409 | as #100 |
 
 **Builder checklist (#101).** Errors in `src/lib/errors.ts` and i18n (ux-content, glossary): the
 four `class_sessions.*` codes, the reason codes, the editor; tests: unit (replacement slot helper,
@@ -10616,7 +10616,7 @@ Rules:
 `waiting_list.already_waiting` 409, `waiting_list.already_in_class` 409,
 `waiting_list.entry_not_waiting` 409, `class_opening.already_scheduled` 409. Reused:
 `validation.invalid`, `not_found`, `auth.forbidden` (403), `conflict.stale`, `classes.*` above,
-`class.room_double_booked`.
+`classes.room_double_booked`.
 
 **Notifications (AC2).** `listMyNotifications` adds `left join class c on n.entity_type = 'class'
 and c.id = n.entity_id` (+ `branch`) under the caller's policies; `NotificationItem` gains
@@ -10805,7 +10805,7 @@ Rules:
      new sessions; **student clashes are not gated** (no `studentIds` in the draft: nobody is placed
      yet; they are shown by `previewNextLevel` and checked by #39 when the student is placed). Its
      failures pass through (`classes.clashes`, `classes.clash_override_not_allowed`,
-     `class.room_double_booked`, field errors); 23505 `class_tenant_preceding_class_key` →
+     `classes.room_double_booked`, field errors); 23505 `class_tenant_preceding_class_key` →
      `next_level.already_confirmed`. `class.clash_overridden` via `next_level_confirmed`.
   2. The waiting entries: one INSERT for the batch through a helper exported from the waiting-list
      service (`insertWaitingEntries(sp, ctx, cls, studentIds, { offer: true, via: "next_level" })`,
@@ -10837,7 +10837,7 @@ Rules:
 
 **Errors** (new, `src/lib/errors.ts` + i18n): `next_level.not_due` 409, `next_level.already_confirmed`
 409, `next_level.student_not_in_class` 422. Reused: `validation.invalid`, `not_found`,
-`auth.forbidden`, `conflict.stale`, `classes.*`, `class.room_double_booked`, `waiting_list.*`.
+`auth.forbidden`, `conflict.stale`, `classes.*`, `classes.room_double_booked`, `waiting_list.*`.
 
 **Renewal list and reminders.** The renewal list shows `next_level` renewals like any other (reason
 "Lên trình độ"). For #128 (not built): the family reminder of a `next_level` renewal does not start
@@ -11932,8 +11932,8 @@ or a smaller day exists.
 
 Follow-up of the PR 449 review. Journal idx 109, tag `0140_makeup_enrolment_ended_guard` (`when`
 1796940000000, after `0139_renewal_reminders`, idx 108; snapshot `0140_snapshot.json` = 0139's,
-chained after it: `src/db/schema.ts` does not change). No table, column, CHECK, policy, grant or
-audit action.
+chained after it: `src/db/schema.ts` does not change). 0142 (#464) is newer. No table, column,
+CHECK, policy, grant or audit action.
 
 - **Database.** `makeup_credit_guard` (0132's body, verbatim plus the lines marked `-- 0140`; no
   migration after 0132 replaced it): when a credit is booked into a separate make-up (status
@@ -11959,21 +11959,49 @@ audit action.
   `tests/db/makeup-enrolment-ended.test.ts`, plus the race case in
   `tests/db/makeup-scheduling-service.test.ts`.
 
-### Migrated: message templates, sending modes and the approval queue (issue #130, `drizzle/0141_message_templates_approval.sql`, ADR `0011` §3i)
+### Migrated: portal links of class change messages (issue #464, `drizzle/0142_portal_link_class_change.sql`)
 
-Journal idx 110, tag `0141_message_templates_approval` (`when` 1796942000000, after
-`0140_makeup_enrolment_ended_guard`, idx 109; snapshot `0141_snapshot.json` chained after
-`0140_snapshot.json`). 0140 adds no audit action and replaces no function 0141 replaces, so 0141's
-audit action list is 0140's (= 0139's) plus its own four, and its down restores that list. Rollback
-`drizzle/down/0141_message_templates_approval.sql` (refuses while a message carries a decision or a
-#130 audit entry exists); `ROLLBACK_0140` runs `ROLLBACK_0141` first and `REAPPLY_0140` (= `UP_0140`
-+ `REAPPLY_0141`) re-applies it last, so `ROLLBACK_0139` and every older chain reach it once,
-through 0140 (`tests/db/rollback-0141.ts`).
+Found in the architect step of #128 (PR 460). Journal idx 110, tag `0142_portal_link_class_change`
+(`when` 1796942000000, after `0140_makeup_enrolment_ended_guard`, idx 109; snapshot
+`0142_snapshot.json` = 0140's, chained after it: `src/db/schema.ts` does not change). No table,
+column, CHECK, policy, grant or audit action. 0141 was claimed by #130, which merged second and
+took 0143 (idx 111, chained after 0142).
+
+- **Root cause.** 0135 (#378) added `class_change` to `PORTAL_LINK_MESSAGE_TYPES` (target
+  `/portal/schedule`, `{lien_ket}` in the Zalo template) and to the portal account read of
+  `app_message_render_values`, but never replaced `app_portal_link_create`, whose type list was
+  still 0040's. 0136 and 0139 restated that latest body correctly with their own types only. The
+  worker therefore got no link row and sent the plain portal address for class change messages.
+- **Database.** `app_portal_link_create` (0139's body, verbatim plus the line marked `-- 0142`):
+  `class_change` gets a link. Same signature, replaced in place (owner, definer, search_path and
+  grant kept). Its type list, the portal account list of `app_message_render_values` and
+  `PORTAL_LINK_MESSAGE_TYPES` are now equal; `tests/db/portal-link-types.test.ts` reads both
+  live functions and fails when any of the three drifts.
+- **Rollback.** `drizzle/down/0142_portal_link_class_change.sql` refuses nothing and restores
+  0139's body verbatim (links already minted stay valid until they expire). `ROLLBACK_0142`
+  (`tests/db/rollback-0142.ts`) runs `ROLLBACK_0143` first (which fires pending deferred checks)
+  and then it, and `REAPPLY_0142` (= `UP_0142` + `REAPPLY_0143`) re-applies 0143 last; `ROLLBACK_0140` now runs
+  it first and `REAPPLY_0140` (= `UP_0140` + `REAPPLY_0142`) re-applies it last, so older chains
+  reach it once, through 0140. Tests: `tests/db/portal-link-types.test.ts` (the type-list guard, a
+  class change message through the worker with a signed link opening `/portal/schedule`, the
+  rollback and its chain).
+
+### Migrated: message templates, sending modes and the approval queue (issue #130, `drizzle/0143_message_templates_approval.sql`, ADR `0011` §3i)
+
+Journal idx 111, tag `0143_message_templates_approval` (`when` 1796944000000, after
+`0142_portal_link_class_change`, idx 110; snapshot `0143_snapshot.json` chained after
+`0142_snapshot.json`, which equals 0140's schema). 0141 was never used on main. 0140 and 0142 add no
+audit action and replace no function 0143 replaces (0140: `makeup_credit_guard`; 0142:
+`app_portal_link_create`), so 0143's audit action list is 0139's plus its own four, and its down
+restores 0139's list. Rollback `drizzle/down/0143_message_templates_approval.sql` (refuses while a
+message carries a decision or a #130 audit entry exists); `ROLLBACK_0142` runs `ROLLBACK_0143`
+first and `REAPPLY_0142` (= `UP_0142` + `REAPPLY_0143`) re-applies it last, so `ROLLBACK_0140`,
+`ROLLBACK_0139` and every older chain reach it once, through 0142 (`tests/db/rollback-0143.ts`).
 Tests: `tests/db/message-approval.test.ts`. Business defaults: rows 53 (open, kept: every type
 automatic and on until the owner says otherwise) and 348-353.
 
 **Schema.** `message.rule_sending_mode`, `message.rule_enabled` (stamped at insert by trigger
-`message_rules_filed`, never updatable; NULL on rows before 0141), `message.approval_decision`
+`message_rules_filed`, never updatable; NULL on rows before 0143), `message.approval_decision`
 (`MESSAGE_APPROVAL_DECISIONS`: `approved`, `discarded`), `approval_decided_by`, `approval_decided_at`
 (column UPDATE granted; `message_guard` decides). Index `message_tenant_branch_waiting_idx
 (tenant_id, branch_id, created_at, id) WHERE status = 'waiting_approval'` (the queue, oldest first,
@@ -12179,7 +12207,7 @@ which calls `authorize`, runs one `withTenant` transaction, audits and returns `
     make-up another way. `transferEnrolment` reads places of an enrolment covering the transfer day:
     it should ignore `makeup` places.
   - **Clash mapping (#100)**: class create and edit map `23P01 room_double_booking` to
-    `class.room_double_booked` with `details.clashes` and check every clash before writing
+    `classes.room_double_booked` with `details.clashes` and check every clash before writing
     (§4 "Migrated: clash checks"); one-off session moves adopt the same contract (#101).
   - **Teacher branches vs `user_branch`** (below) now also decide which leave parts a teacher sees
     in the table (`app_leave_request_parts` returns all of them regardless).
@@ -12230,7 +12258,7 @@ which calls `authorize`, runs one `withTenant` transaction, audits and returns `
   - **Import undo and waiting lists**: closed by `0122` (#145): a created student with a waiting
     entry is reported as `waiting_list` and the undo is refused cleanly.
   - **Substitution link** (#76, #142): see the 0087 contract.
-- **Message approval and retry** (ADR `0011`): settled by `0141` (approval, §3i) and `0096`
+- **Message approval and retry** (ADR `0011`): settled by `0143` (approval, §3i) and `0096`
   (retry, §3e). The log screen
   also decides whether other roles read messages (#74 denies them in week 3). The weekly owner
   summary (week 5) needs a staff recipient kind. A staff "resend" needs its own path (staff rows

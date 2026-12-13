@@ -1,4 +1,4 @@
-// Message templates and approval (issue #130, migration 0141, ADR 0011 §3i) against the database,
+// Message templates and approval (issue #130, migration 0143, ADR 0011 §3i) against the database,
 // as the APP role: the rules filed on each message (message_rules_filed: the settings at insert,
 // for every actor; a fan-out guardian row keeps its request's values only), the approval decision
 // (a waiting message leaves that status only when the owner or a branch manager of its branch
@@ -18,7 +18,8 @@ import { writeAudit } from "@/lib/audit/write";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0139, ROLLBACK_0139 } from "./rollback-0139";
 import { DOWN_0140, REAPPLY_0140, ROLLBACK_0140, UP_0140 } from "./rollback-0140";
-import { CLEAR_0141, DOWN_0141, REAPPLY_0141, ROLLBACK_0141, UP_0141 } from "./rollback-0141";
+import { DOWN_0142, REAPPLY_0142, ROLLBACK_0142, UP_0142 } from "./rollback-0142";
+import { CLEAR_0143, DOWN_0143, REAPPLY_0143, ROLLBACK_0143, UP_0143 } from "./rollback-0143";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -476,7 +477,7 @@ describe("template overrides as the app writes them (#130 AC2; 0030 policies, no
   });
 });
 
-describe("audit actions (0141)", () => {
+describe("audit actions (0143)", () => {
   it("accepts the four new actions, none restricted", async () => {
     const r = await scenario(async (tx, as) => {
       const id = await waitingMessage(tx, as, B1);
@@ -513,7 +514,7 @@ describe("audit actions (0141)", () => {
   });
 });
 
-describe("rollback of 0141 (drizzle/down/0141_message_templates_approval.sql)", () => {
+describe("rollback of 0143 (drizzle/down/0143_message_templates_approval.sql)", () => {
   const state = async (tx: postgres.TransactionSql) =>
     (
       await tx`select (select string_agg(attname, ',' order by attname) from pg_attribute
@@ -550,10 +551,10 @@ describe("rollback of 0141 (drizzle/down/0141_message_templates_approval.sql)", 
         await tx`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', 'message.approved', 'message')`;
         await tx`alter table audit_log force row level security`;
         out.refusedAudit = await tx
-          .savepoint((sp) => sp.unsafe(DOWN_0141))
+          .savepoint((sp) => sp.unsafe(DOWN_0143))
           .then(() => "ran")
-          .catch((e: Error) => (/remove them by hand before rolling back 0141/.test(e.message) ? "refused" : e.message));
-        await tx.unsafe(CLEAR_0141);
+          .catch((e: Error) => (/remove them by hand before rolling back 0143/.test(e.message) ? "refused" : e.message));
+        await tx.unsafe(CLEAR_0143);
         // A decided message (set directly as the owner role without the guard, inside this rolled-back transaction).
         await tx`alter table message no force row level security`;
         await tx`alter table message disable trigger message_guard`;
@@ -563,9 +564,9 @@ describe("rollback of 0141 (drizzle/down/0141_message_templates_approval.sql)", 
                                       approval_decision = 'discarded', approval_decided_by = ${userOf("owner").id}, approval_decided_at = now()
                     where id = ${m.id}`;
           out.refusedMessage = await tx
-            .savepoint((sp) => sp.unsafe(DOWN_0141))
+            .savepoint((sp) => sp.unsafe(DOWN_0143))
             .then(() => "ran")
-            .catch((e: Error) => (/export and remove them by hand before rolling back 0141/.test(e.message) ? "refused" : e.message));
+            .catch((e: Error) => (/export and remove them by hand before rolling back 0143/.test(e.message) ? "refused" : e.message));
           await tx`delete from portal_link_token where message_id = ${m.id}`.catch(() => undefined);
           await tx`update message set approval_decision = null, approval_decided_by = null, approval_decided_at = null where id = ${m.id}`;
         } else {
@@ -573,9 +574,9 @@ describe("rollback of 0141 (drizzle/down/0141_message_templates_approval.sql)", 
         }
         await tx`alter table message enable trigger message_guard`;
         await tx`alter table message force row level security`;
-        await tx.unsafe(ROLLBACK_0141);
+        await tx.unsafe(ROLLBACK_0143);
         out.down = await state(tx);
-        await tx.unsafe(REAPPLY_0141);
+        await tx.unsafe(REAPPLY_0143);
         out.up = await state(tx);
         throw new Rollback();
       });
@@ -612,20 +613,27 @@ describe("rollback of 0141 (drizzle/down/0141_message_templates_approval.sql)", 
   it("restores 0096's message_guard verbatim (same body as 0096 left it)", () => {
     const body = (s: string) => /CREATE OR REPLACE FUNCTION message_guard\(\)[\s\S]*?\n\$\$;/.exec(s)![0];
     const up096 = readFile("0096_message_log.sql");
-    expect(body(DOWN_0141)).toBe(body(up096));
-    expect(UP_0141).toContain("0141 (#130 AC4)");
+    expect(body(DOWN_0143)).toBe(body(up096));
+    expect(UP_0143).toContain("0143 (#130 AC4)");
   });
 
-  it("is the newest: ROLLBACK_0140 runs it first and REAPPLY_0140 re-applies it last; ROLLBACK_0139 reaches it once, through 0140", () => {
-    expect(ROLLBACK_0141).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${CLEAR_0141}\n${DOWN_0141}`);
-    expect(REAPPLY_0141).toBe(UP_0141);
-    expect(ROLLBACK_0140).toBe(`${ROLLBACK_0141}\n${DOWN_0140}`);
-    expect(REAPPLY_0140).toBe(`${UP_0140}\n${REAPPLY_0141}`);
-    expect(ROLLBACK_0139.startsWith(ROLLBACK_0141)).toBe(true);
-    expect(REAPPLY_0139.endsWith(REAPPLY_0141)).toBe(true);
-    expect(ROLLBACK_0139.split(DOWN_0141).length).toBe(2);
-    expect(ROLLBACK_0139.indexOf(DOWN_0141)).toBeLessThan(ROLLBACK_0139.indexOf(DOWN_0140));
-    expect(REAPPLY_0139.indexOf(UP_0141)).toBeGreaterThan(REAPPLY_0139.indexOf(UP_0140));
+  it("is the newest: ROLLBACK_0142 runs it first and REAPPLY_0142 re-applies it last; ROLLBACK_0140 and ROLLBACK_0139 reach it once, through 0142", () => {
+    expect(ROLLBACK_0143).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${CLEAR_0143}\n${DOWN_0143}`);
+    expect(REAPPLY_0143).toBe(UP_0143);
+    expect(ROLLBACK_0142).toBe(`${ROLLBACK_0143}\n${DOWN_0142}`);
+    expect(REAPPLY_0142).toBe(`${UP_0142}\n${REAPPLY_0143}`);
+    expect(ROLLBACK_0140).toBe(`${ROLLBACK_0142}\n${DOWN_0140}`);
+    expect(REAPPLY_0140).toBe(`${UP_0140}\n${REAPPLY_0142}`);
+    for (const chain of [ROLLBACK_0142, ROLLBACK_0140, ROLLBACK_0139]) {
+      expect(chain.startsWith(ROLLBACK_0143)).toBe(true);
+      expect(chain.split(DOWN_0143).length).toBe(2);
+      expect(chain.indexOf(DOWN_0143)).toBeLessThan(chain.indexOf(DOWN_0142));
+    }
+    for (const chain of [REAPPLY_0142, REAPPLY_0140, REAPPLY_0139]) {
+      expect(chain.endsWith(REAPPLY_0143)).toBe(true);
+      expect(chain.split(UP_0143).length).toBe(2);
+      expect(chain.indexOf(UP_0143)).toBeGreaterThan(chain.indexOf(UP_0142));
+    }
   });
 });
 

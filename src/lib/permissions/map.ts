@@ -87,15 +87,15 @@ export const PERMISSION_RESOURCES = [
    */
   "message_log",
   /**
-   * Settings > Messages (issue #130, migration 0141): the texts of each message type, the Zalo
+   * Settings > Messages (issue #130, migration 0143): the texts of each message type, the Zalo
    * template ids, the sending mode and the on/off switch. Owner only (all branches); everyone else
    * none (403, audited). Same as message_template_owner_* and message_setting_owner_* (0030).
    */
   "message_templates",
   /**
-   * The approval queue (issue #130, migration 0141): messages waiting for staff approval, approved
+   * The approval queue (issue #130, migration 0143): messages waiting for staff approval, approved
    * or discarded one by one or as the page shows them. Owner all branches, branch managers their
-   * branches; accountant, HR, sales and teachers: none (403, audited). Same as message_update (0141).
+   * branches; accountant, HR, sales and teachers: none (403, audited). Same as message_update (0143).
    */
   "message_approval",
   /** Enrolments without prices (who studies which course, at which branch). */
@@ -414,7 +414,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all", branch_manager: "branch" },
     write: { owner: "all", branch_manager: "branch" },
   },
-  // Issue #130: tests/db/message-templates-service.test.ts keeps these entries and the 0030 / 0141
+  // Issue #130: tests/db/message-templates-service.test.ts keeps these entries and the 0030 / 0143
   // policies (message_template, message_setting, message_update) in agreement for all six roles.
   message_templates: {
     read: { owner: "all" },

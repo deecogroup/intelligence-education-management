@@ -4058,7 +4058,7 @@ export async function templateRevisionsOf(t: SeedCenter, type: string): Promise<
   );
 }
 
-/** Removes a type's own revisions and the #130 audit entries about them (they would block the 0141 rollback test). */
+/** Removes a type's own revisions and the #130 audit entries about them (they would block the 0143 rollback test). */
 export async function removeTemplateRevisions(t: SeedCenter, type: string): Promise<void> {
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test templates (see .env.example)");

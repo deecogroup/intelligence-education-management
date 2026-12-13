@@ -38,7 +38,7 @@ Amended for #128 (migration `0139_renewal_reminders`, same delegation): renewal 
 by a daily job with occasions `d<days>`, priced by the worker at pickup from a definer's inputs with
 the TypeScript price rules, cancelled when no longer due, and counted on the renewal when sent
 (§3h); business defaults in rows 342-347.
-Amended for #130 (migration `0141_message_templates_approval`, same delegation): each message keeps
+Amended for #130 (migration `0143_message_templates_approval`, same delegation): each message keeps
 the sending mode and switch of its type as they were when it was filed, and a message waiting for
 approval is approved or discarded by the owner or a branch manager of its branch (§3i); the
 template editor writes revisions through 0030's policies; business defaults in rows 348-353.
@@ -615,10 +615,11 @@ and sales of the branch, the text the reminder would have now (active template, 
 the price from `app_renewal_offer_inputs` called in their own context, a placeholder link), and
 audits `renewal.reminder_previewed`. Approving `waiting_approval` rows stays with #130.
 
-### 3i. Template editor, sending modes and the approval queue (amendment for #130, migration `0141_message_templates_approval`)
+### 3i. Template editor, sending modes and the approval queue (amendment for #130, migration `0143_message_templates_approval`)
 
-Numbered 0141 (journal idx 110, after `0140_makeup_enrolment_ended_guard`, which changes no audit
-action and no function 0141 touches).
+Numbered 0143 (journal idx 111, after `0142_portal_link_class_change`, idx 110, and
+`0140_makeup_enrolment_ended_guard`, idx 109; neither changes an audit action or a function 0143
+touches; 0141 was never used on main).
 
 **Templates (AC1, AC2): no schema change.** `message_template` (§2) already is the versioned
 override table: the owner (only: `message_template_owner_insert` / `_owner_update`) adds revision
@@ -642,7 +643,7 @@ role, invoker) from `message_setting` (no row: automatic, enabled, row 53). A ca
 them: the trigger overwrites them, except on a guardian row whose values equal those of the
 student request it fans out from (§3a; the worker copies them), so the fan-out a few seconds later
 does not pick up a change made in between. They never change afterwards (`message_guard`: not
-delivery columns; no column grant). Rows filed before 0141 keep NULL and the worker reads
+delivery columns; no column grant). Rows filed before 0143 keep NULL and the worker reads
 `app_message_rules` for them. (c) was rejected because fan-out must come before the rules (§3a)
 and the rule order (consent, address) belongs to the worker. Row 348.
 
@@ -686,9 +687,9 @@ label). Columns `approval_decision` (`approved` / `discarded`), `approval_decide
 existing `message_setting.changed` gains optional `oldMode` / `newMode` (TypeScript metadata only).
 None is restricted, so `app_audit_action_category` is unchanged.
 
-**Rollback** (`drizzle/down/0141_message_templates_approval.sql`): refuses while a message carries a
+**Rollback** (`drizzle/down/0143_message_templates_approval.sql`): refuses while a message carries a
 decision or `audit_log` holds a #130 action; restores 0096's `message_guard` and `message_update`
-verbatim and 0139's action list; drops the trigger, columns, checks and indexes (pending messages
+verbatim and 0139's action list (unchanged by 0140 and 0142); drops the trigger, columns, checks and indexes (pending messages
 fall back to the settings at pickup).
 
 ### 4. Reads the worker needs
@@ -1136,7 +1137,7 @@ rows.
 - Message types, statuses and error codes are `CHECK` lists: adding one is a migration.
 - A message whose outcome is unknown is never re-sent automatically (§8a): until the owner
   decides otherwise (row 106), a family may miss a notice rather than get it twice.
-- Approval of `waiting_approval` messages is `0141` (§3i): a guarded transition for owners and
+- Approval of `waiting_approval` messages is `0143` (§3i): a guarded transition for owners and
   branch managers, like the retry of a `failed` message (`0096`, §3e); these are the two staff
   UPDATEs of `message`.
 - `message_template_default` is the second table without `tenant_id` that the app reads

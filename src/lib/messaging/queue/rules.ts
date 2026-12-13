@@ -33,8 +33,8 @@ const CONSENT_EXEMPT: ReadonlySet<MessageType> = new Set(CONSENT_EXEMPT_MESSAGE_
 
 /**
  * The mode and the switch a message is judged by: the values stamped on it when it was filed
- * (`message.rule_sending_mode`, `message.rule_enabled`, 0141, ADR 0011 §3i), so a change of the
- * owner's setting applies to messages filed afterwards; rows filed before 0141 carry NULL and use
+ * (`message.rule_sending_mode`, `message.rule_enabled`, 0143, ADR 0011 §3i), so a change of the
+ * owner's setting applies to messages filed afterwards; rows filed before 0143 carry NULL and use
  * what app_message_rules returned now.
  */
 export function filedRules(

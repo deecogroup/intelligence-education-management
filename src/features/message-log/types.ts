@@ -63,7 +63,7 @@ export type MessageLogRow = {
   retryErrorCode: MessageRetryableError | null;
   retried: boolean;
   /**
-   * What the approver decided about a message that waited for approval (0141, #130): `discarded`
+   * What the approver decided about a message that waited for approval (0143, #130): `discarded`
    * rows are `cancelled` and were never sent. Null for messages that never waited, or still wait.
    */
   approvalDecision: MessageApprovalDecision | null;

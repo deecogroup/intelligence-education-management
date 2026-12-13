@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   decodeStudentCursor,
   encodeStudentCursor,
-  escapeLike,
   parseStudentListParams,
   parseStudentSearch,
   studentListQuery,
@@ -84,11 +83,6 @@ describe("parseStudentSearch", () => {
   });
 });
 
-describe("escapeLike", () => {
-  it("escapes wildcards and the escape character", () => {
-    expect(escapeLike(String.raw`50%_a\b`)).toBe(String.raw`50\%\_a\\b`);
-  });
-});
 
 describe("student cursor", () => {
   it("round-trips and rejects tampering", () => {

@@ -294,6 +294,23 @@ describe("suggestions (AC1, AC4, defaults rows 12, 35, 55, 225, 244, 250)", () =
     expect(all(r).some((c) => c.teacherId === T2)).toBe(false);
   });
 
+  it("searches by name on the server without accents or case, takes % and _ literally, and flags a page that is full (#364)", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      await as(tx, OWNER);
+      await tx.execute(sql`update teacher set full_name = 'Nguyễn Thị Hương (mẫu)' where id = ${T2}::uuid`);
+      const run = async (q: string) => okData(await getSubstitutePicker(tx, OWNER, { sessionId: S1.id, q }, () => NOW));
+      return { accent: await run("huong"), upper: await run("NGUYỄN thị"), none: await run("zzz"), percent: await run("%"), blank: await run("  ") };
+    });
+    expect(all(r.accent).map((c) => c.teacherId)).toEqual([T2]);
+    expect(r.accent.query).toBe("huong");
+    expect(all(r.upper).map((c) => c.teacherId)).toEqual([T2]);
+    expect(all(r.none)).toEqual([]);
+    expect(all(r.percent)).toEqual([]);
+    expect(r.blank.query).toBe("");
+    expect(all(r.blank).length).toBeGreaterThan(1);
+    expect(r.accent.truncated).toBe(false);
+  });
+
   it("runs a fixed number of statements whatever the number of teachers", async () => {
     const count = async (extra: number) => {
       let used = 0;

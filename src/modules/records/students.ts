@@ -1,4 +1,5 @@
 import "server-only";
+import { escapeLike } from "@/lib/sql/like";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {
   CONSENT_SCOPES,
@@ -23,7 +24,6 @@ import { readPausePeriods } from "./pauses";
 import { listStudentEnrolments } from "./read";
 import {
   encodeStudentCursor,
-  escapeLike,
   parseStudentSearch,
   STUDENT_PAGE_SIZE,
   type StudentCursor,

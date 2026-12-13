@@ -776,7 +776,14 @@
       "idx": 110,
       "version": "7",
       "when": 1796942000000,
-      "tag": "0141_message_templates_approval",
+      "tag": "0142_portal_link_class_change",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1796944000000,
+      "tag": "0143_message_templates_approval",
       "breakpoints": true
     }
   ]

@@ -233,7 +233,7 @@ describe("grants", () => {
     const upd = (t: string) => cols.filter((x) => x.table_name === t).map((x) => x.column_name);
     expect(upd("message")).toEqual(
       [
-        // 0141 (#130): the approval decision (owner, branch manager; message_guard). The rules
+        // 0143 (#130): the approval decision (owner, branch manager; message_guard). The rules
         // filed with a message (rule_sending_mode, rule_enabled) are not updatable.
         "approval_decided_at",
         "approval_decided_by",

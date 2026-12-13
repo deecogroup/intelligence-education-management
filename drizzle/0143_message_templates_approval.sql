@@ -2,11 +2,12 @@
 -- managers (issue #130, slice B; spec 01 "Messages"; ADR 0011 §3i; defaults rows 53 and 348-353;
 -- architecture.md §4 "Migrated: message templates and approval (#130)").
 --
--- Numbering: 0141 at journal idx 110 (`when` 1796942000000), after
--- 0140_makeup_enrolment_ended_guard (#450, idx 109); snapshot 0141_snapshot.json chained after
--- 0140_snapshot.json. 0140 adds no audit action and replaces only makeup_credit_guard, so nothing
--- here overlaps it. ROLLBACK_0140 runs ROLLBACK_0141 first (tests/db/rollback-0140.ts,
--- rollback-0141.ts); ROLLBACK_0139 reaches it through 0140.
+-- Numbering: 0143 at journal idx 111 (`when` 1796944000000), after
+-- 0142_portal_link_class_change (#464, idx 110; 0141 was never used on main); snapshot
+-- 0143_snapshot.json chained after 0142_snapshot.json (= 0140's schema). 0140 replaces only
+-- makeup_credit_guard and 0142 only app_portal_link_create; neither adds an audit action, so
+-- nothing here overlaps them. ROLLBACK_0142 runs ROLLBACK_0143 first (tests/db/rollback-0142.ts,
+-- rollback-0143.ts); ROLLBACK_0140 and ROLLBACK_0139 reach it through 0142.
 --
 -- Generated part (drizzle-kit, from src/db/schema.ts):
 --   * message.rule_sending_mode / rule_enabled (message_rule_check: set together, a known mode):
@@ -15,7 +16,7 @@
 --     approval_decided_at (message_approval_check: set together; `discarded` only on a cancelled
 --     row; an approved row never waits for approval again) (AC4).
 --   * message_tenant_branch_waiting_idx: the approval queue of a branch, oldest first.
---   * The audit action list = 0139's (0137, 0138 and 0140 left it unchanged) plus message_template.saved,
+--   * The audit action list = 0139's (0137, 0138, 0140 and 0142 left it unchanged) plus message_template.saved,
 --     message_template.reset, message.approved and message.discarded. None is restricted (no
 --     text, recipient, figure or, for messages, type in metadata; ADR 0011 §8a point 4), so
 --     app_audit_action_category is not replaced (it stays 0139's).
@@ -44,14 +45,14 @@
 -- fixed by message_template_guard. Parameter and length checks are the app's (catalog.ts,
 -- params.ts, limits.ts; ADR 0011 §3i). message_setting (0030) already has its owner-only writes.
 --
--- No backfill: rows filed before 0141 keep rule_* NULL and the worker reads app_message_rules for
+-- No backfill: rows filed before 0143 keep rule_* NULL and the worker reads app_message_rules for
 -- them, as before; no row has a decision.
 --
 -- Functions this migration replaces (whoever lands a later migration that also replaces one of
--- them must carry the "0141" lines into its body, and its down script restores these bodies):
---   message_guard()  (0096's body + "0141")
--- and the policy message_update (0096's + "0141").
--- Rollback: drizzle/down/0141_message_templates_approval.sql.
+-- them must carry the "0143" lines into its body, and its down script restores these bodies):
+--   message_guard()  (0096's body + "0143")
+-- and the policy message_update (0096's + "0143").
+-- Rollback: drizzle/down/0143_message_templates_approval.sql.
 ALTER TABLE "audit_log" DROP CONSTRAINT "audit_log_action_check";--> statement-breakpoint
 ALTER TABLE "message" ADD COLUMN "rule_sending_mode" text;--> statement-breakpoint
 ALTER TABLE "message" ADD COLUMN "rule_enabled" boolean;--> statement-breakpoint
@@ -136,7 +137,7 @@ BEGIN
     END IF;
     RETURN NEW;
   END IF;
-  -- 0141 (#130 AC4): a message waiting for approval leaves that status only by a decision of the
+  -- 0143 (#130 AC4): a message waiting for approval leaves that status only by a decision of the
   -- owner or a branch manager (of its branch: tenant_branch_isolation), for every role: approved
   -- (back to `queued`, not before its own send_after) or discarded (`cancelled`), decided by the
   -- caller now, nothing else changed. The worker never moves such a row on.
