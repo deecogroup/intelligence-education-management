@@ -11932,8 +11932,8 @@ or a smaller day exists.
 
 Follow-up of the PR 449 review. Journal idx 109, tag `0140_makeup_enrolment_ended_guard` (`when`
 1796940000000, after `0139_renewal_reminders`, idx 108; snapshot `0140_snapshot.json` = 0139's,
-chained after it: `src/db/schema.ts` does not change). No table, column, CHECK, policy, grant or
-audit action.
+chained after it: `src/db/schema.ts` does not change). 0142 (#464) is newer. No table, column,
+CHECK, policy, grant or audit action.
 
 - **Database.** `makeup_credit_guard` (0132's body, verbatim plus the lines marked `-- 0140`; no
   migration after 0132 replaced it): when a credit is booked into a separate make-up (status
@@ -11958,6 +11958,32 @@ audit action.
   `REAPPLY_0140`) re-applies it last, so older chains reach it once, through 0139. Tests:
   `tests/db/makeup-enrolment-ended.test.ts`, plus the race case in
   `tests/db/makeup-scheduling-service.test.ts`.
+
+### Migrated: portal links of class change messages (issue #464, `drizzle/0142_portal_link_class_change.sql`)
+
+Found in the architect step of #128 (PR 460). Journal idx 110, tag `0142_portal_link_class_change`
+(`when` 1796942000000, after `0140_makeup_enrolment_ended_guard`, idx 109; snapshot
+`0142_snapshot.json` = 0140's, chained after it: `src/db/schema.ts` does not change). No table,
+column, CHECK, policy, grant or audit action. 0141 is claimed by another branch; whichever merges
+second rechains.
+
+- **Root cause.** 0135 (#378) added `class_change` to `PORTAL_LINK_MESSAGE_TYPES` (target
+  `/portal/schedule`, `{lien_ket}` in the Zalo template) and to the portal account read of
+  `app_message_render_values`, but never replaced `app_portal_link_create`, whose type list was
+  still 0040's. 0136 and 0139 restated that latest body correctly with their own types only. The
+  worker therefore got no link row and sent the plain portal address for class change messages.
+- **Database.** `app_portal_link_create` (0139's body, verbatim plus the line marked `-- 0142`):
+  `class_change` gets a link. Same signature, replaced in place (owner, definer, search_path and
+  grant kept). Its type list, the portal account list of `app_message_render_values` and
+  `PORTAL_LINK_MESSAGE_TYPES` are now equal; `tests/db/portal-link-types.test.ts` reads both
+  live functions and fails when any of the three drifts.
+- **Rollback.** `drizzle/down/0142_portal_link_class_change.sql` refuses nothing and restores
+  0139's body verbatim (links already minted stay valid until they expire). `ROLLBACK_0142`
+  (`tests/db/rollback-0142.ts`) fires pending deferred checks and runs it; `ROLLBACK_0140` now runs
+  it first and `REAPPLY_0140` (= `UP_0140` + `REAPPLY_0142`) re-applies it last, so older chains
+  reach it once, through 0140. Tests: `tests/db/portal-link-types.test.ts` (the type-list guard, a
+  class change message through the worker with a signed link opening `/portal/schedule`, the
+  rollback and its chain).
 
 ## 5. Open items
 
