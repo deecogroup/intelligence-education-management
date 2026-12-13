@@ -6225,6 +6225,8 @@
     "monthOption": "Tháng {month}/{year}",
     "filters": {
       "label": "Bộ lọc hoa hồng",
+      "month": "Tháng",
+      "apply": "Xem",
       "branch": "Chi nhánh",
       "branchAny": "Tất cả chi nhánh"
     },
