@@ -29,6 +29,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0139, REAPPLY_0139, ROLLBACK_0139, UP_0139 } from "./rollback-0139";
 import { DOWN_0140, REAPPLY_0140, ROLLBACK_0140, UP_0140 } from "./rollback-0140";
 import { DOWN_0142, REAPPLY_0142, ROLLBACK_0142, UP_0142 } from "./rollback-0142";
+import { REAPPLY_0144, ROLLBACK_0144 } from "./rollback-0144";
 
 const [A] = SEED_TENANTS;
 const portal = A.records.portalAccount;
@@ -293,9 +294,10 @@ describe("rollback of 0142 (drizzle/down/0142_portal_link_class_change.sql)", ()
     expect(out.up).toEqual(out.before);
   });
 
-  it("is the newest: ROLLBACK_0140 runs it first, REAPPLY_0140 re-applies it last, and older chains reach it once", () => {
-    expect(ROLLBACK_0142).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0142}`);
-    expect(REAPPLY_0142).toBe(UP_0142);
+  it("is chained: 0144 rolled back first and re-applied last; ROLLBACK_0140 runs it first, REAPPLY_0140 re-applies it last, and older chains reach it once", () => {
+    // 0144 (#129, idx 111) is newer: ROLLBACK_0142 runs it first and REAPPLY_0142 re-applies it last.
+    expect(ROLLBACK_0142).toBe(`${ROLLBACK_0144}\n${DOWN_0142}`);
+    expect(REAPPLY_0142).toBe(`${UP_0142}\n${REAPPLY_0144}`);
     expect(ROLLBACK_0140).toBe(`${ROLLBACK_0142}\n${DOWN_0140}`);
     expect(REAPPLY_0140).toBe(`${UP_0140}\n${REAPPLY_0142}`);
     for (const chain of [ROLLBACK_0140, ROLLBACK_0139]) {

@@ -202,6 +202,21 @@ export const TENANT_SETTINGS = {
     default: [14, 7, 3],
   },
   /**
+   * Defaults rows 62 and 354: the homework reminder goes at this local time on the day before the
+   * due date (#129; default 18:00). Off: the homework_reminder switch of message_setting.
+   */
+  "messaging.homework_reminder_minute": {
+    kind: "minute_of_day",
+    group: "messages",
+    defaultsRow: 62,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [129],
+    // 0144: app_homework_reminders_due (the homework reminder job).
+    db: "app_setting_int",
+    default: 1080,
+  },
+  /**
    * Defaults row 106: a message left `sending` this long (the worker stopped during the channel
    * call) is marked failed / send_unknown and never re-sent (#230, 0045). Read by the sweeper's
    * app_setting_int call in src/lib/messaging/queue/sweep.ts (MESSAGE_SEND_UNKNOWN_DEFAULTS).
