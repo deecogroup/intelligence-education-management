@@ -15,7 +15,7 @@ import { createStudentAction, lookupParentPhoneAction, updateStudentAction } fro
 // Add / edit student form (issue #33). Desktop-first two columns, one column on phones.
 // Errors are codes from the server, shown next to their fields in Vietnamese (AC7).
 
-function isRedirect(e: unknown): boolean {
+export function isRedirect(e: unknown): boolean {
   const digest = typeof e === "object" && e !== null && "digest" in e ? (e as { digest: unknown }).digest : undefined;
   return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
 }

@@ -128,8 +128,11 @@ export async function recordConsentAction(input: unknown) {
   return run(recordConsent, input, true);
 }
 /** Enrol a student in a course (issue #34). */
-export async function createEnrolmentAction(input: unknown) {
-  return run(createEnrolment, input, true);
+export async function createEnrolmentAction(input: unknown): Promise<Result<{ id: string; studentId: string }>> {
+  // Opens the profile by a server redirect, like a saved student (see saveAndOpen; issue #473).
+  const result = await run(createEnrolment, input, true);
+  if (result.ok) redirect(`/staff/students/${result.data.studentId}`);
+  return result;
 }
 
 /**
