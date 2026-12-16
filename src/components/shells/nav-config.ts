@@ -14,6 +14,7 @@ import {
   UserRoundXIcon,
   UserRoundPlusIcon,
   ChartColumnIcon,
+  DownloadIcon,
   CirclePauseIcon,
   ClipboardListIcon,
   EllipsisIcon,
@@ -58,7 +59,7 @@ export type NavItem = {
   /** Other sections of the shell whose pages light this item up too (portal "Thêm" holds absence and attendance). */
   alsoActiveFor?: string[];
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "message_approval" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "message_approval" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" | "data_export" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -140,6 +141,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "settings/audit-log", labelKey: "auditLog", icon: ScrollTextIcon, requires: { action: "read", resource: "settings" } },
     // Usage (issue #182): the owner only.
     { segment: "settings/usage", labelKey: "usage", icon: ChartColumnIcon, requires: { action: "read", resource: "usage" } },
+    // Data export (issue #181): the owner only.
+    { segment: "settings/data-export", labelKey: "dataExport", icon: DownloadIcon, requires: { action: "read", resource: "data_export" } },
   ],
   // Bottom navigation: four items for teachers; the portal has a fifth, "Thêm" (#176), which holds the
   // absence form (#97) and the other pages (BOTTOM_NAV_MAX).

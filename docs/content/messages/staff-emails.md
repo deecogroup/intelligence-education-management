@@ -58,6 +58,11 @@ Trân trọng,
   both together); for the invitation "72 giờ" (`STAFF_INVITATION_VALID_HOURS`, #77; the database allows 72 hours at
   most, so change it in the migration, the constant and this text together).
 
+`data_export_ready` (issue #181, `messageTemplates.staffEmail.dataExportReady`): sent to the owner who asked
+when the export is ready. `{link}` is the plain address of Settings → Data export on the center's own host
+(not a token: the page needs the owner's sign-in, so a forwarded email leaks nothing); `{validity}` is
+"24 giờ" (`DATA_EXPORT_TTL_HOURS`; the database fixes it in `data_export_expires_check`).
+
 Nothing else goes in: no person's name, no role, no other personal data.
 
 ## Example (fake data)

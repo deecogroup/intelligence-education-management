@@ -462,3 +462,25 @@ describe("staff message queue (issue #178)", () => {
     expect(() => q.staffMessagePayload(t, "not-a-uuid")).toThrow();
   });
 });
+
+describe("data export queues (issue #181)", () => {
+  it("the build job takes exactly { tenantId, exportId, requestedBy }, ids only, and is retried twice", async () => {
+    const q = await import("./queues");
+    const t = "00000000-0000-4000-8000-000000000001";
+    const e = "00000000-0000-4000-8000-000000000002";
+    const u = "00000000-0000-4000-8000-000000000003";
+    expect(q.parseDataExportPayload({ tenantId: t, exportId: e, requestedBy: u })).toEqual({ tenantId: t, exportId: e, requestedBy: u });
+    expect(q.parseDataExportPayload({ tenantId: t, exportId: e, requestedBy: u, to: "a@b.c" })).toBeNull();
+    expect(q.parseDataExportPayload({ tenantId: t, exportId: e })).toBeNull();
+    expect(() => q.dataExportPayload(t, e, "not-a-uuid")).toThrow();
+    expect(q.QUEUES[q.DATA_EXPORT_BUILD_QUEUE].retryLimit).toBe(2);
+    expect(q.DATA_EXPORT_BUILD_QUEUE).toBe("data_export.build");
+  });
+
+  it("the cleanup job runs hourly", async () => {
+    const q = await import("./queues");
+    expect(q.DATA_EXPORT_CLEANUP_QUEUE).toBe("data_export.cleanup");
+    expect(q.DATA_EXPORT_CLEANUP_CRON.split(" ").slice(1).join(" ")).toBe("* * * *");
+    expect(q.DATA_EXPORT_STUCK_HOURS).toBe(6);
+  });
+});

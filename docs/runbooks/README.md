@@ -7,4 +7,5 @@ Written by the `platform-engineer`:
 - `incident.md` – what to do when the app is down or data looks wrong
 - `alerts.md` – what to do for each alert: error spike, uptime failure, failed messages, queue backlog, slow requests
 - `rollback.md` – rolling back a migration, and the down scripts that refuse while data exists
+- `data-export.md` – the owner's data export: what the jobs do, the size cap, a stuck or failed export, the storage file
 - `signin-limits.md` – the per-IP limits on signed-out endpoints across centers: settings and what to do when a shared network hits them

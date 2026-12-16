@@ -26,12 +26,15 @@
 //   - schedule.notices: every minute, per active tenant, gathers closed windows of schedule changes
 //     into notices and files one schedule_change message per affected student (schedule-notices.ts,
 //     issue #139; off unless FEATURE_SCHEDULE_MESSAGES=on);
+//   - data_export.build: one job per owner's data export, `{ tenantId, exportId, requestedBy }` only
+//     (data-export.ts, issue #181); data_export.cleanup: hourly, per active tenant, deletes expired
+//     exports' files and fails exports stuck for over 6 hours;
 //   - auth.signed_out_cleanup: hourly, deletes the ended windows of the per-IP sign-in counters
 //     across centers (db/platform.ts, issue #361);
 //   - ops.queue_alerts: every five minutes, alerts on failed messages and a delivery backlog
 //     (queue-alerts.ts, issue #183). Errors go through the error reporter (ERROR_REPORTER).
 // Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
-import { PgBoss, type Job } from "pg-boss";
+import { PgBoss, type Job, type JobWithMetadata } from "pg-boss";
 import { cleanSignedOutIpHits, listActiveTenantIds } from "@/db/platform";
 import { env } from "@/lib/env";
 import { getQueueChannels, type QueueChannel } from "@/lib/messaging/queue/channels";
@@ -40,6 +43,9 @@ import { appBossOptions, bossJobSender } from "@/lib/messaging/queue/jobs";
 import {
   COMMISSION_ACCRUAL_CRON,
   COMMISSION_ACCRUAL_QUEUE,
+  DATA_EXPORT_BUILD_QUEUE,
+  DATA_EXPORT_CLEANUP_CRON,
+  DATA_EXPORT_CLEANUP_QUEUE,
   DELIVER_QUEUE,
   HOMEWORK_REMINDERS_CRON,
   HOMEWORK_REMINDERS_QUEUE,
@@ -71,6 +77,7 @@ import {
   USAGE_COUNT_QUEUE,
   USAGE_COUNT_TZ,
   USAGE_RECALCULATE_QUEUE,
+  parseDataExportPayload,
   parseDeliverPayload,
   parseStaffMessagePayload,
   parseUsageRecalculatePayload,
@@ -82,6 +89,7 @@ import { registerStaffLinkMinters } from "./staff-link-minters";
 import { createAlertSender, withCooldown, type AlertSender } from "@/lib/observability/alerts";
 import { buildErrorEvent, reportError } from "@/lib/observability/error-reporter";
 import { runQueueAlerts, thresholdsFromEnv } from "./queue-alerts";
+import { buildDataExport, cleanupDataExports } from "./data-export";
 import { accrueCommissionTenants } from "./commission-accrual";
 import { expireMakeupTenants } from "./makeup-expiry";
 import { syncOverdueTenants } from "./overdue-sync";
@@ -289,6 +297,25 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     if (total.messages > 0) log(`schedule.notices: ${total.notices} notice(s), ${total.messages} message(s) filed`);
   }));
   await boss.schedule(SCHEDULE_NOTICES_QUEUE, SCHEDULE_NOTICES_CRON);
+
+  // Owner's data export (issue #181, ADR 0018): one job per export; retried twice, the last try fails it.
+  await boss.work(DATA_EXPORT_BUILD_QUEUE, { includeMetadata: true }, reported(DATA_EXPORT_BUILD_QUEUE, async ([job]: JobWithMetadata[]) => {
+    const payload = parseDataExportPayload(job.data);
+    if (!payload) {
+      // Never log the data: a malformed job is dropped, not retried.
+      log(`data_export.build: job ${job.id} refused (payload is not { tenantId, exportId, requestedBy })`);
+      return;
+    }
+    const outcome = await buildDataExport({}, payload, { lastAttempt: job.retryCount >= job.retryLimit });
+    log(`data_export.build: ${payload.exportId} ${outcome}`);
+  }));
+  await boss.work(DATA_EXPORT_CLEANUP_QUEUE, reported(DATA_EXPORT_CLEANUP_QUEUE, async () => {
+    const total = await cleanupDataExports(await listActiveTenantIds(), (tenantId, name) =>
+      log(`data_export.cleanup: tenant ${tenantId} failed (${name}), next tenant`),
+    );
+    if (total.expired + total.failed > 0) log(`data_export.cleanup: ${total.expired} export(s) expired, ${total.failed} stuck export(s) failed`);
+  }));
+  await boss.schedule(DATA_EXPORT_CLEANUP_QUEUE, DATA_EXPORT_CLEANUP_CRON);
 
   // Per-IP counters across centers (issue #361, ADR 0017): ended windows deleted every hour.
   await boss.work(SIGNED_OUT_CLEANUP_QUEUE, reported(SIGNED_OUT_CLEANUP_QUEUE, async () => {

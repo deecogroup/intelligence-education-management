@@ -128,6 +128,39 @@ export function parseUsageRecalculatePayload(data: unknown): UsageRecalculatePay
 }
 
 /**
+ * One job per owner's data export (issue #181, ADR 0018 §4): builds the ZIP and files the email.
+ * Payload strictly `{ tenantId, exportId, requestedBy }`, ids only. Retried twice with a backoff;
+ * the job is safe to repeat (it starts again from `running`).
+ */
+export const DATA_EXPORT_BUILD_QUEUE = "data_export.build";
+/**
+ * Scheduled hourly (issue #181): per active tenant, as the system actor, deletes the files of
+ * exports past their 24 hours and fails exports stuck in `queued` or `running` for over 6 hours.
+ * No job data.
+ */
+export const DATA_EXPORT_CLEANUP_QUEUE = "data_export.cleanup";
+export const DATA_EXPORT_CLEANUP_CRON = "7 * * * *";
+/** An export still `queued` or `running` after this many hours is failed, so it cannot block a center for ever. */
+export const DATA_EXPORT_STUCK_HOURS = 6;
+
+/** The only payload of a data_export.build job: ids only. Strict. */
+export const dataExportPayloadSchema = z
+  .object({ tenantId: z.uuid(), exportId: z.uuid(), requestedBy: z.uuid() })
+  .strict();
+export type DataExportPayload = z.infer<typeof dataExportPayloadSchema>;
+
+/** Builds the payload; throws for anything but three uuids. */
+export function dataExportPayload(tenantId: string, exportId: string, requestedBy: string): DataExportPayload {
+  return dataExportPayloadSchema.parse({ tenantId, exportId, requestedBy });
+}
+
+/** Reads a job's data; null when it is not exactly `{ tenantId, exportId, requestedBy }`. */
+export function parseDataExportPayload(data: unknown): DataExportPayload | null {
+  const r = dataExportPayloadSchema.safeParse(data);
+  return r.success ? r.data : null;
+}
+
+/**
  * Queue options. Retries of a channel failure (1, 5, 30 minutes, #80 AC5) are NOT pg-boss
  * retries: the worker records the attempt on the message row and sends a new job with
  * `startAfter` (./backoff.ts), so the row stays the record. pg-boss's own retry only covers an
@@ -245,6 +278,24 @@ export const QUEUES = {
     // The next run an hour later deletes whatever is left; the delete is idempotent.
     retryLimit: 0,
     expireInSeconds: 300,
+    deleteAfterSeconds: 24 * 3600,
+  },
+  [DATA_EXPORT_BUILD_QUEUE]: {
+    // One job per export (singleton key = the export id): the sweep of a lost job is the owner
+    // asking again once the stuck export is failed by the cleanup job.
+    policy: "stately",
+    retryLimit: 2,
+    retryDelay: 60,
+    retryBackoff: true,
+    // The ZIP is built in memory in one run; allow it half an hour.
+    expireInSeconds: 1800,
+    deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [DATA_EXPORT_CLEANUP_QUEUE]: {
+    policy: "singleton",
+    // The next run an hour later does the same work; the cleanup is idempotent.
+    retryLimit: 0,
+    expireInSeconds: 600,
     deleteAfterSeconds: 24 * 3600,
   },
   [QUEUE_ALERTS_QUEUE]: {
