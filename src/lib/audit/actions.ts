@@ -822,6 +822,25 @@ export const AUDIT_ACTIONS = [
   "placement_test.result_saved",
   /** A placement test's result was removed (by who may change it). */
   "placement_test.result_removed",
+  // Vouchers and gifts (#148, migration 0148). Entity = the `voucher` / `enrolment_gift`, branch =
+  // its branch. Metadata: the value, dates, limits, counts and ids; never the code (a usable
+  // discount) nor a gift's description (free text). Restricted as `tuition`: the voucher and gift
+  // readers (owner, branch manager, accountant and sales of the branch) are exactly the tuition
+  // readers. Applying a voucher is part of `enrolment.created` (its `voucherIds`).
+  /** The owner created a voucher code (#148 AC1; a batch writes one entry per code). */
+  "voucher.created",
+  /** The owner changed a voucher's expiry date, usage limit or status (metadata: changed field names, the values after). */
+  "voucher.updated",
+  /** The owner withdrew an active voucher (it stays for history; it can no longer be used). */
+  "voucher.withdrawn",
+  /** The owner deleted a voucher that was never used. */
+  "voucher.deleted",
+  /** A gift was recorded on an enrolment (#148 AC3). */
+  "enrolment_gift.recorded",
+  /** A gift was marked as handed over (final). */
+  "enrolment_gift.given",
+  /** A gift not yet handed over was removed (owner or branch manager). */
+  "enrolment_gift.removed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -941,6 +960,14 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   // Pay and commission report exports (migration 0099): each section's own family.
   "pay_report.exported": "pay",
   "commission_report.exported": "commission",
+  // Vouchers and gifts (migration 0148): the voucher and gift readers are the tuition readers.
+  "voucher.created": "tuition",
+  "voucher.updated": "tuition",
+  "voucher.withdrawn": "tuition",
+  "voucher.deleted": "tuition",
+  "enrolment_gift.recorded": "tuition",
+  "enrolment_gift.given": "tuition",
+  "enrolment_gift.removed": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -1000,6 +1027,8 @@ export const AUDIT_ENTITY_TYPES = [
   "class_assessment",
   "waiting_list_entry",
   "placement_test",
+  "voucher",
+  "enrolment_gift",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -1089,6 +1118,9 @@ export type OverdueOverrideReasonCode = (typeof OVERDUE_OVERRIDE_REASON_CODES)[n
  * changed, never the name's text. `value` = the percent or the amount; `courses` and `branches` =
  * the promotion's course and branch rows (or "all courses").
  */
+/** voucher.updated (#148, migration 0148): the fields the owner may change after creation. */
+export const VOUCHER_AUDIT_FIELDS = ["expiresOn", "usageLimit", "status"] as const;
+
 export const PROMOTION_AUDIT_FIELDS = [
   "name",
   "kind",

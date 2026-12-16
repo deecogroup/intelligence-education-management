@@ -11,6 +11,9 @@ import { authorize } from "@/lib/permissions/map";
 // superseded revision's lines are not discounts any more. A cancelled enrolment's lines still
 // count (the discount was given). Owner, branch managers and accountants of the branch only
 // (`finance_reports`): authorize first, then row security (the tuition family) again.
+// Since migration 0148 (#148) a line is a promotion line or a voucher line; both count here (the
+// query never joins `promotion`), as defaults row 282 says once vouchers are saved as lines. A
+// split by type (#166) groups on `promotion_id is not null` / `voucher_id is not null`.
 
 export type DiscountMonthCell = { month: string; branchId: string; lineCount: number; discountVnd: number };
 export type DiscountMonths = { from: string; to: string; cells: DiscountMonthCell[] };

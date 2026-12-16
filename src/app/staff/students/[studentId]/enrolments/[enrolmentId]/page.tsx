@@ -171,9 +171,9 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
                 <dt className="text-muted-foreground">{t("fields.discounts")}</dt>
                 <dd className="flex flex-col gap-2" data-testid="enrolment-discounts">
                   {view.discounts.map((d) => (
-                    <div key={d.promotionId} data-testid="enrolment-discount">
+                    <div key={d.id} data-testid="enrolment-discount">
                       <span className="flex flex-wrap justify-between gap-x-3">
-                        <span className="break-words">{d.promotionName}</span>
+                        <span className="break-words">{d.voucherId ? t("discountVoucher", { code: d.voucherCode ?? "" }) : d.promotionName}</span>
                         <span className="tabular-nums">−{formatVnd(d.amountVnd)}</span>
                       </span>
                       {d.kind === "sibling" ? (

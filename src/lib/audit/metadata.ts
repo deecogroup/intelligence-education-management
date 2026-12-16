@@ -13,6 +13,7 @@ import {
   PROMOTION_DISCOUNT_TYPES,
   PROMOTION_KINDS,
   PROMOTION_STATUSES,
+  VOUCHER_STATUSES,
   ROOM_BOOKING_PURPOSES,
   FOLLOW_UP_TASK_KINDS,
   FOLLOW_UP_TASK_STATUSES,
@@ -71,6 +72,7 @@ import {
   PORTAL_SIGN_IN_FAILURE_REASONS,
   PRICE_OVERRIDE_REASON_CODES,
   PROMOTION_AUDIT_FIELDS,
+  VOUCHER_AUDIT_FIELDS,
   OVERDUE_OVERRIDE_REASON_CODES,
   SIGN_IN_FAILURE_REASONS,
   SIGN_IN_METHODS,
@@ -558,7 +560,9 @@ export const AUDIT_METADATA_SCHEMAS = {
     reasonCode: z.enum(PRICE_OVERRIDE_REASON_CODES),
     /** The promotions applied (#111), in line order; [] when none. */
     promotionIds: z.array(z.uuid()).max(10),
-    /** Total of the promotion lines (list price - agreed price); 0 when none. */
+    /** The vouchers applied (#148, migration 0148), in line order; absent or [] when none. Never the codes. */
+    voucherIds: z.array(z.uuid()).max(10).optional(),
+    /** Total of the discount lines, promotions and vouchers (list price - agreed price); 0 when none. */
     discountVnd: VND,
     /** The student's status before; a lead becomes enrolled. Not `previousStudentStatus`: person keys must be ids. */
     previousStatus: z.enum(STUDENT_STATUSES),
@@ -1780,6 +1784,42 @@ export const AUDIT_METADATA_SCHEMAS = {
     studentId: z.uuid(),
     assessmentId: z.uuid(),
   },
+  // Vouchers and gifts (#148, migration 0148): restricted as `tuition`. Values, dates, limits and
+  // ids; never the voucher code or a gift's description.
+  "voucher.created": {
+    discountType: z.enum(PROMOTION_DISCOUNT_TYPES),
+    percentBp: PERCENT_BP.nullable(),
+    amountVnd: VND.nullable(),
+    expiresOn: DATE,
+    usageLimit: COUNT,
+    /** How many codes the same form created (1 for a single code). */
+    batchCount: COUNT.optional(),
+  },
+  "voucher.updated": {
+    fields: fieldList(VOUCHER_AUDIT_FIELDS),
+    expiresOn: DATE,
+    usageLimit: COUNT,
+    status: z.enum(VOUCHER_STATUSES),
+    usedCount: COUNT,
+    /** The row's version after the write. */
+    version: COUNT,
+  },
+  "voucher.withdrawn": { usedCount: COUNT, version: COUNT },
+  "voucher.deleted": {
+    discountType: z.enum(PROMOTION_DISCOUNT_TYPES),
+    percentBp: PERCENT_BP.nullable(),
+    amountVnd: VND.nullable(),
+    usageLimit: COUNT,
+  },
+  "enrolment_gift.recorded": {
+    enrolmentId: z.uuid(),
+    /** The gift's value if known (whole đồng). */
+    valueVnd: VND.nullable(),
+    promotionId: z.uuid().nullable(),
+    voucherId: z.uuid().nullable(),
+  },
+  "enrolment_gift.given": { enrolmentId: z.uuid() },
+  "enrolment_gift.removed": { enrolmentId: z.uuid(), valueVnd: VND.nullable() },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

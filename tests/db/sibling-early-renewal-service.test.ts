@@ -177,7 +177,7 @@ describe("createEnrolment and describeDiscountLines", () => {
 
       const seen = await describeDiscountLines(tx, [r.data.id]);
       expect(seen).toEqual([
-        { enrolmentId: r.data.id, promotionId: sib, promotionName: "Ưu đãi sibling (mẫu)", kind: "sibling", amountVnd: Math.round(FEE / 10), conditionEnrolmentId: f.elderEnrolment, conditionStudentName: null, payBy: null, paidInFull: null },
+        { id: expect.any(String), enrolmentId: r.data.id, promotionId: sib, promotionName: "Ưu đãi sibling (mẫu)", kind: "sibling", voucherId: null, voucherCode: null, amountVnd: Math.round(FEE / 10), conditionEnrolmentId: f.elderEnrolment, conditionStudentName: null, payBy: null, paidInFull: null },
       ]);
       await setRequestContext(tx, ctx("owner"));
       expect((await describeDiscountLines(tx, [r.data.id]))[0].conditionStudentName).toBe("Anh chị mẫu (FAKE)");

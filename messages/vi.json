@@ -3101,6 +3101,7 @@
       "earlyRenewal": "Gia hạn sớm, thanh toán đến hết ngày {payBy}",
       "late": "Chưa thanh toán đủ đến hết ngày {payBy}"
     },
+    "discountVoucher": "Mã ưu đãi {code}",
     "fields": {
       "discounts": "Ưu đãi",
       "course": "Khóa học",
@@ -7815,7 +7816,14 @@
       "placement_test_booked": "Đặt lịch kiểm tra đầu vào",
       "placement_test_cancelled": "Hủy lịch kiểm tra đầu vào",
       "placement_test_result_saved": "Lưu kết quả kiểm tra đầu vào",
-      "placement_test_result_removed": "Xóa kết quả kiểm tra đầu vào"
+      "placement_test_result_removed": "Xóa kết quả kiểm tra đầu vào",
+      "voucher_created": "Tạo mã ưu đãi",
+      "voucher_updated": "Sửa mã ưu đãi",
+      "voucher_withdrawn": "Ngừng mã ưu đãi",
+      "voucher_deleted": "Xóa mã ưu đãi",
+      "enrolment_gift_recorded": "Ghi nhận quà tặng",
+      "enrolment_gift_given": "Đã trao quà tặng",
+      "enrolment_gift_removed": "Xóa quà tặng"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -7864,7 +7872,9 @@
       "leave_request_part": "Phần đơn xin nghỉ",
       "class_assessment": "Bài kiểm tra của lớp",
       "waiting_list_entry": "Danh sách chờ",
-      "placement_test": "Lịch kiểm tra đầu vào"
+      "placement_test": "Lịch kiểm tra đầu vào",
+      "voucher": "Mã ưu đãi",
+      "enrolment_gift": "Quà tặng"
     }
   },
   "assessments": {
