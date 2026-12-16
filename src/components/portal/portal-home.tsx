@@ -103,16 +103,17 @@ function NextSessionCard({ data, href, self }: { data: Ready; href: string; self
   const t = useTranslations("portalHome.summary.next");
   const tw = useTranslations("timetable.weekday");
   const tp = useTranslations("portalHome");
+  const ts = useTranslations("portalSchedule");
   const s = data.nextSession;
   return (
     <Card id="next" title={t("title")} icon={<CalendarClockIcon />} href={href} linkLabel={t("link")}>
       {s ? (
         <>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-semibold">
-            <span>{tp("sessions.date", { weekday: tw(String(s.weekday)), date: s.date })}</span>
+            <span>{ts("sessions.date", { weekday: tw(String(s.weekday)), date: s.date })}</span>
             <span className="tabular-nums">{`${s.startTime}–${s.endTime}`}</span>
-            {s.moved && <Badge variant="warning">{tp("sessions.moved")}</Badge>}
-            {s.makeup && <Badge variant="secondary">{tp("sessions.makeup")}</Badge>}
+            {s.moved && <Badge variant="warning">{ts("sessions.moved")}</Badge>}
+            {s.makeup && <Badge variant="secondary">{ts("sessions.makeup")}</Badge>}
           </p>
           <p className="break-words">{s.className}</p>
           <p className="break-words text-muted-foreground">{[s.roomName ?? tp("noRoom"), s.branchName].join(" · ")}</p>
@@ -209,6 +210,11 @@ function BalanceCard({ data, href }: { data: Ready; href: string }) {
           <p className={cn("text-base font-semibold tabular-nums", b.overdueVnd > 0 && "text-destructive")} data-testid="home-balance">
             {b.owedVnd > 0 ? t("owed", { amount: formatVnd(b.owedVnd) }) : b.creditVnd > 0 ? t("credit", { amount: formatVnd(b.creditVnd) }) : t("settled")}
           </p>
+          {b.owedVnd > 0 && b.creditVnd > 0 && (
+            <p className="tabular-nums" data-testid="home-balance-credit">
+              {t("credit", { amount: formatVnd(b.creditVnd) })}
+            </p>
+          )}
           {b.overdueVnd > 0 && (
             <p className="font-medium text-destructive" data-testid="home-balance-overdue">
               {t("overdue", { amount: formatVnd(b.overdueVnd) })}
