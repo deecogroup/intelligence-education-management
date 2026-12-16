@@ -6,6 +6,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { absentNoticesOf, auditEntriesOf, deleteRosterFixture, insertTimetableFixture, SEED, seedUser, type RosterFixture } from "./db";
 import { signIn } from "./sign-in";
 import { uniqueFakePhone } from "./fake-phone";
+import { isoToDmy } from "./date-fields";
 
 // Issue #98: the absent notice. The teacher saves attendance on the phone with one student
 // absent: one notice request is queued for that student only, and saving the same sheet again
@@ -80,7 +81,7 @@ test("office staff choose who receives a student's messages; the teacher cannot"
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/new"));
   await page.getByLabel("Họ tên học viên").fill(name);
-  await page.getByLabel("Ngày sinh").fill("2016-05-04");
+  await page.getByLabel("Ngày sinh").fill(isoToDmy("2016-05-04"));
   await page.getByLabel("Nguồn").fill("Facebook");
   const phone = freshPhone();
   await page.getByLabel("Số điện thoại phụ huynh").fill(`${phone.slice(0, 4)} ${phone.slice(4, 7)} ${phone.slice(7)}`);

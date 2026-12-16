@@ -18,6 +18,7 @@ import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { createEnrolmentAction, quotePriceAction } from "../../actions";
 import { isRedirect, nativeSelect, useFieldErrors } from "../../student-form";
+import { DateInput } from "@/components/ui/date-input";
 
 // Enrol form (issue #34). The course decides the sessions and the list price (AC2); only the
 // owner may type another agreed price, with a reason code (AC3, defaults row 21). An active
@@ -207,7 +208,7 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
             </p>
           )}
         </div>
-        {field("startDate", t("startDate"), <Input id={`${ids}-startDate`} name="startDate" type="date" required defaultValue={prefill?.startDate ?? options.today} {...invalid("startDate")} />)}
+        {field("startDate", t("startDate"), <DateInput id={`${ids}-startDate`} name="startDate" required defaultValue={prefill?.startDate ?? options.today} {...invalid("startDate")} />)}
         {field(
           "salespersonUserId",
           t("salesperson"),

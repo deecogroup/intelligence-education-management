@@ -324,11 +324,16 @@ describe("updateRoomBooking: change and move (#107 AC4)", () => {
       const cancelled = await updateRoomBooking({ tx }, owner(), { id: gone.id, version: 2, ...edit({ note: "x" }) });
       const live = await created(tx, owner(), slot(12, 13));
       const intoPast = await updateRoomBooking({ tx }, owner(), { id: live.id, version: 1, ...edit({ startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString() }) });
-      // Ended: a booking made in the past by the database owner's seed-like insert.
+      // Ended: a booking made in the past by the database owner's seed-like insert. It goes in a room created
+      // here (no sessions), so the result does not depend on the time of day vs seed class sessions (#479).
+      const [quiet] = await rows<{ id: string }>(
+        tx,
+        sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, 'Phòng mẫu trống', 10) returning id::text`,
+      );
       const [ended] = await rows<{ id: string }>(
         tx,
         sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, people_count)
-            values (${A.id}, ${B1}, ${R101.id}, now() - interval '3 hours', now() - interval '2 hours', 'event', 3) returning id::text`,
+            values (${A.id}, ${B1}, ${quiet.id}, now() - interval '3 hours', now() - interval '2 hours', 'event', 3) returning id::text`,
       );
       const endedUpdate = await updateRoomBooking({ tx }, owner(), { id: ended.id, version: 1, ...edit({ note: "x" }) });
       const endedCancel = await cancelRoomBooking({ tx }, owner(), { id: ended.id, version: 1 });

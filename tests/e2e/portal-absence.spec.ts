@@ -11,6 +11,7 @@ import {
 } from "./db";
 import { grantPortalConsentIfAsked, portalSignIn, unknownFakePhone } from "./portal";
 import { randomTestIp } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Issue #97: a parent opens "Báo vắng" from the bottom navigation, picks a child (switcher, AC1),
 // the dates and a reason, sees the sessions that would be missed before confirming (AC2), and
@@ -41,7 +42,7 @@ async function expectNoHorizontalScroll(page: Page) {
 async function expectTouchTargets(page: Page) {
   if (page.viewportSize()!.width > 400) return;
   const form = page.getByTestId("absence-form");
-  for (const el of await form.locator('[data-testid="absence-reason"], input:not([type="radio"]), textarea, button').all()) {
+  for (const el of await form.locator('[data-testid="absence-reason"], input:not([type="radio"]):not([type="hidden"]), textarea, button').all()) {
     const box = (await el.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
@@ -90,11 +91,11 @@ test("a parent previews the sessions, sends the report and gets a confirmation q
   await expect(page).toHaveURL(url(baseURL, "/portal/absence"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Báo vắng");
   await expect(page.getByRole("combobox", { name: "Báo vắng cho" })).toHaveText(first.fullName);
-  await expect(page.getByLabel("Từ ngày")).toHaveValue(localDay(new Date()));
+  await expect(page.getByLabel("Từ ngày")).toHaveValue(isoToDmy(localDay(new Date())));
 
   // AC1, AC2: dates and a reason, then the sessions before confirming (the cancelled one is not listed).
-  await page.getByLabel("Từ ngày").fill(day0);
-  await page.getByLabel("Đến ngày").fill(day2);
+  await page.getByLabel("Từ ngày").fill(isoToDmy(day0));
+  await page.getByLabel("Đến ngày").fill(isoToDmy(day2));
   await reason(page, "Ốm").click();
   await page.getByLabel("Ghi chú thêm").fill(NOTE);
   await expect(page.getByRole("button", { name: "Gửi báo vắng" })).toHaveCount(0);
@@ -112,9 +113,9 @@ test("a parent previews the sessions, sends the report and gets a confirmation q
   await shot(page, info, "form-preview");
 
   // Changing a date drops the preview: the parent confirms only what they have seen.
-  await page.getByLabel("Đến ngày").fill(day0);
+  await page.getByLabel("Đến ngày").fill(isoToDmy(day0));
   await expect(page.getByTestId("absence-preview")).toHaveCount(0);
-  await page.getByLabel("Đến ngày").fill(day2);
+  await page.getByLabel("Đến ngày").fill(isoToDmy(day2));
   await page.getByRole("button", { name: "Xem buổi học" }).click();
   await expect(items).toHaveCount(2);
 
@@ -141,7 +142,7 @@ test("a parent previews the sessions, sends the report and gets a confirmation q
   await expect(page).toHaveURL(url(baseURL, `/portal/absence?child=${second.id}`));
   await expect(page.getByRole("combobox", { name: "Báo vắng cho" })).toHaveText(second.fullName);
   const later = addDays(day0, 30);
-  await page.getByLabel("Từ ngày").fill(later);
+  await page.getByLabel("Từ ngày").fill(isoToDmy(later));
   await reason(page, "Lý do khác").click();
   await expect(page.getByLabel("Lý do cụ thể")).toBeVisible();
   await page.getByRole("button", { name: "Xem buổi học" }).click();
@@ -195,7 +196,7 @@ test("a student reports for themself; a session that has started is refused with
   const day1 = localDay(f.sessions[0].startsAt);
   await expect(refusal).toBeFocused();
   await page.getByRole("button", { name: "Báo vắng từ ngày mai" }).click();
-  await expect(page.getByLabel("Từ ngày")).toHaveValue(day1);
+  await expect(page.getByLabel("Từ ngày")).toHaveValue(isoToDmy(day1));
   await expect(page.getByRole("heading", { name: "Buổi học sẽ vắng" })).toBeFocused();
   await expect(page.getByTestId("absence-session")).toHaveCount(1);
   await page.getByRole("button", { name: "Gửi báo vắng" }).click();

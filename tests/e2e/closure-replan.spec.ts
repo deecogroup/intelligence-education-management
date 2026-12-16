@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { CENTER_A, centerUrl } from "./center-url";
 import { deleteClassesCoded, deleteHolidays, SEED } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Closure re-plan (issue #102) on the seeded fake center A, at 375 and 1280 px. A branch manager
 // makes a class (24 sessions, Mondays and Wednesdays) and a second class of the same teacher that
@@ -69,7 +70,7 @@ async function createClass(page: Page, baseURL: string | undefined, code: string
   await pick(page, dialog, "Khóa học", starters.name);
   await dialog.getByLabel("Mã lớp").fill(code);
   await dialog.getByLabel("Tên lớp").fill("Lớp Nghỉ Lễ E2E");
-  await dialog.getByLabel("Ngày khai giảng").fill(opts.startDate);
+  await dialog.getByLabel("Ngày khai giảng").fill(isoToDmy(opts.startDate));
   for (const [i, slot] of opts.slots.entries()) {
     if (i > 0) await dialog.getByRole("button", { name: "Thêm khung giờ" }).click();
     const group = dialog.getByRole("group", { name: `Khung giờ ${i + 1}` });
@@ -103,8 +104,8 @@ test("a branch manager adds a closure, previews and confirms the move, clears th
   await page.getByRole("button", { name: "Thêm ngày nghỉ" }).first().click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Tên ngày nghỉ").fill(closure);
-  await form.getByLabel("Từ ngày").fill(m1);
-  await form.getByLabel("Đến ngày").fill(plus(m1, 2));
+  await form.getByLabel("Từ ngày").fill(isoToDmy(m1));
+  await form.getByLabel("Đến ngày").fill(isoToDmy(plus(m1, 2)));
   await form.getByRole("button", { name: "Lưu" }).click();
   const impact = page.getByTestId("replan-dialog");
   await expect(impact).toBeVisible();

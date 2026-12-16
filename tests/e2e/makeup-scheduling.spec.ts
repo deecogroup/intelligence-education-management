@@ -17,6 +17,7 @@ import {
   type RosterFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Scheduling a make-up credit (issue #126) on the seeded fake center A, at 375 px and 1280 px.
 // Each test has a home class (a session that started 20 minutes ago, two students excused) and a target class
@@ -172,7 +173,7 @@ test("a separate lesson: the teacher opens the make-up sheet from the timetable,
     await section(page).getByTestId("makeup-schedule").click();
     const dialog = page.getByTestId("makeup-dialog");
     await dialog.getByTestId("makeup-tab-separate").click();
-    await dialog.getByTestId("makeup-date").fill(at.date);
+    await dialog.getByTestId("makeup-date").fill(isoToDmy(at.date));
     await dialog.getByTestId("makeup-time").fill(at.time);
     await dialog.getByTestId("makeup-minutes").fill("60");
     // Phone and desktop run in parallel: each takes a different free room.

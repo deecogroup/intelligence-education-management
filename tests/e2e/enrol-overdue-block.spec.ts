@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOfEntity, deleteEnrolmentsOf, deleteScheduleFixture, insertScheduleFixture, SEED, seedUser, type ScheduleFixture } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Issue #120: a student with overdue tuition cannot be enrolled by sales; the owner or a branch
 // manager goes ahead with a reason (audited), at 375 px and 1280 px. Fake student with one
@@ -70,7 +71,7 @@ test("a branch manager goes ahead with a reason; the override is audited (AC2)",
   await page.goto(enrolUrl(baseURL, f.studentId));
   await expect(page.getByTestId("enrol-overdue")).toBeVisible();
   await page.getByLabel("Khóa học").selectOption(courseId);
-  await page.getByLabel("Ngày bắt đầu").fill(NEW_START);
+  await page.getByLabel("Ngày bắt đầu").fill(isoToDmy(NEW_START));
   await page.getByRole("button", { name: "Cho phép ghi danh" }).click();
   const dialog = page.getByTestId("enrol-overdue-dialog");
   await expect(dialog).toBeVisible();

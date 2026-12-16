@@ -12,6 +12,7 @@ import { auditEntriesOf, auditEntriesTagged, auditMarker, deleteLeadAssignmentFi
 import { signIn, signInTagged } from "./sign-in";
 import { localDaysFromNow } from "./local-date";
 import { uniqueFakePhone } from "./fake-phone";
+import { isoToDmy } from "./date-fields";
 
 // Issue #108: sales add a lead and move it through the pipeline; the accountant reads only; HR and
 // teachers are refused. The board is a column per stage at 1280 px and a stage tab strip at
@@ -68,7 +69,7 @@ async function addLead(
   await page.getByLabel("Mục tiêu học").fill("Giao tiếp cơ bản");
   if (f.note) await page.getByLabel("Ghi chú").fill(f.note);
   if (f.followUp)
-    await page.getByLabel("Ngày liên hệ tiếp theo").fill(f.followUp);
+    await page.getByLabel("Ngày liên hệ tiếp theo").fill(isoToDmy(f.followUp));
   // An existing parent is shown by name and cannot be retyped, so only a new parent gets a name.
   if (f.parent) await page.getByLabel("Họ tên phụ huynh").fill(f.parent);
 }

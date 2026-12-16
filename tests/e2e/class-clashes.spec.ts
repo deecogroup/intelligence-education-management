@@ -4,6 +4,7 @@ import { formatDate, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deleteClassesCoded, deleteRoomBookingFixtures, insertRoomSessionFixture, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Clash panel of the create-class form (issue #100) on the seeded fake center A, at phone (375 px)
 // and desktop (1280 px). A branch manager sees a teacher clash (named, same branch), a room double
@@ -70,7 +71,7 @@ async function fillForm(page: Page, info: TestInfo, o: { code: string; teacher: 
   await pick(page, dialog, "Khóa học", starters.name);
   await dialog.getByLabel("Mã lớp").fill(o.code);
   await dialog.getByLabel("Tên lớp").fill(`Lớp Kiểm Thử Trùng Lịch (mẫu)`);
-  await dialog.getByLabel("Ngày khai giảng").fill(START());
+  await dialog.getByLabel("Ngày khai giảng").fill(isoToDmy(START()));
   const slot1 = dialog.getByRole("group", { name: "Khung giờ 1" });
   await pick(page, slot1, "Thứ", "Thứ Hai");
   await slot1.getByLabel("Giờ bắt đầu").fill(w.start);

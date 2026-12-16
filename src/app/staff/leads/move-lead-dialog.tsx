@@ -6,12 +6,12 @@ import { useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { LEAD_LOST_REASONS, LEAD_NOTE_MAX, type LeadLostReason, type LeadStage } from "@/db/schema";
 import type { AppError, Result } from "@/lib/errors";
 import { moveLeadAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 // Move a lead (issue #108 AC3): stage, a reason when lost, a note for the history and a next
 // follow-up date. "Enrolled" is not offered: an enrolment moves the lead there by itself.
@@ -191,13 +191,12 @@ export function MoveLeadDialog({
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-followup`}>{t("move.nextFollowUp")}</Label>
-            <Input
+            <DateInput
               id={`${ids}-followup`}
-              type="date"
               min={today}
               value={clearFollowUp ? "" : followUp}
               disabled={clearFollowUp}
-              onChange={(e) => setFollowUp(e.target.value)}
+              onValueChange={(v) => { setFollowUp(v); setError(null); }}
               aria-invalid={fieldError("nextFollowUpDate") ? true : undefined}
               aria-describedby={fieldError("nextFollowUpDate") ? `${ids}-followup-error` : undefined}
               data-testid="move-follow-up"

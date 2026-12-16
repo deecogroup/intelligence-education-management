@@ -16,6 +16,7 @@ import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { createPayRatesAction, previewPayRateAction, updatePayRateAction } from "./actions";
 import { PreviewResult, type Sample } from "./preview-panel";
+import { DateInput } from "@/components/ui/date-input";
 
 const ALL = "all";
 
@@ -279,13 +280,12 @@ export function AddRateDialog({ screen, sample }: { screen: PayRatesScreen; samp
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-from`}>{t("form.effectiveFrom")}</Label>
-            <Input
+            <DateInput
               id={`${ids}-from`}
-              type="date"
               data-testid="pay-rate-from"
               className="max-w-56"
               value={draft.effectiveFrom}
-              onChange={(e) => set({ effectiveFrom: e.target.value })}
+              onValueChange={(v) => set({ effectiveFrom: v })}
               aria-invalid={fe("effectiveFrom") ? true : undefined}
               aria-describedby={`${ids}-from-help ${errId("effectiveFrom") ?? ""}`.trim()}
             />
@@ -393,7 +393,7 @@ export function EditRateDialog({ rate, screen, onClose }: { rate: PayRateItem; s
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-from`}>{t("form.effectiveFrom")}</Label>
-            <Input id={`${ids}-from`} type="date" data-testid="pay-rate-from" className="max-w-56" value={from} onChange={(e) => setFrom(e.target.value)} aria-invalid={fe("effectiveFrom") ? true : undefined} />
+            <DateInput id={`${ids}-from`} data-testid="pay-rate-from" className="max-w-56" value={from} onValueChange={(v) => { setFrom(v); setError(null); }} aria-invalid={fe("effectiveFrom") ? true : undefined} />
             {fe("effectiveFrom") && <p className="text-xs text-destructive">{te(fe("effectiveFrom") as never)}</p>}
             <BackdatedWarning effectiveFrom={from} lastApprovedEnd={screen.lastApprovedPeriodEnd} />
           </div>

@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { CENTER_A, centerUrl } from "./center-url";
 import { deleteClassesCoded, deleteHolidays, insertHoliday, SEED } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Session generation and the class detail (issue #38) on the seeded fake center A, at 375 and
 // 1280 px: a branch manager creates a far-future class and sees its 24 sessions, a center-wide
@@ -71,7 +72,7 @@ test("a branch manager creates a class and sees its sessions, the closed day ski
   await dialog.getByLabel("Tên lớp").fill("Lớp Sinh Buổi E2E");
   const y = year(info);
   // Monday 01/01; the test closed the whole center on Wednesday 03/01.
-  await dialog.getByLabel("Ngày khai giảng").fill(`${y}-01-01`);
+  await dialog.getByLabel("Ngày khai giảng").fill(isoToDmy(`${y}-01-01`));
   const slot1 = dialog.getByRole("group", { name: "Khung giờ 1" });
   await pick(page, slot1, "Thứ", "Thứ Hai");
   await slot1.getByLabel("Giờ bắt đầu").fill("18:00");

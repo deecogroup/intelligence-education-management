@@ -62,6 +62,15 @@ describe("TrendLine", () => {
     expect(out).toContain("Tháng hiện tại chưa kết thúc");
     expect(out).toContain("border-dashed");
   });
+  it("anchors the printed values of the first and last month to the plot edge so they never overflow the chart", () => {
+    const last = html([group("1", 10, 2), group("2", 20, 4), group("3", 30, 6, { current: true })]);
+    expect(last).toContain("translate(-100%");
+    expect(last).toContain("left:100%");
+    const first = html([group("1", 10, 2, { current: true }), group("2", 20, 4)]);
+    expect(first).toContain("translate(0%");
+    const middle = html([group("1", 10, 2), group("2", 20, 4, { current: true }), group("3", 30, 6)]);
+    expect(middle).toContain("translate(-50%");
+  });
   it("shows a month without a target as plain text and never draws more than three series", () => {
     const out = html([group("1", 10, 2, { href: null })]);
     expect(out).toContain('role="img"');

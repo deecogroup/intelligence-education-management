@@ -18,6 +18,7 @@ import {
 } from "./db";
 import { uniqueFakePhone } from "./fake-phone";
 import { signIn, signInTagged } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Message log (issue #131) on the seeded fake center A, at 375 px and 1280 px. Each project (phone, desktop) builds its
 // own fake students and messages (the projects run in parallel), cleans them up, and removes the message.* audit entries
@@ -122,8 +123,8 @@ test("owner filters by status, type and date and sees totals; the list shows a m
   // Date filter (tenant-local days): today only leaves out the message of 5 days ago.
   await page.goto(list());
   const today = localToday();
-  await page.getByLabel("Từ ngày").fill(today);
-  await page.getByLabel("Đến ngày").fill(today);
+  await page.getByLabel("Từ ngày").fill(isoToDmy(today));
+  await page.getByLabel("Đến ngày").fill(isoToDmy(today));
   await page.getByRole("button", { name: "Lọc" }).click();
   await expect(totals).toHaveAttribute("data-count", "2");
   await expect(totals).toHaveAttribute("data-cost", "300");

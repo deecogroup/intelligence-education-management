@@ -6,7 +6,6 @@ import { useRateText } from "@/components/pay-rates/rate-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { isIsoDay } from "@/features/pay-rates/form";
@@ -14,6 +13,7 @@ import type { PayRatesScreen, RatePreview } from "@/features/pay-rates/service";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { previewPayRateAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 /** The sample session as chosen: a branch, a course ("" = no course-specific rate) and a day. */
 export type Sample = { branchId: string; courseId: string; day: string };
@@ -128,7 +128,7 @@ export function PreviewPanel({ screen, sample, onSample }: { screen: PayRatesScr
           )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-day`}>{t("preview.day")}</Label>
-            <Input id={`${ids}-day`} type="date" data-testid="pay-rate-preview-day" value={sample.day} onChange={(e) => set({ day: e.target.value })} />
+            <DateInput id={`${ids}-day`} data-testid="pay-rate-preview-day" value={sample.day} onValueChange={(v) => set({ day: v })} />
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
             <Button type="submit" size="lg" className="w-full md:h-10 md:w-auto md:px-4 md:text-sm" disabled={pending} data-testid="pay-rate-preview-run">

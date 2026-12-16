@@ -4,6 +4,7 @@ import { formatDate, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { deleteRosterFixture, insertRosterFixture, SEED, type RosterFixture } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Class roster (issue #39) on the seeded fake center A, at 375 and 1280 px: a branch manager
 // finds a student by a name typed without accents, adds them from today (AC1, AC2), passes the
@@ -78,7 +79,7 @@ test("a branch manager adds a student found without accents, from today, then se
   await dialog.getByRole("checkbox", { name: new RegExp(nhung.code) }).check();
   await expect(dialog.getByTestId("roster-selected")).toHaveText("Đã chọn 1 học viên");
   // AC2: the class started on 02/11/2026, so the default joined date is today.
-  await expect(dialog.getByLabel("Ngày vào lớp")).toHaveValue(TODAY);
+  await expect(dialog.getByLabel("Ngày vào lớp")).toHaveValue(isoToDmy(TODAY));
   await shot(page, info, "add-dialog");
   await dialog.getByRole("button", { name: "Thêm 1 học viên" }).click();
   await expect(dialog).toBeHidden();
@@ -95,11 +96,11 @@ test("a branch manager adds a student found without accents, from today, then se
   await row.getByRole("button", { name: `Cho ${nhung.fullName} rời lớp` }).click();
   const remove = page.getByRole("dialog");
   await expect(remove.getByRole("heading", { name: `Cho ${nhung.fullName} rời lớp?` })).toBeVisible();
-  await expect(remove.getByLabel("Ngày rời lớp")).toHaveValue(TODAY);
-  await remove.getByLabel("Ngày rời lớp").fill("2026-11-01");
+  await expect(remove.getByLabel("Ngày rời lớp")).toHaveValue(isoToDmy(TODAY));
+  await remove.getByLabel("Ngày rời lớp").fill(isoToDmy("2026-11-01"));
   await remove.getByRole("button", { name: "Cho rời lớp" }).click();
   await expect(remove.getByText(`Ngày rời lớp không được trước ngày vào lớp (${formatDate(TODAY)}). Vui lòng chọn ngày khác.`)).toBeVisible();
-  await remove.getByLabel("Ngày rời lớp").fill(TODAY);
+  await remove.getByLabel("Ngày rời lớp").fill(isoToDmy(TODAY));
   await shot(page, info, "remove-dialog");
   await remove.getByRole("button", { name: "Cho rời lớp" }).click();
   await expect(remove).toBeHidden();

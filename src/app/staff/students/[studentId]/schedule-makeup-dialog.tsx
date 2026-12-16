@@ -20,6 +20,8 @@ import type { AppError, Result } from "@/lib/errors";
 import { daysInclusive, formatDate, fromLocalInput, todayIn } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import { getMakeupOptionsAction, getSeparateMakeupOptionsAction, scheduleMakeupAction } from "../makeup-actions";
+import { DateInput } from "@/components/ui/date-input";
+import { TimeInput } from "@/components/ui/time-input";
 
 // Schedule a make-up credit (issue #126 AC1-AC3, AC5): a modal at 1280 px and a full-screen sheet at
 // 375 px. Tab "Buổi học cùng khóa": the server's list (same course, same lesson first, free seats),
@@ -456,11 +458,11 @@ export function ScheduleMakeupDialog({
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor={`${ids}-date`}>{t("separate.date")}</Label>
-                      <Input id={`${ids}-date`} type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} data-testid="makeup-date" />
+                      <DateInput id={`${ids}-date`} min={today} value={date} onValueChange={(v) => setDate(v)} data-testid="makeup-date" />
                     </div>
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor={`${ids}-time`}>{t("separate.time")}</Label>
-                      <Input id={`${ids}-time`} type="time" value={time} onChange={(e) => setTime(e.target.value)} data-testid="makeup-time" />
+                      <TimeInput id={`${ids}-time`} value={time} onValueChange={(v) => setTime(v)} data-testid="makeup-time" />
                     </div>
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor={`${ids}-minutes`}>{t("separate.minutes")}</Label>

@@ -17,6 +17,7 @@ import {
   updateGuardianLinkAction,
 } from "../../actions";
 import { nativeSelect, useFieldErrors } from "../../student-form";
+import { DateInput } from "@/components/ui/date-input";
 
 // Parents and consent panels of the student edit screen (issue #33 AC2, AC4, AC5).
 
@@ -341,7 +342,7 @@ export function ConsentPanel({
             {!minor && <option value="">{t("consent.studentSelf")}</option>}
           </select>,
         )}
-        {field("date", t("consent.date"), <Input id={`${ids}-date`} name="date" type="date" max={today} defaultValue={today} {...invalid("date")} />)}
+        {field("date", t("consent.date"), <DateInput id={`${ids}-date`} name="date" max={today} defaultValue={today} {...invalid("date")} />)}
         <div className="flex flex-col gap-2 lg:col-span-2">
           <div>
             <Button type="submit" disabled={pending}>

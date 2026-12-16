@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toaster";
@@ -13,6 +12,9 @@ import { LEAVE_REASON_MAX_LENGTH, type LeavePreview } from "@/features/leave/typ
 import type { AppError } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { leaveRangeText } from "@/features/leave/format";
+import { DateInput } from "@/components/ui/date-input";
+import { isIsoDate } from "@/lib/format/date-time-input";
+import { TimeInput } from "@/components/ui/time-input";
 
 // The teacher's leave form (issue #104 AC1, AC7). Phone-first, one column, one-handed: big
 // controls, the main action at the bottom. Step 1 fills the days (whole or part days) and the
@@ -117,11 +119,11 @@ export function LeaveForm({ today, timeZone }: { today: string; timeZone: string
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${ids}-from`}>{t("form.from")}</Label>
-          <Input id={`${ids}-from`} type="date" value={startsOn} required onChange={(e) => { setStartsOn(e.target.value); if (e.target.value > endsOn) setEndsOn(e.target.value); edited(); }} aria-invalid={dateError || undefined} />
+          <DateInput id={`${ids}-from`} value={startsOn} required onValueChange={(v) => { setStartsOn(v); if (isIsoDate(v) && (endsOn === "" || (isIsoDate(endsOn) && v > endsOn))) setEndsOn(v); edited(); }} aria-invalid={dateError || undefined} />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${ids}-to`}>{t("form.to")}</Label>
-          <Input id={`${ids}-to`} type="date" value={endsOn} min={startsOn} required onChange={(e) => { setEndsOn(e.target.value); edited(); }} aria-invalid={dateError || undefined} />
+          <DateInput id={`${ids}-to`} value={endsOn} min={startsOn} required onValueChange={(v) => { setEndsOn(v); edited(); }} aria-invalid={dateError || undefined} />
         </div>
       </div>
       {dateError && (
@@ -145,11 +147,11 @@ export function LeaveForm({ today, timeZone }: { today: string; timeZone: string
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor={`${ids}-st`}>{t("form.startsTime")}</Label>
-              <Input id={`${ids}-st`} type="time" value={startsTime} onChange={(e) => { setStartsTime(e.target.value); edited(); }} aria-invalid={timeError || undefined} />
+              <TimeInput id={`${ids}-st`} value={startsTime} onValueChange={(v) => { setStartsTime(v); edited(); }} aria-invalid={timeError || undefined} />
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor={`${ids}-et`}>{t("form.endsTime")}</Label>
-              <Input id={`${ids}-et`} type="time" value={endsTime} onChange={(e) => { setEndsTime(e.target.value); edited(); }} aria-invalid={timeError || undefined} />
+              <TimeInput id={`${ids}-et`} value={endsTime} onValueChange={(v) => { setEndsTime(v); edited(); }} aria-invalid={timeError || undefined} />
             </div>
           </div>
           <p className="text-xs text-muted-foreground">{t("form.timesHint")}</p>

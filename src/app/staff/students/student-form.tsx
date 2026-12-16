@@ -11,6 +11,7 @@ import { GUARDIAN_RELATIONSHIPS, MESSAGE_RECIPIENTS, STUDENT_STATUSES } from "@/
 import type { AppError, Result } from "@/lib/errors";
 import { normalizeVnPhone } from "@/lib/phone";
 import { createStudentAction, lookupParentPhoneAction, updateStudentAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 // Add / edit student form (issue #33). Desktop-first two columns, one column on phones.
 // Errors are codes from the server, shown next to their fields in Vietnamese (AC7).
@@ -161,7 +162,7 @@ export function StudentForm({
       <fieldset className="grid gap-4 rounded-lg border p-4 lg:grid-cols-2">
         <legend className="px-1 text-base font-semibold">{t("form.studentSection")}</legend>
         {field("fullName", t("form.fullName"), <Input id={`${ids}-fullName`} name="fullName" autoComplete="off" required maxLength={120} defaultValue={values?.fullName} {...invalid("fullName")} />)}
-        {field("dateOfBirth", t("form.dateOfBirth"), <Input id={`${ids}-dateOfBirth`} name="dateOfBirth" type="date" defaultValue={values?.dateOfBirth} {...invalid("dateOfBirth")} />)}
+        {field("dateOfBirth", t("form.dateOfBirth"), <DateInput id={`${ids}-dateOfBirth`} name="dateOfBirth" defaultValue={values?.dateOfBirth} {...invalid("dateOfBirth")} />)}
         {field("school", t("form.school"), <Input id={`${ids}-school`} name="school" maxLength={120} defaultValue={values?.school} {...invalid("school")} />)}
         {field("grade", t("form.grade"), <Input id={`${ids}-grade`} name="grade" maxLength={30} defaultValue={values?.grade} {...invalid("grade")} />)}
         {field("level", t("form.level"), <Input id={`${ids}-level`} name="level" maxLength={60} defaultValue={values?.level} {...invalid("level")} />)}

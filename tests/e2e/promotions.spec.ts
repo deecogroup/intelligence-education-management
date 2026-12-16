@@ -4,6 +4,7 @@ import { todayIn } from "../../src/lib/format/date";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import { auditEntriesOf, bumpPromotionVersion, deletePromotionsNamed, deniedEntriesOf, insertPromotionFixture, promotionNamed, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Promotions (issue #110, defaults rows 36, 56, 126, 191-193) on the seeded fake center A, at 375 px and 1280 px.
 // - AC1, AC3, AC5, AC7: the owner creates a promotion for all courses and branches with a usage limit, saves it as
@@ -68,7 +69,7 @@ test("AC1, AC3, AC5, AC7: the owner creates a promotion for all courses and bran
   await dialog.getByTestId("promotion-name-input").fill(n);
   await dialog.getByTestId("promotion-percent").fill("12,5");
   await dialog.getByTestId("promotion-all-branches").check();
-  await dialog.getByTestId("promotion-valid-to").fill(shiftDay(TODAY, 30));
+  await dialog.getByTestId("promotion-valid-to").fill(isoToDmy(shiftDay(TODAY, 30)));
   await dialog.getByTestId("promotion-usage-limit").fill("5");
   await dialog.getByTestId("promotion-combinable").check();
   await shot(page, info, "promotion-form");
