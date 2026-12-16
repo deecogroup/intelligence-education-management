@@ -6,7 +6,7 @@
 // Used by scripts/db/seed.mts and the DB test suite setup.
 import { createHash, randomBytes } from "node:crypto";
 import { hash } from "@node-rs/argon2";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../../src/db/client";
 import { maskPhone } from "../../src/lib/phone";
 import {
@@ -62,6 +62,7 @@ import {
   referral,
   renewal,
   renewalRule,
+  placementTest,
   room,
   roomBooking,
   salesTarget,
@@ -163,6 +164,7 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
         await seedScheduleChanges(tx, t);
         await seedWeek4(tx, t);
         await seedStudentCare(tx, t);
+        await seedPlacementTests(tx, t);
         await seedPay(tx, t);
         await seedMessages(tx, t);
       },
@@ -630,6 +632,31 @@ async function seedStudentCare(tx: Tx, t: SeedTenant): Promise<void> {
       });
     }
   }
+}
+
+/**
+ * Placement tests (#165, 0147), entered as the owner: one per branch for that branch's first lead,
+ * without a result and without a teacher (no busy slot), so the table has rows in both branches
+ * (tenancy and branch-isolation suites). Branch 2 uses seedStaffTime's placement_test booking;
+ * branch 1 gets its own on the same Sunday, in Phòng 102, clear of every class and booking.
+ */
+async function seedPlacementTests(tx: Tx, t: SeedTenant): Promise<void> {
+  const tenantId = t.id;
+  const [b1, b2] = t.branches.map((b) => b.id);
+  const [, r2] = t.records.schedule.rooms;
+  const lead = (branchId: string) => t.records.growth.leads.find((l) => l.branchId === branchId)!.studentId;
+  const [own] = await tx
+    .insert(roomBooking)
+    .values({ tenantId, branchId: b1, roomId: r2.id, startsAt: new Date("2026-11-29T04:00:00Z"), endsAt: new Date("2026-11-29T05:00:00Z"), purpose: "placement_test", peopleCount: 1, note: null })
+    .returning({ id: roomBooking.id });
+  const [shared] = await tx
+    .select({ id: roomBooking.id })
+    .from(roomBooking)
+    .where(and(eq(roomBooking.tenantId, tenantId), eq(roomBooking.branchId, b2), eq(roomBooking.purpose, "placement_test")));
+  await tx.insert(placementTest).values([
+    { tenantId, branchId: b1, studentId: lead(b1), roomBookingId: own.id, createdBy: t.users.find((u) => u.role === "owner")!.id },
+    { tenantId, branchId: b2, studentId: lead(b2), roomBookingId: shared.id, createdBy: t.users.find((u) => u.role === "owner")!.id },
+  ]);
 }
 
 /**

@@ -810,6 +810,18 @@ export const AUDIT_ACTIONS = [
    * branch and metadata rules as `message.approved`. Not restricted.
    */
   "message.discarded",
+  // Placement tests (#165, migration 0147). Entity = the `placement_test`, branch = its branch.
+  // Metadata: ids, UTC instants, the lead's stage move, changed field names; never a score, a
+  // level, a comment, the scale's label, a name or free text (results of minors stay on their
+  // rows). Not restricted. The booking itself also writes room_booking.created / .cancelled.
+  /** Owner, branch manager or sales booked a lead into a room for a placement test (#165 AC1). */
+  "placement_test.booked",
+  /** A placement test without a result was cancelled (its booking was cancelled; the row stays). */
+  "placement_test.cancelled",
+  /** A placement test's result was entered or changed (#165 AC2; the assigned teacher too, AC3). */
+  "placement_test.result_saved",
+  /** A placement test's result was removed (by who may change it). */
+  "placement_test.result_removed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -987,6 +999,7 @@ export const AUDIT_ENTITY_TYPES = [
   "leave_request_part",
   "class_assessment",
   "waiting_list_entry",
+  "placement_test",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

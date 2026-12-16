@@ -1482,6 +1482,11 @@ describe("SECURITY DEFINER inventory", () => {
       // 0063 (#115 AC3): true/false only; the signed-in teacher's class and its roster, past the
       // TO iem_app teacher restriction on class_enrolment (tenant and branch policies still apply).
       "app_teacher_class_student(p_class_id uuid, p_student_id uuid)",
+      // 0147 (#165 AC3): the signed-in teacher's own placement tests in a window (refuses any other
+      // role first), with the lead's code and name only; bound by the tenant and branch policies and
+      // by room_booking_teacher_select / placement_test_select (their own bookings).
+      "app_teacher_placement_tests(p_from timestamp with time zone, p_to timestamp with time zone)",
+      // 0063 (#115 AC3), as app_teacher_class_student above: true/false only.
       "app_teacher_teaches_student(p_student_id uuid)",
       // 0005, a definer since 0086 (#76): reads teacher_busy_slot.source_type/source_id, which the
       // app no longer may (defaults row 35); the class_session policies still decide the details.
@@ -1677,6 +1682,10 @@ describe("SECURITY DEFINER inventory", () => {
     // Added by 0094_trial_booking: pinned, callable by the app, writing (volatile).
     expect(r.filter((x) => x.name.startsWith("app_trial_sync_done(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
       [pinned, true, "v"],
+    ]);
+    // Added by 0147_placement_tests (#165): pinned, callable by the app, read-only (stable).
+    expect(r.filter((x) => x.name.startsWith("app_teacher_placement_tests(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
+      [pinned, true, "s"],
     ]);
     // Trigger functions are not callable by the app.
     for (const f of r.filter((x) => x.name.endsWith("_guard()") || x.name.endsWith("_sync()"))) {
