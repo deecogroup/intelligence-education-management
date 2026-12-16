@@ -168,6 +168,9 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // (the teacher's phone screens sit under /teacher/classes); HR is refused (AC3), another teacher's class is a 404 (AC4).
   "/staff/classes/[classId]/assessments": { action: "read", resource: "class_assessments" },
   "/staff/classes/[classId]/assessments/[assessmentId]": { action: "read", resource: "class_assessments" },
+  // Placement tests (issue #165): the teacher's own page lists only the tests they lead; the owner, branch managers, sales and
+  // the accountant read (they are pointed to the lead list); HR is refused (AC3).
+  "/teacher/placement-tests": { action: "read", resource: "placement_tests" },
   "/teacher/classes/[classId]/assessments": { action: "read", resource: "class_assessments" },
   "/teacher/classes/[classId]/assessments/[assessmentId]": { action: "read", resource: "class_assessments" },
 };

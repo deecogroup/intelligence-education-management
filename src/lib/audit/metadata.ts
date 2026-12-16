@@ -181,6 +181,9 @@ const CLASS_ASSESSMENT_METADATA = {
   assessedOn: DATE,
   maxScore: z.string().regex(/^(?!0+(\.0+)?$)\d{1,4}(\.\d{1,2})?$/),
 };
+/** Result fields of a placement test (placement_test.result_saved metadata.fields; names only). */
+export const PLACEMENT_RESULT_AUDIT_FIELDS = ["assessedOn", "score", "maxScore", "scale", "level", "comment"] as const;
+
 /** Sheet fields an update may change (class_assessment.updated metadata.fields). */
 export const CLASS_ASSESSMENT_AUDIT_FIELDS = ["kind", "assessedOn", "maxScore", "scale"] as const;
 
@@ -1012,6 +1015,8 @@ export const AUDIT_METADATA_SCHEMAS = {
      * attendance moved it to `trial_done` (#154, migration 0094; `automatic: true`).
      */
     trialPlaceId: z.uuid(),
+    /** The placement test whose booking moved the lead to `placement_test` (#165, migration 0147; `automatic: true`). */
+    placementTestId: z.uuid(),
   },
   "lead.list_viewed": {
     /** Leads shown on the page. */
@@ -1744,6 +1749,36 @@ export const AUDIT_METADATA_SCHEMAS = {
   "message.discarded": {
     /** Part of "discard all" on the approval queue (false: discarded one by one). */
     bulk: z.boolean(),
+  },
+  // Placement tests (#165, migration 0147): ids, UTC instants, the stage move and changed field
+  // names; never a score, level, comment, scale label, name or free text.
+  "placement_test.booked": {
+    studentId: z.uuid(),
+    roomBookingId: z.uuid(),
+    roomId: z.uuid(),
+    teacherId: z.uuid().nullable(),
+    startsAt: INSTANT,
+    endsAt: INSTANT,
+    /** The lead's stage before the booking, and whether the booking moved it to `placement_test`. */
+    fromStage: z.enum(LEAD_STAGES),
+    stageMoved: z.boolean(),
+  },
+  "placement_test.cancelled": {
+    studentId: z.uuid(),
+    roomBookingId: z.uuid(),
+    startsAt: INSTANT,
+  },
+  "placement_test.result_saved": {
+    studentId: z.uuid(),
+    assessmentId: z.uuid(),
+    /** True when this save created the result (false: an existing result changed). */
+    created: z.boolean(),
+    /** Fields that changed (names only); every entered field when created. */
+    fields: fieldList(PLACEMENT_RESULT_AUDIT_FIELDS),
+  },
+  "placement_test.result_removed": {
+    studentId: z.uuid(),
+    assessmentId: z.uuid(),
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

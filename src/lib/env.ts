@@ -148,6 +148,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_MAKEUP_SCHEDULING must be on or off" })),
+    // Placement tests (#165): "on" shows the "Kiểm tra đầu vào" section on a lead's profile, the
+    // assigned teacher's result page and the suggested level on the enrol screen. Off by default;
+    // the actions then answer not found. The tables and database rules are always in place.
+    FEATURE_PLACEMENT_TESTS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_PLACEMENT_TESTS must be on or off" })),
     // Staff weekly calendar by room, class or teacher (#140): "on" shows it at /staff/schedule. Off by
     // default (that address keeps the placeholder); the service and the database rules are always in place.
     FEATURE_WEEKLY_CALENDAR: z

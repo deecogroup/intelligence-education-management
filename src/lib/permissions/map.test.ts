@@ -156,6 +156,29 @@ describe("other resources", () => {
     expect(can(ctx("owner"), "write", "room_bookings", Y)).toBe(true);
   });
 
+  it("placement tests (#165): owner, branch managers and sales book; the accountant and the assigned teacher read; HR nothing", () => {
+    expect(allowed("placement_tests", "read")).toEqual(["owner", "branch_manager", "accountant", "sales", "teacher"]);
+    expect(allowed("placement_tests", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    for (const role of ["accountant", "hr", "teacher"] as const) expect(() => authorize(ctx(role), "write", "placement_tests", X), role).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("hr"), "read", "placement_tests", X)).toThrow(ForbiddenError);
+    expect(can(ctx("sales"), "write", "placement_tests", Y)).toBe(false);
+    expect(can(ctx("owner"), "write", "placement_tests", Y)).toBe(true);
+    // A teacher reads only the tests they lead: `own`, never decided by the map alone.
+    expect(permissionScope(ctx("teacher"), "read", "placement_tests")).toBe("own");
+    expect(() => authorize(ctx("teacher"), "read", "placement_tests", X)).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("teacher"), "read", "placement_tests", X, { ownRows: true })).not.toThrow();
+  });
+
+  it("placement results (#165): the assigned teacher enters their own result besides owner, branch managers and sales; HR and the accountant do not write", () => {
+    expect(allowed("placement_results", "read")).toEqual(["owner", "branch_manager", "accountant", "sales", "teacher"]);
+    expect(allowed("placement_results", "write")).toEqual(["owner", "branch_manager", "sales", "teacher"]);
+    for (const role of ["accountant", "hr"] as const) expect(() => authorize(ctx(role), "write", "placement_results", X, { ownRows: true }), role).toThrow(ForbiddenError);
+    expect(permissionScope(ctx("teacher"), "write", "placement_results")).toBe("own");
+    expect(() => authorize(ctx("teacher"), "write", "placement_results", X)).toThrow(ForbiddenError);
+    expect(() => authorize(ctx("teacher"), "write", "placement_results", X, { ownRows: true })).not.toThrow();
+    expect(can(ctx("teacher"), "write", "placement_results", Y)).toBe(false);
+  });
+
   it("make-up scheduling (#126): owner, branch managers and sales schedule; teachers only mark their own separate lessons", () => {
     expect(allowed("makeup_scheduling", "read")).toEqual(["owner", "branch_manager", "sales"]);
     expect(allowed("makeup_scheduling", "write")).toEqual(["owner", "branch_manager", "sales"]);

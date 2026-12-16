@@ -21,7 +21,7 @@ export const CLIENT_NAMESPACES: Record<string, readonly string[]> = {
   "l": ["portalLink", "portalSignIn", "ui"],
   "login": ["login", "passwordReset", "staffInvitation", "ui"],
   "portal": ["errors", "portalAbsence", "portalConsent", "portalHome", "portalSignIn", "shell", "timetable", "ui"],
-  "teacher": ["assessments", "attendance", "availability", "errors", "leave", "lessonReport", "makeupScheduling", "notifications", "payRates", "shell", "timetable", "trials", "ui"],
+  "teacher": ["assessments", "attendance", "availability", "errors", "leave", "lessonReport", "makeupScheduling", "notifications", "payRates", "placementTests", "shell", "timetable", "trials", "ui"],
   "staff": ["shell", "ui"],
   "staff/classes": ["assessments", "attendance", "classes", "errors", "holidays", "lessonReport", "makeupScheduling", "nextLevel", "renewals", "roomCalendar", "trials", "ui", "waitingList"],
   "staff/commission": ["commissionStatements", "errors", "salesTargets", "ui"],
@@ -37,7 +37,7 @@ export const CLIENT_NAMESPACES: Record<string, readonly string[]> = {
   "staff/rooms": ["errors", "roomCalendar", "rooms", "timetable", "ui"],
   "staff/schedule": ["classes", "errors", "roomCalendar", "timetable", "ui", "weeklyCalendar"],
   "staff/settings": ["centerRules", "commissionRules", "errors", "messageSettings", "shell", "ui", "users"],
-  "staff/students": ["classes", "errors", "import", "leads", "makeupCredits", "makeupScheduling", "pauses", "paymentSchedule", "payments", "refunds", "roomCalendar", "students", "transfers", "trials", "ui"],
+  "staff/students": ["classes", "errors", "import", "leads", "makeupCredits", "makeupScheduling", "pauses", "paymentSchedule", "payments", "placementTests", "refunds", "roomCalendar", "students", "transfers", "trials", "ui"],
   "staff/teachers": ["availability", "errors", "payRates", "teachers", "timetable", "ui"],
   "staff/tuition": ["errors", "followUpTasks", "tuitionLedger", "ui"],
 };
