@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { addDays } from "../../src/features/classes/plan";
 import { formatDate, fromLocalInput, todayIn } from "../../src/lib/format/date";
+import { isoToDmy } from "./date-fields";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import {
   auditMarker,
@@ -90,7 +91,7 @@ async function fillBooking(page: Page, room: string, s: { date: string; start: s
   await expect(dialog.getByRole("heading", { name: "Đặt lịch kiểm tra đầu vào" })).toBeVisible();
   await dialog.getByTestId("placement-room").click();
   await page.getByRole("option", { name: new RegExp(`^${room}`) }).click();
-  await dialog.getByTestId("placement-date").fill(s.date);
+  await dialog.getByTestId("placement-date").fill(isoToDmy(s.date));
   await dialog.getByTestId("placement-start").fill(s.start);
   await dialog.getByTestId("placement-end").fill(s.end);
   if (teacher) {

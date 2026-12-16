@@ -191,6 +191,16 @@ describe("who may book (AC3)", () => {
     expect(out.inPast).toMatchObject({ ok: false, error: { code: "room_bookings.in_past" } });
   });
 
+  it("a note over the room booking limit is a field error on the note, and nothing is stored", async () => {
+    const out = await rolledBack(async (tx) => {
+      const lead = await newLead(tx, B1);
+      const room = await newRoom(tx, B1);
+      return { long: await book(tx, owner(), lead, room, { note: "x".repeat(501) }), ok: await book(tx, owner(), lead, room, { note: `  ${"x".repeat(500)}  ` }, at(4, 2)) };
+    });
+    expect(out.long).toMatchObject({ ok: false, error: { code: "validation.invalid", fields: { note: "validation.invalid" } } });
+    expect(out.ok).toMatchObject({ ok: true });
+  });
+
   it("a lost lead cannot be booked (an enrolled one is the same rule: leadClosed)", async () => {
     const out = await rolledBack(async (tx) => {
       const room = await newRoom(tx, B1);
@@ -374,6 +384,21 @@ describe("cancelling (AC1)", () => {
 });
 
 describe("the result (AC2, AC3)", () => {
+  it("the latest placement is the newest result that has a level; a newer result without a level does not hide it", async () => {
+    const out = await rolledBack(async (tx) => {
+      const lead = await newLead(tx, B2);
+      const room = await newRoom(tx, B2);
+      const b1 = await book(tx, sales(), lead, room, {}, at(3, 2));
+      const b2 = await book(tx, sales(), lead, room, {}, at(4, 2));
+      if (!b1.ok || !b2.ok) throw new Error("setup");
+      await save(tx, sales(), b1.data.placementTestId, { assessedOn: "2027-02-07", level: "Starters" });
+      await save(tx, sales(), b2.data.placementTestId, { assessedOn: "2027-02-09", level: "", score: "5", maxScore: "10" });
+      await as(tx, owner());
+      return getLatestPlacement(tx, owner(), lead);
+    });
+    expect(out).toMatchObject({ level: "Starters", assessedOn: "2027-02-07" });
+  });
+
   it("sales enter a result: an assessment of kind placement linked to the test; the profile list and the audit entry show it, without the score in the audit", async () => {
     const out = await rolledBack(async (tx) => {
       const lead = await newLead(tx, B2);

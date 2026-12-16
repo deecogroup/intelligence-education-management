@@ -47,6 +47,7 @@ import { getTenantSetting } from "@/lib/settings/read";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
 import { tenantToday } from "@/lib/tenancy/today";
 import { getLatestPlacement } from "@/features/assessments/placement";
+import { placementTestsEnabled } from "@/features/placement-tests/flag";
 import { markLeadEnrolled } from "@/features/leads/service";
 import type { QuoteLine } from "@/features/pricing/quote";
 import { priceDecision } from "@/features/pricing/service";
@@ -312,7 +313,8 @@ export async function enrolOptions(
     deps.tx,
     "payments.overdue_blocks_enrolment",
   );
-  const latestPlacement = await getLatestPlacement(deps.tx, ctx, s.id);
+  // The suggested level of a placement test (#165 AC2) is behind FEATURE_PLACEMENT_TESTS: no read when it is off.
+  const latestPlacement = placementTestsEnabled() ? await getLatestPlacement(deps.tx, ctx, s.id) : null;
   const [courses, active, people, { today }, overdue] = await Promise.all([
     offeredCourses(deps.tx, s.branchId),
     activeCourseIds(deps.tx, s.id),

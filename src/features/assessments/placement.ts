@@ -13,7 +13,7 @@
 // - One result per test: a second one is `placement_tests.result_exists`; a cancelled test takes none
 //   (`placement_tests.cancelled`).
 // - Audit entries are slice D's; this file returns what they need (ids and changed field names).
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { assessment, placementTest, roomBooking, type Tx } from "@/db";
 import { optionalDate } from "@/features/students/schemas";
@@ -312,7 +312,8 @@ export type LatestPlacement = {
 
 /**
  * The student's latest placement result (the documented cross-slice read for the enrol screen,
- * #165 AC2): newest day first, then newest entry. Row security returns it to the student-records
+ * #165 AC2): newest day first, then newest entry, among the results that have a level (a newer
+ * result without a level does not hide an older one that has it, since the level is what the enrol screen suggests). Row security returns it to the student-records
  * roles of the branch only. null when there is none.
  */
 export async function getLatestPlacement(tx: Tx, ctx: PermissionContext, studentId: string): Promise<LatestPlacement | null> {
@@ -326,7 +327,7 @@ export async function getLatestPlacement(tx: Tx, ctx: PermissionContext, student
       scale: assessment.scale,
     })
     .from(assessment)
-    .where(and(eq(assessment.tenantId, ctx.tenantId), eq(assessment.studentId, studentId), eq(assessment.kind, "placement")))
+    .where(and(eq(assessment.tenantId, ctx.tenantId), eq(assessment.studentId, studentId), eq(assessment.kind, "placement"), isNotNull(assessment.level)))
     .orderBy(desc(assessment.assessedOn), desc(assessment.createdAt), desc(assessment.id))
     .limit(1);
   return r ? { ...r, score: canonicalDecimal(r.score), maxScore: canonicalDecimal(r.maxScore) } : null;

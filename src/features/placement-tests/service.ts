@@ -38,7 +38,12 @@ export const bookPlacementTestSchema = z.strictObject({
   startsAt: z.iso.datetime({ offset: true }),
   endsAt: z.iso.datetime({ offset: true }),
   teacherId: z.uuid().nullish(),
-  note: z.string().max(SCHEDULE_NOTE_MAX * 4).nullish(),
+  // Same bound as slice C's room booking note (trimmed first), so a long note fails here, on the note field, not inside the booking.
+  note: z
+    .string()
+    .transform((v) => v.normalize("NFC").trim())
+    .pipe(z.string().max(SCHEDULE_NOTE_MAX))
+    .nullish(),
 });
 export type BookPlacementTestInput = z.input<typeof bookPlacementTestSchema>;
 
@@ -109,7 +114,7 @@ export async function bookPlacementTest(deps: PlacementDeps, ctx: PermissionCont
         purpose: "placement_test",
         peopleCount: 1,
         teacherId: input.teacherId ?? null,
-        note: input.note ?? null,
+        note: input.note || null,
       },
     );
     if (!booked.ok) return booked;
@@ -134,6 +139,8 @@ export async function bookPlacementTest(deps: PlacementDeps, ctx: PermissionCont
       .from(lead)
       .where(and(eq(lead.tenantId, ctx.tenantId), eq(lead.studentId, studentId)))
       .for("update");
+    // Re-checked under the lock: a lead enrolled or lost meanwhile gets no new test (the savepoint undoes the booking).
+    if (current && leadClosed(current.stage)) return fail("placement_tests.lead_closed");
     const fromStage: LeadStage = current?.stage ?? row.stage;
     let stage: LeadStage = fromStage;
     let stageMoved = false;

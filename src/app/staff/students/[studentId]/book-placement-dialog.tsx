@@ -4,9 +4,10 @@ import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { TimeInput } from "@/components/ui/time-input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toaster";
 import type { PlacementFormOptions, PlacementTestBooked } from "@/features/placement-tests/types";
@@ -203,10 +204,10 @@ export function BookPlacementDialog({
                 </SelectContent>
               </Select>,
             )}
-            {field("date", t("date"), <Input id={`${ids}-date`} type="date" required min={today} value={date} onChange={(e) => setDate(e.target.value)} {...invalid("date")} data-testid="placement-date" />)}
+            {field("date", t("date"), <DateInput id={`${ids}-date`} required min={today} value={date} onValueChange={setDate} {...invalid("date")} data-testid="placement-date" />)}
             <div className="grid grid-cols-2 gap-4">
-              {field("startsAt", t("startTime"), <Input id={`${ids}-startsAt`} type="time" step={60} required value={start} onChange={(e) => changeStart(e.target.value)} {...invalid("startsAt")} data-testid="placement-start" />)}
-              {field("endsAt", t("endTime"), <Input id={`${ids}-endsAt`} type="time" step={60} required value={end} onChange={(e) => setEnd(e.target.value)} {...invalid("endsAt")} data-testid="placement-end" />)}
+              {field("startsAt", t("startTime"), <TimeInput id={`${ids}-startsAt`} required value={start} onValueChange={changeStart} {...invalid("startsAt")} data-testid="placement-start" />)}
+              {field("endsAt", t("endTime"), <TimeInput id={`${ids}-endsAt`} required value={end} onValueChange={setEnd} {...invalid("endsAt")} data-testid="placement-end" />)}
             </div>
             {options.teachers.length > 0 &&
               field(

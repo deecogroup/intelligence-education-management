@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -174,7 +175,7 @@ export function PlacementResultDialog({
                 submit();
               }}
             >
-              {field("assessedOn", t("assessedOn"), <Input id={`${ids}-assessedOn`} type="date" required value={form.assessedOn} onChange={set("assessedOn")} {...invalid("assessedOn")} />)}
+              {field("assessedOn", t("assessedOn"), <DateInput id={`${ids}-assessedOn`} required value={form.assessedOn} onValueChange={(v) => setForm((f) => ({ ...f, assessedOn: v }))} {...invalid("assessedOn")} />)}
               <div className="grid grid-cols-2 gap-4">
                 {field("score", t("score"), <Input id={`${ids}-score`} inputMode="decimal" autoComplete="off" value={form.score} onChange={set("score")} {...invalid("score")} data-testid="placement-score" />)}
                 {field("maxScore", t("maxScore"), <Input id={`${ids}-maxScore`} inputMode="decimal" autoComplete="off" value={form.maxScore} onChange={set("maxScore")} {...invalid("maxScore")} data-testid="placement-max-score" />)}
