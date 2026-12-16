@@ -20,7 +20,7 @@ import { todayIn } from "@/lib/format/date";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0144, REAPPLY_0144, ROLLBACK_0144, UP_0144 } from "./rollback-0144";
 import { DOWN_0146, REAPPLY_0146, ROLLBACK_0146, UP_0146 } from "./rollback-0146";
-import { REAPPLY_0148, ROLLBACK_0148 } from "./rollback-0148";
+import { REAPPLY_0147, ROLLBACK_0147 } from "./rollback-0147";
 import { dropAuditRowsOutside } from "./audit-rollback";
 
 const [A, B] = SEED_TENANTS;
@@ -348,9 +348,9 @@ describe("rollback of 0146 (drizzle/down/0146_portal_homework_due.sql)", () => {
     expect(out.up).toEqual(out.before);
   });
 
-  it("ROLLBACK_0144 runs it first and REAPPLY_0144 re-applies it last; 0148 is rolled back before it", () => {
-    expect(ROLLBACK_0146).toBe(`${ROLLBACK_0148}\n${DOWN_0146}`);
-    expect(REAPPLY_0146).toBe(`${UP_0146}\n${REAPPLY_0148}`);
+  it("is chained: ROLLBACK_0146 runs 0147 first; ROLLBACK_0144 runs it first and REAPPLY_0144 re-applies it last", () => {
+    expect(ROLLBACK_0146).toBe(`${ROLLBACK_0147}\n${DOWN_0146}`);
+    expect(REAPPLY_0146).toBe(`${UP_0146}\n${REAPPLY_0147}`);
     expect(ROLLBACK_0144).toBe(`${ROLLBACK_0146}\n${DOWN_0144}`);
     expect(REAPPLY_0144).toBe(`${UP_0144}\n${REAPPLY_0146}`);
     expect(ROLLBACK_0144.indexOf(DOWN_0146)).toBeLessThan(ROLLBACK_0144.indexOf(DOWN_0144));

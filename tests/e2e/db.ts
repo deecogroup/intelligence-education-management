@@ -4112,3 +4112,93 @@ export async function messageDecisionOf(t: SeedCenter, id: string): Promise<Mess
     ((await tx.execute(sql`select status, approval_decision, approval_decided_by::text, approval_decided_at is not null as decided from message where id = ${id}`)) as unknown as MessageDecisionRow[])[0],
   );
 }
+
+// ----- Placement tests (issue #165) ---------------------------------------------------------------
+
+/**
+ * A placement test made directly as the owner (a booked room booking with purpose placement_test and the test row), for specs that
+ * need one without going through the booking screen, e.g. one led by another teacher.
+ */
+export async function insertPlacementTestFixture(
+  t: SeedCenter,
+  input: { studentId: string; branchId: string; roomId: string; startsAt: Date; endsAt: Date; teacherId: string | null },
+): Promise<{ placementTestId: string; roomBookingId: string }> {
+  return asOwner(t, async (tx) => {
+    const [b] = (await tx.execute(
+      sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, people_count, teacher_id, note)
+          values (${t.id}, ${input.branchId}, ${input.roomId}, ${input.startsAt.toISOString()}::timestamptz, ${input.endsAt.toISOString()}::timestamptz,
+                  'placement_test', 1, ${input.teacherId}, null) returning id::text`,
+    )) as unknown as { id: string }[];
+    const [p] = (await tx.execute(
+      sql`insert into placement_test (tenant_id, branch_id, student_id, room_booking_id, created_by)
+          values (${t.id}, ${input.branchId}, ${input.studentId}, ${b.id}, ${seedUser(t, "owner").id}) returning id::text`,
+    )) as unknown as { id: string }[];
+    return { placementTestId: p.id, roomBookingId: b.id };
+  });
+}
+
+export type PlacementRow = {
+  placement_test_id: string;
+  booking_status: string;
+  purpose: string;
+  room_id: string;
+  teacher_id: string | null;
+  starts_at: Date;
+  assessment_id: string | null;
+  kind: string | null;
+  score: string | null;
+  max_score: string | null;
+  scale: string | null;
+  level: string | null;
+  comment: string | null;
+  entered_by: string | null;
+};
+
+/** The placement tests of a lead with their room booking and stored result (assessment of kind placement), oldest first. */
+export async function placementRowsOf(t: SeedCenter, studentId: string): Promise<PlacementRow[]> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(sql`select pt.id::text as placement_test_id, b.status as booking_status, b.purpose, b.room_id::text, b.teacher_id::text, b.starts_at,
+          a.id::text as assessment_id, a.kind, a.score::text, a.max_score::text, a.scale, a.level, a.teacher_comment as comment, a.entered_by::text
+        from placement_test pt
+        join room_booking b on b.tenant_id = pt.tenant_id and b.id = pt.room_booking_id
+        left join assessment a on a.tenant_id = pt.tenant_id and a.placement_test_id = pt.id
+        where pt.tenant_id = ${t.id} and pt.student_id = ${studentId} order by pt.created_at, pt.id`)) as unknown as PlacementRow[],
+  );
+}
+
+/** Audit entries of one action about a placement test (entity = the test), oldest first. */
+export async function placementAuditOf(t: SeedCenter, action: string, placementTestId: string): Promise<AuditEntry[]> {
+  return asOwner(
+    t,
+    async (tx) =>
+      (await tx.execute(sql`select action, entity_type, entity_id::text, branch_id::text, data from audit_log
+        where tenant_id = ${t.id} and action = ${action} and entity_id::text = ${placementTestId} order by id`)) as unknown as AuditEntry[],
+  );
+}
+
+/**
+ * Removes what placement-test specs made for the named leads: results, tests, room bookings, their audit entries, the stage history
+ * and the leads themselves. As the database owner with row-level security lifted on those tables (withRlsLifted).
+ */
+export async function deletePlacementFixtures(t: SeedCenter, leadNames: string[]): Promise<void> {
+  if (leadNames.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed for clean-up (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log", "assessment", "placement_test", "room_booking", "student"], async (q) => {
+    await q.unsafe("alter table audit_log disable trigger user");
+    const students = (await q`select id::text from student where tenant_id = ${t.id} and full_name in ${q(leadNames)}`) as unknown as { id: string }[];
+    const ids = students.map((s) => s.id);
+    if (ids.length > 0) {
+      const tests = (await q`select id::text, room_booking_id::text as booking from placement_test where tenant_id = ${t.id} and student_id in ${q(ids)}`) as unknown as { id: string; booking: string }[];
+      const entityIds = [...ids, ...tests.map((x) => x.id), ...tests.map((x) => x.booking)];
+      await q`delete from audit_log where tenant_id = ${t.id} and (entity_id::text in ${q(entityIds)} or data->>'studentId' in ${q(ids)})`;
+      await q`delete from assessment where tenant_id = ${t.id} and student_id in ${q(ids)} and kind = 'placement'`;
+      await q`delete from placement_test where tenant_id = ${t.id} and student_id in ${q(ids)}`;
+      if (tests.length > 0) await q`delete from room_booking where tenant_id = ${t.id} and id in ${q(tests.map((x) => x.booking))}`;
+    }
+    await q.unsafe("alter table audit_log enable trigger user");
+  });
+  await deleteLeadAssignmentFixtures(t, { studentNames: leadNames, userIds: [] });
+}

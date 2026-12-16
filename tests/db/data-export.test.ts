@@ -20,6 +20,7 @@ import type { RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0146, REAPPLY_0146, ROLLBACK_0146, UP_0146 } from "./rollback-0146";
+import { CLEAR_0147, DOWN_0147, REAPPLY_0147, ROLLBACK_0147, UP_0147 } from "./rollback-0147";
 import { DOWN_0148, REAPPLY_0148, ROLLBACK_0148, UP_0148 } from "./rollback-0148";
 
 const [A, B] = SEED_TENANTS;
@@ -413,7 +414,7 @@ describe("withTenantSnapshot (the export's read)", () => {
 });
 
 describe("rollback of 0148", () => {
-  it("refuses while an export is ready; ROLLBACK_0148 drops the table and REAPPLY_0148 restores it; 0146's chain goes through it", async () => {
+  it("refuses while an export is ready; ROLLBACK_0148 drops the table and REAPPLY_0148 restores it; 0147's and 0146's chains go through it", async () => {
     const owner = (await import("postgres")).default(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: Record<string, unknown> = {};
     class Done extends Error {}
@@ -457,7 +458,9 @@ describe("rollback of 0148", () => {
     expect(out).toEqual({ refused: "refused", down: false, typeListBack: true, up: true, at0144: false, last: true });
     expect(ROLLBACK_0148).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0148}`);
     expect(REAPPLY_0148).toBe(UP_0148);
-    expect(ROLLBACK_0146).toBe(`${ROLLBACK_0148}\n${DOWN_0146}`);
-    expect(REAPPLY_0146).toBe(`${UP_0146}\n${REAPPLY_0148}`);
+    expect(ROLLBACK_0147).toBe(`${ROLLBACK_0148}\n${CLEAR_0147}\n${DOWN_0147}`);
+    expect(REAPPLY_0147).toBe(`${UP_0147}\n${REAPPLY_0148}`);
+    expect(ROLLBACK_0146).toBe(`${ROLLBACK_0147}\n${DOWN_0146}`);
+    expect(REAPPLY_0146).toBe(`${UP_0146}\n${REAPPLY_0147}`);
   });
 });

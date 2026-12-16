@@ -258,6 +258,21 @@ export const PERMISSION_RESOURCES = [
    * app_can_change_class_assessment.
    */
   "class_assessments",
+  /**
+   * Placement tests of leads (issue #165, defaults rows 6, 73, 356-359): a lead booked into a room
+   * for a test. Owner, branch managers and sales book and cancel at their branches; the
+   * accountant reads; the teacher reads only the tests they lead (`own`: room_booking.teacher_id);
+   * HR nothing. Same as the placement_test policies (0147). Booking also needs `room_bookings`.
+   */
+  "placement_tests",
+  /**
+   * The result of a placement test (issue #165): an assessment of kind placement linked to its test.
+   * Owner and branch managers enter and change any; sales enter and change their own (and read the
+   * branch's); the assigned teacher enters the result of their own test and changes only their own
+   * (`own`, app_teacher_placement_writer). Accountant reads, HR nothing. Same as the assessment
+   * policies (0063, 0116, 0147).
+   */
+  "placement_results",
   /** Center settings (branding, rules, templates). */
   "settings",
   /**
@@ -618,6 +633,15 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   class_assessments: {
     read: { ...OFFICE, teacher: "own" },
     write: { owner: "all", branch_manager: "branch", teacher: "own" },
+  },
+  // Placement tests of leads (issue #165): see the resources' comments.
+  placement_tests: {
+    read: { ...OFFICE, teacher: "own" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
+  },
+  placement_results: {
+    read: { ...OFFICE, teacher: "own" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch", teacher: "own" },
   },
   // roles.md: settings and users belong to the owner.
   settings: { read: OWNER_ONLY, write: OWNER_ONLY },

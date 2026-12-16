@@ -118,6 +118,7 @@ export const DATA_EXPORT_TABLES = {
   payment: exportAll,
   payment_schedule: exportAll,
   payroll_period: exportAll,
+  placement_test: exportAll,
   portal_account: exportAll,
   portal_account_student: exportAll,
   portal_link_token: { kind: "exclude", reason: "secret" },

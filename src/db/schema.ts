@@ -6028,6 +6028,61 @@ export const leadStageEvent = pgTable(
 );
 
 /**
+ * A lead's placement test (issue #165, migration 0147; spec 02 "Stages"; defaults rows 6, 73 and
+ * 356-361): the lead booked into a slice C `room_booking` with purpose `placement_test`, one lead
+ * per booking. Slice D's table. Insert-only for the app: a test is cancelled by cancelling its
+ * booking (C's cancelRoomBooking; refused once a result exists, 23514
+ * room_booking_placement_result) and moved through the booking. The result is an `assessment` of
+ * kind `placement` with `placement_test_id` set (at most one per test). The booking's teacher is
+ * the "assigned teacher": they read the test and may enter its result (0147 policies on
+ * `assessment`). Read by the student-records roles of the branch and by that teacher; written by
+ * the owner, branch managers and sales (app_can_write_student_records). States are derived:
+ * booked, done (a result exists), cancelled (the booking is). No cascade from the lead: a lead
+ * with a test is a used record, like its history.
+ */
+export const placementTest = pgTable(
+  "placement_test",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull(),
+    /** The lead (a `student` with a `lead` row) at the booking's branch. */
+    studentId: uuid("student_id").notNull(),
+    /** The room booking (purpose placement_test, same branch). Unique: one lead per booking. */
+    roomBookingId: uuid("room_booking_id").notNull(),
+    /** Stamped by the database (the signed-in user). */
+    createdBy: uuid("created_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("placement_test_tenant_id_id_key").on(t.tenantId, t.id),
+    // The key an assessment's result points at: the result carries the test's student and branch.
+    unique("placement_test_result_key").on(t.tenantId, t.id, t.studentId, t.branchId),
+    unique("placement_test_tenant_booking_key").on(t.tenantId, t.roomBookingId),
+    foreignKey({
+      name: "placement_test_lead_fk",
+      columns: [t.tenantId, t.studentId],
+      foreignColumns: [lead.tenantId, lead.studentId],
+    }),
+    foreignKey({
+      name: "placement_test_room_booking_fk",
+      columns: [t.tenantId, t.roomBookingId, t.branchId],
+      foreignColumns: [roomBooking.tenantId, roomBooking.id, roomBooking.branchId],
+    }),
+    foreignKey({
+      name: "placement_test_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("placement_test_tenant_student_idx").on(t.tenantId, t.studentId, t.createdAt),
+    index("placement_test_tenant_branch_idx").on(t.tenantId, t.branchId, t.createdAt),
+    index("placement_test_tenant_created_by_idx").on(t.tenantId, t.createdBy),
+  ],
+);
+
+/**
  * Round-robin pointer per branch (defaults row 7, #109): the salesperson who got the branch's
  * last automatic assignment. Written only by app_lead_assign_round_robin() (SECURITY DEFINER,
  * 0051), which locks the row, so two leads assigned at the same time never get the same turn;
@@ -7326,7 +7381,9 @@ export const classAssessment = pgTable(
  * branch managers, sales (placement only) and the teachers of the class (class tests of students
  * on its roster, never a placement); a teacher or salesperson changes or deletes only what they
  * entered (app_can_change_assessment). `entered_by` is stamped. Scores are exact decimals (not
- * money).
+ * money). From 0147 (#165) the teacher of a booked placement test (`placement_test` ->
+ * room_booking.teacher_id) also reads, enters, changes and deletes that test's result (only one
+ * they entered themselves), while the booking is not cancelled (app_teacher_placement_writer).
  */
 export const assessment = pgTable(
   "assessment",
@@ -7357,6 +7414,13 @@ export const assessment = pgTable(
      * branch, kind, day, max score and scale must match (assessment_class_assessment_fk).
      */
     classAssessmentId: uuid("class_assessment_id"),
+    /**
+     * The placement test this result is for (migration 0147, #165); placements only, at most one
+     * result per test, set on insert only. The key carries the test's student and branch
+     * (assessment_placement_test_fk). NULL for a placement entered without a booked test and for
+     * class tests.
+     */
+    placementTestId: uuid("placement_test_id"),
     /** Stamped by the database (the signed-in user). */
     enteredBy: uuid("entered_by").notNull(),
     version: version(),
@@ -7417,6 +7481,16 @@ export const assessment = pgTable(
       "assessment_class_assessment_check",
       sql`${t.classAssessmentId} is null or (${t.classId} is not null and ${t.maxScore} is not null and ${t.scale} is not null)`,
     ),
+    // 0147 (#165): a placement's booked test; one result per test (also the key's index).
+    foreignKey({
+      name: "assessment_placement_test_fk",
+      columns: [t.tenantId, t.placementTestId, t.studentId, t.branchId],
+      foreignColumns: [placementTest.tenantId, placementTest.id, placementTest.studentId, placementTest.branchId],
+    }),
+    uniqueIndex("assessment_tenant_placement_test_key")
+      .on(t.tenantId, t.placementTestId)
+      .where(sql`${t.placementTestId} is not null`),
+    check("assessment_placement_test_check", sql`${t.placementTestId} is null or ${t.kind} = 'placement'`),
     check("assessment_kind_check", sql`${t.kind} in (${inList(ASSESSMENT_KINDS)})`),
     check("assessment_class_check", sql`${t.kind} = 'placement' or ${t.classId} is not null`),
     check(

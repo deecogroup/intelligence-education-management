@@ -33,6 +33,11 @@ import { BookTrialDialog } from "@/app/staff/leads/book-trial-dialog";
 import { leadClosed } from "@/features/trials/rules";
 import { messagesConsentGranted } from "@/features/students/consent";
 import { listLeadTrials } from "@/features/trials/service";
+import { placementTestsEnabled } from "@/features/placement-tests/flag";
+import { listLeadPlacementTests, listPlacementFormOptions } from "@/features/placement-tests/service";
+import type { LeadPlacementTest, PlacementFormOptions } from "@/features/placement-tests/types";
+import { BookPlacementDialog } from "./book-placement-dialog";
+import { LeadPlacementTests } from "./lead-placement-tests";
 import type { LeadTrial } from "@/features/trials/types";
 import { listMakeupCredits } from "@/features/makeup-credits/service";
 import type { MakeupCreditsView } from "@/features/makeup-credits/types";
@@ -113,6 +118,17 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       leadAssignment && leadStage && !leadClosed(leadStage) && can(session, "write", "leads", leadAssignment.branchId)
         ? { branchId: leadAssignment.branchId, role: session.role, consentGranted: await messagesConsentGranted(tx, session, p.id) }
         : null;
+    // Placement tests (issue #165, behind FEATURE_PLACEMENT_TESTS): the lead's tests, and the booking dialog's choices for a writer of its branch.
+    const placement =
+      leadAssignment && placementTestsEnabled() && can(session, "read", "placement_tests", leadAssignment.branchId)
+        ? {
+            tests: await listLeadPlacementTests(tx, session, p.id),
+            booking:
+              leadStage && !leadClosed(leadStage) && can(session, "write", "placement_tests", leadAssignment.branchId)
+                ? await listPlacementFormOptions(tx, session, leadAssignment.branchId)
+                : null,
+          }
+        : null;
     // Make-up credits (issue #125): the student-records readers; the exception reason and form only for managers.
     const makeup = can(session, "read", "makeup_credits", p.branchId) ? await listMakeupCredits(tx, session, p.id) : null;
     // Make-up scheduling (issue #126): the buttons only for a scheduler of the branch, flag on.
@@ -124,7 +140,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     const messages = can(session, "read", "message_log", p.branchId) ? await listStudentMessages(session, p.id, null, undefined, { tx }) : null;
     // Test results (issue #173 AC3): the student-records roles of the branch (row security returns nothing to anyone else).
     const assessments = can(session, "read", "class_assessments", p.branchId) ? await listStudentAssessments(tx, session, p.id) : null;
-    return { p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking };
+    return { p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking, placement };
   });
   if (!profile) notFound();
   return (
@@ -144,6 +160,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       assignView={profile.assignView}
       trials={profile.trials}
       trialBooking={profile.trialBooking}
+      placement={profile.placement}
       canRecord={(branchId) => profile.payments !== null && canRecordPayment(session, branchId, profile.payments)}
       showSchedules={can(session, "read", "tuition", profile.p.branchId)}
       canEdit={can(session, "write", "students", profile.p.branchId)}
@@ -153,6 +170,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       tp={await getTranslations("payments.list")}
       tl={await getTranslations("leads")}
       tt={await getTranslations("trials")}
+      tpt={await getTranslations("placementTests")}
       tm={await getTranslations("makeupCredits")}
       ta={await getTranslations("assessments")}
     />
@@ -193,6 +211,7 @@ function Profile({
   assignView,
   trials,
   trialBooking,
+  placement,
   canRecord,
   showSchedules,
   canEdit,
@@ -202,6 +221,7 @@ function Profile({
   tp,
   tl,
   tt,
+  tpt,
   tm,
   ta,
 }: {
@@ -232,6 +252,8 @@ function Profile({
   trials: LeadTrial[];
   /** The booking button's inputs; null unless the viewer may book a trial for this lead now. */
   trialBooking: { branchId: string; role: StaffRole; consentGranted: boolean } | null;
+  /** The lead's placement tests (issue #165) and the booking dialog's choices; null when the flag is off or the viewer reads none. */
+  placement: { tests: LeadPlacementTest[]; booking: PlacementFormOptions | null } | null;
   /** Whether the user may record payments at an enrolment's branch (issue #84). */
   canRecord: (branchId: string) => boolean;
   /** Tuition readers only (issue #83 AC6): HR and teachers get no schedule section at all. */
@@ -243,6 +265,7 @@ function Profile({
   tp: TP;
   tl: Awaited<ReturnType<typeof getTranslations<"leads">>>;
   tt: Awaited<ReturnType<typeof getTranslations<"trials">>>;
+  tpt: Awaited<ReturnType<typeof getTranslations<"placementTests">>>;
   tm: Awaited<ReturnType<typeof getTranslations<"makeupCredits">>>;
   ta: Awaited<ReturnType<typeof getTranslations<"assessments">>>;
 }) {
@@ -455,6 +478,19 @@ function Profile({
                 </div>
               ) : null}
               <LeadTrials trials={trials} timeZone={timeZone} />
+            </div>
+          </Section>
+        ) : null}
+
+        {placement && leadHistory.length > 0 ? (
+          <Section title={tpt("section.title")} testId="profile-lead-placement-tests" className="lg:col-span-2">
+            <div className="flex flex-col gap-3">
+              {placement.booking ? (
+                <div>
+                  <BookPlacementDialog studentId={p.id} studentName={p.fullName} options={placement.booking} today={today} timeZone={timeZone} />
+                </div>
+              ) : null}
+              <LeadPlacementTests tests={placement.tests} studentName={p.fullName} today={today} timeZone={timeZone} />
             </div>
           </Section>
         ) : null}

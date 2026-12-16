@@ -30,6 +30,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //     /teacher/classes/:id/assessments/:id (the teacher's phone screens, linked from /teacher/sessions/:id), and the
   //     "Bài kiểm tra" section of /staff/students/:id. All are reached by links; the seed gives each center one test sheet
   //     with a result (scripts/db/seed-lib.mts, seedStudentCare), so the lists and the profile section are not empty.
+  //   FEATURE_PLACEMENT_TESTS (#165): the "Kiểm tra đầu vào" section of a lead's profile /staff/students/:id (the buttons "Đặt lịch kiểm tra", "Nhập kết quả" and "Hủy lịch" and their dialogs are not routes, so the PR screenshots show them), the suggested level on the enrol screen /staff/students/:id/enrol (a student with a placement result that names a level), and the teacher's page /teacher/placement-tests (menu "Cá nhân" > "Kiểm tra đầu vào của tôi"; listed as a seed). The demo workflow runs scripts/design/demo-placement-tests.mts first (demo database only): it adds two fake leads ("Học viên mẫu kiểm tra 1" and "2") of the first branch with a test in the coming days for the seed teacher, the second with a result (level "Starters").
   //   FEATURE_SCHEDULE_MESSAGES (#139): the parent messages about schedule changes ("Thay đổi lịch học"). Where to look: the staff message log /staff/messages (menu "Tin nhắn"; the filtered view `?type=schedule_change` is saved as `/staff/messages/type-schedule-change`, see QUERY_VARIANTS below) and, from its rows, the text of each message on /staff/messages/:id. The demo workflow runs scripts/design/demo-schedule-messages.mts after demo-schedule-marks.mts (demo database only): it runs the real `schedule.notices` job and the delivery job once with the fake channel, so the messages are the app's own, in the app's templates ("Đã gửi", or "Bỏ qua (chưa có đồng ý)" for a family without consent). The parent side of the same changes is /portal/schedule (change marks).
   //   FEATURE_STUDENT_MOVE (#144, #378): the move dialog (button "Chuyển lớp" on the "Danh sách lớp" tab of /staff/classes/:id) is not a route, so the crawl cannot show it; the PR screenshots do. The message it files is on the staff message log: /staff/messages (menu "Tin nhắn"; filtered view `?type=class_change`, saved as `/staff/messages/type-class-change`) and its text on /staff/messages/:id ("Chuyển lớp", "Đã gửi"; related record: the new class). The demo workflow runs scripts/design/demo-class-change-message.mts after the make-up step (demo database only): it adds a second class TN1-C, moves one demo student into it with the real move service and delivers the message once with the fake channel.
   //   FEATURE_CLOSURE_REPLAN (#102): the impact and restore dialogs of /staff/holidays and the "Cần xử lý" badges on /staff/classes and /staff/classes/:id.
@@ -48,7 +49,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
     prefixes: ["/staff"],
   },
   teacher: {
-    seeds: ["/teacher", "/teacher/availability", "/teacher/leave", "/teacher/leave/new", "/teacher/notifications"],
+    seeds: ["/teacher", "/teacher/availability", "/teacher/leave", "/teacher/leave/new", "/teacher/notifications", "/teacher/placement-tests"],
     prefixes: ["/teacher"],
   },
   // Parent: "Kết quả học tập" (#174, no flag) is /portal/learning/results, linked as the third tab of /portal/learning; listed as a seed

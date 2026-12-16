@@ -46,6 +46,8 @@ import {
 import { getTenantSetting } from "@/lib/settings/read";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
 import { tenantToday } from "@/lib/tenancy/today";
+import { getLatestPlacement } from "@/features/assessments/placement";
+import { placementTestsEnabled } from "@/features/placement-tests/flag";
 import { markLeadEnrolled } from "@/features/leads/service";
 import type { QuoteLine } from "@/features/pricing/quote";
 import { priceDecision } from "@/features/pricing/service";
@@ -89,6 +91,12 @@ export type EnrolOptions = {
   overdue: StudentOverdue | null;
   /** Owner, or a branch manager of the student's branch: may enrol despite overdue tuition. */
   canOverrideOverdue: boolean;
+  /**
+   * The suggested level from the student's latest placement test (#165 AC2, defaults row 359): the
+   * level and the day it was assessed; null when there is none or it has no level. `student.level`
+   * is never written from it.
+   */
+  placement: { level: string; assessedOn: string } | null;
   today: string;
 };
 
@@ -305,6 +313,8 @@ export async function enrolOptions(
     deps.tx,
     "payments.overdue_blocks_enrolment",
   );
+  // The suggested level of a placement test (#165 AC2) is behind FEATURE_PLACEMENT_TESTS: no read when it is off.
+  const latestPlacement = placementTestsEnabled() ? await getLatestPlacement(deps.tx, ctx, s.id) : null;
   const [courses, active, people, { today }, overdue] = await Promise.all([
     offeredCourses(deps.tx, s.branchId),
     activeCourseIds(deps.tx, s.id),
@@ -331,6 +341,7 @@ export async function enrolOptions(
     canApplyPromotions: true,
     overdue,
     canOverrideOverdue: can(ctx, "write", "overdue_override", s.branchId),
+    placement: latestPlacement?.level ? { level: latestPlacement.level, assessedOn: latestPlacement.assessedOn } : null,
     today,
   };
 }

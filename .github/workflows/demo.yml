@@ -75,6 +75,7 @@ jobs:
       FEATURE_WAITING_LISTS: "on"
       FEATURE_NEXT_LEVEL: "on"
       FEATURE_MAKEUP_SCHEDULING: "on"
+      FEATURE_PLACEMENT_TESTS: "on"
       FEATURE_WEEKLY_CALENDAR: "on"
       FEATURE_TEACHER_AVAILABILITY: "on"
       FEATURE_LEAVE_REQUESTS: "on"
@@ -155,6 +156,12 @@ jobs:
         # (#146), so the tab "Lên trình độ" would show nothing. This writes demo-only values into the
         # throwaway database; the shared seed and the tests are untouched.
         run: pnpm exec tsx scripts/design/demo-next-level.mts
+      - name: Add sample placement tests for the seed teacher (demo database only)
+        # #165: the shared seed has one placement test per branch, in the past and without a teacher, so the
+        # teacher's page /teacher/placement-tests would be empty. This adds two fake leads, books them into a room
+        # for the seed teacher through the app's own service (one with a result) in the throwaway database only.
+        # Refuses a non-localhost database; the shared seed and the tests are untouched.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-placement-tests.mts
       - name: Add a ready data export (demo database only)
         # #181: the shared seed has only a failed export (the tests rely on that), so Settings → Data export would
         # show no "Sẵn sàng" row. This adds one ready export, written as the job writes it, in the throwaway

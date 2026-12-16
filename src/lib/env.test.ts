@@ -55,6 +55,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_MAKEUP_SCHEDULING: "yes" })).toThrow();
   });
 
+  it("switches placement tests (#165) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_PLACEMENT_TESTS).toBe("off");
+    expect(parseEnv({ FEATURE_PLACEMENT_TESTS: "on" }).FEATURE_PLACEMENT_TESTS).toBe("on");
+    expect(() => parseEnv({ FEATURE_PLACEMENT_TESTS: "yes" })).toThrow();
+  });
+
   it("switches the substitute picker (#106) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_SUBSTITUTES).toBe("off");
     expect(parseEnv({ FEATURE_SUBSTITUTES: "on" }).FEATURE_SUBSTITUTES).toBe("on");
