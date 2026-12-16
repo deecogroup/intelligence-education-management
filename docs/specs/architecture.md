@@ -11964,8 +11964,8 @@ CHECK, policy, grant or audit action.
 Found in the architect step of #128 (PR 460). Journal idx 110, tag `0142_portal_link_class_change`
 (`when` 1796942000000, after `0140_makeup_enrolment_ended_guard`, idx 109; snapshot
 `0142_snapshot.json` = 0140's, chained after it: `src/db/schema.ts` does not change). No table,
-column, CHECK, policy, grant or audit action. 0141 is claimed by another branch; whichever merges
-second rechains.
+column, CHECK, policy, grant or audit action. 0141 was claimed by #130, which merged second and
+took 0143 (idx 111, chained after 0142).
 
 - **Root cause.** 0135 (#378) added `class_change` to `PORTAL_LINK_MESSAGE_TYPES` (target
   `/portal/schedule`, `{lien_ket}` in the Zalo template) and to the portal account read of
@@ -11979,11 +11979,122 @@ second rechains.
   live functions and fails when any of the three drifts.
 - **Rollback.** `drizzle/down/0142_portal_link_class_change.sql` refuses nothing and restores
   0139's body verbatim (links already minted stay valid until they expire). `ROLLBACK_0142`
-  (`tests/db/rollback-0142.ts`) fires pending deferred checks and runs it; `ROLLBACK_0140` now runs
+  (`tests/db/rollback-0142.ts`) runs `ROLLBACK_0143` first (which fires pending deferred checks)
+  and then it, and `REAPPLY_0142` (= `UP_0142` + `REAPPLY_0143`) re-applies 0143 last; `ROLLBACK_0140` now runs
   it first and `REAPPLY_0140` (= `UP_0140` + `REAPPLY_0142`) re-applies it last, so older chains
   reach it once, through 0140. Tests: `tests/db/portal-link-types.test.ts` (the type-list guard, a
   class change message through the worker with a signed link opening `/portal/schedule`, the
   rollback and its chain).
+
+### Migrated: message templates, sending modes and the approval queue (issue #130, `drizzle/0143_message_templates_approval.sql`, ADR `0011` §3i)
+
+Journal idx 111, tag `0143_message_templates_approval` (`when` 1796944000000, after
+`0142_portal_link_class_change`, idx 110; snapshot `0143_snapshot.json` chained after
+`0142_snapshot.json`, which equals 0140's schema). 0141 was never used on main. 0140 and 0142 add no
+audit action and replace no function 0143 replaces (0140: `makeup_credit_guard`; 0142:
+`app_portal_link_create`), so 0143's audit action list is 0139's plus its own four, and its down
+restores 0139's list. Rollback `drizzle/down/0143_message_templates_approval.sql` (refuses while a
+message carries a decision or a #130 audit entry exists); `ROLLBACK_0142` runs `ROLLBACK_0143`
+first and `REAPPLY_0142` (= `UP_0142` + `REAPPLY_0143`) re-applies it last, so `ROLLBACK_0140`,
+`ROLLBACK_0139` and every older chain reach it once, through 0142 (`tests/db/rollback-0143.ts`).
+Tests: `tests/db/message-approval.test.ts`. Business defaults: rows 53 (open, kept: every type
+automatic and on until the owner says otherwise) and 348-353.
+
+**Schema.** `message.rule_sending_mode`, `message.rule_enabled` (stamped at insert by trigger
+`message_rules_filed`, never updatable; NULL on rows before 0143), `message.approval_decision`
+(`MESSAGE_APPROVAL_DECISIONS`: `approved`, `discarded`), `approval_decided_by`, `approval_decided_at`
+(column UPDATE granted; `message_guard` decides). Index `message_tenant_branch_waiting_idx
+(tenant_id, branch_id, created_at, id) WHERE status = 'waiting_approval'` (the queue, oldest first,
+keyset). Audit actions `message_template.saved`, `message_template.reset`, `message.approved`,
+`message.discarded` (entity type `message_template` added to `AUDIT_ENTITY_TYPES`); none restricted.
+`message_setting.changed` metadata gains optional `oldMode` / `newMode`. No change to
+`message_template`, `message_template_default` or `message_setting` (0030 already gives the owner,
+and only the owner, the writes the editor needs).
+
+**Permissions** (add to `src/lib/permissions/map.ts`, with a db test that keeps them equal to the
+policies, as `message_log`):
+
+| Resource | owner | branch_manager | accountant, HR, sales, teacher |
+|---|---|---|---|
+| `message_templates` (Settings → Messages: texts, Zalo ids, mode, on/off) | read, write: all | none (403, audited; row 350) | none (403, audited) |
+| `message_approval` (Messages → Chờ duyệt) | read, write: all | read, write: branch | none (403, audited) |
+
+The database enforces the same: template and setting writes are owner-only (0030 policies);
+approve/discard is owner or branch manager of the message's branch (`message_update`,
+`message_guard`); the other roles read no `message` row. Reads of `message_template` stay open to
+every actor (the worker and the #128 preview render them); the 403 for the screen is the app's.
+
+**Contract for the builder** (code in `src/features/message-templates/` and
+`src/features/message-approval/`; Server Actions per ADR `0007`: `requireStaff`, then the service,
+which calls `authorize`, runs one `withTenant` transaction, audits and returns `Result`):
+
+1. `listMessageTypeSettings(ctx)` → per `MESSAGE_TYPES` entry (catalog order, not drafts): name
+   (`messageTemplates.types.<key>` i18n), `sendingMode`, `enabled`, `version` (row or defaults
+   `automatic`/`true`/`null`), and per channel `zalo`/`sms`: the active text (override revision if
+   any, else the active built-in, flagged `source: "override" | "builtin"`), `revision`,
+   `zaloTemplateId`, the parameters allowed (`MESSAGE_TEMPLATE_SOURCES[type].params` with their
+   descriptions), a preview with fake data (`renderExample`), and the length at maximum parameter
+   length against the limit (`znsChars(znsParts(renderAtMaxLength(body)).body)` vs
+   `ZNS_MAX_BODY_CHARS`; `smsSegments(renderAtMaxLength(body))` vs `SMS_MAX_SEGMENTS`). Owner only.
+2. `saveMessageTemplate(deps, ctx, { type, channel, body, zaloTemplateId?, expectedRevision })`:
+   body NFC-normalised and trimmed, at most `MESSAGE_TEXT_MAX`; refuse with field errors:
+   `template.unknown_param` (placeholders not in the type's params, list the names),
+   `template.stray_brace`, `template.too_long` (at maximum length, row 351), `template.link_in_sms`;
+   `zaloTemplateId` only for `zalo`, pattern `^[A-Za-z0-9_-]{1,64}$`; when the Zalo body changes and
+   no new id is given, the new revision has no id (row 352). In the transaction: advisory lock
+   `message_template:<tenant>:<type>:<channel>`; `expectedRevision` (the active override's revision,
+   or null for the built-in) must match, else `conflict.stale`; nothing changed → no-op `ok`;
+   `UPDATE message_template SET active = false WHERE … AND active`; `INSERT` revision =
+   `max(revision) + 1` of the tenant's overrides for that type and channel (1 for the first),
+   `parameters = placeholders(body)`, `created_by = ctx.userId` (no `RETURNING` needed beyond `id`;
+   the owner reads the table); audit `message_template.saved`.
+3. `resetMessageTemplate(deps, ctx, { type, channel, expectedRevision })`: switch the active
+   override off; audit `message_template.reset`. History of revisions per type and channel: a plain
+   select ordered by `revision desc` (unique index `message_template_tenant_type_channel_revision_key`).
+4. `saveMessageSetting(deps, ctx, { type, sendingMode, enabled, expectedVersion })`: same lock key as
+   `setTuitionReminders` (`message_setting:<tenant>`); upsert with `version + 1` (stale version →
+   `conflict.stale`); one `message_setting.changed` entry per changed type with `oldMode`/`newMode`.
+   The #119 switch "Nhắc học phí" keeps writing `enabled` of the two tuition types and never the
+   mode; both screens read the same rows. The screen says a change applies to messages created from
+   now on (row 348).
+5. `listWaitingMessages(ctx, { branchId?, cursor? })` (`message_approval` read): `status =
+   'waiting_approval'` in the caller's branches, `ORDER BY created_at, id`, 50 per page, with type,
+   branch, student name, recipient kind, `created_at`, `send_after`, `requested_by`; **no text in
+   the list** (as the log). Opening one goes to the existing detail `/staff/messages/[id]`
+   (`message.viewed`, which shows `rendered_text`) where approve/discard buttons appear for a
+   waiting row and for a `message_approval` writer.
+6. `approveMessages(deps, ctx, { ids })` / `discardMessages(deps, ctx, { ids })` (`message_approval`
+   write; `ids` 1 to 200 uuids, "all" = the ids on the page the person sees, never a server-side
+   "everything", so nothing that arrived after the page loaded is approved unseen): one UPDATE
+
+   ```sql
+   update message set status = 'queued', send_after = greatest(send_after, now()),
+          approval_decision = 'approved', approval_decided_by = :me, approval_decided_at = now()
+    where id = any(:ids) and status = 'waiting_approval' returning id, branch_id
+   -- discard: status = 'cancelled', approval_decision = 'discarded', same decided_* columns
+   ```
+
+   then per returned row an audit entry (`bulk: ids.length > 1`) and, for approvals,
+   `jobs.sendDeliver(tx, deliverPayload(tenantId, id))` in the same transaction (as the retry,
+   `src/features/message-log/service.ts`). Returns `{ done, skipped }` (skipped: already decided or
+   not in the caller's branches). Any other change to the row is refused by `message_guard` (23514).
+7. **Worker** (`src/lib/messaging/queue/rules.ts`, `deliver.ts`): `lockRow` also reads
+   `rule_sending_mode`, `rule_enabled`, `approval_decision`; `enabled = rule_enabled ??
+   rules.enabled`, `mode = rule_sending_mode ?? rules.sendingMode`; approval is needed when `mode =
+   'staff_approval'` and `approval_decision` is not `approved`. New order: off → recipient →
+   consent → address → channel configured → render (`prepareAttempts`) → **approval** (one UPDATE
+   to `waiting_approval` storing the first attempt's redacted `rendered_text` and template id /
+   revision) → quiet hours → rate → sending. The fan-out INSERT copies `rule_sending_mode` and
+   `rule_enabled` from the request. Unit tests in `queue.test.ts` for the new order; DB tests in
+   `message-worker.test.ts` for an approved row not held again and for a setting change between
+   filing and pickup.
+8. **Screens and routes:** `/staff/settings/messages` (list of types with mode, on/off, the two
+   texts with preview and length) and `/staff/settings/messages/[type]` (editor per channel,
+   parameters to insert, limit shown live, Zalo id for Zalo, revision history, "Dùng mẫu có sẵn");
+   `/staff/messages/approval` (queue, branch filter for the owner, "Duyệt tất cả" / "Bỏ tất cả"
+   with a confirm dialog). Message log and detail: label a `cancelled` row with
+   `approval_decision = 'discarded'` as discarded, show who approved or discarded. All text from
+   `messages/vi.json` with glossary terms (ux-content); 375 px and 1280 px; demo routes updated.
 
 ## 5. Open items
 
@@ -12147,9 +12258,8 @@ second rechains.
   - **Import undo and waiting lists**: closed by `0122` (#145): a created student with a waiting
     entry is reported as `waiting_list` and the undo is refused cleanly.
   - **Substitution link** (#76, #142): see the 0087 contract.
-- **Message approval and retry** (ADR `0011`): `waiting_approval` messages need an UPDATE path
-  for owners and branch managers (week 4, with the template editor and log screen), and a manual
-  retry of a `failed` message needs `message_guard` relaxed for that transition. The log screen
+- **Message approval and retry** (ADR `0011`): settled by `0143` (approval, §3i) and `0096`
+  (retry, §3e). The log screen
   also decides whether other roles read messages (#74 denies them in week 3). The weekly owner
   summary (week 5) needs a staff recipient kind. A staff "resend" needs its own path (staff rows
   have `occasion = ''`). Teacher-triggered guardian messages are settled: the worker fans out

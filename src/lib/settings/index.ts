@@ -21,6 +21,7 @@ export {
   type SettingsDeps,
 } from "./service";
 export {
+  lockMessageSettings,
   readTuitionRemindersEnabled,
   setTuitionReminders,
   TUITION_REMINDER_TYPES,

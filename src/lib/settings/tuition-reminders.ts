@@ -25,6 +25,15 @@ export async function readTuitionRemindersEnabled(tx: Tx): Promise<boolean> {
 
 const inputSchema = z.strictObject({ enabled: z.boolean() });
 
+/**
+ * One message-setting save at a time per center. Shared by this switch and the per-type editor of
+ * Settings → Messages (#130, `saveMessageSetting`), which read and write the very same rows, so
+ * neither can overwrite the other's change between its read and its write.
+ */
+export async function lockMessageSettings(tx: Tx, tenantId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`message_setting:${tenantId}`}, 0))`);
+}
+
 /** Owner only (`center_rules.write`; the message_setting policies refuse everyone else too). */
 export async function setTuitionReminders(
   deps: { tx: Tx; request?: AuditRequest },
@@ -37,7 +46,7 @@ export async function setTuitionReminders(
   const { enabled } = parsed.data;
   const { tx } = deps;
   // One switch at a time per center, like the other rule saves.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`message_setting:${ctx.tenantId}`}, 0))`);
+  await lockMessageSettings(tx, ctx.tenantId);
   const rows = await tx
     .select({ type: messageSetting.messageType, enabled: messageSetting.enabled })
     .from(messageSetting)
