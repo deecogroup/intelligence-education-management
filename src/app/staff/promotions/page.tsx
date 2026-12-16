@@ -5,6 +5,8 @@ import { withTenant } from "@/db";
 import { listPromotions } from "@/features/promotions/service";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess } from "@/lib/permissions";
+import { vouchersEnabled } from "@/features/vouchers/flag";
+import { PromotionsTabs } from "./promotions-tabs";
 import { PromotionsView } from "./promotions-view";
 
 // Promotions: list and form (issue #110, defaults rows 36, 56, 126, 191). The owner creates, edits,
@@ -36,6 +38,7 @@ async function PromotionsPageContent() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       {heading}
+      {vouchersEnabled() && <PromotionsTabs current="promotions" />}
       <p className="text-sm text-muted-foreground">{intro}</p>
       <PromotionsView screen={screen} />
     </div>
