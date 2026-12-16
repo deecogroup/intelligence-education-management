@@ -1,8 +1,8 @@
-# Staff emails (invitation, password reset)
+# Staff emails (invitation, password reset, data export ready)
 
 | | |
 |---|---|
-| Keys | `messageTemplates.staffEmail.invitation` and `messageTemplates.staffEmail.passwordReset` (`subject`, `body`) in `messages/vi.json` |
+| Keys | `messageTemplates.staffEmail.invitation`, `.passwordReset` and `.dataExportReady` (`subject`, `body`) in `messages/vi.json` |
 | Sent by | The email channel (#178): `EMAIL_DRIVER` selects `fake` or `smtp`; the invitation by the staff invitation story, the password reset by #179 |
 | Audience | A staff member (owner, branch manager, accountant, sales, teacher, HR); staff wording, no form of address beyond "Xin chào," |
 | Format | Plain text, one subject line. No HTML, no tracking, no images |
@@ -45,6 +45,29 @@ Chúng tôi nhận được yêu cầu đặt lại mật khẩu tài khoản c�
 {link}
 
 Nếu bạn không yêu cầu, vui lòng bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên.
+
+Trân trọng,
+{centerName}
+```
+
+## Data export ready (`data_export_ready`, #181)
+
+Sent to the owner who asked for the export, when the file is ready.
+
+Subject:
+
+> Dữ liệu của {centerName} đã sẵn sàng để tải về
+
+Body:
+
+```text
+Xin chào,
+
+Bản xuất toàn bộ dữ liệu của {centerName} mà bạn yêu cầu đã sẵn sàng. Vui lòng đăng nhập và mở liên kết dưới đây để tải về. Tệp có thể tải về trong {validity}, sau đó sẽ bị xóa:
+
+{link}
+
+Nếu bạn không yêu cầu xuất dữ liệu, vui lòng liên hệ bộ phận hỗ trợ ngay.
 
 Trân trọng,
 {centerName}

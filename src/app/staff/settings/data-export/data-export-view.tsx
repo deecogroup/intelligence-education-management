@@ -143,12 +143,18 @@ export function DataExportView({ exports, timeZone, hours }: { exports: DataExpo
                     {statusBadge(e)}
                   </div>
                   {detail(e) && <p className="text-sm text-muted-foreground">{detail(e)}</p>}
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                    <dt className="text-muted-foreground">{t("list.columns.size")}</dt>
-                    <dd className="tabular-nums">{e.byteSize !== null ? formatSize(e.byteSize) : t("list.notAvailable")}</dd>
-                    <dt className="text-muted-foreground">{t("list.columns.expiresAt")}</dt>
-                    <dd className="tabular-nums">{e.expiresAt ? when(e.expiresAt) : t("list.notAvailable")}</dd>
-                  </dl>
+                  {e.byteSize !== null && (
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                      <dt className="text-muted-foreground">{t("list.columns.size")}</dt>
+                      <dd className="tabular-nums">{formatSize(e.byteSize)}</dd>
+                      {e.expiresAt && (
+                        <>
+                          <dt className="text-muted-foreground">{t("list.columns.expiresAt")}</dt>
+                          <dd className="tabular-nums">{when(e.expiresAt)}</dd>
+                        </>
+                      )}
+                    </dl>
+                  )}
                   {e.downloadable && <div>{download(e)}</div>}
                 </li>
               ))}

@@ -1206,7 +1206,7 @@
       },
       "dataExportReady": {
         "subject": "Dữ liệu của {centerName} đã sẵn sàng để tải về",
-        "body": "Xin chào,\n\nBản xuất toàn bộ dữ liệu của {centerName} mà bạn yêu cầu đã sẵn sàng. Vui lòng đăng nhập và mở liên kết dưới đây để tải về. Tệp có thể tải về trong {validity}, sau đó sẽ bị xóa:\n\n{link}\n\nNếu bạn không yêu cầu xuất dữ liệu, vui lòng báo ngay cho quản trị hệ thống.\n\nTrân trọng,\n{centerName}"
+        "body": "Xin chào,\n\nBản xuất toàn bộ dữ liệu của {centerName} mà bạn yêu cầu đã sẵn sàng. Vui lòng đăng nhập và mở liên kết dưới đây để tải về. Tệp có thể tải về trong {validity}, sau đó sẽ bị xóa:\n\n{link}\n\nNếu bạn không yêu cầu xuất dữ liệu, vui lòng liên hệ bộ phận hỗ trợ ngay.\n\nTrân trọng,\n{centerName}"
       }
     },
     "greeting": {
@@ -7533,7 +7533,7 @@
       "title": "Tệp tải về gồm những gì",
       "tables": "Mỗi loại dữ liệu là một tệp CSV riêng (học viên, phụ huynh, ghi danh, thanh toán, lớp học, buổi học, điểm danh, giáo viên, nhật ký thao tác và các dữ liệu khác của trung tâm), mở được bằng Excel.",
       "files": "Các tệp đã tải lên hệ thống, như tệp Excel nhập dữ liệu.",
-      "manifest": "Tệp manifest.json và README.txt mô tả nội dung của từng tệp.",
+      "manifest": "Tệp danh mục manifest.json và tệp hướng dẫn README.txt mô tả nội dung của từng tệp.",
       "excluded": "Không gồm mật khẩu, mã đăng nhập, phiên đăng nhập hay các thông tin bảo mật khác.",
       "validity": "Sau khi tạo xong, hệ thống gửi email cho bạn. Tệp có thể tải về trong {hours} giờ, sau đó sẽ bị xóa; khi cần, bạn yêu cầu bản mới.",
       "privacy": "Tệp có thông tin cá nhân của học viên và phụ huynh. Vui lòng lưu ở nơi an toàn và không chia sẻ."
