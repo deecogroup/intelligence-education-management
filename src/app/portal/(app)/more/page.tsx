@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { SectionPlaceholder } from "@/components/shells/section-placeholder";
 import { requirePortalConsent } from "@/features/portal-consent/guard";
 import { portalTimetableEnabled } from "@/features/portal-timetable/flag";
-import { CHILD_PARAM, childHref } from "@/features/portal-timetable/selection";
+import { CHILD_PARAM, childHref, UUID } from "@/features/portal-timetable/selection";
 import { requirePortal } from "@/lib/auth/portal";
 import { portalSignOut } from "@/lib/auth/portal/actions";
 
@@ -26,8 +26,6 @@ export default function PortalMorePage({ searchParams }: PageProps<"/portal/more
     </Suspense>
   );
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ITEMS: { key: string; path: string; icon: LucideIcon }[] = [
   { key: "absence", path: "/portal/absence", icon: UserRoundXIcon },

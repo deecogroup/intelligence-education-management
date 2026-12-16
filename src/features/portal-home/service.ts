@@ -2,19 +2,19 @@
 // homework due this week, make-up credits and, only where allowed, the tuition balance.
 //
 // Runs as the anonymous actor of the center with the portal account id (ADR 0010), only through
-// the readers the portal pages already use (no new SQL): app_portal_children, _student_sessions,
-// _student_lessons and _student_lesson, _student_makeup_credits, and the payments rule
+// the readers the portal pages already use (no SQL of its own): app_portal_children, _student_sessions,
+// _student_lessons, _student_homework, _student_makeup_credits, and the payments rule
 // app_portal_tuition_visible (migrations 0015, 0031, 0085, 0050, 0119). Another family's child or
 // an unknown `?child=` is not_found (404). The balance is read through getPortalPayments, which
 // answers null where the payments page itself would answer 404 (the same rule as the nav entry,
 // defaults row 31), so a student account never gets a figure while the center hides payments.
 //
 // Fast on slow connections: one server render, no client data fetching; the independent readers
-// run together, and the homework lookup (at most HOMEWORK_LESSONS small queries) runs in parallel.
+// run together, and the homework due this week is one query (app_portal_student_homework, 0146).
 import "server-only";
 import type { Tx } from "@/db";
 import { portalMakeupCredits } from "@/features/portal-attendance/service";
-import { portalLessonExercises, portalRecentLessons, type PortalLessonItem } from "@/features/portal-lessons/service";
+import { portalHomeworkDue, portalRecentLessons, type PortalLessonItem } from "@/features/portal-lessons/service";
 import { getPortalPayments } from "@/features/portal-payments/service";
 import { portalChildren, portalStudentSessions, portalTimeZone } from "@/features/portal-timetable/service";
 import { selectChild, showChildSwitcher, type PortalChild } from "@/features/portal-timetable/selection";
@@ -23,10 +23,10 @@ import { todayIn } from "@/lib/format/date";
 import {
   balanceSummary,
   creditSummary,
-  HOMEWORK_LESSONS,
-  homeworkDueThisWeek,
+  homeworkDueFromRows,
   NEXT_SESSION_LOOKAHEAD,
   nextSession,
+  weekEnd,
   type BalanceSummary,
   type CreditSummary,
   type HomeworkDue,
@@ -63,20 +63,19 @@ export async function loadPortalHome(tx: Tx, account: Account, requested: string
   const { child } = selection;
   const timeZone = await portalTimeZone(tx);
   const today = todayIn(timeZone);
-  const [sessions, lessons, credits, payments] = await Promise.all([
+  const [sessions, lessons, homework, credits, payments] = await Promise.all([
     portalStudentSessions(tx, account.portalAccountId, child.studentId, timeZone, NEXT_SESSION_LOOKAHEAD),
-    portalRecentLessons(tx, account, child.studentId, timeZone, HOMEWORK_LESSONS),
+    portalRecentLessons(tx, account, child.studentId, timeZone, 1),
+    portalHomeworkDue(tx, account, child.studentId, today, weekEnd(today)),
     portalMakeupCredits(tx, account.portalAccountId, child.studentId, timeZone),
     getPortalPayments(tx, account, child.studentId),
   ]);
-  const withHomework = lessons.filter((l) => l.exerciseCount > 0);
-  const exercises = await Promise.all(withHomework.map((lesson) => portalLessonExercises(tx, account, child.studentId, lesson.sessionId)));
   return {
     ...base,
     child,
     nextSession: nextSession(sessions),
     latestLesson: lessons[0] ?? null,
-    homework: homeworkDueThisWeek(withHomework.map((lesson, i) => ({ lesson, exercises: exercises[i] })), today),
+    homework: homeworkDueFromRows(homework, today),
     credits: creditSummary(credits),
     balance: payments ? balanceSummary(payments.enrolments) : null,
     balanceVisible: payments !== null,

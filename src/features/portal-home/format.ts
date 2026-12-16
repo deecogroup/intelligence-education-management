@@ -2,14 +2,10 @@
 // Calendar dates are `YYYY-MM-DD` in the center's calendar; times come from the services already
 // converted to the center's time zone. Money is whole VND.
 import { addDays } from "@/features/classes/plan";
-import type { PortalExercise } from "@/features/portal-lessons/format";
-import type { PortalLessonItem } from "@/features/portal-lessons/service";
 import type { PortalMakeupCredit } from "@/features/portal-attendance/format";
 import type { PortalEnrolmentTuition } from "@/features/portal-payments/format";
 import type { PortalSessionView } from "@/features/portal-timetable/format";
 
-/** How many recent lessons the home looks through for homework (one query each, in parallel). */
-export const HOMEWORK_LESSONS = 6;
 /** Sessions fetched to find the next one that is not cancelled. */
 export const NEXT_SESSION_LOOKAHEAD = 5;
 /** "This week" = today and the six days after it (a rolling week, see defaults.md "Portal home"). */
@@ -39,20 +35,12 @@ function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-/** Exercises due from `today` to the end of the week, soonest first (ties by title); past ones are not listed. */
-export function homeworkDueThisWeek(
-  lessons: readonly { lesson: Pick<PortalLessonItem, "sessionId" | "className">; exercises: readonly PortalExercise[] }[],
-  today: string,
-): HomeworkDue[] {
-  const last = weekEnd(today);
-  const out: HomeworkDue[] = [];
-  for (const { lesson, exercises } of lessons) {
-    for (const e of exercises) {
-      if (e.dueDate < today || e.dueDate > last) continue;
-      out.push({ sessionId: lesson.sessionId, className: lesson.className, title: e.title, dueDate: e.dueDate, inDays: daysBetween(today, e.dueDate) });
-    }
-  }
-  return out.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.title.localeCompare(b.title, "vi"));
+/** A row of app_portal_student_homework (migration 0146), already limited to the week by the database. */
+export type HomeworkRow = { exerciseId: string; classSessionId: string; className: string; title: string; dueDate: string };
+
+/** The database rows as cards items; the order (soonest first) is the database's and is kept. */
+export function homeworkDueFromRows(rows: readonly HomeworkRow[], today: string): HomeworkDue[] {
+  return rows.map((r) => ({ sessionId: r.classSessionId, className: r.className, title: r.title, dueDate: r.dueDate, inDays: daysBetween(today, r.dueDate) }));
 }
 
 export type CreditSummary = {

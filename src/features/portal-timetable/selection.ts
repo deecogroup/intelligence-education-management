@@ -16,7 +16,7 @@ export type ChildSelection =
 
 export const CHILD_PARAM = "child";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function selectChild(children: readonly PortalChild[], requested: string | string[] | undefined): ChildSelection {
   if (requested === undefined) return children.length > 0 ? { status: "ok", child: children[0] } : { status: "none" };
