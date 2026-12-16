@@ -393,7 +393,7 @@ export function EditRateDialog({ rate, screen, onClose }: { rate: PayRateItem; s
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-from`}>{t("form.effectiveFrom")}</Label>
-            <DateInput id={`${ids}-from`} data-testid="pay-rate-from" className="max-w-56" value={from} onValueChange={(v) => setFrom(v)} aria-invalid={fe("effectiveFrom") ? true : undefined} />
+            <DateInput id={`${ids}-from`} data-testid="pay-rate-from" className="max-w-56" value={from} onValueChange={(v) => { setFrom(v); setError(null); }} aria-invalid={fe("effectiveFrom") ? true : undefined} />
             {fe("effectiveFrom") && <p className="text-xs text-destructive">{te(fe("effectiveFrom") as never)}</p>}
             <BackdatedWarning effectiveFrom={from} lastApprovedEnd={screen.lastApprovedPeriodEnd} />
           </div>

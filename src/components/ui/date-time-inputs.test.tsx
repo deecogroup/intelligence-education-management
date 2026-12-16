@@ -37,6 +37,19 @@ describe("DateInput", () => {
   });
 });
 
+describe("DateInput with a caller-marked invalid field", () => {
+  it("always shows its own message for unreadable text", () => {
+    const html = render(<DateInput value="31/02/2026" onValueChange={() => {}} aria-invalid />);
+    expect(html).toContain('role="alert"');
+  });
+  it("leaves min/max messages to the caller", () => {
+    const html = render(<DateInput value="2026-01-01" min="2026-02-01" onValueChange={() => {}} aria-invalid />);
+    expect(html).not.toContain('role="alert"');
+    const own = render(<DateInput value="2026-01-01" min="2026-02-01" onValueChange={() => {}} />);
+    expect(own).toContain('role="alert"');
+  });
+});
+
 describe("TimeInput", () => {
   it("shows 24-hour HH:mm and drops seconds", () => {
     const html = render(<TimeInput name="t" value="18:30:00" onValueChange={() => {}} aria-describedby="hint" />);

@@ -108,7 +108,7 @@ export function SheetFormDialog({
               required
               value={assessedOn}
               aria-invalid={fieldError("assessedOn") ? true : undefined}
-              onValueChange={(v) => setAssessedOn(v)}
+              onValueChange={(v) => { setAssessedOn(v); setError(null); }}
               data-testid="assessment-date"
             />
             {fieldError("assessedOn") && <p className="text-xs text-destructive">{msg(fieldError("assessedOn")!)}</p>}

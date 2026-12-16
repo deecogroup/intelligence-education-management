@@ -93,9 +93,10 @@ export function TypedValueInput({
     return () => el.removeEventListener("submit", onSubmit, true);
   }, []);
 
-  // When the caller already marks the field invalid and shows its own error line, only that one shows.
+  // When the caller already marks the field invalid and shows its own error line, only that one shows,
+  // but only for min/max errors: text that cannot be read as a value is always reported by the field itself.
   const callerError = !!props["aria-invalid"] && props["aria-invalid"] !== "false";
-  const showError = (touched || text.trim().length >= config.maxLength) && message !== "" && !callerError;
+  const showError = (touched || text.trim().length >= config.maxLength) && message !== "" && !(callerError && parsed !== null);
 
   return (
     <>

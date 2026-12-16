@@ -270,15 +270,15 @@ function EditorForm({
             <div className="grid gap-4 md:grid-cols-3">
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${ids}-date`}>{t("date")}</Label>
-                <DateInput id={`${ids}-date`} value={date} onValueChange={(v) => setDate(v)} aria-invalid={fieldError("startsAt") ? true : undefined} />
+                <DateInput id={`${ids}-date`} value={date} onValueChange={(v) => { setDate(v); setError(null); }} aria-invalid={fieldError("startsAt") ? true : undefined} />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${ids}-start`}>{t("startTime")}</Label>
-                <TimeInput id={`${ids}-start`} value={startTime} onValueChange={(v) => setStartTime(v)} aria-invalid={fieldError("startsAt") ? true : undefined} />
+                <TimeInput id={`${ids}-start`} value={startTime} onValueChange={(v) => { setStartTime(v); setError(null); }} aria-invalid={fieldError("startsAt") ? true : undefined} />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`${ids}-end`}>{t("endTime")}</Label>
-                <TimeInput id={`${ids}-end`} value={endTime} onValueChange={(v) => setEndTime(v)} aria-invalid={fieldError("endsAt") ? true : undefined} />
+                <TimeInput id={`${ids}-end`} value={endTime} onValueChange={(v) => { setEndTime(v); setError(null); }} aria-invalid={fieldError("endsAt") ? true : undefined} />
               </div>
             </div>
             {fieldError("startsAt") && <p className="text-xs text-destructive">{te(fieldError("startsAt") as never)}</p>}

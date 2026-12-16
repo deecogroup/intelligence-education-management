@@ -196,7 +196,7 @@ export function MoveLeadDialog({
               min={today}
               value={clearFollowUp ? "" : followUp}
               disabled={clearFollowUp}
-              onValueChange={(v) => setFollowUp(v)}
+              onValueChange={(v) => { setFollowUp(v); setError(null); }}
               aria-invalid={fieldError("nextFollowUpDate") ? true : undefined}
               aria-describedby={fieldError("nextFollowUpDate") ? `${ids}-followup-error` : undefined}
               data-testid="move-follow-up"

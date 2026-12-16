@@ -236,6 +236,7 @@ function BranchEditor({ b, timeZone, branchNames }: { b: AvailabilityBranchScree
                 required
                 onValueChange={(v) => {
                   setValidFrom(v);
+                  setDateError(false);
                   setFlow({ step: "edit" });
                 }}
                 aria-invalid={dateError || undefined}
