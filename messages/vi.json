@@ -3530,7 +3530,8 @@
       "days": "ngày",
       "minutes": "phút",
       "hours": "giờ",
-      "day_of_month": "ngày"
+      "day_of_month": "ngày",
+      "vnd": "đồng"
     },
     "days": {
       "limit": "Tối đa {maxItems} mốc, mỗi mốc từ {min} đến {max} ngày.",
@@ -3822,6 +3823,24 @@
           "proportional": "Trừ theo tỷ lệ tiền hoàn",
           "none": "Không trừ"
         }
+      }
+    },
+    "referrals": {
+      "reward_kind": {
+        "label": "Quà giới thiệu",
+        "help": "Gia đình giới thiệu nhận quà khi học viên được giới thiệu đóng học phí lần đầu. Quà tặng: tư vấn viên được giao việc trao quà. Giảm giá: hệ thống tạo một mã ưu đãi dùng một lần cho lần ghi danh tiếp theo của gia đình, tại chi nhánh của lượt giới thiệu.",
+        "options": {
+          "gift": "Quà tặng",
+          "discount": "Giảm giá cho lần ghi danh tiếp theo"
+        }
+      },
+      "reward_discount_vnd": {
+        "label": "Số tiền giảm giá giới thiệu",
+        "help": "Giá trị mã ưu đãi tạo cho gia đình giới thiệu, khi quà giới thiệu là giảm giá."
+      },
+      "reward_valid_days": {
+        "label": "Thời hạn dùng mã giảm giá giới thiệu",
+        "help": "Số ngày mã ưu đãi giới thiệu còn dùng được, tính từ ngày tạo mã."
       }
     }
   },
@@ -7950,7 +7969,12 @@
       "voucher_deleted": "Xóa mã ưu đãi",
       "enrolment_gift_recorded": "Ghi nhận quà tặng",
       "enrolment_gift_given": "Đã trao quà tặng",
-      "enrolment_gift_removed": "Xóa quà tặng"
+      "enrolment_gift_removed": "Xóa quà tặng",
+      "referral_recorded": "Ghi nhận người giới thiệu",
+      "referral_guardian_changed": "Đổi người giới thiệu",
+      "referral_removed": "Xóa lượt giới thiệu",
+      "referral_rewarded": "Trao quà giới thiệu",
+      "referral_list_viewed": "Xem danh sách giới thiệu"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -8001,7 +8025,8 @@
       "waiting_list_entry": "Danh sách chờ",
       "placement_test": "Lịch kiểm tra đầu vào",
       "voucher": "Mã ưu đãi",
-      "enrolment_gift": "Quà tặng"
+      "enrolment_gift": "Quà tặng",
+      "referral": "Giới thiệu"
     }
   },
   "assessments": {

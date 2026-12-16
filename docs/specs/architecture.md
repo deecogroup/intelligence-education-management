@@ -378,7 +378,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`), `getCashMonths` (`src/features/finance-reports/cash-service.ts`, the cash report's own aggregate per month and branch; #156) and `getDiscountMonths` (`src/modules/records/discounts.ts`, promotion and voucher discount lines per month and branch, defaults row 282; #156, reused by #166; voucher lines since `0148`) (finance roles only) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`; make-up scheduling `0132`, #126: B's `src/features/makeup-credits/scheduling.ts` books credits through C's `src/features/classes/makeup-places.ts` and `src/features/room-bookings/` functions, never by writing `class_enrolment` or `room_booking` itself), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()` and, for students confirmed for a next-level class, `app_renewal_open_next_level()` (#146, `0125`), marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`), `app_portal_student_homework` (the portal home's homework due, #377, `0146`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `getNextLevelProposal` / `listNextLevelDue` / `confirmNextLevel` (#146, `0125`: the next-level proposal is computed on read; a confirmed one is a planned class with `class.preceding_class_id`, the only writer of that column, and its waiting list), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it); #139 (`0133`) gathers the log into `schedule_notice` / `schedule_notice_change` (Platform-written by the definer `app_schedule_notice_collect` for the `schedule.notices` job, branch-scoped) and marks the portal timetable through `app_portal_session_changes`, `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `placement_test` (a lead booked into a C `room_booking` with purpose `placement_test`, insert-only; its result is a B `assessment` with `placement_test_id`, written only by B's `src/features/assessments/placement.ts`; #165, `0147`), `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral`, `voucher` (`used_count` raised only by A's `enrolment_discount_guard` when a voucher line is saved, `0148`, #148; the app never updates it itself), `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions (money section #156: `getEarnedTuitionMonths`, `getCashMonths`, `getDiscountMonths`, `listOverdueFigures`; §4 "Planned: owner money overview"), `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `placement_test` (a lead booked into a C `room_booking` with purpose `placement_test`, insert-only; its result is a B `assessment` with `placement_test_id`, written only by B's `src/features/assessments/placement.ts`; #165, `0147`), `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral` (rewarded only by D's `app_referral_reward_pending()` job, which also creates the reward `voucher` and a `follow_up_task` of kind `referral` in A's table; #149, `0149`), `voucher` (`used_count` raised only by A's `enrolment_discount_guard` when a voucher line is saved, `0148`, #148; the app never updates it itself), `enrolment_gift`, `discount_request` (see `defaults.md` #36), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions (money section #156: `getEarnedTuitionMonths`, `getCashMonths`, `getDiscountMonths`, `listOverdueFigures`; §4 "Planned: owner money overview"), `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -3951,7 +3951,7 @@ branch policy still applies inside, so nobody ranks a branch they do not hold.
   transaction (refused when expired in the tenant's time zone, used up or not active:
   `voucher_unavailable`); the redemption link to the enrolment is the gift or discount line of
   that enrolment (`enrolment_gift.voucher_id`; a voucher discount line is #148's).
-- Referrals (#149): recorded with the lead; reward marked by staff or by a later system job
+- Referrals (#149): recorded with the lead; reward given by the reward job only since `0149` (§ "Migrated: referral rewards"); originally: reward marked by staff or by a later system job
   (`status = 'rewarded'`, `reward_kind`, `reward_value_vnd`, `reward_note`); final once rewarded.
 - Targets (#150), rules (#151), lines (#152), statements and tier bonus (#153): as in the table;
   the statement build (assigning lines, computing `tier_bonus_vnd` from a `tier_bonus` rule) is
@@ -12786,6 +12786,177 @@ guard; `app_promotions_applicable` reads promotions only and is unaffected.
    `tests/e2e/db.ts` (lines reading `promotion_id` from `enrolment_discount`) and
    `scripts/db/seed-lib.mts` (seed lines, promotions only) need no change unless they add voucher
    lines; the discounts report of #166 should split by type with `promotion_id is not null`.
+
+### Migrated: referral rewards (issue #149, `drizzle/0149_referral_rewards.sql`)
+
+Slice D. Sales record which guardian referred a lead (AC1); the referred student's first payment
+rewards the referring family with the center's reward and gives the family's salesperson a task
+(AC2); the referral list (AC3); HR and teachers 403 (AC4). Defaults rows 10 (rewritten as a guess
+with this migration) and 142. Database part done in 0149; the builder does the services, the job
+wrapper, the screens and the readers listed below. Supersedes the "Referrals (#149)" bullet of the
+0055 contracts: staff no longer mark a referral rewarded.
+
+**Reward mechanics (row 10, a guess, all tenant settings).**
+
+- Trigger: the referred student's first payment that is not voided and not imported (any of the
+  student's enrolments; the earliest by `paid_at`, `created_at`, `id`). A payment voided before the
+  job runs does not count; voiding later does not take the reward back (rewarded is final).
+- A referral can only be recorded before that first payment (23514 `referral_student_paid`), so
+  "first payment" is never ambiguous and a referral cannot be attached to a paying student to earn
+  a reward.
+- `referrals.reward_kind` = `gift` (default) or `discount`. A gift is recorded as `reward_kind =
+  'gift'` with no value and no note; the salesperson's task is to hand it over (what the gift is,
+  and stock, are out of scope). A discount creates a **single-use voucher** (#148) at the
+  referral's branch: `discount_type 'amount'`, `amount_vnd = referrals.reward_discount_vnd`
+  (default 200,000 đ, 1,000..100,000,000), `usage_limit 1`, `expires_on = today +
+  referrals.reward_valid_days` (default 180, 7..730; tenant calendar), code `GT-` + 10 random hex
+  characters (upper-case), `created_by` NULL. The family uses it at their next enrolment through
+  the existing voucher path (same caps, combinability, use counting); nothing new in
+  `enrolment_discount`. The voucher is linked from `referral.reward_voucher_id`.
+- Task: one `follow_up_task` of kind `referral` per referral (`referral_id`), on the referred
+  student's paying enrolment (its branch), due today, assigned to the referring family's
+  salesperson = the credited salesperson of the newest enrolment of another student of the
+  referring guardian, else the salesperson of the newest lead of such a student, else the paying
+  enrolment's credited salesperson; each only if `app_follow_up_assignable(user, task branch)`;
+  else unassigned (owner and branch managers of the branch see it). The assignee gets a
+  `referral.rewarded` notification (entity = the task).
+
+**Database (0149).**
+
+- `referral.reward_voucher_id` (FK `(tenant_id, reward_voucher_id, branch_id)` → `voucher`, unique
+  where set); `referral_reward_check` replaced (a discount names its voucher, a voucher only with a
+  discount, a gift needs no note, a recorded referral has none); partial index
+  `referral_tenant_recorded_idx (tenant_id, created_at) WHERE status = 'recorded'` (job scan).
+- `follow_up_task.referral_id` (FK → `referral (tenant_id, id)`, unique where set),
+  `follow_up_task_referral_check`, kind `referral` added. Read like overdue tasks (owner, branch
+  managers, accountants of the branch; sales only their own; HR and teachers never).
+- `referral_guard` (0055 + "0149"): insert forces `reward_voucher_id` NULL and refuses after a
+  payment (`referral_student_paid`); the move to `rewarded` only inside the job's definer under the
+  system actor (42501 `referral_reward_by_job`, also for owner and sales); `reward_voucher_id` is
+  final with the rest. Unchanged: one referral per student (23505 `referral_tenant_student_key`),
+  the student's branch (`referral_student_branch`), not the student's own guardian
+  (`referral_own_guardian`), guardian correctable while recorded, delete by owner or branch manager
+  while recorded.
+- `follow_up_task_guard` (0136 + "0149"): kind `referral` is inserted only inside a definer (42501
+  `follow_up_task_kind`; the app policy `follow_up_task_app_insert` refuses it first);
+  `referral_id` immutable.
+- `voucher_insert`: the owner (as before) or the system actor inside a definer
+  (`current_user = 'iem_owner'`); the app role under the system actor still cannot insert one.
+- `app_referral_reward_pending(p_limit integer) → (referral_id, branch_id, student_id,
+  referring_guardian_id, payment_id, reward_kind, reward_value_vnd, voucher_id, follow_up_task_id,
+  assigned_user_id)`: SECURITY DEFINER, pinned `search_path`, EXECUTE to `iem_app`, system actor
+  only (42501 `referral_reward_actor`), `p_limit` 1..10000 (22023). Per-tenant advisory lock
+  `referral_reward:<tenant>`; referrals locked `FOR UPDATE SKIP LOCKED`; idempotent (a rewarded
+  referral is never picked again). A failure rolls the tenant's batch back and is re-raised with its
+  SQLSTATE and constraint and the message `referral reward <id> failed` (no figures).
+- Setting readers (definer-internal, invalid value = registry default):
+  `app_referral_reward_kind()`, `app_referral_reward_discount_vnd()`,
+  `app_referral_reward_valid_days()`. Registry: `referrals.reward_kind` (enum),
+  `referrals.reward_discount_vnd` (integer, new unit `vnd`), `referrals.reward_valid_days`
+  (integer days), group `sales`, `db: "sql"`, row 10.
+- Notification kind `referral.rewarded`. Audit actions, all `tuition` (`app_audit_action_category`
+  0148 + "0149", `AUDIT_RESTRICTED_ACTIONS`): `referral.recorded`, `referral.guardian_changed`,
+  `referral.removed`, `referral.rewarded` (actor system), `referral.list_viewed`; entity type
+  `referral`; metadata in `src/lib/audit/metadata.ts` (ids, kind, value; never names, phones or
+  the voucher code).
+- Numbering: journal idx 116, `when` 1796956000000, after `0148_voucher_discounts`; snapshot
+  `0149_snapshot.json` chained after `0148_snapshot.json`. Rollback
+  `drizzle/down/0149_referral_rewards.sql` refuses while a rewarded referral, a referral task, a
+  `referral.rewarded` notification or a `referral.*` audit entry exists, then restores 0055's
+  `referral_guard` and `voucher_insert`, 0136's `follow_up_task_guard`, 0148's categories and
+  action list. `ROLLBACK_0148` runs `ROLLBACK_0149` first (`tests/db/rollback-0149.ts`). Tests:
+  `tests/db/referral-rewards.test.ts`, the reader probe in `tests/db/tenant-settings.test.ts`.
+- Flag: `FEATURE_REFERRALS` (`off` by default, `src/lib/env.ts`), `referralsEnabled()` in
+  `src/features/referrals/flag.ts`.
+
+**Contract for the builder (#149).** Everything behind `referralsEnabled()` (off: actions answer
+not found, pages `notFound()`, the job is not scheduled).
+
+1. **Permissions** (`src/lib/permissions/map.ts`, with `roles.md`): new resource `referrals`:
+   read `{ owner: "all", branch_manager: "branch", accountant: "branch", sales: "branch" }`
+   (the accountant reads, as the database allows), write `{ owner: "all", branch_manager:
+   "branch", sales: "branch" }`. Removing a referral: owner or branch manager (check in the
+   service; the database refuses sales with 0 rows deleted). HR and teachers: `ForbiddenError`
+   (audited 403) before anything is parsed.
+2. **Types** (`src/features/referrals/types.ts`):
+   ```ts
+   export type ReferralStatus = "recorded" | "rewarded";            // REFERRAL_STATUSES
+   export type ReferralRewardKind = "discount" | "gift";            // REFERRAL_REWARD_KINDS
+   export type ReferralReward = {
+     kind: ReferralRewardKind;
+     valueVnd: number | null;          // discount only
+     voucherId: string | null;         // discount only
+     voucherCode: string | null;       // discount only, from voucher under row security (tuition readers)
+     voucherExpiresOn: string | null;  // yyyy-MM-dd
+     voucherUsed: boolean | null;      // used_count >= usage_limit
+     rewardedAt: string;               // ISO UTC
+   };
+   export type ReferralItem = {
+     id: string; branchId: string; branchName: string; status: ReferralStatus; version: number;
+     referredStudent: { id: string; fullName: string; studentCode: string };
+     referrer: { guardianId: string; fullName: string | null }; // null: a family the caller cannot see
+     reward: ReferralReward | null;    // null while recorded
+     taskId: string | null; taskAssigneeName: string | null;
+     createdAt: string;
+     canChangeGuardian: boolean; canRemove: boolean;
+   };
+   export type ReferralListInput = { branchId?: string; status?: ReferralStatus; page?: number };
+   export type ReferralListScreen = { items: ReferralItem[]; total: number; page: number; pageSize: number;
+     branches: { id: string; name: string }[] };
+   export type LeadReferral = { referral: ReferralItem | null; canRecord: boolean; studentHasPaid: boolean };
+   export type ReferrerOption = { guardianId: string; fullName: string; children: { fullName: string | null; studentCode: string }[] };
+   ```
+3. **Service** (`src/features/referrals/service.ts`, `ReferralDeps = { tx: Tx; request?: AuditRequest }`,
+   every function under `withTenant`, `Result<T>` from `src/lib/errors.ts`):
+   - `listReferrals(deps, ctx, input: ReferralListInput): Promise<Result<ReferralListScreen>>`:
+     one query (referral ⨝ student ⨝ branch, LEFT JOIN guardian, voucher, follow_up_task,
+     app_user; no N+1), newest first, 50 a page, index `referral_tenant_branch_status_idx`; audit
+     `referral.list_viewed` `{ rows, filtered }`.
+   - `getLeadReferral(deps, ctx, studentId): Promise<Result<LeadReferral>>` (Lead detail → Referred by).
+   - `searchReferrers(deps, ctx, { studentId, query }): Promise<Result<ReferrerOption[]>>`: a
+     phone (`^0[0-9]{9}$` after normalising) → `app_find_guardian_by_phone` exact match (the
+     family may be at another branch: return its name and its children's codes, names only where
+     visible, as `lookupParentPhone`; audit `student.parent_looked_up`); otherwise a name search
+     (2+ characters, `full_name ILIKE`, escaped) under row security, which returns only guardians
+     with a student at the caller's branches; at most 20; never the student's own guardians.
+   - `recordReferral(deps, ctx, { studentId, referringGuardianId }): Promise<Result<{ id: string }>>`:
+     insert `(tenant_id, branch_id = the student's branch, student_id, referring_guardian_id)`; audit
+     `referral.recorded`.
+   - `changeReferringGuardian(deps, ctx, { referralId, referringGuardianId, version })`: update
+     with `version = version + 1 where version = $version` (0 rows → `conflict.stale`); audit
+     `referral.guardian_changed`.
+   - `removeReferral(deps, ctx, { referralId, version })`: owner or branch manager; audit
+     `referral.removed`.
+   - Error mapping: 23505 `referral_tenant_student_key` → `referral.already_recorded`; 23514
+     `referral_student_paid` → `referral.already_paid`; `referral_own_guardian` →
+     `referral.own_guardian`; `referral_student_branch` and 23503 `referral_lead_fk` →
+     `validation.invalid`; `referral_rewarded_final` → `referral.rewarded_final` (409); 42501 →
+     `ForbiddenError`. Add the codes to `src/lib/errors.ts` and copy via `ux-content`.
+4. **Job** (`src/jobs/referral-reward.ts`, mirror of `commission-accrual.ts`):
+   `rewardReferralsTenant(tenantId, deps?: { db?; batch? }): Promise<{ rewarded: number; discounts: number; unassigned: number }>`
+   runs `select * from app_referral_reward_pending($batch)` under `withSystemActor` and, in the same
+   transaction, writes one `referral.rewarded` audit entry per row (entity `referral`, branch the
+   row's `branch_id`, metadata `{ studentId, referringGuardianId, rewardKind, rewardValueVnd,
+   voucherId, paymentId, followUpTaskId, assignedUserId }`); `rewardReferralsTenants(ids, onError)`
+   loops tenants and logs a safe summary (class, SQLSTATE, constraint, the referral id from
+   `/^referral reward ([0-9a-f-]{36}) failed$/`), never the message text. Queue `referral.reward`
+   in `src/lib/messaging/queue/queues.ts` (cron every 5 minutes, batch 500, singleton), scheduled
+   only when `referralsEnabled()`.
+5. **Screens:** Lead detail → "Người giới thiệu" card (search, record, change, remove; shows the
+   reward once given); Promotions → Referrals tab (list with filters by branch and status; reward
+   column: "Quà tặng" or "Mã ưu đãi {code} · {amount}" with expiry and used state). Follow-up task
+   list (`/staff/tuition/tasks`) and the notification bell render kind `referral` /
+   `referral.rewarded` (referrer name, referred student, reward). Center rules show the three
+   settings (labels added; `ux-content` to confirm wording and the `vnd` unit display).
+6. **Not for the builder:** never update `referral.status`, `reward_*` or insert referral tasks or
+   vouchers for referrals from the app; the job does. Multi-level referrals are out of scope.
+
+**Known limits.** Everything happens at the referral's branch (the referred student's): a family
+whose other child studies at another branch gets a voucher it can only use at the referral's branch
+(defaults row 142 asks the cross-branch question), and their salesperson gets the task only if they
+work at that branch. The reward voucher is an ordinary voucher: the owner can withdraw it; it cannot
+be deleted while the referral names it (23503). A rollback of 0149 needs the rewarded referrals,
+their tasks, notifications and audit entries handled by hand first.
 
 ### Migrated: schedule change messages (issue #139, `drizzle/0133_schedule_notices.sql`)
 

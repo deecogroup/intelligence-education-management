@@ -150,6 +150,12 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "enrolment_gift.recorded",
         "enrolment_gift.given",
         "enrolment_gift.removed",
+        // 0149 (#149): referrals carry reward values; their readers are the tuition readers.
+        "referral.recorded",
+        "referral.guardian_changed",
+        "referral.removed",
+        "referral.rewarded",
+        "referral.list_viewed",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();

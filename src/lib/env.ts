@@ -166,6 +166,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_VOUCHERS must be on or off" })),
+    // Referrals (#149): "on" shows Lead detail > Referred by and Promotions > Referrals, and schedules
+    // the reward job (referral.reward). Off by default; the actions then answer not found and no
+    // referral is rewarded. The tables and database rules are always in place.
+    FEATURE_REFERRALS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_REFERRALS must be on or off" })),
     // Staff weekly calendar by room, class or teacher (#140): "on" shows it at /staff/schedule. Off by
     // default (that address keeps the placeholder); the service and the database rules are always in place.
     FEATURE_WEEKLY_CALENDAR: z

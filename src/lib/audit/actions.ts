@@ -841,6 +841,23 @@ export const AUDIT_ACTIONS = [
   "enrolment_gift.given",
   /** A gift not yet handed over was removed (owner or branch manager). */
   "enrolment_gift.removed",
+  // Referrals (#149, migration 0149). Entity = the `referral`, branch = its branch (the referred
+  // student's). Metadata: ids, the reward kind and value; never a name, phone or the voucher code.
+  // Restricted as `tuition`: the referral readers (owner, branch manager, accountant and sales of the
+  // branch) are exactly the tuition readers.
+  /** Staff recorded who referred a lead (#149 AC1). */
+  "referral.recorded",
+  /** Staff corrected the referring guardian of a referral not yet rewarded. */
+  "referral.guardian_changed",
+  /** The owner or a branch manager removed a referral not yet rewarded (recorded by mistake). */
+  "referral.removed",
+  /**
+   * The referred student's first payment rewarded the referral (#149 AC2). Actor = system (the
+   * reward job); metadata: reward kind and value, the voucher and the follow-up task created.
+   */
+  "referral.rewarded",
+  /** The referral list was shown (#149 AC3). Counts only. */
+  "referral.list_viewed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -968,6 +985,12 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "enrolment_gift.recorded": "tuition",
   "enrolment_gift.given": "tuition",
   "enrolment_gift.removed": "tuition",
+  // Referrals (migration 0149): the referral readers are the tuition readers.
+  "referral.recorded": "tuition",
+  "referral.guardian_changed": "tuition",
+  "referral.removed": "tuition",
+  "referral.rewarded": "tuition",
+  "referral.list_viewed": "tuition",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -1029,6 +1052,7 @@ export const AUDIT_ENTITY_TYPES = [
   "placement_test",
   "voucher",
   "enrolment_gift",
+  "referral",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

@@ -2,8 +2,10 @@
  * Rolling back an older migration inside a test: 0148 (voucher discount lines, #148:
  * enrolment_discount.voucher_id with its key, index, foreign key and CHECKs, promotion_id nullable,
  * the voucher branch of enrolment_discount_guard, and the voucher.* / enrolment_gift.* audit
- * actions) is the newest migration (journal idx 115, after 0147_placement_tests, #165), so every
- * older chain rolls it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0147
+ * actions) is journal idx 115, after 0147_placement_tests (#165). 0149 (referral rewards, #149;
+ * tests/db/rollback-0149.ts, idx 116) is newer, so ROLLBACK_0148 runs ROLLBACK_0149 first (which
+ * fires pending deferred checks first) and REAPPLY_0148 (= UP_0148 + REAPPLY_0149) re-applies it
+ * last. Every older chain rolls 0148 back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0147
  * (tests/db/rollback-0147.ts) runs ROLLBACK_0148 first and REAPPLY_0147 (= UP_0147 +
  * REAPPLY_0148) re-applies it last, so 0148 is reached only through 0147 (and every older chain
  * only through 0147's). Its down script refuses while a voucher discount line or a voucher.* /
@@ -11,12 +13,13 @@
  * inside the test's rolled-back transaction; the lines' append-only delete policy is bypassed the
  * same way). Pending deferred trigger events (an enrolment inserted earlier in the test:
  * enrolment_renewal_match; a price with discount lines: enrolment_discount_agreed_price) are fired
- * first (SET CONSTRAINTS ALL IMMEDIATE, moved here from ROLLBACK_0147); `pnpm db:rollback` runs the
- * down script in a fresh transaction with nothing pending. It restores 0147's audit action list,
+ * first by ROLLBACK_0149 (SET CONSTRAINTS ALL IMMEDIATE, moved there from here); `pnpm db:rollback`
+ * runs the down script in a fresh transaction with nothing pending. It restores 0147's audit action list,
  * 0138's enrolment_discount_guard and 0139's app_audit_action_category.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { REAPPLY_0149, ROLLBACK_0149 } from "./rollback-0149";
 
 const DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
@@ -39,7 +42,7 @@ export const CLEAR_0148 = [
 ].join("\n");
 export const DOWN_0148 = readFileSync(path.join(DIR, "down", "0148_voucher_discounts.sql"), "utf8");
 export const UP_0148 = readFileSync(path.join(DIR, "0148_voucher_discounts.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
-/** 0148 is the newest migration: pending deferred checks fired, its rows cleared, then its down script. */
-export const ROLLBACK_0148 = `SET CONSTRAINTS ALL IMMEDIATE;\n${CLEAR_0148}\n${DOWN_0148}`;
-/** Back after ROLLBACK_0148 (the cleared rows stay gone; the test's transaction is rolled back). */
-export const REAPPLY_0148 = UP_0148;
+/** Newest first: 0149 (ROLLBACK_0149, which fires pending deferred checks first), then 0148's rows cleared and its down script. */
+export const ROLLBACK_0148 = `${ROLLBACK_0149}\n${CLEAR_0148}\n${DOWN_0148}`;
+/** Back after ROLLBACK_0148 (the cleared rows stay gone; the test's transaction is rolled back): 0148, then 0149. */
+export const REAPPLY_0148 = `${UP_0148}\n${REAPPLY_0149}`;

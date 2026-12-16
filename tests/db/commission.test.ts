@@ -292,23 +292,17 @@ describe("referral (AC1, defaults row 10)", () => {
     expect(r.notALead.code).toMatch(/23503|23514/);
   });
 
-  it("the system actor marks a referral rewarded (rewarded_by NULL); rewarded is final; the reward needs its fields", async () => {
-    const r = await inRollback(SYSTEM, async (tx) => {
-      const noKind = await fails(tx, sql`update referral set status = 'rewarded' where student_id = ${LEAD2.studentId}`);
-      const [done] = await rows<{ status: string; rewarded_by: string | null; stamped: boolean }>(
+  // Since 0149 (#149) only the reward job (app_referral_reward_pending) rewards a referral: a plain
+  // UPDATE, even by the system actor, is refused. The reward fields, finality and the job are tested
+  // in tests/db/referral-rewards.test.ts.
+  it("a referral is not marked rewarded by a plain update, not even by the system actor (0149)", async () => {
+    const r = await inRollback(SYSTEM, async (tx) => ({
+      system: await fails(
         tx,
-        sql`update referral set status = 'rewarded', reward_kind = 'discount', reward_value_vnd = 200000
-             where student_id = ${LEAD2.studentId} returning status, rewarded_by, rewarded_at = now() as stamped`,
-      );
-      await as(tx, ctx("owner"));
-      const back = await fails(tx, sql`update referral set status = 'recorded', reward_kind = null, reward_value_vnd = null where student_id = ${LEAD2.studentId}`);
-      const del = await rows(tx, sql`delete from referral where student_id = ${LEAD2.studentId} returning 1`);
-      return { noKind, done, back, del };
-    });
-    expect(r.noKind).toMatchObject({ code: "23514", constraint: "referral_reward_check" });
-    expect(r.done).toEqual({ status: "rewarded", rewarded_by: null, stamped: true });
-    expect(r.back).toMatchObject({ code: "23514", constraint: "referral_rewarded_final" });
-    expect(r.del).toEqual([]); // a rewarded referral is never deleted
+        sql`update referral set status = 'rewarded', reward_kind = 'gift' where student_id = ${LEAD2.studentId}`,
+      ),
+    }));
+    expect(r.system).toMatchObject({ code: "42501", constraint: "referral_reward_by_job" });
   });
 });
 

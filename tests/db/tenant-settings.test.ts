@@ -386,6 +386,38 @@ describe("registry and SQL readers agree (AC1)", () => {
     for (const x of r) expect(x.got, `${x.key} ${JSON.stringify(x.value)}`).toEqual(x.want);
   });
 
+  // 0149 (#149): the reward job's readers, definer-internal like refund_reversal (read as the owner
+  // role). A value the registry accepts reads as itself; anything else reads as the registry default.
+  it("referrals.reward_kind, reward_discount_vnd and reward_valid_days (0149): invalid reads as the default", async () => {
+    const cases = [
+      { key: "referrals.reward_kind", values: ["gift", "discount", "voucher", "GIFT", true, 1, null, ["gift"]], fn: "app_referral_reward_kind" },
+      {
+        key: "referrals.reward_discount_vnd",
+        values: [1000, 200000, 100000000, 999, 100000001, 1500.5, "200000", null, true],
+        fn: "app_referral_reward_discount_vnd",
+      },
+      { key: "referrals.reward_valid_days", values: [7, 180, 730, 6, 731, 30.5, "30", null], fn: "app_referral_reward_valid_days" },
+    ] as const;
+    const r = await rolledBack(
+      ownerCtx,
+      async (tx) => {
+        const out: { key: string; value: unknown; got: unknown; want: unknown }[] = [];
+        for (const c of cases) {
+          for (const value of c.values) {
+            await put(tx, A.id, c.key, value);
+            const [row] = await rows<{ v: unknown }>(tx, sql`select ${sql.identifier(c.fn)}()::text as v`);
+            const parsed = parseSettingValue(c.key, value);
+            out.push({ key: c.key, value, got: row.v, want: String(parsed.ok ? parsed.value : def(c.key).default) });
+          }
+        }
+        return out;
+      },
+      owner.db,
+    );
+    expect(r.length).toBe(25);
+    for (const x of r) expect(x.got, `${x.key} ${JSON.stringify(x.value)}`).toEqual(x.want);
+  });
+
   it("payments.backdate_note_days", async () => {
     agree(
       await probe(
