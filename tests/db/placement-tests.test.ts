@@ -313,6 +313,108 @@ describe("the booking of a placement test", () => {
   });
 });
 
+describe("a result and a cancel of the same test at once (advisory lock per test)", () => {
+  // Two connections, committed: the booking and test are written first (as the owner) and removed
+  // afterwards as the database owner. One transaction writes and stays open; the other starts and
+  // waits on the test's advisory lock (seen in pg_locks); the first commits; the second fails with
+  // 23514. Without the lock both committed (a result on a cancelled test).
+  const pgCode = (e: unknown) => {
+    const c = (e as { cause?: { code?: string; constraint_name?: string } }).cause ?? (e as { code?: string; constraint_name?: string });
+    return `${c.code ?? "?"}/${c.constraint_name ?? "-"}`;
+  };
+  async function race(firstWrite: "result" | "cancel", at: { starts: string; ends: string }) {
+    const pool = createDb(process.env.DATABASE_URL!, { max: 3 });
+    const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+    let fixture: { bookingId: string; testId: string } | null = null;
+    try {
+      fixture = await withTenant(ctx("owner"), (tx) => lead1Test(tx, T1.id, at), pool.db);
+      const f = fixture;
+      const insertResult = (tx: Tx) => tx.execute(resultSql(B1, LEAD1.id, f.testId));
+      const cancel = (tx: Tx) => tx.execute(sql`update room_booking set status = 'cancelled' where id = ${f.bookingId}`);
+      const [first, second] = firstWrite === "result" ? [insertResult, cancel] : [cancel, insertResult];
+      // The teacher of the booking enters the result; the owner cancels.
+      const firstCtx = firstWrite === "result" ? ctx("teacher") : ctx("owner");
+      const secondCtx = firstWrite === "result" ? ctx("owner") : ctx("teacher");
+
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      let firstDone!: () => void;
+      const firstWritten = new Promise<void>((r) => (firstDone = r));
+      const firstTx = withTenant(
+        firstCtx,
+        async (tx) => {
+          await first(tx);
+          firstDone();
+          await held; // stays open until the second is waiting
+        },
+        pool.db,
+      ).then(
+        () => "ok",
+        (e) => pgCode(e),
+      );
+      await firstWritten;
+
+      let secondPid = 0;
+      const secondTx = withTenant(
+        secondCtx,
+        async (tx) => {
+          secondPid = (await one<{ pid: number }>(tx, sql`select pg_backend_pid() as pid`)).pid;
+          await second(tx);
+        },
+        pool.db,
+      ).then(
+        () => "ok",
+        (e) => pgCode(e),
+      );
+      // Wait until the second transaction blocks on the advisory lock, then commit the first.
+      let waiting = false;
+      for (let i = 0; i < 200 && !waiting; i++) {
+        await new Promise((r) => setTimeout(r, 25));
+        if (!secondPid) continue;
+        const [w] = await s<{ n: number }[]>`
+          select count(*)::int as n from pg_locks where pid = ${secondPid} and locktype = 'advisory' and not granted`;
+        waiting = w.n > 0;
+      }
+      release();
+      const out = { waiting, first: await firstTx, second: await secondTx };
+      const state = await withTenant(
+        ctx("owner"),
+        (tx) =>
+          one<{ status: string; results: number }>(
+            tx,
+            sql`select b.status, (select count(*)::int from assessment a where a.placement_test_id = ${f.testId}) as results
+                  from room_booking b where b.id = ${f.bookingId}`,
+          ),
+        pool.db,
+      );
+      return { ...out, state };
+    } finally {
+      if (fixture) {
+        const f = fixture;
+        await s.begin(async (tx) => {
+          for (const t of ["assessment", "placement_test", "room_booking"]) await tx.unsafe(`alter table ${t} no force row level security`);
+          await tx`delete from assessment where placement_test_id = ${f.testId}`;
+          await tx`delete from placement_test where id = ${f.testId}`;
+          await tx`delete from room_booking where id = ${f.bookingId}`;
+          for (const t of ["assessment", "placement_test", "room_booking"]) await tx.unsafe(`alter table ${t} force row level security`);
+        });
+      }
+      await s.end({ timeout: 5 });
+      await pool.close();
+    }
+  }
+
+  it("result first: the cancel waits for it, then fails with 23514 room_booking_placement_result", async () => {
+    const r = await race("result", later(20));
+    expect(r).toEqual({ waiting: true, first: "ok", second: "23514/room_booking_placement_result", state: { status: "booked", results: 1 } });
+  });
+
+  it("cancel first: the teacher's result waits for it, then fails with 23514 assessment_placement_test_cancelled", async () => {
+    const r = await race("cancel", later(22));
+    expect(r).toEqual({ waiting: true, first: "ok", second: "23514/assessment_placement_test_cancelled", state: { status: "cancelled", results: 0 } });
+  });
+});
+
 describe("app_teacher_placement_tests", () => {
   it("lists the signed-in teacher's own tests with the lead's code and name; refuses other roles; limits the window", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {

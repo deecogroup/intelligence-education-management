@@ -186,11 +186,19 @@ CREATE POLICY assessment_delete ON assessment AS RESTRICTIVE FOR DELETE
 -- assessment_placement_test (AFTER INSERT of a result with a test): the test's booking is not
 -- cancelled (23514 assessment_placement_test_cancelled). Invoker: every writer that passed the
 -- insert policy reads the test and its booking.
+-- Concurrency: this check and room_booking_placement_test's result check both take the
+-- transaction advisory lock hashtextextended('placement_test:<tenant>:<test>', 0) before reading,
+-- so a result insert and a cancel of the same test are serialised: the second waits for the first
+-- to commit, then (a fresh READ COMMITTED snapshot per statement) sees its write and fails with
+-- 23514. Neither side reads the other's row under a row lock (a teacher has no UPDATE on bookings,
+-- so FOR SHARE is not open to them); the advisory lock needs no table right.
 CREATE FUNCTION assessment_placement_test() RETURNS trigger
   LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
   AS $$
 BEGIN
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('placement_test:' || NEW.tenant_id::text || ':' || NEW.placement_test_id::text, 0));
   IF NOT EXISTS (SELECT 1 FROM public.placement_test pt
                    JOIN public.room_booking b ON b.tenant_id = pt.tenant_id AND b.id = pt.room_booking_id
                   WHERE pt.tenant_id = NEW.tenant_id AND pt.id = NEW.placement_test_id AND b.status = 'booked') THEN
@@ -212,11 +220,16 @@ CREATE TRIGGER assessment_placement_test AFTER INSERT ON assessment
 -- purpose placement_test (23514 room_booking_placement_purpose) and is not cancelled once the
 -- test has a result (23514 room_booking_placement_result; remove the result first). Moving the
 -- booking (room, times) or changing its teacher keeps the test. Invoker: the planners (owner,
--- branch manager, sales) read the tests and results of their branches.
+-- branch manager, sales) read the tests and results of their branches. The cancel check first
+-- takes the test's advisory lock (see assessment_placement_test), so a result being entered
+-- concurrently is either seen (23514 here) or sees the cancel (23514 there). The test row is never
+-- updated or deleted by the app, so finding it without a lock is stable.
 CREATE FUNCTION room_booking_placement_test() RETURNS trigger
   LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
   AS $$
+DECLARE
+  v_test uuid;
 BEGIN
   IF NEW.purpose IS DISTINCT FROM OLD.purpose AND OLD.purpose = 'placement_test'
      AND EXISTS (SELECT 1 FROM public.placement_test pt
@@ -224,12 +237,18 @@ BEGIN
     RAISE EXCEPTION 'this booking is a lead''s placement test; it keeps its purpose'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'room_booking_placement_purpose';
   END IF;
-  IF NEW.status = 'cancelled' AND OLD.status IS DISTINCT FROM 'cancelled'
-     AND EXISTS (SELECT 1 FROM public.placement_test pt
-                   JOIN public.assessment a ON a.tenant_id = pt.tenant_id AND a.placement_test_id = pt.id
-                  WHERE pt.tenant_id = NEW.tenant_id AND pt.room_booking_id = NEW.id) THEN
-    RAISE EXCEPTION 'this placement test has a result; remove it before cancelling'
-      USING ERRCODE = 'check_violation', CONSTRAINT = 'room_booking_placement_result';
+  IF NEW.status = 'cancelled' AND OLD.status IS DISTINCT FROM 'cancelled' THEN
+    SELECT pt.id INTO v_test FROM public.placement_test pt
+     WHERE pt.tenant_id = NEW.tenant_id AND pt.room_booking_id = NEW.id;
+    IF v_test IS NOT NULL THEN
+      PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('placement_test:' || NEW.tenant_id::text || ':' || v_test::text, 0));
+      IF EXISTS (SELECT 1 FROM public.assessment a
+                  WHERE a.tenant_id = NEW.tenant_id AND a.placement_test_id = v_test) THEN
+        RAISE EXCEPTION 'this placement test has a result; remove it before cancelling'
+          USING ERRCODE = 'check_violation', CONSTRAINT = 'room_booking_placement_result';
+      END IF;
+    END IF;
   END IF;
   RETURN NULL;
 END

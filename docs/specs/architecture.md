@@ -12254,6 +12254,23 @@ definer inventory in `tests/db/portal-sign-in.test.ts`. Defaults rows 6, 23, 73 
   `room_booking_placement_purpose`) and cannot be cancelled while the test has a result (23514
   `room_booking_placement_result`, row 358); a result needs the booking not cancelled (23514
   `assessment_placement_test_cancelled`).
+- **A result and a cancel of the same test are serialised.** `assessment_placement_test` (result
+  insert) and `room_booking_placement_test` (booking cancel) each take the transaction advisory
+  lock `hashtextextended('placement_test:<tenant>:<test>', 0)` before reading the other side, so
+  two concurrent transactions cannot each miss the other's uncommitted write: the second waits,
+  then (fresh READ COMMITTED statement snapshot) sees the first and fails with 23514. Rejected:
+  `FOR SHARE` on the booking from the result trigger (a teacher has no UPDATE on `room_booking`)
+  and a definer helper (one more definer for one read). The services map both errors
+  (`placement_tests.cancelled`, `placement_tests.has_result`).
+- **The consistency triggers run with the caller's rights.** `placement_test_check`,
+  `assessment_placement_test` and `room_booking_placement_test` are `SECURITY INVOKER`: their
+  checks read under the caller's row security. They rely on every role that can change a booking
+  (`app_can_plan_schedule()`: owner, branch manager, sales of the branch) also being able to read
+  that branch's placement tests, results (`app_can_read_assessment`) and leads, and on every role
+  that can insert a test or a result reading its booking. A change to the booking, assessment or
+  lead policies that lets a role write without that read would make a check pass on rows it
+  cannot see (a cancel over a hidden result); such a change must move the check into a definer
+  helper first.
 - **The result is a 0063 `assessment` of kind `placement`** with the new column
   `placement_test_id`: key `(tenant, placement_test_id, student_id, branch_id)` to the test (the
   result carries the test's student and branch, 23503 otherwise), one result per test
