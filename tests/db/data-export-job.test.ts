@@ -221,7 +221,21 @@ describe("building an export of center A (AC1, AC2, AC3)", () => {
         guardians: B.records.guardians.flatMap((g) => [g.id, g.fullName, ...(aPhones.has(g.phone) ? [] : [g.phone])]),
         users: B.users.flatMap((u) => [u.id, u.email]),
       };
-      for (const [what, values] of Object.entries(bOnly)) for (const v of [values].flat()) expect(everything, `${what}: ${v}`).not.toContain(v);
+      // A's own audit log may record a refused attempt by one of A's users on an id that belongs to B
+      // (`permission.denied` names the refused target, e.g. the cross-tenant tests of other suites that ran
+      // before this one). That entry is A's record, not B's data: its id is left out of the scan; every
+      // other column of the entry is still scanned, and the tenant_id check above already holds it to A.
+      const auditCsv = parseCsv(zip.text("tables/audit_log.csv"));
+      const [auditHeader] = auditCsv;
+      const actionCol = auditHeader!.indexOf("action");
+      const entityIdCol = auditHeader!.indexOf("entity_id");
+      expect(actionCol).toBeGreaterThanOrEqual(0);
+      expect(entityIdCol).toBeGreaterThanOrEqual(0);
+      const auditScanned = auditCsv
+        .map((r) => (r[actionCol] === "permission.denied" ? r.map((v, i) => (i === entityIdCol ? "" : v)) : r).join(","))
+        .join("\n");
+      const scanned = zip.names.filter((n) => n !== "tables/audit_log.csv").map((n) => zip.text(n)).concat(auditScanned).join("\n");
+      for (const [what, values] of Object.entries(bOnly)) for (const v of [values].flat()) expect(scanned, `${what}: ${v}`).not.toContain(v);
       expect(everything).toContain(A.name);
     });
   });
