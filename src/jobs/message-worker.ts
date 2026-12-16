@@ -12,6 +12,8 @@
 //     their date (makeup-expiry.ts, issue #125);
 //   - tuition.reminders: daily, per active tenant, files the payment and overdue reminders that are
 //     due today (tuition-reminders.ts, issue #119);
+//   - homework.reminders: every five minutes, per active tenant, files the homework reminders
+//     that are due now (homework-reminders.ts, issue #129);
 //   - renewal.reminders: daily after renewal.sync, per active tenant, files the renewal reminders
 //     that are due today (renewal-reminders.ts, issue #128);
 //   - renewal.sync: daily, per active tenant, creates due renewals and their follow-up tasks and
@@ -39,6 +41,8 @@ import {
   COMMISSION_ACCRUAL_CRON,
   COMMISSION_ACCRUAL_QUEUE,
   DELIVER_QUEUE,
+  HOMEWORK_REMINDERS_CRON,
+  HOMEWORK_REMINDERS_QUEUE,
   QUEUE_ALERTS_CRON,
   QUEUE_ALERTS_QUEUE,
   MAKEUP_EXPIRE_CRON,
@@ -81,6 +85,7 @@ import { runQueueAlerts, thresholdsFromEnv } from "./queue-alerts";
 import { accrueCommissionTenants } from "./commission-accrual";
 import { expireMakeupTenants } from "./makeup-expiry";
 import { syncOverdueTenants } from "./overdue-sync";
+import { homeworkRemindersTenant, homeworkRemindersTenants } from "./homework-reminders";
 import { renewalRemindersTenant, renewalRemindersTenants } from "./renewal-reminders";
 import { syncRenewalTenants } from "./renewal-sync";
 import { tuitionRemindersTenant, tuitionRemindersTenants } from "./tuition-reminders";
@@ -251,6 +256,17 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     );
     log(`usage.recalculate: ${payload.month}: ${out.recalculated} recalculated, ${out.skipped} skipped, ${out.refused} refused, ${out.failed} failed`);
   }));
+
+  // Homework reminders (issue #129): every five minutes; the database decides per tenant who is due.
+  await boss.work(HOMEWORK_REMINDERS_QUEUE, reported(HOMEWORK_REMINDERS_QUEUE, async () => {
+    const total = await homeworkRemindersTenants(
+      await listActiveTenantIds(),
+      (tenantId, name) => log(`homework.reminders: tenant ${tenantId} failed (${name}), next tenant`),
+      (tenantId) => homeworkRemindersTenant(tenantId, { jobs }),
+    );
+    if (total.due > 0) log(`homework.reminders: ${total.due} due, ${total.filed} message(s) filed`);
+  }));
+  await boss.schedule(HOMEWORK_REMINDERS_QUEUE, HOMEWORK_REMINDERS_CRON);
 
   // Commission accrual (issue #117): pending requests from payments, voids and refunds become lines.
   await boss.work(COMMISSION_ACCRUAL_QUEUE, reported(COMMISSION_ACCRUAL_QUEUE, async () => {

@@ -143,6 +143,8 @@ async function renderValues(tx: Tx, id: string): Promise<RenderValues | undefine
     change_count: number | null;
     room_name: string | null;
     previous_class_name: string | null;
+    exercise_count: number | null;
+    exercise_titles: string[] | null;
   }>(
     tx,
     sql`select related_ok, cancelled, center_name, student_name, class_name, branch_name,
@@ -151,7 +153,7 @@ async function renderValues(tx: Tx, id: string): Promise<RenderValues | undefine
                due_date::text as due_date, absence_from::text as absence_from, absence_to::text as absence_to,
                course_name, amount_due_vnd::text as amount_due_vnd, payment_due_date::text as payment_due_date,
                sessions_left, portal_account_id, class_session_id, change_kind, change_count, room_name,
-               previous_class_name
+               previous_class_name, exercise_count, exercise_titles
           from app_message_render_values(${id})`,
   );
   if (!r) return undefined;
@@ -177,6 +179,8 @@ async function renderValues(tx: Tx, id: string): Promise<RenderValues | undefine
     changeCount: r.change_count,
     roomName: r.room_name,
     previousClassName: r.previous_class_name,
+    exerciseCount: r.exercise_count,
+    exerciseTitles: r.exercise_titles,
   };
 }
 

@@ -112,15 +112,16 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     trigger: "Before the due date of homework that is not yet handed in (timing is a tenant setting).",
     relatedType: "exercise",
     audience: "guardian_or_student",
-    params: ["loi_chao", "ten_hoc_vien", "ten_lop", "han_nop", "lien_ket", "ten_trung_tam"],
+    params: ["loi_chao", "ten_hoc_vien", "ten_lop", "han_nop", "bai_tap", "lien_ket", "ten_trung_tam"],
     zalo: [
       "{loi_chao}",
       "Trung tâm xin nhắc: học viên {ten_hoc_vien} có bài tập về nhà lớp {ten_lop}, hạn nộp ngày {han_nop}.",
+      "Gồm: {bai_tap}.",
       "Nếu đã nộp, vui lòng bỏ qua tin nhắn này.",
       "Xem bài tập: {lien_ket}",
       CLOSING,
     ].join("\n"),
-    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} có bài tập về nhà lớp {ten_lop}, hạn nộp ngày {han_nop}. Nếu đã nộp, vui lòng bỏ qua tin nhắn này.",
+    sms: "{ten_trung_tam}: Học viên {ten_hoc_vien} có bài tập về nhà lớp {ten_lop}, hạn nộp ngày {han_nop}. Gồm: {bai_tap}. Nếu đã nộp, vui lòng bỏ qua tin nhắn này.",
     notes: [SMS_NO_LINK],
   },
   {

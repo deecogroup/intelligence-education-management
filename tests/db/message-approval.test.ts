@@ -20,6 +20,7 @@ import { REAPPLY_0139, ROLLBACK_0139 } from "./rollback-0139";
 import { DOWN_0140, REAPPLY_0140, ROLLBACK_0140, UP_0140 } from "./rollback-0140";
 import { DOWN_0142, REAPPLY_0142, ROLLBACK_0142, UP_0142 } from "./rollback-0142";
 import { CLEAR_0143, DOWN_0143, REAPPLY_0143, ROLLBACK_0143, UP_0143 } from "./rollback-0143";
+import { REAPPLY_0144, ROLLBACK_0144 } from "./rollback-0144";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -617,9 +618,10 @@ describe("rollback of 0143 (drizzle/down/0143_message_templates_approval.sql)", 
     expect(UP_0143).toContain("0143 (#130 AC4)");
   });
 
-  it("is the newest: ROLLBACK_0142 runs it first and REAPPLY_0142 re-applies it last; ROLLBACK_0140 and ROLLBACK_0139 reach it once, through 0142", () => {
-    expect(ROLLBACK_0143).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${CLEAR_0143}\n${DOWN_0143}`);
-    expect(REAPPLY_0143).toBe(UP_0143);
+  it("is chained: 0144 rolled back first and re-applied last; ROLLBACK_0142 runs it first and REAPPLY_0142 re-applies it last; ROLLBACK_0140 and ROLLBACK_0139 reach it once, through 0142", () => {
+    // 0144 (#129, idx 112) is newer: ROLLBACK_0143 runs it first and REAPPLY_0143 re-applies it last.
+    expect(ROLLBACK_0143).toBe(`${ROLLBACK_0144}\n${CLEAR_0143}\n${DOWN_0143}`);
+    expect(REAPPLY_0143).toBe(`${UP_0143}\n${REAPPLY_0144}`);
     expect(ROLLBACK_0142).toBe(`${ROLLBACK_0143}\n${DOWN_0142}`);
     expect(REAPPLY_0142).toBe(`${UP_0142}\n${REAPPLY_0143}`);
     expect(ROLLBACK_0140).toBe(`${ROLLBACK_0142}\n${DOWN_0140}`);

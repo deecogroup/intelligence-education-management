@@ -785,6 +785,13 @@
       "when": 1796944000000,
       "tag": "0143_message_templates_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796946000000,
+      "tag": "0144_homework_reminders",
+      "breakpoints": true
     }
   ]
 }

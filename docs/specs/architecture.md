@@ -12096,6 +12096,61 @@ which calls `authorize`, runs one `withTenant` transaction, audits and returns `
    `approval_decision = 'discarded'` as discarded, show who approved or discarded. All text from
    `messages/vi.json` with glossary terms (ux-content); 375 px and 1280 px; demo routes updated.
 
+### Migrated: homework reminders (issue #129, `drizzle/0144_homework_reminders.sql`, ADR `0011` §3j)
+
+Journal idx 112, tag `0144_homework_reminders` (`when` 1796946000000, after
+`0143_message_templates_approval`, idx 111; snapshot `0144_snapshot.json` = 0143's schema, chained
+after it: `src/db/schema.ts` does not change). 0143 replaces no function 0144 replaces, so 0144's
+`app_message_render_values` is 0139's plus the homework columns. No table, column,
+CHECK, policy, index or audit action. Rollback `drizzle/down/0144_homework_reminders.sql`
+(refuses nothing; drops the two new functions, restores 0139's `app_message_render_values`);
+`ROLLBACK_0143` runs `ROLLBACK_0144` first and `REAPPLY_0143` (= `UP_0143` + `REAPPLY_0144`)
+re-applies it last, so `ROLLBACK_0142` and every older chain reach it once, through 0143
+(`tests/db/rollback-0144.ts`). Tests:
+`tests/db/homework-reminders.test.ts`. Business defaults: rows 2, 53, 62, 354, 355. Tenant setting
+`messaging.homework_reminder_minute` (registry: minute of day, default 1080, `db:
+"app_setting_int"`, labels in `messages/vi.json`).
+
+**Contract.**
+
+```
+app_homework_reminders_due(p_at timestamptz)     -- SECURITY DEFINER, system actor only (42501 homework_reminders_role)
+  -> (branch_id, student_id, exercise_id /* anchor */, due_on date, occasion 'due_YYYYMMDD', exercise_count)
+     -- ids, a date and a count only; ordered by branch, student; empty before the send time,
+     -- when the type is off, or once filed
+-- internal (no app EXECUTE):
+app_homework_reminder_items(p_due_on date, p_branch_id uuid /* NULL = all */, p_student_id uuid /* NULL = all */)
+  -> (branch_id, student_id, exercise_id, class_session_id, class_id, title, rn)
+app_message_render_values(uuid)                  -- same signature, two new last columns:
+  exercise_count integer, exercise_titles text[] -- homework_reminder only; NULL for other types
+```
+
+A job reminder (occasion `due_YYYYMMDD`) renders `cancelled` when its re-read list is empty (row
+355) or when the tenant's local date is after its due date (row 354: held past the due date for
+staff approval or by a stopped worker, it is never sent late; on the due day itself it may still go,
+e.g. after quiet hours).
+
+**For the builder (#129).**
+- Job `src/jobs/homework-reminders.ts`, a copy of `src/jobs/renewal-reminders.ts`
+  (`fileHomeworkReminders(tx, ctx, jobs)`, `homeworkRemindersTenant`, `homeworkRemindersTenants`):
+  per active tenant in `withSystemActor`, rows of `app_homework_reminders_due(null)` filed with
+  `enqueueMessage({ type: "homework_reminder", branchId, studentId, recipient: { kind: "student" },
+  relatedId: exercise_id, occasion })`, no params, no `sendAfter`. Queue `homework.reminders` with
+  `HOMEWORK_REMINDERS_CRON = "*/5 * * * *"` (no tz: the function decides per tenant) in
+  `src/lib/messaging/queue/queues.ts`, registered in `src/jobs/message-worker.ts` and created in
+  `scripts/db/pgboss.mts`. Log counts only.
+- Worker (`src/lib/messaging/queue/deliver.ts` and `values.ts`, integrations-ai owns them): read
+  `exercise_count` and `exercise_titles` into `RenderValues` (`exerciseCount`, `exerciseTitles`);
+  nothing else changes (related check, cancellation, fan-out, rules, link as today).
+- Template (ux-content, `catalog.ts`, `params.ts`): the homework text must work for one or several
+  exercises and classes. Suggested: keep `{ten_lop}` and `{han_nop}`, add a short count or list
+  parameter (e.g. `{so_bai_tap}` "2 bài tập", or a list of titles cut to the parameter's maximum
+  with "và N bài khác", as `changePhrase` does for schedule changes). `{ten_lop}` can now hold
+  several class names joined with ", ": cut it to its maximum length the same way.
+- Settings screen: `messaging.homework_reminder_minute` is registered; the Center rules screen shows
+  it with the other message settings. On/off is the homework reminder switch of message settings
+  (#130).
+
 ## 5. Open items
 
 - **Platform reads of usage counts** (`0121`, #182): until the platform admin (#185) exists, the

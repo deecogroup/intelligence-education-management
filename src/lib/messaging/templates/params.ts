@@ -117,6 +117,13 @@ export const TEMPLATE_PARAMS = {
     maxLength: 3,
     example: "2",
   },
+  bai_tap: {
+    kind: "phrase",
+    description:
+      "The homework of a homework reminder, chosen by the worker: the exercise titles joined with \", \" (\"Unit 3, Unit 4\"), or when they do not all fit the first titles followed by \"và N bài khác\" (\"Unit 3 và 2 bài khác\"), or only the count (\"3 bài tập\") when not even one title fits. Only the titles of the exercises due for this student that day. The text puts it after \"Gồm: \" and ends it with a full stop (\"Gồm: Unit 3, Unit 4.\"), so the count form reads \"Gồm: 3 bài tập.\"",
+    maxLength: 30,
+    example: "Unit 3, Unit 4",
+  },
   han_nop: { kind: "date", description: "Homework due date.", maxLength: 10, example: "14/12/2026" },
   han_dong: { kind: "date", description: "Payment due date of the instalment or enrolment.", maxLength: 10, example: "15/12/2026" },
   so_tien: {

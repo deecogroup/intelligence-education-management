@@ -691,6 +691,40 @@ None is restricted, so `app_audit_action_category` is unchanged.
 decision or `audit_log` holds a #130 action; restores 0096's `message_guard` and `message_update`
 verbatim and 0139's action list (unchanged by 0140 and 0142); drops the trigger, columns, checks and indexes (pending messages
 fall back to the settings at pickup).
+### 3j. Homework reminders (amendment for #129, migration `0144_homework_reminders`)
+
+Numbered 0144 (journal idx 112, after `0143_message_templates_approval`, idx 111, §3i; 0143
+replaces no function 0144 replaces and adds nothing 0144 depends on, so 0144's
+`app_message_render_values` is 0139's plus the homework columns and its down restores 0139's; 0144
+adds no audit action).
+
+`homework_reminder` stays about an `exercise`, so the CHECKs, the role table of §3 and
+`app_message_related_holds` are unchanged. A job reminder covers all of a student's homework due
+on one day at one branch (AC2): its related record is the first exercise of that list (the
+"anchor", which keeps the idempotency key and the portal lesson link) and its occasion is
+`due_YYYYMMDD`. A staff request keeps `''` and is about its one exercise.
+
+**Filing.** A job (`homework.reminders`, every five minutes) calls
+`app_homework_reminders_due(NULL)` (system actor only) and files each row with `enqueueMessage`
+as a student request, no params, sent at once. A row appears from the tenant's send time
+(`messaging.homework_reminder_minute`, default 18:00 local, defaults row 62) until local
+midnight, for homework due the next local day, when no job reminder of that student, branch and
+occasion exists in any status. Nothing for the due day or earlier (no late or go-live backlog,
+row 354); nothing when the type is switched off (`message_setting.enabled`, row 53, AC3).
+
+**The list at pickup.** `app_message_render_values` treats a job homework reminder as being about
+the list, not the anchor: `related_ok` holds (the job named the student and branch itself), the
+list is read again with `app_homework_reminder_items` (regular place running on the due date,
+not paused on the lesson day or the due date, student not left, session not cancelled), and
+`cancelled` is set when it is empty (row 355) or when the tenant's local date is after the due date
+(row 354: a reminder held past its due date, for staff approval or while the worker was down, is
+never sent; one held by quiet hours until the morning of the due day still goes). A removed anchor
+is therefore not a `related_mismatch`. New last columns `exercise_count` and `exercise_titles` (at most 20, list
+order); `class_name` joins the list's classes with `, `; `class_session_id` is the first item's
+session. Quiet hours, consent and approval apply as for every message (AC4). The portal link and
+the family fan-out still check the anchor (`app_message_related_holds`): a fan-out happens at the
+first pickup, right after filing; a guardian row picked up after its anchor was removed gets the
+plain portal address instead of a signed link.
 
 ### 4. Reads the worker needs
 
