@@ -19,15 +19,19 @@ import { getPauseScreen, getPlannedEnd } from "@/features/pauses/service";
 import { describeDiscountLines } from "@/features/pricing/discount-lines";
 import { getRefundScreen } from "@/features/refunds/service";
 import { getTransferScreen } from "@/features/transfers/service";
+import { vouchersEnabled } from "@/features/vouchers/flag";
+import { listEnrolmentGifts } from "@/features/vouchers/gifts";
 import { listEnrolmentPayments } from "@/modules/records";
 import { auditPageView, beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
+import { can } from "@/lib/permissions/map";
 import { tenantToday } from "@/lib/tenancy/today";
 import { PaymentList } from "../../../payment-list";
 import { RecordPaymentDialog } from "../../../record-payment-dialog";
+import { GiftCard } from "./gift-card";
 import { PauseCard } from "./pause-card";
 import { RefundCard } from "./refund-card";
 import { TransferCard } from "./transfer-card";
@@ -86,9 +90,12 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
     // Issue #112: the discounts and why they applied (staff who read tuition only; never in the portal).
     const discounts = await describeDiscountLines(tx, [v.enrolment.id]);
     const { today } = await tenantToday({ tx }, session.ctx.tenantId);
+    // Issue #148 AC3: the gifts recorded with the enrolment (behind FEATURE_VOUCHERS), read under row security.
+    const gifts = vouchersEnabled() ? ((await listEnrolmentGifts(tx, session, [v.enrolment.id])).get(v.enrolment.id) ?? []) : null;
     return {
       ...v,
       discounts,
+      gifts,
       today,
       end,
       pause,
@@ -171,9 +178,9 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
                 <dt className="text-muted-foreground">{t("fields.discounts")}</dt>
                 <dd className="flex flex-col gap-2" data-testid="enrolment-discounts">
                   {view.discounts.map((d) => (
-                    <div key={d.promotionId} data-testid="enrolment-discount">
+                    <div key={d.id} data-testid="enrolment-discount">
                       <span className="flex flex-wrap justify-between gap-x-3">
-                        <span className="break-words">{d.promotionName}</span>
+                        <span className="break-words">{d.voucherId ? t("discountVoucher", { code: d.voucherCode ?? "" }) : d.promotionName}</span>
                         <span className="tabular-nums">−{formatVnd(d.amountVnd)}</span>
                       </span>
                       {d.kind === "sibling" ? (
@@ -238,6 +245,8 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
           <PaymentList items={view.paymentItems} today={view.payments.today} backdateNoteDays={view.payments.backdateNoteDays} />
         </CardContent>
       </Card>
+
+      {view.gifts ? <GiftCard enrolmentId={e.id} gifts={view.gifts} canRecord={can(session, "write", "enrolments", e.branchId)} /> : null}
 
       {view.refund ? <RefundCard screen={view.refund} courseName={e.courseName} enrolmentId={e.id} enrolmentActive={e.status === "active"} /> : null}
 

@@ -6150,14 +6150,17 @@ export const promotionCourse = pgTable(
 );
 
 /**
- * A discount applied to an enrolment's price (#25, #111): one row per promotion applied to one
- * price revision, with the amount in whole đồng. Restricted (tuition family, ADR 0006 §2) and
- * strictly append-only (ADR 0005). Written by slice A only as part of a price decision: a line
- * is accepted only in the transaction that inserted its `enrolment_price` revision, for an
- * active promotion valid today at the enrolment's branch and course, within its usage limit and
- * the combinable rule; the promotion's `times_used` goes up in the same statement (trigger
- * enrolment_discount_guard, 0051). Removed only with its enrolment (cascade), which gives the
- * use back.
+ * A discount applied to an enrolment's price (#25, #111, #148): one row per promotion or voucher
+ * applied to one price revision, with the amount in whole đồng. Exactly one of `promotion_id` /
+ * `voucher_id` is set (enrolment_discount_source_check, 0148). Restricted (tuition family, ADR
+ * 0006 §2) and strictly append-only (ADR 0005). Written by slice A only as part of a price
+ * decision: a line is accepted only in the transaction that inserted its `enrolment_price`
+ * revision; a promotion line for an active promotion valid today at the enrolment's branch and
+ * course, within its usage limit and the combinable rule, and the promotion's `times_used` goes up
+ * in the same statement; a voucher line for an active, unexpired voucher of the enrolment's branch
+ * within its usage limit, and the voucher's `used_count` goes up in the same statement (trigger
+ * enrolment_discount_guard, 0051/0084/0138/0148). Removed only with its enrolment (cascade), which
+ * gives a promotion use back; a voucher use is never given back (defaults row 142).
  */
 export const enrolmentDiscount = pgTable(
   "enrolment_discount",
@@ -6170,7 +6173,13 @@ export const enrolmentDiscount = pgTable(
     enrolmentId: uuid("enrolment_id").notNull(),
     /** The enrolment_price revision this discount is part of. */
     priceRevision: smallint("price_revision").notNull(),
-    promotionId: uuid("promotion_id").notNull(),
+    /** The promotion applied; NULL on a voucher line (0148). */
+    promotionId: uuid("promotion_id"),
+    /**
+     * The voucher applied (#148, migration 0148); NULL on a promotion line. Same branch as the line
+     * (enrolment_discount_voucher_fk carries branch_id). At most one line per voucher and revision.
+     */
+    voucherId: uuid("voucher_id"),
     amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
     /**
      * The enrolment that met a conditional promotion's condition (#112, migration 0138): for a
@@ -6198,6 +6207,12 @@ export const enrolmentDiscount = pgTable(
       t.priceRevision,
       t.promotionId,
     ),
+    unique("enrolment_discount_tenant_price_voucher_key").on(
+      t.tenantId,
+      t.enrolmentId,
+      t.priceRevision,
+      t.voucherId,
+    ),
     foreignKey({
       name: "enrolment_discount_enrolment_fk",
       columns: [t.tenantId, t.enrolmentId, t.branchId],
@@ -6220,6 +6235,15 @@ export const enrolmentDiscount = pgTable(
     }),
     index("enrolment_discount_tenant_branch_created_idx").on(t.tenantId, t.branchId, t.createdAt),
     index("enrolment_discount_tenant_promotion_idx").on(t.tenantId, t.promotionId),
+    // `voucher` is declared further down; the extra config is built lazily, so the reference is safe.
+    foreignKey({
+      name: "enrolment_discount_voucher_fk",
+      columns: [t.tenantId, t.voucherId, t.branchId],
+      foreignColumns: [voucher.tenantId, voucher.id, voucher.branchId],
+    }),
+    index("enrolment_discount_tenant_voucher_idx")
+      .on(t.tenantId, t.voucherId)
+      .where(sql`${t.voucherId} is not null`),
     index("enrolment_discount_tenant_created_by_idx")
       .on(t.tenantId, t.createdBy)
       .where(sql`${t.createdBy} is not null`),
@@ -6235,6 +6259,14 @@ export const enrolmentDiscount = pgTable(
     check(
       "enrolment_discount_amount_vnd_check",
       sql`${t.amountVnd} > 0 and ${t.amountVnd} < 1000000000000`,
+    ),
+    check(
+      "enrolment_discount_source_check",
+      sql`(${t.promotionId} is null) <> (${t.voucherId} is null)`,
+    ),
+    check(
+      "enrolment_discount_voucher_condition_check",
+      sql`${t.voucherId} is null or (${t.conditionEnrolmentId} is null and ${t.payBy} is null)`,
     ),
   ],
 );

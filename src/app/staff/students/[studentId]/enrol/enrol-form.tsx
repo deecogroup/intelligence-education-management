@@ -1,5 +1,6 @@
 "use client";
 
+import { XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -10,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EnrolOptions } from "@/features/enrolments/service";
 import { orderByPlacementLevel } from "@/features/placement-tests/level";
-import { computeQuote, type QuoteOption } from "@/features/pricing/quote";
+import { computeQuote, type QuoteOption, type QuoteVoucher } from "@/features/pricing/quote";
 import type { PriceQuote } from "@/features/pricing/service";
 import { OVERDUE_OVERRIDE_REASON_CODES, PRICE_OVERRIDE_REASON_CODES } from "@/lib/audit/actions";
 import type { AppError, Result } from "@/lib/errors";
@@ -26,11 +27,14 @@ import { DateInput } from "@/components/ui/date-input";
 // #111): the promotions valid today are listed with their amounts; ticking recomputes the final
 // price in the browser with the same rule as the server (computeQuote); the server recomputes
 // on save and the form refreshes when a promotion went away or the price changed.
-const REFRESH_CODES = new Set(["enrolments.promotion_unavailable", "enrolments.promotion_used_up", "enrolments.promotions_not_combinable", "enrolments.quote_changed"]);
+const REFRESH_CODES = new Set(["enrolments.promotion_unavailable", "enrolments.promotion_used_up", "enrolments.promotions_not_combinable", "enrolments.quote_changed", "enrolments.voucher_invalid", "enrolments.voucher_used_up"]);
 
-async function fetchQuote(studentId: string, courseId: string, selectedPromotionIds?: string[]): Promise<PriceQuote | null> {
+/** The ids of the promotion lines of a quote (voucher lines have none). */
+const promotionIdsOf = (q: PriceQuote["quote"]): string[] => q?.lines.flatMap((l) => (l.promotionId ? [l.promotionId] : [])) ?? [];
+
+async function fetchQuote(studentId: string, courseId: string, selectedPromotionIds?: string[], voucherCodes?: string[]): Promise<PriceQuote | null> {
   try {
-    const r = await quotePriceAction({ studentId, courseId, ...(selectedPromotionIds ? { selectedPromotionIds } : {}) });
+    const r = await quotePriceAction({ studentId, courseId, ...(selectedPromotionIds ? { selectedPromotionIds } : {}), ...(voucherCodes && voucherCodes.length > 0 ? { voucherCodes } : {}) });
     return r.ok ? r.data : null;
   } catch {
     return null;
@@ -54,6 +58,12 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
   const [priceQuote, setPriceQuote] = useState<PriceQuote | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [quoteFailed, setQuoteFailed] = useState(false);
+  // Voucher codes (#148): the typed text, the codes the server accepted, and why the last one was refused.
+  const tv = useTranslations("students.enrol.vouchers");
+  const [voucherText, setVoucherText] = useState("");
+  const [vouchers, setVouchers] = useState<QuoteVoucher[]>([]);
+  const [voucherRefusal, setVoucherRefusal] = useState<string | null>(null);
+  const [voucherBusy, setVoucherBusy] = useState(false);
   const { ids, field, invalid, message } = useFieldErrors(error);
   const selected = options.courses.find((c) => c.id === courseId);
   const s = options.student;
@@ -68,7 +78,9 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
       setQuoteFailed(q === null);
       if (q) {
         setPriceQuote(q);
-        setSelectedIds(q.quote?.lines.map((l) => l.promotionId) ?? []);
+        setSelectedIds(promotionIdsOf(q.quote));
+        setVouchers([]);
+        setVoucherRefusal(null);
       }
     });
     return () => {
@@ -103,7 +115,7 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
 
   const pq = priceQuote && priceQuote.courseId === courseId ? priceQuote : null;
   const quoteLoading = options.canApplyPromotions && Boolean(courseId) && pq === null && !quoteFailed;
-  const live = pq && pq.feeVnd !== null ? computeQuote({ listPriceVnd: pq.feeVnd, promotions: pq.promotions, selectedIds, conditions: pq.conditions, rounding: pq.rounding }) : null;
+  const live = pq && pq.feeVnd !== null ? computeQuote({ listPriceVnd: pq.feeVnd, promotions: pq.promotions, selectedIds, vouchers, conditions: pq.conditions, rounding: pq.rounding }) : null;
   const quote = live?.ok ? live.quote : null;
   const typedPrice = options.canChangePrice && price.trim() !== "";
   const hasLines = (quote?.lines.length ?? 0) > 0;
@@ -111,6 +123,25 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
   function toggle(option: QuoteOption, checked: boolean) {
     setError(null);
     setSelectedIds((ids) => (checked ? [...ids, option.promotionId] : ids.filter((id) => id !== option.promotionId)));
+  }
+
+  // Applies a typed code: the server looks it up (exists at this branch, not expired, not used up) and
+  // quotes it with the ticked promotions; a refused code says why without saying which rule failed.
+  async function applyVoucher() {
+    const code = voucherText.trim();
+    if (!code || !courseId) return;
+    setError(null);
+    setVoucherRefusal(null);
+    setVoucherBusy(true);
+    const fresh = await fetchQuote(s.id, courseId, selectedIds, [...vouchers.map((v) => v.code), code]);
+    setVoucherBusy(false);
+    if (!fresh) return setVoucherRefusal("invalid");
+    setPriceQuote(fresh);
+    setSelectedIds(promotionIdsOf(fresh.quote));
+    setVouchers(fresh.vouchers);
+    const refused = fresh.voucherRefusals.find((r) => r.code === code.toUpperCase()) ?? fresh.voucherRefusals[0];
+    if (refused) setVoucherRefusal(refused.reason);
+    else setVoucherText("");
   }
 
   function save(reasonCode: string | null) {
@@ -126,7 +157,7 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
           startDate: text("startDate"),
           salespersonUserId: text("salespersonUserId"),
           ...(options.canChangePrice ? { agreedPriceVnd: price, reasonCode: text("reasonCode") } : {}),
-          ...(typedPrice ? {} : { promotionIds: quote ? quote.lines.map((l) => l.promotionId) : [], ...(quote ? { expectedAgreedPriceVnd: quote.agreedPriceVnd } : {}) }),
+          ...(typedPrice ? {} : { promotionIds: promotionIdsOf(quote), voucherCodes: vouchers.map((v) => v.code), ...(quote ? { expectedAgreedPriceVnd: quote.agreedPriceVnd } : {}) }),
           overrideDuplicate: confirmDuplicate,
           ...(reasonCode ? { overdueOverride: { reasonCode } } : {}),
         });
@@ -144,10 +175,11 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
         if (result.error.code === "enrolments.already_enrolled") setConfirmDuplicate(true);
         if (REFRESH_CODES.has(result.error.code)) {
           // AC5: a promotion went away (or the price moved) since the quote was shown: show today's quote.
-          const fresh = await fetchQuote(s.id, courseId, selectedIds);
+          const fresh = await fetchQuote(s.id, courseId, selectedIds, vouchers.map((v) => v.code));
           if (fresh) {
             setPriceQuote(fresh);
-            setSelectedIds(fresh.quote?.lines.map((l) => l.promotionId) ?? []);
+            setSelectedIds(promotionIdsOf(fresh.quote));
+            setVouchers(fresh.vouchers);
           }
         }
         setDialogOpen(false);
@@ -292,6 +324,66 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
                       </p>
                     )}
                   </div>
+                </div>
+              );
+            })}
+          </fieldset>
+        )}
+        {options.vouchersEnabled && options.canApplyPromotions && selected && fee !== null && !overriding && (
+          <fieldset className="flex flex-col gap-2 lg:col-span-2" data-testid="enrol-vouchers">
+            <legend className="mb-1 text-sm font-medium">{tv("title")}</legend>
+            <p className="text-xs text-muted-foreground">{quote?.voucherBlocked ? tv("blocked") : tv("hint")}</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <Label htmlFor={`${ids}-voucher`}>{tv("label")}</Label>
+                <Input
+                  id={`${ids}-voucher`}
+                  data-testid="enrol-voucher-input"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  className="font-mono uppercase"
+                  value={voucherText}
+                  disabled={Boolean(quote?.voucherBlocked) || voucherBusy}
+                  onChange={(e) => {
+                    setVoucherText(e.target.value);
+                    setVoucherRefusal(null);
+                  }}
+                  onKeyDown={(e) => {
+                    // Enter applies the code; it must not save the enrolment.
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void applyVoucher();
+                    }
+                  }}
+                  aria-invalid={voucherRefusal ? true : undefined}
+                  aria-describedby={voucherRefusal ? `${ids}-voucher-error` : undefined}
+                />
+              </div>
+              <Button type="button" variant="outline" className="min-h-touch md:min-h-10" disabled={voucherBusy || voucherText.trim() === "" || Boolean(quote?.voucherBlocked)} onClick={() => void applyVoucher()} data-testid="enrol-voucher-apply">
+                {voucherBusy ? tv("applying") : tv("apply")}
+              </Button>
+            </div>
+            {voucherRefusal && (
+              <p id={`${ids}-voucher-error`} className="text-sm text-destructive" role="alert" data-testid="enrol-voucher-error">
+                {tv(`refusal.${voucherRefusal}` as never)}
+              </p>
+            )}
+            {error?.fields?.voucherCodes && (
+              <p className="text-sm text-destructive" role="alert" data-testid="enrol-voucher-error">
+                {message(error.fields.voucherCodes)}
+              </p>
+            )}
+            {vouchers.map((v) => {
+              const line = quote?.lines.find((l) => l.voucherId === v.voucherId);
+              return (
+                <div key={v.voucherId} className="flex items-center justify-between gap-3 rounded-md border p-3" data-testid="enrol-voucher">
+                  <span className="min-w-0 break-words font-mono">{tv("applied", { code: v.code })}</span>
+                  <span className="ml-auto whitespace-nowrap tabular-nums" data-testid="enrol-voucher-amount">
+                    {line ? `−${formatVnd(line.amountVnd)}` : formatVnd(0)}
+                  </span>
+                  <Button type="button" variant="ghost" size="sm" className="min-h-touch md:min-h-0" data-testid="enrol-voucher-remove" aria-label={tv("remove", { code: v.code })} onClick={() => setVouchers((list) => list.filter((x) => x.voucherId !== v.voucherId))}>
+                    <XIcon aria-hidden className="size-4" />
+                  </Button>
                 </div>
               );
             })}

@@ -51,6 +51,7 @@ export default defineConfig({
           FEATURE_NEXT_LEVEL: "on",
           FEATURE_MAKEUP_SCHEDULING: "on",
           FEATURE_PLACEMENT_TESTS: "on",
+          FEATURE_VOUCHERS: "on",
           FEATURE_WEEKLY_CALENDAR: "on",
           FEATURE_TEACHER_AVAILABILITY: "on",
           FEATURE_LEAVE_REQUESTS: "on",

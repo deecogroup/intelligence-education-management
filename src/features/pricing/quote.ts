@@ -60,7 +60,25 @@ export type QuoteOption = QuotePromotion & {
   condition: QuoteCondition | null;
 };
 
-export type QuoteLine = { promotionId: string; amountVnd: number; conditionEnrolmentId: string | null; payBy: string | null };
+/**
+ * A voucher code the caller already looked up and found usable today (#148): the database row of
+ * `where code = upper(btrim($code))` under row security, active, not past its expiry and not used up.
+ * It behaves like a combinable standard promotion with no course limit, same value rule and rounding.
+ */
+export type QuoteVoucher = {
+  voucherId: string;
+  /** Stored upper-case. Never written to the audit log. */
+  code: string;
+  discountType: PromotionDiscountType;
+  percentBp: number | null;
+  amountVnd: number | null;
+  expiresOn: string;
+  usageLimit: number;
+  usedCount: number;
+};
+
+/** One discount line: a promotion (voucherId null) or a voucher (promotionId null), never both (#148). */
+export type QuoteLine = { promotionId: string | null; voucherId: string | null; amountVnd: number; conditionEnrolmentId: string | null; payBy: string | null };
 
 export type Quote = {
   listPriceVnd: number;
@@ -69,11 +87,19 @@ export type Quote = {
   discountVnd: number;
   /** list - discount, an integer >= 0 (AC3). */
   agreedPriceVnd: number;
+  /** A selected promotion is not combinable: a voucher cannot be added (#148, defaults row 142). */
+  voucherBlocked: boolean;
 };
 
 export type QuoteError = "promotion_unavailable" | "not_combinable" | "no_value" | "nothing_left" | "conditions_not_met";
 
-export type QuoteResult = { ok: true; quote: Quote } | { ok: false; error: QuoteError; promotionId: string };
+/** A voucher the calculator cannot take: not combinable with a selected promotion, no value, nothing left to discount. */
+export type VoucherQuoteError = "voucher_not_combinable" | "voucher_no_value" | "voucher_nothing_left";
+
+export type QuoteResult =
+  | { ok: true; quote: Quote }
+  | { ok: false; error: QuoteError; promotionId: string }
+  | { ok: false; error: VoucherQuoteError; voucherId: string };
 
 /** The value of one promotion on the list price alone (rule 1): never above the list price. */
 export function promotionValue(listPriceVnd: number, p: Pick<QuotePromotion, "discountType" | "percentBp" | "amountVnd">, rounding: VndRoundingRule): number {
@@ -124,6 +150,8 @@ export function computeQuote(input: {
   listPriceVnd: number;
   promotions: readonly QuotePromotion[];
   selectedIds: readonly string[];
+  /** Usable vouchers applied to the price (#148); default none. Duplicates are the caller's to refuse. */
+  vouchers?: readonly QuoteVoucher[];
   conditions: QuoteConditions;
   rounding: VndRoundingRule;
 }): QuoteResult {
@@ -150,21 +178,35 @@ export function computeQuote(input: {
     const amountVnd = Math.min(v.value, left);
     if (amountVnd === 0) return { ok: false, error: "nothing_left", promotionId: v.p.promotionId };
     const c = v.cond.condition;
-    lines.push({ promotionId: v.p.promotionId, amountVnd, conditionEnrolmentId: c ? c.enrolmentId : null, payBy: c?.kind === "early_renewal" ? c.endsOn : null });
+    lines.push({ promotionId: v.p.promotionId, voucherId: null, amountVnd, conditionEnrolmentId: c ? c.enrolmentId : null, payBy: c?.kind === "early_renewal" ? c.endsOn : null });
     left -= amountVnd;
   }
 
-  const anyBlocking = chosen.length > 0 && chosen.some((v) => !v.p.combinable);
+  // Vouchers come after the promotions, in voucher-id order (one global lock order, #148). A voucher is
+  // a combinable standard promotion with no course limit: it stays out only next to a non-combinable promotion.
+  const voucherBlocked = chosen.some((v) => !v.p.combinable);
+  const chosenVouchers = [...(input.vouchers ?? [])].sort((a, b) => (a.voucherId < b.voucherId ? -1 : a.voucherId > b.voucherId ? 1 : 0));
+  for (const v of chosenVouchers) {
+    if (voucherBlocked) return { ok: false, error: "voucher_not_combinable", voucherId: v.voucherId };
+    const value = promotionValue(listPriceVnd, v, rounding);
+    if (value === 0) return { ok: false, error: "voucher_no_value", voucherId: v.voucherId };
+    const amountVnd = Math.min(value, left);
+    if (amountVnd === 0) return { ok: false, error: "voucher_nothing_left", voucherId: v.voucherId };
+    lines.push({ promotionId: null, voucherId: v.voucherId, amountVnd, conditionEnrolmentId: null, payBy: null });
+    left -= amountVnd;
+  }
+
+  const anyBlocking = voucherBlocked;
   const options: QuoteOption[] = valued.map((v) => {
     let disabledReason: QuoteDisabledReason | null = null;
     if (!v.cond.met) disabledReason = "conditions_not_met";
     else if (!v.selected) {
-      if (chosen.length > 0 && (!v.p.combinable || anyBlocking)) disabledReason = "not_combinable";
+      if ((chosen.length > 0 && (!v.p.combinable || anyBlocking)) || (chosenVouchers.length > 0 && !v.p.combinable)) disabledReason = "not_combinable";
       else if (v.value === 0) disabledReason = "no_value";
       else if (left === 0) disabledReason = "nothing_left";
     }
     return { ...v.p, valueVnd: v.value, selected: v.selected, disabledReason, automatic: v.p.kind !== "standard", condition: v.cond.condition };
   });
 
-  return { ok: true, quote: { listPriceVnd, options, lines, discountVnd: listPriceVnd - left, agreedPriceVnd: left } };
+  return { ok: true, quote: { listPriceVnd, options, lines, discountVnd: listPriceVnd - left, agreedPriceVnd: left, voucherBlocked } };
 }
