@@ -1166,6 +1166,13 @@
       "not_due": "Lớp này chưa đến lúc đề xuất lớp kế tiếp hoặc không còn đề xuất. Vui lòng tải lại trang.",
       "already_confirmed": "Lớp kế tiếp của lớp này đã được xác nhận rồi. Vui lòng tải lại trang.",
       "student_not_in_class": "Có học viên không thuộc danh sách của đề xuất này. Vui lòng tải lại trang."
+    },
+    "placement_tests": {
+      "lead_closed": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt lịch kiểm tra đầu vào được. Hãy mở lại trước khi đặt lịch.",
+      "other_branch": "Phòng học này ở chi nhánh khác với học viên tiềm năng. Vui lòng chọn phòng cùng chi nhánh.",
+      "has_result": "Bài kiểm tra đầu vào này đã có kết quả. Hãy xóa kết quả trước khi hủy lịch.",
+      "cancelled": "Lịch kiểm tra đầu vào này đã hủy nên không nhập được kết quả.",
+      "result_exists": "Kết quả của bài kiểm tra này vừa được nhập ở nơi khác. Vui lòng tải lại trang để xem."
     }
   },
   "messageTemplates": {
@@ -7204,7 +7211,9 @@
     "availability": "Lịch rảnh của tôi",
     "availabilityHint": "Khung giờ bạn có thể dạy mỗi tuần và các ngày nghỉ",
     "leave": "Đơn xin nghỉ của tôi",
-    "leaveHint": "Gửi đơn xin nghỉ và xem kết quả duyệt của từng chi nhánh"
+    "leaveHint": "Gửi đơn xin nghỉ và xem kết quả duyệt của từng chi nhánh",
+    "placementTests": "Kiểm tra đầu vào của tôi",
+    "placementTestsHint": "Các bài kiểm tra đầu vào bạn phụ trách và nhập kết quả"
   },
   "myPay": {
     "title": "Lương của tôi",
@@ -7787,7 +7796,11 @@
       "message_template_saved": "Lưu mẫu tin nhắn",
       "message_template_reset": "Dùng lại mẫu tin nhắn có sẵn",
       "message_approved": "Duyệt tin nhắn chờ duyệt",
-      "message_discarded": "Bỏ tin nhắn chờ duyệt"
+      "message_discarded": "Bỏ tin nhắn chờ duyệt",
+      "placement_test_booked": "Đặt lịch kiểm tra đầu vào",
+      "placement_test_cancelled": "Hủy lịch kiểm tra đầu vào",
+      "placement_test_result_saved": "Lưu kết quả kiểm tra đầu vào",
+      "placement_test_result_removed": "Xóa kết quả kiểm tra đầu vào"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -7835,7 +7848,8 @@
       "leave_request": "Đơn xin nghỉ",
       "leave_request_part": "Phần đơn xin nghỉ",
       "class_assessment": "Bài kiểm tra của lớp",
-      "waiting_list_entry": "Danh sách chờ"
+      "waiting_list_entry": "Danh sách chờ",
+      "placement_test": "Lịch kiểm tra đầu vào"
     }
   },
   "assessments": {
@@ -8330,6 +8344,121 @@
       "student": "Học viên",
       "code": "Mã học viên",
       "status": "Trạng thái"
+    }
+  },
+  "placementTests": {
+    "section": {
+      "title": "Kiểm tra đầu vào",
+      "caption": "Lịch kiểm tra đầu vào của học viên tiềm năng",
+      "empty": "Chưa đặt lịch kiểm tra đầu vào nào.",
+      "room": "Phòng {room}",
+      "teacher": "Giáo viên {name}",
+      "noRoom": "Chưa có phòng",
+      "states": {
+        "booked": "Đã đặt lịch",
+        "done": "Đã có kết quả",
+        "cancelled": "Đã hủy"
+      },
+      "resultTitle": "Kết quả",
+      "noResult": "Chưa có kết quả.",
+      "score": "Điểm: {score}",
+      "scoreOf": "Điểm: {score} / {max}",
+      "scale": "Thang điểm: {scale}",
+      "level": "Trình độ: {level}",
+      "comment": "Nhận xét: {comment}",
+      "assessedOn": "Ngày kiểm tra {date}"
+    },
+    "book": {
+      "button": "Đặt lịch kiểm tra",
+      "title": "Đặt lịch kiểm tra đầu vào",
+      "description": "Chọn phòng và thời gian kiểm tra cho {name}. Giờ theo múi giờ của trung tâm; hệ thống kiểm tra phòng có bị trùng lịch không.",
+      "room": "Phòng học",
+      "roomOption": "{name} ({capacity} chỗ)",
+      "roomPlaceholder": "Chọn phòng",
+      "noRooms": "Chi nhánh chưa có phòng học đang dùng. Vui lòng thêm phòng ở mục Phòng học trước.",
+      "date": "Ngày kiểm tra",
+      "startTime": "Giờ bắt đầu",
+      "endTime": "Giờ kết thúc",
+      "teacher": "Giáo viên phụ trách",
+      "teacherNone": "Chưa chọn giáo viên",
+      "teacherHint": "Không bắt buộc. Giáo viên được chọn sẽ nhập kết quả trên điện thoại.",
+      "note": "Ghi chú",
+      "noteHint": "Không bắt buộc, tối đa 500 ký tự.",
+      "submit": "Đặt lịch",
+      "saving": "Đang đặt lịch…",
+      "cancel": "Đóng",
+      "booked": "Đã đặt lịch kiểm tra đầu vào.",
+      "bookedMoved": "Đã đặt lịch kiểm tra đầu vào và chuyển học viên sang giai đoạn Kiểm tra đầu vào.",
+      "roomError": "Vui lòng chọn phòng học.",
+      "dateError": "Vui lòng chọn ngày kiểm tra.",
+      "startError": "Vui lòng chọn giờ bắt đầu.",
+      "endError": "Giờ kết thúc phải sau giờ bắt đầu.",
+      "noteError": "Ghi chú tối đa 500 ký tự.",
+      "clashTitle": "Phòng đã có lịch vào lúc này:",
+      "clashJustTaken": "Phòng vừa được người khác đặt. Vui lòng thử lại hoặc chọn thời gian khác."
+    },
+    "cancel": {
+      "button": "Hủy lịch",
+      "label": "Hủy lịch kiểm tra đầu vào ngày {date}",
+      "title": "Hủy lịch kiểm tra đầu vào?",
+      "description": "Lịch kiểm tra ngày {date} sẽ bị hủy và phòng được trả lại. Giai đoạn của học viên tiềm năng giữ nguyên.",
+      "keep": "Giữ lịch",
+      "confirm": "Hủy lịch kiểm tra",
+      "saving": "Đang hủy…",
+      "done": "Đã hủy lịch kiểm tra đầu vào."
+    },
+    "result": {
+      "enter": "Nhập kết quả",
+      "edit": "Sửa kết quả",
+      "title": "Kết quả kiểm tra đầu vào",
+      "description": "Nhập điểm, thang điểm, trình độ hoặc nhận xét cho {name}. Cần ít nhất một trong ba: điểm, trình độ hoặc nhận xét.",
+      "assessedOn": "Ngày kiểm tra",
+      "score": "Điểm",
+      "scoreHint": "Ví dụ 7,5. Cần nhập điểm tối đa.",
+      "maxScore": "Điểm tối đa",
+      "maxScoreHint": "Ví dụ 10 hoặc 100.",
+      "scale": "Tên thang điểm",
+      "scaleHint": "Ví dụ: Thang điểm 10.",
+      "level": "Trình độ đề xuất",
+      "levelHint": "Trình độ khi vào học, ví dụ A2. Trình độ này được gợi ý khi ghi danh.",
+      "comment": "Nhận xét",
+      "save": "Lưu kết quả",
+      "saving": "Đang lưu…",
+      "cancel": "Đóng",
+      "saved": "Đã lưu kết quả kiểm tra đầu vào.",
+      "needOne": "Vui lòng nhập ít nhất một trong ba: điểm, trình độ hoặc nhận xét.",
+      "dateError": "Vui lòng chọn ngày kiểm tra.",
+      "tooLong": "Nội dung quá dài.",
+      "required": "Vui lòng nhập mục này.",
+      "stale": "Kết quả vừa được cập nhật ở nơi khác. Vui lòng tải lại trang rồi nhập lại.",
+      "remove": "Xóa kết quả",
+      "removeTitle": "Xóa kết quả kiểm tra đầu vào?",
+      "removeBody": "Kết quả sẽ bị xóa khỏi hồ sơ học viên. Sau đó bạn có thể nhập lại hoặc hủy lịch kiểm tra.",
+      "removeConfirm": "Xóa kết quả",
+      "removing": "Đang xóa…",
+      "removed": "Đã xóa kết quả kiểm tra đầu vào."
+    },
+    "teacher": {
+      "title": "Kiểm tra đầu vào của tôi",
+      "intro": "Các bài kiểm tra đầu vào bạn phụ trách trong 14 ngày qua và 30 ngày tới. Nhập kết quả sau khi kiểm tra xong.",
+      "empty": "Bạn chưa được phân công bài kiểm tra đầu vào nào.",
+      "emptyBody": "Khi văn phòng đặt lịch và chọn bạn là giáo viên phụ trách, bài kiểm tra sẽ hiện ở đây.",
+      "back": "Quay lại Cá nhân",
+      "notTeacher": {
+        "title": "Trang này dành cho giáo viên",
+        "body": "Văn phòng xem và nhập kết quả kiểm tra đầu vào ở trang của học viên tiềm năng.",
+        "link": "Mở danh sách học viên tiềm năng"
+      },
+      "student": "{code} · {name}",
+      "when": "{date}, {time}",
+      "pending": "Chờ nhập kết quả",
+      "otherEntered": "Kết quả do người khác nhập, bạn chỉ xem."
+    },
+    "enrol": {
+      "suggested": "Trình độ đề xuất: {level}",
+      "suggestedBody": "Theo kết quả kiểm tra đầu vào ngày {date}. Các khóa học cùng trình độ được xếp lên đầu; bạn vẫn chọn được bất kỳ khóa học nào.",
+      "fits": "Phù hợp trình độ",
+      "noMatch": "Chưa có khóa học nào ở trình độ này. Hãy chọn khóa học phù hợp."
     }
   }
 }

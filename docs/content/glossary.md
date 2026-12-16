@@ -314,6 +314,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `score` | Điểm | | |
 | `scoreScale` | Thang điểm | | Scale a class test is marked on (#173), e.g. "Thang điểm 10", with a maximum (`maxScore`, Điểm tối đa). Decimal comma: 7,5. |
 | `classAssessment` | Bài kiểm tra của lớp | | One class test (kind, date, scale) with a score per student (#173). Staff: Lớp học > tab Bài kiểm tra; teachers: button on the session page. |
+| `placementTestBooking` | Lịch kiểm tra đầu vào | Đặt lịch test | A lead's placement test in a room at a time (#165). Button "Đặt lịch kiểm tra"; states "Đã đặt lịch", "Đã có kết quả", "Đã hủy"; cancelled with "Hủy lịch kiểm tra". Section title on the lead's profile: "Kiểm tra đầu vào". |
+| `placementResult` | Kết quả kiểm tra đầu vào | Kết quả test | Score, scale, level and comment of a placement test (#165). Buttons "Nhập kết quả", "Sửa kết quả", "Xóa kết quả". Teacher page: "Kiểm tra đầu vào của tôi". |
+| `suggestedLevel` | Trình độ đề xuất | Level gợi ý | The level of the latest placement result, shown when enrolling with the courses of that level first ("Phù hợp trình độ"); staff may choose any course (#165). |
 | `learningResults` | Kết quả học tập | Điểm số | Portal: page title and menu entry for a student's class test scores (#174). |
 | `learningResultsTab` | Kết quả | | Short label of the third tab on the portal learning pages (Bài học, Chương trình học, Kết quả). |
 
