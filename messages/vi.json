@@ -8449,7 +8449,6 @@
         "body": "Văn phòng xem và nhập kết quả kiểm tra đầu vào ở trang của học viên tiềm năng.",
         "link": "Mở danh sách học viên tiềm năng"
       },
-      "student": "{code} · {name}",
       "when": "{date}, {time}",
       "pending": "Chờ nhập kết quả",
       "otherEntered": "Kết quả do người khác nhập, bạn chỉ xem."
