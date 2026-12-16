@@ -41,8 +41,8 @@ const newCode = (info: TestInfo, p = "E2E") => {
 };
 
 /** Sales adds a fresh student and opens the enrol form for the course. */
-async function openEnrol(page: Page, baseURL: string | undefined) {
-  await signIn(page, baseURL, CENTER_A.label, "sales");
+async function openEnrol(page: Page, baseURL: string | undefined, signedIn = false) {
+  if (!signedIn) await signIn(page, baseURL, CENTER_A.label, "sales");
   const name = `Học Viên Mã Ưu Đãi ${Date.now() % 1000000} (Mẫu)`;
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/new"));
   await page.getByLabel("Họ tên học viên").fill(name);
@@ -151,7 +151,7 @@ test("a used-up code is refused with its own message on the next enrol form", as
   await page.getByRole("button", { name: "Lưu ghi danh" }).click();
   await expect(page.getByTestId("profile-enrolments")).toContainText(COURSE.name);
   // Second student, same code.
-  await openEnrol(page, baseURL);
+  await openEnrol(page, baseURL, true);
   await page.getByTestId("enrol-voucher-input").fill(code);
   await page.getByTestId("enrol-voucher-apply").click();
   await expect(page.getByTestId("enrol-voucher-error")).toHaveText("Mã này đã hết lượt dùng.");

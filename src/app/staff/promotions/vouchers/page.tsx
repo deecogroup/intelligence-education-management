@@ -23,8 +23,9 @@ export default function VouchersPage() {
 }
 
 async function VouchersPageContent() {
-  if (!vouchersEnabled()) notFound();
+  // requireStaff reads the request first, so the flag (a runtime value) is never read while building.
   const session = await requireStaff();
+  if (!vouchersEnabled()) notFound();
   const t = await getTranslations("vouchers");
   const heading = <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>;
   const refused = (

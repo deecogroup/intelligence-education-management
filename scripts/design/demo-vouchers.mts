@@ -5,9 +5,9 @@
 // (a percent code, an amount code with three uses, a code with its use taken by an enrolment, a withdrawn
 // code) and records two gifts on the seed enrolment of the first branch (one handed over).
 //
-//   NODE_OPTIONS=--conditions=react-server pnpm exec tsx --env-file-if-exists=.env.local scripts/design/demo-vouchers.mts
+//   FEATURE_VOUCHERS=on NODE_OPTIONS=--conditions=react-server pnpm exec tsx --env-file-if-exists=.env.local scripts/design/demo-vouchers.mts
 //
-// Refuses a database that is not on localhost. Generated seed data only. Run it again and it adds more
+// Needs FEATURE_VOUCHERS=on (the demo workflow sets it for the whole job). Refuses a database that is not on localhost. Generated seed data only. Run it again and it adds more
 // codes (codes carry a random suffix) and gifts.
 import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
