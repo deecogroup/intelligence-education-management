@@ -120,7 +120,7 @@
       "nav": {
         "home": "Trang chủ",
         "schedule": "Lịch học",
-        "learning": "Bài học",
+        "learning": "Học tập",
         "tuition": "Học phí",
         "more": "Thêm"
       }
@@ -2848,7 +2848,7 @@
     "metaTitle": "Bài học",
     "attendanceLink": "Điểm danh và lượt học bù",
     "tabs": {
-      "label": "Bài học",
+      "label": "Học tập",
       "lessons": "Bài học",
       "syllabus": "Chương trình học",
       "results": "Kết quả"

@@ -112,7 +112,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `nextLevel` | Lên trình độ | Lên lớp | |
 | `nextLevelProposal` | Đề xuất lớp kế tiếp | Đề xuất lên lớp | The proposal of the next class for students near the end of a course (#146): button "Xác nhận đề xuất", class list filter "Cần đề xuất lớp kế tiếp", tab "Lên trình độ". |
 | `syllabus` | Chương trình học | Giáo trình, syllabus | "Giáo trình" means the textbook. |
-| `syllabusLesson` | Bài học | Bài | Planned lesson in the syllabus. |
+| `syllabusLesson` | Bài học | Bài | Planned lesson in the syllabus. Also the first tab (lesson reports and homework) on the portal learning pages; the menu entry that holds the tabs is `learningMenu`. |
+| `learningMenu` | Học tập | Bài học | Portal bottom-navigation entry and tab-bar label for the area with three tabs: Bài học, Chương trình học, Kết quả (#377). Not "Bài học", which is one planned lesson. |
 | `progress` | Tiến độ | | "Đã học / Bài tiếp theo". |
 | `learningGoal` | Mục tiêu học | | |
 | `schoolGrade` | Lớp ở trường | Lớp | The class a student attends at school ("Lớp 5"), never "Lớp" alone, which means a class at the center. |
