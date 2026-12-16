@@ -4012,6 +4012,7 @@
   "followUpTasks": {
     "title": "Việc cần làm",
     "intro": "Các học viên cần liên hệ về học phí quá hạn. Ghi lại kết quả mỗi lần liên hệ. Đánh dấu hoàn thành không xóa tình trạng quá hạn: khoản này chỉ hết quá hạn khi gia đình đóng đủ.",
+    "introReferral": "Danh sách cũng có việc trao quà giới thiệu cho gia đình đã giới thiệu học viên mới.",
     "filters": {
       "label": "Bộ lọc việc cần làm",
       "scope": "Hiển thị",

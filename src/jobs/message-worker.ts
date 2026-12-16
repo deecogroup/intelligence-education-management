@@ -296,6 +296,10 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
       }
     }));
     await boss.schedule(REFERRAL_REWARD_QUEUE, REFERRAL_REWARD_CRON);
+  } else {
+    // pg-boss keeps schedules in the database: drop one left by an earlier start with the flag on, so
+    // turning the flag off stops queuing jobs that no worker takes.
+    await boss.unschedule(REFERRAL_REWARD_QUEUE);
   }
 
   // Schedule change notices (issue #139): closed windows become one message per affected student.
