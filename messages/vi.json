@@ -870,7 +870,20 @@
       "promotion_used_up": "Một ưu đãi vừa hết lượt dùng. Học phí đã được cập nhật, vui lòng kiểm tra lại rồi lưu.",
       "promotions_not_combinable": "Các ưu đãi đã chọn không cộng dồn được với nhau. Học phí đã được cập nhật, vui lòng kiểm tra lại rồi lưu.",
       "quote_changed": "Học phí áp dụng đã thay đổi so với lúc bạn xem. Vui lòng kiểm tra học phí mới rồi lưu lại.",
-      "override_with_promotions": "Không dùng ưu đãi cùng lúc với học phí áp dụng tự nhập. Hãy bỏ chọn ưu đãi hoặc để trống học phí áp dụng."
+      "override_with_promotions": "Không dùng ưu đãi cùng lúc với học phí áp dụng tự nhập. Hãy bỏ chọn ưu đãi hoặc để trống học phí áp dụng.",
+      "voucher_invalid": "Mã không hợp lệ.",
+      "voucher_used_up": "Mã này đã hết lượt dùng.",
+      "voucher_duplicate": "Mỗi mã chỉ nhập một lần cho một lần ghi danh."
+    },
+    "voucher": {
+      "code_taken": "Mã này đã có trong trung tâm. Vui lòng nhập mã khác.",
+      "code_invalid": "Mã gồm 3 đến 32 ký tự: chữ không dấu, số và dấu gạch ngang (không đứng đầu hoặc cuối).",
+      "expiry_past": "Ngày hết hạn phải từ hôm nay trở đi.",
+      "in_use": "Mã này đã được dùng nên không xóa được. Vui lòng chọn ngừng áp dụng thay vì xóa.",
+      "status_unchanged": "Mã đã thay đổi trạng thái trước đó. Vui lòng tải lại trang để xem mới nhất."
+    },
+    "gift": {
+      "already_given": "Quà tặng này đã được trao nên không xóa được."
     },
     "absences": {
       "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
@@ -1836,6 +1849,24 @@
       "recordedBy": "Ghi nhận bởi {name}",
       "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước."
     },
+    "gifts": {
+      "title": "Quà tặng",
+      "intro": "Quà tặng kèm khi ghi danh (ví dụ sách, balo). Ghi nhận khi hứa tặng, đánh dấu khi đã trao.",
+      "empty": "Chưa có quà tặng nào.",
+      "description": "Quà tặng",
+      "descriptionHint": "Nhập tự do, ví dụ: Sách giáo trình.",
+      "value": "Trị giá (đồng, không bắt buộc)",
+      "add": "Ghi nhận quà tặng",
+      "given": "Đã trao",
+      "notGiven": "Chưa trao",
+      "markGiven": "Đã trao quà",
+      "remove": "Xóa",
+      "recorded": "Đã ghi nhận quà tặng.",
+      "markedGiven": "Đã đánh dấu đã trao quà.",
+      "removed": "Đã xóa quà tặng.",
+      "valueLine": "Trị giá {amount}",
+      "givenOn": "Đã trao ngày {date}"
+    },
     "enrol": {
       "title": "Ghi danh khóa học",
       "for": "Học viên: {name} ({code})",
@@ -1853,6 +1884,23 @@
       "agreedPriceHint": "Để trống để dùng học phí niêm yết.",
       "agreedPriceReadOnly": "Bằng học phí niêm yết. Chỉ chủ trung tâm được đổi học phí áp dụng.",
       "noFee": "Chưa có học phí",
+      "vouchers": {
+        "title": "Mã ưu đãi",
+        "label": "Nhập mã ưu đãi",
+        "hint": "Nhập mã rồi bấm Áp dụng. Mã giảm thêm vào học phí cùng với các ưu đãi đã chọn.",
+        "apply": "Áp dụng",
+        "applying": "Đang kiểm tra…",
+        "remove": "Bỏ mã {code}",
+        "applied": "Mã {code}",
+        "blocked": "Đã chọn ưu đãi không cộng dồn với mã ưu đãi. Bỏ chọn ưu đãi đó để nhập mã.",
+        "refusal": {
+          "invalid": "Mã không hợp lệ.",
+          "used_up": "Mã này đã hết lượt dùng.",
+          "not_combinable": "Mã không cộng dồn được với ưu đãi đã chọn.",
+          "no_value": "Mã này không giảm được đồng nào cho học phí này.",
+          "nothing_left": "Học phí đã được giảm hết, không áp dụng thêm mã được."
+        }
+      },
       "promotions": {
         "title": "Ưu đãi áp dụng hôm nay",
         "loading": "Đang tải ưu đãi…",
@@ -3304,6 +3352,7 @@
       "parents": "Phụ huynh",
       "enrolment": "Thông tin ghi danh",
       "tuition": "Học phí",
+      "gifts": "Quà tặng kèm",
       "schedule": "Lịch đóng học phí",
       "policy": "Quy định"
     },
@@ -6464,6 +6513,84 @@
     },
     "percentType": "Giảm theo phần trăm",
     "amountType": "Giảm số tiền"
+  },
+  "vouchers": {
+    "title": "Mã ưu đãi",
+    "tabsLabel": "Mục ưu đãi",
+    "tabPromotions": "Ưu đãi",
+    "tabVouchers": "Mã ưu đãi",
+    "intro": "Tạo mã ưu đãi có giá trị, ngày hết hạn và số lượt dùng. Nhân viên nhập mã khi ghi danh để giảm học phí; mỗi lần dùng được tính một lượt và không hoàn lại.",
+    "introReadOnly": "Các mã ưu đãi của chi nhánh bạn, với số lượt đã dùng. Chỉ chủ trung tâm tạo và ngừng mã.",
+    "add": "Tạo mã",
+    "addTitle": "Tạo mã ưu đãi",
+    "addIntro": "Nhập các mã hoặc để hệ thống tạo mã ngẫu nhiên. Các mã tạo cùng lúc có chung giá trị, hạn dùng và số lượt dùng.",
+    "filters": {
+      "label": "Lọc theo trạng thái",
+      "all": "Tất cả"
+    },
+    "states": {
+      "active": "Dùng được",
+      "expired": "Hết hạn",
+      "used_up": "Hết lượt",
+      "withdrawn": "Đã ngừng"
+    },
+    "columns": {
+      "code": "Mã",
+      "branch": "Chi nhánh",
+      "discount": "Giá trị",
+      "expires": "Hạn dùng",
+      "used": "Đã dùng",
+      "state": "Trạng thái",
+      "actions": "Thao tác"
+    },
+    "percentOff": "Giảm {percent}%",
+    "amountOff": "Giảm {amount}",
+    "expiresOn": "Đến hết ngày {date}",
+    "usedWithLimit": "{used} / {limit} lượt",
+    "empty": {
+      "title": "Chưa có mã ưu đãi",
+      "description": "Bấm Tạo mã để tạo mã ưu đãi đầu tiên.",
+      "descriptionReadOnly": "Chi nhánh của bạn chưa có mã ưu đãi nào.",
+      "filtered": "Không có mã nào ở trạng thái này."
+    },
+    "form": {
+      "branch": "Chi nhánh",
+      "mode": "Cách tạo mã",
+      "modeTyped": "Nhập mã",
+      "modeGenerated": "Tạo mã ngẫu nhiên",
+      "codes": "Mã ưu đãi",
+      "codesHint": "Mỗi mã một dòng. Gồm 3 đến 32 ký tự: chữ không dấu, số và dấu gạch ngang. Mã được lưu bằng chữ in hoa.",
+      "count": "Số mã cần tạo",
+      "countHint": "Tối đa 100 mã mỗi lần.",
+      "prefix": "Tiền tố (không bắt buộc)",
+      "prefixHint": "Ví dụ HE-THU, mã tạo ra sẽ có dạng HE-THU-ABCD2345.",
+      "type": "Loại giảm",
+      "percentType": "Giảm theo phần trăm",
+      "amountType": "Giảm số tiền",
+      "percent": "Phần trăm giảm (%)",
+      "percentHint": "Từ 0,01 đến 100. Làm tròn như ưu đãi thường.",
+      "amount": "Số tiền giảm (đồng)",
+      "amountHint": "Không giảm quá học phí niêm yết của khóa học.",
+      "expiresOn": "Hạn dùng (đến hết ngày)",
+      "expiresOnHint": "Bắt buộc. Ngày hết hạn vẫn còn dùng được.",
+      "usageLimit": "Số lượt dùng mỗi mã",
+      "usageLimitHint": "Mặc định 1 lượt.",
+      "submit": "Tạo mã",
+      "cancel": "Hủy"
+    },
+    "created": "Đã tạo {count, plural, other {# mã}} ưu đãi.",
+    "withdraw": "Ngừng mã",
+    "delete": "Xóa",
+    "withdrawn": "Đã ngừng mã ưu đãi.",
+    "deleted": "Đã xóa mã ưu đãi.",
+    "confirm": {
+      "withdrawTitle": "Ngừng mã ưu đãi?",
+      "withdrawBody": "Mã {code} sẽ không dùng được nữa. Các lượt đã dùng giữ nguyên.",
+      "deleteTitle": "Xóa mã ưu đãi?",
+      "deleteBody": "Mã {code} sẽ bị xóa. Chưa có học viên nào dùng mã này.",
+      "cancel": "Hủy",
+      "working": "Đang xử lý…"
+    }
   },
   "makeupCredits": {
     "title": "Lượt học bù",

@@ -16,6 +16,10 @@
 //   rule, features/pricing/quote.ts); a mismatch is `quote_changed`, a promotion that went away is
 //   `promotion_unavailable`. One enrolment_discount line per promotion, in promotion_id order (one
 //   global lock order); the database re-checks every line and raises the usage count.
+// - Vouchers (issue #148, FEATURE_VOUCHERS): the form sends the typed codes (`voucherCodes`); each is
+//   looked up under row security (`code = upper(btrim(code))`, the student's branch) and applied like a
+//   combinable promotion with no course limit. Voucher lines follow the promotion lines, in voucher_id
+//   order; the database locks the voucher row and counts the use (0148). A use is never given back.
 // - A lead (or a student who had left) becomes enrolled; one `enrolment.created` audit entry.
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -51,6 +55,7 @@ import { placementTestsEnabled } from "@/features/placement-tests/flag";
 import { markLeadEnrolled } from "@/features/leads/service";
 import type { QuoteLine } from "@/features/pricing/quote";
 import { priceDecision } from "@/features/pricing/service";
+import { vouchersEnabled } from "@/features/vouchers/flag";
 
 export type EnrolmentDeps = {
   tx: Tx;
@@ -87,6 +92,8 @@ export type EnrolOptions = {
   canChangePrice: boolean;
   /** Owner, branch managers and sales see the promotions of the day and tick them (#111). */
   canApplyPromotions: boolean;
+  /** FEATURE_VOUCHERS is on: the form shows the voucher code field (#148). */
+  vouchersEnabled: boolean;
   /** The student's overdue tuition; null when none, or when the block is switched off (#120). */
   overdue: StudentOverdue | null;
   /** Owner, or a branch manager of the student's branch: may enrol despite overdue tuition. */
@@ -128,6 +135,8 @@ export const createEnrolmentSchema = z.strictObject({
     .optional(),
   /** Promotions ticked on the price calculator (#111); distinct. */
   promotionIds: z.array(z.uuid()).max(10).default([]),
+  /** Voucher codes typed on the price calculator (#148, FEATURE_VOUCHERS); at most three, distinct. */
+  voucherCodes: z.array(z.string().trim().min(1).max(64)).max(3).default([]),
   /** The agreed price the form showed; a different price on the server is `quote_changed`. */
   expectedAgreedPriceVnd: z.number().int().nonnegative().max(MAX_VND).optional(),
   /** Staff saw the "already enrolled" warning and chose to save anyway (AC5). */
@@ -136,7 +145,7 @@ export const createEnrolmentSchema = z.strictObject({
   overdueOverride: z
     .strictObject({ reasonCode: z.enum(OVERDUE_OVERRIDE_REASON_CODES) })
     .optional(),
-}).refine((v) => v.promotionIds.length === 0 || v.expectedAgreedPriceVnd !== undefined, {
+}).refine((v) => (v.promotionIds.length === 0 && v.voucherCodes.length === 0) || v.expectedAgreedPriceVnd !== undefined, {
   // A discounted price nobody confirmed is never saved.
   path: ["expectedAgreedPriceVnd"],
   message: "validation.invalid",
@@ -175,6 +184,13 @@ const DISCOUNT_ERRORS: Record<string, ErrorCode> = {
   enrolment_price_list_price_fee: "conflict.stale",
   // The app's arithmetic disagrees with the database: a bug, or terms edited between reads.
   enrolment_discount_over_promotion_value: "conflict.stale",
+  // Voucher lines (#148, 0148). A voucher of another branch fails the foreign key first.
+  enrolment_discount_voucher_unavailable: "enrolments.voucher_invalid",
+  enrolment_discount_voucher_fk: "enrolments.voucher_invalid",
+  voucher_unavailable: "enrolments.voucher_invalid",
+  enrolment_discount_voucher_used_up: "enrolments.voucher_used_up",
+  voucher_usage_check: "enrolments.voucher_used_up",
+  enrolment_discount_over_voucher_value: "conflict.stale",
   enrolment_discount_over_list_price: "conflict.stale",
   enrolment_discount_agreed_price: "conflict.stale",
   enrolment_price_owner_override: "conflict.stale",
@@ -339,6 +355,7 @@ export async function enrolOptions(
       isSales && people.some((p) => p.id === ctx.userId) ? ctx.userId : null,
     canChangePrice: ctx.role === "owner",
     canApplyPromotions: true,
+    vouchersEnabled: vouchersEnabled(),
     overdue,
     canOverrideOverdue: can(ctx, "write", "overdue_override", s.branchId),
     placement: latestPlacement?.level ? { level: latestPlacement.level, assessedOn: latestPlacement.assessedOn } : null,
@@ -392,10 +409,14 @@ export async function createEnrolment(
     return invalid({ promotionIds: "validation.invalid" });
   }
   // Promotions and a price of the owner's own do not mix (defaults row 202).
-  if (input.promotionIds.length > 0 && input.agreedPriceVnd !== null && input.agreedPriceVnd !== fee) {
+  const voucherCodes = input.voucherCodes.map((c) => c.toUpperCase());
+  if (voucherCodes.length > 0 && !vouchersEnabled()) return invalid({ voucherCodes: "enrolments.voucher_invalid" });
+  if (new Set(voucherCodes).size !== voucherCodes.length) return invalid({ voucherCodes: "enrolments.voucher_duplicate" });
+  const discounted = input.promotionIds.length > 0 || voucherCodes.length > 0;
+  if (discounted && input.agreedPriceVnd !== null && input.agreedPriceVnd !== fee) {
     return invalid({ agreedPriceVnd: "enrolments.override_with_promotions" });
   }
-  if (input.promotionIds.length > 0 && fee === null) return invalid({ courseId: "enrolments.course_has_no_fee" });
+  if (discounted && fee === null) return invalid({ courseId: "enrolments.course_has_no_fee" });
   let agreed = fee;
   let reasonCode: (typeof PRICE_OVERRIDE_REASON_CODES)[number] | null = null;
   if (input.agreedPriceVnd !== null && input.agreedPriceVnd !== fee) {
@@ -452,8 +473,15 @@ export async function createEnrolment(
   // The owner's own price (a different agreed price) takes no promotions.
   let lines: QuoteLine[] = [];
   if (fee !== null && agreed === fee) {
-    const decision = await priceDecision(tx, { branchId: s.branchId, studentId: s.id, courseId: c.id, listPriceVnd: fee, promotionIds: input.promotionIds, today });
+    const decision = await priceDecision(tx, { branchId: s.branchId, studentId: s.id, courseId: c.id, listPriceVnd: fee, promotionIds: input.promotionIds, voucherCodes, today });
     if (!decision.ok) {
+      if ("code" in decision) {
+        return fail(decision.error === "voucher_used_up" ? "enrolments.voucher_used_up" : "enrolments.voucher_invalid", { fields: { voucherCodes: decision.error === "voucher_used_up" ? "enrolments.voucher_used_up" : "enrolments.voucher_invalid" } });
+      }
+      if ("voucherId" in decision) {
+        // A selected promotion is not combinable with a voucher, or the voucher gives nothing (#148, row 142).
+        return fail(decision.error === "voucher_not_combinable" ? "enrolments.promotions_not_combinable" : "enrolments.voucher_invalid", { meta: { voucherId: decision.voucherId } });
+      }
       return fail(decision.error === "not_combinable" ? "enrolments.promotions_not_combinable" : "enrolments.promotion_unavailable", {
         meta: { promotionId: decision.promotionId },
       });
@@ -462,8 +490,13 @@ export async function createEnrolment(
       return fail("enrolments.quote_changed", { meta: { agreedPriceVnd: decision.quote.agreedPriceVnd } });
     }
     agreed = decision.quote.agreedPriceVnd;
-    // One global lock order: two enrolments sharing promotions never deadlock.
-    lines = [...decision.quote.lines].sort((a, b) => (a.promotionId < b.promotionId ? -1 : a.promotionId > b.promotionId ? 1 : 0));
+    // One global lock order: promotion lines first (promotion id order), then voucher lines (voucher id
+    // order), so two enrolments sharing promotions or vouchers never deadlock (#148, architecture.md).
+    const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    lines = [
+      ...decision.quote.lines.filter((l) => l.promotionId !== null).sort((a, b) => byId(a.promotionId!, b.promotionId!)),
+      ...decision.quote.lines.filter((l) => l.voucherId !== null).sort((a, b) => byId(a.voucherId!, b.voucherId!)),
+    ];
   }
   const discountVnd = lines.reduce((sum, l) => sum + l.amountVnd, 0);
 
@@ -538,6 +571,7 @@ export async function createEnrolment(
           enrolmentId: e.id,
           priceRevision: 1,
           promotionId: l.promotionId,
+          voucherId: l.voucherId,
           amountVnd: l.amountVnd,
           conditionEnrolmentId: l.conditionEnrolmentId,
           payBy: l.payBy,
@@ -546,7 +580,10 @@ export async function createEnrolment(
       await tx.execute(sql`set constraints enrolment_price_agreed_fee, enrolment_discount_agreed_price immediate`);
     } catch (err) {
       // The error aborts the transaction, so return at once (it rolls back); the form refreshes.
-      const mapped = DISCOUNT_ERRORS[pgError(err).constraint_name ?? ""];
+      const pg = pgError(err);
+      // The same voucher twice in one price decision (enrolment_discount_tenant_price_voucher_key, 23505).
+      if (pg.code === "23505" && pg.constraint_name === "enrolment_discount_tenant_price_voucher_key") return invalid({ voucherCodes: "enrolments.voucher_duplicate" });
+      const mapped = DISCOUNT_ERRORS[pg.constraint_name ?? ""];
       if (mapped) {
         if (mapped === "conflict.stale") console.error("enrolment discount refused by the database", pgError(err).constraint_name);
         return fail(mapped);
@@ -577,7 +614,8 @@ export async function createEnrolment(
       priceSet: true,
       listPriceVnd: fee,
       agreedPriceVnd: agreed,
-      promotionIds: lines.map((l) => l.promotionId),
+      promotionIds: lines.flatMap((l) => (l.promotionId ? [l.promotionId] : [])),
+      voucherIds: lines.flatMap((l) => (l.voucherId ? [l.voucherId] : [])),
       discountVnd,
       priceOverridden: reasonCode !== null,
       ...(reasonCode ? { reasonCode } : {}),
