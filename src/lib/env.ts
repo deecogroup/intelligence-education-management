@@ -166,6 +166,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_VOUCHERS must be on or off" })),
+    // Manual discounts (#147): "on" shows "Đề xuất giảm giá" on an enrolment, the owner's approvals
+    // list and the "price pending" marks; a branch manager's price change goes through a request.
+    // Off by default; the table, the decide function and the database rules are always in place.
+    FEATURE_MANUAL_DISCOUNTS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_MANUAL_DISCOUNTS must be on or off" })),
     // Staff weekly calendar by room, class or teacher (#140): "on" shows it at /staff/schedule. Off by
     // default (that address keeps the placeholder); the service and the database rules are always in place.
     FEATURE_WEEKLY_CALENDAR: z

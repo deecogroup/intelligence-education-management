@@ -3530,7 +3530,8 @@
       "days": "ngày",
       "minutes": "phút",
       "hours": "giờ",
-      "day_of_month": "ngày"
+      "day_of_month": "ngày",
+      "vnd": "đ"
     },
     "days": {
       "limit": "Tối đa {maxItems} mốc, mỗi mốc từ {min} đến {max} ngày.",
@@ -3808,6 +3809,16 @@
           "new_and_renewal": "Ghi danh mới và gia hạn",
           "new_only": "Chỉ ghi danh mới"
         }
+      }
+    },
+    "discounts": {
+      "request_roles": {
+        "label": "Ai được đề xuất giảm giá ngoài chính sách",
+        "help": "Những vai trò được gửi đề xuất giảm giá cho một ghi danh, kèm lý do. Chủ trung tâm quyết định. Tư vấn viên (nếu được chọn) chỉ đề xuất cho học viên mình phụ trách."
+      },
+      "manager_approve_max_vnd": {
+        "label": "Quản lý chi nhánh tự duyệt giảm giá đến",
+        "help": "Quản lý chi nhánh được duyệt hoặc từ chối đề xuất giảm giá ngoài chính sách đến số tiền này ở chi nhánh của mình. Chọn 0 đ: mọi đề xuất do chủ trung tâm quyết định."
       }
     },
     "commission": {
@@ -7950,7 +7961,11 @@
       "voucher_deleted": "Xóa mã ưu đãi",
       "enrolment_gift_recorded": "Ghi nhận quà tặng",
       "enrolment_gift_given": "Đã trao quà tặng",
-      "enrolment_gift_removed": "Xóa quà tặng"
+      "enrolment_gift_removed": "Xóa quà tặng",
+      "discount_request_proposed": "Đề xuất giảm giá",
+      "discount_request_approved": "Duyệt đề xuất giảm giá",
+      "discount_request_declined": "Từ chối đề xuất giảm giá",
+      "discount_request_withdrawn": "Hủy đề xuất giảm giá"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -8001,7 +8016,8 @@
       "waiting_list_entry": "Danh sách chờ",
       "placement_test": "Lịch kiểm tra đầu vào",
       "voucher": "Mã ưu đãi",
-      "enrolment_gift": "Quà tặng"
+      "enrolment_gift": "Quà tặng",
+      "discount_request": "Đề xuất giảm giá"
     }
   },
   "assessments": {

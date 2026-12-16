@@ -67,6 +67,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_VOUCHERS: "yes" })).toThrow();
   });
 
+  it("switches manual discounts (#147) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_MANUAL_DISCOUNTS).toBe("off");
+    expect(parseEnv({ FEATURE_MANUAL_DISCOUNTS: "on" }).FEATURE_MANUAL_DISCOUNTS).toBe("on");
+    expect(() => parseEnv({ FEATURE_MANUAL_DISCOUNTS: "yes" })).toThrow();
+  });
+
   it("switches the substitute picker (#106) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_SUBSTITUTES).toBe("off");
     expect(parseEnv({ FEATURE_SUBSTITUTES: "on" }).FEATURE_SUBSTITUTES).toBe("on");
