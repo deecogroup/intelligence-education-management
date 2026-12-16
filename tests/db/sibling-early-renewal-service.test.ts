@@ -104,7 +104,7 @@ describe("quotePrice with conditional promotions (AC1-AC3, AC5)", () => {
       const sib = await promotion(tx, "sibling", { percent: 1000 });
       const asOwner = await quotePrice({ tx }, ctx("owner"), { studentId: f.younger, courseId: COURSE.id });
       expect(asOwner.ok && asOwner.data.autoSelectedIds).toEqual([sib]);
-      expect(asOwner.ok && asOwner.data.quote!.lines).toEqual([{ promotionId: sib, amountVnd: Math.round(FEE / 10), conditionEnrolmentId: f.elderEnrolment, payBy: null }]);
+      expect(asOwner.ok && asOwner.data.quote!.lines).toEqual([{ promotionId: sib, amountVnd: Math.round(FEE / 10), conditionEnrolmentId: f.elderEnrolment, voucherId: null, payBy: null }]);
       expect(asOwner.ok && asOwner.data.conditions.sibling).toEqual({ enrolmentId: f.elderEnrolment, studentId: f.elder, studentName: "Anh chị mẫu (FAKE)" });
 
       await setRequestContext(tx, ctx("sales"));
@@ -137,7 +137,7 @@ describe("quotePrice with conditional promotions (AC1-AC3, AC5)", () => {
       const early = await promotion(tx, "early_renewal", { window: 14 });
       const inside = await quotePrice({ tx }, ctx("owner"), { studentId: s, courseId: COURSE.id });
       expect(inside.ok && inside.data.autoSelectedIds).toEqual([early]);
-      expect(inside.ok && inside.data.quote!.lines[0]).toMatchObject({ conditionEnrolmentId: cur, payBy: plusDays(today, 10) });
+      expect(inside.ok && inside.data.quote!.lines[0]).toMatchObject({ conditionEnrolmentId: cur, voucherId: null, payBy: plusDays(today, 10) });
       await tx.execute(sql`update promotion set renewal_window_days = 5 where id = ${early}`);
       const outside = await quotePrice({ tx }, ctx("owner"), { studentId: s, courseId: COURSE.id });
       expect(outside.ok && outside.data.autoSelectedIds).toEqual([]);

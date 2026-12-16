@@ -28,7 +28,6 @@ const ctx = (role: StaffRole): RequestContext & { userId: string; role: StaffRol
 });
 const COURSE = A.records.courses.find((c) => c.branchIds.length === 2)!;
 const FEE = COURSE.feeVnd;
-const LEAD1 = A.records.students.find((s) => s.branchId === B1 && s.status === "lead")!;
 const LEADS2 = A.records.students.filter((s) => s.branchId === B2 && s.status === "lead");
 const SEED_PROMO = A.records.growth.promotions.find((p) => p.status === "active")!; // not combinable, both branches
 
@@ -141,7 +140,7 @@ describe("createVouchers (AC1)", () => {
       expect(await createVouchers({ tx }, ctx("owner"), { ...base, codes: ["ab"] })).toMatchObject({ ok: false, error: { code: "voucher.code_invalid" } });
       expect(await createVouchers({ tx }, ctx("owner"), { ...base, codes: [code()], expiresOn: plusDays(t, -1) })).toMatchObject({ ok: false, error: { fields: { expiresOn: "voucher.expiry_past" } } });
       expect(await createVouchers({ tx }, ctx("owner"), { ...base, codes: [code()], discountType: "percent", percentBp: 10001, amountVnd: null })).toMatchObject({ ok: false, error: { fields: { percentBp: "promotion.percent_over" } } });
-      const { expiresOn: _omit, ...noExpiry } = base;
+      const noExpiry = { branchId: B2, discountType: "amount", percentBp: null, amountVnd: 100_000 };
       expect(await createVouchers({ tx }, ctx("owner"), { ...noExpiry, codes: [code()] })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
     });
   });
@@ -159,10 +158,10 @@ describe("createVouchers (AC1)", () => {
 describe("listVouchers, withdrawVoucher, deleteVoucher", () => {
   it("owner, accountant, branch manager and sales read; branch roles see only their branch; HR and teachers: 403", async () => {
     let ownerSees = 0;
-    let b1: string, b2: string;
+    let b1: string;
     await inRollback("owner", async (tx) => {
       b1 = (await makeVoucher(tx, { branchId: B1 })).id;
-      b2 = (await makeVoucher(tx, { branchId: B2 })).id;
+      await makeVoucher(tx, { branchId: B2 });
       const r = await listVouchers({ tx }, ctx("owner"), {});
       expect(r.ok).toBe(true);
       if (!r.ok) return;

@@ -4195,3 +4195,31 @@ export async function deletePlacementFixtures(t: SeedCenter, leadNames: string[]
   });
   await deleteLeadAssignmentFixtures(t, { studentNames: leadNames, userIds: [] });
 }
+
+/** A voucher by code (#148), as the owner: its id, uses and the enrolments that took one; null when none. */
+export async function voucherByCode(t: SeedCenter, code: string): Promise<{ id: string; usedCount: number; usageLimit: number; status: string; branchId: string; lines: { enrolmentId: string; amountVnd: number }[] } | null> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(sql`select id, used_count, usage_limit, status, branch_id from voucher where code = ${code.toUpperCase()}`)) as unknown as { id: string; used_count: number; usage_limit: number; status: string; branch_id: string }[];
+    const v = rows[0];
+    if (!v) return null;
+    const lines = (await tx.execute(sql`select enrolment_id, amount_vnd from enrolment_discount where voucher_id = ${v.id} order by created_at`)) as unknown as { enrolment_id: string; amount_vnd: string }[];
+    return { id: v.id, usedCount: Number(v.used_count), usageLimit: Number(v.usage_limit), status: v.status, branchId: v.branch_id, lines: lines.map((l) => ({ enrolmentId: l.enrolment_id, amountVnd: Number(l.amount_vnd) })) };
+  });
+}
+
+/** Inserts a voucher for a test (#148), as the owner; withdraws it with `withdrawVoucherFixture`. Returns its id. */
+export async function insertVoucherFixture(t: SeedCenter, input: { code: string; branchId: string; amountVnd?: number; percentBp?: number; expiresOn: string; usageLimit?: number }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const percent = input.percentBp !== undefined;
+    const [v] = (await tx.execute(sql`insert into voucher (tenant_id, branch_id, code, discount_type, percent_bp, amount_vnd, expires_on, usage_limit)
+      values (${t.id}, ${input.branchId}, ${input.code}, ${percent ? "percent" : "amount"}, ${percent ? input.percentBp : null}, ${percent ? null : (input.amountVnd ?? 100_000)}, ${input.expiresOn}, ${input.usageLimit ?? 1}) returning id`)) as unknown as { id: string }[];
+    return v.id;
+  });
+}
+
+/** Ends a voucher (#148): used codes cannot be deleted (money rows), so a test withdraws what it made. */
+export async function withdrawVoucherFixture(t: SeedCenter, code: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update voucher set status = 'withdrawn', version = version + 1 where code = ${code.toUpperCase()}`);
+  });
+}

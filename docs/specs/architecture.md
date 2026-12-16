@@ -6110,6 +6110,10 @@ the failure at once (the action rolls back), as the service does today for the f
 | 23514 `enrolment_discount_not_combinable` | combinable flag changed since the quote | `enrolments.promotions_not_combinable` (409; refresh) |
 | 23514 `enrolment_price_list_price_fee` | fee changed since the read (unchanged) | `conflict.stale` |
 | 23514 `enrolment_discount_over_promotion_value`, `enrolment_discount_over_list_price`, `enrolment_discount_agreed_price`; 42501 `enrolment_price_owner_override`, `enrolment_price_fee_required` | the app's arithmetic disagrees with the database (a bug, or terms edited between reads) | `conflict.stale` (and the error is logged) |
+| 23514 `enrolment_discount_voucher_unavailable` (0148, #148), 23503 `enrolment_discount_voucher_fk`, 23514 `voucher_unavailable` | the code is withdrawn, expired, not visible, or of another branch since the lookup | `enrolments.voucher_invalid` (409; UI refreshes the quote; the message is "Mã không hợp lệ", never which rule) |
+| 23514 `enrolment_discount_voucher_used_up`, `voucher_usage_check` | last use taken by someone else | `enrolments.voucher_used_up` (409; refresh) |
+| 23514 `enrolment_discount_over_voucher_value` | the app's arithmetic disagrees with the database | `conflict.stale` (and the error is logged) |
+| 23505 `enrolment_discount_tenant_price_voucher_key` | the same voucher twice in one price decision | `validation.invalid` on field `voucherCodes` (`enrolments.voucher_duplicate`) |
 | 42501 `enrolment_discount_actor`, row security | not a signed-in user / not allowed | rethrow (500 / audited 403 already raised by `authorize`) |
 
 The service runs `SET CONSTRAINTS enrolment_price_agreed_fee, enrolment_discount_agreed_price
