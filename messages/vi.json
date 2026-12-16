@@ -8351,7 +8351,7 @@
       "title": "Kiểm tra đầu vào",
       "caption": "Lịch kiểm tra đầu vào của học viên tiềm năng",
       "empty": "Chưa đặt lịch kiểm tra đầu vào nào.",
-      "room": "Phòng {room}",
+      "room": "{room}",
       "teacher": "Giáo viên {name}",
       "noRoom": "Chưa có phòng",
       "states": {
