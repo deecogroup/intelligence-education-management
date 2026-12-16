@@ -12013,6 +12013,11 @@ app_message_render_values(uuid)                  -- same signature, two new last
   exercise_count integer, exercise_titles text[] -- homework_reminder only; NULL for other types
 ```
 
+A job reminder (occasion `due_YYYYMMDD`) renders `cancelled` when its re-read list is empty (row
+355) or when the tenant's local date is after its due date (row 354: held past the due date for
+staff approval or by a stopped worker, it is never sent late; on the due day itself it may still go,
+e.g. after quiet hours).
+
 **For the builder (#129).**
 - Job `src/jobs/homework-reminders.ts`, a copy of `src/jobs/renewal-reminders.ts`
   (`fileHomeworkReminders(tx, ctx, jobs)`, `homeworkRemindersTenant`, `homeworkRemindersTenants`):

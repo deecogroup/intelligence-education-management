@@ -2,7 +2,8 @@
 // (app_homework_reminders_due) with its send time, on/off switch, one row per student, due date
 // and branch, and dedupe; whose homework it is (regular place still running on the due date, not
 // paused, not left); what the worker renders at pickup (app_message_render_values: the list read
-// again, cancelled when empty, the anchor not needed); roles, tenant isolation and the rollback.
+// again, cancelled when empty or after the due date, the anchor not needed); roles, tenant
+// isolation and the rollback.
 // Rolled-back transactions on the seeded database as the APP role (the rollback as the owner role).
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -84,8 +85,8 @@ const noJobs: JobSender = { sendDeliver: async () => {} } as unknown as JobSende
 const as = (tx: Tx, c: RequestContext) => setRequestContext(tx, c);
 
 let seq = 0;
-/** As the owner: a class at `branchId` with one taught session today (an hour ago) and its lesson report. */
-async function lesson(tx: Tx, branchId = B1, name?: string) {
+/** As the owner: a class at `branchId` with one taught session (an hour ago, or `daysAgo` days earlier) and its lesson report. */
+async function lesson(tx: Tx, branchId = B1, name?: string, daysAgo = 0) {
   await as(tx, staff("owner"));
   const code = `HW-${++seq}-${Date.now().toString(36)}`;
   const c = await one<{ id: string }>(
@@ -96,7 +97,8 @@ async function lesson(tx: Tx, branchId = B1, name?: string) {
   const s = await one<{ id: string }>(
     tx,
     sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, teacher_id, status)
-        values (${A.id}, ${branchId}, ${c.id}, 1, now() - interval '60 minutes', now() - interval '5 minutes', ${TEACHER.id}, 'taught')
+        values (${A.id}, ${branchId}, ${c.id}, 1, now() - interval '60 minutes' - ${daysAgo} * interval '1 day',
+                now() - interval '5 minutes' - ${daysAgo} * interval '1 day', ${TEACHER.id}, 'taught')
         returning id`,
   );
   const r = await one<{ id: string }>(
@@ -371,6 +373,25 @@ describe("app_message_render_values for a homework reminder (#129 AC2; cancellat
       return render(tx, id);
     });
     expect(r).toMatchObject({ related_ok: true, cancelled: true, exercise_count: 0 });
+  });
+
+  it("a job reminder still pending after its due date is cancelled; on the due day it may still go (defaults row 354)", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const l = await lesson(tx, B1, undefined, 3);
+      const yesterday = await exercise(tx, l, "Bài hôm qua (mẫu)", day(-1));
+      const today = await exercise(tx, l, "Bài hôm nay (mẫu)", TODAY);
+      const s = await student(tx, l);
+      // Filed on time and then held (staff approval, worker down): rendered as it would be today.
+      const held = async (exerciseId: string, dueOn: string) =>
+        render(
+          tx,
+          await file(tx, { branch_id: B1, student_id: s.studentId, exercise_id: exerciseId, due_on: dueOn, occasion: `due_${dueOn.replaceAll("-", "")}`, exercise_count: 1 }),
+        );
+      return { late: await held(yesterday, day(-1)), dueDay: await held(today, TODAY) };
+    });
+    // The list is not empty: only the date cancels it.
+    expect(r.late).toMatchObject({ related_ok: true, cancelled: true, due_date: day(-1), exercise_count: 1 });
+    expect(r.dueDay).toMatchObject({ related_ok: true, cancelled: false, due_date: TODAY, exercise_count: 1 });
   });
 
   it("a staff request about one exercise keeps its own values, with a count of one", async () => {

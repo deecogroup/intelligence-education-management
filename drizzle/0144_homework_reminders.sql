@@ -321,7 +321,9 @@ BEGIN
       JOIN public.class c ON c.tenant_id = v_tenant AND c.id = f.class_id;
     due_date := v_homework_due;
     session_starts_at := NULL;
-    cancelled := cancelled OR exercise_count = 0;
+    -- Held past its due date (staff approval, worker down): never sent late (row 354). The due
+    -- day itself may still go (quiet hours hold an evening reminder until the morning).
+    cancelled := cancelled OR exercise_count = 0 OR v_today > v_homework_due;
   ELSIF m.message_type = 'homework_reminder' THEN
     SELECT 1, ARRAY[x.title] INTO exercise_count, exercise_titles
       FROM public.exercise x WHERE x.tenant_id = v_tenant AND x.id = m.related_id;
