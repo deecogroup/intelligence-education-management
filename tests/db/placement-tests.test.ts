@@ -556,11 +556,14 @@ describe("rollback of 0147 (drizzle/down/0147_placement_tests.sql)", () => {
   it("restores 0146's state (0143's action list, 0063/0116's assessment policies, no table or column) and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await dropAuditRowsOutside(tx, DOWN_0147);
+      // 0148 (#148, idx 115) is newer (and runs 0149, #181, idx 116, first): rolled back first, as db:rollback would, and re-applied last.
+      await dropAuditRowsOutside(tx, [ROLLBACK_0148, DOWN_0147]);
+      await tx.unsafe(ROLLBACK_0148);
       await tx.unsafe(CLEAR_0147);
       await tx.unsafe(DOWN_0147);
       const down = await state(tx);
       await tx.unsafe(UP_0147);
+      await tx.unsafe(REAPPLY_0148);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -578,13 +581,13 @@ describe("rollback of 0147 (drizzle/down/0147_placement_tests.sql)", () => {
     expect(out.up).toEqual(out.before);
   });
 
-  it("is chained: ROLLBACK_0147 runs 0148 first; ROLLBACK_0146 runs it first and REAPPLY_0146 re-applies it last", async () => {
+  it("is chained after 0148 (newer): ROLLBACK_0146 runs it first and REAPPLY_0146 re-applies it last", async () => {
     expect(ROLLBACK_0147).toBe(`${ROLLBACK_0148}\n${CLEAR_0147}\n${DOWN_0147}`);
     expect(REAPPLY_0147).toBe(`${UP_0147}\n${REAPPLY_0148}`);
     expect(ROLLBACK_0146).toBe(`${ROLLBACK_0147}\n${DOWN_0146}`);
     expect(REAPPLY_0146).toBe(`${UP_0146}\n${REAPPLY_0147}`);
     const out = await ownerRolledBack(async (tx) => {
-      await dropAuditRowsOutside(tx, ROLLBACK_0146);
+      await dropAuditRowsOutside(tx, [ROLLBACK_0146]);
       await tx.unsafe(ROLLBACK_0146);
       const down = await state(tx);
       await tx.unsafe(REAPPLY_0146);

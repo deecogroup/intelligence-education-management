@@ -61,6 +61,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_PLACEMENT_TESTS: "yes" })).toThrow();
   });
 
+  it("switches vouchers and gifts (#148) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_VOUCHERS).toBe("off");
+    expect(parseEnv({ FEATURE_VOUCHERS: "on" }).FEATURE_VOUCHERS).toBe("on");
+    expect(() => parseEnv({ FEATURE_VOUCHERS: "yes" })).toThrow();
+  });
+
   it("switches the substitute picker (#106) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_SUBSTITUTES).toBe("off");
     expect(parseEnv({ FEATURE_SUBSTITUTES: "on" }).FEATURE_SUBSTITUTES).toBe("on");

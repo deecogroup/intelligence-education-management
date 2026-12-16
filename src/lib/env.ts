@@ -157,6 +157,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_PLACEMENT_TESTS must be on or off" })),
+    // Vouchers and gifts (#148): "on" shows Promotions > Vouchers, the voucher code field on the enrol
+    // form and the gift section of an enrolment. Off by default; the actions then answer not found.
+    // The tables and database rules are always in place.
+    FEATURE_VOUCHERS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_VOUCHERS must be on or off" })),
     // Staff weekly calendar by room, class or teacher (#140): "on" shows it at /staff/schedule. Off by
     // default (that address keeps the placeholder); the service and the database rules are always in place.
     FEATURE_WEEKLY_CALENDAR: z

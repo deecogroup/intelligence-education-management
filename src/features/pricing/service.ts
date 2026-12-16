@@ -15,9 +15,13 @@ import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { getVndRoundingRule } from "@/lib/money/round";
 import type { VndRoundingRule } from "@/lib/money/round-core";
 import { tenantToday } from "@/lib/tenancy/today";
-import { autoSelection, computeQuote, type Quote, type QuoteConditions, type QuoteError, type QuotePromotion, type QuoteResult } from "./quote";
+import { vouchersEnabled } from "@/features/vouchers/flag";
+import { autoSelection, computeQuote, type Quote, type QuoteConditions, type QuoteError, type QuotePromotion, type QuoteResult, type QuoteVoucher, type VoucherQuoteError } from "./quote";
 
 export type PricingDeps = { tx: Tx; now?: () => Date };
+
+/** Why a typed voucher code is not applied (#148). "invalid" covers not found, another branch, expired and withdrawn: the screen never says which. */
+export type VoucherRefusal = "invalid" | "used_up" | "not_combinable" | "no_value" | "nothing_left";
 
 export type PriceQuote = {
   studentId: string;
@@ -38,6 +42,10 @@ export type PriceQuote = {
   /** The automatic selection (row 339); the form ticks these on the first quote. */
   autoSelectedIds: string[];
   selectionError: { error: QuoteError; promotionId: string } | null;
+  /** The typed voucher codes that apply (#148, FEATURE_VOUCHERS); the quote already includes them. */
+  vouchers: QuoteVoucher[];
+  /** The typed codes that do not apply, with the reason; empty when none. */
+  voucherRefusals: { code: string; reason: VoucherRefusal }[];
 };
 
 const quoteSchema = z.strictObject({
@@ -45,6 +53,8 @@ const quoteSchema = z.strictObject({
   courseId: z.uuid(),
   /** Absent = the automatic selection; present (also empty) = exactly that. */
   selectedPromotionIds: z.array(z.uuid()).max(10).optional(),
+  /** Voucher codes typed on the enrol form (#148); at most three. Ignored while FEATURE_VOUCHERS is off. */
+  voucherCodes: z.array(z.string().trim().min(1).max(64)).max(3).optional(),
 });
 
 type ApplicableRow = {
@@ -120,6 +130,51 @@ async function readApplicable(tx: Tx, branchId: string, courseId: string): Promi
   }));
 }
 
+type VoucherRow = {
+  id: string;
+  code: string;
+  discount_type: QuoteVoucher["discountType"];
+  percent_bp: number | null;
+  amount_vnd: string | number | null;
+  expires_on: string;
+  usage_limit: number;
+  used_count: number;
+  status: string;
+};
+
+/**
+ * Looks a typed code up (#148): `where code = upper(btrim($code))` under row security, at the student's
+ * branch. A code at another branch or another center is simply not found. Usable = active, today (tenant
+ * zone) not after `expires_on`, `used_count < usage_limit`. The database checks all of it again when the
+ * line is saved (enrolment_discount_guard, which locks the voucher row).
+ */
+export async function lookupVoucher(tx: Tx, branchId: string, rawCode: string, today: string): Promise<{ ok: true; voucher: QuoteVoucher } | { ok: false; reason: "invalid" | "used_up" }> {
+  const rows = (await tx.execute(
+    sql`select id, code, discount_type, percent_bp, amount_vnd, expires_on::text as expires_on, usage_limit, used_count, status
+        from voucher where code = upper(btrim(${rawCode})) and branch_id = ${branchId}::uuid`,
+  )) as unknown as VoucherRow[];
+  const r = rows[0];
+  if (!r) return { ok: false, reason: "invalid" };
+  const expiresOn = String(r.expires_on).slice(0, 10);
+  if (r.status !== "active" || today > expiresOn) return { ok: false, reason: "invalid" };
+  if (r.used_count >= r.usage_limit) return { ok: false, reason: "used_up" };
+  return {
+    ok: true,
+    voucher: {
+      voucherId: r.id,
+      code: r.code,
+      discountType: r.discount_type,
+      percentBp: r.percent_bp,
+      amountVnd: r.amount_vnd === null ? null : Number(r.amount_vnd),
+      expiresOn,
+      usageLimit: r.usage_limit,
+      usedCount: r.used_count,
+    },
+  };
+}
+
+const REFUSAL_OF: Record<VoucherQuoteError, VoucherRefusal> = { voucher_not_combinable: "not_combinable", voucher_no_value: "no_value", voucher_nothing_left: "nothing_left" };
+
 /** AC1, AC6: the fee and every promotion valid today for the student's branch and the course, with amounts. */
 export async function quotePrice(deps: PricingDeps, ctx: PermissionContext, raw: unknown): Promise<Result<PriceQuote>> {
   // HR, teachers and the accountant may not enrol: an audited 403 even when row security hides the student.
@@ -144,36 +199,69 @@ export async function quotePrice(deps: PricingDeps, ctx: PermissionContext, raw:
   const [{ today }, rounding] = await Promise.all([tenantToday(deps, ctx.tenantId), getVndRoundingRule(tx)]);
   const base = { studentId: s.id, branchId: s.branchId, courseId: c.id, today, rounding };
   const feeVnd = c.feeVnd ?? null;
-  if (feeVnd === null) return ok({ ...base, feeVnd, promotions: [], quote: null, conditions: { today, sibling: null, current: null }, autoSelectedIds: [], selectionError: null });
+  if (feeVnd === null) return ok({ ...base, feeVnd, promotions: [], quote: null, conditions: { today, sibling: null, current: null }, autoSelectedIds: [], selectionError: null, vouchers: [], voucherRefusals: [] });
 
   const promotions = await readApplicable(tx, s.branchId, c.id);
   const conditions = await readConditions(tx, s.id, today);
   const autoSelectedIds = autoSelection({ listPriceVnd: feeVnd, promotions, conditions, rounding });
   let selected = [...new Set(input.selectedPromotionIds ?? autoSelectedIds)];
   let selectionError: PriceQuote["selectionError"] = null;
-  let result: QuoteResult = computeQuote({ listPriceVnd: feeVnd, promotions, selectedIds: selected, conditions, rounding });
-  // An invalid selection: the quote of the selection without the offending promotion, plus the reason.
-  for (let i = 0; !result.ok && i <= selected.length; i++) {
-    selectionError ??= { error: result.error, promotionId: result.promotionId };
-    const drop = result.promotionId;
-    selected = selected.filter((id) => id !== drop);
-    result = computeQuote({ listPriceVnd: feeVnd, promotions, selectedIds: selected, conditions, rounding });
+  // Typed voucher codes (#148): the ones that cannot be used at all are refused here, the rest go into the quote.
+  const voucherRefusals: PriceQuote["voucherRefusals"] = [];
+  let vouchers: QuoteVoucher[] = [];
+  if (vouchersEnabled()) {
+    const seen = new Set<string>();
+    for (const code of input.voucherCodes ?? []) {
+      const key = code.toUpperCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const found = await lookupVoucher(tx, s.branchId, code, today);
+      if (!found.ok) voucherRefusals.push({ code: key, reason: found.reason });
+      else if (!vouchers.some((v) => v.voucherId === found.voucher.voucherId)) vouchers.push(found.voucher);
+    }
+  }
+  let result: QuoteResult = computeQuote({ listPriceVnd: feeVnd, promotions, selectedIds: selected, vouchers, conditions, rounding });
+  // An invalid selection: the quote of the selection without the offending promotion or voucher, plus the reason.
+  for (let i = 0; !result.ok && i <= selected.length + vouchers.length; i++) {
+    if ("voucherId" in result) {
+      const drop = result.voucherId;
+      const dropped = vouchers.find((v) => v.voucherId === drop);
+      voucherRefusals.push({ code: dropped?.code ?? "", reason: REFUSAL_OF[result.error] });
+      vouchers = vouchers.filter((v) => v.voucherId !== drop);
+    } else {
+      selectionError ??= { error: result.error, promotionId: result.promotionId };
+      const drop = result.promotionId;
+      selected = selected.filter((id) => id !== drop);
+    }
+    result = computeQuote({ listPriceVnd: feeVnd, promotions, selectedIds: selected, vouchers, conditions, rounding });
   }
   if (!result.ok) return fail("internal");
-  return ok({ ...base, feeVnd, promotions, quote: result.quote, conditions, autoSelectedIds, selectionError });
+  return ok({ ...base, feeVnd, promotions, quote: result.quote, conditions, autoSelectedIds, selectionError, vouchers, voucherRefusals });
 }
+
+/** What createEnrolment gets back: the quote result, or a voucher code that cannot be used at all (#148). */
+export type PriceDecision = QuoteResult | { ok: false; error: "voucher_invalid" | "voucher_used_up"; code: string };
 
 /**
  * For createEnrolment, inside its transaction (it authorizes already): the quote of the chosen
- * promotions on a list price, from the promotions applicable today. The database checks every line
- * again (enrolment_discount_guard, 0084).
+ * promotions and typed voucher codes on a list price, from the promotions applicable today and the
+ * vouchers found under row security. The database checks every line again (enrolment_discount_guard,
+ * 0084, 0148).
  */
 export async function priceDecision(
   tx: Tx,
-  input: { branchId: string; studentId: string; courseId: string; listPriceVnd: number; promotionIds: string[]; today: string },
-): Promise<QuoteResult> {
+  input: { branchId: string; studentId: string; courseId: string; listPriceVnd: number; promotionIds: string[]; voucherCodes?: string[]; today: string },
+): Promise<PriceDecision> {
   const promotions = await readApplicable(tx, input.branchId, input.courseId);
   // `today` is the tenant's day (tenantToday); the conditions row carries its own as_of when present.
   const conditions = await readConditions(tx, input.studentId, input.today);
-  return computeQuote({ listPriceVnd: input.listPriceVnd, promotions, selectedIds: input.promotionIds, conditions, rounding: await getVndRoundingRule(tx) });
+  const vouchers: QuoteVoucher[] = [];
+  for (const code of input.voucherCodes ?? []) {
+    const found = await lookupVoucher(tx, input.branchId, code, input.today);
+    if (!found.ok) return { ok: false, error: found.reason === "used_up" ? "voucher_used_up" : "voucher_invalid", code };
+    // The same voucher typed twice (e.g. with other spacing): refused as invalid, never counted twice.
+    if (vouchers.some((v) => v.voucherId === found.voucher.voucherId)) return { ok: false, error: "voucher_invalid", code };
+    vouchers.push(found.voucher);
+  }
+  return computeQuote({ listPriceVnd: input.listPriceVnd, promotions, selectedIds: input.promotionIds, vouchers, conditions, rounding: await getVndRoundingRule(tx) });
 }

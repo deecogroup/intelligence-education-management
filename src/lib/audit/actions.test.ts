@@ -142,6 +142,14 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         // 0099 (#170): report exports, each in its section's family (HR reads the pay one only).
         "pay_report.exported",
         "commission_report.exported",
+        // 0148 (#148): vouchers and gifts carry values; their readers are the tuition readers.
+        "voucher.created",
+        "voucher.updated",
+        "voucher.withdrawn",
+        "voucher.deleted",
+        "enrolment_gift.recorded",
+        "enrolment_gift.given",
+        "enrolment_gift.removed",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();

@@ -248,8 +248,8 @@ describe("rounding end to end at the center's unit (defaults row 33)", () => {
       const expected = list - 123_000 - 100_000;
       expect(q.ok && q.data.quote).toMatchObject({ discountVnd: 223_000, agreedPriceVnd: expected });
       expect(q.ok && q.data.quote!.lines).toEqual([
-        { promotionId: pct, amountVnd: 123_000, conditionEnrolmentId: null, payBy: null },
-        { promotionId: amt, amountVnd: 100_000, conditionEnrolmentId: null, payBy: null },
+        { promotionId: pct, amountVnd: 123_000, conditionEnrolmentId: null, voucherId: null, payBy: null },
+        { promotionId: amt, amountVnd: 100_000, conditionEnrolmentId: null, voucherId: null, payBy: null },
       ]);
       const r = await createEnrolment({ tx }, ctx("sales"), input({ courseId: course, promotionIds: [amt, pct], expectedAgreedPriceVnd: expected }));
       expect(r.ok).toBe(true);

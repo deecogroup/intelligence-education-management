@@ -10,6 +10,8 @@ import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
 import { ErrorState } from "@/components/ui/error-state";
 import { withTenant } from "@/db";
+import { vouchersEnabled } from "@/features/vouchers/flag";
+import { listEnrolmentGifts } from "@/features/vouchers/gifts";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { formatDate } from "@/lib/format/date";
@@ -59,13 +61,16 @@ async function RegistrationFormView({
   if (!studentId.success || !enrolmentId.success) notFound();
   await connection();
   const request = auditRequestFromHeaders(await headers());
-  const form = await withTenant(session.ctx, async (tx) => {
+  const loaded = await withTenant(session.ctx, async (tx) => {
     const f = await getRegistrationForm(tx, enrolmentId.data.toLowerCase());
     if (!f || f.student.id !== studentId.data.toLowerCase()) return null;
     if (!f.blockedBy) await recordRegistrationFormPrint(tx, f, request);
-    return f;
+    // Issue #148 AC3: the gifts promised or given with the enrolment (behind FEATURE_VOUCHERS), read under row security.
+    const gifts = vouchersEnabled() ? ((await listEnrolmentGifts(tx, session, [f.enrolmentId])).get(f.enrolmentId) ?? []) : [];
+    return { form: f, gifts };
   });
-  if (!form) notFound();
+  if (!loaded) notFound();
+  const { form, gifts } = loaded;
   const back = `/staff/students/${form.student.id}/enrolments/${form.enrolmentId}`;
   const backLink = (
     <Link
@@ -207,6 +212,19 @@ async function RegistrationFormView({
             ))}
           </dl>
         </section>
+
+        {gifts.length > 0 ? (
+          <section className="flex flex-col gap-2 break-inside-avoid" aria-label={t("sections.gifts")} data-testid="registration-form-gifts">
+            <h3 className={sectionTitle}>{t("sections.gifts")}</h3>
+            <ul className="list-disc ps-5 text-sm">
+              {gifts.map((g) => (
+                <li key={g.id} className="break-words" data-testid="registration-form-gift">
+                  {g.description}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <section className="flex flex-col gap-2 break-inside-avoid" aria-label={t("sections.schedule")}>
           <h3 className={sectionTitle}>{t("sections.schedule")}</h3>

@@ -32,7 +32,7 @@ export const CLIENT_NAMESPACES: Record<string, readonly string[]> = {
   "staff/messages": ["messageApproval", "messageLog", "ui"],
   "staff/notifications": ["notifications"],
   "staff/payroll": ["errors", "payroll", "ui"],
-  "staff/promotions": ["errors", "promotions", "ui"],
+  "staff/promotions": ["errors", "promotions", "ui", "vouchers"],
   "staff/renewals": ["errors", "renewals", "ui"],
   "staff/rooms": ["errors", "roomCalendar", "rooms", "timetable", "ui"],
   "staff/schedule": ["classes", "errors", "roomCalendar", "timetable", "ui", "weeklyCalendar"],

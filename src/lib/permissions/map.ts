@@ -282,9 +282,9 @@ export const PERMISSION_RESOURCES = [
    */
   "usage",
   /**
-   * The owner's export of all of the center's data (issue #181, ADR 0018, migration 0148):
+   * The owner's export of all of the center's data (issue #181, ADR 0018, migration 0149):
    * requesting it, listing past exports and downloading the ZIP. Owner only (all branches);
-   * everyone else none (403, audited). Same as data_export_select / data_export_insert (0148).
+   * everyone else none (403, audited). Same as data_export_select / data_export_insert (0149).
    */
   "data_export",
   /**

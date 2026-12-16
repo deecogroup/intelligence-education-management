@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VndRoundingRule } from "@/lib/money/round-core";
-import { autoSelection, computeQuote, promotionValue, type QuoteConditions, type QuotePromotion } from "./quote";
+import { autoSelection, computeQuote, promotionValue, type QuoteConditions, type QuotePromotion, type QuoteVoucher } from "./quote";
 
 const NEAREST: VndRoundingRule = { unitVnd: 1, mode: "nearest" };
 const NONE: QuoteConditions = { today: "2030-06-15", sibling: null, current: null };
@@ -90,7 +90,7 @@ describe("computeQuote", () => {
   it("one promotion: final = list - value", () => {
     const a = promo({ percentBp: 1500 });
     const q = ok(computeQuote({ listPriceVnd: 2_000_000, promotions: [a], selectedIds: [a.promotionId], conditions: NONE, rounding: NEAREST }));
-    expect(q.lines).toEqual([{ promotionId: a.promotionId, amountVnd: 300_000, conditionEnrolmentId: null, payBy: null }]);
+    expect(q.lines).toEqual([{ promotionId: a.promotionId, amountVnd: 300_000, conditionEnrolmentId: null, voucherId: null, payBy: null }]);
     expect(q.agreedPriceVnd).toBe(1_700_000);
   });
 
@@ -99,8 +99,8 @@ describe("computeQuote", () => {
     const b = amount(150_000);
     const q = ok(computeQuote({ listPriceVnd: 1_000_000, promotions: [a, b], selectedIds: [b.promotionId, a.promotionId], conditions: NONE, rounding: NEAREST }));
     expect(q.lines).toEqual([
-      { promotionId: a.promotionId, amountVnd: 100_000, conditionEnrolmentId: null, payBy: null },
-      { promotionId: b.promotionId, amountVnd: 150_000, conditionEnrolmentId: null, payBy: null },
+      { promotionId: a.promotionId, amountVnd: 100_000, conditionEnrolmentId: null, voucherId: null, payBy: null },
+      { promotionId: b.promotionId, amountVnd: 150_000, conditionEnrolmentId: null, voucherId: null, payBy: null },
     ]);
     expect(q.discountVnd).toBe(250_000);
     expect(q.agreedPriceVnd).toBe(750_000);
@@ -186,7 +186,7 @@ describe("computeQuote", () => {
       expect(q([s], [s.promotionId], cond())).toEqual({ ok: false, error: "conditions_not_met", promotionId: s.promotionId });
       const met = ok(q([s], [s.promotionId], cond({ sibling: SIB })));
       expect(met.options[0]).toMatchObject({ disabledReason: null, selected: true, condition: { kind: "sibling", studentName: "Em (mẫu)" } });
-      expect(met.lines).toEqual([{ promotionId: s.promotionId, amountVnd: 100_000, conditionEnrolmentId: "e-sib", payBy: null }]);
+      expect(met.lines).toEqual([{ promotionId: s.promotionId, amountVnd: 100_000, conditionEnrolmentId: "e-sib", voucherId: null, payBy: null }]);
     });
 
     it("sibling with a hidden name stays met", () => {
@@ -206,7 +206,7 @@ describe("computeQuote", () => {
       const r = q([e], [e.promotionId], cond({ today, current: CUR }));
       if (met) {
         const quote = ok(r);
-        expect(quote.lines).toEqual([{ promotionId: e.promotionId, amountVnd: 100_000, conditionEnrolmentId: "e-cur", payBy: "2030-06-30" }]);
+        expect(quote.lines).toEqual([{ promotionId: e.promotionId, amountVnd: 100_000, conditionEnrolmentId: "e-cur", voucherId: null, payBy: "2030-06-30" }]);
         expect(quote.options[0].condition).toEqual({ kind: "early_renewal", enrolmentId: "e-cur", endsOn: "2030-06-30", windowOpensOn: "2030-06-20" });
       } else {
         expect(r).toEqual({ ok: false, error: "conditions_not_met", promotionId: e.promotionId });
@@ -297,5 +297,72 @@ describe("computeQuote", () => {
   it("rejects a bad list price", () => {
     expect(() => computeQuote({ listPriceVnd: -1, promotions: [], selectedIds: [], conditions: NONE, rounding: NEAREST })).toThrow(RangeError);
     expect(() => computeQuote({ listPriceVnd: 1.5, promotions: [], selectedIds: [], conditions: NONE, rounding: NEAREST })).toThrow(RangeError);
+  });
+});
+
+describe("computeQuote with vouchers (#148)", () => {
+  let v = 0;
+  const voucher = (over: Partial<QuoteVoucher> = {}): QuoteVoucher => ({
+    voucherId: `00000000-0000-4000-9000-${String(++v).padStart(12, "0")}`,
+    code: `HE-MAU-${v}`,
+    discountType: "percent",
+    percentBp: 1000,
+    amountVnd: null,
+    expiresOn: "2030-12-31",
+    usageLimit: 1,
+    usedCount: 0,
+    ...over,
+  });
+  const amountVoucher = (a: number) => voucher({ discountType: "amount", percentBp: null, amountVnd: a });
+
+  it("a percent voucher gives its percent of the list price with the promotion rounding", () => {
+    const c = voucher({ percentBp: 1234 });
+    const q = ok(computeQuote({ listPriceVnd: 1_000_050, promotions: [], selectedIds: [], vouchers: [c], conditions: NONE, rounding: { unitVnd: 1000, mode: "up" } }));
+    expect(q.lines).toEqual([{ promotionId: null, voucherId: c.voucherId, amountVnd: 124_000, conditionEnrolmentId: null, payBy: null }]);
+    expect(q.agreedPriceVnd).toBe(876_050);
+  });
+
+  it("an amount voucher never gives more than the list price", () => {
+    const c = amountVoucher(5_000_000);
+    const q = ok(computeQuote({ listPriceVnd: 2_000_000, promotions: [], selectedIds: [], vouchers: [c], conditions: NONE, rounding: NEAREST }));
+    expect(q.lines[0].amountVnd).toBe(2_000_000);
+    expect(q.agreedPriceVnd).toBe(0);
+  });
+
+  it("promotion lines come first, then voucher lines in voucher-id order", () => {
+    const p = promo({ percentBp: 1000 });
+    const c1 = amountVoucher(50_000);
+    const c2 = amountVoucher(70_000);
+    const q = ok(computeQuote({ listPriceVnd: 1_000_000, promotions: [p], selectedIds: [p.promotionId], vouchers: [c2, c1], conditions: NONE, rounding: NEAREST }));
+    expect(q.lines.map((l) => l.promotionId ?? l.voucherId)).toEqual([p.promotionId, c1.voucherId, c2.voucherId]);
+    expect(q.discountVnd).toBe(220_000);
+    expect(q.voucherBlocked).toBe(false);
+  });
+
+  it("a voucher is refused next to a selected promotion that is not combinable", () => {
+    const p = promo({ combinable: false });
+    const c = voucher();
+    expect(computeQuote({ listPriceVnd: 1_000_000, promotions: [p], selectedIds: [p.promotionId], vouchers: [c], conditions: NONE, rounding: NEAREST })).toEqual({ ok: false, error: "voucher_not_combinable", voucherId: c.voucherId });
+  });
+
+  it("with no voucher a non-combinable selection reports voucherBlocked", () => {
+    const p = promo({ combinable: false });
+    const q = ok(computeQuote({ listPriceVnd: 1_000_000, promotions: [p], selectedIds: [p.promotionId], conditions: NONE, rounding: NEAREST }));
+    expect(q.voucherBlocked).toBe(true);
+  });
+
+  it("a voucher disables the promotions that are not combinable, not the others", () => {
+    const solo = promo({ combinable: false });
+    const other = promo({ combinable: true });
+    const q = ok(computeQuote({ listPriceVnd: 1_000_000, promotions: [solo, other], selectedIds: [], vouchers: [voucher()], conditions: NONE, rounding: NEAREST }));
+    expect(q.options.map((o) => o.disabledReason)).toEqual(["not_combinable", null]);
+  });
+
+  it("a voucher that gives nothing or finds nothing left is refused", () => {
+    const zero = voucher({ percentBp: 1 });
+    expect(computeQuote({ listPriceVnd: 100, promotions: [], selectedIds: [], vouchers: [zero], conditions: NONE, rounding: { unitVnd: 1000, mode: "down" } })).toMatchObject({ ok: false, error: "voucher_no_value" });
+    const a = amount(1_000_000);
+    const c = voucher();
+    expect(computeQuote({ listPriceVnd: 1_000_000, promotions: [a], selectedIds: [a.promotionId], vouchers: [c], conditions: NONE, rounding: NEAREST })).toMatchObject({ ok: false, error: "voucher_nothing_left" });
   });
 });

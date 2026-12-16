@@ -76,6 +76,7 @@ jobs:
       FEATURE_NEXT_LEVEL: "on"
       FEATURE_MAKEUP_SCHEDULING: "on"
       FEATURE_PLACEMENT_TESTS: "on"
+      FEATURE_VOUCHERS: "on"
       FEATURE_WEEKLY_CALENDAR: "on"
       FEATURE_TEACHER_AVAILABILITY: "on"
       FEATURE_LEAVE_REQUESTS: "on"
@@ -162,6 +163,12 @@ jobs:
         # for the seed teacher through the app's own service (one with a result) in the throwaway database only.
         # Refuses a non-localhost database; the shared seed and the tests are untouched.
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-placement-tests.mts
+      - name: Add sample vouchers and gifts (demo database only)
+        # #148: the shared seed has no voucher code and no gift, so Promotions > Vouchers and the gift card of an
+        # enrolment would be empty. This makes five fake codes and one enrolment with a voucher line and two gifts
+        # through the app's own services as the owner, in the throwaway database only. Refuses a non-localhost
+        # database; the shared seed and the tests are untouched.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-vouchers.mts
       - name: Add a ready data export (demo database only)
         # #181: the shared seed has only a failed export (the tests rely on that), so Settings → Data export would
         # show no "Sẵn sàng" row. This adds one ready export, written as the job writes it, in the throwaway

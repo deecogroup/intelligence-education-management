@@ -71,7 +71,7 @@ sessions).
   CSV per exported table (`tables/<table>.csv`) and the uploaded files
   (`files/<table>/<row id>/<column>`). Scheduled exports and import elsewhere are out of scope.
 
-### 2. Data model (`drizzle/0148_data_export.sql`)
+### 2. Data model (`drizzle/0149_data_export.sql`)
 
 - Table `data_export` (bookkeeping only; the file is in storage): `requested_by`, `status`
   (`queued` → `running` → `ready` → `expired`, or `failed`), `storage_key`, `byte_size`,
@@ -102,6 +102,15 @@ sessions).
   when, in the owner's context, an exported table cannot be read with the export's columns or
   returns another center's row. The architect classifies each new tenant table in the migration
   PR that creates it.
+- Vouchers and gifts (#148, migrations 0055 and 0148): `voucher`, `enrolment_gift` and
+  `enrolment_discount` (with its `voucher_id` since 0148) are exported in full, the voucher
+  `code` included. A code is a discount the center hands to customers on purpose, not a
+  credential: it is applied by staff at enrolment (never self-service), bound to a branch, an
+  expiry date and a usage limit, and the owner already sees every code on the voucher screen.
+  Leaving it out would make the export useless for moving live vouchers to another system, which
+  is what the export is for. The audit log keeps codes out of its metadata for a different
+  reason (entries live for years and are read by more roles); the export is owner-only, lives 24
+  hours and is the owner's own copy. `SECRET_COLUMN_PATTERN` keeps `code` off its list on purpose.
 
 ### 4. The job
 
