@@ -6,12 +6,12 @@ import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import { parsePeriodDraft, type PeriodDraft } from "@/features/payroll/form";
 import type { AppError, ErrorCode } from "@/lib/errors";
 import { createPeriodAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 // "Mở kỳ lương" (issue #142, defaults row 13): the form proposes the next calendar month; the server checks the dates
 // and the overlap again.
@@ -66,14 +66,13 @@ export function OpenPeriodDialog({ proposed }: { proposed: PeriodDraft }) {
   const field = (key: "startsOn" | "endsOn", label: string) => (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={`${ids}-${key}`}>{label}</Label>
-      <Input
+      <DateInput
         id={`${ids}-${key}`}
-        type="date"
         className="max-w-56"
         data-testid={`period-${key}`}
         value={draft[key]}
-        onChange={(e) => {
-          setDraft((d) => ({ ...d, [key]: e.target.value }));
+        onValueChange={(v) => {
+          setDraft((d) => ({ ...d, [key]: v }));
           setFieldErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)));
         }}
         aria-invalid={fieldErrors[key] ? true : undefined}

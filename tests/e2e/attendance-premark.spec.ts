@@ -5,6 +5,7 @@ import { todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { absentNoticesOf, attendanceOf, deleteAbsencesOf, deleteRosterFixture, insertTimetableFixture, SEED, type RosterFixture } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Issue #438 (#96 AC2): a student whose family announced an absence for a session is pre-marked
 // "Vắng có phép" on the teacher's attendance sheet while nothing is saved. The teacher can change
@@ -56,7 +57,7 @@ test("an announced absence is pre-marked excused; the teacher can change it, and
   // The branch manager records the announced absence for An (today's lesson).
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${an.id}/absences`));
-  await page.getByLabel("Từ ngày").fill(day);
+  await page.getByLabel("Từ ngày").fill(isoToDmy(day));
   await page.getByLabel("Lý do", { exact: true }).fill("Con bị sốt (mẫu)");
   await page.getByRole("button", { name: "Lưu", exact: true }).click();
   await expect(page.getByTestId("absence-saved")).toBeVisible();

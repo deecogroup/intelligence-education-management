@@ -3,6 +3,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, auditEntriesTagged, auditMarker, SEED, seedUser } from "./db";
 import { signIn, signInTagged } from "./sign-in";
 import { uniqueFakePhone } from "./fake-phone";
+import { isoToDmy } from "./date-fields";
 
 // Issue #33: office staff add and edit a student, their parents and consent, at 375 px and
 // 1280 px. Students made here use fresh fake phones (0100 1-9xx xxx), so seed records stay as
@@ -16,7 +17,7 @@ const spaced = (p: string) => `${p.slice(0, 4)} ${p.slice(4, 7)} ${p.slice(7)}`;
 async function addStudent(page: Page, baseURL: string | undefined, name: string, parentPhone: string) {
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/new"));
   await page.getByLabel("Họ tên học viên").fill(name);
-  await page.getByLabel("Ngày sinh").fill("2016-05-04");
+  await page.getByLabel("Ngày sinh").fill(isoToDmy("2016-05-04"));
   await page.getByLabel("Nguồn").fill("Facebook");
   await page.getByLabel("Số điện thoại phụ huynh").fill(spaced(parentPhone));
   await page.getByLabel("Họ tên phụ huynh").fill("Phụ Huynh E2E (Mẫu)");

@@ -3,6 +3,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { todayIn } from "../../src/lib/format/date";
 import { deleteHolidays, deleteRoomsNamed, SEED } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Rooms and holiday calendar (issue #35) on the seeded fake center A, at phone and desktop
 // widths: the owner adds, edits, deactivates and deletes a room and cannot delete a room used
@@ -106,11 +107,11 @@ test("a branch manager adds a closure for their own branch only and sees the imp
   await expect(page.getByRole("option")).toHaveText([branch1.name]);
   await page.keyboard.press("Escape");
   await dialog.getByLabel("Tên ngày nghỉ").fill(name);
-  await dialog.getByLabel("Từ ngày").fill(`${year}-03-12`);
-  await dialog.getByLabel("Đến ngày").fill(`${year}-03-10`);
+  await dialog.getByLabel("Từ ngày").fill(isoToDmy(`${year}-03-12`));
+  await dialog.getByLabel("Đến ngày").fill(isoToDmy(`${year}-03-10`));
   await dialog.getByRole("button", { name: "Lưu" }).click();
   await expect(dialog.getByText("Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.")).toBeVisible();
-  await dialog.getByLabel("Đến ngày").fill(`${year}-03-14`);
+  await dialog.getByLabel("Đến ngày").fill(isoToDmy(`${year}-03-14`));
   await dialog.getByRole("button", { name: "Lưu" }).click();
   // #102: the impact preview opens after the save; no class has sessions in that year.
   const impact = page.getByTestId("replan-dialog");
@@ -146,8 +147,8 @@ test("a branch manager is told who manages center-wide closures; a new closure t
   test.skip(!today.startsWith(`${year}-`), "the seed's center-wide closure is not in this year");
   await page.getByRole("button", { name: "Thêm ngày nghỉ" }).first().click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Từ ngày")).toHaveValue(today);
-  await expect(dialog.getByLabel("Đến ngày")).toHaveValue(today);
+  await expect(dialog.getByLabel("Từ ngày")).toHaveValue(isoToDmy(today));
+  await expect(dialog.getByLabel("Đến ngày")).toHaveValue(isoToDmy(today));
 });
 
 test("the owner adds suggested public holidays only after confirming; lunar holidays are not offered", async ({ page, baseURL }, info) => {

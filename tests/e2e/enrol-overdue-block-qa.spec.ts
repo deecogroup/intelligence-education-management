@@ -2,6 +2,7 @@ import { expect, test, type TestInfo } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import { clearSettings, deleteEnrolmentsOf, deleteScheduleFixture, insertScheduleFixture, putSetting, SEED, seedUser, type ScheduleFixture, type SeedCenter } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Issue #120, QA additions: roles that cannot enrol are refused on the enrol page even for an
 // overdue student; with the tenant setting off nothing is blocked in the UI flow. Text is not
@@ -61,7 +62,7 @@ test("with the setting off, sales enrols an overdue student without a block", as
     await page.goto(centerUrl(baseURL, CENTER_B.label, `/staff/students/${f.studentId}/enrol`));
     await expect(page.getByTestId("enrol-overdue")).toHaveCount(0);
     await page.getByLabel("Khóa học").selectOption(courseId);
-    await page.getByLabel("Ngày bắt đầu").fill(NEW_START);
+    await page.getByLabel("Ngày bắt đầu").fill(isoToDmy(NEW_START));
     await page.getByRole("button", { name: "Lưu ghi danh" }).click();
     await expect(page.getByRole("heading", { level: 1, name: /Học Viên Quá Hạn QA/ })).toBeVisible();
     await expect(page.getByTestId("profile-enrolments")).toContainText(/\S/);

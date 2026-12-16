@@ -5,6 +5,7 @@ import { formatDate, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { deleteNextLevelFixture, enrolFixtureStudent, insertNextLevelFixture, SEED, type NextLevelFixture } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Next-level class proposal (issue #146) on the seeded fake center A, at 375 and 1280 px. A branch manager
 // opens a class whose last lesson is ten days away: the tab "Lên trình độ" shows the proposal (the class's room
@@ -93,7 +94,7 @@ test("a branch manager confirms the proposal: new class, waiting list, early ren
   await expect(panel).toHaveAttribute("data-state", "due");
   await expect(panel.getByTestId("next-level-description")).toContainText(b1Course.name);
   await expect(panel.getByTestId("next-level-description")).toContainText(formatDate(LAST));
-  await expect(panel.getByLabel("Ngày khai giảng")).toHaveValue(addDays(LAST, 7));
+  await expect(panel.getByLabel("Ngày khai giảng")).toHaveValue(isoToDmy(addDays(LAST, 7)));
   await expect(panel.getByLabel("Mã lớp")).toHaveValue(`${f.code}-2`);
   // The class's room is taken on the first day: not proposed.
   await expect(panel.getByTestId("next-level-room-busy")).toBeVisible();

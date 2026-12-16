@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { deleteClassesCoded, deleteClassesCodedLike, SEED } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Classes (issue #37) on the seeded fake center A, at 375 and 1280 px: a branch manager
 // creates a class with two weekly slots, is warned that the room is smaller than the maximum
@@ -100,7 +101,7 @@ test("a branch manager creates a class: room smaller than the maximum warns, ove
   await pick(page, dialog, "Khóa học", starters.name);
   await dialog.getByLabel("Mã lớp").fill(code);
   await dialog.getByLabel("Tên lớp").fill("Lớp Kiểm Thử E2E");
-  await dialog.getByLabel("Ngày khai giảng").fill("2027-01-04");
+  await dialog.getByLabel("Ngày khai giảng").fill(isoToDmy("2027-01-04"));
   const slot1 = dialog.getByRole("group", { name: "Khung giờ 1" });
   await pick(page, slot1, "Thứ", DAY_NAME[d1]);
   await slot1.getByLabel("Giờ bắt đầu").fill(w.start);
@@ -166,7 +167,7 @@ test("sales create a class at their branch", async ({ page, baseURL }, info) => 
   await pick(page, dialog, "Khóa học", monthly.name);
   await dialog.getByLabel("Mã lớp").fill(code);
   await dialog.getByLabel("Tên lớp").fill("Lớp Luyện Thi E2E");
-  await dialog.getByLabel("Ngày khai giảng").fill("2027-01-09");
+  await dialog.getByLabel("Ngày khai giảng").fill(isoToDmy("2027-01-09"));
   const slot1 = dialog.getByRole("group", { name: "Khung giờ 1" });
   await pick(page, slot1, "Thứ", "Thứ Bảy");
   await slot1.getByLabel("Giờ bắt đầu").fill(sat.start);

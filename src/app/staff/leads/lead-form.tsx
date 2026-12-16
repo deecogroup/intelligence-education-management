@@ -15,6 +15,7 @@ import { normalizeVnPhone } from "@/lib/phone";
 import { useFieldErrors, nativeSelect } from "../students/student-form";
 import { lookupParentPhoneAction } from "../students/actions";
 import { createLeadAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 // Lead form (issue #108 AC1): the quick enquiry form. Desktop-first two columns, one column on
 // phones. A phone that belongs to a parent of the center links the lead as a sibling (defaults
@@ -161,7 +162,7 @@ export function LeadForm({
           </select>,
           roundRobin ? t("form.assigneeHintAuto") : t("form.assigneeHintManual"),
         )}
-        {field("nextFollowUpDate", t("form.nextFollowUp"), <Input id={`${ids}-nextFollowUpDate`} name="nextFollowUpDate" type="date" min={today} {...invalid("nextFollowUpDate")} />, t("form.nextFollowUpHint"))}
+        {field("nextFollowUpDate", t("form.nextFollowUp"), <DateInput id={`${ids}-nextFollowUpDate`} name="nextFollowUpDate" min={today} {...invalid("nextFollowUpDate")} />, t("form.nextFollowUpHint"))}
         <div className="lg:col-span-2">
           {field("learningGoal", t("form.learningGoal"), <Textarea id={`${ids}-learningGoal`} name="learningGoal" maxLength={500} rows={2} className="min-h-0" {...invalid("learningGoal")} />)}
         </div>

@@ -14,6 +14,7 @@ import { requireStaff } from "@/lib/auth";
 import { checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { tenantToday } from "@/lib/tenancy/today";
 import { AuditCards, AuditTable } from "./audit-list";
+import { DateInput } from "@/components/ui/date-input";
 
 // Settings → Audit log (issue #180). Owner only: every other role gets the refusal (403, audited)
 // before anything is read. Filters live in the URL (a plain GET form, so it works before
@@ -67,11 +68,11 @@ async function AuditLogPageContent({ searchParams }: Pick<PageProps<"/staff/sett
       <form method="get" action="/staff/settings/audit-log" role="search" aria-label={t("filters.label")} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end" data-testid="audit-filters">
         <div className="flex flex-col gap-1.5 lg:col-span-3">
           <Label htmlFor="audit-from">{t("filters.from")}</Label>
-          <input id="audit-from" type="date" name="from" defaultValue={f.from} className={nativeSelect} />
+          <DateInput id="audit-from" name="from" defaultValue={f.from} />
         </div>
         <div className="flex flex-col gap-1.5 lg:col-span-3">
           <Label htmlFor="audit-to">{t("filters.to")}</Label>
-          <input id="audit-to" type="date" name="to" defaultValue={f.to} className={nativeSelect} />
+          <DateInput id="audit-to" name="to" defaultValue={f.to} />
         </div>
         <div className="flex flex-col gap-1.5 lg:col-span-3">
           <Label htmlFor="audit-user">{t("filters.user")}</Label>

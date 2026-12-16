@@ -5,6 +5,7 @@ import { formatDate, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { classChangeMessagesOf, deleteMessageConsentOf, deleteRosterFixture, grantMessageConsent, insertClassSessions, insertRosterFixture, SEED, type RosterFixture } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Moving a student to another class of the same course (issue #144) on the seeded fake center A, at
 // 375 and 1280 px: a branch manager opens "Chuyển lớp" on a roster row, picks the other class, sees
@@ -101,7 +102,7 @@ test("a branch manager moves a student to another class: preview, lesson warning
   await noOverflow(page);
 
   await targets.getByRole("radio", { name: new RegExp(to.code) }).check();
-  await expect(dialog.getByLabel("Ngày bắt đầu học lớp mới")).toHaveValue(TODAY);
+  await expect(dialog.getByLabel("Ngày bắt đầu học lớp mới")).toHaveValue(isoToDmy(TODAY));
   const preview = dialog.getByTestId("move-preview");
   await expect(preview.getByTestId("move-last-day")).toHaveText(formatDate(addDays(TODAY, -1)));
   await expect(preview.getByTestId("move-first-session")).toContainText(`${formatDate(addDays(TODAY, 2))} lúc 18:00`);

@@ -16,6 +16,7 @@ import { requireStaff } from "@/lib/auth";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { MessageCards, MessageTable } from "./message-list";
+import { DateInput } from "@/components/ui/date-input";
 
 // Message log (issue #131). Office staff screen, desktop-first (a table), cards at phone width.
 // Owner (all branches) and branch managers (their branches); accountants, HR, sales and teachers see
@@ -70,11 +71,11 @@ async function MessagesPageContent({ searchParams }: Pick<PageProps<"/staff/mess
       <form method="get" action="/staff/messages" role="search" aria-label={t("filters.label")} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] lg:items-end" data-testid="message-filters">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="message-from">{t("filters.from")}</Label>
-          <input id="message-from" type="date" name="from" defaultValue={f.from} className={nativeSelect} />
+          <DateInput id="message-from" name="from" defaultValue={f.from} />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="message-to">{t("filters.to")}</Label>
-          <input id="message-to" type="date" name="to" defaultValue={f.to} className={nativeSelect} />
+          <DateInput id="message-to" name="to" defaultValue={f.to} />
         </div>
         {showBranch ? (
           <div className="flex flex-col gap-1.5">

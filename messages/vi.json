@@ -37,6 +37,18 @@
     "error": {
       "title": "Đã có lỗi xảy ra",
       "description": "Không tải được dữ liệu. Vui lòng thử lại sau ít phút."
+    },
+    "dateInput": {
+      "placeholder": "dd/mm/yyyy",
+      "invalid": "Ngày không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 25/12/2026.",
+      "before": "Ngày phải từ {min} trở đi.",
+      "after": "Ngày không được muộn hơn {max}."
+    },
+    "timeInput": {
+      "placeholder": "hh:mm",
+      "invalid": "Giờ không hợp lệ. Nhập giờ 24 giờ dạng hh:mm, ví dụ 18:30.",
+      "before": "Giờ phải từ {min} trở đi.",
+      "after": "Giờ không được muộn hơn {max}."
     }
   },
   "shell": {
@@ -252,7 +264,8 @@
       "states": "Trạng thái trống và lỗi",
       "badges": "Nhãn trạng thái",
       "theme": "Màu theo trung tâm",
-      "dashboard": "Báo cáo dạng dashboard"
+      "dashboard": "Báo cáo dạng dashboard",
+      "dateTime": "Ngày và giờ"
     },
     "sample": {
       "tenantName": "Trung tâm Mẫu",
@@ -281,7 +294,9 @@
       "studentA": "Trần Thị Mẫu",
       "studentB": "Lê Văn Thử",
       "classA": "Lớp mẫu 1",
-      "classB": "Lớp mẫu 2"
+      "classB": "Lớp mẫu 2",
+      "dateLabel": "Ngày khai giảng",
+      "timeLabel": "Giờ bắt đầu"
     },
     "dashboard": {
       "intro": "Mẫu một báo cáo dạng dashboard dựng từ các thành phần dùng chung. Số liệu là dữ liệu mẫu.",

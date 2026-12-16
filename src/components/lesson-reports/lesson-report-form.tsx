@@ -51,6 +51,7 @@ import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import { saveLessonReportAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 const textarea =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:text-sm";
@@ -1053,13 +1054,12 @@ function ExercisesEditor({
                 "dueDate",
                 t("dueDate"),
                 (aria) => (
-                  <Input
+                  <DateInput
                     id={`${ids}-exercises.${i}.dueDate`}
-                    type="date"
                     value={r.dueDate}
                     min={sessionDay}
                     className="h-touch md:h-10"
-                    onChange={(e) => set(i, { dueDate: e.target.value })}
+                    onValueChange={(v) => set(i, { dueDate: v })}
                     {...aria}
                   />
                 ),
