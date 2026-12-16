@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EnrolOptions } from "@/features/enrolments/service";
+import { orderByPlacementLevel } from "@/features/placement-tests/level";
 import { computeQuote, type QuoteOption } from "@/features/pricing/quote";
 import type { PriceQuote } from "@/features/pricing/service";
 import { OVERDUE_OVERRIDE_REASON_CODES, PRICE_OVERRIDE_REASON_CODES } from "@/lib/audit/actions";
@@ -37,9 +38,12 @@ async function fetchQuote(studentId: string, courseId: string, selectedPromotion
 
 export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill?: { courseId?: string; startDate?: string } }) {
   const t = useTranslations("students.enrol");
+  const tp = useTranslations("placementTests.enrol");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<AppError | null>(null);
-  const [courseId, setCourseId] = useState(prefill?.courseId ?? (options.courses.length === 1 ? options.courses[0].id : ""));
+  // The suggested level of a placement test (#165 AC2): matching courses first, one match preselected; any course can still be chosen.
+  const byLevel = orderByPlacementLevel(options.courses, options.placement?.level);
+  const [courseId, setCourseId] = useState(prefill?.courseId ?? (options.courses.length === 1 ? options.courses[0].id : (byLevel.preselectId ?? "")));
   const [price, setPrice] = useState("");
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -186,13 +190,21 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
               <option value="" disabled>
                 {t("chooseCourse")}
               </option>
-              {options.courses.map((c) => (
+              {byLevel.courses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                   {c.level ? ` · ${c.level}` : ""} · {t("length", { unit: c.billingUnit, count: c.length })}
+                  {byLevel.matchingIds.has(c.id) ? ` · ${tp("fits")}` : ""}
                 </option>
               ))}
             </select>,
+          )}
+          {options.placement && (
+            <p className="mt-2 flex flex-col gap-0.5 rounded-md bg-muted px-3 py-2 text-sm" data-testid="enrol-suggested-level">
+              <span className="font-medium">{tp("suggested", { level: options.placement.level })}</span>
+              <span className="text-muted-foreground">{tp("suggestedBody", { date: formatDate(options.placement.assessedOn) })}</span>
+              {byLevel.matchingIds.size === 0 && <span className="text-muted-foreground">{tp("noMatch")}</span>}
+            </p>
           )}
         </div>
         {field("startDate", t("startDate"), <Input id={`${ids}-startDate`} name="startDate" type="date" required defaultValue={prefill?.startDate ?? options.today} {...invalid("startDate")} />)}
