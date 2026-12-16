@@ -1,4 +1,4 @@
-// Homework reminders (issue #129, drizzle/0144_homework_reminders.sql, ADR 0011 §3i): the job's list
+// Homework reminders (issue #129, drizzle/0144_homework_reminders.sql, ADR 0011 §3j): the job's list
 // (app_homework_reminders_due) with its send time, on/off switch, one row per student, due date
 // and branch, and dedupe; whose homework it is (regular place still running on the due date, not
 // paused, not left); what the worker renders at pickup (app_message_render_values: the list read
@@ -20,6 +20,7 @@ import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { TENANT_SETTINGS } from "@/lib/settings/registry";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0142, REAPPLY_0142, ROLLBACK_0142, UP_0142 } from "./rollback-0142";
+import { CLEAR_0143, DOWN_0143, REAPPLY_0143, ROLLBACK_0143, UP_0143 } from "./rollback-0143";
 import { DOWN_0144, REAPPLY_0144, ROLLBACK_0144, UP_0144 } from "./rollback-0144";
 import { REAPPLY_0140, ROLLBACK_0140 } from "./rollback-0140";
 import { REAPPLY_0139, ROLLBACK_0139 } from "./rollback-0139";
@@ -511,18 +512,22 @@ describe("rollback of 0144 (drizzle/down/0144_homework_reminders.sql)", () => {
     expect(out.fnsUp).toEqual(out.fnsBefore);
   });
 
-  it("is the newest: ROLLBACK_0142 runs it first, REAPPLY_0142 re-applies it last, and older chains reach it once", () => {
+  it("is the newest: ROLLBACK_0143 runs it first, REAPPLY_0143 re-applies it last, and older chains reach it once, through 0143", () => {
     expect(ROLLBACK_0144).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0144}`);
     expect(REAPPLY_0144).toBe(UP_0144);
-    expect(ROLLBACK_0142).toBe(`${ROLLBACK_0144}\n${DOWN_0142}`);
-    expect(REAPPLY_0142).toBe(`${UP_0142}\n${REAPPLY_0144}`);
-    for (const chain of [ROLLBACK_0142, ROLLBACK_0140, ROLLBACK_0139]) {
+    expect(ROLLBACK_0143).toBe(`${ROLLBACK_0144}\n${CLEAR_0143}\n${DOWN_0143}`);
+    expect(REAPPLY_0143).toBe(`${UP_0143}\n${REAPPLY_0144}`);
+    expect(ROLLBACK_0142).toBe(`${ROLLBACK_0143}\n${DOWN_0142}`);
+    expect(REAPPLY_0142).toBe(`${UP_0142}\n${REAPPLY_0143}`);
+    for (const chain of [ROLLBACK_0143, ROLLBACK_0142, ROLLBACK_0140, ROLLBACK_0139]) {
+      expect(chain.startsWith(ROLLBACK_0144)).toBe(true);
       expect(chain.split(DOWN_0144).length).toBe(2);
-      expect(chain.indexOf(DOWN_0144)).toBeLessThan(chain.indexOf(DOWN_0142));
+      expect(chain.indexOf(DOWN_0144)).toBeLessThan(chain.indexOf(DOWN_0143));
     }
-    for (const chain of [REAPPLY_0142, REAPPLY_0140, REAPPLY_0139]) {
+    for (const chain of [REAPPLY_0143, REAPPLY_0142, REAPPLY_0140, REAPPLY_0139]) {
+      expect(chain.endsWith(REAPPLY_0144)).toBe(true);
       expect(chain.split(UP_0144).length).toBe(2);
-      expect(chain.indexOf(UP_0144)).toBeGreaterThan(chain.indexOf(UP_0142));
+      expect(chain.indexOf(UP_0144)).toBeGreaterThan(chain.indexOf(UP_0143));
     }
   });
 });

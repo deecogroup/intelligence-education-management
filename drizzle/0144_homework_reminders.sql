@@ -1,7 +1,7 @@
 -- ===== #129 hand-written part ==================================================================
 -- Homework reminders before the due date (issue #129, slice B; spec 01 "Homework"; defaults rows
--- 2, 53, 62 and 354 and 355; ADR 0011 §3i; architecture.md §4 "Migrated: homework reminders (#129)").
--- No generated part: src/db/schema.ts does not change (snapshot 0144_snapshot.json is 0142's,
+-- 2, 53, 62 and 354 and 355; ADR 0011 §3j; architecture.md §4 "Migrated: homework reminders (#129)").
+-- No generated part: src/db/schema.ts does not change (snapshot 0144_snapshot.json is 0143's,
 -- chained after it). No table, column, CHECK, policy, index or audit action.
 --
 --   1. app_homework_reminder_items(due_on, branch, student): the exercises a student still has to
@@ -24,10 +24,9 @@
 -- homework_reminder row of message_setting (defaults row 53; #130 builds its screen). No backfill:
 -- the job lists only tomorrow's due date, so go-live never sends reminders for past homework.
 --
--- Numbering: 0144 at journal idx 111 (`when` 1796946000000), after 0142_portal_link_class_change
--- (#464, idx 110). 0143 is claimed by #130 (PR 467, `when` 1796944000000), not yet on main:
--- whichever merges second rechains its journal entry and snapshot after the other. 0143 does not
--- replace any function this migration replaces.
+-- Numbering: 0144 at journal idx 112 (`when` 1796946000000), after
+-- 0143_message_templates_approval (#130, idx 111). 0143 does not replace any function this
+-- migration replaces and adds no audit action this migration would have to restate.
 --
 -- Functions this migration replaces (whoever lands a later migration that also replaces one of
 -- them must carry the "0144" lines into its body, and its down script restores this body):

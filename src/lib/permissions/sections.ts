@@ -55,6 +55,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   promotions: { action: "read", resource: "promotions" },
   // Message log (issue #131): owner and branch managers; accountant, HR, sales and teachers: 403.
   messages: { action: "read", resource: "message_log" },
+  // Messages waiting for approval (issue #130): owner and branch managers; everyone else: 403.
+  "messages/approval": { action: "read", resource: "message_approval" },
   reports: null,
   // Reports > Finance > Earned and outstanding (issue #168): owner, branch managers and accountants.
   "reports/earned-outstanding": { action: "read", resource: "finance_reports" },
@@ -66,6 +68,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   settings: { action: "read", resource: "settings" },
   // Center rules (issue #78, ADR 0013): the owner edits, branch managers read; everyone else is refused.
   "settings/rules": { action: "read", resource: "center_rules" },
+  // Message texts and sending modes (issue #130): the owner only; everyone else: 403.
+  "settings/messages": { action: "read", resource: "message_templates" },
   // Commission rules (issue #151, defaults row 36): the owner edits; accountants and branch managers read;
   // sales only when the center allows it (the page and the nav check the setting too); HR and teachers: 403.
   "settings/commission-rules": { action: "read", resource: "commission_rules" },

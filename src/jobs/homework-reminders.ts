@@ -1,5 +1,5 @@
 // The homework reminder job (issue #129, architecture.md §4 "Migrated: homework reminders",
-// ADR 0011 §3i), run every five minutes. For every active tenant, as the system actor and in ONE
+// ADR 0011 §3j), run every five minutes. For every active tenant, as the system actor and in ONE
 // transaction: the rows of app_homework_reminders_due(NULL) (ids, a date and a count; empty before
 // the tenant's send time, when the type is off or once filed; occasion 'due_YYYYMMDD') are each
 // filed with enqueueMessage as a student request (the family as the student chose) with no params

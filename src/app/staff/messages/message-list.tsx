@@ -23,6 +23,10 @@ export const STATUS_VARIANT: Record<MessageStatus, "success" | "secondary" | "ou
   cancelled: "outline",
 };
 
+/** A discarded message is `cancelled` with a decision (#130): shown as discarded, never as a plain cancellation. */
+export const statusLabelKey = (row: Pick<MessageLogRow, "status" | "approvalDecision">): string =>
+  row.status === "cancelled" && row.approvalDecision === "discarded" ? "discarded" : row.status;
+
 export type MessageListView = {
   timeZone: string;
   /** Branch column: only when the user works at more than one branch. */
@@ -53,7 +57,7 @@ function StatusCell({ row }: { row: MessageLogRow }) {
   return (
     <div className="flex flex-col items-start gap-1">
       <Badge variant={STATUS_VARIANT[row.status]} data-testid="message-status">
-        {t(`status.${row.status}`)}
+        {t(`status.${statusLabelKey(row)}`)}
       </Badge>
       {row.errorCode ? <span className="text-xs break-words text-muted-foreground">{t(`error.${row.errorCode}`)}</span> : null}
       {row.retried ? <span className="text-xs text-muted-foreground">{t("retried")}</span> : null}
@@ -83,7 +87,7 @@ export function MessageTable({ rows, view }: { rows: MessageLogRow[]; view: Mess
         </TableHeader>
         <TableBody>
           {rows.map((r) => (
-            <TableRow key={r.id} data-testid="message-row" data-status={r.status}>
+            <TableRow key={r.id} data-testid="message-row" data-status={r.status} data-decision={r.approvalDecision ?? ""}>
               <TableCell className="tabular-nums">
                 <Link href={href(r, view)} className="text-primary-text underline-offset-4 hover:underline" aria-label={t("openLabel", { student: r.studentName })} data-testid="message-open">
                   {formatDateTime(r.createdAt, view.timeZone)}

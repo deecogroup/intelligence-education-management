@@ -461,9 +461,11 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `messageTemplate` | Mẫu tin nhắn | Template | |
 | `messageLog` | Lịch sử gửi tin | | The log of messages sent (issue #131); the menu item is "Tin nhắn". Owner and branch managers only. |
 | `messageStatus` | Đang chờ gửi · Chờ duyệt · Tạm hoãn (giờ không gửi tin) · Đang gửi · Đã gửi · Gửi lỗi · Bỏ qua (chưa có đồng ý) · Bỏ qua (loại tin đã tắt) · Đã chuyển cho phụ huynh · Đã hủy | Thất bại, Lỗi | Statuses in the message log (`messageLog.status`). |
+| `messageApprovalQueue` | Chờ duyệt | | Menu item and page for messages of a type set to "Cần duyệt" (#130), under Tin nhắn; owner and branch managers. Verbs: **Duyệt** (send) and **Bỏ** (do not send); "Duyệt tất cả" / "Bỏ tất cả" act on the messages shown on the page. A discarded message stays in the log as "Đã bỏ (không gửi)" with who decided. |
+| `messageSettings` | Mẫu tin nhắn | Template, Cấu hình tin | Menu item (Settings, owner only, #130): the text of each message type for Zalo and SMS, "Mã mẫu Zalo", "Cách gửi" and Bật/Tắt. A saved text is a "phiên bản"; "Dùng mẫu có sẵn" goes back to the built-in text. |
 | `messageRetry` | Gửi lại | Thử lại | The one retry by hand of a failed message (`messageLog.retry`); not offered when it is unknown whether the message went out. |
 | `quietHours` | Giờ không gửi tin | | |
-| `sendingMode` | Cách gửi | | `automatic` Tự động · `needs_approval` Cần duyệt |
+| `sendingMode` | Cách gửi | | `automatic` Tự động · `staff_approval` Cần duyệt (#130). Set per message type in Settings → Mẫu tin nhắn; a change applies to messages created from then on. |
 | `notification` | Thông báo | | The bell and the list of a user's own notices (#104). "Đánh dấu đã đọc tất cả" marks every notice read; unread ones carry the word "Chưa đọc". |
 | `reminder` | Nhắc nhở | | |
 | `alert` | Cảnh báo | | Owner alerts. |

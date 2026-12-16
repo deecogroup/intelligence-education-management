@@ -1,4 +1,4 @@
-// The homework reminder job and its worker branch (issue #129, ADR 0011 §3i): the job files one
+// The homework reminder job and its worker branch (issue #129, ADR 0011 §3j): the job files one
 // student request per student and due date (occasion from the database, no params, no send time),
 // the worker lists every exercise due that day in ONE text read again at pickup (never stored, never
 // another student's), and the off switch files nothing. Rolled-back transactions as the APP role.
