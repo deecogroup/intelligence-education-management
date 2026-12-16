@@ -22,6 +22,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0142, REAPPLY_0142, ROLLBACK_0142, UP_0142 } from "./rollback-0142";
 import { CLEAR_0143, DOWN_0143, REAPPLY_0143, ROLLBACK_0143, UP_0143 } from "./rollback-0143";
 import { DOWN_0144, REAPPLY_0144, ROLLBACK_0144, UP_0144 } from "./rollback-0144";
+import { REAPPLY_0146, ROLLBACK_0146 } from "./rollback-0146";
 import { REAPPLY_0140, ROLLBACK_0140 } from "./rollback-0140";
 import { REAPPLY_0139, ROLLBACK_0139 } from "./rollback-0139";
 
@@ -512,9 +513,9 @@ describe("rollback of 0144 (drizzle/down/0144_homework_reminders.sql)", () => {
     expect(out.fnsUp).toEqual(out.fnsBefore);
   });
 
-  it("is the newest: ROLLBACK_0143 runs it first, REAPPLY_0143 re-applies it last, and older chains reach it once, through 0143", () => {
-    expect(ROLLBACK_0144).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0144}`);
-    expect(REAPPLY_0144).toBe(UP_0144);
+  it("runs after 0146 (newer), ROLLBACK_0143 runs it first, REAPPLY_0143 re-applies it last, and older chains reach it once, through 0143", () => {
+    expect(ROLLBACK_0144).toBe(`${ROLLBACK_0146}\n${DOWN_0144}`);
+    expect(REAPPLY_0144).toBe(`${UP_0144}\n${REAPPLY_0146}`);
     expect(ROLLBACK_0143).toBe(`${ROLLBACK_0144}\n${CLEAR_0143}\n${DOWN_0143}`);
     expect(REAPPLY_0143).toBe(`${UP_0143}\n${REAPPLY_0144}`);
     expect(ROLLBACK_0142).toBe(`${ROLLBACK_0143}\n${DOWN_0142}`);

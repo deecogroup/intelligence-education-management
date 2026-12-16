@@ -1381,6 +1381,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_student_assessments(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_attendance(p_portal_account_id uuid, p_student_id uuid, p_before_starts_at timestamp with time zone, p_before_session_id uuid, p_limit integer)",
       "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
+      // 0146_portal_homework_due (#377): a child's homework due in a date range, read-only.
+      "app_portal_student_homework(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date)",
       // 0031_portal_lessons: lesson detail and list, syllabus progress (read-only, #95).
       // 0050 (#114 AC5): a child's tuition, instalments and payment history, read-only.
       "app_portal_student_instalments(p_portal_account_id uuid, p_student_id uuid)",
@@ -1583,6 +1585,8 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_student_assessments", pinned, true, "s"],
       ["app_portal_student_attendance", pinned, true, "s"],
       ["app_portal_student_classes", pinned, true, "s"],
+      // 0146_portal_homework_due: homework due in a date range, read-only (#377).
+      ["app_portal_student_homework", pinned, true, "s"],
       // 0031_portal_lessons: lesson reports, exercises and syllabus progress, read-only.
       // 0050_refunds_transfers_pauses: tuition, instalments and payment history, read-only.
       ["app_portal_student_instalments", pinned, true, "s"],
