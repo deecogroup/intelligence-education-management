@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  DATA_EXPORT_ERRORS,
   ABSENCE_REPORT_SOURCES,
   ATTENDANCE_STATUSES,
   CLASS_STATUSES,
@@ -1745,6 +1746,18 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Part of "discard all" on the approval queue (false: discarded one by one). */
     bulk: z.boolean(),
   },
+  // Data export (0148, #181): counts and sizes only; never a table's content or a file name.
+  "data_export.requested": {},
+  "data_export.completed": {
+    /** CSV files (one per exported table) in the ZIP. */
+    tableCount: COUNT,
+    /** Uploaded files copied into the ZIP. */
+    fileCount: COUNT,
+    /** Size of the ZIP in bytes. */
+    byteSize: z.number().int().nonnegative(),
+  },
+  "data_export.failed": { errorCode: z.enum(DATA_EXPORT_ERRORS) },
+  "data_export.downloaded": {},
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

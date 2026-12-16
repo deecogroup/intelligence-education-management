@@ -1197,6 +1197,10 @@
       "passwordReset": {
         "subject": "Đặt lại mật khẩu {centerName}",
         "body": "Xin chào,\n\nChúng tôi nhận được yêu cầu đặt lại mật khẩu tài khoản của bạn tại {centerName}. Vui lòng mở liên kết dưới đây để đặt mật khẩu mới. Liên kết có hiệu lực trong {validity} và chỉ dùng được một lần:\n\n{link}\n\nNếu bạn không yêu cầu, vui lòng bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên.\n\nTrân trọng,\n{centerName}"
+      },
+      "dataExportReady": {
+        "subject": "Dữ liệu của {centerName} đã sẵn sàng để tải về",
+        "body": "Xin chào,\n\nBản xuất toàn bộ dữ liệu của {centerName} mà bạn yêu cầu đã sẵn sàng. Vui lòng đăng nhập và mở liên kết dưới đây để tải về. Tệp có thể tải về trong {validity}, sau đó sẽ bị xóa:\n\n{link}\n\nNếu bạn không yêu cầu xuất dữ liệu, vui lòng báo ngay cho quản trị hệ thống.\n\nTrân trọng,\n{centerName}"
       }
     },
     "greeting": {
@@ -7802,7 +7806,11 @@
       "message_template_saved": "Lưu mẫu tin nhắn",
       "message_template_reset": "Dùng lại mẫu tin nhắn có sẵn",
       "message_approved": "Duyệt tin nhắn chờ duyệt",
-      "message_discarded": "Bỏ tin nhắn chờ duyệt"
+      "message_discarded": "Bỏ tin nhắn chờ duyệt",
+      "data_export_requested": "Yêu cầu xuất dữ liệu",
+      "data_export_completed": "Hoàn tất xuất dữ liệu",
+      "data_export_failed": "Xuất dữ liệu không thành công",
+      "data_export_downloaded": "Tải về dữ liệu đã xuất"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -7812,6 +7820,7 @@
       "tenant_setting": "Quy định của trung tâm",
       "message_setting": "Cài đặt tin nhắn",
       "message_template": "Mẫu tin nhắn",
+      "data_export": "Bản xuất dữ liệu",
       "session": "Phiên đăng nhập",
       "import_job": "Lần nhập từ Excel",
       "portal_account": "Tài khoản cổng thông tin",
