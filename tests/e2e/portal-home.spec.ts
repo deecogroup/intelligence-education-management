@@ -20,7 +20,7 @@ import { randomTestIp } from "./sign-in";
 
 // Issue #176: the portal home is a summary (next session, newest lesson report, homework due this
 // week, make-up credits, and the balance only where payments are allowed); an empty card says why;
-// at 375 px the bottom bar reaches Home, Lịch học, Bài học, Học phí and Thêm with 44 px targets, and
+// at 375 px the bottom bar reaches Home, Lịch học, Học tập, Học phí and Thêm with 44 px targets, and
 // "Thêm" holds the rest. Fixture: the #95 portal family with a lesson (homework due in three days), the
 // #133 attendance extras (an available make-up credit for child 1) and #132 tuition (child 1 owes and
 // is overdue, child 2 paid in full). No seed tenant is changed.
@@ -123,7 +123,7 @@ test("the bottom bar: five entries with 44 px targets at 375 px, and Thêm holds
   await grantPortalConsentIfAsked(page);
   await page.goto(url(baseURL, "/portal"));
   const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
-  for (const name of ["Trang chủ", "Lịch học", "Bài học", "Học phí", "Thêm"]) {
+  for (const name of ["Trang chủ", "Lịch học", "Học tập", "Học phí", "Thêm"]) {
     const box = (await nav.getByRole("link", { name }).boundingBox())!;
     expect(box.height, name).toBeGreaterThanOrEqual(44);
     expect(box.width, name).toBeGreaterThanOrEqual(44);
@@ -131,7 +131,7 @@ test("the bottom bar: five entries with 44 px targets at 375 px, and Thêm holds
   // One tap each.
   await nav.getByRole("link", { name: "Lịch học" }).click();
   await expect(page).toHaveURL(/\/portal\/schedule$/);
-  await nav.getByRole("link", { name: "Bài học" }).click();
+  await nav.getByRole("link", { name: "Học tập" }).click();
   await expect(page).toHaveURL(/\/portal\/learning$/);
   await nav.getByRole("link", { name: "Học phí" }).click();
   await expect(page).toHaveURL(/\/portal\/payments$/);

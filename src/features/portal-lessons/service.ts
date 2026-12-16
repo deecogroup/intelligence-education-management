@@ -32,6 +32,7 @@ import {
   showChildSwitcher,
   type PortalChild,
 } from "@/features/portal-timetable/selection";
+import type { HomeworkRow } from "@/features/portal-home/format";
 import { toLocal } from "@/features/classes/plan";
 
 /** Lessons per page of the list. */
@@ -146,18 +147,24 @@ export async function portalRecentLessons(
   return (await lessonRows(tx, account.portalAccountId, studentId, null, limit)).map((r) => toLessonItem(r, timeZone));
 }
 
-/** The exercises of one lesson of the child (the portal home's homework due this week, #176). */
-export async function portalLessonExercises(
+/** Homework of the child due from `from` to `to` (both included, `YYYY-MM-DD`), soonest first (#377, migration 0146). */
+export async function portalHomeworkDue(
   tx: Tx,
   account: Account,
   studentId: string,
-  sessionId: string,
-): Promise<PortalExercise[]> {
-  const [r] = (await tx.execute(sql`
-    select exercises from app_portal_student_lesson(${account.portalAccountId}::uuid, ${studentId}::uuid, ${sessionId}::uuid)`)) as unknown as {
-    exercises: unknown;
+  from: string,
+  to: string,
+): Promise<HomeworkRow[]> {
+  const rows = (await tx.execute(sql`
+    select exercise_id, class_session_id, class_name, title, due_date::text as due_date
+      from app_portal_student_homework(${account.portalAccountId}::uuid, ${studentId}::uuid, ${from}::date, ${to}::date)`)) as unknown as {
+    exercise_id: string;
+    class_session_id: string;
+    class_name: string;
+    title: string;
+    due_date: string;
   }[];
-  return r ? readPortalExercises(r.exercises) : [];
+  return rows.map((r) => ({ exerciseId: r.exercise_id, classSessionId: r.class_session_id, className: r.class_name, title: r.title, dueDate: r.due_date }));
 }
 
 /** AC1: the child's lessons with a saved report, newest first, one page. */

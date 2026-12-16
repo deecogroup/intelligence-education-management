@@ -56,6 +56,19 @@ describe("portal home", () => {
     expect(html).not.toContain("Học viên: ");
   });
 
+  it("shows paid-ahead money as its own line next to what is owed (defaults row 255)", () => {
+    const bal = { owedVnd: 2_600_000, creditVnd: 200_000, overdueVnd: 0, nextDue: null, noPrice: false };
+    const both = wrap(<PortalHomeView data={{ status: "ok", kind: "guardian", ...one, ...empty, balance: bal, balanceVisible: true }} />);
+    expect(both).toContain("Còn phải đóng");
+    expect(both).toContain('data-testid="home-balance-credit"');
+    expect(both).toContain("Đóng dư");
+    const creditOnly = wrap(<PortalHomeView data={{ status: "ok", kind: "guardian", ...one, ...empty, balance: { ...bal, owedVnd: 0 }, balanceVisible: true }} />);
+    expect(creditOnly).toContain("Đóng dư");
+    expect(creditOnly.match(/Đóng dư/g)).toHaveLength(1);
+    const owedOnly = wrap(<PortalHomeView data={{ status: "ok", kind: "guardian", ...one, ...empty, balance: { ...bal, creditVnd: 0 }, balanceVisible: true }} />);
+    expect(owedOnly).not.toContain("Đóng dư");
+  });
+
   it("says when the account sees no student", () => {
     const html = wrap(<PortalHomeView data={{ status: "ok", kind: "guardian", ...none, ...empty, balance: null, balanceVisible: false }} />);
     expect(html).toContain("Chưa xem được thông tin học viên");

@@ -1283,6 +1283,9 @@ describe("SECURITY DEFINER inventory", () => {
       // or a tuition writer of their branches); returns task ids and changes only.
       "app_follow_up_overdue_sync_enrolments(p_enrolment_ids uuid[])",
       "app_guardian_is_unlinked(p_guardian_id uuid)",
+      // 0144 (#129 AC1, AC2): the homework reminders to file now (system actor only); ids, the due
+      // date, the occasion and a count only, never exercise text or another student's data.
+      "app_homework_reminders_due(p_at timestamp with time zone)",
       "app_import_match_students(p_phones text[])",
       // 0048_payment_import (#87): the writer of a payment-history import and its undo (the app has
       // no INSERT or DELETE on payment); bound by the tables' policies in the caller's context.
@@ -1378,6 +1381,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_student_assessments(p_portal_account_id uuid, p_student_id uuid)",
       "app_portal_student_attendance(p_portal_account_id uuid, p_student_id uuid, p_before_starts_at timestamp with time zone, p_before_session_id uuid, p_limit integer)",
       "app_portal_student_classes(p_portal_account_id uuid, p_student_id uuid)",
+      // 0146_portal_homework_due (#377): a child's homework due in a date range, read-only.
+      "app_portal_student_homework(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date)",
       // 0031_portal_lessons: lesson detail and list, syllabus progress (read-only, #95).
       // 0050 (#114 AC5): a child's tuition, instalments and payment history, read-only.
       "app_portal_student_instalments(p_portal_account_id uuid, p_student_id uuid)",
@@ -1580,6 +1585,8 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_student_assessments", pinned, true, "s"],
       ["app_portal_student_attendance", pinned, true, "s"],
       ["app_portal_student_classes", pinned, true, "s"],
+      // 0146_portal_homework_due: homework due in a date range, read-only (#377).
+      ["app_portal_student_homework", pinned, true, "s"],
       // 0031_portal_lessons: lesson reports, exercises and syllabus progress, read-only.
       // 0050_refunds_transfers_pauses: tuition, instalments and payment history, read-only.
       ["app_portal_student_instalments", pinned, true, "s"],
