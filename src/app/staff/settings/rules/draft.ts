@@ -87,6 +87,13 @@ type Labels = {
   optionLabel: (value: string) => string;
 };
 
+const GROUPED = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
+
+/** A whole number of an integer setting, with thousand separators for amounts (`200.000`); plain for the rest. */
+export function formatIntegerValue(def: { unit: string }, value: number): string {
+  return def.unit === "vnd" ? GROUPED.format(value) : String(value);
+}
+
 /** A value as text, for "Mặc định: …". */
 export function formatValue(
   def: SettingDefinition,
@@ -97,7 +104,8 @@ export function formatValue(
     case "integer": {
       if (value === null) return t("noLimit");
       const unit = def.unit === "count" ? "" : t(`units.${def.unit}`);
-      return unit ? `${value} ${unit}` : String(value);
+      const text = formatIntegerValue(def, value as number);
+      return unit ? `${text} ${unit}` : text;
     }
     case "minute_of_day":
       return minuteToTime(value as number);

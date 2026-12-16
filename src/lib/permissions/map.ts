@@ -105,6 +105,13 @@ export const PERMISSION_RESOURCES = [
    * 143). Owner and branch manager of the student's branch; same as enrolment_overdue_guard (0056).
    */
   "overdue_override",
+  /**
+   * Referrals (issue #149, migrations 0055 and 0149): which guardian referred a lead, the referral list
+   * and the reward given by the job. Read by the owner, branch managers, accountants and sales of the
+   * branch; recorded and changed by the owner, branch managers and sales (removing: owner and branch
+   * manager, checked in the service). HR and teachers: none (403, audited). Same as the referral policies.
+   */
+  "referrals",
   /** Tuition and payments: prices, fees, payments, receipts, refunds. Restricted. */
   "tuition",
   /** Teacher pay: pay rates, pay statements, payroll. Restricted. */
@@ -488,6 +495,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   overdue_override: {
     read: { owner: "all", branch_manager: "branch" },
     write: { owner: "all", branch_manager: "branch" },
+  },
+  // Issue #149: see the resource's comment. tests/db/referral-rewards.test.ts keeps the policies in agreement.
+  referrals: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "branch" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
   },
   // Issue #122 "roles allowed" / "roles denied": the owner and branch managers transfer (a branch
   // manager only between branches they hold); the accountant views; sales, HR, teachers: 403.
