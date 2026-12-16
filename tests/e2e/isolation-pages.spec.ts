@@ -128,6 +128,11 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // Message log and one message (issue #131): owner and branch managers; accountant, HR, sales and teachers are refused (AC6).
   "/staff/messages": { action: "read", resource: "message_log" },
   "/staff/messages/[messageId]": { action: "read", resource: "message_log" },
+  // Messages waiting for approval (issue #130): owner and branch managers; accountant, HR, sales and teachers are refused.
+  "/staff/messages/approval": { action: "read", resource: "message_approval" },
+  // Message texts, Zalo ids and sending modes (issue #130): the owner only; everyone else (branch managers too) is refused.
+  "/staff/settings/messages": { action: "read", resource: "message_templates" },
+  "/staff/settings/messages/[type]": { action: "read", resource: "message_templates" },
   // Teacher shell (issue #40): the timetable screens are for teachers, the owner and branch
   // managers (who get a pointer to the teacher list); sales, accountant and HR are refused.
   // Teacher pages not listed here (the placeholder sections) are open to all staff.
@@ -231,6 +236,8 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   // A booking that does not exist: the roles without the permission are refused before any lookup (#126).
   "/teacher/makeup/[bookingId]": "00000000-0000-4000-8000-0000000000b0",
   "/staff/messages/[messageId]": `00000000-0000-4000-800b-${SEED.A.id.slice(-12)}`, // scripts/db/seed-lib.mts sentMessageSeedId
+  // A message type (issue #130): the owner opens it, everyone else is refused before the type is read.
+  "/staff/settings/messages/[type]": "absent_notice",
 };
 
 type StaffPage = { path: string; permission: SectionPermission; shell: ShellKind };

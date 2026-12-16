@@ -28,7 +28,7 @@ describe("navigation config", () => {
     expect(isActive("/staff/payroll/rates", "staff", "payroll")).toBe(false);
     expect(isActive("/staff/payroll", "staff", "payroll")).toBe(true);
     expect(isActive("/staff/payroll/rates", "staff", "payroll/rates")).toBe(true);
-    // #176: absence and attendance pages belong to "Thêm"; results stay under "Bài học".
+    // #176: absence and attendance pages belong to "Thêm"; results stay under "Học tập".
     expect(isActive("/portal/absence", "portal", "more")).toBe(true);
     expect(isActive("/portal/attendance", "portal", "more")).toBe(true);
     expect(isActive("/portal/learning/results", "portal", "more")).toBe(false);

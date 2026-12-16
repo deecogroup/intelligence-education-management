@@ -36,7 +36,7 @@ export function PortalTimetableView({ data, upcoming }: { data: Ready; upcoming:
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
         <h1 className="text-xl font-semibold break-words" data-testid="portal-home-title">
-          {self ? t("titleSelf") : data.showSwitcher ? t("titleMany") : t("titleChild", { name: data.child.fullName })}
+          {self ? ts("titleSelf") : data.showSwitcher ? ts("titleMany") : ts("titleChild", { name: data.child.fullName })}
         </h1>
         {data.showSwitcher && (
           <ChildSwitcher
@@ -48,13 +48,13 @@ export function PortalTimetableView({ data, upcoming }: { data: Ready; upcoming:
 
       <section aria-labelledby="portal-classes" className="flex flex-col gap-3">
         <h2 id="portal-classes" className="text-lg font-semibold">
-          {t("classes.title")}
+          {ts("classes.title")}
         </h2>
         {data.classes.length === 0 ? (
           <EmptyState
             icon={<SchoolIcon aria-hidden />}
-            title={t("classes.emptyTitle")}
-            description={self ? t("classes.emptySelf") : t("classes.emptyChild")}
+            title={ts("classes.emptyTitle")}
+            description={self ? ts("classes.emptySelf") : ts("classes.emptyChild")}
           />
         ) : (
           <ul className="flex flex-col gap-3">
@@ -78,15 +78,15 @@ export function PortalTimetableView({ data, upcoming }: { data: Ready; upcoming:
         <section aria-labelledby="portal-sessions" className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <h2 id="portal-sessions" className="text-lg font-semibold">
-              {t("sessions.title")}
+              {ts("sessions.title")}
             </h2>
-            <p className="text-sm text-muted-foreground">{t("sessions.note", { count: upcoming })}</p>
+            <p className="text-sm text-muted-foreground">{ts("sessions.note", { count: upcoming })}</p>
           </div>
           {data.sessions.length === 0 ? (
             <EmptyState
               icon={<CalendarClockIcon aria-hidden />}
-              title={t("sessions.emptyTitle")}
-              description={self ? t("sessions.emptySelf") : t("sessions.emptyChild")}
+              title={ts("sessions.emptyTitle")}
+              description={self ? ts("sessions.emptySelf") : ts("sessions.emptyChild")}
             />
           ) : (
             <ol className="flex flex-col gap-2">
@@ -103,13 +103,14 @@ export function PortalTimetableView({ data, upcoming }: { data: Ready; upcoming:
 
 function ClassCard({ item }: { item: PortalClassView }) {
   const t = useTranslations("portalHome");
+  const ts = useTranslations("portalSchedule");
   // No teacher row when the name is null: the class has no teacher yet or the teacher has no
   // display name, and families never see a teacher's legal name (#218, migration 0035).
   const rows: [string, string][] = [
-    [t("classes.course"), item.courseName],
-    [t("classes.branch"), item.branchName],
-    [t("classes.room"), item.roomName ?? t("noRoom")],
-    ...(item.teacherName ? [[t("classes.teacher"), item.teacherName] as [string, string]] : []),
+    [ts("classes.course"), item.courseName],
+    [ts("classes.branch"), item.branchName],
+    [ts("classes.room"), item.roomName ?? t("noRoom")],
+    ...(item.teacherName ? [[ts("classes.teacher"), item.teacherName] as [string, string]] : []),
   ];
   return (
     <li className="flex flex-col gap-2 rounded-lg border bg-card p-4 text-card-foreground" data-testid="portal-class">
@@ -128,6 +129,7 @@ function ClassCard({ item }: { item: PortalClassView }) {
 
 function SessionItem({ item }: { item: PortalSessionView }) {
   const t = useTranslations("portalHome");
+  const ts = useTranslations("portalSchedule");
   const tw = useTranslations("timetable.weekday");
   return (
     <li
@@ -141,19 +143,19 @@ function SessionItem({ item }: { item: PortalSessionView }) {
       data-moved={item.moved || undefined}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold">{t("sessions.date", { weekday: tw(String(item.weekday)), date: item.date })}</span>
+        <span className="font-semibold">{ts("sessions.date", { weekday: tw(String(item.weekday)), date: item.date })}</span>
         <span className={cn("font-semibold tabular-nums", item.cancelled && "line-through")}>
           {formatTimeRange(item.startTime, item.endTime)}
         </span>
-        {item.cancelled && <Badge variant="destructive">{t("sessions.cancelled")}</Badge>}
-        {item.moved && !item.cancelled && !item.originalStartTime && <Badge variant="warning">{t("sessions.moved")}</Badge>}
-        {item.makeup && <Badge variant="secondary">{t("sessions.makeup")}</Badge>}
+        {item.cancelled && <Badge variant="destructive">{ts("sessions.cancelled")}</Badge>}
+        {item.moved && !item.cancelled && !item.originalStartTime && <Badge variant="warning">{ts("sessions.moved")}</Badge>}
+        {item.makeup && <Badge variant="secondary">{ts("sessions.makeup")}</Badge>}
       </div>
       <span className="text-sm break-words">{item.className}</span>
       <span className="text-sm break-words text-muted-foreground">
         {[item.roomName ?? t("noRoom"), item.branchName].join(" · ")}
       </span>
-      {item.teacherName && <span className="text-sm break-words text-muted-foreground">{t("sessions.teacher", { name: item.teacherName })}</span>}
+      {item.teacherName && <span className="text-sm break-words text-muted-foreground">{ts("sessions.teacher", { name: item.teacherName })}</span>}
       {hasChangeMark(item) && <ChangeMarks item={item} />}
     </li>
   );
@@ -161,7 +163,7 @@ function SessionItem({ item }: { item: PortalSessionView }) {
 
 // #139 AC4: what differs from the plan, as text with an icon (never colour alone), one chip per change.
 function ChangeMarks({ item }: { item: PortalSessionView }) {
-  const t = useTranslations("portalHome.sessions.changes");
+  const t = useTranslations("portalSchedule.sessions.changes");
   const marks: { key: string; icon: ReactNode; text: string }[] = [];
   if (item.originalStartTime && item.originalDate) {
     marks.push({ key: "moved", icon: <ArrowRightLeftIcon aria-hidden className="size-3.5 shrink-0" />, text: t("movedFrom", { time: item.originalStartTime, date: item.originalDate }) });

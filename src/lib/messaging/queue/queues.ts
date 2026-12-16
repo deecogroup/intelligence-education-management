@@ -51,6 +51,13 @@ export const RENEWAL_REMINDERS_QUEUE = "renewal.reminders";
 export const RENEWAL_REMINDERS_CRON = "55 0 * * *";
 export const RENEWAL_REMINDERS_TZ = "Asia/Ho_Chi_Minh";
 /**
+ * Every five minutes: files the homework reminders that are due now (app_homework_reminders_due,
+ * issue #129), per active tenant, as the system actor. No job data and no time zone: the function
+ * decides per tenant from its time zone and messaging.homework_reminder_minute.
+ */
+export const HOMEWORK_REMINDERS_QUEUE = "homework.reminders";
+export const HOMEWORK_REMINDERS_CRON = "*/5 * * * *";
+/**
  * Scheduled daily (issue #125): expires available make-up credits past their date
  * (app_makeup_credit_expire_due), per active tenant, as the system actor. No job data.
  */
@@ -185,6 +192,14 @@ export const QUEUES = {
     retryDelay: 300,
     expireInSeconds: 1800,
     deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [HOMEWORK_REMINDERS_QUEUE]: {
+    policy: "singleton",
+    // Every five minutes: no pg-boss retry needed, the next run files what is still due and
+    // filing is idempotent (the message idempotency key).
+    retryLimit: 0,
+    expireInSeconds: 600,
+    deleteAfterSeconds: 24 * 3600,
   },
   [MAKEUP_EXPIRE_QUEUE]: {
     policy: "singleton",

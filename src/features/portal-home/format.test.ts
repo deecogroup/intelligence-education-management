@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PortalEnrolmentTuition } from "@/features/portal-payments/format";
 import type { PortalMakeupCredit } from "@/features/portal-attendance/format";
 import type { PortalSessionView } from "@/features/portal-timetable/format";
-import { balanceSummary, creditSummary, homeworkDueThisWeek, nextSession, weekEnd } from "./format";
+import { balanceSummary, creditSummary, homeworkDueFromRows, nextSession, weekEnd } from "./format";
 
 const session = (id: string, cancelled: boolean): PortalSessionView => ({
   id,
@@ -32,33 +32,27 @@ describe("nextSession", () => {
   });
 });
 
-describe("homeworkDueThisWeek", () => {
-  const lesson = { sessionId: "s1", className: "Lớp mẫu" };
-  const ex = (title: string, dueDate: string) => ({ title, instructions: null, link: null, dueDate });
-  it("covers today and the six days after, soonest first", () => {
+describe("homeworkDueFromRows", () => {
+  const row = (title: string, dueDate: string, classSessionId = "s1") => ({ exerciseId: `e-${title}`, classSessionId, className: "Lớp mẫu", title, dueDate });
+  it("covers today and the six days after", () => {
     expect(weekEnd("2026-12-10")).toBe("2026-12-16");
-    const out = homeworkDueThisWeek(
-      [
-        {
-          lesson,
-          exercises: [ex("Sau", "2026-12-16"), ex("Quá hạn", "2026-12-09"), ex("Xa", "2026-12-17"), ex("Nay", "2026-12-10"), ex("Mai", "2026-12-11")],
-        },
-      ],
-      "2026-12-10",
-    );
-    expect(out.map((h) => [h.title, h.inDays])).toEqual([
-      ["Nay", 0],
-      ["Mai", 1],
-      ["Sau", 6],
+    expect(weekEnd("2026-12-28")).toBe("2027-01-03");
+  });
+  it("maps rows, counts days from today and keeps the database order", () => {
+    const out = homeworkDueFromRows([row("Nay", "2026-12-10", "s2"), row("Mai", "2026-12-11"), row("Mai B", "2026-12-11", "s3"), row("Sau", "2026-12-16")], "2026-12-10");
+    expect(out.map((h) => [h.title, h.inDays, h.sessionId])).toEqual([
+      ["Nay", 0, "s2"],
+      ["Mai", 1, "s1"],
+      ["Mai B", 1, "s3"],
+      ["Sau", 6, "s1"],
     ]);
+    expect(out[0]).toEqual({ sessionId: "s2", className: "Lớp mẫu", title: "Nay", dueDate: "2026-12-10", inDays: 0 });
   });
   it("crosses a month and year end", () => {
-    expect(weekEnd("2026-12-28")).toBe("2027-01-03");
-    const out = homeworkDueThisWeek([{ lesson, exercises: [ex("Tết", "2027-01-02")] }], "2026-12-28");
-    expect(out[0].inDays).toBe(5);
+    expect(homeworkDueFromRows([row("Tết", "2027-01-02")], "2026-12-28")[0].inDays).toBe(5);
   });
-  it("is empty without exercises", () => {
-    expect(homeworkDueThisWeek([], "2026-12-10")).toEqual([]);
+  it("is empty without rows", () => {
+    expect(homeworkDueFromRows([], "2026-12-10")).toEqual([]);
   });
 });
 
