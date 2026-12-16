@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import vi from "../../../messages/vi.json";
+import { interpretTyping, isHhMm, isIsoDate, maskDateTyping, maskTimeTyping, parseDisplayDate, parseDisplayTime } from "@/lib/format/date-time-input";
 import { DateInput } from "./date-input";
 import { DialogFooter } from "./dialog";
 import { TimeInput } from "./time-input";
@@ -52,5 +53,44 @@ describe("TimeInput", () => {
 describe("DialogFooter", () => {
   it("makes buttons at least 44 px tall below md", () => {
     expect(render(<DialogFooter>x</DialogFooter>)).toContain("max-md:[&amp;_button]:min-h-touch");
+  });
+});
+
+// No DOM test environment here (node only), so the keystroke logic the input runs on every change is
+// tested as a pure function: what text is shown and which value reaches onValueChange.
+describe("typing a date digit by digit", () => {
+  const cfg = { mask: maskDateTyping, parse: parseDisplayDate };
+  it("emits raw partial text until the date is complete, then the ISO day", () => {
+    let text = "";
+    const emitted: string[] = [];
+    for (const ch of "29122031") {
+      const r = interpretTyping(text + ch, text, cfg);
+      text = r.text;
+      emitted.push(r.value);
+    }
+    expect(text).toBe("29/12/2031");
+    expect(emitted.slice(0, -1).some(isIsoDate)).toBe(false);
+    expect(emitted.at(-1)).toBe("2031-12-29");
+    expect(emitted[1]).toBe("29/");
+  });
+  it("does not undo a Backspace and keeps invalid dates as typed", () => {
+    expect(interpretTyping("29/", "29/1", cfg)).toEqual({ text: "29/", value: "29/" });
+    expect(interpretTyping("31/02/2016", "31/02/201", cfg)).toEqual({ text: "31/02/2016", value: "31/02/2016" });
+    expect(interpretTyping("", "2", cfg)).toEqual({ text: "", value: "" });
+  });
+  it("reads d/M/yyyy as a complete date", () => {
+    expect(interpretTyping("4/5/2016", "4/5/201", cfg).value).toBe("2016-05-04");
+  });
+});
+
+describe("typing a time", () => {
+  const cfg = { mask: maskTimeTyping, parse: parseDisplayTime };
+  it("a partial time is not a complete HH:mm", () => {
+    const a = interpretTyping("18", "1", cfg);
+    expect(a).toEqual({ text: "18:", value: "18:" });
+    expect(isHhMm(a.value)).toBe(false);
+    expect(interpretTyping("1830", "183", cfg).value).toBe("18:30");
+    expect(interpretTyping("25:00", "25:0", cfg).value).toBe("25:00");
+    expect(isHhMm("25:00")).toBe(true);
   });
 });

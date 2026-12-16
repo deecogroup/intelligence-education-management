@@ -13,6 +13,7 @@ import type { AppError } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { leaveRangeText } from "@/features/leave/format";
 import { DateInput } from "@/components/ui/date-input";
+import { isIsoDate } from "@/lib/format/date-time-input";
 import { TimeInput } from "@/components/ui/time-input";
 
 // The teacher's leave form (issue #104 AC1, AC7). Phone-first, one column, one-handed: big
@@ -118,7 +119,7 @@ export function LeaveForm({ today, timeZone }: { today: string; timeZone: string
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${ids}-from`}>{t("form.from")}</Label>
-          <DateInput id={`${ids}-from`} value={startsOn} required onValueChange={(v) => { setStartsOn(v); if (v > endsOn) setEndsOn(v); edited(); }} aria-invalid={dateError || undefined} />
+          <DateInput id={`${ids}-from`} value={startsOn} required onValueChange={(v) => { setStartsOn(v); if (isIsoDate(v) && (endsOn === "" || (isIsoDate(endsOn) && v > endsOn))) setEndsOn(v); edited(); }} aria-invalid={dateError || undefined} />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${ids}-to`}>{t("form.to")}</Label>

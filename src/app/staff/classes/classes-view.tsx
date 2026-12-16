@@ -24,6 +24,7 @@ import type { ClassClashesDetails, ClashOverrideReasonCode } from "@/features/cl
 import { ClashPanel, useClashLines, type ClashPanelReport } from "./clash-panel";
 import { createClassAction, previewClassClashesAction, updateClassAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
+import { isHhMm } from "@/lib/format/date-time-input";
 import { TimeInput } from "@/components/ui/time-input";
 
 type BranchOption = { id: string; name: string };
@@ -322,7 +323,7 @@ function ClassForm({
   // (debounced). The answer is kept with the question it answers, so an answer to an older
   // question is never shown as current and "checking" is simply "no answer to this question yet".
   const complete =
-    !later && /^\d{4}-\d{2}-\d{2}$/.test(startDate) && !!teacherId && !!roomId && (!!cls || (!!branchId && !!courseId)) && slots.every((x) => x.startTime && x.endTime);
+    !later && /^\d{4}-\d{2}-\d{2}$/.test(startDate) && !!teacherId && !!roomId && (!!cls || (!!branchId && !!courseId)) && slots.every((x) => isHhMm(x.startTime) && isHhMm(x.endTime));
   const requestKey = complete ? JSON.stringify([cls?.id ?? null, branchId, courseId, startDate, teacherId, roomId, maxStudents, slots.map((x) => [x.weekday, x.startTime, x.endTime])]) : null;
   const [answer, setAnswer] = useState<{ key: string; report: ClashPanelReport | null } | null>(null);
   useEffect(() => {

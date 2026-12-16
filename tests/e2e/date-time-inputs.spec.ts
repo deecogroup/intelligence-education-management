@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { signIn } from "./sign-in";
+import { deleteTeacherLoginFixture, insertTeacherLoginFixture, SEED } from "./db";
+import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
 
 // Issue #206: dates and times follow the glossary (dd/MM/yyyy, 24-hour HH:mm) whatever the browser
 // locale is. The browser here is en-US (a native date input would show MM/dd/yyyy and a native
@@ -55,5 +56,38 @@ test("class form: times are 24-hour HH:mm and the dialog buttons are at least 44
   for (const name of ["Lưu", "Hủy"]) {
     const box = await dialog.getByRole("button", { name, exact: true }).last().boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test("leave form: typing the start date digit by digit (day 21-31) moves the end date to a valid day and the preview works", async ({ page, baseURL }) => {
+  const key = `dt-${Date.now().toString(36)}`;
+  const f = await insertTeacherLoginFixture(SEED.A, {
+    email: `gv.nhap.ngay.${key}@mau-a.example`,
+    fullName: `Giáo Viên Nhập Ngày ${key} (Mẫu)`,
+    branchId: SEED.A.branches[0].id,
+    password: SEED_PASSWORD,
+    isActive: true,
+  });
+  try {
+    await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/login"));
+    await fillSignIn(page, f.email, SEED_PASSWORD);
+    await expect(page).not.toHaveURL(/\/login/);
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/teacher/leave/new"));
+    const form = page.getByTestId("leave-form");
+    const from = form.getByLabel("Từ ngày");
+    const to = form.getByLabel("Đến ngày");
+    await from.click();
+    await from.press("Control+a");
+    // Every keystroke is an input event: "2", "29", "29/" ... while the end date holds today.
+    await from.pressSequentially("29122031");
+    await expect(from).toHaveValue("29/12/2031");
+    await expect(to).toHaveValue("29/12/2031");
+    await expect(form.getByRole("alert")).toHaveCount(0);
+    await form.getByTestId("leave-preview-button").click();
+    await expect(page.getByTestId("leave-preview")).toBeVisible();
+    await expect(form.getByTestId("leave-date-error")).toHaveCount(0);
+  } finally {
+    await deleteTeacherLoginFixture(SEED.A, f);
   }
 });

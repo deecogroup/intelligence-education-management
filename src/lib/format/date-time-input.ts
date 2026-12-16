@@ -2,6 +2,31 @@
 // stays ISO `yyyy-MM-dd` and 24-hour `HH:mm`; the screen shows `dd/MM/yyyy` and `HH:mm`
 // whatever the browser or OS locale is.
 
+/** True only for a complete ISO day `yyyy-MM-dd` (the contract value of DateInput); partial typed text is false. */
+export function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/** True only for a complete 24-hour `HH:mm` (the contract value of TimeInput); partial typed text such as `18:` is false. */
+export function isHhMm(value: string): boolean {
+  return /^\d{2}:\d{2}$/.test(value);
+}
+
+/**
+ * What one keystroke becomes: the masked text to show and the value to emit (contract format when the
+ * text is complete and valid, "" when empty, the raw text otherwise).
+ */
+export function interpretTyping(
+  raw: string,
+  previousText: string,
+  cfg: { mask: (raw: string, deleting: boolean) => string; parse: (text: string) => string | null },
+): { text: string; value: string } {
+  const text = cfg.mask(raw, raw.length < previousText.length);
+  const t = text.trim();
+  const p = t === "" ? "" : cfg.parse(t);
+  return { text, value: p ?? t };
+}
+
 /** Parse typed `dd/MM/yyyy` (also `d/M/yyyy`, `-`, `.` as separators or 8 digits) into ISO, or null when it is not a real date. */
 export function parseDisplayDate(text: string): string | null {
   const s = text.trim();

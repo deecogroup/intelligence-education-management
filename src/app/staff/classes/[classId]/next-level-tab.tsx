@@ -24,6 +24,7 @@ import { formatDate } from "@/lib/format/date";
 import { ClashPanel, type ClashPanelReport } from "../clash-panel";
 import { addStudentsToClassAction, confirmMoreNextLevelStudentsAction, confirmNextLevelAction, previewNextLevelAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
+import { isHhMm } from "@/lib/format/date-time-input";
 import { TimeInput } from "@/components/ui/time-input";
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -119,7 +120,7 @@ function ProposalForm({ view, proposal, options, head }: { view: NextLevelView; 
   const maxNumber = Number(maxStudents);
   const complete =
     /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
-    slots.every((s) => s.startTime && s.endTime) &&
+    slots.every((s) => isHhMm(s.startTime) && isHhMm(s.endTime)) &&
     slotProblems(slotsInput).length === 0 &&
     Number.isInteger(maxNumber) &&
     maxNumber >= 1;

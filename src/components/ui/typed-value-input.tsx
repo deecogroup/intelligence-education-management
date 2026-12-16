@@ -2,6 +2,7 @@
 
 import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { interpretTyping } from "@/lib/format/date-time-input";
 
 export type TypedValueInputProps = Omit<
   ComponentProps<"input">,
@@ -36,8 +37,8 @@ export function TypedValueInput({
   value,
   defaultValue,
   onValueChange,
-  min,
-  max,
+  min: minProp,
+  max: maxProp,
   name,
   id,
   required,
@@ -65,6 +66,11 @@ export function TypedValueInput({
     }
   }
 
+  // A bound that is not a complete contract value (a parent passing along partial typed text) is ignored.
+  const bound = (b?: string) => (b && config.parse(config.format(b)) === b ? b : undefined);
+  const min = bound(minProp);
+  const max = bound(maxProp);
+
   const trimmed = text.trim();
   const parsed = trimmed === "" ? "" : config.parse(trimmed);
   const current = parsed ?? trimmed;
@@ -87,7 +93,9 @@ export function TypedValueInput({
     return () => el.removeEventListener("submit", onSubmit, true);
   }, []);
 
-  const showError = (touched || text.trim().length >= config.maxLength) && message !== "";
+  // When the caller already marks the field invalid and shows its own error line, only that one shows.
+  const callerError = !!props["aria-invalid"] && props["aria-invalid"] !== "false";
+  const showError = (touched || text.trim().length >= config.maxLength) && message !== "" && !callerError;
 
   return (
     <>
@@ -104,15 +112,12 @@ export function TypedValueInput({
         disabled={disabled}
         form={form}
         value={text}
-        aria-invalid={props["aria-invalid"] || showError ? true : undefined}
+        aria-invalid={callerError || showError ? true : undefined}
         aria-describedby={[props["aria-describedby"], showError ? errorId : undefined].filter(Boolean).join(" ") || undefined}
         onChange={(e) => {
           const raw = e.target.value;
-          const masked = config.mask(raw, raw.length < text.length);
+          const { text: masked, value: next } = interpretTyping(raw, text, config);
           setText(masked);
-          const t = masked.trim();
-          const p = t === "" ? "" : config.parse(t);
-          const next = p ?? t;
           setEmitted(next);
           onValueChange?.(next);
         }}
