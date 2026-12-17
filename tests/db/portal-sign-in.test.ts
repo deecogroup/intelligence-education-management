@@ -1412,6 +1412,10 @@ describe("SECURITY DEFINER inventory", () => {
       // requests (the app has SELECT only on them); bound by the tables' policies in the caller's context.
       // 0038_payment_record (#84): no instalment argument; note and overpayment confirmation.
       "app_record_payment(p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_allow_overpayment boolean, p_idempotency_key uuid)",
+      // 0149 (#149 AC2): the referral reward job (system actor only); reads the referred student's
+      // first payment to decide, creates the reward voucher, the referral task and a notification;
+      // returns ids, the reward kind and value only.
+      "app_referral_reward_pending(p_limit integer)",
       // 0063 (#115): trigger on renewal leaving the open statuses; closes the renewal's open task
       // (sales see only their own tasks), through follow_up_task's owner-role twins that still need
       // a renewal writer of the task's branch. Not executable by the app.
@@ -1696,6 +1700,10 @@ describe("SECURITY DEFINER inventory", () => {
     ]);
     // Added by 0094_trial_booking: pinned, callable by the app, writing (volatile).
     expect(r.filter((x) => x.name.startsWith("app_trial_sync_done(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
+      [pinned, true, "v"],
+    ]);
+    // Added by 0149_referral_rewards (#149): pinned, callable by the app (system actor only), writing.
+    expect(r.filter((x) => x.name.startsWith("app_referral_reward_pending(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
       [pinned, true, "v"],
     ]);
     // Added by 0147_placement_tests (#165): pinned, callable by the app, read-only (stable).

@@ -67,6 +67,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_VOUCHERS: "yes" })).toThrow();
   });
 
+  it("switches referrals (#149) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_REFERRALS).toBe("off");
+    expect(parseEnv({ FEATURE_REFERRALS: "on" }).FEATURE_REFERRALS).toBe("on");
+    expect(() => parseEnv({ FEATURE_REFERRALS: "yes" })).toThrow();
+  });
+
   it("switches manual discounts (#147) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_MANUAL_DISCOUNTS).toBe("off");
     expect(parseEnv({ FEATURE_MANUAL_DISCOUNTS: "on" }).FEATURE_MANUAL_DISCOUNTS).toBe("on");

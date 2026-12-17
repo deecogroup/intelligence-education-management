@@ -1,6 +1,6 @@
 {
   "id": "32f64643-4eb3-4a2a-b662-029da30b1cc4",
-  "prevId": "0f62e2f0-ba7b-4bb2-b1be-2678aaab71f9",
+  "prevId": "0d28fdcc-8dc0-46e1-abf0-3ce8e1075765",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1996,7 +1996,7 @@
         },
         "audit_log_action_check": {
           "name": "audit_log_action_check",
-          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'message.viewed', 'message.retried', 'setting.changed', 'message_setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'follow_up_task.escalated', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'renewal.reminder_previewed', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported', 'promotion.created', 'promotion.updated', 'promotion.activated', 'promotion.withdrawn', 'promotion.deleted', 'makeup_credit.created', 'makeup_credit.withheld', 'makeup_credit.granted', 'makeup_credit.expired', 'makeup_credit.cancelled', 'makeup_credit.scheduled', 'makeup_credit.unscheduled', 'makeup_credit.used', 'makeup_credit.released', 'pay_rate.created', 'pay_rate.changed', 'pay_rate.deleted', 'room_booking.created', 'room_booking.updated', 'room_booking.cancelled', 'class.clash_overridden', 'payroll_period.created', 'payroll_period.status_changed', 'payroll_period.deleted', 'pay_statement.built', 'pay_statement.rebuilt', 'pay_statement.discarded', 'trial.booked', 'trial.cancelled', 'pay_statement.approved', 'pay_statement.adjustment_added', 'pay_statement.adjustment_removed', 'pay_statement.exported', 'pay_report.exported', 'commission_report.exported', 'class_session.moved', 'class_session.cancelled', 'class_session.added', 'availability.saved', 'leave.requested', 'leave.withdrawn', 'audit_log.viewed', 'leave.decided', 'auth.password_reset_requested', 'auth.password_reset', 'substitute.assigned', 'substitute.removed', 'class_assessment.created', 'class_assessment.updated', 'class_assessment.deleted', 'class_assessment.results_saved', 'holiday.sessions_replanned', 'holiday.sessions_restored', 'class_session.flag_cleared', 'user.invited', 'user.invitation_resent', 'user.invitation_accepted', 'user.updated', 'user.role_changed', 'user.branches_changed', 'user.deactivated', 'user.reactivated', 'class.student_moved', 'usage.recalculated', 'waiting_list.added', 'waiting_list.withdrawn', 'waiting_list.offered', 'waiting_list.offer_cleared', 'waiting_list.placed', 'class.opening_confirmed', 'class.next_level_confirmed', 'message_template.saved', 'message_template.reset', 'message.approved', 'message.discarded', 'placement_test.booked', 'placement_test.cancelled', 'placement_test.result_saved', 'placement_test.result_removed', 'voucher.created', 'voucher.updated', 'voucher.withdrawn', 'voucher.deleted', 'enrolment_gift.recorded', 'enrolment_gift.given', 'enrolment_gift.removed', 'discount_request.proposed', 'discount_request.approved', 'discount_request.declined', 'discount_request.withdrawn')"
+          "value": "\"audit_log\".\"action\" in ('auth.sign_in', 'auth.sign_out', 'auth.sign_in_failed', 'permission.denied', 'seed.created', 'import.uploaded', 'import.checked', 'import.error_file_downloaded', 'import.committed', 'import.student_filled', 'import.student_enrolled', 'import.undone', 'course.created', 'course.updated', 'course.fee_changed', 'portal.sign_in', 'portal.sign_in_failed', 'portal.sign_out', 'portal.phone_moved', 'portal.account_detached', 'portal.link_sign_in', 'room.created', 'room.updated', 'room.deleted', 'holiday.created', 'holiday.updated', 'holiday.deleted', 'teacher.created', 'teacher.updated', 'class.created', 'class.updated', 'class.sessions_generated', 'class.student_added', 'class.student_updated', 'class.student_removed', 'attendance.recorded', 'attendance.corrected', 'student.list_viewed', 'student.viewed', 'student.created', 'student.parent_looked_up', 'student.updated', 'student.guardian_linked', 'student.guardian_unlinked', 'student.guardian_changed', 'guardian.updated', 'consent.recorded', 'enrolment.created', 'absence.recorded', 'absence.deleted', 'syllabus.changed', 'class.lessons_relinked', 'lesson_report.saved', 'lesson_report.corrected', 'payment.recorded', 'payment.voided', 'payment_schedule.changed', 'receipt.downloaded', 'ledger.exported', 'finance_report.exported', 'message.send_unknown', 'message.send_resolved', 'message.rate_limited', 'message.viewed', 'message.retried', 'setting.changed', 'message_setting.changed', 'registration_form.printed', 'refund.requested', 'refund.approved', 'refund.rejected', 'enrolment.transferred', 'enrolment.paused', 'enrolment.pause_changed', 'follow_up_task.created', 'follow_up_task.updated', 'follow_up_task.closed', 'follow_up_task.escalated', 'enrolment.overdue_override', 'commission_rule.created', 'commission_rule.ended', 'commission_rule.deleted', 'lead.created', 'lead.moved', 'lead.list_viewed', 'lead.assigned', 'renewal_rule.saved', 'renewal_rule.deleted', 'renewal.list_viewed', 'renewal.created', 'renewal.renewed', 'renewal.marked_lost', 'renewal.reopened', 'renewal.closed', 'renewal.contacted', 'renewal.updated', 'renewal.reminder_previewed', 'commission_statement.built', 'commission_statement.discarded', 'commission_statement.approved', 'commission_statement.exported', 'sales_target.set', 'sales_target.cleared', 'student_report.list_viewed', 'student_report.exported', 'promotion.created', 'promotion.updated', 'promotion.activated', 'promotion.withdrawn', 'promotion.deleted', 'makeup_credit.created', 'makeup_credit.withheld', 'makeup_credit.granted', 'makeup_credit.expired', 'makeup_credit.cancelled', 'makeup_credit.scheduled', 'makeup_credit.unscheduled', 'makeup_credit.used', 'makeup_credit.released', 'pay_rate.created', 'pay_rate.changed', 'pay_rate.deleted', 'room_booking.created', 'room_booking.updated', 'room_booking.cancelled', 'class.clash_overridden', 'payroll_period.created', 'payroll_period.status_changed', 'payroll_period.deleted', 'pay_statement.built', 'pay_statement.rebuilt', 'pay_statement.discarded', 'trial.booked', 'trial.cancelled', 'pay_statement.approved', 'pay_statement.adjustment_added', 'pay_statement.adjustment_removed', 'pay_statement.exported', 'pay_report.exported', 'commission_report.exported', 'class_session.moved', 'class_session.cancelled', 'class_session.added', 'availability.saved', 'leave.requested', 'leave.withdrawn', 'audit_log.viewed', 'leave.decided', 'auth.password_reset_requested', 'auth.password_reset', 'substitute.assigned', 'substitute.removed', 'class_assessment.created', 'class_assessment.updated', 'class_assessment.deleted', 'class_assessment.results_saved', 'holiday.sessions_replanned', 'holiday.sessions_restored', 'class_session.flag_cleared', 'user.invited', 'user.invitation_resent', 'user.invitation_accepted', 'user.updated', 'user.role_changed', 'user.branches_changed', 'user.deactivated', 'user.reactivated', 'class.student_moved', 'usage.recalculated', 'waiting_list.added', 'waiting_list.withdrawn', 'waiting_list.offered', 'waiting_list.offer_cleared', 'waiting_list.placed', 'class.opening_confirmed', 'class.next_level_confirmed', 'message_template.saved', 'message_template.reset', 'message.approved', 'message.discarded', 'placement_test.booked', 'placement_test.cancelled', 'placement_test.result_saved', 'placement_test.result_removed', 'voucher.created', 'voucher.updated', 'voucher.withdrawn', 'voucher.deleted', 'enrolment_gift.recorded', 'enrolment_gift.given', 'enrolment_gift.removed', 'referral.recorded', 'referral.guardian_changed', 'referral.removed', 'referral.rewarded', 'referral.list_viewed', 'discount_request.proposed', 'discount_request.approved', 'discount_request.declined', 'discount_request.withdrawn')"
         },
         "audit_log_user_agent_check": {
           "name": "audit_log_user_agent_check",
@@ -8141,6 +8141,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "referral_id": {
+          "name": "referral_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "escalated_at": {
           "name": "escalated_at",
           "type": "timestamp with time zone",
@@ -8422,6 +8428,28 @@
           "method": "btree",
           "with": {}
         },
+        "follow_up_task_tenant_referral_key": {
+          "name": "follow_up_task_tenant_referral_key",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "referral_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"follow_up_task\".\"referral_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "follow_up_task_tenant_created_by_idx": {
           "name": "follow_up_task_tenant_created_by_idx",
           "columns": [
@@ -8578,6 +8606,21 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "follow_up_task_referral_fk": {
+          "name": "follow_up_task_referral_fk",
+          "tableFrom": "follow_up_task",
+          "tableTo": "referral",
+          "columnsFrom": [
+            "tenant_id",
+            "referral_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -8595,7 +8638,7 @@
       "checkConstraints": {
         "follow_up_task_kind_check": {
           "name": "follow_up_task_kind_check",
-          "value": "\"follow_up_task\".\"kind\" in ('overdue', 'renewal')"
+          "value": "\"follow_up_task\".\"kind\" in ('overdue', 'renewal', 'referral')"
         },
         "follow_up_task_status_check": {
           "name": "follow_up_task_status_check",
@@ -8620,6 +8663,10 @@
         "follow_up_task_renewal_check": {
           "name": "follow_up_task_renewal_check",
           "value": "(\"follow_up_task\".\"kind\" = 'renewal') = (\"follow_up_task\".\"renewal_id\" is not null)"
+        },
+        "follow_up_task_referral_check": {
+          "name": "follow_up_task_referral_check",
+          "value": "(\"follow_up_task\".\"kind\" = 'referral') = (\"follow_up_task\".\"referral_id\" is not null)"
         },
         "follow_up_task_escalated_check": {
           "name": "follow_up_task_escalated_check",
@@ -14617,7 +14664,7 @@
       "checkConstraints": {
         "notification_kind_check": {
           "name": "notification_kind_check",
-          "value": "\"notification\".\"kind\" in ('leave.requested', 'leave.withdrawn', 'leave.approved', 'leave.declined', 'waiting_list.minimum_reached', 'tuition.overdue_escalated', 'discount_request.proposed', 'discount_request.approved', 'discount_request.declined')"
+          "value": "\"notification\".\"kind\" in ('leave.requested', 'leave.withdrawn', 'leave.approved', 'leave.declined', 'waiting_list.minimum_reached', 'tuition.overdue_escalated', 'referral.rewarded', 'discount_request.proposed', 'discount_request.approved', 'discount_request.declined')"
         },
         "notification_entity_type_check": {
           "name": "notification_entity_type_check",
@@ -19028,6 +19075,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "reward_voucher_id": {
+          "name": "reward_voucher_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "rewarded_at": {
           "name": "rewarded_at",
           "type": "timestamp with time zone",
@@ -19069,6 +19122,50 @@
         }
       },
       "indexes": {
+        "referral_tenant_reward_voucher_key": {
+          "name": "referral_tenant_reward_voucher_key",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reward_voucher_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"referral\".\"reward_voucher_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "referral_tenant_recorded_idx": {
+          "name": "referral_tenant_recorded_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"referral\".\"status\" = 'recorded'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "referral_tenant_branch_status_idx": {
           "name": "referral_tenant_branch_status_idx",
           "columns": [
@@ -19227,6 +19324,23 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
+        "referral_reward_voucher_fk": {
+          "name": "referral_reward_voucher_fk",
+          "tableFrom": "referral",
+          "tableTo": "voucher",
+          "columnsFrom": [
+            "tenant_id",
+            "reward_voucher_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "referral_rewarded_by_fk": {
           "name": "referral_rewarded_by_fk",
           "tableFrom": "referral",
@@ -19285,7 +19399,7 @@
         },
         "referral_reward_check": {
           "name": "referral_reward_check",
-          "value": "(\"referral\".\"reward_kind\" is null or \"referral\".\"reward_kind\" in ('discount', 'gift'))\n          and (\"referral\".\"reward_value_vnd\" is null or \"referral\".\"reward_value_vnd\" between 0 and 999999999999)\n          and (\"referral\".\"reward_note\" is null or char_length(\"referral\".\"reward_note\") between 1 and 500)\n          and (\"referral\".\"status\" = 'rewarded'\n               or (\"referral\".\"reward_kind\" is null and \"referral\".\"reward_value_vnd\" is null and \"referral\".\"reward_note\" is null))\n          and (\"referral\".\"status\" = 'recorded' or \"referral\".\"reward_kind\" is not null)\n          and (\"referral\".\"reward_kind\" is distinct from 'discount' or \"referral\".\"reward_value_vnd\" > 0)\n          and (\"referral\".\"reward_kind\" is distinct from 'gift' or \"referral\".\"reward_note\" is not null)"
+          "value": "(\"referral\".\"reward_kind\" is null or \"referral\".\"reward_kind\" in ('discount', 'gift'))\n          and (\"referral\".\"reward_value_vnd\" is null or \"referral\".\"reward_value_vnd\" between 0 and 999999999999)\n          and (\"referral\".\"reward_note\" is null or char_length(\"referral\".\"reward_note\") between 1 and 500)\n          and (\"referral\".\"status\" = 'rewarded'\n               or (\"referral\".\"reward_kind\" is null and \"referral\".\"reward_value_vnd\" is null and \"referral\".\"reward_note\" is null\n                   and \"referral\".\"reward_voucher_id\" is null))\n          and (\"referral\".\"status\" = 'recorded' or \"referral\".\"reward_kind\" is not null)\n          and (\"referral\".\"reward_kind\" is distinct from 'discount'\n               or (\"referral\".\"reward_value_vnd\" > 0 and \"referral\".\"reward_voucher_id\" is not null))\n          and (\"referral\".\"reward_voucher_id\" is null or \"referral\".\"reward_kind\" = 'discount')"
         },
         "referral_rewarded_check": {
           "name": "referral_rewarded_check",

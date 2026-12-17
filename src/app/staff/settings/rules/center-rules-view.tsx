@@ -37,6 +37,7 @@ import type {
 import { saveCenterRulesAction, setTuitionRemindersAction } from "./actions";
 import {
   draftOf,
+  formatIntegerValue,
   formatValue,
   minuteChoices,
   splitTime,
@@ -455,7 +456,7 @@ function RuleField({
             )}
             <p className="text-xs text-muted-foreground">
               {unitText
-                ? t("rangeUnit", { min: def.min, max: def.max, unit: unitText })
+                ? t("rangeUnit", { min: formatIntegerValue(def, def.min), max: formatIntegerValue(def, def.max), unit: unitText })
                 : t("range", { min: def.min, max: def.max })}
             </p>
           </div>

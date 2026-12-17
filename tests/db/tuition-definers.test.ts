@@ -64,6 +64,10 @@ const ALLOWLIST: Record<string, string> = {
   // owner, a branch manager or a salesperson of the renewal's branch (who may quote the same price
   // with quotePrice); the accountant, HR, teachers and the portal get 42501.
   app_renewal_offer_inputs: "system worker or quoting staff of the branch: the renewal's own offer price",
+  // 0149 (#149 AC2): the referral reward job, system actor only; reads payments only to find the
+  // referred student's first one (not voided, not imported) and enrolments for the salesperson;
+  // returns ids, the reward kind and the configured reward value, never a payment amount.
+  app_referral_reward_pending: "system job: ids and the reward setting's value only; reads payments to decide only",
 };
 
 type Fn = { name: string; src: string; definer: boolean };

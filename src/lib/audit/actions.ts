@@ -841,6 +841,23 @@ export const AUDIT_ACTIONS = [
   "enrolment_gift.given",
   /** A gift not yet handed over was removed (owner or branch manager). */
   "enrolment_gift.removed",
+  // Referrals (#149, migration 0149). Entity = the `referral`, branch = its branch (the referred
+  // student's). Metadata: ids, the reward kind and value; never a name, phone or the voucher code.
+  // Restricted as `tuition`: the referral readers (owner, branch manager, accountant and sales of the
+  // branch) are exactly the tuition readers.
+  /** Staff recorded who referred a lead (#149 AC1). */
+  "referral.recorded",
+  /** Staff corrected the referring guardian of a referral not yet rewarded. */
+  "referral.guardian_changed",
+  /** The owner or a branch manager removed a referral not yet rewarded (recorded by mistake). */
+  "referral.removed",
+  /**
+   * The referred student's first payment rewarded the referral (#149 AC2). Actor = system (the
+   * reward job); metadata: reward kind and value, the voucher and the follow-up task created.
+   */
+  "referral.rewarded",
+  /** The referral list was shown (#149 AC3). Counts only. */
+  "referral.list_viewed",
   // Manual discounts (#147, migration 0151). Entity = the `discount_request`, branch = its branch.
   // Metadata: ids and amounts; never the reason or the decision note (free text about a family).
   // Restricted as `discount` (owner, branch managers and accountants of the branch): sales read
@@ -983,6 +1000,12 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "enrolment_gift.recorded": "tuition",
   "enrolment_gift.given": "tuition",
   "enrolment_gift.removed": "tuition",
+  // Referrals (migration 0149): the referral readers are the tuition readers.
+  "referral.recorded": "tuition",
+  "referral.guardian_changed": "tuition",
+  "referral.removed": "tuition",
+  "referral.rewarded": "tuition",
+  "referral.list_viewed": "tuition",
   // Manual discounts (migration 0151): the discount family.
   "discount_request.proposed": "discount",
   "discount_request.approved": "discount",
@@ -1049,6 +1072,7 @@ export const AUDIT_ENTITY_TYPES = [
   "placement_test",
   "voucher",
   "enrolment_gift",
+  "referral",
   "discount_request",
 ] as const;
 

@@ -17,7 +17,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
-import { CLEAR_0148, DOWN_0148, REAPPLY_0148, ROLLBACK_0148 } from "./rollback-0148";
+import { CLEAR_0149, DOWN_0149, REAPPLY_0149, ROLLBACK_0149, UP_0149 } from "./rollback-0149";
 import { CLEAR_0151, DOWN_0151, REAPPLY_0151, ROLLBACK_0151, UP_0151 } from "./rollback-0151";
 
 const [A, B] = SEED_TENANTS;
@@ -680,7 +680,7 @@ describe("rollback of 0151 (drizzle/down/0151_manual_discounts.sql)", () => {
     expect((err as Error).message).toMatch(/audit_log has discount_request entries/);
   });
 
-  it("restores 0148's state and the up file re-applies it", async () => {
+  it("restores 0149's state and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
       await dropAuditRowsOutside(tx, DOWN_0151);
@@ -695,15 +695,16 @@ describe("rollback of 0151 (drizzle/down/0151_manual_discounts.sql)", () => {
     expect(out.up).toEqual(out.before);
   });
 
-  it("is the newest: ROLLBACK_0148 runs it first and REAPPLY_0148 re-applies it last", async () => {
+  it("is the newest: ROLLBACK_0149 runs it first and REAPPLY_0149 re-applies it last", async () => {
     expect(ROLLBACK_0151).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${CLEAR_0151}\n${DOWN_0151}`);
     expect(REAPPLY_0151).toBe(UP_0151);
-    expect(ROLLBACK_0148).toBe(`${ROLLBACK_0151}\n${CLEAR_0148}\n${DOWN_0148}`);
+    expect(ROLLBACK_0149).toBe(`${ROLLBACK_0151}\n${CLEAR_0149}\n${DOWN_0149}`);
+    expect(REAPPLY_0149).toBe(`${UP_0149}\n${REAPPLY_0151}`);
     const out = await ownerRolledBack(async (tx) => {
-      await dropAuditRowsOutside(tx, [ROLLBACK_0148]);
-      await tx.unsafe(ROLLBACK_0148);
+      await dropAuditRowsOutside(tx, [ROLLBACK_0149]);
+      await tx.unsafe(ROLLBACK_0149);
       const down = await state(tx);
-      await tx.unsafe(REAPPLY_0148);
+      await tx.unsafe(REAPPLY_0149);
       return { down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

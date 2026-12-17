@@ -90,6 +90,11 @@ export const ERROR_CODES = [
   "voucher.in_use",
   "voucher.status_unchanged",
   "gift.already_given",
+  // Referrals (#149)
+  "referral.already_recorded",
+  "referral.already_paid",
+  "referral.own_guardian",
+  "referral.rewarded_final",
   // Manual discounts (#147)
   "discount_request.already_pending",
   "discount_request.no_price",
@@ -524,6 +529,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "voucher.in_use": 409,
   "voucher.status_unchanged": 409,
   "gift.already_given": 409,
+  "referral.already_recorded": 409,
+  "referral.already_paid": 409,
+  "referral.own_guardian": 422,
+  "referral.rewarded_final": 409,
   "discount_request.already_pending": 409,
   "discount_request.no_price": 422,
   "discount_request.exceeds_price": 422,

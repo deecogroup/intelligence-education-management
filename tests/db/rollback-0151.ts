@@ -4,15 +4,14 @@
  * CHECKs, discount_request_tenant_id_enrolment_key, the discount request notification kinds, the
  * settings readers, app_discount_request_decide, app_enrolment_discount_pending, the replaced
  * guards and checks, and the discount_request.* audit actions) is the newest migration (journal idx
- * 116, after 0148_voucher_discounts; 0149 and 0150 are claimed by open pull requests), so every
- * older chain rolls it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0148
- * (tests/db/rollback-0148.ts) runs ROLLBACK_0151 first and REAPPLY_0148 (= UP_0148 + REAPPLY_0151)
- * re-applies it last, so 0151 is reached only through 0148 (and every older chain only through
- * 0148's). Its down script refuses while a manual or copied discount line, a decided discount
+ * 117, after 0149_referral_rewards, #149; 0150 is not used), so every older chain rolls it back
+ * first, as `pnpm db:rollback` would (newest first): ROLLBACK_0149 (tests/db/rollback-0149.ts) runs
+ * ROLLBACK_0151 first and REAPPLY_0149 (= UP_0149 + REAPPLY_0151) re-applies it last, so 0151 is
+ * reached only through 0149 (and every older chain only through 0149's). Its down script refuses while a manual or copied discount line, a decided discount
  * request, a discount request notification or a discount_request.* audit entry exists, so CLEAR_0151
  * removes them (owner role, FORCE RLS lifted inside the test's rolled-back transaction; the lines'
  * append-only delete policy is bypassed the same way). Pending deferred trigger events are fired
- * first (SET CONSTRAINTS ALL IMMEDIATE, moved here from ROLLBACK_0148); `pnpm db:rollback` runs the
+ * first (SET CONSTRAINTS ALL IMMEDIATE, moved here from ROLLBACK_0149); `pnpm db:rollback` runs the
  * down script in a fresh transaction with nothing pending.
  */
 import { readFileSync } from "node:fs";

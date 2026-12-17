@@ -47,6 +47,10 @@ type Row = {
   task_student_name: string | null;
   task_course_name: string | null;
   task_branch_name: string | null;
+  referral_reward_kind: "discount" | "gift" | null;
+  referral_reward_value_vnd: string | null;
+  referrer_name: string | null;
+  has_referral: boolean;
   dr_id: string | null;
   dr_enrolment_id: string | null;
   dr_student_id: string | null;
@@ -83,6 +87,8 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
            c.id::text as class_id, c.code as class_code, c.name as class_name, cb.name as class_branch_name, c.min_students::int as class_min_students,
            ft.id::text as task_id, ft.enrolment_id::text as task_enrolment_id, ts.id::text as task_student_id, ts.full_name as task_student_name,
            tc.name as task_course_name, tb.name as task_branch_name,
+           rf.reward_kind as referral_reward_kind, rf.reward_value_vnd::text as referral_reward_value_vnd,
+           rg.full_name as referrer_name, (rf.id is not null) as has_referral,
            dr.id::text as dr_id, dr.enrolment_id::text as dr_enrolment_id, ds.id::text as dr_student_id, ds.full_name as dr_student_name,
            dc.name as dr_course_name, db.name as dr_branch_name, dr.requested_amount_vnd as dr_requested, dr.decided_amount_vnd as dr_decided, dr.decision_note as dr_note
       from notification n
@@ -97,6 +103,8 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
       left join student ts on ts.id = te.student_id
       left join course tc on tc.id = te.course_id
       left join branch tb on tb.id = ft.branch_id
+      left join referral rf on rf.id = ft.referral_id
+      left join guardian rg on rg.id = rf.referring_guardian_id
       left join discount_request dr on n.entity_type = 'discount_request' and dr.id = n.entity_id
       left join enrolment de on de.id = dr.enrolment_id
       left join student ds on ds.id = de.student_id
@@ -143,6 +151,16 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
             studentName: r.task_student_name ?? "",
             courseName: r.task_course_name ?? "",
             branchName: r.task_branch_name ?? "",
+          }
+        : null,
+    referral:
+      r.kind === "referral.rewarded" && r.task_id && r.has_referral
+        ? {
+            taskId: r.task_id,
+            referrerName: r.referrer_name,
+            studentName: r.task_student_name ?? "",
+            rewardKind: r.referral_reward_kind,
+            rewardValueVnd: r.referral_reward_value_vnd === null ? null : Number(r.referral_reward_value_vnd),
           }
         : null,
     discount:

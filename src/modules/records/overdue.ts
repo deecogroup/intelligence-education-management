@@ -269,6 +269,18 @@ export type FollowUpTaskRow = {
   /** Overdue now (the money rule, not the task's status): marking a task done never clears it (AC4). */
   overdueVnd: number | null;
   daysOverdue: number | null;
+  /**
+   * Referral tasks (kind `referral`, #149): who referred the student and the reward to hand over; null for
+   * other kinds. `referrerName` is null for a family the caller cannot see. The voucher code is shown to
+   * the task's readers like any voucher (tuition readers).
+   */
+  referral: {
+    referrerName: string | null;
+    rewardKind: "discount" | "gift" | null;
+    rewardValueVnd: number | null;
+    voucherCode: string | null;
+    voucherExpiresOn: string | null;
+  } | null;
 };
 
 export type FollowUpTaskPage = { items: FollowUpTaskRow[]; nextCursor: string | null };
@@ -292,6 +304,12 @@ type TaskDbRow = {
   outcome_on: string | null;
   overdue_vnd: string | null;
   days_overdue: number | null;
+  referral_id: string | null;
+  referrer_name: string | null;
+  reward_kind: "discount" | "gift" | null;
+  reward_value_vnd: string | null;
+  voucher_code: string | null;
+  voucher_expires_on: string | null;
 };
 
 /**
@@ -314,7 +332,9 @@ export async function listFollowUpTasks(
            s.student_code, s.full_name as student_name, co.name as course_name,
            t.assigned_user_id, au.full_name as assigned_name, t.due_on::text as due_on, t.outcome,
            (t.outcome_at at time zone (select tz.time_zone from tenant tz where tz.id = t.tenant_id))::date::text as outcome_on,
-           od.overdue_vnd, od.days_overdue
+           od.overdue_vnd, od.days_overdue,
+           rf.id as referral_id, rg.full_name as referrer_name, rf.reward_kind, rf.reward_value_vnd,
+           rv.code as voucher_code, rv.expires_on::text as voucher_expires_on
       from follow_up_task t
       join enrolment e on e.tenant_id = t.tenant_id and e.id = t.enrolment_id
       left join student s on s.tenant_id = t.tenant_id and s.id = t.student_id
@@ -322,6 +342,9 @@ export async function listFollowUpTasks(
       left join branch b on b.tenant_id = t.tenant_id and b.id = t.branch_id
       left join app_user au on au.tenant_id = t.tenant_id and au.id = t.assigned_user_id
       left join lateral app_tuition_overdue_rows(array[t.enrolment_id], null::date) od on true
+      left join referral rf on rf.tenant_id = t.tenant_id and rf.id = t.referral_id
+      left join guardian rg on rg.tenant_id = rf.tenant_id and rg.id = rf.referring_guardian_id
+      left join voucher rv on rv.tenant_id = rf.tenant_id and rv.id = rf.reward_voucher_id
      where t.tenant_id = app_current_tenant_id()
        and t.branch_id = any (${uuidArray(filter.branchIds)})
        and t.status = ${filter.status}
@@ -352,6 +375,15 @@ export async function listFollowUpTasks(
       outcomeOn: r.outcome_on,
       overdueVnd: num(r.overdue_vnd),
       daysOverdue: r.days_overdue,
+      referral: r.referral_id
+        ? {
+            referrerName: r.referrer_name,
+            rewardKind: r.reward_kind,
+            rewardValueVnd: num(r.reward_value_vnd),
+            voucherCode: r.voucher_code,
+            voucherExpiresOn: r.voucher_expires_on,
+          }
+        : null,
     })),
     nextCursor: more && last ? encodeTaskCursor({ dueOn: last.due_on, taskId: last.id }) : null,
   };

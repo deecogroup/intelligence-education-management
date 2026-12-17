@@ -166,6 +166,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_VOUCHERS must be on or off" })),
+    // Referrals (#149): "on" shows Lead detail > Referred by and Promotions > Referrals, and schedules
+    // the reward job (referral.reward). Off by default; the actions then answer not found and no
+    // referral is rewarded. The tables and database rules are always in place.
+    FEATURE_REFERRALS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_REFERRALS must be on or off" })),
     // Manual discounts (#147): "on" shows "Đề xuất giảm giá" on an enrolment, the owner's approvals
     // list and the "price pending" marks; a branch manager's price change goes through a request.
     // Off by default; the table, the decide function and the database rules are always in place.

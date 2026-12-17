@@ -9,6 +9,8 @@ import {
 import type { CenterRule } from "@/lib/settings/service";
 import {
   draftOf,
+  formatIntegerValue,
+  formatValue,
   minuteChoices,
   minuteToTime,
   splitTime,
@@ -69,5 +71,18 @@ describe("center rules drafts", () => {
     expect(minuteChoices(1260)[11]).toBe("55");
     expect(minuteChoices(1263)).toHaveLength(60);
     expect(minuteChoices(1263)[59]).toBe("59");
+  });
+});
+
+describe("amounts of integer settings (unit vnd)", () => {
+  it("shows thousand separators, and plain numbers for other units", () => {
+    expect(formatIntegerValue({ unit: "vnd" }, 200000)).toBe("200.000");
+    expect(formatIntegerValue({ unit: "vnd" }, 100000000)).toBe("100.000.000");
+    expect(formatIntegerValue({ unit: "days" }, 1800)).toBe("1800");
+  });
+
+  it("writes the default of the referral discount as 200.000 with the unit", () => {
+    const labels = { t: (k: string) => (k === "units.vnd" ? "₫" : k), roleLabel: String, optionLabel: String };
+    expect(formatValue(TENANT_SETTINGS["referrals.reward_discount_vnd"], 200000, labels)).toBe("200.000 ₫");
   });
 });

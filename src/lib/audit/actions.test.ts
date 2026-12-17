@@ -150,6 +150,12 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "enrolment_gift.recorded",
         "enrolment_gift.given",
         "enrolment_gift.removed",
+        // 0149 (#149): referrals carry reward values; their readers are the tuition readers.
+        "referral.recorded",
+        "referral.guardian_changed",
+        "referral.removed",
+        "referral.rewarded",
+        "referral.list_viewed",
         // 0151 (#147): manual discount requests carry amounts; owner, branch manager and accountant.
         "discount_request.proposed",
         "discount_request.approved",

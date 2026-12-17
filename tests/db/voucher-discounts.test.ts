@@ -19,7 +19,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { CLEAR_0147, DOWN_0147, REAPPLY_0147, ROLLBACK_0147, UP_0147 } from "./rollback-0147";
 import { CLEAR_0148, DOWN_0148, REAPPLY_0148, ROLLBACK_0148, UP_0148 } from "./rollback-0148";
-import { REAPPLY_0151, ROLLBACK_0151 } from "./rollback-0151";
+import { REAPPLY_0149, ROLLBACK_0149 } from "./rollback-0149";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -457,14 +457,14 @@ describe("rollback of 0148 (drizzle/down/0148_voucher_discounts.sql)", () => {
   it("restores 0147's state (0138's guard, 0139's categories, 0147's action list, promotion_id NOT NULL) and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      // 0151 (#147, idx 116) is newer: rolled back first, as db:rollback would, and re-applied last.
-      await dropAuditRowsOutside(tx, [ROLLBACK_0151, DOWN_0148]);
-      await tx.unsafe(ROLLBACK_0151);
+      // 0149 (#149, idx 116) is newer: rolled back first, as db:rollback would, and re-applied last.
+      await dropAuditRowsOutside(tx, [ROLLBACK_0149, DOWN_0148]);
+      await tx.unsafe(ROLLBACK_0149);
       await tx.unsafe(CLEAR_0148);
       await tx.unsafe(DOWN_0148);
       const down = await state(tx);
       await tx.unsafe(UP_0148);
-      await tx.unsafe(REAPPLY_0151);
+      await tx.unsafe(REAPPLY_0149);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -473,9 +473,9 @@ describe("rollback of 0148 (drizzle/down/0148_voucher_discounts.sql)", () => {
     expect(out.up).toEqual(out.before);
   });
 
-  it("is chained after 0151 (newer): ROLLBACK_0147 runs it first and REAPPLY_0147 re-applies it last", async () => {
-    expect(ROLLBACK_0148).toBe(`${ROLLBACK_0151}\n${CLEAR_0148}\n${DOWN_0148}`);
-    expect(REAPPLY_0148).toBe(`${UP_0148}\n${REAPPLY_0151}`);
+  it("is chained after 0149 (newer): ROLLBACK_0147 runs it first and REAPPLY_0147 re-applies it last", async () => {
+    expect(ROLLBACK_0148).toBe(`${ROLLBACK_0149}\n${CLEAR_0148}\n${DOWN_0148}`);
+    expect(REAPPLY_0148).toBe(`${UP_0148}\n${REAPPLY_0149}`);
     expect(ROLLBACK_0147).toBe(`${ROLLBACK_0148}\n${CLEAR_0147}\n${DOWN_0147}`);
     expect(REAPPLY_0147).toBe(`${UP_0147}\n${REAPPLY_0148}`);
     const out = await ownerRolledBack(async (tx) => {

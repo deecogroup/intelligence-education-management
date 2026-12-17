@@ -817,6 +817,13 @@
     {
       "idx": 116,
       "version": "7",
+      "when": 1796956000000,
+      "tag": "0149_referral_rewards",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
       "when": 1796960000000,
       "tag": "0151_manual_discounts",
       "breakpoints": true

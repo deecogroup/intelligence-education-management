@@ -41,6 +41,8 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                           branch: n.discount.branchName,
                           amount: formatVnd(n.kind === "discount_request.approved" ? (n.discount.decidedAmountVnd ?? n.discount.requestedAmountVnd) : n.discount.requestedAmountVnd),
                         })
+                      : n.referral
+                      ? t(n.referral.rewardKind === "discount" ? "kind.referralRewardedDiscount" : "kind.referralRewardedGift", { referrer: n.referral.referrerName ?? t("kind.referrerHidden"), student: n.referral.studentName, amount: formatVnd(n.referral.rewardValueVnd) })
                       : n.overdue
                       ? t("kind.overdueEscalated", { student: n.overdue.studentName, course: n.overdue.courseName, branch: n.overdue.branchName })
                       : n.waitingList
@@ -86,6 +88,13 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                     <Button asChild variant="outline" size="sm">
                       <Link href={`/staff/students/${n.overdue.studentId}/enrolments/${n.overdue.enrolmentId}`} data-testid="notification-open">
                         {t("openOverdue")}
+                      </Link>
+                    </Button>
+                  )}
+                  {n.referral && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link href="/staff/tuition/tasks" data-testid="notification-open">
+                        {t("openReferral")}
                       </Link>
                     </Button>
                   )}

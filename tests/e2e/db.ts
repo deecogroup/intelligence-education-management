@@ -8,6 +8,7 @@ import { createDb } from "../../src/db/client";
 import { anonymousContext } from "../../src/db/context";
 import { generatePortalLinkToken, hashPortalLinkToken } from "../../src/lib/auth/portal/link-contract";
 import { withTenant } from "../../src/db/tenant";
+import { rewardReferralsTenant } from "../../src/jobs/referral-reward";
 import { createFakeQueueChannel } from "../../src/lib/messaging/queue/channels";
 import { deliverMessage } from "../../src/lib/messaging/queue/deliver";
 import { enqueueMessage } from "../../src/lib/messaging/queue/enqueue";
@@ -4221,6 +4222,131 @@ export async function insertVoucherFixture(t: SeedCenter, input: { code: string;
 export async function withdrawVoucherFixture(t: SeedCenter, code: string): Promise<void> {
   await asOwner(t, async (tx) => {
     await tx.execute(sql`update voucher set status = 'withdrawn', version = version + 1 where code = ${code.toUpperCase()}`);
+  });
+}
+
+// ----- Referrals (issue #149) ----------------------------------------------------------------------
+
+export type ReferralFamilyFixture = { guardianId: string; guardianName: string; siblingId: string; phone: string };
+
+/**
+ * A family that can refer someone: a guardian with a child enrolled at `branchId`, the enrolment credited to
+ * `salespersonId` (the referral task goes to them). Generated, obviously fake. Remove with deleteReferralFixtures.
+ */
+export async function insertReferralFamilyFixture(
+  t: SeedCenter,
+  input: { guardianName: string; siblingName: string; phone: string; branchId: string; salespersonId: string },
+): Promise<ReferralFamilyFixture> {
+  return asOwner(t, async (tx) => {
+    const [{ codes }] = (await tx.execute(sql`select app_next_student_codes(1) as codes`)) as unknown as { codes: string[] }[];
+    const [g] = (await tx.execute(sql`insert into guardian (tenant_id, full_name, phone) values (${t.id}, ${input.guardianName}, ${input.phone}) returning id`)) as unknown as { id: string }[];
+    const [s] = (await tx.execute(sql`insert into student (tenant_id, branch_id, student_code, full_name, status, date_of_birth)
+      values (${t.id}, ${input.branchId}, ${codes[0]}, ${input.siblingName}, 'enrolled', (current_date - interval '10 years')::date) returning id`)) as unknown as { id: string }[];
+    await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship, is_primary) values (${t.id}, ${s.id}, ${g.id}, 'mother', true)`);
+    await insertEnrolmentWithPrice(tx, t, s.id, input.branchId, input.salespersonId);
+    return { guardianId: g.id, guardianName: input.guardianName, siblingId: s.id, phone: input.phone };
+  });
+}
+
+async function insertEnrolmentWithPrice(tx: Tx, t: SeedCenter, studentId: string, branchId: string, salespersonId: string | null): Promise<string> {
+  const course = t.records.courses.find((c) => c.branchIds.includes(branchId))!;
+  const [e] = (await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, salesperson_user_id)
+    values (${t.id}, ${branchId}, ${studentId}, ${course.id}, '2027-03-01', ${course.sessionCount}, ${salespersonId}) returning id`)) as unknown as { id: string }[];
+  await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+    select ${t.id}, ${branchId}, ${e.id}, 1, f.fee_vnd, f.fee_vnd from enrolment x join course_fee f on f.tenant_id = x.tenant_id and f.course_id = x.course_id and f.branch_id = x.branch_id where x.id = ${e.id}`);
+  return e.id;
+}
+
+/** An enrolment of `studentId` (a lead) at `branchId` without a salesperson, as the owner; returns its id (to record a payment on). */
+export async function insertLeadEnrolmentFixture(t: SeedCenter, studentId: string, branchId: string): Promise<string> {
+  return asOwner(t, (tx) => insertEnrolmentWithPrice(tx, t, studentId, branchId, null));
+}
+
+/** Records a referral as the owner (the app's own insert, so referral_guard applies), for fixtures. Returns its id. */
+export async function insertReferralFixture(t: SeedCenter, input: { studentId: string; branchId: string; guardianId: string }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`insert into referral (tenant_id, branch_id, student_id, referring_guardian_id)
+      values (${t.id}, ${input.branchId}, ${input.studentId}, ${input.guardianId}) returning id`)) as unknown as { id: string }[];
+    return r.id;
+  });
+}
+
+export type ReferralRow = { id: string; status: string; rewardKind: string | null; guardianId: string; taskId: string | null; taskAssignee: string | null };
+
+/** The referral of a student with its reward task, as the owner; null when none. */
+export async function referralOfStudent(t: SeedCenter, studentId: string): Promise<ReferralRow | null> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select r.id, r.status, r.reward_kind as "rewardKind", r.referring_guardian_id as "guardianId",
+        ft.id as "taskId", ft.assigned_user_id as "taskAssignee"
+      from referral r left join follow_up_task ft on ft.referral_id = r.id where r.student_id = ${studentId}`)) as unknown as ReferralRow[];
+    return r ?? null;
+  });
+}
+
+/** Runs the referral reward job for a seed center (what the worker's `referral.reward` queue does), so a reward exists without waiting for the schedule. */
+export async function runReferralReward(t: SeedCenter): Promise<{ rewarded: number; discounts: number; unassigned: number }> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const { db, close } = createDb(url, { max: 1 });
+  try {
+    return await rewardReferralsTenant(t.id, { db });
+  } finally {
+    await close();
+  }
+}
+
+/**
+ * Removes what referral specs made: the named leads, family children and guardians with their referrals, reward
+ * tasks, notifications, vouchers, enrolments, payments and receipts, and the audit entries about them. As the database owner with
+ * row-level security lifted on those tables (withRlsLifted).
+ */
+export async function deleteReferralFixtures(t: SeedCenter, f: { studentNames: string[]; guardianNames: string[] }): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed for clean-up (see .env.example)");
+  const tables = [
+    "audit_log", "notification", "follow_up_task", "referral", "voucher", "commission_line", "commission_accrual_job", "receipt", "payment", "receipt_counter",
+    "enrolment_price", "enrolment", "lead_stage_event", "lead", "student_guardian", "guardian", "student",
+  ];
+  await withRlsLifted(ownerUrl, tables, async (q) => {
+    for (const table of ["audit_log", "lead_stage_event"]) await q.unsafe(`alter table ${table} disable trigger user`);
+    const students = f.studentNames.length === 0 ? [] : ((await q`select id::text from student where tenant_id = ${t.id} and full_name in ${q(f.studentNames)}`) as unknown as { id: string }[]);
+    const guardians = f.guardianNames.length === 0 ? [] : ((await q`select id::text from guardian where tenant_id = ${t.id} and full_name in ${q(f.guardianNames)}`) as unknown as { id: string }[]);
+    const sids = students.map((s) => s.id);
+    const gids = guardians.map((g) => g.id);
+    if (sids.length > 0 || gids.length > 0) {
+      const refs = (await q`select id::text, reward_voucher_id::text as voucher_id from referral where tenant_id = ${t.id} and (student_id = any(${sids}::uuid[]) or referring_guardian_id = any(${gids}::uuid[]))`) as unknown as { id: string; voucher_id: string | null }[];
+      const rids = refs.map((r) => r.id);
+      const tasks = (await q`select id::text from follow_up_task where tenant_id = ${t.id} and (referral_id = any(${rids}::uuid[]) or student_id = any(${sids}::uuid[]))`) as unknown as { id: string }[];
+      const tids = tasks.map((x) => x.id);
+      const enrolments = (await q`select id::text from enrolment where tenant_id = ${t.id} and student_id = any(${sids}::uuid[])`) as unknown as { id: string }[];
+      const eids = enrolments.map((x) => x.id);
+      const payments = (await q`select id::text, branch_id::text from payment where tenant_id = ${t.id} and enrolment_id = any(${eids}::uuid[])`) as unknown as { id: string; branch_id: string }[];
+      const pids = payments.map((p) => p.id);
+      const vids = refs.map((r) => r.voucher_id).filter((v): v is string => v !== null);
+      await q`delete from audit_log where tenant_id = ${t.id} and (entity_id = any(${[...rids, ...tids, ...pids, ...eids, ...sids, ...gids, ...vids]}::text[]) or data->>'studentId' = any(${sids}::text[]))`;
+      await q`delete from notification where tenant_id = ${t.id} and entity_id = any(${tids}::uuid[])`;
+      await q`delete from follow_up_task where tenant_id = ${t.id} and id = any(${tids}::uuid[])`;
+      await q`delete from referral where tenant_id = ${t.id} and id = any(${rids}::uuid[])`;
+      if (vids.length > 0) await q`delete from voucher where tenant_id = ${t.id} and id = any(${vids}::uuid[])`;
+      await q`delete from commission_line where tenant_id = ${t.id} and payment_id = any(${pids}::uuid[])`;
+      await q`delete from commission_accrual_job where tenant_id = ${t.id} and payment_id = any(${pids}::uuid[])`;
+      await q`delete from receipt where tenant_id = ${t.id} and payment_id = any(${pids}::uuid[])`;
+      await q`delete from payment where tenant_id = ${t.id} and id = any(${pids}::uuid[])`;
+      for (const branchId of new Set(payments.map((p) => p.branch_id))) {
+        await q`update receipt_counter c set next_number = 1 + coalesce((
+                   select max(substring(r.receipt_number from '(\\d+)$')::bigint) from receipt r join tenant tn on tn.id = r.tenant_id
+                    where r.tenant_id = c.tenant_id and r.branch_id = c.branch_id
+                      and (c.year = 0 or extract(year from r.issued_at at time zone tn.time_zone) = c.year)), 0)
+                 where c.tenant_id = ${t.id} and c.branch_id = ${branchId}`;
+      }
+      await q`delete from enrolment where tenant_id = ${t.id} and id = any(${eids}::uuid[])`;
+      await q`delete from lead_stage_event where tenant_id = ${t.id} and student_id = any(${sids}::uuid[])`;
+      await q`delete from lead where tenant_id = ${t.id} and student_id = any(${sids}::uuid[])`;
+      await q`delete from student_guardian where tenant_id = ${t.id} and (student_id = any(${sids}::uuid[]) or guardian_id = any(${gids}::uuid[]))`;
+      await q`delete from student where tenant_id = ${t.id} and id = any(${sids}::uuid[])`;
+      await q`delete from guardian where tenant_id = ${t.id} and id = any(${gids}::uuid[])`;
+    }
+    for (const table of ["audit_log", "lead_stage_event"]) await q.unsafe(`alter table ${table} enable trigger user`);
   });
 }
 
