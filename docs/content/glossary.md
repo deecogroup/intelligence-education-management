@@ -381,6 +381,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | Code key | Vietnamese | Avoid | Notes |
 |---|---|---|---|
 | `promotion` | Ưu đãi | Khuyến mãi, KM | |
+| `standardPromotion` | Ưu đãi chung | | Ưu đãi (bare, as a type) |
 | `policy` | Chính sách | | |
 | `percentOff` | Giảm theo phần trăm | | |
 | `amountOff` | Giảm số tiền | | |

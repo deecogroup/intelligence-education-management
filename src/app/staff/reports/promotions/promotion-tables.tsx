@@ -123,7 +123,7 @@ export function PromotionTables({ rows, total, promotions, currentMonth }: { row
       <Section id="discounts" title={t("tables.discountsTitle")}>
         <Rows rows={withId(rows)} cols={discountCols as Col<WithId<PromotionRow>>[]} name={name} testId="promo-discounts" total={{ label: t("tables.totalRow"), row: totalRow }} />
       </Section>
-      <Section id="referrals" title={t("tables.referralsTitle")}>
+      <Section id="referrals" title={t("tables.referralsTitle")} intro={t("tables.referralsIntro")}>
         <Rows rows={withId(rows)} cols={referralCols as Col<WithId<PromotionRow>>[]} name={name} testId="promo-referrals" total={{ label: t("tables.totalRow"), row: totalRow }} />
       </Section>
       <Section id="promotions" title={t("tables.promotionsTitle")} intro={t("tables.promotionsIntro")}>

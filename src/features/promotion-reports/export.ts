@@ -19,6 +19,7 @@ type Report = {
 
 export type PromotionExportLabels = {
   sheets: { discounts: string; discountLines: string; referrals: string; referralList: string; promotions: string };
+  referralsNote: string;
   period: (from: string, to: string) => string;
   allBranches: string;
   totals: string;
@@ -68,6 +69,7 @@ export function promotionSheets(r: Report, l: PromotionExportLabels, part: Expor
       name: l.sheets.referrals,
       rows: [
         [l.period(r.from, r.to)],
+        [l.referralsNote],
         [c.month, c.branch, c.recorded, c.enrolled, c.rewarded, c.rewardValue],
         ...r.rows.map((x): XlsxCell[] => [l.month(x.month), rowName(x), x.recorded, x.enrolled, x.rewarded, vnd(x.rewardValueVnd)]),
         [l.totals, null, r.total.recorded, r.total.enrolled, r.total.rewarded, vnd(r.total.rewardValueVnd)],

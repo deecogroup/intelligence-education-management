@@ -9,6 +9,7 @@ export function makePromotionExportLabels(t: T): PromotionExportLabels {
   const shortText = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });
   return {
     sheets: { discounts: t("export.discountsSheet"), discountLines: t("export.discountLinesSheet"), referrals: t("export.referralsSheet"), referralList: t("export.referralListSheet"), promotions: t("export.promotionsSheet") },
+    referralsNote: t("export.referralsNote"),
     period: (from, to) => t("period", { from: shortText(from), to: shortText(to) }),
     allBranches: t("allBranches"),
     totals: t("export.totals"),

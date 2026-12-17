@@ -259,6 +259,17 @@ describe("isolation", () => {
     expect(JSON.stringify(other)).not.toContain(A.name);
     for (const b of A.branches) expect(JSON.stringify(other)).not.toContain(b.name);
   });
+  it("run under the branch manager's own role (row security, not the table owner), nothing from other branches is read", async () => {
+    const mgr = ctx("branch_manager");
+    const mine = mgr.branchIds;
+    const r = await inRollback(mgr, async (tx) => {
+      const foreign = await rows<{ n: number }>(tx, sql`select count(*)::int as n from enrolment_discount where branch_id not in (${sql.join(mine.map((b) => sql`${b}::uuid`), sql`, `)})`);
+      expect(foreign[0].n).toBe(0);
+      return getPromotionReport(tx, mgr, { branchIds: mine, from: FROM, to: TO });
+    });
+    expect(r.rows.every((x) => x.branchId === null || mine.includes(x.branchId))).toBe(true);
+    expect(r.details.discounts.every((d) => mine.includes(d.branchId))).toBe(true);
+  });
 });
 
 describe("export (AC4)", () => {
