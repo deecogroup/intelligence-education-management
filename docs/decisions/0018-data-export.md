@@ -71,7 +71,7 @@ sessions).
   CSV per exported table (`tables/<table>.csv`) and the uploaded files
   (`files/<table>/<row id>/<column>`). Scheduled exports and import elsewhere are out of scope.
 
-### 2. Data model (`drizzle/0149_data_export.sql`)
+### 2. Data model (`drizzle/0150_data_export.sql`)
 
 - Table `data_export` (bookkeeping only; the file is in storage): `requested_by`, `status`
   (`queued` → `running` → `ready` → `expired`, or `failed`), `storage_key`, `byte_size`,
@@ -111,6 +111,12 @@ sessions).
   is what the export is for. The audit log keeps codes out of its metadata for a different
   reason (entries live for years and are read by more roles); the export is owner-only, lives 24
   hours and is the owner's own copy. `SECRET_COLUMN_PATTERN` keeps `code` off its list on purpose.
+- Referral rewards (#149, migrations 0055 and 0149): 0149 adds no tenant table, only foreign-key
+  columns to tables already exported in full: `referral.reward_voucher_id` (the single-use reward
+  voucher) and `follow_up_task.referral_id` (the reward task). Referrals hold no code or token of
+  their own; the reward voucher's `code` is exported with `voucher` for the reasons above (it is an
+  ordinary voucher the center gives the referring family). Reward amounts are tuition-restricted
+  for other roles, but the export is owner-only and the owner reads them anyway.
 
 ### 4. The job
 

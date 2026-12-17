@@ -48,4 +48,16 @@ export type NotificationItem = {
     courseName: string;
     branchName: string;
   } | null;
+  /**
+   * `referral.rewarded` (#149): the reward task that came to the caller, with who referred whom. No code and
+   * no phone. `referrerName` is null for a family the caller cannot see; the whole object is null when the
+   * task is no longer readable by the caller.
+   */
+  referral: {
+    taskId: string;
+    referrerName: string | null;
+    studentName: string;
+    rewardKind: "discount" | "gift" | null;
+    rewardValueVnd: number | null;
+  } | null;
 };

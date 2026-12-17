@@ -28,6 +28,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/promotions": { action: "read", resource: "promotions" },
   // Vouchers (issue #148, behind FEATURE_VOUCHERS): the same readers as promotions (owner, branch managers, accountants, sales); HR and teachers: 403.
   "/staff/promotions/vouchers": { action: "read", resource: "promotions" },
+  // Referrals (issue #149, behind FEATURE_REFERRALS): the referral readers (owner, branch managers, accountants, sales); HR and teachers: 403.
+  "/staff/promotions/referrals": { action: "read", resource: "referrals" },
   "/staff/leads": { action: "read", resource: "leads" },
   "/staff/leads/new": { action: "write", resource: "leads" },
   "/staff/students/import": { action: "write", resource: "import" },

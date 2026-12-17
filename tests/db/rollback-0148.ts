@@ -2,7 +2,7 @@
  * Rolling back an older migration inside a test: 0148 (voucher discount lines, #148:
  * enrolment_discount.voucher_id with its key, index, foreign key and CHECKs, promotion_id nullable,
  * the voucher branch of enrolment_discount_guard, and the voucher.* / enrolment_gift.* audit
- * actions) is journal idx 115, after 0147_placement_tests (#165). 0149 (data export, #181;
+ * actions) is journal idx 115, after 0147_placement_tests (#165). 0149 (referral rewards, #149;
  * tests/db/rollback-0149.ts, idx 116) is newer, so ROLLBACK_0148 runs ROLLBACK_0149 first (which
  * fires pending deferred checks first) and REAPPLY_0148 (= UP_0148 + REAPPLY_0149) re-applies it
  * last. Every older chain rolls 0148 back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0147

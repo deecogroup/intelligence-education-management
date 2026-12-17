@@ -15,6 +15,7 @@ import {
   PROMOTION_KINDS,
   PROMOTION_STATUSES,
   VOUCHER_STATUSES,
+  REFERRAL_REWARD_KINDS,
   ROOM_BOOKING_PURPOSES,
   FOLLOW_UP_TASK_KINDS,
   FOLLOW_UP_TASK_STATUSES,
@@ -1821,7 +1822,39 @@ export const AUDIT_METADATA_SCHEMAS = {
   },
   "enrolment_gift.given": { enrolmentId: z.uuid() },
   "enrolment_gift.removed": { enrolmentId: z.uuid(), valueVnd: VND.nullable() },
-  // Data export (0149, #181): counts and sizes only; never a table's content or a file name.
+  // Referrals (#149, migration 0149): restricted as `tuition`. Ids, the reward kind and value; never
+  // a guardian's or student's name or phone, nor the voucher code (a usable discount).
+  "referral.recorded": { studentId: z.uuid(), referringGuardianId: z.uuid() },
+  "referral.guardian_changed": {
+    studentId: z.uuid(),
+    previousGuardianId: z.uuid(),
+    referringGuardianId: z.uuid(),
+    /** The row's version after the write. */
+    version: COUNT,
+  },
+  "referral.removed": { studentId: z.uuid(), referringGuardianId: z.uuid() },
+  "referral.rewarded": {
+    studentId: z.uuid(),
+    referringGuardianId: z.uuid(),
+    rewardKind: z.enum(REFERRAL_REWARD_KINDS),
+    /** The discount (whole đồng); null for a gift. */
+    rewardValueVnd: VND.nullable(),
+    /** The single-use voucher created for a discount; null for a gift. */
+    voucherId: z.uuid().nullable(),
+    /** The payment that triggered the reward. */
+    paymentId: z.uuid(),
+    /** The follow-up task created for the referring family's salesperson. */
+    followUpTaskId: z.uuid(),
+    /** Its assignee; null = unassigned (the branch's managers see it). */
+    assignedUserId: z.uuid().nullable(),
+  },
+  "referral.list_viewed": {
+    /** Referrals shown on the page. */
+    rows: COUNT,
+    /** Whether a status or branch filter was applied; never its values. */
+    filtered: z.boolean(),
+  },
+  // Data export (0150, #181): counts and sizes only; never a table's content or a file name.
   "data_export.requested": {},
   "data_export.completed": {
     /** CSV files (one per exported table) in the ZIP. */

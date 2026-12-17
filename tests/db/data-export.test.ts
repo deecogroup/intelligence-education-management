@@ -1,4 +1,4 @@
-// Data export bookkeeping (issue #181, migration 0149, ADR 0018) against the database, as the APP
+// Data export bookkeeping (issue #181, migration 0150, ADR 0018) against the database, as the APP
 // role: the CHECK lists equal the shared constants, who inserts (an owner, for themselves, a fresh
 // request only), who reads (the owner and the system actor of the tenant), who updates (the system
 // actor only, along data_export_guard's transitions), nobody deletes, one export in progress per
@@ -22,7 +22,8 @@ import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0146, REAPPLY_0146, ROLLBACK_0146, UP_0146 } from "./rollback-0146";
 import { CLEAR_0147, DOWN_0147, REAPPLY_0147, ROLLBACK_0147, UP_0147 } from "./rollback-0147";
 import { CLEAR_0148, DOWN_0148, REAPPLY_0148, ROLLBACK_0148, UP_0148 } from "./rollback-0148";
-import { DOWN_0149, REAPPLY_0149, ROLLBACK_0149, UP_0149 } from "./rollback-0149";
+import { CLEAR_0149, DOWN_0149, REAPPLY_0149, ROLLBACK_0149, UP_0149 } from "./rollback-0149";
+import { DOWN_0150, REAPPLY_0150, ROLLBACK_0150, UP_0150 } from "./rollback-0150";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -414,8 +415,8 @@ describe("withTenantSnapshot (the export's read)", () => {
   });
 });
 
-describe("rollback of 0149", () => {
-  it("refuses while an export is ready; ROLLBACK_0149 drops the table and REAPPLY_0149 restores it; 0148's and 0146's chains go through it", async () => {
+describe("rollback of 0150", () => {
+  it("refuses while an export is ready; ROLLBACK_0150 drops the table and REAPPLY_0150 restores it; 0149's and 0146's chains go through it", async () => {
     const owner = (await import("postgres")).default(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
     let out: Record<string, unknown> = {};
     class Done extends Error {}
@@ -436,14 +437,14 @@ describe("rollback of 0149", () => {
                            byte_size = 1, table_count = 1, file_count = 0, finished_at = now(),
                            expires_at = now() + interval '24 hours' where id = '${e.id}'`);
         const refused = await tx
-          .savepoint((sp) => sp.unsafe(DOWN_0149))
+          .savepoint((sp) => sp.unsafe(DOWN_0150))
           .then(() => "ran")
-          .catch((err: Error) => (/wait until it has expired before rolling back 0149/.test(err.message) ? "refused" : err.message));
+          .catch((err: Error) => (/wait until it has expired before rolling back 0150/.test(err.message) ? "refused" : err.message));
         await tx.unsafe(`update data_export set status = 'expired', storage_key = null where id = '${e.id}'`);
-        await tx.unsafe(ROLLBACK_0149);
+        await tx.unsafe(ROLLBACK_0150);
         const down = await has();
         const typeList = (await tx.unsafe(`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'staff_message_message_type_check'`))[0].d as string;
-        await tx.unsafe(REAPPLY_0149);
+        await tx.unsafe(REAPPLY_0150);
         const up = await has();
         await tx.unsafe(ROLLBACK_0146);
         const at0144 = await has();
@@ -457,8 +458,10 @@ describe("rollback of 0149", () => {
       await owner.end({ timeout: 5 });
     }
     expect(out).toEqual({ refused: "refused", down: false, typeListBack: true, up: true, at0144: false, last: true });
-    expect(ROLLBACK_0149).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0149}`);
-    expect(REAPPLY_0149).toBe(UP_0149);
+    expect(ROLLBACK_0150).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0150}`);
+    expect(REAPPLY_0150).toBe(UP_0150);
+    expect(ROLLBACK_0149).toBe(`${ROLLBACK_0150}\n${CLEAR_0149}\n${DOWN_0149}`);
+    expect(REAPPLY_0149).toBe(`${UP_0149}\n${REAPPLY_0150}`);
     expect(ROLLBACK_0148).toBe(`${ROLLBACK_0149}\n${CLEAR_0148}\n${DOWN_0148}`);
     expect(REAPPLY_0148).toBe(`${UP_0148}\n${REAPPLY_0149}`);
     expect(ROLLBACK_0147).toBe(`${ROLLBACK_0148}\n${CLEAR_0147}\n${DOWN_0147}`);

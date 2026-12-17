@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { withTenant } from "@/db";
 import { parseTaskParams, taskQuery } from "@/features/follow-ups/params";
 import { canSyncOverdue } from "@/features/follow-ups/service";
+import { referralsEnabled } from "@/features/referrals/flag";
 import { ledgerBranchIds } from "@/features/tuition-ledger/service";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
@@ -63,7 +64,10 @@ async function TasksContent({ searchParams }: Pick<PageProps<"/staff/tuition/tas
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       {heading}
-      <p className="text-sm text-muted-foreground">{t("intro")}</p>
+      <p className="text-sm text-muted-foreground">
+        {t("intro")}
+        {referralsEnabled() ? ` ${t("introReferral")}` : null}
+      </p>
       <form method="get" action="/staff/tuition/tasks" role="search" aria-label={t("filters.label")} className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="task-filters">
         {isManager ? (
           <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">

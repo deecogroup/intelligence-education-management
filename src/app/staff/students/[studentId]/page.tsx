@@ -38,6 +38,10 @@ import { listLeadPlacementTests, listPlacementFormOptions } from "@/features/pla
 import type { LeadPlacementTest, PlacementFormOptions } from "@/features/placement-tests/types";
 import { BookPlacementDialog } from "./book-placement-dialog";
 import { LeadPlacementTests } from "./lead-placement-tests";
+import { LeadReferralCard } from "./lead-referral";
+import { referralsEnabled } from "@/features/referrals/flag";
+import { getLeadReferral } from "@/features/referrals/service";
+import type { LeadReferral } from "@/features/referrals/types";
 import type { LeadTrial } from "@/features/trials/types";
 import { listMakeupCredits } from "@/features/makeup-credits/service";
 import type { MakeupCreditsView } from "@/features/makeup-credits/types";
@@ -129,6 +133,12 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
                 : null,
           }
         : null;
+    // Referred by (issue #149, behind FEATURE_REFERRALS): the lead's referral and whether the viewer may record one.
+    let referral: LeadReferral | null = null;
+    if (leadAssignment && referralsEnabled() && can(session, "read", "referrals", leadAssignment.branchId)) {
+      const r = await getLeadReferral({ tx }, session, p.id);
+      referral = r.ok ? r.data : null;
+    }
     // Make-up credits (issue #125): the student-records readers; the exception reason and form only for managers.
     const makeup = can(session, "read", "makeup_credits", p.branchId) ? await listMakeupCredits(tx, session, p.id) : null;
     // Make-up scheduling (issue #126): the buttons only for a scheduler of the branch, flag on.
@@ -140,7 +150,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     const messages = can(session, "read", "message_log", p.branchId) ? await listStudentMessages(session, p.id, null, undefined, { tx }) : null;
     // Test results (issue #173 AC3): the student-records roles of the branch (row security returns nothing to anyone else).
     const assessments = can(session, "read", "class_assessments", p.branchId) ? await listStudentAssessments(tx, session, p.id) : null;
-    return { p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking, placement };
+    return { p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking, placement, referral };
   });
   if (!profile) notFound();
   return (
@@ -161,6 +171,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       trials={profile.trials}
       trialBooking={profile.trialBooking}
       placement={profile.placement}
+      referral={profile.referral}
       canRecord={(branchId) => profile.payments !== null && canRecordPayment(session, branchId, profile.payments)}
       showSchedules={can(session, "read", "tuition", profile.p.branchId)}
       canEdit={can(session, "write", "students", profile.p.branchId)}
@@ -171,6 +182,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       tl={await getTranslations("leads")}
       tt={await getTranslations("trials")}
       tpt={await getTranslations("placementTests")}
+      tr={await getTranslations("referrals")}
       tm={await getTranslations("makeupCredits")}
       ta={await getTranslations("assessments")}
     />
@@ -212,6 +224,7 @@ function Profile({
   trials,
   trialBooking,
   placement,
+  referral,
   canRecord,
   showSchedules,
   canEdit,
@@ -222,6 +235,7 @@ function Profile({
   tl,
   tt,
   tpt,
+  tr,
   tm,
   ta,
 }: {
@@ -254,6 +268,8 @@ function Profile({
   trialBooking: { branchId: string; role: StaffRole; consentGranted: boolean } | null;
   /** The lead's placement tests (issue #165) and the booking dialog's choices; null when the flag is off or the viewer reads none. */
   placement: { tests: LeadPlacementTest[]; booking: PlacementFormOptions | null } | null;
+  /** The lead's referrer card (issue #149); null when the flag is off, the viewer reads no referrals or the student is no lead. */
+  referral: LeadReferral | null;
   /** Whether the user may record payments at an enrolment's branch (issue #84). */
   canRecord: (branchId: string) => boolean;
   /** Tuition readers only (issue #83 AC6): HR and teachers get no schedule section at all. */
@@ -266,6 +282,7 @@ function Profile({
   tl: Awaited<ReturnType<typeof getTranslations<"leads">>>;
   tt: Awaited<ReturnType<typeof getTranslations<"trials">>>;
   tpt: Awaited<ReturnType<typeof getTranslations<"placementTests">>>;
+  tr: Awaited<ReturnType<typeof getTranslations<"referrals">>>;
   tm: Awaited<ReturnType<typeof getTranslations<"makeupCredits">>>;
   ta: Awaited<ReturnType<typeof getTranslations<"assessments">>>;
 }) {
@@ -492,6 +509,12 @@ function Profile({
               ) : null}
               <LeadPlacementTests tests={placement.tests} studentName={p.fullName} today={today} timeZone={timeZone} />
             </div>
+          </Section>
+        ) : null}
+
+        {referral && leadHistory.length > 0 ? (
+          <Section title={tr("card.title")} testId="profile-lead-referral" className="lg:col-span-2">
+            <LeadReferralCard studentId={p.id} view={referral} />
           </Section>
         ) : null}
 

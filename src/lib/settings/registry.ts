@@ -65,7 +65,8 @@ type Common = {
 
 export type IntegerSetting = Common & {
   kind: "integer";
-  unit: "minutes" | "hours" | "days" | "count" | "day_of_month";
+  /** `vnd`: a whole-đồng amount entered freely within min..max (ADR 0005: integers, never floats). */
+  unit: "minutes" | "hours" | "days" | "count" | "day_of_month" | "vnd";
   min: number;
   max: number;
   /** null allowed: "no limit" (shown as a checkbox next to the field). */
@@ -895,6 +896,59 @@ export const TENANT_SETTINGS = {
     db: "sql",
     options: ["proportional", "none"],
     default: "proportional",
+  },
+  /**
+   * Defaults row 10 (#149 AC2, a guess): what the referring family gets when the referred student
+   * pays for the first time. `gift`: the referral's salesperson task says to hand over a gift;
+   * `discount`: a single-use voucher of `referrals.reward_discount_vnd` for the family's next
+   * enrolment, at the referral's branch (app_referral_reward_kind, read by the reward job, 0149).
+   */
+  "referrals.reward_kind": {
+    kind: "enum",
+    group: "sales",
+    defaultsRow: 10,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [149],
+    db: "sql",
+    options: ["gift", "discount"],
+    default: "gift",
+  },
+  /**
+   * Defaults row 10 (#149, a guess): the referral discount in whole đồng, used when
+   * `referrals.reward_kind` is `discount` (app_referral_reward_discount_vnd, 0149).
+   */
+  "referrals.reward_discount_vnd": {
+    kind: "integer",
+    unit: "vnd",
+    group: "sales",
+    defaultsRow: 10,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [149],
+    db: "sql",
+    min: 1000,
+    max: 100000000,
+    nullable: false,
+    default: 200000,
+  },
+  /**
+   * Defaults row 10 (#149, a guess): how many days the referral discount voucher stays usable,
+   * counted from the day it is created in the tenant's calendar (app_referral_reward_valid_days, 0149).
+   */
+  "referrals.reward_valid_days": {
+    kind: "integer",
+    unit: "days",
+    group: "sales",
+    defaultsRow: 10,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [149],
+    db: "sql",
+    min: 7,
+    max: 730,
+    nullable: false,
+    default: 180,
   },
 
   // ----- Portal ---------------------------------------------------------------------------------
