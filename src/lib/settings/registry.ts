@@ -561,6 +561,41 @@ export const TENANT_SETTINGS = {
     default: false,
   },
   /**
+   * Defaults row 65 (#147): who may propose a manual discount on an enrolment ("Đề xuất giảm
+   * giá"); the owner decides it. Sales, when listed, only on the enrolments credited to them
+   * (discount_request_guard via app_discount_request_may_propose, 0151).
+   */
+  "discounts.request_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 65,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [147],
+    db: "sql",
+    options: TUITION_ROLES,
+    default: ["owner", "branch_manager"],
+  },
+  /**
+   * Defaults row 65 (#147): a branch manager may approve or decline a manual discount of at most
+   * this many đồng at their branch without the owner. 0 (default): every request goes to the owner
+   * (app_setting_int in app_discount_manager_approve_max_vnd, read by app_discount_request_may_decide, 0151).
+   */
+  "discounts.manager_approve_max_vnd": {
+    kind: "integer",
+    unit: "vnd",
+    group: "tuition",
+    defaultsRow: 65,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [147],
+    db: "app_setting_int",
+    min: 0,
+    max: 100_000_000,
+    nullable: false,
+    default: 0,
+  },
+  /**
    * Defaults rows 47 and 112: the center's policy text printed on the registration form
    * ("Phiếu ghi danh", issue #88 AC3). Plain text (`policy_text`): line breaks kept, a blank line
    * starts a paragraph, a line starting with "- " is a list item; no markup. The default "" means

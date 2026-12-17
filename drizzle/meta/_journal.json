@@ -824,8 +824,15 @@
     {
       "idx": 117,
       "version": "7",
+      "when": 1796960000000,
+      "tag": "0151_manual_discounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
       "when": 1797040000000,
-      "tag": "0150_data_export",
+      "tag": "0152_data_export",
       "breakpoints": true
     }
   ]

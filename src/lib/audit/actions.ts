@@ -858,8 +858,20 @@ export const AUDIT_ACTIONS = [
   "referral.rewarded",
   /** The referral list was shown (#149 AC3). Counts only. */
   "referral.list_viewed",
+  // Manual discounts (#147, migration 0151). Entity = the `discount_request`, branch = its branch.
+  // Metadata: ids and amounts; never the reason or the decision note (free text about a family).
+  // Restricted as `discount` (owner, branch managers and accountants of the branch): sales read
+  // only the requests on their own enrolments, so the audit entries are not theirs.
+  /** A manual discount was proposed on an enrolment (#147 AC1). */
+  "discount_request.proposed",
+  /** The request was approved, possibly for less (#147 AC2); a new price revision was written. */
+  "discount_request.approved",
+  /** The request was declined with a note (#147 AC2). */
+  "discount_request.declined",
+  /** The proposer or the owner withdrew the request while it was pending. */
+  "discount_request.withdrawn",
   /**
-   * Data export (#181, migration 0150, ADR 0018). Entity = the `data_export`; no branch (the
+   * Data export (#181, migration 0152, ADR 0018). Entity = the `data_export`; no branch (the
    * export covers the center). Not restricted: the metadata holds counts and sizes only, and only
    * the owner reads exports anyway.
    * - `requested`: the owner asked for an export (Settings → Data export). Actor = the owner.
@@ -888,11 +900,12 @@ export type MessageViewSource = (typeof MESSAGE_VIEW_SOURCES)[number];
 
 /**
  * Restricted families of ADR 0006 §2 (roles.md): tuition (prices, fees, payments), teacher pay
- * and sales commission; and promotions (migration 0079: owner only, because a promotion's entry
- * has no branch and a draft's value is not for sales). An audit entry whose metadata carries a
+ * and sales commission; promotions (migration 0079: owner only, because a promotion's entry
+ * has no branch and a draft's value is not for sales); and manual discount requests (migration
+ * 0151: owner, branch manager and accountant, because sales read only their own enrolments' requests). An audit entry whose metadata carries a
  * figure of a family is readable only by the roles that read that family (issue #227).
  */
-export const AUDIT_RESTRICTED_CATEGORIES = ["tuition", "pay", "commission", "promotion"] as const;
+export const AUDIT_RESTRICTED_CATEGORIES = ["tuition", "pay", "commission", "promotion", "discount"] as const;
 
 export type AuditRestrictedCategory = (typeof AUDIT_RESTRICTED_CATEGORIES)[number];
 
@@ -907,6 +920,8 @@ export type AuditRestrictedCategory = (typeof AUDIT_RESTRICTED_CATEGORIES)[numbe
  * but the action is not listed here. Adding an action here needs a migration (architect).
  * Commission (migration 0057): owner, branch manager and accountant of the entry's branch.
  * Promotion (migration 0079): the owner only (entries carry a promotion's value and have no branch).
+ * Discount (migration 0151): owner, branch manager and accountant of the entry's branch (the
+ * readers of every discount request there; sales read only their own enrolments' requests).
  */
 export const AUDIT_RESTRICTED_ACTIONS = {
   "course.fee_changed": "tuition",
@@ -1004,6 +1019,11 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "referral.removed": "tuition",
   "referral.rewarded": "tuition",
   "referral.list_viewed": "tuition",
+  // Manual discounts (migration 0151): the discount family.
+  "discount_request.proposed": "discount",
+  "discount_request.approved": "discount",
+  "discount_request.declined": "discount",
+  "discount_request.withdrawn": "discount",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -1067,6 +1087,7 @@ export const AUDIT_ENTITY_TYPES = [
   "voucher",
   "enrolment_gift",
   "referral",
+  "discount_request",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

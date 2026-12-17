@@ -413,6 +413,7 @@ describe("discount_request (AC2, #147, defaults row 36)", () => {
     // A request on a branch-2 enrolment credited to someone else is hidden from sales.
     const r = await inRollback(ctx("owner"), async (tx) => {
       const e = await newEnrolment(tx, B2, OWNER);
+      await price(tx, B2, e, 1_000_000); // 0151: a request needs a current price
       await tx.execute(sql`insert into discount_request (tenant_id, branch_id, enrolment_id, requested_amount_vnd, reason)
                            values (${A.id}, ${B2}, ${e}, 100000, 'Học bổng (mẫu)')`);
       await as(tx, ctx("sales"));
@@ -430,6 +431,7 @@ describe("discount_request (AC2, #147, defaults row 36)", () => {
       const e = await (async () => {
         await as(tx, ctx("owner"));
         const id = await newEnrolment(tx, B1, SALES);
+        await price(tx, B1, id, 1_000_000); // 0151: a request needs a current price
         await as(tx, ctx("branch_manager"));
         return id;
       })();
@@ -456,6 +458,7 @@ describe("discount_request (AC2, #147, defaults row 36)", () => {
   it("only the owner approves (the requested amount or less) or declines with a note; the proposer withdraws; decisions are final", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const e1 = await newEnrolment(tx, B1, SALES);
+      await price(tx, B1, e1, 1_000_000); // 0151: a request needs a current price
       await as(tx, ctx("branch_manager"));
       const [req] = await rows<{ id: string }>(
         tx,
@@ -467,20 +470,19 @@ describe("discount_request (AC2, #147, defaults row 36)", () => {
       await as(tx, ctx("owner"));
       const noNote = await fails(tx, sql`update discount_request set status = 'declined' where id = ${req.id}`);
       const more = await fails(tx, sql`update discount_request set status = 'approved', decided_amount_vnd = 400001 where id = ${req.id}`);
+      // 0151 (#147): approving goes through app_discount_request_decide, which also writes the next
+      // price revision (2) with its manual line and records it (tests/db/manual-discounts.test.ts).
+      await rows(tx, sql`select * from app_discount_request_decide(${req.id}::uuid, 1, 'approved', 300000, 'Giảm một phần')`);
       const [approved] = await rows<{ status: string; decided_amount_vnd: string; decided_by: string; stamped: boolean }>(
         tx,
-        sql`update discount_request set status = 'approved', decided_amount_vnd = 300000, decision_note = 'Giảm một phần'
-             where id = ${req.id} returning status, decided_amount_vnd, decided_by, decided_at = now() as stamped`,
+        sql`select status, decided_amount_vnd, decided_by, decided_at = now() as stamped from discount_request where id = ${req.id}`,
       );
       const reopen = await fails(tx, sql`update discount_request set status = 'declined', decided_amount_vnd = null, decision_note = 'x' where id = ${req.id}`);
-      await price(tx, B1, e1, 1_000_000);
-      const [priced] = await rows<{ price_revision: number }>(
-        tx,
-        sql`update discount_request set price_revision = 1 where id = ${req.id} returning price_revision`,
-      );
-      const twice = await fails(tx, sql`update discount_request set price_revision = 2 where id = ${req.id}`);
+      const [priced] = await rows<{ price_revision: number }>(tx, sql`select price_revision from discount_request where id = ${req.id}`);
+      const twice = await fails(tx, sql`update discount_request set price_revision = 1 where id = ${req.id}`);
       // Withdrawal: by the proposer (the branch manager), not by another branch manager's hand here: the owner may too.
       const e2 = await newEnrolment(tx, B1, SALES);
+      await price(tx, B1, e2, 1_000_000);
       await as(tx, ctx("branch_manager"));
       const [req2] = await rows<{ id: string }>(
         tx,
@@ -500,7 +502,7 @@ describe("discount_request (AC2, #147, defaults row 36)", () => {
     expect(r.more).toMatchObject({ code: "23514", constraint: "discount_request_decided_exceeds_requested" });
     expect(r.approved).toEqual({ status: "approved", decided_amount_vnd: "300000", decided_by: OWNER, stamped: true });
     expect(r.reopen).toMatchObject({ code: "23514", constraint: "discount_request_final" });
-    expect(r.priced).toEqual({ price_revision: 1 });
+    expect(r.priced).toEqual({ price_revision: 2 });
     expect(r.twice).toMatchObject({ code: "23514", constraint: "discount_request_final" });
     expect(r.withdrawn).toEqual({ status: "withdrawn", decided_by: user("branch_manager") });
     expect(r.deleted).toMatchObject(DENIED);

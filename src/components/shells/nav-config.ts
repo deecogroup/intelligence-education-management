@@ -59,7 +59,7 @@ export type NavItem = {
   /** Other sections of the shell whose pages light this item up too (portal "Thêm" holds absence and attendance). */
   alsoActiveFor?: string[];
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "sales_dashboard" | "teacher_pay" | "message_log" | "message_approval" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" | "data_export" };
+  requires?: { action: "read"; resource: "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "sales_targets" | "promotions" | "discount_requests" | "sales_dashboard" | "teacher_pay" | "message_log" | "message_approval" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" | "data_export" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -115,6 +115,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "commission/approvals", labelKey: "commissionApprovals", icon: BadgeCheckIcon, requires: { action: "read", resource: "commission_statement_approval" } },
     { segment: "commission/targets", labelKey: "salesTargets", icon: TargetIcon, requires: { action: "read", resource: "sales_targets" } },
     { segment: "promotions", labelKey: "promotions", icon: BadgePercentIcon, requires: { action: "read", resource: "promotions" } },
+    // Approvals (issue #147): manual discount requests. Owner, branch managers, accountants; sales see their own. Behind FEATURE_MANUAL_DISCOUNTS (the layout hides it while off).
+    { segment: "approvals", labelKey: "approvals", icon: BadgeCheckIcon, requires: { action: "read", resource: "discount_requests" } },
     // Message log (issue #131): owner and branch managers; everyone else never sees it.
     { segment: "messages", labelKey: "messages", icon: MessageSquareTextIcon, requires: { action: "read", resource: "message_log" } },
     // Messages waiting for approval (issue #130): owner and branch managers of the message's branch.

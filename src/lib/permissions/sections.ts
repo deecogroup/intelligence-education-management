@@ -53,6 +53,9 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   "commission/targets": { action: "read", resource: "sales_targets" },
   // Promotions (issue #110): owner, branch managers, accountants and sales (active only); HR and teachers: 403.
   promotions: { action: "read", resource: "promotions" },
+  // Discount requests (issue #147, behind FEATURE_MANUAL_DISCOUNTS): owner, branch managers and accountants of their
+  // branches, sales their own enrolments' requests; HR and teachers: 403.
+  approvals: { action: "read", resource: "discount_requests" },
   // Message log (issue #131): owner and branch managers; accountant, HR, sales and teachers: 403.
   messages: { action: "read", resource: "message_log" },
   // Messages waiting for approval (issue #130): owner and branch managers; everyone else: 403.

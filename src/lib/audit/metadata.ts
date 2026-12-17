@@ -1854,7 +1854,21 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Whether a status or branch filter was applied; never its values. */
     filtered: z.boolean(),
   },
-  // Data export (0150, #181): counts and sizes only; never a table's content or a file name.
+  // Manual discounts (#147, migration 0151): restricted as `discount`. Ids, amounts and revisions;
+  // never the reason or the decision note (free text).
+  "discount_request.proposed": { enrolmentId: z.uuid(), requestedAmountVnd: VND },
+  "discount_request.approved": {
+    enrolmentId: z.uuid(),
+    requestedAmountVnd: VND,
+    decidedAmountVnd: VND,
+    /** The enrolment_price revision written for the approval, and the agreed prices around it. */
+    priceRevision: COUNT,
+    previousAgreedPriceVnd: VND,
+    agreedPriceVnd: VND,
+  },
+  "discount_request.declined": { enrolmentId: z.uuid(), requestedAmountVnd: VND },
+  "discount_request.withdrawn": { enrolmentId: z.uuid(), requestedAmountVnd: VND },
+  // Data export (0152, #181): counts and sizes only; never a table's content or a file name.
   "data_export.requested": {},
   "data_export.completed": {
     /** CSV files (one per exported table) in the ZIP. */

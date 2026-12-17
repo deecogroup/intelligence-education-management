@@ -1324,8 +1324,9 @@ export const enrolment = pgTable(
 /**
  * Agreed price of an enrolment (ADR 0006 §2: restricted side table, tuition family). Strictly
  * append-only (SELECT, INSERT): revision 1 is written with the enrolment; a later change is a
- * new revision, allowed only for the owner until discount approval exists (defaults row 21,
- * trigger in the migration), with the reason in audit_log. The current price is the highest
+ * new revision, written by the owner (defaults row 21, enrolment_price_revision_guard), or by
+ * app_discount_request_decide() for an approved manual discount (#147, migration 0151: a branch
+ * manager within `discounts.manager_approve_max_vnd`), with the reason in audit_log. The current price is the highest
  * revision. Fee changes never touch these rows. An enrolment with no row has an unknown price
  * (imported without one, issue #30 AC4), never 0; its first price, added later, is revision 1.
  */
@@ -2936,6 +2937,10 @@ export const LEAVE_REASON_MAX = 1000;
  * - `waiting_list.minimum_reached` (#145, migration 0122): a planned class's waiting list reached
  *   its minimum to open, to the branch managers and sales of the class's branch (owners too when
  *   the branch has no active manager); entity = the `class`.
+ * - `discount_request.proposed` (#147, migration 0151): a manual discount was proposed, to every
+ *   active owner but the proposer; `discount_request.approved` / `discount_request.declined`: the
+ *   request was decided, to the proposer unless they decided it themselves; entity = the
+ *   `discount_request` (read under its own policies).
  */
 export const NOTIFICATION_KINDS = [
   "leave.requested",
@@ -2946,9 +2951,12 @@ export const NOTIFICATION_KINDS = [
   "tuition.overdue_escalated",
   /** 0149 (#149): a referral was rewarded and its reward task assigned to the recipient. Entity = the task. */
   "referral.rewarded",
+  "discount_request.proposed",
+  "discount_request.approved",
+  "discount_request.declined",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
-export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part", "class", "follow_up_task"] as const;
+export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part", "class", "follow_up_task", "discount_request"] as const;
 export type NotificationEntityType = (typeof NOTIFICATION_ENTITY_TYPES)[number];
 export const SCHEDULE_NOTE_MAX = 500;
 /** ISO weekday of a class pattern: 1 = Monday ... 7 = Sunday (`extract(isodow ...)`). */
@@ -5251,7 +5259,7 @@ export const portalLinkToken = pgTable(
 
 /**
  * Emails to a staff login (ADR 0011 §9): the set-password link of an invitation (#77) and the
- * password reset link (#179); the data export link to the owner who asked for it (#181, 0150:
+ * password reset link (#179); the data export link to the owner who asked for it (#181, 0152:
  * not a single-use link, the download still needs the signed-in owner). The weekly owner summary
  * (#162) adds its type in its own migration.
  * Not family messages: no student, guardian, branch, consent, quiet hours or fan-out, so they
@@ -5297,7 +5305,7 @@ export type StaffMessageError = (typeof STAFF_MESSAGE_ERRORS)[number];
 /**
  * Which login status may receive which type (app_staff_message_recipient.recipient_allowed): an
  * invitation only while the login is `invited`, a password reset only while it is `active`, a
- * data export link only while it is `active` and still an `owner` (0150).
+ * data export link only while it is `active` and still an `owner` (0152).
  */
 export const STAFF_MESSAGE_RECIPIENT_STATUS = {
   staff_invitation: "invited",
@@ -5662,11 +5670,11 @@ export const staffInvitationToken = pgTable(
   ],
 );
 
-// ===== Platform: data export (issue #181, migration 0150, architecture.md §4 "Migrated: data export") ==
+// ===== Platform: data export (issue #181, migration 0152, architecture.md §4 "Migrated: data export") ==
 
 /**
  * How long a finished export can be downloaded (#181 AC1). Fixed in `data_export_expires_check`
- * (0150); tests/db/data-export.test.ts checks that the two agree. The email says "24 giờ".
+ * (0152); tests/db/data-export.test.ts checks that the two agree. The email says "24 giờ".
  */
 export const DATA_EXPORT_TTL_HOURS = 24;
 /**
@@ -6297,9 +6305,12 @@ export const promotionCourse = pgTable(
 );
 
 /**
- * A discount applied to an enrolment's price (#25, #111, #148): one row per promotion or voucher
- * applied to one price revision, with the amount in whole đồng. Exactly one of `promotion_id` /
- * `voucher_id` is set (enrolment_discount_source_check, 0148). Restricted (tuition family, ADR
+ * A discount applied to an enrolment's price (#25, #111, #148, #147): one row per promotion,
+ * voucher or approved manual discount request applied to one price revision, with the amount in
+ * whole đồng. Exactly one of `promotion_id` / `voucher_id` / `discount_request_id` is set
+ * (enrolment_discount_source_check, 0148, 0151). A manual discount's approval (migration 0151)
+ * writes the next revision with the previous revision's lines copied unchanged
+ * (`origin_revision` set; no new promotion or voucher use) plus the manual line. Restricted (tuition family, ADR
  * 0006 §2) and strictly append-only (ADR 0005). Written by slice A only as part of a price
  * decision: a line is accepted only in the transaction that inserted its `enrolment_price`
  * revision; a promotion line for an active promotion valid today at the enrolment's branch and
@@ -6327,6 +6338,19 @@ export const enrolmentDiscount = pgTable(
      * (enrolment_discount_voucher_fk carries branch_id). At most one line per voucher and revision.
      */
     voucherId: uuid("voucher_id"),
+    /**
+     * The approved manual discount request (#147, migration 0151); NULL on promotion and voucher
+     * lines. Same enrolment as the line (enrolment_discount_request_fk carries enrolment_id). The
+     * line's amount is the request's decided amount (enrolment_discount_guard).
+     */
+    discountRequestId: uuid("discount_request_id"),
+    /**
+     * Set on a line copied unchanged from the previous price revision when a manual discount is
+     * approved (#147, migration 0151): the revision the line was first saved on. NULL on a line
+     * decided on its own revision. A copied line counts no new promotion or voucher use, keeps the
+     * original line's `created_at` (enrolment_discount_stamp) and gives nothing back when deleted.
+     */
+    originRevision: smallint("origin_revision"),
     amountVnd: bigint("amount_vnd", { mode: "number" }).notNull(),
     /**
      * The enrolment that met a conditional promotion's condition (#112, migration 0138): for a
@@ -6360,6 +6384,12 @@ export const enrolmentDiscount = pgTable(
       t.priceRevision,
       t.voucherId,
     ),
+    unique("enrolment_discount_tenant_price_request_key").on(
+      t.tenantId,
+      t.enrolmentId,
+      t.priceRevision,
+      t.discountRequestId,
+    ),
     foreignKey({
       name: "enrolment_discount_enrolment_fk",
       columns: [t.tenantId, t.enrolmentId, t.branchId],
@@ -6391,6 +6421,15 @@ export const enrolmentDiscount = pgTable(
     index("enrolment_discount_tenant_voucher_idx")
       .on(t.tenantId, t.voucherId)
       .where(sql`${t.voucherId} is not null`),
+    // `discountRequest` is declared further down; the extra config is built lazily (as `voucher`).
+    foreignKey({
+      name: "enrolment_discount_request_fk",
+      columns: [t.tenantId, t.discountRequestId, t.enrolmentId],
+      foreignColumns: [discountRequest.tenantId, discountRequest.id, discountRequest.enrolmentId],
+    }),
+    index("enrolment_discount_tenant_request_idx")
+      .on(t.tenantId, t.discountRequestId)
+      .where(sql`${t.discountRequestId} is not null`),
     index("enrolment_discount_tenant_created_by_idx")
       .on(t.tenantId, t.createdBy)
       .where(sql`${t.createdBy} is not null`),
@@ -6409,11 +6448,19 @@ export const enrolmentDiscount = pgTable(
     ),
     check(
       "enrolment_discount_source_check",
-      sql`(${t.promotionId} is null) <> (${t.voucherId} is null)`,
+      sql`(${t.promotionId} is not null)::int + (${t.voucherId} is not null)::int + (${t.discountRequestId} is not null)::int = 1`,
     ),
     check(
       "enrolment_discount_voucher_condition_check",
       sql`${t.voucherId} is null or (${t.conditionEnrolmentId} is null and ${t.payBy} is null)`,
+    ),
+    check(
+      "enrolment_discount_request_condition_check",
+      sql`${t.discountRequestId} is null or (${t.conditionEnrolmentId} is null and ${t.payBy} is null)`,
+    ),
+    check(
+      "enrolment_discount_origin_revision_check",
+      sql`${t.originRevision} is null or (${t.originRevision} > 0 and ${t.originRevision} < ${t.priceRevision})`,
     ),
   ],
 );
@@ -6716,8 +6763,11 @@ export const enrolmentGift = pgTable(
  * and a reason for an enrolment; the owner approves (possibly changing the amount) or declines
  * with a note; the proposer may withdraw it while pending. Restricted per defaults row 36: read by
  * the owner, branch managers and accountants of the branch, and by sales only for enrolments they
- * are credited with; never HR or teachers. At most one pending request per enrolment. On
- * approval the owner writes a new price revision (slice A) and records it in `price_revision`.
+ * are credited with; never HR or teachers. At most one pending request per enrolment. Decided
+ * only through app_discount_request_decide() (migration 0151): an approval writes the next
+ * enrolment_price revision with a manual `enrolment_discount` line and records it in
+ * `price_revision`, in the same transaction. Who proposes and whether branch managers decide small
+ * amounts are tenant settings (`discounts.request_roles`, `discounts.manager_approve_max_vnd`).
  * Append-only apart from the decision; removed only with its enrolment.
  */
 export const discountRequest = pgTable(
@@ -6747,6 +6797,8 @@ export const discountRequest = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    // Target of enrolment_discount_request_fk (a manual line names its request and enrolment).
+    unique("discount_request_tenant_id_enrolment_key").on(t.tenantId, t.id, t.enrolmentId),
     foreignKey({
       name: "discount_request_enrolment_fk",
       columns: [t.tenantId, t.enrolmentId, t.branchId],

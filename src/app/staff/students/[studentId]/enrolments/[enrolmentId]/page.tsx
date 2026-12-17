@@ -15,6 +15,8 @@ import { initialDrafts } from "@/features/payment-schedules/form";
 import { getEnrolmentSchedule } from "@/features/payment-schedules/service";
 import { toPaymentItems } from "@/features/payments/list";
 import { canRecordPayment, readPaymentSettings } from "@/features/payments/service";
+import { manualDiscountsEnabled } from "@/features/manual-discounts/flag";
+import { getEnrolmentDiscountScreen, getPendingDiscounts } from "@/features/manual-discounts/service";
 import { getPauseScreen, getPlannedEnd } from "@/features/pauses/service";
 import { describeDiscountLines } from "@/features/pricing/discount-lines";
 import { getRefundScreen } from "@/features/refunds/service";
@@ -32,6 +34,7 @@ import { tenantToday } from "@/lib/tenancy/today";
 import { PaymentList } from "../../../payment-list";
 import { RecordPaymentDialog } from "../../../record-payment-dialog";
 import { GiftCard } from "./gift-card";
+import { DiscountCard } from "./discount-card";
 import { PauseCard } from "./pause-card";
 import { RefundCard } from "./refund-card";
 import { TransferCard } from "./transfer-card";
@@ -57,6 +60,7 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
   const session = await requireStaff();
   const t = await getTranslations("paymentSchedule");
   const tp = await getTranslations("payments");
+  const tm = await getTranslations("manualDiscounts");
   if (!(await checkPageAccess(session, "read", "tuition"))) {
     return (
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -92,9 +96,16 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
     const { today } = await tenantToday({ tx }, session.ctx.tenantId);
     // Issue #148 AC3: the gifts recorded with the enrolment (behind FEATURE_VOUCHERS), read under row security.
     const gifts = vouchersEnabled() ? ((await listEnrolmentGifts(tx, session, [v.enrolment.id])).get(v.enrolment.id) ?? []) : null;
+    // Issue #147 (behind FEATURE_MANUAL_DISCOUNTS): "price pending" for every tuition reader of the branch (no amount, no
+    // reason), and the discount card (requests and the propose button) for those who read requests.
+    const manual = manualDiscountsEnabled();
+    const pricePending = manual ? (await getPendingDiscounts(tx, [v.enrolment.id])).has(v.enrolment.id) : false;
+    const discountScreen = manual && can(session, "read", "discount_requests", v.enrolment.branchId, { subjectUserId: undefined }) ? await getEnrolmentDiscountScreen(tx, session, v.enrolment) : null;
     return {
       ...v,
       discounts,
+      pricePending,
+      discountScreen,
       gifts,
       today,
       end,
@@ -170,8 +181,13 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
               </>
             ) : null}
             <dt className="text-muted-foreground">{t("fields.agreedPrice")}</dt>
-            <dd className="font-medium tabular-nums" data-testid="agreed-price">
-              {formatVnd(agreed)}
+            <dd className="flex flex-wrap items-center gap-2 font-medium tabular-nums" data-testid="agreed-price">
+              <span>{formatVnd(agreed)}</span>
+              {view.pricePending ? (
+                <Badge variant="warning" data-testid="price-pending">
+                  {tm("pricePending")}
+                </Badge>
+              ) : null}
             </dd>
             {view.discounts.length > 0 ? (
               <>
@@ -180,9 +196,14 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
                   {view.discounts.map((d) => (
                     <div key={d.id} data-testid="enrolment-discount">
                       <span className="flex flex-wrap justify-between gap-x-3">
-                        <span className="break-words">{d.voucherId ? t("discountVoucher", { code: d.voucherCode ?? "" }) : d.promotionName}</span>
+                        <span className="break-words">{d.discountRequestId ? tm("lineLabel") : d.voucherId ? t("discountVoucher", { code: d.voucherCode ?? "" }) : d.promotionName}</span>
                         <span className="tabular-nums">−{formatVnd(d.amountVnd)}</span>
                       </span>
+                      {d.discountRequestId && d.discountRequestReason ? (
+                        <span className="block break-words text-xs text-muted-foreground" data-testid="enrolment-discount-reason">
+                          {tm("card.reasonLine", { reason: d.discountRequestReason })}
+                        </span>
+                      ) : null}
                       {d.kind === "sibling" ? (
                         <span className="block text-xs text-muted-foreground" data-testid="enrolment-discount-reason">
                           {d.conditionStudentName ? t("discountReason.sibling", { name: d.conditionStudentName }) : t("discountReason.siblingOtherBranch")}
@@ -212,6 +233,18 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
           </dl>
         </CardContent>
       </Card>
+
+      {view.discountScreen ? (
+        <DiscountCard
+          enrolmentId={e.id}
+          courseName={e.courseName}
+          agreedPriceVnd={agreed}
+          requests={view.discountScreen.requests}
+          canPropose={view.discountScreen.canPropose}
+          canOpenApprovals={view.discountScreen.canOpenApprovals}
+          timeZone={view.payments.timeZone}
+        />
+      ) : null}
 
       <Card data-testid="enrolment-tuition">
         <CardHeader>
@@ -261,6 +294,11 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
+          {view.pricePending ? (
+            <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm" role="status" data-testid="schedule-price-pending">
+              {tm("scheduleFlag")}
+            </p>
+          ) : null}
           {s.match === "mismatch" ? <ScheduleMismatchWarning agreedPriceVnd={agreed} scheduledVnd={s.scheduledVnd} /> : null}
           {s.match === "no_price" ? (
             <p className="text-sm text-muted-foreground">{t("noPrice")}</p>

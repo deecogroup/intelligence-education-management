@@ -71,7 +71,7 @@ sessions).
   CSV per exported table (`tables/<table>.csv`) and the uploaded files
   (`files/<table>/<row id>/<column>`). Scheduled exports and import elsewhere are out of scope.
 
-### 2. Data model (`drizzle/0150_data_export.sql`)
+### 2. Data model (`drizzle/0152_data_export.sql`)
 
 - Table `data_export` (bookkeeping only; the file is in storage): `requested_by`, `status`
   (`queued` → `running` → `ready` → `expired`, or `failed`), `storage_key`, `byte_size`,
@@ -117,6 +117,15 @@ sessions).
   their own; the reward voucher's `code` is exported with `voucher` for the reasons above (it is an
   ordinary voucher the center gives the referring family). Reward amounts are tuition-restricted
   for other roles, but the export is owner-only and the owner reads them anyway.
+- Manual discounts (#147, migrations 0055 and 0151): 0151 adds no tenant table. It adds two
+  columns to `enrolment_discount` (exported in full): `discount_request_id` (the approved request
+  a manual line comes from) and `origin_revision` (the price revision a copied line was copied
+  from), and new notification kinds (`notification` stays `internal`). `discount_request` (already
+  exported in full since it was created) keeps its `reason` and decision note: free text about a
+  family, which the audit log leaves out of its metadata because entries live for years and are
+  read by more roles; the export is owner-only, lives 24 hours, and the owner already reads every
+  request on the Approvals screen. Without the reason the approved discounts could not be
+  explained in another system.
 
 ### 4. The job
 
