@@ -1,6 +1,6 @@
 import "server-only";
 import { escapeLike } from "@/lib/sql/like";
-import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import {
   CONSENT_SCOPES,
   branch,
@@ -70,7 +70,8 @@ export async function listStudents(
 ): Promise<StudentListPage> {
   if (f.branchIds.length === 0) return { items: [], nextCursor: null };
   const where: SQL[] = [inArray(student.branchId, [...f.branchIds])];
-  if (f.status) where.push(eq(student.status, f.status));
+  // Merged duplicates (#171) are archived: the list shows them only when asked for by status.
+  where.push(f.status ? eq(student.status, f.status) : ne(student.status, "merged"));
   if (f.courseId) {
     where.push(sql`exists (select 1 from ${enrolment} e
       where e.tenant_id = ${student.tenantId} and e.student_id = ${student.id} and e.course_id = ${f.courseId})`);
@@ -265,7 +266,8 @@ export async function getStudentProfile(
     .select({
       id: guardian.id,
       fullName: guardian.fullName,
-      phone: guardian.phone,
+      // A linked parent always has a phone (NULL only on a merged parent, which has no links; #171).
+      phone: sql<string>`${guardian.phone}`,
       email: guardian.email,
       relationship: studentGuardian.relationship,
       isPrimary: studentGuardian.isPrimary,

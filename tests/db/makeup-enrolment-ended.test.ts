@@ -288,6 +288,13 @@ describe("rollback of 0140 (drizzle/down/0140_makeup_enrolment_ended_guard.sql)"
     const start = text.indexOf("$$", at) + 2;
     return text.slice(start, text.indexOf("$$;", start));
   };
+  /** The same for a function written as pg_get_functiondef prints it (`AS $function$ ... $function$;`). */
+  const fnBody = (file: string, name: string) => {
+    const text = readFileSync(path.join(DIR, file), "utf8");
+    const at = text.indexOf(`CREATE OR REPLACE FUNCTION ${name}(`);
+    const start = text.indexOf("$function$", at) + "$function$".length;
+    return text.slice(start, text.indexOf("$function$;", start));
+  };
   type State = { src: string; trigger: boolean; grant: boolean };
   const state = async (tx: postgres.TransactionSql): Promise<State> => {
     const [x] = await tx<State[]>`
@@ -308,9 +315,11 @@ describe("rollback of 0140 (drizzle/down/0140_makeup_enrolment_ended_guard.sql)"
     });
     if (out instanceof Error) throw out;
     const previous = body("0132_makeup_scheduling.sql", "makeup_credit_guard");
-    expect(out.before).toEqual({ src: body("0140_makeup_enrolment_ended_guard.sql", "makeup_credit_guard"), trigger: true, grant: false });
-    // 0132's body plus the lines marked `-- 0140` and their comment, nothing else.
-    const strip = (src: string) => src.replaceAll(/^.*-- 0140\n/gm, "").replaceAll(/^ *--.*\n/gm, "");
+    // 0153 (#171, newer) replaced the guard again: the live body is 0153's, which is 0140's plus the
+    // lines marked `-- 0153` and their comment.
+    expect(out.before).toEqual({ src: fnBody("0153_record_merge.sql", "public.makeup_credit_guard"), trigger: true, grant: false });
+    // 0132's body plus the lines marked `-- 0140` (and `-- 0153`) and their comments, nothing else.
+    const strip = (src: string) => src.replaceAll(/^.*-- 01(40|53)\n/gm, "").replaceAll(/^ *--.*\n/gm, "");
     expect(strip(previous)).toBe(previous);
     expect(strip(out.before.src)).toBe(previous);
     expect(out.down).toEqual({ src: previous, trigger: true, grant: false });
@@ -332,7 +341,7 @@ describe("rollback of 0140 (drizzle/down/0140_makeup_enrolment_ended_guard.sql)"
       expect(chain.split(UP_0140).length).toBe(2);
       expect(chain.indexOf(UP_0140)).toBeGreaterThan(chain.indexOf(UP_0139));
     }
-    // Through 0132 (whose down restores 0082's guard) and back: the guard ends as 0140's.
+    // Through 0132 (whose down restores 0082's guard) and back: the guard ends as 0153's (0140's plus the merge lines).
     const out = await ownerRolledBack(async (tx) => {
       // Older down scripts restore older audit action lists: rows other files committed go first.
       await dropAuditRowsOutside(tx, ROLLBACK_0132);
@@ -343,6 +352,6 @@ describe("rollback of 0140 (drizzle/down/0140_makeup_enrolment_ended_guard.sql)"
     });
     if (out instanceof Error) throw out;
     expect(out.at0131.src).toBe(body("0082_makeup_credits.sql", "makeup_credit_guard"));
-    expect(out.after.src).toBe(body("0140_makeup_enrolment_ended_guard.sql", "makeup_credit_guard"));
+    expect(out.after.src).toBe(fnBody("0153_record_merge.sql", "public.makeup_credit_guard"));
   });
 });

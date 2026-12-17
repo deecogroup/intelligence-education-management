@@ -35,6 +35,13 @@ export const TENANT_WIDE_BRANCH_TABLES: Record<string, { reason: string; branchC
       "manager's draft rights can check every branch (0051, #75); writes are branch-checked",
     branchCheckedWrites: true,
   },
+  record_merge: {
+    reason:
+      "merge log (0153, #171): a parent merge is tenant-level (branch_id NULL), so the permissive policy is the " +
+      "tenant one; reads are narrowed by a restrictive policy (student merges to the reader's branches) and " +
+      "the app role may only read (rows are written by the merge definers alone)",
+    branchCheckedWrites: false,
+  },
 };
 
 /**

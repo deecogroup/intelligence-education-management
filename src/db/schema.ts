@@ -337,7 +337,11 @@ export const auditLog = pgTable(
 // drizzle/0004_schema_v2_records.sql.
 // ---------------------------------------------------------------------------------------------
 
-export const STUDENT_STATUSES = ["lead", "enrolled", "left"] as const;
+/**
+ * `merged` (#171, migration 0153): a duplicate merged into another student (`merged_into_id`); set
+ * only by app_merge_students(), final, kept for history. Lists and searches leave it out.
+ */
+export const STUDENT_STATUSES = ["lead", "enrolled", "left", "merged"] as const;
 export type StudentStatus = (typeof STUDENT_STATUSES)[number];
 export const LEAVING_REASONS = ["finished", "moved", "unhappy", "price", "schedule", "other"] as const;
 export type LeavingReason = (typeof LEAVING_REASONS)[number];
@@ -807,6 +811,12 @@ export const student = pgTable(
     /** Tenant-defined fields (0005 "custom fields"), validated by slice A on every write. */
     customFields: jsonb("custom_fields").notNull().default(sql`'{}'::jsonb`),
     importJobId: uuid("import_job_id"),
+    /**
+     * The student this duplicate was merged into (#171, 0153); set with status `merged` by
+     * app_merge_students() only, never changed afterwards. Follow it to the kept record.
+     */
+    mergedIntoId: uuid("merged_into_id"),
+    mergedAt: timestamp("merged_at", { withTimezone: true }),
     version: version(),
     /**
      * Written-by transaction (trigger student_stamp_write_xact, 0019). Import undo (#31) treats
@@ -856,6 +866,17 @@ export const student = pgTable(
     check("student_custom_fields_check", sql`jsonb_typeof(${t.customFields}) = 'object'`),
     check("student_code_check", sql`btrim(${t.studentCode}) <> ''`),
     phoneCheck("student_phone_check", t.phone, true),
+    // #171 (0153): a merged student points at the kept one (never itself), and only a merged one does.
+    foreignKey({
+      name: "student_merged_into_fk",
+      columns: [t.tenantId, t.mergedIntoId],
+      foreignColumns: [t.tenantId, t.id],
+    }),
+    check(
+      "student_merged_check",
+      sql`(${t.status} = 'merged') = (${t.mergedIntoId} is not null) and (${t.mergedIntoId} is null) = (${t.mergedAt} is null) and ${t.mergedIntoId} is distinct from ${t.id}`,
+    ),
+    index("student_tenant_merged_into_idx").on(t.tenantId, t.mergedIntoId).where(sql`${t.mergedIntoId} is not null`),
   ],
 );
 
@@ -892,8 +913,12 @@ export const guardian = pgTable(
       .notNull()
       .references(() => tenant.id, { onDelete: "cascade" }),
     fullName: text("full_name").notNull(),
-    /** Normalised (src/lib/phone.ts); unique per tenant, the key for sibling linking. */
-    phone: text("phone").notNull(),
+    /**
+     * Normalised (src/lib/phone.ts); unique per tenant, the key for sibling linking. NULL only on a
+     * parent merged into another (#171, 0153, guardian_merged_check): the merge removes the phone
+     * that was not kept, so phone lookups never find an archived parent.
+     */
+    phone: text("phone"),
     email: text("email"),
     /**
      * The students import that created this guardian (0019, issue #31), set on INSERT only by
@@ -901,6 +926,12 @@ export const guardian = pgTable(
      * existing guardian. Undo deletes only guardians labelled with the job being undone.
      */
     importJobId: uuid("import_job_id"),
+    /**
+     * The parent this duplicate was merged into (#171, 0153); set by app_merge_parents() only,
+     * never changed afterwards. A merged parent has no phone, no children and no portal account.
+     */
+    mergedIntoId: uuid("merged_into_id"),
+    mergedAt: timestamp("merged_at", { withTimezone: true }),
     version: version(),
     lastWriteXact: lastWriteXact(),
     createdAt: createdAt(),
@@ -919,7 +950,18 @@ export const guardian = pgTable(
     index("guardian_tenant_import_job_idx")
       .on(t.tenantId, t.importJobId)
       .where(sql`${t.importJobId} is not null`),
-    phoneCheck("guardian_phone_check", t.phone),
+    phoneCheck("guardian_phone_check", t.phone, true),
+    foreignKey({
+      name: "guardian_merged_into_fk",
+      columns: [t.tenantId, t.mergedIntoId],
+      foreignColumns: [t.tenantId, t.id],
+    }),
+    // #171 (0153): a parent has a phone unless merged into another; merged ones point elsewhere.
+    check(
+      "guardian_merged_check",
+      sql`(${t.mergedIntoId} is null) = (${t.phone} is not null) and (${t.mergedIntoId} is null) = (${t.mergedAt} is null) and ${t.mergedIntoId} is distinct from ${t.id}`,
+    ),
+    index("guardian_tenant_merged_into_idx").on(t.tenantId, t.mergedIntoId).where(sql`${t.mergedIntoId} is not null`),
   ],
 );
 
@@ -8286,5 +8328,109 @@ export const activeStudentCount = pgTable(
     index("active_student_count_tenant_month_idx").on(t.tenantId, t.month),
     check("active_student_count_month_check", sql`${t.month} = date_trunc('month', ${t.month})::date`),
     check("active_student_count_student_count_check", sql`${t.studentCount} >= 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Merging duplicate records (issue #171, migration 0153; architecture.md §4 "Migrated: merging
+// duplicate records"). Slice A.
+// ---------------------------------------------------------------------------------------------
+
+/** What a merge joined: two students, or two parents (`guardian` rows). */
+export const RECORD_MERGE_KINDS = ["student", "guardian"] as const;
+export type RecordMergeKind = (typeof RECORD_MERGE_KINDS)[number];
+
+/**
+ * One merge of a duplicate into a kept record (#171). Append-only log written only by
+ * app_merge_students() / app_merge_parents() (the app has SELECT only); also the marker that lets
+ * those functions re-point the other slices' rows inside their own transaction (`merge_xact`,
+ * app_record_merge_moving()). Holds ids, the names of the fields taken from the merged record and
+ * counts of the rows moved; never values. A student merge is branch-scoped (both students are at
+ * `branch_id`); a parent merge has no branch.
+ */
+export const recordMerge = pgTable(
+  "record_merge",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<RecordMergeKind>().notNull(),
+    /** The students' branch (student merges); NULL for parent merges. */
+    branchId: uuid("branch_id"),
+    keptStudentId: uuid("kept_student_id"),
+    mergedStudentId: uuid("merged_student_id"),
+    keptGuardianId: uuid("kept_guardian_id"),
+    mergedGuardianId: uuid("merged_guardian_id"),
+    /** Field names (snake_case) whose value was taken from the merged record; never the values. */
+    fieldsFromMerged: text("fields_from_merged").array().notNull().default(sql`'{}'::text[]`),
+    /** Rows re-pointed per table, e.g. {"enrolment": 2, "message": 14}; counts only. */
+    moved: jsonb("moved").notNull().default(sql`'{}'::jsonb`),
+    mergedBy: uuid("merged_by").notNull(),
+    mergedAt: timestamp("merged_at", { withTimezone: true }).notNull().defaultNow(),
+    /** The merging transaction (the guards' marker, app_record_merge_moving()). */
+    mergeXact: xid8("merge_xact").notNull(),
+  },
+  (t) => [
+    unique("record_merge_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "record_merge_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    foreignKey({
+      name: "record_merge_kept_student_fk",
+      columns: [t.tenantId, t.keptStudentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
+    foreignKey({
+      name: "record_merge_merged_student_fk",
+      columns: [t.tenantId, t.mergedStudentId],
+      foreignColumns: [student.tenantId, student.id],
+    }),
+    foreignKey({
+      name: "record_merge_kept_guardian_fk",
+      columns: [t.tenantId, t.keptGuardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }),
+    foreignKey({
+      name: "record_merge_merged_guardian_fk",
+      columns: [t.tenantId, t.mergedGuardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }),
+    foreignKey({
+      name: "record_merge_merged_by_fk",
+      columns: [t.tenantId, t.mergedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    // A record is merged away once.
+    uniqueIndex("record_merge_tenant_merged_student_key")
+      .on(t.tenantId, t.mergedStudentId)
+      .where(sql`${t.mergedStudentId} is not null`),
+    uniqueIndex("record_merge_tenant_merged_guardian_key")
+      .on(t.tenantId, t.mergedGuardianId)
+      .where(sql`${t.mergedGuardianId} is not null`),
+    // "Merged from" on the kept record's profile.
+    index("record_merge_tenant_kept_student_idx")
+      .on(t.tenantId, t.keptStudentId)
+      .where(sql`${t.keptStudentId} is not null`),
+    index("record_merge_tenant_kept_guardian_idx")
+      .on(t.tenantId, t.keptGuardianId)
+      .where(sql`${t.keptGuardianId} is not null`),
+    // The guards' marker lookup inside the merging transaction.
+    index("record_merge_tenant_xact_idx").on(t.tenantId, t.mergeXact),
+    // A branch's merges, newest first; who merged (both also back their foreign keys).
+    index("record_merge_tenant_branch_idx").on(t.tenantId, t.branchId, t.mergedAt),
+    index("record_merge_tenant_merged_by_idx").on(t.tenantId, t.mergedBy),
+    check("record_merge_kind_check", sql`${t.kind} in (${inList(RECORD_MERGE_KINDS)})`),
+    check(
+      "record_merge_ids_check",
+      sql`case when ${t.kind} = 'student'
+            then ${t.keptStudentId} is not null and ${t.mergedStudentId} is not null and ${t.keptStudentId} <> ${t.mergedStudentId}
+                 and ${t.branchId} is not null and ${t.keptGuardianId} is null and ${t.mergedGuardianId} is null
+            else ${t.keptGuardianId} is not null and ${t.mergedGuardianId} is not null and ${t.keptGuardianId} <> ${t.mergedGuardianId}
+                 and ${t.branchId} is null and ${t.keptStudentId} is null and ${t.mergedStudentId} is null end`,
+    ),
+    check("record_merge_moved_check", sql`jsonb_typeof(${t.moved}) = 'object'`),
   ],
 );

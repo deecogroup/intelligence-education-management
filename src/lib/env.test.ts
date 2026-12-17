@@ -79,6 +79,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_MANUAL_DISCOUNTS: "yes" })).toThrow();
   });
 
+  it("switches record merging (#171) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_RECORD_MERGE).toBe("off");
+    expect(parseEnv({ FEATURE_RECORD_MERGE: "on" }).FEATURE_RECORD_MERGE).toBe("on");
+    expect(() => parseEnv({ FEATURE_RECORD_MERGE: "yes" })).toThrow();
+  });
+
   it("switches the substitute picker (#106) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_SUBSTITUTES).toBe("off");
     expect(parseEnv({ FEATURE_SUBSTITUTES: "on" }).FEATURE_SUBSTITUTES).toBe("on");

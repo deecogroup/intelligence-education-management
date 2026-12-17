@@ -79,6 +79,7 @@ jobs:
       FEATURE_VOUCHERS: "on"
       FEATURE_REFERRALS: "on"
       FEATURE_MANUAL_DISCOUNTS: "on"
+      FEATURE_RECORD_MERGE: "on"
       FEATURE_WEEKLY_CALENDAR: "on"
       FEATURE_TEACHER_AVAILABILITY: "on"
       FEATURE_LEAVE_REQUESTS: "on"
@@ -177,6 +178,11 @@ jobs:
         # through the app's own services, in the throwaway database only. Refuses a non-localhost database; the shared
         # seed and the tests are untouched.
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-manual-discounts.mts
+      - name: Add a duplicate student and parent pair (demo database only)
+        # #171: the shared seed has no duplicate records, so the merge screens would have nothing to compare. This adds
+        # a fake kept student and its duplicate at the first branch, each with its own parent (different phones), with
+        # fixed ids that scripts/design/demo-routes.mts names. Throwaway database only; refuses a non-localhost database.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-record-merge.mts
       - name: Add a ready data export (demo database only)
         # #181: the shared seed has only a failed export (the tests rely on that), so Settings → Data export would
         # show no "Sẵn sàng" row. This adds one ready export, written as the job writes it, in the throwaway

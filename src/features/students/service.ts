@@ -524,7 +524,8 @@ export async function updateGuardian(deps: StudentDeps, ctx: PermissionContext, 
   const links = await linksOf(tx, s.id);
   if (!links.some((l) => l.guardianId === input.guardianId)) return fail("students.guardian_not_linked");
   const [current] = await tx.select().from(guardian).where(eq(guardian.id, input.guardianId));
-  if (!current) return fail("not_found");
+  // A merged parent (#171: no phone, no children) is not edited; it is never linked, so not reached here.
+  if (!current || current.phone === null) return fail("not_found");
   if (current.version !== input.version) return fail("conflict.stale");
   const next = { fullName: input.fullName, phone: input.phone, email: input.email };
   const changed = GUARDIAN_FIELDS.filter((f) => (current[f] ?? null) !== (next[f] ?? null));
@@ -681,13 +682,15 @@ export type StudentForEdit = {
 export async function loadStudentForEdit(deps: StudentDeps, ctx: PermissionContext, id: string): Promise<StudentForEdit | null> {
   const { tx } = deps;
   const s = await readStudent(tx, id);
-  if (!s) return null;
+  // A merged student (#171) is not edited: its profile points at the kept record.
+  if (!s || s.status === "merged") return null;
   const guardians = await tx
     .select({
       id: guardian.id,
       version: guardian.version,
       fullName: guardian.fullName,
-      phone: guardian.phone,
+      // A linked parent always has a phone (NULL only on a merged parent, which has no links; #171).
+      phone: sql<string>`${guardian.phone}`,
       email: guardian.email,
       relationship: studentGuardian.relationship,
       isPrimary: studentGuardian.isPrimary,

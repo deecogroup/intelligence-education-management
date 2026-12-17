@@ -59,6 +59,8 @@ import { SETTING_KEYS } from "@/lib/settings/registry";
 import {
   COURSE_AUDIT_FIELDS,
   GUARDIAN_AUDIT_FIELDS,
+  GUARDIAN_MERGE_FIELDS,
+  STUDENT_MERGE_FIELDS,
   USER_AUDIT_FIELDS,
   STUDENT_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
@@ -1880,6 +1882,20 @@ export const AUDIT_METADATA_SCHEMAS = {
   },
   "data_export.failed": { errorCode: z.enum(DATA_EXPORT_ERRORS) },
   "data_export.downloaded": {},
+  // Merging duplicate records (0153, #171): ids and field names only, never values.
+  "student.merged": {
+    /** The record_merge row. */
+    mergeId: z.uuid(),
+    /** The student merged into the entry's student (now status `merged`). */
+    mergedStudentId: z.uuid(),
+    /** Empty when every value of the kept record was kept. */
+    fieldsFromMerged: z.array(z.enum(STUDENT_MERGE_FIELDS)).max(STUDENT_MERGE_FIELDS.length),
+  },
+  "guardian.merged": {
+    mergeId: z.uuid(),
+    mergedGuardianId: z.uuid(),
+    fieldsFromMerged: z.array(z.enum(GUARDIAN_MERGE_FIELDS)).max(GUARDIAN_MERGE_FIELDS.length),
+  },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

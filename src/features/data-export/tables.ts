@@ -127,6 +127,8 @@ export const DATA_EXPORT_TABLES = {
   promotion_course: exportAll,
   receipt: exportAll,
   receipt_counter: { kind: "exclude", reason: "internal" },
+  // #171 (0153): the merge log (ids, field names, counts): part of the records' history.
+  record_merge: exportAll,
   referral: exportAll,
   refund: exportAll,
   renewal: exportAll,
