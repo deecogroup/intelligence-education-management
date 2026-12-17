@@ -17,6 +17,7 @@ import type {
 } from "../../src/db/schema";
 import { fakeName } from "../../src/lib/fake/names";
 import { fakeStudents } from "../../src/lib/fake/people";
+import { fakePhone } from "../../src/lib/fake/phone";
 import { createRng, DEFAULT_SEED, deriveSeed, type Rng } from "../../src/lib/fake/random";
 
 /** Marks every generated person as fake wherever their name is shown. */
@@ -350,7 +351,14 @@ export type SeedRecords = {
   schedule: SeedSchedule;
   week4: SeedWeek4;
   pay: SeedPay;
+  guardianMerge: SeedGuardianMerge;
 };
+/**
+ * A parent entered twice (#171, 0153): two parent records linked to no student, merged by the owner
+ * (app_merge_parents), so record_merge has a row in every center. Not part of `guardians`: the merged
+ * record is archived (no phone) and neither has children, so no list of the seeded families changes.
+ */
+export type SeedGuardianMerge = { kept: SeedGuardian; merged: SeedGuardian };
 /**
  * Teacher pay and waiting lists (#116, 0087), in both branches. Rates: the login teacher at both
  * branches (a center-wide rate is one row per branch), the other two at their branch (one by level,
@@ -989,9 +997,16 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
   );
   const week4 = makeWeek4(t, [b1, b2], users, courses, guardians, students, studentGuardians, enrolments, payments);
   const pay = makePay(t, [b1, b2], courses, students, schedule);
+  // Fixed values, no rng draw, so every other seeded value stays as it was.
+  const duplicateName = `Phụ huynh nhập hai lần ${FAKE_MARK}`;
+  const guardianMerge: SeedGuardianMerge = {
+    kept: { id: recId(t, RECORD_KIND.guardian, 9001), fullName: duplicateName, phone: fakePhone(990_000 + (t === "a" ? 0 : 10)) },
+    merged: { id: recId(t, RECORD_KIND.guardian, 9002), fullName: duplicateName, phone: fakePhone(990_001 + (t === "a" ? 0 : 10)) },
+  };
   return {
     week4,
     pay,
+    guardianMerge,
     growth: {
       promotions,
       discounts,

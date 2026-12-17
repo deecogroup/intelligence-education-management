@@ -25,7 +25,7 @@ import { CLEAR_0148, DOWN_0148, REAPPLY_0148, ROLLBACK_0148, UP_0148 } from "./r
 import { CLEAR_0149, DOWN_0149, REAPPLY_0149, ROLLBACK_0149, UP_0149 } from "./rollback-0149";
 import { CLEAR_0151, DOWN_0151, REAPPLY_0151, ROLLBACK_0151, UP_0151 } from "./rollback-0151";
 import { DOWN_0152, REAPPLY_0152, ROLLBACK_0152, UP_0152 } from "./rollback-0152";
-import { REAPPLY_0154, ROLLBACK_0154 } from "./rollback-0154";
+import { REAPPLY_0153, ROLLBACK_0153 } from "./rollback-0153";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -460,9 +460,9 @@ describe("rollback of 0152", () => {
       await owner.end({ timeout: 5 });
     }
     expect(out).toEqual({ refused: "refused", down: false, typeListBack: true, up: true, at0144: false, last: true });
-    // 0154 (consent withdrawal, #175, idx 119) is newer: rolled back first, re-applied last.
-    expect(ROLLBACK_0152).toBe(`${ROLLBACK_0154}\n${DOWN_0152}`);
-    expect(REAPPLY_0152).toBe(`${UP_0152}\n${REAPPLY_0154}`);
+    // 0153 (merging duplicate records, #171, idx 119) is newer: ROLLBACK_0152 runs it first.
+    expect(ROLLBACK_0152).toBe(`${ROLLBACK_0153}\n${DOWN_0152}`);
+    expect(REAPPLY_0152).toBe(`${UP_0152}\n${REAPPLY_0153}`);
     expect(ROLLBACK_0151).toBe(`${ROLLBACK_0152}\n${CLEAR_0151}\n${DOWN_0151}`);
     expect(REAPPLY_0151).toBe(`${UP_0151}\n${REAPPLY_0152}`);
     expect(ROLLBACK_0149).toBe(`${ROLLBACK_0151}\n${CLEAR_0149}\n${DOWN_0149}`);

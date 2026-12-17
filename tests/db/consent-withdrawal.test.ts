@@ -344,6 +344,40 @@ describe("app_portal_change_consent: a parent for their own children (#175 AC2-A
     expect(r.written).toEqual([]);
   });
 
+  it("ignores and refuses a merged student record (#171); the merged record cannot be linked back", async () => {
+    const r = await inRolledBack(anon(), async (tx) => {
+      const sibling = await addSibling(tx);
+      await ages(tx, { [child]: MINOR_DOB });
+      // As the owner: the sibling is merged into the seeded child (it becomes status 'merged'; its
+      // parent and portal links move to the kept record). Linking it back is refused, so the
+      // definers' lead/enrolled rule is a second line of defence.
+      const v = async (id: string) => (await rows<{ v: number }>(tx, sql`select version as v from student where id = ${id}`))[0].v;
+      await tx.execute(sql`select * from app_merge_students(${child}::uuid, ${sibling}::uuid, ${await v(child)}::int, ${await v(sibling)}::int, '{}'::jsonb)`);
+      const relinkParent = await failsHere(tx, sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship, is_primary)
+                                                   values (${A.id}, ${sibling}, ${guardianId}, 'mother', false)`);
+      const relinkAccount = await failsHere(tx, sql`insert into portal_account_student (tenant_id, portal_account_id, student_id)
+                                                    values (${A.id}, ${portal.id}, ${sibling})`);
+      const [st] = await rows<{ status: string }>(tx, sql`select status from student where id = ${sibling}`);
+      await setRequestContext(tx, anon());
+      const listed = (await rows<SettingsRow>(tx, settings(portal.id))).map((x) => x.student_id);
+      const ids = await visibleIds(tx, portal.id);
+      const codes = [
+        (await failsHere(tx, change(portal.id, sibling, "messages", "withdrawn"))).code,
+        (await failsHere(tx, change(portal.id, sibling, "portal", "granted"))).code,
+      ];
+      return { sibling, status: st.status, relink: [relinkParent.constraint ?? relinkParent.code, relinkAccount.code], listed, ids, codes, written: await portalRows(tx) };
+    });
+    expect(r.status).toBe("merged");
+    expect(r.relink).toEqual(["student_merged_target", "42501"]);
+    // The kept child stays listed and visible; the merged record is neither.
+    expect(r.listed).toContain(child);
+    expect(r.listed).not.toContain(r.sibling);
+    expect(r.ids).toContain(child);
+    expect(r.ids).not.toContain(r.sibling);
+    expect(r.codes).toEqual(["P0002", "P0002"]);
+    expect(r.written).toEqual([]);
+  });
+
   it("rejects data_use, unknown scopes and decisions, and long wording labels (22023)", async () => {
     const r = await inRolledBack(anon(), async (tx) => {
       const bad = [
@@ -570,7 +604,7 @@ describe("rollback of 0154 (drizzle/down/0154_consent_withdrawal.sql)", () => {
     expect(msgs[2]).toMatch(/audit_log has consent.withdrawn entries/);
   });
 
-  it("restores 0152's state and the up file re-applies it", async () => {
+  it("restores 0153's state and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
       await dropAuditRowsOutside(tx, DOWN_0154);

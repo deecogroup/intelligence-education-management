@@ -1157,6 +1157,8 @@ describe("staff policies unchanged", () => {
     const by = Object.fromEntries(r.map((x) => [`${x.t}.${x.p}`, `${x.permissive} ${x.cmd} ${x.roles.join(",")}`]));
     expect(by).toEqual({
       "consent_record.consent_record_insert": "PERMISSIVE INSERT public",
+      // 0153 (#171): a merge (owner role, its record_merge row in the transaction) re-points records.
+      "consent_record.consent_record_merge_update": "PERMISSIVE UPDATE iem_owner",
       "consent_record.consent_record_owner_insert": "RESTRICTIVE INSERT iem_owner",
       "consent_record.consent_record_owner_select": "RESTRICTIVE SELECT iem_owner",
       "consent_record.consent_record_select": "PERMISSIVE SELECT public",
@@ -1338,6 +1340,16 @@ describe("SECURITY DEFINER inventory", () => {
       // available (absent, excused) as the system actor of the session's branch (context switched
       // and put back); returns ids, outcome, kind and the mark only.
       "app_makeup_credit_sync_places(p_class_session_id uuid, p_student_ids uuid[])",
+      // 0153 (#171): merging duplicate records, for a signed-in owner or branch manager whose branches
+      // hold both records (and, for parents, every child of both; refused first otherwise); re-points
+      // the other slices' rows in the caller's transaction under its row security, past the guards
+      // only through the record_merge marker of that transaction; returns ids, field names, counts.
+      "app_merge_parents(p_keep_id uuid, p_merge_id uuid, p_keep_version integer, p_merge_version integer, p_choices jsonb)",
+      // 0153 (#171 review): whether the merged record has rows at a branch the caller does not hold, for
+      // the same callers (refused first otherwise); counts them with the 0011 widening (every branch,
+      // role owner; context put back) and returns only a boolean, never an id, count or branch.
+      "app_merge_rows_elsewhere(p_kind text, p_id uuid)",
+      "app_merge_students(p_keep_id uuid, p_merge_id uuid, p_keep_version integer, p_merge_version integer, p_choices jsonb)",
       // 0033_message_render: the worker's fan-out targets and render values (system actor only).
       "app_message_family_guardians(p_message_id uuid)",
       // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).
@@ -1716,6 +1728,12 @@ describe("SECURITY DEFINER inventory", () => {
     // Added by 0149_referral_rewards (#149): pinned, callable by the app (system actor only), writing.
     expect(r.filter((x) => x.name.startsWith("app_referral_reward_pending(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
       [pinned, true, "v"],
+    ]);
+    // Added by 0153 (#171): pinned, callable by the app, volatile (writing, or switching the context), not by PUBLIC.
+    expect(r.filter((x) => x.name.startsWith("app_merge_")).map((f) => [f.name.split("(")[0], f.config, f.app, f.pub, f.volatility])).toEqual([
+      ["app_merge_parents", pinned, true, false, "v"],
+      ["app_merge_rows_elsewhere", pinned, true, false, "v"],
+      ["app_merge_students", pinned, true, false, "v"],
     ]);
     // Added by 0147_placement_tests (#165): pinned, callable by the app, read-only (stable).
     expect(r.filter((x) => x.name.startsWith("app_teacher_placement_tests(")).map((f) => [f.config, f.app, f.volatility])).toEqual([

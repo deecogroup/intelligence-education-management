@@ -28,7 +28,8 @@ export function defaultOfferSelection(waitingInQueueOrder: readonly { id: string
 export type CandidateFacts = {
   studentBranchId: string;
   classBranchId: string;
-  studentStatus: "lead" | "enrolled" | "left";
+  /** `merged` (#171) is refused like `left`. */
+  studentStatus: "lead" | "enrolled" | "left" | "merged";
   alreadyWaiting: boolean;
   /** An open place on the class roster (not left yet). */
   onRoster: boolean;

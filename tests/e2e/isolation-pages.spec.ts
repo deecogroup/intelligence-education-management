@@ -75,6 +75,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/students/[studentId]/edit": { action: "write", resource: "students" },
   "/staff/students/[studentId]/enrol": { action: "write", resource: "enrolments" },
   "/staff/students/[studentId]/absences": { action: "write", resource: "students" },
+  // Merging duplicate records (issue #171, behind FEATURE_RECORD_MERGE): the owner and branch managers of the branch; sales, accountants, HR and teachers are refused (AC4).
+  "/staff/students/[studentId]/merge": { action: "write", resource: "record_merge" },
   // Payment schedule of an enrolment (issue #83): the tuition roles of the branch; HR and
   // teachers are refused (AC6).
   "/staff/students/[studentId]/enrolments/[enrolmentId]": { action: "read", resource: "tuition" },
@@ -227,6 +229,7 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   "/staff/students/[studentId]/edit": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/enrol": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/students/[studentId]/absences": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
+  "/staff/students/[studentId]/merge": SEED.A.records.students.find((s) => s.branchId === SEED.A.branches[0].id)!.id,
   "/staff/courses/[courseId]/syllabus": SEED.A.records.courses[0].id,
   // Offered at both branches (the seed's first course): every renewal reader has a branch where it is offered.
   "/staff/courses/[courseId]/renewal": SEED.A.records.courses[0].id,

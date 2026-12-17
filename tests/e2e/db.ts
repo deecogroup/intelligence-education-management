@@ -4420,3 +4420,91 @@ export async function deleteDiscountFixture(t: SeedCenter, f: ScheduleFixture | 
     }
   });
 }
+
+// ---- Merge duplicate records (#171) ----
+
+export type MergeFixture = {
+  keptId: string;
+  dupId: string;
+  keptName: string;
+  dupName: string;
+  keptCode: string;
+  dupCode: string;
+  keptGuardianId: string;
+  dupGuardianId: string;
+  keptPhone: string;
+  dupPhone: string;
+};
+
+/**
+ * A fake duplicate pair at `branchId` as the owner: two students (different name, school and grade; the duplicate has
+ * one enrolment) each with its own parent (different phones). Names carry `tag`; remove with deleteMergeFixtures(tag).
+ */
+export async function insertMergeFixture(t: SeedCenter, input: { tag: string; branchId: string; keptPhone: string; dupPhone: string }): Promise<MergeFixture> {
+  return asOwner(t, async (tx) => {
+    const { tag, branchId } = input;
+    const [{ codes }] = (await tx.execute(sql`select app_next_student_codes(2) as codes`)) as unknown as { codes: string[] }[];
+    const keptName = `Học Viên Gộp ${tag} A (Mẫu)`;
+    const dupName = `Học Viên Gộp ${tag} B (Mẫu)`;
+    const student = async (code: string, name: string, school: string, grade: string) =>
+      ((await tx.execute(sql`insert into student (tenant_id, branch_id, student_code, full_name, status, date_of_birth, school, grade)
+        values (${t.id}, ${branchId}, ${code}, ${name}, 'enrolled', '2016-05-01', ${school}, ${grade}) returning id`)) as unknown as { id: string }[])[0].id;
+    const guardian = async (name: string, phone: string) =>
+      ((await tx.execute(sql`insert into guardian (tenant_id, full_name, phone) values (${t.id}, ${name}, ${phone}) returning id`)) as unknown as { id: string }[])[0].id;
+    const keptId = await student(codes[0], keptName, "Trường Tiểu học Mẫu A", "4");
+    const dupId = await student(codes[1], dupName, "Trường Tiểu học Mẫu B", "5");
+    const keptGuardianId = await guardian(`Phụ Huynh Gộp ${tag} A (Mẫu)`, input.keptPhone);
+    const dupGuardianId = await guardian(`Phụ Huynh Gộp ${tag} B (Mẫu)`, input.dupPhone);
+    for (const [s, g] of [[keptId, keptGuardianId], [dupId, dupGuardianId]]) {
+      await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship, is_primary) values (${t.id}, ${s}, ${g}, 'mother', true)`);
+    }
+    await insertEnrolmentWithPrice(tx, t, dupId, branchId, null);
+    return { keptId, dupId, keptName, dupName, keptCode: codes[0], dupCode: codes[1], keptGuardianId, dupGuardianId, keptPhone: input.keptPhone, dupPhone: input.dupPhone };
+  });
+}
+
+export type MergeState = {
+  students: { id: string; status: string; mergedIntoId: string | null; fullName: string; school: string | null; grade: string | null; enrolments: number }[];
+  guardians: { id: string; mergedIntoId: string | null; phone: string | null; students: number }[];
+};
+
+/** The stored state of the pair's students and parents, as the owner. */
+export async function mergeStateOf(t: SeedCenter, f: MergeFixture): Promise<MergeState> {
+  return asOwner(t, async (tx) => {
+    const students = (await tx.execute(sql`select s.id::text, s.status, s.merged_into_id::text as "mergedIntoId", s.full_name as "fullName", s.school, s.grade,
+        (select count(*)::int from enrolment e where e.student_id = s.id) as enrolments
+      from student s where s.id in (${f.keptId}, ${f.dupId}) order by s.student_code`)) as unknown as MergeState["students"];
+    const guardians = (await tx.execute(sql`select g.id::text, g.merged_into_id::text as "mergedIntoId", g.phone,
+        (select count(*)::int from student_guardian sg where sg.guardian_id = g.id) as students
+      from guardian g where g.id in (${f.keptGuardianId}, ${f.dupGuardianId}) order by g.full_name`)) as unknown as MergeState["guardians"];
+    return { students, guardians };
+  });
+}
+
+/** Removes the merge fixtures of `tag` (and the merge records and audit entries they left), as the database owner. */
+export async function deleteMergeFixtures(t: SeedCenter, tag: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed for clean-up (see .env.example)");
+  const tables = ["audit_log", "record_merge", "notification", "message", "consent_record", "enrolment_price", "enrolment", "student_guardian", "guardian", "student"];
+  await withRlsLifted(ownerUrl, tables, async (q) => {
+    for (const table of ["audit_log", "record_merge", "message", "consent_record", "student", "guardian", "student_guardian", "enrolment"]) await q.unsafe(`alter table ${table} disable trigger user`);
+    const like = `%Gộp ${tag}%`;
+    const students = (await q`select id::text from student where tenant_id = ${t.id} and full_name like ${like}`) as unknown as { id: string }[];
+    const guardians = (await q`select id::text from guardian where tenant_id = ${t.id} and full_name like ${like}`) as unknown as { id: string }[];
+    const sids = students.map((s) => s.id);
+    const gids = guardians.map((g) => g.id);
+    if (sids.length > 0 || gids.length > 0) {
+      const eids = ((await q`select id::text from enrolment where tenant_id = ${t.id} and student_id = any(${sids}::uuid[])`) as unknown as { id: string }[]).map((e) => e.id);
+      await q`delete from audit_log where tenant_id = ${t.id} and (entity_id = any(${[...sids, ...gids, ...eids]}::text[]) or data::text like any(${[...sids, ...gids].map((i) => `%${i}%`)}))`;
+      await q`delete from record_merge where tenant_id = ${t.id} and (kept_student_id = any(${sids}::uuid[]) or merged_student_id = any(${sids}::uuid[]) or kept_guardian_id = any(${gids}::uuid[]) or merged_guardian_id = any(${gids}::uuid[]))`;
+      await q`delete from message where tenant_id = ${t.id} and student_id = any(${sids}::uuid[])`;
+      await q`delete from consent_record where tenant_id = ${t.id} and student_id = any(${sids}::uuid[])`;
+      await q`delete from enrolment_price where tenant_id = ${t.id} and enrolment_id = any(${eids}::uuid[])`;
+      await q`delete from enrolment where tenant_id = ${t.id} and id = any(${eids}::uuid[])`;
+      await q`delete from student_guardian where tenant_id = ${t.id} and (student_id = any(${sids}::uuid[]) or guardian_id = any(${gids}::uuid[]))`;
+      await q`delete from student where tenant_id = ${t.id} and id = any(${sids}::uuid[])`;
+      await q`delete from guardian where tenant_id = ${t.id} and id = any(${gids}::uuid[])`;
+    }
+    for (const table of ["audit_log", "record_merge", "message", "consent_record", "student", "guardian", "student_guardian", "enrolment"]) await q.unsafe(`alter table ${table} enable trigger user`);
+  });
+}

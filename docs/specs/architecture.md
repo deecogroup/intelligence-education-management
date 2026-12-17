@@ -379,7 +379,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`), `signed_out_ip_hit` (#361, `0124`, ADR `0017`; platform-wide, no `tenant_id`: signed-out requests per client IP key across all centers, written only by `app_signed_out_ip_hit()` (anonymous actor of a center) and cleaned only by `app_signed_out_ip_cleanup()` (system, no tenant); called only from `src/lib/auth/`), `data_export` (#181, `0149`, ADR `0018`; the owner's export requests, written by the owner (request) and the export and cleanup jobs as `system`; which tables an export holds is `src/features/data-export/tables.ts`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
-| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`), `getCashMonths` (`src/features/finance-reports/cash-service.ts`, the cash report's own aggregate per month and branch; #156) and `getDiscountMonths` (`src/modules/records/discounts.ts`, promotion and voucher discount lines per month and branch, defaults row 282; #156, reused by #166; voucher lines since `0148`) (finance roles only) |
+| **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `record_merge` (the merge log of duplicate students and parents, written only by `app_merge_students()` / `app_merge_parents()`, which also re-point other slices' rows through the merge marker, `0153`, #171), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `previewStudentMerge` / `mergeStudents` / `previewGuardianMerge` / `mergeGuardians` (owner and branch managers; `app_student_merge_conflicts`, `app_guardian_merge_conflicts`, #171, `0153`), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`), `getCashMonths` (`src/features/finance-reports/cash-service.ts`, the cash report's own aggregate per month and branch; #156) and `getDiscountMonths` (`src/modules/records/discounts.ts`, promotion and voucher discount lines per month and branch, defaults row 282; #156, reused by #166; voucher lines since `0148`) (finance roles only) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`; make-up scheduling `0132`, #126: B's `src/features/makeup-credits/scheduling.ts` books credits through C's `src/features/classes/makeup-places.ts` and `src/features/room-bookings/` functions, never by writing `class_enrolment` or `room_booking` itself), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()` and, for students confirmed for a next-level class, `app_renewal_open_next_level()` (#146, `0125`), marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`), `app_portal_student_homework` (the portal home's homework due, #377, `0146`); `app_portal_consent_settings`, `app_portal_change_consent` (consent withdrawal and granting again in the portal, #175, `0154`, ADR `0010` §5; they write slice A's `consent_record`, as #45's `app_portal_record_consent` does); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `getNextLevelProposal` / `listNextLevelDue` / `confirmNextLevel` (#146, `0125`: the next-level proposal is computed on read; a confirmed one is a planned class with `class.preceding_class_id`, the only writer of that column, and its waiting list), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it); #139 (`0133`) gathers the log into `schedule_notice` / `schedule_notice_change` (Platform-written by the definer `app_schedule_notice_collect` for the `schedule.notices` job, branch-scoped) and marks the portal timetable through `app_portal_session_changes`, `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
 | **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `placement_test` (a lead booked into a C `room_booking` with purpose `placement_test`, insert-only; its result is a B `assessment` with `placement_test_id`, written only by B's `src/features/assessments/placement.ts`; #165, `0147`), `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral` (rewarded only by D's `app_referral_reward_pending()` job, which also creates the reward `voucher` and a `follow_up_task` of kind `referral` in A's table; #149, `0149`), `voucher` (`used_count` raised only by A's `enrolment_discount_guard` when a voucher line is saved, `0148`, #148; the app never updates it itself), `enrolment_gift`, `discount_request` (see `defaults.md` #36, #65; decided only by `app_discount_request_decide()`, which as the deciding user also writes slice A's `enrolment_price` revision and `enrolment_discount` lines of an approval: the one place D's code changes a price, through a database function that A's guards check; 0151, #147), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `getPendingDiscounts` (`app_enrolment_discount_pending`, #147, `0151`: enrolments with a waiting manual discount, no amount; tuition readers of the branch; the only way A's enrolment page and payment schedule learn "price pending"), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions (money section #156: `getEarnedTuitionMonths`, `getCashMonths`, `getDiscountMonths`, `listOverdueFigures`; §4 "Planned: owner money overview"), `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
@@ -12446,8 +12446,8 @@ four `data_export.*` actions. Rollback `drizzle/down/0152_data_export.sql` (refu
 is queued, running or ready, a `data_export_ready` staff message exists or a `data_export.*` audit
 entry exists; restores 0151's audit action list); `ROLLBACK_0151` runs `ROLLBACK_0152` first and
 `REAPPLY_0151` (= `UP_0151` + `REAPPLY_0152`) re-applies it last (`tests/db/rollback-0152.ts`).
-0154 (consent withdrawal, #175, idx 119) is newer: `ROLLBACK_0152` runs `ROLLBACK_0154` first and
-`REAPPLY_0152` (= `UP_0152` + `REAPPLY_0154`) re-applies it last.
+0153 (merging duplicate records, #171, idx 119) is newer: `ROLLBACK_0152` runs `ROLLBACK_0153` first
+and `REAPPLY_0152` (= `UP_0152` + `REAPPLY_0153`) re-applies it last (0154 is reached through 0153).
 0151 does not replace `app_staff_message_recipient` or the staff message type list.
 Tests: `tests/db/data-export.test.ts` (policies, guard, one in progress, the 24 hours, the email's
 recipient check, `withTenantSnapshot`, rollback), `tests/db/data-export-tables.test.ts` (the
@@ -12562,7 +12562,195 @@ is `bytea` without being omitted.
    hashes are not in any file (AC2); the requester-demoted case; `too_large`; the audit entries
    (AC3); 403 for every other role on the action, the page and the download (AC4); cleanup.
 
+### Migrated: merging duplicate records (issue #171, `drizzle/0153_record_merge.sql`)
+
+Slice A. The owner or a branch manager merges two records of the same student, or of the same parent,
+into the one they keep. Defaults rows 16, 74 and 372-377. Behind `FEATURE_RECORD_MERGE`
+(`src/features/record-merge/flag.ts`, off by default; the database part is always in place). Undo is
+out of scope (the down script refuses once a merge exists).
+
+Journal idx 119, tag `0153_record_merge` (`when` 1797120000000, after `0152_data_export`, idx 118;
+0150 is not used). Snapshot `0153_snapshot.json` chained after `0152_snapshot.json`; the audit action
+list is 0152's plus `student.merged` and `guardian.merged` (not restricted: ids and field names
+only). Rollback `drizzle/down/0153_record_merge.sql`; `ROLLBACK_0152` runs `ROLLBACK_0153` first and
+`REAPPLY_0152` (= `UP_0152` + `REAPPLY_0153`) re-applies it last (`tests/db/rollback-0153.ts`).
+0154 (consent withdrawal, #175, idx 120) is newer: `ROLLBACK_0153` = `ROLLBACK_0154` + `CLEAR_0153`
++ `DOWN_0153` and `REAPPLY_0153` = `UP_0153` + `REAPPLY_0154` (pending deferred checks are fired by
+`ROLLBACK_0154`). The down script refuses once anything was merged; the seed merges one pair of childless parents per
+center (`seedGuardianMerge`, so `record_merge` has rows for the isolation suites), which
+`CLEAR_0153` removes before the down script in the test chains. `record_merge` is a tenant-wide
+table in the branch catalog (`TENANT_WIDE_BRANCH_TABLES`): parent merges have no branch; reads are
+narrowed by the restrictive select policy. Tests: `tests/db/record-merge.test.ts`.
+
+**Schema.**
+
+- `student.status` gains `merged`; `student.merged_into_id` (FK to the kept student) and `merged_at`;
+  `student_merged_check` (merged exactly when `merged_into_id` is set, never itself). Lists, searches,
+  duplicate checks and pickers leave `merged` out; a merged student's profile redirects to the kept one.
+- `guardian.merged_into_id`, `merged_at`; `guardian.phone` is NULL exactly when merged
+  (`guardian_merged_check`), so no phone lookup (sibling link, portal sign-in, inbound matching) finds
+  a merged parent and the kept parent can take the merged one's phone. Code reading a parent through a
+  `student_guardian` link may treat the phone as set (a merged parent has no links).
+- `record_merge` (slice A, branch-scoped for student merges, `branch_id` NULL for parent merges):
+  `kind` (`RECORD_MERGE_KINDS`), the two student or the two guardian ids, `fields_from_merged`
+  (snake_case names of the fields taken from the merged record, never values), `moved` (rows
+  re-pointed per table), `merged_by`, `merged_at`, `merge_xact`. Read by the student-records roles of
+  the branch (`record_merge_select`); written only by the two merge definers (no INSERT grant; insert
+  policy: owner role, signed-in owner or branch manager, this transaction); never updated after its
+  transaction, never deleted. Exported by the data export.
+
+**How a merge re-points other slices' rows.** The two definers below write a `record_merge` row first;
+`app_record_merge_from(kind, id)`, `app_record_merge_into(kind, id)` and `app_record_merge_moves(old,
+new, column, kind)` are true only for the owner role (inside a definer) in the transaction that wrote
+the row naming those records (INVOKER on purpose; an app statement is never the owner role, and the app
+has no UPDATE grant on any student or parent column). With it:
+
+- the guards that keep a row's student or parent fixed return early when only that column moves from
+  the merged record to the kept one: `attendance_guard`, `follow_up_task_guard`, `makeup_credit_guard`,
+  `renewal_guard`, `lead_stamp`, `waiting_list_entry_guard`, `message_guard`, `referral_guard`, and the
+  two that keep a row at its student's branch, `enrolment_student_branch_guard` and
+  `absence_report_guard` (a branch transfer leaves the old enrolments and absence reports at the old
+  branch, 0060 and 0067; the merge re-points them as they are, branch unchanged) (bodies of 0152 + the
+  "0153" lines; carry them into any later replacement);
+- policies admit the re-pointing: `lead_stage_event.append_only_update` and `lead_stage_event_read_owner`,
+  `lead.lead_no_delete` (the merged lead row when the kept student has one),
+  `makeup_credit_withheld_update`, `message_update`, `consent_record_visible_student` (WITH CHECK) and
+  the new `consent_record_merge_update` (`TO iem_owner`);
+- the composite keys that carry `student_id` are `DEFERRABLE INITIALLY IMMEDIATE`
+  (`class_enrolment_enrolment_fk`, `class_enrolment_makeup_credit_fk`, `attendance_class_enrolment_fk`,
+  `follow_up_task_enrolment_fk`, `makeup_credit_enrolment_fk`, `makeup_credit_withheld_enrolment_fk`,
+  `renewal_enrolment_fk`, `renewal_renewed_enrolment_fk`, `renewal_unlinked_enrolment_fk`,
+  `lead_stage_event_lead_fk`, `referral_lead_fk`, `placement_test_lead_fk`,
+  `assessment_placement_test_fk`); `app_merge_students` defers them, re-points parents and children,
+  and sets them `IMMEDIATE` before it returns. Every other statement is checked as before.
+- `student_merge_guard` / `guardian_merge_guard`: only a merge sets `merged`; a merged row never
+  changes again (write stamps aside); a merged record cannot be inserted.
+- `app_refuse_merged_record` (enrolment and `student_guardian` inserts): 23514
+  `student_merged_target` / `guardian_merged_target`.
+- `app_student_leaving_track` ignores the change to `merged` (no fake return or leaving).
+
+**Nothing is left behind: a branch manager cannot merge a record with rows elsewhere (review of
+#492, option (a)).** The definers re-point rows under the caller's row security, so a branch manager
+would move only the rows at their branches and leave the rest (a transferred student's old enrolments
+with their payments, messages, referrals) on the archived record, where no profile shows them.
+`app_merge_rows_elsewhere(kind, id) RETURNS boolean` (`SECURITY DEFINER`, read-only; owner or branch
+manager `user` actor, else 42501 `record_merge_role`; a record the caller cannot see: false) counts,
+for every table the merge re-points, the rows naming the merged record twice: as the caller sees them
+(the owner role in the caller's context, as the merge does) and with the 0011 widening (every branch
+of the tenant and role `owner`, `app.tenant_id` untouched, the caller's `app.role` and
+`app.branch_ids` restored before returning). It returns only whether the two differ (no id, count or
+branch leaves it). The conflict readers report it as the block `other_branch_rows` (no ref id);
+`app_merge_students` raises 23514 `student_merge_other_branch_rows` through them and
+`app_merge_parents` raises 23514 `guardian_merge_other_branch_rows`, before anything moves. For the
+owner the two counts are always equal. The rule for parents ("every child in your branches") still
+applies first (42501). Defaults row 377.
+
+**What moves.** Student merge: parent links (a parent of both keeps the kept link; the kept student's
+primary parent stays primary), consent records, enrolments (payments, receipts, `enrolment_price`,
+`enrolment_discount`, overdue state, refunds, transfers and pauses hang off the enrolment ids and are
+not touched; restricted tables are not read), class places, attendance, make-up credits and withheld
+marks, renewals, follow-up tasks, the lead pipeline (stage history, placement tests, referral; the
+merged lead row is deleted when the kept student has a lead, otherwise it moves), assessments, absence
+reports and conversations, waiting list entries (a duplicate waiting entry for the same class is
+withdrawn), messages (one whose idempotency key would collide with the kept student's copy stays on the
+merged record), the student's own portal account (closed when the kept student has one: disabled,
+phone cleared, links removed) and parents' portal links. Kept on the merged record: `import_row`,
+`student_former_branch`, `student_leaving`, audit entries. Parent merge: child links (a child of both
+keeps the kept link, primary when either was), consent records, the portal account (moves, or is closed
+and its children added to the kept parent's account), messages (same collision rule), absence
+conversations, inbound messages, referrals given.
+
+**Contract for the builder (#171).** Slice A, `src/features/record-merge/` (service, actions, types),
+behind `recordMergeEnabled()` (off: `not_found`). Permission resource `record_merge` in
+`src/lib/permissions/map.ts`: read and write `{ owner: "all", branch_manager: "branch" }`; sales,
+accountant, HR and teacher get 403 (`auth.forbidden`, audited `permission.denied`) before any lookup
+(AC4). Add the resource to the e2e page walk. Every function runs in one `withTenant` (ADR 0007).
+
+```ts
+type RecordMergeKind = "student" | "guardian"; // RECORD_MERGE_KINDS
+type MergeChoice = "kept" | "merged";
+// STUDENT_MERGE_FIELDS / GUARDIAN_MERGE_FIELDS (src/lib/audit/actions.ts), snake_case = the SQL keys.
+type StudentMergeChoices = Partial<Record<StudentMergeField, MergeChoice>>;   // missing = "kept"
+type GuardianMergeChoices = Partial<Record<GuardianMergeField, MergeChoice>>; // phone required when the phones differ
+
+type MergeConflict = { code: string; severity: "block" | "choose" | "notice"; refId: string | null };
+// student codes: block not_found | already_merged | branch_mismatch | other_branch_rows (no ref) | same_class (ref class) | both_referred (ref referral);
+//                notice both_leads | both_portal_accounts (ref the merged one's account) | waiting_list_duplicate (ref class) | shared_guardian (ref guardian)
+// guardian codes: block not_found | already_merged | other_branch_rows (no ref); choose phone; notice both_portal_accounts | shared_child (ref student)
+
+type MergeFieldRow = { field: StudentMergeField | GuardianMergeField; kept: string | null; merged: string | null; same: boolean };
+type StudentMergePreview = {
+  kept: { id: string; version: number; studentCode: string; status: StudentStatus; branchId: string };
+  merged: { id: string; version: number; studentCode: string; status: StudentStatus; branchId: string };
+  fields: MergeFieldRow[];          // the side-by-side rows, in STUDENT_MERGE_FIELDS order (display values: dates as ISO, enums as keys, custom fields as their labels/values)
+  counts: { kept: MergeCounts; merged: MergeCounts }; // enrolments, classPlaces, attendance, messages, parents, consents (counts only, no money)
+  conflicts: MergeConflict[];       // select * from app_student_merge_conflicts(keptId, mergedId)
+  canConfirm: boolean;              // no "block"
+};
+type GuardianMergePreview = {
+  kept: { id: string; version: number }; merged: { id: string; version: number };
+  fields: MergeFieldRow[];          // full_name, phone (shown masked except the last 3 digits until chosen? no: both full, the user is a manager of every child), email
+  children: { kept: { studentId: string; name: string }[]; merged: { studentId: string; name: string }[] };
+  conflicts: MergeConflict[];       // select * from app_guardian_merge_conflicts(keptId, mergedId)
+  canConfirm: boolean;              // no "block"; the phone choice is enforced on confirm
+};
+
+// AC1: the side-by-side view (read; audited as student.viewed for both? no: one student.viewed per record shown, as the profile does).
+previewStudentMerge(tx, ctx, { keptId: string; mergedId: string }): Promise<Result<StudentMergePreview>>;
+previewGuardianMerge(tx, ctx, { keptId: string; mergedId: string }): Promise<Result<GuardianMergePreview>>;
+// The candidate picker: students of the same branch by name, code or parent phone (the existing list
+// search, status <> 'merged', the record itself excluded); parents: the other parents of the same
+// children plus a phone search (app_find_guardian_by_phone).
+// AC2: select * from app_merge_students(keptId, mergedId, keptVersion, mergedVersion, choices::jsonb),
+// then writeAudit student.merged (entity student = keptId, branch = the students' branch,
+// metadata { mergeId, mergedStudentId, fieldsFromMerged }); revalidate both profiles.
+mergeStudents(tx, ctx, { keptId: string; mergedId: string; keptVersion: number; mergedVersion: number; choices: StudentMergeChoices }):
+  Promise<Result<{ mergeId: string; keptId: string; fieldsFromMerged: StudentMergeField[]; moved: Record<string, number> }>>;
+// AC3: select * from app_merge_parents(...); writeAudit guardian.merged (entity guardian = keptId, no branch,
+// metadata { mergeId, mergedGuardianId, fieldsFromMerged }).
+mergeGuardians(tx, ctx, { keptId: string; mergedId: string; keptVersion: number; mergedVersion: number; choices: GuardianMergeChoices }):
+  Promise<Result<{ mergeId: string; keptId: string; fieldsFromMerged: GuardianMergeField[]; moved: Record<string, number> }>>;
+// The kept record's profile: "Merged from <code>, <date>" rows (record_merge by kept id, index-backed).
+listMergesInto(tx, ctx, { kind: RecordMergeKind; id: string }): Promise<Result<{ mergeId: string; mergedId: string; mergedCode: string | null; mergedAt: string; mergedBy: { id: string; name: string } }[]>>;
+```
+
+Error mapping (SQLSTATE, CONSTRAINT): 42501 `record_merge_role`, `record_merge_forbidden` and plain
+42501 → `auth.forbidden` (403, audited; out-of-branch and other-center records look the same, AC4);
+40001 `record_merge_stale` → `conflict.stale`; 22023 `record_merge_input` → `validation.invalid`;
+23514 `student_merge_already_merged` / `guardian_merge_already_merged` → `record_merge.already_merged`;
+`student_merge_branch_mismatch` → `record_merge.branch_mismatch`; `student_merge_same_class` (DETAIL =
+class id) → `record_merge.same_class`; `student_merge_both_referred` → `record_merge.both_referred`;
+`student_merge_other_branch_rows` / `guardian_merge_other_branch_rows` →
+`record_merge.other_branch_rows` (409; the screen shows the same reason as a blocking conflict before
+confirming: ask the owner to merge); `student_merge_not_found` → `auth.forbidden`; `guardian_merge_phone_choice` →
+`validation` on the phone field (`record_merge.phone_required`); `student_merged_target` /
+`guardian_merged_target` / `student_merged_final` / `guardian_merged_final` (other screens, a stale
+page) → `record_merge.record_merged` with a link to the kept record. New error codes go to the
+error-code list and `messages/vi.json` (ux-content: glossary "Gộp hồ sơ").
+
+**Screens** (desktop-first, works at 375 px): student profile → "Gộp hồ sơ" (owner and branch
+managers only) → pick the other record → side-by-side table (one radio per row, kept value
+preselected; identical rows collapsed) with the counts of what moves and the conflicts (blocks
+disable the confirm button with the reason; notices listed) → confirm dialog naming what cannot be
+undone → the kept profile. Parent card on the student profile → "Gộp phụ huynh" → same flow; the phone
+row has no preselection and must be chosen before confirm (AC3). Student lists and pickers filter
+`status <> 'merged'`; a merged student's profile URL redirects to the kept one; parent lookups already
+skip merged parents (no phone). Demo route and screenshots per the definition of done.
+
+**Tests the builder adds** (QA extends): service tests for both merges against the DB (audit entry with
+both ids, Result mapping of every error above, 403 for sales, accountant, HR and teacher before any
+lookup, out-of-branch 403), the flag off (not found), and Playwright for AC1-AC4 at 375 and 1280 px.
+
 ## 5. Open items
+
+- **Merged records and concurrent inserts** (`0153`, #171; follow-up #493): `app_refuse_merged_record`
+  reads `student.status` / `guardian.merged_into_id` from its statement snapshot. An enrolment or
+  parent link inserted while a merge of that record runs waits on the merge's `FOR UPDATE` lock (its
+  foreign key check takes `FOR KEY SHARE`) and then succeeds against the now-merged row. Separately,
+  `waiting_list_entry`, `absence_report` and `message` (jobs) have no merged-record refusal at all.
+  Accepted for now: the window needs two staff acting on the same duplicate at once, and the feature
+  is behind `FEATURE_RECORD_MERGE`. Fix: lock the row in the refusal trigger (`FOR KEY SHARE`, so READ
+  COMMITTED re-reads the latest version) and add the trigger to the other insert paths.
 
 - **Platform reads of usage counts** (`0121`, #182): until the platform admin (#185) exists, the
   platform reads active-student counts per center as that center's `system` actor through
@@ -13232,31 +13420,23 @@ note rule are always in place. The design, error codes and the builder contract 
   `guardianId`, `selfDecided`, `explained`, `accessRemains`; never the note.
 - Messages: no change in the database (the worker reads the latest `messages` decision); the
   consent-request exemption narrows in `rules.ts` (ADR `0011` §4).
-- Numbering: journal idx 119, `when` 1797200000000, tag `0154_consent_withdrawal`, after
-  `0152_data_export` (idx 118, #181; first written as 0152 at idx 118 after `0151_manual_discounts`,
-  renumbered when data export merged first). 0153 belongs to the open merge of duplicate records
-  (#171, `0153_record_merge`, journal idx 119, `when` 1797120000000), which merges before this one;
-  this migration's `when` is above it. Snapshot `0154_snapshot.json` chained after
-  `0152_snapshot.json` (the newest file name on main; `drizzle-kit generate` reports no changes).
-  The audit action list is 0152's (the four `data_export.*` actions included) plus
-  `consent.withdrawn`; the down script restores 0152's. Rollback refuses while a staff note, a
-  student's own portal row or a `consent.withdrawn` entry exists. `ROLLBACK_0152` runs
-  `ROLLBACK_0154` first and `REAPPLY_0152` (= `UP_0152` + `REAPPLY_0154`) re-applies it last
-  (`tests/db/rollback-0154.ts`). Tests: `tests/db/consent-withdrawal.test.ts`; fixtures that
-  insert staff withdrawals carry a fake note; the seed's staff withdrawal has one.
-- **When #171 (`0153_record_merge`) merges to main first**, merging main into this branch needs:
-  the journal keeps both entries with 0153 at idx 119 and 0154 moved to idx 120 (its `when`
-  1797200000000 already sorts last); `0154_snapshot.json` is regenerated so `prevId` = 0153's `id`
-  (0153 sorts before 0154 by file name, so no files need moving aside) and `drizzle-kit generate`
-  reports no changes; the audit action list in `drizzle/0154_consent_withdrawal.sql` (up) becomes
-  0153's list (`student.merged`, `guardian.merged` included) plus `consent.withdrawn`, and the down
-  script restores 0153's list; `AUDIT_ACTIONS` keeps both blocks (#171's, then `consent.withdrawn`);
-  the rollback chain becomes `ROLLBACK_0153` = `ROLLBACK_0154` + `CLEAR_0153` + `DOWN_0153` and
-  `REAPPLY_0153` = `UP_0153` + `REAPPLY_0154` (SET CONSTRAINTS moves to `ROLLBACK_0154`), with
-  `rollback-0152.ts` chaining to 0153 as #171 wrote it and `tests/db/data-export.test.ts` /
-  `record-merge.test.ts` chain assertions updated to match; the `SECURITY DEFINER` inventory and
-  the `consent_record` policy list in `tests/db/portal-sign-in.test.ts` keep both PRs' lines. #171
-  adds the `consent_record_merge_update` policy and re-points consent rows with UPDATE; 0154's
+- Numbering: journal idx 120, `when` 1797200000000, tag `0154_consent_withdrawal`, after
+  `0153_record_merge` (idx 119, #171; first written as 0152 at idx 118 after `0151_manual_discounts`,
+  renumbered when data export merged first, then moved to idx 120 when #171 merged first). Snapshot
+  `0154_snapshot.json` chained after `0153_snapshot.json` (`drizzle-kit generate` reports no
+  changes). The audit action list is 0153's (`student.merged`, `guardian.merged` included) plus
+  `consent.withdrawn`; the down script restores 0153's. Rollback refuses while a staff note, a
+  student's own portal row or a `consent.withdrawn` entry exists. `ROLLBACK_0153` runs
+  `ROLLBACK_0154` first (which fires pending deferred checks) and `REAPPLY_0153` (= `UP_0153` +
+  `REAPPLY_0154`) re-applies it last (`tests/db/rollback-0154.ts`); every older chain reaches 0154
+  only through 0153. Tests: `tests/db/consent-withdrawal.test.ts`; fixtures that insert staff
+  withdrawals carry a fake note; the seed's staff withdrawal has one.
+- Merged records (#171): a student with status `merged` is never listed by
+  `app_portal_consent_settings`, never changed by `app_portal_change_consent` (P0002) and never
+  eligible in `app_portal_eligible_students` (all three read only `lead` and `enrolled` students,
+  so even a stale `portal_account_student` link to a merged student shows nothing; tested in
+  `consent-withdrawal.test.ts`). The merge re-points the merged student's consent rows to the kept
+  student with UPDATE under #171's `consent_record_merge_update` policy; 0154's
   `consent_record_staff_note` trigger is BEFORE INSERT only and its policy change is to
   `consent_record_owner_insert`, so the two do not overlap. No notification kinds or staff message
   types change in either migration.

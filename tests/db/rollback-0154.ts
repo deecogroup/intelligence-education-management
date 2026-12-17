@@ -4,16 +4,15 @@
  * rule for an adult student's own portal row, 0009's app_portal_eligible_students with the adult's
  * own withdrawal, the portal definers app_portal_consent_settings and app_portal_change_consent,
  * the internal app_portal_consent_holder and the consent.withdrawn audit action) is the newest
- * migration (journal idx 119, after 0152_data_export, #181; 0153 belongs to the open merge of
- * duplicate records, #171), so every older chain rolls it back first, as `pnpm db:rollback` would
- * (newest first): ROLLBACK_0152 (tests/db/rollback-0152.ts) runs ROLLBACK_0154 first and
- * REAPPLY_0152 (= UP_0152 + REAPPLY_0154) re-applies it last, so 0154 is reached only through 0152
- * (and every older chain only through 0152's). Its down script refuses while a consent row has a
+ * migration (journal idx 120, after 0153_record_merge, #171), so every older chain rolls it back
+ * first, as `pnpm db:rollback` would (newest first): ROLLBACK_0153 (tests/db/rollback-0153.ts) runs
+ * ROLLBACK_0154 first and REAPPLY_0153 (= UP_0153 + REAPPLY_0154) re-applies it last, so 0154 is
+ * reached only through 0153 (and every older chain only through 0153's). Its down script refuses while a consent row has a
  * staff note, a portal row was written by a student for themselves, or a consent.withdrawn audit
  * entry exists, so CLEAR_0154 removes them (owner role, FORCE RLS lifted inside the test's
  * rolled-back transaction; consent_record's append-only policies are bypassed the same way).
  * Pending deferred trigger events are fired first (SET CONSTRAINTS ALL IMMEDIATE, moved here from
- * ROLLBACK_0152).
+ * ROLLBACK_0153).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

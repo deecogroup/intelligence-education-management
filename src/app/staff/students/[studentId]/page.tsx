@@ -1,9 +1,9 @@
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense, type ReactNode } from "react";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +53,9 @@ import { listStudentAssessments, type StudentAssessment } from "@/features/asses
 import { listStudentMessages } from "@/features/message-log/service";
 import type { StudentMessagesPage } from "@/features/message-log/types";
 import { getStudentProfile, type StudentProfile } from "@/modules/records/students";
+import { recordMergeEnabled } from "@/features/record-merge/flag";
+import { listMergesInto } from "@/features/record-merge/service";
+import type { MergeHistoryItem } from "@/features/record-merge/types";
 import { STATUS_BADGE } from "../status-badge";
 import { PaymentList } from "../payment-list";
 import { RecordPaymentDialog } from "../record-payment-dialog";
@@ -82,6 +85,11 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     const p = await getStudentProfile(tx, id.data.toLowerCase(), (branchId) => can(session, "read", "tuition", branchId));
     // Re-read row, then the branch check (0007 step 3); RLS already limits it to the branches.
     if (!p || !can(session, "read", "students", p.branchId)) return null;
+    // A merged duplicate (#171) is archived: its address leads to the record it was merged into.
+    if (p.status === "merged") {
+      const [m] = (await tx.execute(sql`select merged_into_id::text as id from student where id = ${p.id}::uuid`)) as unknown as { id: string | null }[];
+      return { mergedInto: m?.id ?? null };
+    }
     await auditPageView(tx, request, {
       action: "student.viewed",
       entityType: "student",
@@ -150,11 +158,20 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     const messages = can(session, "read", "message_log", p.branchId) ? await listStudentMessages(session, p.id, null, undefined, { tx }) : null;
     // Test results (issue #173 AC3): the student-records roles of the branch (row security returns nothing to anyone else).
     const assessments = can(session, "read", "class_assessments", p.branchId) ? await listStudentAssessments(tx, session, p.id) : null;
-    return { p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking, placement, referral };
+    // Merging duplicates (issue #171, behind FEATURE_RECORD_MERGE): owner and branch managers of the branch; the merges into this record.
+    const canMerge = recordMergeEnabled() && can(session, "write", "record_merge", p.branchId);
+    const mergeHistory = canMerge ? await listMergesInto({ tx }, session, { kind: "student", id: p.id }) : null;
+    return { canMerge, mergeHistory: mergeHistory?.ok ? mergeHistory.data : [], p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking, placement, referral };
   });
   if (!profile) notFound();
+  if ("mergedInto" in profile) {
+    if (!profile.mergedInto) notFound();
+    redirect(`/staff/students/${profile.mergedInto}`);
+  }
   return (
     <Profile
+      canMerge={profile.canMerge}
+      mergeHistory={profile.mergeHistory}
       profile={profile.p}
       timeZone={profile.timeZone}
       makeup={profile.makeup}
@@ -185,6 +202,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
       tr={await getTranslations("referrals")}
       tm={await getTranslations("makeupCredits")}
       ta={await getTranslations("assessments")}
+      tmg={await getTranslations("recordMerge")}
     />
   );
 }
@@ -208,6 +226,8 @@ type TP = Awaited<ReturnType<typeof getTranslations<"payments.list">>>;
 type TS = Awaited<ReturnType<typeof getTranslations<"paymentSchedule">>>;
 
 function Profile({
+  canMerge,
+  mergeHistory,
   profile: p,
   timeZone,
   makeup,
@@ -238,7 +258,12 @@ function Profile({
   tr,
   tm,
   ta,
+  tmg,
 }: {
+  /** "Gộp hồ sơ" and "Gộp phụ huynh" are shown (issue #171): flag on, owner or branch manager of the branch. */
+  canMerge: boolean;
+  /** The records merged into this one, newest first (issue #171). */
+  mergeHistory: MergeHistoryItem[];
   profile: StudentProfile;
   timeZone: string;
   /** Make-up credits (issue #125); null for roles that read none. */
@@ -285,6 +310,7 @@ function Profile({
   tr: Awaited<ReturnType<typeof getTranslations<"referrals">>>;
   tm: Awaited<ReturnType<typeof getTranslations<"makeupCredits">>>;
   ta: Awaited<ReturnType<typeof getTranslations<"assessments">>>;
+  tmg: Awaited<ReturnType<typeof getTranslations<"recordMerge">>>;
 }) {
   const showPrice = p.enrolments.some((e) => "agreedPriceVnd" in e);
   const today = todayIn(timeZone);
@@ -308,6 +334,13 @@ function Profile({
             {canEdit ? (
               <Button asChild variant="outline">
                 <Link href={`/staff/students/${p.id}/edit`}>{t("profile.edit")}</Link>
+              </Button>
+            ) : null}
+            {canMerge ? (
+              <Button asChild variant="outline">
+                <Link href={`/staff/students/${p.id}/merge`} data-testid="merge-student-link">
+                  {tmg("entryStudent")}
+                </Link>
               </Button>
             ) : null}
           </span>
@@ -346,6 +379,11 @@ function Profile({
                   </span>
                   <span className="text-sm tabular-nums">{formatVnPhone(g.phone)}</span>
                   {g.email ? <span className="text-sm break-all text-muted-foreground">{g.email}</span> : null}
+                  {canMerge ? (
+                    <Link href={`/staff/students/${p.id}/merge?parent=${g.id}`} className="text-sm text-primary underline-offset-4 hover:underline" data-testid="merge-guardian-link">
+                      {tmg("entryGuardian")}
+                    </Link>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -368,6 +406,18 @@ function Profile({
             </ul>
           )}
         </Section>
+
+        {mergeHistory.length > 0 ? (
+          <Section title={tmg("history.title")} testId="profile-merge-history">
+            <ul className="flex flex-col gap-1 text-sm">
+              {mergeHistory.map((m) => (
+                <li key={m.mergeId} className="tabular-nums">
+                  {tmg("history.row", { code: m.mergedCode ?? "", date: formatDateTime(new Date(m.mergedAt), timeZone) })}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
 
         <Section title={t("profile.consent")} testId="profile-consent">
           <ul className="flex flex-col gap-2">

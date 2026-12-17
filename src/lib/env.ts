@@ -192,6 +192,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_MANUAL_DISCOUNTS must be on or off" })),
+    // Merging duplicate records (#171): "on" shows "Gộp hồ sơ" on a student's and a parent's profile
+    // (owner and branch managers). Off by default; the merge functions and the database rules
+    // (migration 0153) are always in place.
+    FEATURE_RECORD_MERGE: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_RECORD_MERGE must be on or off" })),
     // Staff weekly calendar by room, class or teacher (#140): "on" shows it at /staff/schedule. Off by
     // default (that address keeps the placeholder); the service and the database rules are always in place.
     FEATURE_WEEKLY_CALENDAR: z
