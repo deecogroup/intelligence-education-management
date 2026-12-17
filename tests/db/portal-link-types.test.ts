@@ -127,8 +127,9 @@ async function classChangeMessage(tx: Tx, consent: "granted" | "withdrawn") {
     sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, moved_from_id)
         values (${A.id}, ${b}, ${classes[1]}, ${e.id}, ${studentId}, ${d(20)}, ${old.id}) returning id::text`,
   );
-  await tx.execute(sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id)
-                       values (${A.id}, ${studentId}, 'messages', ${consent}, 'staff', 'test-464', ${ownerCtx().userId})`);
+  await tx.execute(sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id, note)
+                       values (${A.id}, ${studentId}, 'messages', ${consent}, 'staff', 'test-464', ${ownerCtx().userId},
+                               ${consent === "withdrawn" ? "Ghi chú mẫu (FAKE)" : null})`);
   // The worker's copy to the guardian who holds the seed portal account.
   await as(tx, system());
   const [msg] = await rows<{ id: string }>(

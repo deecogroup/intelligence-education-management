@@ -827,6 +827,13 @@
       "when": 1796960000000,
       "tag": "0151_manual_discounts",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1796962000000,
+      "tag": "0152_consent_withdrawal",
+      "breakpoints": true
     }
   ]
 }

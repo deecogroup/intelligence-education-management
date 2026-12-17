@@ -709,8 +709,8 @@ describe("insert paths of absence_report and message (#97)", () => {
         await attempt("adultParent", () => msg(adult.student, "guardian", linked, ra));
         // Eligibility in the report policy: a minor whose portal consent is withdrawn.
         await setCtx(contextSettings(ownerCtx()));
-        await tx`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_user_id)
-                 values (${A.id}, ${minor.student}, ${linked}, 'portal', 'withdrawn', 'staff', ${userOf("owner").id})`;
+        await tx`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_user_id, note)
+                 values (${A.id}, ${minor.student}, ${linked}, 'portal', 'withdrawn', 'staff', ${userOf("owner").id}, 'Ghi chú mẫu (FAKE)')`;
         await setCtx(contextSettings(anon()));
         await attempt("noLongerEligible", () => report(minor));
         throw new Rollback();

@@ -8034,6 +8034,7 @@
       "student_guardian_changed": "Sửa quan hệ hoặc liên hệ chính của phụ huynh",
       "guardian_updated": "Sửa thông tin phụ huynh",
       "consent_recorded": "Ghi nhận đồng ý của phụ huynh",
+      "consent_withdrawn": "Rút lại đồng ý",
       "enrolment_created": "Ghi danh học viên vào khóa học",
       "absence_recorded": "Ghi nhận báo nghỉ",
       "absence_deleted": "Xóa báo nghỉ",

@@ -596,6 +596,7 @@ export async function recordConsent(deps: StudentDeps, ctx: PermissionContext, r
       source: "staff",
       recordedByUserId: ctx.userId,
       occurredAt,
+      note: input.note ?? null,
     })),
   );
   for (const scope of scopes) {

@@ -870,6 +870,15 @@ export const AUDIT_ACTIONS = [
   "discount_request.declined",
   /** The proposer or the owner withdrew the request while it was pending. */
   "discount_request.withdrawn",
+  /**
+   * Consent for a scope was withdrawn after the first answer (#175, migration 0152): by a parent
+   * or an adult student on the portal settings page, or by staff with a note. Entity = the
+   * `student`; metadata: scope, source, the guardian's id (null for the student themselves or a
+   * staff row without a parent), `selfDecided`, `explained` (staff wrote a note) and, for the portal scope, whether the
+   * account still sees any child. Never the note. A first answer on the consent screen (#45) and
+   * every grant stay `consent.recorded`.
+   */
+  "consent.withdrawn",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

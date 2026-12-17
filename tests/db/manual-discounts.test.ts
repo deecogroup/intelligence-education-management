@@ -19,6 +19,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { CLEAR_0149, DOWN_0149, REAPPLY_0149, ROLLBACK_0149, UP_0149 } from "./rollback-0149";
 import { CLEAR_0151, DOWN_0151, REAPPLY_0151, ROLLBACK_0151, UP_0151 } from "./rollback-0151";
+import { REAPPLY_0152, ROLLBACK_0152 } from "./rollback-0152";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -683,10 +684,14 @@ describe("rollback of 0151 (drizzle/down/0151_manual_discounts.sql)", () => {
   it("restores 0149's state and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await dropAuditRowsOutside(tx, DOWN_0151);
-      await tx.unsafe(ROLLBACK_0151);
+      // 0152 (#175, idx 118) is newer: rolled back first, as db:rollback would, and re-applied last.
+      await dropAuditRowsOutside(tx, [ROLLBACK_0152, DOWN_0151]);
+      await tx.unsafe(ROLLBACK_0152);
+      await tx.unsafe(CLEAR_0151);
+      await tx.unsafe(DOWN_0151);
       const down = await state(tx);
       await tx.unsafe(UP_0151);
+      await tx.unsafe(REAPPLY_0152);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -695,9 +700,9 @@ describe("rollback of 0151 (drizzle/down/0151_manual_discounts.sql)", () => {
     expect(out.up).toEqual(out.before);
   });
 
-  it("is the newest: ROLLBACK_0149 runs it first and REAPPLY_0149 re-applies it last", async () => {
-    expect(ROLLBACK_0151).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${CLEAR_0151}\n${DOWN_0151}`);
-    expect(REAPPLY_0151).toBe(UP_0151);
+  it("is chained after 0152 (newer): ROLLBACK_0149 runs it first and REAPPLY_0149 re-applies it last", async () => {
+    expect(ROLLBACK_0151).toBe(`${ROLLBACK_0152}\n${CLEAR_0151}\n${DOWN_0151}`);
+    expect(REAPPLY_0151).toBe(`${UP_0151}\n${REAPPLY_0152}`);
     expect(ROLLBACK_0149).toBe(`${ROLLBACK_0151}\n${CLEAR_0149}\n${DOWN_0149}`);
     expect(REAPPLY_0149).toBe(`${UP_0149}\n${REAPPLY_0151}`);
     const out = await ownerRolledBack(async (tx) => {

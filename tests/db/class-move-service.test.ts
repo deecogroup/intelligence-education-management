@@ -632,8 +632,9 @@ const setSetting = (tx: Tx, key: string, value: unknown) =>
   tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, ${key}, ${JSON.stringify(value)}::jsonb)
                  on conflict (tenant_id, key) do update set value = excluded.value`);
 const grantMessages = (tx: Tx, studentId: string, decision = "granted") =>
-  tx.execute(sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id)
-    values (${A.id}, ${studentId}, 'messages', ${decision}, 'staff', 'test-378', ${owner().userId})`);
+  tx.execute(sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id, note)
+    values (${A.id}, ${studentId}, 'messages', ${decision}, 'staff', 'test-378', ${owner().userId},
+            ${decision === "withdrawn" ? "Ghi chú mẫu (FAKE)" : null})`);
 const classChangeMessages = (tx: Tx, studentId: string) =>
   rows<{ related_id: string; recipient_kind: string; branch_id: string }>(
     tx,

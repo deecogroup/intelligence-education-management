@@ -188,8 +188,9 @@ async function insertMessage(
 async function consent(tx: Tx, studentId: string, decision: "granted" | "withdrawn", t: SeedTenant = A) {
   await setRequestContext(tx, staff("owner", t));
   await tx.execute(
-    sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id)
-        values (${t.id}, ${studentId}, 'messages', ${decision}, 'staff', 'test-80', ${userOf("owner", t).id})`,
+    sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id, note)
+        values (${t.id}, ${studentId}, 'messages', ${decision}, 'staff', 'test-80', ${userOf("owner", t).id},
+                ${decision === "withdrawn" ? "Ghi chú mẫu (FAKE)" : null})`,
   );
 }
 
