@@ -885,6 +885,12 @@
     "gift": {
       "already_given": "Quà tặng này đã được trao nên không xóa được."
     },
+    "referral": {
+      "already_recorded": "Học viên này đã có người giới thiệu. Vui lòng tải lại trang để xem.",
+      "already_paid": "Học viên này đã đóng học phí nên không ghi nhận thêm người giới thiệu được.",
+      "own_guardian": "Phụ huynh của chính học viên không thể là người giới thiệu.",
+      "rewarded_final": "Lượt giới thiệu này đã được trao quà nên không sửa hoặc xóa được."
+    },
     "absences": {
       "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
       "range_too_long": "Mỗi lần báo vắng tối đa 62 ngày. Vui lòng tách thành nhiều lần.",
@@ -3530,7 +3536,8 @@
       "days": "ngày",
       "minutes": "phút",
       "hours": "giờ",
-      "day_of_month": "ngày"
+      "day_of_month": "ngày",
+      "vnd": "₫"
     },
     "days": {
       "limit": "Tối đa {maxItems} mốc, mỗi mốc từ {min} đến {max} ngày.",
@@ -3823,6 +3830,24 @@
           "none": "Không trừ"
         }
       }
+    },
+    "referrals": {
+      "reward_kind": {
+        "label": "Quà giới thiệu",
+        "help": "Gia đình giới thiệu nhận quà khi học viên được giới thiệu đóng học phí lần đầu. Quà tặng: tư vấn viên của gia đình được giao việc trao quà. Mã ưu đãi: hệ thống tạo một mã dùng một lần cho lần ghi danh tiếp theo của gia đình, chỉ dùng được tại chi nhánh của học viên được giới thiệu.",
+        "options": {
+          "gift": "Quà tặng",
+          "discount": "Mã ưu đãi cho lần ghi danh tiếp theo"
+        }
+      },
+      "reward_discount_vnd": {
+        "label": "Giá trị mã ưu đãi giới thiệu",
+        "help": "Số tiền mã ưu đãi giảm cho gia đình giới thiệu, khi quà giới thiệu là mã ưu đãi."
+      },
+      "reward_valid_days": {
+        "label": "Thời hạn mã ưu đãi giới thiệu",
+        "help": "Số ngày mã ưu đãi giới thiệu còn dùng được, tính từ ngày mã được tạo."
+      }
     }
   },
   "overdueList": {
@@ -3987,6 +4012,7 @@
   "followUpTasks": {
     "title": "Việc cần làm",
     "intro": "Các học viên cần liên hệ về học phí quá hạn. Ghi lại kết quả mỗi lần liên hệ. Đánh dấu hoàn thành không xóa tình trạng quá hạn: khoản này chỉ hết quá hạn khi gia đình đóng đủ.",
+    "introReferral": "Danh sách cũng có việc trao quà giới thiệu cho gia đình đã giới thiệu học viên mới.",
     "filters": {
       "label": "Bộ lọc việc cần làm",
       "scope": "Hiển thị",
@@ -4013,6 +4039,17 @@
       "outcome": "Kết quả liên hệ"
     },
     "days": "{count, number} ngày",
+    "referral": {
+      "title": "Trao quà giới thiệu",
+      "summary": "{referrer} giới thiệu {student}. Học viên đã đóng học phí lần đầu.",
+      "referrerHidden": "Một gia đình ở chi nhánh khác",
+      "reward": "Quà giới thiệu",
+      "gift": "Quà tặng",
+      "discount": "Mã ưu đãi {code} · {amount}",
+      "discountNoCode": "Mã ưu đãi · {amount}",
+      "expires": "Dùng đến hết ngày {date}",
+      "hint": "Trao quà (hoặc gửi mã ưu đãi) cho gia đình giới thiệu rồi ghi kết quả."
+    },
     "notOverdue": "Đã hết quá hạn",
     "unassigned": "Chưa giao",
     "noOutcome": "Chưa ghi kết quả",
@@ -6592,6 +6629,83 @@
       "working": "Đang xử lý…"
     }
   },
+  "referrals": {
+    "title": "Giới thiệu",
+    "tabsLabel": "Mục ưu đãi",
+    "tabReferrals": "Giới thiệu",
+    "intro": "Học viên do gia đình đang học giới thiệu. Khi học viên được giới thiệu đóng học phí lần đầu, hệ thống tự ghi nhận quà giới thiệu theo quy định của trung tâm và giao việc cho tư vấn viên của gia đình giới thiệu.",
+    "filters": {
+      "label": "Bộ lọc giới thiệu",
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "status": "Trạng thái",
+      "statusAny": "Tất cả",
+      "apply": "Lọc",
+      "clear": "Xóa bộ lọc"
+    },
+    "status": {
+      "recorded": "Chờ đóng học phí",
+      "rewarded": "Đã có quà"
+    },
+    "columns": {
+      "referrer": "Người giới thiệu",
+      "student": "Học viên được giới thiệu",
+      "branch": "Chi nhánh",
+      "status": "Trạng thái",
+      "reward": "Quà giới thiệu",
+      "createdAt": "Ngày ghi nhận"
+    },
+    "referrerHidden": "Gia đình ở chi nhánh khác",
+    "reward": {
+      "none": "Chưa có",
+      "gift": "Quà tặng",
+      "discount": "Mã ưu đãi {code} · {amount}",
+      "discountNoCode": "Mã ưu đãi · {amount}",
+      "expires": "Dùng đến hết ngày {date}",
+      "used": "Đã dùng",
+      "unused": "Chưa dùng",
+      "rewardedOn": "Ghi nhận ngày {date}",
+      "assignee": "Việc giao cho {name}",
+      "unassigned": "Việc chưa giao"
+    },
+    "empty": {
+      "title": "Chưa có lượt giới thiệu",
+      "description": "Mở hồ sơ học viên tiềm năng và ghi nhận người giới thiệu ở mục Người giới thiệu.",
+      "filtered": "Không có lượt giới thiệu nào phù hợp. Hãy bỏ bớt bộ lọc."
+    },
+    "pager": {
+      "label": "Chuyển trang",
+      "summary": "Trang {page} / {pages} · {total, number} lượt giới thiệu",
+      "prev": "Trang trước",
+      "next": "Trang sau"
+    },
+    "card": {
+      "title": "Người giới thiệu",
+      "none": "Chưa ghi nhận người giới thiệu.",
+      "paid": "Học viên đã đóng học phí nên không ghi nhận thêm người giới thiệu được.",
+      "readOnly": "Bạn chỉ xem được thông tin này.",
+      "waiting": "Quà giới thiệu sẽ được ghi nhận khi học viên đóng học phí lần đầu.",
+      "record": "Ghi nhận người giới thiệu",
+      "change": "Đổi người giới thiệu",
+      "remove": "Xóa",
+      "searchLabel": "Tìm phụ huynh giới thiệu",
+      "searchHint": "Nhập số điện thoại để tìm chính xác, hoặc nhập từ 2 ký tự của tên.",
+      "search": "Tìm",
+      "searching": "Đang tìm…",
+      "noResults": "Không tìm thấy phụ huynh phù hợp. Phụ huynh của chính học viên không thể là người giới thiệu.",
+      "choose": "Chọn",
+      "children": "Con: {list}",
+      "noChildren": "Chưa có học viên nào",
+      "close": "Đóng",
+      "recorded": "Đã ghi nhận người giới thiệu.",
+      "changed": "Đã đổi người giới thiệu.",
+      "removed": "Đã xóa lượt giới thiệu.",
+      "removeTitle": "Xóa lượt giới thiệu?",
+      "removeBody": "Học viên sẽ không còn người giới thiệu. Bạn có thể ghi nhận lại trước khi học viên đóng học phí.",
+      "cancel": "Hủy",
+      "working": "Đang xử lý…"
+    }
+  },
   "makeupCredits": {
     "title": "Lượt học bù",
     "intro": "Buổi vắng có phép được cấp lượt học bù. Lượt chưa dùng không làm giảm số buổi còn lại.",
@@ -7647,11 +7761,15 @@
       "approved": "{branch} đã duyệt đơn xin nghỉ {range} của bạn.",
       "declined": "{branch} đã từ chối đơn xin nghỉ {range} của bạn.",
       "waitingListMinimum": "Lớp {code} tại {branch} đã đủ sĩ số tối thiểu để mở.",
-      "overdueEscalated": "Học phí khóa học {course} của {student} tại {branch} đã quá hạn lâu và được chuyển cho bạn xử lý."
+      "overdueEscalated": "Học phí khóa học {course} của {student} tại {branch} đã quá hạn lâu và được chuyển cho bạn xử lý.",
+      "referralRewardedGift": "{student} do {referrer} giới thiệu đã đóng học phí lần đầu. Bạn được giao việc trao quà tặng giới thiệu cho gia đình.",
+      "referralRewardedDiscount": "{student} do {referrer} giới thiệu đã đóng học phí lần đầu. Bạn được giao việc gửi mã ưu đãi {amount} cho gia đình.",
+      "referrerHidden": "một gia đình ở chi nhánh khác"
     },
     "note": "Ghi chú: {note}",
     "openWaitingList": "Xem danh sách chờ",
-    "openOverdue": "Xem ghi danh"
+    "openOverdue": "Xem ghi danh",
+    "openReferral": "Xem việc cần làm"
   },
   "usage": {
     "title": "Học viên hoạt động theo tháng",
@@ -7950,7 +8068,12 @@
       "voucher_deleted": "Xóa mã ưu đãi",
       "enrolment_gift_recorded": "Ghi nhận quà tặng",
       "enrolment_gift_given": "Đã trao quà tặng",
-      "enrolment_gift_removed": "Xóa quà tặng"
+      "enrolment_gift_removed": "Xóa quà tặng",
+      "referral_recorded": "Ghi nhận người giới thiệu",
+      "referral_guardian_changed": "Đổi người giới thiệu",
+      "referral_removed": "Xóa lượt giới thiệu",
+      "referral_rewarded": "Trao quà giới thiệu",
+      "referral_list_viewed": "Xem danh sách giới thiệu"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -8001,7 +8124,8 @@
       "waiting_list_entry": "Danh sách chờ",
       "placement_test": "Lịch kiểm tra đầu vào",
       "voucher": "Mã ưu đãi",
-      "enrolment_gift": "Quà tặng"
+      "enrolment_gift": "Quà tặng",
+      "referral": "Giới thiệu"
     }
   },
   "assessments": {

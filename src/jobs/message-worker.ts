@@ -23,6 +23,8 @@
 //   - usage.count: daily at 01:15, per active tenant, recalculates the active-student counts per
 //     branch for the previous and the current month (usage-count.ts, issue #182); usage.recalculate:
 //     the manual job of `pnpm usage recalculate`, `{ month, tenantId }` only;
+//   - referral.reward: every five minutes, only while FEATURE_REFERRALS is on, rewards the recorded referrals
+//     whose referred student has paid for the first time (referral-reward.ts, issue #149);
 //   - schedule.notices: every minute, per active tenant, gathers closed windows of schedule changes
 //     into notices and files one schedule_change message per affected student (schedule-notices.ts,
 //     issue #139; off unless FEATURE_SCHEDULE_MESSAGES=on);
@@ -40,6 +42,8 @@ import { appBossOptions, bossJobSender } from "@/lib/messaging/queue/jobs";
 import {
   COMMISSION_ACCRUAL_CRON,
   COMMISSION_ACCRUAL_QUEUE,
+  REFERRAL_REWARD_CRON,
+  REFERRAL_REWARD_QUEUE,
   DELIVER_QUEUE,
   HOMEWORK_REMINDERS_CRON,
   HOMEWORK_REMINDERS_QUEUE,
@@ -89,6 +93,7 @@ import { homeworkRemindersTenant, homeworkRemindersTenants } from "./homework-re
 import { renewalRemindersTenant, renewalRemindersTenants } from "./renewal-reminders";
 import { syncRenewalTenants } from "./renewal-sync";
 import { tuitionRemindersTenant, tuitionRemindersTenants } from "./tuition-reminders";
+import { referralRewardJobEnabled, rewardReferralsTenants } from "./referral-reward";
 import { scheduleNoticesTenant, scheduleNoticesTenants } from "./schedule-notices";
 import { countUsageTenants, recalculateUsageTenants } from "./usage-count";
 import { markSendUnknown, sweepTenant, sweepTenants } from "@/lib/messaging/queue/sweep";
@@ -278,6 +283,24 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     }
   }));
   await boss.schedule(COMMISSION_ACCRUAL_QUEUE, COMMISSION_ACCRUAL_CRON);
+
+  // Referral rewards (issue #149): the referred student's first payment rewards the referring family.
+  // Scheduled only while FEATURE_REFERRALS is on; the queue itself always exists (created with the others).
+  if (referralRewardJobEnabled()) {
+    await boss.work(REFERRAL_REWARD_QUEUE, reported(REFERRAL_REWARD_QUEUE, async () => {
+      const total = await rewardReferralsTenants(await listActiveTenantIds(), (tenantId, error) =>
+        log(`referral.reward: tenant ${tenantId} failed (${error}), next tenant`),
+      );
+      if (total.rewarded > 0) {
+        log(`referral.reward: ${total.rewarded} referral(s) rewarded, ${total.discounts} with a voucher, ${total.unassigned} task(s) unassigned`);
+      }
+    }));
+    await boss.schedule(REFERRAL_REWARD_QUEUE, REFERRAL_REWARD_CRON);
+  } else {
+    // pg-boss keeps schedules in the database: drop one left by an earlier start with the flag on, so
+    // turning the flag off stops queuing jobs that no worker takes.
+    await boss.unschedule(REFERRAL_REWARD_QUEUE);
+  }
 
   // Schedule change notices (issue #139): closed windows become one message per affected student.
   await boss.work(SCHEDULE_NOTICES_QUEUE, reported(SCHEDULE_NOTICES_QUEUE, async () => {

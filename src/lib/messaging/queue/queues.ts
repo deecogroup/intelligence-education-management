@@ -77,6 +77,16 @@ export const COMMISSION_ACCRUAL_CRON = "*/5 * * * *";
 export const COMMISSION_ACCRUAL_BATCH = 500;
 
 /**
+ * Scheduled every five minutes (issue #149, architecture.md "Migrated: referral rewards"), only while
+ * FEATURE_REFERRALS is on: per active tenant, as the system actor, rewards the recorded referrals whose
+ * referred student has made a first payment (app_referral_reward_pending). No job data.
+ */
+export const REFERRAL_REWARD_QUEUE = "referral.reward";
+export const REFERRAL_REWARD_CRON = "*/5 * * * *";
+/** Referrals handled per tenant per transaction; the rest wait for the next run. */
+export const REFERRAL_REWARD_BATCH = 500;
+
+/**
  * Scheduled every five minutes (issue #183, ADR 0016): raises an alert when a center has too many
  * failed messages in the last hour or the oldest due delivery job has waited too long. No job
  * data; it reads counts and ages only and sends nothing to families.
@@ -213,6 +223,14 @@ export const QUEUES = {
     policy: "singleton",
     // No pg-boss retry: the next run five minutes later picks up whatever is still pending, and
     // the accrual is idempotent (a done request is never handled twice).
+    retryLimit: 0,
+    expireInSeconds: 600,
+    deleteAfterSeconds: 24 * 3600,
+  },
+  [REFERRAL_REWARD_QUEUE]: {
+    policy: "singleton",
+    // No pg-boss retry: the next run five minutes later picks up whatever is still pending; a
+    // rewarded referral is never picked again.
     retryLimit: 0,
     expireInSeconds: 600,
     deleteAfterSeconds: 24 * 3600,

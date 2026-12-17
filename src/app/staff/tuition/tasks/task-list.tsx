@@ -112,13 +112,36 @@ function TaskCard({
         </div>
         <Badge variant={open ? "warning" : "success"}>{t(`status.${task.status}`)}</Badge>
       </header>
+      {task.referral ? (
+        <div className="text-sm" data-testid="task-referral">
+          <p className="font-medium">{t("referral.title")}</p>
+          <p className="break-words text-muted-foreground">{t("referral.summary", { referrer: task.referral.referrerName ?? t("referral.referrerHidden"), student: name })}</p>
+          <p className="text-xs text-muted-foreground">{t("referral.hint")}</p>
+        </div>
+      ) : null}
       <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
         <dt className="text-muted-foreground">{t("fields.dueOn")}</dt>
         <dd className="text-right tabular-nums">{formatDate(task.dueOn)}</dd>
-        <dt className="text-muted-foreground">{t("fields.amount")}</dt>
-        <dd className="text-right tabular-nums" data-testid="task-amount">
-          {task.overdueVnd === null ? t("notOverdue") : formatVnd(task.overdueVnd)}
-        </dd>
+        {task.referral ? (
+          <>
+            <dt className="text-muted-foreground">{t("referral.reward")}</dt>
+            <dd className="text-right break-words" data-testid="task-referral-reward">
+              {task.referral.rewardKind === "discount"
+                ? task.referral.voucherCode
+                  ? t("referral.discount", { code: task.referral.voucherCode, amount: formatVnd(task.referral.rewardValueVnd) })
+                  : t("referral.discountNoCode", { amount: formatVnd(task.referral.rewardValueVnd) })
+                : t("referral.gift")}
+              {task.referral.voucherExpiresOn ? <span className="block text-xs text-muted-foreground">{t("referral.expires", { date: formatDate(task.referral.voucherExpiresOn) })}</span> : null}
+            </dd>
+          </>
+        ) : (
+          <>
+            <dt className="text-muted-foreground">{t("fields.amount")}</dt>
+            <dd className="text-right tabular-nums" data-testid="task-amount">
+              {task.overdueVnd === null ? t("notOverdue") : formatVnd(task.overdueVnd)}
+            </dd>
+          </>
+        )}
         {task.daysOverdue !== null ? (
           <>
             <dt className="text-muted-foreground">{t("fields.days")}</dt>

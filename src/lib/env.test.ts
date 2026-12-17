@@ -67,6 +67,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_VOUCHERS: "yes" })).toThrow();
   });
 
+  it("switches referrals (#149) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_REFERRALS).toBe("off");
+    expect(parseEnv({ FEATURE_REFERRALS: "on" }).FEATURE_REFERRALS).toBe("on");
+    expect(() => parseEnv({ FEATURE_REFERRALS: "yes" })).toThrow();
+  });
+
   it("switches the substitute picker (#106) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_SUBSTITUTES).toBe("off");
     expect(parseEnv({ FEATURE_SUBSTITUTES: "on" }).FEATURE_SUBSTITUTES).toBe("on");

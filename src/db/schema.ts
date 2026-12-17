@@ -502,8 +502,11 @@ export type InboundMessageStatus = (typeof INBOUND_MESSAGE_STATUSES)[number];
  */
 export const ABSENCE_CONVERSATION_STATES = ["collecting", "awaiting_reply", "completed", "needs_review", "cancelled"] as const;
 export type AbsenceConversationState = (typeof ABSENCE_CONVERSATION_STATES)[number];
-/** Follow-up tasks (#118 overdue, renewal tasks of a `renewal` since 0063). */
-export const FOLLOW_UP_TASK_KINDS = ["overdue", "renewal"] as const;
+/**
+ * Follow-up tasks (#118 overdue, renewal tasks of a `renewal` since 0063, referral reward tasks of a
+ * `referral` since 0149, #149: give the referring family its reward).
+ */
+export const FOLLOW_UP_TASK_KINDS = ["overdue", "renewal", "referral"] as const;
 export type FollowUpTaskKind = (typeof FOLLOW_UP_TASK_KINDS)[number];
 /**
  * `open` -> `done` (staff marked it done; final for its overdue instalment) or `closed` (closed by
@@ -2413,6 +2416,13 @@ export const followUpTask = pgTable(
     /** Renewal tasks (0063): the renewal followed up (same branch and enrolment); NULL for other kinds. */
     renewalId: uuid("renewal_id"),
     /**
+     * Referral tasks (0149, #149): the rewarded referral whose reward the assignee gives to the
+     * referring family. The task's enrolment is the referred student's enrolment whose payment
+     * triggered the reward. Set only by app_referral_reward_pending (follow_up_task_guard); one task
+     * per referral. NULL for other kinds.
+     */
+    referralId: uuid("referral_id"),
+    /**
      * Overdue tasks (0136, #119): when the daily job escalated the task to the branch manager
      * (`payments.overdue_escalate_days` after overdue_since). Set once, by the job's definer only
      * (follow_up_task_guard), never cleared: a task is escalated at most once. NULL otherwise.
@@ -2487,6 +2497,15 @@ export const followUpTask = pgTable(
     index("follow_up_task_tenant_renewal_idx")
       .on(t.tenantId, t.renewalId)
       .where(sql`${t.renewalId} is not null`),
+    // 0149 (#149): one task per referral; also the index behind follow_up_task_referral_fk.
+    foreignKey({
+      name: "follow_up_task_referral_fk",
+      columns: [t.tenantId, t.referralId],
+      foreignColumns: [referral.tenantId, referral.id],
+    }),
+    uniqueIndex("follow_up_task_tenant_referral_key")
+      .on(t.tenantId, t.referralId)
+      .where(sql`${t.referralId} is not null`),
     index("follow_up_task_tenant_created_by_idx")
       .on(t.tenantId, t.createdBy)
       .where(sql`${t.createdBy} is not null`),
@@ -2507,6 +2526,7 @@ export const followUpTask = pgTable(
     check("follow_up_task_done_check", sql`(${t.status} = 'done') = (${t.doneAt} is not null)`),
     check("follow_up_task_closed_check", sql`(${t.status} = 'closed') = (${t.closedAt} is not null)`),
     check("follow_up_task_renewal_check", sql`(${t.kind} = 'renewal') = (${t.renewalId} is not null)`),
+    check("follow_up_task_referral_check", sql`(${t.kind} = 'referral') = (${t.referralId} is not null)`),
     check("follow_up_task_escalated_check", sql`${t.escalatedAt} is null or ${t.kind} = 'overdue'`),
   ],
 );
@@ -2924,6 +2944,8 @@ export const NOTIFICATION_KINDS = [
   "leave.declined",
   "waiting_list.minimum_reached",
   "tuition.overdue_escalated",
+  /** 0149 (#149): a referral was rewarded and its reward task assigned to the recipient. Entity = the task. */
+  "referral.rewarded",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part", "class", "follow_up_task"] as const;
@@ -6311,9 +6333,13 @@ export const GIFT_DESCRIPTION_MAX = 200;
  * A referral (#149, defaults row 10): a lead (the referred student, keyed by their `lead` row)
  * and the guardian who referred them. Tuition-like (a reward value): read by the owner, branch
  * managers, accountants and sales of the branch, never by HR or teachers; recorded by the owner,
- * branch managers and sales; marked rewarded by staff or by the system actor (the first-payment
- * job of #149). One referral per referred student. Status `recorded` -> `rewarded` (final); the
- * reward (kind, value, note) is set with that move, `rewarded_at` / `rewarded_by` by the database.
+ * branch managers and sales, only before the referred student's first payment (0149). One
+ * referral per referred student. Status `recorded` -> `rewarded` (final). Since 0149 only the
+ * reward job (app_referral_reward_pending, system actor) moves it to `rewarded`, on the referred
+ * student's first payment, with the tenant's reward (`referrals.reward_kind`): a `discount` is a
+ * single-use voucher at the referral's branch (`reward_voucher_id`) for the referring family's
+ * next enrolment; a `gift` is handed over by the salesperson of the follow-up task. `rewarded_at`
+ * / `rewarded_by` (NULL: the job) are stamped by the database.
  */
 export const referral = pgTable(
   "referral",
@@ -6331,8 +6357,13 @@ export const referral = pgTable(
     rewardKind: text("reward_kind").$type<ReferralRewardKind>(),
     /** Discount value in whole đồng (kind `discount`), or the gift's value if known. */
     rewardValueVnd: bigint("reward_value_vnd", { mode: "number" }),
-    /** What the gift is, or a note on the discount; trimmed, 1-500 characters. */
+    /** What the gift is, or a note on the discount; trimmed, 1-500 characters (optional since 0149). */
     rewardNote: text("reward_note"),
+    /**
+     * 0149 (#149): the single-use voucher the reward job created for a `discount` reward, at the
+     * referral's branch; set with the move to `rewarded`, never changed. NULL for a gift.
+     */
+    rewardVoucherId: uuid("reward_voucher_id"),
     /** Set by the database on the move to `rewarded`. */
     rewardedAt: timestamp("rewarded_at", { withTimezone: true }),
     /** The user who marked it rewarded; NULL when the system actor did. */
@@ -6362,6 +6393,19 @@ export const referral = pgTable(
       columns: [t.tenantId, t.referringGuardianId],
       foreignColumns: [guardian.tenantId, guardian.id],
     }),
+    // 0149: the reward voucher is at the referral's own branch; one referral per voucher.
+    foreignKey({
+      name: "referral_reward_voucher_fk",
+      columns: [t.tenantId, t.rewardVoucherId, t.branchId],
+      foreignColumns: [voucher.tenantId, voucher.id, voucher.branchId],
+    }),
+    uniqueIndex("referral_tenant_reward_voucher_key")
+      .on(t.tenantId, t.rewardVoucherId)
+      .where(sql`${t.rewardVoucherId} is not null`),
+    // 0149: the reward job's scan (referrals still waiting for a payment).
+    index("referral_tenant_recorded_idx")
+      .on(t.tenantId, t.createdAt)
+      .where(sql`${t.status} = 'recorded'`),
     foreignKey({
       name: "referral_rewarded_by_fk",
       columns: [t.tenantId, t.rewardedBy],
@@ -6387,10 +6431,12 @@ export const referral = pgTable(
           and (${t.rewardValueVnd} is null or ${t.rewardValueVnd} between 0 and 999999999999)
           and (${t.rewardNote} is null or char_length(${t.rewardNote}) between 1 and ${sql.raw(String(SALES_NOTE_MAX))})
           and (${t.status} = 'rewarded'
-               or (${t.rewardKind} is null and ${t.rewardValueVnd} is null and ${t.rewardNote} is null))
+               or (${t.rewardKind} is null and ${t.rewardValueVnd} is null and ${t.rewardNote} is null
+                   and ${t.rewardVoucherId} is null))
           and (${t.status} = 'recorded' or ${t.rewardKind} is not null)
-          and (${t.rewardKind} is distinct from 'discount' or ${t.rewardValueVnd} > 0)
-          and (${t.rewardKind} is distinct from 'gift' or ${t.rewardNote} is not null)`,
+          and (${t.rewardKind} is distinct from 'discount'
+               or (${t.rewardValueVnd} > 0 and ${t.rewardVoucherId} is not null))
+          and (${t.rewardVoucherId} is null or ${t.rewardKind} = 'discount')`,
     ),
     check(
       "referral_rewarded_check",

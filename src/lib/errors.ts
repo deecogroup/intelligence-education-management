@@ -90,6 +90,11 @@ export const ERROR_CODES = [
   "voucher.in_use",
   "voucher.status_unchanged",
   "gift.already_given",
+  // Referrals (#149)
+  "referral.already_recorded",
+  "referral.already_paid",
+  "referral.own_guardian",
+  "referral.rewarded_final",
   // Teacher profiles (#36)
   "teachers.user_taken",
   "teachers.branch_in_use",
@@ -516,6 +521,10 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "voucher.in_use": 409,
   "voucher.status_unchanged": 409,
   "gift.already_given": 409,
+  "referral.already_recorded": 409,
+  "referral.already_paid": 409,
+  "referral.own_guardian": 422,
+  "referral.rewarded_final": 409,
   "enrolments.promotions_not_combinable": 409,
   "enrolments.quote_changed": 409,
   "enrolments.override_with_promotions": 422,
