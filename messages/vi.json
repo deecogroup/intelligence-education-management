@@ -8063,7 +8063,7 @@
       "discount_request_proposed": "Đề xuất giảm giá",
       "discount_request_approved": "Duyệt đề xuất giảm giá",
       "discount_request_declined": "Từ chối đề xuất giảm giá",
-      "discount_request_withdrawn": "Hủy đề xuất giảm giá"
+      "discount_request_withdrawn": "Rút đề xuất giảm giá"
     },
     "entity": {
       "tenant": "Trung tâm",
