@@ -19,6 +19,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { CLEAR_0148, DOWN_0148, REAPPLY_0148, ROLLBACK_0148 } from "./rollback-0148";
 import { ACTIONS_0149, CLEAR_0149, DOWN_0149, REAPPLY_0149, ROLLBACK_0149, UP_0149 } from "./rollback-0149";
+import { REAPPLY_0151, ROLLBACK_0151 } from "./rollback-0151";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -500,11 +501,14 @@ describe("rollback of 0149 (drizzle/down/0149_referral_rewards.sql)", () => {
   it("restores 0148's state and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await dropAuditRowsOutside(tx, DOWN_0149);
+      // 0151 (#147, idx 117) is newer: rolled back first, as db:rollback would, and re-applied last.
+      await dropAuditRowsOutside(tx, [ROLLBACK_0151, DOWN_0149]);
+      await tx.unsafe(ROLLBACK_0151);
       await tx.unsafe(CLEAR_0149);
       await tx.unsafe(DOWN_0149);
       const down = await state(tx);
       await tx.unsafe(UP_0149);
+      await tx.unsafe(REAPPLY_0151);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -513,9 +517,9 @@ describe("rollback of 0149 (drizzle/down/0149_referral_rewards.sql)", () => {
     expect(out.up).toEqual(out.before);
   });
 
-  it("is the newest: ROLLBACK_0148 runs it first and REAPPLY_0148 re-applies it last", async () => {
-    expect(ROLLBACK_0149).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${CLEAR_0149}\n${DOWN_0149}`);
-    expect(REAPPLY_0149).toBe(UP_0149);
+  it("is chained after 0151 (newer): ROLLBACK_0148 runs it first and REAPPLY_0148 re-applies it last", async () => {
+    expect(ROLLBACK_0149).toBe(`${ROLLBACK_0151}\n${CLEAR_0149}\n${DOWN_0149}`);
+    expect(REAPPLY_0149).toBe(`${UP_0149}\n${REAPPLY_0151}`);
     expect(ROLLBACK_0148).toBe(`${ROLLBACK_0149}\n${CLEAR_0148}\n${DOWN_0148}`);
     const out = await ownerRolledBack(async (tx) => {
       await dropAuditRowsOutside(tx, [ROLLBACK_0148]);

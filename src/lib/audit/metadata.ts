@@ -1853,6 +1853,20 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** Whether a status or branch filter was applied; never its values. */
     filtered: z.boolean(),
   },
+  // Manual discounts (#147, migration 0151): restricted as `discount`. Ids, amounts and revisions;
+  // never the reason or the decision note (free text).
+  "discount_request.proposed": { enrolmentId: z.uuid(), requestedAmountVnd: VND },
+  "discount_request.approved": {
+    enrolmentId: z.uuid(),
+    requestedAmountVnd: VND,
+    decidedAmountVnd: VND,
+    /** The enrolment_price revision written for the approval, and the agreed prices around it. */
+    priceRevision: COUNT,
+    previousAgreedPriceVnd: VND,
+    agreedPriceVnd: VND,
+  },
+  "discount_request.declined": { enrolmentId: z.uuid(), requestedAmountVnd: VND },
+  "discount_request.withdrawn": { enrolmentId: z.uuid(), requestedAmountVnd: VND },
 } as const satisfies Record<AuditAction, MetadataShape>;
 
 export type AuditMetadataValidation = {

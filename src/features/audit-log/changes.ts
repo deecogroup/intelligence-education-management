@@ -152,7 +152,8 @@ export function extractChanges(data: Record<string, unknown> | null): AuditChang
 
 /**
  * Who reads a restricted family's values, as the permission map says it. Promotion entries are
- * the owner's alone (migration 0079); the others follow their section's read permission.
+ * the owner's alone (migration 0079); discount entries the tuition readers other than sales
+ * (migration 0151); the others follow their section's read permission.
  */
 export function canReadAuditFamily(ctx: PermissionContext, family: AuditRestrictedCategory, branchId: string | null): boolean {
   switch (family) {
@@ -164,6 +165,10 @@ export function canReadAuditFamily(ctx: PermissionContext, family: AuditRestrict
       return can(ctx, "read", "commission", branchId);
     case "promotion":
       return ctx.role === "owner";
+    case "discount":
+      // Migration 0151: the discount request readers of the branch, without sales (who read only
+      // the requests on their own enrolments, not every entry of the branch).
+      return ctx.role !== "sales" && can(ctx, "read", "tuition", branchId);
   }
 }
 

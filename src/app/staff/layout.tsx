@@ -7,6 +7,7 @@ import { StaffShell } from "@/components/shells/staff-shell";
 import { withTenant } from "@/db";
 import { teacherAvailabilityEnabled } from "@/features/availability/flag";
 import { leaveRequestsEnabled } from "@/features/leave/flag";
+import { manualDiscountsEnabled } from "@/features/manual-discounts/flag";
 import { salesMaySeeRules } from "@/features/commission-rules/access";
 import { requireStaff } from "@/lib/auth";
 import { NAV } from "@/components/shells/nav-config";
@@ -50,6 +51,8 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   }
   // Teacher availability grid (issue #103): behind its flag; a teacher's own scope has no grid (their editor is /teacher/availability).
   if ((session.role === "teacher" || !teacherAvailabilityEnabled()) && !hiddenSegments.includes("teachers/availability")) hiddenSegments.push("teachers/availability");
+  // Approvals of manual discounts (issue #147): behind FEATURE_MANUAL_DISCOUNTS.
+  if (!manualDiscountsEnabled() && !hiddenSegments.includes("approvals")) hiddenSegments.push("approvals");
   // Commission rules (issue #151, defaults row 36): sales see the entry only when the center allows it.
   if (session.role === "sales" && !hiddenSegments.includes("settings/commission-rules") && !(await withTenant(session.ctx, (tx) => salesMaySeeRules(tx)))) {
     hiddenSegments.push("settings/commission-rules");

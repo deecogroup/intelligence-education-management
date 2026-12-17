@@ -156,6 +156,11 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "referral.removed",
         "referral.rewarded",
         "referral.list_viewed",
+        // 0151 (#147): manual discount requests carry amounts; owner, branch manager and accountant.
+        "discount_request.proposed",
+        "discount_request.approved",
+        "discount_request.declined",
+        "discount_request.withdrawn",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();

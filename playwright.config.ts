@@ -53,6 +53,7 @@ export default defineConfig({
           FEATURE_PLACEMENT_TESTS: "on",
           FEATURE_VOUCHERS: "on",
           FEATURE_REFERRALS: "on",
+          FEATURE_MANUAL_DISCOUNTS: "on",
           FEATURE_WEEKLY_CALENDAR: "on",
           FEATURE_TEACHER_AVAILABILITY: "on",
           FEATURE_LEAVE_REQUESTS: "on",

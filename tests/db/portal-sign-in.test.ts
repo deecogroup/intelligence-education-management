@@ -1266,10 +1266,16 @@ describe("SECURITY DEFINER inventory", () => {
       // 0050_refunds_transfers_pauses (#114, #121): decides a requested refund (approve with method
       // and date, or reject with a note); the only UPDATE path of refund.
       "app_decide_refund(p_refund_id uuid, p_approve boolean, p_method text, p_paid_at timestamp with time zone, p_note text)",
+      // 0151 (#147): may the signed-in user propose a manual discount (discounts.request_roles,
+      // through the definer-internal app_payment_roles_setting); returns a boolean.
+      "app_discount_request_may_propose()",
       // 0054_pause_rosters (#123): active pause dates (no reason) of enrolments in the caller's
       // branches, for any signed-in staff role (pause rows themselves are owner/manager/accountant).
       // 0073_overdue_state (#257): the statement trigger of the money tables; refreshes the stored
       // overdue state of the enrolments a statement touched (owner-role policies), returns nothing.
+      // 0151 (#147 AC3): enrolments with a pending manual discount, for the tuition readers of the
+      // branch (signed-in staff only, 42501 otherwise); ids and the date, never amount or reason.
+      "app_enrolment_discount_pending(p_enrolment_ids uuid[])",
       "app_enrolment_overdue_state_sync()",
       "app_enrolment_pause_periods(p_enrolment_ids uuid[])",
       "app_find_guardian_by_phone(p_phone text)",
@@ -1532,6 +1538,10 @@ describe("SECURITY DEFINER inventory", () => {
       "class_session_makeup_reminder_shift()",
       // 0086 (#76): the substitution log row of a session's substitute change (app: SELECT only).
       "class_session_substitution_log()",
+      // 0151 (#147 AC1, AC2): trigger on a new or decided discount request; discount_request.*
+      // notifications (ids only) to the active owners but the proposer, or to the proposer unless
+      // they decided it. Not executable by the app.
+      "discount_request_notify()",
       // 0051_leads_promotions (#75): a discount line's checks raise the promotion's usage count
       // (no app grant on times_used), and its removal gives the use back.
       "enrolment_discount_guard()",
@@ -1663,6 +1673,11 @@ describe("SECURITY DEFINER inventory", () => {
     expect(r.filter((x) => /^app_(commission_accrue_pending|sales_leaderboard)\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
       ["app_commission_accrue_pending", pinned, true, "v"],
       ["app_sales_leaderboard", pinned, true, "s"],
+    ]);
+    // Added by 0151 (#147): pinned, callable by the app, read-only.
+    expect(r.filter((x) => /^app_(discount_request_may_propose|enrolment_discount_pending)\(/.test(x.name)).map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([
+      ["app_discount_request_may_propose", pinned, true, "s"],
+      ["app_enrolment_discount_pending", pinned, true, "s"],
     ]);
     // Added by 0124 (#361): pinned, callable by the app; the limiter and its cleanup write. The
     // recipient read is volatile since 0130 (#370 AC3): it locks the login's row (FOR SHARE).

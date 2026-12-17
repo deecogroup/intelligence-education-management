@@ -55,6 +55,7 @@ import { placementTestsEnabled } from "@/features/placement-tests/flag";
 import { markLeadEnrolled } from "@/features/leads/service";
 import type { QuoteLine } from "@/features/pricing/quote";
 import { priceDecision } from "@/features/pricing/service";
+import { manualDiscountsEnabled } from "@/features/manual-discounts/flag";
 import { vouchersEnabled } from "@/features/vouchers/flag";
 
 export type EnrolmentDeps = {
@@ -94,6 +95,11 @@ export type EnrolOptions = {
   canApplyPromotions: boolean;
   /** FEATURE_VOUCHERS is on: the form shows the voucher code field (#148). */
   vouchersEnabled: boolean;
+  /**
+   * FEATURE_MANUAL_DISCOUNTS is on and the user is a branch manager (#147, defaults row 21): their price change is a discount
+   * request on the enrolment, which the form says where the read-only price note is.
+   */
+  manualDiscountsEnabled: boolean;
   /** The student's overdue tuition; null when none, or when the block is switched off (#120). */
   overdue: StudentOverdue | null;
   /** Owner, or a branch manager of the student's branch: may enrol despite overdue tuition. */
@@ -356,6 +362,7 @@ export async function enrolOptions(
     canChangePrice: ctx.role === "owner",
     canApplyPromotions: true,
     vouchersEnabled: vouchersEnabled(),
+    manualDiscountsEnabled: manualDiscountsEnabled() && ctx.role === "branch_manager",
     overdue,
     canOverrideOverdue: can(ctx, "write", "overdue_override", s.branchId),
     placement: latestPlacement?.level ? { level: latestPlacement.level, assessedOn: latestPlacement.assessedOn } : null,

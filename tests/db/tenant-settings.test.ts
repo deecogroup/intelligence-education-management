@@ -272,6 +272,7 @@ describe("registry and SQL readers agree (AC1)", () => {
       "payments.schedule_roles",
       "refunds.approve_roles",
       "refunds.record_roles",
+      "discounts.request_roles",
     ] as const) {
       agree(
         await probe(
