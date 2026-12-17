@@ -27,6 +27,19 @@ describe.each([
     expect(await s.get("t1", "tenants/t1/branches/b1/imports/missing")).toBeNull();
   });
 
+  it("deletes an object of its own tenant, idempotently, and never another tenant's (#181)", async () => {
+    const s = make();
+    const key = "tenants/t1/exports/e1";
+    await s.put(key, bytes, meta("t1"));
+    await s.delete("t2", key);
+    expect(await s.get("t1", key), "another tenant cannot delete it").not.toBeNull();
+    await s.delete("t1", key);
+    expect(await s.get("t1", key)).toBeNull();
+    await s.delete("t1", key);
+    await s.delete("t1", "tenants/t1/exports/never-stored");
+    await expect(s.delete("t1", "tenants/t1/../t2/x")).resolves.toBeUndefined();
+  });
+
   it("refuses keys outside the tenant prefix or with path tricks", async () => {
     const s = make();
     for (const key of [

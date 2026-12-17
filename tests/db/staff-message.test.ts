@@ -217,6 +217,7 @@ describe("staff_message: insert", () => {
     expect(out).toEqual({
       "system:staff_invitation": null,
       "system:password_reset": null,
+      "system:data_export_ready": null,
       "owner:invitation": null,
       "branch_manager:invitation": "42501",
       "accountant:invitation": "42501",
@@ -406,7 +407,7 @@ describe("app_staff_message_recipient", () => {
       otherTenant: null,
       final: null,
     });
-    expect(STAFF_MESSAGE_RECIPIENT_STATUS).toEqual({ staff_invitation: "invited", password_reset: "active" });
+    expect(STAFF_MESSAGE_RECIPIENT_STATUS).toEqual({ staff_invitation: "invited", password_reset: "active", data_export_ready: "active" });
   });
 });
 

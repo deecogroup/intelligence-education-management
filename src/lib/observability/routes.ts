@@ -7,6 +7,7 @@ export const STAFF_ROUTE_PATTERNS = [
   "/api/commission/statements/export",
   "/api/commission/statements/[statementId]/export",
   "/api/receipts/[receiptId]/pdf",
+  "/api/data-exports/[exportId]/download",
   "/api/import/files",
   "/api/import/jobs/[jobId]/undo",
   "/api/import/jobs/[jobId]/commit",

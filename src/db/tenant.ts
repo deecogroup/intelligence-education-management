@@ -39,6 +39,27 @@ export async function withTenant<T>(
   });
 }
 
+/**
+ * withTenant() in one REPEATABLE READ, READ ONLY transaction: every query in `fn` sees the same
+ * snapshot, so rows read from different tables agree (foreign keys line up), and nothing can be
+ * written. For long reads that must be consistent across tables: the owner's data export (#181,
+ * ADR 0018). Keep it to reads that need it; a long snapshot holds back vacuum.
+ */
+export async function withTenantSnapshot<T>(
+  ctx: RequestContext,
+  fn: (tx: Tx) => Promise<T>,
+  db: Db = getDb(),
+): Promise<T> {
+  contextSettings(ctx);
+  return db.transaction(
+    async (tx) => {
+      await setRequestContext(tx, ctx);
+      return fn(tx);
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}
+
 /** The tenant of a job is not active (suspended, closed or unknown): the job must not run. */
 export class TenantNotActiveError extends Error {
   constructor(readonly tenantId: string) {

@@ -237,6 +237,9 @@ const schema = z
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),
+    // Largest ZIP of the owner's data export (#181, ADR 0018 §4); over it the export fails with `too_large`.
+    // The ZIP is built in memory, so keep this below the worker's memory. Default 512 MiB.
+    DATA_EXPORT_MAX_BYTES: z.coerce.number().int().positive().default(536_870_912),
     // Number of reverse proxies in front of the app that append to X-Forwarded-For (0004-auth).
     // 0 = no trusted proxy: the client IP is unknown and recorded as null (local development).
     // Expected 1 behind Azure Container Apps ingress (verify on staging). Set it exactly: too high lets clients choose

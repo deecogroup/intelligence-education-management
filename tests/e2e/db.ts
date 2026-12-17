@@ -196,6 +196,13 @@ export function newEntries<T extends { id: string }>(before: T[], after: T[]): T
   return after.filter((e) => !seen.has(e.id));
 }
 
+/** The id of the center's seeded data export (#181; a failed one, see scripts/db/seed-lib.mts), read as its owner. */
+export async function seedDataExportId(t: SeedCenter): Promise<string> {
+  const rows = await asOwner(t, async (tx) => (await tx.execute(sql`select id from data_export where tenant_id = ${t.id} order by created_at, id limit 1`)) as unknown as { id: string }[]);
+  if (rows.length !== 1) throw new Error(`no seeded data export for ${t.name}`);
+  return rows[0].id;
+}
+
 /** Removes courses an end-to-end test created (exact names), with their offers and fees, as the owner. */
 export async function deleteCoursesNamed(t: SeedCenter, names: string[]): Promise<void> {
   if (names.length === 0) return;

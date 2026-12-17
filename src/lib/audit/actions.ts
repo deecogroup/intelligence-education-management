@@ -870,6 +870,19 @@ export const AUDIT_ACTIONS = [
   "discount_request.declined",
   /** The proposer or the owner withdrew the request while it was pending. */
   "discount_request.withdrawn",
+  /**
+   * Data export (#181, migration 0152, ADR 0018). Entity = the `data_export`; no branch (the
+   * export covers the center). Not restricted: the metadata holds counts and sizes only, and only
+   * the owner reads exports anyway.
+   * - `requested`: the owner asked for an export (Settings → Data export). Actor = the owner.
+   * - `completed`: the job stored the ZIP and filed the email. Actor = `system`.
+   * - `failed`: the job gave up (error code). Actor = `system`.
+   * - `downloaded`: the owner downloaded the ZIP. Actor = the owner.
+   */
+  "data_export.requested",
+  "data_export.completed",
+  "data_export.failed",
+  "data_export.downloaded",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -1030,6 +1043,7 @@ export const AUDIT_ENTITY_TYPES = [
   "tenant_setting",
   "message_setting",
   "message_template",
+  "data_export",
   "session",
   "import_job",
   "portal_account",

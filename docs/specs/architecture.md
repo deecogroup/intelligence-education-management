@@ -10,6 +10,7 @@ Decision records:
 - `docs/decisions/0009-message-channels-and-deploy-env.md` – `DEPLOY_ENV`, `OTP_CHANNEL`, one-time code channel adapter, fake outbox, message send log
 - `docs/decisions/0010-portal-sign-in.md` – portal sign-in: eligibility, accounts created at sign-in, one-time code rules, portal sessions
 - `docs/decisions/0011-message-queue-and-templates.md` – pg-boss queue, message, templates and settings, enqueue by staff, signed portal links, `message_send_log` for one-time codes only; amended for #80: the worker's render read path, fan-out of student requests to guardians (`forwarded`), the worker shares `iem_app` and the pg-boss grants plan
+- `docs/decisions/0018-data-export.md` – owner data export: the requester's context in a read-only snapshot, table classification and its test, no token in the link, storage, size cap
 
 ## 1. Tenancy model
 
@@ -362,6 +363,9 @@ Staff sign-in uses tables from two migrations: `0004_schema_v2_records` (`sessio
   tables by their `tenant_id` column and fails if any of this is missing. It also fails if any
   ordinary table in `public` lacks enabled and forced RLS, except the allowlist (`tenant_domain`),
   and fails if the app role has any table or column privilege on an allowlisted table.
+- Every new tenant table is also classified for the owner's data export (`export` or `exclude`
+  with a reason) in `src/features/data-export/tables.ts`, in the same PR; `tests/db/data-export-tables.test.ts`
+  fails otherwise (ADR `0018` §3).
 - The SQL block for each kind of table and the tests each new table must add are in `0006`
   §1 and §6; table shape rules are in `0005`.
 
@@ -374,7 +378,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`), `signed_out_ip_hit` (#361, `0124`, ADR `0017`; platform-wide, no `tenant_id`: signed-out requests per client IP key across all centers, written only by `app_signed_out_ip_hit()` (anonymous actor of a center) and cleaned only by `app_signed_out_ip_cleanup()` (system, no tenant); called only from `src/lib/auth/`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`), `signed_out_ip_hit` (#361, `0124`, ADR `0017`; platform-wide, no `tenant_id`: signed-out requests per client IP key across all centers, written only by `app_signed_out_ip_hit()` (anonymous actor of a center) and cleaned only by `app_signed_out_ip_cleanup()` (system, no tenant); called only from `src/lib/auth/`), `data_export` (#181, `0149`, ADR `0018`; the owner's export requests, written by the owner (request) and the export and cleanup jobs as `system`; which tables an export holds is `src/features/data-export/tables.ts`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`), `getCashMonths` (`src/features/finance-reports/cash-service.ts`, the cash report's own aggregate per month and branch; #156) and `getDiscountMonths` (`src/modules/records/discounts.ts`, promotion and voucher discount lines per month and branch, defaults row 282; #156, reused by #166; voucher lines since `0148`) (finance roles only) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`; make-up scheduling `0132`, #126: B's `src/features/makeup-credits/scheduling.ts` books credits through C's `src/features/classes/makeup-places.ts` and `src/features/room-bookings/` functions, never by writing `class_enrolment` or `room_booking` itself), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()` and, for students confirmed for a next-level class, `app_renewal_open_next_level()` (#146, `0125`), marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`), `app_portal_student_homework` (the portal home's homework due, #377, `0146`); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `getNextLevelProposal` / `listNextLevelDue` / `confirmNextLevel` (#146, `0125`: the next-level proposal is computed on read; a confirmed one is a planned class with `class.preceding_class_id`, the only writer of that column, and its waiting list), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it); #139 (`0133`) gathers the log into `schedule_notice` / `schedule_notice_change` (Platform-written by the definer `app_schedule_notice_collect` for the `schedule.notices` job, branch-scoped) and marks the portal timetable through `app_portal_session_changes`, `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
@@ -1137,6 +1141,7 @@ and triggers use). No audit actions. Tested as `iem_app` in
 | `staff_message` | Platform (integrations) | tenant | SELECT: `system`, or the owner; INSERT: `system` (any type), or the owner filing a `staff_invitation` request (`queued`, no delivery facts, `requested_by` = self), or the anonymous actor inside a definer (`current_user = 'iem_owner'`, i.e. `app_password_reset_request`, `0114`) filing a queued `password_reset` with no requester; UPDATE: `system` only, delivery columns only (column grant); DELETE: nobody (restrictive `USING (false)`); policies have no `TO`, so they bind definers too; trigger `staff_message_guard` (final statuses frozen except the late outcome of `send_unknown`, attempts never down, provider id and cost never replaced); no address, text or link on the row (`0112`, ADR `0011` §9) | S I, U on the delivery columns |
 | `password_reset_token` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only), or `system` or the owner actor inside a definer; INSERT: `system` inside a definer (`app_password_reset_mint`); UPDATE: anonymous or `system` inside a definer, or the owner actor inside `app_user_status_effects` ending live links as `email_changed` on an email change (`0130`, #370), and trigger `password_reset_token_guard` (a row only ends, once); DELETE: anonymous inside a definer (cleanup). One live link per login (partial unique index). Hash only (`0114`, ADR `0004` §9) | S (`tenant_id`) |
 | `staff_invitation_token` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only), or any actor inside a definer; INSERT: `system` inside a definer (`app_staff_invitation_mint`); UPDATE: any actor inside a definer (mint, redeem, the resend trigger on `staff_message`, the status/email trigger on `app_user`), and trigger `staff_invitation_token_guard` (a row only ends, once); DELETE: anonymous inside a definer (cleanup). One live link per login (partial unique index); 72 hours (CHECK). Hash only (`0118`, ADR `0004` §10) | S (`tenant_id`) |
+| `data_export` | Platform | tenant | SELECT: `system`, or the owner; INSERT: an owner for themselves (`queued`, job columns NULL); UPDATE: `system` only, job columns only (column grant), along trigger `data_export_guard` (`ready`/`failed` stamp `finished_at = now()`; `failed`, `expired` final); DELETE: nobody. One in progress per center (partial unique index); 24 hours (CHECK). No token (`0149`, ADR `0018`) | S, I, U (job columns) |
 | `password_reset_request` | Platform | tenant | SELECT: the anonymous actor (app role: `tenant_id` column only); INSERT, DELETE: anonymous inside a definer (`app_password_reset_request`, `app_password_reset_cleanup`); UPDATE: nobody. Email HMAC and IP bucket only, no user id (`0114`) | S (`tenant_id`) |
 
 - **Idempotency** (#80 AC6): `message_idempotency_key`, `UNIQUE NULLS NOT DISTINCT (tenant_id,
@@ -12235,7 +12240,9 @@ Rollback `drizzle/down/0147_placement_tests.sql` refuses while a placement test 
 `placement_test.*` audit entry exists, then restores 0063's and 0116's assessment policies and
 0143's action list verbatim and drops the table, the column and the functions. `ROLLBACK_0146`
 runs `ROLLBACK_0147` first and `REAPPLY_0146` (= `UP_0146` + `REAPPLY_0147`) re-applies it last
-(`tests/db/rollback-0147.ts`, with `CLEAR_0147`). Tests: `tests/db/placement-tests.test.ts`;
+(`tests/db/rollback-0147.ts`, with `CLEAR_0147`; 0148, vouchers, is newer: `ROLLBACK_0147` runs
+`ROLLBACK_0148` first, which runs 0149, referral rewards, first, which runs 0151, manual discounts,
+first, which runs 0152, data export, first). Tests: `tests/db/placement-tests.test.ts`;
 definer inventory in `tests/db/portal-sign-in.test.ts`. Defaults rows 6, 23, 73 and 356-359.
 
 **Decisions.**
@@ -12427,6 +12434,131 @@ written.
 | `placement_tests.cancelled` | 409 | a result for a cancelled test |
 | `placement_tests.result_exists` | 409 | a second result for a test (refresh) |
 | `room_bookings.*` | as #107 | the booking's own refusals (clash, capacity, past, teacher, room) |
+
+### Migrated: data export (issue #181, `drizzle/0152_data_export.sql`, ADR `0018`)
+
+Journal idx 118, tag `0152_data_export` (`when` 1797040000000, after `0151_manual_discounts`,
+idx 117; 0150 is not used; renumbered from 0148 to 0149 when the vouchers migration landed first,
+then to 0150 when the referral rewards migration landed, then to 0152 when the manual discounts
+migration landed). Snapshot `0152_snapshot.json` chained after `0151_snapshot.json`; the audit
+action list is 0151's (voucher, gift, referral and discount request actions included) plus the
+four `data_export.*` actions. Rollback `drizzle/down/0152_data_export.sql` (refuses while an export
+is queued, running or ready, a `data_export_ready` staff message exists or a `data_export.*` audit
+entry exists; restores 0151's audit action list); `ROLLBACK_0151` runs `ROLLBACK_0152` first and
+`REAPPLY_0151` (= `UP_0151` + `REAPPLY_0152`) re-applies it last (`tests/db/rollback-0152.ts`).
+0151 does not replace `app_staff_message_recipient` or the staff message type list.
+Tests: `tests/db/data-export.test.ts` (policies, guard, one in progress, the 24 hours, the email's
+recipient check, `withTenantSnapshot`, rollback), `tests/db/data-export-tables.test.ts` (the
+classification against the live schema). Business default: row 77 (open; owner only, ZIP of CSV
+files plus uploaded files).
+
+**Schema.** `data_export` (tenant-level, no `branch_id`): `requested_by` (FK `app_user`), `status`
+(`DATA_EXPORT_STATUSES`: `queued`, `running`, `ready`, `failed`, `expired`), `storage_key` (only
+while `ready`, always `tenants/<tenant_id>/exports/<id>`), `byte_size`, `table_count`,
+`file_count` (set with `ready`), `error_code` (`DATA_EXPORT_ERRORS`: `requester_not_owner`,
+`too_large`, `internal_error`; only with `failed`), `staff_message_id` (FK `staff_message`, the
+email), `started_at`, `finished_at`, `expires_at` (= `finished_at` + `DATA_EXPORT_TTL_HOURS` = 24
+hours). Indexes: `(tenant_id, created_at desc)` (the list), `(tenant_id, requested_by)`, unique
+`(tenant_id) WHERE status in ('queued', 'running')` (one in progress per center), unique
+`(tenant_id, staff_message_id) WHERE staff_message_id is not null` (the minter's lookup),
+`(tenant_id, expires_at) WHERE status = 'ready'` (cleanup). Staff message type
+`data_export_ready` (`STAFF_MESSAGE_RECIPIENT_STATUS`: `active`). Audit actions
+`data_export.requested`, `data_export.completed`, `data_export.failed`, `data_export.downloaded`
+(entity type `data_export`; none restricted). Draft email text `messageTemplates.staffEmail.dataExportReady`
+in `messages/vi.json` (ux-content to review, and to add it to `docs/content/messages/staff-emails.md`).
+
+**Row security.** `tenant_isolation`; restrictive `data_export_select` (the `system` actor, or a
+`user` with role `owner`); `data_export_insert` (an owner, `requested_by` = self, `queued`, every
+job column NULL); `data_export_update` (`system` only); `data_export_no_delete`. Grants: `SELECT,
+INSERT`, `UPDATE` on the job columns only. Trigger `data_export_guard` (every role): `queued →
+running`, `running → running` (a retry), `running → ready` (with `finished_at = now()`), `queued |
+running → failed` (with `finished_at = now()`), `ready → expired` (`storage_key` → NULL); each
+transition may change only its own columns; `failed` and `expired` are final.
+`app_staff_message_recipient` (0130's + "0152"): `data_export_ready` is allowed only to an active
+owner and only while its export (`data_export.staff_message_id`) is `ready` and not expired.
+
+**Table classification** (`src/features/data-export/tables.ts`, architect-owned, ADR `0018` §3):
+every tenant table is `export` (optional `omit`, optional `files` = storage-key columns) or
+`exclude` with a reason (`secret`, `security_log`, `platform`, `internal`, `derived`). **A migration
+that adds a tenant table adds its line in the same PR**; `tests/db/data-export-tables.test.ts`
+fails otherwise, and fails when an exported column looks like a secret (`SECRET_COLUMN_PATTERN`) or
+is `bytea` without being omitted.
+
+**Contract for the builder (platform-engineer, #181).** Code in `src/features/data-export/`
+(service, job, CSV and ZIP writer), Server Actions per ADR `0007`.
+
+1. **Permission** (`src/lib/permissions/map.ts`): resource `data_export`, `read` and `write`:
+   `OWNER_ONLY`; everyone else none (403, `permission.denied`). Add the page to the Settings nav
+   for the owner only and to `PAGE_PERMISSIONS` of the e2e page walk.
+2. `requestDataExport(deps, ctx): Promise<Result<{ exportId: string }>>`: `authorize(ctx,
+   "data_export", "write")`; in one `withTenant`: insert `data_export` (`requested_by =
+   ctx.userId`); a unique violation of `data_export_tenant_in_progress_key` (23505) becomes
+   `conflict` code `data_export.in_progress` (409) with the existing export's id; audit
+   `data_export.requested` (entity the export); send job `data_export.build` with payload
+   `{ tenantId, exportId, requestedBy }` in the same transaction (`jobs.send` on `tx`, as
+   `enqueueStaffMessage` does), so the row and its job commit together.
+3. `listDataExports(ctx): Promise<Result<DataExportRow[]>>` (`read`): the center's exports, newest
+   first, at most 20: `{ id, status, requestedBy, createdAt, finishedAt, expiresAt, byteSize,
+   tableCount, fileCount, errorCode, downloadable: status = 'ready' && expiresAt > now }`. No
+   storage key in the DTO.
+4. **Job** `src/jobs/data-export.ts` (`buildDataExport(deps, payload)`), queue
+   `DATA_EXPORT_BUILD_QUEUE = "data_export.build"` in `src/lib/messaging/queue/queues.ts` (retry
+   limit 2, backoff), registered in the worker and created by `scripts/db/pgboss.mts`:
+   1. `withSystemActor(tenantId)`: lock the row (`for update`); if `ready`, `failed` or `expired`,
+      stop (a duplicate delivery); else `status = 'running', started_at = now()`.
+   2. Load the requester (`app_user` status and role, system actor). Not an active `owner`:
+      `status = 'failed', error_code = 'requester_not_owner', finished_at = now()`, audit
+      `data_export.failed`, stop.
+   3. `withTenantSnapshot({ tenantId, userId: requestedBy, role: "owner", branchIds: <all
+      branches> }, ...)` (`@/db`): for each entry of `exportedTables()` in order, the columns
+      from `information_schema.columns` (ordinal order) minus `omit`, read in pages of 5,000 rows
+      ordered by the primary key columns (keyset on the primary key, from `pg_index`), written
+      as CSV (format in ADR `0018` §4) into the ZIP stream (fflate `Zip` + `ZipDeflate`).
+      Collect the `files` keys on the way. Identifiers come only from the catalog and
+      `information_schema`, never from input; quote them with `sql.identifier`.
+   4. Copy each collected file: `fileStorage().get(tenantId, key)` (a missing object is listed in
+      the manifest as missing, not a failure) into `files/<table>/<row id>/<column>`.
+   5. `manifest.json`: format version 1, export id, center name, `createdAt` (UTC), per table
+      file name, row count and columns, per file path, size and content type; `README.txt` from
+      `messages/vi.json` (`dataExport.readme`, ux-content).
+   6. Over `DATA_EXPORT_MAX_BYTES` (env, default 536870912) at any point: stop, `failed` /
+      `too_large`, audit `data_export.failed`.
+   7. `fileStorage().put("tenants/<tenant>/exports/<id>", zip, { tenantId, contentType:
+      "application/zip", byteLength })`.
+   8. `withSystemActor(tenantId)`: `enqueueStaffMessage(tx, ctx, { type: "data_export_ready",
+      userId: requestedBy })`, then `status = 'ready', storage_key, byte_size, table_count,
+      file_count, staff_message_id, finished_at = now(), expires_at = now() + interval '24
+      hours'`, audit `data_export.completed` (`tableCount`, `fileCount`, `byteSize`).
+   9. An unexpected error on the last retry: `failed` / `internal_error`, audit
+      `data_export.failed`. Never log table contents, file names or personal data.
+5. **Link minter** for `data_export_ready` (`src/jobs/staff-link-minters.ts`):
+   `registerStaffLinkMinter("data_export_ready", mintDataExportLink)` returning `{ link:
+   "https://<subdomain>.<APP_ROOT_DOMAIN>/staff/settings/data-export", validity: "24 giờ" }`
+   (subdomain via `app_tenant_subdomain`, as the invitation minter). Not a token: the page needs the
+   signed-in owner.
+6. **Cleanup** `data_export.cleanup` (cron hourly, fan-out with `listActiveTenantIds()`, system
+   actor per center): for `ready` rows with `expires_at <= now()`: delete the object, then
+   `status = 'expired', storage_key = null`; `queued` or `running` rows with `created_at` (queued)
+   or `started_at` (running) older than 6 hours: `failed` / `internal_error` + audit. The storage
+   adapter gains `delete(tenantId, key): Promise<void>` (memory and directory; idempotent; same
+   tenant-prefix rule as `get`), with unit tests.
+7. **Download** `GET /api/data-exports/[exportId]/download` (Route Handler): `requireStaff`,
+   `authorize(ctx, "data_export", "read")`; in one `withTenant`: read the row (invisible = 404
+   `not_found`), not `ready` → 409 `data_export.not_ready`, `expires_at <= now()` → 409
+   `data_export.expired`; audit `data_export.downloaded`. Then `fileStorage().get(tenantId,
+   storage_key)` (missing → 404 `not_found`) and respond `application/zip`, `Content-Disposition:
+   attachment; filename="du-lieu-<subdomain>-<yyyyMMdd>.zip"` (ASCII, tenant-zone date),
+   `Cache-Control: no-store`. Add the route to `PARAMS` of `tests/e2e/isolation-routes.spec.ts`.
+8. **Screen** `/staff/settings/data-export` (owner only, desktop-first, works at 375 px): what the
+   export contains and that the link lasts 24 hours, the "Xuất dữ liệu" button (disabled while one
+   is in progress), the list from `listDataExports` with status and a download button while
+   downloadable. Copy from ux-content (glossary); demo route added; screenshots at 375 and 1280.
+9. **Tests the builder adds** (QA extends): a DB test that builds an export of center A (memory
+   storage) and checks every CSV row's `tenant_id` (and `tenant.id`) is A's, that none of B's ids,
+   names or phone numbers appear anywhere in the ZIP, that no excluded table has a CSV, that no
+   header matches `SECRET_COLUMN_PATTERN`, and that the seeded password, session and one-time code
+   hashes are not in any file (AC2); the requester-demoted case; `too_large`; the audit entries
+   (AC3); 403 for every other role on the action, the page and the download (AC4); cleanup.
 
 ## 5. Open items
 
@@ -12739,7 +12871,9 @@ form field, gifts and the readers listed below.
   exists, then restores 0138's guard and 0139's categories verbatim, drops the new constraints,
   index, key and column, makes `promotion_id` NOT NULL again and restores 0147's action list.
   `ROLLBACK_0147` runs `ROLLBACK_0148` first and `REAPPLY_0147` (= `UP_0147` + `REAPPLY_0148`)
-  re-applies it last (`tests/db/rollback-0148.ts`). Tests: `tests/db/voucher-discounts.test.ts`.
+  re-applies it last (`tests/db/rollback-0148.ts`); 0149 (referral rewards, #149) is newer, so
+  `ROLLBACK_0148` runs `ROLLBACK_0149` first and `REAPPLY_0148` re-applies it last. Tests:
+  `tests/db/voucher-discounts.test.ts`.
 
 **Readers fixed in this PR.** `describeDiscountLines` (`src/features/pricing/discount-lines.ts`)
 `LEFT JOIN`s `promotion` and `voucher`; its rows gain `id`, `voucherId`, `voucherCode`, and
@@ -12861,7 +12995,9 @@ wrapper, the screens and the readers listed below. Supersedes the "Referrals (#1
   `drizzle/down/0149_referral_rewards.sql` refuses while a rewarded referral, a referral task, a
   `referral.rewarded` notification or a `referral.*` audit entry exists, then restores 0055's
   `referral_guard` and `voucher_insert`, 0136's `follow_up_task_guard`, 0148's categories and
-  action list. `ROLLBACK_0148` runs `ROLLBACK_0149` first (`tests/db/rollback-0149.ts`). Tests:
+  action list. `ROLLBACK_0148` runs `ROLLBACK_0149` first (`tests/db/rollback-0149.ts`); 0151
+  (manual discounts, #147) is newer, so `ROLLBACK_0149` runs `ROLLBACK_0151` first and
+  `REAPPLY_0149` (= `UP_0149` + `REAPPLY_0151`) re-applies it last. Tests:
   `tests/db/referral-rewards.test.ts`, the reader probe in `tests/db/tenant-settings.test.ts`.
 - Flag: `FEATURE_REFERRALS` (`off` by default, `src/lib/env.ts`), `referralsEnabled()` in
   `src/features/referrals/flag.ts`.
@@ -13013,7 +13149,9 @@ database part is always in place).
   the `referral.rewarded` notification kind in the lists and functions it replaces. Rollback `drizzle/down/0151_manual_discounts.sql` refuses while a manual or
   copied line, a decided request, a discount request notification or a #147 audit entry exists,
   then restores every replaced function and policy verbatim (0149's audit list, categories and
-  notification kinds). `ROLLBACK_0149` runs `ROLLBACK_0151` first (`tests/db/rollback-0151.ts`). Tests: `tests/db/manual-discounts.test.ts` (and the updated
+  notification kinds). `ROLLBACK_0149` runs `ROLLBACK_0151` first (`tests/db/rollback-0151.ts`); 0152
+  (data export, #181, idx 118) is newer, so `ROLLBACK_0151` runs `ROLLBACK_0152` first and `REAPPLY_0151`
+  (= `UP_0151` + `REAPPLY_0152`) re-applies it last. Tests: `tests/db/manual-discounts.test.ts` (and the updated
   0055 cases in `tests/db/commission.test.ts`).
 
 **Contract for the builder (#147).** Slice D, `src/features/manual-discounts/` (service, actions,

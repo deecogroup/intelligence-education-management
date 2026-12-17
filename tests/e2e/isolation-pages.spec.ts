@@ -108,6 +108,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/settings/audit-log": { action: "read", resource: "settings" },
   // Usage (issue #182): the owner only (resource `usage`); everyone else is refused.
   "/staff/settings/usage": { action: "read", resource: "usage" },
+  // Data export (issue #181): the owner only (resource `data_export`); everyone else is refused.
+  "/staff/settings/data-export": { action: "read", resource: "data_export" },
   // Users (issue #77): the owner only (resource `users`); everyone else is refused and it is audited.
   "/staff/settings/users": { action: "read", resource: "users" },
   // Commission rules (issue #151): owner, branch managers and accountants; sales only when the center allows it
