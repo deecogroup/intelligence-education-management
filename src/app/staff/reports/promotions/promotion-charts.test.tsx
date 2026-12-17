@@ -67,7 +67,7 @@ describe("PromotionCharts", () => {
     expect(html).toMatch(/<a[^>]*data-testid="promo-bar-promotion-2026-05"/);
   });
   it("names every bar with its full amount and marks the unfinished month", () => {
-    expect(html).toContain("Tháng 5/2026, Ưu đãi: 1.250.000");
+    expect(html).toContain("Tháng 5/2026, Ưu đãi chung: 1.250.000");
     expect(html).toContain("Tháng hiện tại chưa kết thúc");
   });
   it("the folded table holds the same totals to the đồng", () => {
