@@ -342,11 +342,17 @@ describe("rules (#80 AC2–AC4)", () => {
     expect(r.row).toMatchObject({ status: "skipped_no_consent", attempts: 0, rendered_text: null });
   });
 
-  it("sends the consent request without consent (exempt)", async () => {
+  it("sends the consent request while no decision is recorded (exempt)", async () => {
     const r = await scenario(async (tx) => {
       await setRequestContext(tx, staff("owner"));
-      const p = await pick(tx, "class_session");
-      await consent(tx, p.student_id, "withdrawn");
+      // A student with no messages decision at all (consent rows are append-only, so look for one).
+      let p = await pick(tx, "class_session");
+      for (let skip = 0; ; skip++) {
+        p = await pick(tx, "class_session", skip);
+        const [{ n }] = await rows<{ n: string }>(tx, sql`select count(*)::text as n from consent_record where student_id = ${p.student_id} and scope = 'messages'`);
+        if (n === "0") break;
+        if (skip > 200) throw new Error("seed: every rostered student has a messages decision");
+      }
       const id = await insertMessage(tx, "consent_request", { ...p, related_id: p.student_id, branch_id: p.branch_id });
       return { outcome: await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx)), row: await readMessage(tx, id) };
     });
@@ -356,6 +362,18 @@ describe("rules (#80 AC2–AC4)", () => {
     expect(r.row.channel).toBe("fake");
     expect(r.row.rendered_text).toContain(`https://${A.subdomain}.${ROOT}/portal`);
     expect(r.row.rendered_text).not.toContain("/l/");
+  });
+
+  it("skips the consent request after a messages withdrawal (ADR 0010 §5)", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "withdrawn");
+      const id = await insertMessage(tx, "consent_request", { ...p, related_id: p.student_id, branch_id: p.branch_id });
+      return { outcome: await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx)), row: await readMessage(tx, id) };
+    });
+    expect(r.outcome).toBe("skipped_no_consent");
+    expect(r.row).toMatchObject({ status: "skipped_no_consent", attempts: 0 });
   });
 
   it("holds a message inside quiet hours until they end, then sends it", async () => {

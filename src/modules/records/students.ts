@@ -199,6 +199,12 @@ export type ProfileConsent = {
   /** Latest decision for the scope, or null for "not yet recorded". */
   decision: "granted" | "withdrawn" | null;
   occurredAt: Date | null;
+  /** Where the latest decision came from; null while nothing is recorded. */
+  source: "staff" | "portal" | "zalo" | null;
+  /** Who decided: a portal row with a guardian is a parent, one without is the student, a staff row is staff. */
+  decidedBy: "parent" | "student" | "staff" | null;
+  /** Staff rows only: why staff recorded the decision (#175). */
+  note: string | null;
 };
 
 export type StudentProfile = {
@@ -379,6 +385,9 @@ export async function getStudentProfile(
       scope: consentRecord.scope,
       decision: consentRecord.decision,
       occurredAt: consentRecord.occurredAt,
+      source: consentRecord.source,
+      guardianId: consentRecord.guardianId,
+      note: consentRecord.note,
     })
     .from(consentRecord)
     .where(eq(consentRecord.studentId, studentId))
@@ -394,6 +403,9 @@ export async function getStudentProfile(
       scope,
       decision: c ? (c.decision as "granted" | "withdrawn") : null,
       occurredAt: c?.occurredAt ?? null,
+      source: c ? (c.source as "staff" | "portal" | "zalo") : null,
+      decidedBy: !c ? null : c.source === "staff" ? "staff" : c.guardianId ? "parent" : "student",
+      note: c?.note ?? null,
     };
   });
 

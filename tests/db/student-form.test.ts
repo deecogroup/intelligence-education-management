@@ -352,7 +352,7 @@ describe("consent", () => {
       expect(log.map((e) => [e.action, e.data.scope, e.data.decision])).toEqual([
         ["consent.recorded", "portal", "granted"],
         ["consent.recorded", "messages", "granted"],
-        ["consent.recorded", "messages", "withdrawn"],
+        ["consent.withdrawn", "messages", undefined],
       ]);
     });
   });

@@ -374,6 +374,11 @@ function Profile({
             {p.consent.map((c) => (
               <li key={c.scope} className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm">{t(`profile.consentScope.${c.scope}`)}</span>
+                {c.decidedBy ? (
+                  <span className="w-full text-xs text-muted-foreground" data-testid="consent-decided-by">
+                    {[t(`consent.decidedBy.${c.decidedBy}`), t(`consent.source.${c.source ?? "staff"}`), c.note].filter(Boolean).join(" · ")}
+                  </span>
+                ) : null}
                 <span className="flex flex-wrap items-center gap-2">
                   <Badge variant={c.decision === "granted" ? "success" : c.decision === "withdrawn" ? "warning" : "outline"}>
                     {t(`profile.consentDecision.${c.decision ?? "none"}`)}

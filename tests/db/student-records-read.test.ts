@@ -169,6 +169,37 @@ describe("getStudentProfile", () => {
     ]);
   });
 
+  it("shows who decided, the source and the staff note per scope to the roles that read consent (#175)", async () => {
+    const s = studentOf(B1);
+    const g = A.records.studentGuardians.find((l) => l.studentId === s.id)!.guardianId;
+    class Rollback extends Error {}
+    const seen: Record<string, Awaited<ReturnType<typeof getStudentProfile>>> = {};
+    await withTenant(
+      ctx(A, "owner"),
+      async (tx) => {
+        await tx.execute(sql`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_user_id, occurred_at, note)
+          values (${A.id}, ${s.id}, ${g}, 'messages', 'withdrawn', 'staff', ${userOf(A, "owner").id}, now(), 'Ghi chú mẫu (FAKE)')`);
+        await tx.execute(sql`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_portal_account_id, occurred_at)
+          values (${A.id}, ${s.id}, ${g}, 'portal', 'granted', 'portal', ${A.records.portalAccount.id}, now())`);
+        for (const [role, branches] of [["owner", [B1, B2]], ["branch_manager", [B1]], ["accountant", [B1, B2]], ["teacher", [B1]], ["hr", [B1]]] as const) {
+          await setRequestContext(tx, ctx(A, role, [...branches]));
+          seen[role] = await getStudentProfile(tx, s.id, () => false);
+        }
+        throw new Rollback();
+      },
+      app.db,
+    ).catch((e) => {
+      if (!(e instanceof Rollback)) throw e;
+    });
+    for (const role of ["owner", "branch_manager", "accountant"]) {
+      const c = seen[role]!.consent;
+      expect(c.find((x) => x.scope === "messages")).toMatchObject({ decision: "withdrawn", source: "staff", decidedBy: "staff", note: "Ghi chú mẫu (FAKE)" });
+      expect(c.find((x) => x.scope === "portal")).toMatchObject({ decision: "granted", source: "portal", decidedBy: "parent", note: null });
+    }
+    expect(seen.teacher).toBeNull();
+    expect(seen.hr).toBeNull();
+  });
+
   it("lists siblings linked through the same parent", async () => {
     const byGuardian = new Map<string, string[]>();
     for (const l of A.records.studentGuardians) byGuardian.set(l.guardianId, [...(byGuardian.get(l.guardianId) ?? []), l.studentId]);

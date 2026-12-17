@@ -794,7 +794,11 @@
       "guardian_not_linked": "Phụ huynh này không còn liên kết với học viên. Vui lòng tải lại trang.",
       "guardian_shared_other_branch": "Phụ huynh này có con học ở chi nhánh khác. Chỉ chủ trung tâm được sửa thông tin của phụ huynh này.",
       "consent_guardian_required": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Hãy chọn phụ huynh.",
-      "consent_scope_required": "Hãy chọn ít nhất một nội dung."
+      "consent_scope_required": "Hãy chọn ít nhất một nội dung.",
+      "consent_note_required": "Hãy nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."
+    },
+    "consent": {
+      "confirmation_required": "Vui lòng xác nhận trước khi rút lại đồng ý dùng cổng thông tin."
     },
     "teachers": {
       "user_taken": "Người dùng này đã được liên kết với hồ sơ giáo viên khác. Vui lòng chọn người dùng khác hoặc để trống.",
@@ -1330,7 +1334,8 @@
     "subtitle": "Cổng thông tin dành cho phụ huynh và học viên.",
     "metaTitle": "Đăng nhập cổng thông tin",
     "notices": {
-      "consent_declined": "Phụ huynh đã chọn không dùng cổng thông tin. Nếu muốn thay đổi, vui lòng liên hệ trung tâm."
+      "consent_declined": "Phụ huynh đã chọn không dùng cổng thông tin. Nếu muốn thay đổi, vui lòng liên hệ trung tâm.",
+      "consent_withdrawn": "Bạn đã rút lại đồng ý dùng cổng thông tin. Nếu muốn đồng ý lại, vui lòng liên hệ trung tâm."
     }
   },
   "portalLink": {
@@ -1863,7 +1868,14 @@
         "zalo": "Qua Zalo"
       },
       "recordedBy": "Ghi nhận bởi {name}",
-      "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước."
+      "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước.",
+      "note": "Ghi chú",
+      "noteHint": "Bắt buộc khi rút lại đồng ý, hoặc khi đồng ý lại sau khi phụ huynh đã rút trên cổng thông tin.",
+      "decidedBy": {
+        "parent": "Phụ huynh",
+        "student": "Học viên",
+        "staff": "Nhân viên"
+      }
     },
     "gifts": {
       "title": "Quà tặng",
