@@ -684,14 +684,12 @@ describe("rollback of 0151 (drizzle/down/0151_manual_discounts.sql)", () => {
   it("restores 0149's state and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      // 0152 (#175, idx 118) is newer: rolled back first, as db:rollback would, and re-applied last.
-      await dropAuditRowsOutside(tx, [ROLLBACK_0152, DOWN_0151]);
-      await tx.unsafe(ROLLBACK_0152);
-      await tx.unsafe(CLEAR_0151);
-      await tx.unsafe(DOWN_0151);
+      // 0152 (data export, #181, idx 118) is newer: ROLLBACK_0151 rolls it back first, as db:rollback
+      // would, and REAPPLY_0151 re-applies it last.
+      await dropAuditRowsOutside(tx, [ROLLBACK_0151]);
+      await tx.unsafe(ROLLBACK_0151);
       const down = await state(tx);
-      await tx.unsafe(UP_0151);
-      await tx.unsafe(REAPPLY_0152);
+      await tx.unsafe(REAPPLY_0151);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;

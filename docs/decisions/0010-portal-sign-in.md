@@ -4,7 +4,7 @@
 decisions (issue #43). Business questions it raises go to `defaults.md` rows 25, 26, 27 and 43.
 Amended for #79 (signed portal links, §4, migration `0040_portal_links`) under the same
 delegation; business default in row 100. Addendum §5 (consent withdrawal, #175, migration
-`0152_consent_withdrawal`): **Proposed** by the architect on 2026-12-17; the business defaults it
+`0154_consent_withdrawal`): **Proposed** by the architect on 2026-12-17; the business defaults it
 builds on (rows 365-371) are guesses waiting for the owner and the legal check (row 27, issue
 labelled `needs-decision`), so only the owner moves §5 to Accepted.
 
@@ -440,7 +440,7 @@ Errors: 42501 outside the anonymous actor of a tenant; 22023 for a malformed buc
 The phone is never written to logs or audit metadata unmasked; the token and its hash are never
 logged anywhere (audit metadata drops unknown keys).
 
-### 5. Consent withdrawal (addendum for #175, migration `0152_consent_withdrawal`) – Proposed
+### 5. Consent withdrawal (addendum for #175, migration `0154_consent_withdrawal`) – Proposed
 
 **Context.** #45 lets a parent answer the consent screen once; #175 lets a parent (own children)
 or an adult student (self) withdraw and grant again the `messages` and `portal` scopes at any
@@ -457,7 +457,7 @@ child's data, and the owner has not asked for it; it stays a reversible later mi
 re-synced at sign-in, so a parent granting again from the settings page would not see the child
 until the next sign-in; eligibility already filters them live.
 
-**Decision (database, 0152).**
+**Decision (database, 0154).**
 
 - `consent_record.note` (text, staff rows only, not blank, at most 500 characters,
   `consent_record_note_check`). Trigger `consent_record_staff_note` (BEFORE INSERT, every role,
@@ -510,15 +510,15 @@ app_portal_change_consent(p_portal_account_id uuid, p_student_id uuid, p_scope t
   pickup). One-time codes never use the queue (ADR 0011 §6). The consent-request exemption is
   narrowed in the app (below; ADR 0011 §4 note).
 - Audit: new action `consent.withdrawn` (no restricted family, like `consent.recorded`).
-- Rollback `drizzle/down/0152_consent_withdrawal.sql` refuses while a staff note, a student's own
+- Rollback `drizzle/down/0154_consent_withdrawal.sql` refuses while a staff note, a student's own
   portal row or a `consent.withdrawn` entry exists, then restores 0009's eligibility, 0020's
-  insert rule and 0151's audit list verbatim.
+  insert rule and 0152's (data export) audit list verbatim.
 
 **Contract for the builder (#175).** Slice B owns the portal side, behind `FEATURE_CONSENT_WITHDRAWAL`
 (`src/lib/env.ts`, `off | on`, default `off`, added to `.env.example`; `consentWithdrawalEnabled()`
 in `src/features/consent-withdrawal/flag.ts`; off: the settings route and the action answer
 `not_found`, the nav entry is hidden). The staff side (note field, audit action, profile) is
-**not** behind the flag, because the database rule is live from 0152.
+**not** behind the flag, because the database rule is live from 0154.
 
 ```ts
 // src/features/consent-withdrawal/schema.ts
@@ -563,7 +563,7 @@ their Vietnamese text in `messages/vi.json` from the glossary (`ux-content`).
 
 Staff side (slice A files, same PR):
 
-- `recordConsentSchema.note` already exists (plumbing added with 0152); the form gains a
+- `recordConsentSchema.note` already exists (plumbing added with 0154); the form gains a
   "Ghi chú" field shown when the decision is "withdrawn" (and offered for grants). The service
   maps 23514 `consent_record_staff_note_required` to the field error `note:
   students.consent_note_required` (new `ErrorCode`) and checks it before the insert when the
@@ -583,7 +583,7 @@ Staff side (slice A files, same PR):
   (`skipped_no_consent`, row 370). Update `queue.test.ts` ("the consent request is exempt" gains a
   `withdrawn` case that skips).
 
-**Tests the builder adds** (the DB suite for 0152 is `tests/db/consent-withdrawal.test.ts`):
+**Tests the builder adds** (the DB suite for 0154 is `tests/db/consent-withdrawal.test.ts`):
 service tests as `iem_app` for `getConsentSettings` / `changeConsent` (audit rows and metadata;
 no audit on a double submit; sign-out when `remaining = 0`); `recordConsent` with and without a
 note (field error, audit action); the profile's consent section for owner, branch manager of the
@@ -640,7 +640,7 @@ withdrawal now closes the portal for them, which 0009 ignored.
   sent to (`sent_to_phone`), one live link per message, the full phone never shown to a link's
   holder (masked only; server-side pre-fill), the IP bucket accepted only in the exact
   `ipRateLimitBucket()` spelling, no `%` in target paths.
-- 2026-12-17: Issue #175, migration `0152_consent_withdrawal` (§5, Proposed): withdrawing and
+- 2026-12-17: Issue #175, migration `0154_consent_withdrawal` (§5, Proposed): withdrawing and
   granting again per scope in the portal for a parent (own minor children) or an adult student
   (self); an adult's own portal withdrawal counts in eligibility; staff withdrawals need a note;
   audit action `consent.withdrawn`. Defaults rows 365-371 (guesses).

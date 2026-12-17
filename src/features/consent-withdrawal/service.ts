@@ -1,5 +1,5 @@
 // Consent withdrawal (issue #175, ADR 0010 §5): the portal settings page reads and changes the
-// `messages` and `portal` consent through the definers of migration 0152, as the anonymous actor of
+// `messages` and `portal` consent through the definers of migration 0154, as the anonymous actor of
 // the center with the signed-in account id. The app role never touches consent_record here.
 import "server-only";
 import { sql } from "drizzle-orm";

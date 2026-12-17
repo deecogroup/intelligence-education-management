@@ -3,7 +3,7 @@
 // Two implementations until hosting is decided (decision 0001): memory (tests and local work
 // without a disk) and a local directory (FILE_STORAGE_DIR; a mounted volume in containers).
 // A cloud blob adapter replaces the directory one once hosting is chosen.
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { env } from "@/lib/env";
@@ -19,6 +19,11 @@ export interface FileStorage {
   put(key: string, bytes: Uint8Array, meta: StoredObjectMeta): Promise<void>;
   /** Returns null for an object of another tenant, as if it did not exist. */
   get(tenantId: string, key: string): Promise<{ bytes: Uint8Array; meta: StoredObjectMeta } | null>;
+  /**
+   * Removes an object (the data export's cleanup, #181). Idempotent: a missing object, or one of
+   * another tenant, is not an error and nothing is removed. Same tenant-prefix rule as `get`.
+   */
+  delete(tenantId: string, key: string): Promise<void>;
 }
 
 // Keys are built from ids only (never file names, which may hold personal data):
@@ -44,6 +49,12 @@ export class MemoryFileStorage implements FileStorage {
     if (!belongsTo(key, tenantId)) return null;
     const found = this.objects.get(key);
     return found && found.meta.tenantId === tenantId ? { bytes: found.bytes.slice(), meta: found.meta } : null;
+  }
+
+  async delete(tenantId: string, key: string) {
+    if (!belongsTo(key, tenantId)) return;
+    const found = this.objects.get(key);
+    if (found && found.meta.tenantId === tenantId) this.objects.delete(key);
   }
 }
 
@@ -85,6 +96,21 @@ export class DirectoryFileStorage implements FileStorage {
       if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw e;
     }
+  }
+
+  async delete(tenantId: string, key: string) {
+    if (!belongsTo(key, tenantId)) return;
+    const file = this.file(key);
+    // The owner is read from the metadata, so one tenant can never remove another's object.
+    try {
+      const meta = JSON.parse(await readFile(`${file}.meta.json`, "utf8")) as StoredObjectMeta;
+      if (meta.tenantId !== tenantId) return;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw e;
+    }
+    await rm(file, { force: true });
+    await rm(`${file}.meta.json`, { force: true });
   }
 }
 

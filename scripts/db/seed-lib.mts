@@ -68,6 +68,7 @@ import {
   salesTarget,
   scheduleChange,
   staffMessage,
+  dataExport,
   schoolClass,
   student,
   studentCodeCounter,
@@ -93,7 +94,7 @@ import {
   waitingListEntry,
 } from "../../src/db/schema";
 import type { Tx } from "../../src/db/client";
-import { anonymousContext } from "../../src/db/context";
+import { anonymousContext, type SystemContext } from "../../src/db/context";
 import { setRequestContext, withSystemActor, withTenant } from "../../src/db/tenant";
 import { FAKE_MARK, firstRosteredEnrolment, SEED_LEAVE_ENDS_ON, SEED_LEAVE_STARTS_ON, SEED_PASSWORD, SEED_SETTINGS, SEED_TENANTS, type SeedTenant } from "./seed-data.mts";
 
@@ -198,6 +199,9 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
     // The staff email worker's part (#178; 0112): one delivered password reset to the teacher's
     // login (ids and delivery facts only; nothing queued, so no worker sends it).
     await withSystemActor(t.id, (tx) => seedStaffMessage(tx, t), db);
+    // The owner's data export (#181; 0152): asked by the owner, started and given up by the export
+    // job (system actor), so the table has a row in every center and no file exists.
+    await withSystemActor(t.id, (tx, ctx) => seedDataExport(tx, t, ctx), db);
     // The Zalo webhook's and the AI worker's part (#135, #136; 0063): inbound messages and an
     // absence conversation, written by the system actor as they will be.
     await withSystemActor(t.id, (tx) => seedInbound(tx, t), db);
@@ -1067,6 +1071,19 @@ async function seedStaffMessage(tx: Tx, t: SeedTenant): Promise<void> {
     .update(staffMessage)
     .set({ status: "sent", sentAt: now, costVnd: 0, providerMessageId: `fake-email-${invitation.id}` })
     .where(eq(staffMessage.id, invitation.id));
+}
+
+/** A failed data export (#181, 0152), written as the app and the job write it. */
+async function seedDataExport(tx: Tx, t: SeedTenant, system: SystemContext): Promise<void> {
+  const owner = t.users.find((u) => u.role === "owner")!;
+  await setRequestContext(tx, { tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) });
+  const [row] = await tx.insert(dataExport).values({ tenantId: t.id, requestedBy: owner.id }).returning({ id: dataExport.id });
+  await setRequestContext(tx, system);
+  await tx.update(dataExport).set({ status: "running", startedAt: sql`now()` }).where(eq(dataExport.id, row.id));
+  await tx
+    .update(dataExport)
+    .set({ status: "failed", errorCode: "internal_error", finishedAt: sql`now()` })
+    .where(eq(dataExport.id, row.id));
 }
 
 /** As the worker would: render and mark the absent notice sent; create one portal link. */

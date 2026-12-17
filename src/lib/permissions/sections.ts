@@ -82,6 +82,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   "settings/audit-log": { action: "read", resource: "settings" },
   // Usage (issue #182): the owner only (the `usage` resource); everyone else is refused (403).
   "settings/usage": { action: "read", resource: "usage" },
+  // Data export (issue #181): the owner only (the `data_export` resource); everyone else is refused (403).
+  "settings/data-export": { action: "read", resource: "data_export" },
 };
 
 export function staffSectionPermission(segment: string): SectionPermission {

@@ -118,7 +118,7 @@ export type SeedConsent = {
   scope: ConsentScope;
   decision: "granted" | "withdrawn";
   recordedByUserId: string;
-  /** Staff note; required for a staff withdrawal since 0152 (#175). */
+  /** Staff note; required for a staff withdrawal since 0154 (#175). */
   note?: string;
 };
 export type SeedImport = {

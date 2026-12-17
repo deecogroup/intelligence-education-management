@@ -1,4 +1,4 @@
-// Migration 0152_consent_withdrawal (issue #175): app_portal_consent_settings() and
+// Migration 0154_consent_withdrawal (issue #175): app_portal_consent_settings() and
 // app_portal_change_consent() for a parent (own minor children) or an adult student (self), the
 // adult's own withdrawal in app_portal_eligible_students, the owner-role insert rule for a
 // student's own portal row, the staff-note trigger and check on consent_record, the
@@ -16,7 +16,7 @@ import { writeAudit } from "@/lib/audit/write";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
-import { CLEAR_0152, DOWN_0152, REAPPLY_0152, ROLLBACK_0152, UP_0152 } from "./rollback-0152";
+import { CLEAR_0154, DOWN_0154, REAPPLY_0154, ROLLBACK_0154, UP_0154 } from "./rollback-0154";
 
 const [A, B] = SEED_TENANTS;
 const NOTE = "Ghi chú mẫu (FAKE)";
@@ -507,7 +507,7 @@ describe("audit: consent.withdrawn", () => {
   });
 });
 
-describe("rollback of 0152 (drizzle/down/0152_consent_withdrawal.sql)", () => {
+describe("rollback of 0154 (drizzle/down/0154_consent_withdrawal.sql)", () => {
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
     let out: T | Error = new Error("not run");
     try {
@@ -530,7 +530,7 @@ describe("rollback of 0152 (drizzle/down/0152_consent_withdrawal.sql)", () => {
                          ('app_portal_consent_settings', 'app_portal_change_consent', 'app_portal_consent_holder', 'consent_record_staff_note')`)[0].n,
     note: (await tx`select count(*)::int as n from information_schema.columns where table_name = 'consent_record' and column_name = 'note'`)[0].n,
     action: ((await tx`select pg_get_constraintdef(oid) as d from pg_constraint where conname = 'audit_log_action_check'`)[0].d as string).includes("consent.withdrawn"),
-    adultRule: ((await tx`select prosrc from pg_proc where proname = 'app_portal_eligible_students'`)[0].prosrc as string).includes("0152"),
+    adultRule: ((await tx`select prosrc from pg_proc where proname = 'app_portal_eligible_students'`)[0].prosrc as string).includes("0154"),
     policy: ((await tx`select with_check from pg_policies where tablename = 'consent_record' and policyname = 'consent_record_owner_insert'`)[0].with_check as string).includes("'student'"),
   });
 
@@ -558,31 +558,31 @@ describe("rollback of 0152 (drizzle/down/0152_consent_withdrawal.sql)", () => {
     const msgs: string[] = [];
     for (const what of ["note", "self", "audit"] as const) {
       const err = await ownerRolledBack(async (tx) => {
-        await tx.unsafe(CLEAR_0152);
+        await tx.unsafe(CLEAR_0154);
         await setup(tx, what);
-        await tx.unsafe(DOWN_0152);
+        await tx.unsafe(DOWN_0154);
         return "ran";
       });
       msgs.push((err as Error).message);
     }
-    expect(msgs[0]).toMatch(/staff note exist; .* before rolling back 0152/);
+    expect(msgs[0]).toMatch(/staff note exist; .* before rolling back 0154/);
     expect(msgs[1]).toMatch(/written by students for themselves exist/);
     expect(msgs[2]).toMatch(/audit_log has consent.withdrawn entries/);
   });
 
-  it("restores 0151's state and the up file re-applies it", async () => {
+  it("restores 0152's state and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await dropAuditRowsOutside(tx, DOWN_0152);
-      await tx.unsafe(ROLLBACK_0152);
+      await dropAuditRowsOutside(tx, DOWN_0154);
+      await tx.unsafe(ROLLBACK_0154);
       const down = await state(tx);
-      await tx.unsafe(UP_0152);
+      await tx.unsafe(UP_0154);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
     expect(out.before).toEqual({ functions: 4, note: 1, action: true, adultRule: true, policy: true });
     expect(out.down).toEqual({ functions: 0, note: 0, action: false, adultRule: false, policy: false });
     expect(out.up).toEqual(out.before);
-    expect(REAPPLY_0152).toBe(UP_0152);
+    expect(REAPPLY_0154).toBe(UP_0154);
   });
 });

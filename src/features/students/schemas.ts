@@ -144,7 +144,7 @@ export const recordConsentSchema = z.strictObject({
   /** The day it was given (`YYYY-MM-DD`), not in the future. */
   date: optionalDate.pipe(z.string("validation.required")),
   /**
-   * Why staff record it for the family (#175, migration 0152): the database requires it for a
+   * Why staff record it for the family (#175, migration 0154): the database requires it for a
    * withdrawal and for a grant that reverses a portal withdrawal (23514
    * consent_record_staff_note_required). The service refuses a withdrawal without it.
    */

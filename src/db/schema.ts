@@ -366,7 +366,7 @@ export const CONSENT_DECISIONS = ["granted", "withdrawn"] as const;
 export const CONSENT_SOURCES = ["staff", "portal", "zalo"] as const;
 /**
  * Scopes a parent (own minor children) or an adult student (self) may withdraw and grant again on
- * the portal settings page (#175, migration 0152). `data_use` is not among them: withdrawing it is
+ * the portal settings page (#175, migration 0154). `data_use` is not among them: withdrawing it is
  * a data deletion request, handled by staff (defaults rows 365-371).
  */
 export const PORTAL_CHANGEABLE_CONSENT_SCOPES = ["messages", "portal"] as const satisfies readonly ConsentScope[];
@@ -1077,7 +1077,7 @@ export const consentRecord = pgTable(
     recordedByPortalAccountId: uuid("recorded_by_portal_account_id"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
     /**
-     * Why staff recorded the decision for the family (#175, 0152): staff rows only. Required by
+     * Why staff recorded the decision for the family (#175, 0154): staff rows only. Required by
      * the trigger `consent_record_staff_note` for a staff withdrawal and for a staff grant that
      * reverses a decision made in the portal. Free text about a family: never in audit metadata.
      */
@@ -5278,12 +5278,14 @@ export const portalLinkToken = pgTable(
 
 /**
  * Emails to a staff login (ADR 0011 §9): the set-password link of an invitation (#77) and the
- * password reset link (#179). The weekly owner summary (#162) adds its type in its own migration.
+ * password reset link (#179); the data export link to the owner who asked for it (#181, 0152:
+ * not a single-use link, the download still needs the signed-in owner). The weekly owner summary
+ * (#162) adds its type in its own migration.
  * Not family messages: no student, guardian, branch, consent, quiet hours or fan-out, so they
  * live in `staff_message`, not `message`. Texts are in `messages/vi.json`
  * (`messageTemplates.staffEmail`), not in `message_template`.
  */
-export const STAFF_MESSAGE_TYPES = ["staff_invitation", "password_reset"] as const;
+export const STAFF_MESSAGE_TYPES = ["staff_invitation", "password_reset", "data_export_ready"] as const;
 export type StaffMessageType = (typeof STAFF_MESSAGE_TYPES)[number];
 /**
  * Channel used for a staff message: `fake` (EMAIL_DRIVER=fake, never leaves the process; shown
@@ -5321,11 +5323,13 @@ export const STAFF_MESSAGE_ERRORS = [
 export type StaffMessageError = (typeof STAFF_MESSAGE_ERRORS)[number];
 /**
  * Which login status may receive which type (app_staff_message_recipient.recipient_allowed): an
- * invitation only while the login is `invited`, a password reset only while it is `active`.
+ * invitation only while the login is `invited`, a password reset only while it is `active`, a
+ * data export link only while it is `active` and still an `owner` (0152).
  */
 export const STAFF_MESSAGE_RECIPIENT_STATUS = {
   staff_invitation: "invited",
   password_reset: "active",
+  data_export_ready: "active",
 } as const satisfies Record<StaffMessageType, (typeof USER_STATUSES)[number]>;
 
 /**
@@ -5681,6 +5685,127 @@ export const staffInvitationToken = pgTable(
     check(
       "staff_invitation_token_ended_check",
       sql`(${t.endedAt} is null) = (${t.endReason} is null) and (${t.usedAt} is null) = (${t.endReason} is distinct from 'used') and (${t.usedAt} is null or ${t.usedAt} = ${t.endedAt})`,
+    ),
+  ],
+);
+
+// ===== Platform: data export (issue #181, migration 0152, architecture.md §4 "Migrated: data export") ==
+
+/**
+ * How long a finished export can be downloaded (#181 AC1). Fixed in `data_export_expires_check`
+ * (0152); tests/db/data-export.test.ts checks that the two agree. The email says "24 giờ".
+ */
+export const DATA_EXPORT_TTL_HOURS = 24;
+/**
+ * `queued` (the owner asked; the job is filed) -> `running` (the job started; a retry of a
+ * crashed run starts again from `running`) -> `ready` (the ZIP is stored and the email filed) ->
+ * `expired` (the cleanup job deleted the file after 24 hours). `failed` from `queued` or
+ * `running`. `failed` and `expired` are final (trigger data_export_guard). At most one `queued`
+ * or `running` export per center (data_export_tenant_in_progress_key).
+ */
+export const DATA_EXPORT_STATUSES = ["queued", "running", "ready", "failed", "expired"] as const;
+export type DataExportStatus = (typeof DATA_EXPORT_STATUSES)[number];
+/**
+ * Why an export failed: `requester_not_owner` (the requesting login is no longer an active owner
+ * when the job runs: revoked access applies to queued work, ADR 0006 §4), `too_large` (the ZIP
+ * went over DATA_EXPORT_MAX_BYTES), `internal_error` (anything else, after the job's retries).
+ */
+export const DATA_EXPORT_ERRORS = ["requester_not_owner", "too_large", "internal_error"] as const;
+export type DataExportError = (typeof DATA_EXPORT_ERRORS)[number];
+
+/**
+ * One request by the owner to export all of the center's data (#181; contract in
+ * architecture.md §4 "Migrated: data export"). Bookkeeping only: the ZIP itself is in the storage
+ * adapter under `storage_key` (= `tenants/<tenant_id>/exports/<id>`, data_export_storage_key_check),
+ * never in the database. Tenant-level (an export covers every branch). Read by the owner and the
+ * `system` actor; inserted by an owner for themselves (`queued`, nothing else set); updated by
+ * the `system` actor only (the export and cleanup jobs), along data_export_guard's transitions;
+ * never deleted by the app. Holds no token: the download needs a signed-in owner (ADR 0018).
+ */
+export const dataExport = pgTable(
+  "data_export",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    /** The owner who asked; the job runs with this login's current role and branches. */
+    requestedBy: uuid("requested_by").notNull(),
+    status: text("status").$type<DataExportStatus>().notNull().default("queued"),
+    /** Storage adapter key of the ZIP while `ready`; NULL before and after (expired: file deleted). */
+    storageKey: text("storage_key"),
+    /** Size of the ZIP in bytes (set with `ready`). */
+    byteSize: bigint("byte_size", { mode: "number" }),
+    /** CSV files (tables) and uploaded files in the ZIP (set with `ready`). */
+    tableCount: integer("table_count"),
+    fileCount: integer("file_count"),
+    errorCode: text("error_code").$type<DataExportError>(),
+    /** The `data_export_ready` email to the requester (set with `ready`). */
+    staffMessageId: uuid("staff_message_id"),
+    /** When the job (last) started. */
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    /** When it became `ready` or `failed`. */
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** `finished_at` + 24 hours for an export that became ready; downloads stop then. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("data_export_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "data_export_requested_by_fk",
+      columns: [t.tenantId, t.requestedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    foreignKey({
+      name: "data_export_staff_message_fk",
+      columns: [t.tenantId, t.staffMessageId],
+      foreignColumns: [staffMessage.tenantId, staffMessage.id],
+    }),
+    // The Settings → Data export list, newest first.
+    index("data_export_tenant_created_idx").on(t.tenantId, t.createdAt.desc()),
+    index("data_export_tenant_requested_by_idx").on(t.tenantId, t.requestedBy),
+    // One export in progress per center: a second request while one is queued or running is refused.
+    uniqueIndex("data_export_tenant_in_progress_key")
+      .on(t.tenantId)
+      .where(sql`${t.status} in ('queued', 'running')`),
+    // The email's link minter finds its export by the staff message.
+    uniqueIndex("data_export_tenant_staff_message_key")
+      .on(t.tenantId, t.staffMessageId)
+      .where(sql`${t.staffMessageId} is not null`),
+    // Cleanup: ready exports past their expiry.
+    index("data_export_tenant_ready_expires_idx")
+      .on(t.tenantId, t.expiresAt)
+      .where(sql`${t.status} = 'ready'`),
+    check("data_export_status_check", sql`${t.status} in (${inList(DATA_EXPORT_STATUSES)})`),
+    check(
+      "data_export_error_code_check",
+      sql`(${t.status} = 'failed') = (${t.errorCode} is not null) and (${t.errorCode} is null or ${t.errorCode} in (${inList(DATA_EXPORT_ERRORS)}))`,
+    ),
+    check(
+      "data_export_storage_key_check",
+      sql`(${t.status} = 'ready') = (${t.storageKey} is not null) and (${t.storageKey} is null or ${t.storageKey} = 'tenants/' || ${t.tenantId}::text || '/exports/' || ${t.id}::text)`,
+    ),
+    check(
+      "data_export_ready_check",
+      sql`${t.status} not in ('ready', 'expired') or (${t.byteSize} is not null and ${t.tableCount} is not null and ${t.fileCount} is not null and ${t.expiresAt} is not null)`,
+    ),
+    check(
+      "data_export_counts_check",
+      sql`(${t.byteSize} is null or ${t.byteSize} >= 0) and (${t.tableCount} is null or ${t.tableCount} >= 0) and (${t.fileCount} is null or ${t.fileCount} >= 0)`,
+    ),
+    check(
+      "data_export_started_check",
+      sql`${t.status} = 'queued' or ${t.status} = 'failed' or ${t.startedAt} is not null`,
+    ),
+    check(
+      "data_export_finished_check",
+      sql`(${t.status} in ('queued', 'running')) = (${t.finishedAt} is null) and (${t.startedAt} is null or ${t.finishedAt} is null or ${t.finishedAt} >= ${t.startedAt})`,
+    ),
+    check(
+      "data_export_expires_check",
+      sql`${t.expiresAt} is null or ${t.expiresAt} = ${t.finishedAt} + interval '${sql.raw(String(DATA_EXPORT_TTL_HOURS))} hours'`,
     ),
   ],
 );

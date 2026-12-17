@@ -115,6 +115,7 @@
         "auditLog": "Nhật ký thao tác",
         "users": "Người dùng",
         "usage": "Học viên hoạt động",
+        "dataExport": "Xuất dữ liệu",
         "messageApproval": "Chờ duyệt",
         "messageSettings": "Mẫu tin nhắn"
       }
@@ -774,6 +775,11 @@
       "teacher_linked": "Người dùng đang liên kết với hồ sơ giáo viên nên chưa đổi vai trò được. Vui lòng bỏ liên kết ở hồ sơ giáo viên trước.",
       "invalid_status": "Trạng thái người dùng đã thay đổi. Vui lòng tải lại trang rồi thử lại."
     },
+    "data_export": {
+      "in_progress": "Đang có một bản xuất dữ liệu được tạo. Vui lòng chờ bản này hoàn tất rồi yêu cầu lại.",
+      "not_ready": "Bản xuất dữ liệu này chưa sẵn sàng để tải về. Vui lòng thử lại sau.",
+      "expired": "Bản xuất dữ liệu này đã hết hạn tải về. Vui lòng yêu cầu xuất dữ liệu mới."
+    },
     "rooms": {
       "name_taken": "Chi nhánh đã có phòng học với tên này.",
       "in_use": "Phòng học đang được dùng cho lớp học hoặc lượt đặt phòng nên không xóa được. Vui lòng chuyển phòng sang “Ngừng sử dụng”."
@@ -1237,6 +1243,10 @@
       "passwordReset": {
         "subject": "Đặt lại mật khẩu {centerName}",
         "body": "Xin chào,\n\nChúng tôi nhận được yêu cầu đặt lại mật khẩu tài khoản của bạn tại {centerName}. Vui lòng mở liên kết dưới đây để đặt mật khẩu mới. Liên kết có hiệu lực trong {validity} và chỉ dùng được một lần:\n\n{link}\n\nNếu bạn không yêu cầu, vui lòng bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên.\n\nTrân trọng,\n{centerName}"
+      },
+      "dataExportReady": {
+        "subject": "Dữ liệu của {centerName} đã sẵn sàng để tải về",
+        "body": "Xin chào,\n\nBản xuất toàn bộ dữ liệu của {centerName} mà bạn yêu cầu đã sẵn sàng. Vui lòng đăng nhập và mở liên kết dưới đây để tải về. Tệp có thể tải về trong {validity}, sau đó sẽ bị xóa:\n\n{link}\n\nNếu bạn không yêu cầu xuất dữ liệu, vui lòng liên hệ bộ phận hỗ trợ ngay.\n\nTrân trọng,\n{centerName}"
       }
     },
     "greeting": {
@@ -7891,6 +7901,59 @@
     "openReferral": "Xem việc cần làm",
     "openDiscountApprovals": "Xem đề xuất"
   },
+  "dataExport": {
+    "title": "Xuất dữ liệu",
+    "intro": "Tải về toàn bộ dữ liệu của trung tâm bất cứ lúc nào, để dữ liệu luôn thuộc về bạn. Chỉ chủ trung tâm yêu cầu và tải về được.",
+    "contents": {
+      "title": "Tệp tải về gồm những gì",
+      "tables": "Mỗi loại dữ liệu là một tệp CSV riêng (học viên, phụ huynh, ghi danh, thanh toán, lớp học, buổi học, điểm danh, giáo viên, nhật ký thao tác và các dữ liệu khác của trung tâm), mở được bằng Excel.",
+      "files": "Các tệp đã tải lên hệ thống, như tệp Excel nhập dữ liệu.",
+      "manifest": "Tệp danh mục manifest.json và tệp hướng dẫn README.txt mô tả nội dung của từng tệp.",
+      "excluded": "Không gồm mật khẩu, mã đăng nhập, phiên đăng nhập hay các thông tin bảo mật khác.",
+      "validity": "Sau khi tạo xong, hệ thống gửi email cho bạn. Tệp có thể tải về trong {hours} giờ, sau đó sẽ bị xóa; khi cần, bạn yêu cầu bản mới.",
+      "privacy": "Tệp có thông tin cá nhân của học viên và phụ huynh. Vui lòng lưu ở nơi an toàn và không chia sẻ."
+    },
+    "request": {
+      "button": "Xuất dữ liệu",
+      "pending": "Đang gửi yêu cầu…",
+      "inProgress": "Đang tạo bản xuất dữ liệu. Khi xong, hệ thống sẽ gửi email cho bạn; bạn cũng có thể tải lại trang này để xem.",
+      "disabledHint": "Đang có một bản xuất dữ liệu được tạo, vui lòng chờ bản này xong."
+    },
+    "toast": {
+      "requested": "Đã nhận yêu cầu. Hệ thống đang tạo bản xuất dữ liệu và sẽ gửi email khi xong."
+    },
+    "list": {
+      "title": "Các lần xuất dữ liệu gần đây",
+      "empty": {
+        "title": "Chưa có lần xuất dữ liệu nào",
+        "description": "Nhấn “Xuất dữ liệu” để tạo bản đầu tiên."
+      },
+      "columns": {
+        "requestedAt": "Yêu cầu lúc",
+        "status": "Trạng thái",
+        "size": "Dung lượng",
+        "expiresAt": "Hết hạn tải",
+        "download": "Tải về"
+      },
+      "download": "Tải về",
+      "downloadLabel": "Tải về bản xuất dữ liệu lúc {time}",
+      "notAvailable": "—",
+      "details": "{tables} tệp dữ liệu, {files} tệp đã tải lên"
+    },
+    "status": {
+      "queued": "Đang chờ",
+      "running": "Đang tạo",
+      "ready": "Sẵn sàng",
+      "failed": "Không thành công",
+      "expired": "Đã hết hạn"
+    },
+    "error": {
+      "requester_not_owner": "Người yêu cầu không còn là chủ trung tâm đang hoạt động.",
+      "too_large": "Dữ liệu quá lớn để tạo một tệp. Vui lòng liên hệ hỗ trợ.",
+      "internal_error": "Hệ thống chưa tạo được tệp. Vui lòng yêu cầu lại sau ít phút."
+    },
+    "readme": "Bản xuất toàn bộ dữ liệu của trung tâm\n\nTệp này gồm:\n- tables/<tên bảng>.csv: mỗi loại dữ liệu một tệp CSV, mã hóa UTF-8, dấu phẩy ngăn cột, dòng đầu là tên cột.\n- files/: các tệp đã tải lên hệ thống, theo thư mục <tên bảng>/<mã dòng>/<tên cột>.\n- manifest.json: danh sách tệp, số dòng của từng bảng và các tệp tải lên (tệp nào không còn thì ghi là missing).\n\nQuy ước trong các tệp CSV:\n- Thời điểm theo giờ UTC, dạng ISO 8601 (ví dụ 2026-01-31T09:30:00.000Z). Ngày dạng YYYY-MM-DD.\n- Số tiền là số nguyên, đơn vị đồng.\n- Dữ liệu dạng danh sách hoặc nhiều trường được ghi dưới dạng JSON.\n- Ô để trống nghĩa là không có giá trị.\n- Ô văn bản bắt đầu bằng dấu =, +, -, @ được thêm dấu nháy đơn (') ở đầu để Excel không hiểu nhầm là công thức. Bỏ dấu nháy này khi dùng lại dữ liệu.\n\nKhông có mật khẩu, mã đăng nhập hay phiên đăng nhập trong tệp này.\nTệp có thông tin cá nhân của học viên và phụ huynh: hãy lưu ở nơi an toàn. Tệp tải về được {hours} giờ kể từ khi tạo xong.\n"
+  },
   "usage": {
     "title": "Học viên hoạt động theo tháng",
     "intro": "Học viên hoạt động trong tháng là học viên có ghi danh đang học trong tháng đó, kể cả khi chỉ học một phần tháng. Số được tính riêng cho từng chi nhánh và tính lại mỗi đêm.",
@@ -8198,7 +8261,11 @@
       "discount_request_proposed": "Đề xuất giảm giá",
       "discount_request_approved": "Duyệt đề xuất giảm giá",
       "discount_request_declined": "Từ chối đề xuất giảm giá",
-      "discount_request_withdrawn": "Rút đề xuất giảm giá"
+      "discount_request_withdrawn": "Rút đề xuất giảm giá",
+      "data_export_requested": "Yêu cầu xuất dữ liệu",
+      "data_export_completed": "Hoàn tất xuất dữ liệu",
+      "data_export_failed": "Xuất dữ liệu không thành công",
+      "data_export_downloaded": "Tải về dữ liệu đã xuất"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -8208,6 +8275,7 @@
       "tenant_setting": "Quy định của trung tâm",
       "message_setting": "Cài đặt tin nhắn",
       "message_template": "Mẫu tin nhắn",
+      "data_export": "Bản xuất dữ liệu",
       "session": "Phiên đăng nhập",
       "import_job": "Lần nhập từ Excel",
       "portal_account": "Tài khoản cổng thông tin",

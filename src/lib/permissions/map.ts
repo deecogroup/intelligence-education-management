@@ -289,6 +289,12 @@ export const PERMISSION_RESOURCES = [
    */
   "usage",
   /**
+   * The owner's export of all of the center's data (issue #181, ADR 0018, migration 0152):
+   * requesting it, listing past exports and downloading the ZIP. Owner only (all branches);
+   * everyone else none (403, audited). Same as data_export_select / data_export_insert (0152).
+   */
+  "data_export",
+  /**
    * Center rules (issue #78, ADR 0013): the tenant settings of the registry
    * (src/lib/settings/registry.ts), shown on Settings → Center rules. Branch managers read the
    * rules that affect their work; only the owner changes them.
@@ -671,6 +677,8 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   settings: { read: OWNER_ONLY, write: OWNER_ONLY },
   // Issue #182: the owner reads the counts; nobody writes them (only the usage job does).
   usage: { read: OWNER_ONLY, write: {} },
+  // Issue #181: the owner requests, lists and downloads the full export; everyone else: none.
+  data_export: { read: OWNER_ONLY, write: OWNER_ONLY },
   // Issue #78 AC6: the owner edits; branch managers read (the rules they work under, filtered
   // per setting by `managerVisible`); accountant, HR, sales and teachers have no screen. The
   // database also allows only the owner (or a system/platform actor) to write tenant_setting
@@ -838,7 +846,7 @@ export function listFilter(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "room_booking" | "discount_request" | "holiday" | "teacher" | "class" | "class_session" | "leave_request_part";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "room_booking" | "discount_request" | "holiday" | "teacher" | "class" | "class_session" | "leave_request_part" | "data_export";
   id?: string | null;
 };
 

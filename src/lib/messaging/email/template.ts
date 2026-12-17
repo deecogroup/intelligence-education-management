@@ -12,9 +12,10 @@ export const PASSWORD_RESET_VALID_MINUTES = 60;
 
 export type RenderedEmail = { subject: string; text: string };
 
-const KEYS: Record<StaffEmailType, "invitation" | "passwordReset"> = {
+const KEYS: Record<StaffEmailType, "invitation" | "passwordReset" | "dataExportReady"> = {
   staff_invitation: "invitation",
   password_reset: "passwordReset",
+  data_export_ready: "dataExportReady",
 };
 
 /**

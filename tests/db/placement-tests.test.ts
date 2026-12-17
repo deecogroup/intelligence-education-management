@@ -556,7 +556,7 @@ describe("rollback of 0147 (drizzle/down/0147_placement_tests.sql)", () => {
   it("restores 0146's state (0143's action list, 0063/0116's assessment policies, no table or column) and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      // 0148 (#148, idx 115) is newer: rolled back first, as db:rollback would, and re-applied last.
+      // 0148 (#148, idx 115) is newer (and runs 0149, #149, idx 116, 0151, #147, idx 117, 0152, #181, idx 118, and 0154, #175, idx 119, first): rolled back first, as db:rollback would, and re-applied last.
       await dropAuditRowsOutside(tx, [ROLLBACK_0148, DOWN_0147]);
       await tx.unsafe(ROLLBACK_0148);
       await tx.unsafe(CLEAR_0147);

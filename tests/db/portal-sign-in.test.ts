@@ -203,7 +203,7 @@ async function consent(
   decision: "granted" | "withdrawn",
   minutesAgo = 0,
 ): Promise<void> {
-  // A staff withdrawal carries a note since 0152 (#175).
+  // A staff withdrawal carries a note since 0154 (#175).
   await tx.execute(sql`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source,
       recorded_by_user_id, occurred_at, note)
     values (${A.id}, ${studentId}, ${guardianId}, 'portal', ${decision}, 'staff', ${ownerId},
@@ -1367,11 +1367,11 @@ describe("SECURITY DEFINER inventory", () => {
       // 0037_absence_portal_notice_cancel: the portal absence form (#97): the sessions a report covers, and the report with its confirmation.
       "app_portal_absence_sessions(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date)",
       "app_portal_account_student_ids(p_portal_account_id uuid)",
-      // 0152 (#175): a parent (own minor children) or an adult student (self) withdraws or grants
+      // 0154 (#175): a parent (own minor children) or an adult student (self) withdraws or grants
       // again the messages or portal consent; writes one consent_record (anonymous actor only).
       "app_portal_change_consent(p_portal_account_id uuid, p_student_id uuid, p_scope text, p_decision text, p_confirmed boolean, p_wording_version text)",
       "app_portal_children(p_portal_account_id uuid)",
-      // 0152 (#175): the consent settings page, read-only: latest decision and date per scope of
+      // 0154 (#175): the consent settings page, read-only: latest decision and date per scope of
       // the holder's own children (or self); never who decided or a note.
       "app_portal_consent_settings(p_portal_account_id uuid)",
       "app_portal_consent_status(p_portal_account_id uuid)",
@@ -1590,10 +1590,10 @@ describe("SECURITY DEFINER inventory", () => {
       // 0037_absence_portal_notice_cancel: read-only list of the sessions a report would cover.
       ["app_portal_absence_sessions", pinned, true, "s"],
       ["app_portal_account_student_ids", pinned, true, "s"],
-      // 0152_consent_withdrawal (#175): writes one consent_record.
+      // 0154_consent_withdrawal (#175): writes one consent_record.
       ["app_portal_change_consent", pinned, true, "v"],
       ["app_portal_children", pinned, true, "s"],
-      // 0152_consent_withdrawal (#175): consent settings, read-only.
+      // 0154_consent_withdrawal (#175): consent settings, read-only.
       ["app_portal_consent_settings", pinned, true, "s"],
       ["app_portal_consent_status", pinned, true, "s"],
       // 0040_portal_links: writes one portal_link_token (system actor only).

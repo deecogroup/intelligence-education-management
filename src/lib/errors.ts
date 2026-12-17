@@ -453,12 +453,19 @@ export const ERROR_CODES = [
   "template.too_long",
   "template.link_in_sms",
   "template.invalid_zalo_id",
+  // Owner's data export (#181)
+  "data_export.in_progress",
+  "data_export.not_ready",
+  "data_export.expired",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
 /** HTTP status for each code when a Route Handler returns it. */
 export const ERROR_STATUS: Record<ErrorCode, number> = {
+  "data_export.in_progress": 409,
+  "data_export.not_ready": 409,
+  "data_export.expired": 409,
   "auth.unauthenticated": 401,
   "auth.forbidden": 403,
   not_found: 404,

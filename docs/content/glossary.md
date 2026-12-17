@@ -493,6 +493,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `export` | Xuất Excel / Xuất PDF | Export | |
 | `approval` | Duyệt | Phê duyệt | Verbs: Duyệt / Từ chối. Status: Chờ duyệt / Đã duyệt / Đã từ chối. |
 | `activeStudent` | Học viên hoạt động trong tháng | Học viên đang học, Sử dụng (as a menu label) | Enrolled during the month (billing and dashboard; Settings menu entry and page "Học viên hoạt động theo tháng", issue #182). Not the same as status `enrolled`. |
+| `dataExport` | Xuất dữ liệu | Sao lưu dữ liệu, Backup | The owner's download of all of the center's data (Settings menu entry, page, button, email; issue #181). Status words: Đang chờ / Đang tạo / Sẵn sàng / Không thành công / Đã hết hạn. Not "sao lưu": a backup is the platform's, this is the owner's copy. |
 | `renewalRate` | Tỷ lệ gia hạn | | |
 | `fillRate` | Tỷ lệ lấp đầy | | |
 | `attendanceRate` | Tỷ lệ chuyên cần | | |

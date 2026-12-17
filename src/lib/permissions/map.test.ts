@@ -326,6 +326,16 @@ describe("other resources", () => {
     expect(can(ctx("owner"), "write", "usage")).toBe(false);
   });
 
+  it("data export section (#181): the owner only, for reading and requesting", () => {
+    expect(STAFF_SECTION_PERMISSIONS["settings/data-export"]).toEqual({ action: "read", resource: "data_export" });
+    for (const action of PERMISSION_ACTIONS) {
+      expect(can(ctx("owner"), action, "data_export")).toBe(true);
+      for (const role of ["branch_manager", "accountant", "hr", "sales", "teacher"] as const) {
+        expect(can(ctx(role), action, "data_export"), `${role} ${action}`).toBe(false);
+      }
+    }
+  });
+
   it("audit log section (#180): the owner only", () => {
     const section = STAFF_SECTION_PERMISSIONS["settings/audit-log"]!;
     expect(section).toEqual({ action: "read", resource: "settings" });
