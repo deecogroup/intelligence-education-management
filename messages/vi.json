@@ -1223,6 +1223,14 @@
       "has_result": "Bài kiểm tra đầu vào này đã có kết quả. Hãy xóa kết quả trước khi hủy lịch.",
       "cancelled": "Lịch kiểm tra đầu vào này đã hủy nên không nhập được kết quả.",
       "result_exists": "Kết quả của bài kiểm tra này vừa được nhập ở nơi khác. Vui lòng tải lại trang để xem."
+    },
+    "record_merge": {
+      "already_merged": "Một trong hai hồ sơ đã được gộp vào hồ sơ khác. Vui lòng tải lại trang.",
+      "branch_mismatch": "Hai học viên thuộc hai chi nhánh khác nhau nên chưa gộp được. Hãy chuyển chi nhánh cho khớp trước.",
+      "same_class": "Cả hai học viên đang học cùng một lớp. Hãy cho một bên nghỉ lớp đó trước khi gộp.",
+      "both_referred": "Cả hai hồ sơ đều có người giới thiệu nên chưa gộp được. Hãy xóa một lượt giới thiệu trước.",
+      "phone_required": "Vui lòng chọn số điện thoại giữ lại.",
+      "record_merged": "Hồ sơ này đã được gộp vào hồ sơ khác. Hãy mở hồ sơ còn lại."
     }
   },
   "messageTemplates": {
@@ -8919,5 +8927,139 @@
       "fits": "Phù hợp trình độ",
       "noMatch": "Chưa có khóa học nào ở trình độ này. Hãy chọn khóa học phù hợp."
     }
+  },
+  "recordMerge": {
+    "title": "Gộp hồ sơ",
+    "studentTitle": "Gộp hồ sơ học viên",
+    "guardianTitle": "Gộp hồ sơ phụ huynh",
+    "back": "Quay lại hồ sơ",
+    "entryStudent": "Gộp hồ sơ",
+    "entryGuardian": "Gộp phụ huynh",
+    "intro": "Chọn hồ sơ trùng để gộp vào hồ sơ này. Mọi ghi danh, thanh toán, điểm danh, tin nhắn và liên kết phụ huynh được chuyển sang hồ sơ giữ lại.",
+    "introGuardian": "Chọn phụ huynh trùng để gộp vào phụ huynh này. Các con và tài khoản cổng thông tin được chuyển sang phụ huynh giữ lại.",
+    "keptRecord": "Hồ sơ giữ lại",
+    "mergedRecord": "Hồ sơ được gộp (sẽ lưu trữ)",
+    "pick": {
+      "title": "Chọn hồ sơ trùng",
+      "label": "Tìm hồ sơ trùng",
+      "placeholder": "Tên, mã học viên hoặc số điện thoại phụ huynh",
+      "placeholderGuardian": "Số điện thoại phụ huynh",
+      "submit": "Tìm",
+      "empty": "Không tìm thấy hồ sơ phù hợp.",
+      "siblingsHeading": "Phụ huynh của cùng các con",
+      "choose": "Chọn để gộp",
+      "badPhone": "Số điện thoại chưa đúng. Vui lòng kiểm tra lại."
+    },
+    "compare": {
+      "title": "So sánh hai hồ sơ",
+      "field": "Thông tin",
+      "keep": "Giữ lại",
+      "take": "Lấy từ hồ sơ được gộp",
+      "pickOne": "Chọn giá trị giữ lại",
+      "empty": "(trống)",
+      "same": "Giống nhau ({count})",
+      "sameHeading": "Thông tin giống nhau",
+      "differences": "Thông tin khác nhau",
+      "noDifferences": "Hai hồ sơ có thông tin giống nhau."
+    },
+    "fields": {
+      "full_name": "Họ tên",
+      "date_of_birth": "Ngày sinh",
+      "school": "Trường",
+      "grade": "Lớp",
+      "level": "Trình độ",
+      "learning_goal": "Mục tiêu học tập",
+      "lead_source": "Nguồn tiếp cận",
+      "phone": "Số điện thoại",
+      "message_recipient": "Người nhận tin nhắn",
+      "portal_access": "Cổng thông tin",
+      "custom_fields": "Trường tùy chỉnh",
+      "status": "Trạng thái",
+      "email": "Email"
+    },
+    "values": {
+      "parent": "Phụ huynh",
+      "student": "Học viên",
+      "both": "Cả hai",
+      "on": "Bật",
+      "off": "Tắt"
+    },
+    "counts": {
+      "title": "Những gì sẽ được chuyển sang hồ sơ giữ lại",
+      "kept": "Hồ sơ giữ lại",
+      "merged": "Hồ sơ được gộp",
+      "enrolments": "Ghi danh",
+      "classPlaces": "Chỗ trong lớp",
+      "attendance": "Lượt điểm danh",
+      "messages": "Tin nhắn",
+      "parents": "Phụ huynh",
+      "consents": "Xác nhận đồng ý"
+    },
+    "children": {
+      "title": "Các con",
+      "kept": "Của phụ huynh giữ lại",
+      "merged": "Của phụ huynh được gộp",
+      "none": "Chưa có học viên liên kết."
+    },
+    "conflicts": {
+      "title": "Cần kiểm tra trước khi gộp",
+      "blockHeading": "Chưa gộp được",
+      "chooseHeading": "Cần chọn",
+      "noticeHeading": "Lưu ý",
+      "none": "Không có xung đột.",
+      "student": {
+        "not_found": "Không tìm thấy một trong hai hồ sơ.",
+        "already_merged": "Một trong hai hồ sơ đã được gộp vào hồ sơ khác.",
+        "branch_mismatch": "Hai học viên thuộc hai chi nhánh khác nhau. Hãy chuyển chi nhánh cho khớp trước khi gộp.",
+        "same_class": "Cả hai học viên đang học cùng một lớp. Hãy cho một bên nghỉ lớp đó trước khi gộp.",
+        "both_referred": "Cả hai hồ sơ đều có người giới thiệu. Hãy xóa một lượt giới thiệu trước khi gộp.",
+        "both_leads": "Cả hai hồ sơ đều có học viên tiềm năng: lịch sử của hồ sơ được gộp sẽ nhập vào hồ sơ giữ lại.",
+        "both_portal_accounts": "Cả hai học viên đều có tài khoản cổng thông tin: tài khoản của hồ sơ được gộp sẽ bị đóng.",
+        "waiting_list_duplicate": "Cả hai cùng nằm trong danh sách chờ của một lớp: lượt chờ của hồ sơ được gộp sẽ được rút.",
+        "shared_guardian": "Hai học viên có chung một phụ huynh: liên kết của hồ sơ giữ lại được giữ nguyên."
+      },
+      "guardian": {
+        "not_found": "Không tìm thấy một trong hai phụ huynh.",
+        "already_merged": "Một trong hai phụ huynh đã được gộp vào hồ sơ khác.",
+        "phone": "Hai phụ huynh có số điện thoại khác nhau. Hãy chọn số giữ lại trước khi gộp.",
+        "both_portal_accounts": "Cả hai phụ huynh đều có tài khoản cổng thông tin: các con của tài khoản được gộp sẽ chuyển sang tài khoản giữ lại.",
+        "shared_child": "Hai phụ huynh cùng liên kết với một học viên: liên kết của hồ sơ giữ lại được giữ nguyên."
+      }
+    },
+    "confirm": {
+      "button": "Gộp hồ sơ",
+      "buttonBlocked": "Chưa gộp được",
+      "title": "Xác nhận gộp hồ sơ",
+      "description": "Hồ sơ {merged} sẽ được gộp vào hồ sơ {kept}. Mọi ghi danh, thanh toán, điểm danh, tin nhắn và liên kết sẽ chuyển sang hồ sơ giữ lại. Hồ sơ được gộp sẽ được lưu trữ.",
+      "irreversible": "Không hoàn tác được việc gộp hồ sơ.",
+      "cancel": "Hủy",
+      "submit": "Xác nhận gộp",
+      "pending": "Đang gộp…",
+      "phoneRequired": "Vui lòng chọn số điện thoại giữ lại."
+    },
+    "result": {
+      "title": "Đã gộp hồ sơ",
+      "description": "Hồ sơ đã được gộp vào hồ sơ giữ lại.",
+      "movedHeading": "Đã chuyển",
+      "fromMerged": "Giá trị lấy từ hồ sơ được gộp: {count}",
+      "open": "Mở hồ sơ giữ lại",
+      "openGuardianChild": "Quay lại hồ sơ học viên"
+    },
+    "moved": {
+      "enrolment": "Ghi danh",
+      "attendance": "Điểm danh",
+      "message": "Tin nhắn",
+      "student_guardian": "Liên kết phụ huynh",
+      "consent_record": "Xác nhận đồng ý"
+    },
+    "history": {
+      "title": "Hồ sơ đã gộp vào hồ sơ này",
+      "row": "Đã gộp từ {code}, ngày {date}"
+    },
+    "merged": {
+      "notice": "Hồ sơ này đã được gộp vào hồ sơ khác.",
+      "open": "Mở hồ sơ còn lại"
+    },
+    "notAllowed": "Bạn không có quyền gộp hồ sơ."
   }
 }

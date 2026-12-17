@@ -295,6 +295,14 @@ export const PERMISSION_RESOURCES = [
    */
   "data_export",
   /**
+   * Merging duplicate student or parent records (issue #171, defaults rows 16, 74, 372-376; migration
+   * 0153): the side-by-side view, the conflict list and the merge itself. Owner everywhere, branch
+   * managers in their branches (both records, and every child of a parent); sales, accountants, HR
+   * and teachers none (403, audited) before any record is looked up. Same as the definers'
+   * role check (app_merge_students / app_merge_parents) and `record_merge_select` / `_insert`.
+   */
+  "record_merge",
+  /**
    * Center rules (issue #78, ADR 0013): the tenant settings of the registry
    * (src/lib/settings/registry.ts), shown on Settings → Center rules. Branch managers read the
    * rules that affect their work; only the owner changes them.
@@ -679,6 +687,8 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   usage: { read: OWNER_ONLY, write: {} },
   // Issue #181: the owner requests, lists and downloads the full export; everyone else: none.
   data_export: { read: OWNER_ONLY, write: OWNER_ONLY },
+  // Issue #171: see the resource's comment.
+  record_merge: { read: { owner: "all", branch_manager: "branch" }, write: { owner: "all", branch_manager: "branch" } },
   // Issue #78 AC6: the owner edits; branch managers read (the rules they work under, filtered
   // per setting by `managerVisible`); accountant, HR, sales and teachers have no screen. The
   // database also allows only the owner (or a system/platform actor) to write tenant_setting
@@ -846,7 +856,7 @@ export function listFilter(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "room_booking" | "discount_request" | "holiday" | "teacher" | "class" | "class_session" | "leave_request_part" | "data_export";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "room_booking" | "discount_request" | "holiday" | "teacher" | "class" | "class_session" | "leave_request_part" | "data_export" | "guardian";
   id?: string | null;
 };
 
