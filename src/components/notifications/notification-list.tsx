@@ -10,6 +10,7 @@ import { leaveRangeText } from "@/features/leave/format";
 import type { NotificationItem } from "@/features/notifications/types";
 import type { StaffRole } from "@/db/schema";
 import { formatDate } from "@/lib/format/date";
+import { formatVnd } from "@/lib/format/money";
 
 // The list of a user's own notifications (issues #104, #105, #353), shared by the staff page and
 // the teacher page. A leave row opens: for the teacher, their request in "My leave"; for the owner
@@ -33,7 +34,14 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
               <CardContent className="flex flex-col gap-2 p-3 md:p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="min-w-0 break-words text-sm" data-testid="notification-text">
-                    {n.overdue
+                    {n.discount
+                      ? t(`kind.${DISCOUNT_KEY[n.kind as keyof typeof DISCOUNT_KEY]}`, {
+                          student: n.discount.studentName,
+                          course: n.discount.courseName,
+                          branch: n.discount.branchName,
+                          amount: formatVnd(n.kind === "discount_request.approved" ? (n.discount.decidedAmountVnd ?? n.discount.requestedAmountVnd) : n.discount.requestedAmountVnd),
+                        })
+                      : n.overdue
                       ? t("kind.overdueEscalated", { student: n.overdue.studentName, course: n.overdue.courseName, branch: n.overdue.branchName })
                       : n.waitingList
                       ? t("kind.waitingListMinimum", { code: n.waitingList.classCode, name: n.waitingList.className, branch: n.waitingList.branchName })
@@ -43,6 +51,11 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                   </p>
                   {n.readAt === null && <Badge variant="default">{t("unread")}</Badge>}
                 </div>
+                {n.discount?.note && (
+                  <p className="min-w-0 break-words rounded-md bg-muted p-2 text-sm" data-testid="notification-note">
+                    {t("note", { note: n.discount.note })}
+                  </p>
+                )}
                 {n.leave?.note && (
                   <p className="min-w-0 break-words rounded-md bg-muted p-2 text-sm" data-testid="notification-note">
                     {t("note", { note: n.leave.note })}
@@ -59,6 +72,13 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                     <Button asChild variant="outline" size="sm">
                       <Link href={target(role, n.leave)} data-testid="notification-open">
                         {t("open")}
+                      </Link>
+                    </Button>
+                  )}
+                  {n.discount && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={n.kind === "discount_request.proposed" ? "/staff/approvals" : `/staff/students/${n.discount.studentId}/enrolments/${n.discount.enrolmentId}`} data-testid="notification-open">
+                        {n.kind === "discount_request.proposed" ? t("openDiscountApprovals") : t("openOverdue")}
                       </Link>
                     </Button>
                   )}
@@ -91,6 +111,8 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
   );
 }
 
+// discount_request.* (#147, migration 0151) is rendered from `discount`.
+const DISCOUNT_KEY = { "discount_request.proposed": "discountProposed", "discount_request.approved": "discountApproved", "discount_request.declined": "discountDeclined" } as const;
 const KIND_KEY = { "leave.requested": "requested", "leave.withdrawn": "withdrawn", "leave.approved": "approved", "leave.declined": "declined" } as const;
 // waiting_list.minimum_reached (#145, migration 0122) is rendered from `waitingList`, not from a leave part.
 const isLeaveKind = (k: NotificationItem["kind"]): k is keyof typeof KIND_KEY => k in KIND_KEY;

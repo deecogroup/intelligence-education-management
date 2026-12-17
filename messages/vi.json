@@ -99,6 +99,7 @@
         "commissionUnassigned": "Khoản thu chưa có tư vấn viên",
         "commissionStatements": "Bảng hoa hồng",
         "commissionApprovals": "Duyệt bảng hoa hồng",
+        "approvals": "Duyệt giảm giá",
         "salesDashboard": "Tổng quan bán hàng",
         "salesTargets": "Chỉ tiêu bán hàng",
         "tuitionOverdue": "Danh sách quá hạn",
@@ -884,6 +885,15 @@
     },
     "gift": {
       "already_given": "Quà tặng này đã được trao nên không xóa được."
+    },
+    "discount_request": {
+      "already_pending": "Ghi danh này đã có một đề xuất giảm giá đang chờ duyệt. Vui lòng chờ quyết định hoặc rút đề xuất cũ.",
+      "no_price": "Ghi danh này chưa có học phí gốc nên chưa đề xuất giảm giá được.",
+      "exceeds_price": "Số tiền giảm không được vượt quá học phí áp dụng hiện tại ({agreedPriceVnd}).",
+      "exceeds_requested": "Số tiền duyệt không được lớn hơn số tiền đã đề xuất. Muốn giảm nhiều hơn, hãy tạo đề xuất mới.",
+      "enrolment_not_active": "Ghi danh này đã kết thúc hoặc đã hủy nên không giảm giá được. Hãy từ chối đề xuất.",
+      "note_required": "Vui lòng nhập ghi chú khi từ chối đề xuất.",
+      "final": "Đề xuất này đã được xử lý nên không thay đổi được. Vui lòng tải lại trang."
     },
     "absences": {
       "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
@@ -1883,6 +1893,7 @@
       "agreedPrice": "Học phí áp dụng",
       "agreedPriceHint": "Để trống để dùng học phí niêm yết.",
       "agreedPriceReadOnly": "Bằng học phí niêm yết. Chỉ chủ trung tâm được đổi học phí áp dụng.",
+      "agreedPriceReadOnlyRequest": "Bằng học phí niêm yết. Muốn giảm giá, hãy ghi danh xong rồi bấm “Đề xuất giảm giá” ở trang ghi danh để chủ trung tâm duyệt.",
       "noFee": "Chưa có học phí",
       "vouchers": {
         "title": "Mã ưu đãi",
@@ -7639,6 +7650,89 @@
       "removed": "Đã bỏ giáo viên dạy thay."
     }
   },
+  "manualDiscounts": {
+    "pricePending": "Giá chờ duyệt",
+    "lineLabel": "Giảm giá ngoài chính sách",
+    "scheduleFlag": "Giá chờ duyệt: có đề xuất giảm giá đang chờ chủ trung tâm quyết định. Sau khi được duyệt, học phí áp dụng thay đổi và lịch đóng học phí có thể cần điều chỉnh.",
+    "status": {
+      "pending": "Chờ duyệt",
+      "approved": "Đã duyệt",
+      "declined": "Đã từ chối",
+      "withdrawn": "Đã rút"
+    },
+    "card": {
+      "title": "Giảm giá ngoài chính sách",
+      "intro": "Giảm giá ngoài các ưu đãi có sẵn cần chủ trung tâm duyệt. Học phí chỉ thay đổi sau khi đề xuất được duyệt.",
+      "request": "Đề xuất giảm giá",
+      "history": "Lịch sử đề xuất",
+      "withdraw": "Rút đề xuất",
+      "withdrawn": "Đã rút đề xuất giảm giá.",
+      "openApprovals": "Mở danh sách duyệt giảm giá",
+      "reasonLine": "Lý do: {reason}",
+      "noteLine": "Ghi chú: {note}",
+      "proposedBy": "{name} đề xuất ngày {date}",
+      "decidedBy": "{name} quyết định ngày {date}",
+      "withdrawnBy": "{name} rút ngày {date}",
+      "grantedOf": "{granted} (đề xuất {requested})"
+    },
+    "form": {
+      "title": "Đề xuất giảm giá",
+      "description": "{course}. Học phí áp dụng hiện tại: {price}.",
+      "amount": "Số tiền giảm (đ)",
+      "amountHint": "Không quá học phí áp dụng hiện tại.",
+      "reason": "Lý do",
+      "reasonHint": "Chủ trung tâm đọc lý do này khi quyết định. Lý do không gửi cho phụ huynh.",
+      "cancel": "Hủy",
+      "submit": "Gửi đề xuất",
+      "saving": "Đang gửi…",
+      "done": "Đã gửi đề xuất giảm giá. Chủ trung tâm sẽ nhận được thông báo."
+    },
+    "approvals": {
+      "title": "Duyệt giảm giá",
+      "intro": "Các đề xuất giảm giá ngoài chính sách của chi nhánh. Chủ trung tâm duyệt (có thể duyệt số tiền thấp hơn) hoặc từ chối kèm ghi chú.",
+      "introOwn": "Các đề xuất giảm giá trên những ghi danh do bạn phụ trách.",
+      "filterLabel": "Lọc theo trạng thái",
+      "filter": {
+        "pending": "Chờ duyệt",
+        "all": "Tất cả",
+        "approved": "Đã duyệt",
+        "declined": "Đã từ chối",
+        "withdrawn": "Đã rút"
+      },
+      "columns": {
+        "student": "Học viên",
+        "branch": "Chi nhánh",
+        "price": "Học phí áp dụng",
+        "amount": "Số tiền giảm",
+        "reason": "Lý do",
+        "proposedBy": "Người đề xuất",
+        "status": "Trạng thái",
+        "actions": "Thao tác"
+      },
+      "decide": "Quyết định",
+      "openEnrolment": "Xem ghi danh",
+      "more": "Xem đề xuất cũ hơn",
+      "empty": {
+        "title": "Chưa có đề xuất giảm giá",
+        "pending": "Hiện không có đề xuất nào đang chờ duyệt.",
+        "other": "Không có đề xuất nào ở trạng thái này."
+      }
+    },
+    "decision": {
+      "title": "Quyết định đề xuất giảm giá",
+      "description": "{student} · {course}",
+      "requested": "Số tiền đề xuất",
+      "amount": "Số tiền duyệt (đ)",
+      "amountHint": "Tối đa {amount}. Muốn giảm nhiều hơn, hãy tạo đề xuất mới.",
+      "note": "Ghi chú",
+      "noteHint": "Bắt buộc khi từ chối.",
+      "cancel": "Hủy",
+      "approve": "Duyệt",
+      "decline": "Từ chối",
+      "approvedDone": "Đã duyệt đề xuất. Học phí áp dụng đã được cập nhật.",
+      "declinedDone": "Đã từ chối đề xuất."
+    }
+  },
   "notifications": {
     "title": "Thông báo",
     "intro": "Các thông báo gửi đến bạn trong hệ thống.",
@@ -7658,11 +7752,15 @@
       "approved": "{branch} đã duyệt đơn xin nghỉ {range} của bạn.",
       "declined": "{branch} đã từ chối đơn xin nghỉ {range} của bạn.",
       "waitingListMinimum": "Lớp {code} tại {branch} đã đủ sĩ số tối thiểu để mở.",
-      "overdueEscalated": "Học phí khóa học {course} của {student} tại {branch} đã quá hạn lâu và được chuyển cho bạn xử lý."
+      "overdueEscalated": "Học phí khóa học {course} của {student} tại {branch} đã quá hạn lâu và được chuyển cho bạn xử lý.",
+      "discountProposed": "Có đề xuất giảm giá {amount} cho {student}, khóa học {course}, tại {branch}. Giá chờ duyệt.",
+      "discountApproved": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã được duyệt.",
+      "discountDeclined": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã bị từ chối."
     },
     "note": "Ghi chú: {note}",
     "openWaitingList": "Xem danh sách chờ",
-    "openOverdue": "Xem ghi danh"
+    "openOverdue": "Xem ghi danh",
+    "openDiscountApprovals": "Xem đề xuất"
   },
   "usage": {
     "title": "Học viên hoạt động theo tháng",

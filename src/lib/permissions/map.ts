@@ -329,6 +329,24 @@ export const PERMISSION_RESOURCES = [
    */
   "promotions",
   /**
+   * Manual discount requests (issue #147, defaults rows 21, 36, 65, 360-364): the list of requests, the
+   * "price pending" mark and the history on an enrolment. Read: owner all, branch managers and accountants
+   * their branches, sales `own` (only requests on enrolments credited to them: the database filters, the
+   * service passes `ownRows`). Write = propose: owner and branch managers; sales only when the center lists
+   * them in `discounts.request_roles` and only on their own enrolments, which a pure map cannot know: their
+   * entry says "may be allowed" and the service reads the setting and the enrolment's salesperson (the
+   * database checks both again, discount_request_guard, 0151). HR and teachers: none (403, audited).
+   * Withdrawing is the proposer's or the owner's (checked by the service and the database).
+   */
+  "discount_requests",
+  /**
+   * Deciding a manual discount request (issue #147 AC2): the owner everywhere; a branch manager only when
+   * `discounts.manager_approve_max_vnd` is above 0 and the request is within it, which a pure map cannot
+   * know: their entry says "may be allowed", the service reads the setting and the database checks the
+   * amount (app_discount_request_may_decide, 0151). Everyone else: none (403, audited).
+   */
+  "discount_decisions",
+  /**
    * Sales dashboard (issue #164, defaults rows 68, 141, 190): target vs actual, pipeline, conversion and
    * rank. Read: owner all, branch managers and accountants their branches, sales `own` (pass
    * `subjectUserId`; they never see another person's figures). Nobody writes. HR and teachers: none.
@@ -665,6 +683,12 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   },
   // Issue #110: see the resource's comment. Branch managers write drafts only (the service checks the status).
   promotions: { read: OFFICE, write: { owner: "all", branch_manager: "branch" } },
+  // Issue #147: see the resources' comments. tests/db/manual-discounts.test.ts keeps the policies in agreement.
+  discount_requests: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
+    write: { owner: "all", branch_manager: "branch", sales: "own" },
+  },
+  discount_decisions: { read: { owner: "all", branch_manager: "branch" }, write: { owner: "all", branch_manager: "branch" } },
   sales_dashboard: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
     write: {},
@@ -802,7 +826,7 @@ export function listFilter(
 
 /** What a denial is about, for the audit entry. Ids only. */
 export type ForbiddenEntity = {
-  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "room_booking" | "holiday" | "teacher" | "class" | "class_session" | "leave_request_part";
+  type: "tenant" | "branch" | "app_user" | "import_job" | "course" | "student" | "enrolment" | "receipt" | "room" | "room_booking" | "discount_request" | "holiday" | "teacher" | "class" | "class_session" | "leave_request_part";
   id?: string | null;
 };
 

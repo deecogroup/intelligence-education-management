@@ -2,6 +2,10 @@
 // "Migrated: sibling and early-renewal discounts", contract 5; defaults rows 338, 340). Staff who read
 // tuition only: the lines, the sibling's name and the payments are all behind row security, so HR and
 // teachers get nothing. Never goes to the portal: the reason is staff-only (row 340).
+// Issue #147 (migration 0151): a third line kind, the manual discount (exactly one of promotionId / voucherId /
+// discountRequestId). Label "Giảm giá ngoài chính sách"; the reason shows only when the request is readable
+// (the LEFT JOIN is under row security). Lines copied unchanged into a later revision show once: the query reads the
+// current revision only.
 // Issue #148 (migration 0148): a line is a promotion line or a voucher line (exactly one of
 // promotionId / voucherId); both are LEFT JOINed so a voucher line is never dropped. The voucher
 // code is read under the voucher policies, which admit exactly the tuition readers of the branch.
@@ -19,6 +23,10 @@ export type DiscountLineDescription = {
   /** Voucher lines (#148); null on a promotion line. */
   voucherId: string | null;
   voucherCode: string | null;
+  /** Manual lines (#147); null on a promotion or voucher line. */
+  discountRequestId: string | null;
+  /** The request's reason, only when the caller can read the request (owner, branch manager, accountant; sales their own); staff-only. */
+  discountRequestReason: string | null;
   amountVnd: number;
   conditionEnrolmentId: string | null;
   /** null when the sibling's enrolment or student is at a branch the caller cannot see (or was removed). */
@@ -37,6 +45,8 @@ type Row = {
   kind: PromotionKind | null;
   voucher_id: string | null;
   voucher_code: string | null;
+  discount_request_id: string | null;
+  discount_request_reason: string | null;
   amount_vnd: string | number;
   condition_enrolment_id: string | null;
   condition_student_name: string | null;
@@ -54,7 +64,8 @@ export async function describeDiscountLines(tx: Tx, enrolmentIds: string[]): Pro
   if (enrolmentIds.length === 0) return [];
   const ids = sql`array[${sql.join(enrolmentIds.map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`;
   const rows = (await tx.execute(sql`
-    select d.id, d.enrolment_id, d.promotion_id, p.name as promotion_name, p.kind, d.voucher_id, v.code as voucher_code, d.amount_vnd,
+    select d.id, d.enrolment_id, d.promotion_id, p.name as promotion_name, p.kind, d.voucher_id, v.code as voucher_code,
+           d.discount_request_id, dr.reason as discount_request_reason, d.amount_vnd,
            d.condition_enrolment_id, cs.full_name as condition_student_name, d.pay_by,
            case when d.pay_by is null then null
                 else coalesce((
@@ -66,6 +77,7 @@ export async function describeDiscountLines(tx: Tx, enrolmentIds: string[]): Pro
       from enrolment_discount d
       left join promotion p on p.tenant_id = d.tenant_id and p.id = d.promotion_id
       left join voucher v on v.tenant_id = d.tenant_id and v.id = d.voucher_id
+      left join discount_request dr on dr.tenant_id = d.tenant_id and dr.id = d.discount_request_id
       join enrolment_price ep on ep.tenant_id = d.tenant_id and ep.enrolment_id = d.enrolment_id and ep.revision = d.price_revision
       left join enrolment ce on ce.tenant_id = d.tenant_id and ce.id = d.condition_enrolment_id
       left join student cs on cs.tenant_id = ce.tenant_id and cs.id = ce.student_id
@@ -80,6 +92,8 @@ export async function describeDiscountLines(tx: Tx, enrolmentIds: string[]): Pro
     kind: r.kind,
     voucherId: r.voucher_id,
     voucherCode: r.voucher_code,
+    discountRequestId: r.discount_request_id,
+    discountRequestReason: r.discount_request_reason,
     amountVnd: Number(r.amount_vnd),
     conditionEnrolmentId: r.condition_enrolment_id,
     conditionStudentName: r.condition_student_name,

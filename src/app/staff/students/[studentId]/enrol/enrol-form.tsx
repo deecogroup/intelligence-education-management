@@ -267,7 +267,7 @@ export function EnrolForm({ options, prefill }: { options: EnrolOptions; prefill
                 <dd className="font-medium tabular-nums" data-testid="enrol-agreed-price" aria-live="polite">
                   <span data-testid="enrol-final-amount">{finalPrice !== null ? formatVnd(finalPrice) : t("noFee")}</span>
                   {hasLines && quote && <span className="block text-xs font-normal text-muted-foreground">{t("promotions.saving", { amount: formatVnd(quote.discountVnd) })}</span>}
-                  {!options.canChangePrice && !hasLines && <span className="block text-xs font-normal text-muted-foreground">{t("agreedPriceReadOnly")}</span>}
+                  {!options.canChangePrice && !hasLines && <span className="block text-xs font-normal text-muted-foreground">{options.manualDiscountsEnabled ? t("agreedPriceReadOnlyRequest") : t("agreedPriceReadOnly")}</span>}
                 </dd>
               </>
             )}

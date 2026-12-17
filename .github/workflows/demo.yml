@@ -77,6 +77,7 @@ jobs:
       FEATURE_MAKEUP_SCHEDULING: "on"
       FEATURE_PLACEMENT_TESTS: "on"
       FEATURE_VOUCHERS: "on"
+      FEATURE_MANUAL_DISCOUNTS: "on"
       FEATURE_WEEKLY_CALENDAR: "on"
       FEATURE_TEACHER_AVAILABILITY: "on"
       FEATURE_LEAVE_REQUESTS: "on"
@@ -169,6 +170,12 @@ jobs:
         # through the app's own services as the owner, in the throwaway database only. Refuses a non-localhost
         # database; the shared seed and the tests are untouched.
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-vouchers.mts
+      - name: Add sample manual discount requests (demo database only)
+        # #147: the shared seed has no discount request, so Approvals would be empty and no enrolment would show "Giá chờ
+        # duyệt". This makes three fake requests at the first branch (one waiting, one approved for less, one declined)
+        # through the app's own services, in the throwaway database only. Refuses a non-localhost database; the shared
+        # seed and the tests are untouched.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-manual-discounts.mts
       - name: Add sample schedule changes (so the portal timetable shows its change marks)
         # Demo database only (#139): moved, other room, substitute and added sessions for the demo
         # children. Refuses a non-localhost database; the shared seed is not touched.

@@ -47,6 +47,15 @@ type Row = {
   task_student_name: string | null;
   task_course_name: string | null;
   task_branch_name: string | null;
+  dr_id: string | null;
+  dr_enrolment_id: string | null;
+  dr_student_id: string | null;
+  dr_student_name: string | null;
+  dr_course_name: string | null;
+  dr_branch_name: string | null;
+  dr_requested: string | number | null;
+  dr_decided: string | number | null;
+  dr_note: string | null;
 };
 
 /**
@@ -73,7 +82,9 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
            r.status as request_status, p.status as part_status, p.note, b.name as branch_name,
            c.id::text as class_id, c.code as class_code, c.name as class_name, cb.name as class_branch_name, c.min_students::int as class_min_students,
            ft.id::text as task_id, ft.enrolment_id::text as task_enrolment_id, ts.id::text as task_student_id, ts.full_name as task_student_name,
-           tc.name as task_course_name, tb.name as task_branch_name
+           tc.name as task_course_name, tb.name as task_branch_name,
+           dr.id::text as dr_id, dr.enrolment_id::text as dr_enrolment_id, ds.id::text as dr_student_id, ds.full_name as dr_student_name,
+           dc.name as dr_course_name, db.name as dr_branch_name, dr.requested_amount_vnd as dr_requested, dr.decided_amount_vnd as dr_decided, dr.decision_note as dr_note
       from notification n
       left join leave_request_part p on n.entity_type = 'leave_request_part' and p.id = n.entity_id
       left join leave_request r on r.id = p.leave_request_id
@@ -86,6 +97,11 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
       left join student ts on ts.id = te.student_id
       left join course tc on tc.id = te.course_id
       left join branch tb on tb.id = ft.branch_id
+      left join discount_request dr on n.entity_type = 'discount_request' and dr.id = n.entity_id
+      left join enrolment de on de.id = dr.enrolment_id
+      left join student ds on ds.id = de.student_id
+      left join course dc on dc.id = de.course_id
+      left join branch db on db.id = dr.branch_id
      where true ${cursor}
      order by n.created_at desc, n.id desc
      limit ${limit + 1}`)) as unknown as Row[];
@@ -127,6 +143,20 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
             studentName: r.task_student_name ?? "",
             courseName: r.task_course_name ?? "",
             branchName: r.task_branch_name ?? "",
+          }
+        : null,
+    discount:
+      r.kind.startsWith("discount_request.") && r.dr_id && r.dr_enrolment_id && r.dr_student_id
+        ? {
+            requestId: r.dr_id,
+            enrolmentId: r.dr_enrolment_id,
+            studentId: r.dr_student_id,
+            studentName: r.dr_student_name ?? "",
+            courseName: r.dr_course_name ?? "",
+            branchName: r.dr_branch_name ?? "",
+            requestedAmountVnd: Number(r.dr_requested),
+            decidedAmountVnd: r.dr_decided === null ? null : Number(r.dr_decided),
+            note: r.kind === "discount_request.declined" ? r.dr_note : null,
           }
         : null,
   }));

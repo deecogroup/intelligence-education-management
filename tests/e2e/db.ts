@@ -4223,3 +4223,67 @@ export async function withdrawVoucherFixture(t: SeedCenter, code: string): Promi
     await tx.execute(sql`update voucher set status = 'withdrawn', version = version + 1 where code = ${code.toUpperCase()}`);
   });
 }
+
+/**
+ * A pending manual discount request (#147) on an enrolment, as the owner (who may propose everywhere): its id.
+ * Remove with deleteDiscountFixture (which also removes the traces it leaves).
+ */
+export async function insertDiscountRequestFixture(t: SeedCenter, input: { enrolmentId: string; amountVnd: number; reason: string }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [e] = (await tx.execute(sql`select branch_id from enrolment where id = ${input.enrolmentId}`)) as unknown as { branch_id: string }[];
+    const [r] = (await tx.execute(
+      sql`insert into discount_request (tenant_id, branch_id, enrolment_id, requested_amount_vnd, reason, proposed_by)
+          values (${t.id}, ${e.branch_id}, ${input.enrolmentId}, ${input.amountVnd}, ${input.reason}, ${seedUser(t, "owner").id}) returning id`,
+    )) as unknown as { id: string }[];
+    return r.id;
+  });
+}
+
+/** The discount requests of an enrolment as stored, oldest first (#147). */
+export async function discountRequestsOf(t: SeedCenter, enrolmentId: string): Promise<{ id: string; status: string; requested: number; decided: number | null; revision: number | null; note: string | null }[]> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(
+      sql`select id, status, requested_amount_vnd, decided_amount_vnd, price_revision, decision_note from discount_request where enrolment_id = ${enrolmentId} order by created_at, id`,
+    )) as unknown as { id: string; status: string; requested_amount_vnd: string; decided_amount_vnd: string | null; price_revision: number | null; decision_note: string | null }[];
+    return rows.map((r) => ({ id: r.id, status: r.status, requested: Number(r.requested_amount_vnd), decided: r.decided_amount_vnd === null ? null : Number(r.decided_amount_vnd), revision: r.price_revision, note: r.decision_note }));
+  });
+}
+
+/** The agreed price of an enrolment's newest revision and the number of revisions (#147). */
+export async function currentPriceOf(t: SeedCenter, enrolmentId: string): Promise<{ agreedVnd: number; revisions: number }> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(
+      sql`select (select agreed_price_vnd from enrolment_price where enrolment_id = ${enrolmentId} order by revision desc limit 1) as agreed, (select count(*) from enrolment_price where enrolment_id = ${enrolmentId}) as n`,
+    )) as unknown as { agreed: string; n: string }[];
+    return { agreedVnd: Number(r.agreed), revisions: Number(r.n) };
+  });
+}
+
+/**
+ * In-app notices about a discount request, with the recipient's user id (#147). Notices are readable by their
+ * recipient only, so this reads them as the database owner (a test check, never the app).
+ */
+export async function discountNoticesOf(t: SeedCenter, requestId: string): Promise<{ kind: string; recipient: string }[]> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to read the discount notices (see .env.example)");
+  return withRlsLifted(ownerUrl, ["notification"], async (q) => {
+    const rows = await q`select kind, recipient_user_id::text as recipient from notification where tenant_id = ${t.id} and entity_type = 'discount_request' and entity_id = ${requestId} order by kind, recipient_user_id`;
+    return rows.map((r) => ({ kind: String(r.kind), recipient: String(r.recipient) }));
+  });
+}
+
+/** Removes a schedule fixture whose enrolment got discount requests (#147): the requests, their notices and audit entries too. */
+export async function deleteDiscountFixture(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {
+  if (!f) return;
+  const ids = (await discountRequestsOf(t, f.enrolmentId)).map((r) => r.id);
+  await deleteScheduleFixture(t, f);
+  if (ids.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the discount fixture's notices and audit entries (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log", "notification"], async (q) => {
+    for (const id of ids) {
+      await q`delete from notification where tenant_id = ${t.id} and entity_id = ${id}`;
+      await q`delete from audit_log where tenant_id = ${t.id} and entity_id = ${id}`;
+    }
+  });
+}

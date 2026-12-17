@@ -48,4 +48,21 @@ export type NotificationItem = {
     courseName: string;
     branchName: string;
   } | null;
+  /**
+   * `discount_request.proposed | approved | declined` (#147): the request, read under its own policies;
+   * null when it is no longer readable by the caller. Staff-only: the amount, never the reason.
+   */
+  discount: {
+    requestId: string;
+    enrolmentId: string;
+    studentId: string;
+    studentName: string;
+    courseName: string;
+    branchName: string;
+    /** The amount asked for; for `approved`, `decidedAmountVnd` is what was granted. */
+    requestedAmountVnd: number;
+    decidedAmountVnd: number | null;
+    /** The owner's note: filled for `discount_request.declined` only. */
+    note: string | null;
+  } | null;
 };
