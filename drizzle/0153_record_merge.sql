@@ -1334,7 +1334,15 @@ BEGIN
     END IF;
   ELSIF p_kind = 'guardian' THEN
     v_cols := c_guardian;
-    IF NOT EXISTS (SELECT 1 FROM public.guardian g WHERE g.tenant_id = v_tenant AND g.id = p_id) THEN
+    -- The definer sees every parent of the tenant (guardian_via_visible_student is TO iem_app), so
+    -- apply the app's parent visibility here: a parent linked to a student the caller can see (row
+    -- security on student still binds the definer: the caller's branches), or an unlinked parent the
+    -- caller may see (#171 review: no answer for a parent outside the caller's branches).
+    IF NOT EXISTS (SELECT 1 FROM public.guardian g WHERE g.tenant_id = v_tenant AND g.id = p_id)
+       OR NOT (EXISTS (SELECT 1 FROM public.student_guardian sg
+                         JOIN public.student s ON s.tenant_id = sg.tenant_id AND s.id = sg.student_id
+                        WHERE sg.tenant_id = v_tenant AND sg.guardian_id = p_id)
+               OR public.app_can_see_unlinked_guardian(p_id)) THEN
       RETURN false;
     END IF;
   ELSE
@@ -1376,7 +1384,7 @@ GRANT EXECUTE ON FUNCTION app_merge_rows_elsewhere(text, uuid) TO iem_app;
 -- branch the caller does not hold (app_merge_rows_elsewhere); the owner merges it.
 CREATE FUNCTION app_student_merge_conflicts(p_keep_id uuid, p_merge_id uuid)
   RETURNS TABLE (code text, severity text, ref_id uuid)
-  LANGUAGE plpgsql STABLE
+  LANGUAGE plpgsql VOLATILE
   SET search_path = pg_catalog, public, pg_temp
 AS $$
 #variable_conflict use_column
@@ -1465,7 +1473,7 @@ GRANT EXECUTE ON FUNCTION app_student_merge_conflicts(uuid, uuid) TO iem_app;
 -- parent has rows at a branch the caller does not hold).
 CREATE FUNCTION app_guardian_merge_conflicts(p_keep_id uuid, p_merge_id uuid)
   RETURNS TABLE (code text, severity text, ref_id uuid)
-  LANGUAGE plpgsql STABLE
+  LANGUAGE plpgsql VOLATILE
   SET search_path = pg_catalog, public, pg_temp
 AS $$
 #variable_conflict use_column

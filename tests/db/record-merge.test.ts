@@ -765,6 +765,42 @@ describe("app_merge_parents (AC3)", () => {
     expect(out.byOwner).toEqual({ merged: out.f.keep.id, links: 0, msg: out.f.keep.id });
   });
 
+  it("app_merge_rows_elsewhere says nothing about a parent the branch manager cannot see; the preview and the merge refuse it as not visible", async () => {
+    const out = await inRollback(staff("owner"), async (tx) => {
+      const f = await family(tx);
+      // A parent whose only child is at branch 2, with a message there: invisible to the branch-1 manager.
+      const hidden = await newGuardian(tx, "Phụ huynh cơ sở khác (FAKE)");
+      const child = await newStudent(tx, B2);
+      await link(tx, child, hidden.id, true);
+      await setRequestContext(tx, system());
+      await tx.execute(sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id)
+                           values (${A.id}, ${B2}, 'consent_request', 'guardian', ${child}, ${hidden.id}, 'student', ${child})`);
+      await setRequestContext(tx, staff("owner"));
+      const forOwner = (await one<{ r: boolean }>(tx, sql`select app_merge_rows_elsewhere('guardian', ${hidden.id}::uuid) as r`)).r;
+      await setRequestContext(tx, staff("branch_manager"));
+      const visible = (await one<{ n: number }>(tx, sql`select count(*)::int as n from guardian where id = ${hidden.id}`)).n;
+      const elsewhere = (await one<{ r: boolean }>(tx, sql`select app_merge_rows_elsewhere('guardian', ${hidden.id}::uuid) as r`)).r;
+      const conflicts = await rows<{ code: string; severity: string; ref_id: string | null }>(
+        tx,
+        sql`select * from app_guardian_merge_conflicts(${f.keep.id}, ${hidden.id})`,
+      );
+      const refused = await fails(
+        tx,
+        sql`select * from app_merge_parents(${f.keep.id}::uuid, ${hidden.id}::uuid, 1, 1, '{"phone":"kept"}'::jsonb)`,
+      );
+      const ctx = await one<{ role: string; branches: string }>(tx, sql`select current_setting('app.role') as role, current_setting('app.branch_ids') as branches`);
+      return { forOwner, visible, elsewhere, conflicts, refused, ctx };
+    });
+    // The owner sees the parent and every row of it: nothing elsewhere.
+    expect(out.forOwner).toBe(false);
+    expect(out.visible).toBe(0);
+    expect(out.elsewhere).toBe(false);
+    expect(out.conflicts).toEqual([{ code: "not_found", severity: "block", ref_id: null }]);
+    // 42501 is a 403 in the service (mapMergeError), before any other_branch_rows answer.
+    expect(out.refused).toMatchObject({ code: "42501", constraint: "record_merge_forbidden" });
+    expect(out.ctx).toEqual({ role: "branch_manager", branches: staff("branch_manager").branchIds.join(",") });
+  });
+
   it("already merged parents are refused", async () => {
     const out = await inRollback(staff("branch_manager"), async (tx) => {
       const f = await family(tx);
