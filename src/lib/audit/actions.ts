@@ -883,6 +883,15 @@ export const AUDIT_ACTIONS = [
   "data_export.completed",
   "data_export.failed",
   "data_export.downloaded",
+  /**
+   * Merging duplicate records (#171, migration 0153). Written by the merge service in the
+   * transaction that called app_merge_students() / app_merge_parents(), so both ids stay in the
+   * log: entity = the kept record, metadata = the merge id, the merged record's id and the names of
+   * the fields whose value was taken from it (never values). Not restricted: no money and no
+   * free text. Branch = the students' branch (student merges); none for parent merges.
+   */
+  "student.merged",
+  "guardian.merged",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -1256,6 +1265,33 @@ export type StudentAuditField = (typeof STUDENT_AUDIT_FIELDS)[number];
 export const GUARDIAN_AUDIT_FIELDS = ["fullName", "phone", "email"] as const;
 
 export type GuardianAuditField = (typeof GUARDIAN_AUDIT_FIELDS)[number];
+
+/**
+ * Fields of a student merge (#171, 0153): the keys of app_merge_students()'s p_choices and of
+ * record_merge.fields_from_merged, in the database's snake_case. Each takes the kept record's value
+ * unless chosen `merged`. `status` follows defaults row 74 ("enrolled" wins).
+ */
+export const STUDENT_MERGE_FIELDS = [
+  "full_name",
+  "date_of_birth",
+  "school",
+  "grade",
+  "level",
+  "learning_goal",
+  "lead_source",
+  "phone",
+  "message_recipient",
+  "portal_access",
+  "custom_fields",
+  "status",
+] as const;
+
+export type StudentMergeField = (typeof STUDENT_MERGE_FIELDS)[number];
+
+/** Fields of a parent merge (#171, 0153); `phone` must be chosen explicitly (app_merge_parents). */
+export const GUARDIAN_MERGE_FIELDS = ["full_name", "phone", "email"] as const;
+
+export type GuardianMergeField = (typeof GUARDIAN_MERGE_FIELDS)[number];
 
 /** Login fields `user.updated` may name (#77, 0118); role and branches have their own actions. */
 export const USER_AUDIT_FIELDS = ["fullName", "email"] as const;

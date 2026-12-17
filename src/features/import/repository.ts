@@ -998,7 +998,8 @@ export class DbImportRepository implements ImportRepository {
           .values(
             gs.slice(i, i + 500).map((g) => ({ tenantId: job.tenantId, fullName: g.fullName, phone: g.phone, email: g.email, importJobId: job.id })),
           )
-          .returning({ id: guardian.id, phone: guardian.phone })),
+          // A new parent always has a phone (NULL only on a merged parent, guardian_merged_check, #171).
+          .returning({ id: guardian.id, phone: sql<string>`${guardian.phone}` })),
       );
     }
     return out;
@@ -1393,7 +1394,8 @@ export class DbImportRepository implements ImportRepository {
       .from(student)
       .where(and(eq(student.tenantId, tenantId), eq(student.id, studentId)))
       .for("update");
-    if (!current) return null;
+    // A merged student (#171) is not enrolled by an import: treated as not visible.
+    if (!current || current.status === "merged") return null;
     if (current.status !== "enrolled") {
       const updated = await this.tx
         .update(student)
@@ -1403,7 +1405,7 @@ export class DbImportRepository implements ImportRepository {
       // Refused by row-level security (0 rows): treat as not visible.
       if (updated.length !== 1) return null;
     }
-    return current;
+    return { ...current, status: current.status };
   }
 
   async markLeadEnrolled(studentId: string, importJobId: string): Promise<LeadEnrolledResult> {

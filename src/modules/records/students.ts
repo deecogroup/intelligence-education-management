@@ -265,7 +265,8 @@ export async function getStudentProfile(
     .select({
       id: guardian.id,
       fullName: guardian.fullName,
-      phone: guardian.phone,
+      // A linked parent always has a phone (NULL only on a merged parent, which has no links; #171).
+      phone: sql<string>`${guardian.phone}`,
       email: guardian.email,
       relationship: studentGuardian.relationship,
       isPrimary: studentGuardian.isPrimary,

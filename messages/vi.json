@@ -1726,7 +1726,8 @@
     "status": {
       "lead": "Tiềm năng",
       "enrolled": "Đang học",
-      "left": "Đã nghỉ"
+      "left": "Đã nghỉ",
+      "merged": "Đã gộp hồ sơ"
     },
     "empty": {
       "title": "Chưa có học viên",
@@ -8096,6 +8097,8 @@
       "student_guardian_unlinked": "Gỡ phụ huynh khỏi học viên",
       "student_guardian_changed": "Sửa quan hệ hoặc liên hệ chính của phụ huynh",
       "guardian_updated": "Sửa thông tin phụ huynh",
+      "student_merged": "Gộp hồ sơ học viên trùng",
+      "guardian_merged": "Gộp hồ sơ phụ huynh trùng",
       "consent_recorded": "Ghi nhận đồng ý của phụ huynh",
       "enrolment_created": "Ghi danh học viên vào khóa học",
       "absence_recorded": "Ghi nhận báo nghỉ",

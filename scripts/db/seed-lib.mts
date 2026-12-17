@@ -171,6 +171,13 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
       },
       db,
     );
+    // A parent entered twice, merged by the owner (#171; 0153), in its own transaction: the merge
+    // marks its transaction (record_merge.merge_xact), so nothing else is written in it.
+    await withTenant(
+      { tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) },
+      (tx) => seedGuardianMerge(tx, t),
+      db,
+    );
     // The commission job's part (#117): the seeded payments' accrual requests become commission
     // lines, written as the job writes them (app_commission_accrue_pending, system actor only).
     await withSystemActor(t.id, (tx) => tx.execute(sql`select * from app_commission_accrue_pending(1000)`), db);
@@ -216,6 +223,13 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
       db,
     );
   }
+}
+
+/** Two records of one parent, linked to no student; the second is merged into the first (keeps the first's phone). */
+async function seedGuardianMerge(tx: Tx, t: SeedTenant): Promise<void> {
+  const { kept, merged } = t.records.guardianMerge;
+  await tx.insert(guardian).values([kept, merged].map((g) => ({ ...g, tenantId: t.id })));
+  await tx.execute(sql`select * from app_merge_parents(${kept.id}, ${merged.id}, 1, 1, '{"phone": "kept"}'::jsonb)`);
 }
 
 /** A hash of random bytes nobody knows: seeded sessions and codes can never be used. */
