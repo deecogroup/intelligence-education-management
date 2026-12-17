@@ -31,6 +31,8 @@ describe("mapMergeError (database refusals as answers)", () => {
     expect(answer("23514", "student_merge_branch_mismatch")).toEqual({ code: "record_merge.branch_mismatch" });
     expect(answer("23514", "student_merge_same_class", "c1")).toEqual({ code: "record_merge.same_class", details: { classId: "c1" } });
     expect(answer("23514", "student_merge_both_referred")).toEqual({ code: "record_merge.both_referred" });
+    expect(answer("23514", "student_merge_other_branch_rows")).toEqual({ code: "record_merge.other_branch_rows" });
+    expect(answer("23514", "guardian_merge_other_branch_rows")).toEqual({ code: "record_merge.other_branch_rows" });
     expect(answer("23514", "guardian_merge_phone_choice")).toEqual({ code: "validation.invalid", fields: { phone: "record_merge.phone_required" } });
     for (const c of ["student_merged_target", "guardian_merged_target", "student_merged_final", "guardian_merged_final"]) {
       expect(answer("23514", c)?.code, c).toBe("record_merge.record_merged");

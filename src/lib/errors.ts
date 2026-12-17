@@ -108,6 +108,7 @@ export const ERROR_CODES = [
   "record_merge.branch_mismatch",
   "record_merge.same_class",
   "record_merge.both_referred",
+  "record_merge.other_branch_rows",
   "record_merge.phone_required",
   "record_merge.record_merged",
   // Teacher profiles (#36)
@@ -558,6 +559,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "record_merge.branch_mismatch": 409,
   "record_merge.same_class": 409,
   "record_merge.both_referred": 409,
+  "record_merge.other_branch_rows": 409,
   "record_merge.phone_required": 422,
   "record_merge.record_merged": 409,
   "enrolments.promotions_not_combinable": 409,

@@ -12563,7 +12563,7 @@ is `bytea` without being omitted.
 ### Migrated: merging duplicate records (issue #171, `drizzle/0153_record_merge.sql`)
 
 Slice A. The owner or a branch manager merges two records of the same student, or of the same parent,
-into the one they keep. Defaults rows 16, 74 and 372-376. Behind `FEATURE_RECORD_MERGE`
+into the one they keep. Defaults rows 16, 74 and 372-377. Behind `FEATURE_RECORD_MERGE`
 (`src/features/record-merge/flag.ts`, off by default; the database part is always in place). Undo is
 out of scope (the down script refuses once a merge exists).
 
@@ -12603,8 +12603,11 @@ has no UPDATE grant on any student or parent column). With it:
 
 - the guards that keep a row's student or parent fixed return early when only that column moves from
   the merged record to the kept one: `attendance_guard`, `follow_up_task_guard`, `makeup_credit_guard`,
-  `renewal_guard`, `lead_stamp`, `waiting_list_entry_guard`, `message_guard`, `referral_guard`
-  (bodies of 0152 + the "0153" lines; carry them into any later replacement);
+  `renewal_guard`, `lead_stamp`, `waiting_list_entry_guard`, `message_guard`, `referral_guard`, and the
+  two that keep a row at its student's branch, `enrolment_student_branch_guard` and
+  `absence_report_guard` (a branch transfer leaves the old enrolments and absence reports at the old
+  branch, 0060 and 0067; the merge re-points them as they are, branch unchanged) (bodies of 0152 + the
+  "0153" lines; carry them into any later replacement);
 - policies admit the re-pointing: `lead_stage_event.append_only_update` and `lead_stage_event_read_owner`,
   `lead.lead_no_delete` (the merged lead row when the kept student has one),
   `makeup_credit_withheld_update`, `message_update`, `consent_record_visible_student` (WITH CHECK) and
@@ -12621,6 +12624,22 @@ has no UPDATE grant on any student or parent column). With it:
 - `app_refuse_merged_record` (enrolment and `student_guardian` inserts): 23514
   `student_merged_target` / `guardian_merged_target`.
 - `app_student_leaving_track` ignores the change to `merged` (no fake return or leaving).
+
+**Nothing is left behind: a branch manager cannot merge a record with rows elsewhere (review of
+#492, option (a)).** The definers re-point rows under the caller's row security, so a branch manager
+would move only the rows at their branches and leave the rest (a transferred student's old enrolments
+with their payments, messages, referrals) on the archived record, where no profile shows them.
+`app_merge_rows_elsewhere(kind, id) RETURNS boolean` (`SECURITY DEFINER`, read-only; owner or branch
+manager `user` actor, else 42501 `record_merge_role`; a record the caller cannot see: false) counts,
+for every table the merge re-points, the rows naming the merged record twice: as the caller sees them
+(the owner role in the caller's context, as the merge does) and with the 0011 widening (every branch
+of the tenant and role `owner`, `app.tenant_id` untouched, the caller's `app.role` and
+`app.branch_ids` restored before returning). It returns only whether the two differ (no id, count or
+branch leaves it). The conflict readers report it as the block `other_branch_rows` (no ref id);
+`app_merge_students` raises 23514 `student_merge_other_branch_rows` through them and
+`app_merge_parents` raises 23514 `guardian_merge_other_branch_rows`, before anything moves. For the
+owner the two counts are always equal. The rule for parents ("every child in your branches") still
+applies first (42501). Defaults row 377.
 
 **What moves.** Student merge: parent links (a parent of both keeps the kept link; the kept student's
 primary parent stays primary), consent records, enrolments (payments, receipts, `enrolment_price`,
@@ -12651,9 +12670,9 @@ type StudentMergeChoices = Partial<Record<StudentMergeField, MergeChoice>>;   //
 type GuardianMergeChoices = Partial<Record<GuardianMergeField, MergeChoice>>; // phone required when the phones differ
 
 type MergeConflict = { code: string; severity: "block" | "choose" | "notice"; refId: string | null };
-// student codes: block not_found | already_merged | branch_mismatch | same_class (ref class) | both_referred (ref referral);
+// student codes: block not_found | already_merged | branch_mismatch | other_branch_rows (no ref) | same_class (ref class) | both_referred (ref referral);
 //                notice both_leads | both_portal_accounts (ref the merged one's account) | waiting_list_duplicate (ref class) | shared_guardian (ref guardian)
-// guardian codes: block not_found | already_merged; choose phone; notice both_portal_accounts | shared_child (ref student)
+// guardian codes: block not_found | already_merged | other_branch_rows (no ref); choose phone; notice both_portal_accounts | shared_child (ref student)
 
 type MergeFieldRow = { field: StudentMergeField | GuardianMergeField; kept: string | null; merged: string | null; same: boolean };
 type StudentMergePreview = {
@@ -12697,7 +12716,9 @@ Error mapping (SQLSTATE, CONSTRAINT): 42501 `record_merge_role`, `record_merge_f
 23514 `student_merge_already_merged` / `guardian_merge_already_merged` → `record_merge.already_merged`;
 `student_merge_branch_mismatch` → `record_merge.branch_mismatch`; `student_merge_same_class` (DETAIL =
 class id) → `record_merge.same_class`; `student_merge_both_referred` → `record_merge.both_referred`;
-`student_merge_not_found` → `auth.forbidden`; `guardian_merge_phone_choice` →
+`student_merge_other_branch_rows` / `guardian_merge_other_branch_rows` →
+`record_merge.other_branch_rows` (409; the screen shows the same reason as a blocking conflict before
+confirming: ask the owner to merge); `student_merge_not_found` → `auth.forbidden`; `guardian_merge_phone_choice` →
 `validation` on the phone field (`record_merge.phone_required`); `student_merged_target` /
 `guardian_merged_target` / `student_merged_final` / `guardian_merged_final` (other screens, a stale
 page) → `record_merge.record_merged` with a link to the kept record. New error codes go to the
@@ -12717,6 +12738,15 @@ both ids, Result mapping of every error above, 403 for sales, accountant, HR and
 lookup, out-of-branch 403), the flag off (not found), and Playwright for AC1-AC4 at 375 and 1280 px.
 
 ## 5. Open items
+
+- **Merged records and concurrent inserts** (`0153`, #171; follow-up #493): `app_refuse_merged_record`
+  reads `student.status` / `guardian.merged_into_id` from its statement snapshot. An enrolment or
+  parent link inserted while a merge of that record runs waits on the merge's `FOR UPDATE` lock (its
+  foreign key check takes `FOR KEY SHARE`) and then succeeds against the now-merged row. Separately,
+  `waiting_list_entry`, `absence_report` and `message` (jobs) have no merged-record refusal at all.
+  Accepted for now: the window needs two staff acting on the same duplicate at once, and the feature
+  is behind `FEATURE_RECORD_MERGE`. Fix: lock the row in the refusal trigger (`FOR KEY SHARE`, so READ
+  COMMITTED re-reads the latest version) and add the trigger to the other insert paths.
 
 - **Platform reads of usage counts** (`0121`, #182): until the platform admin (#185) exists, the
   platform reads active-student counts per center as that center's `system` actor through

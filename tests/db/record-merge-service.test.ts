@@ -288,6 +288,49 @@ describe("who may merge (AC4)", () => {
     });
   });
 
+  it("a branch manager sees a blocking other_branch_rows conflict and gets record_merge.other_branch_rows for a student with an enrolment and a message left at another branch; the owner merges it", async () => {
+    const out = await inRollback(staff("owner"), async (tx) => {
+      // A seeded student of the other branch with one active enrolment, sent a message there, then moved to
+      // the manager's branch by a branch transfer: the old enrolment and the message stay at the other branch.
+      const [e] = await rows<{ id: string; course_id: string; student_id: string }>(
+        tx,
+        sql`select e.id, e.course_id, e.student_id from enrolment e join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
+             where s.branch_id = ${OTHER_BRANCH} and s.status = 'enrolled' and e.branch_id = ${OTHER_BRANCH} and e.status = 'active'
+               and exists (select 1 from course_branch cb where cb.tenant_id = e.tenant_id and cb.course_id = e.course_id and cb.branch_id = ${MANAGER_BRANCH})
+               and not exists (select 1 from enrolment o where o.tenant_id = e.tenant_id and o.student_id = e.student_id and o.id <> e.id)
+             order by e.id limit 1`,
+      );
+      expect(e, "a seeded student to transfer").toBeTruthy();
+      const g = await newGuardian(tx, e.student_id, "Phụ huynh gộp (FAKE)", false);
+      await setRequestContext(tx, { tenantId: A.id, actorType: "system", userId: null, role: null, branchIds: A.branches.map((b) => b.id) });
+      await tx.execute(sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id)
+                           values (${A.id}, ${OTHER_BRANCH}, 'consent_request', 'guardian', ${e.student_id}, ${g.id}, 'student', ${e.student_id})`);
+      await as(tx, "owner");
+      await tx.execute(sql`select * from app_transfer_enrolment(${e.id}::uuid, ${e.course_id}::uuid, ${MANAGER_BRANCH}::uuid, current_date, current_date,
+                             null::integer, 1000000::bigint, null::uuid, 0::bigint, 0::bigint, 0::integer, 'Chuyển cơ sở (mẫu)', ${randomUUID()}::uuid)`);
+      const k = await newStudent(tx, MANAGER_BRANCH);
+      const m = e.student_id;
+      await as(tx, "branch_manager");
+      const ctx = staff("branch_manager");
+      const preview = unwrap(await previewStudentMerge({ tx }, ctx, { keptId: k, mergedId: m }));
+      const input = { keptId: k, mergedId: m, keptVersion: await versionOf(tx, "student", k), mergedVersion: await versionOf(tx, "student", m), choices: {} };
+      const merge = await mergeStudents({ tx }, ctx, input);
+      await as(tx, "owner");
+      const stillThere = (await rows<{ n: number }>(tx, sql`select count(*)::int as n from enrolment where student_id = ${m}`))[0].n;
+      const audited = await audits(tx, "student.merged", k);
+      const ownerPreview = unwrap(await previewStudentMerge({ tx }, staff("owner"), { keptId: k, mergedId: m }));
+      const byOwner = await mergeStudents({ tx }, staff("owner"), input);
+      return { preview, merge, stillThere, audited, ownerPreview, byOwner };
+    });
+    expect(out.preview.conflicts).toContainEqual({ code: "other_branch_rows", severity: "block", refId: null });
+    expect(out.preview.canConfirm).toBe(false);
+    expect(out.merge).toEqual({ ok: false, error: { code: "record_merge.other_branch_rows" } });
+    expect(out.stillThere).toBe(2);
+    expect(out.audited).toEqual([]);
+    expect(out.ownerPreview.canConfirm).toBe(true);
+    expect(out.byOwner.ok && out.byOwner.data.moved.enrolment).toBe(2);
+  });
+
   it("a branch manager cannot merge parents whose children are in another branch; another center's records look the same", async () => {
     await inRollback(staff("owner"), async (tx) => {
       const s1 = await newStudent(tx, OTHER_BRANCH);

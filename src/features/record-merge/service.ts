@@ -1,6 +1,9 @@
 // Merging duplicate records (issue #171, slice A; architecture.md "Migrated: merging duplicate records";
 // defaults rows 16, 74, 372-376). Rules, all checked again by the database (migration 0153):
 // - Who: the owner and branch managers, both records (and every child of a parent) in their branches.
+//   A branch manager's merge is refused (record_merge.other_branch_rows, shown before confirming as a
+//   blocking conflict) when the merged record has rows at a branch they do not hold (a transferred
+//   student's old enrolments, messages, referrals); the owner merges those (defaults.md, #171 review).
 //   Sales, accountants, HR and teachers get an audited 403 before any record is looked up (AC4). A record
 //   outside the user's branches or another center's looks the same as a missing one: 403 (AC4).
 // - What moves and what stays is the database's (app_merge_students / app_merge_parents): one transaction,
@@ -66,6 +69,9 @@ export function mapMergeError(err: unknown, forbidden: () => ForbiddenError): Re
         return fail("record_merge.same_class", c.detail ? { details: { classId: c.detail } } : {});
       case "student_merge_both_referred":
         return fail("record_merge.both_referred");
+      case "student_merge_other_branch_rows":
+      case "guardian_merge_other_branch_rows":
+        return fail("record_merge.other_branch_rows");
       case "guardian_merge_phone_choice":
         return fail("validation.invalid", { fields: { phone: "record_merge.phone_required" } });
       case "student_merged_target":

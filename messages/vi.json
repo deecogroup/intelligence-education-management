@@ -1229,6 +1229,7 @@
       "branch_mismatch": "Hai học viên thuộc hai chi nhánh khác nhau nên chưa gộp được. Hãy chuyển chi nhánh cho khớp trước.",
       "same_class": "Cả hai học viên đang học cùng một lớp. Hãy cho một bên nghỉ lớp đó trước khi gộp.",
       "both_referred": "Cả hai hồ sơ đều có người giới thiệu nên chưa gộp được. Hãy xóa một lượt giới thiệu trước.",
+      "other_branch_rows": "Hồ sơ này còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn) nên chưa gộp được. Hãy nhờ chủ trung tâm gộp.",
       "phone_required": "Vui lòng chọn số điện thoại giữ lại.",
       "record_merged": "Hồ sơ này đã được gộp vào hồ sơ khác. Hãy mở hồ sơ còn lại."
     }
@@ -9013,6 +9014,7 @@
         "branch_mismatch": "Hai học viên thuộc hai chi nhánh khác nhau. Hãy chuyển chi nhánh cho khớp trước khi gộp.",
         "same_class": "Cả hai học viên đang học cùng một lớp. Hãy cho một bên nghỉ lớp đó trước khi gộp.",
         "both_referred": "Cả hai hồ sơ đều có người giới thiệu. Hãy xóa một lượt giới thiệu trước khi gộp.",
+        "other_branch_rows": "Hồ sơ trùng còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn). Hãy nhờ chủ trung tâm gộp hai hồ sơ này.",
         "both_leads": "Cả hai hồ sơ đều có học viên tiềm năng: lịch sử của hồ sơ được gộp sẽ nhập vào hồ sơ giữ lại.",
         "both_portal_accounts": "Cả hai học viên đều có tài khoản cổng thông tin: tài khoản của hồ sơ được gộp sẽ bị đóng.",
         "waiting_list_duplicate": "Cả hai cùng nằm trong danh sách chờ của một lớp: lượt chờ của hồ sơ được gộp sẽ được rút.",
@@ -9021,6 +9023,7 @@
       "guardian": {
         "not_found": "Không tìm thấy một trong hai phụ huynh.",
         "already_merged": "Một trong hai phụ huynh đã được gộp vào hồ sơ khác.",
+        "other_branch_rows": "Phụ huynh trùng còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ tin nhắn, lượt giới thiệu). Hãy nhờ chủ trung tâm gộp hai hồ sơ này.",
         "phone": "Hai phụ huynh có số điện thoại khác nhau. Hãy chọn số giữ lại trước khi gộp.",
         "both_portal_accounts": "Cả hai phụ huynh đều có tài khoản cổng thông tin: các con của tài khoản được gộp sẽ chuyển sang tài khoản giữ lại.",
         "shared_child": "Hai phụ huynh cùng liên kết với một học viên: liên kết của hồ sơ giữ lại được giữ nguyên."

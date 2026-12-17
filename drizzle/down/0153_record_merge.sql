@@ -32,6 +32,7 @@ DROP FUNCTION app_merge_parents(uuid, uuid, integer, integer, jsonb);
 DROP FUNCTION app_merge_students(uuid, uuid, integer, integer, jsonb);
 DROP FUNCTION app_guardian_merge_conflicts(uuid, uuid);
 DROP FUNCTION app_student_merge_conflicts(uuid, uuid);
+DROP FUNCTION app_merge_rows_elsewhere(text, uuid);
 DROP TRIGGER student_guardian_merged_target ON student_guardian;
 DROP TRIGGER enrolment_merged_target ON enrolment;
 DROP FUNCTION app_refuse_merged_record();
@@ -61,6 +62,56 @@ ALTER POLICY lead_stage_event_read_owner ON lead_stage_event
   WHERE ((l.tenant_id = lead_stage_event.tenant_id) AND (l.student_id = lead_stage_event.student_id))))));
 
 -- Guard bodies as they were at 0152, verbatim.
+-- enrolment_student_branch_guard: main's body before 0153 (0004), verbatim.
+CREATE OR REPLACE FUNCTION public.enrolment_student_branch_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.student s
+    WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.student_id AND s.branch_id = NEW.branch_id
+  ) THEN
+    RAISE EXCEPTION 'an enrolment must be at the student''s branch'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END
+$function$;
+-- absence_report_guard: main's body before 0153 (0022), verbatim.
+CREATE OR REPLACE FUNCTION public.absence_report_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+  v_day date;
+BEGIN
+  IF (TG_OP = 'INSERT' OR NEW.student_id IS DISTINCT FROM OLD.student_id
+      OR NEW.branch_id IS DISTINCT FROM OLD.branch_id)
+     AND NOT EXISTS (SELECT 1 FROM public.student st
+                     WHERE st.tenant_id = NEW.tenant_id AND st.id = NEW.student_id
+                       AND st.branch_id = NEW.branch_id) THEN
+    RAISE EXCEPTION 'the student is not at this branch'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.class_session_id IS NOT NULL
+     AND (TG_OP = 'INSERT' OR NEW.class_session_id IS DISTINCT FROM OLD.class_session_id
+          OR NEW.from_date IS DISTINCT FROM OLD.from_date OR NEW.to_date IS DISTINCT FROM OLD.to_date) THEN
+    SELECT (s.starts_at AT TIME ZONE t.time_zone)::date INTO v_day
+      FROM public.class_session s JOIN public.tenant t ON t.id = s.tenant_id
+     WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.class_session_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'the session of this absence report was not found'
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF NEW.from_date <> v_day OR NEW.to_date <> v_day THEN
+      RAISE EXCEPTION 'a report for one session covers exactly that session''s date'
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  RETURN NULL;
+END
+$function$;
 -- attendance_guard: main's body before 0153, verbatim.
 CREATE OR REPLACE FUNCTION public.attendance_guard()
  RETURNS trigger

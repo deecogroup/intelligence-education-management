@@ -25,12 +25,15 @@
 --   3. student_merge_guard, guardian_merge_guard: only a merge sets merged; merged rows are final.
 --   4. The composite foreign keys that carry student_id become DEFERRABLE INITIALLY IMMEDIATE, so
 --      the merge re-points a parent row and its children and checks them before it returns.
---   5. Guards that keep a row's student or parent fixed let a merge (and only a merge) re-point
---      them; app_student_leaving_track ignores the change to `merged`.
+--   5. Guards that keep a row's student or parent fixed (or at the student's branch: enrolments and
+--      absence reports left at an old branch by a transfer) let a merge (and only a merge)
+--      re-point them; app_student_leaving_track ignores the change to `merged`.
 --   6. Policies that let a merge re-point rows no role may otherwise change (lead_stage_event
 --      update and owner-role read, lead delete, makeup_credit_withheld, message, consent_record).
 --   7. app_refuse_merged_record on enrolment and student_guardian inserts.
---   8. app_student_merge_conflicts, app_guardian_merge_conflicts (INVOKER): what blocks a merge,
+--   8. app_merge_rows_elsewhere (SECURITY DEFINER, read-only): whether the merged record has rows
+--      at a branch the caller does not hold (a branch manager's merge is then refused);
+--      app_student_merge_conflicts, app_guardian_merge_conflicts (INVOKER): what blocks a merge,
 --      what must be chosen and what the merge will resolve, for the side-by-side view.
 --   9. app_merge_students, 10. app_merge_parents (SECURITY DEFINER): the merge, in the caller's
 --      transaction. Payments, prices, discounts, receipts and the overdue state hang off enrolments
@@ -40,7 +43,8 @@
 -- them must carry the "0153" lines into its body, and its down script restores these bodies):
 --   attendance_guard(), follow_up_task_guard(), makeup_credit_guard(), renewal_guard(),
 --   lead_stamp(), waiting_list_entry_guard(), message_guard(), referral_guard(),
---   app_student_leaving_track()  (each: main's body at 0152 + the "0153" lines)
+--   app_student_leaving_track(), enrolment_student_branch_guard(), absence_report_guard()
+--   (each: main's body at 0152 + the "0153" lines)
 -- Policies this migration changes (same rule): lead_stage_event.append_only_update and
 --   lead_stage_event.lead_stage_event_read_owner,
 --   lead.lead_no_delete, makeup_credit_withheld.makeup_credit_withheld_update, message.message_update,
@@ -307,6 +311,67 @@ ALTER TABLE assessment ALTER CONSTRAINT assessment_placement_test_fk DEFERRABLE 
 --> statement-breakpoint
 
 -- ===== 5. Guards that keep a row's student or parent fixed: a merge may re-point it =========
+-- enrolment_student_branch_guard: main's body (0004) + the "0153" lines. A branch transfer leaves the
+-- student's old enrolments at the old branch (0060, 0067); a merge re-points them as they are (their
+-- branch, payments and prices unchanged) to the kept student, who is at the new branch.
+CREATE OR REPLACE FUNCTION public.enrolment_student_branch_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  IF TG_OP = 'UPDATE' AND (NEW.student_id IS DISTINCT FROM OLD.student_id AND public.app_record_merge_moves(to_jsonb(OLD), to_jsonb(NEW), 'student_id', 'student')) THEN -- 0153
+    RETURN NULL; -- 0153
+  END IF; -- 0153
+  IF NOT EXISTS (
+    SELECT 1 FROM public.student s
+    WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.student_id AND s.branch_id = NEW.branch_id
+  ) THEN
+    RAISE EXCEPTION 'an enrolment must be at the student''s branch'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END
+$function$;
+--> statement-breakpoint
+-- absence_report_guard: main's body (0022) + the "0153" lines (a report left at the old branch by a
+-- transfer moves as it is).
+CREATE OR REPLACE FUNCTION public.absence_report_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+  v_day date;
+BEGIN
+  IF TG_OP = 'UPDATE' AND (NEW.student_id IS DISTINCT FROM OLD.student_id AND public.app_record_merge_moves(to_jsonb(OLD), to_jsonb(NEW), 'student_id', 'student')) THEN -- 0153
+    RETURN NULL; -- 0153
+  END IF; -- 0153
+  IF (TG_OP = 'INSERT' OR NEW.student_id IS DISTINCT FROM OLD.student_id
+      OR NEW.branch_id IS DISTINCT FROM OLD.branch_id)
+     AND NOT EXISTS (SELECT 1 FROM public.student st
+                     WHERE st.tenant_id = NEW.tenant_id AND st.id = NEW.student_id
+                       AND st.branch_id = NEW.branch_id) THEN
+    RAISE EXCEPTION 'the student is not at this branch'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.class_session_id IS NOT NULL
+     AND (TG_OP = 'INSERT' OR NEW.class_session_id IS DISTINCT FROM OLD.class_session_id
+          OR NEW.from_date IS DISTINCT FROM OLD.from_date OR NEW.to_date IS DISTINCT FROM OLD.to_date) THEN
+    SELECT (s.starts_at AT TIME ZONE t.time_zone)::date INTO v_day
+      FROM public.class_session s JOIN public.tenant t ON t.id = s.tenant_id
+     WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.class_session_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'the session of this absence report was not found'
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF NEW.from_date <> v_day OR NEW.to_date <> v_day THEN
+      RAISE EXCEPTION 'a report for one session covers exactly that session''s date'
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  RETURN NULL;
+END
+$function$;
+--> statement-breakpoint
 -- attendance_guard: main's body + the "0153" lines.
 CREATE OR REPLACE FUNCTION public.attendance_guard()
  RETURNS trigger
@@ -1221,10 +1286,94 @@ CREATE TRIGGER student_guardian_merged_target BEFORE INSERT ON student_guardian
 --> statement-breakpoint
 
 -- ===== 8. What stands in the way of a merge (the side-by-side view and the merge itself) ======
+-- Rows of the merged record the caller cannot reach (#171 review): the merge moves rows under the
+-- caller's row security, so a branch manager's merge would leave behind the merged record's rows at
+-- a branch they do not hold (a transferred student's old enrolments with their payments, messages,
+-- referrals given by a parent for a child elsewhere). This answers, read-only, whether any row that
+-- names the record (every table the merge re-points) is hidden from the caller but visible to the
+-- owner of the center: it counts them once as the caller (the owner role, the caller's context, as
+-- the merge itself sees them) and once with the 0011 widening (every branch of the tenant, role
+-- owner; app.tenant_id is never touched), restores the caller's context and returns only whether
+-- the two differ: no id, count or branch leaves the function. For the owner the two are the same.
+-- Roles as the merge (42501 record_merge_role otherwise); a record the caller cannot see: false
+-- (the conflict readers report not_found first).
+CREATE FUNCTION app_merge_rows_elsewhere(p_kind text, p_id uuid) RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+AS $$
+DECLARE
+  c_student CONSTANT text[] := ARRAY['student_guardian.student_id', 'consent_record.student_id', 'enrolment.student_id',
+                                     'class_enrolment.student_id', 'attendance.student_id', 'makeup_credit.student_id',
+                                     'makeup_credit_withheld.student_id', 'renewal.student_id', 'follow_up_task.student_id',
+                                     'lead.student_id', 'lead_stage_event.student_id', 'placement_test.student_id',
+                                     'referral.student_id', 'assessment.student_id', 'absence_report.student_id',
+                                     'absence_conversation.student_id', 'waiting_list_entry.student_id', 'message.student_id',
+                                     'portal_account.student_id', 'portal_account_student.student_id'];
+  c_guardian CONSTANT text[] := ARRAY['student_guardian.guardian_id', 'consent_record.guardian_id', 'portal_account.guardian_id',
+                                      'message.guardian_id', 'absence_conversation.guardian_id',
+                                      'inbound_message.matched_guardian_id', 'referral.referring_guardian_id'];
+  v_tenant uuid := public.app_current_tenant_id();
+  v_role text := pg_catalog.current_setting('app.role', true);
+  v_branches text := pg_catalog.current_setting('app.branch_ids', true);
+  v_all_branches text;
+  v_cols text[];
+  v_col text;
+  v_n bigint;
+  v_seen bigint[] := ARRAY[]::bigint[];
+  v_all bigint[] := ARRAY[]::bigint[];
+BEGIN
+  IF v_tenant IS NULL OR public.app_current_user_id() IS NULL OR public.app_current_actor_type() IS DISTINCT FROM 'user'
+     OR coalesce(v_role NOT IN ('owner', 'branch_manager'), true) THEN
+    RAISE EXCEPTION 'only the owner or a branch manager merges records'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'record_merge_role';
+  END IF;
+  IF p_kind = 'student' THEN
+    v_cols := c_student;
+    IF NOT EXISTS (SELECT 1 FROM public.student s WHERE s.tenant_id = v_tenant AND s.id = p_id) THEN
+      RETURN false;
+    END IF;
+  ELSIF p_kind = 'guardian' THEN
+    v_cols := c_guardian;
+    IF NOT EXISTS (SELECT 1 FROM public.guardian g WHERE g.tenant_id = v_tenant AND g.id = p_id) THEN
+      RETURN false;
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'unknown record kind'
+      USING ERRCODE = 'invalid_parameter_value', CONSTRAINT = 'record_merge_input';
+  END IF;
+
+  FOREACH v_col IN ARRAY v_cols LOOP
+    EXECUTE pg_catalog.format('SELECT count(*) FROM public.%I x WHERE x.tenant_id = $1 AND x.%I = $2',
+                              pg_catalog.split_part(v_col, '.', 1), pg_catalog.split_part(v_col, '.', 2))
+       INTO v_n USING v_tenant, p_id;
+    v_seen := v_seen || v_n;
+  END LOOP;
+
+  SELECT pg_catalog.string_agg(b.id::text, ',') INTO v_all_branches FROM public.branch b WHERE b.tenant_id = v_tenant;
+  PERFORM pg_catalog.set_config('app.role', 'owner', true),
+          pg_catalog.set_config('app.branch_ids', coalesce(v_all_branches, ''), true);
+  FOREACH v_col IN ARRAY v_cols LOOP
+    EXECUTE pg_catalog.format('SELECT count(*) FROM public.%I x WHERE x.tenant_id = $1 AND x.%I = $2',
+                              pg_catalog.split_part(v_col, '.', 1), pg_catalog.split_part(v_col, '.', 2))
+       INTO v_n USING v_tenant, p_id;
+    v_all := v_all || v_n;
+  END LOOP;
+  PERFORM pg_catalog.set_config('app.role', coalesce(v_role, ''), true),
+          pg_catalog.set_config('app.branch_ids', coalesce(v_branches, ''), true);
+  RETURN v_seen IS DISTINCT FROM v_all;
+END
+$$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_merge_rows_elsewhere(text, uuid) FROM PUBLIC;
+--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION app_merge_rows_elsewhere(text, uuid) TO iem_app;
+--> statement-breakpoint
+-- The conflict readers.
 -- INVOKER: under the caller's row security (the merge calls it as the owner role, in the caller's
 -- branches). severity: 'block' (the merge is refused with student_merge_<code>), 'notice' (shown
 -- before confirming; the merge resolves it as documented). ref_id: the class, referral, guardian or
--- portal account concerned.
+-- portal account concerned. other_branch_rows (block, no ref id): the merged record has rows at a
+-- branch the caller does not hold (app_merge_rows_elsewhere); the owner merges it.
 CREATE FUNCTION app_student_merge_conflicts(p_keep_id uuid, p_merge_id uuid)
   RETURNS TABLE (code text, severity text, ref_id uuid)
   LANGUAGE plpgsql STABLE
@@ -1250,6 +1399,10 @@ BEGIN
   END IF;
   IF k.branch_id <> m.branch_id THEN
     RETURN QUERY SELECT 'branch_mismatch'::text, 'block'::text, m.branch_id;
+  END IF;
+  -- The merged student has rows at a branch the caller does not hold: the owner merges it.
+  IF public.app_merge_rows_elsewhere('student', m.id) THEN
+    RETURN QUERY SELECT 'other_branch_rows'::text, 'block'::text, NULL::uuid;
   END IF;
   -- Both on the same class roster at the same time (places whose dates overlap), or both with a
   -- result on the same class test sheet: one person cannot hold two places. Resolve first (end or
@@ -1308,7 +1461,8 @@ GRANT EXECUTE ON FUNCTION app_student_merge_conflicts(uuid, uuid) TO iem_app;
 
 -- severity 'choose': the phone (the two parents never share one; which to keep must be chosen,
 -- p_choices.phone); 'notice': both have a portal account (the merged parent's is closed), a child
--- of both (one link stays), 'block': already merged, not visible.
+-- of both (one link stays), 'block': already merged, not visible, other_branch_rows (the merged
+-- parent has rows at a branch the caller does not hold).
 CREATE FUNCTION app_guardian_merge_conflicts(p_keep_id uuid, p_merge_id uuid)
   RETURNS TABLE (code text, severity text, ref_id uuid)
   LANGUAGE plpgsql STABLE
@@ -1331,6 +1485,11 @@ BEGIN
   END IF;
   IF m.merged_into_id IS NOT NULL THEN
     RETURN QUERY SELECT 'already_merged'::text, 'block'::text, m.id;
+  END IF;
+  -- The merged parent has rows the caller cannot reach (a child, a message or a referral at a branch
+  -- they do not hold): the owner merges it.
+  IF public.app_merge_rows_elsewhere('guardian', m.id) THEN
+    RETURN QUERY SELECT 'other_branch_rows'::text, 'block'::text, NULL::uuid;
   END IF;
   IF k.phone IS DISTINCT FROM m.phone THEN
     RETURN QUERY SELECT 'phone'::text, 'choose'::text, NULL::uuid;
@@ -1359,7 +1518,9 @@ GRANT EXECUTE ON FUNCTION app_guardian_merge_conflicts(uuid, uuid) TO iem_app;
 -- Caller: a signed-in owner or branch manager (42501 record_merge_role); both students visible in
 -- the caller's branches, else 42501 record_merge_forbidden (no difference between "not there" and
 -- "another branch"). Optimistic versions of both rows (40001 record_merge_stale). Blocking
--- conflicts (app_student_merge_conflicts) raise 23514 student_merge_<code>, DETAIL the ref id.
+-- conflicts (app_student_merge_conflicts) raise 23514 student_merge_<code>, DETAIL the ref id; among
+-- them other_branch_rows: a branch manager never merges a student with rows at a branch they do not
+-- hold (an enrolment, a message ... left from a transfer); nothing is moved, the owner merges it.
 -- p_choices: {"<field>": "kept" | "merged"} over STUDENT_MERGE_FIELDS; a missing field keeps the
 -- kept record's value (22023 record_merge_input for anything else). Status: 'enrolled' if either
 -- is enrolled, else the chosen one (its leaving reason and note with it).
@@ -1618,7 +1779,8 @@ GRANT EXECUTE ON FUNCTION app_merge_students(uuid, uuid, integer, integer, jsonb
 -- visible and every child of either in the caller's branches, else 42501 record_merge_forbidden.
 -- p_choices over GUARDIAN_MERGE_FIELDS; "phone" must be given ("kept" or "merged") whenever the two
 -- phones differ (always: phones are unique), else 23514 guardian_merge_phone_choice: the phone
--- conflict is resolved before confirming. Moves child links (a child of both keeps the kept link,
+-- conflict is resolved before confirming. Rows of the merged parent at a branch the caller does not
+-- hold (app_merge_rows_elsewhere): 23514 guardian_merge_other_branch_rows, nothing moved. Moves child links (a child of both keeps the kept link,
 -- primary if either was), consent records, the portal account (closed when the kept parent has
 -- one; its children are added to the kept parent's account), messages (duplicates of an occasion
 -- stay), absence conversations, inbound messages and referrals given. The merged parent keeps its
@@ -1685,6 +1847,12 @@ BEGIN
     RAISE EXCEPTION 'the parents cannot be merged: already_merged'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'guardian_merge_already_merged',
             DETAIL = CASE WHEN k.merged_into_id IS NOT NULL THEN k.id ELSE m.id END::text;
+  END IF;
+  -- Nothing of the merged parent may stay behind at a branch the caller does not hold (messages,
+  -- referrals given for a child elsewhere): refused, the owner merges it.
+  IF public.app_merge_rows_elsewhere('guardian', m.id) THEN
+    RAISE EXCEPTION 'the parents cannot be merged: other_branch_rows'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'guardian_merge_other_branch_rows';
   END IF;
   IF k.phone IS DISTINCT FROM m.phone AND p_choices ->> 'phone' IS NULL THEN
     RAISE EXCEPTION 'choose which phone to keep'

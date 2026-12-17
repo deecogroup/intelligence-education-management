@@ -1344,6 +1344,10 @@ describe("SECURITY DEFINER inventory", () => {
       // the other slices' rows in the caller's transaction under its row security, past the guards
       // only through the record_merge marker of that transaction; returns ids, field names, counts.
       "app_merge_parents(p_keep_id uuid, p_merge_id uuid, p_keep_version integer, p_merge_version integer, p_choices jsonb)",
+      // 0153 (#171 review): whether the merged record has rows at a branch the caller does not hold, for
+      // the same callers (refused first otherwise); counts them with the 0011 widening (every branch,
+      // role owner; context put back) and returns only a boolean, never an id, count or branch.
+      "app_merge_rows_elsewhere(p_kind text, p_id uuid)",
       "app_merge_students(p_keep_id uuid, p_merge_id uuid, p_keep_version integer, p_merge_version integer, p_choices jsonb)",
       // 0033_message_render: the worker's fan-out targets and render values (system actor only).
       "app_message_family_guardians(p_message_id uuid)",
@@ -1714,9 +1718,10 @@ describe("SECURITY DEFINER inventory", () => {
     expect(r.filter((x) => x.name.startsWith("app_referral_reward_pending(")).map((f) => [f.config, f.app, f.volatility])).toEqual([
       [pinned, true, "v"],
     ]);
-    // Added by 0153 (#171): pinned, callable by the app, writing (volatile), not by PUBLIC.
+    // Added by 0153 (#171): pinned, callable by the app, volatile (writing, or switching the context), not by PUBLIC.
     expect(r.filter((x) => x.name.startsWith("app_merge_")).map((f) => [f.name.split("(")[0], f.config, f.app, f.pub, f.volatility])).toEqual([
       ["app_merge_parents", pinned, true, false, "v"],
+      ["app_merge_rows_elsewhere", pinned, true, false, "v"],
       ["app_merge_students", pinned, true, false, "v"],
     ]);
     // Added by 0147_placement_tests (#165): pinned, callable by the app, read-only (stable).

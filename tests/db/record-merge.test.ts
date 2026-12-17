@@ -155,6 +155,31 @@ async function seededPair(tx: Tx): Promise<{ keep: string; merge: string }> {
   return p;
 }
 
+/**
+ * A seeded branch-2 student with one active enrolment, sent a message at branch 2 (to `guardianId`, linked
+ * to the student first), then moved to branch 1 by a branch transfer: the old enrolment (with its
+ * payments) and the message stay at branch 2. Run as the owner; leaves the owner's context set.
+ */
+async function movedFromBranch2(tx: Tx, guardianId: string): Promise<string> {
+  const e = await one<{ id: string; course_id: string; student_id: string }>(
+    tx,
+    sql`select e.id, e.course_id, e.student_id from enrolment e join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
+         where s.branch_id = ${B2} and s.status = 'enrolled' and e.branch_id = ${B2} and e.status = 'active'
+           and exists (select 1 from course_branch cb where cb.tenant_id = e.tenant_id and cb.course_id = e.course_id and cb.branch_id = ${B1})
+           and not exists (select 1 from enrolment o where o.tenant_id = e.tenant_id and o.student_id = e.student_id and o.id <> e.id)
+         order by e.id limit 1`,
+  );
+  expect(e, "a seeded branch-2 student with one active enrolment of a course also offered at branch 1").toBeTruthy();
+  await link(tx, e.student_id, guardianId, false);
+  await setRequestContext(tx, system());
+  await tx.execute(sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id)
+                       values (${A.id}, ${B2}, 'consent_request', 'guardian', ${e.student_id}, ${guardianId}, 'student', ${e.student_id})`);
+  await setRequestContext(tx, staff("owner"));
+  await tx.execute(sql`select * from app_transfer_enrolment(${e.id}::uuid, ${e.course_id}::uuid, ${B1}::uuid, current_date, current_date,
+                         null::integer, 1000000::bigint, null::uuid, 0::bigint, 0::bigint, 0::integer, 'Chuyển cơ sở (mẫu)', ${randomUUID()}::uuid)`);
+  return e.student_id;
+}
+
 describe("app_merge_students (AC1, AC2)", () => {
   it("moves every row of the merged student to the kept one, keeps the money on its enrolments, archives the merged one", async () => {
     const out = await inRollback(staff("owner"), async (tx) => {
@@ -438,6 +463,48 @@ describe("who may merge (AC4)", () => {
     expect(out.byOwner).toBe(true);
   });
 
+  it("a branch manager cannot merge a student with an enrolment and a message left at another branch; nothing moves; the owner can", async () => {
+    const out = await inRollback(staff("owner"), async (tx) => {
+      // A student moved from branch 2 to branch 1 by a branch transfer: the old enrolment (with its
+      // payments) and a message stay at branch 2.
+      const merge = await movedFromBranch2(tx, (await newGuardian(tx)).id);
+      const keep = await newStudent(tx, B1);
+      const owned = async () => ({
+        branch: (await one<{ b: string }>(tx, sql`select branch_id as b from student where id = ${merge}`)).b,
+        status: (await one<{ s: string }>(tx, sql`select status as s from student where id = ${merge}`)).s,
+        atB2: (await one<{ n: number }>(tx, sql`select (select count(*) from enrolment where student_id = ${merge} and branch_id = ${B2})
+                                                       + (select count(*) from message where student_id = ${merge} and branch_id = ${B2}) as n`)).n,
+        all: await countsFor(tx, merge),
+      });
+      const before = await owned();
+      await setRequestContext(tx, staff("branch_manager"));
+      const conflicts = await rows<{ code: string; severity: string; ref_id: string | null }>(
+        tx,
+        sql`select * from app_student_merge_conflicts(${keep}, ${merge}) where severity = 'block'`,
+      );
+      const refused = await fails(tx, mergeStudentsSql(keep, merge, await version(tx, "student", keep), await version(tx, "student", merge)));
+      await setRequestContext(tx, staff("owner"));
+      const after = await owned();
+      const ownerConflicts = await rows<{ code: string }>(tx, sql`select code from app_student_merge_conflicts(${keep}, ${merge}) where severity = 'block'`);
+      const r = await mergeStudents(tx, keep, merge);
+      const left = await countsFor(tx, merge);
+      return { before, conflicts, refused, after, ownerConflicts, moved: r.moved, left };
+    });
+    expect(staff("branch_manager").branchIds).toEqual([B1]);
+    expect(out.before.branch).toBe(B1);
+    expect(Number(out.before.atB2)).toBeGreaterThanOrEqual(2);
+    expect(out.conflicts).toEqual([{ code: "other_branch_rows", severity: "block", ref_id: null }]);
+    expect(out.refused).toMatchObject({ code: "23514", constraint: "student_merge_other_branch_rows" });
+    // Nothing moved, nothing archived.
+    expect(out.after).toEqual(out.before);
+    expect(out.after.status).not.toBe("merged");
+    // The owner holds every branch: the same merge goes through and leaves nothing behind.
+    expect(out.ownerConflicts).toEqual([]);
+    expect(out.moved.enrolment).toBe(out.before.all.enrolment);
+    expect(out.before.all.enrolment).toBe(2);
+    for (const t of STUDENT_TABLES) expect(out.left[t], `${t} left on the merged student`).toBe(0);
+  });
+
   it("another center's records: refused like another branch; the merge log is not visible to another center", async () => {
     const out = await inRollback(staff("owner"), async (tx) => {
       const k = await newStudent(tx, B1);
@@ -659,6 +726,43 @@ describe("app_merge_parents (AC3)", () => {
       return fails(tx, sql`select * from app_merge_parents(${f.keep.id}::uuid, ${f.merge.id}::uuid, 1, 1, '{"phone":"kept"}'::jsonb)`);
     });
     expect(out).toMatchObject({ code: "42501", constraint: "record_merge_forbidden" });
+  });
+
+  it("a branch manager cannot merge a parent with a message at a branch they do not manage; nothing moves; the owner can", async () => {
+    const out = await inRollback(staff("owner"), async (tx) => {
+      const f = await family(tx);
+      // A third child of the merged parent, moved from branch 2: a message to the parent stays at branch 2.
+      const moved = await movedFromBranch2(tx, f.merge.id);
+      const msg = await one<{ id: string }>(tx, sql`select id from message where guardian_id = ${f.merge.id} and branch_id = ${B2}`);
+      await setRequestContext(tx, staff("branch_manager"));
+      const conflicts = await rows<{ code: string; severity: string; ref_id: string | null }>(
+        tx,
+        sql`select * from app_guardian_merge_conflicts(${f.keep.id}, ${f.merge.id}) where severity = 'block'`,
+      );
+      const refused = await fails(
+        tx,
+        sql`select * from app_merge_parents(${f.keep.id}::uuid, ${f.merge.id}::uuid, 1, 1, '{"phone":"kept"}'::jsonb)`,
+      );
+      // The manager's context is unchanged after the check (no widening left behind).
+      const ctx = await one<{ role: string; branches: string }>(tx, sql`select current_setting('app.role') as role, current_setting('app.branch_ids') as branches`);
+      await setRequestContext(tx, staff("owner"));
+      const state = async () => ({
+        merged: (await one<{ m: string | null }>(tx, sql`select merged_into_id as m from guardian where id = ${f.merge.id}`)).m,
+        links: (await one<{ n: number }>(tx, sql`select count(*)::int as n from student_guardian where guardian_id = ${f.merge.id}`)).n,
+        msg: (await one<{ g: string }>(tx, sql`select guardian_id as g from message where id = ${msg.id}`)).g,
+      });
+      const after = await state();
+      const ownerConflicts = await rows<{ code: string }>(tx, sql`select code from app_guardian_merge_conflicts(${f.keep.id}, ${f.merge.id}) where severity = 'block'`);
+      await mergeParents(tx, f.keep.id, f.merge.id, { phone: "kept" });
+      const byOwner = await state();
+      return { f, moved, conflicts, refused, ctx, after, ownerConflicts, byOwner };
+    });
+    expect(out.conflicts).toEqual([{ code: "other_branch_rows", severity: "block", ref_id: null }]);
+    expect(out.refused).toMatchObject({ code: "23514", constraint: "guardian_merge_other_branch_rows" });
+    expect(out.ctx).toEqual({ role: "branch_manager", branches: staff("branch_manager").branchIds.join(",") });
+    expect(out.after).toEqual({ merged: null, links: 3, msg: out.f.merge.id });
+    expect(out.ownerConflicts).toEqual([]);
+    expect(out.byOwner).toEqual({ merged: out.f.keep.id, links: 0, msg: out.f.keep.id });
   });
 
   it("already merged parents are refused", async () => {
