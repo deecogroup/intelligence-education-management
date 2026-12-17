@@ -184,6 +184,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_MANUAL_DISCOUNTS must be on or off" })),
+    // Discount, referral and promotion usage reports (#166): "on" shows Reports > Promotions and its Excel
+    // export (owner, branch managers, accountants). Off by default; the report only reads.
+    FEATURE_PROMOTION_REPORTS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_PROMOTION_REPORTS must be on or off" })),
     // Merging duplicate records (#171): "on" shows "Gộp hồ sơ" on a student's and a parent's profile
     // (owner and branch managers). Off by default; the merge functions and the database rules
     // (migration 0153) are always in place.

@@ -136,6 +136,7 @@ Values from drafts (a pay or commission statement not yet approved, the current 
 | Sales targets | `/staff/commission/targets` | Entry form with progress | Not converted: an entry screen; progress is on the sales dashboard |
 | Statement detail, approvals, ledger, overdue list | various | Workflow screens | Not converted |
 | Owner overview: money (cards, three trends, overdue by age, branch comparison) | `/staff/overview/money` (hub `/staff/overview`) | Chart-first | Done (#156) |
-| Promotion usage, owner overview students, teaching and costs, usage count | not built | | Pattern required in #166, #157-#160, #182 |
+| Promotion usage: discounts by type, referrals, promotions | `/staff/reports/promotions` | Chart-first (#166, behind `FEATURE_PROMOTION_REPORTS`) | Done (#166) |
+| Owner overview students, teaching and costs, usage count | not built | | Pattern required in #157-#160, #182 |
 
 Umbrella: #321.

@@ -74,6 +74,9 @@ describe("parseEnv", () => {
   });
 
   it("switches manual discounts (#147) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_PROMOTION_REPORTS).toBe("off");
+    expect(parseEnv({ FEATURE_PROMOTION_REPORTS: "on" }).FEATURE_PROMOTION_REPORTS).toBe("on");
+    expect(() => parseEnv({ FEATURE_PROMOTION_REPORTS: "yes" })).toThrow();
     expect(parseEnv({}).FEATURE_MANUAL_DISCOUNTS).toBe("off");
     expect(parseEnv({ FEATURE_MANUAL_DISCOUNTS: "on" }).FEATURE_MANUAL_DISCOUNTS).toBe("on");
     expect(() => parseEnv({ FEATURE_MANUAL_DISCOUNTS: "yes" })).toThrow();

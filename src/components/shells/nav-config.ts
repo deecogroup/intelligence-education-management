@@ -126,6 +126,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "reports/earned-outstanding", labelKey: "reportsEarnedOutstanding", icon: LandmarkIcon, requires: { action: "read", resource: "finance_reports" } },
     { segment: "reports/cash-collected", labelKey: "reportsCash", icon: BanknoteIcon, requires: { action: "read", resource: "finance_reports" } },
     // Reports > Finance > Pay and commission (issue #170): owner, branch managers, accountants and HR (commission section: not HR).
+    // Reports > Promotions (issue #166): discounts, referrals and promotion usage; owner, branch managers and accountants. Behind FEATURE_PROMOTION_REPORTS (the layout hides it while off).
+    { segment: "reports/promotions", labelKey: "reportsPromotions", icon: BadgePercentIcon, requires: { action: "read", resource: "finance_reports" } },
     { segment: "reports/pay-commission", labelKey: "reportsPayCommission", icon: HandCoinsIcon, requires: { action: "read", resource: "pay_report" } },
     // Reports > Students (issue #169): owner, branch managers, accountants and sales; HR and teachers never see it.
     { segment: "reports/students", labelKey: "reportsStudents", icon: UsersRoundIcon, requires: { action: "read", resource: "student_reports" } },

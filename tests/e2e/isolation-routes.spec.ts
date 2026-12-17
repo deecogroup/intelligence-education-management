@@ -108,6 +108,7 @@ const LISTING_ROUTES: Record<string, string> = {
   "/api/tuition/ledger/export": "tuition ledger Excel export (issue #89): rows of the session's tenant and branches",
   "/api/reports/earned-outstanding/export": "earned and outstanding Excel export (issue #168): figures of the session's tenant and branches",
   "/api/reports/cash-collected/export": "cash collected, refunds, transfers and pauses Excel export (issue #167): figures of the session's tenant and branches",
+  "/api/reports/promotions/export": "discount, referral and promotion usage Excel export (issue #166): figures of the session's tenant and branches",
   "/api/reports/pay-commission/export": "pay and commission Excel export (issue #170): approved and provisional figures of the session's tenant and branches",
   "/api/commission/statements/export": "commission statements of a month, Excel export (issue #153): statements of the session's tenant and branches",
   "/api/reports/students/export": "students report Excel export (issue #169): enrolments and leavers of the session's tenant and branches, no amounts",
@@ -628,6 +629,48 @@ test.describe("earned and outstanding export: own tenant and branches only", () 
 // Cash collected export (issue #167): own tenant and branches only; sales, HR and teachers 403.
 test.describe("cash collected export: own tenant and branches only", () => {
   const REPORT = "/api/reports/cash-collected/export";
+  const get = (c: Caller, query = "", ua = auditMarker()) =>
+    c.api.fetch(`${REPORT}${query}`, { method: "GET", headers: { host: c.host, cookie: c.cookie, "user-agent": ua }, maxRedirects: 0 });
+
+  test("a foreign branch is 403, a malformed branch is 422, and the owner's file holds none of center B's names", async ({ browser, baseURL }, info) => {
+    apiOnly(info);
+    const owner = await callerFor(browser, baseURL, CENTER_A.label, "owner");
+    try {
+      const res = await get(owner);
+      expect(res.status()).toBe(200);
+      const { unzipSync, strFromU8 } = await import("fflate");
+      const text = strFromU8(unzipSync(new Uint8Array(await res.body()))["xl/sharedStrings.xml"]);
+      expect(text).not.toContain(SEED.B.name);
+      for (const b of SEED.B.branches) expect(text).not.toContain(b.name);
+      expect((await get(owner, `?branch=${SEED.B.branches[0].id}`)).status()).toBe(403);
+      expect((await get(owner, "?branch=not-a-uuid")).status()).toBe(422);
+    } finally {
+      await owner.close();
+    }
+  });
+
+  for (const role of ["sales", "hr", "teacher"] as const) {
+    test(`${role} gets 403 (audited)`, async ({ browser, baseURL }, info) => {
+      apiOnly(info);
+      const caller = await callerFor(browser, baseURL, CENTER_A.label, role);
+      const user = seedUser(SEED.A, role);
+      try {
+        const ua = auditMarker();
+        const before = await deniedEntriesTagged(SEED.A, user.id, ua);
+        const res = await get(caller, "", ua);
+        expect(res.status()).toBe(403);
+        expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+        expect(newEntries(before, await deniedEntriesTagged(SEED.A, user.id, ua))).toHaveLength(1);
+      } finally {
+        await caller.close();
+      }
+    });
+  }
+});
+
+// Discount, referral and promotion usage export (issue #166): own tenant and branches only; sales, HR and teachers 403.
+test.describe("promotion usage export: own tenant and branches only", () => {
+  const REPORT = "/api/reports/promotions/export";
   const get = (c: Caller, query = "", ua = auditMarker()) =>
     c.api.fetch(`${REPORT}${query}`, { method: "GET", headers: { host: c.host, cookie: c.cookie, "user-agent": ua }, maxRedirects: 0 });
 

@@ -692,11 +692,13 @@ export const AUDIT_METADATA_SCHEMAS = {
   },
   // Finance report exports (#167, #168; migration 0070, #270). Counts, codes and months only.
   "finance_report.exported": {
-    /** Which report: "Earned and outstanding" (#168) or "Cash collected" (#167). */
-    report: z.enum(["earned_outstanding", "cash_collected"]),
-    /** The report's month (`cash_collected`: the first month of the range), `YYYY-MM` (tenant calendar). */
+    /** Which report: "Earned and outstanding" (#168), "Cash collected" (#167) or "Discounts, referrals and promotions" (#166). */
+    report: z.enum(["earned_outstanding", "cash_collected", "promotion_usage"]),
+    /** `promotion_usage` only (issue #166): the part downloaded, one of the three reports or the whole file. */
+    part: z.enum(["all", "discounts", "referrals", "promotions"]),
+    /** The report's month (`cash_collected` and `promotion_usage`: the first month of the range), `YYYY-MM` (tenant calendar). */
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
-    /** `cash_collected` only (issue #167): the last month of the range, `YYYY-MM`. */
+    /** `cash_collected` and `promotion_usage` (issues #167, #166): the last month of the range, `YYYY-MM`. */
     toMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     /** Rows of this entry's branch in the file's main sheet (0 allowed). */
     rows: COUNT,
