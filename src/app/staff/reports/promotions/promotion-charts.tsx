@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BarList, type BarListItem } from "@/components/charts/bar-list";
 import { DashboardPanel, PanelGrid } from "@/components/charts/dashboard-panel";
@@ -163,9 +164,9 @@ export function PromotionCharts({ rows, total, previous, promotions, branches, s
           .sort((a, b) => b.value - a.value)
       : [];
   const tableLink = (
-    <a href={tableHref} className="inline-flex min-h-touch items-center rounded-md px-1 text-sm font-medium text-primary-text underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8">
+    <Link href={tableHref} className="inline-flex min-h-touch items-center rounded-md px-1 text-sm font-medium text-primary-text underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8">
       {t("charts.showTable")}
-    </a>
+    </Link>
   );
   const hasDiscounts = total.discountVnd > 0;
   const hasReferrals = total.recorded > 0;
