@@ -236,6 +236,19 @@ test.describe("matrix", () => {
         await page.goto(
           url(baseURL, href.includes("child=") ? href : `${href}?child=${id}`),
         );
+        // Pages in NOT_CHILD_SCOPED ignore ?child= and list only the account's own children: they never 404, so only assert that no foreign child shows.
+        if (Object.hasOwn(NOT_CHILD_SCOPED, href.split("?")[0])) {
+          for (const name of [
+            f.children[0].fullName,
+            f.classmate.fullName,
+            f.adult.fullName,
+          ])
+            await expect(
+              page.locator("body"),
+              `${href} (${who})`,
+            ).not.toContainText(name);
+          continue;
+        }
         // A malformed id is dropped by More (links carry none): then the page is the parent's own, so only assert the 404 when the link carries the id.
         if (href.includes("child="))
           await expect(
