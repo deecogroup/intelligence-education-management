@@ -29,3 +29,4 @@ Title, steps to reproduce, expected vs actual, role and tenant used, screen widt
 - A PR is not done until its tests pass and the isolation and permission suites pass.
 - Flaky tests are bugs; fix or quarantine them with an issue, never ignore them.
 - No real data in fixtures (public repo).
+- For report or dashboard UI, check against the section 11 done list in `docs/design/report-dashboards.md`.
