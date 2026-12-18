@@ -18,7 +18,7 @@ describe("owner approval inbox design pages (#163)", () => {
   });
 
   it("the route list names exactly the generated pages", () => {
-    expect(new Set(DESIGN_ONLY_PAGES.map((p) => p.path.replace(`/${APPROVALS_DEMO_DIR}/`, "")))).toEqual(ids);
+    expect(new Set(DESIGN_ONLY_PAGES.filter((p) => p.path.startsWith(`/${APPROVALS_DEMO_DIR}/`)).map((p) => p.path.replace(`/${APPROVALS_DEMO_DIR}/`, "")))).toEqual(ids);
   });
 
   it("uses only fake data: no phone numbers or e-mail addresses", () => {
