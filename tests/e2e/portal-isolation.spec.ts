@@ -303,8 +303,13 @@ test.describe("matrix", () => {
     await portalSignIn(page, baseURL, CENTER_A.label, f.guardianPhone);
     await grantPortalConsentIfAsked(page);
     // A taught lesson of the parent's own class (the future sessions of the fixture have no lesson page).
-  const lesson = await insertPortalLessonFixture(SEED.A, f, { courseId: COURSE.id, lessonNo: 1, absentId: f.children[0].id, tag: `ISO${Date.now() % 1_000_000}` });
-  const names = [f.classmate.fullName, f.adult.fullName];
+    const lesson = await insertPortalLessonFixture(SEED.A, f, {
+      courseId: COURSE.id,
+      lessonNo: 1,
+      absentId: f.children[0].id,
+      tag: `ISO${Date.now() % 1_000_000}`,
+    });
+    const names = [f.classmate.fullName, f.adult.fullName];
     const notFound = page.getByRole("heading", { level: 1, name: NOT_FOUND });
     for (const [who, id] of [
       ["a classmate", f.classmate.id],
