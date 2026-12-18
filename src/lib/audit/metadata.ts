@@ -542,6 +542,17 @@ export const AUDIT_METADATA_SCHEMAS = {
     source: z.enum(CONSENT_SOURCES),
     guardianId: z.uuid().nullable(),
   },
+  "consent.withdrawn": {
+    scope: z.enum(CONSENT_SCOPES),
+    source: z.enum(CONSENT_SOURCES),
+    guardianId: z.uuid().nullable(),
+    /** The adult student withdrew for themselves (portal), not a parent. (No "student" in the key: the sanitiser drops it.) */
+    selfDecided: z.boolean(),
+    /** Staff wrote a note (always, for staff); the note itself is never in the audit log. (No "note" in the key.) */
+    explained: z.boolean(),
+    /** Portal scope only: the account still sees at least one child afterwards (else it was signed out). */
+    accessRemains: z.boolean().optional(),
+  },
   "enrolment.created": {
     studentId: z.uuid(),
     courseId: z.uuid(),

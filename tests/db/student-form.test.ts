@@ -341,7 +341,7 @@ describe("consent", () => {
       const c = ctx("sales", [B1]);
       const r1 = await recordConsent({ tx, now: NOW }, c, { studentId: s.id, guardianId: g.id, scopes: ["portal", "messages"], decision: "granted", date: "2026-12-01" });
       expect(r1.ok).toBe(true);
-      const r2 = await recordConsent({ tx, now: NOW }, c, { studentId: s.id, guardianId: g.id, scopes: ["messages"], decision: "withdrawn", date: "2026-12-02" });
+      const r2 = await recordConsent({ tx, now: NOW }, c, { studentId: s.id, guardianId: g.id, scopes: ["messages"], decision: "withdrawn", date: "2026-12-02", note: "Ghi chú mẫu (FAKE)" });
       expect(r2.ok).toBe(true);
       const history = await listConsentHistory(tx, s.id);
       const mine = history.filter((h) => h.source === "staff" && h.recordedByName !== null && h.occurredAt.toISOString().startsWith("2026-12-0"));
@@ -352,7 +352,7 @@ describe("consent", () => {
       expect(log.map((e) => [e.action, e.data.scope, e.data.decision])).toEqual([
         ["consent.recorded", "portal", "granted"],
         ["consent.recorded", "messages", "granted"],
-        ["consent.recorded", "messages", "withdrawn"],
+        ["consent.withdrawn", "messages", undefined],
       ]);
     });
   });

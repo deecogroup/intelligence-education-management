@@ -59,6 +59,11 @@ describe("sending rules (#80 AC2–AC4)", () => {
       status: "skipped_no_consent",
     });
     expect(decideRules("consent_request", rules, { ...ok, messagesConsent: null })).toEqual({ kind: "deliver" });
+    // after a withdrawal the consent request is skipped too (ADR 0010 §5)
+    expect(decideRules("consent_request", rules, { ...ok, messagesConsent: "withdrawn" })).toEqual({
+      kind: "skip",
+      status: "skipped_no_consent",
+    });
   });
   it("a switched-off type is skipped before anything else", () => {
     const bad = { ...ok, linked: false, messagesConsent: null };

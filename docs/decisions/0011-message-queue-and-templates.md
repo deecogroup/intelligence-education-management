@@ -747,7 +747,8 @@ plain portal address instead of a signed link.
   goes to a guardian, since the parent consents, row 27; a consent request to the student is
   refused by a `CHECK` and, defensively, reported as not allowed), `student_status`, and
   `messages_consent` (latest `messages` consent decision of the student, NULL if none; consent
-  request is exempt, row 27, `CONSENT_EXEMPT_MESSAGE_TYPES`). Since `0037`, `recipient_allowed`
+  request is exempt, row 27, `CONSENT_EXEMPT_MESSAGE_TYPES`; since #175 only while no `messages` decision is
+  recorded: after a withdrawal the consent request is skipped too, row 370, ADR `0010` §5). Since `0037`, `recipient_allowed`
   is also true for the confirmation of a portal report to its reporter (§3b). The worker records `not_linked`
   (link gone or student no longer in the branch) or `recipient_not_allowed` and sends nothing.
 - `app_message_render_values(p_message_id)` (`0033`; `SECURITY DEFINER`, `STABLE`, pinned

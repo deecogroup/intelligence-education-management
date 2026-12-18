@@ -61,6 +61,7 @@ export default defineConfig({
           FEATURE_SUBSTITUTES: "on",
           FEATURE_CLOSURE_REPLAN: "on",
           FEATURE_SCHEDULE_MESSAGES: "on",
+          FEATURE_CONSENT_WITHDRAWAL: "on",
           TRUSTED_PROXY_HOPS: "1",
           AUTH_EMAIL_HMAC_KEY: process.env.AUTH_EMAIL_HMAC_KEY ?? "e2e-test-only-email-hmac-key-not-secret",
           // DEPLOY_ENV=test: dev-only pages and the fake one-time code outbox (ADR 0009); the

@@ -585,27 +585,45 @@ export async function recordConsent(deps: StudentDeps, ctx: PermissionContext, r
     const links = await linksOf(tx, s.id);
     if (!links.some((l) => l.guardianId === input.guardianId)) return invalid({ guardianId: "students.guardian_not_linked" });
   }
+  // A withdrawal needs a note (ADR 0010 §5); checked before the insert, the database repeats it.
+  if (input.decision === "withdrawn" && !input.note) return invalid({ note: "students.consent_note_required" });
   const occurredAt = consentInstant(input.date, today, timeZone, deps.now?.() ?? new Date());
   const scopes = [...new Set(input.scopes)] as ConsentScope[];
-  await tx.insert(consentRecord).values(
-    scopes.map((scope) => ({
-      tenantId: ctx.tenantId,
-      studentId: s.id,
-      guardianId: input.guardianId,
-      scope,
-      decision: input.decision,
-      source: "staff",
-      recordedByUserId: ctx.userId,
-      occurredAt,
-    })),
-  );
+  try {
+    // In a savepoint, so a refusal by the database becomes a field error and not an aborted transaction.
+    await tx.transaction(async (sp) => {
+      await sp.insert(consentRecord).values(
+        scopes.map((scope) => ({
+          tenantId: ctx.tenantId,
+          studentId: s.id,
+          guardianId: input.guardianId,
+          scope,
+          decision: input.decision,
+          source: "staff",
+          recordedByUserId: ctx.userId,
+          occurredAt,
+          note: input.note ?? null,
+        })),
+      );
+    });
+  } catch (e) {
+    const err = e as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
+    const c = err.cause ?? err;
+    if (c.code === "23514" && c.constraint_name === "consent_record_staff_note_required") return invalid({ note: "students.consent_note_required" });
+    if (c.code === "23514" && c.constraint_name === "consent_record_note_check") return invalid({ note: "validation.invalid" });
+    throw e;
+  }
   for (const scope of scopes) {
     await writeAudit(tx, {
-      action: "consent.recorded",
+      action: input.decision === "withdrawn" ? "consent.withdrawn" : "consent.recorded",
       entityType: "student",
       entityId: s.id,
       branchId: s.branchId,
-      metadata: { scope, decision: input.decision, source: "staff", guardianId: input.guardianId },
+      // Never the note itself (ADR 0010 §5).
+      metadata:
+        input.decision === "withdrawn"
+          ? { scope, source: "staff", guardianId: input.guardianId, selfDecided: false, explained: true }
+          : { scope, decision: input.decision, source: "staff", guardianId: input.guardianId },
       request: deps.request,
     });
   }
@@ -620,6 +638,8 @@ export type ConsentHistoryItem = {
   occurredAt: Date;
   guardianName: string | null;
   recordedByName: string | null;
+  /** Staff rows only: why staff recorded it (#175). */
+  note: string | null;
 };
 
 /** AC5: the whole consent history of a student, newest first (read under RLS). */
@@ -633,6 +653,7 @@ export async function listConsentHistory(tx: Tx, studentId: string): Promise<Con
       occurredAt: consentRecord.occurredAt,
       guardianName: guardian.fullName,
       recordedByName: appUser.fullName,
+      note: consentRecord.note,
     })
     .from(consentRecord)
     .leftJoin(guardian, and(eq(guardian.tenantId, consentRecord.tenantId), eq(guardian.id, consentRecord.guardianId)))

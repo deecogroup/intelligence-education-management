@@ -3,7 +3,10 @@
 **Status:** Accepted by the architect on 2026-12-07, under the owner's delegation of technical
 decisions (issue #43). Business questions it raises go to `defaults.md` rows 25, 26, 27 and 43.
 Amended for #79 (signed portal links, §4, migration `0040_portal_links`) under the same
-delegation; business default in row 100.
+delegation; business default in row 100. Addendum §5 (consent withdrawal, #175, migration
+`0154_consent_withdrawal`): **Proposed** by the architect on 2026-12-17; the business defaults it
+builds on (rows 365-371) are guesses waiting for the owner and the legal check (row 27, issue
+labelled `needs-decision`), so only the owner moves §5 to Accepted.
 
 ## Context
 
@@ -437,6 +440,165 @@ Errors: 42501 outside the anonymous actor of a tenant; 22023 for a malformed buc
 The phone is never written to logs or audit metadata unmasked; the token and its hash are never
 logged anywhere (audit metadata drops unknown keys).
 
+### 5. Consent withdrawal (addendum for #175, migration `0154_consent_withdrawal`) – Proposed
+
+**Context.** #45 lets a parent answer the consent screen once; #175 lets a parent (own children)
+or an adult student (self) withdraw and grant again the `messages` and `portal` scopes at any
+time on Portal → Cài đặt → Đồng ý, lets staff record a withdrawal for a family only with a note,
+and shows the state on the student profile. `consent_record` (slice A) stays append-only: every
+change is a new dated row, the latest row per (student, scope) is the state (row 371).
+
+**Options considered.** (a) Consent per parent (a `guardian_id` in every lookup): each parent
+controls only their own messages and view. Rejected for now: every reader of consent (the message
+worker, portal eligibility, the staff profile) reads "latest per child", the legal question is about the
+child's data, and the owner has not asked for it; it stays a reversible later migration (row 365).
+(b) Consent per child, latest decision wins, whoever made it (chosen; matches 0009, 0020, 0030).
+(c) Deleting `portal_account_student` links on a portal withdrawal: rejected, the links are only
+re-synced at sign-in, so a parent granting again from the settings page would not see the child
+until the next sign-in; eligibility already filters them live.
+
+**Decision (database, 0154).**
+
+- `consent_record.note` (text, staff rows only, not blank, at most 500 characters,
+  `consent_record_note_check`). Trigger `consent_record_staff_note` (BEFORE INSERT, every role,
+  new rows only): a `staff` row needs a note when it withdraws, or when it grants a scope whose
+  latest decision is a withdrawal made in the portal; else 23514 with constraint
+  `consent_record_staff_note_required` (row 368).
+- `consent_record_owner_insert` (owner role) also admits, for the anonymous actor, a `portal` row
+  with no guardian written by an active **student** account for its own student (the definer
+  checks the age). The app role's anonymous context still writes no consent row directly.
+- `app_portal_eligible_students` (§1 "Eligibility"): an adult student is eligible unless their
+  **own** latest portal decision (a row with no guardian) is `withdrawn`. A parent's decision made
+  while the child was a minor does not lock out an adult; an adult's own withdrawal also ends their
+  parents' view of them, because the guardian rule reads the latest row of any author (rows 365,
+  367). Guardians and minor student accounts keep the 0009 rule.
+- Definers (owner `iem_owner`, `search_path` pinned, EXECUTE for `iem_app` only, anonymous actor
+  of a tenant only, else 42501; listed in the inventory of `tests/db/portal-sign-in.test.ts`):
+
+```
+app_portal_consent_settings(p_portal_account_id uuid)
+  RETURNS TABLE (student_id uuid, full_name text, is_self boolean, is_adult boolean, can_change boolean,
+                 visible boolean, messages_decision text, messages_decided_at timestamptz,
+                 portal_decision text, portal_decided_at timestamptz,
+                 data_use_decision text, data_use_decided_at timestamptz)      -- STABLE
+app_portal_change_consent(p_portal_account_id uuid, p_student_id uuid, p_scope text, p_decision text,
+                          p_confirmed boolean, p_wording_version text)
+  RETURNS TABLE (consent_record_id bigint, student_id uuid, scope text, decision text, guardian_id uuid,
+                 occurred_at timestamptz, changed boolean, remaining integer)  -- VOLATILE
+```
+
+  `app_portal_consent_settings`: for a guardian account every linked child who is a lead or
+  enrolled, **including** a child whose portal consent was withdrawn (`visible = false`), so it
+  can be granted again; `can_change` = the child is under 18 (row 367). For a student account the
+  student while it sees its own pages; `can_change` = adult. Decisions and dates only: never who
+  decided, a note or another family. Empty for an unknown, disabled, stale or other tenant's
+  account. The #45 gate `app_portal_consent_status` is unchanged (a withdrawn child is still not
+  "pending" there).
+  `app_portal_change_consent`: one row, `source = 'portal'`, `guardian_id` = the account's
+  guardian (NULL for a student account), `occurred_at = now()`, serialised per (student, scope)
+  by an advisory lock; when the latest decision already equals `p_decision` nothing is written
+  (`changed = false`, `consent_record_id` NULL). `remaining` = students the account sees
+  afterwards. Errors: 22023 for a scope other than `messages`/`portal` (`data_use` is not
+  changeable in the portal, row 366), an unknown decision, a NULL student or a wording label over
+  64 characters; 22023 with constraint `consent_confirmation_required` for a portal withdrawal
+  without `p_confirmed = true`; P0002 for anything the holder may not change (not their child,
+  left, another tenant's, a parent for an adult child, a minor's own account, a stale or disabled
+  account).
+- Messages: no database change. `app_message_recipient` already returns the latest `messages`
+  decision of the student and the worker skips every message without a grant, including those
+  queued, held for quiet hours or waiting for approval before the withdrawal (rules run again at
+  pickup). One-time codes never use the queue (ADR 0011 §6). The consent-request exemption is
+  narrowed in the app (below; ADR 0011 §4 note).
+- Audit: new action `consent.withdrawn` (no restricted family, like `consent.recorded`).
+- Rollback `drizzle/down/0154_consent_withdrawal.sql` refuses while a staff note, a student's own
+  portal row or a `consent.withdrawn` entry exists, then restores 0009's eligibility, 0020's
+  insert rule and 0153's (merging records) audit list verbatim.
+
+**Contract for the builder (#175).** Slice B owns the portal side, behind `FEATURE_CONSENT_WITHDRAWAL`
+(`src/lib/env.ts`, `off | on`, default `off`, added to `.env.example`; `consentWithdrawalEnabled()`
+in `src/features/consent-withdrawal/flag.ts`; off: the settings route and the action answer
+`not_found`, the nav entry is hidden). The staff side (note field, audit action, profile) is
+**not** behind the flag, because the database rule is live from 0154.
+
+```ts
+// src/features/consent-withdrawal/schema.ts
+import { PORTAL_CHANGEABLE_CONSENT_SCOPES, CONSENT_DECISIONS, type ConsentScope } from "@/db/schema";
+export const changeConsentSchema = z.strictObject({
+  studentId: z.uuid(),
+  scope: z.enum(PORTAL_CHANGEABLE_CONSENT_SCOPES),           // "messages" | "portal"
+  decision: z.enum(CONSENT_DECISIONS),                        // "granted" | "withdrawn"
+  confirm: z.boolean().optional(),                            // required true to withdraw "portal"
+});
+export type ConsentSettingsChild = {
+  studentId: string; fullName: string;
+  isSelf: boolean; isAdult: boolean; canChange: boolean; visible: boolean;
+  scopes: Record<ConsentScope, { decision: "granted" | "withdrawn" | null; decidedAt: string | null /* ISO UTC */ }>;
+};
+
+// src/features/consent-withdrawal/service.ts (anonymous context, the session's tenant and account only)
+// select * from app_portal_consent_settings($account)
+getConsentSettings(tx: Tx, session: { tenantId: string; portalAccountId: string }): Promise<ConsentSettingsChild[]>;
+// select * from app_portal_change_consent($account, $student, $scope, $decision, $confirm, wording)
+// in a savepoint; wording = PORTAL_CONSENT_WORDING_VERSION when granting, NULL when withdrawing.
+// When changed: one audit entry, same transaction, anonymous actor, entity student:
+//   withdrawn -> "consent.withdrawn" { scope, source: "portal", guardianId, selfDecided: isStudentAccount,
+//                explained: false, accessRemains?: remaining > 0 (portal scope only) }
+//   granted   -> "consent.recorded"  { scope, decision: "granted", source: "portal", guardianId }
+// Not changed (double submit): no audit entry, ok.
+changeConsent(tx: Tx, session: { tenantId: string; portalAccountId: string; kind: "guardian" | "student" },
+              raw: unknown, request?: AuditRequest): Promise<Result<{ changed: boolean; remaining: number }>>;
+
+// src/app/portal/(app)/settings/consent/actions.ts
+// requirePortal(); flag off -> fail("not_found"); account and tenant from the session, never the input.
+// remaining === 0 -> delete the portal session, audit "portal.sign_out" (anonymous), clear the cookie,
+// redirect to `${PORTAL_SIGN_IN_PATH}?notice=consent_withdrawn` (as #45 does for a decline).
+changeConsentAction(input: unknown): Promise<Result<{ changed: boolean }>>; // redirects instead when signed out
+```
+
+Error mapping (portal): P0002 → `not_found` (404; other families, adult children, a minor's own
+account); 22023 with constraint `consent_confirmation_required` → new error code
+`consent.confirmation_required` (400, the page shows the confirmation step again); other 22023 →
+`validation.invalid`; 42501 is a bug (500). New `ErrorCode` entries go in `src/lib/errors.ts`,
+their Vietnamese text in `messages/vi.json` from the glossary (`ux-content`).
+
+Staff side (slice A files, same PR):
+
+- `recordConsentSchema.note` already exists (plumbing added with 0154); the form gains a
+  "Ghi chú" field shown when the decision is "withdrawn" (and offered for grants). The service
+  maps 23514 `consent_record_staff_note_required` to the field error `note:
+  students.consent_note_required` (new `ErrorCode`) and checks it before the insert when the
+  decision is `withdrawn`; 23514 `consent_record_note_check` → `note: validation.invalid`.
+- `recordConsent` audits a withdrawal as `consent.withdrawn` (`source: "staff"`, `guardianId`,
+  `selfDecided: false`, `explained: true`), a grant as `consent.recorded` as today. Never the note.
+- Profile (AC3): `ProfileConsent` (`src/modules/records/students.ts`) gains `source`
+  (`staff | portal | zalo`), `decidedBy` (`"parent" | "student" | "staff"`: portal row with a
+  guardian, portal row without one, staff row) and `note` (staff rows only); `ConsentHistoryItem`
+  gains `note`. Read under row security as today (student-records roles of the branch: owner,
+  branch manager, sales, accountant; teachers and HR read no consent rows, so the section is not
+  rendered for them). One query per profile (the existing index
+  `consent_record_tenant_student_scope_idx`), no N+1.
+- Messages (`src/lib/messaging/queue/rules.ts`, integrations-ai or the builder): the
+  consent-request exemption applies only when **no** `messages` decision is recorded
+  (`messagesConsent === null`); after a withdrawal the consent request is skipped too
+  (`skipped_no_consent`, row 370). Update `queue.test.ts` ("the consent request is exempt" gains a
+  `withdrawn` case that skips).
+
+**Tests the builder adds** (the DB suite for 0154 is `tests/db/consent-withdrawal.test.ts`):
+service tests as `iem_app` for `getConsentSettings` / `changeConsent` (audit rows and metadata;
+no audit on a double submit; sign-out when `remaining = 0`); `recordConsent` with and without a
+note (field error, audit action); the profile's consent section for owner, branch manager of the
+branch, accountant, and no consent data for teacher and HR; `decideRules` for the consent
+request after a withdrawal; Playwright at 375 px and 1280 px: parent withdraws messages, withdraws
+the portal with confirmation (signed out when it was the last child), grants again; an adult
+student withdraws for themselves; another family's student id answers 404; staff record a
+withdrawal with a note and see it on the profile. The tenant-isolation suite must stay green (no
+new table; the new definers are covered by the inventory).
+
+**Consequences.** Consent stays one row stream per child; a later move to per-parent consent is a
+migration on the readers listed above. Staff can no longer save a withdrawal without a note
+(enforced in the database for every caller, including imports and seeds). An adult's own
+withdrawal now closes the portal for them, which 0009 ignored.
+
 ## Consequences
 
 - The anonymous context stays narrow; the only new reach is three functions with fixed
@@ -478,3 +640,7 @@ logged anywhere (audit metadata drops unknown keys).
   sent to (`sent_to_phone`), one live link per message, the full phone never shown to a link's
   holder (masked only; server-side pre-fill), the IP bucket accepted only in the exact
   `ipRateLimitBucket()` spelling, no `%` in target paths.
+- 2026-12-17: Issue #175, migration `0154_consent_withdrawal` (§5, Proposed): withdrawing and
+  granting again per scope in the portal for a parent (own minor children) or an adult student
+  (self); an adult's own portal withdrawal counts in eligibility; staff withdrawals need a note;
+  audit action `consent.withdrawn`. Defaults rows 365-371 (guesses).

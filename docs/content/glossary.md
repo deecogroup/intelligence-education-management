@@ -151,6 +151,14 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `customField` | Trường tùy chỉnh | | |
 | `consent` | Xác nhận đồng ý | Chấp thuận | Parental consent. |
 | `consentNotRecorded` | Chưa có xác nhận đồng ý | | |
+| `consentWithdraw` | Rút lại đồng ý | Hủy đồng ý, Thu hồi, Từ chối (after the first answer) | Taking back a consent that was given (issue #175). Button and decision label. Never "xóa" (the record stays). |
+| `consentGrantAgain` | Đồng ý lại | Cấp lại, Kích hoạt lại | Giving a consent again after it was withdrawn. |
+| `consentNotDecided` | Chưa quyết định | Chưa có quyết định | Chip when a scope has no decision yet (portal settings). The messages scope then offers `Đồng ý` / `Không đồng ý` (never `Đồng ý lại`, which is only after a withdrawal). |
+| `consentWithdrawn` / `consentGranted` | Đã rút lại / Đã đồng ý | | Decision chips, portal and staff. |
+| `consentScope` | Nội dung (đồng ý) | | The three scopes: Nhận tin nhắn, Cổng thông tin, Sử dụng dữ liệu. Only the first two can be changed in the portal; "Sử dụng dữ liệu" is read-only there ("Muốn thay đổi nội dung này, vui lòng liên hệ trung tâm."). |
+| `consentSettings` | Cài đặt đồng ý | | Portal entry under "Thêm" (issue #175). |
+| `consentNote` | Ghi chú | Lý do, Nội dung ghi chú | Staff note, required when staff record a withdrawal (field error: "Hãy nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."). |
+| `consentDecidedBy` | Người quyết định | | Staff profile column: Phụ huynh / Học viên / Nhân viên. The portal never shows who decided. |
 | `merge` | Gộp hồ sơ | Hợp nhất | |
 | `duplicate` | Hồ sơ trùng | | |
 | `profile` | Hồ sơ | | Student or teacher record. |

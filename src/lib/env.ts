@@ -105,6 +105,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_PORTAL_CONSENT must be on or off" })),
+    // Consent withdrawal in the portal (#175): "on" lets a parent or an adult student withdraw and
+    // grant again the messages and portal consent at Cài đặt → Đồng ý. Off by default (ADR 0010 §5).
+    FEATURE_CONSENT_WITHDRAWAL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_CONSENT_WITHDRAWAL must be on or off" })),
     // One-off session changes (#101): move, cancel or add a session from the class detail. Off by
     // default until the story is done and the owner has agreed row 242 of the defaults register.
     FEATURE_SESSION_CHANGES: z

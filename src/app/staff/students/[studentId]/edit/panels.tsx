@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CONSENT_SCOPES, GUARDIAN_RELATIONSHIPS } from "@/db/schema";
+import { Textarea } from "@/components/ui/textarea";
+import { CONSENT_NOTE_MAX_LENGTH, CONSENT_SCOPES, GUARDIAN_RELATIONSHIPS } from "@/db/schema";
 import type { AppError, Result } from "@/lib/errors";
 import { formatVnPhone } from "@/lib/phone";
 import {
@@ -256,6 +257,7 @@ type ConsentItem = {
   occurredAt: string;
   guardianName: string | null;
   recordedByName: string | null;
+  note: string | null;
 };
 
 export function ConsentPanel({
@@ -297,6 +299,7 @@ export function ConsentPanel({
                 scopes: f.getAll("scopes").map(String),
                 decision: String(f.get("decision") ?? ""),
                 date: String(f.get("date") ?? ""),
+                note: String(f.get("note") ?? "").trim() || null,
               }),
             () => setFormKey((k) => k + 1),
           );
@@ -343,6 +346,12 @@ export function ConsentPanel({
           </select>,
         )}
         {field("date", t("consent.date"), <DateInput id={`${ids}-date`} name="date" max={today} defaultValue={today} {...invalid("date")} />)}
+        {field(
+          "note",
+          t("consent.note"),
+          <Textarea id={`${ids}-note`} name="note" rows={2} maxLength={CONSENT_NOTE_MAX_LENGTH} {...invalid("note")} />,
+          t("consent.noteHint"),
+        )}
         <div className="flex flex-col gap-2 lg:col-span-2">
           <div>
             <Button type="submit" disabled={pending}>
@@ -371,6 +380,7 @@ export function ConsentPanel({
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                {h.note ? <span className="text-muted-foreground">{h.note}</span> : null}
               </li>
             ))}
           </ul>

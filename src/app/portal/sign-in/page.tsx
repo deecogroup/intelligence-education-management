@@ -26,7 +26,7 @@ export default function PortalSignInPage({ searchParams }: PageProps<"/portal/si
 }
 
 /** Notices another page sends here (codes only; the text is in messages/vi.json). */
-const NOTICES = ["consent_declined"] as const;
+const NOTICES = ["consent_declined", "consent_withdrawn"] as const;
 
 async function PortalSignIn({ searchParams }: Pick<PageProps<"/portal/sign-in">, "searchParams">) {
   if (await getPortalSession()) redirect(PORTAL_HOME);

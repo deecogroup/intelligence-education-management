@@ -1144,8 +1144,8 @@ describe("B3: consent, guardian links and guardians follow the student's branch"
         .map((l) => l.guardianId),
     );
   const consentInsert = (studentId: string, guardianId: string | null, by = user("branch_manager").id) =>
-    sql`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_user_id)
-        values (${A.id}, ${studentId}, ${guardianId}, 'messages', 'withdrawn', 'staff', ${by})`;
+    sql`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_user_id, note)
+        values (${A.id}, ${studentId}, ${guardianId}, 'messages', 'withdrawn', 'staff', ${by}, 'Ghi chú mẫu (FAKE)')`;
 
   it("a branch-1 manager reads no consent of branch-2 students and cannot record one", async () => {
     const s = b2Student();

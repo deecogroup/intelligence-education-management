@@ -155,8 +155,9 @@ const setSetting = (tx: Tx, key: string, value: string) =>
   tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, ${key}, ${value}::jsonb)
                  on conflict (tenant_id, key) do update set value = excluded.value`);
 const grantMessages = (tx: Tx, studentId: string, decision = "granted") =>
-  tx.execute(sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id)
-    values (${A.id}, ${studentId}, 'messages', ${decision}, 'staff', 'test-154', ${owner().userId})`);
+  tx.execute(sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id, note)
+    values (${A.id}, ${studentId}, 'messages', ${decision}, 'staff', 'test-154', ${owner().userId},
+            ${decision === "withdrawn" ? "Ghi chú mẫu (FAKE)" : null})`);
 
 /** As `c`: books the lead into the session. */
 async function book(tx: Tx, c: StaffContext, studentId: string, sessionId: string, extra: Record<string, unknown> = {}, jobs: JobSender = recordingJobs()) {

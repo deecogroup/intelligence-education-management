@@ -26,6 +26,9 @@ export const ERROR_CODES = [
   "students.guardian_shared_other_branch",
   "students.consent_guardian_required",
   "students.consent_scope_required",
+  "students.consent_note_required",
+  // Consent withdrawal in the portal (#175)
+  "consent.confirmation_required",
   "absences.invalid_range",
   "absences.range_too_long",
   "absences.already_started",
@@ -493,6 +496,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "students.guardian_shared_other_branch": 422,
   "students.consent_guardian_required": 422,
   "students.consent_scope_required": 422,
+  "students.consent_note_required": 422,
+  "consent.confirmation_required": 400,
   "absences.invalid_range": 422,
   "absences.range_too_long": 422,
   "absences.already_started": 409,

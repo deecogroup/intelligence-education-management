@@ -368,6 +368,15 @@ export type ConsentScope = (typeof CONSENT_SCOPES)[number];
 export const CONSENT_DECISIONS = ["granted", "withdrawn"] as const;
 /** Importing never records consent (defaults row 27), so there is no "import" source. */
 export const CONSENT_SOURCES = ["staff", "portal", "zalo"] as const;
+/**
+ * Scopes a parent (own minor children) or an adult student (self) may withdraw and grant again on
+ * the portal settings page (#175, migration 0154). `data_use` is not among them: withdrawing it is
+ * a data deletion request, handled by staff (defaults rows 365-371).
+ */
+export const PORTAL_CHANGEABLE_CONSENT_SCOPES = ["messages", "portal"] as const satisfies readonly ConsentScope[];
+export type PortalChangeableConsentScope = (typeof PORTAL_CHANGEABLE_CONSENT_SCOPES)[number];
+/** Longest staff note on a consent decision (#175; `consent_record_note_check`). */
+export const CONSENT_NOTE_MAX_LENGTH = 500;
 export const COURSE_STATUSES = ["active", "retired"] as const;
 export const BILLING_UNITS = ["sessions", "months"] as const;
 export type BillingUnit = (typeof BILLING_UNITS)[number];
@@ -1109,6 +1118,12 @@ export const consentRecord = pgTable(
     recordedByUserId: uuid("recorded_by_user_id"),
     recordedByPortalAccountId: uuid("recorded_by_portal_account_id"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Why staff recorded the decision for the family (#175, 0154): staff rows only. Required by
+     * the trigger `consent_record_staff_note` for a staff withdrawal and for a staff grant that
+     * reverses a decision made in the portal. Free text about a family: never in audit metadata.
+     */
+    note: text("note"),
   },
   (t) => [
     foreignKey({
@@ -1152,6 +1167,10 @@ export const consentRecord = pgTable(
     check(
       "consent_record_recorded_by_check",
       sql`(${t.source} <> 'staff' or ${t.recordedByUserId} is not null) and (${t.source} <> 'portal' or ${t.recordedByPortalAccountId} is not null)`,
+    ),
+    check(
+      "consent_record_note_check",
+      sql`${t.note} is null or (${t.source} = 'staff' and btrim(${t.note}) <> '' and char_length(${t.note}) <= ${sql.raw(String(CONSENT_NOTE_MAX_LENGTH))})`,
     ),
   ],
 );

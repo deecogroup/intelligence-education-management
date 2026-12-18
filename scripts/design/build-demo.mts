@@ -14,6 +14,7 @@
 // Exit code 1 when the safety scan finds anything or the link check fails: nothing is published.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { writeConsentDemo } from "./demo-consent.mts";
 import { DEMO_FORMAT, FORMAT_FILE } from "./demo-site.mts";
 import type { BrowserContext, Page } from "@playwright/test";
 import {
@@ -257,6 +258,9 @@ function assemble(manifest: Manifest) {
   for (const p of pages) {
     if ([...pages].some((q) => q.startsWith(`${p}/`))) cpSync(fileOf(OUT, p), path.join(OUT, p.slice(1), "index.html"));
   }
+
+  // Design-only screens that are not in the app yet (#175, see DESIGN_ONLY_PAGES in demo-routes.mts).
+  writeConsentDemo(OUT, BASE_PATH);
 
   for (const name of ["index.html", "404.html", "demo.css"]) {
     const text = fill(readFileSync(path.join(TEMPLATES, name), "utf8"), date);

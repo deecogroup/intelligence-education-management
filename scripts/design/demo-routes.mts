@@ -109,6 +109,31 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
   { role: "owner", path: "/staff/messages", query: "status=cancelled", slug: "status-discarded" }, // #130: the discarded message ("Đã bỏ (không gửi)"), its row leads to the text and who decided
 ];
 
+/**
+ * Design-only screens: proposals the owner approves in the demo BEFORE they are built (not captured from the app,
+ * written by `scripts/design/demo-consent.mts` into the site under `/design/<issue>/`, linked from the landing page
+ * and from each other). Remove a row, and its generator, when the real screen replaces it.
+ *   #175 "Rút lại đồng ý" (ADR 0010 section 5), FEATURE_CONSENT_WITHDRAWAL: portal Thêm > Cài đặt đồng ý
+ *   (parent with two children, confirmation before withdrawing portal access, the last-child sign-out, an adult
+ *   student, a parent viewing an adult child read-only) and the staff student profile section with its form.
+ */
+export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | "owner"; viewport: "phone" | "desktop" }[] = [
+  { issue: 175, path: "/design/175/portal-more", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-confirm", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-after", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-one", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-confirm-last", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-signed-out", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-student", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-confirm-student", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-signed-out-student", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-adult-child", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/staff-student", role: "owner", viewport: "desktop" },
+  { issue: 175, path: "/design/175/staff-consent-form", role: "owner", viewport: "desktop" },
+  { issue: 175, path: "/design/175/staff-consent-form-error", role: "owner", viewport: "desktop" },
+];
+
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
 export const PER_PATTERN_CAP = 3;
 /** Hard cap on captured pages overall. */

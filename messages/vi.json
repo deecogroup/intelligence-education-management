@@ -800,7 +800,11 @@
       "guardian_not_linked": "Phụ huynh này không còn liên kết với học viên. Vui lòng tải lại trang.",
       "guardian_shared_other_branch": "Phụ huynh này có con học ở chi nhánh khác. Chỉ chủ trung tâm được sửa thông tin của phụ huynh này.",
       "consent_guardian_required": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Hãy chọn phụ huynh.",
-      "consent_scope_required": "Hãy chọn ít nhất một nội dung."
+      "consent_scope_required": "Hãy chọn ít nhất một nội dung.",
+      "consent_note_required": "Hãy nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."
+    },
+    "consent": {
+      "confirmation_required": "Vui lòng xác nhận trước khi rút lại đồng ý dùng cổng thông tin."
     },
     "teachers": {
       "user_taken": "Người dùng này đã được liên kết với hồ sơ giáo viên khác. Vui lòng chọn người dùng khác hoặc để trống.",
@@ -1349,7 +1353,8 @@
     "subtitle": "Cổng thông tin dành cho phụ huynh và học viên.",
     "metaTitle": "Đăng nhập cổng thông tin",
     "notices": {
-      "consent_declined": "Phụ huynh đã chọn không dùng cổng thông tin. Nếu muốn thay đổi, vui lòng liên hệ trung tâm."
+      "consent_declined": "Phụ huynh đã chọn không dùng cổng thông tin. Nếu muốn thay đổi, vui lòng liên hệ trung tâm.",
+      "consent_withdrawn": "Bạn đã rút lại đồng ý dùng cổng thông tin. Nếu muốn đồng ý lại, vui lòng liên hệ trung tâm."
     }
   },
   "portalLink": {
@@ -1883,7 +1888,14 @@
         "zalo": "Qua Zalo"
       },
       "recordedBy": "Ghi nhận bởi {name}",
-      "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước."
+      "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước.",
+      "note": "Ghi chú",
+      "noteHint": "Bắt buộc khi rút lại đồng ý, hoặc khi đồng ý lại sau khi phụ huynh đã rút trên cổng thông tin.",
+      "decidedBy": {
+        "parent": "Phụ huynh",
+        "student": "Học viên",
+        "staff": "Nhân viên"
+      }
     },
     "gifts": {
       "title": "Quà tặng",
@@ -2787,9 +2799,81 @@
       "absence": "Báo vắng",
       "attendance": "Điểm danh và lượt học bù",
       "results": "Kết quả học tập",
-      "syllabus": "Chương trình học"
+      "syllabus": "Chương trình học",
+      "consent": "Cài đặt đồng ý"
     },
     "signOut": "Đăng xuất"
+  },
+  "portalConsentSettings": {
+    "metaTitle": "Cài đặt đồng ý",
+    "title": "Cài đặt đồng ý",
+    "back": "Thêm",
+    "introParent": "Phụ huynh có thể rút lại hoặc đồng ý lại bất cứ lúc nào. Mỗi thay đổi được trung tâm lưu lại kèm ngày.",
+    "introStudent": "Bạn có thể rút lại hoặc đồng ý lại bất cứ lúc nào. Mỗi thay đổi được trung tâm lưu lại kèm ngày.",
+    "child": "Học viên {name}",
+    "self": "Bạn",
+    "adultBadge": "Từ 18 tuổi",
+    "empty": "Chưa có nội dung nào để thay đổi.",
+    "scopes": {
+      "messages": {
+        "label": "Nhận tin nhắn",
+        "description": "Trung tâm gửi thông báo về lịch học, điểm danh, học phí và nhận xét buổi học qua Zalo hoặc tin nhắn."
+      },
+      "portal": {
+        "label": "Cổng thông tin",
+        "description": "Xem lịch học, điểm danh, kết quả học tập và học phí trên cổng thông tin này."
+      },
+      "portalStudent": {
+        "label": "Cổng thông tin",
+        "description": "Bạn xem lịch học, điểm danh, kết quả học tập và học phí trên cổng thông tin này."
+      },
+      "data_use": {
+        "label": "Sử dụng dữ liệu",
+        "description": "Trung tâm lưu và dùng thông tin để tổ chức việc học, chỉ trong phạm vi trung tâm."
+      }
+    },
+    "dataUseFixed": "Muốn thay đổi nội dung này, vui lòng liên hệ trung tâm.",
+    "granted": "Đã đồng ý",
+    "withdrawn": "Đã rút lại",
+    "notDecided": "Chưa quyết định",
+    "agree": "Đồng ý",
+    "decline": "Không đồng ý",
+    "agreeLabel": "Đồng ý: {scope}, {name}",
+    "declineLabel": "Không đồng ý: {scope}, {name}",
+    "grantedOn": "Đồng ý ngày {date}",
+    "withdrawnOn": "Rút lại ngày {date}",
+    "withdraw": "Rút lại đồng ý",
+    "grantAgain": "Đồng ý lại",
+    "withdrawLabel": "Rút lại đồng ý: {scope}, {name}",
+    "grantAgainLabel": "Đồng ý lại: {scope}, {name}",
+    "messagesWithdrawHint": "Trung tâm sẽ không gửi tin nhắn về học viên này nữa, kể cả tin đang chờ gửi. Mã xác nhận đăng nhập vẫn được gửi.",
+    "messagesWithdrawHintStudent": "Trung tâm sẽ không gửi tin nhắn cho bạn nữa, kể cả tin đang chờ gửi. Mã xác nhận đăng nhập vẫn được gửi.",
+    "toastMessagesWithdrawn": "Đã lưu. Trung tâm sẽ không gửi tin nhắn nữa.",
+    "toastMessagesGranted": "Đã lưu. Trung tâm có thể gửi tin nhắn.",
+    "toastPortalGranted": "Đã lưu. Thông tin học tập hiện lại trên cổng.",
+    "toastPortalWithdrawn": "Đã rút lại đồng ý dùng cổng thông tin cho học viên {name}.",
+    "toastPortalWithdrawnSelf": "Đã rút lại đồng ý dùng cổng thông tin.",
+    "failed": "Chưa lưu được. Vui lòng thử lại.",
+    "hiddenNotice": "Cổng thông tin đang ẩn thông tin của học viên này. Chọn “Đồng ý lại” để xem lại.",
+    "hiddenNoticeSelf": "Cổng thông tin đang ẩn thông tin của bạn. Chọn “Đồng ý lại” để xem lại.",
+    "hiddenNoticeParentOfAdult": "Học viên đã rút lại đồng ý dùng cổng thông tin, nên Phụ huynh không xem được thông tin của học viên này trên cổng.",
+    "adultReadOnlyParent": "Học viên đã đủ 18 tuổi, nên chỉ học viên tự thay đổi được. Phụ huynh chỉ xem.",
+    "adultYou": "Bạn đã đủ 18 tuổi, nên chỉ bạn quyết định các nội dung này.",
+    "adultYouParents": "Nếu bạn rút lại đồng ý dùng cổng thông tin, Phụ huynh của bạn cũng không xem được thông tin của bạn trên cổng.",
+    "confirm": {
+      "titleChild": "Rút lại đồng ý dùng cổng thông tin cho học viên {name}?",
+      "titleSelf": "Rút lại đồng ý dùng cổng thông tin?",
+      "parentSeeNo": "Phụ huynh sẽ không xem được lịch học, điểm danh, kết quả học tập và học phí của học viên này trên cổng.",
+      "selfSeeNo": "Bạn sẽ không xem được lịch học, điểm danh, kết quả học tập và học phí của bạn trên cổng.",
+      "parentsToo": "Phụ huynh của bạn cũng không xem được thông tin của bạn trên cổng.",
+      "kept": "Trung tâm vẫn lưu hồ sơ học tập để tổ chức việc học và vẫn liên hệ khi cần.",
+      "againOk": "Phụ huynh có thể đồng ý lại trong Cài đặt đồng ý, thông tin sẽ hiện lại ngay.",
+      "againOkSelf": "Bạn có thể đồng ý lại trong Cài đặt đồng ý, thông tin sẽ hiện lại ngay.",
+      "lastChild": "Đây là học viên cuối cùng trên tài khoản này, nên Phụ huynh sẽ bị đăng xuất. Muốn dùng lại cổng, vui lòng liên hệ trung tâm.",
+      "lastSelf": "Bạn sẽ bị đăng xuất. Muốn dùng lại cổng, vui lòng liên hệ trung tâm.",
+      "withdraw": "Rút lại đồng ý",
+      "keep": "Giữ nguyên"
+    }
   },
   "staffOnPortalForbidden": {
     "title": "Trang này dành cho phụ huynh và học viên",
@@ -8109,6 +8193,7 @@
       "student_merged": "Gộp hồ sơ học viên trùng",
       "guardian_merged": "Gộp hồ sơ phụ huynh trùng",
       "consent_recorded": "Ghi nhận đồng ý của phụ huynh",
+      "consent_withdrawn": "Rút lại đồng ý",
       "enrolment_created": "Ghi danh học viên vào khóa học",
       "absence_recorded": "Ghi nhận báo nghỉ",
       "absence_deleted": "Xóa báo nghỉ",
