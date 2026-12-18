@@ -20,7 +20,7 @@ export const CLIENT_NAMESPACES: Record<string, readonly string[]> = {
   "dev": ["devOutbox"],
   "l": ["portalLink", "portalSignIn", "ui"],
   "login": ["login", "passwordReset", "staffInvitation", "ui"],
-  "portal": ["errors", "portalAbsence", "portalConsent", "portalHome", "portalSignIn", "shell", "timetable", "ui"],
+  "portal": ["errors", "portalAbsence", "portalConsent", "portalConsentSettings", "portalHome", "portalSignIn", "shell", "timetable", "ui"],
   "teacher": ["assessments", "attendance", "availability", "errors", "leave", "lessonReport", "makeupScheduling", "notifications", "payRates", "placementTests", "shell", "timetable", "trials", "ui"],
   "staff": ["shell", "ui"],
   "staff/approvals": ["errors", "manualDiscounts", "ui"],

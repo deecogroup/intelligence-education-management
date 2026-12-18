@@ -1,9 +1,10 @@
-import { BookOpenIcon, ChevronRightIcon, ClipboardCheckIcon, LogOutIcon, TicketIcon, UserRoundXIcon, type LucideIcon } from "lucide-react";
+import { BookOpenIcon, ChevronRightIcon, ClipboardCheckIcon, LogOutIcon, ShieldCheckIcon, TicketIcon, UserRoundXIcon, type LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { Suspense } from "react";
 import { SectionPlaceholder } from "@/components/shells/section-placeholder";
+import { consentWithdrawalEnabled } from "@/features/consent-withdrawal/flag";
 import { requirePortalConsent } from "@/features/portal-consent/guard";
 import { portalTimetableEnabled } from "@/features/portal-timetable/flag";
 import { CHILD_PARAM, childHref, UUID } from "@/features/portal-timetable/selection";
@@ -33,6 +34,8 @@ const ITEMS: { key: string; path: string; icon: LucideIcon }[] = [
   { key: "results", path: "/portal/learning/results", icon: ClipboardCheckIcon },
   { key: "syllabus", path: "/portal/learning/syllabus", icon: BookOpenIcon },
 ];
+// Behind FEATURE_CONSENT_WITHDRAWAL (#175); the page does not read `?child=`, so no child is passed on.
+const CONSENT_ITEM = { key: "consent", path: "/portal/settings/consent", icon: ShieldCheckIcon };
 
 async function PortalMore({ searchParams }: Pick<PageProps<"/portal/more">, "searchParams">) {
   const session = await requirePortal();
@@ -47,10 +50,10 @@ async function PortalMore({ searchParams }: Pick<PageProps<"/portal/more">, "sea
         {t("title")}
       </h1>
       <ul className="flex flex-col gap-2">
-        {ITEMS.map(({ key, path, icon: Icon }) => (
+        {(consentWithdrawalEnabled() ? [...ITEMS, CONSENT_ITEM] : ITEMS).map(({ key, path, icon: Icon }) => (
           <li key={key}>
             <Link
-              href={keep ? childHref(path, keep) : path}
+              href={keep && key !== "consent" ? childHref(path, keep) : path}
               className="flex min-h-touch items-center gap-3 rounded-lg border bg-card px-4 text-sm font-medium text-card-foreground hover:bg-accent"
               data-testid={`more-${key}`}
             >

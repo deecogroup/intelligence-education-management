@@ -4508,3 +4508,36 @@ export async function deleteMergeFixtures(t: SeedCenter, tag: string): Promise<v
     for (const table of ["audit_log", "record_merge", "message", "consent_record", "student", "guardian", "student_guardian", "enrolment"]) await q.unsafe(`alter table ${table} enable trigger user`);
   });
 }
+
+/**
+ * Consent withdrawal (#175): an adult fixture student's own consent decisions (all three scopes
+ * granted, recorded by staff) and, optionally, a guardian linked to that adult student with a
+ * fresh fake phone. Remove the records with deleteConsent175Of.
+ */
+export async function insertAdultConsents(t: SeedCenter, studentId: string, guardianPhone?: string): Promise<void> {
+  await asOwner(t, async (tx) => {
+    for (const scope of ["messages", "portal", "data_use"]) {
+      await tx.execute(
+        sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id)
+            values (${t.id}, ${studentId}, ${scope}, 'granted', 'staff', 'test-175', ${seedUser(t, "owner").id})`,
+      );
+    }
+    if (guardianPhone) {
+      const [g] = (await tx.execute(
+        sql`insert into guardian (tenant_id, full_name, phone) values (${t.id}, ${"Phụ Huynh Người Lớn (Mẫu)"}, ${guardianPhone}) returning id`,
+      )) as unknown as { id: string }[];
+      await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship, is_primary)
+                           values (${t.id}, ${studentId}, ${g.id}, 'mother', true)`);
+    }
+  });
+}
+
+/** Removes the records of insertAdultConsents (append-only table: the owner's RLS lifted for one transaction). */
+export async function deleteConsent175Of(t: SeedCenter, studentIds: string[]): Promise<void> {
+  if (studentIds.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove test consent records (see .env.example)");
+  await withRlsLifted(ownerUrl, ["consent_record"], async (q) => {
+    await q`delete from consent_record where tenant_id = ${t.id} and student_id in ${q(studentIds)} and wording_version = 'test-175'`;
+  });
+}

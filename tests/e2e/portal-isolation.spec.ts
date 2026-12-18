@@ -55,6 +55,8 @@ const NOT_CHILD_SCOPED: Record<string, string> = {
   "/portal/sign-in": "public sign-in, no session and no child data",
   "/portal/consent":
     "lists only the signed-in account's own children and ignores ?child=",
+  "/portal/settings/consent":
+    "lists only the signed-in account's own children and ignores ?child=",
   "/portal/[section]":
     "static pages above win for every section; the rest is a placeholder without data",
 };
