@@ -56,8 +56,8 @@ export function ConsentSettings({ items }: { items: ChildView[] }) {
           <DialogContent role="alertdialog" data-testid="consent-confirm">
             <DialogHeader>
               <DialogTitle>{confirming.isSelf ? t("confirm.titleSelf") : t("confirm.titleChild", { name: confirming.fullName })}</DialogTitle>
-              <DialogDescription className="sr-only">{t("scopes.portal.label")}</DialogDescription>
             </DialogHeader>
+            <DialogDescription asChild>
             <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
               {(confirming.isSelf
                 ? [t("confirm.selfSeeNo"), t("confirm.parentsToo"), t("confirm.kept"), lastChild ? t("confirm.lastSelf") : t("confirm.againOkSelf")]
@@ -68,6 +68,7 @@ export function ConsentSettings({ items }: { items: ChildView[] }) {
                 </li>
               ))}
             </ul>
+            </DialogDescription>
             <DialogFooter>
               <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirming(null)}>
                 {t("confirm.keep")}
@@ -115,10 +116,11 @@ function ChildCard({
   const portalCopy = c.isSelf ? "scopes.portalStudent" : "scopes.portal";
 
   return (
-    <Card data-testid="consent-settings-child" aria-label={name}>
+    <section data-testid="consent-settings-child" aria-labelledby={`consent-h-${c.studentId}`}>
+    <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base">{name}</h2>
+          <h2 id={`consent-h-${c.studentId}`} className="text-base">{name}</h2>
           {c.isAdult && !c.isSelf && <Badge variant="outline">{t("adultBadge")}</Badge>}
         </CardTitle>
       </CardHeader>
@@ -133,6 +135,9 @@ function ChildCard({
           const label = t(scope === "portal" ? `${portalCopy}.label` : `scopes.${scope}.label`);
           const description = t(scope === "portal" ? `${portalCopy}.description` : `scopes.${scope}.description`);
           const granted = state.decision === "granted";
+          // Portal: on unless withdrawn (the rule eligibility uses), so no decision still offers withdraw.
+          const on = scope === "portal" ? state.decision !== "withdrawn" : granted;
+          const undecidedMessages = scope === "messages" && state.decision === null;
           const editable = c.canChange && scope !== "data_use";
           return (
             <div key={scope} className="flex flex-col gap-2 border-t pt-4 first:border-t-0 first:pt-0" data-testid={`consent-scope-${scope}`}>
@@ -154,20 +159,43 @@ function ChildCard({
                 <p className="text-xs text-muted-foreground">{t(c.isSelf ? "messagesWithdrawHintStudent" : "messagesWithdrawHint")}</p>
               )}
               {scope === "data_use" && <p className="text-xs text-muted-foreground">{t("dataUseFixed")}</p>}
-              {editable && (
+              {editable && undecidedMessages && (
+                <div className="flex flex-col gap-2 md:flex-row">
+                  <Button
+                    type="button"
+                    className="w-full max-md:min-h-touch md:w-auto md:flex-1"
+                    disabled={busy}
+                    aria-label={t("agreeLabel", { scope: label, name })}
+                    onClick={() => onChange(c, "messages", "granted", t("toastMessagesGranted"))}
+                  >
+                    {t("agree")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full max-md:min-h-touch md:w-auto md:flex-1"
+                    disabled={busy}
+                    aria-label={t("declineLabel", { scope: label, name })}
+                    onClick={() => onChange(c, "messages", "withdrawn", t("toastMessagesWithdrawn"))}
+                  >
+                    {t("decline")}
+                  </Button>
+                </div>
+              )}
+              {editable && !undecidedMessages && (
                 <Button
                   type="button"
-                  variant={granted ? "outline" : "default"}
+                  variant={on ? "outline" : "default"}
                   className="w-full max-md:min-h-touch"
                   disabled={busy}
-                  aria-label={t(granted ? "withdrawLabel" : "grantAgainLabel", { scope: label, name })}
+                  aria-label={t(on ? "withdrawLabel" : "grantAgainLabel", { scope: label, name })}
                   onClick={() => {
-                    if (scope === "portal" && granted) return onConfirm();
+                    if (scope === "portal" && on) return onConfirm();
                     if (scope === "portal") return onChange(c, "portal", "granted", t("toastPortalGranted"));
-                    onChange(c, "messages", granted ? "withdrawn" : "granted", t(granted ? "toastMessagesWithdrawn" : "toastMessagesGranted"));
+                    onChange(c, "messages", on ? "withdrawn" : "granted", t(on ? "toastMessagesWithdrawn" : "toastMessagesGranted"));
                   }}
                 >
-                  {t(granted ? "withdraw" : "grantAgain")}
+                  {t(on ? "withdraw" : "grantAgain")}
                 </Button>
               )}
             </div>
@@ -175,5 +203,6 @@ function ChildCard({
         })}
       </CardContent>
     </Card>
+    </section>
   );
 }

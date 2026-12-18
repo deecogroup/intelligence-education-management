@@ -169,3 +169,29 @@ test("a parent sees an adult child read only", async ({ page, baseURL }, info) =
   await noHorizontalScroll(page);
   await shot(page, info, "portal-consent-adult-child");
 });
+
+test("an adult student with no consent rows sees Chưa quyết định, can decline messages and withdraw the portal directly", async ({ page, baseURL }, info) => {
+  // No insertAdultConsents: the student has never decided anything.
+  await portalSignIn(page, baseURL, CENTER_A.label, f!.adult.phone);
+  await page.goto(url(baseURL, PATH));
+  await expect(page.getByTestId("consent-settings-child")).toHaveCount(1);
+  await expect(page.getByTestId("consent-chip-messages")).toHaveText("Chưa quyết định");
+  await expect(page.getByTestId("consent-chip-portal")).toHaveText("Chưa quyết định");
+  // Messages: both choices, never "Đồng ý lại".
+  await expect(page.getByRole("button", { name: "Đồng ý: Nhận tin nhắn, Bạn", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Không đồng ý: Nhận tin nhắn, Bạn" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Đồng ý lại/ })).toHaveCount(0);
+  await noHorizontalScroll(page);
+  await shot(page, info, "portal-consent-undecided");
+
+  await page.getByRole("button", { name: "Không đồng ý: Nhận tin nhắn, Bạn" }).click();
+  await expect(page.getByTestId("consent-chip-messages")).toHaveText("Đã rút lại");
+  await expect(page.getByRole("button", { name: "Đồng ý lại: Nhận tin nhắn, Bạn" })).toBeVisible();
+
+  // Portal: withdraw is offered although nothing was ever granted.
+  await page.getByRole("button", { name: "Rút lại đồng ý: Cổng thông tin, Bạn" }).click();
+  await expect(page.getByTestId("consent-last-warning")).toContainText("Bạn sẽ bị đăng xuất");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Rút lại đồng ý" }).click();
+  await expect(page).toHaveURL(/\/portal\/sign-in/);
+  await expect(page.getByTestId("portal-sign-in-notice")).toBeVisible();
+});
