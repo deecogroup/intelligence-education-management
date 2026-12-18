@@ -12,7 +12,7 @@ import { signIn } from "./sign-in";
 // - AC4: each report downloads as Excel (and writes finance_report.exported, report promotion_usage).
 // - AC5: sales, HR and teachers: not in the menu, 403 on the page.
 // - AC6, AC7: the chart-first pattern (cards with change, trends, breakdowns, branch comparison for several branches only,
-//   folded table equal to the charts), every bar, card and row opens the rows behind it, nothing overflows.
+//   folded table equal to the charts), every month, type, card and row opens the rows behind it, nothing overflows.
 const A = SEED.A;
 const isDesktop = (info: TestInfo) => info.project.name === "desktop";
 const reportUrl = (baseURL: string | undefined, query = "") => centerUrl(baseURL, CENTER_A.label, `/staff/reports/promotions${query}`);
@@ -53,19 +53,18 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
       await expect(page.getByTestId(`promo-kpi-${key}-delta`)).toContainText(/Kỳ trước: 0|so với kỳ trước|Không đổi so với kỳ trước/);
     }
     await expect(page.getByTestId("promo-previous-period")).toHaveCount(1);
-    // One group per month, five series per group (type), three per group (referral step); the current month is marked.
-    await expect(page.locator('[data-testid^="promo-bar-promotion-"]')).toHaveCount(6);
-    await expect(page.locator('[data-testid^="promo-referral-bar-recorded-"]')).toHaveCount(6);
-    for (const type of ["sibling", "early_renewal", "voucher", "manual"]) await expect(page.locator(`[data-testid^="promo-bar-${type}-"]`)).toHaveCount(6);
-    expect(await page.getByTestId("promo-chart").locator('[data-provisional="true"]').count()).toBeGreaterThanOrEqual(1);
-    // The charts equal the cards, to the dong.
-    const sum = async (prefix: string) => (await page.locator(`[data-testid^="${prefix}"]`).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).reduce((n, l) => n + amountOf(l), 0);
+    // One link per month in the money trend (at most three lines in its legend); the current month is marked.
+    await expect(page.locator('[data-testid^="promo-month-"]')).toHaveCount(6);
+    expect(await page.getByTestId("promo-chart-legend").locator("li").count()).toBeLessThanOrEqual(3);
+    await expect(page.getByTestId("promo-chart-current")).toHaveCount(1);
+    // The type breakdown equals the card, to the dong.
     const money = await tileValue(page, "discountVnd");
-    expect(await sum("promo-bar-")).toBe(money);
     if (money > 0) expect((await page.locator('[data-testid^="promo-type-"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).reduce((n, l) => n + amountOf(l), 0)).toBe(money);
     const recorded = await tileValue(page, "recorded");
-    const referralLabels = await page.locator('[data-testid^="promo-referral-bar-recorded-"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-    expect(referralLabels.reduce((n, l) => n + digits((l ?? "").split(": ").pop() ?? ""), 0)).toBe(recorded);
+    if (recorded > 0) {
+      await expect(page.locator('[data-testid^="promo-referral-month-"]')).toHaveCount(6);
+      expect(digits(((await page.getByTestId("promo-funnel-recorded").getAttribute("aria-label")) ?? "").split(": ").pop() ?? "")).toBe(recorded);
+    }
     expect(await tileValue(page, "enrolled")).toBeLessThanOrEqual(recorded);
     expect(await tileValue(page, "rewarded")).toBeLessThanOrEqual(await tileValue(page, "enrolled") || recorded);
     // The folded table equals the cards.
@@ -99,14 +98,19 @@ test("AC3: the owner sees how often each promotion was used and what it gave, ad
   await noOverflow(page);
 });
 
-test("AC7: a month bar, a type, a promotion, a funnel step and a card each open the rows behind them", async ({ page, baseURL }, info) => {
+test("AC7: a month, a type, a promotion, a funnel step and a card each open the rows behind them", async ({ page, baseURL }, info) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(reportUrl(baseURL));
-  // A month and type bar: the discounts list of that month and type.
-  const bar = page.locator('a[data-testid^="promo-bar-promotion-"]').first();
-  await expect(bar).toBeVisible();
-  await bar.click();
-  await expect(page).toHaveURL(/from=(\d{4}-\d{2})&to=\1&type=promotion#promo-detail-discounts/);
+  // A month label: the discounts list of that month.
+  const month = page.locator('a[data-testid^="promo-month-"]').first();
+  await expect(month).toBeVisible();
+  await month.click();
+  await expect(page).toHaveURL(/from=(\d{4}-\d{2})&to=\1#promo-detail-discounts/);
+  await expect(page.getByTestId("promo-detail-discounts")).toBeVisible();
+  await page.goto(reportUrl(baseURL));
+  // A type: the discounts list of that type.
+  await page.getByTestId("promo-type-promotion").click();
+  await expect(page).toHaveURL(/type=promotion#promo-detail-discounts/);
   await expect(page.getByTestId("promo-active-filter")).toContainText("Đang xem: Ưu đãi");
   await expect(page.getByTestId("promo-detail-discounts")).toBeVisible();
   await expect(page.getByTestId("promo-detail-referrals")).toHaveCount(0);
@@ -134,14 +138,14 @@ test("AC7: a month bar, a type, a promotion, a funnel step and a card each open 
 test("AC7: keyboard: the first bar link is reachable by Tab and opens with Enter", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(reportUrl(baseURL));
-  const bar = page.locator('a[data-testid^="promo-bar-promotion-"]').first();
+  const bar = page.locator('a[data-testid^="promo-month-"]').first();
   const id = await bar.getAttribute("data-testid");
   // Tab from the top of the page until the bar link has focus: it is in the tab order.
   await page.locator("body").press("Tab");
   for (let i = 0; i < 300 && (await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? "")) !== id; i++) await page.keyboard.press("Tab");
   await expect(bar).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/type=promotion/);
+  await expect(page).toHaveURL(/#promo-detail-discounts/);
 });
 
 test("the presets set months=, the export link keeps the resolved range", async ({ page, baseURL }) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchGroups, monthlyGroups, promotionCards, promotionDrillHref, rankPromotions, sharePercent } from "./chart";
+import { branchGroups, monthlyGroups, pickTrendSeries, promotionCards, promotionDrillHref, rankPromotions, sharePercent } from "./chart";
 import { buildPromotionModel, emptyFigures, mergeFigures } from "./model";
 import { DISCOUNT_TYPE_SERIES, PROMOTION_CARDS, REFERRAL_SERIES } from "./series";
 
@@ -78,5 +78,26 @@ describe("sharePercent", () => {
   it("is null for a zero total", () => {
     expect(sharePercent(1, 0)).toBeNull();
     expect(sharePercent(1, 3)).toBe(33);
+  });
+});
+
+describe("pickTrendSeries", () => {
+  const g = (f: Partial<Record<(typeof DISCOUNT_TYPE_SERIES)[number]["key"], number>>) => {
+    const figures = emptyFigures();
+    for (const [k, v] of Object.entries(f)) figures.byTypeVnd[k as keyof typeof figures.byTypeVnd] = v;
+    return { key: "m", figures };
+  };
+  it("keeps at most three series of similar size, the largest first by total, in registry order", () => {
+    const { shown, dropped } = pickTrendSeries(DISCOUNT_TYPE_SERIES, [g({ promotion: 100, sibling: 90, voucher: 80, manual: 70, early_renewal: 60 })]);
+    expect(shown.map((s) => s.key)).toEqual(["promotion", "sibling", "voucher"]);
+    expect(dropped.map((s) => s.key)).toEqual(["early_renewal", "manual"]);
+  });
+  it("drops a series under a fifth of the largest peak", () => {
+    const { shown, dropped } = pickTrendSeries(DISCOUNT_TYPE_SERIES, [g({ promotion: 1_000_000, manual: 150_000 })]);
+    expect(shown.map((s) => s.key)).toEqual(["promotion"]);
+    expect(dropped.map((s) => s.key)).toEqual(["manual"]);
+  });
+  it("nothing when all zero", () => {
+    expect(pickTrendSeries(DISCOUNT_TYPE_SERIES, [g({})])).toEqual({ shown: [], dropped: [] });
   });
 });

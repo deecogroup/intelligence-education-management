@@ -40,6 +40,8 @@ function render(opts: { showBranch: boolean; branchList?: typeof branches }) {
         showBranch={opts.showBranch}
         view={{ branchId: null, from: "2026-05", to: "2026-06" }}
         currentMonth="2026-06"
+        tableOpen={false}
+        tableHref="#promo-data"
         tables={<PromotionTables rows={m.rows} total={m.total} promotions={promotions} currentMonth="2026-06" />}
       />
     </NextIntlClientProvider>,
@@ -57,18 +59,23 @@ describe("PromotionCharts", () => {
     expect(html).toContain("Giảm giá: 1.550.000");
     expect(html).toContain("Tăng");
   });
-  it("opens the rows behind a bar, a card, a funnel step and a promotion; a zero bar is not a link", () => {
-    expect(html).toContain("/staff/reports/promotions?from=2026-05&amp;to=2026-05&amp;type=promotion#promo-detail-discounts");
+  it("opens the rows behind a month, a type, a funnel step, a promotion and a card; a month without a value is not a link", () => {
+    expect(html).toContain("/staff/reports/promotions?from=2026-05&amp;to=2026-05#promo-detail-discounts");
+    expect(html).toContain("type=promotion#promo-detail-discounts");
     expect(html).toContain("ref=enrolled#promo-detail-referrals");
     expect(html).toContain(`promotion=${PROMO}#promo-detail-discounts`);
     expect(html).toContain(`branch=${B1}`);
-    expect(has(html, "promo-bar-sibling-2026-05")).toBe(true);
-    expect(html).not.toMatch(/<a[^>]*data-testid="promo-bar-sibling-2026-05"/);
-    expect(html).toMatch(/<a[^>]*data-testid="promo-bar-promotion-2026-05"/);
+    expect(html).toMatch(/<a[^>]*data-testid="promo-month-2026-05"/);
   });
-  it("names every bar with its full amount and marks the unfinished month", () => {
-    expect(html).toContain("Tháng 5/2026, Ưu đãi chung: 1.250.000");
+  it("names every month with its full amounts, marks the unfinished month and keeps at most three lines", () => {
+    expect(html).toContain("Tháng 5/2026: Ưu đãi chung 1.250.000");
     expect(html).toContain("Tháng hiện tại chưa kết thúc");
+    expect(html).toContain('data-testid="promo-chart-legend"');
+    expect((html.match(/data-testid="promo-chart-legend"[\s\S]*?<\/ul>/)?.[0].match(/<li[ >]/g) ?? []).length).toBeLessThanOrEqual(3);
+  });
+  it("keeps the standard type label and the referral counting note in the panel help", () => {
+    expect(html).toContain("Ưu đãi chung là các ưu đãi áp dụng khi ghi danh");
+    expect(html).toContain("Tính theo tháng ghi nhận giới thiệu");
   });
   it("the folded table holds the same totals to the đồng", () => {
     expect(html).toContain("1.550.000");

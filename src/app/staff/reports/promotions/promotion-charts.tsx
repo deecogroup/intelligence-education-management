@@ -2,11 +2,11 @@ import { useTranslations } from "next-intl";
 import { BarList, type BarListItem } from "@/components/charts/bar-list";
 import { DashboardPanel, PanelGrid } from "@/components/charts/dashboard-panel";
 import { changeText, compactVnd, type PeriodChange } from "@/components/charts/figures";
-import { GroupedBars, type ChartGroup, type ChartSeries } from "@/components/charts/grouped-bars";
 import { deltaTone, KpiRow, KpiTile, type KpiDelta } from "@/components/charts/kpi-tile";
+import { TrendLine, type LineStyle, type MarkerShape, type TrendLineGroup, type TrendLineSeries } from "@/components/charts/trend-line";
 import { monthsBetween } from "@/features/finance-reports/cash-params";
 import { previousMonthRange } from "@/features/finance-reports/pay-commission-chart";
-import { branchGroups, monthlyGroups, promotionCards, promotionDrillHref, rankPromotions, sharePercent } from "@/features/promotion-reports/chart";
+import { branchGroups, monthlyGroups, pickTrendSeries, promotionCards, promotionDrillHref, rankPromotions, sharePercent } from "@/features/promotion-reports/chart";
 import { DISCOUNT_TYPES, emptyFigures, mergeFigures, type PromotionFigures, type PromotionRow, type PromotionUse } from "@/features/promotion-reports/model";
 import { DISCOUNT_TYPE_SERIES, REFERRAL_SERIES, type PromotionCard } from "@/features/promotion-reports/series";
 import { formatVnd } from "@/lib/format/money";
@@ -21,7 +21,7 @@ const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 const TOP_PROMOTIONS = 5;
 type View = { branchId: string | null; from: string; to: string };
 
-export function PromotionCharts({ rows, total, previous, promotions, branches, showBranch, view, currentMonth, tables }: { rows: PromotionRow[]; total: PromotionFigures; previous: PromotionFigures; promotions: PromotionUse[]; branches: { id: string; name: string }[]; showBranch: boolean; view: View; currentMonth: string; tables: React.ReactNode }) {
+export function PromotionCharts({ rows, total, previous, promotions, branches, showBranch, view, currentMonth, tables, tableHref, tableOpen }: { rows: PromotionRow[]; total: PromotionFigures; previous: PromotionFigures; promotions: PromotionUse[]; branches: { id: string; name: string }[]; showBranch: boolean; view: View; currentMonth: string; tables: React.ReactNode; tableHref: string; tableOpen: boolean }) {
   const t = useTranslations("promotionReport");
   const r = useTranslations("reportDashboard");
   const monthText = (m: string) => t("monthLabel", { month: Number(m.slice(5)), year: m.slice(0, 4) });
@@ -56,8 +56,9 @@ export function PromotionCharts({ rows, total, previous, promotions, branches, s
         key={c.key}
         testId={`promo-kpi-${c.key}`}
         label={label(c.key)}
+        note={c.drill === "referrals" ? t("tiles.referralNote") : undefined}
         value={cardText(c, cv.value)}
-        valueFull={t("tiles.tileName", { label: label(c.key), amount: cardFull(c, cv.value) })}
+        valueFull={t("tiles.tileName", { label: t(`tiles.full.${c.key}`), amount: cardFull(c, cv.value) })}
         delta={delta(c, cv.change)}
         spark={spark.length >= 2 ? spark : undefined}
         sparkLabel={spark.length >= 2 ? r("sparkSummary", { count: spark.length, from: cardText(c, spark[0]), to: cardText(c, spark[spark.length - 1]) }) : undefined}
@@ -75,47 +76,48 @@ export function PromotionCharts({ rows, total, previous, promotions, branches, s
     );
   };
 
-  const monthGroup = (key: string): Pick<ChartGroup, "key" | "label" | "shortLabel" | "note"> => ({
-    key,
-    label: monthText(key),
-    shortLabel: t(key === months[0] || key.endsWith("-01") ? "charts.monthTinyYear" : "charts.monthTiny", { month: Number(key.slice(5)), year: key.slice(2, 4) }),
-    note: open(key) ? t("charts.currentMonthOpen") : undefined,
+  // Trends: at most three series of similar size and one unit per chart (report-dashboards.md section 4). The money trend
+  // shows the leading discount types; the smaller ones stay in the "by type" panel. Each month label is one link to that month's rows.
+  const LOOKS: { line: LineStyle; marker: MarkerShape }[] = [
+    { line: "solid", marker: "circle" },
+    { line: "dashed", marker: "square" },
+    { line: "dotted", marker: "diamond" },
+  ];
+  const monthTiny = (key: string) => {
+    const many = months.length > 8;
+    return t(many ? "charts.monthNumber" : key === months[0] || key.endsWith("-01") ? "charts.monthTinyYear" : "charts.monthTiny", { month: Number(key.slice(5)), year: key.slice(2, 4) });
+  };
+  const moneyPick = pickTrendSeries(DISCOUNT_TYPE_SERIES, monthly);
+  const moneyLines: TrendLineSeries[] = moneyPick.shown.map((s, i) => ({ key: s.key, label: t(`types.${s.key}`), color: s.color, ...LOOKS[i], area: i === 0 }));
+  const moneyGroups: TrendLineGroup[] = monthly.map((g) => {
+    const note = open(g.key) ? t("charts.currentMonthOpen") : undefined;
+    const monthTotal = g.figures.discountVnd;
+    return {
+      key: g.key,
+      shortLabel: monthTiny(g.key),
+      note,
+      current: open(g.key),
+      href: promotionDrillHref("discounts", monthTotal, view, { month: g.key }),
+      ariaLabel: `${monthText(g.key)}: ${moneyPick.shown.map((s) => t("charts.pointLabel", { series: t(`types.${s.key}`), amount: formatVnd(s.value(g.figures)) })).join("; ")}${note ? `. ${note}` : ""}`,
+      testId: `promo-month-${g.key}`,
+      points: moneyPick.shown.map((s) => ({ seriesKey: s.key, value: s.value(g.figures), valueText: short(s.value(g.figures)), provisional: open(g.key) })),
+    };
   });
-  // Money trend: discounts by type per month.
-  const typeSeries: ChartSeries[] = DISCOUNT_TYPE_SERIES.map((s) => ({ key: s.key, label: t(`types.${s.key}`), shortLabel: t(`types.${s.key}`), color: s.color, pattern: s.pattern }));
-  const typeGroups: ChartGroup[] = monthly.map((g) => ({
-    ...monthGroup(g.key),
-    cells: DISCOUNT_TYPE_SERIES.map((s) => {
-      const value = s.value(g.figures);
-      return {
-        seriesKey: s.key,
-        value,
-        valueText: short(value),
-        href: promotionDrillHref("discounts", value, view, { month: g.key, type: s.key }),
-        ariaLabel: t(open(g.key) ? "charts.cellLabelOpen" : "charts.cellLabel", { scope: monthText(g.key), series: t(`types.${s.key}`), amount: formatVnd(value), note: t("charts.currentMonthOpen") }),
-        testId: `promo-bar-${s.key}-${g.key}`,
-        provisional: open(g.key),
-      };
-    }),
-  }));
-  // Referral trend: counts per month and step.
-  const stepSeries: ChartSeries[] = REFERRAL_SERIES.map((s) => ({ key: s.key, label: t(`steps.${s.key}`), shortLabel: t(`steps.${s.key}`), color: s.color, pattern: s.pattern }));
-  const stepGroups: ChartGroup[] = monthly.map((g) => ({
-    ...monthGroup(g.key),
-    cells: REFERRAL_SERIES.map((s) => {
-      const value = s.value(g.figures);
-      return {
-        seriesKey: s.key,
-        value,
-        valueText: number.format(value),
-        href: promotionDrillHref("referrals", value, view, { month: g.key, ref: s.key }),
-        ariaLabel: t(open(g.key) ? "charts.countLabelOpen" : "charts.countLabel", { scope: monthText(g.key), series: t(`steps.${s.key}`), count: value, note: t("charts.currentMonthOpen") }),
-        testId: `promo-referral-bar-${s.key}-${g.key}`,
-        provisional: open(g.key),
-      };
-    }),
-  }));
-
+  const stepPick = pickTrendSeries(REFERRAL_SERIES, monthly);
+  const stepLines: TrendLineSeries[] = stepPick.shown.map((s, i) => ({ key: s.key, label: t(`steps.${s.key}`), color: s.color, ...LOOKS[i], area: i === 0 }));
+  const stepGroups: TrendLineGroup[] = monthly.map((g) => {
+    const note = open(g.key) ? t("charts.currentMonthOpen") : undefined;
+    return {
+      key: g.key,
+      shortLabel: monthTiny(g.key),
+      note,
+      current: open(g.key),
+      href: g.figures.recorded > 0 ? promotionDrillHref("referrals", g.figures.recorded, view, { month: g.key }) : null,
+      ariaLabel: `${monthText(g.key)}: ${stepPick.shown.map((s) => t("charts.countPointLabel", { series: t(`steps.${s.key}`), count: s.value(g.figures) })).join("; ")}${note ? `. ${note}` : ""}`,
+      testId: `promo-referral-month-${g.key}`,
+      points: stepPick.shown.map((s) => ({ seriesKey: s.key, value: s.value(g.figures), valueText: number.format(s.value(g.figures)), provisional: open(g.key) })),
+    };
+  });
   // Breakdowns.
   const typeItems: BarListItem[] = DISCOUNT_TYPES.filter((ty) => total.byTypeVnd[ty] > 0).map((ty) => {
     const amount = total.byTypeVnd[ty];
@@ -160,6 +162,11 @@ export function PromotionCharts({ rows, total, previous, promotions, branches, s
           })
           .sort((a, b) => b.value - a.value)
       : [];
+  const tableLink = (
+    <a href={tableHref} className="inline-flex min-h-touch items-center rounded-md px-1 text-sm font-medium text-primary-text underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8">
+      {t("charts.showTable")}
+    </a>
+  );
   const hasDiscounts = total.discountVnd > 0;
   const hasReferrals = total.recorded > 0;
 
@@ -167,29 +174,36 @@ export function PromotionCharts({ rows, total, previous, promotions, branches, s
     <>
       <KpiRow testId="promo-totals">{cards.map(tileNode)}</KpiRow>
 
-      <>
-        <DashboardPanel
-          testId="promo-trend"
-          title={t("charts.trendTitle")}
-          subtitle={t("period", { from: shortMonth(view.from), to: shortMonth(view.to) })}
-          helpLabel={r("help")}
-          help={<p data-testid="promo-previous-period">{t("charts.previousPeriod", { from: shortMonth(prev.from), to: shortMonth(prev.to) })}</p>}
-        >
-          <GroupedBars series={typeSeries} groups={typeGroups} layout="columns-from-lg" caption={t("charts.trendCaption")} testId="promo-chart" framed={false} />
-        </DashboardPanel>
-        <DashboardPanel testId="promo-referral-trend" title={t("charts.referralTrendTitle")} subtitle={t("period", { from: shortMonth(view.from), to: shortMonth(view.to) })}>
-          <GroupedBars series={stepSeries} groups={stepGroups} layout="columns-from-lg" caption={t("charts.referralTrendCaption")} testId="promo-referral-chart" framed={false} />
-        </DashboardPanel>
-      </>
+      <DashboardPanel
+        testId="promo-trend"
+        title={t("charts.trendTitle")}
+        subtitle={t("charts.trendSubtitle", { from: shortMonth(view.from), to: shortMonth(view.to) })}
+        helpLabel={r("help")}
+        help={
+          <div className="flex flex-col gap-2">
+            <p data-testid="promo-previous-period">{t("charts.previousPeriod", { from: shortMonth(prev.from), to: shortMonth(prev.to) })}</p>
+            <p>{t("charts.standardTypeHint")}</p>
+            {moneyPick.dropped.length > 0 ? <p>{t("charts.droppedTypes", { types: moneyPick.dropped.map((s) => t(`types.${s.key}`)).join(", ") })}</p> : null}
+          </div>
+        }
+        actions={tableLink}
+      >
+        {moneyLines.length > 0 ? <TrendLine series={moneyLines} groups={moneyGroups} axisText={short} caption={t("charts.trendCaption")} testId="promo-chart" /> : <p className="text-sm text-muted-foreground">{t("charts.noDiscounts")}</p>}
+      </DashboardPanel>
 
       <PanelGrid>
+        {hasReferrals ? (
+          <DashboardPanel testId="promo-referral-trend" title={t("charts.referralTrendTitle")} subtitle={t("charts.referralTrendSubtitle", { from: shortMonth(view.from), to: shortMonth(view.to) })} helpLabel={r("help")} help={<p>{t("charts.referralNote")}</p>}>
+            <TrendLine series={stepLines} groups={stepGroups} axisText={(v) => number.format(v)} caption={t("charts.referralTrendCaption")} testId="promo-referral-chart" />
+          </DashboardPanel>
+        ) : null}
         {hasDiscounts ? (
-          <DashboardPanel testId="promo-types" title={t("charts.typeTitle")} subtitle={t("charts.typeSubtitle")}>
+          <DashboardPanel testId="promo-types" title={t("charts.typeTitle")} subtitle={t("charts.typeSubtitle")} helpLabel={r("help")} help={<p>{t("charts.standardTypeHint")}</p>}>
             <BarList framed={false} items={typeItems} caption={t("charts.typeCaption")} testId="promo-chart-types" />
           </DashboardPanel>
         ) : null}
         {hasReferrals ? (
-          <DashboardPanel testId="promo-funnel" title={t("charts.funnelTitle")} subtitle={t("charts.funnelSubtitle")}>
+          <DashboardPanel testId="promo-funnel" title={t("charts.funnelTitle")} subtitle={t("charts.funnelSubtitle")} helpLabel={r("help")} help={<p>{t("charts.referralNote")}</p>}>
             <BarList framed={false} items={funnelItems} caption={t("charts.funnelCaption")} testId="promo-chart-funnel" />
           </DashboardPanel>
         ) : null}
@@ -210,7 +224,7 @@ export function PromotionCharts({ rows, total, previous, promotions, branches, s
         ) : null}
       </PanelGrid>
 
-      <details className="group scroll-mt-4 rounded-xl border bg-card p-3 shadow-sm lg:p-5" data-testid="promo-data">
+      <details id="promo-data" open={tableOpen} className="group scroll-mt-4 rounded-xl border bg-card p-3 shadow-sm lg:p-5" data-testid="promo-data">
         <summary className="min-h-touch cursor-pointer text-sm font-medium text-primary-text lg:min-h-8">{t("charts.showTable")}</summary>
         <div className="flex flex-col gap-6 pt-2">{tables}</div>
       </details>

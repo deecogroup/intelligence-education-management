@@ -57,3 +57,20 @@ export function rankPromotions(uses: readonly PromotionUse[], by: "timesUsed" | 
 export function sharePercent(value: number, total: number): number | null {
   return total > 0 ? Math.round((value * 100) / total) : null;
 }
+
+export const SIMILAR_MAGNITUDE = 5;
+export const MAX_TREND_LINES = 3;
+
+/**
+ * The series that share one trend (docs/design/report-dashboards.md section 4: at most three, similar size, one unit):
+ * those whose monthly peak is at least a fifth of the highest peak, the largest total first, the first three. The rest
+ * stay in the breakdown panels. None when nothing happened.
+ */
+export function pickTrendSeries<S extends { key: string; value: (f: PromotionFigures) => number }>(series: readonly S[], groups: readonly ValueGroup[]): { shown: S[]; dropped: S[] } {
+  const stats = series.map((s) => ({ s, peak: Math.max(0, ...groups.map((g) => s.value(g.figures))), total: groups.reduce((n, g) => n + s.value(g.figures), 0) }));
+  const top = Math.max(0, ...stats.map((x) => x.peak));
+  if (top === 0) return { shown: [], dropped: [] };
+  const similar = stats.filter((x) => x.peak > 0 && x.peak * SIMILAR_MAGNITUDE >= top).sort((a, b) => b.total - a.total || series.indexOf(a.s) - series.indexOf(b.s));
+  const shown = similar.slice(0, MAX_TREND_LINES).map((x) => x.s);
+  return { shown: series.filter((s) => shown.includes(s)), dropped: stats.filter((x) => x.peak > 0 && !shown.includes(x.s)).map((x) => x.s) };
+}
