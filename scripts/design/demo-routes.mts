@@ -116,6 +116,9 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   #175 "Rút lại đồng ý" (ADR 0010 section 5), FEATURE_CONSENT_WITHDRAWAL: portal Thêm > Cài đặt đồng ý
  *   (parent with two children, confirmation before withdrawing portal access, the last-child sign-out, an adult
  *   student, a parent viewing an adult child read-only) and the staff student profile section with its form.
+ *   #163 "Cần duyệt" (FEATURE_OWNER_APPROVALS), `scripts/design/demo-approvals.mts`: the owner's phone inbox of waiting
+ *   approvals (discount, refund, commission statement, pay statement, promotion draft), item detail with approve /
+ *   change amount / decline with note, result states, empty and no-access states.
  */
 export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | "owner"; viewport: "phone" | "desktop" }[] = [
   { issue: 175, path: "/design/175/portal-more", role: "parent", viewport: "phone" },
@@ -132,6 +135,28 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 175, path: "/design/175/staff-student", role: "owner", viewport: "desktop" },
   { issue: 175, path: "/design/175/staff-consent-form", role: "owner", viewport: "desktop" },
   { issue: 175, path: "/design/175/staff-consent-form-error", role: "owner", viewport: "desktop" },
+  { issue: 163, path: "/design/163/inbox", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/inbox-refund", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/detail-discount", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/discount-change", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/discount-change-error", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/discount-decline", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/discount-decline-error", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/detail-refund", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/refund-approve", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/refund-decline", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/detail-commission", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/detail-pay", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/detail-promotion", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-approved", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-changed", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-declined", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-approved-refund", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-approved-commission", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-approved-pay", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-activated", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/empty", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/no-access", role: "owner", viewport: "phone" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
