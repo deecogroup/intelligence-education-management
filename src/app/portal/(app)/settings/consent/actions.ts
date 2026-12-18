@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { anonymousContext, withTenant } from "@/db";
 import { consentWithdrawalEnabled } from "@/features/consent-withdrawal/flag";
 import { changeConsent } from "@/features/consent-withdrawal/service";
+import { portalConsentPending } from "@/features/portal-consent/guard";
 import { audit, auditRequestFromHeaders } from "@/lib/audit";
 import { PORTAL_SIGN_IN_PATH } from "@/lib/auth/config";
 import { requirePortal } from "@/lib/auth/portal";
@@ -19,6 +20,9 @@ import { fail, type Result } from "@/lib/errors";
 export async function changeConsentAction(input: unknown): Promise<Result<{ changed: boolean }>> {
   const session = await requirePortal();
   if (!consentWithdrawalEnabled()) return fail("not_found");
+  // The page redirects to the consent screen (#45) first; a direct post is refused the same way,
+  // so no decision is recorded before the parent has answered the first consent screen (AC4).
+  if (await portalConsentPending(session)) return fail("portal.consent_pending");
   const request = auditRequestFromHeaders(await headers());
   const ctx = anonymousContext(session.tenantId);
   const result = await withTenant(ctx, (tx) => changeConsent(tx, session, input, request));

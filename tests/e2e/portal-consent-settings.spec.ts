@@ -13,8 +13,9 @@ import { PORTAL_COOKIE, grantPortalConsentIfAsked, portalSignIn, unknownFakePhon
 import { randomTestIp } from "./sign-in";
 
 // Issue #175: Portal > Thêm > Cài đặt đồng ý (FEATURE_CONSENT_WITHDRAWAL=on in playwright.config.ts;
-// a second server on the next port runs with it off). Each test makes its own family (fixture of
-// #44) so seeded data is never touched. SHOTS_DIR saves screenshots of the real screens.
+// the flag-off paths are unit tests next to the page: settings/consent/flag-off.test.ts). Each test
+// makes its own family (fixture of #44) so seeded data is never touched. SHOTS_DIR saves
+// screenshots of the real screens.
 
 const B1 = SEED.A.branches[0].id;
 const COURSE = SEED.A.records.courses.find((c) => c.branchIds.includes(B1))!;
@@ -167,17 +168,4 @@ test("a parent sees an adult child read only", async ({ page, baseURL }, info) =
   await expect(c.getByRole("button")).toHaveCount(0);
   await noHorizontalScroll(page);
   await shot(page, info, "portal-consent-adult-child");
-});
-
-test("with the flag off the page is not found and the Thêm menu has no entry", async ({ page }, info) => {
-  test.skip(!!process.env.E2E_BASE_URL, "needs the second server of playwright.config.ts (flag off)");
-  const offBase = `http://localhost:${Number(process.env.PORT ?? 3000) + 1}`;
-  await page.goto(centerUrl(offBase, CENTER_A.label, "/portal/sign-in"));
-  await portalSignIn(page, offBase, CENTER_A.label, f!.adult.phone);
-  await page.goto(centerUrl(offBase, CENTER_A.label, "/portal/more"));
-  await expect(page.getByTestId("more-sign-out")).toBeVisible();
-  await expect(page.getByTestId("more-consent")).toHaveCount(0);
-  await page.goto(centerUrl(offBase, CENTER_A.label, PATH));
-  await expect(page.getByText("Không tìm thấy trang")).toBeVisible();
-  void info;
 });

@@ -512,7 +512,7 @@ app_portal_change_consent(p_portal_account_id uuid, p_student_id uuid, p_scope t
 - Audit: new action `consent.withdrawn` (no restricted family, like `consent.recorded`).
 - Rollback `drizzle/down/0154_consent_withdrawal.sql` refuses while a staff note, a student's own
   portal row or a `consent.withdrawn` entry exists, then restores 0009's eligibility, 0020's
-  insert rule and 0152's (data export) audit list verbatim.
+  insert rule and 0153's (merging records) audit list verbatim.
 
 **Contract for the builder (#175).** Slice B owns the portal side, behind `FEATURE_CONSENT_WITHDRAWAL`
 (`src/lib/env.ts`, `off | on`, default `off`, added to `.env.example`; `consentWithdrawalEnabled()`
