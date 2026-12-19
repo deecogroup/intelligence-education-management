@@ -16,6 +16,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
+import { cancelRoomBooking } from "@/features/room-bookings/service";
 import { writeAudit } from "@/lib/audit";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
@@ -311,6 +312,17 @@ describe("the booking of a placement test", () => {
       cancel: "ok",
       otherPurpose: "ok",
     });
+  });
+});
+
+describe("cancelRoomBooking under a result", () => {
+  it("refuses with placement_tests.has_result (a plain refusal, not a thrown database error)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const t = await lead1Test(tx, T1.id);
+      await addResult(tx, B1, LEAD1.id, t.testId);
+      return cancelRoomBooking({ tx }, ctx("owner") as Parameters<typeof cancelRoomBooking>[1], { id: t.bookingId, version: 1 });
+    });
+    expect(r).toMatchObject({ ok: false, error: { code: "placement_tests.has_result" } });
   });
 });
 
