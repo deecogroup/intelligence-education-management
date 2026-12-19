@@ -22,6 +22,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //   FEATURE_MANUAL_DISCOUNTS (#147): Owner → Approvals /staff/approvals (menu "Duyệt giảm giá"; listed as a seed; filter links keep a query, so the crawl captures the default "Chờ duyệt" list), the card "Giảm giá ngoài chính sách" of an enrolment /staff/students/:id/enrolments/:id with its "Giá chờ duyệt" badge and the flag on the payment schedule, and the three item texts on /staff/notifications. The dialogs "Đề xuất giảm giá" and "Quyết định đề xuất giảm giá" are not routes, so the PR screenshots show them. The demo workflow runs scripts/design/demo-manual-discounts.mts first (demo database only): three fake requests at the first branch (one waiting, one approved for less than asked, one declined with a note).
   //   FEATURE_PROMOTION_REPORTS (#166): Reports → Promotions /staff/reports/promotions (menu "Ưu đãi và giới thiệu", owner; listed as a seed): the discount trend (top types, at most three lines), the referral trend and funnel, promotions by times used and by total discount, the folded tables and the lists behind them. The shared seed has the promotion discounts and referrals; the voucher and manual lines come from demo-vouchers.mts and demo-manual-discounts.mts, which the demo workflow runs first. The drill-down filters (`type`, `promotion`, `ref`) are query variants of the same page, so the crawl keeps only the default view; the PR screenshots show a drill-down too.
   //   FEATURE_OWNER_APPROVALS (#163): Owner → "Cần duyệt" /staff/approvals/m (menu "Cần duyệt"; listed as a seed), the owner's phone inbox of waiting discounts, refunds, commission and pay statements and promotion drafts, and each item's decision screen /staff/approvals/m/:type/:id (reached by the rows; the crawl keeps three per type). The buttons open dialogs (amount, note, refund method and date) that are not routes, so the PR screenshots show them. The shared demo data has the one waiting discount request of demo-manual-discounts.mts, so the list is short; the design-only pages under /design/163 (below) show the full inbox until the demo data has every kind.
+  //   FEATURE_OWNER_ALERTS (#161): Settings → Cảnh báo /staff/settings/alerts (menu "Cảnh báo" under Cài đặt, owner only; listed as a seed), the alert panel "Cảnh báo cần chú ý" at the top of /staff/overview/money and /staff/overview/students and the alert items on /staff/notifications. The shared seed opens a class-under-minimum alert at each branch and an approvals-waiting alert, with their bell items, so the panel and the bell are not empty; the other four alerts need history the demo data does not have, so the reviewed design pages /design/161/* (below) show all six. The demo has no branch manager role: the manager's view is on /design/161/overview-manager and in the Playwright test.
   //   FEATURE_RECORD_MERGE (#171): "Gộp hồ sơ" on a student's profile and "Gộp phụ huynh" on each parent card, owner only here (the demo has no branch manager role). The demo workflow runs scripts/design/demo-record-merge.mts first (demo database only): it adds a fake kept student and its duplicate at the first branch (fixed ids 00000000-0000-4000-8171-0000000000{01,02}) with their own parents ({11,12}, different phones), and both are seeds below. Saved pages: the picker `/staff/students/:id/merge`, the side-by-side view of the two students (`?with=`, saved as `/staff/students/:id/merge/compare-student`) and of the two parents with the phone conflict that must be chosen (`?parent=&other=`, saved as `/staff/students/:id/merge/compare-parent`, see QUERY_VARIANTS). The confirm dialog and the result need a click and a save, so they are not routes: the PR screenshots show them.
   //   FEATURE_WEEKLY_CALENDAR (#140): /staff/schedule (menu "Lịch học"), the weekly calendar; the crawl keeps no query, so it captures the default (room) view; the PR screenshots show all three.
   //   FEATURE_TEACHER_AVAILABILITY (#103): /teacher/availability, /staff/teachers/availability and
@@ -52,7 +53,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge"],
+    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/alerts", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge"],
     prefixes: ["/staff"],
   },
   teacher: {
@@ -119,6 +120,11 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   #175 "Rút lại đồng ý" (ADR 0010 section 5), FEATURE_CONSENT_WITHDRAWAL: portal Thêm > Cài đặt đồng ý
  *   (parent with two children, confirmation before withdrawing portal access, the last-child sign-out, an adult
  *   student, a parent viewing an adult child read-only) and the staff student profile section with its form.
+ *   #161 "Cảnh báo" (FEATURE_OWNER_ALERTS), `scripts/design/demo-owner-alerts.mts`: Settings → Cảnh báo (six alerts with
+ *   their thresholds and "Kế toán xem được cảnh báo", plus the out-of-range error), the alert panel on the owner's overview
+ *   (owner, branch manager, none open) and the alert item in the bell list. The real screens exist behind the flag and the
+ *   demo workflow turns it on (the seed has open alerts, so /staff/settings/alerts, the panel on /staff/overview/money and
+ *   the bell items on /staff/notifications are captured too); these pages are the reviewed design.
  *   #163 "Cần duyệt" (FEATURE_OWNER_APPROVALS), `scripts/design/demo-approvals.mts`: the owner's phone inbox of waiting
  *   approvals (discount, refund, commission statement, pay statement, promotion draft), item detail with approve /
  *   change amount / decline with note, result states, empty and no-access states.
@@ -160,6 +166,13 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 163, path: "/design/163/done-activated", role: "owner", viewport: "phone" },
   { issue: 163, path: "/design/163/empty", role: "owner", viewport: "phone" },
   { issue: 163, path: "/design/163/no-access", role: "owner", viewport: "phone" },
+  // #161 owner alerts: every page is responsive and meant to be looked at at 375 px and at 1280 px.
+  { issue: 161, path: "/design/161/settings", role: "owner", viewport: "desktop" },
+  { issue: 161, path: "/design/161/settings-error", role: "owner", viewport: "desktop" },
+  { issue: 161, path: "/design/161/overview", role: "owner", viewport: "desktop" },
+  { issue: 161, path: "/design/161/overview-manager", role: "owner", viewport: "phone" },
+  { issue: 161, path: "/design/161/overview-none", role: "owner", viewport: "desktop" },
+  { issue: 161, path: "/design/161/bell", role: "owner", viewport: "phone" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
