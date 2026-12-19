@@ -8,10 +8,10 @@ export const NOT_FOUND_PATH = "/__not-found";
 
 /**
  * Pages that belong to the product, not to a center: served only on the root domain and
- * "not found" on every center subdomain. `/design-system` is the internal component showcase
+ * "not found" on every center subdomain. `/design-system` is the internal component showcase (with the design-only page `/design-system/room-booking`, #477)
  * (generated sample data only, `noindex`); it never shows tenant data.
  */
-export const APEX_ONLY_PATHS: ReadonlySet<string> = new Set(["/design-system"]);
+export const APEX_ONLY_PATHS: ReadonlySet<string> = new Set(["/design-system", "/design-system/room-booking"]);
 
 /**
  * Paths served on the root domain (no center). Everything else there is "not found", including
