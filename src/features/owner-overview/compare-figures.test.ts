@@ -18,9 +18,9 @@ describe("COMPARE_FIGURES", () => {
     expect(figureByKey(DEFAULT_FIGURE)).toBeDefined();
   });
 
-  it("marks leavers, refunds, overdue and outstanding as lower-is-better (defaults row 384)", () => {
+  it("marks leavers, refunds, discounts, overdue and outstanding as lower-is-better (defaults row 384)", () => {
     const lower = COMPARE_FIGURES.filter((f) => f.better === "lower").map((f) => f.key).sort();
-    expect(lower).toEqual(["left", "outstandingVnd", "overdueVnd", "refundVnd"]);
+    expect(lower).toEqual(["discountVnd", "left", "outstandingVnd", "overdueVnd", "refundVnd"]);
   });
 
   it("has no commission, pay or margin figure", () => {

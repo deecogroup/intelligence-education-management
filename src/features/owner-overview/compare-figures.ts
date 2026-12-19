@@ -66,7 +66,7 @@ export const COMPARE_FIGURES: readonly CompareFigure[] = [
   money("receivedNotEarnedVnd", "higher", (f) => f.receivedNotEarnedVnd, "earned"),
   money("outstandingVnd", "lower", (f) => f.outstandingVnd, "earned"),
   money("refundVnd", "lower", (f) => f.refundVnd, "refunds"),
-  money("discountVnd", "higher", (f) => f.discountVnd, null),
+  money("discountVnd", "lower", (f) => f.discountVnd, null),
   {
     key: "overdueVnd",
     section: "money",

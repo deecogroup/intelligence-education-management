@@ -9146,7 +9146,7 @@
         "title": "Xếp hạng chi nhánh: {figure}",
         "subtitle": "Tháng {month}/{year}, tốt nhất ở đầu danh sách",
         "caption": "Các chi nhánh xếp theo {figure}, tháng {month}/{year}",
-        "help": "Mỗi thanh là một chi nhánh. Chi nhánh tốt nhất có thanh đặc và chữ \"Tốt nhất\", chi nhánh kém nhất có thanh gạch chéo và chữ \"Kém nhất\", các chi nhánh còn lại có thanh chấm. Với doanh thu, học viên đang học và các tỷ lệ, tốt nhất là giá trị cao nhất; với học viên ngừng học, hoàn học phí, công nợ và quá hạn, tốt nhất là giá trị thấp nhất. Chỉ số không tính được hiện dấu \"–\" và không được đánh dấu. Bấm vào thanh để mở danh sách phía sau số liệu.",
+        "help": "Mỗi thanh là một chi nhánh. Chi nhánh tốt nhất có thanh đặc và chữ \"Tốt nhất\", chi nhánh kém nhất có thanh gạch chéo và chữ \"Kém nhất\", các chi nhánh còn lại có thanh chấm. Với doanh thu, học viên đang học và các tỷ lệ, tốt nhất là giá trị cao nhất; với học viên ngừng học, hoàn học phí, giảm giá đã cho, công nợ và quá hạn, tốt nhất là giá trị thấp nhất. Chỉ số không tính được hiện dấu \"–\" và không được đánh dấu. Bấm vào thanh để mở danh sách phía sau số liệu.",
         "helpLabel": "Cách đọc biểu đồ",
         "bar": "{branch}: {value}",
         "barOpen": "{branch}: {value}. Bấm để mở danh sách",

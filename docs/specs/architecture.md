@@ -10616,7 +10616,7 @@ no comparison; HR, sales, teacher get 403; no commission amount in the HTML; 375
 
 Slice D's comparison page of Owner → Business performance (spec `07-owner-dashboard.md`; look per
 `docs/design/report-dashboards.md`). The owner picks one figure and one month and sees every branch
-side by side, ranked, with the best and worst marked in direction-independent words (`Tốt nhất` / `Kém nhất`; for `better: "lower"` figures the best is the lowest value), and downloads the table. **No migration, no new
+side by side, ranked, with the best and worst marked in direction-independent words (`Tốt nhất` / `Kém nhất`; for `better: "lower"` figures the best is the lowest value: students who left, refunds, discounts given, money owed, overdue; defaults row 384), and downloads the table. **No migration, no new
 SQL**: every figure already exists per branch in the #156 and #157 reads (`MoneyMonth.byBranch`,
 `OverviewMonth.byBranch`). Defaults rows 281-283, 379-382, 383-387.
 
