@@ -55,6 +55,7 @@ export default defineConfig({
           FEATURE_REFERRALS: "on",
           FEATURE_MANUAL_DISCOUNTS: "on",
           FEATURE_PROMOTION_REPORTS: "on",
+          FEATURE_OWNER_APPROVALS: "on",
           FEATURE_RECORD_MERGE: "on",
           FEATURE_WEEKLY_CALENDAR: "on",
           FEATURE_TEACHER_AVAILABILITY: "on",
@@ -62,6 +63,7 @@ export default defineConfig({
           FEATURE_SUBSTITUTES: "on",
           FEATURE_CLOSURE_REPLAN: "on",
           FEATURE_SCHEDULE_MESSAGES: "on",
+          FEATURE_CONSENT_WITHDRAWAL: "on",
           TRUSTED_PROXY_HOPS: "1",
           AUTH_EMAIL_HMAC_KEY: process.env.AUTH_EMAIL_HMAC_KEY ?? "e2e-test-only-email-hmac-key-not-secret",
           // DEPLOY_ENV=test: dev-only pages and the fake one-time code outbox (ADR 0009); the

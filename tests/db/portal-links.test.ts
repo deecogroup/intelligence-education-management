@@ -472,8 +472,8 @@ describe("app_portal_link_redeem (#79 AC2-AC7)", () => {
       await setRequestContext(tx, staff("owner"));
       for (const s of portal.studentIds) {
         await tx.execute(
-          sql`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_user_id, occurred_at)
-              values (${A.id}, ${s}, ${portal.guardianId}, 'portal', 'withdrawn', 'staff', ${userOf("owner").id}, now())`,
+          sql`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, recorded_by_user_id, occurred_at, note)
+              values (${A.id}, ${s}, ${portal.guardianId}, 'portal', 'withdrawn', 'staff', ${userOf("owner").id}, now(), 'Ghi chú mẫu (FAKE)')`,
         );
       }
       await setRequestContext(tx, anon());

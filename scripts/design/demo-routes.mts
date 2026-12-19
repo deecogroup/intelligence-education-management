@@ -21,6 +21,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //   FEATURE_MAKEUP_SCHEDULING (#126): the "Xếp lịch học bù", "Đổi lịch" and "Hủy lịch" buttons on the make-up credits of /staff/students/:id, the "Học bù" chip on rosters, and the teacher's "Điểm danh học bù" sheet /teacher/makeup/:id with the "Buổi học bù riêng" list on /teacher/timetable. The demo workflow runs scripts/design/demo-makeup.mts first (demo database only): it adds a second class of the course GT-B1, books the branch 1 credit into one of its sessions (student ...a0011, booked state; the "Học bù" chip is on the roster of the class GT-C) and the branch 2 credit into a separate lesson of the seed teacher in the coming hours (student ...a0008, listed as an owner seed below; the teacher's timetable list and sheet). The dialog, the used state and the marking window need a save, so they are on the PR screenshots only.
   //   FEATURE_MANUAL_DISCOUNTS (#147): Owner → Approvals /staff/approvals (menu "Duyệt giảm giá"; listed as a seed; filter links keep a query, so the crawl captures the default "Chờ duyệt" list), the card "Giảm giá ngoài chính sách" of an enrolment /staff/students/:id/enrolments/:id with its "Giá chờ duyệt" badge and the flag on the payment schedule, and the three item texts on /staff/notifications. The dialogs "Đề xuất giảm giá" and "Quyết định đề xuất giảm giá" are not routes, so the PR screenshots show them. The demo workflow runs scripts/design/demo-manual-discounts.mts first (demo database only): three fake requests at the first branch (one waiting, one approved for less than asked, one declined with a note).
   //   FEATURE_PROMOTION_REPORTS (#166): Reports → Promotions /staff/reports/promotions (menu "Ưu đãi và giới thiệu", owner; listed as a seed): the discount trend (top types, at most three lines), the referral trend and funnel, promotions by times used and by total discount, the folded tables and the lists behind them. The shared seed has the promotion discounts and referrals; the voucher and manual lines come from demo-vouchers.mts and demo-manual-discounts.mts, which the demo workflow runs first. The drill-down filters (`type`, `promotion`, `ref`) are query variants of the same page, so the crawl keeps only the default view; the PR screenshots show a drill-down too.
+  //   FEATURE_OWNER_APPROVALS (#163): Owner → "Cần duyệt" /staff/approvals/m (menu "Cần duyệt"; listed as a seed), the owner's phone inbox of waiting discounts, refunds, commission and pay statements and promotion drafts, and each item's decision screen /staff/approvals/m/:type/:id (reached by the rows; the crawl keeps three per type). The buttons open dialogs (amount, note, refund method and date) that are not routes, so the PR screenshots show them. The shared demo data has the one waiting discount request of demo-manual-discounts.mts, so the list is short; the design-only pages under /design/163 (below) show the full inbox until the demo data has every kind.
   //   FEATURE_RECORD_MERGE (#171): "Gộp hồ sơ" on a student's profile and "Gộp phụ huynh" on each parent card, owner only here (the demo has no branch manager role). The demo workflow runs scripts/design/demo-record-merge.mts first (demo database only): it adds a fake kept student and its duplicate at the first branch (fixed ids 00000000-0000-4000-8171-0000000000{01,02}) with their own parents ({11,12}, different phones), and both are seeds below. Saved pages: the picker `/staff/students/:id/merge`, the side-by-side view of the two students (`?with=`, saved as `/staff/students/:id/merge/compare-student`) and of the two parents with the phone conflict that must be chosen (`?parent=&other=`, saved as `/staff/students/:id/merge/compare-parent`, see QUERY_VARIANTS). The confirm dialog and the result need a click and a save, so they are not routes: the PR screenshots show them.
   //   FEATURE_WEEKLY_CALENDAR (#140): /staff/schedule (menu "Lịch học"), the weekly calendar; the crawl keeps no query, so it captures the default (room) view; the PR screenshots show all three.
   //   FEATURE_TEACHER_AVAILABILITY (#103): /teacher/availability, /staff/teachers/availability and
@@ -50,7 +51,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/overview/money", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge"],
+    seeds: ["/staff", "/staff/overview/money", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge"],
     prefixes: ["/staff"],
   },
   teacher: {
@@ -108,6 +109,56 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
   { role: "owner", path: "/staff/students/:id/merge", query: "parent=00000000-0000-4000-8171-000000000011&other=00000000-0000-4000-8171-000000000012", slug: "compare-parent" }, // #171: the two parents with the phone conflict (only the kept student's page links that parent; the others are skipped as 404)
   { role: "owner", path: "/staff/approvals", query: "status=all", slug: "status-all" }, // #147: every request with its decision (demo-manual-discounts.mts); the default list shows the waiting one
   { role: "owner", path: "/staff/messages", query: "status=cancelled", slug: "status-discarded" }, // #130: the discarded message ("Đã bỏ (không gửi)"), its row leads to the text and who decided
+];
+
+/**
+ * Design-only screens: proposals the owner approves in the demo BEFORE they are built (not captured from the app,
+ * written by `scripts/design/demo-consent.mts` into the site under `/design/<issue>/`, linked from the landing page
+ * and from each other). Remove a row, and its generator, when the real screen replaces it.
+ *   #175 "Rút lại đồng ý" (ADR 0010 section 5), FEATURE_CONSENT_WITHDRAWAL: portal Thêm > Cài đặt đồng ý
+ *   (parent with two children, confirmation before withdrawing portal access, the last-child sign-out, an adult
+ *   student, a parent viewing an adult child read-only) and the staff student profile section with its form.
+ *   #163 "Cần duyệt" (FEATURE_OWNER_APPROVALS), `scripts/design/demo-approvals.mts`: the owner's phone inbox of waiting
+ *   approvals (discount, refund, commission statement, pay statement, promotion draft), item detail with approve /
+ *   change amount / decline with note, result states, empty and no-access states.
+ */
+export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | "owner"; viewport: "phone" | "desktop" }[] = [
+  { issue: 175, path: "/design/175/portal-more", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-confirm", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-after", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-one", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-confirm-last", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-signed-out", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-student", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-confirm-student", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-signed-out-student", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/portal-consent-adult-child", role: "parent", viewport: "phone" },
+  { issue: 175, path: "/design/175/staff-student", role: "owner", viewport: "desktop" },
+  { issue: 175, path: "/design/175/staff-consent-form", role: "owner", viewport: "desktop" },
+  { issue: 175, path: "/design/175/staff-consent-form-error", role: "owner", viewport: "desktop" },
+  { issue: 163, path: "/design/163/inbox", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/inbox-refund", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/detail-discount", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/discount-change", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/discount-change-error", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/discount-decline", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/discount-decline-error", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/detail-refund", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/refund-approve", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/refund-decline", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/detail-commission", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/detail-pay", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/detail-promotion", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-approved", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-changed", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-declined", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-approved-refund", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-approved-commission", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-approved-pay", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/done-activated", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/empty", role: "owner", viewport: "phone" },
+  { issue: 163, path: "/design/163/no-access", role: "owner", viewport: "phone" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */

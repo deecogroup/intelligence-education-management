@@ -55,6 +55,8 @@ const NOT_CHILD_SCOPED: Record<string, string> = {
   "/portal/sign-in": "public sign-in, no session and no child data",
   "/portal/consent":
     "lists only the signed-in account's own children and ignores ?child=",
+  "/portal/settings/consent":
+    "lists only the signed-in account's own children and ignores ?child=",
   "/portal/[section]":
     "static pages above win for every section; the rest is a placeholder without data",
 };
@@ -234,6 +236,19 @@ test.describe("matrix", () => {
         await page.goto(
           url(baseURL, href.includes("child=") ? href : `${href}?child=${id}`),
         );
+        // Pages in NOT_CHILD_SCOPED ignore ?child= and list only the account's own children: they never 404, so only assert that no foreign child shows.
+        if (Object.hasOwn(NOT_CHILD_SCOPED, href.split("?")[0])) {
+          for (const name of [
+            f.children[0].fullName,
+            f.classmate.fullName,
+            f.adult.fullName,
+          ])
+            await expect(
+              page.locator("body"),
+              `${href} (${who})`,
+            ).not.toContainText(name);
+          continue;
+        }
         // A malformed id is dropped by More (links carry none): then the page is the parent's own, so only assert the 404 when the link carries the id.
         if (href.includes("child="))
           await expect(
@@ -288,8 +303,13 @@ test.describe("matrix", () => {
     await portalSignIn(page, baseURL, CENTER_A.label, f.guardianPhone);
     await grantPortalConsentIfAsked(page);
     // A taught lesson of the parent's own class (the future sessions of the fixture have no lesson page).
-  const lesson = await insertPortalLessonFixture(SEED.A, f, { courseId: COURSE.id, lessonNo: 1, absentId: f.children[0].id, tag: `ISO${Date.now() % 1_000_000}` });
-  const names = [f.classmate.fullName, f.adult.fullName];
+    const lesson = await insertPortalLessonFixture(SEED.A, f, {
+      courseId: COURSE.id,
+      lessonNo: 1,
+      absentId: f.children[0].id,
+      tag: `ISO${Date.now() % 1_000_000}`,
+    });
+    const names = [f.classmate.fullName, f.adult.fullName];
     const notFound = page.getByRole("heading", { level: 1, name: NOT_FOUND });
     for (const [who, id] of [
       ["a classmate", f.classmate.id],

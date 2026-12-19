@@ -4,6 +4,7 @@
 import { z } from "zod";
 import {
   CONSENT_DECISIONS,
+  CONSENT_NOTE_MAX_LENGTH,
   CONSENT_SCOPES,
   GUARDIAN_RELATIONSHIPS,
   MESSAGE_RECIPIENTS,
@@ -142,6 +143,12 @@ export const recordConsentSchema = z.strictObject({
   decision: z.enum(CONSENT_DECISIONS, "validation.required"),
   /** The day it was given (`YYYY-MM-DD`), not in the future. */
   date: optionalDate.pipe(z.string("validation.required")),
+  /**
+   * Why staff record it for the family (#175, migration 0154): the database requires it for a
+   * withdrawal and for a grant that reverses a portal withdrawal (23514
+   * consent_record_staff_note_required). The service refuses a withdrawal without it.
+   */
+  note: z.string().trim().min(1).max(CONSENT_NOTE_MAX_LENGTH).nullable().optional(),
 });
 
 /** Field errors as codes, by the first path segment (nested guardian fields as `guardian.<field>`). */

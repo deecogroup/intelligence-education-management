@@ -119,6 +119,8 @@ export type SeedConsent = {
   scope: ConsentScope;
   decision: "granted" | "withdrawn";
   recordedByUserId: string;
+  /** Staff note; required for a staff withdrawal since 0154 (#175). */
+  note?: string;
 };
 export type SeedImport = {
   job: {
@@ -861,7 +863,7 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
     const guardianId = studentGuardians.find((l) => l.studentId === s.id)!.guardianId;
     const base = { studentId: s.id, guardianId, recordedByUserId: owner };
     return i === 2
-      ? [{ ...base, scope: "messages", decision: "withdrawn" }]
+      ? [{ ...base, scope: "messages", decision: "withdrawn", note: "Ghi chú mẫu (FAKE)" }]
       : [{ ...base, scope: "messages", decision: "granted" }, { ...base, scope: "data_use", decision: "granted" }];
   });
 

@@ -16,6 +16,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
+import { cancelRoomBooking } from "@/features/room-bookings/service";
 import { writeAudit } from "@/lib/audit";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
@@ -314,6 +315,17 @@ describe("the booking of a placement test", () => {
   });
 });
 
+describe("cancelRoomBooking under a result", () => {
+  it("refuses with placement_tests.has_result (a plain refusal, not a thrown database error)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const t = await lead1Test(tx, T1.id);
+      await addResult(tx, B1, LEAD1.id, t.testId);
+      return cancelRoomBooking({ tx }, ctx("owner") as Parameters<typeof cancelRoomBooking>[1], { id: t.bookingId, version: 1 });
+    });
+    expect(r).toMatchObject({ ok: false, error: { code: "placement_tests.has_result" } });
+  });
+});
+
 describe("a result and a cancel of the same test at once (advisory lock per test)", () => {
   // Two connections, committed: the booking and test are written first (as the owner) and removed
   // afterwards as the database owner. One transaction writes and stays open; the other starts and
@@ -556,7 +568,7 @@ describe("rollback of 0147 (drizzle/down/0147_placement_tests.sql)", () => {
   it("restores 0146's state (0143's action list, 0063/0116's assessment policies, no table or column) and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      // 0148 (#148, idx 115) is newer (and runs 0149, #149, idx 116, 0151, #147, idx 117, and 0152, #181, idx 118, first): rolled back first, as db:rollback would, and re-applied last.
+      // 0148 (#148, idx 115) is newer (and runs 0149, #149, idx 116, 0151, #147, idx 117, 0152, #181, idx 118, 0153, #171, idx 119, and 0154, #175, idx 120, first): rolled back first, as db:rollback would, and re-applied last.
       await dropAuditRowsOutside(tx, [ROLLBACK_0148, DOWN_0147]);
       await tx.unsafe(ROLLBACK_0148);
       await tx.unsafe(CLEAR_0147);

@@ -17,13 +17,13 @@
 //   edit the student is asked whether the student has left, with a leaving reason (markStudentLeft).
 // - AC6: audit entries refund.requested / approved / rejected (module) and student.updated.
 // - Idempotency: the dialog's key; a repeat returns the first request (`replayed`).
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { course, enrolment, student, tenant, type PaymentMethod, type RefundStatus, type Tx } from "@/db";
 import type { AuditRequest } from "@/lib/audit";
 import { writeAudit } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
-import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
+import { allowedBranchIdsFor, authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { getTenantSettings } from "@/lib/settings";
 import { cleanNote, noteLength, startOfDayUtc } from "@/features/payments/form";
 import {
@@ -475,4 +475,118 @@ export async function markStudentLeft(deps: RefundDeps, ctx: PermissionContext, 
     request: deps.request,
   });
   return ok({ studentId: s.id });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Waiting refunds across enrolments (issue #163: the owner's approvals inbox)
+// ---------------------------------------------------------------------------------------------
+
+/** Most waiting refunds one call returns. */
+export const MAX_PENDING_REFUNDS = 50;
+
+export type PendingRefundItem = {
+  id: string;
+  version: number;
+  enrolmentId: string;
+  branchId: string;
+  branchName: string;
+  studentName: string;
+  courseName: string;
+  amountVnd: number;
+  sessionsReturned: number | null;
+  endsEnrolment: boolean;
+  /** Calendar date (tenant time zone). */
+  effectiveOn: string;
+  /** Staff-only free text: never in the audit log, the portal or a message. */
+  reason: string;
+  requestedByName: string | null;
+  /** ISO, UTC. */
+  requestedAt: string;
+  /** The caller may approve or reject at the branch (role and the center's refund settings). */
+  canDecide: boolean;
+  /** The caller asked for it and the center does not let them approve it: only reject is offered. */
+  approveBlockedSelf: boolean;
+};
+
+type PendingRefundRow = {
+  id: string;
+  version: number;
+  enrolment_id: string;
+  branch_id: string;
+  branch_name: string;
+  student_name: string;
+  course_name: string;
+  amount_vnd: string | number;
+  sessions_returned: number | null;
+  ends_enrolment: boolean;
+  effective_on: string;
+  reason: string;
+  requested_by: string;
+  requested_by_name: string | null;
+  requested_at: string;
+};
+
+/**
+ * Refunds waiting for a decision at the caller's branches, oldest first (one statement; the
+ * refund_tenant_branch_status_idx index), up to `limit` (default and largest MAX_PENDING_REFUNDS), with the total
+ * waiting. Read-only. The tuition roles read (HR and teachers get an audited 403 before anything is looked up);
+ * `canDecide` per row follows the center's settings. `refundId` narrows to one refund (the decision screen);
+ * `branchId` to one branch of the caller's.
+ */
+export async function listPendingRefunds(
+  deps: RefundDeps,
+  ctx: PermissionContext,
+  raw: { branchId?: string | null; refundId?: string | null; limit?: number } = {},
+): Promise<Result<{ items: PendingRefundItem[]; total: number }>> {
+  authorize(ctx, "read", "tuition", null, entity());
+  const { tx } = deps;
+  const branchId = raw.branchId ? raw.branchId.toLowerCase() : null;
+  if (branchId) authorize(ctx, "read", "tuition", branchId, entity());
+  if (raw.refundId && !/^[0-9a-f-]{36}$/i.test(raw.refundId)) return fail("validation.invalid");
+  if (raw.branchId && !/^[0-9a-f-]{36}$/i.test(raw.branchId)) return fail("validation.invalid");
+  const limit = Math.min(Math.max(Math.trunc(raw.limit ?? MAX_PENDING_REFUNDS), 1), MAX_PENDING_REFUNDS);
+  const branchIds = branchId ? [branchId] : allowedBranchIdsFor(ctx, "read", "tuition");
+  if (branchIds.length === 0) return ok({ items: [], total: 0 });
+  const branchList = sql`any(${`{${branchIds.join(",")}}`}::uuid[])`;
+  const one = raw.refundId ? sql`and r.id = ${raw.refundId.toLowerCase()}::uuid` : sql``;
+  const rows = (await tx.execute(sql`
+    select r.id::text, r.version::int as version, r.enrolment_id::text, r.branch_id::text, b.name as branch_name,
+           s.full_name as student_name, c.name as course_name, r.amount_vnd, r.sessions_returned::int as sessions_returned,
+           r.ends_enrolment, r.effective_on::text as effective_on, r.reason, r.requested_by::text, u.full_name as requested_by_name,
+           to_char(r.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as requested_at
+      from refund r
+      join enrolment e on e.tenant_id = r.tenant_id and e.id = r.enrolment_id
+      join student s on s.tenant_id = e.tenant_id and s.id = e.student_id
+      join course c on c.tenant_id = e.tenant_id and c.id = e.course_id
+      join branch b on b.tenant_id = r.tenant_id and b.id = r.branch_id
+      left join app_user u on u.tenant_id = r.tenant_id and u.id = r.requested_by
+     where r.tenant_id = ${ctx.tenantId}::uuid and r.status = 'requested' and r.branch_id = ${branchList} ${one}
+     order by r.created_at asc, r.id asc
+     limit ${limit}`)) as unknown as PendingRefundRow[];
+  const [count] = (await tx.execute(sql`
+    select count(*)::int as n from refund r
+     where r.tenant_id = ${ctx.tenantId}::uuid and r.status = 'requested' and r.branch_id = ${branchList}`)) as unknown as { n: number }[];
+  const settings = await readRefundSettings(tx, ctx.tenantId, deps.now?.() ?? new Date());
+  const items = rows.map<PendingRefundItem>((r) => {
+    const decide = canDecideRefunds(ctx, r.branch_id, settings);
+    return {
+      id: r.id,
+      version: r.version,
+      enrolmentId: r.enrolment_id,
+      branchId: r.branch_id,
+      branchName: r.branch_name,
+      studentName: r.student_name,
+      courseName: r.course_name,
+      amountVnd: Number(r.amount_vnd),
+      sessionsReturned: r.sessions_returned,
+      endsEnrolment: r.ends_enrolment,
+      effectiveOn: r.effective_on,
+      reason: r.reason,
+      requestedByName: r.requested_by_name,
+      requestedAt: r.requested_at,
+      canDecide: decide,
+      approveBlockedSelf: decide && r.requested_by === ctx.userId && settings.approvalRequired && !settings.allowSelfApproval,
+    };
+  });
+  return ok({ items, total: count?.n ?? 0 });
 }

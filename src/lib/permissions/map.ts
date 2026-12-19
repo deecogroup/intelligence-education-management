@@ -332,6 +332,13 @@ export const PERMISSION_RESOURCES = [
   /** Approving a statement (issue #153 AC2): the owner only (commission_statement_guard). Read = the approvals list. */
   "commission_statement_approval",
   /**
+   * The owner's approvals inbox "Cần duyệt" on the phone (issue #163, behind FEATURE_OWNER_APPROVALS): one list and one
+   * decision screen over discount requests, refunds, commission statements, pay statements and promotion drafts. The
+   * owner only; every other role gets an audited 403 before anything is looked up. The decisions themselves call the
+   * existing functions, which keep their own rules.
+   */
+  "owner_approvals",
+  /**
    * Monthly sales targets (issue #150, defaults rows 34, 67, 141, 186-188). Read: owner all, branch
    * managers and accountants their branches (row 186), sales only their own (pass `subjectUserId`).
    * Write = set, change, clear: the owner; branch managers of the branch only when
@@ -707,6 +714,8 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     write: { owner: "all", accountant: "branch" },
   },
   commission_statement_approval: { read: OWNER_ONLY, write: OWNER_ONLY },
+  // Issue #163: see the resource's comment.
+  owner_approvals: { read: OWNER_ONLY, write: OWNER_ONLY },
   sales_targets: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
     write: { owner: "all", branch_manager: "branch" },

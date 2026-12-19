@@ -342,6 +342,7 @@ export async function listDiscountRequests(
   const parts = [sql`r.tenant_id = ${ctx.tenantId}::uuid`, sql`r.branch_id = any(${`{${branchIds.join(",")}}`}::uuid[])`];
   if (filter.ownUserId) parts.push(sql`e.salesperson_user_id = ${filter.ownUserId}::uuid`);
   if (q.status) parts.push(sql`r.status = ${q.status}`);
+  if (q.id) parts.push(sql`r.id = ${q.id.toLowerCase()}::uuid`);
   if (q.before) {
     const [at, id] = q.before.split("|");
     if (!at || !id || Number.isNaN(Date.parse(at)) || !/^[0-9a-f-]{36}$/i.test(id)) return fail("validation.invalid");

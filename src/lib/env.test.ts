@@ -82,6 +82,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_MANUAL_DISCOUNTS: "yes" })).toThrow();
   });
 
+  it("switches the owner's approvals inbox (#163) on or off, off by default", () => {
+    expect(parseEnv({}).FEATURE_OWNER_APPROVALS).toBe("off");
+    expect(parseEnv({ FEATURE_OWNER_APPROVALS: "on" }).FEATURE_OWNER_APPROVALS).toBe("on");
+    expect(() => parseEnv({ FEATURE_OWNER_APPROVALS: "yes" })).toThrow();
+  });
+
   it("switches record merging (#171) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_RECORD_MERGE).toBe("off");
     expect(parseEnv({ FEATURE_RECORD_MERGE: "on" }).FEATURE_RECORD_MERGE).toBe("on");

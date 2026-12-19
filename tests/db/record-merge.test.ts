@@ -19,6 +19,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0152, ROLLBACK_0152 } from "./rollback-0152";
 import { CLEAR_0153, DOWN_0153, REAPPLY_0153, ROLLBACK_0153, UP_0153 } from "./rollback-0153";
+import { REAPPLY_0154, ROLLBACK_0154 } from "./rollback-0154";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -862,7 +863,8 @@ describe("rollback of 0153", () => {
     const on = { log: true, fn: true, phone_required: false, deferrable: true, guard: true };
     const off = { log: false, fn: false, phone_required: true, deferrable: false, guard: false };
     expect(out).toEqual({ before: on, down: off, up: on, at0151: off, last: on, refused: "refused" });
-    expect(ROLLBACK_0153).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${CLEAR_0153}\n${DOWN_0153}`);
-    expect(REAPPLY_0153).toBe(UP_0153);
+    // 0154 (consent withdrawal, #175, idx 120) is newer: rolled back first, re-applied last.
+    expect(ROLLBACK_0153).toBe(`${ROLLBACK_0154}\n${CLEAR_0153}\n${DOWN_0153}`);
+    expect(REAPPLY_0153).toBe(`${UP_0153}\n${REAPPLY_0154}`);
   });
 });

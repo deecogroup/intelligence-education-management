@@ -50,7 +50,8 @@ export function filedRules(
  * 2. the guardian is no longer linked or the student no longer in the branch → `not_linked`;
  *    the student's choice excludes this recipient → `recipient_not_allowed`;
  * 3. no `messages` consent granted (none recorded, or withdrawn) → `skipped_no_consent`, except
- *    the consent request (defaults row 27; one-time codes never queue);
+ *    the consent request while nothing is recorded (defaults row 27; skipped after a withdrawal,
+ *    ADR 0010 §5; one-time codes never queue);
  * 4. no phone on record → `no_address`;
  * 5. the type needs staff approval and nobody approved this message yet → `waiting_approval`
  *    (defaults rows 53, 348: the mode filed with the message). The worker reaches this verdict
@@ -67,7 +68,10 @@ export function decideRules(type: MessageType, rules: MessageRules, recipient: M
   if (!rules.enabled) return { kind: "skip", status: "skipped_disabled" };
   if (!recipient.linked || !recipient.inBranch) return { kind: "fail", error: "not_linked" };
   if (!recipient.recipientAllowed) return { kind: "fail", error: "recipient_not_allowed" };
-  if (!CONSENT_EXEMPT.has(type) && recipient.messagesConsent !== "granted") {
+  // The consent request is exempt only while no decision is recorded; after a withdrawal it is
+  // skipped too (ADR 0010 §5).
+  const exempt = CONSENT_EXEMPT.has(type) && recipient.messagesConsent === null;
+  if (!exempt && recipient.messagesConsent !== "granted") {
     return { kind: "skip", status: "skipped_no_consent" };
   }
   if (!recipient.phone) return { kind: "fail", error: "no_address" };

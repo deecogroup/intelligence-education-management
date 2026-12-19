@@ -118,7 +118,8 @@
         "dataExport": "Xuất dữ liệu",
         "messageApproval": "Chờ duyệt",
         "messageSettings": "Mẫu tin nhắn",
-        "reportsPromotions": "Ưu đãi và giới thiệu"
+        "reportsPromotions": "Ưu đãi và giới thiệu",
+        "ownerApprovals": "Cần duyệt"
       }
     },
     "teacher": {
@@ -801,7 +802,11 @@
       "guardian_not_linked": "Phụ huynh này không còn liên kết với học viên. Vui lòng tải lại trang.",
       "guardian_shared_other_branch": "Phụ huynh này có con học ở chi nhánh khác. Chỉ chủ trung tâm được sửa thông tin của phụ huynh này.",
       "consent_guardian_required": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Hãy chọn phụ huynh.",
-      "consent_scope_required": "Hãy chọn ít nhất một nội dung."
+      "consent_scope_required": "Hãy chọn ít nhất một nội dung.",
+      "consent_note_required": "Hãy nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."
+    },
+    "consent": {
+      "confirmation_required": "Vui lòng xác nhận trước khi rút lại đồng ý dùng cổng thông tin."
     },
     "teachers": {
       "user_taken": "Người dùng này đã được liên kết với hồ sơ giáo viên khác. Vui lòng chọn người dùng khác hoặc để trống.",
@@ -1350,7 +1355,8 @@
     "subtitle": "Cổng thông tin dành cho phụ huynh và học viên.",
     "metaTitle": "Đăng nhập cổng thông tin",
     "notices": {
-      "consent_declined": "Phụ huynh đã chọn không dùng cổng thông tin. Nếu muốn thay đổi, vui lòng liên hệ trung tâm."
+      "consent_declined": "Phụ huynh đã chọn không dùng cổng thông tin. Nếu muốn thay đổi, vui lòng liên hệ trung tâm.",
+      "consent_withdrawn": "Bạn đã rút lại đồng ý dùng cổng thông tin. Nếu muốn đồng ý lại, vui lòng liên hệ trung tâm."
     }
   },
   "portalLink": {
@@ -1884,7 +1890,14 @@
         "zalo": "Qua Zalo"
       },
       "recordedBy": "Ghi nhận bởi {name}",
-      "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước."
+      "historyNote": "Mỗi lần ghi nhận được lưu lại, không ghi đè lần trước.",
+      "note": "Ghi chú",
+      "noteHint": "Bắt buộc khi rút lại đồng ý, hoặc khi đồng ý lại sau khi phụ huynh đã rút trên cổng thông tin.",
+      "decidedBy": {
+        "parent": "Phụ huynh",
+        "student": "Học viên",
+        "staff": "Nhân viên"
+      }
     },
     "gifts": {
       "title": "Quà tặng",
@@ -2788,9 +2801,81 @@
       "absence": "Báo vắng",
       "attendance": "Điểm danh và lượt học bù",
       "results": "Kết quả học tập",
-      "syllabus": "Chương trình học"
+      "syllabus": "Chương trình học",
+      "consent": "Cài đặt đồng ý"
     },
     "signOut": "Đăng xuất"
+  },
+  "portalConsentSettings": {
+    "metaTitle": "Cài đặt đồng ý",
+    "title": "Cài đặt đồng ý",
+    "back": "Thêm",
+    "introParent": "Phụ huynh có thể rút lại hoặc đồng ý lại bất cứ lúc nào. Mỗi thay đổi được trung tâm lưu lại kèm ngày.",
+    "introStudent": "Bạn có thể rút lại hoặc đồng ý lại bất cứ lúc nào. Mỗi thay đổi được trung tâm lưu lại kèm ngày.",
+    "child": "Học viên {name}",
+    "self": "Bạn",
+    "adultBadge": "Từ 18 tuổi",
+    "empty": "Chưa có nội dung nào để thay đổi.",
+    "scopes": {
+      "messages": {
+        "label": "Nhận tin nhắn",
+        "description": "Trung tâm gửi thông báo về lịch học, điểm danh, học phí và nhận xét buổi học qua Zalo hoặc tin nhắn."
+      },
+      "portal": {
+        "label": "Cổng thông tin",
+        "description": "Xem lịch học, điểm danh, kết quả học tập và học phí trên cổng thông tin này."
+      },
+      "portalStudent": {
+        "label": "Cổng thông tin",
+        "description": "Bạn xem lịch học, điểm danh, kết quả học tập và học phí trên cổng thông tin này."
+      },
+      "data_use": {
+        "label": "Sử dụng dữ liệu",
+        "description": "Trung tâm lưu và dùng thông tin để tổ chức việc học, chỉ trong phạm vi trung tâm."
+      }
+    },
+    "dataUseFixed": "Muốn thay đổi nội dung này, vui lòng liên hệ trung tâm.",
+    "granted": "Đã đồng ý",
+    "withdrawn": "Đã rút lại",
+    "notDecided": "Chưa quyết định",
+    "agree": "Đồng ý",
+    "decline": "Không đồng ý",
+    "agreeLabel": "Đồng ý: {scope}, {name}",
+    "declineLabel": "Không đồng ý: {scope}, {name}",
+    "grantedOn": "Đồng ý ngày {date}",
+    "withdrawnOn": "Rút lại ngày {date}",
+    "withdraw": "Rút lại đồng ý",
+    "grantAgain": "Đồng ý lại",
+    "withdrawLabel": "Rút lại đồng ý: {scope}, {name}",
+    "grantAgainLabel": "Đồng ý lại: {scope}, {name}",
+    "messagesWithdrawHint": "Trung tâm sẽ không gửi tin nhắn về học viên này nữa, kể cả tin đang chờ gửi. Mã xác nhận đăng nhập vẫn được gửi.",
+    "messagesWithdrawHintStudent": "Trung tâm sẽ không gửi tin nhắn cho bạn nữa, kể cả tin đang chờ gửi. Mã xác nhận đăng nhập vẫn được gửi.",
+    "toastMessagesWithdrawn": "Đã lưu. Trung tâm sẽ không gửi tin nhắn nữa.",
+    "toastMessagesGranted": "Đã lưu. Trung tâm có thể gửi tin nhắn.",
+    "toastPortalGranted": "Đã lưu. Thông tin học tập hiện lại trên cổng.",
+    "toastPortalWithdrawn": "Đã rút lại đồng ý dùng cổng thông tin cho học viên {name}.",
+    "toastPortalWithdrawnSelf": "Đã rút lại đồng ý dùng cổng thông tin.",
+    "failed": "Chưa lưu được. Vui lòng thử lại.",
+    "hiddenNotice": "Cổng thông tin đang ẩn thông tin của học viên này. Chọn “Đồng ý lại” để xem lại.",
+    "hiddenNoticeSelf": "Cổng thông tin đang ẩn thông tin của bạn. Chọn “Đồng ý lại” để xem lại.",
+    "hiddenNoticeParentOfAdult": "Học viên đã rút lại đồng ý dùng cổng thông tin, nên Phụ huynh không xem được thông tin của học viên này trên cổng.",
+    "adultReadOnlyParent": "Học viên đã đủ 18 tuổi, nên chỉ học viên tự thay đổi được. Phụ huynh chỉ xem.",
+    "adultYou": "Bạn đã đủ 18 tuổi, nên chỉ bạn quyết định các nội dung này.",
+    "adultYouParents": "Nếu bạn rút lại đồng ý dùng cổng thông tin, Phụ huynh của bạn cũng không xem được thông tin của bạn trên cổng.",
+    "confirm": {
+      "titleChild": "Rút lại đồng ý dùng cổng thông tin cho học viên {name}?",
+      "titleSelf": "Rút lại đồng ý dùng cổng thông tin?",
+      "parentSeeNo": "Phụ huynh sẽ không xem được lịch học, điểm danh, kết quả học tập và học phí của học viên này trên cổng.",
+      "selfSeeNo": "Bạn sẽ không xem được lịch học, điểm danh, kết quả học tập và học phí của bạn trên cổng.",
+      "parentsToo": "Phụ huynh của bạn cũng không xem được thông tin của bạn trên cổng.",
+      "kept": "Trung tâm vẫn lưu hồ sơ học tập để tổ chức việc học và vẫn liên hệ khi cần.",
+      "againOk": "Phụ huynh có thể đồng ý lại trong Cài đặt đồng ý, thông tin sẽ hiện lại ngay.",
+      "againOkSelf": "Bạn có thể đồng ý lại trong Cài đặt đồng ý, thông tin sẽ hiện lại ngay.",
+      "lastChild": "Đây là học viên cuối cùng trên tài khoản này, nên Phụ huynh sẽ bị đăng xuất. Muốn dùng lại cổng, vui lòng liên hệ trung tâm.",
+      "lastSelf": "Bạn sẽ bị đăng xuất. Muốn dùng lại cổng, vui lòng liên hệ trung tâm.",
+      "withdraw": "Rút lại đồng ý",
+      "keep": "Giữ nguyên"
+    }
   },
   "staffOnPortalForbidden": {
     "title": "Trang này dành cho phụ huynh và học viên",
@@ -8267,6 +8352,7 @@
       "student_merged": "Gộp hồ sơ học viên trùng",
       "guardian_merged": "Gộp hồ sơ phụ huynh trùng",
       "consent_recorded": "Ghi nhận đồng ý của phụ huynh",
+      "consent_withdrawn": "Rút lại đồng ý",
       "enrolment_created": "Ghi danh học viên vào khóa học",
       "absence_recorded": "Ghi nhận báo nghỉ",
       "absence_deleted": "Xóa báo nghỉ",
@@ -9222,5 +9308,157 @@
       "open": "Mở hồ sơ còn lại"
     },
     "notAllowed": "Bạn không có quyền gộp hồ sơ."
+  },
+  "ownerApprovals": {
+    "title": "Cần duyệt",
+    "waiting": "{n} việc đang chờ bạn",
+    "waitingNone": "Không có việc nào đang chờ bạn",
+    "oldestFirst": "Việc chờ lâu nhất ở trên cùng.",
+    "branchLabel": "Chi nhánh",
+    "allBranches": "Tất cả chi nhánh",
+    "someBranches": "Một số chi nhánh",
+    "filterLabel": "Lọc theo loại",
+    "filterAll": "Tất cả",
+    "types": {
+      "discount": "Giảm giá",
+      "refund": "Hoàn học phí",
+      "commission_statement": "Bảng hoa hồng",
+      "pay_statement": "Phiếu lương",
+      "promotion_draft": "Ưu đãi"
+    },
+    "amountLabel": {
+      "discount": "Số tiền giảm",
+      "refund": "Số tiền hoàn",
+      "commission_statement": "Tổng hoa hồng",
+      "pay_statement": "Tổng lương",
+      "promotion_draft": "Mức giảm"
+    },
+    "itemTitle": {
+      "discount": "Giảm giá cho học viên {subject}",
+      "refund": "Hoàn học phí cho học viên {subject}",
+      "commission_statement": "Bảng hoa hồng tháng {month}",
+      "pay_statement": "Phiếu lương tháng {month}",
+      "promotion_draft": "{subject}"
+    },
+    "itemSub": {
+      "discount": "{context}",
+      "refund": "{context}",
+      "commission_statement": "Tư vấn viên {subject}",
+      "promotion_draft": "Giảm {value} học phí"
+    },
+    "by": "Người đề xuất",
+    "byCreated": "Người tạo",
+    "branch": "Chi nhánh",
+    "when": "Gửi lúc",
+    "moreOnDesktop": "Còn việc khác. Mở trên máy tính để xem đầy đủ.",
+    "back": "Cần duyệt",
+    "openDesktop": "Mở trên máy tính",
+    "d": {
+      "student": "Học viên",
+      "course": "Khóa học",
+      "currentPrice": "Học phí hiện tại",
+      "after": "Học phí sau giảm",
+      "reason": "Lý do",
+      "requestedBy": "Người đề xuất",
+      "sessionsReturned": "Số buổi hoàn",
+      "effectiveOn": "Ngày áp dụng",
+      "endsEnrolment": "Kết thúc ghi danh",
+      "month": "Tháng",
+      "salesperson": "Tư vấn viên",
+      "lineCount": "Số khoản hoa hồng",
+      "period": "Kỳ lương",
+      "teachers": "Số giáo viên",
+      "unpriced": "Buổi dạy chưa có đơn giá",
+      "offer": "Ưu đãi",
+      "value": "Mức giảm",
+      "valid": "Thời gian áp dụng",
+      "scope": "Áp dụng tại",
+      "limit": "Số lượt dùng tối đa",
+      "combinable": "Cộng dồn",
+      "yes": "Có",
+      "no": "Không",
+      "noLimit": "Không giới hạn",
+      "noEnd": "không có ngày kết thúc",
+      "from": "từ {date}",
+      "allBranches": "Tất cả chi nhánh",
+      "statusNote": "Bản nháp. Chưa có hiệu lực cho đến khi bạn kích hoạt."
+    },
+    "a": {
+      "approve": "Duyệt",
+      "approveAmount": "Duyệt {amount}",
+      "approveRefund": "Duyệt hoàn tiền",
+      "approveCommission": "Duyệt bảng hoa hồng",
+      "approvePay": "Duyệt phiếu lương",
+      "activate": "Kích hoạt ưu đãi",
+      "change": "Sửa số tiền",
+      "decline": "Từ chối",
+      "desktopOnly": "Muốn sửa số liệu, mở trên máy tính.",
+      "cannotDecline": "Bảng này chỉ duyệt được. Nếu chưa đúng, nhờ kế toán tạo lại.",
+      "promoNote": "Muốn sửa nội dung ưu đãi, mở trên máy tính.",
+      "selfApproval": "Bạn là người đề xuất hoàn tiền này. Theo quy định của trung tâm, bạn chỉ có thể từ chối.",
+      "cannotApprove": "Bạn không duyệt được việc này. Mở trên máy tính để xem lý do.",
+      "cancel": "Hủy",
+      "working": "Đang xử lý…"
+    },
+    "sheetChange": {
+      "title": "Sửa số tiền giảm",
+      "hint": "Chỉ được giảm số tiền, không tăng. Đề xuất ban đầu: {amount}.",
+      "label": "Số tiền giảm mới (₫)",
+      "error": "Số tiền mới phải lớn hơn 0 và không lớn hơn {amount}.",
+      "submit": "Duyệt với số tiền này"
+    },
+    "sheetDecline": {
+      "title": "Từ chối đề xuất",
+      "label": "Ghi chú cho người đề xuất",
+      "hint": "Ví dụ: Chưa đủ điều kiện giảm giá, vui lòng gặp quản lý.",
+      "hintRefund": "Ví dụ: Chưa đủ giấy tờ, vui lòng bổ sung.",
+      "error": "Vui lòng nhập ghi chú khi từ chối.",
+      "submit": "Từ chối"
+    },
+    "sheetRefund": {
+      "title": "Duyệt hoàn học phí",
+      "intro": "Chọn cách hoàn và ngày hoàn tiền cho học viên.",
+      "method": "Hình thức hoàn",
+      "methods": {
+        "bank_transfer": "Chuyển khoản",
+        "cash": "Tiền mặt",
+        "card": "Thẻ"
+      },
+      "date": "Ngày hoàn",
+      "dateError": "Ngày không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "submit": "Duyệt hoàn tiền"
+    },
+    "done": {
+      "approved": "Đã duyệt",
+      "changed": "Đã duyệt với số tiền mới",
+      "declined": "Đã từ chối",
+      "activated": "Đã kích hoạt",
+      "approvedDiscount": "Đã duyệt giảm giá {amount} cho học viên {subject}.",
+      "changedText": "Đã duyệt giảm giá {amount} (đề xuất {old}) cho học viên {subject}.",
+      "declinedText": "Đã từ chối đề xuất. Ghi chú của bạn được gửi cho người đề xuất.",
+      "approvedRefund": "Đã duyệt hoàn {amount} cho học viên {subject}, {method} ngày {date}.",
+      "approvedCommission": "Đã duyệt bảng hoa hồng tháng {month} của {branch}.",
+      "approvedPay": "Đã duyệt phiếu lương tháng {month} của {branch}.",
+      "activatedText": "Đã kích hoạt ưu đãi “{subject}”.",
+      "next": "Việc tiếp theo",
+      "remaining": "Còn {n} việc đang chờ.",
+      "remainingNone": "Không còn việc nào đang chờ.",
+      "toList": "Về danh sách"
+    },
+    "empty": {
+      "title": "Không có việc nào cần duyệt",
+      "text": "Khi có đề xuất mới, bạn sẽ thấy ở đây.",
+      "action": "Về trang tổng quan",
+      "filter": "Không có việc loại này đang chờ."
+    },
+    "gone": {
+      "title": "Việc này không còn chờ duyệt",
+      "text": "Có thể người khác đã quyết định, hoặc nó đã thay đổi. Quay lại danh sách để xem việc đang chờ."
+    },
+    "noAccess": {
+      "title": "Bạn không có quyền xem trang này",
+      "text": "Chỉ chủ trung tâm duyệt các việc này. Nếu cần, vui lòng liên hệ chủ trung tâm.",
+      "action": "Về trang tổng quan"
+    }
   }
 }

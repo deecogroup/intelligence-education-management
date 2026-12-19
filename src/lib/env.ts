@@ -105,6 +105,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_PORTAL_CONSENT must be on or off" })),
+    // Consent withdrawal in the portal (#175): "on" lets a parent or an adult student withdraw and
+    // grant again the messages and portal consent at Cài đặt → Đồng ý. Off by default (ADR 0010 §5).
+    FEATURE_CONSENT_WITHDRAWAL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_CONSENT_WITHDRAWAL must be on or off" })),
     // One-off session changes (#101): move, cancel or add a session from the class detail. Off by
     // default until the story is done and the owner has agreed row 242 of the defaults register.
     FEATURE_SESSION_CHANGES: z
@@ -192,6 +200,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_PROMOTION_REPORTS must be on or off" })),
+    // The owner's approvals inbox "Cần duyệt" on the phone (#163): "on" shows the list and the decision screens of waiting
+    // discounts, refunds, commission and pay statements and promotion drafts (owner only). Off by default; the decisions
+    // are the existing functions of each module, always in place.
+    FEATURE_OWNER_APPROVALS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_OWNER_APPROVALS must be on or off" })),
     // Merging duplicate records (#171): "on" shows "Gộp hồ sơ" on a student's and a parent's profile
     // (owner and branch managers). Off by default; the merge functions and the database rules
     // (migration 0153) are always in place.
