@@ -514,4 +514,28 @@ describe("the bell item (NotificationItem.ownerAlert)", () => {
       expect(JSON.stringify(after.data.items.find((n) => n.ownerAlert?.kind === "overdue_high"))).not.toMatch(/vnd|amount/i);
     });
   });
+
+  it("an accountant's bell item shows the alert only while alerts.accountant_access is on, even before the next run", async () => {
+    const acc = staff("accountant");
+    const accBranch = acc.branchIds[0]!;
+    const bell = (access: boolean) =>
+      inRollback(system(), async (tx) => {
+        await clean(tx);
+        // Opened while the owner allowed it: the row is accountant-visible and the accountant is notified.
+        await syncOwnerAlerts(tx, [holds("overdue_high", accBranch)], { today: "2026-12-01", accountantAccess: true });
+        await as(tx, OWNER);
+        await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'alerts.accountant_access', ${JSON.stringify(access)}::jsonb)`);
+        await as(tx, acc);
+        const r = await listMyNotifications(tx, acc, {});
+        if (!r.ok) throw new Error("notifications refused");
+        return r.data.items.filter((n) => n.kind === "owner_alert.opened");
+      });
+    const on = await bell(true);
+    expect(on.length).toBeGreaterThan(0);
+    expect(on.some((n) => n.ownerAlert?.kind === "overdue_high")).toBe(true);
+    // Switched off by the owner; the row still says accountant-visible until the next run, the bell must not.
+    const off = await bell(false);
+    expect(off.length).toBeGreaterThan(0);
+    expect(off.every((n) => n.ownerAlert === null)).toBe(true);
+  });
 });

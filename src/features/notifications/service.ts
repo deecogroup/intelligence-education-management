@@ -6,6 +6,7 @@ import type { OwnerAlertKind, Tx } from "@/db";
 import { partViewStatus } from "@/features/leave/rules";
 import { fail, ok, type Result } from "@/lib/errors";
 import type { PermissionContext } from "@/lib/permissions/map";
+import { getTenantSettings } from "@/lib/settings/read";
 import { z } from "zod";
 import { MAX_NOTIFICATION_IDS, MAX_NOTIFICATIONS_PAGE, type NotificationItem } from "./types";
 
@@ -122,6 +123,13 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
      order by n.created_at desc, n.id desc
      limit ${limit + 1}`)) as unknown as Row[];
   const page = rows.slice(0, limit);
+  // Owner alerts (#161): an accountant reads an alert only while `alerts.accountant_access` is on. The row's
+  // `accountant_visible` follows the setting at the next daily run only, so the setting is checked here too:
+  // switched off, the bell item shows no alert from the moment the owner saves.
+  const alertsHidden =
+    ctx.role === "accountant" &&
+    page.some((r) => r.oa_id !== null) &&
+    !(await getTenantSettings(tx, ["alerts.accountant_access"]))["alerts.accountant_access"];
   const items: NotificationItem[] = page.map((r) => ({
     id: r.id,
     kind: r.kind,
@@ -186,7 +194,7 @@ export async function listMyNotifications(tx: Tx, ctx: PermissionContext, raw: {
           }
         : null,
     ownerAlert:
-      r.kind === "owner_alert.opened" && r.oa_id && r.oa_kind && r.oa_opened_on
+      r.kind === "owner_alert.opened" && r.oa_id && r.oa_kind && r.oa_opened_on && !alertsHidden
         ? { alertId: r.oa_id, kind: r.oa_kind, branchName: r.oa_branch_name, openedOn: r.oa_opened_on, cleared: r.oa_cleared === true }
         : null,
   }));
