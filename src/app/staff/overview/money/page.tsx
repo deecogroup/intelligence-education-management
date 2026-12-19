@@ -8,13 +8,14 @@ import { withTenant } from "@/db";
 import { monthOf } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { buildMoneyOverview } from "@/features/owner-overview/money-model";
-import { MONEY_PAGE, moneyPickerMonths, parseMoneyParams } from "@/features/owner-overview/money-params";
+import { MONEY_PAGE, moneyPickerMonths, moneyQuery, parseMoneyParams } from "@/features/owner-overview/money-params";
 import { getOverviewEarned, getOverviewFlows } from "@/features/owner-overview/money-service";
 import { parseMoneyHidden } from "@/features/owner-overview/money-series";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, todayIn } from "@/lib/format/date";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { OverviewTabs } from "../overview-tabs";
 import { MoneyView } from "./money-view";
 
 // Owner > Business performance > Money (issue #156, architecture.md §4 "Planned: owner money overview"): the
@@ -78,6 +79,7 @@ async function OwnerMoneyContent({ searchParams }: Pick<PageProps<"/staff/overvi
   return (
     <div className={PAGE}>
       <DashboardHeader title={t("title")} subtitle={tm("subtitle")} asOf={tm("asOf", { date: formatDate(todayIso) })} testId="money-header" />
+      <OverviewTabs session={session} current="money" query={moneyQuery({ branchId: params.branchId, month: params.month === currentMonth ? null : params.month })} />
       <FilterBar
         action={MONEY_PAGE}
         label={r("filterLabel")}

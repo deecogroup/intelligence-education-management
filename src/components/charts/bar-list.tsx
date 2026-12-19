@@ -30,8 +30,8 @@ export const HIGHLIGHT_CLASS = "rounded-md outline-2 outline-solid outline-foreg
  * `framed={false}`: the list sits inside a DashboardPanel, which already is the card, so no own border and a visually
  * hidden caption. `share` prints a muted share (`34%`) after the value text. Bars are rounded ends on a light track.
  */
-export function BarList({ items, caption, testId, framed = true }: { items: BarListItem[]; caption: string; testId: string; framed?: boolean }) {
-  const max = Math.max(0, ...items.map((i) => i.value));
+export function BarList({ items, caption, testId, framed = true, max: fixedMax }: { items: BarListItem[]; caption: string; testId: string; framed?: boolean; /** A fixed full-length value (100 for percentages); default: the largest item. */ max?: number }) {
+  const max = fixedMax ?? Math.max(0, ...items.map((i) => i.value));
   return (
     <figure className={cn("min-w-0", framed && "rounded-lg border p-3")} data-testid={testId}>
       <figcaption className={framed ? "mb-2 text-sm font-semibold" : "sr-only"}>{caption}</figcaption>

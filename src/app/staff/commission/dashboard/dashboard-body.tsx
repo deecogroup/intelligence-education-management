@@ -10,7 +10,8 @@ import type { BranchDashboard, SalesDashboard, SalesTrend } from "@/features/sal
 import { progressPercent } from "@/features/sales-targets/form";
 import { formatVnd } from "@/lib/format/money";
 import { LeaderboardList, SourceList, StageList } from "./charts";
-import { ProgressBar, useDelta, useShortVnd } from "./parts";
+import { ProgressBar } from "@/components/charts/progress-bar";
+import { useDelta, useShortVnd } from "./parts";
 import { TeamTable } from "./team-table";
 import { BoardTable, BranchTable, Folded, MonthlyTable, SourceTable, StageTable } from "./tables";
 

@@ -82,6 +82,7 @@ async function StudentReportListContent({ searchParams }: Pick<PageProps<"/staff
         {scopeText} · {t("list.count", { count: result.items.length })}
       </p>
       {result.items.length === 0 ? <EmptyState title={t("list.none")} /> : <StudentReportList items={result.items} showBranch={showBranch} />}
+      {kind === "active" ? <p className="text-sm text-muted-foreground">{t("list.activeNote")}</p> : null}
       {result.truncated ? <p className="text-sm text-muted-foreground">{t("list.truncated", { count: STUDENT_REPORT_LIST_PAGE_MAX })}</p> : null}
     </div>
   );

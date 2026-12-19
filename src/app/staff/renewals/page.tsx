@@ -67,6 +67,7 @@ async function RenewalsPageContent({ searchParams }: Pick<PageProps<"/staff/rene
           courseId: params.courseId,
           dueFrom: params.dueFrom,
           dueTo: params.dueTo,
+          ended: params.ended,
           after: raw.cursor ? `${raw.cursor.dueOn}_${raw.cursor.id}` : null,
         },
         request,
@@ -101,7 +102,7 @@ async function RenewalsPageContent({ searchParams }: Pick<PageProps<"/staff/rene
     salespeopleByBranch: group(data.salespeople, (s) => ({ id: s.userId, name: s.name })),
   };
   const filtered = hasRenewalFilters(raw);
-  const query = { branchId: params.branchId, status: params.status, salesperson: params.salesperson, courseId: params.courseId, dueFrom: params.dueFrom, dueTo: params.dueTo };
+  const query = { branchId: params.branchId, status: params.status, salesperson: params.salesperson, courseId: params.courseId, dueFrom: params.dueFrom, dueTo: params.dueTo, ended: params.ended };
   const salesFilterPeople = [...new Map(data.salespeople.map((s) => [s.userId, s])).values()].filter((s) => s.userId !== session.userId);
 
   return (
@@ -170,6 +171,7 @@ async function RenewalsPageContent({ searchParams }: Pick<PageProps<"/staff/rene
             </select>
           </div>
         ) : null}
+        {params.ended ? <input type="hidden" name="ended" value={params.ended} /> : null}
         <div className="flex gap-2">
           <Button type="submit">{t("filters.apply")}</Button>
           {filtered || raw.cursor ? (

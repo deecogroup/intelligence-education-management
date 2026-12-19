@@ -348,9 +348,10 @@ export type LeavingReason = (typeof LEAVING_REASONS)[number];
 /**
  * The figures of the students report (#169, no table; architecture.md §4 "Students report"):
  * `new` and `renewal` enrolments, `returning` (another enrolment of a student who studied before,
- * not linked to a renewal) and `left` (student_leaving rows). Audit metadata and the drill-down.
+ * not linked to a renewal), `left` (student_leaving rows) and `active` (the students studying in a month,
+ * the owner overview's list, #157; no figure of the report itself). Audit metadata and the drill-down.
  */
-export const STUDENT_REPORT_KINDS = ["new", "renewal", "returning", "left"] as const;
+export const STUDENT_REPORT_KINDS = ["new", "renewal", "returning", "left", "active"] as const;
 export type StudentReportKind = (typeof STUDENT_REPORT_KINDS)[number];
 export const MESSAGE_RECIPIENTS = ["parent", "student", "both"] as const;
 export type MessageRecipient = (typeof MESSAGE_RECIPIENTS)[number];

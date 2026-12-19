@@ -15,7 +15,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { writeApprovalsDemo } from "./demo-approvals.mts";
-import { writeOverviewDemo } from "./demo-owner-overview-students.mts";
 import { writeConsentDemo } from "./demo-consent.mts";
 import { DEMO_FORMAT, FORMAT_FILE } from "./demo-site.mts";
 import type { BrowserContext, Page } from "@playwright/test";
@@ -264,7 +263,6 @@ function assemble(manifest: Manifest) {
   // Design-only screens that are not in the app yet (#175, see DESIGN_ONLY_PAGES in demo-routes.mts).
   writeConsentDemo(OUT, BASE_PATH);
   writeApprovalsDemo(OUT, BASE_PATH); // #163
-  writeOverviewDemo(OUT, BASE_PATH); // #157
 
   for (const name of ["index.html", "404.html", "demo.css"]) {
     const text = fill(readFileSync(path.join(TEMPLATES, name), "utf8"), date);

@@ -6047,7 +6047,8 @@
       "salesperson": "Nhân viên tư vấn",
       "leftOn": "Ngày nghỉ",
       "reason": "Lý do",
-      "returnedOn": "Ngày quay lại"
+      "returnedOn": "Ngày quay lại",
+      "stay": "Thời gian học"
     },
     "reasons": {
       "finished": "Học xong",
@@ -6062,7 +6063,8 @@
       "new": "Ghi danh mới",
       "renewal": "Gia hạn",
       "returning": "Quay lại học",
-      "left": "Nghỉ học"
+      "left": "Nghỉ học",
+      "active": "Học viên đang học"
     },
     "empty": {
       "title": "Chưa có số liệu trong khoảng thời gian này",
@@ -6083,7 +6085,10 @@
       "notVisible": "Hồ sơ ở chi nhánh khác",
       "noSalesperson": "–",
       "stillLeft": "Chưa quay lại",
-      "problem": "Bộ lọc danh sách không hợp lệ."
+      "problem": "Bộ lọc danh sách không hợp lệ.",
+      "stayMonths": "{value} tháng",
+      "stayUnknown": "–",
+      "activeNote": "Học viên đang bảo lưu vẫn được tính là đang học."
     },
     "export": {
       "summarySheet": "Tổng hợp",
@@ -8865,6 +8870,226 @@
         "scopeAll": "Tất cả chi nhánh đang xem",
         "month": "Tháng",
         "provisionalRow": "{month} ({provisional})"
+      }
+    },
+    "sections": {
+      "label": "Các phần của hiệu quả kinh doanh",
+      "money": "Tiền và doanh thu",
+      "students": "Học viên và tăng trưởng"
+    },
+    "students": {
+      "subtitle": "Học viên và tăng trưởng theo tháng, so với tháng trước và cùng kỳ năm trước",
+      "scope": "Chi nhánh bạn quản lý: {branch}",
+      "provisional": "Tạm tính",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "noData": "—",
+      "filters": {
+        "month": "Tháng",
+        "monthOption": "Tháng {month}/{year}",
+        "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+      },
+      "sections": {
+        "students": "Học viên",
+        "growth": "Tăng trưởng"
+      },
+      "kpi": {
+        "active": "Học viên đang học",
+        "new": "Ghi danh mới",
+        "renewal": "Gia hạn",
+        "left": "Ngừng học",
+        "renewalRate": "Tỷ lệ gia hạn",
+        "avgStay": "Thời gian học",
+        "revenuePerActive": "Doanh thu / học viên",
+        "leads": "Học viên tiềm năng",
+        "conversion": "Tỷ lệ chuyển đổi",
+        "salesProgress": "Tiến độ chỉ tiêu",
+        "salesProgressSub": "Doanh số {revenue} / chỉ tiêu {target}",
+        "salesNone": "Chưa có chi nhánh nào đặt chỉ tiêu",
+        "tileName": "{label}: {value}",
+        "previousZero": "Kỳ trước: 0",
+        "previousNone": "Kỳ trước: —",
+        "srPreviousZero": "Tháng trước: 0",
+        "srPreviousNone": "Tháng trước chưa có số liệu",
+        "srFlat": "Không đổi so với tháng trước",
+        "srUp": "Tăng {amount} ({percent}%) so với tháng trước",
+        "srDown": "Giảm {amount} ({percent}%) so với tháng trước",
+        "srUpPoints": "Tăng {amount} điểm phần trăm so với tháng trước",
+        "srDownPoints": "Giảm {amount} điểm phần trăm so với tháng trước",
+        "srUpMonths": "Tăng {amount} tháng so với tháng trước",
+        "srDownMonths": "Giảm {amount} tháng so với tháng trước",
+        "deltaPoints": "{sign}{value} điểm",
+        "deltaMonths": "{sign}{value} tháng",
+        "flatPoints": "0 điểm",
+        "flatMonths": "0 tháng",
+        "yoyUp": "Cùng kỳ: +{percent}%",
+        "yoyDown": "Cùng kỳ: −{percent}%",
+        "yoyFlat": "Cùng kỳ: không đổi",
+        "yoyZero": "Cùng kỳ: 0",
+        "yoyNone": "Cùng kỳ: —",
+        "yoyPoints": "Cùng kỳ: {sign}{value} điểm",
+        "yoyMonths": "Cùng kỳ: {sign}{value} tháng",
+        "srYoyUp": "Tăng {amount} ({percent}%) so với cùng kỳ năm trước",
+        "srYoyDown": "Giảm {amount} ({percent}%) so với cùng kỳ năm trước",
+        "srYoyFlat": "Không đổi so với cùng kỳ năm trước",
+        "srYoyZero": "Cùng kỳ năm trước: 0",
+        "srYoyNone": "Cùng kỳ năm trước chưa có số liệu",
+        "srYoyPoints": "{direction} {amount} điểm phần trăm so với cùng kỳ năm trước",
+        "srYoyMonths": "{direction} {amount} tháng so với cùng kỳ năm trước",
+        "up": "Tăng",
+        "down": "Giảm"
+      },
+      "units": {
+        "points": "điểm",
+        "months": "tháng",
+        "monthsValue": "{value} tháng",
+        "percentValue": "{value}%",
+        "countValue": "{count, number}"
+      },
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value}"
+      },
+      "sparkSummary": "{count} tháng gần nhất, từ {from} đến {to}",
+      "helpLabel": "Giải thích",
+      "empty": {
+        "title": "Chưa có số liệu học viên",
+        "description": "Khi có ghi danh, học viên ngừng học hoặc học viên tiềm năng, số liệu sẽ hiện ở đây. Bạn có thể chọn tháng khác ở bộ lọc.",
+        "action": "Xem danh sách học viên"
+      },
+      "panels": {
+        "trend": {
+          "title": "Diễn biến theo tháng",
+          "subtitle": "Ghi danh mới, gia hạn và ngừng học, 12 tháng gần nhất",
+          "caption": "Ghi danh mới, gia hạn và ngừng học theo tháng, từ {from} đến {to}",
+          "series": {
+            "new": "Ghi danh mới",
+            "renewal": "Gia hạn",
+            "left": "Ngừng học"
+          },
+          "pointLabel": "{series}: {count, number}",
+          "monthTiny": "T{month}",
+          "monthLabel": "Tháng {month}/{year}",
+          "help": "Ba đường khác nhau về kiểu nét và hình điểm: ghi danh mới (nét liền, điểm tròn), gia hạn (nét chấm, điểm thoi), ngừng học (nét đứt, điểm vuông). Tháng hiện tại chưa kết thúc nên số liệu còn thay đổi. Chọn một tháng dưới biểu đồ để xem danh sách học viên của tháng đó."
+        },
+        "reasons": {
+          "title": "Ngừng học theo lý do",
+          "subtitle": "Tháng {month}/{year}",
+          "empty": "Không có học viên ngừng học trong tháng này.",
+          "caption": "Học viên ngừng học theo lý do, tháng {month}/{year}",
+          "value": "{count, number} · {percent}%",
+          "label": "{reason}: {count, number} học viên ngừng học, {percent}%",
+          "labelOpen": "{reason}: {count, number} học viên ngừng học, {percent}%. Xem danh sách",
+          "help": "Lý do do nhân viên ghi khi cho học viên ngừng học. Học viên chưa có lý do được ghi là “Chưa ghi lý do”."
+        },
+        "branches": {
+          "title": "So sánh chi nhánh",
+          "subtitle": "Tháng {month}/{year}",
+          "caption": "Ghi danh mới, gia hạn và ngừng học theo chi nhánh, tháng {month}/{year}",
+          "cellLabel": "{series}, {scope}: {count, number}",
+          "cellLabelOpen": "{series}, {scope}: {count, number}. {note}"
+        }
+      },
+      "table": {
+        "show": "Xem bảng số liệu",
+        "caption": "Số liệu theo tháng: {scope}",
+        "scopeAll": "Toàn trung tâm",
+        "month": "Tháng",
+        "provisionalRow": "{month} ({provisional})",
+        "note": "Số hiện trong bảng là số đầy đủ. Học viên học ở hai chi nhánh chỉ tính một lần trong toàn trung tâm, nên tổng các chi nhánh có thể lớn hơn.",
+        "cols": {
+          "active": "Đang học",
+          "new": "Ghi danh mới",
+          "renewal": "Gia hạn",
+          "returning": "Quay lại học",
+          "left": "Ngừng học",
+          "renewalRate": "Tỷ lệ gia hạn",
+          "open": "Đang chờ gia hạn",
+          "avgStay": "Thời gian học (tháng)",
+          "revenuePerActive": "Doanh thu / học viên",
+          "leads": "Học viên tiềm năng",
+          "lostLeads": "Đã mất",
+          "conversion": "Chuyển đổi",
+          "salesRevenue": "Doanh số",
+          "salesTarget": "Chỉ tiêu doanh số",
+          "salesEnrolments": "Ghi danh tính chỉ tiêu",
+          "enrolmentTarget": "Chỉ tiêu ghi danh"
+        }
+      },
+      "help": {
+        "title": "Giải thích",
+        "tiles": [
+          {
+            "term": "Học viên đang học",
+            "text": "Học viên có ghi danh trong tháng và chưa ngừng học trước đầu tháng. Học viên đang bảo lưu vẫn được tính. Học viên học ở hai chi nhánh chỉ tính một lần trong toàn trung tâm, nên tổng các chi nhánh có thể lớn hơn số chung."
+          },
+          {
+            "term": "Ghi danh mới, Gia hạn",
+            "text": "Tính vào tháng khóa học bắt đầu. Học viên quay lại học chỉ hiện trong bảng số liệu."
+          },
+          {
+            "term": "Ngừng học",
+            "text": "Học viên chuyển sang trạng thái “Đã nghỉ” trong tháng, mỗi học viên tính một lần ở mỗi chi nhánh."
+          },
+          {
+            "term": "Tỷ lệ gia hạn",
+            "text": "Số học viên đã gia hạn chia cho số học viên có khóa học kết thúc trong tháng. Ngày kết thúc là ngày kết thúc của ghi danh, hoặc ngày bắt đầu nhắc gia hạn nếu ghi danh không có ngày kết thúc. Chỉ tính khóa học nằm trong danh sách gia hạn; trường hợp đã đóng không tính. Học viên chưa trả lời được ghi riêng là “Đang chờ gia hạn” trong bảng."
+          },
+          {
+            "term": "Thời gian học",
+            "text": "Với học viên ngừng học trong tháng: số tháng từ ngày bắt đầu khóa học đầu tiên ở chi nhánh (kể từ lần quay lại gần nhất) đến ngày ngừng học, lấy một chữ số thập phân. Không có học viên ngừng học thì hiện “—”."
+          },
+          {
+            "term": "Doanh thu / học viên",
+            "text": "Doanh thu ghi nhận của tháng chia cho số học viên đang học, làm tròn đến đồng. Cùng số liệu với tab “Tiền và doanh thu”."
+          },
+          {
+            "term": "Tỷ lệ và số trung bình",
+            "text": "Luôn tính từ các số cộng lại, không lấy trung bình tỷ lệ của từng chi nhánh. Khi số chia bằng 0, hiện “—”."
+          }
+        ]
+      }
+    },
+    "growth": {
+      "panels": {
+        "sources": {
+          "title": "Học viên tiềm năng theo nguồn",
+          "subtitle": "Tạo trong tháng {month}/{year}",
+          "caption": "Học viên tiềm năng theo nguồn, tạo trong tháng {month}/{year}",
+          "value": "{count, number} · {percent}%",
+          "label": "{source}: {count, number} học viên tiềm năng, {percent}%",
+          "labelOpen": "{source}: {count, number} học viên tiềm năng, {percent}%. Xem danh sách",
+          "help": "Số học viên tiềm năng tạo trong tháng, chia theo nguồn. Cùng số liệu với Tổng quan bán hàng. Học viên tiềm năng chưa chọn nguồn nằm ở dòng “Chưa có nguồn”.",
+          "none": "Chưa có học viên tiềm năng nào tạo trong tháng này."
+        },
+        "conversion": {
+          "title": "Chuyển đổi theo nguồn",
+          "subtitle": "Đã ghi danh / số học viên tiềm năng, tháng {month}/{year}",
+          "caption": "Tỷ lệ chuyển đổi theo nguồn, tháng {month}/{year}",
+          "value": "{enrolled, number}/{leads, number} · {percent}%",
+          "label": "{source}: đã ghi danh {enrolled, number} trên {leads, number} học viên tiềm năng, {percent}%",
+          "labelOpen": "{source}: đã ghi danh {enrolled, number} trên {leads, number} học viên tiềm năng, {percent}%. Xem danh sách",
+          "help": "Số học viên tiềm năng của tháng đã ghi danh, chia cho số học viên tiềm năng tạo trong tháng."
+        },
+        "sales": {
+          "title": "Doanh số so với chỉ tiêu",
+          "subtitle": "Theo chi nhánh, tháng {month}/{year}",
+          "none": "Chưa đặt chỉ tiêu",
+          "reached": "Đạt chỉ tiêu",
+          "revenue": "Doanh số {amount}",
+          "target": "Chỉ tiêu {amount}",
+          "barLabel": "{branch}: doanh số {revenue}, chỉ tiêu {target}, {percent}%",
+          "barLabelNone": "{branch}: doanh số {revenue}, chưa đặt chỉ tiêu",
+          "help": "Doanh số chia cho chỉ tiêu doanh số, chỉ tính chi nhánh đã đặt chỉ tiêu. Doanh số là số tiền tính hoa hồng. Trang này không hiện tiền hoa hồng."
+        }
+      },
+      "sources": {
+        "none": "Chưa có nguồn"
+      },
+      "tiles": {
+        "salesSub": "Doanh số {revenue} / chỉ tiêu {target}",
+        "salesNone": "Chưa có chi nhánh nào đặt chỉ tiêu"
       }
     }
   },

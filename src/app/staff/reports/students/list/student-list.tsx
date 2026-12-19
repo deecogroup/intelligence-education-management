@@ -17,9 +17,12 @@ export function StudentReportList({ items, showBranch }: { items: StudentReportI
     );
   };
   const details = (i: StudentReportItem): { key: string; label: string; value: string }[] =>
-    i.kind === "left"
+    i.kind === "active"
+      ? [{ key: "course", label: t("columns.course"), value: i.courseNames.join(", ") }]
+      : i.kind === "left"
       ? [
           { key: "leftOn", label: t("columns.leftOn"), value: formatDate(i.leftOn) },
+          { key: "stay", label: t("columns.stay"), value: i.stayDays === null ? t("list.stayUnknown") : t("list.stayMonths", { value: new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(i.stayDays / 30.4) }) },
           { key: "reason", label: t("columns.reason"), value: t(`reasons.${i.leavingReason ?? "none"}`) },
           { key: "returnedOn", label: t("columns.returnedOn"), value: i.returnedOn ? formatDate(i.returnedOn) : t("list.stillLeft") },
         ]
@@ -29,7 +32,7 @@ export function StudentReportList({ items, showBranch }: { items: StudentReportI
           { key: "salesperson", label: t("columns.salesperson"), value: i.salespersonName ?? t("list.noSalesperson") },
         ];
   const heads = details(items[0]);
-  const rowKey = (i: StudentReportItem) => (i.kind === "left" ? `${i.studentId}-${i.leftOn}-${i.month}` : i.enrolmentId);
+  const rowKey = (i: StudentReportItem) => (i.kind === "left" ? `${i.studentId}-${i.leftOn}-${i.month}` : i.kind === "active" ? `${i.studentId}-${i.branchId}` : i.enrolmentId);
   return (
     <>
       <div className="hidden lg:block [&_td]:px-2 [&_th]:px-2" data-testid="student-report-list-table">

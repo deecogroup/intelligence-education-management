@@ -106,6 +106,8 @@ export type LeadListParams = {
   /** A user id, "unassigned" or "me". */
   assigned: string | null;
   sourceId: string | null;
+  /** `YYYY-MM` in the tenant's time zone: leads created that month (the owner overview's lead figures, #157). */
+  created: string | null;
   followUp: FollowUpFilter | null;
   /** List view only. */
   stage: (typeof LEAD_STAGES)[number] | null;
@@ -136,6 +138,7 @@ export function parseLeadListParams(
     branchId: uuid(first(raw.branch)),
     assigned,
     sourceId: uuid(first(raw.source)),
+    created: /^\d{4}-(0[1-9]|1[0-2])$/.test(first(raw.created) ?? "") ? (first(raw.created) as string) : null,
     followUp: followUp.success ? followUp.data : null,
     stage: stage.success ? stage.data : null,
     page: Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1,
@@ -149,6 +152,7 @@ export function leadListQuery(p: Partial<LeadListParams>): string {
   if (p.branchId) s.set("branch", p.branchId);
   if (p.assigned) s.set("assigned", p.assigned);
   if (p.sourceId) s.set("source", p.sourceId);
+  if (p.created) s.set("created", p.created);
   if (p.followUp) s.set("followUp", p.followUp);
   if (p.stage) s.set("stage", p.stage);
   if (p.page && p.page > 1) s.set("page", String(p.page));
@@ -162,6 +166,7 @@ export function hasLeadFilters(p: LeadListParams): boolean {
     p.branchId !== null ||
     p.assigned !== null ||
     p.sourceId !== null ||
+    p.created !== null ||
     p.followUp !== null ||
     p.stage !== null
   );

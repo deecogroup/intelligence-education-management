@@ -61,7 +61,7 @@ async function LeadsPageContent({ searchParams }: Pick<PageProps<"/staff/leads">
   const [branches, data] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, async (tx) => {
-      const filters = { branchIds, assigned: params.assigned, sourceId: params.sourceId, followUp: params.followUp };
+      const filters = { branchIds, assigned: params.assigned, sourceId: params.sourceId, createdMonth: params.created, followUp: params.followUp };
       const options = await getLeadFormOptions(tx, session);
       const { today } = await tenantToday({ tx }, session.ctx.tenantId);
       const board = params.view === "board" ? await getLeadBoard(tx, session, filters) : null;
@@ -168,6 +168,7 @@ async function LeadsPageContent({ searchParams }: Pick<PageProps<"/staff/leads">
           </div>
         ) : null}
         {showBranch ? <BranchFilter branches={branches} value={params.branchId} t={t} /> : null}
+        {params.created ? <input type="hidden" name="created" value={params.created} /> : null}
         <div className="flex gap-2">
           <Button type="submit">{t("filters.apply")}</Button>
           {filtered ? (
