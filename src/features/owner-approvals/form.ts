@@ -59,7 +59,10 @@ export const decideApprovalSchema = z.discriminatedUnion("type", [
     note: note.optional(),
   }),
   z.strictObject({ type: z.literal("commission_statement"), id: z.uuid(), version }),
-  z.strictObject({ type: z.literal("pay_statement"), id: z.string().regex(PAY_ID, "validation.invalid"), version }),
+  z.strictObject({ type: z.literal("pay_statement"), id: z.string().regex(PAY_ID, "validation.invalid"),
+    /** The draft parts the screen showed, each with its version. */
+    parts: z.array(z.strictObject({ statementId: z.uuid(), version })).min(1).max(200),
+  }),
   z.strictObject({ type: z.literal("promotion_draft"), id: z.uuid(), version }),
 ]);
 export type DecideApprovalInput = z.input<typeof decideApprovalSchema>;

@@ -15,8 +15,8 @@ export type OwnerApprovalItem = {
   type: OwnerApprovalType;
   /** The record's id; a pay statement item is `<periodId>_<branchId>` (the draft parts of one period at one branch). */
   id: string;
-  /** The record's version (a pay statement item: the sum of its parts' versions): a stale decision is `conflict.stale`. */
-  version: number;
+  /** The record's version: a stale decision is `conflict.stale`. Null for a refund (the database refuses one decided meanwhile) and a pay statement (see `payParts` of the detail). */
+  version: number | null;
   branchId: string | null;
   /** Null: the item spans branches (a promotion for several or all of them), see `branchCount`. */
   branchName: string | null;
@@ -65,6 +65,8 @@ export type OwnerApprovalDetail = {
   facts: ApprovalFact[];
   /** Discount: what the decision screen needs. */
   discount: null | { requestedAmountVnd: number; currentPriceVnd: number | null };
+  /** Pay statement: the draft parts shown, each with its version; the decision carries exactly these. */
+  payParts: { statementId: string; version: number }[] | null;
   /** The center's refund method choices are the payment methods; today is for the date field's default. */
   today: string;
   timeZone: string;

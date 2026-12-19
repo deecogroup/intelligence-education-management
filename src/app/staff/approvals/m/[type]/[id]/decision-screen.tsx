@@ -22,6 +22,7 @@ import { decideApprovalAction } from "../../actions";
 type Props = {
   item: OwnerApprovalItem;
   discount: OwnerApprovalDetail["discount"];
+  payParts: OwnerApprovalDetail["payParts"];
   today: string;
   timeZone: string;
   children: ReactNode;
@@ -34,7 +35,7 @@ type Sheet = "change" | "decline" | "refund" | null;
 // "Từ chối" open a dialog (amount, note); the refund's approval asks for method and date. The server decides: it checks
 // the owner, the version and the module's own rules again, and a refusal comes back as a message here. After a decision
 // the screen is replaced by its result with a link to the next waiting item.
-export function DecisionScreen({ item, discount, today, children }: Props) {
+export function DecisionScreen({ item, discount, payParts, today, children }: Props) {
   const t = useTranslations("ownerApprovals");
   const te = useTranslations("errors");
   const router = useRouter();
@@ -45,7 +46,7 @@ export function DecisionScreen({ item, discount, today, children }: Props) {
   const [pending, startTransition] = useTransition();
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const [method, setMethod] = useState<"bank_transfer" | "cash">("bank_transfer");
+  const [method, setMethod] = useState<"bank_transfer" | "cash" | "card">("bank_transfer");
   const [paidOn, setPaidOn] = useState(today);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const tr = (key: string, values?: Record<string, string | number>) => t(key as never, values as never);
@@ -83,7 +84,7 @@ export function DecisionScreen({ item, discount, today, children }: Props) {
     });
   }
 
-  const version = { version: item.version };
+  const version = item.type === "pay_statement" ? { parts: payParts ?? [] } : { version: item.version };
   const approve = () => {
     switch (item.type) {
       case "discount":
@@ -255,13 +256,14 @@ export function DecisionScreen({ item, discount, today, children }: Props) {
           >
             <div className="flex flex-col gap-2">
               <Label htmlFor={`${ids}-method`}>{t("sheetRefund.method")}</Label>
-              <Select value={method} onValueChange={(v) => setMethod(v as "bank_transfer" | "cash")}>
+              <Select value={method} onValueChange={(v) => setMethod(v as "bank_transfer" | "cash" | "card")}>
                 <SelectTrigger id={`${ids}-method`} data-testid="approval-method">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="bank_transfer">{t("sheetRefund.methods.bank_transfer")}</SelectItem>
                   <SelectItem value="cash">{t("sheetRefund.methods.cash")}</SelectItem>
+                  <SelectItem value="card">{t("sheetRefund.methods.card")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>

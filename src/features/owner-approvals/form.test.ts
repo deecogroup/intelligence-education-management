@@ -46,8 +46,11 @@ describe("decision input", () => {
       expect(decideApprovalSchema.safeParse({ type, id: U1, version: 3, decision: "declined" }).success).toBe(false);
       expect(decideApprovalSchema.safeParse({ type, id: U1 }).success).toBe(false);
     }
-    expect(decideApprovalSchema.safeParse({ type: "pay_statement", id: `${U1}_${U2}`, version: 3 }).success).toBe(true);
-    expect(decideApprovalSchema.safeParse({ type: "pay_statement", id: U1, version: 3 }).success).toBe(false);
+    const parts = [{ statementId: U1, version: 3 }];
+    expect(decideApprovalSchema.safeParse({ type: "pay_statement", id: `${U1}_${U2}`, parts }).success).toBe(true);
+    expect(decideApprovalSchema.safeParse({ type: "pay_statement", id: U1, parts }).success).toBe(false);
+    expect(decideApprovalSchema.safeParse({ type: "pay_statement", id: `${U1}_${U2}`, parts: [] }).success).toBe(false);
+    expect(decideApprovalSchema.safeParse({ type: "pay_statement", id: `${U1}_${U2}`, version: 3 }).success).toBe(false);
   });
 });
 

@@ -9263,7 +9263,8 @@
       "method": "Hình thức hoàn",
       "methods": {
         "bank_transfer": "Chuyển khoản",
-        "cash": "Tiền mặt"
+        "cash": "Tiền mặt",
+        "card": "Thẻ"
       },
       "date": "Ngày hoàn",
       "dateError": "Ngày không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",

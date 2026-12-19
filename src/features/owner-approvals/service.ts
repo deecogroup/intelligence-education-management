@@ -87,7 +87,7 @@ function refundItem(r: PendingRefundItem): OwnerApprovalItem {
   return {
     type: "refund",
     id: r.id,
-    version: r.version,
+    version: null,
     branchId: r.branchId,
     branchName: r.branchName,
     branchCount: 1,
@@ -125,14 +125,13 @@ function commissionItem(s: CommissionStatementSummary): OwnerApprovalItem {
 }
 
 const payItemId = (g: Pick<PayApprovalGroup, "periodId" | "branchId">) => `${g.periodId}_${g.branchId}`;
-const payVersion = (g: Pick<PayApprovalGroup, "parts">) => g.parts.reduce((n, p) => n + p.version, 0);
 
 function payItem(g: PayApprovalGroup): OwnerApprovalItem {
   const id = payItemId(g);
   return {
     type: "pay_statement",
     id,
-    version: payVersion(g),
+    version: null,
     branchId: g.branchId,
     branchName: g.branchName,
     branchCount: 1,
@@ -172,12 +171,12 @@ function promotionItem(p: PromotionItem, meta: PromotionMeta | undefined): Owner
 }
 
 /** Who made each draft and when (the promotion list does not say). Read-only, one statement. */
-async function promotionMeta(tx: Tx, ids: string[]): Promise<Map<string, PromotionMeta>> {
+async function promotionMeta(tx: Tx, tenantId: string, ids: string[]): Promise<Map<string, PromotionMeta>> {
   if (ids.length === 0) return new Map();
   const rows = (await tx.execute(sql`
     select p.id::text as id, to_char(p.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at, u.full_name as created_by_name
       from promotion p left join app_user u on u.tenant_id = p.tenant_id and u.id = p.created_by
-     where p.id = any(${`{${ids.join(",")}}`}::uuid[])`)) as unknown as { id: string; created_at: string; created_by_name: string | null }[];
+     where p.tenant_id = ${tenantId}::uuid and p.id = any(${`{${ids.join(",")}}`}::uuid[])`)) as unknown as { id: string; created_at: string; created_by_name: string | null }[];
   return new Map(rows.map((r) => [r.id, { createdAt: r.created_at, createdByName: r.created_by_name }]));
 }
 
@@ -229,7 +228,7 @@ async function gather(deps: OwnerApprovalDeps, ctx: PermissionContext, branchId:
   const promos = await listPromotions({ tx, request: deps.request, now: deps.now }, ctx, { state: "draft", ...branch });
   if (!promos.ok) return promos;
   const drafts = promos.data.promotions.filter((p) => p.status === "draft");
-  const meta = await promotionMeta(tx, drafts.map((p) => p.id));
+  const meta = await promotionMeta(tx, ctx.tenantId, drafts.map((p) => p.id));
   items.push(...drafts.map((p) => promotionItem(p, meta.get(p.id))));
   counts.promotion_draft = drafts.length;
   return ok({ items, counts });
@@ -272,8 +271,8 @@ export async function getOwnerApproval(deps: OwnerApprovalDeps, ctx: PermissionC
   const id = parsed.data.id.toLowerCase();
   const { tx } = deps;
   const { today, timeZone } = await tenantToday({ tx, now: deps.now }, ctx.tenantId);
-  const detail = (item: OwnerApprovalItem, o: { reason?: string | null; facts: ApprovalFact[]; discount?: OwnerApprovalDetail["discount"] }): Result<OwnerApprovalDetail> =>
-    ok({ item, reason: o.reason ?? null, facts: o.facts, discount: o.discount ?? null, today, timeZone });
+  const detail = (item: OwnerApprovalItem, o: { reason?: string | null; facts: ApprovalFact[]; discount?: OwnerApprovalDetail["discount"]; payParts?: OwnerApprovalDetail["payParts"] }): Result<OwnerApprovalDetail> =>
+    ok({ item, reason: o.reason ?? null, facts: o.facts, discount: o.discount ?? null, payParts: o.payParts ?? null, today, timeZone });
 
   switch (type) {
     case "discount": {
@@ -334,6 +333,7 @@ export async function getOwnerApproval(deps: OwnerApprovalDeps, ctx: PermissionC
       const g = r.data.groups[0];
       if (!g) return fail("not_found");
       return detail(payItem(g), {
+        payParts: g.parts,
         facts: [
           { key: "period", format: "dateRange", value: `${g.startsOn}|${g.endsOn}` },
           { key: "teachers", format: "count", value: g.partCount },
@@ -346,7 +346,7 @@ export async function getOwnerApproval(deps: OwnerApprovalDeps, ctx: PermissionC
       if (!r.ok) return r;
       const p = r.data.promotions.find((x) => x.id === id && x.status === "draft");
       if (!p) return fail("not_found");
-      const meta = await promotionMeta(tx, [p.id]);
+      const meta = await promotionMeta(tx, ctx.tenantId, [p.id]);
       return detail(promotionItem(p, meta.get(p.id)), {
         facts: [
           { key: "offer", format: "text", value: p.name },
@@ -438,9 +438,12 @@ export async function decideOwnerApproval(deps: OwnerApprovalDeps, ctx: Permissi
       const group = list.data.groups[0];
       if (!group) return fail("not_found");
       if (!group.canApprove) throw refuse(ctx, "write", group.branchId);
-      // The item's version is the sum of its parts' versions: any edit or new part since the screen loaded changes it.
-      if (payVersion(group) !== input.version) return fail("conflict.stale");
-      const r = await approvePayStatements({ tx, request, now: deps.now }, ctx, { parts: group.parts });
+      // The decision carries the parts the screen showed. A different set of draft parts now (one discarded, another
+      // created, ...) or a part edited since is stale; exactly the shown parts are approved, never a newer set.
+      const shown = new Map(input.parts.map((p) => [p.statementId.toLowerCase(), p.version]));
+      const same = shown.size === group.parts.length && group.parts.every((p) => shown.get(p.statementId.toLowerCase()) === p.version);
+      if (!same) return fail("conflict.stale");
+      const r = await approvePayStatements({ tx, request, now: deps.now }, ctx, { parts: input.parts });
       if (!r.ok) return r;
       done = ok({ ...base, outcome: "approved", amountVnd: r.data.approved.reduce((n, p) => n + p.totalVnd, 0) });
       break;

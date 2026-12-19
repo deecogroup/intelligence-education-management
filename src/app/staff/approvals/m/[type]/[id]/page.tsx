@@ -63,7 +63,7 @@ async function OwnerApprovalContent({ params }: Pick<PageProps<"/staff/approvals
       </div>
     );
   }
-  const { item, reason, facts, discount, today, timeZone } = result.data;
+  const { item, reason, facts, discount, payParts, today, timeZone } = result.data;
   const tr = (key: string, values?: Record<string, string | number>) => t(key as never, values as never);
   const factValue = (f: ApprovalFact): string => {
     switch (f.format) {
@@ -100,7 +100,7 @@ async function OwnerApprovalContent({ params }: Pick<PageProps<"/staff/approvals
   const sub = itemSub(tr, item);
   const notice = item.type === "commission_statement" || item.type === "pay_statement" ? t("a.cannotDecline") : item.type === "promotion_draft" ? t("d.statusNote") : null;
   return (
-    <DecisionScreen item={item} discount={discount} today={today} timeZone={timeZone}>
+    <DecisionScreen item={item} discount={discount} payParts={payParts} today={today} timeZone={timeZone}>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-40 lg:pb-6" data-testid="approval-detail" data-type={item.type}>
         <div className="flex flex-col gap-2">
           {back}

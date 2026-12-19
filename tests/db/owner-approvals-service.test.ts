@@ -174,7 +174,7 @@ describe("only the owner (AC: non-owner roles are refused on the list, the detai
           { type: "discount", id: randomUUID(), version: 1, decision: "approved" },
           { type: "refund", id: randomUUID(), approve: false, note: "x" },
           { type: "commission_statement", id: randomUUID(), version: 1 },
-          { type: "pay_statement", id: `${randomUUID()}_${randomUUID()}`, version: 1 },
+          { type: "pay_statement", id: `${randomUUID()}_${randomUUID()}`, parts: [{ statementId: randomUUID(), version: 1 }] },
           { type: "promotion_draft", id: randomUUID(), version: 1 },
           { nonsense: true },
         ]) {
@@ -405,15 +405,45 @@ describe("decisions delegate to the module's own function and keep its rules", (
       const item = list.items.find((i) => i.id.startsWith(PERIOD.id))!;
       expect(item.keyAmountVnd).not.toBeNull();
       const [branchId] = item.id.split("_").slice(1);
-      // Any change to a part since the screen loaded changes the item's version.
+      const shown = must(await getOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id })).payParts!;
+      expect(shown.length).toBeGreaterThanOrEqual(1);
+      // Any change to a part since the screen loaded makes the decision stale.
       await tx.execute(sql`update pay_statement set version = version + 1 where period_id = ${PERIOD.id}::uuid and branch_id = ${branchId}::uuid`);
-      expect(await decideOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id, version: item.version })).toMatchObject({ ok: false, error: { code: "conflict.stale" } });
+      expect(await decideOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id, parts: shown })).toMatchObject({ ok: false, error: { code: "conflict.stale" } });
       const fresh = must(await getOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id }));
-      const done = must(await decideOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id, version: fresh.item.version }));
+      const done = must(await decideOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id, parts: fresh.payParts! }));
       expect(done).toMatchObject({ type: "pay_statement", outcome: "approved", amountVnd: item.keyAmountVnd });
       const left = await rows<{ n: number }>(tx, sql`select count(*)::int as n from pay_statement where period_id = ${PERIOD.id}::uuid and branch_id = ${branchId}::uuid and status = 'draft'`);
       expect(left[0].n).toBe(0);
-      expect(await decideOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id, version: fresh.item.version })).toMatchObject({ ok: false, error: { code: "not_found" } });
+      expect(await decideOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id, parts: fresh.payParts! })).toMatchObject({ ok: false, error: { code: "not_found" } });
+    });
+  });
+
+  it("pay statement: one part discarded, another created and a third adjusted (version sum unchanged) is still stale", async () => {
+    await inRollback(OWNER, async (tx) => {
+      await periodInReview(tx);
+      const list = must(await listOwnerApprovals(dep(tx), OWNER, { type: "pay_statement" }));
+      const item = list.items.find((i) => i.id.startsWith(PERIOD.id))!;
+      const branchId = item.id.split("_")[1];
+      // A second draft part at the branch (the seed has one teacher per branch here).
+      const [t0] = await rows<{ id: string }>(tx, sql`insert into teacher (tenant_id, full_name, home_branch_id) values (${A.id}, 'Giáo viên thêm (FAKE)', ${branchId}::uuid) returning id`);
+      await tx.execute(sql`insert into pay_statement (tenant_id, branch_id, period_id, teacher_id) values (${A.id}, ${branchId}::uuid, ${PERIOD.id}::uuid, ${t0.id}::uuid)`);
+      const shown = must(await getOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id })).payParts!;
+      expect(shown.length).toBeGreaterThanOrEqual(2);
+      const [gone, kept] = shown;
+      // Discard one part, create another for a new teacher (version 1), bump a third so the versions still add up.
+      await tx.execute(sql`delete from pay_statement_line where statement_id = ${gone.statementId}::uuid`);
+      await tx.execute(sql`delete from pay_statement where id = ${gone.statementId}::uuid`);
+      const [t] = await rows<{ id: string }>(tx, sql`insert into teacher (tenant_id, full_name, home_branch_id) values (${A.id}, 'Giáo viên mới (FAKE)', ${branchId}::uuid) returning id`);
+      const [made] = await rows<{ version: number }>(tx, sql`insert into pay_statement (tenant_id, branch_id, period_id, teacher_id) values (${A.id}, ${branchId}::uuid, ${PERIOD.id}::uuid, ${t.id}::uuid) returning version`);
+      await tx.execute(sql`update pay_statement set version = version + ${gone.version - made.version} where id = ${kept.statementId}::uuid`);
+      const sum = (ps: { version: number }[]) => ps.reduce((n, p) => n + p.version, 0);
+      const now = must(await getOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id })).payParts!;
+      expect(sum(now)).toBe(sum(shown));
+      expect(now.map((p) => p.statementId).sort()).not.toEqual(shown.map((p) => p.statementId).sort());
+      expect(await decideOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id, parts: shown })).toMatchObject({ ok: false, error: { code: "conflict.stale" } });
+      const left = await rows<{ n: number }>(tx, sql`select count(*)::int as n from pay_statement where period_id = ${PERIOD.id}::uuid and branch_id = ${branchId}::uuid and status = 'draft'`);
+      expect(left[0].n).toBe(now.length);
     });
   });
 
