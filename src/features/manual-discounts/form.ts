@@ -42,6 +42,8 @@ export const withdrawDiscountSchema = z.strictObject({ id: z.uuid(), version: z.
 export const listDiscountRequestsSchema = z.strictObject({
   status: z.enum(DISCOUNT_REQUEST_STATUSES).optional(),
   branchId: z.uuid().optional(),
+  /** One request (the owner's phone decision screen, #163). */
+  id: z.uuid().optional(),
   /** "<created_at ISO>|<id>" of the last row of the previous page. */
   before: z.string().max(80).optional(),
   limit: z.int().min(1).max(MAX_DISCOUNT_REQUESTS_PAGE).optional(),
