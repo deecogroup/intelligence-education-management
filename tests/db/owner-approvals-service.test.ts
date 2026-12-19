@@ -428,13 +428,15 @@ describe("decisions delegate to the module's own function and keep its rules", (
       // A second draft part at the branch (the seed has one teacher per branch here).
       const [t0] = await rows<{ id: string }>(tx, sql`insert into teacher (tenant_id, full_name, home_branch_id) values (${A.id}, 'Giáo viên thêm (FAKE)', ${branchId}::uuid) returning id`);
       await tx.execute(sql`insert into pay_statement (tenant_id, branch_id, period_id, teacher_id) values (${A.id}, ${branchId}::uuid, ${PERIOD.id}::uuid, ${t0.id}::uuid)`);
+      // Raise every draft part above version 1 first, so what the screen shows already includes it and the
+      // adjustment below is always a real bump.
+      await tx.execute(sql`update pay_statement set version = 3 where period_id = ${PERIOD.id}::uuid and branch_id = ${branchId}::uuid and status = 'draft'`);
       const shown = must(await getOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id })).payParts!;
       expect(shown.length).toBeGreaterThanOrEqual(2);
       const [gone, kept] = shown;
-      // Discard one part (first raised above version 1, so the adjustment below is always a real bump), create another
-      // for a new teacher (version 1), bump a third so the versions still add up.
-      await tx.execute(sql`update pay_statement set version = 3 where id = ${gone.statementId}::uuid`);
-      const goneVersion = 3;
+      expect(gone.version).toBeGreaterThan(1);
+      // Discard one part, create another for a new teacher (version 1), bump a third so the versions still add up.
+      const goneVersion = gone.version;
       await tx.execute(sql`delete from pay_statement_line where statement_id = ${gone.statementId}::uuid`);
       await tx.execute(sql`delete from pay_statement where id = ${gone.statementId}::uuid`);
       const [t] = await rows<{ id: string }>(tx, sql`insert into teacher (tenant_id, full_name, home_branch_id) values (${A.id}, 'Giáo viên mới (FAKE)', ${branchId}::uuid) returning id`);
