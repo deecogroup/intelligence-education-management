@@ -4,7 +4,6 @@
 // handleStaffAction -> requireStaff -> flag -> audit request -> withTenant -> service, which checks the owner first
 // (every other role: `auth.forbidden` and a permission.denied audit entry) and then calls the module's own decision
 // function. Behind FEATURE_OWNER_APPROVALS (off: not found).
-import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { withTenant } from "@/db";
 import { ownerApprovalsEnabled } from "@/features/owner-approvals/flag";
@@ -22,12 +21,7 @@ export async function decideApprovalAction(input: unknown): Promise<Result<Owner
     const request = auditRequestFromHeaders(await headers());
     return withTenant(session.ctx, (tx) => decideOwnerApproval({ tx, request }, session, input));
   });
-  if (result.ok || result.error.code === "conflict.stale" || result.error.code === "not_found") {
-    revalidatePath("/staff/approvals", "layout");
-    revalidatePath("/staff/students", "layout");
-    revalidatePath("/staff/payroll", "layout");
-    revalidatePath("/staff/commission", "layout");
-    revalidatePath("/staff/promotions", "layout");
-  }
+  // No revalidatePath: it would refresh this screen under the result view (the decided item is no longer waiting, so the
+  // page would turn into "no longer waiting"). Every page that shows these records is dynamic and read fresh on the next visit.
   return result;
 }

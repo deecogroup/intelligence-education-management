@@ -15,6 +15,7 @@ export const listApprovalsSchema = z.strictObject({
 /** A record id; a pay statement item is `<period uuid>_<branch uuid>`. */
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const ID = new RegExp(`^${UUID}(_${UUID})?$`);
+const PAY_ID = new RegExp(`^${UUID}_${UUID}$`);
 
 export const detailSchema = z.strictObject({ type: typeSchema, id: z.string().regex(ID, "validation.invalid") });
 
@@ -58,7 +59,7 @@ export const decideApprovalSchema = z.discriminatedUnion("type", [
     note: note.optional(),
   }),
   z.strictObject({ type: z.literal("commission_statement"), id: z.uuid(), version }),
-  z.strictObject({ type: z.literal("pay_statement"), id: z.string().regex(ID, "validation.invalid"), version }),
+  z.strictObject({ type: z.literal("pay_statement"), id: z.string().regex(PAY_ID, "validation.invalid"), version }),
   z.strictObject({ type: z.literal("promotion_draft"), id: z.uuid(), version }),
 ]);
 export type DecideApprovalInput = z.input<typeof decideApprovalSchema>;

@@ -32,6 +32,9 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/promotions/referrals": { action: "read", resource: "referrals" },
   // Approvals of manual discounts (issue #147, behind FEATURE_MANUAL_DISCOUNTS): owner, branch managers, accountants and sales (their own enrolments' requests); HR and teachers: 403.
   "/staff/approvals": { action: "read", resource: "discount_requests" },
+  // "Cần duyệt" (issue #163, behind FEATURE_OWNER_APPROVALS): the owner's inbox and decision screens; every other role is refused (403, audited).
+  "/staff/approvals/m": { action: "read", resource: "owner_approvals" },
+  "/staff/approvals/m/[type]/[id]": { action: "read", resource: "owner_approvals" },
   "/staff/leads": { action: "read", resource: "leads" },
   "/staff/leads/new": { action: "write", resource: "leads" },
   "/staff/students/import": { action: "write", resource: "import" },
@@ -250,6 +253,8 @@ const DYNAMIC_FILLS: Record<string, string | string[]> = {
   // A booking that does not exist: the roles without the permission are refused before any lookup (#126).
   "/teacher/makeup/[bookingId]": "00000000-0000-4000-8000-0000000000b0",
   "/staff/messages/[messageId]": `00000000-0000-4000-800b-${SEED.A.id.slice(-12)}`, // scripts/db/seed-lib.mts sentMessageSeedId
+  // A waiting-item screen (issue #163): an id that does not exist, so the roles without the permission are refused before any lookup and the owner meets the "no longer waiting" page.
+  "/staff/approvals/m/[type]/[id]": ["discount", "00000000-0000-4000-8000-0000000000a1"],
   // A message type (issue #130): the owner opens it, everyone else is refused before the type is read.
   "/staff/settings/messages/[type]": "absent_notice",
 };

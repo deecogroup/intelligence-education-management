@@ -113,14 +113,14 @@ async function OwnerApprovalContent({ params }: Pick<PageProps<"/staff/approvals
         </div>
         {reason ? (
           <Card>
-            <CardContent className="flex flex-col gap-1 pt-6">
+            <CardContent className="flex flex-col gap-1 pt-4 md:pt-6">
               <h2 className="text-sm font-semibold">{t("d.reason")}</h2>
               <p className="break-words whitespace-pre-wrap" data-testid="approval-reason">{reason}</p>
             </CardContent>
           </Card>
         ) : null}
         <Card>
-          <CardContent className="pt-6">
+          <CardContent className="pt-4 md:pt-6">
             <dl className="grid gap-3 sm:grid-cols-2">
               {rows.map(([k, v]) => (
                 <div key={k} className="flex flex-col">
