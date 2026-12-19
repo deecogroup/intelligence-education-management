@@ -15,6 +15,8 @@ import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { OwnerAlertPanel } from "@/components/owner-alerts/alert-panel";
+import { loadOwnerAlertPanel } from "@/features/owner-alerts/panel";
 import { OverviewTabs } from "../overview-tabs";
 import { StudentsView } from "./students-view";
 
@@ -65,11 +67,12 @@ async function OwnerStudentsContent({ searchParams }: Pick<PageProps<"/staff/ove
   const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
   const q = { branchIds, month: params.month };
   // Three parallel reads (one connection each): the earned months are the slow one; the rest is a fixed number of grouped queries.
-  const [allBranches, earned, students, growth] = await Promise.all([
+  const [allBranches, earned, students, growth, alerts] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, (tx) => getOverviewEarned(tx, session.ctx, q)),
     withTenant(session.ctx, (tx) => getOverviewStudents(tx, session.ctx, q)),
     withTenant(session.ctx, (tx) => getOverviewGrowth(tx, session.ctx, q)),
+    loadOwnerAlertPanel(session, params.branchId),
   ]);
   const hide = parseStudentsHidden(raw.hide);
   // The picker and the comparison follow the branches this user may read finance figures for.
@@ -112,6 +115,7 @@ async function OwnerStudentsContent({ searchParams }: Pick<PageProps<"/staff/ove
           {tm("filters.branchProblem")}
         </p>
       ) : null}
+      {alerts && <OwnerAlertPanel items={alerts.items} settings={alerts.settings} />}
       <StudentsView overview={overview} view={{ branchId: params.branchId, month: params.month, hide }} reasonName={(k) => ts(k)} sourceName={sourceName} />
     </div>
   );

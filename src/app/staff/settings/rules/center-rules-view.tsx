@@ -55,7 +55,7 @@ const FOCUS_MARGIN = "scroll-mt-32 scroll-mb-24";
 // time (hour and minute selects), select, switch, role checkboxes, day chips, text. The server
 // validates (registry types and cross-setting rules); its field errors are shown next to the
 // field. Branch managers get the same screen as plain text rows without buttons.
-export function CenterRulesView({ view, tuitionReminders }: { view: View; tuitionReminders: boolean }) {
+export function CenterRulesView({ view, tuitionReminders, hideGroupNav = false }: { view: View; tuitionReminders: boolean; hideGroupNav?: boolean }) {
   const t = useTranslations("centerRules");
   const anyNotApplied = view.groups.some((g) => g.rules.some((r) => !r.inUse));
   return (
@@ -68,7 +68,7 @@ export function CenterRulesView({ view, tuitionReminders }: { view: View; tuitio
           {t("notAppliedHint")}
         </p>
       )}
-      <nav
+      {!hideGroupNav && <nav
         aria-label={t("groupNav")}
         data-testid="center-rules-groups"
         className="sticky top-14 z-30 -mx-4 flex gap-2 overflow-x-auto border-b bg-background/95 px-4 py-2 backdrop-blur lg:-mx-6 lg:px-6"
@@ -82,7 +82,7 @@ export function CenterRulesView({ view, tuitionReminders }: { view: View; tuitio
             {t(`groups.${group}` as never)}
           </a>
         ))}
-      </nav>
+      </nav>}
       {view.groups.map(({ group, rules }) => (
         <div key={group} className="flex flex-col gap-6">
           {group === "messages" && (

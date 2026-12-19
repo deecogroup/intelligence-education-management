@@ -25,6 +25,9 @@
 //     the manual job of `pnpm usage recalculate`, `{ month, tenantId }` only;
 //   - referral.reward: every five minutes, only while FEATURE_REFERRALS is on, rewards the recorded referrals
 //     whose referred student has paid for the first time (referral-reward.ts, issue #149);
+//   - owner.alerts: daily at 06:30 Vietnam time, only while FEATURE_OWNER_ALERTS is on, per active tenant measures each
+//     branch, applies the center's alert thresholds and opens, refreshes or clears the owner alerts (owner-alerts.ts,
+//     issue #161);
 //   - schedule.notices: every minute, per active tenant, gathers closed windows of schedule changes
 //     into notices and files one schedule_change message per affected student (schedule-notices.ts,
 //     issue #139; off unless FEATURE_SCHEDULE_MESSAGES=on);
@@ -45,6 +48,9 @@ import { appBossOptions, bossJobSender } from "@/lib/messaging/queue/jobs";
 import {
   COMMISSION_ACCRUAL_CRON,
   COMMISSION_ACCRUAL_QUEUE,
+  OWNER_ALERTS_CRON,
+  OWNER_ALERTS_QUEUE,
+  OWNER_ALERTS_TZ,
   REFERRAL_REWARD_CRON,
   REFERRAL_REWARD_QUEUE,
   DATA_EXPORT_BUILD_QUEUE,
@@ -101,6 +107,7 @@ import { homeworkRemindersTenant, homeworkRemindersTenants } from "./homework-re
 import { renewalRemindersTenant, renewalRemindersTenants } from "./renewal-reminders";
 import { syncRenewalTenants } from "./renewal-sync";
 import { tuitionRemindersTenant, tuitionRemindersTenants } from "./tuition-reminders";
+import { ownerAlertsJobEnabled, ownerAlertsTenants } from "./owner-alerts";
 import { referralRewardJobEnabled, rewardReferralsTenants } from "./referral-reward";
 import { scheduleNoticesTenant, scheduleNoticesTenants } from "./schedule-notices";
 import { countUsageTenants, recalculateUsageTenants } from "./usage-count";
@@ -308,6 +315,21 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     // pg-boss keeps schedules in the database: drop one left by an earlier start with the flag on, so
     // turning the flag off stops queuing jobs that no worker takes.
     await boss.unschedule(REFERRAL_REWARD_QUEUE);
+  }
+
+  // Owner alerts (issue #161): the daily check of every branch against the center's alert thresholds, 06:30 Vietnam time.
+  // Scheduled only while FEATURE_OWNER_ALERTS is on; the queue itself always exists (created with the others).
+  if (ownerAlertsJobEnabled()) {
+    await boss.work(OWNER_ALERTS_QUEUE, reported(OWNER_ALERTS_QUEUE, async () => {
+      const total = await ownerAlertsTenants(await listActiveTenantIds(), (tenantId, name) =>
+        log(`owner.alerts: tenant ${tenantId} failed (${name}), next tenant`),
+      );
+      log(`owner.alerts: ${total.opened} opened, ${total.seen} still holding, ${total.cleared} cleared`);
+    }));
+    await boss.schedule(OWNER_ALERTS_QUEUE, OWNER_ALERTS_CRON, null, { tz: OWNER_ALERTS_TZ });
+  } else {
+    // pg-boss keeps schedules in the database: drop one left by an earlier start with the flag on.
+    await boss.unschedule(OWNER_ALERTS_QUEUE);
   }
 
   // Schedule change notices (issue #139): closed windows become one message per affected student.

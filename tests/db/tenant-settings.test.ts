@@ -31,6 +31,7 @@ import {
 import { effectiveValue, readStoredSettings } from "@/lib/settings/read";
 import {
   listCenterRules,
+  listOwnerAlertSettings,
   saveCenterRules as saveRules,
 } from "@/lib/settings/service";
 import { SEED_SETTINGS, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -615,6 +616,19 @@ describe("getTenantSettings", () => {
 
 // ===== The screen ================================================================================
 
+describe("listOwnerAlertSettings (#161)", () => {
+  it("owner: the owner_alerts group only, editable, all at their defaults; every other role is refused", async () => {
+    const view = await rolledBack(ctx("owner"), (tx) => listOwnerAlertSettings(tx, ctx("owner")));
+    expect(view.editable).toBe(true);
+    expect(view.groups.map((g) => g.group)).toEqual(["owner_alerts"]);
+    expect(view.groups[0].rules.map((r) => r.key).sort()).toEqual(SETTING_KEYS.filter((k) => TENANT_SETTINGS[k].group === "owner_alerts").sort());
+    expect(view.groups[0].rules.every((r) => r.isDefault && r.inUse)).toBe(true);
+    for (const role of ["branch_manager", "accountant", "sales", "hr", "teacher"] as const) {
+      await expect(rolledBack(ctx(role), (tx) => listOwnerAlertSettings(tx, ctx(role))), role).rejects.toBeInstanceOf(ForbiddenError);
+    }
+  });
+});
+
 describe("listCenterRules (AC2, AC6)", () => {
   it("owner: every setting, grouped, with value, default flag and version", async () => {
     const view = await rolledBack(ctx("owner"), (tx) =>
@@ -631,7 +645,8 @@ describe("listCenterRules (AC2, AC6)", () => {
       "portal",
     ]);
     const all = view.groups.flatMap((g) => g.rules);
-    expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].sort());
+    // The alert settings (#161) have their own screen, Settings → Cảnh báo.
+    expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].filter((k) => TENANT_SETTINGS[k].group !== "owner_alerts").sort());
     const byKey = new Map(all.map((r) => [r.key, r]));
     // Seeded: the travel buffer equals its default (stored row), make-up credits changed.
     // The clash check (#100) uses the travel buffer.

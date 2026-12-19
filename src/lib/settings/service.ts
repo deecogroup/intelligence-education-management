@@ -92,7 +92,10 @@ export async function listCenterRules(
   const keys = SETTING_KEYS.filter(
     (k) => editable || TENANT_SETTINGS[k].managerVisible,
   );
-  const rules = keys.map((k) => toRule(k, stored.get(k)));
+  // The owner_alerts group has its own screen (Settings → Cảnh báo, #161).
+  const rules = keys
+    .filter((k) => TENANT_SETTINGS[k].group !== "owner_alerts")
+    .map((k) => toRule(k, stored.get(k)));
   return {
     editable,
     groups: SETTING_GROUPS.map((group) => ({
@@ -100,6 +103,25 @@ export async function listCenterRules(
       rules: rules.filter((r) => r.group === group),
     })).filter((g) => g.rules.length > 0),
   };
+}
+
+/**
+ * Settings → Cảnh báo (issue #161): the `owner_alerts` group only, owner only
+ * (`authorize(write, owner_alerts)`, so an accountant or branch manager gets a ForbiddenError).
+ * Saved with saveCenterRules like every setting.
+ */
+export async function listOwnerAlertSettings(
+  tx: Tx,
+  ctx: PermissionContext,
+): Promise<CenterRulesView> {
+  authorize(ctx, "write", "owner_alerts", null, {
+    entity: { type: "tenant", id: ctx.tenantId },
+  });
+  const stored = await readStoredSettings(tx);
+  const rules = SETTING_KEYS.filter(
+    (k) => TENANT_SETTINGS[k].group === "owner_alerts",
+  ).map((k) => toRule(k, stored.get(k)));
+  return { editable: true, groups: [{ group: "owner_alerts", rules }] };
 }
 
 /** Most settings in one save (the screen saves one group at a time). */

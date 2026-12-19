@@ -327,7 +327,7 @@ describe("sales_target.* audit actions (0075)", () => {
     expect(r.cat).toEqual({ s: "commission", c: "commission" });
   });
 
-  it("targets feed no database function: commission, tiers and statements never read sales_target", async () => {
+  it("targets feed no money function: commission, tiers and statements never read sales_target (only the owner alerts measures do)", async () => {
     const r = await inRollback(ctx("owner"), (tx) =>
       rows<{ proname: string }>(
         tx,
@@ -335,7 +335,8 @@ describe("sales_target.* audit actions (0075)", () => {
              where n.nspname = 'public' and p.prosrc ~ '\\msales_target\\M(?!\\.)' order by 1`, // the table, not an audit action name
       ),
     );
-    expect(r).toEqual([]);
+    // 0155 (#161): the alerts job compares a branch's sales with its target (system actor only, no money written).
+    expect(r.map((x) => x.proname)).toEqual(["app_owner_alert_measures"]);
   });
 });
 
