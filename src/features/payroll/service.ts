@@ -682,3 +682,101 @@ export async function getPayStatement(deps: PayrollDeps, ctx: PermissionContext,
     timeZone,
   });
 }
+
+// ---------------------------------------------------------------------------------------------
+// Pay statements waiting for approval, across periods (issue #163: the owner's approvals inbox)
+// ---------------------------------------------------------------------------------------------
+
+/** Draft parts of one period at one branch, in a period that is in review. */
+export type PayApprovalGroup = {
+  periodId: string;
+  startsOn: string;
+  endsOn: string;
+  branchId: string;
+  branchName: string;
+  /** Draft parts (one per teacher) the caller reads here. */
+  partCount: number;
+  /** Sum of the parts' totals, unpriced lines counting 0. */
+  totalVnd: number;
+  unpricedLineCount: number;
+  /** The draft parts with the version each had when read: what `approvePayStatements` takes. */
+  parts: { statementId: string; version: number }[];
+  /** ISO, UTC: when the period last changed (it was put in review). */
+  requestedAt: string;
+  /** The caller may approve (writes pay at the branch). Unpriced lines still make the database refuse. */
+  canApprove: boolean;
+};
+
+type ApprovalGroupRow = {
+  period_id: string;
+  starts_on: string;
+  ends_on: string;
+  period_updated_at: string;
+  branch_id: string;
+  branch_name: string;
+  statement_id: string;
+  version: number;
+  unpriced: number;
+  total: string;
+};
+
+/**
+ * The draft pay statement parts of periods in review, grouped by period and branch, oldest period first. Read-only,
+ * one statement (the pay_statement_tenant_branch_period_idx index). Needs `read teacher_pay` (the screens of the
+ * owner's inbox check the owner before calling); `periodId` and `branchId` narrow it. A branch the caller does not
+ * hold is refused (403, audited).
+ */
+export async function listPayStatementsAwaitingApproval(
+  deps: PayrollDeps,
+  ctx: PermissionContext,
+  raw: { periodId?: string | null; branchId?: string | null } = {},
+): Promise<Result<{ groups: PayApprovalGroup[] }>> {
+  const { tx } = deps;
+  authorizePayroll(ctx, "read");
+  const uuid = /^[0-9a-f-]{36}$/i;
+  if ((raw.periodId && !uuid.test(raw.periodId)) || (raw.branchId && !uuid.test(raw.branchId))) return fail("validation.invalid");
+  let readable = allowedBranchIdsFor(ctx, "read", "teacher_pay");
+  if (raw.branchId) {
+    authorizePayroll(ctx, "read", raw.branchId.toLowerCase());
+    readable = [raw.branchId.toLowerCase()];
+  }
+  if (readable.length === 0) return ok({ groups: [] });
+  const writable = new Set(allowedBranchIdsFor(ctx, "write", "teacher_pay"));
+  const rows = await tx.execute<ApprovalGroupRow>(sql`
+    select p.id::text as period_id, p.starts_on::text as starts_on, p.ends_on::text as ends_on,
+           to_char(p.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as period_updated_at,
+           s.branch_id::text as branch_id, b.name as branch_name, s.id::text as statement_id, s.version::int as version,
+           count(l.id) filter (where l.kind = 'session' and l.amount_vnd is null)::int as unpriced,
+           coalesce(sum(l.amount_vnd), 0)::text as total
+    from payroll_period p
+    join pay_statement s on s.tenant_id = p.tenant_id and s.period_id = p.id and s.status = 'draft'
+    join branch b on b.tenant_id = s.tenant_id and b.id = s.branch_id
+    left join pay_statement_line l on l.tenant_id = s.tenant_id and l.statement_id = s.id
+    where p.tenant_id = ${ctx.tenantId}::uuid and p.status = 'in_review' and s.branch_id in (${inUuids(readable)})
+      ${raw.periodId ? sql`and p.id = ${raw.periodId.toLowerCase()}::uuid` : sql``}
+    group by p.id, b.id, s.id
+    order by p.starts_on asc, b.name, s.id`);
+  const groups = new Map<string, PayApprovalGroup>();
+  for (const r of rows) {
+    const key = `${r.period_id}_${r.branch_id}`;
+    const g = groups.get(key) ?? {
+      periodId: r.period_id,
+      startsOn: r.starts_on,
+      endsOn: r.ends_on,
+      branchId: r.branch_id,
+      branchName: r.branch_name,
+      partCount: 0,
+      totalVnd: 0,
+      unpricedLineCount: 0,
+      parts: [],
+      requestedAt: r.period_updated_at,
+      canApprove: writable.has(r.branch_id),
+    };
+    g.partCount += 1;
+    g.totalVnd += Number(r.total);
+    g.unpricedLineCount += r.unpriced;
+    g.parts.push({ statementId: r.statement_id, version: r.version });
+    groups.set(key, g);
+  }
+  return ok({ groups: [...groups.values()] });
+}

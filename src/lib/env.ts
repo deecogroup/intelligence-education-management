@@ -192,6 +192,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_MANUAL_DISCOUNTS must be on or off" })),
+    // The owner's approvals inbox "Cần duyệt" on the phone (#163): "on" shows the list and the decision screens of waiting
+    // discounts, refunds, commission and pay statements and promotion drafts (owner only). Off by default; the decisions
+    // are the existing functions of each module, always in place.
+    FEATURE_OWNER_APPROVALS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_OWNER_APPROVALS must be on or off" })),
     // Merging duplicate records (#171): "on" shows "Gộp hồ sơ" on a student's and a parent's profile
     // (owner and branch managers). Off by default; the merge functions and the database rules
     // (migration 0153) are always in place.

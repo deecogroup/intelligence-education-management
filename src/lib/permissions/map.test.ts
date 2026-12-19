@@ -567,6 +567,16 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["commission/approvals"]).toEqual({ action: "read", resource: "commission_statement_approval" });
   });
 
+  it("owner approvals inbox (issue #163): the owner only, read and write; every other role is refused", () => {
+    expect(allowed("owner_approvals", "read")).toEqual(["owner"]);
+    expect(allowed("owner_approvals", "write")).toEqual(["owner"]);
+    for (const role of ["branch_manager", "accountant", "sales", "hr", "teacher"] as const) {
+      expect(can(ctx(role), "read", "owner_approvals", X)).toBe(false);
+      expect(() => authorize(ctx(role), "write", "owner_approvals", X)).toThrow(ForbiddenError);
+    }
+    expect(STAFF_SECTION_PERMISSIONS["approvals/m"]).toEqual({ action: "read", resource: "owner_approvals" });
+  });
+
   it("sales targets (issue #150, defaults rows 141, 186): owner and branch managers write, readers are owner, branch managers, accountants and own-row sales; HR and teachers 403", () => {
     expect(allowed("sales_targets", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
     // Branch managers are in the write list; authorizeSalesTargetWrite() then needs the tenant setting.

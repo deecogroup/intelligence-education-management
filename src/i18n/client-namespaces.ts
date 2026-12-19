@@ -23,7 +23,7 @@ export const CLIENT_NAMESPACES: Record<string, readonly string[]> = {
   "portal": ["errors", "portalAbsence", "portalConsent", "portalConsentSettings", "portalHome", "portalSignIn", "shell", "timetable", "ui"],
   "teacher": ["assessments", "attendance", "availability", "errors", "leave", "lessonReport", "makeupScheduling", "notifications", "payRates", "placementTests", "shell", "timetable", "trials", "ui"],
   "staff": ["shell", "ui"],
-  "staff/approvals": ["errors", "manualDiscounts", "ui"],
+  "staff/approvals": ["errors", "manualDiscounts", "ownerApprovals", "ui"],
   "staff/classes": ["assessments", "attendance", "classes", "errors", "holidays", "lessonReport", "makeupScheduling", "nextLevel", "renewals", "roomCalendar", "trials", "ui", "waitingList"],
   "staff/commission": ["commissionStatements", "errors", "salesTargets", "ui"],
   "staff/courses": ["courses", "errors", "ui"],
