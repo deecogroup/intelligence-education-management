@@ -122,7 +122,7 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   change amount / decline with note, result states, empty and no-access states.
  *   #157 "Hiệu quả kinh doanh: học viên và tăng trưởng", `scripts/design/demo-owner-overview-students.mts`: owner with two
  *   branches, branch manager with one branch, current month as "Tạm tính", help panels open, the list behind
- *   "Học viên hoạt động", empty state.
+ *   "Học viên đang học", empty state.
  */
 export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | "owner"; viewport: "phone" | "desktop" }[] = [
   { issue: 175, path: "/design/175/portal-more", role: "parent", viewport: "phone" },

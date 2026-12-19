@@ -47,10 +47,10 @@ const COPY = {
   seeList: "Xem danh sách",
   // tiles
   kpi: {
-    active: "Học viên hoạt động",
+    active: "Học viên đang học",
     new: "Ghi danh mới",
     renewal: "Gia hạn",
-    left: "Nghỉ học",
+    left: "Ngừng học",
     renewalRate: "Tỷ lệ gia hạn",
     avgStay: "Thời gian học",
     revenuePerActive: "Doanh thu / học viên",
@@ -76,13 +76,13 @@ const COPY = {
   // panels
   trend: {
     title: "Diễn biến theo tháng",
-    subtitle: "Ghi danh mới, gia hạn và nghỉ học, 12 tháng gần nhất",
+    subtitle: "Ghi danh mới, gia hạn và ngừng học, 12 tháng gần nhất",
     table: "Xem bảng số liệu",
-    series: { new: "Ghi danh mới", renewal: "Gia hạn", left: "Nghỉ học" },
-    caption: "Ghi danh mới, gia hạn và nghỉ học theo tháng, từ {from} đến {to}",
+    series: { new: "Ghi danh mới", renewal: "Gia hạn", left: "Ngừng học" },
+    caption: "Ghi danh mới, gia hạn và ngừng học theo tháng, từ {from} đến {to}",
     monthTiny: "T{month}",
   },
-  reasons: { title: "Nghỉ học theo lý do", subtitle: "Tháng {month}/{year}", none: "Chưa ghi lý do", empty: "Không có học viên nghỉ học trong tháng này." },
+  reasons: { title: "Ngừng học theo lý do", subtitle: "Tháng {month}/{year}", none: "Chưa ghi lý do", empty: "Không có học viên ngừng học trong tháng này." },
   reasonNames: { moved: "Chuyển nơi ở", price: "Học phí", schedule: "Lịch học không phù hợp", unhappy: "Không hài lòng", finished: "Học xong" },
   branchCmp: { title: "So sánh chi nhánh", subtitle: "Tháng {month}/{year}" },
   leadsBySource: { title: "Học viên tiềm năng theo nguồn", subtitle: "Tạo trong tháng {month}/{year}" },
@@ -93,33 +93,33 @@ const COPY = {
     summary: "Xem bảng số liệu",
     center: "Toàn trung tâm",
     month: "Tháng",
-    cols: ["Hoạt động", "Ghi danh mới", "Gia hạn", "Quay lại học", "Nghỉ học", "Tỷ lệ gia hạn", "Đang chờ gia hạn", "Thời gian học (tháng)", "Doanh thu / học viên", "Học viên tiềm năng", "Chuyển đổi"],
+    cols: ["Đang học", "Ghi danh mới", "Gia hạn", "Quay lại học", "Ngừng học", "Tỷ lệ gia hạn", "Đang chờ gia hạn", "Thời gian học (tháng)", "Doanh thu / học viên", "Học viên tiềm năng", "Chuyển đổi"],
     note: "Số hiện trong bảng là số đầy đủ. Học viên học ở hai chi nhánh chỉ tính một lần trong toàn trung tâm, nên tổng các chi nhánh có thể lớn hơn.",
   },
   // help (definitions)
   helpTiles: [
-    ["Học viên hoạt động", "Học viên có ghi danh trong tháng và chưa nghỉ trước đầu tháng. Học viên đang bảo lưu vẫn được tính. Học viên học ở hai chi nhánh chỉ tính một lần trong toàn trung tâm, nên tổng các chi nhánh có thể lớn hơn số chung."],
+    ["Học viên đang học", "Học viên có ghi danh trong tháng và chưa ngừng học trước đầu tháng. Học viên đang bảo lưu vẫn được tính. Học viên học ở hai chi nhánh chỉ tính một lần trong toàn trung tâm, nên tổng các chi nhánh có thể lớn hơn số chung."],
     ["Ghi danh mới, Gia hạn", "Tính vào tháng khóa học bắt đầu. Học viên quay lại học chỉ hiện trong bảng số liệu."],
-    ["Nghỉ học", "Học viên chuyển sang trạng thái “Đã nghỉ” trong tháng, mỗi học viên tính một lần ở mỗi chi nhánh."],
+    ["Ngừng học", "Học viên chuyển sang trạng thái “Đã nghỉ” trong tháng, mỗi học viên tính một lần ở mỗi chi nhánh."],
     ["Tỷ lệ gia hạn", "Số học viên đã gia hạn chia cho số học viên có khóa học kết thúc trong tháng. Ngày kết thúc là ngày kết thúc của ghi danh, hoặc ngày bắt đầu nhắc gia hạn nếu ghi danh không có ngày kết thúc. Chỉ tính khóa học nằm trong danh sách gia hạn; trường hợp đã đóng không tính. Học viên chưa trả lời được ghi riêng là “Đang chờ gia hạn” trong bảng."],
-    ["Thời gian học", "Với học viên nghỉ trong tháng: số tháng từ ngày bắt đầu khóa học đầu tiên ở chi nhánh (kể từ lần quay lại gần nhất) đến ngày nghỉ, lấy một chữ số thập phân. Không có học viên nghỉ thì hiện “—”."],
-    ["Doanh thu / học viên", "Doanh thu ghi nhận của tháng chia cho số học viên hoạt động, làm tròn đến đồng. Cùng số liệu với tab “Tiền và doanh thu”."],
+    ["Thời gian học", "Với học viên ngừng học trong tháng: số tháng từ ngày bắt đầu khóa học đầu tiên ở chi nhánh (kể từ lần quay lại gần nhất) đến ngày ngừng học, lấy một chữ số thập phân. Không có học viên ngừng học thì hiện “—”."],
+    ["Doanh thu / học viên", "Doanh thu ghi nhận của tháng chia cho số học viên đang học, làm tròn đến đồng. Cùng số liệu với tab “Tiền và doanh thu”."],
     ["Tỷ lệ và số trung bình", "Luôn tính từ các số cộng lại, không lấy trung bình tỷ lệ của từng chi nhánh. Khi số chia bằng 0, hiện “—”."],
   ] as [string, string][],
   helpTrend: [
-    ["Cách đọc biểu đồ", "Ba đường khác nhau về kiểu nét và hình điểm: ghi danh mới (nét liền, điểm tròn), gia hạn (nét chấm, điểm thoi), nghỉ học (nét đứt, điểm vuông). Tháng hiện tại chưa kết thúc nên số liệu còn thay đổi."],
+    ["Cách đọc biểu đồ", "Ba đường khác nhau về kiểu nét và hình điểm: ghi danh mới (nét liền, điểm tròn), gia hạn (nét chấm, điểm thoi), ngừng học (nét đứt, điểm vuông). Tháng hiện tại chưa kết thúc nên số liệu còn thay đổi."],
   ] as [string, string][],
-  helpReasons: [["Lý do nghỉ học", "Lý do do nhân viên ghi khi cho học viên nghỉ. Học viên chưa có lý do được ghi là “Chưa ghi lý do”."]] as [string, string][],
+  helpReasons: [["Lý do ngừng học", "Lý do do nhân viên ghi khi cho học viên ngừng học. Học viên chưa có lý do được ghi là “Chưa ghi lý do”."]] as [string, string][],
   helpGrowth: [
     ["Học viên tiềm năng và nguồn", "Số học viên tiềm năng tạo trong tháng, chia theo nguồn. Cùng số liệu với Tổng quan bán hàng. Học viên tiềm năng chưa chọn nguồn nằm ở dòng “Chưa có nguồn”."],
     ["Tỷ lệ chuyển đổi", "Số học viên tiềm năng của tháng đã ghi danh, chia cho số học viên tiềm năng tạo trong tháng."],
     ["Tiến độ chỉ tiêu", "Doanh số chia cho chỉ tiêu doanh số, chỉ tính chi nhánh đã đặt chỉ tiêu. Doanh số là số tiền tính hoa hồng. Trang này không hiện tiền hoa hồng."],
   ] as [string, string][],
   // states
-  empty: { title: "Chưa có số liệu học viên", text: "Khi có ghi danh, học viên nghỉ học hoặc học viên tiềm năng, số liệu sẽ hiện ở đây. Bạn có thể chọn tháng khác ở bộ lọc.", action: "Xem danh sách học viên" },
+  empty: { title: "Chưa có số liệu học viên", text: "Khi có ghi danh, học viên ngừng học hoặc học viên tiềm năng, số liệu sẽ hiện ở đây. Bạn có thể chọn tháng khác ở bộ lọc.", action: "Xem danh sách học viên" },
   // list
   list: {
-    title: "Học viên hoạt động trong tháng {month}/{year}",
+    title: "Học viên đang học trong tháng {month}/{year}",
     back: "Hiệu quả kinh doanh",
     summary: "{branch} · Tháng {month}/{year} · {count} học viên",
     code: "Mã",
@@ -131,7 +131,7 @@ const COPY = {
     paused: "Bảo lưu",
     showing: "Hiện 10 trong {count} học viên",
     next: "Trang sau",
-    pausedNote: "Học viên đang bảo lưu vẫn được tính là hoạt động.",
+    pausedNote: "Học viên đang bảo lưu vẫn được tính là đang học.",
   },
 };
 
@@ -611,7 +611,7 @@ export const PAGES: PageDef[] = [
   { id: "manager", group: "pages", label: "Quản lý chi nhánh, một chi nhánh (không có so sánh)", html: (c) => overview(c, { scope: "b1", sel: LAST }) },
   { id: "current-month", group: "pages", label: "Tháng hiện tại (Tạm tính)", html: (c) => overview(c, { scope: "all", sel: CUR }) },
   { id: "help", group: "pages", label: "Phần “Giải thích” đang mở", html: (c) => overview(c, { scope: "all", sel: LAST, helpOpen: true }) },
-  { id: "list-active", group: "pages", label: "Danh sách phía sau số “Học viên hoạt động”", html: list },
+  { id: "list-active", group: "pages", label: "Danh sách phía sau số “Học viên đang học”", html: list },
   { id: "empty", group: "states", label: "Chưa có số liệu", html: empty },
 ];
 
