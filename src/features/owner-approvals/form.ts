@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { PAYMENT_METHOD_OPTIONS } from "@/features/payments/form";
 import { MAX_VND, parseVnd } from "@/lib/format/money";
+import { MAX_APPROVE_PARTS } from "@/features/payroll/form";
 import { APPROVAL_NOTE_MAX, OWNER_APPROVAL_TYPES } from "./types";
 
 const typeSchema = z.enum(OWNER_APPROVAL_TYPES, "validation.invalid");
@@ -61,7 +62,7 @@ export const decideApprovalSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("commission_statement"), id: z.uuid(), version }),
   z.strictObject({ type: z.literal("pay_statement"), id: z.string().regex(PAY_ID, "validation.invalid"),
     /** The draft parts the screen showed, each with its version. */
-    parts: z.array(z.strictObject({ statementId: z.uuid(), version })).min(1).max(200),
+    parts: z.array(z.strictObject({ statementId: z.uuid(), version })).min(1).max(MAX_APPROVE_PARTS),
   }),
   z.strictObject({ type: z.literal("promotion_draft"), id: z.uuid(), version }),
 ]);
