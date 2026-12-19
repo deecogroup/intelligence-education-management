@@ -120,6 +120,9 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   #163 "Cần duyệt" (FEATURE_OWNER_APPROVALS), `scripts/design/demo-approvals.mts`: the owner's phone inbox of waiting
  *   approvals (discount, refund, commission statement, pay statement, promotion draft), item detail with approve /
  *   change amount / decline with note, result states, empty and no-access states.
+ *   #157 "Hiệu quả kinh doanh: học viên và tăng trưởng", `scripts/design/demo-owner-overview-students.mts`: owner with two
+ *   branches, branch manager with one branch, current month as "Tạm tính", help panels open, the list behind
+ *   "Học viên hoạt động", empty state.
  */
 export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | "owner"; viewport: "phone" | "desktop" }[] = [
   { issue: 175, path: "/design/175/portal-more", role: "parent", viewport: "phone" },
@@ -158,6 +161,12 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 163, path: "/design/163/done-activated", role: "owner", viewport: "phone" },
   { issue: 163, path: "/design/163/empty", role: "owner", viewport: "phone" },
   { issue: 163, path: "/design/163/no-access", role: "owner", viewport: "phone" },
+  { issue: 157, path: "/design/157/owner", role: "owner", viewport: "desktop" },
+  { issue: 157, path: "/design/157/manager", role: "owner", viewport: "desktop" },
+  { issue: 157, path: "/design/157/current-month", role: "owner", viewport: "desktop" },
+  { issue: 157, path: "/design/157/help", role: "owner", viewport: "desktop" },
+  { issue: 157, path: "/design/157/list-active", role: "owner", viewport: "desktop" },
+  { issue: 157, path: "/design/157/empty", role: "owner", viewport: "desktop" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
