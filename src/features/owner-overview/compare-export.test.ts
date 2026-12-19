@@ -3,7 +3,7 @@ import { figureByKey } from "./compare-figures";
 import { comparisonFileName, comparisonSheets, type CompareExportLabels } from "./compare-export";
 import type { CompareRow } from "./compare-model";
 
-const labels: CompareExportLabels = { sheet: "So sánh", title: (m) => `Tháng ${m}`, branch: "Chi nhánh", best: "Cao nhất", worst: "Thấp nhất", figure: (k) => `L:${k}` };
+const labels: CompareExportLabels = { sheet: "So sánh", title: (m) => `Tháng ${m}`, branch: "Chi nhánh", best: "Tốt nhất", worst: "Kém nhất", figure: (k) => `L:${k}` };
 const figures = ["earnedVnd", "active", "renewalRate"].map((k) => figureByKey(k)!);
 const rows: CompareRow[] = [
   { branchId: "a", name: "Chi nhánh A", values: { earnedVnd: 300, active: 4, renewalRate: 42.86 } },
@@ -16,7 +16,7 @@ describe("comparisonSheets", () => {
   it("has a title, a header and one row per branch in the given order", () => {
     expect(sheet.name).toBe("So sánh");
     expect(sheet.rows[0]).toEqual(["Tháng 2026-11"]);
-    expect(sheet.rows[1]).toEqual(["Chi nhánh", "L:earnedVnd", "L:active", "L:renewalRate", "Cao nhất", "Thấp nhất"]);
+    expect(sheet.rows[1]).toEqual(["Chi nhánh", "L:earnedVnd", "L:active", "L:renewalRate", "Tốt nhất", "Kém nhất"]);
     expect(sheet.rows.map((r) => r[0]).slice(2)).toEqual(["Chi nhánh A", "Chi nhánh B"]);
   });
   it("writes VND as vnd cells, counts as numbers, rates with one decimal, null as empty", () => {

@@ -1,14 +1,14 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser } from "./db";
+import { auditEntriesTagged, auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
 import { todayIn } from "../../src/lib/format/date";
 
 // Owner branch comparison (issue #160), on the seeded fake center A at 375 px and 1280 px. Report dashboard pattern
 // (docs/design/report-dashboards.md): header, section tabs, filter bar (month, figure, branch), the ranked bars with best and
 // worst by pattern and word, the folded sortable table and the Excel export.
-// - Owner: two branches, the last complete month by default, sort, the words Cao nhất / Thấp nhất, a bar opens its list, the file.
+// - Owner: two branches, the last complete month by default, sort, the words Tốt nhất / Kém nhất, a bar opens its list, the file.
 // - A branch manager sees one branch: no tab, a note, no other branch name, nothing marked.
 // - HR, sales and teachers: 403 on the page, audited once per visit, no figures. No commission amount anywhere.
 const A = SEED.A;
@@ -65,8 +65,8 @@ test("owner: best and worst are marked in words and the figure selector changes 
   if (a !== b) {
     const best = a > b ? B1 : B2;
     const worst = a > b ? B2 : B1;
-    await expect(page.getByTestId(`compare-bar-${best.id}`)).toContainText("Cao nhất");
-    await expect(page.getByTestId(`compare-bar-${worst.id}`)).toContainText("Thấp nhất");
+    await expect(page.getByTestId(`compare-bar-${best.id}`)).toContainText("Tốt nhất");
+    await expect(page.getByTestId(`compare-bar-${worst.id}`)).toContainText("Kém nhất");
     await expect(page.getByTestId(`compare-cell-${best.id}-active`)).toHaveAttribute("data-mark", "best");
     await expect(page.getByTestId(`compare-cell-${worst.id}-active`)).toHaveAttribute("data-mark", "worst");
     // The best branch is first in the list.
@@ -110,18 +110,20 @@ test("a bar opens the list behind it with the same month and branch", async ({ p
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Học viên đang học");
 });
 
-test("export: the file downloads and writes an audit entry for each branch", async ({ page, baseURL }) => {
+test("export: the file downloads and writes exactly one audit entry for each branch", async ({ browser, baseURL }) => {
+  const ua = auditMarker();
+  const context = await browser.newContext({ userAgent: ua });
+  const page = await context.newPage();
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
   await page.getByTestId("compare-data").locator("summary").click();
-  const owner = seedUser(A, "owner");
-  const since = new Date(Date.now() - 1000);
+  const since = new Date(Date.now() - 60_000);
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("compare-export").click()]);
   expect(download.suggestedFilename()).toMatch(new RegExp(`^so-sanh-chi-nhanh-${LAST}-\\d{8}\\.xlsx$`));
-  const entries = await auditEntriesOf(A, owner.id, "finance_report.exported", since);
-  const mine = entries.filter((e) => e.data?.report === "owner_comparison");
-  expect(new Set(mine.map((e) => e.branch_id))).toEqual(new Set([B1.id, B2.id]));
+  const mine = (await auditEntriesTagged(A, "finance_report.exported", ua, since)).filter((e) => e.data?.report === "owner_comparison");
+  expect(mine.map((e) => e.branch_id).sort()).toEqual([B1.id, B2.id].sort());
   for (const e of mine) expect(e.data).toMatchObject({ month: LAST, branchCount: 2 });
+  await context.close();
 });
 
 test("a bad branch, figure or month is repaired silently or noted", async ({ page, baseURL }) => {
@@ -158,8 +160,8 @@ test("branch manager: one branch, no tab, a note, no other branch name, nothing 
   const html = await page.content();
   expect(html).not.toContain(other.name);
   expect(html).not.toContain(other.id);
-  await expect(page.getByTestId("compare-chart")).not.toContainText("Cao nhất");
-  await expect(page.getByTestId("compare-chart")).not.toContainText("Thấp nhất");
+  await expect(page.getByTestId("compare-chart")).not.toContainText("Tốt nhất");
+  await expect(page.getByTestId("compare-chart")).not.toContainText("Kém nhất");
   await expect(page.getByTestId("compare-filters").getByLabel("Chi nhánh")).toHaveCount(0);
   await noOverflow(page);
   await shot(page, info, "branch-manager-compare");

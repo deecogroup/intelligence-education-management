@@ -10339,7 +10339,7 @@ lower bound in 0103's scaling note (an architect migration), not a per-page cach
 **Route and sections.** `/staff/overview` is the business performance hub; each issue adds a section
 page with its own permission and time budget: `/staff/overview/money` (#156), later
 `/staff/overview/students` (#157), `/staff/overview/teaching` (#158), `/staff/overview/costs` (#159);
-#160's branch comparison is its own page `/staff/overview/compare` (see "Planned: owner branch
+#160's branch comparison is its own page `/staff/overview/compare` (see "Owner branch
 comparison" below). `/staff/overview` redirects to the first section the
 user may read (for now: money for finance roles; anyone else gets the audited 403 of the money page).
 A tab bar of the sections the user may read appears only when there is more than one. Nav item
@@ -10612,11 +10612,11 @@ Playwright (`tests/e2e/owner-students-overview.spec.ts`): owner tiles, charts an
 tile and bar opens its list with the same month and branch; branch manager HTML has no other branch and
 no comparison; HR, sales, teacher get 403; no commission amount in the HTML; 375 px and 1280 px.
 
-### Planned: owner branch comparison (issue #160, no migration)
+### Owner branch comparison (issue #160, built, no migration)
 
 Slice D's comparison page of Owner → Business performance (spec `07-owner-dashboard.md`; look per
 `docs/design/report-dashboards.md`). The owner picks one figure and one month and sees every branch
-side by side, ranked, with the best and worst marked, and downloads the table. **No migration, no new
+side by side, ranked, with the best and worst marked in direction-independent words (`Tốt nhất` / `Kém nhất`; for `better: "lower"` figures the best is the lowest value), and downloads the table. **No migration, no new
 SQL**: every figure already exists per branch in the #156 and #157 reads (`MoneyMonth.byBranch`,
 `OverviewMonth.byBranch`). Defaults rows 281-283, 379-382, 383-387.
 
@@ -10663,8 +10663,8 @@ type CompareFigure = {
   better: "higher" | "lower";          // row 384
   resource: "finance_reports";          // widened when #159 adds restricted figures
   labelKey: string;                     // ownerOverview.compare.figures.*
-  value(money: MoneyFigures, students: OverviewFigures): number | null;
-  drill(month: string, branchId: string): string | null; // reuses moneyDrillHref and students link builders
+  value(f: BranchFigures): number | null;  // BranchFigures = { money: MoneyFigures; students: OverviewFigures }
+  drill(month: string, branchId: string, value: number | null, f?: BranchFigures): string | null; // reuses moneyDrillHref and the students link builders
 };
 export const COMPARE_FIGURES: readonly CompareFigure[];
 

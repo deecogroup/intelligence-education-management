@@ -9094,7 +9094,7 @@
       }
     },
     "compare": {
-      "subtitle": "Xếp hạng các chi nhánh theo một chỉ số trong một tháng, kèm cao nhất và thấp nhất",
+      "subtitle": "Xếp hạng các chi nhánh theo một chỉ số trong một tháng, kèm chi nhánh tốt nhất và kém nhất",
       "asOf": "Quá hạn tính đến hôm nay, {date}",
       "filters": {
         "month": "Tháng",
@@ -9104,9 +9104,9 @@
       },
       "provisional": "Tạm tính",
       "noData": "–",
-      "best": "Cao nhất",
-      "worst": "Thấp nhất",
-      "needTwo": "Cần từ hai chi nhánh để so sánh. Bạn chỉ xem được chi nhánh {branch}, nên không có chi nhánh nào được đánh dấu cao nhất hoặc thấp nhất.",
+      "best": "Tốt nhất",
+      "worst": "Kém nhất",
+      "needTwo": "Cần từ hai chi nhánh để so sánh. Bạn chỉ xem được chi nhánh {branch}, nên không có chi nhánh nào được đánh dấu tốt nhất hoặc kém nhất.",
       "compact": {
         "billion": "{value} tỷ",
         "million": "{value} triệu",
@@ -9144,9 +9144,9 @@
       },
       "chart": {
         "title": "Xếp hạng chi nhánh: {figure}",
-        "subtitle": "Tháng {month}/{year}, cao nhất ở đầu danh sách",
+        "subtitle": "Tháng {month}/{year}, tốt nhất ở đầu danh sách",
         "caption": "Các chi nhánh xếp theo {figure}, tháng {month}/{year}",
-        "help": "Mỗi thanh là một chi nhánh. Chi nhánh cao nhất có thanh đặc và chữ \"Cao nhất\", chi nhánh thấp nhất có thanh gạch chéo và chữ \"Thấp nhất\", các chi nhánh còn lại có thanh chấm. Chỉ số không tính được hiện dấu \"–\" và không được đánh dấu. Bấm vào thanh để mở danh sách phía sau số liệu.",
+        "help": "Mỗi thanh là một chi nhánh. Chi nhánh tốt nhất có thanh đặc và chữ \"Tốt nhất\", chi nhánh kém nhất có thanh gạch chéo và chữ \"Kém nhất\", các chi nhánh còn lại có thanh chấm. Với doanh thu, học viên đang học và các tỷ lệ, tốt nhất là giá trị cao nhất; với học viên ngừng học, hoàn học phí, công nợ và quá hạn, tốt nhất là giá trị thấp nhất. Chỉ số không tính được hiện dấu \"–\" và không được đánh dấu. Bấm vào thanh để mở danh sách phía sau số liệu.",
         "helpLabel": "Cách đọc biểu đồ",
         "bar": "{branch}: {value}",
         "barOpen": "{branch}: {value}. Bấm để mở danh sách",
@@ -9171,8 +9171,8 @@
         "sheet": "So sánh chi nhánh",
         "title": "So sánh chi nhánh, tháng {month}/{year}",
         "branch": "Chi nhánh",
-        "best": "Cao nhất ở",
-        "worst": "Thấp nhất ở"
+        "best": "Tốt nhất ở",
+        "worst": "Kém nhất ở"
       }
     }
   },

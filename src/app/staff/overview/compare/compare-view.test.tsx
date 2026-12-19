@@ -32,13 +32,13 @@ describe("CompareView", () => {
     expect(html).not.toContain("compare-chart");
   });
 
-  it("ranks the bars best first with the words Cao nhất and Thấp nhất and the compact amount", () => {
+  it("ranks the bars best first with the words Tốt nhất and Kém nhất and the compact amount", () => {
     const html = render();
     const order = [B, A, C].map((id) => html.indexOf(`data-testid="compare-bar-${id}"`));
     expect(order.every((i) => i > 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(html).toContain("9 triệu · Cao nhất");
-    expect(html).toContain("0 · Thấp nhất");
+    expect(html).toContain("9 triệu · Tốt nhất");
+    expect(html).toContain("0 · Kém nhất");
     // The best bar is solid, the worst diagonal: a pattern as well as a word.
     expect(html).toContain("Chi nhánh B: 9.000.000");
   });
@@ -52,7 +52,7 @@ describe("CompareView", () => {
   it("lists lower-is-better figures with the lowest first", () => {
     const html = render({ view: { figure: "left", sort: "left", dir: "asc" } });
     expect(html.indexOf(`compare-bar-${B}`)).toBeLessThan(html.indexOf(`compare-bar-${A}`));
-    expect(html).toContain("Chi nhánh B: 1, Cao nhất");
+    expect(html).toContain("Chi nhánh B: 1, Tốt nhất");
   });
 
   it("table: sort headers are links with aria-sort, null shows a dash, marks are words", () => {
@@ -75,8 +75,8 @@ describe("CompareView", () => {
 
   it("with one branch nothing is marked", () => {
     const html = render({ rows: [rows[0]] });
-    expect(html).not.toContain("· Cao nhất");
-    expect(html).not.toContain("· Thấp nhất");
+    expect(html).not.toContain("· Tốt nhất");
+    expect(html).not.toContain("· Kém nhất");
     expect(html).not.toContain('data-mark="best"');
     expect(html).not.toContain('data-mark="worst"');
   });
