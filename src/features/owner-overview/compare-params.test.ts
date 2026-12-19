@@ -6,7 +6,7 @@ const B = "b0000000-0000-4000-8000-00000000000b";
 
 describe("parseCompareParams", () => {
   it("opens on the last complete month, earned revenue, best first", () => {
-    expect(parseCompareParams({}, NOW)).toEqual({ branchId: null, branchProblem: false, month: "2026-11", figure: "earnedVnd", sort: "earnedVnd", dir: "desc" });
+    expect(parseCompareParams({}, NOW)).toEqual({ branchId: null, branchProblem: false, month: "2026-11", figure: "earnedVnd", sort: "earnedVnd", dir: "desc", sorted: false });
   });
   it("accepts the current month and any of the last 12", () => {
     expect(parseCompareParams({ month: "2026-12" }, NOW).month).toBe("2026-12");
@@ -20,7 +20,8 @@ describe("parseCompareParams", () => {
   });
   it("sorts by the figure chosen, and lower-is-better figures start ascending", () => {
     expect(parseCompareParams({ figure: "left" }, NOW)).toMatchObject({ figure: "left", sort: "left", dir: "asc" });
-    expect(parseCompareParams({ figure: "left", sort: "active" }, NOW)).toMatchObject({ sort: "active", dir: "desc" });
+    expect(parseCompareParams({ figure: "left", sort: "active" }, NOW)).toMatchObject({ sort: "active", dir: "desc", sorted: true });
+    expect(parseCompareParams({ sort: "bogus" }, NOW).sorted).toBe(false);
     expect(parseCompareParams({ figure: "left", dir: "desc" }, NOW).dir).toBe("desc");
     expect(bestFirstDir("refundVnd")).toBe("asc");
   });

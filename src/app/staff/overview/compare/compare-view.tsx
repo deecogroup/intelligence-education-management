@@ -23,7 +23,7 @@ const int = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 const one = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const flex = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
-export type CompareViewState = { branchId: string | null; month: string; figure: string; sort: string; dir: CompareDir };
+export type CompareViewState = { branchId: string | null; month: string; figure: string; sort: string; dir: CompareDir; /** The table stays open after the user sorted it. */ sorted?: boolean };
 type Props = {
   rows: CompareRow[];
   extremes: CompareExtremes;
@@ -75,7 +75,7 @@ function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, ex
       label: r.name,
       value: Math.max(0, v ?? 0),
       valueText: k ? t("chart.valueMark", { value: shown, mark: t(k) }) : shown,
-      pattern: k === "best" ? "solid" : k === "worst" ? "diagonal" : "light",
+      pattern: k === "best" ? "solid" : k === "worst" ? "diagonal" : "dots",
       href,
       ariaLabel: t(k ? (href ? "chart.barMarkOpen" : "chart.barMark") : href ? "chart.barOpen" : "chart.bar", args),
       testId: `compare-bar-${r.branchId}`,
@@ -104,7 +104,7 @@ function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, ex
         <BarList framed={false} items={items} caption={t("chart.caption", { figure: label(chosen), ...m })} testId="compare-chart" />
       </DashboardPanel>
 
-      <details id="compare-data" className="group rounded-xl border bg-card p-3 shadow-sm lg:p-5" data-testid="compare-data">
+      <details id="compare-data" open={view.sorted ? true : undefined} className="group rounded-xl border bg-card p-3 shadow-sm lg:p-5" data-testid="compare-data">
         <summary className="min-h-touch cursor-pointer text-sm font-medium text-primary-text focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8">{t("table.show")}</summary>
         <div className="mt-3 flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

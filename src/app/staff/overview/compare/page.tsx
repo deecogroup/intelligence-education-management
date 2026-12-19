@@ -109,7 +109,7 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
         extremes={comparison.extremes}
         drills={comparison.drills}
         figures={figures}
-        view={{ branchId: params.branchId, month: params.month, figure: params.figure, sort: params.sort, dir: params.dir }}
+        view={{ branchId: params.branchId, month: params.month, figure: params.figure, sort: params.sort, dir: params.dir, sorted: params.sorted }}
         currentMonth={currentMonth}
         exportHref={comparison.rows.length ? `/api/overview/compare/export${exportQuery}` : null}
       />

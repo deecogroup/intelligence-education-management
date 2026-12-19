@@ -11,7 +11,8 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export const COMPARE_PAGE = "/staff/overview/compare";
 export type CompareDir = "asc" | "desc";
 
-export type CompareParams = OverviewParams & { figure: string; sort: string; dir: CompareDir };
+/** `sorted`: the URL asked for a table order (the folded table then stays open after a sort). */
+export type CompareParams = OverviewParams & { figure: string; sort: string; dir: CompareDir; sorted: boolean };
 
 /** The direction that puts the best value first for a figure. */
 export const bestFirstDir = (figureKey: string): CompareDir => (figureByKey(figureKey)?.better === "lower" ? "asc" : "desc");
@@ -21,10 +22,11 @@ export function parseCompareParams(raw: Raw, currentMonth: string): CompareParam
   const wanted = (first(raw.month) ?? "").trim();
   const month = overviewPickerMonths(currentMonth).includes(wanted) ? wanted : lastMonthOf(currentMonth);
   const figure = figureByKey((first(raw.figure) ?? "").trim())?.key ?? DEFAULT_FIGURE;
-  const sort = figureByKey((first(raw.sort) ?? "").trim())?.key ?? figure;
+  const askedSort = figureByKey((first(raw.sort) ?? "").trim())?.key;
+  const sort = askedSort ?? figure;
   const d = (first(raw.dir) ?? "").trim();
   const dir: CompareDir = d === "asc" || d === "desc" ? d : bestFirstDir(sort);
-  return { branchId: base.branchId, branchProblem: base.branchProblem, month, figure, sort, dir };
+  return { branchId: base.branchId, branchProblem: base.branchProblem, month, figure, sort, dir, sorted: askedSort !== undefined };
 }
 
 /** `?branch=&month=&figure=&sort=&dir=`; empty values left out. */

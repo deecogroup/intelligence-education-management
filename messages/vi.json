@@ -9146,7 +9146,7 @@
         "title": "Xếp hạng chi nhánh: {figure}",
         "subtitle": "Tháng {month}/{year}, cao nhất ở đầu danh sách",
         "caption": "Các chi nhánh xếp theo {figure}, tháng {month}/{year}",
-        "help": "Mỗi thanh là một chi nhánh. Chi nhánh cao nhất có thanh đặc và chữ \"Cao nhất\", chi nhánh thấp nhất có thanh gạch chéo và chữ \"Thấp nhất\". Chỉ số không tính được hiện dấu \"–\" và không được đánh dấu. Bấm vào thanh để mở danh sách phía sau số liệu.",
+        "help": "Mỗi thanh là một chi nhánh. Chi nhánh cao nhất có thanh đặc và chữ \"Cao nhất\", chi nhánh thấp nhất có thanh gạch chéo và chữ \"Thấp nhất\", các chi nhánh còn lại có thanh chấm. Chỉ số không tính được hiện dấu \"–\" và không được đánh dấu. Bấm vào thanh để mở danh sách phía sau số liệu.",
         "helpLabel": "Cách đọc biểu đồ",
         "bar": "{branch}: {value}",
         "barOpen": "{branch}: {value}. Bấm để mở danh sách",

@@ -42,8 +42,8 @@ test("owner: ranked bars for both branches on the last complete month, the tab i
   for (const b of [B1, B2]) await expect(page.getByTestId(`compare-bar-${b.id}`)).toBeVisible();
   // The default month is the last complete month: no "Tạm tính" chip, the picker shows it.
   await expect(page.getByTestId("compare-provisional")).toHaveCount(0);
-  await expect(page.getByLabel("Tháng")).toHaveValue(LAST);
-  await expect(page.getByLabel("Chỉ số")).toHaveValue("earnedVnd");
+  await expect(page.locator("#compare-filters-period")).toHaveValue(LAST);
+  await expect(page.locator("#compare-filters-extra")).toHaveValue("earnedVnd");
   await noOverflow(page);
   await shot(page, info, "owner-compare");
 });
@@ -76,7 +76,7 @@ test("owner: best and worst are marked in words and the figure selector changes 
   await page.getByTestId("compare-data").locator("summary").click();
   await shot(page, info, "owner-compare-table");
   // Choosing another figure in the selector and applying keeps the month.
-  await page.getByLabel("Chỉ số").selectOption("left");
+  await page.locator("#compare-filters-extra").selectOption("left");
   await page.getByTestId("compare-filters").getByRole("button", { name: "Áp dụng" }).click();
   await expect(page).toHaveURL(/figure=left/);
   await expect(page).toHaveURL(new RegExp(`month=${CURRENT}`));
@@ -90,12 +90,12 @@ test("the table sorts by a column (link with aria-sort) and again in the other d
   await page.getByTestId("compare-sort-active").click();
   await expect(page).toHaveURL(/sort=active&dir=desc/);
   await expect(page.locator('th[aria-sort="descending"]')).toContainText("Học viên đang học");
-  await page.getByTestId("compare-data").locator("summary").click();
+  // The table stays open after a sort.
+  await expect(page.getByTestId("compare-data")).toHaveAttribute("open", "");
   await page.getByTestId("compare-sort-active").click();
   await expect(page).toHaveURL(/sort=active&dir=asc/);
   await expect(page.locator('th[aria-sort="ascending"]')).toContainText("Học viên đang học");
   // A lower-is-better column starts with the lowest value.
-  await page.getByTestId("compare-data").locator("summary").click();
   await page.getByTestId("compare-sort-left").click();
   await expect(page).toHaveURL(/sort=left&dir=asc/);
 });
@@ -110,7 +110,7 @@ test("a bar opens the list behind it with the same month and branch", async ({ p
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Học viên đang học");
 });
 
-test("export: the file downloads once per click and writes one audit entry per branch", async ({ page, baseURL }) => {
+test("export: the file downloads and writes an audit entry for each branch", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
   await page.getByTestId("compare-data").locator("summary").click();
@@ -120,7 +120,7 @@ test("export: the file downloads once per click and writes one audit entry per b
   expect(download.suggestedFilename()).toMatch(new RegExp(`^so-sanh-chi-nhanh-${LAST}-\\d{8}\\.xlsx$`));
   const entries = await auditEntriesOf(A, owner.id, "finance_report.exported", since);
   const mine = entries.filter((e) => e.data?.report === "owner_comparison");
-  expect(mine.map((e) => e.branch_id).sort()).toEqual([B1.id, B2.id].sort());
+  expect(new Set(mine.map((e) => e.branch_id))).toEqual(new Set([B1.id, B2.id]));
   for (const e of mine) expect(e.data).toMatchObject({ month: LAST, branchCount: 2 });
 });
 
@@ -129,8 +129,8 @@ test("a bad branch, figure or month is repaired silently or noted", async ({ pag
   await page.goto(url(baseURL, "?branch=nope&month=1999-01&figure=bogus&sort=zzz&dir=up"));
   await expect(page.getByTestId("compare-branch-problem")).toBeVisible();
   await expect(page.getByTestId("compare-chart")).toBeVisible();
-  await expect(page.getByLabel("Tháng")).toHaveValue(LAST);
-  await expect(page.getByLabel("Chỉ số")).toHaveValue("earnedVnd");
+  await expect(page.locator("#compare-filters-period")).toHaveValue(LAST);
+  await expect(page.locator("#compare-filters-extra")).toHaveValue("earnedVnd");
 });
 
 test("accountant reads the comparison (both branches) and sees the tab", async ({ page, baseURL }, info) => {

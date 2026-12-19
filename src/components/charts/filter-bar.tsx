@@ -132,7 +132,7 @@ export function FilterBar({
               <label htmlFor={`${testId}-extra`} className="sr-only">
                 {extra.label}
               </label>
-              <select id={`${testId}-extra`} name={extra.name} defaultValue={extra.value} className={SELECT_CLASS}>
+              <select id={`${testId}-extra`} name={extra.name} defaultValue={extra.value} className={cn(SELECT_CLASS, "max-sm:basis-full")}>
                 {extra.options.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
