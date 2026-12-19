@@ -116,6 +116,7 @@
         "users": "Người dùng",
         "usage": "Học viên hoạt động",
         "dataExport": "Xuất dữ liệu",
+        "ownerAlerts": "Cảnh báo",
         "messageApproval": "Chờ duyệt",
         "messageSettings": "Mẫu tin nhắn",
         "reportsPromotions": "Ưu đãi và giới thiệu",
@@ -3618,7 +3619,8 @@
       "schedule": "Lịch học",
       "student_care": "Chăm sóc học viên",
       "sales": "Tư vấn và bán hàng",
-      "portal": "Cổng phụ huynh và học viên"
+      "portal": "Cổng phụ huynh và học viên",
+      "owner_alerts": "Cảnh báo"
     },
     "tuitionReminders": {
       "label": "Nhắc học phí",
@@ -3654,7 +3656,8 @@
       "minutes": "phút",
       "hours": "giờ",
       "day_of_month": "ngày",
-      "vnd": "₫"
+      "vnd": "₫",
+      "percent": "%"
     },
     "days": {
       "limit": "Tối đa {maxItems} mốc, mỗi mốc từ {min} đến {max} ngày.",
@@ -3974,6 +3977,84 @@
       "reward_valid_days": {
         "label": "Thời hạn mã ưu đãi giới thiệu",
         "help": "Số ngày mã ưu đãi giới thiệu còn dùng được, tính từ ngày mã được tạo."
+      }
+    },
+    "alerts": {
+      "behind_target": {
+        "enabled": {
+          "label": "Cảnh báo chậm chỉ tiêu doanh số",
+          "help": "Báo cho chủ trung tâm khi doanh số tháng này của một chi nhánh thấp hơn mức cần đạt tính theo ngày. Chi nhánh chưa có chỉ tiêu doanh số thì không bao giờ có cảnh báo này."
+        },
+        "from_day": {
+          "label": "Bắt đầu kiểm tra từ ngày",
+          "help": "Ngày trong tháng bắt đầu so sánh doanh số với chỉ tiêu. Những ngày đầu tháng doanh số còn ít nên chưa kiểm tra."
+        },
+        "pace_percent": {
+          "label": "Mức cần đạt so với chỉ tiêu theo ngày",
+          "help": "Cảnh báo khi doanh số từ đầu tháng thấp hơn tỷ lệ phần trăm này của chỉ tiêu tính theo số ngày đã qua. Ví dụ 80: đến giữa tháng, doanh số dưới 40% chỉ tiêu tháng thì báo."
+        }
+      },
+      "renewals_drop": {
+        "enabled": {
+          "label": "Cảnh báo tỷ lệ gia hạn giảm",
+          "help": "Báo khi tỷ lệ gia hạn của tháng trước giảm so với ba tháng trước đó. Gia hạn đang chờ kết quả không được tính."
+        },
+        "points": {
+          "label": "Mức giảm tỷ lệ gia hạn",
+          "help": "Số điểm phần trăm tỷ lệ gia hạn tháng trước thấp hơn ba tháng trước đó thì báo. Ví dụ 10: từ 80% xuống 70% là báo."
+        },
+        "min_decided": {
+          "label": "Số gia hạn đã có kết quả tối thiểu",
+          "help": "Mỗi giai đoạn cần có ít nhất chừng này gia hạn đã có kết quả (đã gia hạn hoặc không gia hạn) thì mới so sánh, để số ít không gây báo nhầm."
+        }
+      },
+      "overdue_high": {
+        "enabled": {
+          "label": "Cảnh báo học phí quá hạn cao",
+          "help": "Báo khi tổng học phí quá hạn của một chi nhánh vượt mức bên dưới."
+        },
+        "amount_vnd": {
+          "label": "Mức học phí quá hạn gây cảnh báo",
+          "help": "Cảnh báo khi tổng học phí quá hạn của chi nhánh lớn hơn số tiền này."
+        }
+      },
+      "class_under_minimum": {
+        "enabled": {
+          "label": "Cảnh báo lớp chưa đủ sĩ số",
+          "help": "Báo khi có lớp đã mở, hoặc lớp chờ mở sắp khai giảng, mà số học viên ít hơn sĩ số tối thiểu. Lớp không đặt sĩ số tối thiểu thì không tính."
+        },
+        "days_before_start": {
+          "label": "Lớp chờ mở được báo trước ngày khai giảng",
+          "help": "Lớp chờ mở lớp được kiểm tra khi còn chừng này ngày nữa đến ngày khai giảng. Lớp đã mở lớp luôn được kiểm tra."
+        }
+      },
+      "leavers_spike": {
+        "enabled": {
+          "label": "Cảnh báo học viên ngừng học tăng",
+          "help": "Báo khi số học viên ngừng học của tháng trước ở một chi nhánh tăng cao so với trung bình ba tháng trước đó."
+        },
+        "rise_percent": {
+          "label": "Mức tăng học viên ngừng học",
+          "help": "Cảnh báo khi số học viên ngừng học tháng trước cao hơn trung bình mỗi tháng của ba tháng trước đó từ tỷ lệ phần trăm này. Ví dụ 50: trung bình 6 học viên, tháng trước 9 học viên thì báo."
+        },
+        "min_leavers": {
+          "label": "Số học viên ngừng học tối thiểu",
+          "help": "Chỉ báo khi tháng trước có ít nhất chừng này học viên ngừng học, để số ít không gây báo nhầm."
+        }
+      },
+      "approvals_waiting": {
+        "enabled": {
+          "label": "Cảnh báo việc chờ duyệt lâu",
+          "help": "Báo cho chủ trung tâm khi có việc trong mục Cần duyệt đã chờ quá lâu. Cảnh báo này tính cho cả trung tâm, không theo chi nhánh."
+        },
+        "wait_hours": {
+          "label": "Thời gian chờ duyệt gây cảnh báo",
+          "help": "Cảnh báo khi có việc chờ duyệt từ chừng này giờ trở lên."
+        }
+      },
+      "accountant_access": {
+        "label": "Kế toán xem được cảnh báo",
+        "help": "Khi bật, kế toán thấy và nhận thông báo các cảnh báo của chi nhánh mình (không gồm cảnh báo việc chờ duyệt). Mặc định tắt: chỉ chủ trung tâm và quản lý chi nhánh."
       }
     }
   },
@@ -8118,7 +8199,7 @@
     "title": "Thông báo",
     "intro": "Các thông báo gửi đến bạn trong hệ thống.",
     "emptyTitle": "Chưa có thông báo",
-    "emptyBody": "Khi có đơn xin nghỉ, kết quả duyệt đơn, lớp đủ sĩ số tối thiểu để mở hoặc học phí quá hạn cần xử lý, thông báo sẽ hiện ở đây.",
+    "emptyBody": "Khi có đơn xin nghỉ, kết quả duyệt đơn, lớp đủ sĩ số tối thiểu để mở, học phí quá hạn cần xử lý hoặc cảnh báo cho chủ trung tâm, thông báo sẽ hiện ở đây.",
     "markAll": "Đánh dấu đã đọc tất cả",
     "marking": "Đang cập nhật…",
     "unread": "Chưa đọc",
@@ -8139,13 +8220,24 @@
       "referrerHidden": "một gia đình ở chi nhánh khác",
       "discountProposed": "Có đề xuất giảm giá {amount} cho {student}, khóa học {course}, tại {branch}. Giá chờ duyệt.",
       "discountApproved": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã được duyệt.",
-      "discountDeclined": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã bị từ chối."
+      "discountDeclined": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã bị từ chối.",
+      "ownerAlert": {
+        "behind_target": "{branch} đang chậm so với chỉ tiêu doanh số tháng này.",
+        "renewals_drop": "Tỷ lệ gia hạn tháng trước của {branch} giảm.",
+        "overdue_high": "Học phí quá hạn của {branch} đang cao.",
+        "class_under_minimum": "{branch} có lớp chưa đủ sĩ số tối thiểu.",
+        "leavers_spike": "Số học viên ngừng học tháng trước của {branch} tăng cao.",
+        "approvals_waiting": "Có việc chờ bạn duyệt đã lâu, tính cho toàn trung tâm."
+      }
     },
     "note": "Ghi chú: {note}",
     "openWaitingList": "Xem danh sách chờ",
     "openOverdue": "Xem ghi danh",
     "openReferral": "Xem việc cần làm",
-    "openDiscountApprovals": "Xem đề xuất"
+    "openDiscountApprovals": "Xem đề xuất",
+    "alertCleared": "Cảnh báo này đã hết.",
+    "alertSince": "Từ {date}",
+    "openOwnerAlert": "Xem cảnh báo"
   },
   "dataExport": {
     "title": "Xuất dữ liệu",
@@ -9685,5 +9777,28 @@
       "text": "Chỉ chủ trung tâm duyệt các việc này. Nếu cần, vui lòng liên hệ chủ trung tâm.",
       "action": "Về trang tổng quan"
     }
+  },
+  "ownerAlerts": {
+    "title": "Cảnh báo",
+    "intro": "Mỗi sáng hệ thống kiểm tra từng chi nhánh và báo cho bạn khi có việc cần chú ý. Mỗi cảnh báo chỉ báo một lần khi bắt đầu, rồi nằm trên trang Hiệu quả kinh doanh cho đến khi hết. Tắt một cảnh báo thì nó biến mất khỏi trang ngay.",
+    "hint": "Ngưỡng dùng chung cho mọi chi nhánh. Thay đổi có hiệu lực ở lần kiểm tra sáng hôm sau; cảnh báo đã tắt ẩn ngay.",
+    "panel": {
+      "title": "Cảnh báo cần chú ý",
+      "count": "{count, plural, other {# cảnh báo}}",
+      "since": "Từ {date}",
+      "allCenter": "Toàn trung tâm",
+      "open": "Xem chi tiết",
+      "openLabel": "Xem chi tiết: {title}, {branch}"
+    },
+    "kind": {
+      "behind_target": "Chậm chỉ tiêu doanh số: doanh số tháng này dưới {percent}% mức cần đạt theo ngày",
+      "renewals_drop": "Tỷ lệ gia hạn tháng trước giảm từ {points} điểm % so với ba tháng trước",
+      "overdue_high": "Học phí quá hạn trên {amount}",
+      "class_under_minimum": "Có lớp chưa đủ sĩ số tối thiểu (lớp đã mở, hoặc khai giảng trong {days} ngày tới)",
+      "leavers_spike": "Học viên ngừng học tháng trước tăng từ {percent}% so với trung bình ba tháng trước",
+      "approvals_waiting": "Có việc chờ duyệt từ {hours} giờ trở lên"
+    },
+    "accountantOn": "Kế toán đang xem được cảnh báo của chi nhánh mình.",
+    "accountantOff": "Kế toán chưa xem được cảnh báo."
   }
 }

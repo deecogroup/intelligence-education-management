@@ -1,4 +1,5 @@
-import "server-only";
+// No "server-only" marker (issue #161): the alerts job, run by the message worker under tsx outside Next, reads its
+// thresholds here (the single read path). Importing it from client code still fails: it imports the database client.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { tenantSetting, type Tx } from "@/db";
 import { env } from "@/lib/env";

@@ -56,6 +56,7 @@ export default defineConfig({
           FEATURE_MANUAL_DISCOUNTS: "on",
           FEATURE_PROMOTION_REPORTS: "on",
           FEATURE_OWNER_APPROVALS: "on",
+          FEATURE_OWNER_ALERTS: "on",
           FEATURE_RECORD_MERGE: "on",
           FEATURE_WEEKLY_CALENDAR: "on",
           FEATURE_TEACHER_AVAILABILITY: "on",
