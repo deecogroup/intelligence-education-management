@@ -20,8 +20,9 @@ export default function OwnerAlertSettingsPage() {
 }
 
 async function OwnerAlertSettingsContent() {
-  if (!ownerAlertsEnabled()) notFound();
+  // requireStaff reads the request first, so the flag (a runtime value) is never read while building.
   const session = await requireStaff();
+  if (!ownerAlertsEnabled()) notFound();
   const t = await getTranslations("ownerAlerts");
   const heading = <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>;
   if (!(await checkPageAccess(session, "write", "owner_alerts"))) {
