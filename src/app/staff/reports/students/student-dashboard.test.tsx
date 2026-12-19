@@ -55,7 +55,7 @@ describe("StudentDashboard", () => {
     for (const id of ["studying", "new", "left", "paused"]) expect(html).toContain(`data-testid="student-report-kpi-${id}"`);
     expect(html).toContain("Học viên đang học");
     expect(html).toContain("99 học viên");
-    expect(html).toContain("Nghỉ học theo lý do");
+    expect(html).toContain("Ngừng học theo lý do");
     expect(html).toContain('data-testid="student-report-chart-trend"');
     expect(html).toContain('data-testid="student-report-chart-courses"');
     expect(html).toContain('data-testid="student-report-chart-branches"');

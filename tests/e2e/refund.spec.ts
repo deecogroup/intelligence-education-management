@@ -231,7 +231,7 @@ test("AC1, AC2, AC4, AC6: the accountant requests, the branch manager approves, 
   await prompt.getByTestId("leave-yes").click();
   await expect(prompt).toBeVisible();
   expect((await enrolmentAndStudentOf(A, f)).student_status).not.toBe("left");
-  await prompt.getByLabel("Lý do nghỉ học").click();
+  await prompt.getByLabel("Lý do ngừng học").click();
   await page.getByRole("option", { name: "Chuyển nơi ở" }).click();
   await shot(page, info, "refund-leave");
   await prompt.getByTestId("leave-yes").click();
