@@ -62,4 +62,10 @@ describe("BarList", () => {
     const out = html([{ ...item("1", 5), pattern: "light" }]);
     expect(out).toContain("1.5px");
   });
+  it("scales the bars to a fixed maximum when one is given (percentages on a 0 to 100 scale)", () => {
+    const out = renderToStaticMarkup(<BarList items={[item("1", 25)]} caption="c" testId="chart" max={100} />);
+    expect(out).toContain("--bar:25%");
+    const auto = renderToStaticMarkup(<BarList items={[item("1", 25)]} caption="c" testId="chart" />);
+    expect(auto).toContain("--bar:100%");
+  });
 });

@@ -35,6 +35,8 @@ export type RenewalListParams = {
   courseId: string | null;
   dueFrom: string | null;
   dueTo: string | null;
+  /** `YYYY-MM`: the month the course ended (the owner overview's renewal rate, #157). */
+  ended: string | null;
   cursor: RenewalCursor | null;
 };
 
@@ -47,6 +49,11 @@ const dateOf = (v: string | string[] | undefined) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
   const d = new Date(`${s}T00:00:00Z`);
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s ? null : s;
+};
+
+const monthOfParam = (v: string | string[] | undefined) => {
+  const s = (first(v) ?? "").trim();
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(s) ? s : null;
 };
 
 export function parseRenewalListParams(raw: Raw): RenewalListParams {
@@ -64,6 +71,7 @@ export function parseRenewalListParams(raw: Raw): RenewalListParams {
     courseId: uuidOf(raw.course),
     dueFrom: dateOf(raw.dueFrom),
     dueTo: dateOf(raw.dueTo),
+    ended: monthOfParam(raw.ended),
     cursor: decodeRenewalCursor(first(raw.after)),
   };
 }
@@ -76,12 +84,13 @@ export function renewalListQuery(p: Partial<Omit<RenewalListParams, "branchProbl
   if (p.courseId) s.set("course", p.courseId);
   if (p.dueFrom) s.set("dueFrom", p.dueFrom);
   if (p.dueTo) s.set("dueTo", p.dueTo);
+  if (p.ended) s.set("ended", p.ended);
   if (p.after) s.set("after", p.after);
   const out = s.toString();
   return out ? `?${out}` : "";
 }
 
 /** Whether any filter other than the role's default view is applied (for the audit and the empty state). */
-export function hasRenewalFilters(p: Pick<RenewalListParams, "branchId" | "status" | "salesperson" | "courseId" | "dueFrom" | "dueTo">): boolean {
-  return p.branchId !== null || p.status !== "open" || p.salesperson !== null || p.courseId !== null || p.dueFrom !== null || p.dueTo !== null;
+export function hasRenewalFilters(p: Pick<RenewalListParams, "branchId" | "status" | "salesperson" | "courseId" | "dueFrom" | "dueTo"> & { ended?: string | null }): boolean {
+  return p.branchId !== null || p.status !== "open" || p.salesperson !== null || p.courseId !== null || p.dueFrom !== null || p.dueTo !== null || (p.ended ?? null) !== null;
 }

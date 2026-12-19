@@ -82,7 +82,7 @@ const flows: Flow[] = [
   },
   {
     name: "owner",
-    names: ["staff-leads", "staff-students", "staff-student-profile", "staff-classes", "staff-class-detail", "staff-tuition-ledger", "report-earned-outstanding", "owner-overview-money", "settings-usage"],
+    names: ["staff-leads", "staff-students", "staff-student-profile", "staff-classes", "staff-class-detail", "staff-tuition-ledger", "report-earned-outstanding", "owner-overview-money", "owner-overview-students", "settings-usage"],
     async run({ page, shot }) {
       await staffSignIn(page, "owner");
       await page.goto(url("/staff/leads"));
@@ -103,6 +103,10 @@ const flows: Flow[] = [
       await page.goto(url("/staff/overview/money"));
       await page.getByTestId("money-cards").waitFor();
       await shot("owner-overview-money");
+      // Hiệu quả kinh doanh > Học viên và tăng trưởng (#157): the tiles and charts of the current month (the demo workflow adds a year of history first, scripts/design/demo-owner-overview.mts).
+      await page.goto(url("/staff/overview/students"));
+      await page.getByTestId("students-cards").waitFor();
+      await shot("owner-overview-students");
       // Settings → Học viên hoạt động theo tháng (#182); needs the usage job to have run (`pnpm usage:recalculate`, see the README).
       await page.goto(url("/staff/settings/usage"));
       await page.getByTestId("usage-chart").waitFor();

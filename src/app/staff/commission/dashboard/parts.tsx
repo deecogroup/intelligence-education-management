@@ -34,20 +34,3 @@ export function useDelta(full: (n: number) => string): (change: PeriodChange, mo
     };
   };
 }
-
-/** The progress bar of the target tile (a span, so it can sit in the tile's note). */
-export function ProgressBar({ percent, label }: { percent: number | null; label: string }) {
-  const width = percent === null ? 0 : Math.min(100, Math.max(0, percent));
-  return (
-    <span
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent === null ? undefined : Math.min(100, percent)}
-      className="block h-2 w-full min-w-24 overflow-hidden rounded-full bg-muted"
-    >
-      <span className="block h-full rounded-full bg-primary" style={{ width: `${width}%` }} />
-    </span>
-  );
-}

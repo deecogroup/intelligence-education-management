@@ -98,6 +98,7 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   // managers and accountants); sales, HR and teachers are refused and it is audited once (the hub writes nothing).
   "/staff/overview": { action: "read", resource: "finance_reports" },
   "/staff/overview/money": { action: "read", resource: "finance_reports" },
+  "/staff/overview/students": { action: "read", resource: "finance_reports" },
   // Earned and outstanding report (issue #168): owner, branch managers and accountants; sales, HR and teachers are refused (AC4).
   "/staff/reports/earned-outstanding": { action: "read", resource: "finance_reports" },
   // Cash collected, refunds, transfers and pauses report (issue #167): the same roles; sales, HR and teachers are refused (AC5).

@@ -678,6 +678,8 @@ export type LeadFilters = {
   /** A user id, "unassigned" or "me". */
   assigned?: string | null;
   sourceId?: string | null;
+  /** `YYYY-MM` in the tenant's time zone: only leads created that month (#157). */
+  createdMonth?: string | null;
   followUp?: FollowUpFilter | null;
 };
 export type LeadListParams = LeadFilters & {
@@ -792,6 +794,7 @@ function conditions(
   branchIds: string[],
   f: LeadFilters,
   today: string,
+  zone: string,
 ): SQL[] {
   const where: SQL[] = [inArray(lead.branchId, branchIds)];
   if (f.assigned === "unassigned")
@@ -802,6 +805,7 @@ function conditions(
   else if (f.assigned === "me") where.push(eq(lead.assignedUserId, ctx.userId));
   else if (f.assigned) where.push(eq(lead.assignedUserId, f.assigned));
   if (f.sourceId) where.push(eq(lead.leadSourceId, f.sourceId));
+  if (f.createdMonth) where.push(sql`to_char(${lead.createdAt} at time zone ${zone}::text, 'YYYY-MM') = ${f.createdMonth}`);
   if (f.followUp === "not_set")
     where.push(sql`${lead.nextFollowUpDate} is null`);
   else if (f.followUp) {
@@ -828,8 +832,8 @@ export async function listLeads(
   const branchIds = readBranches(ctx, params);
   const page = Math.max(1, params.page ?? 1);
   if (branchIds.length === 0) return { items: [], total: 0, page };
-  const { today } = await tenantToday({ tx }, ctx.tenantId);
-  const where = conditions(ctx, branchIds, params, today);
+  const { today, timeZone } = await tenantToday({ tx }, ctx.tenantId);
+  const where = conditions(ctx, branchIds, params, today, timeZone);
   if (params.stage) where.push(eq(lead.stage, params.stage));
   const rows = (await tx
     .select({
@@ -888,8 +892,8 @@ export async function getLeadBoard(
         : [];
     });
   if (branchIds.length === 0) return { columns: columns(new Map()) };
-  const { today } = await tenantToday({ tx }, ctx.tenantId);
-  const where = conditions(ctx, branchIds, params, today);
+  const { today, timeZone } = await tenantToday({ tx }, ctx.tenantId);
+  const where = conditions(ctx, branchIds, params, today, timeZone);
   // Finished stages show the last 30 days only.
   where.push(
     sql`(${lead.stage} not in ('enrolled', 'lost') or ${lead.stageChangedAt} >= now() - make_interval(days => ${LEAD_BOARD_CLOSED_DAYS}))`,

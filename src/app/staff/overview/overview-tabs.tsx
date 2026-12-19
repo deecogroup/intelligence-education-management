@@ -1,0 +1,36 @@
+import Link from "next/link";
+import { getTranslations } from "next-intl/server";
+import { can } from "@/lib/permissions";
+import type { PermissionContext } from "@/lib/permissions/map";
+import { cn } from "@/lib/utils";
+
+// Owner > Business performance: the section tabs (issues #156, #157). One entry per section page; a section shows only
+// for roles that may read it (the same check as the page and the nav item). Server component, plain links.
+export const OVERVIEW_SECTIONS = [
+  { key: "money", path: "/staff/overview/money", action: "read", resource: "finance_reports" },
+  { key: "students", path: "/staff/overview/students", action: "read", resource: "finance_reports" },
+] as const;
+
+export async function OverviewTabs({ session, current, query }: { session: PermissionContext; current: (typeof OVERVIEW_SECTIONS)[number]["key"]; query?: string }) {
+  const t = await getTranslations("ownerOverview.sections");
+  const sections = OVERVIEW_SECTIONS.filter((s) => can(session, s.action, s.resource));
+  if (sections.length < 2) return null;
+  return (
+    <nav aria-label={t("label")} className="flex gap-1 overflow-x-auto border-b" data-testid="overview-tabs">
+      {sections.map((s) => (
+        <Link
+          key={s.key}
+          href={`${s.path}${query ?? ""}`}
+          aria-current={s.key === current ? "page" : undefined}
+          className={cn(
+            "-mb-px inline-flex min-h-touch items-center border-b-2 px-3 text-sm font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-10",
+            s.key === current ? "border-primary-text text-primary-text" : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+          data-testid={`overview-tab-${s.key}`}
+        >
+          {t(s.key)}
+        </Link>
+      ))}
+    </nav>
+  );
+}

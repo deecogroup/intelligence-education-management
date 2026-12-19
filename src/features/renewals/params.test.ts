@@ -6,7 +6,7 @@ const ID = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
 describe("renewal list URL state (#127)", () => {
   it("defaults to open renewals, no filters and no cursor", () => {
     const p = parseRenewalListParams({});
-    expect(p).toEqual({ branchId: null, branchProblem: false, status: "open", salesperson: null, courseId: null, dueFrom: null, dueTo: null, cursor: null });
+    expect(p).toEqual({ branchId: null, branchProblem: false, status: "open", salesperson: null, courseId: null, dueFrom: null, dueTo: null, ended: null, cursor: null });
     expect(hasRenewalFilters(p)).toBe(false);
   });
 
@@ -25,6 +25,14 @@ describe("renewal list URL state (#127)", () => {
     expect(bad.status).toBe("open");
     expect(bad.salesperson).toBeNull();
     expect(bad.courseId).toBeNull();
+  });
+
+  it("reads the ended month (#157) and drops anything else", () => {
+    expect(parseRenewalListParams({ ended: "2026-11" }).ended).toBe("2026-11");
+    expect(parseRenewalListParams({ ended: "2026-13" }).ended).toBeNull();
+    expect(parseRenewalListParams({ ended: "2026-1" }).ended).toBeNull();
+    expect(hasRenewalFilters(parseRenewalListParams({ ended: "2026-11" }))).toBe(true);
+    expect(renewalListQuery({ status: "all", ended: "2026-11" })).toBe("?status=all&ended=2026-11");
   });
 
   it("knows the three salesperson shortcuts, a user id and the explicit everybody", () => {

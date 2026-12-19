@@ -99,6 +99,8 @@ type DbRow = {
 };
 
 export type ListRenewalsParams = Pick<RenewalListParams, "branchId" | "status" | "courseId" | "dueFrom" | "dueTo"> & {
+  /** `YYYY-MM`: only renewals whose course ended that month (the outcome rule of `getRenewalOutcomeMonths`), never closed ones. */
+  ended?: string | null;
   /** `me`, `none`, a user id; absent = everybody. */
   salesperson?: string | null;
   /** The branch switcher's choice (intersected with the branches the caller may read). */
@@ -214,6 +216,7 @@ async function queryRenewals(
   if (p.courseId) where.push(sql`e.course_id = ${p.courseId}::uuid`);
   if (p.dueFrom) where.push(sql`r.due_on >= ${p.dueFrom}::date`);
   if (p.dueTo) where.push(sql`r.due_on <= ${p.dueTo}::date`);
+  if (p.ended) where.push(sql`r.status <> 'closed' and to_char(coalesce(e.end_date, r.due_on), 'YYYY-MM') = ${p.ended}`);
   if (cursor) where.push(sql`(r.due_on, r.id) > (${cursor.dueOn}::date, ${cursor.id}::uuid)`);
   return (await tx.execute(sql`
     select r.id, r.version, r.branch_id, r.enrolment_id, r.student_id, s.student_code, s.full_name as student_name,

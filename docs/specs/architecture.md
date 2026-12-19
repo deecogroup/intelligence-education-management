@@ -382,7 +382,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `record_merge` (the merge log of duplicate students and parents, written only by `app_merge_students()` / `app_merge_parents()`, which also re-point other slices' rows through the merge marker, `0153`, #171), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `previewStudentMerge` / `mergeStudents` / `previewGuardianMerge` / `mergeGuardians` (owner and branch managers; `app_student_merge_conflicts`, `app_guardian_merge_conflicts`, #171, `0153`), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`), `getCashMonths` (`src/features/finance-reports/cash-service.ts`, the cash report's own aggregate per month and branch; #156) and `getDiscountMonths` (`src/modules/records/discounts.ts`, promotion and voucher discount lines per month and branch, defaults row 282; #156, reused by #166; voucher lines since `0148`) (finance roles only) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`; make-up scheduling `0132`, #126: B's `src/features/makeup-credits/scheduling.ts` books credits through C's `src/features/classes/makeup-places.ts` and `src/features/room-bookings/` functions, never by writing `class_enrolment` or `room_booking` itself), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()` and, for students confirmed for a next-level class, `app_renewal_open_next_level()` (#146, `0125`), marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`), `app_portal_student_homework` (the portal home's homework due, #377, `0146`); `app_portal_consent_settings`, `app_portal_change_consent` (consent withdrawal and granting again in the portal, #175, `0154`, ADR `0010` §5; they write slice A's `consent_record`, as #45's `app_portal_record_consent` does); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `getNextLevelProposal` / `listNextLevelDue` / `confirmNextLevel` (#146, `0125`: the next-level proposal is computed on read; a confirmed one is a planned class with `class.preceding_class_id`, the only writer of that column, and its waiting list), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it); #139 (`0133`) gathers the log into `schedule_notice` / `schedule_notice_change` (Platform-written by the definer `app_schedule_notice_collect` for the `schedule.notices` job, branch-scoped) and marks the portal timetable through `app_portal_session_changes`, `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `placement_test` (a lead booked into a C `room_booking` with purpose `placement_test`, insert-only; its result is a B `assessment` with `placement_test_id`, written only by B's `src/features/assessments/placement.ts`; #165, `0147`), `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral` (rewarded only by D's `app_referral_reward_pending()` job, which also creates the reward `voucher` and a `follow_up_task` of kind `referral` in A's table; #149, `0149`), `voucher` (`used_count` raised only by A's `enrolment_discount_guard` when a voucher line is saved, `0148`, #148; the app never updates it itself), `enrolment_gift`, `discount_request` (see `defaults.md` #36, #65; decided only by `app_discount_request_decide()`, which as the deciding user also writes slice A's `enrolment_price` revision and `enrolment_discount` lines of an approval: the one place D's code changes a price, through a database function that A's guards check; 0151, #147), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `getPendingDiscounts` (`app_enrolment_discount_pending`, #147, `0151`: enrolments with a waiting manual discount, no amount; tuition readers of the branch; the only way A's enrolment page and payment schedule learn "price pending"), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions (money section #156: `getEarnedTuitionMonths`, `getCashMonths`, `getDiscountMonths`, `listOverdueFigures`; §4 "Planned: owner money overview"), `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `placement_test` (a lead booked into a C `room_booking` with purpose `placement_test`, insert-only; its result is a B `assessment` with `placement_test_id`, written only by B's `src/features/assessments/placement.ts`; #165, `0147`), `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral` (rewarded only by D's `app_referral_reward_pending()` job, which also creates the reward `voucher` and a `follow_up_task` of kind `referral` in A's table; #149, `0149`), `voucher` (`used_count` raised only by A's `enrolment_discount_guard` when a voucher line is saved, `0148`, #148; the app never updates it itself), `enrolment_gift`, `discount_request` (see `defaults.md` #36, #65; decided only by `app_discount_request_decide()`, which as the deciding user also writes slice A's `enrolment_price` revision and `enrolment_discount` lines of an approval: the one place D's code changes a price, through a database function that A's guards check; 0151, #147), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `getPendingDiscounts` (`app_enrolment_discount_pending`, #147, `0151`: enrolments with a waiting manual discount, no amount; tuition readers of the branch; the only way A's enrolment page and payment schedule learn "price pending"), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions (money section #156: `getEarnedTuitionMonths`, `getCashMonths`, `getDiscountMonths`, `listOverdueFigures`; §4 "Planned: owner money overview"; students and growth section #157: `getStudentReport`, `getStudentActivityMonths` (A), `getRenewalOutcomeMonths` (B), `getLeadSourceMonths`, `getSalesTrend`; §4 "Planned: owner students and growth overview"), `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -10471,6 +10471,145 @@ come from ux-content before the PR is ready.
 **Docs to update with the PR:** ownership map (A: `getCashMonths`, `getDiscountMonths`; D: the
 overview reads them), `roles.md` "In code" (owner overview = `finance_reports`), `reports.md` "Where
 each report stands", `scripts/design/demo-routes.mts`.
+
+### Planned: owner students and growth overview (issue #157, no migration)
+
+Slice D's second section of Owner → Business performance (spec `07-owner-dashboard.md`, chart-first
+per `reports.md` and `docs/design/report-dashboards.md`). **No migration**: every figure is a read of
+existing tables through functions of the owning slice, three of them added in this PR (one grouped
+query for the whole range each). Defaults rows 67, 71, 150, 181-184, 188, 190, 261, 281, 283, 379-382.
+
+**Route.** `/staff/overview/students` (page title from ux-content), two sections on one page:
+**Students** and **Growth**. Hub `SECTIONS` in `src/app/staff/overview/page.tsx` gains it after money
+(same resource, so the tab bar of #156 now appears). Nav item unchanged (`finance_reports`). No
+feature flag: the section is complete and read-only.
+
+**Permission.** As the money section (AC5, row 283): `checkPageAccess(session, "read",
+"finance_reports", params.branchId)` before any lookup; scope = `financeBranchIds(session,
+params.branchId, scope.branchIds)`. Owner all branches; branch managers and accountants their
+branches; sales, HR and teachers an audited 403 on the page and the hub. The service authorises
+`finance_reports` (role, then each branch) first; the functions it calls authorise their own
+resource (`student_reports`, `renewals`, `leads`, `sales_dashboard`), each a superset for these three
+roles, and read as the caller under row security. Restricted figures: revenue per active student is
+a finance figure (allowed for every reader of the page); sales revenue and targets are the
+commission family (`roles.md`: owner all, branch managers and accountants their branches); **no
+commission amount, rate or teacher pay appears** (`MonthFigures.commissionVnd` is dropped by the
+model, never rendered; #159 owns costs). Page views are not audited (totals only, row 283); the
+drill-down lists keep their own audit (`student_report.list_viewed`, `renewal.list_viewed`,
+`lead.list_viewed`).
+
+**URL state.** As money (row 281): `branch`, `month` (one of the 12 months ending with the current
+local month), `hide` (trend legend). Extract the generic part of `money-params.ts` into
+`src/features/owner-overview/params.ts` (`parseOverviewParams`, `overviewMonths`, `lastMonthOf`,
+`sameMonthLastYearOf`, `overviewQuery(page, p)`); `money-params.ts` re-exports, behaviour unchanged.
+Months of the page: `month-12 .. month` (13); trend = last 12; cards compare with last month and the
+same month last year; the current month is `Tạm tính` / `Tháng hiện tại chưa kết thúc`.
+
+**Figures** (registry `src/features/owner-overview/students-series.ts` and `growth-series.ts`: key,
+glossary label, colour, pattern, line, marker, value getter, drill). Per month, per branch and combined:
+
+| Key | Definition | Source | Drill-down (same month and branch) |
+|---|---|---|---|
+| `active` | row 379 | `getStudentActivityMonths` (A, new) | `/staff/reports/students/list` `kind=active` |
+| `new` | row 181 "new" | `getStudentReport` (A, #169) | same list, `kind=new` |
+| `renewal` | row 181 "renewal" | `getStudentReport` | `kind=renewal` |
+| `returning` | row 181 (table only) | `getStudentReport` | `kind=returning` |
+| `left` + by reason | rows 182, 183 | `getStudentReport` (`leftByReason`) | `kind=left` (+ `reason=`) |
+| `renewalRate` | row 380: renewed ÷ ended (percent, one decimal); `open` shown in table | `getRenewalOutcomeMonths` (B, new) | `/staff/renewals?status=all&ended=YYYY-MM&branch=` (numerator: `status=renewed`) |
+| `avgStay` | row 381: `staySumDays ÷ stayLeavers ÷ 30.4`, one decimal; none when 0 leavers | `getStudentActivityMonths` | leavers list `kind=left` (new column "time studied") |
+| `revenuePerActive` | row 379: `round(earnedInPeriodVnd ÷ active)` VND; none when 0 active | `getOverviewEarned` (#156) ÷ `active` | earned report `earnedQuery({ branchId, month })` |
+| `leads` by source | row 382 | `getLeadSourceMonths` (D, new) | `/staff/leads?view=list&source=&created=YYYY-MM&branch=` |
+| `conversion` by source | row 382: enrolled ÷ leads (percent) | same | same + `stage=enrolled` |
+| `salesVsTarget` per branch | row 382 (row 67, 188) | `getSalesTrend({ tx }, ctx, { month, span: 13 })` + `monthlyFigures(trend, { branchId, salesUserId: null }, mode)` (D, #324) | `/staff/commission/dashboard` + `dashboardQuery({ month, months: 1, branchId })` |
+
+Rates and averages are computed in the pure model from the counts, never averaged across branches:
+combined rate = combined renewed ÷ combined ended; combined active = distinct students (from the
+function), so per-branch active may add up to more than the total (said in the table help). Leads
+with no source: own row "no source", not a link (the list has no such filter). Zero → no link.
+
+**Functions added in this PR** (owning slice's module; each authorises first, reads as the caller,
+one grouped query for the range, `uuidArray` + `monthBounds` like `getStudentReport`):
+
+```ts
+// A: src/features/student-reports/service.ts (STUDENT_REPORT_KINDS gains "active": TypeScript only, no DB check)
+getStudentActivityMonths(tx, ctx, q: StudentReportQuery): Promise<{
+  cells: { month: string; branchId: string; active: number; stayLeavers: number; staySumDays: number }[];
+  combined: { month: string; active: number }[];   // distinct students across q.branchIds
+}>
+// active: generate_series of months × enrolment (enrolment_tenant_branch_start_idx), overlap rule of row 379,
+//   minus students with an open student_leaving row whose left_at is before the month start; GROUPING SETS
+//   ((month, branch), (month)) with count(distinct student_id).
+// stay: leaversOfRange (row 182) + lateral min(start_date) of non-cancelled enrolments at the branch started
+//   after the previous leaving row of that student and branch (or ever) and on or before the leaving day.
+listStudentReportItems(..., { kind: "active" | ... }) // active rows: student, branch, course(s) of the month; leaver rows gain stayDays: number | null
+
+// B: src/features/renewals/outcomes.ts (exported for the overview; renewals owns `renewal`)
+getRenewalOutcomeMonths(tx, ctx, q: { branchIds: string[]; from: string; to: string }): Promise<{
+  cells: { month: string; branchId: string; ended: number; renewed: number; lost: number; open: number }[];
+}>
+// renewal r join enrolment e (same tenant, branch); r.status <> 'closed';
+// month = to_char(coalesce(e.end_date, r.due_on), 'YYYY-MM'); one row per student, branch and month:
+// renewed if any renewal of that set is renewed, else open if any is due/reminded, else lost.
+// Renewal list (#127) gains `ended=YYYY-MM` (parseRenewalListParams, renewalListQuery, listRenewals: same month rule).
+
+// D: src/features/leads/source-months.ts
+getLeadSourceMonths(tx, ctx, q: { branchIds: string[]; from: string; to: string }): Promise<{
+  cells: { month: string; branchId: string; leadSourceId: string | null; systemKey: LeadSourceKey | null; name: string | null; leads: number; enrolled: number; lost: number }[];
+}>
+// The sales dashboard's SQL D (#164) with the local month of created_at as a grouping column (UTC bounds
+// of the tenant's months). Lead list (#108) gains `created=YYYY-MM` (parseLeadListParams, leadListQuery, listLeads).
+```
+
+**Slice D service** (`src/features/owner-overview/students-service.ts`, server-only):
+
+```ts
+getOverviewStudents(tx, ctx, q: { branchIds: string[]; month: string }): Promise<StudentFlows>
+  // authorizeOverview; getStudentReport(month-12..month), getStudentActivityMonths, getRenewalOutcomeMonths
+getOverviewGrowth(tx, ctx, q): Promise<GrowthFlows>
+  // authorizeOverview; getLeadSourceMonths, getSalesTrend(span 13; branchId when one branch), setting
+  // sales.enrolment_target_counts; rows filtered to q.branchIds
+buildStudentsOverview(input: { month; currentMonth; branches; students; growth; earned }): OwnerStudentsOverview  // pure, students-model.ts
+// OwnerStudentsOverview = { month, currentMonth, branches,
+//   months: { month; provisional; total: StudentOverviewFigures; byBranch: Record<string, StudentOverviewFigures> }[],  // 13
+//   leftByReason (chosen month), leadsBySource (chosen month), salesByBranch (chosen month: revenueVnd, revenueTargetVnd | null, enrolments, enrolmentTarget | null) }
+```
+
+The page runs **three parallel `withTenant` calls**: `getOverviewEarned` (the slow one, reused from
+#156), `getOverviewStudents`, `getOverviewGrowth`, plus `listAllowedBranches`. Fixed query count
+whatever the months or branches. Target under 2 s at pilot size, measured in the PR (not CI). Indexes:
+`enrolment_tenant_branch_start_idx`, `student_leaving_tenant_branch_left_at_idx`,
+`renewal_tenant_branch_status_idx`, `lead_tenant_branch_stage_idx`, the commission line indexes. If the
+lead read misses the target, the architect adds `lead (tenant_id, branch_id, created_at)` (next free
+migration number at the time); no snapshot.
+
+**Screen** (reports.md §1 order; desktop-first, works at 375 px): header and filter bar (branch,
+month). **Students:** KPI tiles (active, new, renewals, leavers, renewal rate, average stay, revenue
+per active student), each with a sparkline and change against last month and the same month last
+year (`Kỳ trước: 0` when zero; rates in percentage points, wording from ux-content); trend
+`TrendLine` of new, renewals and leavers (12 months; solid/circle, dotted/diamond, dashed/square);
+`BarList` of leavers by reason (chosen month, share); branch comparison `GroupedBars` (new, renewals,
+leavers; only for more than one branch). **Growth:** tiles (leads, conversion, sales against target);
+`BarList` leads by source; `BarList` conversion per source (percent, `valueText` "12/40 · 30%");
+sales against target per branch as progress bars: move `ProgressBar` from
+`src/app/staff/commission/dashboard/parts.tsx` to `src/components/charts/progress-bar.tsx` with tests
+(second user, reports.md §2), compact amount and target printed, full amounts in the accessible name,
+"no target" text instead of a bar. **Folded tables** (`Xem bảng số liệu`): month × figure, combined then
+per branch, with returning students, open renewals, lost leads and enrolment targets; the `Giải thích`
+panel holds the Vietnamese definitions of AC4 (copy from ux-content). Strings under
+`ownerOverview.students` and `ownerOverview.growth` in `messages/vi.json`.
+
+**Tests.** Unit: params extraction (money tests unchanged), model (13 months, provisional, combined
+rates from counts, none on zero denominators, rounding to the đồng, commission dropped), drill hrefs
+(null for 0 and for "no source"), registries in `series-patterns.test.ts`, `ProgressBar`. DB
+(`tests/db/owner-students-overview.test.ts`, as `iem_app`, two branches, two tenants): each new
+function against hand-built rows (active overlap edges, paused counted, left before the month not
+counted, student at two branches once in combined; stay with a returned student; renewal cohort by end
+date and by `due_on`, closed excluded, renewed after the month counted; leads at 23:30 local on a
+month end); `getStudentReport` figures equal the Reports > Students figures; branch manager and
+accountant of A get A only and `ForbiddenError` for B; HR, sales, teacher refused before any query.
+Playwright (`tests/e2e/owner-students-overview.spec.ts`): owner tiles, charts and table agree; each
+tile and bar opens its list with the same month and branch; branch manager HTML has no other branch and
+no comparison; HR, sales, teacher get 403; no commission amount in the HTML; 375 px and 1280 px.
 
 ### Migrated: waiting list and class opening (issue #145, `drizzle/0122_waiting_list_opening.sql`)
 
