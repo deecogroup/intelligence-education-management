@@ -370,6 +370,7 @@ export async function guardFailure(e: unknown, tx: Tx, ctx: PermissionContext, w
     // A concurrent writer took the room: read what is there now (maybe nothing yet visible).
     return clash(await findRoomUse(tx, ctx, where));
   }
+  if (c.code === "23514" && c.constraint_name === "room_booking_placement_result") return fail("placement_tests.has_result");
   if (c.code === "23514") {
     const hit: Record<string, AppError["code"]> = {
       room_booking_over_capacity: "room_bookings.over_capacity",
@@ -576,13 +577,21 @@ export async function cancelRoomBooking(deps: RoomBookingDeps, ctx: PermissionCo
   if (current.status === "cancelled") return fail("room_bookings.cancelled");
   if (current.endsAt.getTime() <= Date.now()) return fail("room_bookings.ended");
 
-  const updated = await tx.transaction((sp) =>
-    sp
-      .update(roomBooking)
-      .set({ status: "cancelled", version: sql`${roomBooking.version} + 1` })
-      .where(and(eq(roomBooking.tenantId, ctx.tenantId), eq(roomBooking.id, current.id), eq(roomBooking.version, parsed.data.version)))
-      .returning({ version: roomBooking.version }),
-  );
+  let updated: { version: number }[];
+  try {
+    updated = await tx.transaction((sp) =>
+      sp
+        .update(roomBooking)
+        .set({ status: "cancelled", version: sql`${roomBooking.version} + 1` })
+        .where(and(eq(roomBooking.tenantId, ctx.tenantId), eq(roomBooking.id, current.id), eq(roomBooking.version, parsed.data.version)))
+        .returning({ version: roomBooking.version }),
+    );
+  } catch (e) {
+    // A placement test's booking with a result cannot be cancelled (room_booking_placement_result).
+    const known = await guardFailure(e, tx, ctx, current);
+    if (known) return known;
+    throw e;
+  }
   if (updated.length !== 1) return fail("conflict.stale");
   await writeAudit(tx, {
     action: "room_booking.cancelled",

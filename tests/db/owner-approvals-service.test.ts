@@ -431,12 +431,15 @@ describe("decisions delegate to the module's own function and keep its rules", (
       const shown = must(await getOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id })).payParts!;
       expect(shown.length).toBeGreaterThanOrEqual(2);
       const [gone, kept] = shown;
-      // Discard one part, create another for a new teacher (version 1), bump a third so the versions still add up.
+      // Discard one part (first raised above version 1, so the adjustment below is always a real bump), create another
+      // for a new teacher (version 1), bump a third so the versions still add up.
+      await tx.execute(sql`update pay_statement set version = 3 where id = ${gone.statementId}::uuid`);
+      const goneVersion = 3;
       await tx.execute(sql`delete from pay_statement_line where statement_id = ${gone.statementId}::uuid`);
       await tx.execute(sql`delete from pay_statement where id = ${gone.statementId}::uuid`);
       const [t] = await rows<{ id: string }>(tx, sql`insert into teacher (tenant_id, full_name, home_branch_id) values (${A.id}, 'Giáo viên mới (FAKE)', ${branchId}::uuid) returning id`);
       const [made] = await rows<{ version: number }>(tx, sql`insert into pay_statement (tenant_id, branch_id, period_id, teacher_id) values (${A.id}, ${branchId}::uuid, ${PERIOD.id}::uuid, ${t.id}::uuid) returning version`);
-      await tx.execute(sql`update pay_statement set version = version + ${gone.version - made.version} where id = ${kept.statementId}::uuid`);
+      await tx.execute(sql`update pay_statement set version = version + ${goneVersion - made.version} where id = ${kept.statementId}::uuid`);
       const sum = (ps: { version: number }[]) => ps.reduce((n, p) => n + p.version, 0);
       const now = must(await getOwnerApproval(dep(tx), OWNER, { type: "pay_statement", id: item.id })).payParts!;
       expect(sum(now)).toBe(sum(shown));
