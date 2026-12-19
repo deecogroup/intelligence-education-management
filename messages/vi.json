@@ -8875,7 +8875,8 @@
     "sections": {
       "label": "Các phần của hiệu quả kinh doanh",
       "money": "Tiền và doanh thu",
-      "students": "Học viên và tăng trưởng"
+      "students": "Học viên và tăng trưởng",
+      "compare": "So sánh chi nhánh"
     },
     "students": {
       "subtitle": "Học viên và tăng trưởng theo tháng, so với tháng trước và cùng kỳ năm trước",
@@ -9090,6 +9091,88 @@
       "tiles": {
         "salesSub": "Doanh số {revenue} / chỉ tiêu {target}",
         "salesNone": "Chưa có chi nhánh nào đặt chỉ tiêu"
+      }
+    },
+    "compare": {
+      "subtitle": "Xếp hạng các chi nhánh theo một chỉ số trong một tháng, kèm cao nhất và thấp nhất",
+      "asOf": "Quá hạn tính đến hôm nay, {date}",
+      "filters": {
+        "month": "Tháng",
+        "monthOption": "Tháng {month}/{year}",
+        "figure": "Chỉ số",
+        "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+      },
+      "provisional": "Tạm tính",
+      "noData": "–",
+      "best": "Cao nhất",
+      "worst": "Thấp nhất",
+      "needTwo": "Cần từ hai chi nhánh để so sánh. Bạn chỉ xem được chi nhánh {branch}, nên không có chi nhánh nào được đánh dấu cao nhất hoặc thấp nhất.",
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value}"
+      },
+      "units": {
+        "percentValue": "{value}%",
+        "monthsValue": "{value} tháng"
+      },
+      "figures": {
+        "earnedVnd": "Doanh thu đã ghi nhận",
+        "collectedVnd": "Tiền đã thu",
+        "receivedNotEarnedVnd": "Học phí thu trước",
+        "outstandingVnd": "Công nợ",
+        "refundVnd": "Hoàn học phí",
+        "discountVnd": "Giảm giá đã áp dụng",
+        "overdueVnd": "Quá hạn",
+        "active": "Học viên đang học",
+        "new": "Ghi danh mới",
+        "renewal": "Gia hạn",
+        "returning": "Quay lại học",
+        "left": "Ngừng học",
+        "renewalRate": "Tỷ lệ gia hạn",
+        "avgStay": "Thời gian học",
+        "revenuePerActive": "Doanh thu / học viên",
+        "leads": "Học viên tiềm năng",
+        "conversion": "Tỷ lệ chuyển đổi",
+        "salesProgress": "Tiến độ chỉ tiêu"
+      },
+      "sectionNames": {
+        "money": "Tiền và doanh thu",
+        "students": "Học viên",
+        "growth": "Tăng trưởng"
+      },
+      "chart": {
+        "title": "Xếp hạng chi nhánh: {figure}",
+        "subtitle": "Tháng {month}/{year}, cao nhất ở đầu danh sách",
+        "caption": "Các chi nhánh xếp theo {figure}, tháng {month}/{year}",
+        "help": "Mỗi thanh là một chi nhánh. Chi nhánh cao nhất có thanh đặc và chữ \"Cao nhất\", chi nhánh thấp nhất có thanh gạch chéo và chữ \"Thấp nhất\". Chỉ số không tính được hiện dấu \"–\" và không được đánh dấu. Bấm vào thanh để mở danh sách phía sau số liệu.",
+        "helpLabel": "Cách đọc biểu đồ",
+        "bar": "{branch}: {value}",
+        "barOpen": "{branch}: {value}. Bấm để mở danh sách",
+        "barMark": "{branch}: {value}, {mark}",
+        "barMarkOpen": "{branch}: {value}, {mark}. Bấm để mở danh sách",
+        "valueMark": "{value} · {mark}"
+      },
+      "table": {
+        "show": "Xem bảng số liệu",
+        "caption": "So sánh chi nhánh, tháng {month}/{year}",
+        "branch": "Chi nhánh",
+        "sortBy": "Sắp xếp theo {figure}",
+        "note": "Bấm tên cột để sắp xếp. Số trong bảng là số đầy đủ; \"–\" nghĩa là chưa tính được.",
+        "export": "Tải Excel",
+        "exportLabel": "Tải bảng so sánh chi nhánh về Excel"
+      },
+      "empty": {
+        "title": "Chưa có chi nhánh để so sánh",
+        "description": "Bạn chưa được xem số liệu của chi nhánh nào."
+      },
+      "export": {
+        "sheet": "So sánh chi nhánh",
+        "title": "So sánh chi nhánh, tháng {month}/{year}",
+        "branch": "Chi nhánh",
+        "best": "Cao nhất ở",
+        "worst": "Thấp nhất ở"
       }
     }
   },

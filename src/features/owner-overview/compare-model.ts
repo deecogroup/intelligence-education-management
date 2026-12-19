@@ -9,19 +9,24 @@ import { zeroFigures } from "./students-model";
 
 export type CompareRow = { branchId: string; name: string; values: Record<string, number | null> };
 export type CompareExtremes = Record<string, { best: string[]; worst: string[] }>;
+/** Where each figure of each branch opens (null: nowhere): `drills[branchId][figureKey]`. */
+export type CompareDrills = Record<string, Record<string, string | null>>;
 
 export function buildComparison(input: {
   branches: { id: string; name: string }[];
   money: OwnerMoneyOverview;
   students: OwnerStudentsOverview;
   figures: readonly CompareFigure[];
-}): { rows: CompareRow[]; extremes: CompareExtremes } {
+}): { rows: CompareRow[]; extremes: CompareExtremes; drills: CompareDrills } {
   const { branches, money, students, figures } = input;
   const moneyMonth = money.months.find((m) => m.month === money.month);
   const studentsMonth = students.months.find((m) => m.month === students.month);
+  const drills: CompareDrills = {};
   const rows: CompareRow[] = branches.map((b) => {
     const f = { money: moneyMonth?.byBranch[b.id] ?? zeroMoney(), students: studentsMonth?.byBranch[b.id] ?? zeroFigures(), overdueVnd: money.overdue.byBranch[b.id]?.total.amountVnd ?? 0 };
-    return { branchId: b.id, name: b.name, values: Object.fromEntries(figures.map((fig) => [fig.key, fig.value(f)])) };
+    const values = Object.fromEntries(figures.map((fig) => [fig.key, fig.value(f)]));
+    drills[b.id] = Object.fromEntries(figures.map((fig) => [fig.key, fig.drill(money.month, b.id, values[fig.key], f)]));
+    return { branchId: b.id, name: b.name, values };
   });
 
   const extremes: CompareExtremes = {};
@@ -37,7 +42,7 @@ export function buildComparison(input: {
     const bottom = have.filter((h) => h.v === lo).map((h) => h.id);
     extremes[fig.key] = fig.better === "higher" ? { best: top, worst: bottom } : { best: bottom, worst: top };
   }
-  return { rows, extremes };
+  return { rows, extremes, drills };
 }
 
 /** Nulls last (whatever the direction), then by name (Vietnamese order), then by id. */

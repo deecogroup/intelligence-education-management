@@ -87,6 +87,15 @@ describe("buildComparison (one month)", () => {
     expect(extremes.overdueVnd).toEqual({ best: [B], worst: [A] });
   });
 
+  it("gives each branch's drill-down per figure: null at zero, a list link otherwise", () => {
+    const { branches, money, students } = build({ branches: [A, B], earned: { [A]: 100, [B]: 0 } });
+    const { drills } = buildComparison({ branches, money, students, figures: COMPARE_FIGURES });
+    expect(drills[A].earnedVnd).toContain(`branch=${A}`);
+    expect(drills[A].earnedVnd).toContain("month=2026-11");
+    expect(drills[B].earnedVnd).toBeNull();
+    expect(drills[A].discountVnd).toBeNull();
+  });
+
   it("never carries a commission amount", () => {
     const { branches, money, students } = build({ branches: [A, B], earned: { [A]: 1, [B]: 2 } });
     expect(JSON.stringify(buildComparison({ branches, money, students, figures: COMPARE_FIGURES })).toLowerCase()).not.toContain("commission");
