@@ -27,7 +27,7 @@ import { signIn, signInTagged } from "./sign-in";
 // tables sit in a folded "Xem bảng số liệu" section.
 // - AC1: owner sees the summary, with the fixture's counts, per kind and reason.
 // - AC2: a count opens the student list behind it (the right students, nobody of the wrong kind).
-// - AC3: the Excel export (file name, sheets Tổng hợp / Ghi danh / Nghỉ học, no amounts, audited).
+// - AC3: the Excel export (file name, sheets Tổng hợp / Ghi danh / Ngừng học, no amounts, audited).
 // - AC4: sales and the branch manager see their own branch only; HR and teachers get 403.
 const A = SEED.A;
 const [B1, B2] = A.branches;
@@ -124,13 +124,13 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
     page.getByRole("heading", { level: 1, name: "Học viên theo tháng" }),
   ).toBeVisible();
   await expect(page.getByTestId("student-report-header")).toContainText(
-    "Ghi danh mới, nghỉ học và lý do nghỉ học theo tháng",
+    "Ghi danh mới, ngừng học và lý do ngừng học theo tháng",
   );
   // The tiles: two branches' fixtures, so at least 2 new + 2 leavers (the renewal student's first enrolment is "new").
   const totals = page.getByTestId("student-report-totals");
   await expect(totals).toContainText("Học viên đang học");
   await expect(totals).toContainText("Ghi danh mới");
-  await expect(totals).toContainText("Nghỉ học");
+  await expect(totals).toContainText("Ngừng học");
   await expect(totals).toContainText("Bảo lưu");
   expect(await kpi(page, "new")).toBeGreaterThanOrEqual(4);
   expect(await kpi(page, "left")).toBeGreaterThanOrEqual(2);
@@ -228,7 +228,7 @@ test("AC1, AC2: the owner sees the summary with the fixture's counts and opens t
   await page.goBack();
   await page.getByTestId("student-report-bar-reason-price").click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "Danh sách: Nghỉ học" }),
+    page.getByRole("heading", { level: 1, name: "Danh sách: Ngừng học" }),
   ).toBeVisible();
   await expect(page.getByTestId("student-report-list-scope")).toContainText(
     "Lý do: Học phí",
@@ -273,7 +273,7 @@ test("a month of the trend line is a link that opens with the keyboard", async (
   // Which series the trend shows depends on the data other specs created (a series far below the largest is dropped),
   // so assert the structure and that the link kind matches the series named in the label.
   const label = (await point.getAttribute("aria-label")) ?? "";
-  expect(label).toMatch(/^Tháng \d{2}\/\d{4}: .*(Ghi danh mới|Nghỉ học) \d+/);
+  expect(label).toMatch(/^Tháng \d{2}\/\d{4}: .*(Ghi danh mới|Ngừng học) \d+/);
   const kind = /Ghi danh mới \d+/.test(label) ? "new" : "left";
   await expect(point).toHaveAttribute(
     "href",
@@ -354,7 +354,7 @@ test("AC3: the Excel download has the file name pattern, the three sheets and no
   const sheetNames = [...workbook.matchAll(/<sheet [^>]*name="([^"]+)"/g)].map(
     (m) => m[1],
   );
-  expect(sheetNames).toEqual(["Tổng hợp", "Ghi danh", "Nghỉ học"]);
+  expect(sheetNames).toEqual(["Tổng hợp", "Ghi danh", "Ngừng học"]);
   const text = strFromU8(files["xl/sharedStrings.xml"]);
   for (const header of [
     "Ghi danh mới",

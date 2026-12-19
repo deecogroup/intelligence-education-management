@@ -1210,7 +1210,7 @@
     "waiting_list": {
       "class_not_planned": "Lớp này không còn ở trạng thái “Chờ mở lớp” nên không thêm hay đổi danh sách chờ được. Vui lòng tải lại trang.",
       "student_other_branch": "Học viên này thuộc chi nhánh khác với lớp nên không thêm vào danh sách chờ được.",
-      "student_left": "Học viên này đã nghỉ học nên không thêm vào danh sách chờ được. Vui lòng tải lại danh sách.",
+      "student_left": "Học viên này đã ngừng học nên không thêm vào danh sách chờ được. Vui lòng tải lại danh sách.",
       "already_waiting": "Học viên này đã có trong danh sách chờ của lớp. Vui lòng tải lại danh sách.",
       "already_in_class": "Học viên này đang học trong lớp rồi nên không cần vào danh sách chờ. Vui lòng tải lại danh sách.",
       "entry_not_waiting": "Học viên này không còn trong danh sách chờ (đã được xếp lớp hoặc đã rút). Vui lòng tải lại trang."
@@ -4316,10 +4316,10 @@
       "forbidden": "Bạn không có quyền duyệt hoặc từ chối yêu cầu này."
     },
     "leave": {
-      "title": "Học viên đã nghỉ học chưa?",
+      "title": "Học viên đã ngừng học chưa?",
       "body": "Học viên không còn ghi danh nào đang học. Nếu học viên đã nghỉ, hãy đổi trạng thái sang Đã nghỉ và chọn lý do.",
       "askManager": "Học viên không còn ghi danh nào đang học. Vai trò của bạn không sửa được hồ sơ học viên; hãy nhờ quản lý chi nhánh cập nhật trạng thái nếu học viên đã nghỉ.",
-      "reason": "Lý do nghỉ học",
+      "reason": "Lý do ngừng học",
       "reasonPlaceholder": "Chọn lý do",
       "reasons": {
         "finished": "Học xong",
@@ -4330,7 +4330,7 @@
         "other": "Khác"
       },
       "note": "Ghi chú (không bắt buộc)",
-      "yes": "Đã nghỉ học",
+      "yes": "Đã ngừng học",
       "no": "Chưa, học viên vẫn tiếp tục",
       "saving": "Đang lưu…",
       "done": "Đã chuyển học viên sang trạng thái Đã nghỉ."
@@ -5979,7 +5979,7 @@
   },
   "studentReport": {
     "title": "Học viên theo tháng",
-    "intro": "Số ghi danh mới, gia hạn, học viên quay lại học và học viên nghỉ học theo từng tháng và chi nhánh, kèm lý do nghỉ học. Ghi danh tính theo ngày bắt đầu học, không gồm ghi danh đã hủy và ghi danh do chuyển chi nhánh hoặc chuyển khóa. Học viên nghỉ học tính theo ngày chuyển sang trạng thái Đã nghỉ, mỗi học viên một lần trong tháng. Báo cáo này không có số tiền.",
+    "intro": "Số ghi danh mới, gia hạn, học viên quay lại học và học viên ngừng học theo từng tháng và chi nhánh, kèm lý do ngừng học. Ghi danh tính theo ngày bắt đầu học, không gồm ghi danh đã hủy và ghi danh do chuyển chi nhánh hoặc chuyển khóa. Học viên ngừng học tính theo ngày chuyển sang trạng thái Đã nghỉ, mỗi học viên một lần trong tháng. Báo cáo này không có số tiền.",
     "filters": {
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
@@ -5987,21 +5987,21 @@
       "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
     "charts": {
-      "trendTitle": "Ghi danh mới và nghỉ học",
+      "trendTitle": "Ghi danh mới và ngừng học",
       "trendSubtitle": "Số mỗi tháng, từ tháng {from} đến tháng {to}",
-      "trendCaption": "Số ghi danh mới và số học viên nghỉ học mỗi tháng",
+      "trendCaption": "Số ghi danh mới và số học viên ngừng học mỗi tháng",
       "trendHint": "Học viên đang học và Bảo lưu là số dư cuối kỳ nên nằm ở ô số liệu, không vẽ cùng các đường này. Số cuối kỳ của tháng hiện tại tính đến hôm nay.",
-      "headcountHint": "Học viên đang học: học viên có ghi danh chưa hủy, đã bắt đầu và chưa kết thúc vào ngày cuối kỳ, trừ học viên đã nghỉ học và chưa quay lại. Học viên đang bảo lưu vẫn được tính. Bảo lưu: học viên có mọi ghi danh đang tạm dừng vào ngày đó.",
+      "headcountHint": "Học viên đang học: học viên có ghi danh chưa hủy, đã bắt đầu và chưa kết thúc vào ngày cuối kỳ, trừ học viên đã ngừng học và chưa quay lại. Học viên đang bảo lưu vẫn được tính. Bảo lưu: học viên có mọi ghi danh đang tạm dừng vào ngày đó.",
       "droppedSeries": "{series} nhỏ hơn nhiều so với đường còn lại nên chỉ hiện ở ô số liệu.",
       "pointLabel": "{series} {count, number}",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
       "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
       "showTable": "Xem bảng số liệu",
-      "reasonsTitle": "Nghỉ học theo lý do",
+      "reasonsTitle": "Ngừng học theo lý do",
       "reasonsSubtitle": "Từ tháng {from} đến tháng {to}",
-      "reasonsHint": "Mỗi học viên nghỉ học tính một lần trong tháng, theo ngày chuyển sang trạng thái Đã nghỉ.",
-      "reasonsCaption": "Học viên nghỉ học theo lý do",
+      "reasonsHint": "Mỗi học viên ngừng học tính một lần trong tháng, theo ngày chuyển sang trạng thái Đã nghỉ.",
+      "reasonsCaption": "Học viên ngừng học theo lý do",
       "share": "{count, number} ({percent}%)",
       "courseTitle": "Theo khóa học",
       "courseSubtitle": "Ghi danh mới trong kỳ",
@@ -6010,12 +6010,12 @@
       "courseRest": "{count} khóa học khác",
       "courseLabel": "{course}: {count, number} ghi danh mới",
       "branchTitle": "Theo chi nhánh",
-      "branchSubtitle": "Ghi danh mới và nghỉ học trong kỳ",
-      "branchCaption": "Ghi danh mới và nghỉ học theo chi nhánh",
+      "branchSubtitle": "Ghi danh mới và ngừng học trong kỳ",
+      "branchCaption": "Ghi danh mới và ngừng học theo chi nhánh",
       "branchValue": "{added, number} mới · {left, number} nghỉ",
       "branchValueShare": "{added, number} mới ({percent}%) · {left, number} nghỉ",
-      "branchLabel": "{branch}: {added, number} ghi danh mới, {left, number} nghỉ học",
-      "branchLabelOpen": "Xem danh sách ghi danh mới, {branch}: {added, number} ghi danh mới, {left, number} nghỉ học",
+      "branchLabel": "{branch}: {added, number} ghi danh mới, {left, number} ngừng học",
+      "branchLabelOpen": "Xem danh sách ghi danh mới, {branch}: {added, number} ghi danh mới, {left, number} ngừng học",
       "monthNumber": "{month}"
     },
     "monthLabel": "Tháng {month}/{year}",
@@ -6028,7 +6028,7 @@
       "new": "Ghi danh mới",
       "renewal": "Gia hạn",
       "returning": "Quay lại học",
-      "left": "Nghỉ học",
+      "left": "Ngừng học",
       "label": "Tổng của báo cáo"
     },
     "columns": {
@@ -6037,7 +6037,7 @@
       "new": "Ghi danh mới",
       "renewal": "Gia hạn",
       "returning": "Quay lại học",
-      "left": "Nghỉ học",
+      "left": "Ngừng học",
       "none": "Chưa ghi lý do",
       "kind": "Loại",
       "studentCode": "Mã học viên",
@@ -6063,12 +6063,12 @@
       "new": "Ghi danh mới",
       "renewal": "Gia hạn",
       "returning": "Quay lại học",
-      "left": "Nghỉ học",
+      "left": "Ngừng học",
       "active": "Học viên đang học"
     },
     "empty": {
       "title": "Chưa có số liệu trong khoảng thời gian này",
-      "description": "Khi có ghi danh hoặc học viên nghỉ học, số liệu sẽ hiện ở đây."
+      "description": "Khi có ghi danh hoặc học viên ngừng học, số liệu sẽ hiện ở đây."
     },
     "openList": "Xem danh sách {kind}, {month}, {branch}: {count, number} học viên",
     "listLabel": "{kind}, {month}, {branch}: {count, number} học viên",
@@ -6093,15 +6093,15 @@
     "export": {
       "summarySheet": "Tổng hợp",
       "enrolmentsSheet": "Ghi danh",
-      "leaversSheet": "Nghỉ học",
+      "leaversSheet": "Ngừng học",
       "totals": "Tổng cộng",
       "stillLeft": "Chưa quay lại"
     },
-    "subtitle": "Ghi danh mới, nghỉ học và lý do nghỉ học theo tháng.",
+    "subtitle": "Ghi danh mới, ngừng học và lý do ngừng học theo tháng.",
     "tiles": {
       "studying": "Học viên đang học",
       "new": "Ghi danh mới",
-      "left": "Nghỉ học",
+      "left": "Ngừng học",
       "paused": "Bảo lưu",
       "studyingNote": "Cuối kỳ",
       "pausedNote": "Cuối kỳ",
@@ -6110,7 +6110,7 @@
     },
     "sections": {
       "enrolments": "Ghi danh theo tháng",
-      "leavers": "Học viên nghỉ học và lý do"
+      "leavers": "Học viên ngừng học và lý do"
     }
   },
   "trials": {

@@ -202,11 +202,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `newEnrolments` | Ghi danh mới | Đăng ký mới | An enrolment that is neither a renewal nor a re-enrolment of a returning student. Follows `enrolment` = Ghi danh (Q5). |
 | `renewals` | Gia hạn | Tái tục | Enrolments that renewed a renewal task (#127). |
 | `returningStudents` | Quay lại học | Ghi danh lại (reads like a renewal), Học lại | A further enrolment of a student who already has an earlier one and is not a renewal. |
-| `leavers` | Nghỉ học | Bỏ học | Students whose status became "Đã nghỉ" in the month; counted once per student, branch and month. |
+| `leavers` | Ngừng học | Nghỉ học, Bỏ học | Students whose status became "Đã nghỉ" in the month; counted once per student, branch and month. The owner's wording (#157). The status badge stays "Đã nghỉ"; "nghỉ" alone stays for a day off or absence. |
 | `activeStudentsOverview` | Học viên đang học | Học viên hoạt động | The owner's wording (#157), applied to all NEW strings of the owner overview (tile, help, table, lists): active students of the month, paused students included. Replaces "hoạt động" in sentences too ("được tính là đang học"). Not the same as `activeStudent` (Học viên hoạt động trong tháng, billing usage, #182); existing strings are not renamed. |
-| `leaversProposed` | Ngừng học | Nghỉ học, Bỏ học | The owner's wording (#157), applied to all NEW strings of the owner overview: a student who stops learning. The existing strings (`leavers` "Nghỉ học" in the Students report) are not renamed yet; awaiting the owner's decision. Status badge stays "Đã nghỉ"; "nghỉ" alone stays for a day off or absence. |
 | `leavingReasonNone` | Chưa ghi lý do | Không rõ lý do | Leavers with no leaving reason recorded. |
-| `studentReportSheets` | Tổng hợp / Ghi danh / Nghỉ học | Đăng ký | Excel sheet names of the students report; the middle one follows `enrolment` (Q5). |
+| `studentReportSheets` | Tổng hợp / Ghi danh / Ngừng học | Đăng ký | Excel sheet names of the students report; the middle one follows `enrolment` (Q5). |
 
 ## 4. Classes, sessions and rooms
 

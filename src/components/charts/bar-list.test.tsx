@@ -10,7 +10,7 @@ const item = (key: string, value: number, href: string | null = `/x?m=${key}`): 
   ariaLabel: `Mở ${key}`,
   testId: `bar-${key}`,
 });
-const html = (items: BarListItem[]) => renderToStaticMarkup(<BarList items={items} caption="Nghỉ học" testId="chart" />);
+const html = (items: BarListItem[]) => renderToStaticMarkup(<BarList items={items} caption="Ngừng học" testId="chart" />);
 
 describe("BarList", () => {
   it("links a non-zero bar with its aria-label and prints label and value", () => {
@@ -53,7 +53,7 @@ describe("BarList", () => {
     expect(out).not.toContain(">0<");
   });
   it("drops its own frame inside a dashboard panel and hides the caption visually", () => {
-    const out = renderToStaticMarkup(<BarList items={[item("1", 5)]} caption="Nghỉ học" testId="chart" framed={false} />);
+    const out = renderToStaticMarkup(<BarList items={[item("1", 5)]} caption="Ngừng học" testId="chart" framed={false} />);
     expect(out).not.toContain("rounded-lg border");
     expect(out).toContain('class="sr-only"');
     expect(out).toContain("rounded-full");
