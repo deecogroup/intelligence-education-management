@@ -17,6 +17,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { sentMessageSeedId } from "../../scripts/db/seed-lib.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { CLEAR_0154, DOWN_0154, REAPPLY_0154, ROLLBACK_0154, UP_0154 } from "./rollback-0154";
+import { REAPPLY_0155 } from "./rollback-0155";
 
 const [A, B] = SEED_TENANTS;
 const NOTE = "Ghi chú mẫu (FAKE)";
@@ -610,13 +611,13 @@ describe("rollback of 0154 (drizzle/down/0154_consent_withdrawal.sql)", () => {
       await dropAuditRowsOutside(tx, DOWN_0154);
       await tx.unsafe(ROLLBACK_0154);
       const down = await state(tx);
-      await tx.unsafe(UP_0154);
+      await tx.unsafe(REAPPLY_0154);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
     expect(out.before).toEqual({ functions: 4, note: 1, action: true, adultRule: true, policy: true });
     expect(out.down).toEqual({ functions: 0, note: 0, action: false, adultRule: false, policy: false });
     expect(out.up).toEqual(out.before);
-    expect(REAPPLY_0154).toBe(UP_0154);
+    expect(REAPPLY_0154).toBe(`${UP_0154}\n${REAPPLY_0155}`);
   });
 });
