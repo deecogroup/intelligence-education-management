@@ -5586,7 +5586,7 @@ export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: Stude
   included, `'infinity'` when it has none (0083, #290; was `(start_date, created_at, id)` in 0055
   and 0077).
 - *New* (Ghi danh mới): every other counted enrolment. New + renewal + returning = enrolments counted.
-- *Leavers* (Nghỉ học): `student_leaving` rows of the query's branches with
+- *Leavers* (Ngừng học): `student_leaving` rows of the query's branches with
   `left_at >= ($start::timestamp at time zone $tz) and left_at < ($end::timestamp at time zone $tz)`;
   month = `to_char(left_at at time zone $tz, 'YYYY-MM')`. Per branch and month a student counts
   once, with the reason of their last leaving that month (`distinct on (branch_id, month,
@@ -5608,12 +5608,12 @@ export async function buildStudentReportFile(tx: Tx, ctx: StaffContext, q: Stude
   `student_report.list_viewed`.
 
 **Excel** (`buildStudentReportFile`, `xlsx` helper as the cash report; texts from the i18n file):
-sheet 1 *Tổng hợp*: Tháng, Chi nhánh, Ghi danh mới, Gia hạn, Quay lại học (returning), Nghỉ học
+sheet 1 *Tổng hợp*: Tháng, Chi nhánh, Ghi danh mới, Gia hạn, Quay lại học (returning), Ngừng học
 (total), then one column per reason in `LEAVING_REASONS` order and Chưa ghi lý do; rows per month
 and branch, a combined row per month when more than one branch, a range total. Sheet 2 *Ghi danh*
 (glossary `studentReportSheets`, `newEnrolments`, `returningStudents`; enrolment = Ghi danh, Q5):
 Tháng, Chi nhánh, Loại (new/renewal/returning), Mã học viên, Họ tên, Khóa học, Ngày bắt đầu,
-Nhân viên tư vấn. Sheet 3 *Nghỉ học*: Tháng, Chi nhánh, Mã học viên, Họ tên, Ngày nghỉ, Lý do,
+Nhân viên tư vấn. Sheet 3 *Ngừng học*: Tháng, Chi nhánh, Mã học viên, Họ tên, Ngày nghỉ, Lý do,
 Ngày quay lại. Lists capped at `STUDENT_REPORT_EXPORT_MAX` each (`truncated` in the audit). File
 name `hoc-vien-<from>[-<to>]-<yyyymmdd>.xlsx`. One `student_report.exported` per branch exported,
 in the transaction that reads the data; response `private, no-store`. An export over an empty
