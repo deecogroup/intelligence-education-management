@@ -117,7 +117,8 @@
         "usage": "Học viên hoạt động",
         "dataExport": "Xuất dữ liệu",
         "messageApproval": "Chờ duyệt",
-        "messageSettings": "Mẫu tin nhắn"
+        "messageSettings": "Mẫu tin nhắn",
+        "ownerApprovals": "Cần duyệt"
       }
     },
     "teacher": {
@@ -9149,5 +9150,156 @@
       "open": "Mở hồ sơ còn lại"
     },
     "notAllowed": "Bạn không có quyền gộp hồ sơ."
+  },
+  "ownerApprovals": {
+    "title": "Cần duyệt",
+    "waiting": "{n} việc đang chờ bạn",
+    "waitingNone": "Không có việc nào đang chờ bạn",
+    "oldestFirst": "Việc chờ lâu nhất ở trên cùng.",
+    "branchLabel": "Chi nhánh",
+    "allBranches": "Tất cả chi nhánh",
+    "someBranches": "Một số chi nhánh",
+    "filterLabel": "Lọc theo loại",
+    "filterAll": "Tất cả",
+    "types": {
+      "discount": "Giảm giá",
+      "refund": "Hoàn học phí",
+      "commission_statement": "Bảng hoa hồng",
+      "pay_statement": "Phiếu lương",
+      "promotion_draft": "Ưu đãi"
+    },
+    "amountLabel": {
+      "discount": "Số tiền giảm",
+      "refund": "Số tiền hoàn",
+      "commission_statement": "Tổng hoa hồng",
+      "pay_statement": "Tổng lương",
+      "promotion_draft": "Mức giảm"
+    },
+    "itemTitle": {
+      "discount": "Giảm giá cho học viên {subject}",
+      "refund": "Hoàn học phí cho học viên {subject}",
+      "commission_statement": "Bảng hoa hồng tháng {month}",
+      "pay_statement": "Phiếu lương tháng {month}",
+      "promotion_draft": "{subject}"
+    },
+    "itemSub": {
+      "discount": "{context}",
+      "refund": "{context}",
+      "commission_statement": "Tư vấn viên {subject}",
+      "promotion_draft": "Giảm {value} học phí"
+    },
+    "by": "Người đề xuất",
+    "byCreated": "Người tạo",
+    "branch": "Chi nhánh",
+    "when": "Gửi lúc",
+    "moreOnDesktop": "Còn việc khác. Mở trên máy tính để xem đầy đủ.",
+    "back": "Cần duyệt",
+    "openDesktop": "Mở trên máy tính",
+    "d": {
+      "student": "Học viên",
+      "course": "Khóa học",
+      "currentPrice": "Học phí hiện tại",
+      "after": "Học phí sau giảm",
+      "reason": "Lý do",
+      "requestedBy": "Người đề xuất",
+      "sessionsReturned": "Số buổi hoàn",
+      "effectiveOn": "Ngày áp dụng",
+      "endsEnrolment": "Kết thúc ghi danh",
+      "month": "Tháng",
+      "salesperson": "Tư vấn viên",
+      "lineCount": "Số khoản hoa hồng",
+      "period": "Kỳ lương",
+      "teachers": "Số giáo viên",
+      "unpriced": "Buổi dạy chưa có đơn giá",
+      "offer": "Ưu đãi",
+      "value": "Mức giảm",
+      "valid": "Thời gian áp dụng",
+      "scope": "Áp dụng tại",
+      "limit": "Số lượt dùng tối đa",
+      "combinable": "Cộng dồn",
+      "yes": "Có",
+      "no": "Không",
+      "noLimit": "Không giới hạn",
+      "noEnd": "không có ngày kết thúc",
+      "from": "từ {date}",
+      "allBranches": "Tất cả chi nhánh",
+      "statusNote": "Bản nháp. Chưa có hiệu lực cho đến khi bạn kích hoạt."
+    },
+    "a": {
+      "approve": "Duyệt",
+      "approveAmount": "Duyệt {amount}",
+      "approveRefund": "Duyệt hoàn tiền",
+      "approveCommission": "Duyệt bảng hoa hồng",
+      "approvePay": "Duyệt phiếu lương",
+      "activate": "Kích hoạt ưu đãi",
+      "change": "Sửa số tiền",
+      "decline": "Từ chối",
+      "desktopOnly": "Muốn sửa số liệu, mở trên máy tính.",
+      "cannotDecline": "Bảng này chỉ duyệt được. Nếu chưa đúng, nhờ kế toán tạo lại.",
+      "promoNote": "Muốn sửa nội dung ưu đãi, mở trên máy tính.",
+      "selfApproval": "Bạn là người đề xuất hoàn tiền này. Theo quy định của trung tâm, bạn chỉ có thể từ chối.",
+      "cannotApprove": "Bạn không duyệt được việc này. Mở trên máy tính để xem lý do.",
+      "cancel": "Hủy",
+      "working": "Đang xử lý…"
+    },
+    "sheetChange": {
+      "title": "Sửa số tiền giảm",
+      "hint": "Chỉ được giảm số tiền, không tăng. Đề xuất ban đầu: {amount}.",
+      "label": "Số tiền giảm mới (₫)",
+      "error": "Số tiền mới phải lớn hơn 0 và không lớn hơn {amount}.",
+      "submit": "Duyệt với số tiền này"
+    },
+    "sheetDecline": {
+      "title": "Từ chối đề xuất",
+      "label": "Ghi chú cho người đề xuất",
+      "hint": "Ví dụ: Chưa đủ điều kiện giảm giá, vui lòng gặp quản lý.",
+      "hintRefund": "Ví dụ: Chưa đủ giấy tờ, vui lòng bổ sung.",
+      "error": "Vui lòng nhập ghi chú khi từ chối.",
+      "submit": "Từ chối"
+    },
+    "sheetRefund": {
+      "title": "Duyệt hoàn học phí",
+      "intro": "Chọn cách hoàn và ngày hoàn tiền cho học viên.",
+      "method": "Hình thức hoàn",
+      "methods": {
+        "bank_transfer": "Chuyển khoản",
+        "cash": "Tiền mặt"
+      },
+      "date": "Ngày hoàn",
+      "dateError": "Ngày không hợp lệ. Nhập theo dạng dd/mm/yyyy, ví dụ 15/01/2027.",
+      "submit": "Duyệt hoàn tiền"
+    },
+    "done": {
+      "approved": "Đã duyệt",
+      "changed": "Đã duyệt với số tiền mới",
+      "declined": "Đã từ chối",
+      "activated": "Đã kích hoạt",
+      "approvedDiscount": "Đã duyệt giảm giá {amount} cho học viên {subject}.",
+      "changedText": "Đã duyệt giảm giá {amount} (đề xuất {old}) cho học viên {subject}.",
+      "declinedText": "Đã từ chối đề xuất. Ghi chú của bạn được gửi cho người đề xuất.",
+      "approvedRefund": "Đã duyệt hoàn {amount} cho học viên {subject}, {method} ngày {date}.",
+      "approvedCommission": "Đã duyệt bảng hoa hồng tháng {month} của {branch}.",
+      "approvedPay": "Đã duyệt phiếu lương tháng {month} của {branch}.",
+      "activatedText": "Đã kích hoạt ưu đãi “{subject}”.",
+      "next": "Việc tiếp theo",
+      "remaining": "Còn {n} việc đang chờ.",
+      "remainingNone": "Không còn việc nào đang chờ.",
+      "toList": "Về danh sách"
+    },
+    "empty": {
+      "title": "Không có việc nào cần duyệt",
+      "text": "Khi có đề xuất mới, bạn sẽ thấy ở đây.",
+      "action": "Về trang tổng quan",
+      "filter": "Không có việc loại này đang chờ."
+    },
+    "gone": {
+      "title": "Việc này không còn chờ duyệt",
+      "text": "Có thể người khác đã quyết định, hoặc nó đã thay đổi. Quay lại danh sách để xem việc đang chờ."
+    },
+    "noAccess": {
+      "title": "Bạn không có quyền xem trang này",
+      "text": "Chỉ chủ trung tâm duyệt các việc này. Nếu cần, vui lòng liên hệ chủ trung tâm.",
+      "action": "Về trang tổng quan"
+    }
   }
 }
