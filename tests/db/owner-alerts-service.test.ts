@@ -12,6 +12,8 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
+import { addMonths } from "@/features/commission/form";
+import { todayIn } from "@/lib/format/date";
 import { getRenewalOutcomeMonths } from "@/features/renewals/outcomes";
 import { getSalesTrend } from "@/features/sales-dashboard/trend-service";
 import { monthlyFigures } from "@/features/sales-dashboard/trend";
@@ -293,6 +295,70 @@ describe("the measures equal the overview's own figures", () => {
         void nonZero;
         expect((await measureOf(tx, B1)).salesTargetVnd).toBe(40_000_000);
         expect((await measureOf(tx, B2)).salesTargetVnd).toBe(15_000_000);
+      },
+      true,
+    );
+  });
+
+  it("sales credited with real payments and their commission accruals is non-zero and equals the dashboard's figure, this month and last", async () => {
+    await inRollback(
+      OWNER,
+      async (tx) => {
+        const salesId = user("sales").id;
+        const thisMonth = todayIn("Asia/Ho_Chi_Minh").slice(0, 7);
+        const lastMonth = addMonths(thisMonth, -1);
+        const course = A.records.courses.find((c) => c.branchIds.includes(B2))!;
+        // Two credited enrolments at branch 2: one paid last month (twice) and one paid this month; the
+        // payments are recorded as the owner and the commission accrual runs as the system actor, as the job does.
+        const enrol = async (): Promise<string> => {
+          const [s] = await rows<{ id: string }>(
+            tx,
+            sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${A.id}, ${B2}, ${`SA-${crypto.randomUUID().slice(0, 8)}`}, 'Học Viên Cảnh Báo (Mẫu)') returning id`,
+          );
+          const [e] = await rows<{ id: string }>(
+            tx,
+            sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, salesperson_user_id)
+                values (${A.id}, ${B2}, ${s.id}, ${course.id}, '2026-01-05', ${course.sessionCount}, ${salesId}) returning id`,
+          );
+          await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, revision, list_price_vnd, agreed_price_vnd)
+                               select ${A.id}, ${B2}, ${e.id}, 1, f.fee_vnd, 20000000
+                                 from enrolment x left join course_fee f on f.tenant_id = x.tenant_id and f.course_id = x.course_id and f.branch_id = x.branch_id
+                                where x.id = ${e.id}`);
+          return e.id;
+        };
+        const pay = (enrolmentId: string, amount: number, paidAt: string) =>
+          tx.execute(sql`select payment_id from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash', ${paidAt}::timestamptz, 'Ghi bù (mẫu)'::text, true, ${crypto.randomUUID()}::uuid)`);
+        const e1 = await enrol();
+        await pay(e1, 3_100_000, `${lastMonth}-10T05:00:00Z`);
+        await pay(e1, 1_250_000, `${lastMonth}-20T05:00:00Z`);
+        const e2 = await enrol();
+        await pay(e2, 2_222_000, new Date(Date.now() - 60_000).toISOString());
+        await as(tx, system());
+        await tx.execute(sql`select * from app_commission_accrue_pending(200::integer)`);
+        await as(tx, OWNER);
+        for (const [month, expected] of [
+          [lastMonth, 4_350_000],
+          [thisMonth, 2_222_000],
+        ] as const) {
+          const trend = await getSalesTrend({ tx }, OWNER, { month, span: 1, branchId: B2 });
+          if (!trend.ok) throw new Error("sales trend refused");
+          const fig = monthlyFigures(trend.data, { branchId: B2, salesUserId: null }, "new_and_renewal" as never)[0];
+          const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+          await as(tx, system());
+          const m = (await readOwnerAlertMeasures(tx, { today: `${month}-${String(lastDay).padStart(2, "0")}`, classDaysAhead: 14 })).find((x) => x.branchId === B2)!;
+          await as(tx, OWNER);
+          // The seed may already credit sales in the month: the fixture adds exactly its own payments on top.
+          expect(m.salesMonthVnd, `${month} measure`).toBe(fig.revenueVnd);
+          expect(fig.revenueVnd, `${month} dashboard holds the fixture`).toBeGreaterThanOrEqual(expected);
+          // Branch 1 is untouched by the fixture: its measure still equals its own dashboard figure.
+          const t1 = await getSalesTrend({ tx }, OWNER, { month, span: 1, branchId: B1 });
+          if (!t1.ok) throw new Error("sales trend refused");
+          const f1 = monthlyFigures(t1.data, { branchId: B1, salesUserId: null }, "new_and_renewal" as never)[0];
+          await as(tx, system());
+          const m1 = (await readOwnerAlertMeasures(tx, { today: `${month}-${String(lastDay).padStart(2, "0")}`, classDaysAhead: 14 })).find((x) => x.branchId === B1)!;
+          await as(tx, OWNER);
+          expect(m1.salesMonthVnd ?? 0, `${month} branch 1`).toBe(f1.revenueVnd);
+        }
       },
       true,
     );
