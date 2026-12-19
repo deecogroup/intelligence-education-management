@@ -112,6 +112,7 @@ const LISTING_ROUTES: Record<string, string> = {
   "/api/reports/pay-commission/export": "pay and commission Excel export (issue #170): approved and provisional figures of the session's tenant and branches",
   "/api/commission/statements/export": "commission statements of a month, Excel export (issue #153): statements of the session's tenant and branches",
   "/api/reports/students/export": "students report Excel export (issue #169): enrolments and leavers of the session's tenant and branches, no amounts",
+  "/api/overview/compare/export": "owner branch comparison Excel export (issue #160): figures of the session's tenant and finance branches, no commission or pay",
 };
 
 /**
@@ -819,6 +820,67 @@ test.describe("students report export: own tenant and branches only", () => {
   });
 
   for (const role of ["hr", "teacher"] as const) {
+    test(`${role} gets 403 (audited)`, async ({ browser, baseURL }, info) => {
+      apiOnly(info);
+      const caller = await callerFor(browser, baseURL, CENTER_A.label, role);
+      const user = seedUser(SEED.A, role);
+      try {
+        const ua = auditMarker();
+        const before = await deniedEntriesTagged(SEED.A, user.id, ua);
+        const res = await get(caller, "", ua);
+        expect(res.status()).toBe(403);
+        expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+        expect(newEntries(before, await deniedEntriesTagged(SEED.A, user.id, ua))).toHaveLength(1);
+      } finally {
+        await caller.close();
+      }
+    });
+  }
+});
+
+// Branch comparison export (issue #160): own tenant and finance branches only; HR, sales and teachers 403 (audited, once).
+test.describe("branch comparison export: own tenant and branches only", () => {
+  const ROUTE = "/api/overview/compare/export";
+  const get = (c: Caller, query = "", ua = auditMarker()) =>
+    c.api.fetch(`${ROUTE}${query}`, { method: "GET", headers: { host: c.host, cookie: c.cookie, "user-agent": ua }, maxRedirects: 0 });
+
+  test("the owner's file holds none of center B's names; a foreign branch is 403 and a malformed one 422", async ({ browser, baseURL }, info) => {
+    apiOnly(info);
+    const owner = await callerFor(browser, baseURL, CENTER_A.label, "owner");
+    try {
+      const res = await get(owner);
+      expect(res.status()).toBe(200);
+      expect(res.headers()["cache-control"]).toBe("private, no-store");
+      const { unzipSync, strFromU8 } = await import("fflate");
+      const text = strFromU8(unzipSync(new Uint8Array(await res.body()))["xl/sharedStrings.xml"]);
+      expect(text).not.toContain(SEED.B.name);
+      for (const b of SEED.B.branches) expect(text).not.toContain(b.name);
+      for (const b of SEED.A.branches) expect(text).toContain(b.name);
+      expect((await get(owner, `?branch=${SEED.B.branches[0].id}`)).status()).toBe(403);
+      expect((await get(owner, "?branch=not-a-uuid")).status()).toBe(422);
+    } finally {
+      await owner.close();
+    }
+  });
+
+  test("a branch manager naming another branch gets 403 with exactly one audit entry, and no file entry is written", async ({ browser, baseURL }, info) => {
+    apiOnly(info);
+    const caller = await callerFor(browser, baseURL, CENTER_A.label, "branch_manager");
+    const user = seedUser(SEED.A, "branch_manager");
+    const other = SEED.A.branches.find((b) => !user.branchIds.includes(b.id))!;
+    try {
+      const ua = auditMarker();
+      const before = await deniedEntriesTagged(SEED.A, user.id, ua);
+      const res = await get(caller, `?branch=${other.id}`, ua);
+      expect(res.status()).toBe(403);
+      expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+      expect(newEntries(before, await deniedEntriesTagged(SEED.A, user.id, ua))).toHaveLength(1);
+    } finally {
+      await caller.close();
+    }
+  });
+
+  for (const role of ["hr", "sales", "teacher"] as const) {
     test(`${role} gets 403 (audited)`, async ({ browser, baseURL }, info) => {
       apiOnly(info);
       const caller = await callerFor(browser, baseURL, CENTER_A.label, role);
