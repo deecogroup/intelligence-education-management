@@ -42,12 +42,12 @@ describe("evaluateOwnerAlerts shape", () => {
 });
 
 describe("behind_target (10th, 80 %)", () => {
-  // 19 December, 31 days: 80 % of 31,000,000 * 19/31 = 14,880,000 exactly.
+  // 19 December, 31 days: 80 % of 31,000,000 * 19/31 = 15,200,000 exactly.
   const target = 31_000_000;
   it("at the pace line it does not hold, one đồng below it holds", () => {
-    expect(holds(branch({ salesTargetVnd: target, salesMonthVnd: 14_880_000 }), "behind_target")).toBe(false);
-    expect(holds(branch({ salesTargetVnd: target, salesMonthVnd: 14_879_999 }), "behind_target")).toBe(true);
-    expect(holds(branch({ salesTargetVnd: target, salesMonthVnd: 15_000_000 }), "behind_target")).toBe(false);
+    expect(holds(branch({ salesTargetVnd: target, salesMonthVnd: 15_200_000 }), "behind_target")).toBe(false);
+    expect(holds(branch({ salesTargetVnd: target, salesMonthVnd: 15_199_999 }), "behind_target")).toBe(true);
+    expect(holds(branch({ salesTargetVnd: target, salesMonthVnd: 15_300_000 }), "behind_target")).toBe(false);
   });
   it("never holds without a target, with a zero target, or before the start day", () => {
     expect(holds(branch({ salesTargetVnd: null, salesMonthVnd: 0 }), "behind_target")).toBe(false);

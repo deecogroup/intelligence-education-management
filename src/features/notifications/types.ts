@@ -1,6 +1,6 @@
 // In-app notifications (issue #104, Platform module; architecture.md "Migrated: teacher leave
 // requests"). A row holds only ids; the text is built from the entity the caller may read.
-import type { NotificationKind } from "@/db";
+import type { NotificationKind, OwnerAlertKind } from "@/db";
 import type { LeavePartViewStatus } from "@/features/leave/types";
 
 export const MAX_NOTIFICATIONS_PAGE = 50;
@@ -76,5 +76,17 @@ export type NotificationItem = {
     decidedAmountVnd: number | null;
     /** The owner's note: filled for `discount_request.declined` only. */
     note: string | null;
+  } | null;
+  /**
+   * `owner_alert.opened` (#161): the alert, read under the caller's own policies; null when it is no longer readable
+   * (e.g. an accountant after the owner turned `alerts.accountant_access` off). No figure. `branchName` is null for the
+   * center-wide approvals alert; `cleared`: the condition has ended since.
+   */
+  ownerAlert: {
+    alertId: string;
+    kind: OwnerAlertKind;
+    branchName: string | null;
+    openedOn: string;
+    cleared: boolean;
   } | null;
 };

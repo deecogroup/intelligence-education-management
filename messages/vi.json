@@ -6093,8 +6093,8 @@
       "branchTitle": "Theo chi nhánh",
       "branchSubtitle": "Ghi danh mới và ngừng học trong kỳ",
       "branchCaption": "Ghi danh mới và ngừng học theo chi nhánh",
-      "branchValue": "{added, number} mới · {left, number} nghỉ",
-      "branchValueShare": "{added, number} mới ({percent}%) · {left, number} nghỉ",
+      "branchValue": "{added, number} mới · {left, number} ngừng học",
+      "branchValueShare": "{added, number} mới ({percent}%) · {left, number} ngừng học",
       "branchLabel": "{branch}: {added, number} ghi danh mới, {left, number} ngừng học",
       "branchLabelOpen": "Xem danh sách ghi danh mới, {branch}: {added, number} ghi danh mới, {left, number} ngừng học",
       "monthNumber": "{month}"
@@ -6126,7 +6126,7 @@
       "course": "Khóa học",
       "startDate": "Ngày bắt đầu",
       "salesperson": "Nhân viên tư vấn",
-      "leftOn": "Ngày nghỉ",
+      "leftOn": "Ngày ngừng học",
       "reason": "Lý do",
       "returnedOn": "Ngày quay lại",
       "stay": "Thời gian học"
