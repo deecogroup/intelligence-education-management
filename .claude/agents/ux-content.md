@@ -47,3 +47,4 @@ When the architect asks for a UI check, also check that steps 1 to 3 were done.
 - No user-facing string outside the i18n files.
 - Use generated, obviously fake names in mockups and screenshots (the repo is public).
 - Prefer fewer screens and fewer taps over more features on a screen.
+- Before any report or dashboard work, read `docs/design/report-dashboards.md` and check against its section 11 done list; it wins over older issue wording on look.

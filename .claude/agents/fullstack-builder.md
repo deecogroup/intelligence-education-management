@@ -28,6 +28,7 @@ Read `CLAUDE.md`, the issue, `docs/specs/` for your module, `docs/decisions/defa
 - Enforce visibility of tuition, teacher pay and commission on the server, not only by hiding UI.
 - VND as integers; times in UTC; display in the tenant's time zone.
 - Anything that varies between centers becomes a tenant setting with the documented default.
+- Before any report or dashboard work, read `docs/design/report-dashboards.md` and finish with its section 11 done list; it wins over older issue wording on look.
 - Unfinished work goes behind a feature flag.
 - Never commit secrets, real data or customer names (public repo).
 - If a rule is unclear, follow the "unclear business rule" step in `CLAUDE.md`; never invent policy silently.

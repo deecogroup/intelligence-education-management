@@ -118,6 +118,7 @@
         "dataExport": "Xuất dữ liệu",
         "messageApproval": "Chờ duyệt",
         "messageSettings": "Mẫu tin nhắn",
+        "reportsPromotions": "Ưu đãi và giới thiệu",
         "ownerApprovals": "Cần duyệt"
       }
     },
@@ -5817,6 +5818,163 @@
       "transfersNote": "Chuyển khóa học, chuyển chi nhánh",
       "pausesStarted": "Bắt đầu bảo lưu",
       "tileName": "{label}: {amount}"
+    }
+  },
+  "promotionReport": {
+    "title": "Ưu đãi và giới thiệu",
+    "subtitle": "Giảm giá theo loại và chi nhánh, lượt giới thiệu và số lần dùng từng ưu đãi",
+    "period": "Từ tháng {from} đến tháng {to}",
+    "monthLabel": "Tháng {month}/{year}",
+    "monthShort": "{month}/{year}",
+    "monthOpenNote": "Tháng hiện tại chưa kết thúc",
+    "allBranches": "Tất cả chi nhánh",
+    "exportButton": "Xuất Excel",
+    "promotionUnknown": "Ưu đãi khác",
+    "count": "{count, number} lượt",
+    "filters": {
+      "branch": "Chi nhánh",
+      "branchAny": "Tất cả chi nhánh",
+      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+      "active": "Đang xem: {what}",
+      "clear": "Xem tất cả",
+      "promotion": "ưu đãi {name}"
+    },
+    "empty": {
+      "title": "Chưa có số liệu trong khoảng thời gian này",
+      "description": "Khi có giảm giá khi ghi danh hoặc lượt giới thiệu, số liệu sẽ hiện ở đây."
+    },
+    "types": {
+      "promotion": "Ưu đãi chung",
+      "sibling": "Ưu đãi anh chị em",
+      "early_renewal": "Ưu đãi gia hạn sớm",
+      "voucher": "Mã ưu đãi",
+      "manual": "Giảm giá ngoài chính sách"
+    },
+    "steps": {
+      "recorded": "Đã ghi nhận",
+      "enrolled": "Đã ghi danh",
+      "rewarded": "Đã có quà"
+    },
+    "rewardKind": {
+      "discount": "Mã ưu đãi",
+      "gift": "Quà tặng"
+    },
+    "tiles": {
+      "discountVnd": "Giảm giá",
+      "discountCount": "Lượt giảm giá",
+      "recorded": "Đã ghi nhận",
+      "enrolled": "Đã ghi danh",
+      "rewarded": "Đã có quà",
+      "tileName": "{label}: {amount}",
+      "referralNote": "Giới thiệu",
+      "full": {
+        "discountVnd": "Giảm giá",
+        "discountCount": "Số lượt giảm giá",
+        "recorded": "Giới thiệu đã ghi nhận",
+        "enrolled": "Giới thiệu đã ghi danh",
+        "rewarded": "Giới thiệu đã có quà"
+      }
+    },
+    "charts": {
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value}"
+      },
+      "monthTiny": "T{month}",
+      "monthTinyYear": "T{month}/{year}",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "trendTitle": "Diễn biến theo tháng",
+      "trendCaption": "Số tiền giảm giá mỗi tháng của các loại giảm giá nhiều nhất",
+      "referralTrendTitle": "Giới thiệu theo tháng",
+      "referralTrendCaption": "Số lượt giới thiệu mỗi tháng theo từng bước",
+      "previousPeriod": "So với: tháng {from} đến tháng {to}",
+      "typeTitle": "Giảm giá theo loại",
+      "typeCaption": "Số tiền giảm giá theo loại",
+      "typeSubtitle": "Tỷ lệ trên tổng giảm giá",
+      "funnelTitle": "Giới thiệu: từ ghi nhận đến quà",
+      "funnelCaption": "Số lượt giới thiệu ở từng bước",
+      "funnelSubtitle": "Tỷ lệ trên số lượt đã ghi nhận",
+      "usedTitle": "Ưu đãi dùng nhiều nhất",
+      "usedCaption": "Số lần dùng của từng ưu đãi",
+      "usedSubtitle": "Xếp theo số lần dùng",
+      "amountTitle": "Ưu đãi giảm nhiều nhất",
+      "amountCaption": "Tổng giảm giá của từng ưu đãi",
+      "amountSubtitle": "Xếp theo tổng giảm giá",
+      "promotionRest": "{count, number} ưu đãi khác",
+      "branchTitle": "Giảm giá theo chi nhánh",
+      "branchCaption": "Số tiền giảm giá theo chi nhánh",
+      "shareLabel": "{name}, {percent}%: {amount}",
+      "shareCountLabel": "{name}, {percent}%: {count, number}",
+      "usedLabel": "{name}: {count, number} lần dùng, tổng giảm {amount}",
+      "usedValue": "{count, number} lần",
+      "showTable": "Xem bảng số liệu",
+      "percentValue": "{amount} ({percent}%)",
+      "monthNumber": "{month}",
+      "trendSubtitle": "Giảm giá theo loại, từ tháng {from} đến tháng {to}",
+      "referralTrendSubtitle": "Số lượt mỗi tháng, từ tháng {from} đến tháng {to}",
+      "pointLabel": "{series} {amount}",
+      "countPointLabel": "{series} {count, number}",
+      "standardTypeHint": "Ưu đãi chung là các ưu đãi áp dụng khi ghi danh. Mã ưu đãi, ưu đãi anh chị em, gia hạn sớm và giảm giá ngoài chính sách tính riêng.",
+      "droppedTypes": "Không vẽ vì nhỏ hơn nhiều: {types}. Xem phần giảm giá theo loại.",
+      "noDiscounts": "Không có giảm giá trong khoảng thời gian này.",
+      "referralNote": "Tính theo tháng ghi nhận giới thiệu; số đã ghi danh và đã có quà của tháng cũ có thể tăng thêm."
+    },
+    "tables": {
+      "discountsTitle": "Giảm giá theo tháng, chi nhánh và loại",
+      "referralsTitle": "Giới thiệu theo tháng và chi nhánh",
+      "referralsIntro": "Tính theo tháng ghi nhận giới thiệu; số đã ghi danh và đã có quà của tháng cũ có thể tăng thêm.",
+      "promotionsTitle": "Số lần dùng từng ưu đãi",
+      "promotionsIntro": "Chỉ gồm ưu đãi áp dụng khi ghi danh. Mã ưu đãi và giảm giá ngoài chính sách nằm ở bảng giảm giá theo loại.",
+      "totalRow": "Tổng cộng",
+      "none": "Không có trong khoảng thời gian này."
+    },
+    "columns": {
+      "month": "Tháng",
+      "branch": "Chi nhánh",
+      "discountVnd": "Tổng giảm giá",
+      "discountCount": "Số lượt giảm giá",
+      "recorded": "Đã ghi nhận",
+      "enrolled": "Đã ghi danh",
+      "rewarded": "Đã có quà",
+      "rewardValue": "Giá trị quà",
+      "date": "Ngày",
+      "studentCode": "Mã học viên",
+      "studentName": "Học viên",
+      "course": "Khóa học",
+      "type": "Loại",
+      "source": "Ưu đãi hoặc mã",
+      "amount": "Số tiền",
+      "reward": "Quà",
+      "promotion": "Ưu đãi",
+      "timesUsed": "Đã dùng",
+      "totalDiscount": "Tổng giảm giá"
+    },
+    "details": {
+      "discountsTitle": "Danh sách giảm giá",
+      "referralsTitle": "Danh sách giới thiệu",
+      "none": "Không có trong khoảng thời gian này.",
+      "truncated": "Chỉ hiện {count, number} dòng đầu; tổng ở trên vẫn đầy đủ. Xuất Excel để xem thêm.",
+      "openStudent": "Mở hồ sơ {name}",
+      "codeBranch": "{code} · {branch}",
+      "yes": "Có",
+      "no": "Chưa",
+      "exportThis": "Xuất Excel danh sách này",
+      "exportDiscounts": "Xuất Excel giảm giá",
+      "exportReferrals": "Xuất Excel giới thiệu",
+      "exportPromotions": "Xuất Excel ưu đãi"
+    },
+    "export": {
+      "discountsSheet": "Giảm giá theo tháng",
+      "discountLinesSheet": "Danh sách giảm giá",
+      "referralsSheet": "Giới thiệu theo tháng",
+      "referralsNote": "Tính theo tháng ghi nhận giới thiệu; số đã ghi danh và đã có quà của tháng cũ có thể tăng thêm.",
+      "referralListSheet": "Danh sách giới thiệu",
+      "promotionsSheet": "Số lần dùng ưu đãi",
+      "totals": "Tổng cộng",
+      "yes": "Có",
+      "no": "Chưa"
     }
   },
   "studentReport": {

@@ -28,5 +28,6 @@ Read `CLAUDE.md` and `docs/specs/` before any task.
 
 - This repo is public: no customer names, personal data, pricing or commercial terms in issues or docs. Say "the pilot center".
 - Write acceptance criteria that QA can turn directly into tests.
+- Report stories: acceptance criteria must reference `docs/design/report-dashboards.md` (and `docs/specs/reports.md`) instead of describing a chart layout such as cards, grouped bars or a folded table.
 - Never mark an open question as confirmed yourself.
 - Prefer fewer, clearer stories over many vague ones.
