@@ -5,7 +5,7 @@
 // here first. These are plain static pages (no app code, no database), written into the demo site by build-demo.mts under
 // /design/161/, with only generated, obviously fake sample data. All Vietnamese text is in the COPY table below and mirrors
 // messages/vi.json (namespaces `ownerAlerts`, `centerRules.alerts.*`, `notifications`). Responsive: every page is meant to be
-// looked at at 375 px and at 1280 px. Styles: demo/consent.css + demo/approvals.css (shared tokens, shell) + demo/owner-alerts.css.
+// looked at at 375 px and at 1280 px. Styles: demo/consent.css + demo/alerts-shell.css (shared tokens, shell, copied from the retired approvals demo) + demo/owner-alerts.css.
 //
 //   tsx scripts/design/demo-owner-alerts.mts --out=<dir> [--base=/repo-name]   (writes the pages, for a quick look)
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
@@ -177,7 +177,7 @@ const head = (ctx: Ctx, title: string) => `<!doctype html>
 <meta name="robots" content="noindex">
 <title>${esc(title)}</title>
 <link rel="stylesheet" href="${ctx.base}/consent-demo.css">
-<link rel="stylesheet" href="${ctx.base}/approvals-demo.css">
+<link rel="stylesheet" href="${ctx.base}/alerts-shell-demo.css">
 <link rel="stylesheet" href="${ctx.base}/owner-alerts-demo.css">
 </head>
 <body class="cd">`;
@@ -321,7 +321,7 @@ export function writeOwnerAlertsDemo(outDir: string, base: string) {
   }
   const demo = path.join(import.meta.dirname, "demo");
   cpSync(path.join(demo, "consent.css"), path.join(outDir, "consent-demo.css"));
-  cpSync(path.join(demo, "approvals.css"), path.join(outDir, "approvals-demo.css"));
+  cpSync(path.join(demo, "alerts-shell.css"), path.join(outDir, "alerts-shell-demo.css"));
   cpSync(path.join(demo, "owner-alerts.css"), path.join(outDir, "owner-alerts-demo.css"));
 }
 
