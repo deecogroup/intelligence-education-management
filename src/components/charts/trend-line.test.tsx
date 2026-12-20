@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { axisTicks, linePoints, lineSegments, stackValueTops, VALUE_GAP, TrendLine, type TrendLineGroup, type TrendLineSeries } from "./trend-line";
+import { axisTicks, linePoints, lineSegments, stackValueTops, VALUE_GAP, VALUE_MIN_TOP, TrendLine, type TrendLineGroup, type TrendLineSeries } from "./trend-line";
 import { columnCentre, niceMax, topPercent } from "./scale";
 
 describe("scale helpers for lines", () => {
@@ -98,22 +98,28 @@ describe("TrendLine", () => {
 
 describe("TrendLine at phone width (12 months)", () => {
   const twelve = Array.from({ length: 12 }, (_, i) => group(String(i + 1), 10 + i, 9 + i, { current: i === 11 }));
-  it("renders all 12 month labels as links, each at 11 px with the full month in the accessible name", () => {
+  it("renders all 12 month labels as links, each with the full month in the accessible name (geometry is checked in the browser test)", () => {
     const out = html(twelve);
     expect(out.match(/data-testid="m-\d+"/g)).toHaveLength(12);
     expect(out.match(/aria-label="Tháng \d+: /g)).toHaveLength(12);
-    // Phone: 11 px tight labels (sm and up: 12 px); narrow axis column and gap so the plot keeps its width.
-    expect(out.match(/text-\[11px\] tracking-tighter/g)).toHaveLength(12);
-    expect(out.match(/<span class="max-sm:hidden">T<\/span>/g)).toHaveLength(12);
-    expect(out).toContain("w-11 sm:w-14");
-    expect(out).toContain("gap-x-1 sm:gap-x-2");
+    // The "T" is dropped visually only; the visible text of every month is still its number.
+    expect(out.match(/>T<\/span>\d+</g)).toHaveLength(12);
   });
   it("stacks the values of the highlighted month when the series are close", () => {
     const tops = stackValueTops([{ key: "a", top: 30 }, { key: "b", top: 32 }, { key: "c", top: 31 }]);
     expect(tops.get("b")).toBe(32);
     expect(tops.get("c")).toBe(32 - VALUE_GAP);
     expect(tops.get("a")).toBe(32 - 2 * VALUE_GAP);
-    expect(stackValueTops([{ key: "a", top: 10 }, { key: "b", top: 60 }]).get("a")).toBe(10);
+    expect(stackValueTops([{ key: "a", top: 40 }, { key: "b", top: 60 }]).get("a")).toBe(40);
+  });
+  it("keeps stacked values inside the plot instead of drawing them over the legend", () => {
+    const tops = stackValueTops([{ key: "a", top: 5 }, { key: "b", top: 6 }, { key: "c", top: 7 }]);
+    const ys = ["a", "b", "c"].map((k) => tops.get(k) ?? -1);
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(VALUE_MIN_TOP);
+    expect(ys[0]).toBeLessThan(ys[1]);
+    expect(ys[1]).toBeLessThan(ys[2]);
+    expect(ys[1] - ys[0]).toBeGreaterThanOrEqual(VALUE_GAP);
+    expect(ys[2] - ys[1]).toBeGreaterThanOrEqual(VALUE_GAP);
   });
   it("prints the highlighted values at distinct heights", () => {
     const out = html(twelve);

@@ -86,19 +86,30 @@ export function axisTicks(max: number): number[] {
  * (about 19 px on a phone, 26 px on a desktop: one 16 px label plus a little air). */
 export const VALUE_GAP = 10;
 
+/** Highest position (percent from the top of the plot) a printed value may take: the label sits above its anchor, so
+ * anything higher would be drawn over the legend. */
+export const VALUE_MIN_TOP = 12;
+
 /**
  * Where the values of the highlighted month are printed. A value normally sits just above its marker; when series are
  * close, the labels would sit on top of each other, so they are stacked: the lowest marker keeps its place and each
  * next one is moved up until it clears the one below by `gap`. The order (top to bottom) always follows the values.
  * Returns the top position (percent from the top of the plot) per key.
  */
-export function stackValueTops(items: readonly { key: string; top: number }[], gap = VALUE_GAP): Map<string, number> {
-  const out = new Map<string, number>();
+export function stackValueTops(items: readonly { key: string; top: number }[], gap = VALUE_GAP, minTop = VALUE_MIN_TOP): Map<string, number> {
   let limit = Infinity;
-  [...items].sort((a, b) => b.top - a.top).forEach((it) => {
+  const up = [...items].sort((a, b) => b.top - a.top).map((it) => {
     const top = Math.min(it.top, limit - gap);
-    out.set(it.key, top);
     limit = top;
+    return { key: it.key, top };
+  });
+  // Clamp: if the stack was pushed above the plot, shift it back down from the top edge, keeping the order and the gap.
+  const out = new Map<string, number>();
+  let floor = minTop;
+  [...up].reverse().forEach((it) => {
+    const top = Math.max(it.top, floor);
+    out.set(it.key, top);
+    floor = top + gap;
   });
   return out;
 }
@@ -201,11 +212,12 @@ export function TrendLine({
               );
             }),
           )}
-          {shown.map((s) =>
-            groups.map((g, i) => {
+          {groups.flatMap((g) => (g.current ? [g] : [])).map((g) => {
+            const i = groups.indexOf(g);
+            const tops = stackValueTops(shown.flatMap((o) => { const q = g.points.find((x) => x.seriesKey === o.key); return q ? [{ key: o.key, top: topPercent(q.value, max) }] : []; }));
+            return shown.map((s) => {
               const p = g.points.find((x) => x.seriesKey === s.key);
-              if (!p || !g.current) return null;
-              const tops = stackValueTops(shown.flatMap((o) => { const q = g.points.find((x) => x.seriesKey === o.key); return q ? [{ key: o.key, top: topPercent(q.value, max) }] : []; }));
+              if (!p) return null;
               // The value is printed over the highlighted month. At the first and last column it is anchored to the
               // plot edge instead of centred, so it never sticks out of the chart whatever the font's text width.
               const edge = i === 0 ? "start" : i === n - 1 ? "end" : "centre";
@@ -217,8 +229,8 @@ export function TrendLine({
                   {p.valueText}
                 </span>
               );
-            }),
-          )}
+            });
+          })}
         </div>
         <span />
         <ol className="flex" data-testid={`${testId}-months`}>
