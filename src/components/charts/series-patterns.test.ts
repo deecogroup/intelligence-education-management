@@ -10,6 +10,8 @@ import { TREND_SERIES as SALES_TREND_SERIES } from "@/features/sales-dashboard/s
 import { DISCOUNT_TYPE_SERIES, REFERRAL_SERIES } from "@/features/promotion-reports/series";
 import { STUDENT_CHART_SERIES } from "@/features/student-reports/series";
 import { STUDENTS_COMPARE_SERIES, STUDENTS_TREND_SERIES } from "@/features/owner-overview/students-series";
+import { COMPARE_RATE_SERIES } from "@/features/owner-overview/teaching-chart";
+import { TEACHING_TREND_SERIES } from "@/features/owner-overview/teaching-series";
 import { PATTERN_CLASS, type ChartColor, type ChartPattern } from "./chart-style";
 
 // Issue #331 (docs/specs/reports.md sections 9 and 11.7): the colour tokens differ from each other by only
@@ -23,6 +25,9 @@ const CHARTS: Record<string, readonly Cfg[]> = {
   "owner money overview: balances": moneyChartSeries("balances"),
   "owner money overview: branch comparison": MONEY_COMPARE_SERIES,
   "owner students overview: branch comparison": STUDENTS_COMPARE_SERIES,
+  "owner teaching overview: sessions trend": TEACHING_TREND_SERIES("sessions"),
+  "owner teaching overview: make-up credits trend": TEACHING_TREND_SERIES("makeup"),
+  "owner teaching overview: branch comparison": COMPARE_RATE_SERIES,
   "promotion report: discounts by type": DISCOUNT_TYPE_SERIES,
   "promotion report: referral steps": REFERRAL_SERIES,
 };
@@ -86,6 +91,9 @@ const DASHBOARD_BAR_CHARTS: Record<string, readonly Cfg[]> = {
   "promotion report: discounts by type": DISCOUNT_TYPE_SERIES,
   "promotion report: referral steps": REFERRAL_SERIES,
   "owner students overview: branch comparison": STUDENTS_COMPARE_SERIES,
+  "owner teaching overview: sessions trend": TEACHING_TREND_SERIES("sessions"),
+  "owner teaching overview: make-up credits trend": TEACHING_TREND_SERIES("makeup"),
+  "owner teaching overview: branch comparison": COMPARE_RATE_SERIES,
 };
 describe("dashboard bar series", () => {
   it.each(Object.entries(DASHBOARD_BAR_CHARTS))("%s: the first series is solid, a later one carries a pattern", (_name, series) => {
