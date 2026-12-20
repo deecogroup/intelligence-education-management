@@ -71,7 +71,6 @@ export const PUBLIC_PAGES: { path: string; center: boolean }[] = [
   { path: "/login/forgot", center: true }, // "Quên mật khẩu" (#179): the form is blocked in the demo, no email is sent
   { path: "/portal/sign-in", center: true },
   { path: "/design-system", center: false }, // root domain, no center
-  { path: "/design-system/room-booking", center: false }, // #477 item 1: the room booking form with DateInput and TimeInput, design only (the real form is not changed yet)
 ];
 
 /**
