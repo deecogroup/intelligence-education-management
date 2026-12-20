@@ -256,6 +256,15 @@ Reports lead with a summary and a chart; each chart has a table or list alternat
 </tr>
 </table>
 
+**Business performance, teaching and parents (third tab of "Hiệu quả kinh doanh", #158): eight teaching tiles (tỷ lệ lấp đầy, tỷ lệ sử dụng phòng, tỷ lệ chuyên cần, buổi học bị hủy, buổi học có giáo viên dạy thay, báo cáo buổi học trong ngày, lượt học bù chưa dùng và hết hạn) and two parent tiles (tài khoản đã đăng nhập cổng thông tin, đã có xác nhận đồng ý), each with change against last month and last year; rate bars per branch, 12-month trends of cancelled and substituted sessions and of make-up credits, branch comparison; every tile and bar opens its list; table folded below.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/owner-overview-teaching-desktop.png" width="640" alt="Owner teaching and parents overview at 1280 px"></td>
+<td valign="top"><img src="screens/owner-overview-teaching-phone.png" width="240" alt="Owner teaching and parents overview at 375 px"></td>
+</tr>
+</table>
+
 ## Teacher (phone first)
 
 Bottom navigation (Today, Timetable, Reports, Me), one column, large tap targets. The desktop images show the same screens in a wide window.

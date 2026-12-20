@@ -9202,7 +9202,7 @@
       "filters": {
         "month": "Tháng",
         "monthOption": "Tháng {month}/{year}",
-        "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+        "branchProblem": "Chi nhánh trong liên kết không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
       },
       "sections": {
         "teaching": "Giảng dạy",
@@ -9294,7 +9294,7 @@
           "attendanceRate": {
             "title": "Tỷ lệ chuyên cần",
             "subtitle": "Có mặt hoặc đi trễ / tất cả lượt điểm danh, tháng {month}/{year}",
-            "help": "Lượt điểm danh “Có mặt” và “Đi trễ” chia cho tất cả lượt điểm danh của các buổi học trong tháng. “Vắng có phép” và “Vắng” đều tính là không đi học. Học viên học thử không tính, học viên học bù tính. Buổi chưa điểm danh không được tính."
+            "help": "Lượt điểm danh “Có mặt” và “Đi trễ” chia cho tất cả lượt điểm danh của các buổi học trong tháng. “Vắng có phép” và “Vắng không phép” đều tính là không đi học. Học viên học thử không tính, học viên học bù tính. Buổi chưa điểm danh không được tính."
           },
           "sameDayReports": {
             "title": "Báo cáo buổi học trong ngày",
@@ -9344,7 +9344,7 @@
         "note": "Số hiện trong bảng là số đầy đủ. Tỷ lệ luôn tính từ các số cộng lại, không lấy trung bình tỷ lệ của từng chi nhánh. Tài khoản cổng thông tin và học viên học ở hai chi nhánh chỉ tính một lần trong toàn trung tâm, nên tổng các chi nhánh có thể lớn hơn.",
         "cols": {
           "sessions": "Số buổi học",
-          "avgStudents": "Học viên TB mỗi buổi",
+          "avgStudents": "Học viên trung bình mỗi buổi",
           "places": "Chỗ đã có",
           "capacity": "Sĩ số tối đa",
           "fillRate": "Tỷ lệ lấp đầy",
@@ -9418,7 +9418,7 @@
     "teachingList": {
       "title": "Giảng dạy và phụ huynh: danh sách",
       "back": "Quay lại giảng dạy và phụ huynh",
-      "problem": "Đường dẫn không hợp lệ: chưa rõ danh sách nào cần mở. Hãy quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu.",
+      "problem": "Liên kết không hợp lệ: chưa rõ danh sách nào cần mở. Hãy quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu.",
       "kinds": {
         "sessions": "Buổi học trong tháng",
         "late": "Buổi học chưa có báo cáo trong ngày",
