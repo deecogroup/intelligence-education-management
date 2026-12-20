@@ -30,6 +30,8 @@ export type StudentReportListQuery = StudentReportQuery & {
   kind: StudentReportKind;
   month?: string;
   leavingReason?: LeavingReasonKey;
+  /** Active students only (#158, defaults row 395): those with no `consent_record` (any scope, granted or withdrawn) before the month end. */
+  consent?: "missing";
 };
 export type StudentReportEnrolmentItem = {
   kind: "new" | "renewal" | "returning";
@@ -165,7 +167,7 @@ function leaversWithStay(tenantId: string, ids: SQL, zone: string, startDate: st
  * Paused students count.
  */
 function activeEnrolments(tenantId: string, ids: SQL, zone: string, months: SQL): SQL {
-  return sql`select m.month, e.branch_id, e.student_id, e.id as enrolment_id, e.course_id
+  return sql`select m.month, m.next_first, e.branch_id, e.student_id, e.id as enrolment_id, e.course_id
                from (${months}) m
                join enrolment e on e.tenant_id = ${tenantId}::uuid and e.branch_id = any(${ids}) and e.status <> 'cancelled'
                                and e.start_date < m.next_first and (e.end_date >= m.first_day or (e.end_date is null and e.status = 'active'))
@@ -228,6 +230,49 @@ export async function getStudentActivityMonths(tx: Tx, ctx: StaffContext, q: Stu
     c.staySumDays = r.days;
   }
   return { cells: [...cells.values()].sort((a, b) => a.month.localeCompare(b.month) || a.branchId.localeCompare(b.branchId)), combined: combined.sort((a, b) => a.month.localeCompare(b.month)) };
+}
+
+/** `exists`-able subquery: the student has at least one consent record (any scope, granted or withdrawn) that occurred before `before` (a timestamptz expression). */
+function consentRecordedBefore(tenantId: string, studentId: SQL, before: SQL): SQL {
+  return sql`select 1 from consent_record cr where cr.tenant_id = ${tenantId}::uuid and cr.student_id = ${studentId} and cr.occurred_at < ${before}`;
+}
+
+export type ConsentCoverageMonths = {
+  cells: { month: string; branchId: string; active: number; consentRecorded: number }[];
+  /** Distinct students across the branches asked for (a student at two branches once). */
+  combined: { month: string; active: number; consentRecorded: number }[];
+};
+
+/**
+ * Per month and branch, for the owner's teaching and parents overview (issue #158, defaults row 395): the month's active students
+ * (the same `activeEnrolments` fragment as getStudentActivityMonths, so `active` equals its figure) and how many of them have at least one
+ * consent record (any scope, granted or withdrawn) before the end of the month (the current month: now, as no record is dated later).
+ * One grouped query for the range, plus distinct students across the branches. Nothing here is money.
+ */
+export async function getConsentCoverageMonths(tx: Tx, ctx: StaffContext, q: StudentReportQuery): Promise<ConsentCoverageMonths> {
+  authorizeReport(ctx, q.branchIds);
+  const zone = await tenantTimeZone(tx, ctx.tenantId);
+  const branches = await loadBranches(tx, q.branchIds);
+  if (branches.length === 0) return { cells: [], combined: [] };
+  const ids = uuidArray(branches.map((b) => b.id));
+  const months = sql`select to_char(d, 'YYYY-MM') as month, d::date as first_day, (d + interval '1 month')::date as next_first
+                       from generate_series(${`${q.from}-01`}::timestamp, ${`${q.to}-01`}::timestamp, interval '1 month') d`;
+  const rows = await run<{ month: string; branch_id: string | null; active: number; recorded: number }>(
+    tx,
+    sql`select x.month, x.branch_id, count(distinct x.student_id)::int as active,
+               (count(distinct x.student_id) filter (where x.recorded))::int as recorded
+          from (select a.month, a.branch_id, a.student_id,
+                       exists (${consentRecordedBefore(ctx.tenantId, sql`a.student_id`, sql`(a.next_first::timestamp at time zone ${zone}::text)`)}) as recorded
+                  from (${activeEnrolments(ctx.tenantId, ids, zone, months)}) a) x
+         group by grouping sets ((x.month, x.branch_id), (x.month))`,
+  );
+  const cells: ConsentCoverageMonths["cells"] = [];
+  const combined: ConsentCoverageMonths["combined"] = [];
+  for (const r of rows) {
+    if (r.branch_id === null) combined.push({ month: r.month, active: r.active, consentRecorded: r.recorded });
+    else cells.push({ month: r.month, branchId: r.branch_id, active: r.active, consentRecorded: r.recorded });
+  }
+  return { cells: cells.sort((a, b) => a.month.localeCompare(b.month) || a.branchId.localeCompare(b.branchId)), combined: combined.sort((a, b) => a.month.localeCompare(b.month)) };
 }
 
 export async function getStudentReport(tx: Tx, ctx: StaffContext, q: StudentReportQuery): Promise<StudentReport> {
@@ -331,12 +376,15 @@ export async function listStudentReportItems(tx: Tx, ctx: StaffContext, q: Stude
     // One month: the one named, else the last of the range.
     const month = q.month && monthsBetween(q.from, q.to).includes(q.month) ? q.month : q.to;
     const months = sql`select ${month}::text as month, ${`${month}-01`}::date as first_day, (${`${month}-01`}::date + interval '1 month')::date as next_first`;
+    // `consent=missing` (#158): no consent row of any scope or decision before the month end (the opposite of getConsentCoverageMonths' consentRecorded).
+    const consentFilter = q.consent === "missing" ? sql`where not exists (${consentRecordedBefore(ctx.tenantId, sql`a.student_id`, sql`(${`${month}-01`}::date + interval '1 month')::timestamp at time zone ${zone}::text`)})` : sql``;
     const rows = await run<{ branch_id: string; student_id: string; student_code: string | null; student_name: string | null; courses: string[] }>(
       tx,
       sql`select a.branch_id, a.student_id, s.student_code, s.full_name as student_name, array_agg(distinct c.name order by c.name) as courses
             from (${activeEnrolments(ctx.tenantId, ids, zone, months)}) a
             left join student s on s.tenant_id = ${ctx.tenantId}::uuid and s.id = a.student_id
             join course c on c.tenant_id = ${ctx.tenantId}::uuid and c.id = a.course_id
+           ${consentFilter}
            group by a.branch_id, a.student_id, s.student_code, s.full_name
            order by (select b.name from branch b where b.id = a.branch_id), s.full_name, a.student_id
            limit ${max + 1}`,
@@ -391,7 +439,7 @@ export async function recordStudentReportListView(tx: Tx, ctx: StaffContext, q: 
       entityType: "branch",
       entityId: branchId,
       branchId,
-      metadata: { kind: q.kind, ...(q.month ? { month: q.month } : {}), ...(q.kind === "left" && q.leavingReason ? { leavingReason: q.leavingReason } : {}), rows: items.filter((x) => x.branchId === branchId).length, branchCount: branchIds.length },
+      metadata: { kind: q.kind, ...(q.month ? { month: q.month } : {}), ...(q.kind === "left" && q.leavingReason ? { leavingReason: q.leavingReason } : {}), ...(q.kind === "active" && q.consent ? { consent: q.consent } : {}), rows: items.filter((x) => x.branchId === branchId).length, branchCount: branchIds.length },
     });
   }
 }

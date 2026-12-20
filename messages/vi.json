@@ -3788,6 +3788,10 @@
         "label": "Thời gian di chuyển giữa các chi nhánh",
         "help": "Giáo viên dạy ở hai chi nhánh cần cách nhau ít nhất số phút này."
       },
+      "room_open_hours_per_week": {
+        "label": "Số giờ mở cửa mỗi tuần của một phòng học",
+        "help": "Dùng để tính tỷ lệ sử dụng phòng trên trang Hiệu quả kinh doanh: số giờ phòng được dùng chia cho số giờ phòng mở cửa (mỗi phòng, mỗi ngày không đóng cửa)."
+      },
       "next_level_lead_days": {
         "label": "Đề xuất lớp kế tiếp trước buổi học cuối",
         "help": "Lớp được đề xuất lên trình độ trước buổi học cuối cùng số ngày này. Để trống nếu không dùng đề xuất."
@@ -6078,6 +6082,7 @@
       "scope": "{range}",
       "scopeMonth": "Tháng {month}/{year}",
       "scopeReason": "Lý do: {reason}",
+      "scopeConsentMissing": "Chưa có xác nhận đồng ý",
       "count": "{count, number} học viên",
       "none": "Không có học viên nào trong bộ lọc này.",
       "truncated": "Chỉ hiện {count, number} dòng đầu. Thu hẹp bộ lọc hoặc xuất Excel để xem thêm.",

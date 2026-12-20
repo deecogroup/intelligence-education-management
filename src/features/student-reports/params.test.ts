@@ -51,6 +51,20 @@ describe("parseStudentReportListParams", () => {
   });
 });
 
+describe("consent filter (issue #158)", () => {
+  it("takes consent=missing for active students of one month only", () => {
+    expect(parseStudentReportListParams({ kind: "active", month: "2026-03", consent: "missing" }, NOW)).toMatchObject({ consent: "missing", problem: false });
+    expect(parseStudentReportListParams({ kind: "active", consent: "missing" }, NOW)).toMatchObject({ consent: null, problem: true });
+    expect(parseStudentReportListParams({ kind: "new", month: "2026-03", consent: "missing" }, NOW)).toMatchObject({ consent: null, problem: true });
+    expect(parseStudentReportListParams({ kind: "active", month: "2026-03", consent: "granted" }, NOW)).toMatchObject({ consent: null, problem: true });
+    expect(parseStudentReportListParams({ kind: "active", month: "2026-03" }, NOW)).toMatchObject({ consent: null, problem: false });
+  });
+  it("writes consent into the list query for active students only", () => {
+    expect(studentReportListQuery({ kind: "active", month: "2026-03", consent: "missing", from: "2026-03", to: "2026-03" })).toBe("?kind=active&month=2026-03&consent=missing&from=2026-03&to=2026-03");
+    expect(studentReportListQuery({ kind: "new", month: "2026-03", consent: "missing", from: "2026-03", to: "2026-03" })).toBe("?kind=new&month=2026-03&from=2026-03&to=2026-03");
+  });
+});
+
 describe("queries", () => {
   it("builds the report and list query strings", () => {
     expect(studentReportQuery({})).toBe("");

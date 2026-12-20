@@ -48,7 +48,9 @@ export type StudentReportListParams = CashReportParams & {
   /** One month of the range; null = the whole range. */
   month: string | null;
   leavingReason: LeavingReasonKey | null;
-  /** `kind`, `month` or `reason` was given but is not valid for this list. */
+  /** Active students with no consent recorded before the month end (`consent=missing`, #158); only for `kind=active` with a month. */
+  consent: "missing" | null;
+  /** `kind`, `month`, `reason` or `consent` was given but is not valid for this list. */
   problem: boolean;
 };
 
@@ -61,8 +63,10 @@ export function parseStudentReportListParams(raw: Raw, currentMonth: string): St
   const month = months.includes(monthRaw) ? monthRaw : null;
   const reasonRaw = (first(raw.reason) ?? "").trim();
   const reason = (LEAVING_REASON_KEYS as readonly string[]).includes(reasonRaw) ? (reasonRaw as LeavingReasonKey) : null;
-  const problem = kind === null || (monthRaw !== "" && month === null) || (reasonRaw !== "" && (reason === null || kind !== "left"));
-  return { ...base, kind, month, leavingReason: kind === "left" ? reason : null, problem };
+  const consentRaw = (first(raw.consent) ?? "").trim();
+  const consent = consentRaw === "missing" && kind === "active" && month !== null ? "missing" : null;
+  const problem = kind === null || (monthRaw !== "" && month === null) || (reasonRaw !== "" && (reason === null || kind !== "left")) || (consentRaw !== "" && consent === null);
+  return { ...base, kind, month, leavingReason: kind === "left" ? reason : null, consent, problem };
 }
 
 export function studentReportQuery(p: { branchId?: string | null; from?: string | null; to?: string | null }): string {
@@ -74,11 +78,12 @@ export function studentReportQuery(p: { branchId?: string | null; from?: string 
   return out ? `?${out}` : "";
 }
 
-export function studentReportListQuery(p: { kind: StudentReportKind; month?: string | null; leavingReason?: LeavingReasonKey | null; branchId?: string | null; from: string; to: string }): string {
+export function studentReportListQuery(p: { kind: StudentReportKind; month?: string | null; leavingReason?: LeavingReasonKey | null; consent?: "missing" | null; branchId?: string | null; from: string; to: string }): string {
   const s = new URLSearchParams();
   s.set("kind", p.kind);
   if (p.month) s.set("month", p.month);
   if (p.kind === "left" && p.leavingReason) s.set("reason", p.leavingReason);
+  if (p.kind === "active" && p.consent) s.set("consent", p.consent);
   if (p.branchId) s.set("branch", p.branchId);
   s.set("from", p.from);
   s.set("to", p.to);

@@ -502,6 +502,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     rows: COUNT,
     /** Whether a search term was given (the term itself is never stored). */
     searched: z.boolean(),
+    /** Another list that names students and reuses this action (#158): the make-up credits behind the owner's overview figure. Absent = the student list. */
+    list: z.enum(["makeup_credits"]),
   },
   "student.created": {
     /** The parent was an existing one of the center (the student was linked as a sibling). */
@@ -1149,6 +1151,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     /** Leavers only: the reason filtered on (`none` = no reason recorded); absent = every reason. */
     leavingReason: z.enum([...LEAVING_REASONS, "none"]),
+    /** Active students only (#158): the list was narrowed to those with no consent recorded before the month end. Absent = every active student. */
+    consent: z.enum(["missing"]),
     /** Students shown on the page for this entry's branch. */
     rows: COUNT,
     /** Branches in the query (one entry is written per branch). */
