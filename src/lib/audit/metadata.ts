@@ -703,8 +703,8 @@ export const AUDIT_METADATA_SCHEMAS = {
   },
   // Finance report exports (#167, #168; migration 0070, #270). Counts, codes and months only.
   "finance_report.exported": {
-    /** Which report: "Earned and outstanding" (#168), "Cash collected" (#167) or "Discounts, referrals and promotions" (#166). */
-    report: z.enum(["earned_outstanding", "cash_collected", "promotion_usage"]),
+    /** Which report: "Earned and outstanding" (#168), "Cash collected" (#167), "Discounts, referrals and promotions" (#166) or the owner's branch comparison (#160). */
+    report: z.enum(["earned_outstanding", "cash_collected", "promotion_usage", "owner_comparison"]),
     /** `promotion_usage` only (issue #166): the part downloaded, one of the three reports or the whole file. */
     part: z.enum(["all", "discounts", "referrals", "promotions"]),
     /** The report's month (`cash_collected` and `promotion_usage`: the first month of the range), `YYYY-MM` (tenant calendar). */
