@@ -52,6 +52,7 @@ export function FilterBar({
   branch,
   month,
   period,
+  extra,
   hidden,
   actions,
   applyLabel,
@@ -75,6 +76,8 @@ export function FilterBar({
   period?: PeriodSelect;
   /** Same select under the `f-month` id, for a report that works on one month end (reports.md section 1a). */
   month?: PeriodSelect;
+  /** A second single-choice select after the period (the branch comparison's figure selector); `id` is `<testId>-extra`. */
+  extra?: PeriodSelect;
   /** Parameters to keep when the form is submitted (hide=, months=). */
   hidden?: Record<string, string | number | null | undefined>;
   /** Right-aligned slot: the export button. */
@@ -107,7 +110,7 @@ export function FilterBar({
           </ul>
         </nav>
       ) : null}
-      {branch || select ? (
+      {branch || select || extra ? (
         <form method="get" action={action} className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full" data-testid={`${testId}-branch-form`}>
           {Object.entries(hidden ?? {}).map(([k, v]) => (v === undefined || v === null || v === "" ? null : <input key={k} type="hidden" name={k} value={String(v)} />))}
           {select ? (
@@ -117,6 +120,20 @@ export function FilterBar({
               </label>
               <select id={selectId} name={select.name} defaultValue={select.value} className={SELECT_CLASS}>
                 {select.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : null}
+          {extra ? (
+            <>
+              <label htmlFor={`${testId}-extra`} className="sr-only">
+                {extra.label}
+              </label>
+              <select id={`${testId}-extra`} name={extra.name} defaultValue={extra.value} className={cn(SELECT_CLASS, "max-sm:basis-full")}>
+                {extra.options.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>

@@ -10340,7 +10340,8 @@ lower bound in 0103's scaling note (an architect migration), not a per-page cach
 **Route and sections.** `/staff/overview` is the business performance hub; each issue adds a section
 page with its own permission and time budget: `/staff/overview/money` (#156), later
 `/staff/overview/students` (#157), `/staff/overview/teaching` (#158), `/staff/overview/costs` (#159);
-#160's comparison works inside each section. `/staff/overview` redirects to the first section the
+#160's branch comparison is its own page `/staff/overview/compare` (see "Owner branch
+comparison" below). `/staff/overview` redirects to the first section the
 user may read (for now: money for finance roles; anyone else gets the audited 403 of the money page).
 A tab bar of the sections the user may read appears only when there is more than one. Nav item
 `overview` (label key `businessOverview`, after `dashboard`), `requires: { action: "read", resource:
@@ -10611,6 +10612,129 @@ accountant of A get A only and `ForbiddenError` for B; HR, sales, teacher refuse
 Playwright (`tests/e2e/owner-students-overview.spec.ts`): owner tiles, charts and table agree; each
 tile and bar opens its list with the same month and branch; branch manager HTML has no other branch and
 no comparison; HR, sales, teacher get 403; no commission amount in the HTML; 375 px and 1280 px.
+
+### Owner branch comparison (issue #160, built, no migration)
+
+Slice D's comparison page of Owner → Business performance (spec `07-owner-dashboard.md`; look per
+`docs/design/report-dashboards.md`). The owner picks one figure and one month and sees every branch
+side by side, ranked, with the best and worst marked in direction-independent words (`Tốt nhất` / `Kém nhất`; for `better: "lower"` figures the best is the lowest value: students who left, refunds, discounts given, money owed, overdue; defaults row 384), and downloads the table. **No migration, no new
+SQL**: every figure already exists per branch in the #156 and #157 reads (`MoneyMonth.byBranch`,
+`OverviewMonth.byBranch`). Defaults rows 281-283, 379-382, 383-387.
+
+**Scope.** Branches only. Teaching and parent figures (#158) join as new registry entries plus one
+extra read in the comparison service; #158 carries that acceptance criterion, so #160 closes on merge.
+Teacher pay and margin (#159) join the same way, each entry with its own permission resource (below).
+Course and level comparison is #505 (slice D, depends on #160): only earned tuition lines
+carry `courseId`; the other figures are grouped by branch only and would need new grouped reads in
+slices A and B (some are SQL functions, so an architect migration).
+
+**Route and tab.** `/staff/overview/compare` (static segment, so the isolation page suite finds it).
+`overview-tabs.tsx` gains `{ key: "compare", path: "/staff/overview/compare", action: "read",
+resource: "finance_reports" }`, shown only when the user holds 2 or more finance branches (the page
+passes a flag). No feature flag: the page is complete for the figures it lists.
+
+**Permission.** The existing resource `finance_reports`; `roles.md` unchanged. Owner every branch;
+branch managers and accountants their finance branches only (`financeBranchIds` +
+`allowedBranchIdsFor(..., "finance_reports")`, as the money page; row 387); HR, sales, teachers an
+audited 403 (`permission.denied`). The page calls `checkPageAccess(session, "read",
+"finance_reports", params.branchId)` before any read other than the time zone; the service calls
+`authorizeOverview` (role, then each branch) before any read. Rows, bars, the figure list, totals and
+the export hold only the user's finance branches (`reports.md` §6). A user with one finance branch who
+opens the URL gets the page with a short notice and no highlights, not a 403 (row 386). **Restricted
+figures**: no teacher pay, commission or margin column; `MonthFigures.commissionVnd` is never mapped.
+When a restricted figure is added, its registry entry names its resource and the page, the figure
+selector and the export drop it for users without that permission (checked on the server, tested).
+
+**URL state** (`src/features/owner-overview/compare-params.ts`, pure): `branch` and `month` through
+`parseOverviewParams`, but the **default month is `lastMonthOf(currentMonth)`** (the last complete
+month, row 383); any of `overviewPickerMonths` may be picked, the current month marked `Tạm tính`.
+`figure` (registry key, default `earnedVnd`), `sort` (registry key, default the chosen figure), `dir`
+(`asc` | `desc`, default the figure's best first). Unknown values fall back silently. `compareQuery()`.
+
+**Contract** (builder files, each pure file with unit tests):
+
+```ts
+// compare-figures.ts – the registry
+type CompareSection = "money" | "students" | "growth"; // later "teaching" | "parents" | "costs"
+type CompareUnit = "vnd" | "count" | "percent" | "months";
+type CompareFigure = {
+  key: string;
+  section: CompareSection;
+  unit: CompareUnit;
+  better: "higher" | "lower";          // row 384
+  resource: "finance_reports";          // widened when #159 adds restricted figures
+  labelKey: string;                     // ownerOverview.compare.figures.*
+  value(f: BranchFigures): number | null;  // BranchFigures = { money: MoneyFigures; students: OverviewFigures }
+  drill(month: string, branchId: string, value: number | null, f?: BranchFigures): string | null; // reuses moneyDrillHref and the students link builders
+};
+export const COMPARE_FIGURES: readonly CompareFigure[];
+
+// compare-model.ts
+type CompareRow = { branchId: string; name: string; values: Record<string, number | null> };
+export function buildComparison(input: {
+  branches: { id: string; name: string }[];
+  money: OwnerMoneyOverview;   // buildMoneyOverview(..., months: [month])
+  students: OwnerStudentsOverview; // buildStudentsOverview(..., months: [month])
+  figures: readonly CompareFigure[];
+}): { rows: CompareRow[]; extremes: Record<string, { best: string[]; worst: string[] }> };
+export function sortRows(rows: CompareRow[], key: string, dir: "asc" | "desc"): CompareRow[];
+
+// compare-service.ts
+export function getComparisonFlows(tx, ctx, p: { branchIds: string[]; month: string }): Promise<...>;
+
+// compare-export.ts
+export function comparisonSheets(...): XlsxSheet[];
+export function comparisonFileName(month: string, today: string): string; // so-sanh-chi-nhanh-YYYY-MM-YYYYMMDD.xlsx
+```
+
+(`MoneyFigures`, `OwnerMoneyOverview`: `money-model.ts`; `OverviewFigures`, `OwnerStudentsOverview`:
+`students-model.ts`.) Rates come from each branch's own counts with
+the helpers of `students-model.ts` (`renewalRate`, `avgStayMonths`, `revenuePerActive`,
+`conversionRate`, `salesProgress`). `extremes` ignores `null`; ties mark every tied branch; with fewer
+than 2 values, or all values equal, nothing is marked (row 385). `sortRows`: nulls last, then name with
+`localeCompare("vi")`, then id. `better: "lower"` for leavers, refunds, overdue and outstanding.
+
+**Reads** (all in `getComparisonFlows`, one month only, a fixed number of grouped queries whatever the
+number of branches; each function authorises itself and runs under row security):
+`getEarnedTuitionMonths(tx, ctx, { branchIds, month, months: 1 })`; `getCashMonths` and
+`getDiscountMonths` with `{ from: month, to: month }`; `listOverdueFigures(tx, branchIds)` (as of
+today); `getStudentReport`, `getStudentActivityMonths`, `getRenewalOutcomeMonths` and
+`getLeadSourceMonths` with the same one-month range; `getSalesTrend` with span 1 (commission dropped by
+the model, as #157); `getTenantSetting("sales.enrolment_target_counts")`. `buildMoneyOverview` and
+`buildStudentsOverview` are reused with a single month; the builder adds a unit test proving one month
+works, and any fix goes in the comparison model, not in those builders. Target under 2 s, measured in
+the PR.
+
+**Screen.** Header, filter bar (month, branch, figure selector), a ranked horizontal `BarList` of the
+chosen figure (best and worst by `pattern` plus a printed word in `valueText`, never colour alone; each
+bar's `href` is the figure's drill-down; money compact on the bar, full amount in `ariaLabel`), then
+the folded sortable table (headers are GET links setting `sort`/`dir`, with `aria-sort`; best and worst
+marked in words; the export button). No KPI tiles or trend: the section tabs already show them; the PR
+states this against `report-dashboards.md` §11. Strings under `ownerOverview.compare.*` and
+`ownerOverview.sections.compare` in `messages/vi.json` (wording from ux-content).
+
+**Export.** `src/app/api/overview/compare/export/route.ts`, shaped as
+`api/reports/students/export/route.ts`: `handleStaffRoute` → `requireStaffRoute` → `authorize(read,
+finance_reports)` first → parse → a bad branch rejected → `authorize` that branch → read and audit in
+one `withTenant`; `private, no-store`. `writeXlsx` from `src/lib/xlsx/write.ts`: VND as `{ vnd }`
+cells, counts as numbers, rates as numbers with one decimal; one sheet, branches in the current sort
+order, the visible figures, then best/worst in words. **Audit**: reuse `finance_report.exported`
+(already restricted as tuition, no migration); add `"owner_comparison"` to the `report` enum in
+`src/lib/audit/metadata.ts` (code only, with its test); one entry per branch with month, row count and
+branch count, never amounts. A branch-1 user naming branch 2 gets 403 `auth.forbidden` with exactly
+one audit entry.
+
+**Tests.** Unit: registry (every key unique, `better` set, drill null for 0), params (default last
+complete month, fallbacks), model (ties, nulls, one value, all equal, sort order), export (cells,
+file name). DB (`tests/db/owner-compare-overview.test.ts`, as `iem_app`, two branches, two tenants):
+owner rows equal the money and students tabs for the same month; a branch manager's rows hold no other
+branch's id, name or amount; an accountant sees their assigned branches only; HR, sales and teacher
+refused before any query. Playwright (`tests/e2e/owner-compare-overview.spec.ts`, 375 px and 1280 px):
+owner with two branches sorts, sees the best/worst words, downloads the export, a bar opens its list;
+branch manager with one branch sees the notice and no other branch name; HR, sales, teacher get 403;
+no commission amount in the HTML. The isolation route and page suites pick up the new route and page
+automatically (`requireStaff()` / `requireStaffRoute()`). Demo: `"/staff/overview/compare"` in
+`owner.seeds` of `scripts/design/demo-routes.mts` (ux-content).
 
 ### Migrated: waiting list and class opening (issue #145, `drizzle/0122_waiting_list_opening.sql`)
 

@@ -1,19 +1,22 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { can } from "@/lib/permissions";
+import { allowedBranchIdsFor, can } from "@/lib/permissions";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { cn } from "@/lib/utils";
 
-// Owner > Business performance: the section tabs (issues #156, #157). One entry per section page; a section shows only
+// Owner > Business performance: the section tabs (issues #156, #157, #160). One entry per section page; a section shows only
 // for roles that may read it (the same check as the page and the nav item). Server component, plain links.
 export const OVERVIEW_SECTIONS = [
   { key: "money", path: "/staff/overview/money", action: "read", resource: "finance_reports" },
   { key: "students", path: "/staff/overview/students", action: "read", resource: "finance_reports" },
+  // Branch comparison (issue #160): only for someone who holds the finance figures of two or more branches (defaults row 386).
+  { key: "compare", path: "/staff/overview/compare", action: "read", resource: "finance_reports", minBranches: 2 },
 ] as const;
 
 export async function OverviewTabs({ session, current, query }: { session: PermissionContext; current: (typeof OVERVIEW_SECTIONS)[number]["key"]; query?: string }) {
   const t = await getTranslations("ownerOverview.sections");
-  const sections = OVERVIEW_SECTIONS.filter((s) => can(session, s.action, s.resource));
+  const financeBranches = allowedBranchIdsFor(session, "read", "finance_reports").length;
+  const sections = OVERVIEW_SECTIONS.filter((s) => can(session, s.action, s.resource) && financeBranches >= (("minBranches" in s ? s.minBranches : 0) as number));
   if (sections.length < 2) return null;
   return (
     <nav aria-label={t("label")} className="flex gap-1 overflow-x-auto border-b" data-testid="overview-tabs">
