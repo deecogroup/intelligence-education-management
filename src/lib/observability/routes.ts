@@ -22,7 +22,9 @@ export const STAFF_ROUTE_PATTERNS = [
   "/api/reports/pay-commission/export",
   "/api/reports/earned-outstanding/export",
   "/api/reports/cash-collected/export",
+  "/api/reports/promotions/export",
   "/api/reports/students/export",
+  "/api/overview/compare/export",
 ] as const;
 
 const MATCHERS = STAFF_ROUTE_PATTERNS.map((pattern) => ({

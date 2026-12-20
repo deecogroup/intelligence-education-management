@@ -1,0 +1,112 @@
+import "server-only";
+import { inArray } from "drizzle-orm";
+import { branch, type Tx } from "@/db";
+import type { StaffContext } from "@/lib/auth/session";
+import { writeAudit, type AuditRequest } from "@/lib/audit";
+import { todayIn } from "@/lib/format/date";
+import { authorize, can } from "@/lib/permissions/map";
+import { getTenantSetting } from "@/lib/settings/read";
+import { writeXlsx } from "@/lib/xlsx/write";
+import { getCashMonths } from "@/features/finance-reports/cash-service";
+import { getLeadSourceMonths } from "@/features/leads/source-months";
+import { getRenewalOutcomeMonths } from "@/features/renewals/outcomes";
+import { monthlyFigures } from "@/features/sales-dashboard/trend";
+import { getSalesTrend } from "@/features/sales-dashboard/trend-service";
+import { getStudentActivityMonths, getStudentReport } from "@/features/student-reports/service";
+import { monthOf } from "@/features/finance-reports/params";
+import { tenantTimeZone } from "@/features/teachers/timetable";
+import { getDiscountMonths, getEarnedTuitionMonths, listOverdueFigures, type EarnedTuitionReport } from "@/modules/records";
+import { comparisonFileName, comparisonSheets, type CompareExportLabels } from "./compare-export";
+import { COMPARE_FIGURES, type CompareFigure } from "./compare-figures";
+import { buildComparison, sortRows, type CompareDrills, type CompareExtremes, type CompareRow } from "./compare-model";
+import { buildMoneyOverview, type MoneyFlows } from "./money-model";
+import { buildStudentsOverview, type GrowthFlows, type StudentFlows } from "./students-model";
+import type { CompareDir } from "./compare-params";
+
+// Owner branch comparison (issue #160; architecture.md "Planned: owner branch comparison"). No SQL of its own and no
+// migration: every figure is read through the owning slice's function for ONE month, which authorizes itself and reads
+// as the caller under row security. This service authorizes `finance_reports` (the role, then each branch) first, so the
+// page and the file are open to the owner, branch managers and accountants of their branches and refused (403) to sales,
+// HR and teachers before anything is looked up. A fixed number of grouped queries whatever the number of branches.
+
+type Q = { branchIds: string[]; month: string };
+
+function authorizeOverview(ctx: StaffContext, branchIds: readonly string[]): void {
+  // The role first, so an empty branch list never turns a refusal into an empty page.
+  authorize(ctx, "read", "finance_reports");
+  for (const id of branchIds) authorize(ctx, "read", "finance_reports", id);
+}
+
+export type ComparisonFlows = { earned: EarnedTuitionReport[]; money: MoneyFlows; students: StudentFlows; growth: GrowthFlows; branches: { id: string; name: string }[] };
+
+/** Every figure of the comparison for `month` (one month end; overdue as of today). */
+export async function getComparisonFlows(tx: Tx, ctx: StaffContext, q: Q): Promise<ComparisonFlows> {
+  authorizeOverview(ctx, q.branchIds);
+  const range = { branchIds: q.branchIds, from: q.month, to: q.month };
+  const trendRead = await getSalesTrend({ tx }, ctx, { month: q.month, span: 1, ...(q.branchIds.length === 1 ? { branchId: q.branchIds[0] } : {}) });
+  if (!trendRead.ok) throw new Error(`sales trend refused: ${trendRead.error.code}`);
+  const [earned, cash, discounts, overdue, report, activity, renewals, leads, mode, branches] = await Promise.all([
+    getEarnedTuitionMonths(tx, ctx, { branchIds: q.branchIds, month: q.month, months: 1 }),
+    getCashMonths(tx, ctx, range),
+    getDiscountMonths(tx, ctx, range),
+    listOverdueFigures(tx, q.branchIds),
+    getStudentReport(tx, ctx, range),
+    getStudentActivityMonths(tx, ctx, range),
+    getRenewalOutcomeMonths(tx, ctx, range),
+    getLeadSourceMonths(tx, ctx, range),
+    getTenantSetting(tx, "sales.enrolment_target_counts"),
+    q.branchIds.length ? tx.select({ id: branch.id, name: branch.name }).from(branch).where(inArray(branch.id, q.branchIds)) : Promise.resolve([]),
+  ]);
+  const sales = q.branchIds.map((branchId) => ({ branchId, months: monthlyFigures(trendRead.data, { branchId, salesUserId: null }, mode) }));
+  return {
+    earned,
+    money: { cash, discounts, overdue },
+    students: { report, activity, renewals: renewals.cells },
+    growth: { leads: leads.cells, sales },
+    branches: [...branches].sort((a, b) => a.name.localeCompare(b.name, "vi") || a.id.localeCompare(b.id)),
+  };
+}
+
+export type Comparison = { rows: CompareRow[]; extremes: CompareExtremes; drills: CompareDrills; currentMonth: string };
+
+/** The flows turned into rows (one per branch, in the order of `branches`) and extremes, for the figures given. */
+export function comparisonOf(flows: ComparisonFlows, q: { month: string; currentMonth: string; branches?: { id: string; name: string }[]; figures?: readonly CompareFigure[] }): Comparison {
+  const branches = q.branches ?? flows.branches;
+  const money = buildMoneyOverview({ month: q.month, currentMonth: q.currentMonth, branches, earned: flows.earned, flows: flows.money });
+  const students = buildStudentsOverview({ month: q.month, currentMonth: q.currentMonth, months: [q.month], branches, students: flows.students, growth: flows.growth, earned: flows.earned });
+  return { ...buildComparison({ branches, money, students, figures: q.figures ?? COMPARE_FIGURES }), currentMonth: q.currentMonth };
+}
+
+export type ComparisonFile = { bytes: Uint8Array; fileName: string };
+
+/**
+ * Builds the Excel file (the branches in the table's order, the figures the user may see) and writes one
+ * `finance_report.exported` per branch (`report: owner_comparison`, month, 1 row, branch count; never amounts) in the same
+ * transaction: no file without its entry.
+ */
+export async function buildComparisonFile(
+  tx: Tx,
+  ctx: StaffContext,
+  q: Q & { sort: string; dir: CompareDir },
+  labels: CompareExportLabels,
+  request?: AuditRequest,
+  now: Date = new Date(),
+): Promise<ComparisonFile> {
+  const flows = await getComparisonFlows(tx, ctx, q);
+  const zone = await tenantTimeZone(tx, ctx.tenantId);
+  const figures = COMPARE_FIGURES.filter((f) => can(ctx, "read", f.resource));
+  const c = comparisonOf(flows, { month: q.month, currentMonth: monthOf(todayIn(zone, now)), figures });
+  const rows = sortRows(c.rows, q.sort, q.dir);
+  const branchIds = [...new Set(q.branchIds)];
+  for (const branchId of branchIds) {
+    await writeAudit(tx, {
+      action: "finance_report.exported",
+      entityType: "branch",
+      entityId: branchId,
+      branchId,
+      metadata: { report: "owner_comparison", month: q.month, rows: 1, truncated: false, branchCount: branchIds.length },
+      request,
+    });
+  }
+  return { bytes: writeXlsx(comparisonSheets({ month: q.month, rows, figures, extremes: c.extremes }, labels)), fileName: comparisonFileName(q.month, todayIn(zone, now)) };
+}

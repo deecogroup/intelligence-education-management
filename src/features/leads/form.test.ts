@@ -145,6 +145,7 @@ describe("pipeline URL state", () => {
       branchId: null,
       assigned: null,
       sourceId: null,
+      created: null,
       followUp: null,
       stage: null,
       page: 1,
@@ -155,6 +156,7 @@ describe("pipeline URL state", () => {
         branch: "x",
         assigned: "x",
         source: "x",
+        created: "2026-13",
         followUp: "x",
         stage: "x",
         page: "-2",
@@ -167,6 +169,7 @@ describe("pipeline URL state", () => {
       branch: UUID.toUpperCase(),
       assigned: "unassigned",
       source: UUID,
+      created: "2026-11",
       followUp: "overdue",
       stage: "lost",
       page: "3",
@@ -176,6 +179,7 @@ describe("pipeline URL state", () => {
       branchId: UUID,
       assigned: "unassigned",
       sourceId: UUID,
+      created: "2026-11",
       followUp: "overdue",
       stage: "lost",
       page: 3,
@@ -186,6 +190,10 @@ describe("pipeline URL state", () => {
     expect(
       hasLeadFilters(parseLeadListParams({ view: "list", page: "2" })),
     ).toBe(false);
+  });
+  it("keeps the created month in the query (#157)", () => {
+    expect(leadListQuery({ view: "list", created: "2026-11", stage: "enrolled" })).toBe("?view=list&created=2026-11&stage=enrolled");
+    expect(hasLeadFilters(parseLeadListParams({ created: "2026-11" }))).toBe(true);
   });
   it("builds a query without defaults, and round-trips", () => {
     expect(leadListQuery({})).toBe("");

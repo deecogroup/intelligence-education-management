@@ -13,7 +13,7 @@ export type StudentReportSeries = {
   /** Also the i18n key (kinds.*, totals.*, tiles.*) and the key of a trend line. */
   kind: FigureKind;
   /** `kind` passed to studentReportListQuery for drill-down. */
-  listKind: StudentReportKind;
+  listKind: Exclude<StudentReportKind, "active">;
   color: ChartColor;
   pattern: ChartPattern;
   line: LineStyle;

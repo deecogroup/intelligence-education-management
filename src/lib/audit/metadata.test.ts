@@ -378,6 +378,8 @@ describe("finance report export metadata (issue #270, migration 0070)", () => {
     const cases = [
       { report: "earned_outstanding", month: "2026-01", rows: 4, truncated: false, branchCount: 2 },
       { report: "cash_collected", month: "2026-01", toMonth: "2026-03", rows: 0, truncated: true, branchCount: 1 },
+      { report: "promotion_usage", part: "referrals", month: "2026-01", toMonth: "2026-03", rows: 3, truncated: false, branchCount: 2 },
+      { report: "owner_comparison", month: "2026-11", rows: 1, truncated: false, branchCount: 2 },
     ] as const;
     for (const input of cases) {
       const v = validateAuditMetadata("finance_report.exported", input);

@@ -74,6 +74,7 @@ analyst story → architect (schema/contract OK) → fullstack-builder → qa te
 - **Minors' data:** collect only what the spec requires, record parental consent, log access to sensitive records in the audit log.
 - **Portability:** Docker images, plain Postgres, storage/email/SMS behind adapters, config only through environment variables. Hosting is not decided (`docs/decisions/0001-hosting.md`).
 - **Tests:** unit tests with every change; Playwright tests for every user-visible story; the tenant-isolation suite must pass on every PR.
+- **Reports:** every new or changed report follows `docs/design/report-dashboards.md` (analytics dashboard: header + filter bar with period presets, KPI tiles with delta and sparkline, one trend panel, ranked breakdown panels, folded table) in addition to `docs/specs/reports.md`. Where an issue's wording differs (e.g. "figure cards, grouped bars, folded table"), the dashboard doc wins on look.
 
 ## Definition of done (every PR)
 
@@ -81,6 +82,7 @@ analyst story → architect (schema/contract OK) → fullstack-builder → qa te
 - [ ] Unit tests and relevant Playwright tests added and passing
 - [ ] Tenant-isolation and permission tests pass
 - [ ] Works at 375 px (phone) and 1280 px (desktop); route added or updated in `scripts/design/demo-routes.mts`; before/after screenshots at both widths in the PR description for user-facing changes; when a screen changes substantially, refresh its image in `docs/design/` (`scripts/design/capture-screens.mts`, see `docs/design/README.md`)
+- [ ] Reports only: follows `docs/design/report-dashboards.md` and its section 11 done list
 - [ ] All user-facing text in Vietnamese from the glossary; no hard-coded strings outside the i18n files
 - [ ] No secrets, real data or customer names in the diff
 - [ ] Architect approved (the only review that counts)

@@ -7,7 +7,9 @@ import { MONEY_COMPARE_SERIES, moneyChartSeries } from "@/features/owner-overvie
 import { OWN_SERIES, TEAM_CHART_SERIES } from "@/features/commission/series";
 import { PAYROLL_SERIES } from "@/features/payroll/overview-series";
 import { TREND_SERIES as SALES_TREND_SERIES } from "@/features/sales-dashboard/series";
+import { DISCOUNT_TYPE_SERIES, REFERRAL_SERIES } from "@/features/promotion-reports/series";
 import { STUDENT_CHART_SERIES } from "@/features/student-reports/series";
+import { STUDENTS_COMPARE_SERIES, STUDENTS_TREND_SERIES } from "@/features/owner-overview/students-series";
 import { PATTERN_CLASS, type ChartColor, type ChartPattern } from "./chart-style";
 
 // Issue #331 (docs/specs/reports.md sections 9 and 11.7): the colour tokens differ from each other by only
@@ -20,6 +22,9 @@ const CHARTS: Record<string, readonly Cfg[]> = {
   "owner money overview: refunds and discounts": moneyChartSeries("adjustments"),
   "owner money overview: balances": moneyChartSeries("balances"),
   "owner money overview: branch comparison": MONEY_COMPARE_SERIES,
+  "owner students overview: branch comparison": STUDENTS_COMPARE_SERIES,
+  "promotion report: discounts by type": DISCOUNT_TYPE_SERIES,
+  "promotion report: referral steps": REFERRAL_SERIES,
 };
 
 // Report dashboards (docs/specs/reports.md sections 6 and 9, #382 phase 2): a trend is a TrendLine, whose series differ by
@@ -32,6 +37,8 @@ const LINE_CHARTS: Record<string, readonly LineCfg[]> = {
   "commission overview (own)": OWN_SERIES,
   "pay report": PAY_TREND_SERIES,
   "student report": STUDENT_CHART_SERIES,
+  // The trend lines of the students overview (#157) are lines: their bar patterns (used in the branch comparison) do not apply here.
+  "owner students overview: trend": STUDENTS_TREND_SERIES.map((s) => ({ color: s.color, pattern: "solid" as const, line: s.line, marker: s.marker })),
 };
 
 // Sales dashboard (#388): columns of revenue with the target as a dashed line. Both are solid (patterns are for the second and
@@ -76,6 +83,9 @@ describe("trend line series", () => {
 // (no bar of its own), is solid.
 const DASHBOARD_BAR_CHARTS: Record<string, readonly Cfg[]> = {
   "cash report": CASH_CHART_SERIES,
+  "promotion report: discounts by type": DISCOUNT_TYPE_SERIES,
+  "promotion report: referral steps": REFERRAL_SERIES,
+  "owner students overview: branch comparison": STUDENTS_COMPARE_SERIES,
 };
 describe("dashboard bar series", () => {
   it.each(Object.entries(DASHBOARD_BAR_CHARTS))("%s: the first series is solid, a later one carries a pattern", (_name, series) => {

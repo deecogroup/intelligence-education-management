@@ -17,6 +17,7 @@ The demo is a static snapshot of the seeded app (decision record [0015](../decis
 - **Design-only screens (proposals, not in the app yet):** `scripts/design/demo-consent.mts` writes static pages for "Rút lại đồng ý" (#175, ADR 0010 section 5) under `/design/175/` and `build-demo.mts` adds them to the site; the landing page links to them and each page has a menu of the others. They are listed in `DESIGN_ONLY_PAGES` in `scripts/design/demo-routes.mts`, use only fake names ("(Mẫu)") and are removed when the real screens ship. The Vietnamese text is in one table (`COPY`) at the top of the script, which moves to `messages/vi.json` when the screens are built.
 - **Owner approvals ("Cần duyệt", #163, #497):** the real screens `/staff/approvals/m` and `/staff/approvals/m/:type/:id` now show every kind (discount, refund, pay statement, commission statement, promotion draft). `scripts/design/demo-owner-approvals.mts` (workflow step after the manual discounts, throwaway database only, refuses a non-localhost database, safe to run again) adds a waiting refund, puts the seed's second payroll period in review, adds a draft commission statement of a past month and relies on the seed's draft promotion. The old design-only pages under `/design/163/` are retired; `/design/163/inbox` redirects to the real list. The decision dialogs (amount, note, refund method) are not routes, so PR screenshots show them.
 - **Room booking date and time (design only, #477 item 1):** `/design-system/room-booking` shows the booking form of the room calendar twice: today's two `datetime-local` fields and the proposal with the app's `DateInput` and `TimeInput` (one "Ngày" field, "Giờ bắt đầu" and "Giờ kết thúc" in 24-hour `HH:mm`). It uses the real components; `calendar-view.tsx` is not changed until the owner approves. Pictures: `screens/room-booking-date-time-desktop.png` and `-phone.png`. Listed in `PUBLIC_PAGES`; remove it (and the link on `/design-system`) when the real form ships.
+- **Demo-only data, #157:** `scripts/design/demo-owner-overview.mts` (a workflow step before the crawl, throwaway database only, refuses a non-local database, safe to run again) adds a year of fake students, renewals that ended renewed, lost or open, leavers with reasons, leads by source, monthly targets and payments, so the owner's "Học viên và tăng trưởng" screen has history in the demo. The shared seed and the tests are not touched.
 - **Data export demo row:** `scripts/design/demo-data-export.mts` (workflow step, throwaway database only) adds one ready export next to the seed's failed one, so Settings → Data export (`/staff/settings/data-export`) shows a "Sẵn sàng" row. The download button and the request button do nothing in the static demo, by design.
 - **Which screens:** the allow-list is `scripts/design/demo-routes.mts`. A new screen appears once a link reaches it from a seed page and it has seed data; excluded on purpose: dev tools, API and downloads, signed links, audit log, security and account screens, the import wizard.
 - **Safety:** only `pnpm db:seed` data, no secrets in the workflow, no cookies stored. The build fails if the site contains a session cookie, the seed password, a one-time code, an environment value, an e-mail address outside `*.example`, a phone number outside the fake `0100` range or a form pointing off-site. If the smoke test fails with scripts on, the site is rebuilt as plain HTML (links only) and the job logs a warning.
@@ -245,6 +246,15 @@ Reports lead with a summary and a chart; each chart has a table or list alternat
 <tr>
 <td valign="top"><img src="screens/owner-overview-money-desktop.png" width="640" alt="Owner money overview at 1280 px"></td>
 <td valign="top"><img src="screens/owner-overview-money-phone.png" width="240" alt="Owner money overview at 375 px"></td>
+</tr>
+</table>
+
+**Business performance, students and growth (second tab of "Hiệu quả kinh doanh"): seven student tiles (đang học, ghi danh mới, gia hạn, ngừng học, tỷ lệ gia hạn, thời gian học, doanh thu / học viên) and three growth tiles (học viên tiềm năng, chuyển đổi, tiến độ chỉ tiêu), each with change against last month and last year; 12-month trend with three line styles, leavers by reason, branch comparison, leads and conversion by source, sales against target per branch; every tile and bar opens its list; table folded below.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/owner-overview-students-desktop.png" width="640" alt="Owner students and growth overview at 1280 px"></td>
+<td valign="top"><img src="screens/owner-overview-students-phone.png" width="240" alt="Owner students and growth overview at 375 px"></td>
 </tr>
 </table>
 
