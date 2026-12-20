@@ -1371,6 +1371,9 @@ describe("SECURITY DEFINER inventory", () => {
       // password_reset_request. Anonymous: the throttled request (files a password_reset
       // staff_message for an active login only), the link check, the redeem (credential, sessions)
       // and the cleanup; system: the worker's minter.
+      // 0155 (#161): the owner alerts job's per-branch measures (system actor only, 42501 otherwise);
+      // aggregates to the job, never to a signed-in user; read-only.
+      "app_owner_alert_measures(p_today date, p_class_days_ahead integer)",
       "app_password_reset_check(p_token_hash text)",
       "app_password_reset_cleanup()",
       "app_password_reset_mint(p_staff_message_id uuid, p_token_hash text)",
@@ -1580,6 +1583,10 @@ describe("SECURITY DEFINER inventory", () => {
       // query, put back). Not executable by the app.
       "leave_request_withdraw_notify()",
       "lesson_report_relink()",
+      // 0155 (#161): trigger on a new owner alert; owner_alert.opened notifications (ids only) to the
+      // owners, the branch managers of the alert's branch and, when allowed, its accountants. Not
+      // executable by the app.
+      "owner_alert_notify()",
       "resolve_tenant(p_subdomain text)",
       // 0086 (#76): the busy slot of a booked room booking's teacher.
       "room_booking_busy_sync()",

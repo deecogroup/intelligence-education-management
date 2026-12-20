@@ -362,7 +362,7 @@ test("AC3: the Excel download has the file name pattern, the three sheets and no
     "Quay lại học",
     "Mã học viên",
     "Ngày bắt đầu",
-    "Ngày nghỉ",
+    "Ngày ngừng học",
     "Ngày quay lại",
     "Chưa ghi lý do",
   ])

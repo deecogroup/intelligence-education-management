@@ -1118,12 +1118,13 @@ describe("rollback of 0087 (drizzle/down/0087_pay_and_waiting_lists.sql)", () =>
       await tx.unsafe(DOWN_0087);
       const down = await state(tx);
       await tx.unsafe(UP_0087);
-      const up = await state(tx);
       await tx.unsafe(REAPPLY_0089);
+      // After the whole chain is back: 0155 (#161) adds payroll_period_owner_select to 0087's policies.
+      const up = await state(tx);
       return { before, down, up };
     });
     if (out instanceof Error) throw out;
-    expect(out.before).toEqual({ tables: 5, fns: 15, policies: 27 });
+    expect(out.before).toEqual({ tables: 5, fns: 15, policies: 28 });
     expect(out.down).toEqual({ tables: 0, fns: 0, policies: 0 });
     expect(out.up).toEqual(out.before);
   });

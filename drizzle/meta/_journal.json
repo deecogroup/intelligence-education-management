@@ -848,6 +848,13 @@
       "when": 1797200000000,
       "tag": "0154_consent_withdrawal",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1797280000000,
+      "tag": "0155_owner_alerts",
+      "breakpoints": true
     }
   ]
 }

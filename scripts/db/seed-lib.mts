@@ -215,6 +215,19 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
     // The attendance save's part (#125; 0082): a withheld make-up decision per branch, written as
     // the system actor (as app_makeup_credit_sync_marks writes it, run here as the owner role).
     await withSystemActor(t.id, (tx) => seedMakeupWithheld(tx, t), db);
+    // The owner alerts job's part (#161; 0155): the seeded classes under their minimum at each
+    // branch and the approvals waiting in the owner's inbox, opened as the job opens them (system
+    // actor; the insert notifies the owner and the branch managers, ids only).
+    await withSystemActor(
+      t.id,
+      (tx) =>
+        tx.execute(sql`insert into owner_alert (tenant_id, branch_id, kind, opened_on, last_seen_on)
+          select ${t.id}::uuid, b.id, 'class_under_minimum', app_tenant_today(), app_tenant_today()
+            from unnest(${`{${t.branches.map((b) => b.id).join(",")}}`}::uuid[]) as b(id)
+          union all
+          select ${t.id}::uuid, null, 'approvals_waiting', app_tenant_today(), app_tenant_today()`),
+      db,
+    );
     // Sign-in rows are written as the sign-in flow writes them: before anyone is signed in
     // (one_time_code is closed to signed-in contexts, session to other users' contexts).
     await withTenant(

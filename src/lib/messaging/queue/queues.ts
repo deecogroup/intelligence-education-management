@@ -87,6 +87,17 @@ export const REFERRAL_REWARD_CRON = "*/5 * * * *";
 export const REFERRAL_REWARD_BATCH = 500;
 
 /**
+ * Scheduled daily (issue #161, ADR 0019, architecture.md "Migrated: owner alerts"), only while FEATURE_OWNER_ALERTS is on:
+ * per active tenant, as the system actor, measures each branch (app_owner_alert_measures), compares the measures with the
+ * center's alert thresholds (pure rules) and opens, refreshes or clears the owner_alert rows; opening one notifies. No
+ * job data.
+ */
+export const OWNER_ALERTS_QUEUE = "owner.alerts";
+/** 06:30 in OWNER_ALERTS_TZ: after the night's overdue, make-up and renewal syncs (00:30 to 00:45), before the office opens; "today" is each center's own. */
+export const OWNER_ALERTS_CRON = "30 6 * * *";
+export const OWNER_ALERTS_TZ = "Asia/Ho_Chi_Minh";
+
+/**
  * Scheduled every five minutes (issue #183, ADR 0016): raises an alert when a center has too many
  * failed messages in the last hour or the oldest due delivery job has waited too long. No job
  * data; it reads counts and ages only and sends nothing to families.
@@ -267,6 +278,14 @@ export const QUEUES = {
     retryLimit: 0,
     expireInSeconds: 600,
     deleteAfterSeconds: 24 * 3600,
+  },
+  [OWNER_ALERTS_QUEUE]: {
+    policy: "singleton",
+    // Like the renewal sync: one retry after 5 minutes; the sync is idempotent (one open row per condition).
+    retryLimit: 1,
+    retryDelay: 300,
+    expireInSeconds: 1800,
+    deleteAfterSeconds: 7 * 24 * 3600,
   },
   [SCHEDULE_NOTICES_QUEUE]: {
     policy: "singleton",

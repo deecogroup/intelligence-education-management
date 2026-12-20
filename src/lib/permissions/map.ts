@@ -339,6 +339,14 @@ export const PERMISSION_RESOURCES = [
    */
   "owner_approvals",
   /**
+   * Owner alerts (issue #161, migration 0155, ADR 0019; behind FEATURE_OWNER_ALERTS): the alert panel on the overview, the
+   * bell item and Settings → Cảnh báo. Read: the owner every alert, branch managers the alerts of their branches (never
+   * the center-wide approvals alert); accountants their branches' alerts only while `alerts.accountant_access` is on, a
+   * setting the pure map cannot know, so their entry says "may be allowed" and `listOpenOwnerAlerts` refuses (audited
+   * 403) while it is off. HR, sales and teachers: none. Write (the settings screen): the owner only.
+   */
+  "owner_alerts",
+  /**
    * Monthly sales targets (issue #150, defaults rows 34, 67, 141, 186-188). Read: owner all, branch
    * managers and accountants their branches (row 186), sales only their own (pass `subjectUserId`).
    * Write = set, change, clear: the owner; branch managers of the branch only when
@@ -716,6 +724,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   commission_statement_approval: { read: OWNER_ONLY, write: OWNER_ONLY },
   // Issue #163: see the resource's comment.
   owner_approvals: { read: OWNER_ONLY, write: OWNER_ONLY },
+  owner_alerts: { read: { owner: "all", branch_manager: "branch", accountant: "branch" }, write: OWNER_ONLY },
   sales_targets: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },
     write: { owner: "all", branch_manager: "branch" },
