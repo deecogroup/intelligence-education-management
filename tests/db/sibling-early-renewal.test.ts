@@ -199,8 +199,14 @@ describe("app_promotion_conditions: current enrolment (AC2, row 337)", () => {
       const none = await conditions(tx, s);
       const open = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05" }); // sessions, no end date
       const openOnly = await conditions(tx, s);
-      // Month course of 3 months started so that it ends in 10 days.
-      const [{ start }] = await rows<{ start: string }>(tx, sql`select ((${plusDays(t, 11)}::date - interval '3 months')::date)::text as start`);
+      // Month course of 3 months started about 3 months ago. Month arithmetic clamps at month end, so the
+      // end date is derived from the chosen start the way the product does (start + 3 months - 1 day),
+      // not assumed to be exactly today + 10; it always falls between today + 8 and today + 10.
+      const [{ start, ends }] = await rows<{ start: string; ends: string }>(
+        tx,
+        sql`select s::text as start, ((s + interval '3 months')::date - 1)::text as ends
+              from (select (${plusDays(t, 11)}::date - interval '3 months')::date as s) x`,
+      );
       const month = await addEnrolment(tx, { studentId: s, branchId: B2, courseId: MONTHS.id, start });
       const monthOnly = await conditions(tx, s);
       const soon = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05", end: plusDays(t, 4) });
@@ -208,11 +214,13 @@ describe("app_promotion_conditions: current enrolment (AC2, row 337)", () => {
       const past = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05", end: plusDays(t, -1) });
       const withPast = await conditions(tx, s);
       const later = await conditions(tx, s, plusDays(t, 5)); // as of a later day: the month course
-      return { t, open, month, soon, past, none, openOnly, monthOnly, both, withPast, later };
+      return { t, ends, open, month, soon, past, none, openOnly, monthOnly, both, withPast, later };
     });
     expect(r.none[0]).toMatchObject({ current_enrolment_id: null, current_ends_on: null, as_of: r.t });
     expect(r.openOnly[0].current_enrolment_id).toBeNull();
-    expect(r.monthOnly[0]).toMatchObject({ current_enrolment_id: r.month, current_ends_on: plusDays(r.t, 10) });
+    expect(r.monthOnly[0]).toMatchObject({ current_enrolment_id: r.month, current_ends_on: r.ends });
+    // Ordering below relies on the month course ending after the 'soon' enrolment (today + 4) but not before today + 5.
+    expect(r.ends >= plusDays(r.t, 8) && r.ends <= plusDays(r.t, 10)).toBe(true);
     expect(r.both[0]).toMatchObject({ current_enrolment_id: r.soon, current_ends_on: plusDays(r.t, 4) });
     expect(r.withPast[0].current_enrolment_id).toBe(r.soon);
     expect(r.later[0]).toMatchObject({ current_enrolment_id: r.month, as_of: plusDays(r.t, 5) });
