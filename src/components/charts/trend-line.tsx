@@ -82,6 +82,39 @@ export function axisTicks(max: number): number[] {
   return Array.from({ length: TICKS + 1 }, (_, i) => (max * (TICKS - i)) / TICKS);
 }
 
+/** Smallest vertical distance between two printed values of the highlighted month, in percent of the plot height
+ * (about 19 px on a phone, 26 px on a desktop: one 16 px label plus a little air). */
+export const VALUE_GAP = 10;
+
+/**
+ * Where the values of the highlighted month are printed. A value normally sits just above its marker; when series are
+ * close, the labels would sit on top of each other, so they are stacked: the lowest marker keeps its place and each
+ * next one is moved up until it clears the one below by `gap`. The order (top to bottom) always follows the values.
+ * Returns the top position (percent from the top of the plot) per key.
+ */
+export function stackValueTops(items: readonly { key: string; top: number }[], gap = VALUE_GAP): Map<string, number> {
+  const out = new Map<string, number>();
+  let limit = Infinity;
+  [...items].sort((a, b) => b.top - a.top).forEach((it) => {
+    const top = Math.min(it.top, limit - gap);
+    out.set(it.key, top);
+    limit = top;
+  });
+  return out;
+}
+
+/** "T12" on a phone with many months loses its "T" so 12 labels stay apart at 11 px; the full month is in the link's accessible name. */
+function MonthLabel({ text }: { text: string }) {
+  const m = /^T(\d+)$/.exec(text);
+  if (!m) return <>{text}</>;
+  return (
+    <>
+      <span className="max-sm:hidden">T</span>
+      {m[1]}
+    </>
+  );
+}
+
 export function LegendLine({ s }: { s: TrendLineSeries }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
@@ -123,8 +156,8 @@ export function TrendLine({
           </li>
         ))}
       </ul>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-        <div className="relative h-48 w-14 lg:h-64 lg:w-16" aria-hidden>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1 sm:gap-x-2">
+        <div className="relative h-48 w-11 sm:w-14 lg:h-64 lg:w-16" aria-hidden>
           {ticks.map((t, i) => (
             <span key={i} className="absolute right-0 -translate-y-1/2 text-[11px] leading-none whitespace-nowrap text-muted-foreground tabular-nums" style={{ top: `${(i * 100) / TICKS}%` }}>
               {axisText(t)}
@@ -172,12 +205,13 @@ export function TrendLine({
             groups.map((g, i) => {
               const p = g.points.find((x) => x.seriesKey === s.key);
               if (!p || !g.current) return null;
+              const tops = stackValueTops(shown.flatMap((o) => { const q = g.points.find((x) => x.seriesKey === o.key); return q ? [{ key: o.key, top: topPercent(q.value, max) }] : []; }));
               // The value is printed over the highlighted month. At the first and last column it is anchored to the
               // plot edge instead of centred, so it never sticks out of the chart whatever the font's text width.
               const edge = i === 0 ? "start" : i === n - 1 ? "end" : "centre";
               const left = edge === "start" ? (i * 100) / n : edge === "end" ? ((i + 1) * 100) / n : columnCentre(i, n);
               const shift = edge === "start" ? "0%" : edge === "end" ? "-100%" : "-50%";
-              const style: CSSProperties = { left: `${left}%`, top: `${topPercent(p.value, max)}%`, transform: `translate(${shift}, calc(-100% - 0.5rem))`, maxWidth: "100%" };
+              const style: CSSProperties = { left: `${left}%`, top: `${tops.get(s.key) ?? topPercent(p.value, max)}%`, transform: `translate(${shift}, calc(-100% - 0.5rem))`, maxWidth: "100%" };
               return (
                 <span key={`${s.key}-${g.key}-value`} aria-hidden className="absolute rounded-sm bg-card/90 px-1 text-xs font-semibold whitespace-nowrap tabular-nums" style={style} data-testid={`${testId}-value-${s.key}-${g.key}`}>
                   {p.valueText}
@@ -191,7 +225,7 @@ export function TrendLine({
           {groups.map((g) => {
             const inner = (
               <>
-                <span className={cn("text-xs tabular-nums", g.current ? "font-semibold text-foreground" : "text-muted-foreground")}>{g.shortLabel}</span>
+                <span className={cn("text-[11px] tracking-tighter tabular-nums sm:text-xs sm:tracking-normal", g.current ? "font-semibold text-foreground" : "text-muted-foreground")}>{n > 8 ? <MonthLabel text={g.shortLabel} /> : g.shortLabel}</span>
                 {g.note ? <span className="sr-only">{g.note}</span> : null}
               </>
             );

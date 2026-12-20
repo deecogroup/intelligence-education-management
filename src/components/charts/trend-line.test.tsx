@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { axisTicks, linePoints, lineSegments, TrendLine, type TrendLineGroup, type TrendLineSeries } from "./trend-line";
+import { axisTicks, linePoints, lineSegments, stackValueTops, VALUE_GAP, TrendLine, type TrendLineGroup, type TrendLineSeries } from "./trend-line";
 import { columnCentre, niceMax, topPercent } from "./scale";
 
 describe("scale helpers for lines", () => {
@@ -93,5 +93,32 @@ describe("TrendLine", () => {
     const out = html([group("1", 10, 2)]);
     expect(out).not.toContain("<polyline");
     expect(out).toContain('data-testid="t-point-a-1"');
+  });
+});
+
+describe("TrendLine at phone width (12 months)", () => {
+  const twelve = Array.from({ length: 12 }, (_, i) => group(String(i + 1), 10 + i, 9 + i, { current: i === 11 }));
+  it("renders all 12 month labels as links, each at 11 px with the full month in the accessible name", () => {
+    const out = html(twelve);
+    expect(out.match(/data-testid="m-\d+"/g)).toHaveLength(12);
+    expect(out.match(/aria-label="Tháng \d+: /g)).toHaveLength(12);
+    // Phone: 11 px tight labels (sm and up: 12 px); narrow axis column and gap so the plot keeps its width.
+    expect(out.match(/text-\[11px\] tracking-tighter/g)).toHaveLength(12);
+    expect(out.match(/<span class="max-sm:hidden">T<\/span>/g)).toHaveLength(12);
+    expect(out).toContain("w-11 sm:w-14");
+    expect(out).toContain("gap-x-1 sm:gap-x-2");
+  });
+  it("stacks the values of the highlighted month when the series are close", () => {
+    const tops = stackValueTops([{ key: "a", top: 30 }, { key: "b", top: 32 }, { key: "c", top: 31 }]);
+    expect(tops.get("b")).toBe(32);
+    expect(tops.get("c")).toBe(32 - VALUE_GAP);
+    expect(tops.get("a")).toBe(32 - 2 * VALUE_GAP);
+    expect(stackValueTops([{ key: "a", top: 10 }, { key: "b", top: 60 }]).get("a")).toBe(10);
+  });
+  it("prints the highlighted values at distinct heights", () => {
+    const out = html(twelve);
+    const tops = ["a", "b"].map((k) => out.match(new RegExp(`top:([\\d.]+)%[^"]*"[^>]*data-testid="t-value-${k}-12"`))?.[1]);
+    expect(tops.every(Boolean)).toBe(true);
+    expect(Math.abs(Number(tops[0]) - Number(tops[1]))).toBeGreaterThanOrEqual(VALUE_GAP);
   });
 });
