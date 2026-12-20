@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { Brand } from "@/components/shells/brand";
 import { TenantThemeScope, TenantThemeStyle } from "@/components/theme/tenant-theme-scope";
@@ -93,9 +92,6 @@ export default async function DesignSystemPage() {
 
       <Section title={t("sections.dateTime")}>
         <DateTimeDemo />
-        <Link href="/design-system/room-booking" className="text-sm underline underline-offset-4">
-          {t("roomBooking.link")}
-        </Link>
       </Section>
 
       <Section title={t("sections.badges")}>

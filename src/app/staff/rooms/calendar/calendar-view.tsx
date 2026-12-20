@@ -9,10 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { DateInput } from "@/components/ui/date-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { TimeInput } from "@/components/ui/time-input";
 import { toast } from "@/components/ui/toaster";
 import { ROOM_BOOKING_PURPOSES } from "@/db/schema";
 import { TEACHER_BUSY_WARNING, type RoomBookingView, type RoomCalendar, type RoomCalendarItem, type RoomClashItem, type RoomCalendarRoom } from "@/features/room-bookings/types";
@@ -436,8 +438,16 @@ function BookingForm({
     : defaultTimes(week, timeZone);
   const [roomId, setRoomId] = useState(booking?.roomId ?? rooms[0]?.id ?? "");
   const [purpose, setPurpose] = useState<string>(booking?.purpose ?? ROOM_BOOKING_PURPOSES[0]);
-  const [start, setStart] = useState(initial.start);
-  const [end, setEnd] = useState(initial.end);
+  // Date and times are separate fields; start/end stay 'YYYY-MM-DDTHH:mm' strings for the rest of the form.
+  // A booking that ends on another day than it starts keeps its own end date field; otherwise the end date follows the start date.
+  const [date, setDate] = useState(initial.start.slice(0, 10));
+  const [startTime, setStartTime] = useState(initial.start.slice(11));
+  const [endDateOwn, setEndDateOwn] = useState(initial.end.slice(0, 10));
+  const [endTime, setEndTime] = useState(initial.end.slice(11));
+  const separateEndDate = initial.end.slice(0, 10) !== initial.start.slice(0, 10);
+  const endDate = separateEndDate ? endDateOwn : date;
+  const start = `${date}T${startTime}`;
+  const end = `${endDate}T${endTime}`;
   const [teacherId, setTeacherId] = useState(booking?.teacherId ?? "none");
   const [error, setError] = useState<AppError | null>(null);
   const room = rooms.find((r) => r.id === roomId);
@@ -445,7 +455,7 @@ function BookingForm({
   const shown = new Set(["roomId", "purpose", "startsAt", "endsAt", "peopleCount", "teacherId", "note"]);
   const clashes = error?.code === "room_bookings.clash" ? ((error.details?.clashes as RoomClashItem[] | undefined) ?? []) : null;
   const generalError = error && !clashes && (!error.fields || Object.keys(error.fields).some((f) => !shown.has(f)));
-  const closedStart = closedDays.includes(start.slice(0, 10));
+  const closedStart = closedDays.includes(date);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -535,13 +545,23 @@ function BookingForm({
             </SelectContent>
           </Select>,
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {field("startsAt", t("startsAt"), <Input id={`${ids}-startsAt`} type="datetime-local" step={60} required value={start} onChange={(e) => setStart(e.target.value)} {...invalid("startsAt")} />)}
-          {field("endsAt", t("endsAt"), <Input id={`${ids}-endsAt`} type="datetime-local" step={60} required value={end} onChange={(e) => setEnd(e.target.value)} {...invalid("endsAt")} />)}
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`${ids}-date`}>{t("date")}</Label>
+          <DateInput id={`${ids}-date`} required value={date} onValueChange={setDate} data-testid="booking-date" {...(fieldError("startsAt") ? { "aria-invalid": true } : {})} />
         </div>
+        <div className="grid grid-cols-2 gap-4">
+          {field("startsAt", t("startTime"), <TimeInput id={`${ids}-startsAt`} required value={startTime} onValueChange={setStartTime} data-testid="booking-start" {...invalid("startsAt")} />)}
+          {field("endsAt", t("endTime"), <TimeInput id={`${ids}-endsAt`} required value={endTime} onValueChange={setEndTime} data-testid="booking-end" {...invalid("endsAt")} />)}
+        </div>
+        {separateEndDate && (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${ids}-endDate`}>{t("endDate")}</Label>
+            <DateInput id={`${ids}-endDate`} required value={endDateOwn} onValueChange={setEndDateOwn} data-testid="booking-end-date" />
+          </div>
+        )}
         {closedStart && (
           <p className="rounded-md bg-warning/15 px-3 py-2 text-sm" data-testid="booking-closed-warning">
-            {t("closedWarning", { date: formatDate(start.slice(0, 10)) })}
+            {t("closedWarning", { date: formatDate(date) })}
           </p>
         )}
         {field(
