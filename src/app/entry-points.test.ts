@@ -100,6 +100,7 @@ const PUBLIC_PAGES: Record<string, string> = {
   "login/invite/[token]/page.tsx": "staff invitation landing: the token is the credential; GET only reads the link's state (ADR 0004 §10)",
   "portal/sign-in/page.tsx": "portal sign-in page (ADR 0010)",
   "design-system/page.tsx": "static component gallery, no data",
+  "design-system/room-booking/page.tsx": "static design proposal, no data",
   "dev/outbox/page.tsx": "development and test only: notFound() unless isDevLike()",
   "l/[token]/page.tsx": "signed portal link landing: the token is the credential, no database call (ADR 0010 §4)",
 };
