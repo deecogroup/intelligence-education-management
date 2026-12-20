@@ -1,6 +1,7 @@
 # 0019 – Owner alerts: measured by a system-only definer, decided in TypeScript
 
-**Status:** Proposed (architect, 2026-12-19, issue #161). The business defaults it builds on
+**Status:** Accepted by the architect on 2026-12-20, under the owner's delegation of technical
+decisions (proposed 2026-12-19, issue #161; built as written in PR #508). The business defaults it builds on
 (`defaults.md` rows 72 and 388-390: which alerts, thresholds, recipients, rhythm) are open with the
 owner; changing them changes settings and the rules file, not this record.
 
