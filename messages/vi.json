@@ -8881,7 +8881,8 @@
       "label": "Các phần của hiệu quả kinh doanh",
       "money": "Tiền và doanh thu",
       "students": "Học viên và tăng trưởng",
-      "compare": "So sánh chi nhánh"
+      "compare": "So sánh chi nhánh",
+      "teaching": "Giảng dạy và phụ huynh"
     },
     "students": {
       "subtitle": "Học viên và tăng trưởng theo tháng, so với tháng trước và cùng kỳ năm trước",
@@ -9140,12 +9141,24 @@
         "revenuePerActive": "Doanh thu / học viên",
         "leads": "Học viên tiềm năng",
         "conversion": "Tỷ lệ chuyển đổi",
-        "salesProgress": "Tiến độ chỉ tiêu"
+        "salesProgress": "Tiến độ chỉ tiêu",
+        "fillRate": "Tỷ lệ lấp đầy",
+        "roomUsage": "Tỷ lệ sử dụng phòng",
+        "attendanceRate": "Tỷ lệ chuyên cần",
+        "cancelled": "Buổi học bị hủy",
+        "substituted": "Buổi học có giáo viên dạy thay",
+        "sameDayReports": "Báo cáo buổi học trong ngày",
+        "makeupOutstanding": "Lượt học bù chưa dùng",
+        "makeupExpired": "Lượt học bù hết hạn",
+        "portalSignIns": "Tài khoản đã đăng nhập cổng thông tin",
+        "consentRate": "Đã có xác nhận đồng ý"
       },
       "sectionNames": {
         "money": "Tiền và doanh thu",
         "students": "Học viên",
-        "growth": "Tăng trưởng"
+        "growth": "Tăng trưởng",
+        "teaching": "Giảng dạy",
+        "parents": "Phụ huynh"
       },
       "chart": {
         "title": "Xếp hạng chi nhánh: {figure}",
@@ -9179,6 +9192,291 @@
         "best": "Tốt nhất ở",
         "worst": "Kém nhất ở"
       }
+    },
+    "teaching": {
+      "subtitle": "Giảng dạy và phụ huynh theo tháng, so với tháng trước và cùng kỳ năm trước",
+      "scope": "Chi nhánh bạn quản lý: {branch}",
+      "provisional": "Tạm tính",
+      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "noData": "–",
+      "filters": {
+        "month": "Tháng",
+        "monthOption": "Tháng {month}/{year}",
+        "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+      },
+      "sections": {
+        "teaching": "Giảng dạy",
+        "parents": "Phụ huynh"
+      },
+      "kpi": {
+        "fillRate": "Tỷ lệ lấp đầy",
+        "roomUsage": "Tỷ lệ sử dụng phòng",
+        "attendanceRate": "Tỷ lệ chuyên cần",
+        "cancelled": "Buổi học bị hủy",
+        "substituted": "Buổi học có giáo viên dạy thay",
+        "sameDayReports": "Báo cáo buổi học trong ngày",
+        "makeupOutstanding": "Lượt học bù chưa dùng",
+        "makeupExpired": "Lượt học bù hết hạn",
+        "portalSignIns": "Tài khoản đã đăng nhập cổng thông tin",
+        "consentRate": "Đã có xác nhận đồng ý",
+        "tileName": "{label}: {value}",
+        "previousZero": "Kỳ trước: 0",
+        "previousNone": "Kỳ trước: —",
+        "srPreviousZero": "Tháng trước: 0",
+        "srPreviousNone": "Tháng trước chưa có số liệu",
+        "srFlat": "Không đổi so với tháng trước",
+        "srUp": "Tăng {amount} ({percent}%) so với tháng trước",
+        "srDown": "Giảm {amount} ({percent}%) so với tháng trước",
+        "srUpPoints": "Tăng {amount} điểm phần trăm so với tháng trước",
+        "srDownPoints": "Giảm {amount} điểm phần trăm so với tháng trước",
+        "srUpMonths": "Tăng {amount} tháng so với tháng trước",
+        "srDownMonths": "Giảm {amount} tháng so với tháng trước",
+        "deltaPoints": "{sign}{value} điểm",
+        "deltaMonths": "{sign}{value} tháng",
+        "flatPoints": "0 điểm",
+        "flatMonths": "0 tháng",
+        "yoyUp": "Cùng kỳ: +{percent}%",
+        "yoyDown": "Cùng kỳ: −{percent}%",
+        "yoyFlat": "Cùng kỳ: không đổi",
+        "yoyZero": "Cùng kỳ: 0",
+        "yoyNone": "Cùng kỳ: —",
+        "yoyPoints": "Cùng kỳ: {sign}{value} điểm",
+        "yoyMonths": "Cùng kỳ: {sign}{value} tháng",
+        "srYoyUp": "Tăng {amount} ({percent}%) so với cùng kỳ năm trước",
+        "srYoyDown": "Giảm {amount} ({percent}%) so với cùng kỳ năm trước",
+        "srYoyFlat": "Không đổi so với cùng kỳ năm trước",
+        "srYoyZero": "Cùng kỳ năm trước: 0",
+        "srYoyNone": "Cùng kỳ năm trước chưa có số liệu",
+        "srYoyPoints": "{direction} {amount} điểm phần trăm so với cùng kỳ năm trước",
+        "srYoyMonths": "{direction} {amount} tháng so với cùng kỳ năm trước",
+        "up": "Tăng",
+        "down": "Giảm"
+      },
+      "units": {
+        "points": "điểm",
+        "percentValue": "{value}%",
+        "countValue": "{count, number}"
+      },
+      "sparkSummary": "{count} tháng gần nhất, từ {from} đến {to}",
+      "helpLabel": "Giải thích",
+      "empty": {
+        "title": "Chưa có số liệu giảng dạy",
+        "description": "Khi có buổi học, điểm danh hoặc lượt học bù, số liệu sẽ hiện ở đây. Bạn có thể chọn tháng khác ở bộ lọc.",
+        "action": "Xem lịch học"
+      },
+      "tiles": {
+        "portalSub": "{signIns, number} lượt đăng nhập trong tháng",
+        "consentSub": "{recorded, number}/{active, number} học viên đang học",
+        "noRoomRate": "Chưa có phòng học"
+      },
+      "panels": {
+        "rates": {
+          "title": "Tỷ lệ theo chi nhánh",
+          "all": "Toàn trung tâm",
+          "caption": "{name}, tháng {month}/{year}",
+          "value": "{part, number}/{whole, number} · {percent} %",
+          "valueHours": "{part, number}/{whole, number} giờ · {percent} %",
+          "label": "{scope}: {name}, {part, number} trên {whole, number}, {percent}%",
+          "labelHours": "{scope}: {name}, {part, number} giờ trên {whole, number} giờ, {percent}%",
+          "labelNone": "{scope}: {name}, chưa có số liệu",
+          "labelOpen": "{label}. Xem danh sách",
+          "none": "–",
+          "fillRate": {
+            "title": "Tỷ lệ lấp đầy",
+            "subtitle": "Học viên chính thức có mặt trong danh sách lớp / sĩ số tối đa, các buổi học của tháng {month}/{year}",
+            "help": "Với mỗi buổi học không bị hủy: số học viên chính thức của lớp vào ngày đó (học viên bảo lưu vẫn giữ chỗ; học viên học bù và học thử không tính) chia cho sĩ số tối đa của lớp, cộng dồn cả tháng. Tương đương số học viên trung bình mỗi buổi chia cho sĩ số trung bình. Buổi học sắp tới trong tháng hiện tại tính theo danh sách lớp hôm nay."
+          },
+          "roomUsage": {
+            "title": "Tỷ lệ sử dụng phòng",
+            "subtitle": "Giờ phòng được dùng / giờ phòng mở cửa, tháng {month}/{year}",
+            "help": "Giờ phòng được dùng là các buổi học có phòng và các lượt đặt phòng chưa hủy (mọi mục đích). Giờ mở cửa là số phòng nhân số ngày không đóng cửa của chi nhánh hoặc trung tâm, nhân số giờ mở cửa mỗi tuần (Cài đặt, quy định của trung tâm), chia 7. Có thể vượt 100%; thanh dài tối đa đến 100%."
+          },
+          "attendanceRate": {
+            "title": "Tỷ lệ chuyên cần",
+            "subtitle": "Có mặt hoặc đi trễ / tất cả lượt điểm danh, tháng {month}/{year}",
+            "help": "Lượt điểm danh “Có mặt” và “Đi trễ” chia cho tất cả lượt điểm danh của các buổi học trong tháng. “Vắng có phép” và “Vắng” đều tính là không đi học. Học viên học thử không tính, học viên học bù tính. Buổi chưa điểm danh không được tính."
+          },
+          "sameDayReports": {
+            "title": "Báo cáo buổi học trong ngày",
+            "subtitle": "Buổi có báo cáo lưu ngay trong ngày học / buổi đã qua ngày, tháng {month}/{year}",
+            "help": "Trong các buổi học của tháng đã kết thúc ngày học (buổi hôm nay chưa tính), tỷ lệ buổi có báo cáo buổi học được lưu lần đầu đúng ngày học theo múi giờ của trung tâm. Buổi chưa có báo cáo tính là chưa đúng hạn."
+          },
+          "consentRate": {
+            "title": "Đã có xác nhận đồng ý",
+            "subtitle": "Học viên đang học đã có xác nhận đồng ý / học viên đang học, đến cuối tháng {month}/{year}",
+            "help": "Trong các học viên đang học của tháng, tỷ lệ học viên có ít nhất một xác nhận đồng ý đã ghi nhận (đồng ý hoặc không đồng ý, bất kỳ nội dung nào) trước cuối tháng. Ngược lại với “Chưa có xác nhận đồng ý”. Toàn trung tâm tính mỗi học viên một lần."
+          }
+        },
+        "trend": {
+          "monthTiny": "T{month}",
+          "monthLabel": "Tháng {month}/{year}",
+          "pointLabel": "{series}: {count, number}",
+          "sessions": {
+            "title": "Buổi học bị hủy và có giáo viên dạy thay",
+            "subtitle": "12 tháng gần nhất",
+            "caption": "Buổi học bị hủy và buổi học có giáo viên dạy thay theo tháng, từ {from} đến {to}",
+            "help": "Buổi bị hủy không gồm buổi hủy do trung tâm hoặc chi nhánh đóng cửa (ghi riêng trong bảng số liệu). Buổi có giáo viên dạy thay là buổi trong tháng đã chọn giáo viên dạy thay. Cột đặc là buổi bị hủy, cột gạch chéo là buổi có giáo viên dạy thay. Ít hơn là tốt hơn."
+          },
+          "makeup": {
+            "title": "Lượt học bù",
+            "subtitle": "Chưa dùng cuối tháng và hết hạn trong tháng, 12 tháng gần nhất",
+            "caption": "Lượt học bù chưa dùng và hết hạn theo tháng, từ {from} đến {to}",
+            "help": "Chưa dùng là lượt học bù còn chờ (chưa dùng hoặc đã xếp lịch) vào cuối tháng, hoặc hiện tại với tháng hiện tại. Hết hạn là lượt hết hạn trong tháng. Cột đặc là chưa dùng, cột chấm là hết hạn. Ít hơn là tốt hơn."
+          },
+          "cellLabel": "{series}, {month}: {count, number}",
+          "cellLabelOpen": "{series}, {month}: {count, number}. Xem danh sách"
+        },
+        "branches": {
+          "title": "So sánh chi nhánh",
+          "subtitle": "Các tỷ lệ của tháng {month}/{year}",
+          "caption": "Các tỷ lệ theo chi nhánh, tháng {month}/{year}",
+          "cellLabel": "{series}, {scope}: {value}",
+          "cellLabelOpen": "{series}, {scope}: {value}. {note}",
+          "cellNone": "{series}, {scope}: chưa có số liệu"
+        }
+      },
+      "table": {
+        "show": "Xem bảng số liệu",
+        "caption": "Số liệu theo tháng: {scope}",
+        "scopeAll": "Toàn trung tâm",
+        "month": "Tháng",
+        "provisionalRow": "{month} ({provisional})",
+        "note": "Số hiện trong bảng là số đầy đủ. Tỷ lệ luôn tính từ các số cộng lại, không lấy trung bình tỷ lệ của từng chi nhánh. Tài khoản cổng thông tin và học viên học ở hai chi nhánh chỉ tính một lần trong toàn trung tâm, nên tổng các chi nhánh có thể lớn hơn.",
+        "cols": {
+          "sessions": "Số buổi học",
+          "avgStudents": "Học viên TB mỗi buổi",
+          "places": "Chỗ đã có",
+          "capacity": "Sĩ số tối đa",
+          "fillRate": "Tỷ lệ lấp đầy",
+          "roomHoursUsed": "Giờ phòng dùng",
+          "roomHoursOpen": "Giờ phòng mở",
+          "roomUsage": "Tỷ lệ sử dụng phòng",
+          "marks": "Lượt điểm danh",
+          "attended": "Có mặt hoặc trễ",
+          "attendanceRate": "Tỷ lệ chuyên cần",
+          "reportDays": "Buổi đã qua ngày",
+          "reportSameDay": "Có báo cáo trong ngày",
+          "sameDayReports": "Báo cáo trong ngày",
+          "cancelled": "Buổi bị hủy",
+          "cancelledClosure": "Hủy do đóng cửa",
+          "substituted": "Có giáo viên dạy thay",
+          "makeupOutstanding": "Học bù chưa dùng",
+          "makeupExpired": "Học bù hết hạn",
+          "portalAccounts": "Tài khoản đăng nhập",
+          "portalSignIns": "Lượt đăng nhập",
+          "active": "Học viên đang học",
+          "consentRecorded": "Đã có xác nhận",
+          "consentRate": "Đã có xác nhận đồng ý"
+        }
+      },
+      "help": {
+        "title": "Giải thích",
+        "tiles": [
+          {
+            "term": "Tháng và tạm tính",
+            "text": "Số liệu tính theo tháng dương lịch của trung tâm. Tháng hiện tại chưa kết thúc nên có chữ “Tạm tính” và còn thay đổi; các buổi học sắp tới trong tháng đã được tính."
+          },
+          {
+            "term": "Tỷ lệ và số trung bình",
+            "text": "Luôn tính từ các số cộng lại, không lấy trung bình tỷ lệ của từng chi nhánh. Khi số chia bằng 0, hiện “–”, không hiện 0%."
+          },
+          {
+            "term": "Tỷ lệ lấp đầy",
+            "text": "Số học viên chính thức trong danh sách lớp chia cho sĩ số tối đa, tính cho từng buổi học không bị hủy rồi cộng dồn cả tháng."
+          },
+          {
+            "term": "Tỷ lệ sử dụng phòng",
+            "text": "Giờ phòng được dùng (buổi học và lượt đặt phòng) chia cho giờ phòng mở cửa. Số giờ mở cửa mỗi tuần đặt trong Cài đặt. Có thể vượt 100%."
+          },
+          {
+            "term": "Tỷ lệ chuyên cần",
+            "text": "Lượt “Có mặt” và “Đi trễ” chia cho tất cả lượt điểm danh. Học viên học thử không tính."
+          },
+          {
+            "term": "Buổi học bị hủy, có giáo viên dạy thay",
+            "text": "Buổi hủy do đóng cửa không tính vào “Buổi học bị hủy” mà ghi riêng trong bảng số liệu. Ít hơn là tốt hơn."
+          },
+          {
+            "term": "Báo cáo buổi học trong ngày",
+            "text": "Trong các buổi đã qua ngày học, tỷ lệ buổi có báo cáo buổi học lưu lần đầu ngay trong ngày học."
+          },
+          {
+            "term": "Lượt học bù",
+            "text": "Chưa dùng: còn chờ vào cuối tháng. Hết hạn: hết hạn trong tháng. Ít hơn là tốt hơn."
+          },
+          {
+            "term": "Tài khoản đã đăng nhập cổng thông tin",
+            "text": "Số tài khoản phụ huynh hoặc học viên đã đăng nhập cổng thông tin ít nhất một lần trong tháng (bằng mã hoặc bằng liên kết trong tin nhắn). Tài khoản có con học ở hai chi nhánh tính ở cả hai chi nhánh và một lần trong toàn trung tâm. Bảng số liệu có thêm tổng số lượt đăng nhập."
+          },
+          {
+            "term": "Đã có xác nhận đồng ý",
+            "text": "Tỷ lệ học viên đang học đã có xác nhận đồng ý được ghi nhận, dù đồng ý hay không. Bấm vào số để xem học viên chưa có xác nhận."
+          }
+        ]
+      }
+    },
+    "teachingList": {
+      "title": "Giảng dạy và phụ huynh: danh sách",
+      "back": "Quay lại giảng dạy và phụ huynh",
+      "problem": "Đường dẫn không hợp lệ: chưa rõ danh sách nào cần mở. Hãy quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu.",
+      "kinds": {
+        "sessions": "Buổi học trong tháng",
+        "late": "Buổi học chưa có báo cáo trong ngày",
+        "cancelled": "Buổi học bị hủy",
+        "substituted": "Buổi học có giáo viên dạy thay",
+        "rooms": "Sử dụng phòng học",
+        "makeupOutstanding": "Lượt học bù chưa dùng",
+        "makeupExpired": "Lượt học bù hết hạn"
+      },
+      "scope": "Tháng {month}/{year}",
+      "scopeBranch": "Chi nhánh: {branch}",
+      "countSessions": "{count, number} buổi học",
+      "countRooms": "{count, number} phòng",
+      "countCredits": "{count, number} lượt học bù",
+      "none": "Không có dòng nào trong bộ lọc này.",
+      "truncated": "Chỉ hiện {count} dòng đầu tiên.",
+      "creditsNote": "Lượt học bù chưa dùng tính vào cuối tháng đã chọn (hoặc hiện tại với tháng hiện tại), nên trạng thái hiện nay có thể khác.",
+      "roomsNote": "Mỗi phòng đang dùng hoặc đã dùng trong tháng. Giờ mở cửa tính theo số giờ mở cửa mỗi tuần trong Cài đặt và các ngày không đóng cửa.",
+      "marks": {
+        "substitute": "Dạy thay",
+        "cancelled": "Đã hủy",
+        "closure": "Hủy do đóng cửa"
+      },
+      "report": {
+        "yes": "Có",
+        "no": "Không",
+        "notDue": "Chưa đến hạn"
+      },
+      "cols": {
+        "class": "Lớp",
+        "branch": "Chi nhánh",
+        "date": "Ngày",
+        "time": "Giờ",
+        "room": "Phòng",
+        "teacher": "Giáo viên",
+        "places": "Học viên / sĩ số",
+        "attended": "Có mặt / điểm danh",
+        "report": "Báo cáo trong ngày",
+        "roomName": "Phòng học",
+        "used": "Giờ đã dùng",
+        "open": "Giờ mở cửa",
+        "usage": "Tỷ lệ",
+        "code": "Mã học viên",
+        "student": "Học viên",
+        "missedOn": "Buổi đã vắng",
+        "status": "Trạng thái",
+        "expires": "Hạn dùng"
+      },
+      "creditStatus": {
+        "available": "Chưa dùng",
+        "scheduled": "Đã xếp lịch",
+        "used": "Đã học bù",
+        "expired": "Hết hạn",
+        "cancelled": "Đã hủy"
+      },
+      "hours": "{value} giờ",
+      "noData": "–",
+      "open": "Mở buổi học"
     }
   },
   "waitingList": {

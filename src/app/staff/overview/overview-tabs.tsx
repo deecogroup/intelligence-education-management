@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 export const OVERVIEW_SECTIONS = [
   { key: "money", path: "/staff/overview/money", action: "read", resource: "finance_reports" },
   { key: "students", path: "/staff/overview/students", action: "read", resource: "finance_reports" },
+  // Teaching and parents (issue #158): the same roles as the money figures.
+  { key: "teaching", path: "/staff/overview/teaching", action: "read", resource: "finance_reports" },
   // Branch comparison (issue #160): only for someone who holds the finance figures of two or more branches (defaults row 386).
   { key: "compare", path: "/staff/overview/compare", action: "read", resource: "finance_reports", minBranches: 2 },
 ] as const;

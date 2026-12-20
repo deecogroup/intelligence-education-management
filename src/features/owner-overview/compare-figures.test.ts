@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { COMPARE_FIGURES, DEFAULT_FIGURE, figureByKey, visibleFigures, type BranchFigures } from "./compare-figures";
 import { zeroMoney } from "./money-model";
 import { zeroFigures } from "./students-model";
+import { zeroTeaching } from "./teaching-model";
 
 const B = "b0000000-0000-4000-8000-00000000000b";
-const empty = (): BranchFigures => ({ money: zeroMoney(), students: zeroFigures(), overdueVnd: 0 });
+const empty = (): BranchFigures => ({ money: zeroMoney(), students: zeroFigures(), teaching: zeroTeaching(), overdueVnd: 0 });
 
 describe("COMPARE_FIGURES", () => {
   it("has unique keys, a direction and a label for every figure, and the default exists", () => {
@@ -20,7 +21,7 @@ describe("COMPARE_FIGURES", () => {
 
   it("marks leavers, refunds, discounts, overdue and outstanding as lower-is-better (defaults row 384)", () => {
     const lower = COMPARE_FIGURES.filter((f) => f.better === "lower").map((f) => f.key).sort();
-    expect(lower).toEqual(["discountVnd", "left", "outstandingVnd", "overdueVnd", "refundVnd"]);
+    expect(lower).toEqual(["cancelled", "discountVnd", "left", "makeupExpired", "makeupOutstanding", "outstandingVnd", "overdueVnd", "refundVnd", "substituted"]);
   });
 
   it("has no commission, pay or margin figure", () => {
@@ -58,6 +59,40 @@ describe("COMPARE_FIGURES", () => {
     expect(figureByKey("earnedVnd")!.drill("2026-11", B, 100)).toContain(B);
     expect(figureByKey("active")!.drill("2026-11", B, 3)).toContain("/staff/reports/students");
     expect(figureByKey("renewalRate")!.drill("2026-11", B, null)).toBeNull();
+  });
+
+  it("has the ten teaching and parents figures of #158 with their direction and unit (defaults row 396)", () => {
+    const sections = (s: string) => COMPARE_FIGURES.filter((f) => f.section === s).map((f) => f.key);
+    expect(sections("teaching")).toEqual(["fillRate", "roomUsage", "attendanceRate", "cancelled", "substituted", "sameDayReports", "makeupOutstanding", "makeupExpired"]);
+    expect(sections("parents")).toEqual(["portalSignIns", "consentRate"]);
+    expect(COMPARE_FIGURES.filter((f) => f.section === "teaching" || f.section === "parents").every((f) => f.unit === "count" || f.unit === "percent")).toBe(true);
+    expect(figureByKey("roomUsage")!.better).toBe("higher");
+  });
+
+  it("reads teaching figures through the rate helpers (null without a denominator, room usage can pass 100)", () => {
+    const f = empty();
+    expect(figureByKey("fillRate")!.value(f)).toBeNull();
+    f.teaching.placeSum = 1;
+    f.teaching.capacitySum = 3;
+    f.teaching.roomMinutesUsed = 1200;
+    f.teaching.roomMinutesOpen = 1000;
+    f.teaching.portalAccounts = 6;
+    f.teaching.reportDays = 4;
+    f.teaching.reportSameDay = 3;
+    expect(figureByKey("fillRate")!.value(f)).toBe(33.3);
+    expect(figureByKey("roomUsage")!.value(f)).toBe(120);
+    expect(figureByKey("sameDayReports")!.value(f)).toBe(75);
+    expect(figureByKey("portalSignIns")!.value(f)).toBe(6);
+  });
+
+  it("opens the matching list for a real value, nothing for 0 and for portal sign-ins", () => {
+    expect(figureByKey("cancelled")!.drill("2026-11", B, 2)).toBe(`/staff/overview/teaching/list?kind=cancelled&month=2026-11&branch=${B}`);
+    expect(figureByKey("sameDayReports")!.drill("2026-11", B, 50)).toContain("report=late");
+    expect(figureByKey("makeupExpired")!.drill("2026-11", B, 1)).toContain("status=expired");
+    expect(figureByKey("roomUsage")!.drill("2026-11", B, 10)).toContain("kind=rooms");
+    expect(figureByKey("consentRate")!.drill("2026-11", B, 60)).toContain("/staff/reports/students/list?kind=active&month=2026-11&consent=missing");
+    expect(figureByKey("portalSignIns")!.drill("2026-11", B, 5)).toBeNull();
+    expect(figureByKey("fillRate")!.drill("2026-11", B, null)).toBeNull();
   });
 
   it("visibleFigures filters by resource", () => {

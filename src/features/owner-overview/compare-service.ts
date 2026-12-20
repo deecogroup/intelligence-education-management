@@ -21,6 +21,11 @@ import { COMPARE_FIGURES, type CompareFigure } from "./compare-figures";
 import { buildComparison, sortRows, type CompareDrills, type CompareExtremes, type CompareRow } from "./compare-model";
 import { buildMoneyOverview, type MoneyFlows } from "./money-model";
 import { buildStudentsOverview, type GrowthFlows, type StudentFlows } from "./students-model";
+import { buildTeachingOverview, type ParentFlows, type TeachingFlows } from "./teaching-model";
+import { getCareMonths } from "@/features/attendance/care-months";
+import { getTeachingMonths } from "@/features/classes/teaching-months";
+import { getPortalSignInMonths } from "@/features/portal-home/sign-in-months";
+import { getConsentCoverageMonths } from "@/features/student-reports/service";
 import type { CompareDir } from "./compare-params";
 
 // Owner branch comparison (issue #160; architecture.md "Planned: owner branch comparison"). No SQL of its own and no
@@ -37,7 +42,7 @@ function authorizeOverview(ctx: StaffContext, branchIds: readonly string[]): voi
   for (const id of branchIds) authorize(ctx, "read", "finance_reports", id);
 }
 
-export type ComparisonFlows = { earned: EarnedTuitionReport[]; money: MoneyFlows; students: StudentFlows; growth: GrowthFlows; branches: { id: string; name: string }[] };
+export type ComparisonFlows = { earned: EarnedTuitionReport[]; money: MoneyFlows; students: StudentFlows; growth: GrowthFlows; teaching: TeachingFlows; parents: ParentFlows; branches: { id: string; name: string }[] };
 
 /** Every figure of the comparison for `month` (one month end; overdue as of today). */
 export async function getComparisonFlows(tx: Tx, ctx: StaffContext, q: Q): Promise<ComparisonFlows> {
@@ -45,7 +50,7 @@ export async function getComparisonFlows(tx: Tx, ctx: StaffContext, q: Q): Promi
   const range = { branchIds: q.branchIds, from: q.month, to: q.month };
   const trendRead = await getSalesTrend({ tx }, ctx, { month: q.month, span: 1, ...(q.branchIds.length === 1 ? { branchId: q.branchIds[0] } : {}) });
   if (!trendRead.ok) throw new Error(`sales trend refused: ${trendRead.error.code}`);
-  const [earned, cash, discounts, overdue, report, activity, renewals, leads, mode, branches] = await Promise.all([
+  const [earned, cash, discounts, overdue, report, activity, renewals, leads, mode, branches, teachingMonths, careMonths, portal, consent, roomOpenHoursPerWeek] = await Promise.all([
     getEarnedTuitionMonths(tx, ctx, { branchIds: q.branchIds, month: q.month, months: 1 }),
     getCashMonths(tx, ctx, range),
     getDiscountMonths(tx, ctx, range),
@@ -56,6 +61,11 @@ export async function getComparisonFlows(tx: Tx, ctx: StaffContext, q: Q): Promi
     getLeadSourceMonths(tx, ctx, range),
     getTenantSetting(tx, "sales.enrolment_target_counts"),
     q.branchIds.length ? tx.select({ id: branch.id, name: branch.name }).from(branch).where(inArray(branch.id, q.branchIds)) : Promise.resolve([]),
+    getTeachingMonths(tx, ctx, range),
+    getCareMonths(tx, ctx, range),
+    getPortalSignInMonths(tx, ctx, range),
+    getConsentCoverageMonths(tx, ctx, range),
+    getTenantSetting(tx, "schedule.room_open_hours_per_week"),
   ]);
   const sales = q.branchIds.map((branchId) => ({ branchId, months: monthlyFigures(trendRead.data, { branchId, salesUserId: null }, mode) }));
   return {
@@ -63,6 +73,8 @@ export async function getComparisonFlows(tx: Tx, ctx: StaffContext, q: Q): Promi
     money: { cash, discounts, overdue },
     students: { report, activity, renewals: renewals.cells },
     growth: { leads: leads.cells, sales },
+    teaching: { teaching: teachingMonths, care: careMonths, roomOpenHoursPerWeek },
+    parents: { portal, consent },
     branches: [...branches].sort((a, b) => a.name.localeCompare(b.name, "vi") || a.id.localeCompare(b.id)),
   };
 }
@@ -74,7 +86,8 @@ export function comparisonOf(flows: ComparisonFlows, q: { month: string; current
   const branches = q.branches ?? flows.branches;
   const money = buildMoneyOverview({ month: q.month, currentMonth: q.currentMonth, branches, earned: flows.earned, flows: flows.money });
   const students = buildStudentsOverview({ month: q.month, currentMonth: q.currentMonth, months: [q.month], branches, students: flows.students, growth: flows.growth, earned: flows.earned });
-  return { ...buildComparison({ branches, money, students, figures: q.figures ?? COMPARE_FIGURES }), currentMonth: q.currentMonth };
+  const teaching = buildTeachingOverview({ month: q.month, currentMonth: q.currentMonth, months: [q.month], branches, teaching: flows.teaching, parents: flows.parents });
+  return { ...buildComparison({ branches, money, students, teaching, figures: q.figures ?? COMPARE_FIGURES }), currentMonth: q.currentMonth };
 }
 
 export type ComparisonFile = { bytes: Uint8Array; fileName: string };

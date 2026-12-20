@@ -99,6 +99,10 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/overview": { action: "read", resource: "finance_reports" },
   "/staff/overview/money": { action: "read", resource: "finance_reports" },
   "/staff/overview/students": { action: "read", resource: "finance_reports" },
+  // Teaching and parents (issue #158) and the list behind its figures: the same roles as the money figures (owner, branch managers and
+  // accountants); sales, HR and teachers are refused and it is audited once.
+  "/staff/overview/teaching": { action: "read", resource: "finance_reports" },
+  "/staff/overview/teaching/list": { action: "read", resource: "finance_reports" },
   // Branch comparison (issue #160): the same roles; sales, HR and teachers are refused and it is audited once.
   "/staff/overview/compare": { action: "read", resource: "finance_reports" },
   // Earned and outstanding report (issue #168): owner, branch managers and accountants; sales, HR and teachers are refused (AC4).
