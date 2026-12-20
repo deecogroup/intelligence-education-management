@@ -68,7 +68,7 @@ async function TeachingListContent({ searchParams }: Pick<PageProps<"/staff/over
   const kind = params.kind;
   const scope = await getBranchScope();
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
-  const showBranch = session.branchIds.length > 1;
+  const showBranch = branchIds.length > 1;
   const audit = await beginPageView();
   const q = { branchIds, month: params.month };
   const titleKey = kind === "sessions" ? (params.report === "late" ? "late" : "sessions") : kind === "makeup" ? (params.status === "expired" ? "makeupExpired" : "makeupOutstanding") : kind;

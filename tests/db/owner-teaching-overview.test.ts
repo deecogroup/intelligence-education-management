@@ -57,23 +57,29 @@ afterAll(async () => {
 
 class Rollback extends Error {}
 /** The table owner, in a transaction that is always rolled back, with row security of `c` and the guards of the fixture tables off. */
-async function inRollback<T>(c: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
+async function inRollback<T>(c: StaffContext, fn: (tx: Tx) => Promise<T>, viaOwner = true): Promise<T> {
   let out: T | undefined;
   await withTenant(
     c,
     async (tx) => {
+      if (!viaOwner) {
+        out = await fn(tx);
+        throw new Rollback();
+      }
       for (const t of ["class_session", "class_enrolment", "attendance", "lesson_report", "makeup_credit", "schedule_change", "room_booking", "holiday", "consent_record", "enrolment"]) {
         await tx.execute(sql.raw(`alter table ${t} disable trigger user`));
       }
       out = await fn(tx);
       throw new Rollback();
     },
-    owner.db,
+    viaOwner ? owner.db : app.db,
   ).catch((e) => {
     if (!(e instanceof Rollback)) throw e;
   });
   return out as T;
 }
+/** Reads with the app role directly (no fixtures). */
+const inApp = <T>(c: StaffContext, fn: (tx: Tx) => Promise<T>) => inRollback(c, fn, false);
 const rows = async <T>(tx: Tx, q: ReturnType<typeof sql>) => (await tx.execute(q)) as unknown as T[];
 const one = async <T>(tx: Tx, q: ReturnType<typeof sql>) => (await rows<T>(tx, q))[0];
 
@@ -346,7 +352,7 @@ describe("getPortalSignInMonths (slice B)", () => {
   });
 
   it("never sees another center's sign-ins", async () => {
-    await inRollback(ctx("owner", B), async (tx) => {
+    await inApp(ctx("owner", B), async (tx) => {
       const [bb1, bb2] = B.branches.map((x) => x.id);
       const st = await newStudent(tx, bb1, B);
       const guardian = (await one<{ id: string }>(tx, sql`insert into guardian (tenant_id, full_name, phone) values (${B.id}, 'Phụ huynh (Mẫu)', ${`0100${String(600000 + ++seq).slice(-6)}`}) returning id`)).id;
@@ -358,7 +364,7 @@ describe("getPortalSignInMonths (slice B)", () => {
       expect(own.combined.find((r) => r.month === FEB)?.accounts ?? 0).toBeGreaterThanOrEqual(1);
     });
     // Center A's owner is refused center B's branch ids, and with A's own branches sees none of it.
-    await inRollback(OWNER, async (tx) => {
+    await inApp(OWNER, async (tx) => {
       await forbidden(getPortalSignInMonths(tx, OWNER, { branchIds: [...B.branches.map((x) => x.id)], ...RANGE }));
       const r = await getPortalSignInMonths(tx, OWNER, { branchIds: [B1, B2], ...RANGE });
       expect(r.combined.filter((x) => x.accounts > 0 && x.month === FEB)).toEqual([]);
@@ -463,10 +469,64 @@ describe("the lists equal the figures", () => {
   });
 });
 
+describe("the app role (iem_app) reads the new figures", () => {
+  const q = { branchIds: [B1], month: FEB };
+  const reads = (tx: Tx) => ({
+    teaching: () => getTeachingMonths(tx, OWNER, { branchIds: [B1, B2], ...RANGE }),
+    care: () => getCareMonths(tx, OWNER, { branchIds: [B1, B2], ...RANGE }, NOW),
+    signIns: () => getPortalSignInMonths(tx, OWNER, { branchIds: [B1, B2], ...RANGE }),
+    consent: () => getConsentCoverageMonths(tx, OWNER, { branchIds: [B1, B2], ...RANGE }),
+    sessions: () => listTeachingSessions(tx, OWNER, { ...q, kind: "sessions" }, 200, NOW),
+    credits: () => listMakeupCreditItems(tx, OWNER, { ...q, status: "outstanding" }, 200, NOW),
+    rooms: () => listRoomUsage(tx, OWNER, { ...q, openHoursPerWeek: 42 }),
+  });
+
+  it("each function returns under the app role what the table owner reads over the same (seed) data", async () => {
+    const viaOwner = await inRollback(OWNER, async (tx) => {
+      const r = reads(tx);
+      return { teaching: await r.teaching(), care: await r.care(), signIns: await r.signIns(), consent: await r.consent(), sessions: await r.sessions(), credits: await r.credits(), rooms: await r.rooms() };
+    });
+    const viaApp = await inApp(OWNER, async (tx) => {
+      const r = reads(tx);
+      return { teaching: await r.teaching(), care: await r.care(), signIns: await r.signIns(), consent: await r.consent(), sessions: await r.sessions(), credits: await r.credits(), rooms: await r.rooms() };
+    });
+    expect(viaApp).toEqual(viaOwner);
+    expect(viaApp.teaching.cells.length).toBeGreaterThan(0);
+    expect(viaApp.consent.cells.length).toBeGreaterThan(0);
+  });
+
+  it("portal sign-ins: an account linked to a student and its audit entries are visible to the app role", async () => {
+    await inApp(OWNER, async (tx) => {
+      const before = await getPortalSignInMonths(tx, OWNER, { branchIds: [B1], ...RANGE });
+      const st = await newStudent(tx, B1);
+      const guardian = (await one<{ id: string }>(tx, sql`insert into guardian (tenant_id, full_name, phone) values (${A.id}, 'Phụ huynh (Mẫu)', ${`0100${String(800000 + ++seq).slice(-6)}`}) returning id`)).id;
+      const acc = (await one<{ id: string }>(tx, sql`insert into portal_account (tenant_id, kind, guardian_id, phone) values (${A.id}, 'guardian', ${guardian}, ${`0100${String(900000 + ++seq).slice(-6)}`}) returning id`)).id;
+      await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship) values (${A.id}, ${st}, ${guardian}, 'mother')`);
+      await tx.execute(sql`insert into portal_account_student (tenant_id, portal_account_id, student_id) values (${A.id}, ${acc}, ${st})`);
+      await tx.execute(sql`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id, occurred_at) values (${A.id}, 'anonymous', 'portal.sign_in', 'portal_account', ${acc}, '2026-02-03T03:00:00Z')`);
+      const after = await getPortalSignInMonths(tx, OWNER, { branchIds: [B1], ...RANGE });
+      const feb = (r: typeof after) => r.combined.find((x) => x.month === FEB);
+      expect((feb(after)?.accounts ?? 0) - (feb(before)?.accounts ?? 0)).toBe(1);
+      expect((feb(after)?.signIns ?? 0) - (feb(before)?.signIns ?? 0)).toBe(1);
+    });
+  });
+
+  it("consent: a record written by the app role is counted by the coverage figure", async () => {
+    await inApp(OWNER, async (tx) => {
+      const before = await getConsentCoverageMonths(tx, OWNER, { branchIds: [B1], ...RANGE });
+      const st = await newStudent(tx, B1);
+      await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, status) values (${A.id}, ${B1}, ${st}, ${STARTERS.id}, '2026-01-01', 10, 'active')`);
+      const after = await getConsentCoverageMonths(tx, OWNER, { branchIds: [B1], ...RANGE });
+      const feb = (r: typeof after) => r.cells.find((x) => x.month === FEB && x.branchId === B1);
+      expect(feb(after)!.active - feb(before)!.active).toBe(1);
+    });
+  });
+});
+
 describe("who may read", () => {
   const q = { branchIds: [B1, B2], month: FEB };
   it("the owner reads both branches", async () => {
-    await inRollback(OWNER, async (tx) => {
+    await inApp(OWNER, async (tx) => {
       const t = await getOverviewTeaching(tx, OWNER, q, NOW);
       expect(new Set(t.teaching.cells.map((c) => c.branchId))).toEqual(new Set([B1, B2]));
       expect(t.roomOpenHoursPerWeek).toBe(42);
@@ -477,7 +537,7 @@ describe("who may read", () => {
 
   it("an accountant reads the branches they hold and is refused another center's branch", async () => {
     const c = ctx("accountant");
-    await inRollback(c, async (tx) => {
+    await inApp(c, async (tx) => {
       const t = await getOverviewTeaching(tx, c, { branchIds: c.branchIds, month: FEB }, NOW);
       expect(new Set(t.teaching.cells.map((x) => x.branchId))).toEqual(new Set(c.branchIds));
       await forbidden(getOverviewTeaching(tx, c, { branchIds: [B.branches[0].id], month: FEB }, NOW));
@@ -488,7 +548,7 @@ describe("who may read", () => {
   it.each(["branch_manager"] as const)("%s of branch 1 reads branch 1 and is refused branch 2", async (role) => {
     const c = ctx(role);
     expect(c.branchIds).toEqual([B1]);
-    await inRollback(c, async (tx) => {
+    await inApp(c, async (tx) => {
       const t = await getOverviewTeaching(tx, c, { branchIds: [B1], month: FEB }, NOW);
       expect(new Set(t.teaching.cells.map((x) => x.branchId))).toEqual(new Set([B1]));
       await forbidden(getOverviewTeaching(tx, c, { branchIds: [B2], month: FEB }, NOW));
@@ -501,7 +561,7 @@ describe("who may read", () => {
 
   it.each(["hr", "sales", "teacher"] as const)("%s is refused before any query, even with no branch named", async (role) => {
     const c = ctx(role);
-    await inRollback(c, async (tx) => {
+    await inApp(c, async (tx) => {
       await forbidden(getOverviewTeaching(tx, c, { branchIds: [], month: FEB }, NOW));
       await forbidden(getOverviewTeaching(tx, c, { branchIds: c.branchIds, month: FEB }, NOW));
       await forbidden(getOverviewParents(tx, c, { branchIds: [], month: FEB }));
