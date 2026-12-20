@@ -107,6 +107,10 @@ const flows: Flow[] = [
       await page.goto(url("/staff/overview/students"));
       await page.getByTestId("students-cards").waitFor();
       await shot("owner-overview-students");
+      // Hiệu quả kinh doanh > Giảng dạy và phụ huynh (#158): the tiles, rate bars and trends of the current month.
+      await page.goto(url("/staff/overview/teaching"));
+      await page.getByTestId("teaching-cards").waitFor();
+      await shot("owner-overview-teaching");
       // Settings → Học viên hoạt động theo tháng (#182); needs the usage job to have run (`pnpm usage:recalculate`, see the README).
       await page.goto(url("/staff/settings/usage"));
       await page.getByTestId("usage-chart").waitFor();
