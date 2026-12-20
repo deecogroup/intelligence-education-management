@@ -10735,6 +10735,271 @@ no commission amount in the HTML. The isolation route and page suites pick up th
 automatically (`requireStaff()` / `requireStaffRoute()`). Demo: `"/staff/overview/compare"` in
 `owner.seeds` of `scripts/design/demo-routes.mts` (ux-content).
 
+### Planned: owner teaching and parent figures (#158)
+
+Slice D's third section of Owner → Business performance (spec `07-owner-dashboard.md` "Teaching" and
+"Parents"; chart-first per `reports.md` and `docs/design/report-dashboards.md`). Every figure is a
+read of existing tables through a function of the owning slice (four new ones, one grouped query
+for the whole month range each). **One migration, index only:** `drizzle/0155_portal_sign_in_index.sql`
+(below), so the portal sign-ins read does not walk the whole audit log. No new table, column,
+policy, grant, SQL function or audit action. The business definitions are guesses recorded in
+`defaults.md` (the entries marked #158); each is a reading of stored data, so changing one later
+changes no stored row.
+
+**Scope.** Teaching: fill rate, room usage, attendance rate, sessions cancelled, sessions
+substituted, same-day lesson reports, make-up credits outstanding and expired. Parents: portal
+sign-ins in the month, consent recorded (% of active students). **Families linked to Zalo is left
+out** (AC2, partly): it depends on #137 (Zalo follow), which is not built, so no data exists. It
+joins as one more parents figure, a registry entry and a comparison entry once #137 has merged
+(follow-up issue to open; the read belongs to whoever owns #137's table).
+
+#### Migrated: portal sign-in index (`drizzle/0155_portal_sign_in_index.sql`)
+
+`CREATE INDEX audit_log_tenant_portal_sign_in_idx ON audit_log (tenant_id, occurred_at) WHERE
+action IN ('portal.sign_in', 'portal.link_sign_in')`: the list is `PORTAL_SIGN_IN_AUDIT_ACTIONS`
+(`src/lib/audit/actions.ts`), and `src/db/schema.ts` declares the same index, so a read must name
+exactly those two values for the planner to use it. Journal idx 121, `when` 1797280000000, tag
+`0155_portal_sign_in_index`, after `0154_consent_withdrawal` (idx 120); snapshot
+`0155_snapshot.json` chained after `0154_snapshot.json` (`drizzle-kit generate` reports no
+changes). The audit action list is 0154's. Rollback `drizzle/down/0155_portal_sign_in_index.sql`
+drops the index (no data; never refuses). `ROLLBACK_0154` runs `ROLLBACK_0155` first and
+`REAPPLY_0154` (= `UP_0154` + `REAPPLY_0155`) re-applies it last (`tests/db/rollback-0155.ts`);
+every older chain reaches 0155 only through 0154. Tests: `tests/db/portal-sign-in-index.test.ts`
+(definition equals the TypeScript list, the app role's month query under row security uses it,
+rollback and re-apply).
+
+Why read the audit log: the sign-in code already writes one unrestricted entry per successful
+portal sign-in (entity = the `portal_account`, actor `anonymous`); `portal_account.last_sign_in_at`
+keeps only the latest, and `session` rows are deleted at sign-out and expiry. A separate sign-in
+table would duplicate the same events. **Consequence:** an audit retention job (not built, §5)
+must keep at least 13 months of these two actions, or this figure moves to its own table first
+(architect migration).
+
+#### Route, permission, URL state
+
+- **Route** `/staff/overview/teaching` (page title from ux-content), two sections on one page:
+  **Teaching** and **Parents**. `OVERVIEW_SECTIONS` (`overview-tabs.tsx`) gains `{ key: "teaching",
+  path: "/staff/overview/teaching", action: "read", resource: "finance_reports" }` after students.
+  No feature flag: the section is complete and read-only.
+- **Permission** (AC4, "as for the money figures"): `finance_reports`. Owner every branch; branch
+  managers and accountants their finance branches (`financeBranchIds`); HR, sales and teachers an
+  audited 403 (`permission.denied`) on the page, the hub tab and the drill-down list page. The page
+  calls `checkPageAccess(session, "read", "finance_reports", params.branchId)` before any read other
+  than the time zone; the services call `authorizeOverview` (role, then each branch) before any
+  read. The functions below authorise their own resource as well (`classes`, `attendance`,
+  `lesson_reports`, `makeup_credits`, `students`): each allows owner, branch managers and accountants
+  of the branch, so they never refuse a user the page admits. `roles.md` unchanged.
+- **Restricted figures:** none. No tuition amount, teacher pay, pay rate or commission is read or
+  shown (teacher names appear only on the session drill-down list, as on the weekly calendar).
+  Page views are not audited (counts only); the two drill-down lists that name students are (below).
+- **URL state:** `parseOverviewParams` as the money and students tabs: `branch`, `month` (one of the
+  12 months ending with the current local month, default the current month), `hide` (trend legend).
+  Months of the page `month-12 .. month` (13); trend = the last 12; cards compare with last month
+  and with the same month last year; the current month is `Tạm tính` / `Tháng hiện tại chưa kết
+  thúc`. `TEACHING_PAGE = "/staff/overview/teaching"` in `params.ts`.
+
+#### Figures and definitions
+
+Month = the tenant's local calendar month (UTC bounds from `monthBounds`, as #157). "Sessions of
+the month" = `class_session` rows whose local `starts_at` falls in the month and whose status is
+not `cancelled` (for the current month this includes sessions still to come: the month is
+provisional). Rates are percentages with one decimal, worked out in the pure model from counts,
+never averaged across branches (combined rate = combined numerator ÷ combined denominator), and
+`null` (shown `–`, never 0 %, no bar) when the denominator is 0. Delta for a rate is in percentage
+points; for a count, `periodChange` / `changeText` as #156 (`Kỳ trước: 0` when the previous value is
+0).
+
+| Key | Unit | Better | Definition (defaults entry #158) | Source |
+|---|---|---|---|---|
+| `fillRate` | % | higher | Σ places ÷ Σ capacity over the sessions of the month. Places of a session = `class_enrolment` rows of its class with tag `regular` whose `joined_on ≤ local day ≤ coalesce(left_on, ∞)` (paused students keep their place; make-up and trial places are not counted). Capacity = the class's `max_students` (today's value). Equals "average students per session ÷ average capacity"; the table also prints sessions and average students per session (one decimal) | C `getTeachingMonths` |
+| `roomUsage` | % | higher | room minutes used ÷ room minutes open. Used = Σ duration of sessions of the month that have a room + Σ duration of `room_booking` rows with status `booked` starting in the month (every purpose). Open = rooms × open days × `schedule.room_open_hours_per_week` × 60 ÷ 7, where rooms = the branch's rooms active today plus inactive ones used in the month, and open days = days of the month not covered by a closure of the branch or of the whole center (`holiday`). Can exceed 100 % (printed as is; the bar is capped at 100) | C `getTeachingMonths` + setting |
+| `attendanceRate` | % | higher | (present + late) ÷ all marks, over the attendance marks of the sessions of the month, places tagged `regular` or `makeup` (trial places left out). Excused and absent both count as not attended; a session with no marks adds nothing | B `getCareMonths` |
+| `cancelled` | count | lower | sessions with status `cancelled` whose local `starts_at` falls in the month, **except** those cancelled for a closure (latest `schedule_change` of kind `cancelled` for the session has `reason_code = 'center_closed'`). Closure cancellations are counted apart (`cancelledClosure`, table only) | C `getTeachingMonths` |
+| `substituted` | count | lower | sessions of the month with `substitute_teacher_id` set (today's value) | C `getTeachingMonths` |
+| `sameDayReports` | % | higher | of the sessions of the month whose local day has ended (local day before today), those whose `lesson_report.created_at` (first save) falls on the session's local day. A session with no report counts as not same day | B `getCareMonths` |
+| `makeupOutstanding` | count | lower | at the end of the month (current month: now): credits with `created_at` before the end and none of `used_at`, `expired_at`, `cancelled_at` before the end (available or scheduled at that moment). A credit that went back from used to available reads by its current stamps | B `getCareMonths` |
+| `makeupExpired` | count | lower | credits whose `expired_at` falls in the month | B `getCareMonths` |
+| `portalSignIns` | count | higher | distinct portal accounts (parent or student logins) with at least one `portal.sign_in` or `portal.link_sign_in` entry in the month; the table also prints the number of sign-ins. Branch = the branch of a student the account is linked to today (`portal_account_student` → `student.branch_id`): a parent with children at two branches counts at both and once in the combined total | B `getPortalSignInMonths` |
+| `consentRate` | % | higher | of the month's active students (the #157 definition, the same SQL fragment `activeEnrolments`), those with at least one `consent_record` (any scope, granted or withdrawn) with `occurred_at` before the end of the month (current month: now): the opposite of "consent not yet recorded" (spec 02). Combined = distinct students | A `getConsentCoverageMonths` |
+
+Cards: all ten. Progress bars (AC5): fill, room usage, attendance, same-day reports, consent (value
+and the counts printed, e.g. `"412/520 · 79,2 %"`), one row per branch plus the combined row. Monthly
+trends (AC5): cancelled and substituted sessions in one `GroupedBars` (two labelled series, counts),
+make-up credits outstanding and expired in another (two labelled series); the portal sign-ins card
+carries a sparkline. Branch comparison panel (more than one branch): `GroupedBars` of the five rates
+for the chosen month, one group per branch.
+
+#### Functions added in this PR (owning slice; each authorises first, reads as the caller under row security, one grouped query for the range)
+
+```ts
+type Range = { branchIds: string[]; from: string; to: string };   // months YYYY-MM, as StudentReportQuery
+
+// C: src/features/classes/teaching-months.ts (authorize read "classes", then each branch)
+getTeachingMonths(tx, ctx, q: Range): Promise<{
+  cells: { month: string; branchId: string;
+           sessions: number; placeSum: number; capacitySum: number;
+           cancelled: number; cancelledClosure: number; substituted: number;
+           roomMinutesUsed: number; rooms: number; openDays: number }[];
+}>
+// Sessions: class_session_tenant_branch_starts_idx; places: lateral count over class_enrolment_tenant_class_idx;
+// capacity: join class; cancel reason: lateral latest schedule_change via schedule_change_tenant_session_idx;
+// bookings: room_booking_tenant_branch_starts_idx; open days: generate_series of the month's days minus holiday rows
+// (branch_id = the branch or NULL). Missing cells are zeros. Also read by the drill list (below).
+
+// B: src/features/attendance/care-months.ts (authorize read "attendance", "lesson_reports", "makeup_credits", then each branch)
+getCareMonths(tx, ctx, q: Range): Promise<{
+  cells: { month: string; branchId: string;
+           marks: number; attended: number;
+           reportDays: number; reportSameDay: number;
+           makeupOutstanding: number; makeupExpired: number }[];
+}>
+// Attendance and lesson_report joined to class_session (C) for starts_at and status only (documented
+// cross-slice join, read under row security, as the students report reads B's renewal); attendance via
+// attendance_tenant_session_student_key, reports via lesson_report_tenant_session_key, credits via
+// makeup_credit_tenant_branch_status_idx. Month ends from the same month series.
+
+// B: src/features/portal-home/sign-in-months.ts (authorize read "students", then each branch)
+getPortalSignInMonths(tx, ctx, q: Range): Promise<{
+  cells: { month: string; branchId: string; accounts: number; signIns: number }[];
+  combined: { month: string; accounts: number; signIns: number }[];   // distinct accounts across q.branchIds
+}>
+// audit_log (platform, unrestricted entries) where action in PORTAL_SIGN_IN_AUDIT_ACTIONS and occurred_at in the
+// range (audit_log_tenant_portal_sign_in_idx, 0155), joined to portal_account_student on
+// pas.portal_account_id::text = a.entity_id (text compare: no cast of audit text to uuid) and student (branch);
+// GROUPING SETS ((month, branch), (month)). Selects entity_id and occurred_at only: never the metadata.
+
+// A: src/features/student-reports/service.ts (authorizeReport, as getStudentActivityMonths)
+getConsentCoverageMonths(tx, ctx, q: StudentReportQuery): Promise<{
+  cells: { month: string; branchId: string; active: number; consentRecorded: number }[];
+  combined: { month: string; active: number; consentRecorded: number }[];
+}>
+// activeEnrolments(...) (shared with getStudentActivityMonths, so `active` equals its figure by construction)
+// + exists(consent_record where occurred_at < month end) via consent_record_tenant_student_scope_idx.
+```
+
+Setting (code only, no migration): `schedule.room_open_hours_per_week` in
+`src/lib/settings/registry.ts`, integer 1-168, default 42, group `schedule`, center scope,
+`managerVisible: true`, read by TypeScript only, issues `[158]`, `defaultsRow` = the #158 room usage
+entry; labels from ux-content.
+
+#### Slice D service, model, registry
+
+```ts
+// src/features/owner-overview/teaching-service.ts (server-only)
+getOverviewTeaching(tx, ctx, q: { branchIds: string[]; month: string }): Promise<TeachingFlows>
+  // authorizeOverview; getTeachingMonths and getCareMonths for month-12..month; getTenantSetting("schedule.room_open_hours_per_week")
+getOverviewParents(tx, ctx, q): Promise<ParentFlows>
+  // authorizeOverview; getPortalSignInMonths and getConsentCoverageMonths for month-12..month
+// src/features/owner-overview/teaching-model.ts (pure)
+buildTeachingOverview(input: { month; currentMonth; months?: string[]; branches; teaching: TeachingFlows; parents: ParentFlows }): OwnerTeachingOverview
+// OwnerTeachingOverview = { month, currentMonth, branches,
+//   months: { month; provisional; total: TeachingFigures; byBranch: Record<string, TeachingFigures> }[] }   // 13, oldest first
+// TeachingFigures = { sessions, placeSum, capacitySum, roomMinutesUsed, roomMinutesOpen, marks, attended,
+//   reportDays, reportSameDay, cancelled, cancelledClosure, substituted, makeupOutstanding, makeupExpired,
+//   portalAccounts, portalSignIns, active, consentRecorded }   (integers)
+// Rate helpers (exported, reused by compare-figures.ts): fillRate, roomUsage, attendanceRate, sameDayReportRate, consentRate
+// Combined: sums of the branch cells, except portalAccounts/portalSignIns and active/consentRecorded, which come from the
+// functions' `combined` rows (distinct across branches).
+// src/features/owner-overview/teaching-series.ts and parents-series.ts: registry (key, glossary label, colour, pattern,
+// line, marker, value getter, drill), added to src/components/charts/series-patterns.test.ts.
+```
+
+The page runs **two parallel `withTenant` calls** (`getOverviewTeaching`, `getOverviewParents`) plus
+`listAllowedBranches`; a fixed number of queries whatever the number of months or branches. Target
+under 2 s at pilot size (about 100 classes, 15,000 sessions and 115,000 attendance marks over 13
+months), measured in the PR, not in CI. Indexes used are listed with each function; no other index is
+needed. If the places count misses the target, the next step is an architect migration (an index on
+`class_enrolment (tenant_id, class_id, joined_on)`), not a cache.
+
+#### Drill-down (AC3; same month and branch; branch omitted when combined; no link when the value is 0 or `null`)
+
+| Figure | Opens |
+|---|---|
+| `fillRate`, `attendanceRate` | `/staff/overview/teaching/list?kind=sessions&month=&branch=` |
+| `sameDayReports` | same list, `&report=late` (sessions whose day has ended without a same-day report) |
+| `cancelled` | same list, `kind=cancelled` (closure cancellations included, marked) |
+| `substituted` | same list, `kind=substituted` |
+| `roomUsage` | same list, `kind=rooms` (one row per room: minutes used, open, %) |
+| `makeupOutstanding`, `makeupExpired` | same list, `kind=makeup&status=outstanding` / `status=expired` |
+| `consentRate` | `/staff/reports/students/list?kind=active&consent=missing&month=&branch=` (A's students report list gains the `consent=missing` filter: active students with no consent row before the month end) |
+| `portalSignIns` | none: no list of portal accounts exists; plain text, never a dead link (follow-up with the Zalo figure) |
+
+`/staff/overview/teaching/list` (D, `checkPageAccess(... "finance_reports" ...)` first, then the
+owning slice's list function): `listTeachingSessions(tx, ctx, { branchIds, month, kind, report? })`
+and `listRoomUsage(...)` in C's `teaching-months.ts`, `listMakeupCreditItems(tx, ctx, { branchIds,
+month, status })` in B's `care-months.ts` (same rules as the counts, so a list's length equals its
+figure; capped at `STUDENT_REPORT_LIST_PAGE_MAX` with the truncated note). Session rows: class code
+and name (link to the session page), local date and time, room, teacher with "substitute" marked,
+places / capacity, attended / marks, report same day yes / no / not due; no student names, not
+audited. Credit rows name students (code, name, missed session date, class, status, expiry): one
+`student.list_viewed` entry per load with `rows`, `searched: false` and the new optional metadata
+`list: "makeup_credits"` (code only, `src/lib/audit/metadata.ts` with its test; no migration). The
+consent list keeps the students report list's own `student_report.list_viewed` entry, metadata gains
+`consent: "missing"` (code only).
+
+#### Branch comparison (#160, AC6)
+
+`compare-figures.ts`: `CompareSection` gains `"teaching" | "parents"`; `BranchFigures` gains
+`teaching: TeachingFigures` (one branch, one month, from `buildTeachingOverview(..., months:
+[month])`). Ten entries, all `resource: "finance_reports"`, `labelKey` = key:
+
+| Key | Section | Unit | Better | Value | Drill |
+|---|---|---|---|---|---|
+| `fillRate` | teaching | percent | higher | `fillRate(f.teaching)` | sessions list |
+| `roomUsage` | teaching | percent | higher | `roomUsage(f.teaching)` | rooms list |
+| `attendanceRate` | teaching | percent | higher | `attendanceRate(f.teaching)` | sessions list |
+| `cancelled` | teaching | count | lower | `f.teaching.cancelled` | cancelled list |
+| `substituted` | teaching | count | lower | `f.teaching.substituted` | substituted list |
+| `sameDayReports` | teaching | percent | higher | `sameDayReportRate(f.teaching)` | sessions list `report=late` |
+| `makeupOutstanding` | teaching | count | lower | `f.teaching.makeupOutstanding` | make-up list `status=outstanding` |
+| `makeupExpired` | teaching | count | lower | `f.teaching.makeupExpired` | make-up list `status=expired` |
+| `portalSignIns` | parents | count | higher | `f.teaching.portalAccounts` | none (`null`) |
+| `consentRate` | parents | percent | higher | `consentRate(f.teaching)` | students list `consent=missing` |
+
+`getComparisonFlows` adds `getTeachingMonths`, `getCareMonths`, `getPortalSignInMonths`,
+`getConsentCoverageMonths` (one-month range) and the room-hours setting to its existing
+`Promise.all` (no extra query per branch); `ComparisonFlows` gains `teaching: TeachingFlows; parents:
+ParentFlows`; `comparisonOf` builds the teaching overview once for the month and `buildComparison`'s
+input gains `teaching: OwnerTeachingOverview` (single month; any fix goes in the comparison model). The export gains the
+ten columns (rates as numbers with one decimal, counts as numbers, `null` empty), labels under
+`ownerOverview.compare.figures.*`. A figure with no drill returns `null` (plain text in the table).
+
+#### Screen, strings, tests, docs
+
+- **Screen** (reports.md §1 order; desktop-first, works at 375 px): header and filter bar;
+  **Teaching**: KPI tiles (eight), progress bars of the four teaching rates, the two trends, the
+  branch comparison; **Parents**: tiles (portal sign-ins, consent), consent progress bars; folded
+  tables (`Xem bảng số liệu`): month × figure, combined then per branch, with the counts behind
+  every rate, `cancelledClosure`, sessions and average students per session, sign-ins; `Giải thích`
+  panel with the Vietnamese definitions above (copy from ux-content). Strings under
+  `ownerOverview.teaching` and `ownerOverview.parents` in `messages/vi.json`; glossary terms for
+  "fill rate", "room usage", "make-up credit", "same-day lesson report" from ux-content.
+- **Unit:** model (13 months, provisional only on the current month, combined rates from summed
+  counts, distinct combined portal accounts and consent, `null` on zero denominators, room usage over
+  100 %, open days with a closure), rate helpers, drill hrefs (null for 0, `null` value and portal
+  sign-ins), registries in `series-patterns.test.ts`, new comparison entries in
+  `compare-figures.test.ts` (unique keys, `better` set, drill null for 0) and the export columns.
+- **DB** (`tests/db/owner-teaching-overview.test.ts`, as `iem_app`, two branches, two tenants): each
+  new function against hand-built rows: places on the session's local day (joined and left edges, a
+  make-up and a trial place not counted), a session at 23:30 local on a month's last day in that
+  month, a closure cancellation counted apart, a substitute, room minutes with a booking and a
+  cancelled booking, open days with a branch closure and a center closure; attendance with a trial
+  mark left out; a report saved the next local day not counted, today's sessions not yet due;
+  credits outstanding at a past month end after being used later; portal sign-ins of an account
+  linked at two branches counted once combined, a failed sign-in not counted, another tenant's
+  entries absent; consent rate's `active` equals `getStudentActivityMonths`; list lengths equal the
+  figures. Permissions: owner both branches; branch manager and accountant of A get A only and
+  `ForbiddenError` for B's id; HR, sales and teacher refused before any query.
+- **Playwright** (`tests/e2e/owner-teaching-overview.spec.ts`, 375 px and 1280 px): owner tiles,
+  bars, trends and folded table agree; a tile and a bar open their list with the same month and
+  branch; the credits list load writes one audit entry; branch manager HTML has no other branch and
+  no comparison with one branch; HR, sales, teacher get 403 on the page and the list; no tuition,
+  pay or commission amount in the HTML. The comparison spec covers a teaching column.
+- **Docs to update with the PR:** ownership map (C: `getTeachingMonths`, `listTeachingSessions`,
+  `listRoomUsage`; B: `getCareMonths`, `listMakeupCreditItems`, `getPortalSignInMonths` (reads the two
+  portal sign-in audit actions); A: `getConsentCoverageMonths`; D: the overview reads them),
+  `reports.md` "Where each report stands", `scripts/design/demo-routes.mts` (`/staff/overview/teaching`).
+
 ### Migrated: waiting list and class opening (issue #145, `drizzle/0122_waiting_list_opening.sql`)
 
 Journal idx 97, tag `0122_waiting_list_opening` (`when` 1796918000000, after `0121_usage_counts`,

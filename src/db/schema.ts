@@ -30,7 +30,7 @@ import {
 } from "drizzle-orm/pg-core";
 // Relative import: drizzle-kit loads this file without the `@/` path alias. actions.ts is
 // plain data (no server-only code), so the DB CHECK and the TS type share one list.
-import { AUDIT_ACTIONS, SIGN_IN_FAILURE_REASONS, SIGN_IN_METHODS } from "../lib/audit/actions";
+import { AUDIT_ACTIONS, PORTAL_SIGN_IN_AUDIT_ACTIONS, SIGN_IN_FAILURE_REASONS, SIGN_IN_METHODS } from "../lib/audit/actions";
 
 /** Staff roles (docs/specs/roles.md). Parents and students are portal accounts, not staff. */
 export const STAFF_ROLES = [
@@ -316,6 +316,11 @@ export const auditLog = pgTable(
     index("audit_log_tenant_entity_idx").on(t.tenantId, t.entityType, t.entityId),
     index("audit_log_tenant_actor_idx").on(t.tenantId, t.actorUserId, t.occurredAt.desc()),
     index("audit_log_tenant_branch_idx").on(t.tenantId, t.branchId, t.occurredAt.desc()),
+    // Portal sign-ins per month for the owner overview (#158, migration 0155): successful sign-ins
+    // only, so the month scan never walks the rest of the log. Same list as PORTAL_SIGN_IN_AUDIT_ACTIONS.
+    index("audit_log_tenant_portal_sign_in_idx")
+      .on(t.tenantId, t.occurredAt)
+      .where(sql`${t.action} in (${inList(PORTAL_SIGN_IN_AUDIT_ACTIONS)})`),
     check("audit_log_actor_type_check", sql`${t.actorType} in (${inList(AUDIT_ACTOR_TYPES)})`),
     check(
       "audit_log_actor_user_check",

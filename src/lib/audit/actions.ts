@@ -1345,3 +1345,11 @@ export type PortalSignInFailureReason = (typeof PORTAL_SIGN_IN_FAILURE_REASONS)[
 export const SIGN_IN_METHODS = ["password", "otp_sms", "otp_zalo", "portal_link"] as const;
 
 export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
+
+/**
+ * The audit actions that are a successful portal sign-in (code or signed link). The owner
+ * overview's portal sign-ins figure (#158) counts them per month; the partial index
+ * `audit_log_tenant_portal_sign_in_idx` (migration 0155) is defined on exactly this list, so a
+ * query must name the same values for the index to apply.
+ */
+export const PORTAL_SIGN_IN_AUDIT_ACTIONS = ["portal.sign_in", "portal.link_sign_in"] as const satisfies readonly AuditAction[];
