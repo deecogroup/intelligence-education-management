@@ -22,6 +22,7 @@ import { DOWN_0079, REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
 import { CLEAR_0082, DOWN_0082, UP_0082 } from "./rollback-0082";
 import { REAPPLY_0089, ROLLBACK_0089 } from "./rollback-0089";
 import { SEED_TAUGHT_BEFORE } from "../../scripts/db/seed-data.mts";
+import { moveSessionToNow, scheduledSessionAhead } from "./session-time";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -124,8 +125,7 @@ const setting = (tx: Tx, key: string, value: unknown) =>
  */
 async function teacherTakes(tx: Tx, sessionId: string) {
   await setting(tx, "attendance.teacher_edit_days_after", 31);
-  await tx.execute(sql`update class_session set taught_at = case when taught_at is null then null else now() - interval '5 days' + (taught_at - starts_at) end, ends_at = now() - interval '5 days' + (ends_at - starts_at), starts_at = now() - interval '5 days', room_id = null
-                       where id = ${sessionId}`);
+  await moveSessionToNow(tx, sessionId, "-5 days");
   await tx.execute(sql`update class_session set substitute_teacher_id = ${TEACHER_PROFILE.id}
                        where id = ${sessionId} and coalesce(substitute_teacher_id, teacher_id) <> ${TEACHER_PROFILE.id}`);
 }
@@ -446,8 +446,8 @@ describe("app_makeup_credit_expire_due: the daily job (#125 AC3)", () => {
         await tx.execute(sql`update makeup_credit set expires_at = (select starts_at + interval '1 minute' from class_session where id = ${x.class_session_id})
                              where enrolment_id = ${x.enrolment_id} and missed_class_session_id = ${x.class_session_id}`);
       }
-      const slot = await one<{ id: string }>(tx, sql`select id from class_session where branch_id = ${B1} and status = 'scheduled' and starts_at > now() order by starts_at limit 1`);
-      await tx.execute(sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${slot.id} where id = ${cn.id}`);
+      const slotId = await scheduledSessionAhead(tx, (await one<{ class_id: string }>(tx, sql`select class_id::text from class_session where id = ${n.class_session_id}`)).class_id, "2 days");
+      await tx.execute(sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${slotId} where id = ${cn.id}`);
       const usedBefore = (await one<{ sessions_used: number }>(tx, sql`select sessions_used from app_enrolment_sessions_left(array[${m.enrolment_id}]::uuid[])`)).sessions_used;
       const out: Record<string, unknown> = {};
       for (const role of ["owner", "branch_manager", "sales"] as const) {

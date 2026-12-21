@@ -289,11 +289,12 @@ describe("who may", () => {
         denied[`${role}.confirm`] = await refusal(confirm(tx, c, {}));
         denied[`${role}.more`] = await refusal(confirmMoreNextLevelStudents({ tx }, c, {}));
       }
-      return { bm, sv, sl, sp, salesConfirm, denied, w2 };
+      return { bm, sv, sl, sp, salesConfirm, denied, w1, w2 };
     });
     expect(r.bm).toMatchObject({ state: "due", canConfirm: true });
     expect(r.sv).toMatchObject({ state: "due", canConfirm: false });
-    expect(r.sl.items.map((i) => i.classId)).toEqual([r.w2.classId]);
+    // Of this test's two classes (seeded classes ending soon are due too, depending on the date), sales see branch 2's.
+    expect(r.sl.items.map((i) => i.classId).filter((id) => [r.w1.classId, r.w2.classId].includes(id))).toEqual([r.w2.classId]);
     expect(r.sp.ok).toBe(true);
     expect(r.salesConfirm).toBeInstanceOf(ForbiddenError);
     expect(Object.keys(r.denied)).toHaveLength(15);

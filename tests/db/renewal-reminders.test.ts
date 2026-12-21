@@ -21,6 +21,7 @@ import { CLEAR_0139, DOWN_0139, REAPPLY_0139, ROLLBACK_0139, UP_0139 } from "./r
 import { REAPPLY_0140, ROLLBACK_0140 } from "./rollback-0140";
 import { REAPPLY_0137, ROLLBACK_0137 } from "./rollback-0137";
 import { REAPPLY_0133, ROLLBACK_0133 } from "./rollback-0133";
+import { keepClassSessionsAhead } from "./session-time";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -286,6 +287,7 @@ describe("app_renewal_reminder_ends_on: courses sold by sessions without an end 
       const s = await enrol(tx, B1, STARTERS.id, { start: TODAY, sessions: 3 });
       await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
                            values (${A.id}, ${B1}, ${STARTERS_CLASS_B1.id}, ${s.enrolmentId}, ${s.studentId}, ${TODAY}::date)`);
+      await keepClassSessionsAhead(tx, STARTERS_CLASS_B1.id, 1); // the seed's sessions run out as the calendar moves on
       const third = await one<{ d: string }>(
         tx,
         sql`select (starts_at at time zone 'Asia/Ho_Chi_Minh')::date::text as d from class_session

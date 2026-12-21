@@ -13,7 +13,8 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
-import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { SEED_TAUGHT_BEFORE, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { moveSessionToNow, scheduledSessionAhead } from "./session-time";
 import { CLEAR_0063, DOWN_0063, UP_0063 } from "./rollback-0063";
 import { ROLLBACK_0132 } from "./rollback-0132";
 
@@ -750,9 +751,15 @@ describe("makeup_credit: lifecycle, roles and branches (#115 AC1)", () => {
     const seeded = await inRollback(ctx("owner"), (tx) =>
       one<{ id: string; branch_id: string }>(tx, sql`select id, branch_id from makeup_credit where branch_id = ${B2} limit 1`),
     );
-    const sessionAt = sc.sessions.find((s) => s.branchId === B2 && s.status !== "cancelled" && new Date(s.startsAt) > new Date())!;
+    const sessionAt = sc.sessions.find((s) => s.branchId === B2 && s.status === "scheduled")!;
     const r = await inRollback(ctx("sales"), async (tx) => {
       const out: Record<string, unknown> = {};
+      // The seeded session and credit are fixed in time: the session is moved to three days ahead and the credit made valid
+      // for it (as the owner, inside this transaction), whatever the date of the run.
+      await as(tx, ctx("owner"));
+      await moveSessionToNow(tx, sessionAt.id, "3 days");
+      await tx.execute(sql`update makeup_credit set expires_at = now() + interval '30 days' where id = ${seeded.id}`);
+      await as(tx, ctx("sales"));
       const set = (q: ReturnType<typeof sql>) => sql`update makeup_credit set ${q} where id = ${seeded.id}`;
       const f0 = await attempt(tx, set(sql`status = 'used'`));
       out.availableToUsed = f0 === "ok" ? "ok" : f0.constraint;
@@ -816,7 +823,7 @@ describe("makeup_credit: lifecycle, roles and branches (#115 AC1)", () => {
       const id = (await one<{ id: string }>(tx, sql`select id from makeup_credit where branch_id = ${B2} limit 1`)).id;
       let target = cancelled?.id;
       if (!target) {
-        target = (await one<{ id: string }>(tx, sql`select id from class_session where branch_id = ${B2} and status = 'scheduled' and starts_at > now() limit 1`)).id;
+        target = (await one<{ id: string }>(tx, sql`select id from class_session where branch_id = ${B2} and status = 'scheduled' limit 1`)).id;
         await tx.execute(sql`update class_session set status = 'cancelled' where id = ${target}`);
       }
       const f = await attempt(tx, sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${target}::uuid where id = ${id}`);
@@ -895,8 +902,8 @@ describe("expired make-up credits in sessions left and earned tuition (#124 cont
 describe("each missed session counts once, whatever happens to its mark or session (review of #275, blocker 1)", () => {
   type Mark = { id: string; enrolment_id: string; student_id: string; class_session_id: string };
   /** Present marks at branch 1 on active sessions courses without a make-up credit, on different enrolments. */
-  const freshMarks = (tx: Tx, n: number, recent = false) =>
-    rows<Mark>(
+  const freshMarks = async (tx: Tx, n: number, recent = false) => {
+    const found = await rows<Mark>(
       tx,
       sql`select distinct on (ce.enrolment_id) a.id, ce.enrolment_id, a.student_id, a.class_session_id
             from attendance a
@@ -904,10 +911,15 @@ describe("each missed session counts once, whatever happens to its mark or sessi
             join enrolment e on e.tenant_id = ce.tenant_id and e.id = ce.enrolment_id
             join class_session cs on cs.tenant_id = a.tenant_id and cs.id = a.class_session_id
            where a.branch_id = ${B1} and a.status = 'present' and e.status = 'active' and cs.status <> 'cancelled'
-             and (${recent}::boolean is false or cs.starts_at > now() - interval '25 days')
+             and (${recent}::boolean is false or cs.starts_at > ${SEED_TAUGHT_BEFORE}::timestamptz - interval '25 days')
              and not exists (select 1 from makeup_credit m where m.missed_class_session_id = a.class_session_id and m.student_id = a.student_id)
            order by ce.enrolment_id, a.id limit ${n}`,
     );
+    // `recent`: the seeded session is from the seed's fixed month; it moves to two days ago (as the owner, inside the
+    // test transaction) so it is recent whatever the date of the run.
+    if (recent) for (const m of found) await moveSessionToNow(tx, m.class_session_id, "-2 days");
+    return found;
+  };
   const addCredit = (tx: Tx, x: Mark, kind: "excused" | "exception", expiresAt = sql`null`) =>
     one<{ id: string }>(
       tx,
@@ -999,10 +1011,12 @@ describe("each missed session counts once, whatever happens to its mark or sessi
       // Available: deleting the mark is refused (0063); a status change would cancel it (0082, below).
       const f0 = await attempt(tx, sql`delete from attendance where id = ${m.id}`);
       out.deleteAvailable = f0 === "ok" ? "ok" : f0.constraint;
-      const slot = await one<{ id: string }>(
+      // A scheduled session of a class at branch 1, moved to two days ahead inside this transaction (not a seeded future one).
+      const slotClass = await one<{ class_id: string }>(
         tx,
-        sql`select id from class_session where branch_id = ${B1} and status = 'scheduled' and starts_at > now() and id <> ${m.class_session_id} order by starts_at limit 1`,
+        sql`select class_id::text from class_session where branch_id = ${B1} and status = 'scheduled' and id <> ${m.class_session_id} limit 1`,
       );
+      const slot = { id: await scheduledSessionAhead(tx, slotClass.class_id, "2 days") };
       await tx.execute(sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${slot.id} where id = ${credit.id}`);
       const f1 = await attempt(tx, sql`update attendance set status = 'present' where id = ${m.id}`);
       out.ownerUpdate = f1 === "ok" ? "ok" : f1.constraint;

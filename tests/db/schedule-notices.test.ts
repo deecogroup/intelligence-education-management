@@ -24,6 +24,7 @@ import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./r
 import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
 import { DOWN_0130, REAPPLY_0130, ROLLBACK_0130, UP_0130 } from "./rollback-0130";
 import { CLEAR_0132, DOWN_0132, REAPPLY_0132, ROLLBACK_0132, UP_0132 } from "./rollback-0132";
+import { keepClassSessionsAhead } from "./session-time";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -94,6 +95,7 @@ const as = (tx: Tx, c: RequestContext) => setRequestContext(tx, c);
 type Sess = { id: string; class_id: string; branch_id: string; starts_at: string; ends_at: string; room_id: string | null; teacher_id: string | null };
 /** The class's scheduled sessions starting after `fromDays` days, by start (the seed's sessions run into 2027). */
 async function upcoming(tx: Tx, classId: string, fromDays = 1): Promise<Sess[]> {
+  await keepClassSessionsAhead(tx, classId, fromDays); // the seed's sessions run out as the calendar moves on
   return rows<Sess>(
     tx,
     sql`select id::text, class_id::text, branch_id::text, starts_at::text, ends_at::text, room_id::text, teacher_id::text

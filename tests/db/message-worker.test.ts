@@ -30,6 +30,7 @@ import { UP_0061 } from "./rollback-0061";
 import { UP_0063 } from "./rollback-0063";
 import { UP_0064 } from "./rollback-0064";
 import { REAPPLY_0068 } from "./rollback-0068";
+import { keepClassSessionsAhead } from "./session-time";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -956,6 +957,7 @@ describe("signed portal links (#79 worker side, #230 item 3)", () => {
     // and the notice job gathers it (app_schedule_notice_collect, as if the window had closed).
     const r = await scenario(async (tx) => {
       const { studentId, session: cs } = await placedSession(tx, false);
+      await keepClassSessionsAhead(tx, cs.class_id, 1); // the seed's sessions run out as the calendar moves on
       const [next] = await rows<{ id: string }>(
         tx,
         sql`select id from class_session where class_id = ${cs.class_id} and status = 'scheduled'

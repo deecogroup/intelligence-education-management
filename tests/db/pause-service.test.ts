@@ -12,6 +12,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { sessionsInRange } from "@/features/absences/service";
 import { cancelPause, changePauseEnd, endPauseToday, getPauseScreen, getPlannedEnd, listEnrolmentPauses, listPauseReturns, pauseEnrolment } from "@/features/pauses/service";
+import { addDays } from "@/features/classes/plan";
 import { todayIn } from "@/lib/format/date";
 import { can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { readPausePeriods } from "@/modules/records";
@@ -30,6 +31,8 @@ const P4 = sc.classEnrolments.find((ce) => ce.classId === C4.id && ce.leftOn ===
 const MONTHS = A.records.courses.find((c) => c.billingUnit === "months")!; // branch 2
 const E_MONTHS = A.records.enrolments.find((e) => e.courseId === MONTHS.id)!;
 const TODAY = todayIn("Asia/Ho_Chi_Minh");
+/** The day `n` days from today: pauses that change an end date are checked against the real clock (pause.past_end). */
+const d = (n: number) => addDays(TODAY, n);
 const MISSING = "00000000-0000-4000-8000-0000000000ff";
 
 let app: { db: Db; close: () => Promise<void> };
@@ -238,12 +241,12 @@ describe("changing, ending and cancelling a pause", () => {
   it("changePauseEnd: longer and shorter, the version moves, an audit entry each time", async () => {
     const c = ctx("branch_manager");
     const r = await inRollback(c, async (tx) => {
-      const done = await made(tx, c);
-      const longer = await changePauseEnd({ tx }, c, { pauseId: done.pauseId, endsOn: "2027-01-14", version: done.version });
-      const stale = await changePauseEnd({ tx }, c, { pauseId: done.pauseId, endsOn: "2027-01-12", version: done.version });
-      const same = longer.ok ? await changePauseEnd({ tx }, c, { pauseId: done.pauseId, endsOn: "2027-01-14", version: longer.data.version }) : null;
-      const before = longer.ok ? await changePauseEnd({ tx }, c, { pauseId: done.pauseId, endsOn: "2027-01-03", version: longer.data.version }) : null;
-      const shorter = longer.ok ? await changePauseEnd({ tx }, c, { pauseId: done.pauseId, endsOn: "2027-01-06", version: longer.data.version }) : null;
+      const done = await made(tx, c, { startsOn: d(3), endsOn: d(9) });
+      const longer = await changePauseEnd({ tx }, c, { pauseId: done.pauseId, endsOn: d(13), version: done.version });
+      const stale = await changePauseEnd({ tx }, c, { pauseId: done.pauseId, endsOn: d(11), version: done.version });
+      const same = longer.ok ? await changePauseEnd({ tx }, c, { pauseId: done.pauseId, endsOn: d(13), version: longer.data.version }) : null;
+      const before = longer.ok ? await changePauseEnd({ tx }, c, { pauseId: done.pauseId, endsOn: d(2), version: longer.data.version }) : null;
+      const shorter = longer.ok ? await changePauseEnd({ tx }, c, { pauseId: done.pauseId, endsOn: d(5), version: longer.data.version }) : null;
       const [row] = await rows<{ ends_on: string; version: number }>(tx, sql`select ends_on::text, version from pause where id = ${done.pauseId}`);
       const audit = await rows<{ data: Record<string, unknown> }>(tx, sql`select data from audit_log where action = 'enrolment.pause_changed' and entity_id = ${done.pauseId} order by occurred_at`);
       return { done, longer, stale, same, before, shorter, row, audit };
@@ -253,10 +256,10 @@ describe("changing, ending and cancelling a pause", () => {
     expect(r.same).toEqual({ ok: false, error: { code: "pause.nothing_to_change" } });
     expect(r.before).toMatchObject({ ok: false, error: { fields: { endsOn: "pause.end_before_start" } } });
     expect(r.shorter).toMatchObject({ ok: true });
-    expect(r.row.ends_on).toBe("2027-01-06");
+    expect(r.row.ends_on).toBe(d(5));
     expect(r.audit.map((a) => a.data)).toEqual([
-      { enrolmentId: P1.enrolmentId, endsOn: "2027-01-14", cancelled: false },
-      { enrolmentId: P1.enrolmentId, endsOn: "2027-01-06", cancelled: false },
+      { enrolmentId: P1.enrolmentId, endsOn: d(13), cancelled: false },
+      { enrolmentId: P1.enrolmentId, endsOn: d(5), cancelled: false },
     ]);
   });
 
@@ -264,10 +267,10 @@ describe("changing, ending and cancelling a pause", () => {
     const owner = ctx("owner");
     const bm = ctx("branch_manager");
     const r = await inRollback(owner, async (tx) => {
-      const done = await made(tx, owner, { startsOn: "2027-01-04", endsOn: "2027-03-31" });
+      const done = await made(tx, owner, { startsOn: d(3), endsOn: d(87) });
       await as(tx, bm);
-      const longer = await changePauseEnd({ tx }, bm, { pauseId: done.pauseId, endsOn: "2027-04-30", version: done.version });
-      const shorter = await changePauseEnd({ tx }, bm, { pauseId: done.pauseId, endsOn: "2027-02-10", version: done.version });
+      const longer = await changePauseEnd({ tx }, bm, { pauseId: done.pauseId, endsOn: d(117), version: done.version });
+      const shorter = await changePauseEnd({ tx }, bm, { pauseId: done.pauseId, endsOn: d(40), version: done.version });
       return { longer, shorter };
     });
     expect(r.longer).toMatchObject({ ok: false, error: { code: "pause.owner_required" } });

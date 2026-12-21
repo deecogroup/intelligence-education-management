@@ -42,8 +42,16 @@ const ROOM2 = sc.rooms.find((r) => r.branchId === B2)!;
 const LEAD1 = A.records.students.find((s) => s.status === "lead" && s.branchId === B1)!;
 const LEAD2 = A.records.students.find((s) => s.status === "lead" && s.branchId === B2)!;
 const ENROLLED1 = A.records.students.find((s) => s.status === "enrolled" && s.branchId === B1)!;
-// A Sunday in the future: no class meets then.
-const SUN = { starts: "2027-02-07T02:00:00Z", ends: "2027-02-07T03:00:00Z" };
+// A Sunday in the future (the first one at least a week from now, 09:00 local): no class meets then. Computed from the
+// clock, so the bookings stay in the future whatever the date of the run.
+const SUN = (() => {
+  const d = new Date(Date.now() + 7 * 86_400_000);
+  d.setUTCHours(2, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + ((7 - d.getUTCDay()) % 7));
+  const iso = (x: Date) => x.toISOString().replace(".000Z", "Z");
+  return { starts: iso(d), ends: iso(new Date(d.getTime() + 3_600_000)) };
+})();
+const around = (days: number) => new Date(Date.parse(SUN.starts) + days * 86_400_000).toISOString();
 const later = (h: number) => ({
   starts: new Date(Date.parse(SUN.starts) + h * 3_600_000).toISOString(),
   ends: new Date(Date.parse(SUN.ends) + h * 3_600_000).toISOString(),
@@ -405,11 +413,15 @@ describe("a result and a cancel of the same test at once (advisory lock per test
       if (fixture) {
         const f = fixture;
         await s.begin(async (tx) => {
-          for (const t of ["assessment", "placement_test", "room_booking"]) await tx.unsafe(`alter table ${t} no force row level security`);
+          // teacher_busy_slot too: the booking's busy slot is removed by a trigger that runs under row-level security,
+          // which sees nothing without a tenant context here, so it would stay behind and count in other suites.
+          const tables = ["assessment", "placement_test", "room_booking", "teacher_busy_slot"];
+          for (const t of tables) await tx.unsafe(`alter table ${t} no force row level security`);
           await tx`delete from assessment where placement_test_id = ${f.testId}`;
           await tx`delete from placement_test where id = ${f.testId}`;
           await tx`delete from room_booking where id = ${f.bookingId}`;
-          for (const t of ["assessment", "placement_test", "room_booking"]) await tx.unsafe(`alter table ${t} force row level security`);
+          await tx`delete from teacher_busy_slot where source_type = 'room_booking' and source_id = ${f.bookingId}`;
+          for (const t of tables) await tx.unsafe(`alter table ${t} force row level security`);
         });
       }
       await s.end({ timeout: 5 });
@@ -441,13 +453,13 @@ describe("app_teacher_placement_tests", () => {
       const out: Record<string, unknown> = {};
       for (const role of ["owner", "sales", "hr", "accountant"] as const) {
         await as(tx, ctx(role));
-        out[role] = await attempt(tx, call("2027-02-01T00:00:00Z", "2027-02-28T00:00:00Z"));
+        out[role] = await attempt(tx, call(around(-5), around(20)));
       }
       await as(tx, ctx("teacher"));
       await addResult(tx, B1, LEAD1.id, mine.testId);
-      out.list = await rows(tx, call("2027-02-01T00:00:00Z", "2027-02-28T00:00:00Z"));
-      out.tooLong = await attempt(tx, call("2027-01-01T00:00:00Z", "2027-04-01T00:00:00Z"));
-      out.reversed = await rows(tx, call("2027-02-28T00:00:00Z", "2027-02-01T00:00:00Z"));
+      out.list = await rows(tx, call(around(-5), around(20)));
+      out.tooLong = await attempt(tx, call(around(-37), around(53)));
+      out.reversed = await rows(tx, call(around(20), around(-5)));
       return { out, mine: mine.testId, cancelled: cancelled.testId };
     });
     for (const role of ["owner", "sales", "hr", "accountant"]) expect(r.out[role], role).toBe("42501/placement_test_teacher_only");
