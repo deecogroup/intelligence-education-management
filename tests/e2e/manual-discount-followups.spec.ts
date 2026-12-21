@@ -24,7 +24,7 @@ import { signIn } from "./sign-in";
 // - #487: the accountant is not offered as a proposer in Center rules.
 // - #488: a branch manager does not decide their own request unless `discounts.allow_self_approval` is on; the owner
 //   always can.
-// - #489: a waiting request is closed ("Đã đóng") when its enrolment ends by a refund or a transfer, the proposer gets
+// - #489: a waiting request is closed ("Hết hiệu lực") when its enrolment ends by a refund or a transfer, the proposer gets
 //   the notice. Each test makes its own fake student and enrolment and removes it afterwards.
 const A = SEED.A;
 const OWNER = seedUser(A, "owner");
@@ -97,7 +97,7 @@ test("#488: a branch manager has no approve or decline on their own request by d
   });
 });
 
-test("#489: a refund that ends the enrolment closes the waiting request ('Đã đóng'); the proposer is told; it cannot be decided", async ({ page, baseURL }, info) => {
+test("#489: a refund that ends the enrolment closes the waiting request ('Hết hiệu lực'); the proposer is told; it cannot be decided", async ({ page, baseURL }, info) => {
   const f = await fixture(info, "CR", deletePaymentFixture);
   // Proposed by the owner; the refund is approved by the branch manager (a second person), so the owner is told.
   const id = await insertDiscountRequestFixture(A, { enrolmentId: f.enrolmentId, amountVnd: 100_000, reason: REASON, proposedByRole: "owner" });
@@ -106,23 +106,23 @@ test("#489: a refund that ends the enrolment closes the waiting request ('Đã �
   expect((await discountRequestsOf(A, f.enrolmentId))[0]).toMatchObject({ id, status: "closed", decided: null });
   expect((await discountNoticesOf(A, id)).map((n) => [n.kind, n.recipient])).toContainEqual(["discount_request.closed", OWNER.id]);
 
-  // The owner's list: filter "Đã đóng", no decide button.
+  // The owner's list: filter "Hết hiệu lực", no decide button.
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(approvalsUrl(baseURL, "?status=closed"));
-  await expect(itemOf(page, info, f.name).getByTestId(isDesktop(info) ? "discount-status" : "approval-card-status")).toHaveText("Đã đóng");
+  await expect(itemOf(page, info, f.name).getByTestId(isDesktop(info) ? "discount-status" : "approval-card-status")).toHaveText("Hết hiệu lực");
   await expect(itemOf(page, info, f.name).getByTestId("approval-decide")).toHaveCount(0);
   await page.goto(approvalsUrl(baseURL));
   await expect(itemOf(page, info, f.name)).toHaveCount(0);
   // The enrolment's history shows it as closed.
   await page.goto(enrolmentUrl(baseURL, f));
-  await expect(page.getByTestId("discount-history-status")).toHaveText("Đã đóng");
+  await expect(page.getByTestId("discount-history-status")).toHaveText("Hết hiệu lực");
   await expect(page.getByTestId("discount-history-item")).toContainText("vì ghi danh kết thúc");
   await noOverflow(page);
 
   // The proposer reads the notice, worded so that "đóng" cannot be read as paying tuition.
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/notifications"));
   const notice = page.getByTestId("notification").filter({ hasText: f.name }).first();
-  await expect(notice).toContainText("đã được đóng vì ghi danh kết thúc");
+  await expect(notice).toContainText("đã hết hiệu lực vì ghi danh kết thúc");
   await noOverflow(page);
 });
 
@@ -135,7 +135,7 @@ test("#489: a transfer to another course closes the waiting request on the old e
   expect((await discountRequestsOf(A, f.enrolmentId))[0]).toMatchObject({ id, status: "closed" });
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(enrolmentUrl(baseURL, f));
-  await expect(page.getByTestId("discount-history-status")).toHaveText("Đã đóng");
+  await expect(page.getByTestId("discount-history-status")).toHaveText("Hết hiệu lực");
   await expect(page.getByTestId("discount-request-open")).toHaveCount(0);
 });
 

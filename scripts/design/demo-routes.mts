@@ -112,7 +112,7 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
   { role: "owner", path: "/staff/students/:id/merge", query: "with=00000000-0000-4000-8171-000000000002", slug: "compare-student" }, // #171: the two duplicate students side by side (demo-record-merge.mts); other students' picker pages show the same compare with the demo duplicate
   { role: "owner", path: "/staff/students/:id/merge", query: "parent=00000000-0000-4000-8171-000000000011&other=00000000-0000-4000-8171-000000000012", slug: "compare-parent" }, // #171: the two parents with the phone conflict (only the kept student's page links that parent; the others are skipped as 404)
   { role: "owner", path: "/staff/approvals", query: "status=all", slug: "status-all" }, // #147: every request with its decision (demo-manual-discounts.mts); the default list shows the waiting one
-  { role: "owner", path: "/staff/approvals", query: "status=closed", slug: "status-closed" }, // #489: the request closed because its enrolment ended ("Đã đóng"; demo-manual-discounts.mts)
+  { role: "owner", path: "/staff/approvals", query: "status=closed", slug: "status-closed" }, // #489: the request closed because its enrolment ended ("Hết hiệu lực"; demo-manual-discounts.mts)
   { role: "owner", path: "/staff/messages", query: "status=cancelled", slug: "status-discarded" }, // #130: the discarded message ("Đã bỏ (không gửi)"), its row leads to the text and who decided
 ];
 

@@ -8134,7 +8134,7 @@
       "approved": "Đã duyệt",
       "declined": "Đã từ chối",
       "withdrawn": "Đã rút",
-      "closed": "Đã đóng"
+      "closed": "Hết hiệu lực"
     },
     "card": {
       "title": "Giảm giá ngoài chính sách",
@@ -8149,7 +8149,7 @@
       "proposedBy": "{name} đề xuất ngày {date}",
       "decidedBy": "{name} quyết định ngày {date}",
       "withdrawnBy": "{name} rút ngày {date}",
-      "closedOn": "Đã đóng ngày {date} vì ghi danh kết thúc",
+      "closedOn": "Hết hiệu lực ngày {date} vì ghi danh kết thúc",
       "grantedOf": "{granted} (đề xuất {requested})"
     },
     "form": {
@@ -8175,7 +8175,7 @@
         "approved": "Đã duyệt",
         "declined": "Đã từ chối",
         "withdrawn": "Đã rút",
-        "closed": "Đã đóng"
+        "closed": "Hết hiệu lực"
       },
       "columns": {
         "student": "Học viên",
@@ -8237,7 +8237,7 @@
       "discountProposed": "Có đề xuất giảm giá {amount} cho {student}, khóa học {course}, tại {branch}. Giá chờ duyệt.",
       "discountApproved": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã được duyệt.",
       "discountDeclined": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã bị từ chối.",
-      "discountClosed": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã được đóng vì ghi danh kết thúc.",
+      "discountClosed": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã hết hiệu lực vì ghi danh kết thúc.",
       "ownerAlert": {
         "behind_target": "{branch} đang chậm so với chỉ tiêu doanh số tháng này.",
         "renewals_drop": "Tỷ lệ gia hạn tháng trước của {branch} giảm.",
@@ -8619,7 +8619,7 @@
       "discount_request_approved": "Duyệt đề xuất giảm giá",
       "discount_request_declined": "Từ chối đề xuất giảm giá",
       "discount_request_withdrawn": "Rút đề xuất giảm giá",
-      "discount_request_closed": "Đóng đề xuất giảm giá do ghi danh kết thúc",
+      "discount_request_closed": "Đề xuất giảm giá hết hiệu lực do ghi danh kết thúc",
       "data_export_requested": "Yêu cầu xuất dữ liệu",
       "data_export_completed": "Hoàn tất xuất dữ liệu",
       "data_export_failed": "Xuất dữ liệu không thành công",

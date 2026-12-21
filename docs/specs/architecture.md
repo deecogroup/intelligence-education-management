@@ -14011,7 +14011,7 @@ auditClosedDiscountRequests(tx: Tx, enrolmentIds: string[], request?: AuditReque
 ```
 
 Error mapping additions: 42501 `discount_request_self_approval` and `discount_request_close_on_end`
-→ `auth.forbidden` (403, audited). UI: status badge "Đã đóng" (`manualDiscounts.status.closed`,
+→ `auth.forbidden` (403, audited). UI: status badge "Hết hiệu lực" (`manualDiscounts.status.closed`,
 variant outline; done in 0157's PR); the notification list gains `discount_request.closed`
 (`DISCOUNT_KEY` in `src/components/notifications/notification-list.tsx` and its copy); the approvals
 list status filter gains `closed`; Center rules shows the new switch (label and help in
