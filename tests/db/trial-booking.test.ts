@@ -23,6 +23,7 @@ import { CLEAR_0092, DOWN_0092, REAPPLY_0092, ROLLBACK_0092, UP_0092 } from "./r
 import { CLEAR_0093, DOWN_0093, REAPPLY_0093, ROLLBACK_0093, UP_0093 } from "./rollback-0093";
 import { CLEAR_0094, DOWN_0094, REAPPLY_0094, ROLLBACK_0094, UP_0094 } from "./rollback-0094";
 import { DOWN_0096, REAPPLY_0096, ROLLBACK_0096 } from "./rollback-0096";
+import { SEED_TAUGHT_BEFORE } from "../../scripts/db/seed-data.mts";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -83,18 +84,31 @@ const failed = (f: "ok" | Failure): string => (f === "ok" ? "ok" : (f.constraint
 
 type Session = { id: string; day: string; starts_at: Date };
 /**
- * A session of the class that is not cancelled, taught by teacher 1 (no substitute), 3 to 30 days
- * ago: the teacher's default window (one day after the session) is closed, wideWindow opens it.
+ * A session of the class that is not cancelled, taught by teacher 1 (no substitute), 5 days ago: the
+ * teacher's default window (one day after the session) is closed, wideWindow opens it. The database
+ * compares the session with the real clock (app_attendance_window), so the seeded session is moved
+ * to now() - 5 days inside the test transaction (room cleared: no time-of-day clash), which keeps the
+ * test independent of the seed date. Call it as the owner.
  */
-const recentSession = (tx: Tx, classId: string) =>
-  one<Session>(
+async function recentSession(tx: Tx, classId: string): Promise<Session> {
+  const picked = await one<{ id: string }>(
     tx,
-    sql`select s.id::text, ((s.starts_at at time zone t.time_zone)::date)::text as day, s.starts_at
-          from class_session s join tenant t on t.id = s.tenant_id
+    sql`select s.id::text from class_session s
          where s.class_id = ${classId} and s.status <> 'cancelled' and s.substitute_teacher_id is null
-           and s.starts_at < now() - interval '3 days' and s.starts_at > now() - interval '30 days'
+           and s.starts_at < ${SEED_TAUGHT_BEFORE}::timestamptz - interval '3 days' and s.starts_at > ${SEED_TAUGHT_BEFORE}::timestamptz - interval '30 days'
          order by s.starts_at desc limit 1`,
   );
+  if (!picked) return picked;
+  await tx.execute(
+    sql`update class_session set taught_at = case when taught_at is null then null else now() - interval '5 days' + (taught_at - starts_at) end, ends_at = now() - interval '5 days' + (ends_at - starts_at), starts_at = now() - interval '5 days', room_id = null
+         where id = ${picked.id}`,
+  );
+  return one<Session>(
+    tx,
+    sql`select s.id::text, ((s.starts_at at time zone t.time_zone)::date)::text as day, s.starts_at
+          from class_session s join tenant t on t.id = s.tenant_id where s.id = ${picked.id}`,
+  );
+}
 /** A later session of the class (a trial booked ahead). */
 const futureSession = (tx: Tx, classId: string) =>
   one<Session>(

@@ -21,6 +21,7 @@ import { DOWN_0077, REAPPLY_0077, ROLLBACK_0077 } from "./rollback-0077";
 import { DOWN_0079, REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
 import { CLEAR_0082, DOWN_0082, UP_0082 } from "./rollback-0082";
 import { REAPPLY_0089, ROLLBACK_0089 } from "./rollback-0089";
+import { SEED_TAUGHT_BEFORE } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -95,7 +96,7 @@ async function freshMarks(tx: Tx, n: number): Promise<Mark[]> {
           join enrolment e on e.tenant_id = ce.tenant_id and e.id = ce.enrolment_id
           join class_session cs on cs.tenant_id = a.tenant_id and cs.id = a.class_session_id
          where a.branch_id = ${B1} and e.branch_id = ${B1} and a.status = 'present' and e.status = 'active'
-           and cs.status <> 'cancelled' and cs.starts_at > now() - interval '25 days' and cs.starts_at < now()
+           and cs.status <> 'cancelled' and cs.starts_at > ${SEED_TAUGHT_BEFORE}::timestamptz - interval '25 days' and cs.starts_at < ${SEED_TAUGHT_BEFORE}::timestamptz
            and not exists (select 1 from makeup_credit m where m.missed_class_session_id = a.class_session_id and m.student_id = a.student_id)
          order by ce.enrolment_id, cs.starts_at desc limit ${n}`,
   );
@@ -116,9 +117,15 @@ const mark = (tx: Tx, m: Mark, status: string) => tx.execute(sql`update attendan
 const setting = (tx: Tx, key: string, value: unknown) =>
   tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, ${key}, ${JSON.stringify(value)}::jsonb)
                  on conflict (tenant_id, key) do update set value = excluded.value`);
-/** The seed teacher becomes the session's substitute, inside a widened attendance window. */
+/**
+ * The seed teacher becomes the session's substitute, inside a widened attendance window. The database
+ * compares the session with the real clock (app_attendance_window), so the session is moved to
+ * now() - 5 days (room cleared: no time-of-day clash), independent of the seed date. Call as the owner.
+ */
 async function teacherTakes(tx: Tx, sessionId: string) {
   await setting(tx, "attendance.teacher_edit_days_after", 31);
+  await tx.execute(sql`update class_session set taught_at = case when taught_at is null then null else now() - interval '5 days' + (taught_at - starts_at) end, ends_at = now() - interval '5 days' + (ends_at - starts_at), starts_at = now() - interval '5 days', room_id = null
+                       where id = ${sessionId}`);
   await tx.execute(sql`update class_session set substitute_teacher_id = ${TEACHER_PROFILE.id}
                        where id = ${sessionId} and coalesce(substitute_teacher_id, teacher_id) <> ${TEACHER_PROFILE.id}`);
 }
