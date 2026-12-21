@@ -137,6 +137,7 @@ Values from drafts (a pay or commission statement not yet approved, the current 
 | Statement detail, approvals, ledger, overdue list | various | Workflow screens | Not converted |
 | Owner overview: money (cards, three trends, overdue by age, branch comparison) | `/staff/overview/money` (hub `/staff/overview`) | Chart-first | Done (#156) |
 | Promotion usage: discounts by type, referrals, promotions | `/staff/reports/promotions` | Chart-first (#166, behind `FEATURE_PROMOTION_REPORTS`) | Done (#166) |
-| Owner overview students, teaching and costs, usage count | not built | | Pattern required in #157-#160, #182 |
+| Owner overview money, students and growth, branch comparison, teaching and parents | built | `/staff/overview/money`, `/students`, `/teaching`, `/compare` | Dashboard pattern (#156, #157, #158, #160) |
+| Owner overview costs and margin, usage count | not built | | Pattern required in #159, #182 |
 
 Umbrella: #321.

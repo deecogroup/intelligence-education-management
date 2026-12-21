@@ -15,6 +15,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0154, ROLLBACK_0154 } from "./rollback-0154";
 import { DOWN_0155, REAPPLY_0155, ROLLBACK_0155, UP_0155 } from "./rollback-0155";
+import { REAPPLY_0156, ROLLBACK_0156 } from "./rollback-0156";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -323,7 +324,8 @@ describe("rollback of 0155", () => {
   it("chains: ROLLBACK_0154 rolls 0155 back first and REAPPLY_0154 re-applies it last", () => {
     expect(ROLLBACK_0154.startsWith(ROLLBACK_0155)).toBe(true);
     expect(REAPPLY_0154.endsWith(REAPPLY_0155)).toBe(true);
-    expect(ROLLBACK_0155).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0155}`);
-    expect(REAPPLY_0155).toBe(UP_0155);
+    // 0156 (portal sign-in index, #158) is newer: rolled back first, re-applied last.
+    expect(ROLLBACK_0155).toBe(`SET CONSTRAINTS ALL IMMEDIATE;\n${ROLLBACK_0156}\n${DOWN_0155}`);
+    expect(REAPPLY_0155).toBe(`${UP_0155}\n${REAPPLY_0156}`);
   });
 });

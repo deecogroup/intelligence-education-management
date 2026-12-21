@@ -1,18 +1,22 @@
 // Owner business performance, branch comparison (issue #160, architecture.md "Planned: owner branch comparison"): the figure
 // registry. One entry per figure a branch can be ranked on. Pure. Every figure already exists per branch in the #156 and #157
-// reads; nothing is recomputed here (rates use the helpers of `students-model.ts`). Teaching and parent figures (#158) and pay
+// reads; nothing is recomputed here (rates use the helpers of `students-model.ts` and `teaching-model.ts`). Pay
 // or margin (#159) join as new entries; an entry with a restricted figure names its own permission `resource`.
 // No commission, teacher pay or margin figure: `MonthFigures.commissionVnd` is never mapped.
 import type { MoneyFigures } from "./money-model";
 import { moneyDrillHref } from "./money-chart";
 import { avgStayMonths, conversionRate, renewalRate, revenuePerActive, salesProgress, type OverviewFigures } from "./students-model";
 import { leadsHref, salesHref, studentsDrillHref } from "./students-chart";
+import { attendanceRate, consentRate, fillRate, roomUsage, sameDayReportRate, type TeachingFigures } from "./teaching-model";
+import { teachingDrillHref } from "./teaching-chart";
+import type { ParentsDrill } from "./parents-series";
+import type { TeachingDrill } from "./teaching-series";
 
-export type CompareSection = "money" | "students" | "growth";
+export type CompareSection = "money" | "students" | "growth" | "teaching" | "parents";
 export type CompareUnit = "vnd" | "count" | "percent" | "months";
 
-/** What one branch holds for the chosen month: both overview figure sets, and the overdue amount as of today. */
-export type BranchFigures = { money: MoneyFigures; students: OverviewFigures; overdueVnd: number };
+/** What one branch holds for the chosen month: the three overview figure sets, and the overdue amount as of today. */
+export type BranchFigures = { money: MoneyFigures; students: OverviewFigures; teaching: TeachingFigures; overdueVnd: number };
 
 export type CompareFigure = {
   /** Also the `figure=` and `sort=` value in the URL. */
@@ -58,6 +62,18 @@ const students = (
   labelKey: key,
   value: (f) => value(f.students),
   drill: (month, branchId, v) => studentsDrillHref(drill, v, month, branchId),
+});
+
+// Teaching and parents figures (#158, defaults rows 391-399). `value` reads the branch's `teaching` figures through the model's rate helpers.
+const teaching = (key: string, section: "teaching" | "parents", unit: "count" | "percent", better: CompareFigure["better"], value: (f: TeachingFigures) => number | null, drill: TeachingDrill | ParentsDrill | null): CompareFigure => ({
+  key,
+  section,
+  unit,
+  better,
+  resource: "finance_reports",
+  labelKey: key,
+  value: (f) => value(f.teaching),
+  drill: (month, branchId, v) => teachingDrillHref(drill, v, month, branchId),
 });
 
 export const COMPARE_FIGURES: readonly CompareFigure[] = [
@@ -115,6 +131,16 @@ export const COMPARE_FIGURES: readonly CompareFigure[] = [
     value: (f) => salesProgress(f.students),
     drill: (month, branchId, _v, f) => salesHref(month, branchId, f?.students.salesRevenueVnd ?? 0),
   },
+  teaching("fillRate", "teaching", "percent", "higher", fillRate, "sessions"),
+  teaching("roomUsage", "teaching", "percent", "higher", roomUsage, "rooms"),
+  teaching("attendanceRate", "teaching", "percent", "higher", attendanceRate, "sessions"),
+  teaching("cancelled", "teaching", "count", "lower", (f) => f.cancelled, "cancelled"),
+  teaching("substituted", "teaching", "count", "lower", (f) => f.substituted, "substituted"),
+  teaching("sameDayReports", "teaching", "percent", "higher", sameDayReportRate, "late"),
+  teaching("makeupOutstanding", "teaching", "count", "lower", (f) => f.makeupOutstanding, "makeupOutstanding"),
+  teaching("makeupExpired", "teaching", "count", "lower", (f) => f.makeupExpired, "makeupExpired"),
+  teaching("portalSignIns", "parents", "count", "higher", (f) => f.portalAccounts, null),
+  teaching("consentRate", "parents", "percent", "higher", consentRate, "consent"),
 ];
 
 export const DEFAULT_FIGURE = "earnedVnd";

@@ -8,7 +8,7 @@ import { signIn } from "./sign-in";
 // The seed opens a "class under minimum" alert at each branch and an "approvals waiting" alert for the whole center
 // (as the daily job would; the job itself is covered in tests/db/owner-alerts-service.test.ts). FEATURE_OWNER_ALERTS is on
 // in playwright.config.ts.
-// - Owner: alert panel on both overview pages, the bell item, Settings → Cảnh báo; turning an alert off removes it at once.
+// - Owner: alert panel on the overview section pages (money, students, teaching), the bell item, Settings → Cảnh báo; turning an alert off removes it at once.
 // - Branch manager: only their branch's alerts, never the center-wide one, no other branch name.
 // - Accountant: nothing and no bell item until `alerts.accountant_access` is on; the settings page is the owner's, 403 either way.
 // - HR, sales, teachers: 403 on the pages, no panel, no bell item.
@@ -18,7 +18,7 @@ const A = SEED.A;
 const [B1, B2] = A.branches;
 const isDesktop = (info: TestInfo) => info.project.name === "desktop";
 const FORBIDDEN = "Bạn không có quyền xem trang này";
-const PAGES = ["/staff/overview/money", "/staff/overview/students"] as const;
+const PAGES = ["/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching"] as const;
 const url = (baseURL: string | undefined, path: string) => centerUrl(baseURL, CENTER_A.label, path);
 /** This project's own fixture kind, its settings switch label and its bell text (the kinds the seed leaves closed). */
 const mine = (info: TestInfo) =>
@@ -43,7 +43,7 @@ test.afterEach(async () => {
   for (const id of fixtures.splice(0)) await clearOwnerAlertFixture(A, id);
 });
 
-test("owner: the alert panel on both overview pages lists the seeded alerts, per branch and for the whole center", async ({ page, baseURL }, info) => {
+test("owner: the alert panel on the overview section pages lists the seeded alerts, per branch and for the whole center", async ({ page, baseURL }, info) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   for (const path of PAGES) {
     await page.goto(url(baseURL, path));
@@ -104,7 +104,7 @@ test("owner: a newly opened alert appears on the panel and as one bell item, and
   await expect(ended.getByTestId("notification-alert-state")).toContainText("Cảnh báo này đã hết.");
 });
 
-test("owner turns an alert off in Settings → Cảnh báo and it disappears from both overview pages; turning it on brings it back", async ({ page, baseURL }, info) => {
+test("owner turns an alert off in Settings → Cảnh báo and it disappears from the overview section pages; turning it on brings it back", async ({ page, baseURL }, info) => {
   const m = mine(info);
   await withOwnerAlertsLock(async () => {
     const id = await openOwnerAlertFixture(A, m.kind, B1.id);
@@ -131,7 +131,7 @@ test("owner turns an alert off in Settings → Cảnh báo and it disappears fro
       await expect(page.getByRole("status").filter({ hasText: "Đã lưu quy định." })).toBeVisible();
       await expect(row.getByText("Đã thay đổi")).toBeVisible();
 
-      // Gone at once, on both pages and with no job run; the other alerts stay.
+      // Gone at once, on every section page and with no job run; the other alerts stay.
       for (const path of PAGES) {
         await page.goto(url(baseURL, path));
         await expect(panel(page)).toBeVisible();

@@ -36,3 +36,27 @@ describe("owner overview URL state (shared by the money and students sections)",
     expect(money.MONEY_PAGE).toBe("/staff/overview/money");
   });
 });
+
+describe("teaching list URL state (issue #158)", () => {
+  const NOW = "2026-12";
+  it("needs a known kind and takes the month from the picker only", async () => {
+    const { parseTeachingListParams } = await import("./params");
+    expect(parseTeachingListParams({}, NOW)).toMatchObject({ kind: null, problem: true });
+    expect(parseTeachingListParams({ kind: "sessions", month: "2026-05" }, NOW)).toMatchObject({ kind: "sessions", month: "2026-05", problem: false });
+    expect(parseTeachingListParams({ kind: "sessions", month: "2020-01" }, NOW)).toMatchObject({ month: NOW, problem: true });
+    expect(parseTeachingListParams({ kind: "rooms" }, NOW)).toMatchObject({ kind: "rooms", month: NOW, problem: false });
+  });
+  it("takes report=late for sessions and a status for make-up credits only", async () => {
+    const { parseTeachingListParams } = await import("./params");
+    expect(parseTeachingListParams({ kind: "sessions", report: "late" }, NOW)).toMatchObject({ report: "late", problem: false });
+    expect(parseTeachingListParams({ kind: "cancelled", report: "late" }, NOW)).toMatchObject({ report: null, problem: true });
+    expect(parseTeachingListParams({ kind: "makeup", status: "expired" }, NOW)).toMatchObject({ status: "expired", problem: false });
+    expect(parseTeachingListParams({ kind: "makeup" }, NOW)).toMatchObject({ status: null, problem: true });
+    expect(parseTeachingListParams({ kind: "sessions", status: "expired" }, NOW)).toMatchObject({ status: null, problem: true });
+  });
+  it("ignores a branch that is not a UUID with a notice", async () => {
+    const { parseTeachingListParams } = await import("./params");
+    expect(parseTeachingListParams({ kind: "sessions", branch: "x" }, NOW)).toMatchObject({ branchId: null, branchProblem: true, problem: false });
+    expect(parseTeachingListParams({ kind: "sessions", branch: ID }, NOW)).toMatchObject({ branchId: ID });
+  });
+});

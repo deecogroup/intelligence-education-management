@@ -9,6 +9,8 @@ type Raw = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export const STUDENTS_PAGE = "/staff/overview/students";
+export const TEACHING_PAGE = "/staff/overview/teaching";
+export const TEACHING_LIST_PAGE = "/staff/overview/teaching/list";
 
 /** Months of the trend and of the month picker. */
 export const OVERVIEW_TREND_MONTHS = 12;
@@ -46,4 +48,39 @@ export function overviewQuery(p: { branchId?: string | null; month?: string | nu
   if (p.hide?.length) s.set("hide", p.hide.join(","));
   const out = s.toString();
   return out ? `?${out}` : "";
+}
+
+// The drill-down list behind a teaching or parents figure (issue #158): `/staff/overview/teaching/list`.
+export const TEACHING_LIST_KINDS = ["sessions", "cancelled", "substituted", "rooms", "makeup"] as const;
+export type TeachingListKind = (typeof TEACHING_LIST_KINDS)[number];
+export type TeachingListParams = {
+  kind: TeachingListKind | null;
+  month: string;
+  branchId: string | null;
+  branchProblem: boolean;
+  /** `report=late` (sessions only). */
+  report: "late" | null;
+  /** `status=outstanding|expired` (make-up credits only; required for them). */
+  status: "outstanding" | "expired" | null;
+  /** A value was given but does not fit the kind (or the kind is missing): the page says so instead of guessing. */
+  problem: boolean;
+};
+
+/** Lenient on `branch` (ignored with a notice), strict on `kind`, `month`, `report` and `status` (a problem notice, no list). */
+export function parseTeachingListParams(raw: Raw, currentMonth: string): TeachingListParams {
+  const base = parseOverviewParams(raw, currentMonth);
+  const kindRaw = (first(raw.kind) ?? "").trim();
+  const kind = (TEACHING_LIST_KINDS as readonly string[]).includes(kindRaw) ? (kindRaw as TeachingListKind) : null;
+  const monthRaw = (first(raw.month) ?? "").trim();
+  const reportRaw = (first(raw.report) ?? "").trim();
+  const statusRaw = (first(raw.status) ?? "").trim();
+  const report = reportRaw === "late" && kind === "sessions" ? "late" : null;
+  const status = (statusRaw === "outstanding" || statusRaw === "expired") && kind === "makeup" ? statusRaw : null;
+  const problem =
+    kind === null ||
+    (monthRaw !== "" && !overviewPickerMonths(currentMonth).includes(monthRaw)) ||
+    (reportRaw !== "" && report === null) ||
+    (statusRaw !== "" && status === null) ||
+    (kind === "makeup" && status === null);
+  return { kind, month: base.month, branchId: base.branchId, branchProblem: base.branchProblem, report, status, problem };
 }

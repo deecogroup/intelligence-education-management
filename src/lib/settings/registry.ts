@@ -651,6 +651,24 @@ export const TENANT_SETTINGS = {
     nullable: true,
     default: 28,
   },
+  /**
+   * Defaults row 392 (#158): hours a week each room is open, the base of "room usage" on the owner's overview (open minutes =
+   * rooms x open days x hours x 60 / 7). Read by the app only (computed on read); SQL never reads it.
+   */
+  "schedule.room_open_hours_per_week": {
+    kind: "integer",
+    unit: "hours",
+    group: "schedule",
+    defaultsRow: 392,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [158],
+    db: null,
+    min: 1,
+    max: 168,
+    nullable: false,
+    default: 42,
+  },
   /** Defaults row 24: roles that may put more students in a class than its maximum, with a reason. */
   "classes.max_override_roles": {
     kind: "role_list",

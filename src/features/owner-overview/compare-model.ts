@@ -6,6 +6,8 @@ import type { OwnerMoneyOverview } from "./money-model";
 import { zeroMoney } from "./money-model";
 import type { OwnerStudentsOverview } from "./students-model";
 import { zeroFigures } from "./students-model";
+import type { OwnerTeachingOverview } from "./teaching-model";
+import { zeroTeaching } from "./teaching-model";
 
 export type CompareRow = { branchId: string; name: string; values: Record<string, number | null> };
 export type CompareExtremes = Record<string, { best: string[]; worst: string[] }>;
@@ -16,14 +18,17 @@ export function buildComparison(input: {
   branches: { id: string; name: string }[];
   money: OwnerMoneyOverview;
   students: OwnerStudentsOverview;
+  /** One month (the chosen one), built by `buildTeachingOverview(..., months: [month])`. */
+  teaching: OwnerTeachingOverview;
   figures: readonly CompareFigure[];
 }): { rows: CompareRow[]; extremes: CompareExtremes; drills: CompareDrills } {
-  const { branches, money, students, figures } = input;
+  const { branches, money, students, teaching, figures } = input;
   const moneyMonth = money.months.find((m) => m.month === money.month);
   const studentsMonth = students.months.find((m) => m.month === students.month);
+  const teachingMonth = teaching.months.find((m) => m.month === teaching.month);
   const drills: CompareDrills = {};
   const rows: CompareRow[] = branches.map((b) => {
-    const f = { money: moneyMonth?.byBranch[b.id] ?? zeroMoney(), students: studentsMonth?.byBranch[b.id] ?? zeroFigures(), overdueVnd: money.overdue.byBranch[b.id]?.total.amountVnd ?? 0 };
+    const f = { money: moneyMonth?.byBranch[b.id] ?? zeroMoney(), students: studentsMonth?.byBranch[b.id] ?? zeroFigures(), teaching: teachingMonth?.byBranch[b.id] ?? zeroTeaching(), overdueVnd: money.overdue.byBranch[b.id]?.total.amountVnd ?? 0 };
     const values = Object.fromEntries(figures.map((fig) => [fig.key, fig.value(f)]));
     drills[b.id] = Object.fromEntries(figures.map((fig) => [fig.key, fig.drill(money.month, b.id, values[fig.key], f)]));
     return { branchId: b.id, name: b.name, values };
