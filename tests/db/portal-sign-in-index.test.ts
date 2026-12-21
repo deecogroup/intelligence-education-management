@@ -9,6 +9,7 @@ import { PORTAL_SIGN_IN_AUDIT_ACTIONS } from "@/lib/audit/actions";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0155, ROLLBACK_0155 } from "./rollback-0155";
 import { DOWN_0156, REAPPLY_0156, ROLLBACK_0156, UP_0156 } from "./rollback-0156";
+import { REAPPLY_0157 } from "./rollback-0157";
 
 const [A] = SEED_TENANTS;
 const INDEX = "audit_log_tenant_portal_sign_in_idx";
@@ -80,7 +81,7 @@ describe("0156: portal sign-in audit index", () => {
     expect(out.before).not.toBeNull();
     expect(out.down).toBeNull();
     expect(out.up).toBe(out.before);
-    expect(REAPPLY_0156).toBe(UP_0156);
+    expect(REAPPLY_0156).toBe(`${UP_0156}\n${REAPPLY_0157}`); // 0157 (#414) is newer: re-applied last
   });
 
   it("chains after 0155: ROLLBACK_0155 rolls 0156 back first and REAPPLY_0155 re-applies it last", () => {
