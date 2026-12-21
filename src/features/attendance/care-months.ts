@@ -9,7 +9,7 @@ import { monthBounds } from "@/features/finance-reports/cash-params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 
 // Student-care figures per month and branch for the owner's overview (issue #158, architecture.md "Planned: owner teaching and
-// parent figures", defaults rows 390, 392, 393): attendance marks, lesson reports saved the same day, make-up credits outstanding and
+// parent figures", defaults rows 393, 395, 396): attendance marks, lesson reports saved the same day, make-up credits outstanding and
 // expired. Slice B owns attendance, lesson_report and makeup_credit. class_session and class_enrolment (slice C) are joined only for
 // the session's start, status and the place's tag: a documented cross-slice join read under row security, as the students report
 // reads B's renewals. Authorizes `attendance`, `lesson_reports` and `makeup_credits` (the role, then each branch) first. Three grouped

@@ -23,6 +23,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  * what it returns and why that is safe.
  */
 const ALLOWLIST: Record<string, string> = {
+  // 0155 (#161): the owner alerts job's measures, system actor only (42501 for every other actor);
+  // returns per-branch overdue and refund-wait aggregates to the job, never to a signed-in user.
+  app_owner_alert_measures: "system job only: per-branch aggregates for the alert rules",
   // 0055 (#117 AC4): the commission accrual job, system actor only; reads payment, refund and
   // enrolment money to write commission lines, returns request ids, events and outcomes only.
   app_commission_accrue_pending: "system job: returns request ids and outcomes only",

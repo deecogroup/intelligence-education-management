@@ -56,7 +56,11 @@ afterAll(async () => {
 });
 
 class Rollback extends Error {}
-/** The table owner, in a transaction that is always rolled back, with row security of `c` and the guards of the fixture tables off. */
+/**
+ * Runs `fn` in a transaction that is always rolled back, with the request context and row security of `c`. Covers both roles:
+ * `viaOwner` (default) runs as the table owner with the user triggers (guards) of the fixture tables off, so
+ * fixtures can be written freely; `viaOwner = false` runs as the app role with every guard on (see `inApp`).
+ */
 async function inRollback<T>(c: StaffContext, fn: (tx: Tx) => Promise<T>, viaOwner = true): Promise<T> {
   let out: T | undefined;
   await withTenant(
@@ -511,14 +515,19 @@ describe("the app role (iem_app) reads the new figures", () => {
     });
   });
 
-  it("consent: a record written by the app role is counted by the coverage figure", async () => {
+  it("consent: an enrolment and a consent record written by the app role are counted as active and covered", async () => {
     await inApp(OWNER, async (tx) => {
       const before = await getConsentCoverageMonths(tx, OWNER, { branchIds: [B1], ...RANGE });
       const st = await newStudent(tx, B1);
       await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, status) values (${A.id}, ${B1}, ${st}, ${STARTERS.id}, '2026-01-01', 10, 'active')`);
-      const after = await getConsentCoverageMonths(tx, OWNER, { branchIds: [B1], ...RANGE });
-      const feb = (r: typeof after) => r.cells.find((x) => x.month === FEB && x.branchId === B1);
-      expect(feb(after)!.active - feb(before)!.active).toBe(1);
+      const active = await getConsentCoverageMonths(tx, OWNER, { branchIds: [B1], ...RANGE });
+      await tx.execute(sql`insert into consent_record (tenant_id, student_id, scope, decision, source, wording_version, recorded_by_user_id, occurred_at) values (${A.id}, ${st}, 'messages', 'granted', 'staff', 'test-158', ${OWNER.userId}, '2026-01-05T03:00:00Z')`);
+      const covered = await getConsentCoverageMonths(tx, OWNER, { branchIds: [B1], ...RANGE });
+      const feb = (r: typeof before) => r.cells.find((x) => x.month === FEB && x.branchId === B1)!;
+      expect(feb(active).active - feb(before).active).toBe(1);
+      expect(feb(active).consentRecorded).toBe(feb(before).consentRecorded);
+      expect(feb(covered).active).toBe(feb(active).active);
+      expect(feb(covered).consentRecorded - feb(active).consentRecorded).toBe(1);
     });
   });
 });

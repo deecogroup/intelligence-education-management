@@ -42,6 +42,13 @@ export const TENANT_WIDE_BRANCH_TABLES: Record<string, { reason: string; branchC
       "the app role may only read (rows are written by the merge definers alone)",
     branchCheckedWrites: false,
   },
+  owner_alert: {
+    reason:
+      "owner alerts (0155, #161): the approvals alert is center-level (branch_id NULL), so the permissive policy " +
+      "is the tenant one; reads are narrowed by a restrictive policy (branch rows to the reader's branches, the " +
+      "center row to the owner); only the system actor writes and writes are branch-checked (app_can_write_owner_alert)",
+    branchCheckedWrites: true,
+  },
 };
 
 /**

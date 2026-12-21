@@ -11,6 +11,7 @@ Decision records:
 - `docs/decisions/0010-portal-sign-in.md` – portal sign-in: eligibility, accounts created at sign-in, one-time code rules, portal sessions
 - `docs/decisions/0011-message-queue-and-templates.md` – pg-boss queue, message, templates and settings, enqueue by staff, signed portal links, `message_send_log` for one-time codes only; amended for #80: the worker's render read path, fan-out of student requests to guardians (`forwarded`), the worker shares `iem_app` and the pg-boss grants plan
 - `docs/decisions/0018-data-export.md` – owner data export: the requester's context in a read-only snapshot, table classification and its test, no token in the link, storage, size cap
+- `docs/decisions/0019-owner-alerts.md` – owner alerts: measures in a system-only definer, thresholds and rules in TypeScript, one open row per condition, notifications by trigger
 
 ## 1. Tenancy model
 
@@ -380,9 +381,9 @@ names below are the plan, not yet migrated, unless marked (v1).
 |---|---|---|
 | **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`), `signed_out_ip_hit` (#361, `0124`, ADR `0017`; platform-wide, no `tenant_id`: signed-out requests per client IP key across all centers, written only by `app_signed_out_ip_hit()` (anonymous actor of a center) and cleaned only by `app_signed_out_ip_cleanup()` (system, no tenant); called only from `src/lib/auth/`), `data_export` (#181, `0149`, ADR `0018`; the owner's export requests, written by the owner (request) and the export and cleanup jobs as `system`; which tables an export holds is `src/features/data-export/tables.ts`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
 | **A – Records & money** | `student`, `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `record_merge` (the merge log of duplicate students and parents, written only by `app_merge_students()` / `app_merge_parents()`, which also re-point other slices' rows through the merge marker, `0153`, #171), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `previewStudentMerge` / `mergeStudents` / `previewGuardianMerge` / `mergeGuardians` (owner and branch managers; `app_student_merge_conflicts`, `app_guardian_merge_conflicts`, #171, `0153`), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`), `getCashMonths` (`src/features/finance-reports/cash-service.ts`, the cash report's own aggregate per month and branch; #156) and `getDiscountMonths` (`src/modules/records/discounts.ts`, promotion and voucher discount lines per month and branch, defaults row 282; #156, reused by #166; voucher lines since `0148`) (finance roles only); `getConsentCoverageMonths` (`src/features/student-reports/service.ts`: active students and those with a consent record before the month end per month and branch; read by the owner overview, #158; `listStudentReportItems` gains the `consent=missing` filter) (finance roles only) |
-| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`; make-up scheduling `0132`, #126: B's `src/features/makeup-credits/scheduling.ts` books credits through C's `src/features/classes/makeup-places.ts` and `src/features/room-bookings/` functions, never by writing `class_enrolment` or `room_booking` itself), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()` and, for students confirmed for a next-level class, `app_renewal_open_next_level()` (#146, `0125`), marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`), `app_portal_student_homework` (the portal home's homework due, #377, `0146`); `app_portal_consent_settings`, `app_portal_change_consent` (consent withdrawal and granting again in the portal, #175, `0154`, ADR `0010` §5; they write slice A's `consent_record`, as #45's `app_portal_record_consent` does); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`); `getCareMonths` (`src/features/attendance/care-months.ts`: attendance marks, same-day lesson reports, make-up credits outstanding and expired per month and branch; reads slice C's `class_session` and `class_enrolment` for start, status and tag), `listMakeupCreditItems`, `getPortalSignInMonths` (`src/features/portal-home/sign-in-months.ts`: reads only the entity id and time of the two portal sign-in audit actions, with `audit_log_tenant_portal_sign_in_idx`, `0155`) (owner overview, #158) |
+| **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`; make-up scheduling `0132`, #126: B's `src/features/makeup-credits/scheduling.ts` books credits through C's `src/features/classes/makeup-places.ts` and `src/features/room-bookings/` functions, never by writing `class_enrolment` or `room_booking` itself), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()` and, for students confirmed for a next-level class, `app_renewal_open_next_level()` (#146, `0125`), marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`), `app_portal_student_homework` (the portal home's homework due, #377, `0146`); `app_portal_consent_settings`, `app_portal_change_consent` (consent withdrawal and granting again in the portal, #175, `0154`, ADR `0010` §5; they write slice A's `consent_record`, as #45's `app_portal_record_consent` does); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`); `getCareMonths` (`src/features/attendance/care-months.ts`: attendance marks, same-day lesson reports, make-up credits outstanding and expired per month and branch; reads slice C's `class_session` and `class_enrolment` for start, status and tag), `listMakeupCreditItems`, `getPortalSignInMonths` (`src/features/portal-home/sign-in-months.ts`: reads only the entity id and time of the two portal sign-in audit actions, with `audit_log_tenant_portal_sign_in_idx`, `0156`) (owner overview, #158) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `getNextLevelProposal` / `listNextLevelDue` / `confirmNextLevel` (#146, `0125`: the next-level proposal is computed on read; a confirmed one is a planned class with `class.preceding_class_id`, the only writer of that column, and its waiting list), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it); #139 (`0133`) gathers the log into `schedule_notice` / `schedule_notice_change` (Platform-written by the definer `app_schedule_notice_collect` for the `schedule.notices` job, branch-scoped) and marks the portal timetable through `app_portal_session_changes`, `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`); `getTeachingMonths`, `listTeachingSessions`, `listRoomUsage` (`src/features/classes/teaching-months.ts`: sessions, places, capacity, cancellations, substitutes, room minutes, rooms and open days per month and branch; #158, read by the owner overview) |
-| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `placement_test` (a lead booked into a C `room_booking` with purpose `placement_test`, insert-only; its result is a B `assessment` with `placement_test_id`, written only by B's `src/features/assessments/placement.ts`; #165, `0147`), `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral` (rewarded only by D's `app_referral_reward_pending()` job, which also creates the reward `voucher` and a `follow_up_task` of kind `referral` in A's table; #149, `0149`), `voucher` (`used_count` raised only by A's `enrolment_discount_guard` when a voucher line is saved, `0148`, #148; the app never updates it itself), `enrolment_gift`, `discount_request` (see `defaults.md` #36, #65; decided only by `app_discount_request_decide()`, which as the deciding user also writes slice A's `enrolment_price` revision and `enrolment_discount` lines of an approval: the one place D's code changes a price, through a database function that A's guards check; 0151, #147), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `getPendingDiscounts` (`app_enrolment_discount_pending`, #147, `0151`: enrolments with a waiting manual discount, no amount; tuition readers of the branch; the only way A's enrolment page and payment schedule learn "price pending"), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions (money section #156: `getEarnedTuitionMonths`, `getCashMonths`, `getDiscountMonths`, `listOverdueFigures`; §4 "Planned: owner money overview"; students and growth section #157: `getStudentReport`, `getStudentActivityMonths` (A), `getRenewalOutcomeMonths` (B), `getLeadSourceMonths`, `getSalesTrend`; §4 "Planned: owner students and growth overview"; teaching and parents section #158: `getTeachingMonths` (C), `getCareMonths`, `getPortalSignInMonths` (B), `getConsentCoverageMonths` (A); §4 "Planned: owner teaching and parent figures"), `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`) |
+| **D – Growth & owner** | `lead`, `lead_stage_event`, `lead_source`, `placement_test` (a lead booked into a C `room_booking` with purpose `placement_test`, insert-only; its result is a B `assessment` with `placement_test_id`, written only by B's `src/features/assessments/placement.ts`; #165, `0147`), `lead_assignment_pointer` (written only by `app_lead_assign_round_robin()`), `promotion`, `promotion_branch`, `promotion_course` (promotion family; migrated `0051`, #75), `referral` (rewarded only by D's `app_referral_reward_pending()` job, which also creates the reward `voucher` and a `follow_up_task` of kind `referral` in A's table; #149, `0149`), `voucher` (`used_count` raised only by A's `enrolment_discount_guard` when a voucher line is saved, `0148`, #148; the app never updates it itself), `enrolment_gift`, `discount_request` (see `defaults.md` #36, #65; decided only by `app_discount_request_decide()`, which as the deciding user also writes slice A's `enrolment_price` revision and `enrolment_discount` lines of an approval: the one place D's code changes a price, through a database function that A's guards check; 0151, #147), `commission_rule` (see `defaults.md` #36), `sales_target`, `commission_statement` and `commission_line` (commission family, per branch; migrated `0055`, #117; lines written only by `app_commission_accrue_pending()`), `commission_accrual_job` (outbox, `0032`, #72: written only by slice A's payment functions, completed by D's `system` job, `0055`), `owner_alert` (one row per alert condition, no figures; written only by the `system` alerts job, notifications by its insert trigger; `0155`, #161) | `quotePrice` and `priceDecision` (#111, `0084`; slice A's `createEnrolment` writes the lines), `getPendingDiscounts` (`app_enrolment_discount_pending`, #147, `0151`: enrolments with a waiting manual discount, no amount; tuition readers of the branch; the only way A's enrolment page and payment schedule learn "price pending"), `applyPromotions`, `listApplicablePromotions` (`app_promotions_applicable`, the only way other slices and #111 list today's offers; #110, `0079`), `getCommissionSummary`, `listCommissionLines` (restricted; #152), `listUnassignedPayments` (owner, branch manager, accountant; #152, `0064`), `getSalesLeaderboard` (`app_sales_leaderboard`, ranks without amounts for sales; #164, `0055`); `listSalesTargets` (restricted like commission; #150, `0075`, `src/features/sales-targets`); lead history through `app_lead_move` / `app_lead_assign` (#75); slice A writes `enrolment_discount` lines (A's table) from D's quote; the owner dashboard reads only through other slices' functions (money section #156: `getEarnedTuitionMonths`, `getCashMonths`, `getDiscountMonths`, `listOverdueFigures`; §4 "Planned: owner money overview"; students and growth section #157: `getStudentReport`, `getStudentActivityMonths` (A), `getRenewalOutcomeMonths` (B), `getLeadSourceMonths`, `getSalesTrend`; §4 "Planned: owner students and growth overview"; teaching and parents section #158: `getTeachingMonths` (C), `getCareMonths`, `getPortalSignInMonths` (B), `getConsentCoverageMonths` (A); §4 "Planned: owner teaching and parent figures"), `app_commission_report_months` (commission per month per branch, approved, draft and not yet filed; owner, branch manager, accountant; the only way A's finance reports read commission, #170, `0099`), `listOpenOwnerAlerts` (owner, branch managers and allowed accountants of the branch; #161, `0155`) |
 
 Notes on the hub:
 - A **lead is a `student` row in an early status** (owned by A). Slice D owns the lead
@@ -10740,7 +10741,7 @@ automatically (`requireStaff()` / `requireStaffRoute()`). Demo: `"/staff/overvie
 Slice D's third section of Owner → Business performance (spec `07-owner-dashboard.md` "Teaching" and
 "Parents"; chart-first per `reports.md` and `docs/design/report-dashboards.md`). Every figure is a
 read of existing tables through a function of the owning slice (four new ones, one grouped query
-for the whole month range each). **One migration, index only:** `drizzle/0155_portal_sign_in_index.sql`
+for the whole month range each). **One migration, index only:** `drizzle/0156_portal_sign_in_index.sql`
 (below), so the portal sign-ins read does not walk the whole audit log. No new table, column,
 policy, grant, SQL function or audit action. The business definitions are guesses recorded in
 `defaults.md` (the entries marked #158); each is a reading of stored data, so changing one later
@@ -10753,20 +10754,20 @@ out** (AC2, partly): it depends on #137 (Zalo follow), which is not built, so no
 joins as one more parents figure, a registry entry and a comparison entry once #137 has merged
 (follow-up issue to open; the read belongs to whoever owns #137's table).
 
-#### Migrated: portal sign-in index (`drizzle/0155_portal_sign_in_index.sql`)
+#### Migrated: portal sign-in index (`drizzle/0156_portal_sign_in_index.sql`)
 
 `CREATE INDEX audit_log_tenant_portal_sign_in_idx ON audit_log (tenant_id, occurred_at) WHERE
 action IN ('portal.sign_in', 'portal.link_sign_in')`: the list is `PORTAL_SIGN_IN_AUDIT_ACTIONS`
 (`src/lib/audit/actions.ts`), and `src/db/schema.ts` declares the same index, so a read must name
-exactly those two values for the planner to use it. Journal idx 121, `when` 1797280000000, tag
-`0155_portal_sign_in_index`, after `0154_consent_withdrawal` (idx 120); snapshot
-`0155_snapshot.json` chained after `0154_snapshot.json` (`drizzle-kit generate` reports no
-changes). The audit action list is 0154's. Rollback `drizzle/down/0155_portal_sign_in_index.sql`
-drops the index (no data; never refuses). `ROLLBACK_0154` runs `ROLLBACK_0155` first and
-`REAPPLY_0154` (= `UP_0154` + `REAPPLY_0155`) re-applies it last (`tests/db/rollback-0155.ts`);
-every older chain reaches 0155 only through 0154. Tests: `tests/db/portal-sign-in-index.test.ts`
-(definition equals the TypeScript list, the app role's month query under row security uses it,
-rollback and re-apply).
+exactly those two values for the planner to use it. Journal idx 122, `when` 1797360000000, tag
+`0156_portal_sign_in_index`, after `0155_owner_alerts` (idx 121, #161; this index was numbered 0155
+until #161 merged first); snapshot `0156_snapshot.json` chained after `0155_snapshot.json`
+(`drizzle-kit generate` reports no changes). The audit action list is 0154's (0155 adds none).
+Rollback `drizzle/down/0156_portal_sign_in_index.sql` drops the index (no data; never refuses).
+`ROLLBACK_0155` runs `ROLLBACK_0156` first and `REAPPLY_0155` (= `UP_0155` + `REAPPLY_0156`)
+re-applies it last (`tests/db/rollback-0156.ts`); every older chain reaches 0156 only through
+0155. Tests: `tests/db/portal-sign-in-index.test.ts` (definition equals the TypeScript list, the
+app role's month query under row security uses it, rollback and re-apply, the chain after 0155).
 
 Why read the audit log: the sign-in code already writes one unrestricted entry per successful
 portal sign-in (entity = the `portal_account`, actor `anonymous`); `portal_account.last_sign_in_at`
@@ -10864,7 +10865,7 @@ getPortalSignInMonths(tx, ctx, q: Range): Promise<{
   combined: { month: string; accounts: number; signIns: number }[];   // distinct accounts across q.branchIds
 }>
 // audit_log (platform, unrestricted entries) where action in PORTAL_SIGN_IN_AUDIT_ACTIONS and occurred_at in the
-// range (audit_log_tenant_portal_sign_in_idx, 0155), joined to portal_account_student on
+// range (audit_log_tenant_portal_sign_in_idx, 0156), joined to portal_account_student on
 // pas.portal_account_id::text = a.entity_id (text compare: no cast of audit text to uuid) and student (branch);
 // GROUPING SETS ((month, branch), (month)). Selects entity_id and occurred_at only: never the metadata.
 
@@ -13968,6 +13969,202 @@ note rule are always in place. The design, error codes and the builder contract 
   `consent_record_staff_note` trigger is BEFORE INSERT only and its policy change is to
   `consent_record_owner_insert`, so the two do not overlap. No notification kinds or staff message
   types change in either migration.
+
+### Migrated: owner alerts (issue #161, `drizzle/0155_owner_alerts.sql`, ADR `0019`)
+
+Slice D. Spec 07 "Alerts and weekly summary": a daily job checks six alerts per branch against the
+center's thresholds; an alert that starts holding appears on the overview's alert panel and as one
+in-app notification per recipient, once, until it clears. The owner turns each alert on or off and
+sets its thresholds on Settings → Cảnh báo. Defaults rows 72 and 388-390 (guesses, open). Push
+notifications to phones are out of scope. Behind `FEATURE_OWNER_ALERTS` (off by default): the job
+is scheduled, the panel shown and the settings screen reachable only when it is on; the database
+part is always in place. Why the measures are a definer and the thresholds TypeScript: ADR `0019`.
+
+Journal idx 121, tag `0155_owner_alerts` (`when` 1797280000000, after `0154_consent_withdrawal`,
+idx 120). Rollback `drizzle/down/0155_owner_alerts.sql` (never refuses: alerts are the job's
+state; it deletes the `owner_alert` notifications and drops the table); `ROLLBACK_0154` runs
+`ROLLBACK_0155` first and `REAPPLY_0154` (= `UP_0154` + `REAPPLY_0155`) re-applies it last
+(`tests/db/rollback-0155.ts`); 0156 (portal sign-in index, #158) is newer, so `ROLLBACK_0155`
+runs `ROLLBACK_0156` first and `REAPPLY_0155` re-applies it last. Seed: each center has an open `class_under_minimum` alert at each
+branch and an open `approvals_waiting` alert (with their notifications). DB tests:
+`tests/db/owner-alerts.test.ts`. Data export: `owner_alert` excluded as `derived`.
+
+**Table `owner_alert`** (tenant-level permissive policy, because the center-level kind has no
+branch; listed in `TENANT_WIDE_BRANCH_TABLES` with branch-checked writes):
+
+| Column | Meaning |
+|---|---|
+| `kind` | `behind_target`, `renewals_drop`, `overdue_high`, `class_under_minimum`, `leavers_spike`, `approvals_waiting` (`OWNER_ALERT_KINDS`) |
+| `branch_id` | the branch; NULL only for `approvals_waiting` (`owner_alert_branch_check`): the approvals inbox is the owner's alone (#163), so that alert is center-level and goes to the owner only |
+| `opened_on`, `last_seen_on`, `cleared_on` | tenant calendar days: first seen, last seen holding, seen ended |
+| `opened_at`, `cleared_at` | stamped by `owner_alert_guard` |
+| `clear_reason` | `condition_ended` or `turned_off` (`OWNER_ALERT_CLEAR_REASONS`) |
+| `accountant_visible` | the center's `alerts.accountant_access` as last applied by the job (branch kinds only) |
+
+- **Once per condition:** at most one open row (`cleared_at IS NULL`) per center, kind and branch
+  (`owner_alert_tenant_open_branch_key`, `owner_alert_tenant_open_center_key`). Only the insert
+  notifies; `last_seen_on` updates and clearing notify nobody. A condition that ends and comes back
+  is a new row and a new notification. A cleared row is final (`owner_alert_final`); an update never
+  changes kind, branch or opening (`owner_alert_immutable`); a row is never inserted cleared
+  (`owner_alert_opened`). No delete for the app.
+- **No figure in the row** (no amount, rate or count), so the table is not in a restricted family.
+  The panel shows the live figures through the overview's own reads, under the reader's
+  permissions. Thresholds shown in the alert text are settings (rules, not figures; ADR `0013`).
+- **Read** (`owner_alert_select`): the system actor (its branches); the owner (every row); branch
+  managers (rows of their branches, never the center row); accountants (rows of their branches with
+  `accountant_visible`); nobody else (HR, sales, teachers, anonymous). **Write**: the system actor
+  only, within its branches (`app_can_write_owner_alert(branch_id)`); grants `SELECT, INSERT` and
+  `UPDATE (last_seen_on, cleared_on, cleared_at, clear_reason, accountant_visible)`.
+- **Notifications** (`owner_alert_notify`, definer, AFTER INSERT): kind `owner_alert.opened`,
+  entity `owner_alert`, ids only, one per person: every active owner; for a branch alert also the
+  active branch managers of the branch (`user_branch`) and, when `accountant_visible`, its active
+  accountants.
+- **Measures** `app_owner_alert_measures(p_today date, p_class_days_ahead integer)` (definer,
+  system actor only, else 42501 `owner_alert_measures_actor`; 22023 for days outside 0-366): one row
+  per active branch plus one center row (`branch_id` NULL). Branch rows: `sales_month_vnd`
+  (credited 1st of the month to `p_today`), `sales_target_vnd` (branch row, else sum of people's,
+  NULL when none), `renewals_{renewed,lost,open}_last` (last complete month) and `_before` (the
+  three months before, together), `overdue_vnd`, `overdue_count` (as of `p_today`),
+  `classes_under_minimum`, `leavers_last`, `leavers_before`; approvals columns NULL. Center row:
+  `approvals_waiting`, `approvals_oldest_at` (pending discount requests, requested refunds, draft
+  commission statements of ended months, payroll periods in review, draft promotions); other columns
+  NULL. Each figure is counted as the overview counts it (rows 67, 380, 382; `listOverdueFigures`;
+  the students report's leavers). `p_today` NULL = the tenant's today.
+- **Read twins** (owner role, used by the measures definer only): `discount_request_owner_select`
+  (0151) and the new `payroll_period_owner_select` also admit the system actor;
+  `payroll_period_select` (0087) is narrowed to `iem_app`. A system job still reads neither table
+  through the app role.
+
+**Settings** (registry, ADR `0013`; new group `owner_alerts`, shown on Settings → Cảnh báo and
+left out of the Center rules screen; `managerVisible: false`; `db: null`; `usedBy: [161]`; label
+and help keys `centerRules.<key>.label|help` as for every setting, wording by ux-content). Add the
+unit `"percent"` to `IntegerSetting.unit` (whole percent or percentage points; the help text says
+which).
+
+| Key | Kind | Default | Range | Row |
+|---|---|---|---|---|
+| `alerts.behind_target.enabled` | boolean | true | | 388 |
+| `alerts.behind_target.from_day` | integer, `day_of_month` | 10 | 1-28 | 388 |
+| `alerts.behind_target.pace_percent` | integer, `percent` | 80 | 1-100 | 388 |
+| `alerts.renewals_drop.enabled` | boolean | true | | 388 |
+| `alerts.renewals_drop.points` | integer, `percent` (points) | 10 | 1-100 | 388 |
+| `alerts.renewals_drop.min_decided` | integer, `count` | 5 | 1-1000 | 388 |
+| `alerts.overdue_high.enabled` | boolean | true | | 388 |
+| `alerts.overdue_high.amount_vnd` | integer, `vnd` | 20,000,000 | 1,000,000-10,000,000,000 | 388 |
+| `alerts.class_under_minimum.enabled` | boolean | true | | 388 |
+| `alerts.class_under_minimum.days_before_start` | integer, `days` | 14 | 0-90 | 388 |
+| `alerts.leavers_spike.enabled` | boolean | true | | 388 |
+| `alerts.leavers_spike.rise_percent` | integer, `percent` | 50 | 1-1000 | 388 |
+| `alerts.leavers_spike.min_leavers` | integer, `count` | 5 | 1-1000 | 388 |
+| `alerts.approvals_waiting.enabled` | boolean | true | | 388 |
+| `alerts.approvals_waiting.wait_hours` | integer, `hours` | 48 | 1-720 | 388 |
+| `alerts.accountant_access` | boolean | false | | 389 |
+
+Thresholds are center-wide; a per-branch value waits for `branch_setting` (ADR `0013`, "Branch
+scope"). Saved with `saveCenterRules` (owner only, `setting.changed` audit, no new action).
+
+**Rules** (`src/features/owner-alerts/rules.ts`, pure, unit-tested; integer arithmetic only, VND
+products in `BigInt`; `day` = day of month of `today`, `dim` = days in its month). An alert *holds*
+for a branch when its setting is on and:
+
+| Kind | Holds when |
+|---|---|
+| `behind_target` | `sales_target_vnd > 0` and `day >= from_day` and `sales_month_vnd * 100 * dim < pace_percent * sales_target_vnd * day` (sales so far below `pace_percent` % of the target pro rata to today) |
+| `renewals_drop` | with `dl = renewed_last + lost_last`, `db = renewed_before + lost_before` (open renewals left out): `dl >= min_decided` and `db >= min_decided` and `100 * (renewed_before * dl - renewed_last * db) >= points * db * dl` |
+| `overdue_high` | `overdue_vnd > amount_vnd` |
+| `class_under_minimum` | `classes_under_minimum > 0` (measured with `p_class_days_ahead = days_before_start`) |
+| `leavers_spike` | `leavers_last >= min_leavers` and `300 * leavers_last >= (100 + rise_percent) * leavers_before` (at least `rise_percent` % above the monthly average of the three months before) |
+| `approvals_waiting` (center) | `approvals_oldest_at` set and `now - approvals_oldest_at >= wait_hours` hours |
+
+**Contract** (builder files; types in `src/features/owner-alerts/types.ts`, client-safe):
+
+```ts
+import type { OwnerAlertKind, OwnerAlertClearReason } from "@/db";
+
+/** One row of app_owner_alert_measures (bigint columns as number, checked safe; dates ISO). */
+export type OwnerAlertMeasures = {
+  branchId: string | null;
+  salesMonthVnd: number | null; salesTargetVnd: number | null;
+  renewalsRenewedLast: number | null; renewalsLostLast: number | null; renewalsOpenLast: number | null;
+  renewalsRenewedBefore: number | null; renewalsLostBefore: number | null; renewalsOpenBefore: number | null;
+  overdueVnd: number | null; overdueCount: number | null;
+  classesUnderMinimum: number | null;
+  leaversLast: number | null; leaversBefore: number | null;
+  approvalsWaiting: number | null; approvalsOldestAt: string | null;
+};
+export type OwnerAlertSettings = { /* SettingValue of every alerts.* key above */ };
+export type OwnerAlertVerdict = { kind: OwnerAlertKind; branchId: string | null; enabled: boolean; holds: boolean };
+
+// rules.ts (pure)
+export function evaluateOwnerAlerts(measures: readonly OwnerAlertMeasures[], s: OwnerAlertSettings,
+  at: { today: string; now: Date }): OwnerAlertVerdict[];   // 5 per branch row + 1 for the center row
+
+// service.ts (server-only)
+export async function readOwnerAlertMeasures(tx: Tx, p: { today: string; classDaysAhead: number }): Promise<OwnerAlertMeasures[]>;
+/** One sync per tenant, in the job's system transaction; returns counts only. */
+export async function syncOwnerAlerts(tx: Tx, verdicts: readonly OwnerAlertVerdict[],
+  p: { today: string; accountantAccess: boolean }): Promise<{ opened: number; seen: number; cleared: number }>;
+export type OwnerAlertItem = {
+  id: string; kind: OwnerAlertKind; branchId: string | null; branchName: string | null;
+  openedOn: string; lastSeenOn: string;   // YYYY-MM-DD, tenant calendar
+  /** The page that shows the figure behind it (overdue list, class list, renewals, students report, sales dashboard, approvals inbox). */
+  href: string;
+};
+export async function listOpenOwnerAlerts(tx: Tx, ctx: PermissionContext, q: { branchIds?: string[] }): Promise<OwnerAlertItem[]>;
+
+// src/jobs/owner-alerts.ts
+export async function ownerAlertsTenant(tenantId: string, deps?: { db?: Db; now?: () => Date }): Promise<{ opened: number; seen: number; cleared: number }>;
+export async function ownerAlertsTenants(tenantIds: readonly string[], onError: (tenantId: string, errorName: string) => void,
+  one?: (tenantId: string) => Promise<{ opened: number; seen: number; cleared: number }>): Promise<{ opened: number; seen: number; cleared: number }>;
+```
+
+- **Job** (`ownerAlertsTenant`): `withSystemActor(tenantId, tx => ...)` one transaction per center
+  (as `syncOverdueTenant`; `TenantNotActiveError` = zeros): `getTenantSettings(tx, alerts.*)`,
+  `tenantToday`, `readOwnerAlertMeasures` (one call), `evaluateOwnerAlerts`, `syncOwnerAlerts`.
+  The sync reads the open alerts once, then at most three statements: one multi-row `INSERT ...
+  ON CONFLICT DO NOTHING` for verdicts that hold with no open row (`opened_on = last_seen_on =
+  today`, `accountant_visible` = the setting for branch rows, false for the center row); one
+  `UPDATE` of `last_seen_on` and `accountant_visible` for open rows that still hold; one `UPDATE`
+  clearing (`cleared_on = today`) open rows whose verdict no longer holds (`condition_ended`), whose
+  setting is off (`turned_off`), or whose branch is no longer in the measures (closed branch,
+  `condition_ended`). Idempotent: a second run the same day changes only `last_seen_on`. No audit
+  entry (the table is the history; settings changes are audited). Logs counts and the tenant id
+  only, never a figure. Queue `owner.alerts` (`OWNER_ALERTS_QUEUE`, `singleton`, retry 1 after 300 s,
+  expire 1800 s), cron `30 6 * * *` in `Asia/Ho_Chi_Minh` (after the night's overdue and renewal
+  syncs, before the office opens; "today" is each center's own); added to `QUEUES` and created by
+  `scripts/db/pgboss.mts` like the others; scheduled only while `FEATURE_OWNER_ALERTS` is on and
+  unscheduled otherwise (the referral reward pattern).
+- **Permission** resource `owner_alerts` in `src/lib/permissions/map.ts`: read `{ owner: "all",
+  branch_manager: "branch", accountant: "branch" }`, write `OWNER_ONLY`. `listOpenOwnerAlerts`:
+  `authorize(read, owner_alerts)` then each asked branch, before any read; an accountant is refused
+  (audited 403, `permission.denied`) unless `alerts.accountant_access` is on; reads under row
+  security (so the database also hides rows); leaves out kinds whose setting is off now (the panel
+  is right as soon as the owner saves, before the next run). `roles.md` gains the line.
+- **Panel**: at the top of each overview section page (`/staff/overview/money`, `/students`,
+  later ones), above the KPI tiles, only when the flag is on and the list is not empty: one line per
+  alert (kind title with the threshold from the settings, branch name or "Toàn trung tâm", "since"
+  date in the tenant's calendar, link `href`). Branch filter of the page applies. No figure that the
+  page itself would not show the reader.
+- **Notifications**: `NotificationItem` gains `ownerAlert: { alertId, kind, branchName, openedOn,
+  cleared: boolean } | null` from a left join of `owner_alert` (and `branch`) on
+  `entity_type = 'owner_alert'` in `listMyNotifications`, under the reader's policies (null when the
+  reader can no longer read it); the list links it to the overview panel.
+- **Settings screen** `/staff/settings/alerts` (owner only: `authorize(write, owner_alerts)`;
+  section `"settings/alerts": { action: "write", resource: "owner_alerts" }`): one switch per alert
+  with its thresholds beneath, plus the accountant switch; loads with `listCenterRules` filtered to
+  the `owner_alerts` group and saves with `saveCenterRules`. The Center rules screen leaves the
+  group out.
+- **Tests the builder adds:** unit (`rules.test.ts`): each rule at, just below and just above its
+  threshold, empty targets and zero divisors, the center row, settings off. DB
+  (`tests/db/owner-alerts-service.test.ts`, as `iem_app`): the job opens an alert once and does not
+  notify again on the next day, clears it when the condition ends and opens a new one when it
+  returns; turning a setting off clears with `turned_off` and hides it from the panel at once;
+  `accountant_visible` follows the setting; a center B job never touches center A; the measures equal
+  the overview's own figures for the same month and branch (renewals, leavers, sales and target,
+  overdue); `listOpenOwnerAlerts` per role (owner all, branch manager own branch and never the
+  center alert, accountant refused unless allowed, HR, sales, teacher refused before any read).
+  Playwright: owner sees the panel and the bell item, turns an alert off; branch manager sees only
+  their branch; accountant sees nothing until the owner allows; 375 px and 1280 px.
 
 ### Migrated: schedule change messages (issue #139, `drizzle/0133_schedule_notices.sql`)
 

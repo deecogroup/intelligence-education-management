@@ -15,6 +15,8 @@ import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, todayIn } from "@/lib/format/date";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { OwnerAlertPanel } from "@/components/owner-alerts/alert-panel";
+import { loadOwnerAlertPanel } from "@/features/owner-alerts/panel";
 import { OverviewTabs } from "../overview-tabs";
 import { MoneyView } from "./money-view";
 
@@ -63,10 +65,11 @@ async function OwnerMoneyContent({ searchParams }: Pick<PageProps<"/staff/overvi
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
   const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
   // Two parallel reads (one connection each): the earned months are the slow one; the rest is a fixed number of grouped queries.
-  const [allBranches, earned, flows] = await Promise.all([
+  const [allBranches, earned, flows, alerts] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, (tx) => getOverviewEarned(tx, session.ctx, { branchIds, month: params.month })),
     withTenant(session.ctx, (tx) => getOverviewFlows(tx, session.ctx, { branchIds, month: params.month })),
+    loadOwnerAlertPanel(session, params.branchId),
   ]);
   const hide = parseMoneyHidden(raw.hide);
   // The picker and the comparison follow the branches this user may read finance figures for.
@@ -101,6 +104,7 @@ async function OwnerMoneyContent({ searchParams }: Pick<PageProps<"/staff/overvi
           {tm("filters.branchProblem")}
         </p>
       ) : null}
+      {alerts && <OwnerAlertPanel items={alerts.items} settings={alerts.settings} />}
       <MoneyView overview={overview} view={{ branchId: params.branchId, month: params.month, hide }} today={formatDate(todayIso)} />
     </div>
   );

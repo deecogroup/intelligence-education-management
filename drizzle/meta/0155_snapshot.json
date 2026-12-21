@@ -1,5 +1,5 @@
 {
-  "id": "2bf215df-7727-413f-82f6-893bfb454dff",
+  "id": "8e216774-c39d-416d-a698-7cda8742d05e",
   "prevId": "a2bb2fe0-ec20-4bc6-a2bc-2758b858dd59",
   "version": "7",
   "dialect": "postgresql",
@@ -1947,28 +1947,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "audit_log_tenant_portal_sign_in_idx": {
-          "name": "audit_log_tenant_portal_sign_in_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "occurred_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"audit_log\".\"action\" in ('portal.sign_in', 'portal.link_sign_in')",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -15045,11 +15023,11 @@
       "checkConstraints": {
         "notification_kind_check": {
           "name": "notification_kind_check",
-          "value": "\"notification\".\"kind\" in ('leave.requested', 'leave.withdrawn', 'leave.approved', 'leave.declined', 'waiting_list.minimum_reached', 'tuition.overdue_escalated', 'referral.rewarded', 'discount_request.proposed', 'discount_request.approved', 'discount_request.declined')"
+          "value": "\"notification\".\"kind\" in ('leave.requested', 'leave.withdrawn', 'leave.approved', 'leave.declined', 'waiting_list.minimum_reached', 'tuition.overdue_escalated', 'referral.rewarded', 'discount_request.proposed', 'discount_request.approved', 'discount_request.declined', 'owner_alert.opened')"
         },
         "notification_entity_type_check": {
           "name": "notification_entity_type_check",
-          "value": "\"notification\".\"entity_type\" in ('leave_request_part', 'class', 'follow_up_task', 'discount_request')"
+          "value": "\"notification\".\"entity_type\" in ('leave_request_part', 'class', 'follow_up_task', 'discount_request', 'owner_alert')"
         }
       },
       "isRLSEnabled": false
@@ -15245,6 +15223,236 @@
         "one_time_code_phone_check": {
           "name": "one_time_code_phone_check",
           "value": "\"one_time_code\".\"phone\" ~ '^0[0-9]{9}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.owner_alert": {
+      "name": "owner_alert",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch_id": {
+          "name": "branch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opened_on": {
+          "name": "opened_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_seen_on": {
+          "name": "last_seen_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cleared_on": {
+          "name": "cleared_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "clear_reason": {
+          "name": "clear_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accountant_visible": {
+          "name": "accountant_visible",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "cleared_at": {
+          "name": "cleared_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "owner_alert_tenant_open_branch_key": {
+          "name": "owner_alert_tenant_open_branch_key",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"owner_alert\".\"cleared_at\" is null and \"owner_alert\".\"branch_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "owner_alert_tenant_open_center_key": {
+          "name": "owner_alert_tenant_open_center_key",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"owner_alert\".\"cleared_at\" is null and \"owner_alert\".\"branch_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "owner_alert_tenant_branch_opened_idx": {
+          "name": "owner_alert_tenant_branch_opened_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "branch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "opened_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "owner_alert_tenant_id_tenant_id_fk": {
+          "name": "owner_alert_tenant_id_tenant_id_fk",
+          "tableFrom": "owner_alert",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "owner_alert_branch_fk": {
+          "name": "owner_alert_branch_fk",
+          "tableFrom": "owner_alert",
+          "tableTo": "branch",
+          "columnsFrom": [
+            "tenant_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "owner_alert_tenant_id_id_key": {
+          "name": "owner_alert_tenant_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "owner_alert_kind_check": {
+          "name": "owner_alert_kind_check",
+          "value": "\"owner_alert\".\"kind\" in ('behind_target', 'renewals_drop', 'overdue_high', 'class_under_minimum', 'leavers_spike', 'approvals_waiting')"
+        },
+        "owner_alert_clear_reason_check": {
+          "name": "owner_alert_clear_reason_check",
+          "value": "\"owner_alert\".\"clear_reason\" is null or \"owner_alert\".\"clear_reason\" in ('condition_ended', 'turned_off')"
+        },
+        "owner_alert_branch_check": {
+          "name": "owner_alert_branch_check",
+          "value": "(\"owner_alert\".\"kind\" = 'approvals_waiting') = (\"owner_alert\".\"branch_id\" is null)"
+        },
+        "owner_alert_cleared_check": {
+          "name": "owner_alert_cleared_check",
+          "value": "(\"owner_alert\".\"cleared_at\" is null) = (\"owner_alert\".\"cleared_on\" is null) and (\"owner_alert\".\"cleared_at\" is null) = (\"owner_alert\".\"clear_reason\" is null)"
+        },
+        "owner_alert_days_check": {
+          "name": "owner_alert_days_check",
+          "value": "\"owner_alert\".\"last_seen_on\" >= \"owner_alert\".\"opened_on\" and (\"owner_alert\".\"cleared_on\" is null or \"owner_alert\".\"cleared_on\" >= \"owner_alert\".\"last_seen_on\")"
+        },
+        "owner_alert_accountant_check": {
+          "name": "owner_alert_accountant_check",
+          "value": "\"owner_alert\".\"branch_id\" is not null or not \"owner_alert\".\"accountant_visible\""
         }
       },
       "isRLSEnabled": false

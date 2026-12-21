@@ -225,3 +225,25 @@ test("accountant reads the overview (both branches)", async ({ page, baseURL }, 
   await noOverflow(page);
   await shot(page, info, "accountant-students-overview");
 });
+
+// #502: the 12 month labels of the trend are readable and apart at 375 px, and the highlighted values do not overlap.
+test("trend: 12 month labels do not touch and the highlighted values are apart", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL));
+  const months = page.getByTestId("students-chart-trend-months");
+  // Streamed content first sits in a hidden placeholder (display: none, 0x0 boxes); measure only once it is swapped in.
+  await expect(months).toBeVisible();
+  await expect(months.locator("li")).toHaveCount(12);
+  // Each visible label span's own box (a Range over its contents can come back 0x0 for nested spans).
+  const boxes = await months.locator("li > a > span:first-child, li > span[role=img] > span:first-child").evaluateAll((els) =>
+    els.map((e) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, width: b.width, size: parseFloat(getComputedStyle(e).fontSize), text: e.textContent ?? "" }; }),
+  );
+  expect(boxes).toHaveLength(12);
+  boxes.forEach((b, i) => {
+    expect(b.width, `label ${i + 1} has a box`).toBeGreaterThan(0);
+    expect(b.size).toBeGreaterThanOrEqual(11);
+    if (i > 0) expect(b.left - boxes[i - 1].right, `gap before label ${i + 1}`).toBeGreaterThanOrEqual(2);
+  });
+  const values = await page.locator('[data-testid^="students-chart-trend-value-"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).sort((a, b) => a.top - b.top));
+  for (let i = 1; i < values.length; i++) expect(values[i].top).toBeGreaterThanOrEqual(values[i - 1].bottom - 0.5);
+});

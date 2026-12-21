@@ -8,7 +8,7 @@ import { addMonths, monthBounds } from "@/features/finance-reports/cash-params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 
 // Teaching figures per month and branch for the owner's overview (issue #158, architecture.md "Planned: owner teaching and
-// parent figures", defaults rows 388, 389, 391): sessions, places and capacity (fill rate), room minutes (room usage), cancelled
+// parent figures", defaults rows 391, 392, 394): sessions, places and capacity (fill rate), room minutes (room usage), cancelled
 // and substituted sessions. Slice C owns class, class_session, class_enrolment, room, room_booking, holiday and schedule_change,
 // so the reads live here; the owner overview only combines them. Authorizes `classes` (the role, then each branch) first and
 // reads as the caller under row security. One grouped query per figure group for the whole range (never one per month or branch).
@@ -81,7 +81,7 @@ const cancelledForClosure = (tenantId: string, a = "ss"): SQL =>
                  order by sc.changed_at desc, sc.id desc limit 1), false)`;
 
 /**
- * Per month and branch, for the owner's teaching overview (defaults rows 388, 389, 391); see the types for each count. Four grouped
+ * Per month and branch, for the owner's teaching overview (defaults rows 391, 392, 394); see the types for each count. Four grouped
  * queries for the range. Every month of the range and every branch asked for has a cell (zeros when nothing happened).
  */
 export async function getTeachingMonths(tx: Tx, ctx: StaffContext, q: Range): Promise<TeachingMonths> {

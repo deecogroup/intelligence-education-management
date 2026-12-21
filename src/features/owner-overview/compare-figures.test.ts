@@ -61,7 +61,7 @@ describe("COMPARE_FIGURES", () => {
     expect(figureByKey("renewalRate")!.drill("2026-11", B, null)).toBeNull();
   });
 
-  it("has the ten teaching and parents figures of #158 with their direction and unit (defaults row 396)", () => {
+  it("has the ten teaching and parents figures of #158 with their direction and unit (defaults row 399)", () => {
     const sections = (s: string) => COMPARE_FIGURES.filter((f) => f.section === s).map((f) => f.key);
     expect(sections("teaching")).toEqual(["fillRate", "roomUsage", "attendanceRate", "cancelled", "substituted", "sameDayReports", "makeupOutstanding", "makeupExpired"]);
     expect(sections("parents")).toEqual(["portalSignIns", "consentRate"]);

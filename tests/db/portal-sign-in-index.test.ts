@@ -1,4 +1,4 @@
-// Migration 0155_portal_sign_in_index (issue #158, architecture.md "Planned: owner teaching and
+// Migration 0156_portal_sign_in_index (issue #158, architecture.md "Planned: owner teaching and
 // parent figures"): the partial index on the portal sign-in audit entries that the owner
 // overview's portal sign-ins figure reads per month. Index only: these tests check its definition
 // against PORTAL_SIGN_IN_AUDIT_ACTIONS, that the planned month query of the app role can use it
@@ -7,7 +7,8 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PORTAL_SIGN_IN_AUDIT_ACTIONS } from "@/lib/audit/actions";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { DOWN_0155, REAPPLY_0155, ROLLBACK_0155, UP_0155 } from "./rollback-0155";
+import { REAPPLY_0155, ROLLBACK_0155 } from "./rollback-0155";
+import { DOWN_0156, REAPPLY_0156, ROLLBACK_0156, UP_0156 } from "./rollback-0156";
 
 const [A] = SEED_TENANTS;
 const INDEX = "audit_log_tenant_portal_sign_in_idx";
@@ -43,7 +44,7 @@ async function rolledBack<T>(sql: postgres.Sql, fn: (tx: postgres.TransactionSql
 const indexDef = async (tx: postgres.TransactionSql | postgres.Sql): Promise<string | null> =>
   ((await tx<{ def: string }[]>`select indexdef as def from pg_indexes where indexname = ${INDEX}`)[0]?.def ?? null);
 
-describe("0155: portal sign-in audit index", () => {
+describe("0156: portal sign-in audit index", () => {
   it("is a partial btree on (tenant_id, occurred_at) for exactly the portal sign-in actions", async () => {
     const def = await indexDef(owner);
     expect(def).not.toBeNull();
@@ -70,15 +71,21 @@ describe("0155: portal sign-in audit index", () => {
   it("rolls back (index dropped) and the up file restores it", async () => {
     const out = await rolledBack(owner, async (tx) => {
       const before = await indexDef(tx);
-      await tx.unsafe(ROLLBACK_0155);
+      await tx.unsafe(ROLLBACK_0156);
       const down = await indexDef(tx);
-      await tx.unsafe(DOWN_0155); // IF EXISTS: running it twice is harmless
-      await tx.unsafe(REAPPLY_0155);
+      await tx.unsafe(DOWN_0156); // IF EXISTS: running it twice is harmless
+      await tx.unsafe(REAPPLY_0156);
       return { before, down, up: await indexDef(tx) };
     });
     expect(out.before).not.toBeNull();
     expect(out.down).toBeNull();
     expect(out.up).toBe(out.before);
-    expect(REAPPLY_0155).toBe(UP_0155);
+    expect(REAPPLY_0156).toBe(UP_0156);
+  });
+
+  it("chains after 0155: ROLLBACK_0155 rolls 0156 back first and REAPPLY_0155 re-applies it last", () => {
+    expect(ROLLBACK_0155).toContain(ROLLBACK_0156);
+    expect(ROLLBACK_0155.indexOf(ROLLBACK_0156)).toBeLessThan(ROLLBACK_0155.indexOf("owner_alert"));
+    expect(REAPPLY_0155.endsWith(REAPPLY_0156)).toBe(true);
   });
 });

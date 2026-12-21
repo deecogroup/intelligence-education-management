@@ -14,6 +14,8 @@ import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
+import { OwnerAlertPanel } from "@/components/owner-alerts/alert-panel";
+import { loadOwnerAlertPanel } from "@/features/owner-alerts/panel";
 import { OverviewTabs } from "../overview-tabs";
 import { TeachingView } from "./teaching-view";
 
@@ -64,10 +66,12 @@ async function OwnerTeachingContent({ searchParams }: Pick<PageProps<"/staff/ove
   const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
   const q = { branchIds, month: params.month };
   // Two parallel reads (one connection each); each is a fixed number of grouped queries whatever the months or branches.
-  const [allBranches, teaching, parents] = await Promise.all([
+  // The owner alerts panel (#161, behind FEATURE_OWNER_ALERTS) sits at the top of every overview section page.
+  const [allBranches, teaching, parents, alerts] = await Promise.all([
     listAllowedBranches(session),
     withTenant(session.ctx, (tx) => getOverviewTeaching(tx, session.ctx, q)),
     withTenant(session.ctx, (tx) => getOverviewParents(tx, session.ctx, q)),
+    loadOwnerAlertPanel(session, params.branchId),
   ]);
   // The picker and the comparison follow the branches this user may read finance figures for.
   const pickable = allBranches.filter((b) => financeAllowed.has(b.id));
@@ -105,6 +109,7 @@ async function OwnerTeachingContent({ searchParams }: Pick<PageProps<"/staff/ove
           {tm("filters.branchProblem")}
         </p>
       ) : null}
+      {alerts && <OwnerAlertPanel items={alerts.items} settings={alerts.settings} />}
       <TeachingView overview={overview} view={{ branchId: params.branchId, month: params.month }} />
     </div>
   );

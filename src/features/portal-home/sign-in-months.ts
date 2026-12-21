@@ -8,9 +8,9 @@ import { monthBounds } from "@/features/finance-reports/cash-params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 
 // Portal sign-ins per month for the owner's overview (issue #158, architecture.md "Planned: owner teaching and parent figures",
-// defaults row 394). Slice B owns the portal. The sign-in code already writes one unrestricted audit entry per successful sign-in
+// defaults row 397). Slice B owns the portal. The sign-in code already writes one unrestricted audit entry per successful sign-in
 // (`portal.sign_in`, `portal.link_sign_in`, entity = the portal account), so this reads those entries (the partial index of migration
-// 0155 serves exactly the two actions) and never the metadata: only the account id (`entity_id`) and the time. A parent or student
+// 0156 serves exactly the two actions) and never the metadata: only the account id (`entity_id`) and the time. A parent or student
 // account counts at the branch of each student it is linked to today, and once in the combined total. Authorizes `students` (the
 // role, then each branch) first and reads as the caller under row security. One grouped query for the whole range.
 

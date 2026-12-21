@@ -109,6 +109,8 @@ export const DATA_EXPORT_TABLES = {
   message_template: exportAll,
   notification: { kind: "exclude", reason: "internal" },
   one_time_code: { kind: "exclude", reason: "secret" },
+  // #161 (0155): the alerts job's state (which conditions are open and since when), recomputed daily.
+  owner_alert: { kind: "exclude", reason: "derived" },
   password_reset_request: { kind: "exclude", reason: "security_log" },
   password_reset_token: { kind: "exclude", reason: "secret" },
   pause: exportAll,

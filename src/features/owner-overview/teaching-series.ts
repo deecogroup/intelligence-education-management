@@ -21,7 +21,7 @@ export type TeachingSeries = {
   /** null: the figure does not exist (a rate with a zero denominator). */
   value: (f: TeachingFigures) => number | null;
   drill: TeachingDrill;
-  /** Whether a rise is welcome (true), unwelcome (false) or neither (null): the colour of the change chip (defaults row 396). */
+  /** Whether a rise is welcome (true), unwelcome (false) or neither (null): the colour of the change chip (defaults row 399). */
   moreIsBetter: boolean | null;
   /** The monthly trend the figure is a bar of, if any. */
   trend: TeachingTrend | null;

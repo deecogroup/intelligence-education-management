@@ -1,4 +1,4 @@
-// Owner business performance, teaching and parents section (issue #158, defaults rows 388-396): the overview model. Pure: turns the
+// Owner business performance, teaching and parents section (issue #158, defaults rows 391-399): the overview model. Pure: turns the
 // figures the owning slices already compute (teaching months of slice C, care months and portal sign-ins of slice B, consent coverage of
 // slice A) into one set of integer counts per month, branch and combined. It never recomputes a rule. Rates are always worked out from
 // the summed counts (never averaged across branches) and are null when the denominator is 0 (shown as a dash, never 0 %, no bar).
@@ -40,15 +40,15 @@ export const zeroTeaching = (): TeachingFigures => ({
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const rate = (num: number, den: number): number | null => (den > 0 ? round1((num * 100) / den) : null);
 
-/** Places ÷ capacity over the month's sessions, percent with one decimal; null with no capacity (defaults row 388). */
+/** Places ÷ capacity over the month's sessions, percent with one decimal; null with no capacity (defaults row 391). */
 export const fillRate = (f: TeachingFigures): number | null => rate(f.placeSum, f.capacitySum);
-/** Room minutes used ÷ room minutes open, percent with one decimal; can pass 100; null when no room was open (row 389). */
+/** Room minutes used ÷ room minutes open, percent with one decimal; can pass 100; null when no room was open (row 392). */
 export const roomUsage = (f: TeachingFigures): number | null => rate(f.roomMinutesUsed, f.roomMinutesOpen);
-/** (present + late) ÷ marks, percent with one decimal; null with no mark (row 390). */
+/** (present + late) ÷ marks, percent with one decimal; null with no mark (row 393). */
 export const attendanceRate = (f: TeachingFigures): number | null => rate(f.attended, f.marks);
-/** Sessions whose lesson report was first saved on their day ÷ sessions whose day is over, percent with one decimal; null when none is due (row 392). */
+/** Sessions whose lesson report was first saved on their day ÷ sessions whose day is over, percent with one decimal; null when none is due (row 395). */
 export const sameDayReportRate = (f: TeachingFigures): number | null => rate(f.reportSameDay, f.reportDays);
-/** Active students with a consent recorded ÷ active students, percent with one decimal; null with no active student (row 395). */
+/** Active students with a consent recorded ÷ active students, percent with one decimal; null with no active student (row 398). */
 export const consentRate = (f: TeachingFigures): number | null => rate(f.consentRecorded, f.active);
 
 /** Average students per session, one decimal; null with no session (table only). */

@@ -34,7 +34,9 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
               <CardContent className="flex flex-col gap-2 p-3 md:p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="min-w-0 break-words text-sm" data-testid="notification-text">
-                    {n.discount
+                    {n.ownerAlert
+                      ? t(`kind.ownerAlert.${n.ownerAlert.kind}`, { branch: n.ownerAlert.branchName ?? "" })
+                      : n.discount
                       ? t(`kind.${DISCOUNT_KEY[n.kind as keyof typeof DISCOUNT_KEY]}`, {
                           student: n.discount.studentName,
                           course: n.discount.courseName,
@@ -53,6 +55,12 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                   </p>
                   {n.readAt === null && <Badge variant="default">{t("unread")}</Badge>}
                 </div>
+                {n.ownerAlert && (
+                  <p className="text-xs text-muted-foreground" data-testid="notification-alert-state">
+                    {t("alertSince", { date: formatDate(n.ownerAlert.openedOn) })}
+                    {n.ownerAlert.cleared ? ` · ${t("alertCleared")}` : ""}
+                  </p>
+                )}
                 {n.discount?.note && (
                   <p className="min-w-0 break-words rounded-md bg-muted p-2 text-sm" data-testid="notification-note">
                     {t("note", { note: n.discount.note })}
@@ -95,6 +103,13 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                     <Button asChild variant="outline" size="sm">
                       <Link href="/staff/tuition/tasks" data-testid="notification-open">
                         {t("openReferral")}
+                      </Link>
+                    </Button>
+                  )}
+                  {n.ownerAlert && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link href="/staff/overview/money" data-testid="notification-open">
+                        {t("openOwnerAlert")}
                       </Link>
                     </Button>
                   )}

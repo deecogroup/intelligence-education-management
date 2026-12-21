@@ -30,7 +30,7 @@ export type StudentReportListQuery = StudentReportQuery & {
   kind: StudentReportKind;
   month?: string;
   leavingReason?: LeavingReasonKey;
-  /** Active students only (#158, defaults row 395): those with no `consent_record` (any scope, granted or withdrawn) before the month end. */
+  /** Active students only (#158, defaults row 398): those with no `consent_record` (any scope, granted or withdrawn) before the month end. */
   consent?: "missing";
 };
 export type StudentReportEnrolmentItem = {
@@ -244,7 +244,7 @@ export type ConsentCoverageMonths = {
 };
 
 /**
- * Per month and branch, for the owner's teaching and parents overview (issue #158, defaults row 395): the month's active students
+ * Per month and branch, for the owner's teaching and parents overview (issue #158, defaults row 398): the month's active students
  * (the same `activeEnrolments` fragment as getStudentActivityMonths, so `active` equals its figure) and how many of them have at least one
  * consent record (any scope, granted or withdrawn) before the end of the month (the current month: now, as no record is dated later).
  * One grouped query for the range, plus distinct students across the branches. Nothing here is money.

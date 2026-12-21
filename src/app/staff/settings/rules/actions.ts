@@ -21,7 +21,12 @@ export async function saveCenterRulesAction(
     const result = await withTenant(session.ctx, (tx) =>
       saveCenterRules({ tx, request }, session, input),
     );
-    if (result.ok) revalidatePath("/staff/settings/rules");
+    if (result.ok) {
+      revalidatePath("/staff/settings/rules");
+      // Owner alerts (#161): the alert settings share this save; the panel is right as soon as the owner saves.
+      revalidatePath("/staff/settings/alerts");
+      revalidatePath("/staff/overview", "layout");
+    }
     return result;
   });
 }

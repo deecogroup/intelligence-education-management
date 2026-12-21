@@ -96,7 +96,7 @@ describe("drill hrefs", () => {
 });
 
 describe("registries", () => {
-  it("define direction per figure (defaults row 396)", () => {
+  it("define direction per figure (defaults row 399)", () => {
     const worse = [...TEACHING_SERIES, ...PARENTS_SERIES].filter((s) => s.moreIsBetter === false).map((s) => s.key);
     expect(worse).toEqual(["cancelled", "substituted", "makeupOutstanding", "makeupExpired"]);
     expect(TEACHING_SERIES).toHaveLength(8);

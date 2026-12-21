@@ -64,7 +64,7 @@ const students = (
   drill: (month, branchId, v) => studentsDrillHref(drill, v, month, branchId),
 });
 
-// Teaching and parents figures (#158, defaults rows 388-396). `value` reads the branch's `teaching` figures through the model's rate helpers.
+// Teaching and parents figures (#158, defaults rows 391-399). `value` reads the branch's `teaching` figures through the model's rate helpers.
 const teaching = (key: string, section: "teaching" | "parents", unit: "count" | "percent", better: CompareFigure["better"], value: (f: TeachingFigures) => number | null, drill: TeachingDrill | ParentsDrill | null): CompareFigure => ({
   key,
   section,

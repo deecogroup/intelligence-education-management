@@ -4,7 +4,7 @@ import { allowedBranchIdsFor, can } from "@/lib/permissions";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { cn } from "@/lib/utils";
 
-// Owner > Business performance: the section tabs (issues #156, #157, #160). One entry per section page; a section shows only
+// Owner > Business performance: the section tabs (issues #156, #157, #158, #160). One entry per section page; a section shows only
 // for roles that may read it (the same check as the page and the nav item). Server component, plain links.
 export const OVERVIEW_SECTIONS = [
   { key: "money", path: "/staff/overview/money", action: "read", resource: "finance_reports" },
