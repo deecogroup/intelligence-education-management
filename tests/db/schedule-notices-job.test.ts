@@ -14,6 +14,7 @@ import { collectScheduleNotices, scheduleNoticesTenant, scheduleNoticesTenants }
 import type { JobSender } from "@/lib/messaging/queue/jobs";
 import type { DeliverPayload } from "@/lib/messaging/queue/queues";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { keepClassSessionsAhead } from "./session-time";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -82,6 +83,7 @@ async function runJob(tx: Tx, jobs: JobSender, minutes = 11) {
 
 type Sess = { id: string; class_id: string; branch_id: string; starts_at: string; ends_at: string; room_id: string | null; teacher_id: string | null };
 async function upcoming(tx: Tx, classId: string): Promise<Sess[]> {
+  await keepClassSessionsAhead(tx, classId, 1); // the seed's sessions run out as the calendar moves on
   return rows<Sess>(
     tx,
     sql`select id::text, class_id::text, branch_id::text, starts_at::text, ends_at::text, room_id::text, teacher_id::text

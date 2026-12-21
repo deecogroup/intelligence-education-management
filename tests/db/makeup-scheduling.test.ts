@@ -23,7 +23,8 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
-import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { SEED_TAUGHT_BEFORE, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { moveSessionToNow } from "./session-time";
 import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
 import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
 import { DOWN_0130, REAPPLY_0130, ROLLBACK_0130, UP_0130 } from "./rollback-0130";
@@ -114,11 +115,14 @@ async function fixture(tx: Tx): Promise<Fixture> {
           join class_session cs on cs.tenant_id = a.tenant_id and cs.id = a.class_session_id
          where a.branch_id = ${B1} and e.branch_id = ${B1} and a.status = 'present' and e.status = 'active'
            and ce.tag = 'regular' and cs.status <> 'cancelled'
-           and cs.starts_at > now() - interval '25 days' and cs.starts_at < now() - interval '1 day'
+           and cs.starts_at > ${SEED_TAUGHT_BEFORE}::timestamptz - interval '25 days' and cs.starts_at < ${SEED_TAUGHT_BEFORE}::timestamptz - interval '1 day'
            and not exists (select 1 from makeup_credit x where x.missed_class_session_id = a.class_session_id and x.student_id = a.student_id)
            and not exists (select 1 from pause p where p.enrolment_id = e.id)
          order by cs.starts_at desc limit 1`,
   );
+  // The seeded session is from the seed's fixed month: it moves to two days ago (inside this transaction) so the
+  // credit's expiry (session date + makeup.credit_valid_days) is always in the future, whatever the date of the run.
+  await moveSessionToNow(tx, m.class_session_id, "-2 days");
   await tx.execute(sql`update attendance set status = 'excused' where id = ${m.id}`);
   const synced = await rows<{ credit_id: string; outcome: string }>(
     tx,
@@ -589,6 +593,8 @@ describe("rollback of 0132 (drizzle/down/0132_makeup_scheduling.sql)", () => {
         const [room] = await tx<{ id: string }[]>`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, 'Phòng học bù (mẫu)', 10) returning id`;
         let refusedBooking = "no fixture";
         if (c && room) {
+          // The seeded credit's expiry is fixed in time: put it well after the booking, whatever the date of the run.
+          await tx`update makeup_credit set expires_at = now() + interval '90 days' where id = ${c.id}`;
           const [b] = await tx<{ id: string }[]>`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, teacher_id, people_count)
             values (${A.id}, ${B1}, ${room.id}, now() + interval '40 days', now() + interval '40 days 1 hour', 'makeup', ${TEACHER_PROFILE.id}, 1) returning id`;
           await tx`update makeup_credit set status = 'scheduled', scheduled_room_booking_id = ${b.id}, version = version + 1 where id = ${c.id}`;

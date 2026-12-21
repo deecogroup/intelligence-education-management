@@ -18,6 +18,7 @@ import type { StaffContext } from "@/lib/auth/session";
 import { todayIn } from "@/lib/format/date";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { keepClassSessionsAhead } from "./session-time";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -28,6 +29,16 @@ const C1 = sc.classes.find((c) => c.code === "TN1-A")!; // branch 1, teacher 1 (
 const C2 = sc.classes.find((c) => c.code === "GT-B1")!; // branch 1, teacher 2 (teacher 1 substitutes one session)
 const C3 = sc.classes.find((c) => c.code === "LT-T")!; // branch 2, teacher 3
 const TODAY = todayIn("Asia/Ho_Chi_Minh");
+const plusDays = (day: string, n: number) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+// A planned end that follows today, whatever the date of the run (the seed's own planned ends are fixed in 2027).
+const PLANNED_END = plusDays(TODAY, 60);
+const DAY_AFTER_END = plusDays(PLANNED_END, 1);
+/** As the owner: the seeded class takes students from any day (its planned end is a fixed date in the seed). */
+const openEnded = (tx: Tx, classId: string) => tx.execute(sql`update class set planned_end_date = null where id = ${classId}`);
 
 function ctx(role: StaffRole, t = A, over: Partial<StaffContext> = {}): StaffContext {
   const u = t.users.find((x) => x.role === role)!;
@@ -220,11 +231,11 @@ describe("add (AC2)", () => {
   it("joined date bounds (defaults row 89): sales from today, a manager back to the class start, never after the planned end", async () => {
     const out = await rolledBack(owner(), async (tx) => {
       const classId = await newClass(tx, { max: 10, room: 12, start: "2026-11-02", branchId: B2 });
-      await tx.execute(sql`update class set planned_end_date = '2027-03-01' where id = ${classId}`);
+      await tx.execute(sql`update class set planned_end_date = ${PLANNED_END}::date where id = ${classId}`);
       const es = await enrolled(tx, 3, { branchId: B2 });
       await as(tx, sales());
       const salesPast = await addStudentsToClass({ tx }, sales(), { classId, enrolmentIds: [es[0].id], joinedOn: "2026-11-02" });
-      const salesLate = await addStudentsToClass({ tx }, sales(), { classId, enrolmentIds: [es[0].id], joinedOn: "2027-03-02" });
+      const salesLate = await addStudentsToClass({ tx }, sales(), { classId, enrolmentIds: [es[0].id], joinedOn: DAY_AFTER_END });
       const salesToday = await addStudentsToClass({ tx }, sales(), { classId, enrolmentIds: [es[0].id], joinedOn: TODAY });
       await as(tx, manager2());
       const managerBack = await addStudentsToClass({ tx }, manager2(), { classId, enrolmentIds: [es[1].id], joinedOn: "2026-11-02" });
@@ -233,7 +244,7 @@ describe("add (AC2)", () => {
       return { salesPast, salesLate, salesToday, managerBack, farAhead };
     });
     expect(out.salesPast).toMatchObject({ ok: false, error: { code: "classes.joined_in_past", fields: { joinedOn: "classes.joined_in_past" }, meta: { date: TODAY } } });
-    expect(out.salesLate).toMatchObject({ ok: false, error: { code: "classes.joined_too_late", meta: { date: "2027-03-01" } } });
+    expect(out.salesLate).toMatchObject({ ok: false, error: { code: "classes.joined_too_late", meta: { date: PLANNED_END } } });
     expect(out.salesToday).toMatchObject({ ok: true });
     expect(out.managerBack).toMatchObject({ ok: true });
     expect(out.farAhead).toMatchObject({ ok: false, error: { code: "classes.joined_too_late" } });
@@ -358,7 +369,6 @@ describe("remove (AC4)", () => {
   const member = sc.classEnrolments.find((ce) => ce.classId === C1.id && ce.leftOn === null)!;
   const sessions = sc.sessions.filter((s) => s.classId === C1.id).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   const lastTaught = [...sessions].reverse().find((s) => s.status === "taught")!;
-  const future = sessions.find((s) => s.startsAt > `${TODAY}T23:59:59Z`)!;
 
   it("sets the left date: past attendance kept, gone from sessions after that day; audited", async () => {
     const out = await rolledBack(manager(), async (tx) => {
@@ -367,6 +377,9 @@ describe("remove (AC4)", () => {
       const [after] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from attendance where class_enrolment_id = ${member.id}`);
       const [row] = await rows<{ left_on: string }>(tx, sql`select left_on::text from class_enrolment where id = ${member.id}`);
       const onTaught = await sessionRoster(tx, lastTaught.id);
+      // A session after today: the seeded ones run out, so the class's scheduled sessions are moved ahead (rolled back).
+      await keepClassSessionsAhead(tx, C1.id, 2);
+      const [future] = await rows<{ id: string }>(tx, sql`select id::text from class_session where class_id = ${C1.id} and status = 'scheduled' and starts_at > now() + interval '1 day' order by starts_at limit 1`);
       const onFuture = await sessionRoster(tx, future.id);
       const audit = await auditsOf(tx, "class.student_removed", C1.id);
       return { before: att.n, r, after: after.n, row, onTaught, onFuture, audit };
@@ -450,6 +463,7 @@ describe("permissions (AC6)", () => {
   it("a student of another branch: 422 when the user sees it, 404 when they do not", async () => {
     const out = await rolledBack(owner(), async (tx) => {
       const [other] = await enrolled(tx, 1, { branchId: B2 });
+      await openEnded(tx, C1.id);
       const ownerTry = await addStudentsToClass({ tx }, owner(), { classId: C1.id, enrolmentIds: [other.id], joinedOn: TODAY });
       await as(tx, manager());
       const managerTry = await addStudentsToClass({ tx }, manager(), { classId: C1.id, enrolmentIds: [other.id], joinedOn: TODAY });
@@ -463,6 +477,7 @@ describe("permissions (AC6)", () => {
     const out = await rolledBack(owner(), async (tx) => {
       const [otherCourse, finished] = [...(await enrolled(tx, 1, { courseId: b1Course.id })), ...(await enrolled(tx, 1))];
       await tx.execute(sql`update enrolment set status = 'finished' where id = ${finished.id}`);
+      await openEnded(tx, C1.id);
       return Promise.all([
         addStudentsToClass({ tx }, owner(), { classId: C1.id, enrolmentIds: [otherCourse.id], joinedOn: TODAY }),
         addStudentsToClass({ tx }, owner(), { classId: C1.id, enrolmentIds: [finished.id], joinedOn: TODAY }),
@@ -474,6 +489,11 @@ describe("permissions (AC6)", () => {
   it("another center's class or enrolment, or a class of a branch the user lacks: 404", async () => {
     const bEnrolment = B.records.enrolments[0];
     const out = await rolledBack(ctx("owner", B), async (tx) => {
+      // The seeded classes' planned ends are fixed dates: open them so no join date is "too late" before the 404 is decided.
+      await as(tx, owner());
+      await openEnded(tx, C1.id);
+      await openEnded(tx, C3.id);
+      await as(tx, ctx("owner", B));
       const otherCenterClass = await addStudentsToClass({ tx }, ctx("owner", B), { classId: C1.id, enrolmentIds: [bEnrolment.id], joinedOn: TODAY });
       const otherCenterCandidates = await listRosterCandidates(tx, ctx("owner", B), { classId: C1.id });
       const otherCenterRemove = await removeStudentFromClass({ tx }, ctx("owner", B), { classId: C1.id, classEnrolmentId: sc.classEnrolments[0].id, leftOn: TODAY });

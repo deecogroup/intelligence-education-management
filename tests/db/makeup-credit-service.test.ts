@@ -384,10 +384,12 @@ describe("the daily expiry (AC3)", () => {
       await tx.execute(sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${other} where id = ${two.id}`);
       const before = (await listMakeupCredits(tx, ctx("owner"), f.studentId))!.sessionsLeft[0].sessionsLeft;
       await as(tx, SYSTEM);
-      const expired = await runMakeupExpiry(tx);
+      // The job also expires seeded credits once their (seed-fixed) date has passed: look at this fixture's only.
+      const all = await runMakeupExpiry(tx);
+      const expired = all.filter((e) => [one.id, two.id].includes(e.creditId));
       expect(expired.map((e) => e.creditId)).toEqual([one.id]);
       expect(expired[0].validUntil).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      await auditMakeupExpiry(tx, expired, { actor: { type: "system" } });
+      await auditMakeupExpiry(tx, all, { actor: { type: "system" } });
       expect(await runMakeupExpiry(tx)).toEqual([]);
       await as(tx, ctx("owner"));
       const log = await audits(tx, "makeup_credit.expired", f);

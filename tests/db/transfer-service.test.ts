@@ -563,6 +563,8 @@ describe("the student is placed in a class of the new course (AC4)", () => {
       const list = await listPlacementClasses({ tx }, ctx("owner"), { enrolmentId: done.data.toEnrolmentId });
       expect(list.ok && list.data.classes.map((c) => c.id)).toContain(target.id);
       const joinedOn = done.data.startDate > target.start_date ? done.data.startDate : target.start_date;
+      // The seeded class's planned end is a fixed date: open it so the join date is never "too late" as the calendar moves on.
+      await tx.execute(sql`update class set planned_end_date = null where id = ${target.id}`);
       const added = await addStudentsToClass({ tx }, ctx("owner"), { classId: target.id, enrolmentIds: [done.data.toEnrolmentId], joinedOn });
       expect(added).toMatchObject({ ok: true, data: { added: 1 } });
       // Another enrolment of the old course is no candidate for the new class (wrong course), and a student without a place gets no prompt.
