@@ -3894,7 +3894,7 @@ per role in `tests/db/commission.test.ts`. Defaults rows 9, 10, 36, 120 and 140-
 | `referral` (one per referred lead; FK to `lead`) | tuition-like | `app_can_read_tuition` or `system` | insert `app_can_write_student_records()`; update the same or `system`; delete owner or branch manager while `recorded` | S I D, U on `referring_guardian_id`, `status`, `reward_*`, `version`, `updated_at` |
 | `voucher` (code unique per center, stored in capitals) | tuition-like | `app_can_read_tuition` | insert owner; update `app_can_write_tuition` (a use = `used_count + 1`; everything else owner only, `voucher_guard`); delete owner while unused | S I D, U on `expires_on`, `usage_limit`, `used_count`, `status`, `version`, `updated_at` |
 | `enrolment_gift` (cascades with the enrolment) | tuition-like | `app_can_read_tuition` | insert/update `app_can_write_tuition AND app_can_write_student_records()` (owner, branch manager, sales); delete owner or branch manager while not given | S I D, U on `given_at`, `version`, `updated_at` |
-| `discount_request` (cascades with the enrolment) | own (row 36) | `app_can_read_discount_request(branch, enrolment)`: owner, branch manager, accountant of the branch; sales only on enrolments credited to them | insert/update a user who is owner or branch manager; deciding is owner only (`discount_request_decide_role`), never above the requested amount (`discount_request_decided_exceeds_requested`); delete false. Since 0151 (#147): propose and decide rules from tenant settings, decided only through `app_discount_request_decide()` (see "Migrated: manual discounts") | S I, U on `status`, `decided_amount_vnd`, `decision_note`, `price_revision`, `version`, `updated_at` |
+| `discount_request` (cascades with the enrolment) | own (row 36) | `app_can_read_discount_request(branch, enrolment)`: owner, branch manager, accountant of the branch; sales only on enrolments credited to them | insert/update a user who is owner or branch manager; deciding is owner only (`discount_request_decide_role`), never above the requested amount (`discount_request_decided_exceeds_requested`); delete false. Since 0151 (#147): propose and decide rules from tenant settings, decided only through `app_discount_request_decide()` (see "Migrated: manual discounts"). Since 0157 (#487-#489): no accountant proposer, no self-decision unless `discounts.allow_self_approval`, closed by the database when the enrolment ends (see "Migrated: manual discount follow-ups") | S I, U on `status`, `decided_amount_vnd`, `decision_note`, `price_revision`, `version`, `updated_at` |
 | `sales_target` (branch target when `sales_user_id` is NULL) | commission | `app_can_read_commission(branch, sales_user_id)`: sales read only their own targets, not the branch target (see §5) | `app_can_set_sales_target(branch)`: owner, or branch manager when `sales.targets_branch_manager_edit` is on | S I D, U on `revenue_target_vnd`, `enrolment_target`, `version`, `updated_at` |
 | `commission_rule` (a tenant setting as rows) | commission | `app_can_read_commission_rule(branch)`: owner, branch manager, accountant, `system`; sales only when `commission.sales_see_rules` is on | owner only (`app_can_write_commission AND role = owner`); immutable but for `to_month` (`commission_rule_guard`); a used rule cannot be deleted (FKs) | S I D, U on `to_month`, `version`, `updated_at` |
 | `commission_statement` (per salesperson, branch and month) | commission | `app_can_read_commission`; sales only once `approved` | `app_can_write_commission` (owner, accountant, `system`); approving is owner only; an approved statement is locked; `tier_rule_id` names a `tier_bonus` rule only (`commission_statement_tier_rule_kind`); delete while `draft` | S I D, U on `status`, `tier_bonus_vnd`, `tier_rule_id`, `version`, `updated_at` |
@@ -13928,6 +13928,95 @@ and the payment schedule show "price pending" from `getPendingDiscounts`; the sc
 gains the three kinds (entity `discount_request`, read under its policies). Center rules shows the
 two new settings (`discounts.request_roles`, `discounts.manager_approve_max_vnd`; the integer setting
 uses the unit `vnd`, label "₫", which #149 also added).
+
+### Migrated: manual discount follow-ups (issues #487, #488, #489, `drizzle/0157_discount_request_followups.sql`)
+
+Follow-ups of #147 (PR 486, 0151). Slice D owns all three; the trigger of #489 sits on slice A's
+`enrolment` table (like 0063's `enrolment_renewal_match`). Defaults rows 65, 364 and 400.
+
+**#487, who proposes.** The accountant is removed from the options of `discounts.request_roles`
+(`DISCOUNT_REQUEST_ROLES` = owner, branch manager, sales in `src/lib/settings/registry.ts`), which
+now matches the permission map (`discount_requests.write` has no accountant). Chosen over allowing
+the accountant because it changes no behaviour (the option never worked), gives the accountant no new
+write, and can be undone by adding the role back to the options and the map. The database agrees:
+`app_discount_request_may_propose()` (0151 + "0157") admits only owner, branch manager and sales,
+whatever the stored list says, and 0157 removes `accountant` from stored lists (not reversible, it had
+no effect). The registry is stricter than the reader for a list naming the accountant
+(`tests/db/tenant-settings.test.ts`), never looser.
+
+**#488, no self-decision.** New setting `discounts.allow_self_approval` (boolean, default false,
+defaults row 400; reader `app_discount_allow_self_approval()`, 22023 on a malformed value, EXECUTE to
+the app because the guard runs as the app role). While it is off, a user other than the owner
+neither approves nor declines a request they proposed: `discount_request_guard` raises 42501
+`discount_request_self_approval` (also through `app_discount_request_decide()`, whose UPDATE fires the
+guard). They may still withdraw it. The request goes to the owner (who is notified of every request
+already) or to another branch manager of the branch within `discounts.manager_approve_max_vnd`. The
+owner always decides their own requests: the owner is the final authority and also changes prices
+directly; refusing would leave a one-owner center unable to give a manual discount. Chosen over
+"owner required for own requests" without a switch because it mirrors `refunds.allow_self_approval`
+(row 122) and lets a center with trusted managers turn it on.
+
+**#489, closing on enrolment end.** New status `closed` (`DISCOUNT_REQUEST_STATUSES`), set only by
+the database: the AFTER UPDATE OF status trigger `enrolment_discount_request_close` on `enrolment`
+(when `OLD.status = 'active' AND NEW.status <> 'active'`) runs the definer
+`discount_request_close_on_end()`, which sets the enrolment's pending request to `closed` (version + 1).
+Every path that ends an enrolment goes through it: `app_enrolment_end` (refund approval or recording,
+transfer, branch move) and any later path that changes `enrolment.status`. Guard: pending → closed only
+inside a definer (`current_user` = the owner role) and only in the transaction that ended the enrolment
+at a branch of the caller (`app_discount_request_enrolment_ended(enrolment)`, 0050's
+`app_enrolment_ended_here` without the role test, so a system job also closes); otherwise 42501
+`discount_request_close_on_end`. `decided_by` = the user whose action ended the enrolment (NULL for a
+system job: `discount_request_decision_check` now allows a closed row without `decided_by`, and never
+with a note), `decided_at` = now. A closed request is final (`discount_request_final`). The update
+policy keeps 0151's rule for the app role (`TO iem_app`); the owner-role twin
+`discount_request_owner_update` also admits that closing (an accountant or a system job cannot write
+`discount_request` under the app role's rule). The notice trigger also fires on `closed`: the
+proposer gets `discount_request.closed` unless they ended the enrolment themselves (function
+unchanged: `'discount_request.' || status`). New audit action `discount_request.closed` (family
+`discount`, metadata `{ enrolmentId }` only). The trigger writes no audit entry (the app writes
+audit); the service that ended the enrolment writes one per closed request, from
+`app_discount_requests_closed_here(enrolment_ids uuid[])` (definer, EXECUTE to the app, ≤ 1000 ids,
+read-only): the requests of those enrolments closed in this transaction, ids only (`request_id`,
+`branch_id`, `enrolment_id`), never an amount, because the caller may be a role that reads no request.
+No backfill: a request already waiting on an ended enrolment stays pending and is withdrawn by hand
+(none expected, the feature is off by default). Not carried over to a transfer's new enrolment
+(defaults row 364, question open).
+
+- Numbering: journal idx 123, `when` 1797440000000, tag `0157_discount_request_followups`, after
+  `0156_portal_sign_in_index` (idx 122); snapshot `0157_snapshot.json` chained after `0156_snapshot.json`.
+  Replaces `discount_request_guard`, `app_discount_request_may_propose` and
+  `app_audit_action_category` (0151's bodies + "0157"). Rollback
+  `drizzle/down/0157_discount_request_followups.sql` refuses while a closed request, a
+  `discount_request.closed` notification or audit entry exists, then restores 0151's functions,
+  trigger and policy, 0055's checks, 0155's notification kinds and 0154's audit actions verbatim.
+  `ROLLBACK_0156` runs `ROLLBACK_0157` first (`tests/db/rollback-0157.ts`). Tests:
+  `tests/db/manual-discount-followups.test.ts`.
+
+**Contract for the builder (#487-#489).** Slice D, `src/features/manual-discounts/`:
+
+```ts
+type DiscountRequestStatus = "pending" | "approved" | "declined" | "withdrawn" | "closed";
+
+// #488: toItem / canDecide also false when r.proposed_by === ctx.userId, ctx.role !== "owner" and the
+// setting is off; decideRules() reads "discounts.allow_self_approval" too. decideDiscount refuses the
+// same case before calling the database (403, audited) and maps 42501 discount_request_self_approval
+// to the same ForbiddenError. canOpenApprovals unchanged.
+
+// #489: called by the services that end an enrolment (slice A: refund decide/record, transfer, branch
+// move), in the same transaction, after the call that ended it. One audit entry per row:
+// action "discount_request.closed", entityType "discount_request", entityId = request id,
+// branchId = its branch, metadata { enrolmentId }.
+auditClosedDiscountRequests(tx: Tx, enrolmentIds: string[], request?: AuditRequest): Promise<number>;
+// = select request_id, branch_id, enrolment_id from app_discount_requests_closed_here($ids::uuid[])
+```
+
+Error mapping additions: 42501 `discount_request_self_approval` and `discount_request_close_on_end`
+→ `auth.forbidden` (403, audited). UI: status badge "Đã đóng" (`manualDiscounts.status.closed`,
+variant outline; done in 0157's PR); the notification list gains `discount_request.closed`
+(`DISCOUNT_KEY` in `src/components/notifications/notification-list.tsx` and its copy); the approvals
+list status filter gains `closed`; Center rules shows the new switch (label and help in
+`messages/vi.json`, done in 0157's PR); the settings screen no longer offers the accountant for
+`discounts.request_roles` (automatic from the registry options).
 
 ### Migrated: consent withdrawal (issue #175, `drizzle/0154_consent_withdrawal.sql`, ADR `0010` §5)
 

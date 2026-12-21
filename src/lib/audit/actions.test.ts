@@ -161,6 +161,7 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         "discount_request.approved",
         "discount_request.declined",
         "discount_request.withdrawn",
+        "discount_request.closed",
       ].sort(),
     );
     expect(auditActionCategory("auth.sign_in")).toBeNull();

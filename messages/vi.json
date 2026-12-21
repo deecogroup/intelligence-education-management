@@ -3949,6 +3949,10 @@
       "manager_approve_max_vnd": {
         "label": "Quản lý chi nhánh tự duyệt giảm giá đến",
         "help": "Quản lý chi nhánh được duyệt hoặc từ chối đề xuất giảm giá ngoài chính sách đến số tiền này ở chi nhánh của mình. Chọn 0 đ: mọi đề xuất do chủ trung tâm quyết định."
+      },
+      "allow_self_approval": {
+        "label": "Người đề xuất được tự duyệt giảm giá",
+        "help": "Khi tắt, đề xuất giảm giá của quản lý chi nhánh phải do một người khác quyết định: chủ trung tâm, hoặc một quản lý chi nhánh khác trong hạn mức. Chủ trung tâm luôn tự quyết định đề xuất của mình. Người đề xuất vẫn có thể rút lại đề xuất."
       }
     },
     "commission": {
@@ -8129,7 +8133,8 @@
       "pending": "Chờ duyệt",
       "approved": "Đã duyệt",
       "declined": "Đã từ chối",
-      "withdrawn": "Đã rút"
+      "withdrawn": "Đã rút",
+      "closed": "Đã đóng"
     },
     "card": {
       "title": "Giảm giá ngoài chính sách",
@@ -8611,6 +8616,7 @@
       "discount_request_approved": "Duyệt đề xuất giảm giá",
       "discount_request_declined": "Từ chối đề xuất giảm giá",
       "discount_request_withdrawn": "Rút đề xuất giảm giá",
+      "discount_request_closed": "Đóng đề xuất giảm giá do ghi danh kết thúc",
       "data_export_requested": "Yêu cầu xuất dữ liệu",
       "data_export_completed": "Hoàn tất xuất dữ liệu",
       "data_export_failed": "Xuất dữ liệu không thành công",

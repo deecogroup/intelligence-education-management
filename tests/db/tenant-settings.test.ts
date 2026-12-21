@@ -273,7 +273,6 @@ describe("registry and SQL readers agree (AC1)", () => {
       "payments.schedule_roles",
       "refunds.approve_roles",
       "refunds.record_roles",
-      "discounts.request_roles",
     ] as const) {
       agree(
         await probe(
@@ -292,6 +291,28 @@ describe("registry and SQL readers agree (AC1)", () => {
       );
       expect(dup).toMatchObject({ db: true, registry: false });
     }
+  });
+
+  it("discounts.request_roles (0151, 0157): the payment role reader, without the accountant in the options", async () => {
+    // #487: the registry offers owner, branch manager and sales only. The reader still accepts any
+    // known tuition role (it is app_payment_roles_setting), and app_discount_request_may_propose
+    // ignores an accountant in the list (tests/db/manual-discounts.test.ts), so a list naming the
+    // accountant is the one value where the registry is stricter than the reader (never looser).
+    const key = "discounts.request_roles";
+    const call = sql`select app_payment_roles_setting(${key}, array['owner'])`;
+    agree(await probe(key, [[], ["owner"], ["sales", "owner"], ["owner", "branch_manager", "sales"], ["teacher"], ["hr", "owner"], "owner", [1]], call));
+    const stricter = await probe(key, [["accountant"], ["owner", "branch_manager", "accountant", "sales"], ["owner", "owner"]], call);
+    for (const r of stricter) expect(r, JSON.stringify(r.value)).toMatchObject({ db: true, registry: false });
+  });
+
+  it("discounts.allow_self_approval (JSON boolean, 0157)", async () => {
+    agree(
+      await probe(
+        "discounts.allow_self_approval",
+        [true, false, "true", 1, 0, null, [], {}],
+        sql`select app_discount_allow_self_approval()`,
+      ),
+    );
   });
 
   it("refunds.approval_required, refunds.allow_self_approval and portal.students_see_payments (JSON booleans, 0050)", async () => {

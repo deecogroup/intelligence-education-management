@@ -2,9 +2,9 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import type { DiscountRequestStatus } from "@/features/manual-discounts/types";
 
-const VARIANT = { pending: "warning", approved: "success", declined: "destructive", withdrawn: "outline" } as const;
+const VARIANT = { pending: "warning", approved: "success", declined: "destructive", withdrawn: "outline", closed: "outline" } as const;
 
-/** The status of a manual discount request (issue #147), by meaning: waiting, approved, declined, withdrawn. */
+/** The status of a manual discount request (issue #147), by meaning: waiting, approved, declined, withdrawn, closed (#489: the enrolment ended). */
 export function DiscountStatusBadge({ status, testId = "discount-status" }: { status: DiscountRequestStatus; testId?: string }) {
   const t = useTranslations("manualDiscounts.status");
   return (

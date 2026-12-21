@@ -80,7 +80,8 @@ describe("0156: portal sign-in audit index", () => {
     expect(out.before).not.toBeNull();
     expect(out.down).toBeNull();
     expect(out.up).toBe(out.before);
-    expect(REAPPLY_0156).toBe(UP_0156);
+    // 0157 is newer (tests/db/rollback-0157.ts): REAPPLY_0156 is UP_0156 followed by REAPPLY_0157.
+    expect(REAPPLY_0156.startsWith(UP_0156)).toBe(true);
   });
 
   it("chains after 0155: ROLLBACK_0155 rolls 0156 back first and REAPPLY_0155 re-applies it last", () => {

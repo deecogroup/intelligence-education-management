@@ -227,6 +227,8 @@ describe("decideDiscount (AC2)", () => {
       }
       await as(tx, "owner");
       await setting(tx, "discounts.manager_approve_max_vnd", 100_000);
+      // These are the manager's own requests: deciding them needs discounts.allow_self_approval (#488, 0157).
+      await setting(tx, "discounts.allow_self_approval", true);
       await as(tx, "branch_manager");
       expect((await decideDiscount({ tx }, bm, { id: small.data.id, version: 1, decision: "approved" })).ok).toBe(true);
       await refused(decideDiscount({ tx }, bm, { id: big.data.id, version: 1, decision: "approved" }));
