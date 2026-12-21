@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { appUser, refund, type PaymentMethod, type RefundStatus, type Tx } from "@/db";
+import { auditClosedDiscountRequests } from "@/features/manual-discounts/service";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { getVndRoundingRule } from "@/lib/money/round";
 import { can, type PermissionContext } from "@/lib/permissions/map";
@@ -409,6 +410,8 @@ export async function requestRefund(tx: Tx, input: RequestRefundInput, request?:
         request,
       });
     }
+    // #489: a refund recorded at once that ends the enrolment closes its waiting discount request (the database does; this audits it).
+    if (out.status === "approved" && input.endsEnrolment) await auditClosedDiscountRequests(tx, [input.enrolmentId], request);
   }
   return out;
 }
@@ -483,6 +486,8 @@ export async function decideRefund(tx: Tx, input: DecideRefundInput, request?: A
         request,
       });
     }
+    // #489: the approved refund ended the enrolment; the database closed its waiting discount request, audit it.
+    if (out.status === "approved" && out.endsEnrolment) await auditClosedDiscountRequests(tx, [out.enrolmentId], request);
   }
   return out;
 }

@@ -10,7 +10,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
-import { decideDiscount, getEnrolmentDiscountScreen, getPendingDiscounts, listDiscountRequests, listEnrolmentDiscountRequests, proposeDiscount, withdrawDiscount } from "@/features/manual-discounts/service";
+import { auditClosedDiscountRequests, decideDiscount, getEnrolmentDiscountScreen, getPendingDiscounts, listDiscountRequests, listEnrolmentDiscountRequests, proposeDiscount, withdrawDiscount } from "@/features/manual-discounts/service";
 import { describeDiscountLines } from "@/features/pricing/discount-lines";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -232,6 +232,76 @@ describe("decideDiscount (AC2)", () => {
       await as(tx, "branch_manager");
       expect((await decideDiscount({ tx }, bm, { id: small.data.id, version: 1, decision: "approved" })).ok).toBe(true);
       await refused(decideDiscount({ tx }, bm, { id: big.data.id, version: 1, decision: "approved" }));
+    });
+  });
+});
+
+describe("no self-decision (#488)", () => {
+  it("a manager cannot approve or decline their own request by default: no canDecide, a refusal before the database, the owner can; the switch allows it", async () => {
+    await inRollback(staff("owner"), async (tx) => {
+      const e1 = await enrol(tx, B1);
+      const e2 = await enrol(tx, B1);
+      await setting(tx, "discounts.manager_approve_max_vnd", 1_000_000);
+      await as(tx, "branch_manager");
+      const bm = staff("branch_manager");
+      const p1 = await proposeDiscount({ tx }, bm, { enrolmentId: e1, amountVnd: 100_000, reason: REASON });
+      if (!p1.ok) throw new Error("propose");
+      const own = async () => {
+        const l = await listEnrolmentDiscountRequests(tx, bm, e1);
+        if (!l.ok) throw new Error("list");
+        return l.data[0];
+      };
+      expect((await own()).canDecide).toBe(false);
+      expect((await own()).canWithdraw).toBe(true);
+      await refused(decideDiscount({ tx }, bm, { id: p1.data.id, version: 1, decision: "approved" }));
+      await refused(decideDiscount({ tx }, bm, { id: p1.data.id, version: 1, decision: "declined", note: "Không đủ điều kiện (FAKE)" }));
+      // The owner decides it; a decision of the owner on their own request is allowed too.
+      await as(tx, "owner");
+      const ownerReq = await proposeDiscount({ tx }, staff("owner"), { enrolmentId: e2, amountVnd: 100_000, reason: REASON });
+      if (!ownerReq.ok) throw new Error("propose");
+      expect((await decideDiscount({ tx }, staff("owner"), { id: ownerReq.data.id, version: 1, decision: "approved" })).ok).toBe(true);
+      expect((await decideDiscount({ tx }, staff("owner"), { id: p1.data.id, version: 1, decision: "declined", note: "Chưa phù hợp (FAKE)" })).ok).toBe(true);
+      // With the switch on, a manager decides their own request (within the amount).
+      const e3 = await enrol(tx, B1);
+      await setting(tx, "discounts.allow_self_approval", true);
+      await as(tx, "branch_manager");
+      const p3 = await proposeDiscount({ tx }, bm, { enrolmentId: e3, amountVnd: 100_000, reason: REASON });
+      if (!p3.ok) throw new Error("propose");
+      const l3 = await listEnrolmentDiscountRequests(tx, bm, e3);
+      expect(l3.ok && l3.data[0].canDecide).toBe(true);
+      expect((await decideDiscount({ tx }, bm, { id: p3.data.id, version: 1, decision: "approved" })).ok).toBe(true);
+    });
+  });
+});
+
+describe("closing on enrolment end (#489)", () => {
+  it("auditClosedDiscountRequests writes one entry per request the database closed, ids only, once; nothing for other enrolments", async () => {
+    await inRollback(staff("owner"), async (tx) => {
+      const e = await enrol(tx, B1);
+      const other = await enrol(tx, B1);
+      await as(tx, "branch_manager");
+      const p = await proposeDiscount({ tx }, staff("branch_manager"), { enrolmentId: e, amountVnd: 100_000, reason: REASON });
+      if (!p.ok) throw new Error("propose");
+      await as(tx, "owner");
+      expect(await auditClosedDiscountRequests(tx, [e, other])).toBe(0);
+      await tx.execute(sql`update enrolment set status = 'finished', end_date = '2027-06-01' where id = ${e}`);
+      expect(await auditClosedDiscountRequests(tx, [])).toBe(0);
+      expect(await auditClosedDiscountRequests(tx, [e, e, other])).toBe(1);
+      const [a] = await audits(tx, "discount_request.closed", p.data.id);
+      expect(a.branch_id).toBe(B1);
+      expect(a.data).toEqual({ enrolmentId: e });
+      const [row] = await rows<{ status: string }>(tx, sql`select status from discount_request where id = ${p.data.id}`);
+      expect(row.status).toBe("closed");
+      const list = await listEnrolmentDiscountRequests(tx, staff("owner"), e);
+      expect(list.ok && list.data[0].status === "closed" && !list.data[0].canDecide && !list.data[0].canWithdraw).toBe(true);
+    });
+  });
+
+  it("an accountant ending nothing of theirs can still call it: ids only, no amount, read-only", async () => {
+    await inRollback(staff("owner"), async (tx) => {
+      const e = await enrol(tx, B1);
+      await as(tx, "accountant");
+      expect(await auditClosedDiscountRequests(tx, [e])).toBe(0);
     });
   });
 });

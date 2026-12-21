@@ -37,6 +37,7 @@ const forbid = (ctx: PermissionContext, action: PermissionAction, resource: Perm
 export function mapDiscountError(err: unknown, forbidden: () => ForbiddenError): Result<never> | null {
   const c = pgError(err);
   const constraint = c.constraint_name ?? c.constraint;
+  // 42501: a role rule, row security, `discount_request_self_approval` (#488) or `discount_request_close_on_end` (#489).
   if (c.code === "42501") throw forbidden();
   if (c.code === "P0002" || constraint === "discount_request_not_found") return fail("not_found");
   if (c.code === "40001" || constraint === "discount_request_stale") return fail("conflict.stale");
@@ -96,12 +97,15 @@ type Row = {
 
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
 
-type DecideRules = { managerMax: number };
+type DecideRules = { managerMax: number; allowSelfApproval: boolean };
 
 function toItem(r: Row, ctx: PermissionContext, rules: DecideRules): DiscountRequestItem {
   const requested = Number(r.requested_amount_vnd);
   const pending = r.status === "pending";
-  const decideRole = ctx.role === "owner" || (ctx.role === "branch_manager" && rules.managerMax > 0 && requested <= rules.managerMax && ctx.branchIds.includes(r.branch_id));
+  // #488: the owner always decides their own request; anyone else only when the center allows self-approval.
+  const ownBlocked = r.proposed_by === ctx.userId && ctx.role !== "owner" && !rules.allowSelfApproval;
+  const decideRole =
+    ctx.role === "owner" || (ctx.role === "branch_manager" && !ownBlocked && rules.managerMax > 0 && requested <= rules.managerMax && ctx.branchIds.includes(r.branch_id));
   return {
     id: r.id,
     enrolmentId: r.enrolment_id,
@@ -150,8 +154,8 @@ async function selectRows(tx: Tx, where: ReturnType<typeof sql>, limit: number):
 }
 
 async function decideRules(tx: Tx): Promise<DecideRules & { requestRoles: readonly string[] }> {
-  const s = await getTenantSettings(tx, ["discounts.request_roles", "discounts.manager_approve_max_vnd"]);
-  return { managerMax: s["discounts.manager_approve_max_vnd"], requestRoles: s["discounts.request_roles"] };
+  const s = await getTenantSettings(tx, ["discounts.request_roles", "discounts.manager_approve_max_vnd", "discounts.allow_self_approval"]);
+  return { managerMax: s["discounts.manager_approve_max_vnd"], requestRoles: s["discounts.request_roles"], allowSelfApproval: s["discounts.allow_self_approval"] };
 }
 
 /**
@@ -214,12 +218,16 @@ export async function decideDiscount(
   if (!parsed.success) return fail("validation.invalid", { fields: discountFieldErrors(parsed.error) });
   const input = parsed.data;
   const id = input.id.toLowerCase();
-  const [r] = await tx.select({ id: discountRequest.id, branchId: discountRequest.branchId, amount: discountRequest.requestedAmountVnd }).from(discountRequest).where(eq(discountRequest.id, id));
+  const [r] = await tx.select({ id: discountRequest.id, branchId: discountRequest.branchId, amount: discountRequest.requestedAmountVnd, proposedBy: discountRequest.proposedBy }).from(discountRequest).where(eq(discountRequest.id, id));
   if (!r) return fail("not_found");
   authorize(ctx, "write", "discount_decisions", r.branchId, { entity: { type: "discount_request", id: r.id } });
   const rules = await decideRules(tx);
   // A branch manager decides only within the owner's amount (0 = never); the database checks it again.
   if (ctx.role !== "owner" && !(rules.managerMax > 0 && r.amount <= rules.managerMax)) {
+    throw new ForbiddenError({ ctx, action: "write", resource: "discount_decisions", branchId: r.branchId, reason: "role", entity: { type: "discount_request", id: r.id } });
+  }
+  // #488: nobody but the owner decides their own request unless `discounts.allow_self_approval` is on (the database checks it again).
+  if (ctx.role !== "owner" && r.proposedBy === ctx.userId && !rules.allowSelfApproval) {
     throw new ForbiddenError({ ctx, action: "write", resource: "discount_decisions", branchId: r.branchId, reason: "role", entity: { type: "discount_request", id: r.id } });
   }
   if (input.decision === "declined" && !input.note) return fail("discount_request.note_required", { fields: { note: "discount_request.note_required" } });
@@ -275,6 +283,32 @@ export async function decideDiscount(
     if (mapped) return mapped;
     throw err;
   }
+}
+
+/**
+ * #489: one audit entry `discount_request.closed` per request the database closed because its enrolment ended in
+ * this transaction (trigger `enrolment_discount_request_close`). Call it in the same transaction, after the call that
+ * ended the enrolment (refund decide/record, transfer, branch move). Ids only, never an amount: the caller may be a
+ * role that reads no request. Returns how many entries were written.
+ */
+export async function auditClosedDiscountRequests(tx: Tx, enrolmentIds: string[], request?: AuditRequest): Promise<number> {
+  const ids = [...new Set(enrolmentIds)];
+  if (ids.length === 0) return 0;
+  const rows = (await tx.execute(
+    sql`select request_id::text as request_id, branch_id::text as branch_id, enrolment_id::text as enrolment_id
+          from app_discount_requests_closed_here(${`{${ids.join(",")}}`}::uuid[])`,
+  )) as unknown as { request_id: string; branch_id: string; enrolment_id: string }[];
+  for (const r of rows) {
+    await writeAudit(tx, {
+      action: "discount_request.closed",
+      entityType: "discount_request",
+      entityId: r.request_id,
+      branchId: r.branch_id,
+      metadata: { enrolmentId: r.enrolment_id },
+      request,
+    });
+  }
+  return rows.length;
 }
 
 /** The proposer or the owner withdraws a pending request (decisions are final). Audit `discount_request.withdrawn`. */

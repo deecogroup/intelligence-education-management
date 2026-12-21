@@ -17,6 +17,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { addStudentsToClass } from "@/features/classes/roster";
 import { getTransferScreen, listPlacementClasses, proposeEnrolmentTransfer, transferEnrolmentCommand } from "@/features/transfers/service";
 import { todayIn } from "@/lib/format/date";
+import { proposeDiscount } from "@/features/manual-discounts/service";
 import { can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -257,6 +258,28 @@ describe("a course transfer (AC1, AC2)", () => {
       branch_id: B1,
       data: { fromEnrolmentId: E1.id, toEnrolmentId: r.done.toEnrolmentId, kind: "course", courseId: SHARED.id, carriedVnd: carried, transferOn: TODAY, carriedCount: (r.request as { sessionsCarried: number }).sessionsCarried },
     });
+  });
+
+  it("a course change and a branch move close the old enrolment's waiting discount request and audit it once (#489)", async () => {
+    for (const toBranchId of [null, B2]) {
+      const c = toBranchId ? bothBranchesManager() : ctx("branch_manager");
+      const r = await inRollback(ctx("owner"), async (tx) => {
+        const waiting = await rows<{ id: string }>(tx, sql`select id::text from discount_request where enrolment_id = ${E1.id} and status = 'pending'`);
+        const made = waiting.length ? null : await proposeDiscount({ tx }, ctx("owner"), { enrolmentId: E1.id, amountVnd: 100_000, reason: "Giảm giá thử (FAKE)" });
+        if (made && !made.ok) throw new Error(`propose: ${made.error.code}`);
+        const id = waiting[0]?.id ?? (made as { data: { id: string } }).data.id;
+        await as(tx, c);
+        const { request } = await proposed(tx, c, E1.id, toBranchId ? { toBranchId } : {});
+        const done = await transfer(tx, c, request);
+        if (!done.ok) throw new Error(JSON.stringify(done.error));
+        await as(tx, ctx("owner"));
+        const [status] = await rows<{ status: string }>(tx, sql`select status from discount_request where id = ${id}`);
+        const audit = await rows<{ data: Record<string, unknown>; branch_id: string }>(tx, sql`select data, branch_id::text from audit_log where action = 'discount_request.closed' and entity_id = ${id}`);
+        return { status: status.status, audit };
+      });
+      expect(r.status).toBe("closed");
+      expect(r.audit).toEqual([{ data: { enrolmentId: E1.id }, branch_id: B1 }]);
+    }
   });
 
   it("the screen shows the old enrolment as transferred and the new one with its origin (tuition roles)", async () => {

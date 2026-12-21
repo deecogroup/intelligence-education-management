@@ -910,7 +910,7 @@
       "no_price": "Ghi danh này chưa có học phí gốc nên chưa đề xuất giảm giá được.",
       "exceeds_price": "Số tiền giảm không được vượt quá học phí áp dụng hiện tại ({agreedPriceVnd}).",
       "exceeds_requested": "Số tiền duyệt không được lớn hơn số tiền đã đề xuất. Muốn giảm nhiều hơn, hãy tạo đề xuất mới.",
-      "enrolment_not_active": "Ghi danh này đã kết thúc hoặc đã hủy nên không giảm giá được. Hãy từ chối đề xuất.",
+      "enrolment_not_active": "Ghi danh này đã kết thúc hoặc đã hủy nên không giảm giá được. Đề xuất cũ còn chờ duyệt thì hãy từ chối.",
       "note_required": "Vui lòng nhập ghi chú khi từ chối đề xuất.",
       "final": "Đề xuất này đã được xử lý nên không thay đổi được. Vui lòng tải lại trang."
     },
@@ -8149,6 +8149,7 @@
       "proposedBy": "{name} đề xuất ngày {date}",
       "decidedBy": "{name} quyết định ngày {date}",
       "withdrawnBy": "{name} rút ngày {date}",
+      "closedOn": "Đã đóng ngày {date} vì ghi danh kết thúc",
       "grantedOf": "{granted} (đề xuất {requested})"
     },
     "form": {
@@ -8173,7 +8174,8 @@
         "all": "Tất cả",
         "approved": "Đã duyệt",
         "declined": "Đã từ chối",
-        "withdrawn": "Đã rút"
+        "withdrawn": "Đã rút",
+        "closed": "Đã đóng"
       },
       "columns": {
         "student": "Học viên",
@@ -8235,6 +8237,7 @@
       "discountProposed": "Có đề xuất giảm giá {amount} cho {student}, khóa học {course}, tại {branch}. Giá chờ duyệt.",
       "discountApproved": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã được duyệt.",
       "discountDeclined": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã bị từ chối.",
+      "discountClosed": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã được đóng vì ghi danh kết thúc.",
       "ownerAlert": {
         "behind_target": "{branch} đang chậm so với chỉ tiêu doanh số tháng này.",
         "renewals_drop": "Tỷ lệ gia hạn tháng trước của {branch} giảm.",

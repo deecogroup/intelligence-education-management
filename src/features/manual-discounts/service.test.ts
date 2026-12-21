@@ -15,6 +15,13 @@ describe("mapDiscountError (database refusals as answers)", () => {
     expect(() => mapDiscountError(Object.assign(new Error("Failed query"), { cause: pg("42501") }), forbidden)).toThrow(ForbiddenError);
   });
 
+  it("#488 and #489: self-approval and a closing outside the trigger are the audited 403, however they are wrapped", () => {
+    for (const c of ["discount_request_self_approval", "discount_request_close_on_end"]) {
+      expect(() => mapDiscountError(pg("42501", c), forbidden)).toThrow(ForbiddenError);
+      expect(() => mapDiscountError(Object.assign(new Error("Failed query"), { cause: pg("42501", c) }), forbidden)).toThrow(ForbiddenError);
+    }
+  });
+
   it("maps the guard and function constraints to the codes the form shows", () => {
     const code = (c: string, k?: string, d?: string) => {
       const r = mapDiscountError(pg(c, k, d), forbidden);
