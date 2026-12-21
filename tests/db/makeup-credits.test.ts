@@ -21,6 +21,7 @@ import { DOWN_0077, REAPPLY_0077, ROLLBACK_0077 } from "./rollback-0077";
 import { DOWN_0079, REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
 import { CLEAR_0082, DOWN_0082, UP_0082 } from "./rollback-0082";
 import { REAPPLY_0089, ROLLBACK_0089 } from "./rollback-0089";
+import { SEED_TAUGHT_BEFORE } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -95,7 +96,7 @@ async function freshMarks(tx: Tx, n: number): Promise<Mark[]> {
           join enrolment e on e.tenant_id = ce.tenant_id and e.id = ce.enrolment_id
           join class_session cs on cs.tenant_id = a.tenant_id and cs.id = a.class_session_id
          where a.branch_id = ${B1} and e.branch_id = ${B1} and a.status = 'present' and e.status = 'active'
-           and cs.status <> 'cancelled' and cs.starts_at > now() - interval '25 days' and cs.starts_at < now()
+           and cs.status <> 'cancelled' and cs.starts_at > ${SEED_TAUGHT_BEFORE}::timestamptz - interval '25 days' and cs.starts_at < ${SEED_TAUGHT_BEFORE}::timestamptz
            and not exists (select 1 from makeup_credit m where m.missed_class_session_id = a.class_session_id and m.student_id = a.student_id)
          order by ce.enrolment_id, cs.starts_at desc limit ${n}`,
   );

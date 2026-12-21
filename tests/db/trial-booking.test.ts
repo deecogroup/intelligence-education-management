@@ -23,6 +23,7 @@ import { CLEAR_0092, DOWN_0092, REAPPLY_0092, ROLLBACK_0092, UP_0092 } from "./r
 import { CLEAR_0093, DOWN_0093, REAPPLY_0093, ROLLBACK_0093, UP_0093 } from "./rollback-0093";
 import { CLEAR_0094, DOWN_0094, REAPPLY_0094, ROLLBACK_0094, UP_0094 } from "./rollback-0094";
 import { DOWN_0096, REAPPLY_0096, ROLLBACK_0096 } from "./rollback-0096";
+import { SEED_TAUGHT_BEFORE } from "../../scripts/db/seed-data.mts";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -92,7 +93,7 @@ const recentSession = (tx: Tx, classId: string) =>
     sql`select s.id::text, ((s.starts_at at time zone t.time_zone)::date)::text as day, s.starts_at
           from class_session s join tenant t on t.id = s.tenant_id
          where s.class_id = ${classId} and s.status <> 'cancelled' and s.substitute_teacher_id is null
-           and s.starts_at < now() - interval '3 days' and s.starts_at > now() - interval '30 days'
+           and s.starts_at < ${SEED_TAUGHT_BEFORE}::timestamptz - interval '3 days' and s.starts_at > ${SEED_TAUGHT_BEFORE}::timestamptz - interval '30 days'
          order by s.starts_at desc limit 1`,
   );
 /** A later session of the class (a trial booked ahead). */
