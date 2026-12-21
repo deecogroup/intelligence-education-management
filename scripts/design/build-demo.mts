@@ -15,6 +15,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { writeOwnerAlertsDemo } from "./demo-owner-alerts.mts";
+import { writePayPeopleDemo } from "./demo-pay-people.mts";
 import { writeConsentDemo } from "./demo-consent.mts";
 import { DEMO_FORMAT, FORMAT_FILE } from "./demo-site.mts";
 import type { BrowserContext, Page } from "@playwright/test";
@@ -263,6 +264,7 @@ function assemble(manifest: Manifest) {
   // Design-only screens that are not in the app yet (#175, see DESIGN_ONLY_PAGES in demo-routes.mts).
   writeConsentDemo(OUT, BASE_PATH);
   writeOwnerAlertsDemo(OUT, BASE_PATH); // #161
+  writePayPeopleDemo(OUT, BASE_PATH); // #414
   // #163 "Cần duyệt": the real screens (/staff/approvals/m) now show every kind, so the design-only pages are gone;
   // one redirect keeps old links working.
   write(
