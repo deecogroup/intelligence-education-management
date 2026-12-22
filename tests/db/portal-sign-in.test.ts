@@ -1441,6 +1441,10 @@ describe("SECURITY DEFINER inventory", () => {
       // first payment to decide, creates the reward voucher, the referral task and a notification;
       // returns ids, the reward kind and value only.
       "app_referral_reward_pending(p_limit integer)",
+      // 0159 (#493): trigger on every new row that names a student or a parent; locks that record and
+      // refuses it when merged (reads it at every branch, context put back; the error never says which
+      // record was kept). Not executable by the app.
+      "app_refuse_merged_record()",
       // 0063 (#115): trigger on renewal leaving the open statuses; closes the renewal's open task
       // (sales see only their own tasks), through follow_up_task's owner-role twins that still need
       // a renewal writer of the task's branch. Not executable by the app.
@@ -1749,6 +1753,10 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_merge_parents", pinned, true, false, "v"],
       ["app_merge_rows_elsewhere", pinned, true, false, "v"],
       ["app_merge_students", pinned, true, false, "v"],
+    ]);
+    // Added by 0159 (#493): a trigger function, pinned, not callable by the app, volatile (it locks).
+    expect(r.filter((x) => x.name === "app_refuse_merged_record()").map((f) => [f.config, f.app, f.pub, f.volatility])).toEqual([
+      [pinned, false, false, "v"],
     ]);
     // Added by 0147_placement_tests (#165): pinned, callable by the app, read-only (stable).
     expect(r.filter((x) => x.name.startsWith("app_teacher_placement_tests(")).map((f) => [f.config, f.app, f.volatility])).toEqual([

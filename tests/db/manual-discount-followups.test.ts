@@ -15,6 +15,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0158, REAPPLY_0158, ROLLBACK_0158, UP_0158 } from "./rollback-0158";
+import { REAPPLY_0159, ROLLBACK_0159 } from "./rollback-0159";
 import { REAPPLY_0157, ROLLBACK_0157 } from "./rollback-0157";
 
 const [A] = SEED_TENANTS;
@@ -302,9 +303,9 @@ describe("rollback of 0158 (drizzle/down/0158_discount_request_followups.sql)", 
     expect(out.up).toEqual(out.before);
   });
 
-  it("is the newest: ROLLBACK_0157 runs it first and REAPPLY_0157 re-applies it last", () => {
-    expect(ROLLBACK_0158).toBe(DOWN_0158);
-    expect(REAPPLY_0158).toBe(UP_0158);
+  it("ROLLBACK_0157 runs it first and REAPPLY_0157 re-applies it last; 0159 is newer and wraps it the same way", () => {
+    expect(ROLLBACK_0158).toBe(`${ROLLBACK_0159}\n${DOWN_0158}`);
+    expect(REAPPLY_0158).toBe(`${UP_0158}\n${REAPPLY_0159}`);
     expect(ROLLBACK_0157.startsWith(ROLLBACK_0158)).toBe(true);
     expect(REAPPLY_0157.endsWith(REAPPLY_0158)).toBe(true);
   });

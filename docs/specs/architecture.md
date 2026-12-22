@@ -13263,8 +13263,9 @@ has no UPDATE grant on any student or parent column). With it:
   and sets them `IMMEDIATE` before it returns. Every other statement is checked as before.
 - `student_merge_guard` / `guardian_merge_guard`: only a merge sets `merged`; a merged row never
   changes again (write stamps aside); a merged record cannot be inserted.
-- `app_refuse_merged_record` (enrolment and `student_guardian` inserts): 23514
-  `student_merged_target` / `guardian_merged_target`.
+- `app_refuse_merged_record` (new rows naming a merged student or parent): 23514
+  `student_merged_target` / `guardian_merged_target`. Enrolments and `student_guardian` in 0153; every
+  other path and the race with a running merge in 0159 ("Migrated: merged records as targets").
 - `app_student_leaving_track` ignores the change to `merged` (no fake return or leaving).
 
 **Nothing is left behind: a branch manager cannot merge a record with rows elsewhere (review of
@@ -13379,16 +13380,43 @@ skip merged parents (no phone). Demo route and screenshots per the definition of
 both ids, Result mapping of every error above, 403 for sales, accountant, HR and teacher before any
 lookup, out-of-branch 403), the flag off (not found), and Playwright for AC1-AC4 at 375 and 1280 px.
 
+### Migrated: merged records as targets (issue #493, `drizzle/0159_merged_record_targets.sql`)
+
+Slice A, follow-up of #171. No new row may name a merged student or parent, also when the merge
+commits while the row is being written. Function and triggers only (no table, column, policy or audit
+action). Journal idx 125, `when` 1797600000000, tag `0159_merged_record_targets`, after
+`0158_discount_request_followups`; snapshot `0159_snapshot.json` is 0158's, re-chained. Rollback
+`drizzle/down/0159_merged_record_targets.sql` restores 0153's function and its two triggers (never
+refuses). `ROLLBACK_0158` runs `ROLLBACK_0159` first and `REAPPLY_0158` re-applies it last.
+
+- `app_refuse_merged_record()` locks the student, then the parent, `FOR KEY SHARE` and reads the
+  merged state from the locked row. A merge holds both records `FOR UPDATE`, so the writer waits and
+  then sees the committed state: 23514 `student_merged_target` / `guardian_merged_target` (no DETAIL:
+  it never says which record was kept). A row written first makes the merge wait, and the merge moves
+  it. No new lock order: the foreign key check already takes the same lock.
+- `SECURITY DEFINER` with the `0011` widening (context put back): teachers, jobs and the portal cannot
+  lock, or see, every student and parent row, and a hidden row would pass the check silently.
+- `AFTER` the row is written, so row security (42501) and foreign keys (23503) answer first and a row
+  skipped by `ON CONFLICT DO NOTHING` (`enqueueMessage`) is not refused.
+- On insert: `enrolment`, `student_guardian`, `class_enrolment`, `waiting_list_entry`,
+  `absence_report`, `message`, `consent_record`, `lead`, `assessment`, `portal_account_student`. On
+  insert and when the student or parent column changes: `portal_account`, `referral`,
+  `absence_conversation`, `inbound_message`. **A new table with its own foreign key to `student` or
+  `guardian` gets this trigger** (or a stated exemption in `tests/db/merged-record-targets.test.ts`,
+  which reads the catalog).
+- Not attached: `record_merge`, `import_row`, `student_former_branch`, `student_leaving` (history of
+  the merged record). `attendance`, `renewal`, `follow_up_task`, `makeup_credit`,
+  `makeup_credit_withheld`, `lead_stage_event`, `placement_test` and a referral's student go through a parent
+  row that the merge moved; their composite foreign key refuses the merged student.
+- **Jobs are refused, not redirected** (defaults row 403): the job's transaction rolls back and its
+  retry selects the kept record. Redirecting in the database would rewrite who a message is for and
+  could not be undone. A future inbound webhook must retry, or store the message unmatched, on
+  `guardian_merged_target`; it must not drop the message.
+- Services other than `src/features/record-merge/` do not map the two constraints to
+  `record_merge.record_merged` yet; until they do, the refusal is an unexpected error there.
+
 ## 5. Open items
 
-- **Merged records and concurrent inserts** (`0153`, #171; follow-up #493): `app_refuse_merged_record`
-  reads `student.status` / `guardian.merged_into_id` from its statement snapshot. An enrolment or
-  parent link inserted while a merge of that record runs waits on the merge's `FOR UPDATE` lock (its
-  foreign key check takes `FOR KEY SHARE`) and then succeeds against the now-merged row. Separately,
-  `waiting_list_entry`, `absence_report` and `message` (jobs) have no merged-record refusal at all.
-  Accepted for now: the window needs two staff acting on the same duplicate at once, and the feature
-  is behind `FEATURE_RECORD_MERGE`. Fix: lock the row in the refusal trigger (`FOR KEY SHARE`, so READ
-  COMMITTED re-reads the latest version) and add the trigger to the other insert paths.
 
 - **Platform reads of usage counts** (`0121`, #182): until the platform admin (#185) exists, the
   platform reads active-student counts per center as that center's `system` actor through
@@ -14098,7 +14126,7 @@ No backfill: a request already waiting on an ended enrolment stays pending and i
   `drizzle/down/0158_discount_request_followups.sql` refuses while a closed request, a
   `discount_request.closed` notification or audit entry exists, then restores 0151's functions,
   trigger and policy, 0055's checks, 0155's notification kinds and 0157's audit categories and actions verbatim.
-  `ROLLBACK_0157` runs `ROLLBACK_0158` first (`tests/db/rollback-0158.ts`). Tests:
+  `ROLLBACK_0157` runs `ROLLBACK_0158` first, which runs `ROLLBACK_0159` first (`tests/db/rollback-0158.ts`). Tests:
   `tests/db/manual-discount-followups.test.ts`.
 
 **Contract for the builder (#487-#489).** Slice D, `src/features/manual-discounts/`:
