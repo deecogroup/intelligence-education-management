@@ -227,6 +227,10 @@ test("AC1, AC2, AC4, AC6: the accountant requests, the branch manager approves, 
   // AC4: no other active enrolment, so the manager is asked whether the student has left.
   const prompt = page.getByTestId("leave-prompt");
   await expect(prompt).toBeVisible();
+  // The confirmation live region is in the page, empty, before saving (screen readers must see it before the text arrives; issue #545).
+  const liveRegion = page.getByTestId("leave-status");
+  await expect(liveRegion).toHaveAttribute("role", "status");
+  await expect(liveRegion).toBeEmpty();
   // A reason is needed to say "left".
   await prompt.getByTestId("leave-yes").click();
   await expect(prompt).toBeVisible();

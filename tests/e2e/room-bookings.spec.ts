@@ -254,6 +254,36 @@ test("AC4: moving and cancelling a booking are logged", async ({ page, baseURL }
   await noHorizontalScroll(page);
 });
 
+test("overnight booking: typing a new start date key by key moves the end date by the same days (#515)", async ({ page, baseURL }, info) => {
+  const week = weekOf(info);
+  const mon = week;
+  const tue = addDays(week, 1);
+  const thu = addDays(week, 3);
+  await insertRoomBookingFixture(SEED.A, {
+    branchId: B1, roomId: R102.id, startsAt: at(mon, "22:00"), endsAt: at(tue, "06:00"), purpose: "meeting", peopleCount: 2, note: `${mark(info)} đêm`,
+  });
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL, info));
+  await items(page).filter({ hasText: "Họp · 2 người" }).first().click();
+  await page.getByRole("button", { name: "Sửa hoặc dời" }).click();
+  const dialog = page.getByRole("dialog");
+  const start = dialog.getByLabel("Ngày bắt đầu", { exact: true });
+  const end = dialog.getByLabel("Ngày kết thúc", { exact: true });
+  await expect(end).toHaveValue(display(tue));
+  // Select the start date and type the new one key by key: every keystroke reaches the form.
+  await start.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await start.pressSequentially(display(thu), { delay: 20 });
+  await expect(start).toHaveValue(display(thu));
+  // Monday -> Thursday is three days, so Tuesday becomes Friday.
+  await expect(end).toHaveValue(display(addDays(week, 4)));
+  await dialog.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const [row] = await roomBookingsNoted(SEED.A, `${mark(info)} đêm`);
+  expect(row.starts_at.toISOString()).toBe(at(thu, "22:00"));
+  expect(row.ends_at.toISOString()).toBe(at(addDays(week, 4), "06:00"));
+});
+
 test("AC5: HR and accountants only read; a teacher sees only their own bookings and sessions; sales book", async ({ page, baseURL, context }, info) => {
   await fixtures(info);
   for (const role of ["hr", "accountant"] as const) {

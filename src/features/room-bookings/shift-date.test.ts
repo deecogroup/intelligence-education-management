@@ -38,6 +38,12 @@ describe("followTypedStart (partial values per keystroke)", () => {
     const values = ["", "2026-03-2", "2026-03-18"];
     expect(replay(["2026-03-25", "2026-03-26"], values)).toBe("2026-03-19");
   });
+  it("the complete mid-Backspace value 2026-03-02 shifts from the anchor, and the finished date ends in the right place", () => {
+    // day 25 -> Backspace -> "2" is read as 2026-03-02 (complete) -> "1" typed -> 2026-03-18 (complete)
+    const values = ["2026-03-02", "2026-03-18"];
+    expect(replay(["2026-03-25", "2026-03-26"], ["2026-03-02"])).toBe("2026-03-03");
+    expect(replay(["2026-03-25", "2026-03-26"], values)).toBe("2026-03-19");
+  });
   it("a complete date in one step (paste) shifts once", () => {
     expect(replay(["2026-03-10", "2026-03-11"], ["2026-03-18"])).toBe("2026-03-19");
   });
@@ -49,5 +55,14 @@ describe("followTypedStart (partial values per keystroke)", () => {
     expect(a).toEqual({ start: "2026-03-10", end: "2026-03-12" });
     expect(followTypedStart(a, "2026-03-11", "2026-03-12").end).toBe("2026-03-13");
     expect(anchorWithEnd(a, "2026-03-10", "2026-03-1")).toBe(a);
+  });
+  it("an end date typed while the start date is incomplete is not shifted when the start is finished", () => {
+    let anchor: DateAnchor | null = { start: "2026-03-10", end: "2026-03-11" };
+    let end = "2026-03-11";
+    anchor = followTypedStart(anchor, "2026-03-1", end).anchor; // start half typed
+    anchor = anchorWithEnd(anchor, "2026-03-1", "2026-03-20"); // end typed meanwhile
+    end = "2026-03-20";
+    const r = followTypedStart(anchor, "2026-03-18", end); // start finished
+    expect(r.end).toBe("2026-03-20");
   });
 });
