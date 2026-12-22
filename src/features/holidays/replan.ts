@@ -866,15 +866,20 @@ export async function previewClosureRestore(tx: Tx, ctx: PermissionContext, raw:
   const loaded = await loadRestore(tx, ctx, input, { now, ignoreHolidayId: input.ignoreHolidayId });
   const listed = loaded.eligible.slice(0, MAX_REPLAN_BATCH);
   const classes: ClosureRestorePreview["classes"] = [];
-  for (const classId of [...new Set(listed.map((c) => c.classId))]) {
-    const mine = listed.filter((c) => c.classId === classId);
-    const draft: ClashDraft = {
+  // One set of statements for every class (#454, #462): the preview writes nothing, so no draft depends on another.
+  const groups = [...new Set(listed.map((c) => c.classId))].map((classId) => ({ classId, mine: listed.filter((c) => c.classId === classId) }));
+  const reports = await checkClashesMany(
+    tx,
+    ctx,
+    groups.map(({ classId, mine }) => ({
       branchId: mine[0].branchId,
       classId,
       sessions: mine.map((c) => ({ key: c.cancelledId, startsAt: c.startsAt, endsAt: c.endsAt, teacherId: c.teacherId, roomId: c.roomId })),
       excludeSessionIds: mine.flatMap((c) => (c.replacement ? [c.replacement.id] : [])),
-    };
-    const by = clashesByKey((await checkClashes(tx, ctx, draft)).clashes);
+    })),
+  );
+  for (const [i, { classId, mine }] of groups.entries()) {
+    const by = clashesByKey(reports[i].clashes);
     classes.push({
       classId,
       classCode: mine[0].classCode,

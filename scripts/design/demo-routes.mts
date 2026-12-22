@@ -93,6 +93,9 @@ export const EXCLUDE: RegExp[] = [
   /\/import(\/|$)/, // the import wizard uploads files: out of scope for a picture
 ];
 
+/** The demo month (YYYY-MM, tenant time zone): the month the demo seed and scripts/design/demo-owner-overview.mts fill with students, leads and ended courses. */
+const DEMO_MONTH = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+
 /**
  * Screens that differ only by a query string (tabs, filters). The crawl keeps no query, so each one listed
  * here is also captured on its own and saved as a distinct static page at `<path>/<slug>`; every link to it
@@ -114,6 +117,9 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
   { role: "owner", path: "/staff/approvals", query: "status=all", slug: "status-all" }, // #147: every request with its decision (demo-manual-discounts.mts); the default list shows the waiting one
   { role: "owner", path: "/staff/approvals", query: "status=closed", slug: "status-closed" }, // #489: the request closed because its enrolment ended ("Hết hiệu lực"; demo-manual-discounts.mts)
   { role: "owner", path: "/staff/messages", query: "status=cancelled", slug: "status-discarded" }, // #130: the discarded message ("Đã bỏ (không gửi)"), its row leads to the text and who decided
+  { role: "owner", path: "/staff/reports/students/list", query: "kind=active", slug: "kind-active" }, // #503: list behind the "Học viên đang học" tile of /staff/overview/students (demo-owner-overview.mts)
+  { role: "owner", path: "/staff/renewals", query: `status=all&ended=${DEMO_MONTH}`, slug: "status-all-ended" }, // #503: courses that ended in the demo month, all renewal states (link of the renewals bars of /staff/overview/students)
+  { role: "owner", path: "/staff/leads", query: `view=list&created=${DEMO_MONTH}`, slug: "view-list-created" }, // #503: leads created in the demo month, as a list (link of the leads bars of /staff/overview/students)
 ];
 
 /**

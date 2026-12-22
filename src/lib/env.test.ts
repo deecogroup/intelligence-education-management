@@ -259,7 +259,53 @@ describe("parseEnv", () => {
 
     it("refuses the fake channel in production and unknown values", () => {
       expect(() => parseEnv({ ...prod, MESSAGE_CHANNEL: "fake" })).toThrow(/MESSAGE_CHANNEL=fake/);
-      expect(() => parseEnv({ MESSAGE_CHANNEL: "zalo" })).toThrow();
+      expect(() => parseEnv({ MESSAGE_CHANNEL: "sms" })).toThrow();
+    });
+  });
+
+  describe("MESSAGE_CHANNEL=zalo (#81, ADR 0020 §1)", () => {
+    const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: HMAC_KEY };
+    const key = Buffer.alloc(32, 9).toString("base64");
+    const all = { ZALO_APP_ID: "fake-app", ZALO_APP_SECRET: "fake-secret", CHANNEL_CREDENTIAL_KEY: key };
+
+    it("accepts none of the settings (disabled), or all of them", () => {
+      expect(parseEnv({ MESSAGE_CHANNEL: "zalo" }).MESSAGE_CHANNEL).toBe("zalo");
+      expect(parseEnv({ ...prod, MESSAGE_CHANNEL: "zalo" }).MESSAGE_CHANNEL).toBe("zalo");
+      expect(parseEnv({ MESSAGE_CHANNEL: "zalo", ...all, CHANNEL_CREDENTIAL_KEY_PREVIOUS: key }).ZALO_APP_ID).toBe("fake-app");
+    });
+
+    it("refuses some of the settings, naming the missing variable and never a value", () => {
+      for (const missing of ["ZALO_APP_ID", "ZALO_APP_SECRET", "CHANNEL_CREDENTIAL_KEY"] as const) {
+        const partial: Record<string, string> = { MESSAGE_CHANNEL: "zalo", ...all };
+        delete partial[missing];
+        let message = "";
+        try {
+          parseEnv(partial);
+        } catch (e) {
+          message = (e as Error).message;
+        }
+        expect(message).toContain(missing);
+        expect(message).not.toContain("fake-secret");
+        expect(message).not.toContain(key);
+      }
+    });
+
+    it("refuses a key that is not 32 bytes of base64, naming the variable and never its value", () => {
+      const short = Buffer.alloc(16, 1).toString("base64");
+      for (const name of ["CHANNEL_CREDENTIAL_KEY", "CHANNEL_CREDENTIAL_KEY_PREVIOUS"] as const) {
+        let message = "";
+        try {
+          parseEnv({ MESSAGE_CHANNEL: "zalo", ...all, [name]: short });
+        } catch (e) {
+          message = (e as Error).message;
+        }
+        expect(message).toContain(name);
+        expect(message).not.toContain(short);
+      }
+    });
+
+    it("does not look at the settings while another channel is selected", () => {
+      expect(parseEnv({ ZALO_APP_ID: "fake-app" }).MESSAGE_CHANNEL).toBe("fake");
     });
   });
 

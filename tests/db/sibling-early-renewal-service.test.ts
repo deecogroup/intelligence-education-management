@@ -9,6 +9,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
+import { ENROLMENT_START } from "./relative-dates";
 import { createEnrolment } from "@/features/enrolments/service";
 import { describeDiscountLines } from "@/features/pricing/discount-lines";
 import { quotePrice } from "@/features/pricing/service";
@@ -95,7 +96,7 @@ async function family(tx: Tx) {
   return { elder, younger, elderEnrolment };
 }
 const enrol = (tx: Tx, studentId: string, promotionIds: string[], expected: number) =>
-  createEnrolment({ tx }, ctx("sales"), { studentId, courseId: COURSE.id, startDate: "2027-01-04", salespersonUserId: user("sales").id, promotionIds, expectedAgreedPriceVnd: expected, overrideDuplicate: true });
+  createEnrolment({ tx }, ctx("sales"), { studentId, courseId: COURSE.id, startDate: ENROLMENT_START, salespersonUserId: user("sales").id, promotionIds, expectedAgreedPriceVnd: expected, overrideDuplicate: true });
 
 describe("quotePrice with conditional promotions (AC1-AC3, AC5)", () => {
   it("an absent selection ticks the sibling discount; the owner sees the name, sales of another branch sees none", async () => {

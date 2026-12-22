@@ -7358,7 +7358,8 @@
       "value_missing": "Thiếu thông tin để điền vào mẫu tin",
       "internal_error": "Lỗi hệ thống khi gửi",
       "send_unknown": "Chưa rõ tin đã đến người nhận hay chưa",
-      "rate_limited": "Quá số tin cho phép với một số điện thoại"
+      "rate_limited": "Quá số tin cho phép với một số điện thoại",
+      "channel_auth_failed": "Kết nối kênh gửi tin của trung tâm đã hết hiệu lực"
     },
     "type": {
       "absent_notice": "Báo vắng mặt",

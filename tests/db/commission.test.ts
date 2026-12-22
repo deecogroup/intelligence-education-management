@@ -338,6 +338,10 @@ describe("voucher (AC1, #148)", () => {
 
   it("sales use a voucher one at a time within its limit; only the owner withdraws or extends it", async () => {
     const r = await inRollback(ctx("sales"), async (tx) => {
+      // The seeded voucher has a fixed expiry date; make sure it is valid whatever today is.
+      await as(tx, ctx("owner"));
+      await tx.execute(sql`update voucher set expires_on = (now() + interval '30 days')::date where id = ${V2.id}`);
+      await as(tx, ctx("sales"));
       const [used] = await rows<{ used_count: number }>(tx, sql`update voucher set used_count = used_count + 1 where id = ${V2.id} returning used_count`);
       const twice = await fails(tx, sql`update voucher set used_count = used_count + 2 where id = ${V2.id}`);
       const back = await fails(tx, sql`update voucher set used_count = used_count - 1 where id = ${V2.id}`);

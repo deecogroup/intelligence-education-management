@@ -195,10 +195,35 @@ export function ClassDetailView({
 }
 
 /**
+ * Where to scroll the tab bar so the current tab is in view: `null` when the bar does not scroll or
+ * the tab is already fully visible (so a position the user chose is never overridden), otherwise the
+ * offset that centres the tab.
+ */
+export function tabScrollLeft(m: { scrollLeft: number; clientWidth: number; scrollWidth: number; offsetLeft: number; offsetWidth: number }): number | null {
+  if (m.scrollWidth <= m.clientWidth) return null;
+  if (m.offsetLeft >= m.scrollLeft && m.offsetLeft + m.offsetWidth <= m.scrollLeft + m.clientWidth) return null;
+  return m.offsetLeft - (m.clientWidth - m.offsetWidth) / 2;
+}
+
+/** Phones only, and never over a page that has already been scrolled (by the user or a click). */
+export function shouldScrollToNext(scrollY: number, isPhone: boolean): boolean {
+  return isPhone && scrollY === 0;
+}
+
+/**
+ * Same rule as the effect, as an inline script for the first, full-document load (before hydration).
+ * The script follows the list, so without a marked card in the document there is nothing to wait for.
+ * `window.__nextSessionScroll` hands over to the effect: `true` when scrolled, or the observer still
+ * waiting for a streamed card to be shown, which the effect disconnects.
+ */
+export const NEXT_SESSION_SCROLL_SCRIPT =
+  "(function(){var w=window,e=document.querySelector('[data-next]');if(!e||w.innerWidth>767||w.scrollY!==0)return;function go(){if(!e.getClientRects().length)return false;e.scrollIntoView({block:'center'});w.__nextSessionScroll=true;return true}if(go())return;var o=w.__nextSessionScroll=new MutationObserver(function(){if(w.scrollY!==0||go())o.disconnect()});o.observe(document.documentElement,{childList:true,subtree:true})})()";
+
+type ClassTab = "sessions" | "roster" | "assessments" | "waiting" | "next-level";
+/**
  * Sessions | roster | tests, as links (`?tab=roster`; the tests tab is its own page,
  * `/staff/classes/:id/assessments`, #173), so each tab has its own URL.
  */
-type ClassTab = "sessions" | "roster" | "assessments" | "waiting" | "next-level";
 export function ClassTabs({ classId, tab, tabs }: { classId: string; tab: ClassTab; tabs: ClassTab[] }) {
   const t = useTranslations("classes");
   const nav = useRef<HTMLElement>(null);
@@ -206,7 +231,9 @@ export function ClassTabs({ classId, tab, tabs }: { classId: string; tab: ClassT
   useEffect(() => {
     const el = nav.current;
     const current = el?.querySelector<HTMLElement>("[aria-current=page]");
-    if (el && current && el.scrollWidth > el.clientWidth) el.scrollLeft = current.offsetLeft - (el.clientWidth - current.offsetWidth) / 2;
+    if (!el || !current) return;
+    const next = tabScrollLeft({ scrollLeft: el.scrollLeft, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, offsetLeft: current.offsetLeft, offsetWidth: current.offsetWidth });
+    if (next !== null) el.scrollLeft = next;
   }, [tab]);
   const item = (key: ClassTab, href: string) => (
     <Link
@@ -368,9 +395,16 @@ function SessionList({
   const teacherText = useTeacherText();
   const nextId = nextSessionId(sessions, today);
   const nextCard = useRef<HTMLLIElement>(null);
-  // Phones: bring the next session into view on load (the cards are a long list).
+  // Phones: bring the next session into view on load (the cards are a long list). A full load was
+  // already scrolled by the inline script before hydration (it would race clicks if done here); only
+  // a client-side navigation, where inline scripts do not run, scrolls here.
   useEffect(() => {
-    if (nextCard.current && window.matchMedia("(max-width: 767px)").matches) nextCard.current.scrollIntoView({ block: "center" });
+    const w = window as unknown as { __nextSessionScroll?: true | MutationObserver };
+    const handover = w.__nextSessionScroll;
+    delete w.__nextSessionScroll;
+    if (handover === true) return;
+    handover?.disconnect();
+    if (nextCard.current && shouldScrollToNext(window.scrollY, window.matchMedia("(max-width: 767px)").matches)) nextCard.current.scrollIntoView({ block: "center" });
   }, []);
   // The teacher line on a card only when the session is not simply the class teacher's.
   const otherTeacher = (s: ClassSessionView) => s.substituteName !== null || s.teacherName !== classTeacherName;
@@ -502,6 +536,14 @@ function SessionList({
           );
         })}
       </ul>
+      {/* Runs while the server-rendered HTML is parsed, i.e. before hydration. Inert type in the browser: React never
+          runs scripts it renders there and warns about them. No CSP is set today; one would need this script's hash or a
+          nonce, and without it the effect still scrolls. */}
+      <script
+        type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: NEXT_SESSION_SCROLL_SCRIPT }}
+      />
     </Section>
   );
 }

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { enrolment, enrolmentPrice, student, type StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
+import { ENROLMENT_START } from "./relative-dates";
 import { createEnrolment, enrolOptions } from "@/features/enrolments/service";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -51,7 +52,7 @@ async function inRollback(c: PermissionContext & { branchIds: string[] }, fn: (t
 const input = (over: Record<string, unknown> = {}) => ({
   studentId: LEAD2.id,
   courseId: SHARED.id,
-  startDate: "2027-01-04",
+  startDate: ENROLMENT_START,
   salespersonUserId: user("sales").id,
   ...over,
 });
@@ -94,7 +95,7 @@ describe("createEnrolment", () => {
       expect(r.ok).toBe(true);
       if (!r.ok) return;
       const [e] = await tx.select().from(enrolment).where(eq(enrolment.id, r.data.id));
-      expect(e).toMatchObject({ branchId: B2, courseId: SHARED.id, sessionsPurchased: SHARED.sessionCount, status: "active", source: "manual", salespersonUserId: user("sales").id, startDate: "2027-01-04" });
+      expect(e).toMatchObject({ branchId: B2, courseId: SHARED.id, sessionsPurchased: SHARED.sessionCount, status: "active", source: "manual", salespersonUserId: user("sales").id, startDate: ENROLMENT_START });
       const prices = await priceOf(tx, r.data.id);
       expect(prices).toHaveLength(1);
       expect(prices[0]).toMatchObject({ revision: 1, listPriceVnd: SHARED.feeVnd, agreedPriceVnd: SHARED.feeVnd });

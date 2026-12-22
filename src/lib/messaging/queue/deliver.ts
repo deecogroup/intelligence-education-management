@@ -22,7 +22,7 @@
 import { sql } from "drizzle-orm";
 import { TenantNotActiveError, withSystemActor, type MessageApprovalDecision, type MessageError, type MessageSendingMode, type MessageStatus, type MessageTemplateChannel, type MessageType, type Tx } from "@/db";
 import { MAX_DELIVERY_ATTEMPTS, nextRetryAt } from "./backoff";
-import { PERMANENT_CHANNEL_ERRORS, type QueueChannel, type QueueChannelResult } from "./channels";
+import { PERMANENT_CHANNEL_ERRORS, TERMINAL_CHANNEL_ERRORS, type ChannelAlertKind, type QueueChannel, type QueueChannelResult } from "./channels";
 import type { JobSender } from "./jobs";
 import { deliverPayload, type DeliverPayload } from "./queues";
 import { decideRules, filedRules, rateLimited, type MessageRecipientFacts, type MessageRules, type RecipientRate } from "./rules";
@@ -56,6 +56,12 @@ export type DeliverDeps = {
    * which may carry SQL values or text), after the error was recorded as an attempt.
    */
   onUnexpectedError?: (errorName: string) => void;
+  /**
+   * Told when a channel call shows the platform must act: the center's login was refused
+   * (`channel_auth_failed`, ADR 0020 §4) or its balance or quota is used up (`channel_balance`).
+   * Ids only; the worker turns it into an alert.
+   */
+  onChannelAlert?: (alert: { kind: "channel_auth_failed" | ChannelAlertKind; tenantId: string }) => void;
   /** Tests only: the database (defaults to the app pool). */
   db?: Db;
 };
@@ -102,7 +108,46 @@ type Template = {
  * A rendered text ready for one channel. `text` is what the channel gets (it may carry a link
  * token); `storedText` is what the message row keeps (tokens redacted, message_no_link_token_check).
  */
-type Attempt = { channel: QueueChannel; template: Template; text: string; storedText: string };
+type Attempt = {
+  channel: QueueChannel;
+  template: Template;
+  text: string;
+  storedText: string;
+  /** The template's placeholder values by name, for a channel that fills its own template (Zalo ZNS). */
+  params: Record<string, string>;
+};
+
+/** The values of the placeholders a body uses (renderMessage has checked that all are filled). */
+function paramsOf(body: string, values: ReturnType<typeof templateValues>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const name of placeholders(body)) {
+    const v = (values as Record<string, string | null | undefined>)[name];
+    if (typeof v === "string") out[name] = v;
+  }
+  return out;
+}
+
+/**
+ * What a late outcome may record on a row the sweeper already marked `send_unknown`: message_guard
+ * (0045) takes only these (0162 left it alone). Null = leave the row as it is (the call told
+ * nothing more than the sweeper knew).
+ */
+function lateOutcome(result: QueueChannelResult): MessageSendResolvedOutcome | null {
+  if (result.ok) return "sent";
+  switch (result.error) {
+    case "invalid_phone":
+    case "fake_phone_refused":
+    case "send_failed":
+    case "rejected":
+      return result.error;
+    case "template_missing":
+    case "channel_not_configured":
+      return "rejected";
+    case "channel_auth_failed":
+    case "send_unknown":
+      return null;
+  }
+}
 
 async function rows<T>(tx: Tx, q: ReturnType<typeof sql>): Promise<T[]> {
   return (await tx.execute(q)) as unknown as T[];
@@ -339,12 +384,13 @@ async function prepareAttempts(
       error ??= "template_missing";
       continue;
     }
-    const r = renderMessage(template.body, await valuesFor(placeholders(template.body).includes("lien_ket")));
+    const values = await valuesFor(placeholders(template.body).includes("lien_ket"));
+    const r = renderMessage(template.body, values);
     if (!r.ok) {
       error = "value_missing";
       continue;
     }
-    attempts.push({ channel, template, text: r.text, storedText: redactPortalLinkTokens(r.text) });
+    attempts.push({ channel, template, text: r.text, storedText: redactPortalLinkTokens(r.text), params: paramsOf(template.body, values) });
   }
   return { attempts, error: attempts.length ? null : (error ?? "template_missing") };
 }
@@ -512,6 +558,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
             }
             a.text = r.text;
             a.storedText = redactPortalLinkTokens(r.text);
+            a.params = paramsOf(a.template.body, signed);
           }
         }
         const attemptNo = row.attempts + 1;
@@ -535,10 +582,22 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
     const a = attempts[i];
     let result: QueueChannelResult;
     try {
-      result = await a.channel.send({ tenantId, messageId, phone, text: a.text, zaloTemplateId: a.template.zalo_template_id });
+      result = await a.channel.send({
+        tenantId,
+        messageId,
+        phone,
+        text: a.text,
+        zaloTemplateId: a.template.zalo_template_id,
+        params: a.params,
+        zaloUserId: null,
+      });
     } catch {
       // Provider errors may echo the text: never keep or rethrow them.
       result = { ok: false, error: "send_failed" };
+    }
+    if (!result.ok) {
+      if (result.error === "channel_auth_failed") deps.onChannelAlert?.({ kind: "channel_auth_failed", tenantId });
+      if (result.alert) deps.onChannelAlert?.({ kind: result.alert, tenantId });
     }
     const fallback = !result.ok && PERMANENT_CHANNEL_ERRORS.has(result.error) && a.channel.route === "zalo" ? attempts[i + 1] : undefined;
     const outcome = await withSystemActor(
@@ -551,7 +610,9 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           // The sweeper gave up on this call (0045, ADR 0011 §8a): record what it reports now,
           // without a fallback or a retry (message_guard admits this one change of a final row),
           // and audit the resolution next to the sweeper's `message.send_unknown`.
-          const resolved: MessageSendResolvedOutcome = result.ok ? "sent" : result.error;
+          const resolved = lateOutcome(result);
+          // Nothing the guard admits (the login was refused, or no answer again): the row stays as it is.
+          if (resolved === null) return "failed";
           if (result.ok) {
             await tx.execute(
               sql`update message
@@ -560,7 +621,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
                    where id = ${messageId}`,
             );
           } else {
-            await tx.execute(sql`update message set last_error_code = ${result.error} where id = ${messageId}`);
+            await tx.execute(sql`update message set last_error_code = ${resolved} where id = ${messageId}`);
           }
           await writeAudit(tx, {
             action: "message.send_resolved",
@@ -588,7 +649,8 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           await setSending(tx, messageId, fallback, attemptNo, at, phone);
           return "fallback";
         }
-        const retryAt = PERMANENT_CHANNEL_ERRORS.has(result.error) ? null : nextRetryAt(attemptNo, at);
+        // No retry for a permanent refusal, a refused login or an unknown outcome (ADR 0020 §5).
+        const retryAt = PERMANENT_CHANNEL_ERRORS.has(result.error) || TERMINAL_CHANNEL_ERRORS.has(result.error) ? null : nextRetryAt(attemptNo, at);
         if (retryAt && attemptNo < MAX_DELIVERY_ATTEMPTS) {
           await tx.execute(
             sql`update message set status = 'queued', send_after = ${ts(retryAt)}, last_error_code = ${result.error}
@@ -598,6 +660,17 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           return "retry_scheduled";
         }
         await setFailed(tx, messageId, result.error);
+        if (result.error === "send_unknown") {
+          // Same audit entry as the sweeper's (ADR 0011 §8a), so these rows are not missing from the log.
+          await writeAudit(tx, {
+            action: "message.send_unknown",
+            entityType: "message",
+            entityId: messageId,
+            branchId: row.branch_id,
+            actor: { type: "system" },
+            metadata: { channel: a.channel.name, attempt: attemptNo },
+          });
+        }
         return "failed";
       },
       deps.db,

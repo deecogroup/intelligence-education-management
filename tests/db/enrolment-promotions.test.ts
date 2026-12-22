@@ -8,6 +8,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import { enrolmentDiscount, enrolmentPrice, type StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
+import { ENROLMENT_START } from "./relative-dates";
 import { createEnrolment } from "@/features/enrolments/service";
 import { quotePrice } from "@/features/pricing/service";
 import { ForbiddenError } from "@/lib/permissions/map";
@@ -74,7 +75,7 @@ const timesUsed = async (tx: Tx, id: string) => Number((await rows<{ n: number }
 const input = (over: Record<string, unknown> = {}) => ({
   studentId: LEADS2[0].id,
   courseId: SHARED.id,
-  startDate: "2027-01-04",
+  startDate: ENROLMENT_START,
   salespersonUserId: user("sales").id,
   // The form always sends the price it showed; tests that care about it pass their own.
   ...(Array.isArray(over.promotionIds) && over.promotionIds.length > 0 ? { expectedAgreedPriceVnd: FEE } : {}),

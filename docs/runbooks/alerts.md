@@ -62,6 +62,28 @@ or on the rate of `"kind":"error"` log lines or webhook events.
 3. A large burst (a center sent a campaign): it drains by itself; raise `concurrency` only through the pipeline, and tell the owner.
 4. Do not delete jobs by hand. The sweeper re-queues due messages that lost their job; the message row is the record.
 
+## channel-auth-failed
+
+**Raised by:** the worker, key `channel-auth-failed:<tenantId>`, when Zalo refuses one center's login
+(message error `channel_auth_failed`, ADR 0020 §4), at a send or at the keep-alive refresh in the
+minute sweep. Critical. The center's family messages fail at once, with no retry and no SMS, until it
+is connected again. The alert carries the center id only.
+
+1. Look at the worker log lines `message.deliver: <id> failed` and `message.sweep: tenant <id>: Zalo ...` for that center.
+2. Only that center fails: its refresh token was refused (the center removed the app, the token lapsed, or a worker died between Zalo's answer and the save, so the single-use token was lost). Ask the center's owner for a new authorisation of the Official Account, then run `pnpm zalo:connect` (see `scripts/zalo-connect.mts`; the refresh token comes through standard input, never as an argument). Then the owner can retry the failed messages once by hand from the message log.
+3. Every center fails at once: a platform fault (`ZALO_APP_ID`, `ZALO_APP_SECRET` or `CHANNEL_CREDENTIAL_KEY` wrong, lost or changed; or Zalo is refusing the app). The logins stay `active` by design. Fix the setting through the pipeline; do not reconnect centers. If the key was lost, every center must connect again.
+4. Do not copy tokens into tickets, chat or logs.
+5. The alert is repeated at most once per `ALERT_COOLDOWN_MINUTES` per center.
+
+## channel-balance
+
+**Raised by:** the worker, key `channel-balance:<tenantId>`, when Zalo says one center has no balance
+or has used its daily quota (codes unverified, ADR 0020 §6). The messages fail as `rejected` and fall
+back to SMS.
+
+1. Tell the center's owner to top up the Official Account's prepaid account, or wait for the daily quota to reset.
+2. Messages that failed meanwhile can be retried once by hand from the message log.
+
 ## slow-requests
 
 **Raised by:** an external rule on `iem_http_request_duration_seconds` (for example p95 above 2.5 s
