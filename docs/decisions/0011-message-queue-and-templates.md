@@ -479,6 +479,14 @@ a told notice (beyond the horizon then) is later described from the state after 
 - Render values gain `change_kind`, `change_count`, `room_name` (the first item); every item is read
   through `app_schedule_notice_message_items`. Contract: `architecture.md` §4 "Migrated: schedule
   change messages (#139)".
+- **Known limit: an earlier message that fails.** "Told" counts only a message that reached
+  `sending` or `sent` (above). If a family's message about an earlier notice ends `failed` or
+  `cancelled` after a later notice has already formed (the window closed in between), the sessions
+  of the earlier notice are not treated as told, and they are not carried into the later message
+  either: the later message describes only its own changes, so the family may never hear about the
+  earlier ones except through the portal timetable. Rare (it needs a failure and a second burst
+  inside the retry period); accepted for the pilot. The message log shows the failed message and
+  staff can retry it by hand (§3e), which is the remedy. Follow-up #399 item 2.
 
 ### 3e. The message log and the retry by hand (amendment for #131)
 
