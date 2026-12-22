@@ -215,8 +215,63 @@ describe("next-session scroll", () => {
     expect(shouldScrollToNext(120, true)).toBe(false);
     expect(shouldScrollToNext(0, false)).toBe(false);
   });
-  it("the inline script targets the marked card and flags the scroll", () => {
-    expect(NEXT_SESSION_SCROLL_SCRIPT).toContain("[data-next]");
-    expect(NEXT_SESSION_SCROLL_SCRIPT).toContain("__nextSessionScrolled");
+
+  /** Runs the inline script against a fake page; `card.shown` is whether the card is laid out. */
+  function runScript(page: { innerWidth?: number; scrollY?: number; card: { shown: boolean } | null }) {
+    const scrolls: unknown[] = [];
+    const observers: { notify: () => void; active: boolean }[] = [];
+    class FakeObserver {
+      state: { notify: () => void; active: boolean };
+      constructor(notify: () => void) {
+        this.state = { notify, active: false };
+        observers.push(this.state);
+      }
+      observe() {
+        this.state.active = true;
+      }
+      disconnect() {
+        this.state.active = false;
+      }
+    }
+    const win: { innerWidth: number; scrollY: number; __nextSessionScroll?: unknown } = { innerWidth: page.innerWidth ?? 375, scrollY: page.scrollY ?? 0 };
+    const { card } = page;
+    const element = card && { getClientRects: () => (card.shown ? [{}] : []), scrollIntoView: (o: unknown) => scrolls.push(o) };
+    const document = { documentElement: {}, querySelector: (q: string) => (q === "[data-next]" ? element : null) };
+    new Function("window", "document", "MutationObserver", NEXT_SESSION_SCROLL_SCRIPT)(win, document, FakeObserver);
+    return { win, scrolls, observers };
+  }
+
+  it("the inline script scrolls a card that is laid out and tells the effect", () => {
+    const { win, scrolls, observers } = runScript({ card: { shown: true } });
+    expect(scrolls).toEqual([{ block: "center" }]);
+    expect(win.__nextSessionScroll).toBe(true);
+    expect(observers).toHaveLength(0);
+  });
+  it("the inline script waits for a streamed card, scrolls once and stops observing", () => {
+    const card = { shown: false };
+    const { win, scrolls, observers } = runScript({ card });
+    observers[0].notify();
+    expect(scrolls).toHaveLength(0);
+    expect(observers[0].active).toBe(true);
+    card.shown = true;
+    observers[0].notify();
+    expect(scrolls).toHaveLength(1);
+    expect(observers[0].active).toBe(false);
+    expect(win.__nextSessionScroll).toBe(true);
+  });
+  it("the inline script gives up when the user scrolls before the card is shown", () => {
+    const { win, scrolls, observers } = runScript({ card: { shown: false } });
+    win.scrollY = 40;
+    observers[0].notify();
+    expect(scrolls).toHaveLength(0);
+    expect(observers[0].active).toBe(false);
+  });
+  it("the inline script does nothing, and leaves no observer, without a next session, on desktop or on a scrolled page", () => {
+    for (const page of [{ card: null }, { innerWidth: 1280, card: { shown: true } }, { scrollY: 40, card: { shown: true } }]) {
+      const { win, scrolls, observers } = runScript(page);
+      expect(scrolls).toHaveLength(0);
+      expect(observers).toHaveLength(0);
+      expect(win.__nextSessionScroll).toBeUndefined();
+    }
   });
 });

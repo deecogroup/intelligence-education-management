@@ -111,6 +111,9 @@ test("a branch manager creates a class and sees its sessions, the closed day ski
     await expect(first).toHaveAttribute("data-next", "true");
     await expect(first).toContainText("Buổi tiếp theo");
     await expect(page.locator("[data-next]")).toHaveCount(1);
+    // Opened by a link inside the app: the page scrolls to the next session.
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(first).toBeInViewport();
   }
   // AC3: Wednesday 03/01 is closed; session 2 is the next Monday.
   await expect(sessionRow(page, info, 2)).toContainText(`08/01/${y}`);
@@ -146,6 +149,12 @@ test("a branch manager creates a class and sees its sessions, the closed day ski
     await expect(calendar).toBeHidden();
     await expect(first).toBeVisible();
     await shot(page, info, "detail");
+    // #539: a full load scrolls before hydration, so the page never moves under a tap later on.
+    // With the app's scripts blocked nothing hydrates, and the page still scrolls.
+    await page.route("**/_next/static/**/*.js*", (route) => route.abort());
+    await page.goto(page.url());
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(first).toBeInViewport();
   }
 });
 
