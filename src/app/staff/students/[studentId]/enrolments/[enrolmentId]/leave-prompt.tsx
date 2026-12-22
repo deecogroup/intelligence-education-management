@@ -24,18 +24,24 @@ import { markStudentLeftAction } from "../../../actions";
 export function LeavePrompt({ prompt }: { prompt: { studentId: string; version: number } | null }) {
   const t = useTranslations("refunds.leave");
   const [saved, setSaved] = useState(false);
-  if (saved) {
-    return (
-      <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm font-medium" role="status" data-testid="leave-done">
-        {t("done")}
-      </p>
-    );
-  }
-  if (!prompt) return null;
+  // The live region is always mounted and empty until the save succeeds, so screen readers register it
+  // before the text arrives and announce the change (issue #373); the form, and with it the focused
+  // submit button, goes away at the same time.
   return (
-    <div className="rounded-lg border border-warning/40 bg-warning/10 p-3">
-      <LeaveForm studentId={prompt.studentId} version={prompt.version} onSaved={() => setSaved(true)} />
-    </div>
+    <>
+      <div role="status">
+        {saved ? (
+          <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm font-medium" data-testid="leave-done">
+            {t("done")}
+          </p>
+        ) : null}
+      </div>
+      {!saved && prompt ? (
+        <div className="rounded-lg border border-warning/40 bg-warning/10 p-3">
+          <LeaveForm studentId={prompt.studentId} version={prompt.version} onSaved={() => setSaved(true)} />
+        </div>
+      ) : null}
+    </>
   );
 }
 
