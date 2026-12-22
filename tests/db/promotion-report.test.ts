@@ -270,6 +270,25 @@ describe("isolation", () => {
     expect(r.rows.every((x) => x.branchId === null || mine.includes(x.branchId))).toBe(true);
     expect(r.details.discounts.every((d) => mine.includes(d.branchId))).toBe(true);
   });
+  it("a role that cannot read the enrolment or course rows still counts the line in the cards, while the detail list can sum to less (#495)", async () => {
+    const mgr = ctx("branch_manager");
+    const mine = mgr.branchIds;
+    const foreignBranch = ALL.find((b) => !mine.includes(b));
+    if (!foreignBranch) return; // the manager reads every branch: nothing is hidden from them
+    const mineBranch = mine[0];
+    await inOwnerRollback(ctx("owner"), async (tx) => {
+      const p = await promotion(tx, "Ưu đãi chung (mẫu)", "standard");
+      const visible = await enrol(tx, mineBranch);
+      const hidden = await enrol(tx, foreignBranch); // the manager's row security hides this enrolment
+      await line(tx, mineBranch, visible.enrolmentId, "2026-02-10T09:00:00+07:00", 111_000, { promotionId: p });
+      await line(tx, mineBranch, hidden.enrolmentId, "2026-02-11T09:00:00+07:00", 222_000, { promotionId: p });
+      const r = await getPromotionReport(tx, mgr, { branchIds: mine, from: FROM, to: TO });
+      const listed = r.details.discounts.reduce((n, d) => n + d.amountVnd, 0);
+      expect(r.total.discountVnd).toBe(333_000); // the cards come from the line rows alone
+      expect(listed).toBeLessThanOrEqual(r.total.discountVnd);
+      expect(r.details.discounts.some((d) => d.amountVnd === 222_000)).toBe(false);
+    });
+  });
 });
 
 describe("export (AC4)", () => {

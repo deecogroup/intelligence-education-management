@@ -20,6 +20,7 @@ import { ROOM_BOOKING_PURPOSES } from "@/db/schema";
 import { TEACHER_BUSY_WARNING, type RoomBookingView, type RoomCalendar, type RoomCalendarItem, type RoomClashItem, type RoomCalendarRoom } from "@/features/room-bookings/types";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate, formatDateRange, formatDayMonth, fromLocalInput, toLocalInput } from "@/lib/format/date";
+import { followStartDate } from "@/features/room-bookings/shift-date";
 import { cn } from "@/lib/utils";
 import { cancelRoomBookingAction, createRoomBookingAction, updateRoomBookingAction } from "./actions";
 
@@ -456,6 +457,11 @@ function BookingForm({
   const clashes = error?.code === "room_bookings.clash" ? ((error.details?.clashes as RoomClashItem[] | undefined) ?? []) : null;
   const generalError = error && !clashes && (!error.fields || Object.keys(error.fields).some((f) => !shown.has(f)));
   const closedStart = closedDays.includes(date);
+  // An overnight booking keeps its length in days when the start date moves.
+  function changeDate(next: string) {
+    if (separateEndDate) setEndDateOwn((end0) => followStartDate(date, next, end0));
+    setDate(next);
+  }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -546,8 +552,8 @@ function BookingForm({
           </Select>,
         )}
         <div className="flex flex-col gap-2">
-          <Label htmlFor={`${ids}-date`}>{t("date")}</Label>
-          <DateInput id={`${ids}-date`} required value={date} onValueChange={setDate} data-testid="booking-date" {...(fieldError("startsAt") ? { "aria-invalid": true } : {})} />
+          <Label htmlFor={`${ids}-date`}>{separateEndDate ? t("startDate") : t("date")}</Label>
+          <DateInput id={`${ids}-date`} required value={date} onValueChange={changeDate} data-testid="booking-date" {...invalid("startsAt")} />
         </div>
         <div className="grid grid-cols-2 gap-4">
           {field("startsAt", t("startTime"), <TimeInput id={`${ids}-startsAt`} required value={startTime} onValueChange={setStartTime} data-testid="booking-start" {...invalid("startsAt")} />)}
@@ -556,7 +562,7 @@ function BookingForm({
         {separateEndDate && (
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${ids}-endDate`}>{t("endDate")}</Label>
-            <DateInput id={`${ids}-endDate`} required value={endDateOwn} onValueChange={setEndDateOwn} data-testid="booking-end-date" />
+            <DateInput id={`${ids}-endDate`} required value={endDateOwn} onValueChange={setEndDateOwn} data-testid="booking-end-date" {...invalid("endsAt")} />
           </div>
         )}
         {closedStart && (

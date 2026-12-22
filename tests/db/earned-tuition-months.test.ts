@@ -227,13 +227,17 @@ async function scenario(tx: Tx) {
   return { sessions: s.enrolmentId, transferredTo: t.to_enrolment_id, monthly: m.enrolmentId, early: early.enrolmentId, credited: mark.enrolment_id };
 }
 
-/** Months from Dec 2025 to the current month (local), so the expired credit is in range. */
-async function range(tx: Tx): Promise<{ from: string; to: string }> {
+/**
+ * Months from Dec 2025 to the current month (local), so the expired credit is in range. The function
+ * takes at most 24 months, so the range stops at Nov 2027 once today is later than that.
+ */
+async function range(tx: Tx): Promise<{ from: string; to: string; current: string }> {
   const r = await one<{ to: string }>(
     tx,
     sql`select date_trunc('month', (now() at time zone (select time_zone from tenant where id = ${A.id}))::date)::date::text as to`,
   );
-  return { from: "2025-12-01", to: r.to < "2026-04-01" ? "2026-04-01" : r.to };
+  const to = r.to < "2026-04-01" ? "2026-04-01" : r.to;
+  return { from: "2025-12-01", to: to > "2027-11-01" ? "2027-11-01" : to, current: to };
 }
 
 const strip = (r: Row) => {
@@ -248,7 +252,7 @@ describe("app_earned_tuition_inputs_months equals app_earned_tuition_inputs mont
   it("for the owner, a branch manager and accountants, over the scenario and the seed", async () => {
     await inRollback(staff("owner"), async (tx) => {
       const ids = await scenario(tx);
-      const { from, to } = await range(tx);
+      const { from, to, current } = await range(tx);
       const starts = monthStarts(from, to);
       expect(starts.length).toBeLessThanOrEqual(24);
       const callers: [StaffContext, string[] | null][] = [
@@ -294,7 +298,9 @@ describe("app_earned_tuition_inputs_months equals app_earned_tuition_inputs mont
       expect(at(ids.transferredTo, "2026-02-01")).toMatchObject({ paid_open_vnd: "0", paid_close_vnd: "2000000" });
       expect(at(ids.monthly, "2026-03-01")).toMatchObject({ end_reason: "refund", paid_close_vnd: "6000000", released_close_vnd: "3000000" });
       expect(at(ids.early, "2025-12-01")).toMatchObject({ paid_open_vnd: "0", paid_close_vnd: "5000000" });
-      const last = all.filter((r) => r.enrolment_id === ids.credited).at(-1)!;
+      // The credit expired now, so it shows in the current month (the last of the range unless the range is capped).
+      const nowRows = await rows<Row>(tx, months(null, current, current));
+      const last = nowRows.filter((r) => r.enrolment_id === ids.credited).at(-1)!;
       expect(last.expired_credits_close).toBe(1);
       expect(last.expired_credits_open).toBe(0);
     });
