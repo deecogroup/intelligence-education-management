@@ -27,11 +27,11 @@ const SECTION_LINK = "inline-flex min-h-touch items-center rounded-md px-1 text-
 
 export type DrillHref = (kind: NonNullable<DrillKind>, month: string, branchId: string | null) => string | null;
 export type PayCommissionView = { branchId: string | null; from: string; to: string; months: number | null };
-type Props = { report: PayCommissionReport; previous: PayCommissionReport; showBranch: boolean; view: PayCommissionView; hrefOf: DrillHref; currentMonth: string; tableOpen: boolean; tables: ReactNode };
+type Props = { report: PayCommissionReport; previous: PayCommissionReport; showBranch: boolean; view: PayCommissionView; hrefOf: DrillHref; currentMonth: string; tableOpen: boolean; people: ReactNode; tables: ReactNode };
 
 type Totals = { approvedVnd: number; draftVnd: number };
 
-export function PayCommissionDashboard({ report, previous, showBranch, view, hrefOf, currentMonth, tableOpen, tables }: Props) {
+export function PayCommissionDashboard({ report, previous, showBranch, view, hrefOf, currentMonth, tableOpen, people, tables }: Props) {
   const t = useTranslations("payCommissionReport");
   const r = useTranslations("reportDashboard");
   const { pay, commission } = report;
@@ -40,7 +40,7 @@ export function PayCommissionDashboard({ report, previous, showBranch, view, hre
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });
   const short = (n: number) => {
     const c = compactVnd(n);
-    return t(`charts.compact.${c.unit}`, { value: number.format(Math.abs(c.value)) });
+    return t(`charts.compact.${c.unit}`, { value: number.format(c.value) });
   };
   const singleMonth = view.from === view.to;
   const includesOpenMonth = view.to === currentMonth;
@@ -223,6 +223,8 @@ export function PayCommissionDashboard({ report, previous, showBranch, view, hre
       >
         <TrendLine series={trendSeries} groups={trendGroups} axisText={short} caption={t("trend.caption")} testId="pc-chart" />
       </DashboardPanel>
+
+      {people}
 
       {compare ? <PanelGrid>
           {branchPanel("pay", pay)}

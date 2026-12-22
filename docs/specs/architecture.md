@@ -8181,7 +8181,8 @@ type PayCommissionReport = {
 ```
   `commission: null` = not visible: the page renders no commission section and the RSC payload,
   the export and any error carry no commission figure (AC2, AC4). No person-level rows (teachers,
-  salespeople) in this report: counts only; the statements screens have the detail.
+  salespeople) in these sections: counts only. Per-person panels came later, with their own
+  functions, settings and view audit: see "Migrated: pay and commission report per person (#414)".
 - **Page** `/staff/reports/pay-commission` (Reports → Finance → "Lương và hoa hồng"; titles and
   labels from ux-content in a `payCommissionReport` namespace of `messages/vi.json`; desktop-first,
   usable at 375 px). Filters: from / to month, branch (GET form, as the cash report). Section "Lương
@@ -8190,7 +8191,8 @@ type PayCommissionReport = {
   unpriced lines. Section "Hoa hồng" (only when visible): approved, draft, not yet on a statement, and
   provisional = draft + not filed, same marking. Per-month total rows and a range total. Links to
   `/staff/payroll` and `/staff/commission/statements` only for those who can read them. No view
-  audit (aggregates, no personal data, like the cash report).
+  audit for the month sections (aggregates, no personal data, like the cash report); the
+  per-person panels of #414 write one (below).
 - **Export** `GET /api/reports/pay-commission/export?from=&to=&branch=` (`handleStaffRoute`, private
   no-store as the cash export): `authorize(read, pay_report)` first, then params (malformed branch →
   `validation.invalid`), then `authorize(read, pay_report, branch)`, then one `withTenant`
@@ -8224,6 +8226,113 @@ Rollback `drizzle/down/0099_pay_commission_report.sql` refuses while `audit_log`
 `ROLLBACK_0097` now runs `ROLLBACK_0099` first and `REAPPLY_0097` (= `UP_0097` + `REAPPLY_0099`)
 re-applies it last, so every older chain does too. A test that runs an older down script on its own
 calls `dropAuditRowsOutside()` with it, which removes 0099's entries too.
+
+### Migrated: pay and commission report per person (issue #414, `drizzle/0157_pay_commission_report_people.sql`)
+
+Journal idx 123, tag `0157_pay_commission_report_people` (`when` 1797440000000, after
+`0156_portal_sign_in_index` (#158), idx 122, `when` 1797360000000; snapshot `0157_snapshot.json`
+chained after `0156_snapshot.json`). Drizzle-visible: the audit action list (0154's plus
+`pay_report.people_viewed`, `commission_report.people_viewed`; 0155 and 0156 add none).
+Hand-written: `app_audit_action_category` (0151's plus the two), the setting readers
+`app_pay_report_people_roles()` / `app_commission_report_people_roles()`, and
+`app_pay_report_people` / `app_commission_report_people`. No table, column, index, policy or table
+grant changes. Defaults rows 400 (who sees the panels, a tenant setting) and 401 (the view audit),
+both guesses with a question for the owner.
+
+**Why new functions, not a `group by person` flag on 0099's.** The month functions' result shape
+is a contract the report, its export and (later) the owner dashboard use; adding a person column
+would change every caller and the refusal rules differ (the settings below apply only here).
+Same pattern as 0099: `SECURITY INVOKER`, so every row is read under the caller's row security
+(`restricted_pay_select`, `restricted_commission_select`) and branch scoping is never a parameter
+the service could get wrong.
+
+```sql
+app_pay_report_people(p_branch_ids uuid[], p_from date, p_to date)
+  RETURNS TABLE (teacher_id uuid, teacher_name text, month date,          -- month = first day
+                 approved_vnd bigint, approved_statement_count integer, approved_line_count integer,
+                 draft_vnd bigint, draft_statement_count integer, draft_line_count integer,
+                 unpriced_line_count integer)
+app_commission_report_people(p_branch_ids uuid[], p_from date, p_to date)
+  RETURNS TABLE (sales_user_id uuid, sales_name text, month date,
+                 approved_vnd bigint, approved_statement_count integer, approved_line_count integer,
+                 draft_vnd bigint, draft_statement_count integer, draft_line_count integer,
+                 unfiled_vnd bigint, unfiled_line_count integer)
+-- one row per person and month that has anything at the branches read, ordered by person id, then
+-- month; a person's statements at several of those branches are added up
+app_pay_report_people_roles() RETURNS text[]          -- setting pay.report_people_roles
+app_commission_report_people_roles() RETURNS text[]   -- setting commission.report_people_roles
+```
+
+- **Who.** Pay: as `app_pay_report_months` (42501 `pay_report_role` for teachers, sales, the
+  portal, jobs), then, for a branch manager, accountant or HR whose role is not in
+  `pay.report_people_roles`, 42501 `pay_report_people_role`. Commission: as
+  `app_commission_report_months` (42501 `commission_report_role` for HR, teachers, sales, the
+  portal, jobs), then 42501 `commission_report_people_role` for a branch manager or accountant not
+  in `commission.report_people_roles`. The owner is never subject to the settings. Branches: row
+  security, as 0099.
+- **Settings** (`src/lib/settings/registry.ts`, `role_list`, defaults row 400, read by SQL):
+  `pay.report_people_roles` (group `schedule`, options and default `branch_manager`, `accountant`,
+  `hr`), `commission.report_people_roles` (group `sales`, options and default `branch_manager`,
+  `accountant`). A missing or invalid stored value reads as the default (the readers never raise;
+  the owner's screen saves only valid lists); `tests/db/tenant-settings.test.ts` compares the readers
+  with `parseSettingValue`. Sales and teachers are not options: they never read the sections.
+- **Arguments, months, approved vs provisional.** Exactly as 0099 (22023 `pay_report_filter` /
+  `commission_report_filter`; row 240): approved (final), draft and, for commission, unfiled
+  (provisional) are separate columns and never added; a late commission line counts once. Pay
+  amounts may be negative (row 239); `unpriced_line_count` is not in `draft_vnd`.
+- **Names.** `teacher_name` = `coalesce(teacher.display_name, teacher.full_name)`, `sales_name` =
+  `app_user.full_name`, by primary key under row security (NULL if not readable).
+- **Indexes** (existing, same paths as 0099): `payroll_period_tenant_starts_key`,
+  `pay_statement_tenant_branch_period_idx`, `pay_statement_line_tenant_statement_idx`,
+  `commission_statement_tenant_branch_month_idx`, `commission_line_tenant_statement_idx`,
+  `commission_line_tenant_branch_earned_idx`; the grouping by person runs on those rows, names by
+  primary key. No new index.
+- **Audit actions.** `pay_report.people_viewed` in `pay` (owner, branch managers, accountants, HR
+  of the entry's branch) and `commission_report.people_viewed` in `commission` (owner, branch
+  managers, accountants; never HR). Metadata allowlist (`src/lib/audit/metadata.ts`): `month`,
+  `toMonth`, `rows` (people in the panel), `branchCount`. Never amounts, names or ids of people.
+
+**Contract for the builder (#414, slice A, `src/features/finance-reports/`, done in this PR).**
+- `pay-commission-people-model.ts` (pure, unit-tested): `PEOPLE_PANEL_LIMIT = 6`,
+  `buildPayPeoplePanel(rows, limit?)`, `buildCommissionPeoplePanel(rows, limit?)` and the types
+  below. People are summed over the months, ranked by **approved** amount (ties: provisional, name
+  `vi`, then id, dropped afterwards), cut to the top N with the rest summed. The panel holds **no
+  person or user id**.
+- `pay-commission-people-service.ts` (`server-only`):
+  `payCommissionPeopleAccess(tx, ctx): Promise<{ pay: boolean; commission: boolean }>` (the map
+  plus the settings; the owner always), `getPayCommissionPeople(tx, ctx, { branchIds, from, to },
+  limit?)` (refuses like `getPayCommissionReport` first; a section not visible per person is
+  `null` and its function is not called; a 42501 `*_people_role` from the database, i.e. the setting
+  changed in between, is `null` too, never a 403), `recordPayCommissionPeopleView(tx, people,
+  view?)` (one entry per branch read per panel shown, through `auditPageView`; call it in the
+  page's transaction with the `beginPageView()` result).
+
+```ts
+type RankedPerson = { rank: number; name: string | null; approvedVnd: number; provisionalVnd: number;
+  provisional: boolean; sharePercent: number | null; unpricedLineCount: number };
+type PeopleRest = { count: number; approvedVnd: number; provisionalVnd: number; provisional: boolean;
+  sharePercent: number | null };
+type PeoplePanel = { kind: "teacher" | "salesperson"; top: RankedPerson[]; rest: PeopleRest | null;
+  all: RankedPerson[]; totalApprovedVnd: number; totalProvisionalVnd: number; personCount: number };
+type PayCommissionPeopleResult = { pay: PeoplePanel | null; commission: PeoplePanel | null;
+  from: string; to: string; branchIds: string[] /* branches read, for the audit; never people */ };
+```
+- **Page (builder, behind the report's existing route).** Two `DashboardPanel`s with
+  `BarList framed={false}` (report-dashboards.md section 6): "Theo giáo viên" from `pay`, "Theo tư
+  vấn viên" from `commission`, each only when not null. The bar and the share are `approvedVnd`
+  only; `provisionalVnd` (and `unpricedLineCount`) go into the row's accessible name and the folded
+  table, marked "Tạm tính", never into the bar. "Xem tất cả" opens the folded table from `all`. A
+  null `name` shows ux-content's placeholder. HR's HTML and RSC payload must hold no commission
+  per person (Playwright at 375 px and 1280 px). The export is unchanged (no per-person sheet) until
+  the owner answers rows 400 and 401.
+
+Rollback `drizzle/down/0157_pay_commission_report_people.sql` refuses while `audit_log` holds a
+`pay_report.people_viewed` or `commission_report.people_viewed` entry, then drops the four
+functions and restores 0151's `app_audit_action_category` and 0154's audit action list verbatim.
+Stored values of the two settings stay in `tenant_setting` (the previous app does not read them).
+In tests `ROLLBACK_0157` (`CLEAR_0157`, then the down script) and `REAPPLY_0157`
+(`tests/db/rollback-0157.ts`); `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
+(= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
 ### Migrated: earned tuition for several month ends (issue #323, `drizzle/0103_earned_tuition_months.sql`)
 

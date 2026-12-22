@@ -714,6 +714,23 @@ export const TENANT_SETTINGS = {
     nullable: false,
     default: 1,
   },
+  /**
+   * Defaults row 400 (#414, a guess): besides the owner (always), which pay readers see the
+   * per-teacher breakdown of Reports → Pay and commission. Read by app_pay_report_people (0157),
+   * which refuses the others (42501 pay_report_people_role); an invalid stored value reads as the
+   * default. Sales and teachers are never pay readers, so they are not options.
+   */
+  "pay.report_people_roles": {
+    kind: "role_list",
+    group: "schedule",
+    defaultsRow: 400,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [414],
+    db: "sql",
+    options: ["branch_manager", "accountant", "hr"],
+    default: ["branch_manager", "accountant", "hr"],
+  },
 
   // ----- Student care ---------------------------------------------------------------------------
   /** Defaults row 22: a teacher opens attendance this many minutes before the start. */
@@ -950,6 +967,23 @@ export const TENANT_SETTINGS = {
     db: "sql",
     options: ["proportional", "none"],
     default: "proportional",
+  },
+  /**
+   * Defaults row 400 (#414, a guess): besides the owner (always), which commission readers see the
+   * per-salesperson breakdown of Reports → Pay and commission. Read by app_commission_report_people
+   * (0157), which refuses the others (42501 commission_report_people_role); an invalid stored value
+   * reads as the default. HR, sales and teachers never read the commission section: not options.
+   */
+  "commission.report_people_roles": {
+    kind: "role_list",
+    group: "sales",
+    defaultsRow: 400,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [414],
+    db: "sql",
+    options: ["branch_manager", "accountant"],
+    default: ["branch_manager", "accountant"],
   },
   /**
    * Defaults row 10 (#149 AC2, a guess): what the referring family gets when the referred student

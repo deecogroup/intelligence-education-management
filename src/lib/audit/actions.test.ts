@@ -142,6 +142,9 @@ describe("AUDIT_RESTRICTED_ACTIONS", () => {
         // 0099 (#170): report exports, each in its section's family (HR reads the pay one only).
         "pay_report.exported",
         "commission_report.exported",
+        // 0157 (#414): the per-person breakdown views, each in its section's family.
+        "pay_report.people_viewed",
+        "commission_report.people_viewed",
         // 0148 (#148): vouchers and gifts carry values; their readers are the tuition readers.
         "voucher.created",
         "voucher.updated",

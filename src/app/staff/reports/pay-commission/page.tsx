@@ -6,32 +6,35 @@ import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { withTenant } from "@/db";
-import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
-import { DashboardHeader, FilterBar, periodPresets } from "@/components/charts/filter-bar";
+import { DashboardSkeleton, PanelGrid } from "@/components/charts/dashboard-panel";
+import { DashboardHeader, FilterBar, filterHref, periodPresets } from "@/components/charts/filter-bar";
 import { cashQuery, parseCashParams } from "@/features/finance-reports/cash-params";
 import { previousMonthRange } from "@/features/finance-reports/pay-commission-chart";
 import { payCommissionBranchIds, payCommissionQuery, payrollDrillHref } from "@/features/finance-reports/pay-commission-params";
 import type { DrillKind } from "@/features/finance-reports/series";
+import { getPayCommissionPeople, recordPayCommissionPeopleView } from "@/features/finance-reports/pay-commission-people-service";
 import { getPayCommissionReport } from "@/features/finance-reports/pay-commission-service";
 import { monthOf } from "@/features/finance-reports/params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
+import { beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { todayIn } from "@/lib/format/date";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { can } from "@/lib/permissions/map";
 import { PayCommissionDashboard, type DrillHref } from "./pay-commission-charts";
+import { PeopleBarPanel, PeopleTable } from "./pay-commission-people";
 import { CommissionTable, PayTable } from "./pay-commission-tables";
 
 // Reports > Finance > Pay and commission (issue #170): approved teacher pay and commission per month
 // and branch, drafts shown apart as "Tạm tính" and never added to approved figures. Owner, branch
 // managers (their branches), accountants and HR (pay only; commission is not even read for HR).
 // Sales and teachers see a refusal (403, audited) before anything is looked up. Filters live in the
-// URL (a plain GET form). No view audit: aggregates, no personal data (like the cash report).
+// URL (a plain GET form). The per-person panels write a view audit entry (months and counts only).
 // Reports > Finance > Pay and commission (issue #170, an analytics dashboard since #387): approved teacher pay and commission
 // per month and branch, drafts shown apart as "Tạm tính" / "Bản nháp" and never added to approved figures. Owner, branch
 // managers (their branches), accountants and HR (pay only; commission is not even read for HR).
 // Sales and teachers see a refusal (403, audited) before anything is looked up. Filters live in the URL (period presets
-// `months=1|3|6|12`, or an older `from`/`to`; branch picker). No view audit: aggregates, no personal data (like the cash report).
+// `months=1|3|6|12`, or an older `from`/`to`; branch picker). The per-person panels write a view audit entry (months and counts only).
 export default function PayCommissionPage({ searchParams }: PageProps<"/staff/reports/pay-commission">) {
   return (
     <Suspense fallback={<Loading />}>
@@ -73,11 +76,20 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
   // The previous period of the same length feeds the change on the tiles (totals only): the same
   // service, as the same user, so HR never reads commission and a branch manager only their branches.
   const prevRange = previousMonthRange(params.from, params.to);
-  const [allBranches, [report, previous]] = await Promise.all([
+  const view = await beginPageView();
+  const [allBranches, [report, previous, people]] = await Promise.all([
     listAllowedBranches(session),
-    withTenant(session.ctx, (tx) =>
-      Promise.all([getPayCommissionReport(tx, session.ctx, { branchIds, from: params.from, to: params.to }), getPayCommissionReport(tx, session.ctx, { branchIds, ...prevRange })]),
-    ),
+    withTenant(session.ctx, async (tx) => {
+      const range = { branchIds, from: params.from, to: params.to };
+      const out = await Promise.all([getPayCommissionReport(tx, session.ctx, range), getPayCommissionReport(tx, session.ctx, { branchIds, ...prevRange })]);
+      // A panel the caller may not see per person is null (and was never read); the view audit follows what is shown.
+      const people = await getPayCommissionPeople(tx, session.ctx, range);
+      // The dashboard (and so the panels) shows only when the report has something; the empty state shows no person.
+      const [r0] = out;
+      const shown = r0.pay.total.approvedStatementCount + r0.pay.total.draftStatementCount + r0.pay.total.unpricedLineCount > 0 || (r0.commission !== null && r0.commission.total.approvedStatementCount + r0.commission.total.draftStatementCount + r0.commission.total.unfiledLineCount > 0);
+      if (shown) await recordPayCommissionPeopleView(tx, people, view);
+      return [...out, people] as const;
+    }),
   ]);
   const branches = allBranches.filter((b) => payAllowed.has(b.id));
   const showBranch = payAllowed.size > 1;
@@ -87,6 +99,7 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
   const unpriced = report.pay.total.unpricedLineCount;
   const hasPay = report.pay.total.approvedStatementCount + report.pay.total.draftStatementCount + unpriced > 0;
   const hasCommission = commission !== null && commission.total.approvedStatementCount + commission.total.draftStatementCount + commission.total.unfiledLineCount > 0;
+  const peopleHref = (anchor: string) => `${filterHref("/staff/reports/pay-commission", { branch: params.branchId, ...(params.months ? { months: params.months } : { from: params.from, to: params.to }), table: 1 })}#${anchor}`;
   const canPayroll = can(session, "read", "teacher_pay");
   const canStatements = can(session, "read", "commission_statements");
   const canCommission = can(session, "read", "commission");
@@ -161,6 +174,14 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
           hrefOf={hrefOf}
           currentMonth={currentMonth}
           tableOpen={tableOpen}
+          people={
+            people.pay || people.commission ? (
+              <PanelGrid testId="pc-people">
+                {people.pay ? <PeopleBarPanel panel={people.pay} viewAllHref={peopleHref("pc-people-pay-table")} /> : null}
+                {people.commission ? <PeopleBarPanel panel={people.commission} viewAllHref={peopleHref("pc-people-commission-table")} /> : null}
+              </PanelGrid>
+            ) : null
+          }
           tables={
             <>
               <section aria-labelledby="pc-pay-title" className="flex flex-col gap-2" data-testid="pc-section-pay">
@@ -177,6 +198,8 @@ async function PayCommissionContent({ searchParams }: Pick<PageProps<"/staff/rep
                   <CommissionTable months={report.months} branches={report.branches} commission={commission} />
                 </section>
               ) : null}
+              {people.pay ? <PeopleTable panel={people.pay} /> : null}
+              {people.commission ? <PeopleTable panel={people.commission} /> : null}
             </>
           }
         />

@@ -388,6 +388,48 @@ describe("registry and SQL readers agree (AC1)", () => {
     for (const x of r) expect(x.got, `${x.key} ${JSON.stringify(x.value)}`).toEqual(x.want);
   });
 
+  // 0157 (#414): who besides the owner sees the per-person breakdown of the pay and commission
+  // report. Read inside the report functions, as the caller (EXECUTE for the app role); never
+  // raise. A value the registry accepts reads as itself (as a set of roles); anything else reads
+  // as the registry default.
+  it("pay.report_people_roles and commission.report_people_roles (0157): invalid reads as the default", async () => {
+    const values = [
+      [],
+      ["hr"],
+      ["accountant", "branch_manager"],
+      ["branch_manager", "accountant", "hr"],
+      ["owner"],
+      ["sales"],
+      ["hr", "hr"],
+      "hr",
+      null,
+      [1],
+      {},
+    ];
+    const cases = [
+      { key: "pay.report_people_roles", fn: "app_pay_report_people_roles" },
+      { key: "commission.report_people_roles", fn: "app_commission_report_people_roles" },
+    ] as const;
+    const r = await rolledBack(ownerCtx, async (tx) => {
+      const out: { key: string; value: unknown; got: string[]; want: string[] }[] = [];
+      for (const c of cases) {
+        for (const value of values) {
+          await put(tx, A.id, c.key, value);
+          const [row] = await rows<{ v: string[] }>(tx, sql`select ${sql.identifier(c.fn)}() as v`);
+          const parsed = parseSettingValue(c.key, value);
+          const want = (parsed.ok ? parsed.value : def(c.key).default) as readonly string[];
+          out.push({ key: c.key, value, got: [...row.v].sort(), want: [...want].sort() });
+        }
+      }
+      return out;
+    });
+    expect(r.length).toBe(22);
+    for (const x of r) expect(x.got, `${x.key} ${JSON.stringify(x.value)}`).toEqual(x.want);
+    // Default: the readers of each section (the commission one never names HR).
+    expect(def("pay.report_people_roles").default).toEqual(["branch_manager", "accountant", "hr"]);
+    expect(def("commission.report_people_roles").default).toEqual(["branch_manager", "accountant"]);
+  });
+
   // 0149 (#149): the reward job's readers, definer-internal like refund_reversal (read as the owner
   // role). A value the registry accepts reads as itself; anything else reads as the registry default.
   it("referrals.reward_kind, reward_discount_vnd and reward_valid_days (0149): invalid reads as the default", async () => {

@@ -3814,6 +3814,10 @@
       "period_start_day": {
         "label": "Ngày bắt đầu kỳ lương",
         "help": "Kỳ lương bắt đầu vào ngày này mỗi tháng. Nhập 1 để tính theo tháng dương lịch."
+      },
+      "report_people_roles": {
+        "label": "Ai xem lương theo từng giáo viên trong báo cáo",
+        "help": "Báo cáo Lương và hoa hồng có phần Theo giáo viên, cho thấy lương của từng giáo viên. Chủ trung tâm luôn xem được. Chọn thêm những vai trò được xem phần này ở chi nhánh của mình. Mỗi lần xem được ghi vào nhật ký thao tác."
       }
     },
     "attendance": {
@@ -3963,6 +3967,10 @@
           "proportional": "Trừ theo tỷ lệ tiền hoàn",
           "none": "Không trừ"
         }
+      },
+      "report_people_roles": {
+        "label": "Ai xem hoa hồng theo từng tư vấn viên trong báo cáo",
+        "help": "Báo cáo Lương và hoa hồng có phần Theo tư vấn viên, cho thấy hoa hồng của từng tư vấn viên. Chủ trung tâm luôn xem được. Chọn thêm những vai trò được xem phần này ở chi nhánh của mình. Nhân sự, tư vấn viên và giáo viên không bao giờ xem được. Mỗi lần xem được ghi vào nhật ký thao tác."
       }
     },
     "referrals": {
@@ -5749,7 +5757,33 @@
       "label": "{branch}: {series} {amount}",
       "labelProvisional": "{branch}: {series} {amount}; tạm tính {provisional}"
     },
-    "help": "Giải thích"
+    "help": "Giải thích",
+    "people": {
+      "payTitle": "Lương theo giáo viên",
+      "commissionTitle": "Hoa hồng theo tư vấn viên",
+      "subtitle": "Chỉ tính số đã duyệt, xếp từ cao xuống thấp. Số tạm tính ghi riêng bên dưới tên.",
+      "payCaption": "Lương đã duyệt theo giáo viên",
+      "commissionCaption": "Hoa hồng đã duyệt theo tư vấn viên",
+      "valueShare": "{amount} · {percent}%",
+      "empty": "Chưa có số liệu trong khoảng thời gian này.",
+      "noName": "Chưa rõ tên",
+      "restTeacher": "Còn lại ({count, number} giáo viên)",
+      "restSalesperson": "Còn lại ({count, number} tư vấn viên)",
+      "viewAll": "Xem tất cả",
+      "provisionalNote": "Tạm tính: {amount} (chưa duyệt)",
+      "label": "{name}: đã duyệt {amount}.",
+      "labelShare": "{name}: đã duyệt {amount}, {percent}% tổng đã duyệt.",
+      "labelProvisional": " Tạm tính {amount}, chưa duyệt, không nằm trong thanh.",
+      "labelUnpriced": " {count, number} dòng chưa có đơn giá.",
+      "tableTeacher": "Lương theo giáo viên",
+      "tableSalesperson": "Hoa hồng theo tư vấn viên",
+      "columnName": "Tên",
+      "columnApproved": "Đã duyệt",
+      "columnProvisional": "Tạm tính",
+      "columnUnpriced": "Dòng chưa có đơn giá",
+      "provisionalCell": "Tạm tính: {amount}",
+      "none": "–"
+    }
   },
   "cashReport": {
     "charts": {
@@ -8552,6 +8586,8 @@
       "pay_statement_exported": "Xuất bảng lương",
       "pay_report_exported": "Xuất báo cáo lương",
       "commission_report_exported": "Xuất báo cáo hoa hồng",
+      "pay_report_people_viewed": "Xem lương theo giáo viên trong báo cáo",
+      "commission_report_people_viewed": "Xem hoa hồng theo tư vấn viên trong báo cáo",
       "class_session_moved": "Dời buổi học",
       "class_session_cancelled": "Hủy buổi học",
       "class_session_added": "Thêm buổi học",

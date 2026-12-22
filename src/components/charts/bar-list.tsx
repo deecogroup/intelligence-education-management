@@ -17,6 +17,8 @@ export type BarListItem = {
   pattern?: ChartPattern;
   /** The viewer's own row (a leaderboard): drawn with a solid outline and marked aria-current; its label must also say so in words (never colour or outline alone). */
   highlight?: boolean;
+  /** A muted line under the label (e.g. "Tạm tính: 3,2 triệu"), with a hatched swatch: text, never colour alone. Not part of the bar. The row is role="img" or a labelled link, so the note is not read out: callers must repeat it in `ariaLabel`. */
+  note?: string;
   /** null: not a link (a bar of 0 is never linked). */
   href: string | null;
   ariaLabel: string;
@@ -42,7 +44,15 @@ export function BarList({ items, caption, testId, framed = true, max: fixedMax }
           } as CSSProperties;
           const inner = (
             <>
-              <span className="col-span-2 min-w-0 text-sm break-words lg:col-span-1">{item.label}</span>
+              <span className="col-span-2 min-w-0 text-sm break-words lg:col-span-1">
+                {item.label}
+                {item.note ? (
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid={`${item.testId}-note`}>
+                    <span aria-hidden className={cn("inline-block size-3 shrink-0 rounded-sm border border-muted-foreground bg-muted-foreground", PATTERN_CLASS.light)} />
+                    {item.note}
+                  </span>
+                ) : null}
+              </span>
               <span className="flex h-4 min-w-0 items-center rounded-full bg-muted max-lg:col-start-1 max-lg:row-start-2">
                 <span aria-hidden className={cn("block h-3 w-[var(--bar)] rounded-full bg-muted-foreground", PATTERN_CLASS[item.pattern ?? "solid"])} style={style} />
               </span>

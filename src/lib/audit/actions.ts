@@ -901,6 +901,16 @@ export const AUDIT_ACTIONS = [
    * every grant stay `consent.recorded`.
    */
   "consent.withdrawn",
+  // Pay and commission report, per-person breakdown (#414, migration 0157). Written when the page
+  // shows a "Theo giáo viên" / "Theo tư vấn viên" panel: one entry per section shown and per branch
+  // of the report (entity = the branch, branch = it), like the report exports. Metadata: the month
+  // range, how many people the panel ranked and how many branches. Never amounts, names or ids of
+  // people. Restricted as the section's family, so the HR entries (pay only) are read by the pay
+  // readers of the branch and a commission entry never by HR.
+  /** Staff loaded the per-teacher pay breakdown of Reports → Pay and commission (#414). Restricted as `pay`. */
+  "pay_report.people_viewed",
+  /** Staff loaded the per-salesperson commission breakdown of Reports → Pay and commission (#414). Restricted as `commission`. */
+  "commission_report.people_viewed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -1023,6 +1033,9 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   // Pay and commission report exports (migration 0099): each section's own family.
   "pay_report.exported": "pay",
   "commission_report.exported": "commission",
+  // Per-person breakdown of the same report (migration 0157): each section's own family.
+  "pay_report.people_viewed": "pay",
+  "commission_report.people_viewed": "commission",
   // Vouchers and gifts (migration 0148): the voucher and gift readers are the tuition readers.
   "voucher.created": "tuition",
   "voucher.updated": "tuition",
