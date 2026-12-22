@@ -6,6 +6,8 @@ export const RUNBOOK_STEPS = {
   "uptime-failure": "uptime-failure",
   "failed-messages": "failed-messages",
   "queue-backlog": "queue-backlog",
+  "channel-auth-failed": "channel-auth-failed",
+  "channel-balance": "channel-balance",
   "slow-requests": "slow-requests",
 } as const;
 export type RunbookStep = keyof typeof RUNBOOK_STEPS;
