@@ -30,7 +30,10 @@ test("owner searches without accents and opens a profile, which is audited", asy
   await page.getByLabel("Tìm học viên").fill(plain(words.slice(-3, -1).join(" ")).toLowerCase());
   await page.getByRole("button", { name: "Tìm", exact: true }).click();
   await expect(page).toHaveURL(/[?&]q=/);
-  await listLinks(page, info).filter({ hasText: target.fullName }).first().click();
+  // The target's full name as a whole (not a longer name that contains it), and exactly one row: a second match is a failure, not a coin flip.
+  const targetLink = listLinks(page, info).filter({ hasText: new RegExp(`(^|\\s)${target.fullName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`) });
+  await expect(targetLink).toHaveCount(1);
+  await targetLink.click();
 
   await expect(page.getByRole("heading", { level: 1, name: target.fullName })).toBeVisible();
   for (const section of ["Thông tin học viên", "Phụ huynh", "Xác nhận đồng ý", "Ghi danh", "Học phí", "Điểm danh", "Tin nhắn"]) {
