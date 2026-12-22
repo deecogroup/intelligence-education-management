@@ -139,7 +139,7 @@ export const DATA_EXPORT_TABLES = {
   room: exportAll,
   room_booking: exportAll,
   sales_target: exportAll,
-  schedule_change: exportAll,
+  schedule_change: { kind: "export", omit: ["seq"] }, // seq: write-order counter for tie-breaks, not business data
   schedule_notice: { kind: "exclude", reason: "internal" },
   schedule_notice_change: { kind: "exclude", reason: "internal" },
   session: { kind: "exclude", reason: "secret" },
@@ -149,7 +149,7 @@ export const DATA_EXPORT_TABLES = {
   student_code_counter: { kind: "exclude", reason: "internal" },
   student_former_branch: exportAll,
   student_guardian: exportAll,
-  student_leaving: exportAll,
+  student_leaving: { kind: "export", omit: ["seq"] }, // seq: write-order counter for tie-breaks, not business data
   substitution: exportAll,
   syllabus: exportAll,
   syllabus_lesson: exportAll,

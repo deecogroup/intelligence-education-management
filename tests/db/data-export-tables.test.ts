@@ -81,6 +81,12 @@ describe("data export: table classification", () => {
     }
   });
 
+  it("the write-order counter seq is left out of the export of schedule_change and student_leaving", () => {
+    const omitted = (t: string) => exportedTables().find((e) => e.table === t)?.omit ?? [];
+    expect(omitted("schedule_change")).toContain("seq");
+    expect(omitted("student_leaving")).toContain("seq");
+  });
+
   it("exported tables have no secret-looking or bytea column left in, and every omit/files column exists and is readable", async () => {
     const cols = await columns();
     const problems: string[] = [];

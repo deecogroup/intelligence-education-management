@@ -830,9 +830,10 @@ const listQuery = z.strictObject({
 });
 
 /**
- * The schedule change log of the branches in a period, by `changed_at` then `seq` (the
- * order the rows were written, so a replacement follows its cancellation): for the class detail history and for the parent messages (#139). Needs read access to classes at each branch;
- * row security narrows a teacher to the rows that name them.
+ * The schedule change log of the branches in a period, by `changed_at` then `seq` (the order the rows were
+ * written, so a replacement follows its cancellation): for the class detail history and for the parent
+ * messages (#139). Needs read access to classes at each branch; row security narrows a teacher to the
+ * rows that name them.
  */
 export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unknown, opts: { newest?: number } = {}): Promise<ScheduleChangeView[]> {
   const input = listQuery.parse(q);

@@ -212,6 +212,25 @@ describe("getTeachingMonths (slice C)", () => {
     });
   });
 
+  it("when two cancellations of a session share one changed_at, the later row (seq) decides whether it is a closure", async () => {
+    await inRollback(OWNER, async (tx) => {
+      const w = await build(tx);
+      const before = cellOf((await teaching(tx, OWNER, [B1])).cells, FEB, B1)!;
+      const stamp = sql`'2026-02-01T00:00:00Z'::timestamptz`;
+      const change = (sessionId: string, reason: string, day: string) =>
+        tx.execute(sql`insert into schedule_change (tenant_id, branch_id, class_id, class_session_id, kind, reason_code, previous_starts_at, previous_ends_at, changed_at) values (${A.id}, ${B1}, ${w.classId}, ${sessionId}, 'cancelled', ${reason}, ${at(day, "18:00")}, ${at(day, "19:00")}, ${stamp})`);
+      const closureLast = await session(tx, { classId: w.classId }, "2026-02-20", "18:00", 60, "cancelled");
+      await change(closureLast, "family_request", "2026-02-20");
+      await change(closureLast, "center_closed", "2026-02-20"); // same changed_at, higher seq: a closure
+      const otherLast = await session(tx, { classId: w.classId }, "2026-02-21", "18:00", 60, "cancelled");
+      await change(otherLast, "center_closed", "2026-02-21");
+      await change(otherLast, "family_request", "2026-02-21"); // same changed_at, higher seq: not a closure
+      const after = cellOf((await teaching(tx, OWNER, [B1])).cells, FEB, B1)!;
+      expect(after.cancelled - before.cancelled).toBe(1); // closures are counted apart
+      expect(after.cancelledClosure - before.cancelledClosure).toBe(1);
+    });
+  });
+
   it("room minutes: sessions with a room plus bookings that stand; a cancelled booking and a cancelled session add nothing", async () => {
     await inRollback(OWNER, async (tx) => {
       const before = cellOf((await teaching(tx, OWNER, [B1])).cells, FEB, B1)!;
