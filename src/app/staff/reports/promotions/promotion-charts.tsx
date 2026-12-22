@@ -184,6 +184,7 @@ export function PromotionCharts({ rows, total, previous, promotions, branches, s
           <div className="flex flex-col gap-2">
             <p data-testid="promo-previous-period">{t("charts.previousPeriod", { from: shortMonth(prev.from), to: shortMonth(prev.to) })}</p>
             <p>{t("charts.standardTypeHint")}</p>
+            <p data-testid="promo-scope-note-types">{t("charts.scopeNoteTypes")}</p>
             {moneyPick.dropped.length > 0 ? <p>{t("charts.droppedTypes", { types: moneyPick.dropped.map((s) => t(`types.${s.key}`)).join(", ") })}</p> : null}
           </div>
         }
@@ -194,17 +195,33 @@ export function PromotionCharts({ rows, total, previous, promotions, branches, s
 
       <PanelGrid>
         {hasReferrals ? (
-          <DashboardPanel testId="promo-referral-trend" title={t("charts.referralTrendTitle")} subtitle={t("charts.referralTrendSubtitle", { from: shortMonth(view.from), to: shortMonth(view.to) })} helpLabel={r("help")} help={<p>{t("charts.referralNote")}</p>}>
+          <DashboardPanel testId="promo-referral-trend" title={t("charts.referralTrendTitle")} subtitle={t("charts.referralTrendSubtitle", { from: shortMonth(view.from), to: shortMonth(view.to) })} helpLabel={r("help")} help={
+            <div className="flex flex-col gap-2">
+              <p>{t("charts.referralNote")}</p>
+              <p>{t("charts.scopeNoteReferrals")}</p>
+              {stepPick.dropped.length > 0 ? <p>{t("charts.droppedSteps", { steps: stepPick.dropped.map((s) => t(`steps.${s.key}`)).join(", ") })}</p> : null}
+            </div>
+          }>
             <TrendLine series={stepLines} groups={stepGroups} axisText={(v) => number.format(v)} caption={t("charts.referralTrendCaption")} testId="promo-referral-chart" />
           </DashboardPanel>
         ) : null}
         {hasDiscounts ? (
-          <DashboardPanel testId="promo-types" title={t("charts.typeTitle")} subtitle={t("charts.typeSubtitle")} helpLabel={r("help")} help={<p>{t("charts.standardTypeHint")}</p>}>
+          <DashboardPanel testId="promo-types" title={t("charts.typeTitle")} subtitle={t("charts.typeSubtitle")} helpLabel={r("help")} help={
+            <div className="flex flex-col gap-2">
+              <p>{t("charts.standardTypeHint")}</p>
+              <p>{t("charts.scopeNoteTypes")}</p>
+            </div>
+          }>
             <BarList framed={false} items={typeItems} caption={t("charts.typeCaption")} testId="promo-chart-types" />
           </DashboardPanel>
         ) : null}
         {hasReferrals ? (
-          <DashboardPanel testId="promo-funnel" title={t("charts.funnelTitle")} subtitle={t("charts.funnelSubtitle")} helpLabel={r("help")} help={<p>{t("charts.referralNote")}</p>}>
+          <DashboardPanel testId="promo-funnel" title={t("charts.funnelTitle")} subtitle={t("charts.funnelSubtitle")} helpLabel={r("help")} help={
+            <div className="flex flex-col gap-2">
+              <p>{t("charts.referralNote")}</p>
+              <p>{t("charts.scopeNoteReferrals")}</p>
+            </div>
+          }>
             <BarList framed={false} items={funnelItems} caption={t("charts.funnelCaption")} testId="promo-chart-funnel" />
           </DashboardPanel>
         ) : null}

@@ -265,20 +265,28 @@ export async function placeMakeup(deps: MakeupPlaceDeps, ctx: PermissionContext,
       sameLesson: missed?.same === true,
     });
   } catch (e) {
-    const merged = mergedRecordFailure(e);
-    if (merged) return merged;
-    const c = pgError(e);
-    if (c.code === "23505") return fail("makeup.already_on_roster");
-    if (c.code === "23514" && (c.constraint_name === "class_enrolment_makeup_credit" || c.constraint_name === "class_enrolment_makeup_credit_fixed")) {
-      return fail("makeup.credit_not_available");
-    }
-    // The 0086 course guard (an active enrolment of the class's course at its branch).
-    if (c.code === "23514") return fail("makeup.not_eligible");
-    // class_enrolment_makeup_credit_fk: a credit of another enrolment or student.
-    if (c.code === "23503") return fail("makeup.not_eligible");
-    if (c.code === "42501") return fail("auth.forbidden");
+    const known = makeupPlaceFailure(e);
+    if (known) return known;
     throw e;
   }
+}
+
+/** The database's refusals of a make-up place insert, as this module's codes (null: not one of them, the caller rethrows). */
+export function makeupPlaceFailure(e: unknown): Result<never> | null {
+  // A merged student is not "not eligible" (0159 trigger, #529): checked before the 23514 reasons below.
+  const merged = mergedRecordFailure(e);
+  if (merged) return merged;
+  const c = pgError(e);
+  if (c.code === "23505") return fail("makeup.already_on_roster");
+  if (c.code === "23514" && (c.constraint_name === "class_enrolment_makeup_credit" || c.constraint_name === "class_enrolment_makeup_credit_fixed")) {
+    return fail("makeup.credit_not_available");
+  }
+  // The 0086 course guard (an active enrolment of the class's course at its branch).
+  if (c.code === "23514") return fail("makeup.not_eligible");
+  // class_enrolment_makeup_credit_fk: a credit of another enrolment or student.
+  if (c.code === "23503") return fail("makeup.not_eligible");
+  if (c.code === "42501") return fail("auth.forbidden");
+  return null;
 }
 
 export type MakeupRemoved = { classId: string; branchId: string; studentId: string; day: string };

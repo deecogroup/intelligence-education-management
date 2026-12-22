@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isMergedRecordRefusal, mergedRecordFailure } from "./merged-record";
 import { rosterGuardFailure } from "@/features/classes/roster";
+import { makeupPlaceFailure } from "@/features/classes/makeup-places";
 
 const pg = (constraint: string, extra: Record<string, unknown> = {}) => ({ code: "23514", constraint_name: constraint, ...extra });
 const wrapped = (inner: unknown) => Object.assign(new Error("Failed query: insert into ..."), { cause: inner });
@@ -46,5 +47,12 @@ describe("services that read 23514 as another reason", () => {
   it("class roster: a merged student is not 'not eligible'", () => {
     expect(rosterGuardFailure(wrapped(pg("student_merged_target")))).toEqual({ ok: false, error: { code: "record_merge.record_merged" } });
     expect(rosterGuardFailure(wrapped(pg("class_enrolment_course_guard")))).toEqual({ ok: false, error: { code: "classes.student_not_eligible" } });
+  });
+  it("make-up places: a merged student is not 'not eligible', other 23514 reasons keep their codes", () => {
+    expect(makeupPlaceFailure(wrapped(pg("student_merged_target")))).toEqual({ ok: false, error: { code: "record_merge.record_merged" } });
+    expect(makeupPlaceFailure(wrapped(pg("guardian_merged_target")))).toEqual({ ok: false, error: { code: "record_merge.record_merged" } });
+    expect(makeupPlaceFailure(wrapped(pg("class_enrolment_makeup_credit")))).toEqual({ ok: false, error: { code: "makeup.credit_not_available" } });
+    expect(makeupPlaceFailure(wrapped(pg("class_enrolment_course_guard")))).toEqual({ ok: false, error: { code: "makeup.not_eligible" } });
+    expect(makeupPlaceFailure(new Error("boom"))).toBeNull();
   });
 });
