@@ -85,7 +85,8 @@ async function PromotionReportContent({ searchParams }: Pick<PageProps<"/staff/r
   const presets = periodPresets(path, { branch: params.branchId }, params.months, { 1: r("presets.1"), 3: r("presets.3"), 6: r("presets.6"), 12: r("presets.12") });
   const exportBase = { branchId: params.branchId, from: params.from, to: params.to };
   const exportHref = (part: string | null) => `/api/reports/promotions/export${promotionQuery({ ...exportBase, report: part })}`;
-  const tableSuffix = (promotionQuery({ branchId: params.branchId, from: params.from, to: params.to, type: filters.type, promotionId: filters.promotionId, ref: filters.ref }) === "" ? "?" : "&") + "table=1";
+  const tableQuery = promotionQuery({ branchId: params.branchId, from: params.from, to: params.to, type: filters.type, promotionId: filters.promotionId, ref: filters.ref });
+  const tableSuffix = (tableQuery === "" ? "?" : "&") + "table=1";
   const hasData = report.total.discountCount + report.total.recorded > 0;
   const view = { branchId: params.branchId, from: params.from, to: params.to };
   const promotionName = filters.promotionId ? (report.promotions.find((p) => p.promotionId === filters.promotionId)?.name ?? t("promotionUnknown")) : null;
@@ -140,7 +141,7 @@ async function PromotionReportContent({ searchParams }: Pick<PageProps<"/staff/r
           view={view}
           currentMonth={currentMonth}
           tableOpen={(Array.isArray(raw.table) ? raw.table[0] : raw.table) === "1"}
-          tableHref={`${path}${promotionQuery({ branchId: params.branchId, from: params.from, to: params.to, type: filters.type, promotionId: filters.promotionId, ref: filters.ref })}${tableSuffix}#promo-data`}
+          tableHref={`${path}${tableQuery}${tableSuffix}#promo-data`}
           tables={<PromotionTables rows={report.rows} total={report.total} promotions={report.promotions} currentMonth={currentMonth} />}
         />
       ) : null}

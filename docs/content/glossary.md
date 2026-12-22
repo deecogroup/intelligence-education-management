@@ -239,6 +239,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `roomCalendar` | Lịch phòng học | Lịch phòng | Rooms by days for one branch and week, with classes and bookings (#107). |
 | `weeklyCalendar` | Lịch tuần | Thời khóa biểu | Staff week of one branch by Phòng học, Giáo viên or Lớp học (#140); the menu item stays "Lịch học". A teacher's time at another branch shows only as "Bận" (`busy`, defaults row 35). |
 | `headCount` | Số người | Sĩ số (that is a class's size) | How many people a booking is for; never above `roomCapacity` ("Sức chứa phòng"). |
+| `bookingEndDate` | Ngày kết thúc (with "Ngày bắt đầu" for the start) | | Shown only when a booking ends on another day than it starts (#515); the end date moves with the start date. Not the course "Ngày kết thúc khóa". |
 | `bookingMove` | Sửa hoặc dời | Đổi lịch | Changes a booking's room, time or details (#107). |
 | `holiday` | Ngày nghỉ | Ngày lễ | Covers public holidays and closures. |
 | `holidayCalendar` | Lịch nghỉ | | |

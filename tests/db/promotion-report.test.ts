@@ -14,7 +14,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
+import { setRequestContext, withTenant } from "@/db/tenant";
 import { makePromotionExportLabels } from "@/features/promotion-reports/labels";
 import { buildPromotionFile, getPromotionReport, getPromotionTotals } from "@/features/promotion-reports/service";
 import type { StaffContext } from "@/lib/auth/session";
@@ -269,6 +269,27 @@ describe("isolation", () => {
     });
     expect(r.rows.every((x) => x.branchId === null || mine.includes(x.branchId))).toBe(true);
     expect(r.details.discounts.every((d) => mine.includes(d.branchId))).toBe(true);
+  });
+  it("a manager's detail list adds up exactly to the cards and holds no line from another branch (#495)", async () => {
+    const mgr = ctx("branch_manager");
+    const mine = mgr.branchIds;
+    const foreignBranch = ALL.find((b) => !mine.includes(b));
+    if (!foreignBranch) return; // the manager reads every branch: nothing is hidden from them
+    await inOwnerRollback(ctx("owner"), async (tx) => {
+      const p = await promotion(tx, "Ưu đãi chung (mẫu)", "standard");
+      const own = await enrol(tx, mine[0]);
+      const other = await enrol(tx, foreignBranch);
+      await line(tx, mine[0], own.enrolmentId, "2026-02-10T09:00:00+07:00", 111_000, { promotionId: p });
+      await line(tx, foreignBranch, other.enrolmentId, "2026-02-11T09:00:00+07:00", 222_000, { promotionId: p });
+      // Same transaction, now read as the manager: row security applies to the lines and to the joined enrolment and course.
+      await setRequestContext(tx, mgr);
+      const r = await getPromotionReport(tx, mgr, { branchIds: mine, from: FROM, to: TO });
+      const listed = r.details.discounts.reduce((n, d) => n + d.amountVnd, 0);
+      expect(listed).toBe(r.total.discountVnd);
+      expect(r.details.discounts.every((d) => mine.includes(d.branchId))).toBe(true);
+      expect(r.details.discounts.some((d) => d.amountVnd === 222_000)).toBe(false);
+      expect(r.details.discounts.some((d) => d.amountVnd === 111_000)).toBe(true);
+    });
   });
 });
 
