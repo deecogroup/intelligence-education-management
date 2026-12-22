@@ -457,30 +457,31 @@ describe("batches", () => {
   });
 });
 
-describe("statement count (contract: the same for 3 and 30 classes)", () => {
-  /** Runs `fn` in a rolled-back request transaction on a connection that counts every statement it sends. */
-  async function counting<T>(c: StaffContext, fn: (tx: Tx, mark: () => void, since: () => number) => Promise<T>): Promise<T> {
-    let n = 0;
-    const client = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {}, debug: () => void n++ });
-    try {
-      const db = drizzle(client) as unknown as Db;
-      let at = 0;
-      let out: T | undefined;
-      await withTenant(
-        c,
-        async (tx) => {
-          out = await fn(tx, () => (at = n), () => n - at);
-          throw new Rollback();
-        },
-        db,
-      ).catch((e) => {
-        if (!(e instanceof Rollback)) throw e;
-      });
-      return out as T;
-    } finally {
-      await client.end({ timeout: 5 });
-    }
+/** Runs `fn` in a rolled-back request transaction on a connection that counts every statement it sends. */
+async function counting<T>(c: StaffContext, fn: (tx: Tx, mark: () => void, since: () => number) => Promise<T>): Promise<T> {
+  let n = 0;
+  const client = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {}, debug: () => void n++ });
+  try {
+    const db = drizzle(client) as unknown as Db;
+    let at = 0;
+    let out: T | undefined;
+    await withTenant(
+      c,
+      async (tx) => {
+        out = await fn(tx, () => (at = n), () => n - at);
+        throw new Rollback();
+      },
+      db,
+    ).catch((e) => {
+      if (!(e instanceof Rollback)) throw e;
+    });
+    return out as T;
+  } finally {
+    await client.end({ timeout: 5 });
   }
+}
+
+describe("statement count (contract: the same for 3 and 30 classes)", () => {
   /** `classes` classes meeting on Monday to Wednesday at their own hour, all hit by one closure; returns the statements the confirm took. */
   const confirmStatements = (classes: number) =>
     counting(owner, async (tx, mark, since) => {
@@ -599,6 +600,64 @@ describe("restore (AC4)", () => {
     expect(seen.withIt.total).toBe(0);
     expect(seen.ignoring.total).toBe(2);
   });
+});
+
+describe("restore preview: problems per class and statement count (#462)", () => {
+  /** Classes at both branches hit by one center-wide closure, re-planned, then the closure is deleted. */
+  async function replannedBoth(tx: Tx) {
+    const one = await makeClass(tx, owner, { code: "RP-1", branchId: B1, teacherId: T2.id, roomId: roomB1.id });
+    const two = await makeClass(tx, owner, { code: "RP-2", branchId: B2, teacherId: T3.id, roomId: roomB2.id });
+    const closure = await makeClosure(tx, owner, { branchId: null });
+    const p = await preview(tx, owner, closure);
+    await confirm(tx, owner, p);
+    await deleteHoliday({ tx }, owner, { id: closure, version: p.holidayVersion });
+    return { one, two };
+  }
+  const range = { branchId: null, startDate: "2030-03-04", endDate: "2030-03-06" };
+
+  it("with classes at two branches where only one clashes, the problems land on that class only", async () => {
+    const seen = await rolledBack(owner, async (tx) => {
+      const { one, two } = await replannedBoth(tx);
+      // After the closure is gone, another class of the first class's teacher takes the original Monday and Wednesday hour.
+      const other = await makeClass(tx, owner, { code: "RP-3", branchId: B1, teacherId: T2.id, roomId: roomB1Big.id, clashOverride: { reasonCode: "manager_decision" } });
+      const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, owner, range, NOW));
+      return { one, two, other, offer };
+    });
+    const by = new Map(seen.offer.classes.map((k) => [k.classId, k]));
+    expect(by.get(seen.one)?.branchId).toBe(B1);
+    expect(by.get(seen.two)?.branchId).toBe(B2);
+    expect(by.get(seen.other)).toBeUndefined();
+    const clashing = by.get(seen.one)!.sessions;
+    const clear = by.get(seen.two)!.sessions;
+    expect(clashing.length).toBeGreaterThan(0);
+    expect(clear.length).toBeGreaterThan(0);
+    expect(clashing.every((s) => s.problems.includes("teacher"))).toBe(true);
+    expect(clear.every((s) => s.problems.length === 0)).toBe(true);
+  });
+
+  const restoreStatements = (classes: number) =>
+    counting(owner, async (tx, mark, since) => {
+      for (let i = 0; i < classes; i++) {
+        const hour = String(6 + Math.floor(i / 3)).padStart(2, "0");
+        await makeClass(tx, owner, { code: `RS-${i}`, branchId: i % 2 === 0 ? B1 : B2, teacherId: i % 2 === 0 ? T2.id : T3.id, roomId: i % 2 === 0 ? roomB1.id : roomB2.id, slots: [{ weekday: (i % 3) + 1, startTime: `${hour}:00`, endTime: `${hour}:45` }] });
+      }
+      const closure = await makeClosure(tx, owner, { branchId: null });
+      const p = await preview(tx, owner, closure);
+      await confirm(tx, owner, p);
+      await deleteHoliday({ tx }, owner, { id: closure, version: p.holidayVersion });
+      mark();
+      const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, owner, range, NOW));
+      return { classes: offer.classes.length, statements: since() };
+    });
+
+  it("the restore preview sends as many statements for 30 classes as for 3", async () => {
+    const few = await restoreStatements(3);
+    const many = await restoreStatements(30);
+    expect(few.classes).toBe(3);
+    expect(many.classes).toBe(30);
+    expect(few.statements).toBeGreaterThan(0);
+    expect(many.statements).toBe(few.statements);
+  }, 120_000);
 });
 
 describe("restore: the closure id is checked before it is audited (#369 item 4)", () => {
