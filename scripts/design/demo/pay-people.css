@@ -1,0 +1,48 @@
+/* Design-only pages for the per-person breakdown of the pay and commission report (#414). Extends consent.css,
+   alerts-shell.css and owner-alerts.css (same tokens, shell classes); not part of the app. */
+.pp-filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.pp-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; width: 100%; }
+.pp-presets .btn[aria-current] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.pp-filters .select { min-height: var(--touch); flex: 1; min-width: 9rem; }
+.pp-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.pp-tile { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); padding: .75rem; display: flex; flex-direction: column; gap: .125rem; min-width: 0; }
+.pp-tile .k { font-size: .75rem; color: var(--muted-fg); }
+.pp-tile .v { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pp-tile .n { font-size: .75rem; color: var(--muted-fg); }
+.pp-panel { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); padding: 1rem; display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+.pp-panel > header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
+.pp-panel .sub { font-size: .8125rem; color: var(--muted-fg); }
+.pp-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+.pp-trend svg { width: 100%; height: 10rem; display: block; }
+.pp-trend .legend { display: flex; gap: 1rem; font-size: .8125rem; color: var(--muted-fg); flex-wrap: wrap; }
+.pp-trend .sw { display: inline-block; width: .75rem; height: .75rem; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; }
+/* Ranked list */
+.bl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
+.bl-row { display: grid; grid-template-columns: 1fr auto; gap: .25rem .75rem; align-items: baseline; }
+.bl-lbl { font-size: .9375rem; min-width: 0; overflow-wrap: anywhere; }
+.bl-val { font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bl-val .pct { color: var(--muted-fg); font-weight: 400; }
+.bl-track { grid-column: 1 / -1; height: .625rem; border-radius: 999px; background: var(--muted); overflow: hidden; }
+.bl-bar { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+.bl-rest .bl-bar { background: #64748b; }
+.bl-prov { grid-column: 1 / -1; font-size: .8125rem; color: var(--muted-fg); display: flex; align-items: center; gap: .4rem; }
+.bl-prov .hatch { width: .75rem; height: .75rem; border-radius: 2px; border: 1px solid var(--primary); background: repeating-linear-gradient(45deg, var(--primary) 0 2px, #fff 2px 4px); flex: none; }
+.bl-more { align-self: flex-start; }
+.bl-two { display: grid; gap: .5rem; grid-column: 1 / -1; }
+.bl-two .bl-track { grid-column: auto; }
+.bl-two .bar2 { background: #0f766e; }
+.pp-help { font-size: .8125rem; color: var(--muted-fg); }
+details.pp-table { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); }
+details.pp-table > summary { cursor: pointer; padding: .875rem 1rem; min-height: var(--touch); font-weight: 600; display: flex; align-items: center; }
+details.pp-table .body { padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 1rem; }
+.tbl .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tbl caption { text-align: left; font-weight: 600; padding: .5rem 0; }
+.pp-before-tag { display: inline-block; align-self: flex-start; border-radius: 999px; background: var(--muted); color: var(--muted-fg); font-size: .75rem; font-weight: 700; padding: .1rem .6rem; }
+@media (min-width: 861px) {
+  .pp-presets { width: auto; display: flex; }
+  .pp-filters .select { flex: none; }
+  .pp-tiles { grid-template-columns: repeat(4, 1fr); }
+  .pp-grid { grid-template-columns: 1fr 1fr; }
+  .pp-grid .wide { grid-column: 1 / -1; }
+  .bl-two { grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+}

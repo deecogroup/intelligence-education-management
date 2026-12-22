@@ -1,5 +1,5 @@
-// Manual discount follow-ups (issues #487, #488, #489; drizzle/0157_discount_request_followups.sql;
-// defaults rows 65, 364 and 400): the accountant never proposes, whatever the stored role list says;
+// Manual discount follow-ups (issues #487, #488, #489; drizzle/0158_discount_request_followups.sql;
+// defaults rows 65, 364 and 402): the accountant never proposes, whatever the stored role list says;
 // someone other than the owner does not decide their own request unless discounts.allow_self_approval;
 // a waiting request is closed by the database when its enrolment ends, with a notice to the proposer
 // and the ids for the audit entry; and the rollback with its chain.
@@ -14,8 +14,8 @@ import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { DOWN_0157, REAPPLY_0157, ROLLBACK_0157, UP_0157 } from "./rollback-0157";
-import { REAPPLY_0156, ROLLBACK_0156 } from "./rollback-0156";
+import { DOWN_0158, REAPPLY_0158, ROLLBACK_0158, UP_0158 } from "./rollback-0158";
+import { REAPPLY_0157, ROLLBACK_0157 } from "./rollback-0157";
 
 const [A] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -253,7 +253,7 @@ async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T
   return out;
 }
 
-describe("rollback of 0157 (drizzle/down/0157_discount_request_followups.sql)", () => {
+describe("rollback of 0158 (drizzle/down/0158_discount_request_followups.sql)", () => {
   type State = { closeTrigger: boolean; selfApproval: boolean; ownerUpdate: boolean; status: boolean; kind: boolean; category: string | null };
   const state = async (tx: postgres.TransactionSql): Promise<State> =>
     (
@@ -282,18 +282,18 @@ describe("rollback of 0157 (drizzle/down/0157_discount_request_followups.sql)", 
       await tx`insert into discount_request (tenant_id, branch_id, enrolment_id, requested_amount_vnd, reason)
                values (${A.id}, ${B1}, ${e.id}, 100000, 'Lý do mẫu (FAKE)')`;
       await tx`update enrolment set status = 'cancelled' where id = ${e.id}`;
-      await tx.unsafe(DOWN_0157);
+      await tx.unsafe(DOWN_0158);
       return "ran";
     });
-    expect((err as Error).message).toMatch(/closed discount requests exist; .* before rolling back 0157/);
+    expect((err as Error).message).toMatch(/closed discount requests exist; .* before rolling back 0158/);
   });
 
-  it("restores 0156's state and the up file re-applies it", async () => {
+  it("restores 0157's state and the up file re-applies it", async () => {
     const out = await ownerRolledBack(async (tx) => {
       const before = await state(tx);
-      await tx.unsafe(ROLLBACK_0157);
+      await tx.unsafe(ROLLBACK_0158);
       const down = await state(tx);
-      await tx.unsafe(REAPPLY_0157);
+      await tx.unsafe(REAPPLY_0158);
       return { before, down, up: await state(tx) };
     });
     if (out instanceof Error) throw out;
@@ -302,10 +302,10 @@ describe("rollback of 0157 (drizzle/down/0157_discount_request_followups.sql)", 
     expect(out.up).toEqual(out.before);
   });
 
-  it("is the newest: ROLLBACK_0156 runs it first and REAPPLY_0156 re-applies it last", () => {
-    expect(ROLLBACK_0157).toBe(DOWN_0157);
-    expect(REAPPLY_0157).toBe(UP_0157);
-    expect(ROLLBACK_0156.startsWith(ROLLBACK_0157)).toBe(true);
-    expect(REAPPLY_0156.endsWith(REAPPLY_0157)).toBe(true);
+  it("is the newest: ROLLBACK_0157 runs it first and REAPPLY_0157 re-applies it last", () => {
+    expect(ROLLBACK_0158).toBe(DOWN_0158);
+    expect(REAPPLY_0158).toBe(UP_0158);
+    expect(ROLLBACK_0157.startsWith(ROLLBACK_0158)).toBe(true);
+    expect(REAPPLY_0157.endsWith(REAPPLY_0158)).toBe(true);
   });
 });

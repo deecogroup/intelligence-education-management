@@ -153,6 +153,12 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 161, path: "/design/161/overview-manager", role: "owner", viewport: "phone" },
   { issue: 161, path: "/design/161/overview-none", role: "owner", viewport: "desktop" },
   { issue: 161, path: "/design/161/bell", role: "owner", viewport: "phone" },
+  // #414 pay and commission report, per-person panels: before, owner, owner with the table open, HR (pay only), branch manager.
+  { issue: 414, path: "/design/414/before", role: "owner", viewport: "desktop" },
+  { issue: 414, path: "/design/414/owner", role: "owner", viewport: "desktop" },
+  { issue: 414, path: "/design/414/owner-table", role: "owner", viewport: "desktop" },
+  { issue: 414, path: "/design/414/hr", role: "owner", viewport: "desktop" },
+  { issue: 414, path: "/design/414/manager", role: "owner", viewport: "phone" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */

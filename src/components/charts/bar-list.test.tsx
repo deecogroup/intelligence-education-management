@@ -69,3 +69,12 @@ describe("BarList", () => {
     expect(auto).toContain("--bar:100%");
   });
 });
+
+describe("BarList note", () => {
+  it("prints a note under the label with its own test id, outside the bar", () => {
+    const out = renderToStaticMarkup(<BarList items={[{ ...item("1", 5, null), note: "Tạm tính: 3,2 triệu (chưa duyệt)" }]} caption="Lương" testId="chart" />);
+    expect(out).toContain("Tạm tính: 3,2 triệu (chưa duyệt)");
+    expect(out).toContain('data-testid="bar-1-note"');
+    expect(out).toContain("--bar:100%");
+  });
+});

@@ -38,10 +38,10 @@ export const TUITION_ROLES = [
 ] as const satisfies readonly StaffRole[];
 
 /**
- * Roles offered in `discounts.request_roles` (#487, migration 0157): the roles that hold a write on
+ * Roles offered in `discounts.request_roles` (#487, migration 0158): the roles that hold a write on
  * `discount_requests` in the permission map. The accountant is not offered (they record money, they
  * do not negotiate prices); the database ignores an accountant in a stored list
- * (app_discount_request_may_propose, 0157), so the registry refuses it and never reads looser.
+ * (app_discount_request_may_propose, 0158), so the registry refuses it and never reads looser.
  */
 export const DISCOUNT_REQUEST_ROLES = [
   "owner",
@@ -577,7 +577,7 @@ export const TENANT_SETTINGS = {
    * Defaults row 65 (#147): who may propose a manual discount on an enrolment ("Đề xuất giảm
    * giá"); the owner decides it. Sales, when listed, only on the enrolments credited to them
    * (discount_request_guard via app_discount_request_may_propose, 0151). Not the accountant
-   * (#487, 0157: DISCOUNT_REQUEST_ROLES).
+   * (#487, 0158: DISCOUNT_REQUEST_ROLES).
    */
   "discounts.request_roles": {
     kind: "role_list",
@@ -610,16 +610,16 @@ export const TENANT_SETTINGS = {
     default: 0,
   },
   /**
-   * Defaults row 400 (#488): may someone other than the owner decide (approve or decline) a manual
+   * Defaults row 402 (#488): may someone other than the owner decide (approve or decline) a manual
    * discount request they proposed themselves? Off by default: a branch manager's own request goes
    * to the owner (or to another branch manager of the branch within discounts.manager_approve_max_vnd).
    * The owner always decides their own requests. Read by discount_request_guard through
-   * app_discount_allow_self_approval (0157); 42501 discount_request_self_approval when refused.
+   * app_discount_allow_self_approval (0158); 42501 discount_request_self_approval when refused.
    */
   "discounts.allow_self_approval": {
     kind: "boolean",
     group: "tuition",
-    defaultsRow: 400,
+    defaultsRow: 402,
     scope: "center",
     managerVisible: true,
     usedBy: [488],
@@ -743,6 +743,23 @@ export const TENANT_SETTINGS = {
     max: 28,
     nullable: false,
     default: 1,
+  },
+  /**
+   * Defaults row 400 (#414, a guess): besides the owner (always), which pay readers see the
+   * per-teacher breakdown of Reports → Pay and commission. Read by app_pay_report_people (0157),
+   * which refuses the others (42501 pay_report_people_role); an invalid stored value reads as the
+   * default. Sales and teachers are never pay readers, so they are not options.
+   */
+  "pay.report_people_roles": {
+    kind: "role_list",
+    group: "schedule",
+    defaultsRow: 400,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [414],
+    db: "sql",
+    options: ["branch_manager", "accountant", "hr"],
+    default: ["branch_manager", "accountant", "hr"],
   },
 
   // ----- Student care ---------------------------------------------------------------------------
@@ -980,6 +997,23 @@ export const TENANT_SETTINGS = {
     db: "sql",
     options: ["proportional", "none"],
     default: "proportional",
+  },
+  /**
+   * Defaults row 400 (#414, a guess): besides the owner (always), which commission readers see the
+   * per-salesperson breakdown of Reports → Pay and commission. Read by app_commission_report_people
+   * (0157), which refuses the others (42501 commission_report_people_role); an invalid stored value
+   * reads as the default. HR, sales and teachers never read the commission section: not options.
+   */
+  "commission.report_people_roles": {
+    kind: "role_list",
+    group: "sales",
+    defaultsRow: 400,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [414],
+    db: "sql",
+    options: ["branch_manager", "accountant"],
+    default: ["branch_manager", "accountant"],
   },
   /**
    * Defaults row 10 (#149 AC2, a guess): what the referring family gets when the referred student

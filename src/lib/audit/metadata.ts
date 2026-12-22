@@ -130,6 +130,21 @@ const PAY_COMMISSION_REPORT_EXPORT_METADATA = {
 } satisfies MetadataShape;
 
 /**
+ * pay_report.people_viewed / commission_report.people_viewed (#414): one entry per section shown
+ * and per branch of the report (entity = the branch). Never amounts, names or people's ids.
+ */
+const PAY_COMMISSION_REPORT_PEOPLE_METADATA = {
+  /** First month of the range, `YYYY-MM`. */
+  month: MONTH,
+  /** Last month of the range, `YYYY-MM`. */
+  toMonth: MONTH,
+  /** People ranked in the section's panel (over all the report's branches; 0 allowed). */
+  rows: COUNT,
+  /** Branches the report covered; one entry per branch, the branch is the entry's entity. */
+  branchCount: COUNT,
+} satisfies MetadataShape;
+
+/**
  * A tenant setting value in an audit entry (issue #78): a whole number, a boolean, null ("no
  * limit"), a short code-like string (formats, enum values) or a short list of those. Strings
  * that the sanitiser would drop (spaces, non-ASCII) are not stored; saveCenterRules() then
@@ -1435,6 +1450,9 @@ export const AUDIT_METADATA_SCHEMAS = {
   // Pay and commission report exports (#170, migration 0099): months and counts only.
   "pay_report.exported": PAY_COMMISSION_REPORT_EXPORT_METADATA,
   "commission_report.exported": PAY_COMMISSION_REPORT_EXPORT_METADATA,
+  // Per-person breakdown of the same report (#414, migration 0157): months and counts only.
+  "pay_report.people_viewed": PAY_COMMISSION_REPORT_PEOPLE_METADATA,
+  "commission_report.people_viewed": PAY_COMMISSION_REPORT_PEOPLE_METADATA,
   // One-off session changes (#101, migration 0104): ids, UTC instants and codes; never the reason
   // note, a class or person name. Entity = the class_session; `changeId` = its schedule_change row.
   "class_session.moved": {
@@ -1887,7 +1905,7 @@ export const AUDIT_METADATA_SCHEMAS = {
   },
   "discount_request.declined": { enrolmentId: z.uuid(), requestedAmountVnd: VND },
   "discount_request.withdrawn": { enrolmentId: z.uuid(), requestedAmountVnd: VND },
-  // 0157 (#489): ids only (the closing caller may be a role that reads no request amount).
+  // 0158 (#489): ids only (the closing caller may be a role that reads no request amount).
   "discount_request.closed": { enrolmentId: z.uuid() },
   // Data export (0152, #181): counts and sizes only; never a table's content or a file name.
   "data_export.requested": {},

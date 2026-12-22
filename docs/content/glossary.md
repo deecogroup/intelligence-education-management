@@ -451,6 +451,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `approvePayStatement` | Duyệt phiếu lương | Chốt lương, Khóa phiếu | Approves the draft parts of a teacher's statement that the approver holds (a branch's part by the owner, accountant or HR of that branch, defaults row 211). The part is then locked and the teacher sees it. "Duyệt kỳ lương" approves the period once every statement is approved (#143). |
 | `myPay` | Lương của tôi | Lương cá nhân | The teacher's own approved pay statements on the phone (#143). |
 | `provisional` | Tạm tính | Dự kiến, Chưa chốt | Marks a pay or commission amount that is not approved yet (draft statements, commission not yet on a statement); never added to approved totals (#170, defaults row 240). |
+| `peopleRest` | Còn lại ({count} giáo viên / tư vấn viên) | Khác, Others | Last row of a per-person ranked list (pay by teacher, commission by salesperson) that sums everyone after the top 6; shown only with 8 or more people (with 7 or fewer all are listed). "Còn lại" = the remainder, not "other people". "Xem tất cả" opens the folded table with every person (#414). |
 | `payCommissionReport` | Lương và hoa hồng | | Reports > Finance entry and screen: approved pay and commission per month and branch (#170). |
 | `fullTime` / `partTime` | Toàn thời gian / Bán thời gian | | |
 | `employmentType` | Hình thức làm việc | Loại hợp đồng | Teacher profile: full time or part time. |

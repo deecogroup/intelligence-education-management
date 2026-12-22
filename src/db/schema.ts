@@ -3007,7 +3007,7 @@ export const LEAVE_REASON_MAX = 1000;
  * - `discount_request.proposed` (#147, migration 0151): a manual discount was proposed, to every
  *   active owner but the proposer; `discount_request.approved` / `discount_request.declined`: the
  *   request was decided, to the proposer unless they decided it themselves; entity = the
- *   `discount_request` (read under its own policies). `discount_request.closed` (#489, 0157).
+ *   `discount_request` (read under its own policies). `discount_request.closed` (#489, 0158).
  */
 export const NOTIFICATION_KINDS = [
   "leave.requested",
@@ -3022,7 +3022,7 @@ export const NOTIFICATION_KINDS = [
   "discount_request.approved",
   "discount_request.declined",
   /**
-   * 0157 (#489): a waiting request was closed because its enrolment ended, to the proposer unless
+   * 0158 (#489): a waiting request was closed because its enrolment ended, to the proposer unless
    * they ended the enrolment themselves. Entity = the `discount_request`.
    */
   "discount_request.closed",
@@ -6554,7 +6554,7 @@ export type VoucherStatus = (typeof VOUCHER_STATUSES)[number];
 /** Stored upper-case (voucher_guard upper-cases and trims on insert): 3-32 of A-Z, 0-9 and inner "-". */
 export const VOUCHER_CODE_PATTERN = "^[A-Z0-9][A-Z0-9-]{1,30}[A-Z0-9]$";
 /**
- * `closed` (#489, migration 0157): set by the database, never by a person, when the request's
+ * `closed` (#489, migration 0158): set by the database, never by a person, when the request's
  * enrolment stops being active (finished, cancelled, transferred, ended by a refund or a branch
  * move) while the request waits. `decided_by` is the user whose action ended the enrolment (NULL
  * for a system job); no amount, no note.
@@ -6848,7 +6848,7 @@ export const enrolmentGift = pgTable(
  * enrolment_price revision with a manual `enrolment_discount` line and records it in
  * `price_revision`, in the same transaction. Who proposes and whether branch managers decide small
  * amounts are tenant settings (`discounts.request_roles`, `discounts.manager_approve_max_vnd`).
- * Since 0157: someone other than the owner never decides their own request unless
+ * Since 0158: someone other than the owner never decides their own request unless
  * `discounts.allow_self_approval` (#488), and a waiting request is `closed` by the database when its
  * enrolment ends (#489).
  * Append-only apart from the decision; removed only with its enrolment.
