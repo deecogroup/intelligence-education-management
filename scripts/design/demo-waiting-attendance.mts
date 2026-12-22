@@ -1,6 +1,8 @@
 // Design-only pages for two proposed changes, shown in the clickable demo (ADR 0015) BEFORE the real app is touched:
-//   #395 item 4  "Danh sách chờ" of a class that is no longer "Chờ mở lớp": no "Thêm vào danh sách chờ" and no "Mời ghi danh",
-//                only "Rút khỏi danh sách chờ" on each entry (withdrawing stays allowed in any class status).
+//   #395 item 4  "Danh sách chờ" of a class that is no longer "Chờ mở lớp". Today the app hides "Thêm vào danh sách chờ",
+//                "Mời ghi danh" AND the withdraw button (canEdit is false unless the class is planned) and shows a note.
+//                Proposed: still no add and no offer, but "Rút khỏi danh sách chờ" is available on each entry (the service
+//                already allows withdrawing in any class status).
 //   #422 item 6  Attendance sheet: when correcting an old make-up mark is blocked because the make-up credit was booked
 //                into another lesson (error `attendance.makeup_moved`), the sheet highlights that student's row and says who
 //                and what to do. Saving stays all-or-nothing.
@@ -45,6 +47,8 @@ const COPY = {
   offerBadge: "Đã mời ghi danh",
   addedOn: "Thêm ngày {date}",
   // New note for a class that is not "Chờ mở lớp" but still has entries (replaces the old note "notPlanned" there).
+  // The note the app shows today (messages/vi.json waitingList.notPlanned).
+  oldNote: "Lớp không còn ở trạng thái “Chờ mở lớp” nên không thêm học viên vào danh sách chờ được.",
   closedNote: "Lớp đang ở trạng thái “{status}” nên không thêm học viên hay mời ghi danh từ danh sách chờ được. Bạn vẫn rút học viên khỏi danh sách chờ được.",
   dialogTitle: "Rút {name} khỏi danh sách chờ?",
   dialogBody: "Mã học viên {code}. Nếu thêm lại, học viên sẽ đứng ở cuối danh sách.",
@@ -62,9 +66,10 @@ const COPY = {
   // The current message: generic, at the top of the page, no row marked.
   oldError: "Lượt học bù của buổi này đã được xếp sang buổi khác nên chưa sửa được điểm danh. Vui lòng nhờ nhân viên văn phòng xem lại lịch học bù.",
   newErrorTitle: "Chưa lưu được điểm danh. Không có thay đổi nào được lưu.",
-  newErrorBody: "Lượt học bù của {name} đã được xếp vào buổi học khác nên chưa sửa được điểm danh của bạn này.",
+  newErrorBody: "Lượt học bù của {name} đã được xếp vào buổi học khác nên chưa sửa được điểm danh của học viên này.",
   newErrorFix1: "Đặt lại điểm danh của {name} như cũ để lưu các thay đổi còn lại.",
   newErrorFix2: "Muốn sửa điểm danh của {name}: nhờ nhân viên văn phòng hủy lịch học bù đã xếp, rồi sửa lại.",
+  newErrorTaught: "Nếu buổi học bù đã xếp đó đã diễn ra, lịch học bù không hủy được nữa. Khi đó, vui lòng nhờ nhân viên văn phòng xem lại lượt học bù của {name}.",
   rowWhy: "Học bù đã xếp sang buổi học khác nên chưa đổi được. Đặt lại như cũ để lưu.",
   putBack: "Đặt lại như cũ",
   putBackLabel: "Đặt lại điểm danh của {name} như cũ",
@@ -143,11 +148,10 @@ function waiting(ctx: Ctx, o: { after: boolean; status: keyof typeof COPY.classS
     const self = ctx.href(PAGES.find((p) => p.dir === ctx.dir && p.id === ctx.current)!);
     const acts = o.after
       ? `<a class="btn btn-sm btn-outline-danger" href="${o.dialog ? self : ctx.href(PAGES.find((p) => p.id === "after-dialog")!)}" aria-label="${esc(fmt(COPY.withdrawLabel, { name: e.name }))}">${esc(COPY.withdraw)}</a>`
-      : `${e.offered ? "" : `<a class="btn btn-sm" href="${self}">${esc(COPY.offer)}</a>`}<a class="btn btn-sm btn-outline-danger" href="${self}" aria-label="${esc(fmt(COPY.withdrawLabel, { name: e.name }))}">${esc(COPY.withdraw)}</a>`;
-    return `<li class="wa-item"><span class="wa-pos">${i + 1}.</span><div><div class="who">${esc(e.name)}${offered}</div><div class="small muted">${esc(e.code)} · ${esc(fmt(COPY.addedOn, { date: e.date }))}</div></div><span></span><div class="acts">${acts}</div></li>`;
+      : "";
+    return `<li class="wa-item"><span class="wa-pos">${i + 1}.</span><div><div class="who">${esc(e.name)}${offered}</div><div class="small muted">${esc(e.code)} · ${esc(fmt(COPY.addedOn, { date: e.date }))}</div></div><span></span>${acts ? `<div class="acts">${acts}</div>` : ""}</li>`;
   }).join("");
-  const addBtn = o.after ? "" : `<a class="btn btn-primary" href="${ctx.href(PAGES.find((p) => p.dir === ctx.dir && p.id === ctx.current)!)}">${esc(COPY.add)}</a>`;
-  const note = o.after ? `<p class="notice notice-info" role="note">${esc(fmt(COPY.closedNote, { status: statusText }))}</p>` : "";
+  const note = `<p class="notice notice-info" role="note">${esc(o.after ? fmt(COPY.closedNote, { status: statusText }) : COPY.oldNote)}</p>`;
   const dialog = o.dialog
     ? `<div class="wa-scrim"><div class="wa-dialog" role="dialog" aria-modal="true" aria-labelledby="wd-t"><h2 id="wd-t">${esc(fmt(COPY.dialogTitle, { name: ENTRIES[1].name }))}</h2>
 <p class="small muted">${esc(fmt(COPY.dialogBody, { code: ENTRIES[1].code }))}</p>
@@ -156,7 +160,7 @@ function waiting(ctx: Ctx, o: { after: boolean; status: keyof typeof COPY.classS
   const body = `${tag(o.after)}
 <div class="stack-sm"><div class="wa-head"><h1>${esc(fmt(COPY.classTitle, { code: "GT-D (Mẫu)" }))} <span class="chip chip-none">${esc(statusText)}</span></h1></div><p class="small muted">${esc(fmt(COPY.classSub, { course: "Giao tiếp B1 (Mẫu)", branch: "Chi nhánh 1" }))}</p></div>
 <nav class="wa-tabs" aria-label="${esc(COPY.classTitle.replace("{code}", "GT-D (Mẫu)"))}">${tabs}</nav>
-<div class="wa-head"><h2>${esc(COPY.waitTitle)} · ${esc(fmt(COPY.waitCount, { count: ENTRIES.length }))}</h2><div class="wa-actions">${addBtn}</div></div>
+<div class="wa-head"><h2>${esc(COPY.waitTitle)} · ${esc(fmt(COPY.waitCount, { count: ENTRIES.length }))}</h2></div>
 ${note}
 <section class="card" aria-label="${esc(COPY.waitTitle)}"><ul class="wa-list">${items}</ul></section>${dialog}`;
   return shell(ctx, `${COPY.waitTitle} · ${statusText}`, "Lớp học", body);
@@ -183,13 +187,15 @@ function sheet(ctx: Ctx, o: { after: boolean }): string {
   const err = o.after
     ? `<div class="notice notice-danger wa-notice" role="alert"><strong>${esc(COPY.newErrorTitle)}</strong><p>${esc(fmt(COPY.newErrorBody, { name: blocked.name }))}</p>
 <ul><li>${esc(fmt(COPY.newErrorFix1, { name: blocked.name }))}</li><li>${esc(fmt(COPY.newErrorFix2, { name: blocked.name }))}</li></ul>
+<p class="small">${esc(fmt(COPY.newErrorTaught, { name: blocked.name }))}</p>
 <div><a class="btn btn-sm" href="#row-2">${esc(fmt(COPY.goToRow, { name: blocked.name }))}</a></div></div>`
-    : `<div class="notice notice-danger" role="alert">${esc(COPY.oldError)}</div>`;
+    : `<div class="notice notice-danger wa-save-error" role="alert">${esc(COPY.oldError)}</div>`;
   const body = `${tag(o.after)}
 <div class="stack-sm"><h1>${esc(COPY.sheetTitle)}</h1><p class="small muted">${esc(fmt(COPY.sheetSub, { code: "GT-C (Mẫu)", n: 6, date: "14/12/2026" }))}</p></div>
 <p class="notice notice-info">${esc(COPY.afterWindow)}</p>
-${err}
+${o.after ? err : ""}
 <section class="card" aria-label="${esc(COPY.sheetTitle)}"><ul class="wa-sheet">${rows}</ul>
+${o.after ? "" : err}
 <div class="wa-save"><span class="small muted">${esc(fmt(COPY.progress, { marked: SHEET.length, total: SHEET.length }))}</span><a class="btn btn-primary" href="${self}">${esc(COPY.save)}</a></div></section>`;
   return shell(ctx, COPY.sheetTitle, "Lớp học", body);
 }
@@ -197,12 +203,12 @@ ${err}
 // ---------------------------------------------------------------- page list
 
 export const PAGES: PageDef[] = [
-  { id: "before", dir: WAITING_DEMO_DIR, label: "Danh sách chờ, lớp đã kết thúc: trước (còn nút thêm và mời)", html: (c) => waiting(c, { after: false, status: "finished" }) },
+  { id: "before", dir: WAITING_DEMO_DIR, label: "Danh sách chờ, lớp đã kết thúc: trước (không có nút nào, chỉ có ghi chú)", html: (c) => waiting(c, { after: false, status: "finished" }) },
   { id: "after", dir: WAITING_DEMO_DIR, label: "Danh sách chờ, lớp đã kết thúc: sau (chỉ rút khỏi danh sách chờ)", html: (c) => waiting(c, { after: true, status: "finished" }) },
   { id: "after-open", dir: WAITING_DEMO_DIR, label: "Danh sách chờ, lớp đã mở: sau", html: (c) => waiting(c, { after: true, status: "open" }) },
   { id: "after-cancelled", dir: WAITING_DEMO_DIR, label: "Danh sách chờ, lớp đã hủy: sau", html: (c) => waiting(c, { after: true, status: "cancelled" }) },
   { id: "after-dialog", dir: WAITING_DEMO_DIR, label: "Danh sách chờ: hộp thoại xác nhận rút", html: (c) => waiting(c, { after: true, status: "finished", dialog: true }) },
-  { id: "before", dir: ATTENDANCE_DEMO_DIR, label: "Điểm danh, học bù đã xếp sang buổi khác: trước (thông báo chung)", html: (c) => sheet(c, { after: false }) },
+  { id: "before", dir: ATTENDANCE_DEMO_DIR, label: "Điểm danh, học bù đã xếp sang buổi khác: trước (thông báo chung, trên nút lưu)", html: (c) => sheet(c, { after: false }) },
   { id: "after", dir: ATTENDANCE_DEMO_DIR, label: "Điểm danh, học bù đã xếp sang buổi khác: sau (tô dòng, nêu tên)", html: (c) => sheet(c, { after: true }) },
 ];
 

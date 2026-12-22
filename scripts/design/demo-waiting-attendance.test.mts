@@ -35,7 +35,11 @@ describe("waiting list and attendance design pages (#395, #422)", () => {
       expect(html).not.toContain(">Mời ghi danh<");
       expect(html.match(/>Rút khỏi danh sách chờ</g)).toHaveLength(3);
     }
-    expect(pages[`${WAITING_DEMO_DIR}/before.html`]).toContain(">Mời ghi danh<");
+    const before = pages[`${WAITING_DEMO_DIR}/before.html`];
+    expect(before).not.toContain(">Mời ghi danh<");
+    expect(before).not.toContain("Thêm vào danh sách chờ<");
+    expect(before).not.toContain(">Rút khỏi danh sách chờ<");
+    expect(before).toContain("không thêm học viên vào danh sách chờ được");
   });
 
   it("the attendance page names the blocked student and marks the row", () => {

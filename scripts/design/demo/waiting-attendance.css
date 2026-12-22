@@ -38,3 +38,5 @@
 .wa-save { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; padding: .75rem 1rem; border-top: 1px solid var(--border); background: var(--card); }
 .wa-notice { display: flex; flex-direction: column; gap: .5rem; }
 .wa-notice ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .25rem; }
+.wa-save-error { margin: .75rem 1rem 0; }
+@media (max-width: 860px) { .cd .btn-sm { min-height: var(--touch); } }
