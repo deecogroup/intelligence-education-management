@@ -78,7 +78,7 @@ const placesOf = (tenantId: string, a = "ss"): SQL => {
 const cancelledForClosure = (tenantId: string, a = "ss"): SQL =>
   sql`coalesce((select sc.reason_code = 'center_closed' from schedule_change sc
                  where sc.tenant_id = ${tenantId}::uuid and sc.class_session_id = ${sql.raw(a)}.id and sc.kind = 'cancelled'
-                 order by sc.changed_at desc, sc.id desc limit 1), false)`;
+                 order by sc.changed_at desc, sc.seq desc limit 1), false)`;
 
 /**
  * Per month and branch, for the owner's teaching overview (defaults rows 391, 392, 394); see the types for each count. Four grouped
