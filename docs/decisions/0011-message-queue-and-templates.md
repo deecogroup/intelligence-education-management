@@ -1179,3 +1179,23 @@ rows.
   (after `tenant`); it has forced RLS like every other table, so the suite's rules still hold.
 - Staff emails (invitation, password reset, owner summary) are `staff_message` rows (§9), never
   `message` rows; the message log does not show them.
+
+## Merged parents and the inbound Zalo webhook (#529, follow-up of #493)
+
+Migration 0159 refuses (SQLSTATE 23514, constraint `guardian_merged_target` or `student_merged_target`)
+any row that names a merged parent or student, including `inbound_message.matched_guardian_id`
+and `message` rows. A merge can commit between the moment the webhook looks the parent up and the
+moment it writes the row. When the inbound Zalo webhook (week 4) is built it must therefore:
+
+- Treat that refusal as "the parent was just merged", never as a failure of the message. Recognise it
+  with `isMergedRecordRefusal()` in `src/lib/sql/merged-record.ts` (it sees through wrapped driver errors).
+- Roll back the failed statement (savepoint), then either retry the lookup once, which now finds
+  the kept parent (a merged parent has no phone, so the phone no longer matches it), or store the
+  message unmatched (`matched_guardian_id` NULL) so that staff can link it. The message is never dropped,
+  and the webhook still answers Zalo with a success so Zalo does not redeliver it.
+- Never put the kept parent's id in a log line or in an answer to Zalo.
+
+Staff-facing writes need nothing of the kind: `handleStaffAction` and `handleStaffRoute` answer the same
+refusal with `record_merge.record_merged` ("Hồ sơ này đã được gộp vào hồ sơ khác. Hãy mở hồ sơ còn lại.").
+Jobs (the queue worker, reminders) keep the rule of defaults row 403: the job's transaction rolls back and
+its retry reads the kept record.
