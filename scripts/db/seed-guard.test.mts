@@ -10,6 +10,9 @@ describe("assertFakeSeedAllowed", () => {
     }
     expect(() => assertFakeSeedAllowed("postgres:///iem", {})).not.toThrow();
     expect(() => assertFakeSeedAllowed("postgres:///iem?host=/var/run/postgresql", {})).not.toThrow();
+    expect(() => assertFakeSeedAllowed("postgres://u:p@%2Fvar%2Frun%2Fpostgresql/iem", {})).not.toThrow();
+    expect(() => assertFakeSeedAllowed("postgres:///iem", { PGHOST: "/var/run/postgresql" })).not.toThrow();
+    expect(() => assertFakeSeedAllowed("postgres:///iem", { PGHOST: "localhost" })).not.toThrow();
   });
 
   it("refuses any other host, without echoing the URL's password", () => {
@@ -17,7 +20,15 @@ describe("assertFakeSeedAllowed", () => {
       expect(() => assertFakeSeedAllowed(url(host), {})).toThrow(/Refusing to seed/);
     }
     expect(() => assertFakeSeedAllowed(url("10.0.0.4"), {})).not.toThrow(/pw/);
-    expect(() => assertFakeSeedAllowed("postgres://u@localhost/iem?host=staging.example.com", {})).toThrow(/Refusing/);
+    // The driver ignores ?host=, so it must not make a remote URL look local (and vice versa).
+    expect(() => assertFakeSeedAllowed("postgres://u:p@remote.example/iem?host=localhost", {})).toThrow(/remote\.example/);
+    expect(() => assertFakeSeedAllowed("postgres://u:p@remote.example/iem?host=/var/run/postgresql", {})).toThrow(/Refusing/);
+    expect(() => assertFakeSeedAllowed("postgres://u@localhost/iem?host=staging.example.com", {})).not.toThrow();
+    // Several hosts: all must be local.
+    expect(() => assertFakeSeedAllowed("postgres://u:p@localhost,remote.example/iem", {})).toThrow(/remote\.example/);
+    expect(() => assertFakeSeedAllowed("postgres://u:p@localhost:5432,db:5433/iem", {})).not.toThrow();
+    // Socket-style URL: the driver takes the host from PGHOST.
+    expect(() => assertFakeSeedAllowed("postgres:///iem?host=localhost", { PGHOST: "remote.example" })).toThrow(/Refusing/);
     expect(() => assertFakeSeedAllowed("postgres:///iem", { PGHOST: "staging.example.com" })).toThrow(/Refusing/);
     expect(() => assertFakeSeedAllowed("not a url", {})).toThrow(/cannot be parsed/);
   });
@@ -30,5 +41,7 @@ describe("assertFakeSeedAllowed", () => {
   it("reads the host from the URL", () => {
     expect(databaseHost(url("Db:5432"))).toBe("db");
     expect(databaseHost(url("[::1]:5432"))).toBe("::1");
+    expect(databaseHost("postgres://u:p@remote.example/iem?host=localhost")).toBe("remote.example");
+    expect(databaseHost("postgres:///iem?host=localhost", "remote.example")).toBe("remote.example");
   });
 });
