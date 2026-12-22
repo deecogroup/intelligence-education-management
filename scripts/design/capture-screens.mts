@@ -240,12 +240,15 @@ const flows: Flow[] = [
     },
   },
   {
-    // Weekly calendar (#140, FEATURE_WEEKLY_CALENDAR=on): the room view of the current week of the first branch.
+    // Weekly calendar (#140, FEATURE_WEEKLY_CALENDAR=on): the teacher view of next week at the first branch, the week the
+    // "leave" flow above filed and approved a leave for, so the "Nghỉ" blocks of #375 show (run `--only=leave` first; without
+    // it the same screen shows no "Nghỉ" block).
     name: "calendar",
     names: ["staff-weekly-calendar"],
     async run({ page, shot }) {
       await staffSignIn(page, "owner");
-      await page.goto(url("/staff/schedule"));
+      const nextWeek = new Date(Date.now() + 7 * 3600_000 + 7 * 86400_000).toISOString().slice(0, 10);
+      await page.goto(url(`/staff/schedule?view=teacher&week=${nextWeek}`));
       await page.getByTestId("calendar-views").waitFor();
       await shot("staff-weekly-calendar");
     },
