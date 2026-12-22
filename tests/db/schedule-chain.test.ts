@@ -580,14 +580,14 @@ describe("attendance window (#41, defaults row 22)", () => {
 
 describe("portal timetable (#44)", () => {
   const anon = () => anonymousContext(A.id);
-  /** Place the portal child in C1, give C1 a session tomorrow (and a cancelled one), name teacher 1. */
+  /** Place the portal child in C1, give C1 a session tomorrow at 02:00 UTC (the seed only uses daytime/evening slots, so no clash at any run time) (and a cancelled one), name teacher 1. */
   async function fixture(tx: Tx) {
     await tx.execute(addToClass(C1.id, childEnrolment, "2026-11-02"));
     await tx.execute(sql`update teacher set display_name = 'Cô Mẫu' where id = ${T1.id}`);
     const [next] = await rows<{ id: string }>(
       tx,
       sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, teacher_id, room_id)
-          values (${A.id}, ${B1}, ${C1.id}, 98, now() + interval '1 day', now() + interval '1 day 90 minutes', ${T1.id}, ${C1.roomId})
+          values (${A.id}, ${B1}, ${C1.id}, 98, date_trunc('day', now() at time zone 'UTC') at time zone 'UTC' + interval '1 day 2 hours', date_trunc('day', now() at time zone 'UTC') at time zone 'UTC' + interval '1 day 3 hours 30 minutes', ${T1.id}, ${C1.roomId})
           returning id`,
     );
     const [cancelled] = await rows<{ id: string }>(
