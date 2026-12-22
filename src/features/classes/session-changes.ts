@@ -830,9 +830,8 @@ const listQuery = z.strictObject({
 });
 
 /**
- * The schedule change log of the branches in a period, by `changed_at` (a replacement after its
- * cancellation) then id: for the class
- * detail history and for the parent messages (#139). Needs read access to classes at each branch;
+ * The schedule change log of the branches in a period, by `changed_at` then `seq` (the
+ * order the rows were written, so a replacement follows its cancellation): for the class detail history and for the parent messages (#139). Needs read access to classes at each branch;
  * row security narrows a teacher to the rows that name them.
  */
 export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unknown, opts: { newest?: number } = {}): Promise<ScheduleChangeView[]> {
@@ -850,11 +849,11 @@ export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unk
         input.classId ? eq(scheduleChange.classId, input.classId) : undefined,
       ),
     );
-  // A cancellation and its replacement share changed_at (one transaction): the replacement last.
+  // Changes of one transaction share changed_at (a cancellation and its replacement): seq keeps their order.
   // With `newest: n` only the n newest rows are read (newest first in SQL), then put back in the oldest-first order.
   const rows = opts.newest
-    ? (await base.orderBy(desc(scheduleChange.changedAt), desc(sql`${scheduleChange.replacesChangeId} is not null`), desc(scheduleChange.id)).limit(opts.newest)).reverse()
-    : await base.orderBy(asc(scheduleChange.changedAt), asc(sql`${scheduleChange.replacesChangeId} is not null`), asc(scheduleChange.id));
+    ? (await base.orderBy(desc(scheduleChange.changedAt), desc(scheduleChange.seq)).limit(opts.newest)).reverse()
+    : await base.orderBy(asc(scheduleChange.changedAt), asc(scheduleChange.seq));
   return rows.map((r) => ({
     id: r.id,
     classId: r.classId,

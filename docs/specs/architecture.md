@@ -8338,6 +8338,28 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: schedule notices compare room and teacher (issue #399, `drizzle/0163_schedule_notice_room_teacher.sql`)
+
+Journal idx 129, tag `0163_schedule_notice_room_teacher` (`when` 1797920000000, after
+`0162_message_channel_credential`, idx 128; snapshot `0163_snapshot.json` chained after
+`0162_snapshot.json`). Defaults rows 269, 271. No policy, grant, audit action or message text changes.
+
+- `schedule_change.seq` (bigint, identity `ALWAYS`): the insertion order, the tie-break after
+  `changed_at` wherever the log is ordered (`listScheduleChanges`, `getTeachingMonths`,
+  `app_schedule_notice_student_items`, `app_portal_session_changes`); never the random id.
+  `changed_at` stays `now()`, the transaction's start. Existing rows were numbered by `changed_at`,
+  replacements last, id. The number is internal: no contract returns it.
+- `app_schedule_notice_student_items`: a session cancelled and one added at the same times cancel
+  out only with the same room and effective teacher; otherwise one item of the added session,
+  `previous_*` from the cancelled one: `room` when the room differs (also when both do), else
+  `teacher`. The existing phrases for those kinds are used.
+- `app_portal_session_changes`: `seq` as tie-break only.
+
+Rollback restores `0133`'s two bodies and drops the column; it never refuses. In tests
+`ROLLBACK_0163` / `REAPPLY_0163` are in `tests/db/rollback-0163.ts`; `ROLLBACK_0162` runs
+`ROLLBACK_0163` first and `REAPPLY_0162` re-applies it last, so every older chain does too. Tests:
+`tests/db/schedule-notices.test.ts`, `tests/db/session-changes-service.test.ts`.
+
 ### Migrated: provider login of a message channel (issue #81, `drizzle/0162_message_channel_credential.sql`, ADR `0020`)
 
 Journal idx 128, tag `0162_message_channel_credential` (`when` 1797840000000, after
@@ -10225,6 +10247,9 @@ moveStudentToClass(deps: RosterDeps, ctx, raw): Promise<Result<{ classEnrolmentI
 Rules (defaults rows 256-260):
 - Targets: classes of the same branch and course, status `planned` or `open`, not the current one,
   without a regular place of this enrolment (the #39 key allows one per class ever, row 257).
+- The old class must be `planned` or `open` too (#380, row 408): preview, save and
+  `listMoveTargets` answer `classes.class_closed` for a finished or cancelled one. Removing a
+  student from a class (#39) stays allowed in any status.
 - `movedOn`: default the later of today and the target's start date; at least the day after the old
   place's `joined_on` (`classes.move_before_joined`), after the last day with attendance in the old
   class (`classes.left_before_attendance`, meta date), within the target's `joinedDateBounds` by role
@@ -14524,13 +14549,15 @@ told and the newest gathered change:
 - *Told*: a notice whose message to the student (any recipient row) is `sending` or `sent`. A
   session's chain = its gathered changes after the newest change of a told notice; *before* = state
   before the chain's first change, *after* = state after its last change (changes not yet gathered
-  wait for the next notice). Changes are ordered by `changed_at`, then id: two changes of one
-  session in one transaction have no order (no service writes that).
+  wait for the next notice). Changes are ordered by `changed_at`, then `seq` (insertion order,
+  `0163`), so two changes of one session in one transaction keep the order they were written in.
 - *Kind*: `cancelled` (existed, now cancelled), `added` (added or replacement session that did not
   exist), `moved` (start or end differs; room and teacher may differ too), `room` (same times),
   `teacher` (same times and room; `coalesce(substitute, teacher)` differs). Nothing when before =
   after (an undo). A `cancelled` and an `added` session of the same class at exactly the same times
-  cancel out (closure removed and the session put back, #102).
+  cancel out (closure removed and the session put back, #102) when room and teacher
+  (`coalesce(substitute, teacher)`) are the same too; otherwise they are one `room` or `teacher`
+  item of the added session (`0163`, #399).
 - *Roster*: a place of the student in the session's class on the session's local day (after, or
   before for a cancelled one), enrolment not paused that day (0054). Trial and make-up places count.
 - *Horizon* (AC2): the later of before/after starts after `at`, the earlier is at most
