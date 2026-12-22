@@ -33,25 +33,6 @@ export async function workerHeartbeatAgeSeconds(db: Db = getDb()): Promise<numbe
   return age === null || age === undefined ? null : Math.max(0, Number(age));
 }
 
-/**
- * `ANALYZE` each table (planner statistics), one statement per table outside any transaction, so
- * one refusal (the app role must own the table or hold MAINTAIN) does not stop the others.
- * Never throws: returns the tables it could not analyze. Names are checked (lower-case snake
- * case) because ANALYZE takes an identifier, not a parameter.
- */
-export async function analyzeTables(tables: readonly string[], db: Db = getDb()): Promise<string[]> {
-  const failed: string[] = [];
-  for (const table of tables) {
-    try {
-      if (!/^[a-z][a-z0-9_]*$/.test(table)) throw new Error("bad table name");
-      await db.execute(sql.raw(`analyze "${table}"`));
-    } catch {
-      failed.push(table);
-    }
-  }
-  return failed;
-}
-
 export type QueueSnapshot = {
   /** Jobs per queue and state (all states pg-boss keeps, so the table is small and bounded). */
   jobs: { queue: string; state: string; count: number }[];

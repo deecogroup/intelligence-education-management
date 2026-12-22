@@ -8,6 +8,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ROLLBACK_0159, REAPPLY_0159, DOWN_0159, UP_0159 } from "./rollback-0159";
 import { DOWN_0160, REAPPLY_0160, ROLLBACK_0160, UP_0160 } from "./rollback-0160";
+import { REAPPLY_0161, ROLLBACK_0161 } from "./rollback-0161";
 
 const FN = "app_earned_tuition_inputs_months";
 type State = { body: string; definer: boolean; volatility: string; config: string[]; owner: string; acl: string };
@@ -65,9 +66,9 @@ describe("0160: earned months read each class session once", () => {
     expect(out!.up).toEqual(out!.before);
   });
 
-  it("is the newest: ROLLBACK_0159 runs it first and REAPPLY_0159 re-applies it last", () => {
-    expect(ROLLBACK_0160).toBe(DOWN_0160);
-    expect(REAPPLY_0160).toBe(UP_0160);
+  it("ROLLBACK_0160 runs 0161 first; ROLLBACK_0159 runs 0160 first and REAPPLY_0159 re-applies it last", () => {
+    expect(ROLLBACK_0160).toBe(`${ROLLBACK_0161}\n${DOWN_0160}`);
+    expect(REAPPLY_0160).toBe(`${UP_0160}\n${REAPPLY_0161}`);
     expect(ROLLBACK_0159).toBe(`${ROLLBACK_0160}\n${DOWN_0159}`);
     expect(REAPPLY_0159).toBe(`${UP_0159}\n${REAPPLY_0160}`);
   });

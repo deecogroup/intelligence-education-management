@@ -6,16 +6,18 @@ export const LOCAL_SEED_HOSTS = ["localhost", "127.0.0.1", "::1", "db"] as const
 
 /**
  * The database hosts the postgres.js driver connects to for a URL, read the way the driver reads
- * them (node_modules/postgres/src/index.js, parseOptions and parseUrl): the host part of the URL
- * (comma-separated for several), else PGHOST, else localhost. A `?host=` query parameter is NOT a
- * host to the driver (it is passed on as a connection setting), so it is ignored here too.
- * A Unix socket directory (a host with a "/") counts as local.
+ * them (node_modules/postgres/src/index.js, parseOptions and parseUrl): a comma-separated list as
+ * written, else the URL's hostname, else PGHOST, else localhost. The single host must come from
+ * the URL parser, not from the text after the first "@": a password may hold an "@". A `?host=`
+ * query parameter is NOT a host to the driver (it is passed on as a connection setting), so it is
+ * ignored here too. A Unix socket directory (PGHOST with a "/") counts as local.
  */
 export function databaseHosts(url: string, pgHost?: string): string[] {
   let authority = url.slice(url.indexOf("://") + 3).split(/[?/]/)[0];
   authority = decodeURIComponent(authority.slice(authority.indexOf("@") + 1));
-  new URL(url.replace(authority, authority.split(",")[0])); // throws on a URL that cannot be parsed (as the driver does)
-  const list = authority !== "" ? authority : pgHost || "localhost";
+  // Throws on a URL that cannot be parsed, as the driver does.
+  const parsed = new URL(url.replace(authority, authority.split(",")[0]));
+  const list = (authority.includes(",") && authority) || parsed.hostname || pgHost || "localhost";
   return list.split(",").map((entry) => {
     const item = entry.trim().toLowerCase();
     if (item.includes("/")) return "localhost";
@@ -25,9 +27,9 @@ export function databaseHosts(url: string, pgHost?: string): string[] {
   });
 }
 
-/** The first database host of a connection URL (see databaseHosts). */
-export function databaseHost(url: string, pgHost?: string): string {
-  return databaseHosts(url, pgHost)[0];
+/** The first host of a connection URL that is not this machine or the compose service, if any. */
+export function remoteDatabaseHost(url: string, pgHost?: string): string | undefined {
+  return databaseHosts(url, pgHost).find((h) => !(LOCAL_SEED_HOSTS as readonly string[]).includes(h));
 }
 
 /**
@@ -36,14 +38,13 @@ export function databaseHost(url: string, pgHost?: string): string {
  */
 export function assertFakeSeedAllowed(url: string, env: Record<string, string | undefined> = process.env): void {
   if (env.ALLOW_FAKE_SEED === "1") return;
-  let hosts: string[];
+  let host: string | undefined;
   try {
-    hosts = databaseHosts(url, env.PGHOST);
+    host = remoteDatabaseHost(url, env.PGHOST);
   } catch {
     throw new Error("Refusing to seed: the database URL cannot be parsed.");
   }
   // Every host the driver may try must be local.
-  const host = hosts.find((h) => !(LOCAL_SEED_HOSTS as readonly string[]).includes(h));
   if (host === undefined) return;
   throw new Error(
     `Refusing to seed database host "${host}": the seed sets a public password on fake staff users. ` +

@@ -33,7 +33,7 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
         return result.ok ? Response.json({ counts: result.counts }) : failure(result);
       });
       // The commit transaction has finished: refresh planner statistics after a large import (#534).
-      if (response.ok) await analyzeAfterLargeImport(created);
+      if (response.ok) await analyzeAfterLargeImport(session.ctx, created);
       return response;
     } catch (e) {
       if (isForbiddenError(e)) throw e;

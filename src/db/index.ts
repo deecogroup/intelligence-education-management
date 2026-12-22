@@ -15,4 +15,4 @@ export {
 } from "./context";
 export type { Tx } from "./client";
 export * from "./schema";
-export { analyzeTables, failedMessageCount, pingDatabase, queueSnapshot, workerHeartbeatAgeSeconds, type QueueSnapshot } from "./ops";
+export { failedMessageCount, pingDatabase, queueSnapshot, workerHeartbeatAgeSeconds, type QueueSnapshot } from "./ops";

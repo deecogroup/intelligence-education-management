@@ -1,42 +1,37 @@
 import "server-only";
-import { analyzeTables } from "@/db";
-
-/** Rows created by one commit from which planner statistics are refreshed (#534). */
-export const ANALYZE_ROW_THRESHOLD = 3000;
-
-/** Tables the import commits write to (students, families, enrolments, payments, syllabus lessons). */
-export const IMPORT_ANALYZE_TABLES = [
-  "student",
-  "guardian",
-  "student_guardian",
-  "enrolment",
-  "enrolment_price",
-  "payment",
-  "payment_schedule",
-  "lead",
-  "syllabus_lesson",
-  "import_row",
-] as const;
-
-type Analyzer = (tables: readonly string[]) => Promise<string[]>;
+import { sql } from "drizzle-orm";
+import { withTenant } from "@/db";
+import type { StaffContext } from "@/lib/auth";
 
 /**
- * After a very large import commits, autovacuum has not yet analyzed the new rows and the planner
- * picks bad plans (app_earned_tuition_inputs_months took over 40 s). Run ANALYZE once the commit
- * transaction is over. Never throws and never affects the import: a failure is only logged
- * (table names, no data). Returns true when it ran.
+ * Rows created by one commit from which planner statistics are refreshed (#534). Imports are per
+ * branch and per kind, so a center's first files hold hundreds to a few thousand rows each; the
+ * refresh reads a bounded sample per table so it is quick enough to run in the request.
+ */
+export const ANALYZE_ROW_THRESHOLD = 500;
+
+/** ANALYZE of the tables an import writes; the app role may not run it directly (migration 0161). */
+async function analyzeImportTables(ctx: StaffContext): Promise<void> {
+  await withTenant(ctx, (tx) => tx.execute(sql`select app_analyze_import_tables()`));
+}
+
+/**
+ * After a large import commits, autovacuum has not yet analyzed the new rows and the planner picks
+ * bad plans (app_earned_tuition_inputs_months took over 40 s). Call it once the commit transaction
+ * is over. Never throws and never affects the import: a failure is only logged (no data).
+ * Returns true when it ran.
  */
 export async function analyzeAfterLargeImport(
+  ctx: StaffContext,
   created: number,
-  analyze: Analyzer = analyzeTables,
-  threshold = ANALYZE_ROW_THRESHOLD,
+  analyze: (ctx: StaffContext) => Promise<void> = analyzeImportTables,
 ): Promise<boolean> {
-  if (created < threshold) return false;
+  if (created < ANALYZE_ROW_THRESHOLD) return false;
   try {
-    const failed = await analyze(IMPORT_ANALYZE_TABLES);
-    if (failed.length > 0) console.warn("analyze after import failed for", failed.join(","));
+    await analyze(ctx);
+    return true;
   } catch (e) {
-    console.warn("analyze after import failed", e instanceof Error ? e.name : "unknown");
+    console.warn("analyze after import failed; the import is saved", e instanceof Error ? e.name : "unknown");
+    return false;
   }
-  return true;
 }

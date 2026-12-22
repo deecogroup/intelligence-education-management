@@ -1,28 +1,31 @@
 import { describe, expect, it, vi } from "vitest";
+import type { StaffContext } from "@/lib/auth";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/db", () => ({ analyzeTables: vi.fn() }));
+vi.mock("@/db", () => ({ withTenant: vi.fn() }));
 
-import { ANALYZE_ROW_THRESHOLD, IMPORT_ANALYZE_TABLES, analyzeAfterLargeImport } from "./analyze";
+import { ANALYZE_ROW_THRESHOLD, analyzeAfterLargeImport } from "./analyze";
+
+const ctx = { actorType: "user" } as StaffContext;
 
 describe("analyzeAfterLargeImport", () => {
   it("does nothing below the threshold", async () => {
-    const analyze = vi.fn(async () => []);
-    expect(await analyzeAfterLargeImport(ANALYZE_ROW_THRESHOLD - 1, analyze)).toBe(false);
+    const analyze = vi.fn(async () => {});
+    expect(await analyzeAfterLargeImport(ctx, ANALYZE_ROW_THRESHOLD - 1, analyze)).toBe(false);
     expect(analyze).not.toHaveBeenCalled();
   });
 
-  it("analyzes the import tables at the threshold", async () => {
-    const analyze = vi.fn(async () => []);
-    expect(await analyzeAfterLargeImport(ANALYZE_ROW_THRESHOLD, analyze)).toBe(true);
-    expect(analyze).toHaveBeenCalledWith(IMPORT_ANALYZE_TABLES);
+  it("runs at the threshold, as the staff user who imported", async () => {
+    const analyze = vi.fn(async () => {});
+    expect(await analyzeAfterLargeImport(ctx, ANALYZE_ROW_THRESHOLD, analyze)).toBe(true);
+    expect(analyze).toHaveBeenCalledExactlyOnceWith(ctx);
   });
 
-  it("logs and carries on when analyze throws or refuses a table", async () => {
+  it("logs and carries on when it fails", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await expect(analyzeAfterLargeImport(10_000, async () => { throw new Error("boom"); })).resolves.toBe(true);
-    await expect(analyzeAfterLargeImport(10_000, async () => ["student"])).resolves.toBe(true);
-    expect(warn).toHaveBeenCalledTimes(2);
+    const boom = async () => { throw new Error("boom"); };
+    await expect(analyzeAfterLargeImport(ctx, 10_000, boom)).resolves.toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 });
