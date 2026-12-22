@@ -70,7 +70,7 @@ export function createCredentialCipher(keyBase64: string, previousKeyBase64?: st
         if (version !== "v1" || extra !== undefined || !id || !iv || !tag || !body) throw new CredentialDecryptError();
         const key = keys.get(id);
         if (!key) throw new CredentialDecryptError();
-        const d = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
+        const d = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"), { authTagLength: 16 });
         d.setAAD(Buffer.from(aad, "utf8"));
         d.setAuthTag(Buffer.from(tag, "base64url"));
         return Buffer.concat([d.update(Buffer.from(body, "base64url")), d.final()]).toString("utf8");

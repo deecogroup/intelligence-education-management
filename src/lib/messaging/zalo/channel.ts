@@ -14,6 +14,8 @@ export type ZaloChannelDeps = {
   tokens: TokenManager;
   /** True only for DEPLOY_ENV=production. */
   production: boolean;
+  /** Receives lines with the message id and Zalo's error number only, never Zalo's text or a token. */
+  log?: (line: string) => void;
 };
 
 /** `0912345678` to `84912345678` (Zalo wants the country code and no plus). */
@@ -37,7 +39,7 @@ export function createZaloChannel(deps: ZaloChannelDeps): QueueChannel {
       });
   }
 
-  function toResult(r: SendResult): QueueChannelResult | "token_expired" {
+  function toResult(r: SendResult, messageId: string): QueueChannelResult | "token_expired" {
     switch (r.kind) {
       case "ok":
         // The answer has no price (ADR 0020 §7); cost tracking needs the template's price.
@@ -47,6 +49,7 @@ export function createZaloChannel(deps: ZaloChannelDeps): QueueChannel {
       case "unknown":
         return { ok: false, error: "send_unknown" };
       case "error": {
+        deps.log?.(`zalo: message ${messageId} refused with error number ${r.code}`);
         const m = mapZnsError(r.code);
         if (m.kind === "token_expired") return "token_expired";
         return m.alert ? { ok: false, error: m.error, alert: m.alert } : { ok: false, error: m.error };
@@ -69,12 +72,12 @@ export function createZaloChannel(deps: ZaloChannelDeps): QueueChannel {
       const send = senderFor(message);
       let token = await deps.tokens.getAccessToken(message.tenantId);
       if (!token.ok) return { ok: false, error: token.error };
-      let outcome = toResult(await send(token.accessToken));
+      let outcome = toResult(await send(token.accessToken), message.messageId);
       if (outcome === "token_expired") {
         // Zalo refused the token: refresh and send once more; refused again is a failed login.
         token = await deps.tokens.getAccessToken(message.tenantId, token.accessTokenEncrypted);
         if (!token.ok) return { ok: false, error: token.error };
-        outcome = toResult(await send(token.accessToken));
+        outcome = toResult(await send(token.accessToken), message.messageId);
         if (outcome === "token_expired") return { ok: false, error: "channel_auth_failed" };
       }
       return outcome;

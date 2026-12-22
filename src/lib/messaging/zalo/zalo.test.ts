@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { createCredentialCipher, credentialAad } from "../credentials/cipher";
+import { connectZaloCenter } from "../credentials/connect";
 import type { CredentialRow, CredentialStore } from "../credentials/store";
 import type { QueueChannelMessage } from "../queue/channels";
 import { createZaloChannel, zaloPhone } from "./channel";
@@ -79,7 +80,7 @@ function memoryStore(initial: Partial<CredentialRow> | null) {
   return { store: store as unknown as CredentialStore, raw: store, get row() { return row!; }, set: (p: Partial<CredentialRow>) => Object.assign(row!, p) };
 }
 
-function setup(opts: { script: Record<string, (string | Error)[]>; row?: "valid" | "expiring" | "none" | "auth_failed"; production?: boolean }) {
+function setup(opts: { script: Record<string, (string | Error)[]>; row?: "valid" | "expiring" | "none" | "auth_failed"; production?: boolean; log?: (l: string) => void }) {
   const cipher = createCredentialCipher(randomBytes(32).toString("base64"));
   const enc = (v: string, kind: "refresh" | "access") => cipher.encrypt(v, credentialAad(T, "zalo", kind));
   const kind = opts.row ?? "valid";
@@ -95,8 +96,8 @@ function setup(opts: { script: Record<string, (string | Error)[]>; row?: "valid"
   );
   const ff = fakeFetch(opts.script);
   const client = createZaloClient({ appId: "fake-app", appSecret: "fake-secret", fetch: ff.fetch });
-  const tokens = createTokenManager({ store: mem.store, cipher, client, now: () => NOW, sleep: async () => undefined });
-  const channel = createZaloChannel({ client, tokens, production: opts.production ?? false });
+  const tokens = createTokenManager({ store: mem.store, cipher, client, now: () => NOW, sleep: async () => undefined, log: opts.log });
+  const channel = createZaloChannel({ client, tokens, production: opts.production ?? false, log: opts.log });
   return { mem, ff, cipher, channel, tokens, enc };
 }
 
@@ -329,5 +330,65 @@ describe("access token (AC3, ADR 0020 §4)", () => {
     const t = setup({ row: "expiring", script: { [ZALO_TOKEN_URL]: ["token-refresh-refused"] } });
     const r = await t.channel.send(message());
     expect(JSON.stringify(r)).not.toMatch(/fake-(access|refresh|secret)/);
+  });
+});
+
+describe("review findings of #537", () => {
+  it("retries a failed write of the refreshed pair and keeps the new tokens", async () => {
+    const t = setup({ row: "expiring", script: { [ZALO_TOKEN_URL]: ["token-ok"], [ZALO_TEMPLATE_URL]: ["template-success"] } });
+    t.mem.raw.storeRefreshed.mockImplementationOnce(async () => {
+      throw new Error("connection reset");
+    });
+    expect((await t.channel.send(message())).ok).toBe(true);
+    expect(t.mem.raw.storeRefreshed).toHaveBeenCalledTimes(2);
+    expect(t.cipher.decrypt(t.mem.row.refreshTokenEncrypted, credentialAad(T, "zalo", "refresh"))).toBe("fake-refresh-2");
+  });
+
+  it("treats a retry that matches no row as done when the row already holds our value (commit answer lost)", async () => {
+    const t = setup({ row: "expiring", script: { [ZALO_TOKEN_URL]: ["token-ok"], [ZALO_TEMPLATE_URL]: ["template-success"] } });
+    const real = t.mem.raw.storeRefreshed.getMockImplementation()!;
+    t.mem.raw.storeRefreshed.mockImplementationOnce(async (...a: Parameters<typeof real>) => {
+      await real(...a);
+      throw new Error("answer lost");
+    });
+    expect((await t.channel.send(message())).ok).toBe(true);
+    expect(t.cipher.decrypt(t.mem.row.refreshTokenEncrypted, credentialAad(T, "zalo", "refresh"))).toBe("fake-refresh-2");
+  });
+
+  it("gives send_failed and logs without a token when every write fails", async () => {
+    const lines: string[] = [];
+    const t = setup({ row: "expiring", log: (l) => lines.push(l), script: { [ZALO_TOKEN_URL]: ["token-ok"] } });
+    t.mem.raw.storeRefreshed.mockImplementation(async () => {
+      throw new Error("down fake-refresh-2");
+    });
+    expect(await t.channel.send(message())).toEqual({ ok: false, error: "send_failed" });
+    expect(t.mem.raw.storeRefreshed).toHaveBeenCalledTimes(3);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toMatch(/fake-(access|refresh|secret)/);
+  });
+
+  it("logs Zalo's error number for a send and a refresh, never its text or a token", async () => {
+    const lines: string[] = [];
+    const t = setup({ log: (l) => lines.push(l), script: { [ZALO_TEMPLATE_URL]: ["template-no-balance"] } });
+    await t.channel.send(message());
+    const r = setup({ row: "expiring", log: (l) => lines.push(l), script: { [ZALO_TOKEN_URL]: ["token-app-refused"] } });
+    await r.channel.send(message());
+    expect(lines.some((l) => l.includes("error number -115") || /error number -\d+/.test(l))).toBe(true);
+    expect(lines.some((l) => l.includes("-14002"))).toBe(true);
+    expect(lines.join("\n")).not.toMatch(/fake-(access|refresh|secret)|Access token is invalid|balance/i);
+  });
+
+  it("refuses redirects on every call", async () => {
+    const t = setup({ script: { [ZALO_TEMPLATE_URL]: ["template-success"] } });
+    await t.channel.send(message());
+    expect(t.ff.fetch.mock.calls[0][1].redirect).toBe("error");
+  });
+
+  it("connects an uppercase center id with the lowercase form in the stored value and its authenticated data", async () => {
+    const cipher = createCredentialCipher(randomBytes(32).toString("base64"));
+    const connect = vi.fn();
+    await connectZaloCenter({ tenantId: T.toUpperCase(), accountId: "fake-oa", refreshToken: "fake-refresh-1" }, { cipher, store: { connect } as unknown as CredentialStore });
+    expect(connect.mock.calls[0][0]).toBe(T);
+    expect(cipher.decrypt(connect.mock.calls[0][1].refreshTokenEncrypted, credentialAad(T, "zalo", "refresh"))).toBe("fake-refresh-1");
   });
 });

@@ -660,6 +660,17 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           return "retry_scheduled";
         }
         await setFailed(tx, messageId, result.error);
+        if (result.error === "send_unknown") {
+          // Same audit entry as the sweeper's (ADR 0011 §8a), so these rows are not missing from the log.
+          await writeAudit(tx, {
+            action: "message.send_unknown",
+            entityType: "message",
+            entityId: messageId,
+            branchId: row.branch_id,
+            actor: { type: "system" },
+            metadata: { channel: a.channel.name, attempt: attemptNo },
+          });
+        }
         return "failed";
       },
       deps.db,

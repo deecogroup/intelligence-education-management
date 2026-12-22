@@ -24,7 +24,12 @@ export type TokenManagerDeps = {
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   newLeaseId?: () => string;
+  /** Lines with a center id and Zalo's error number only, never a token. */
+  log?: (line: string) => void;
 };
+
+/** Pauses before the 2nd and 3rd try to store a refreshed pair (well inside the 60 s lease). */
+export const STORE_RETRY_DELAYS_MS = [250, 1_000];
 
 export function createTokenManager(deps: TokenManagerDeps) {
   const now = deps.now ?? (() => new Date());
@@ -88,23 +93,39 @@ export function createTokenManager(deps: TokenManagerDeps) {
         await deps.store.releaseLease(tenantId, id);
         return { ok: false, error: "send_failed" };
       case "refused":
+        deps.log?.(`zalo: token refresh for center ${tenantId} refused with error number ${result.code ?? "unknown"}`);
         await deps.store.releaseLease(tenantId, id);
         return { ok: false, error: "channel_auth_failed" };
       case "refresh_token_refused":
+        deps.log?.(`zalo: refresh token of center ${tenantId} refused with error number ${result.code ?? "unknown"}`);
         await deps.store.markAuthFailed(tenantId, id);
         return { ok: false, error: "channel_auth_failed" };
       case "ok": {
         const at = now();
         const accessTokenEncrypted = deps.cipher.encrypt(result.accessToken, credentialAad(tenantId, CREDENTIAL_CHANNEL, "access"));
-        const stored = await deps.store.storeRefreshed(tenantId, id, {
+        const values = {
           refreshTokenEncrypted: deps.cipher.encrypt(result.refreshToken, credentialAad(tenantId, CREDENTIAL_CHANNEL, "refresh")),
           accessTokenEncrypted,
           accessTokenExpiresAt: new Date(at.getTime() + result.expiresInSeconds * 1000),
           now: at,
-        });
-        // The lease ran out and another worker took over: the new token is lost with this answer.
-        if (!stored) return { ok: false, error: "send_failed" };
-        return { ok: true, accessToken: result.accessToken, accessTokenEncrypted };
+        };
+        // Zalo has already ended the old refresh token: the new pair exists only here, so a
+        // failed write is tried again (ADR 0020 §4) before it is given up.
+        for (let attempt = 0; attempt <= STORE_RETRY_DELAYS_MS.length; attempt++) {
+          if (attempt > 0) await sleep(STORE_RETRY_DELAYS_MS[attempt - 1]);
+          try {
+            if (await deps.store.storeRefreshed(tenantId, id, values)) return { ok: true, accessToken: result.accessToken, accessTokenEncrypted };
+            // Matched no row. If an earlier try's answer was lost, that try may have committed:
+            // our own value on the row says so. Otherwise the lease ran out and another worker took over.
+            const row = await deps.store.read(tenantId);
+            if (row?.accessTokenEncrypted === accessTokenEncrypted) return { ok: true, accessToken: result.accessToken, accessTokenEncrypted };
+            return { ok: false, error: "send_failed" };
+          } catch {
+            // Connection reset, failover, pool timeout: try again.
+          }
+        }
+        deps.log?.(`zalo: could not store the refreshed login of center ${tenantId} after ${STORE_RETRY_DELAYS_MS.length + 1} tries`);
+        return { ok: false, error: "send_failed" };
       }
     }
   }

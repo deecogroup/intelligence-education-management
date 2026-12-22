@@ -136,8 +136,9 @@ export function buildChannelSet(config: ChannelConfig, deps: ChannelSetDeps = {}
         cipher: createCredentialCipher(key, config.CHANNEL_CREDENTIAL_KEY_PREVIOUS),
         client,
         now: deps.now,
+        log: deps.log,
       });
-      const zalo = createZaloChannel({ client, tokens, production });
+      const zalo = createZaloChannel({ client, tokens, production, log: deps.log });
       return {
         channels: production ? [zalo] : [zalo, createFakeQueueChannel("sms")],
         async keepAlive(tenantId) {

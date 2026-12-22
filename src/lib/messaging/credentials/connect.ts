@@ -19,12 +19,15 @@ export async function connectZaloCenter(
   deps: { cipher: CredentialCipher; store: CredentialStore; now?: () => Date },
 ): Promise<void> {
   if (!UUID.test(input.tenantId)) throw new ConnectInputError("the center id must be a UUID");
+  // Postgres stores the id in lowercase and the worker decrypts with that form, so the
+  // authenticated data must use it too.
+  const tenantId = input.tenantId.toLowerCase();
   if (!ACCOUNT_ID.test(input.accountId)) throw new ConnectInputError("the Official Account id may only have letters, digits, - and _ (up to 64)");
   const token = input.refreshToken.trim();
   if (!token || /\s/.test(token)) throw new ConnectInputError("the refresh token on standard input is empty or has spaces inside");
-  await deps.store.connect(input.tenantId, {
+  await deps.store.connect(tenantId, {
     accountId: input.accountId,
-    refreshTokenEncrypted: deps.cipher.encrypt(token, credentialAad(input.tenantId, CREDENTIAL_CHANNEL, "refresh")),
+    refreshTokenEncrypted: deps.cipher.encrypt(token, credentialAad(tenantId, CREDENTIAL_CHANNEL, "refresh")),
     accessTokenEncrypted: null,
     accessTokenExpiresAt: null,
     now: (deps.now ?? (() => new Date()))(),

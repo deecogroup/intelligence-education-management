@@ -99,6 +99,10 @@ the row `active`, because it is a platform fault and must not disconnect every c
 the alert and fail the message with `channel_auth_failed`. A timeout, a 5xx or an unreadable answer
 clears the lease and returns `send_failed`.
 
+A failed write in step 3 (connection reset, failover) is retried twice more, after 250 ms and 1 s,
+within the lease; if a try matches no row, the row is re-read, because an earlier try may have
+committed with its answer lost. Only when every try fails is the pair lost (logged without a token).
+
 A worker that dies between steps 2 and 3 loses the new token. That cannot be avoided with a
 single-use token; the next refresh is refused and the alert says to connect again.
 

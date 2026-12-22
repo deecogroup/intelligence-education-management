@@ -13,9 +13,9 @@ export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 export type RefreshResult =
   | { kind: "ok"; accessToken: string; refreshToken: string; expiresInSeconds: number }
   /** The refresh token itself is refused: the center must connect again. */
-  | { kind: "refresh_token_refused" }
+  | { kind: "refresh_token_refused"; /** Zalo's error number, for the log. */ code: number | null }
   /** Another refusal (app id or secret): a platform fault, the login stays active. */
-  | { kind: "refused" }
+  | { kind: "refused"; code: number | null }
   /** Timeout, 429, 5xx, connection problem or an unreadable answer. */
   | { kind: "unavailable" };
 
@@ -47,7 +47,7 @@ export function createZaloClient(config: ZaloClientConfig) {
   async function call(url: string, init: RequestInit): Promise<Called> {
     let res: Response;
     try {
-      res = await doFetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      res = await doFetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
       const code = causeCode(e);
       return code && NOT_SENT_CODES.has(code) ? { kind: "not_sent" } : { kind: "lost" };
@@ -98,9 +98,9 @@ export function createZaloClient(config: ZaloClientConfig) {
         const code = num(body.error);
         const name = typeof body.error_name === "string" ? body.error_name : typeof body.error === "string" ? body.error : "";
         if ((code !== null && REFRESH_TOKEN_REFUSED_CODES.has(code)) || REFRESH_TOKEN_REFUSED_NAMES.has(name)) {
-          return { kind: "refresh_token_refused" };
+          return { kind: "refresh_token_refused", code };
         }
-        return { kind: "refused" };
+        return { kind: "refused", code };
       }
       const expires = num(body.expires_in);
       if (typeof body.access_token !== "string" || typeof body.refresh_token !== "string" || !body.access_token || !body.refresh_token || expires === null || expires <= 0) {
