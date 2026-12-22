@@ -7,7 +7,7 @@ import { filterHref } from "@/components/charts/filter-bar";
 import { changeText, compactVnd, periodChange } from "@/components/charts/figures";
 import { deltaTone, KpiRow, KpiTile, type KpiDelta } from "@/components/charts/kpi-tile";
 import { TrendLine, type TrendLineGroup, type TrendLineSeries } from "@/components/charts/trend-line";
-import { branchGroups, rankBranches, sharePercent, trendSections } from "@/features/finance-reports/pay-commission-chart";
+import { branchGroups, hasProvisional, panelShare, rankBranches, trendSections } from "@/features/finance-reports/pay-commission-chart";
 import type { PayCommissionReport } from "@/features/finance-reports/pay-commission-service";
 import { TREND_SERIES, type DrillKind } from "@/features/finance-reports/series";
 import { formatVnd } from "@/lib/format/money";
@@ -122,12 +122,12 @@ export function PayCommissionDashboard({ report, previous, showBranch, view, hre
     const provisionalOf = (section: "pay" | "commission") => (section === "pay" ? !!pc?.provisional : !!cc?.provisional);
     const parts = [
       ...trendSeries.map((s, k) => t("trend.pointLabel", { series: s.label, amount: formatVnd(approvedOf(trendDefs[k].section, m)) })),
-      ...(pc && pc.draftVnd > 0 ? [t("trend.provisionalPay", { amount: formatVnd(pc.draftVnd) })] : []),
-      ...(cc && cc.draftVnd > 0 ? [t("trend.provisionalDraft", { amount: formatVnd(cc.draftVnd) })] : []),
-      ...(cc && cc.unfiledVnd > 0 ? [t("trend.provisionalUnfiled", { amount: formatVnd(cc.unfiledVnd) })] : []),
+      ...(pc && hasProvisional(pc.draftVnd) ? [t("trend.provisionalPay", { amount: formatVnd(pc.draftVnd) })] : []),
+      ...(cc && hasProvisional(cc.draftVnd) ? [t("trend.provisionalDraft", { amount: formatVnd(cc.draftVnd) })] : []),
+      ...(cc && hasProvisional(cc.unfiledVnd) ? [t("trend.provisionalUnfiled", { amount: formatVnd(cc.unfiledVnd) })] : []),
     ];
     const href = sections
-      .map((s) => (approvedOf(s, m) > 0 || provisionalOf(s) ? hrefOf(s === "pay" ? "payroll-periods" : "commission-statements", m, view.branchId) : null))
+      .map((s) => (approvedOf(s, m) !== 0 || provisionalOf(s) ? hrefOf(s === "pay" ? "payroll-periods" : "commission-statements", m, view.branchId) : null))
       .find((h) => h !== null) ?? null;
     return {
       key: m,
@@ -156,14 +156,14 @@ export function PayCommissionDashboard({ report, previous, showBranch, view, hre
     const ranked = rankBranches(report.branches, new Map([...groups].map(([k, v]) => [k, v.approved])), TOP_BRANCHES);
     const seriesName = t(`trend.series.${section}`);
     const row = (key: string, name: string, approved: number, provisional: number, href: string | null, testId: string): BarListItem => {
-      const percent = sharePercent(approved, ranked.total);
+      const percent = panelShare(approved, ranked.total, ranked.anyNegative);
       return {
         key,
         label: name,
         value: approved,
         valueText: percent === null ? short(approved) : t("branches.valueShare", { amount: short(approved), percent }),
-        href: href && approved + provisional > 0 ? href : null,
-        ariaLabel: t(provisional > 0 ? "branches.labelProvisional" : "branches.label", { branch: name, series: seriesName, amount: formatVnd(approved), provisional: formatVnd(provisional) }),
+        href: href && approved !== 0 || hasProvisional(provisional) ? href : null,
+        ariaLabel: t(hasProvisional(provisional) ? "branches.labelProvisional" : "branches.label", { branch: name, series: seriesName, amount: formatVnd(approved), provisional: formatVnd(provisional) }),
         testId,
       };
     };
@@ -183,7 +183,7 @@ export function PayCommissionDashboard({ report, previous, showBranch, view, hre
     <>
       <KpiRow testId="pc-totals">
         {tiles.map((x) => {
-          const href = x.value > 0 && singleMonth ? hrefOf(x.drill as NonNullable<DrillKind>, view.from, view.branchId) : null;
+          const href = x.value !== 0 && singleMonth ? hrefOf(x.drill as NonNullable<DrillKind>, view.from, view.branchId) : null;
           return (
             <KpiTile
               key={x.key}

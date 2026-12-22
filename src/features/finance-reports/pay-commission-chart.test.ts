@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchGroups, changeText, compactVnd, monthlyGroups, periodChange, previousMonthRange, rankBranches, sharePercent, trendSections } from "./pay-commission-chart";
+import { branchGroups, changeText, compactVnd, monthlyGroups, periodChange, previousMonthRange, hasProvisional, panelShare, rankBranches, sharePercent, trendSections } from "./pay-commission-chart";
 import { commissionCell, emptyCommissionCell, emptyPayCell, payCell } from "./pay-commission-model";
 import { COMMISSION_SERIES, PAY_SERIES } from "./series";
 
@@ -103,5 +103,24 @@ describe("branch ranking", () => {
   it("share is a whole percent of the same total, null for a total of 0", () => {
     expect(sharePercent(1, 3)).toBe(33);
     expect(sharePercent(0, 0)).toBeNull();
+  });
+});
+
+describe("negative amounts in branch panels (#525)", () => {
+  it("hides shares when any value is negative, shows them otherwise", () => {
+    expect(panelShare(60, 100, false)).toBe(60);
+    expect(panelShare(150, 100, true)).toBeNull();
+    expect(panelShare(-50, 100, true)).toBeNull();
+    expect(panelShare(0, 0, false)).toBeNull();
+  });
+  it("rankBranches flags a negative branch", () => {
+    const names = [{ id: "a", name: "A" }, { id: "b", name: "B" }];
+    expect(rankBranches(names, new Map([["a", 150], ["b", -50]]), 5).anyNegative).toBe(true);
+    expect(rankBranches(names, new Map([["a", 150], ["b", 0]]), 5).anyNegative).toBe(false);
+  });
+  it("a provisional amount counts whenever it is not zero", () => {
+    expect(hasProvisional(-1)).toBe(true);
+    expect(hasProvisional(5)).toBe(true);
+    expect(hasProvisional(0)).toBe(false);
   });
 });

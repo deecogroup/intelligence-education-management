@@ -59,17 +59,28 @@ export function trendSections(payApprovedPeakVnd: number, commissionApprovedPeak
 export type RankedBranch = { id: string; name: string; value: number };
 
 /** Branches by value, largest first (ties by name, then id, so the order is stable), cut to `limit` with the rest summed up. */
-export function rankBranches(branches: readonly { id: string; name: string }[], values: ReadonlyMap<string, number>, limit: number): { top: RankedBranch[]; rest: { count: number; value: number } | null; total: number } {
+export function rankBranches(branches: readonly { id: string; name: string }[], values: ReadonlyMap<string, number>, limit: number): { top: RankedBranch[]; rest: { count: number; value: number } | null; total: number; anyNegative: boolean } {
   const all = branches.map((b) => ({ ...b, value: values.get(b.id) ?? 0 })).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, "vi") || (a.id < b.id ? -1 : 1));
   const top = all.slice(0, limit);
   const rest = all.slice(limit);
-  return { top, rest: rest.length ? { count: rest.length, value: rest.reduce((n, b) => n + b.value, 0) } : null, total: all.reduce((n, b) => n + b.value, 0) };
+  return { top, rest: rest.length ? { count: rest.length, value: rest.reduce((n, b) => n + b.value, 0) } : null, total: all.reduce((n, b) => n + b.value, 0), anyNegative: all.some((b) => b.value < 0) };
 }
 
 /** Share of a part in a total as a whole percent; null when the total is 0. */
 export function sharePercent(part: number, total: number): number | null {
   return total > 0 ? Math.round((part / total) * 100) : null;
 }
+
+/**
+ * Share shown next to a branch or a person: null (no share) when any value of the panel is negative, because then a share can
+ * pass 100%; otherwise as `sharePercent`. Same rule as the per-person panels (pay-commission-people-model.ts).
+ */
+export function panelShare(part: number, total: number, anyNegative: boolean): number | null {
+  return anyNegative ? null : sharePercent(part, total);
+}
+
+/** A provisional (draft or unfiled) amount is shown whenever it is not zero, so a negative one is not hidden. */
+export const hasProvisional = (vnd: number): boolean => vnd !== 0;
 
 // Figure-card helpers (change against the previous period, compact VND) live in `src/components/charts/figures.ts`.
 export { changeText, compactVnd, periodChange } from "@/components/charts/figures";
