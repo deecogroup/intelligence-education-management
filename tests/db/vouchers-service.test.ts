@@ -8,6 +8,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import { enrolmentGift, voucher, type StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
+import { ENROLMENT_START } from "./relative-dates";
 import { createEnrolment } from "@/features/enrolments/service";
 import { quotePrice } from "@/features/pricing/service";
 import { markGiftGiven, recordGift, removeGift } from "@/features/vouchers/gifts";
@@ -76,7 +77,7 @@ async function makeVoucher(tx: Tx, o: { branchId?: string; amount?: number; perc
 const audits = (tx: Tx, action: string, entityId?: string) =>
   rows<{ entity_id: string; data: Record<string, unknown> }>(tx, sql`select entity_id, data from audit_log where action = ${action} ${entityId ? sql`and entity_id = ${entityId}` : sql``} order by id`);
 const enrol = (tx: Tx, role: StaffRole, over: Record<string, unknown> = {}) =>
-  createEnrolment({ tx }, ctx(role), { studentId: LEADS2[0].id, courseId: COURSE.id, startDate: "2027-01-04", salespersonUserId: user("sales").id, ...over });
+  createEnrolment({ tx }, ctx(role), { studentId: LEADS2[0].id, courseId: COURSE.id, startDate: ENROLMENT_START, salespersonUserId: user("sales").id, ...over });
 
 describe("createVouchers (AC1)", () => {
   it("the owner creates one code: stored in capitals, usage limit 1 by default, one audit entry", async () => {
