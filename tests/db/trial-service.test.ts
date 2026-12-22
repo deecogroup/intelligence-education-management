@@ -8,6 +8,7 @@
 // notice for a trial place, and two bookings of the last seat. Fixtures are written as the owner
 // inside rolled-back transactions on the seed center A (the race commits its own and deletes it).
 import { sql } from "drizzle-orm";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
@@ -744,18 +745,20 @@ describe("a booking and a concurrent lead move (lock order class, then lead)", (
     } finally {
       if (fixture) {
         const f = fixture;
-        await withTenant(
-          owner(),
-          async (tx) => {
-            await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
-            await tx.execute(sql`delete from class where id = ${f.classId}`);
-            await tx.execute(sql`delete from room where id = ${f.roomId}`);
-            await tx.execute(sql`delete from lead_stage_history where student_id = ${f.studentId}`);
-            await tx.execute(sql`delete from lead where student_id = ${f.studentId}`);
-            await tx.execute(sql`delete from student where id = ${f.studentId}`);
-          },
-          pool.db,
-        ).catch(() => {});
+        // The app role cannot delete leads; the owner connection removes every row the test made.
+        const admin = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+        try {
+          await admin.begin(async (t) => {
+            await t`delete from class_enrolment where class_id = ${f.classId}`;
+            await t`delete from class where id = ${f.classId}`;
+            await t`delete from room where id = ${f.roomId}`;
+            await t`delete from lead_stage_history where student_id = ${f.studentId}`;
+            await t`delete from lead where student_id = ${f.studentId}`;
+            await t`delete from student where id = ${f.studentId}`;
+          });
+        } finally {
+          await admin.end();
+        }
       }
       await pool.close();
     }

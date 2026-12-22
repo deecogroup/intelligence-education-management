@@ -20,6 +20,7 @@ import {
   createProposal,
   fieldErrors,
   gateClashes,
+  lockTeacherAssignment,
   guardFailure,
   hasSessions,
   isRoomTaken,
@@ -539,6 +540,7 @@ export async function confirmClassOpening(deps: ClassDeps, ctx: PermissionContex
     roomId,
     maxStudents: cls.maxStudents,
   });
+  await lockTeacherAssignment(tx, ctx.tenantId, teacherId);
   const gate = await gateClashes(tx, ctx, proposal, input.clashOverride);
   if (gate.failure) return gate.failure;
 

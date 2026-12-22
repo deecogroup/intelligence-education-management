@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
-import { createClass, listClasses, listClassFormOptions, updateClass, type ClassView } from "@/features/classes/service";
+import { createClass, listClasses, lockTeacherAssignment, listClassFormOptions, updateClass, type ClassView } from "@/features/classes/service";
 import { classSessionHooks, type ClassSessionHooks } from "@/features/classes/sessions";
 import type { StaffContext } from "@/lib/auth/session";
 import { todayIn } from "@/lib/format/date";
@@ -113,15 +113,32 @@ const asUpdate = (c: ClassView, over: Record<string, unknown> = {}) => ({
 });
 const find = async (tx: Tx, c: StaffContext, id: string) => (await listClasses(tx, c, c.branchIds)).find((x) => x.id === id)!;
 
+const lockedFor = async (tx: Tx, id: string) => {
+  await lockTeacherAssignment(tx, A.id, id);
+  return one<{ n: number }>(
+    await tx.execute(sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted
+      and ((classid::bigint << 32) | objid::bigint) = hashtextextended(${`substitute:${A.id}:${T1.id.toLowerCase()}`}, 0)`),
+  ).n;
+};
+
 describe("create", () => {
-  it("#364: saving a class with a teacher takes the per-teacher advisory lock (shared with substitute saves)", async () => {
+  it("#364: saving a class with a teacher takes the per-teacher advisory lock (shared with substitute saves), keyed on the lower-case teacher id", async () => {
     const bm = ctx("branch_manager");
-    const held = await rolledBack(bm, async (tx) => {
+    const key = (id: string) => sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted
+      and ((classid::bigint << 32) | objid::bigint) = hashtextextended(${`substitute:${A.id}:${id}`}, 0)`;
+    const seen = await rolledBack(bm, async (tx) => {
+      const before = one<{ n: number }>(await tx.execute(key(T1.id))).n;
       const created = await createClass({ tx, sessions: spyHooks() }, bm, newClass());
       if (!created.ok) throw new Error(JSON.stringify(created));
-      return one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted`)).n;
+      return { before, after: one<{ n: number }>(await tx.execute(key(T1.id))).n };
     });
-    expect(held).toBeGreaterThanOrEqual(1);
+    expect(seen.before).toBe(0);
+    expect(seen.after).toBe(1);
+  });
+
+  it("#364: the lock key is the same for an upper-case teacher id", async () => {
+    const bm = ctx("branch_manager");
+    expect(await rolledBack(bm, (tx) => lockedFor(tx, T1.id.toUpperCase()))).toBe(1);
   });
 
   it("a branch manager creates a planned class with its pattern in the tenant's zone; listed with course, teacher, room, pattern; audited; generation hook called", async () => {

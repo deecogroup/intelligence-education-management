@@ -532,7 +532,7 @@ export type Gate = { failure: Result<never> | null; warnings: Clash[]; overridde
  * Taken after the class and session rows are locked, before the clash check.
  */
 export async function lockTeacherAssignment(tx: Tx, tenantId: string, teacherId: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`substitute:${tenantId}:${teacherId}`}, 0))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`substitute:${tenantId}:${teacherId.toLowerCase()}`}, 0))`);
 }
 
 /** Runs the check and applies the table of the contract: blocked, override needed, not allowed, or fine. */
