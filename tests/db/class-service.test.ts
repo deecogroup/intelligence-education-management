@@ -114,6 +114,16 @@ const asUpdate = (c: ClassView, over: Record<string, unknown> = {}) => ({
 const find = async (tx: Tx, c: StaffContext, id: string) => (await listClasses(tx, c, c.branchIds)).find((x) => x.id === id)!;
 
 describe("create", () => {
+  it("#364: saving a class with a teacher takes the per-teacher advisory lock (shared with substitute saves)", async () => {
+    const bm = ctx("branch_manager");
+    const held = await rolledBack(bm, async (tx) => {
+      const created = await createClass({ tx, sessions: spyHooks() }, bm, newClass());
+      if (!created.ok) throw new Error(JSON.stringify(created));
+      return one<{ n: number }>(await tx.execute(sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted`)).n;
+    });
+    expect(held).toBeGreaterThanOrEqual(1);
+  });
+
   it("a branch manager creates a planned class with its pattern in the tenant's zone; listed with course, teacher, room, pattern; audited; generation hook called", async () => {
     const bm = ctx("branch_manager"); // branch 1
     const hooks = spyHooks();

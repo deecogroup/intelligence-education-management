@@ -18,7 +18,7 @@
 // - Audit entries carry ids, the local day, stages and outcomes only; no names, phones or text.
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { lead, classSession, type Tx } from "@/db";
+import { lead, classSession, classEnrolment, type Tx } from "@/db";
 import { messagesConsentGranted } from "@/features/students/consent";
 import { CLASH_OVERRIDE_REASON_CODES, OVERRIDE_REASON_CODES, writeAudit, type AuditRequest } from "@/lib/audit";
 import { checkClashes } from "@/features/clashes/service";
@@ -114,6 +114,11 @@ export async function bookTrial(deps: TrialDeps, ctx: PermissionContext, raw: un
     .from(lead)
     .where(and(eq(lead.tenantId, ctx.tenantId), eq(lead.studentId, studentId)))
     .for("update");
+  // Closed meanwhile: a returned failure still commits the transaction, so the place is removed here.
+  if (current && leadClosed(current.stage)) {
+    await tx.delete(classEnrolment).where(and(eq(classEnrolment.tenantId, ctx.tenantId), eq(classEnrolment.id, place.placeId)));
+    return fail("trials.lead_closed");
+  }
   const fromStage: LeadStage = current?.stage ?? row.stage;
   let stage: LeadStage = fromStage;
   let stageMoved = false;
@@ -201,11 +206,16 @@ export async function cancelTrial(deps: TrialDeps, ctx: PermissionContext, raw: 
   const parsed = cancelTrialSchema.safeParse(raw);
   if (!parsed.success) return fail("validation.invalid");
   const placeId = parsed.data.placeId.toLowerCase();
+  // The lead is the student's: its branch decides who may cancel (a lead writer of that branch).
+  // Authorized before the place is removed.
+  const [place] = await deps.tx
+    .select({ branchId: classEnrolment.branchId, studentId: classEnrolment.studentId })
+    .from(classEnrolment)
+    .where(and(eq(classEnrolment.tenantId, ctx.tenantId), eq(classEnrolment.id, placeId), eq(classEnrolment.tag, "trial")));
+  if (place) authorize(ctx, "write", "leads", place.branchId, leadEntity(place.studentId));
   const removed = await removeTrialPlace(deps, ctx, { placeId });
   if (!removed.ok) return removed;
   const r = removed.data;
-  // The lead is the student's: its branch decides who may cancel (a lead writer of that branch).
-  authorize(ctx, "write", "leads", r.branchId, leadEntity(r.studentId));
   await writeAudit(deps.tx, {
     action: "trial.cancelled",
     entityType: "class_enrolment",

@@ -526,6 +526,15 @@ async function editProposal(
 
 export type Gate = { failure: Result<never> | null; warnings: Clash[]; overridden: Clash[]; reasonCode: ClashOverrideReasonCode | null };
 
+/**
+ * Serialises assignments of one teacher (substitute saves and class-teacher saves share the key),
+ * so two managers giving one free teacher two overlapping lessons run one after the other.
+ * Taken after the class and session rows are locked, before the clash check.
+ */
+export async function lockTeacherAssignment(tx: Tx, tenantId: string, teacherId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`substitute:${tenantId}:${teacherId}`}, 0))`);
+}
+
 /** Runs the check and applies the table of the contract: blocked, override needed, not allowed, or fine. */
 export async function gateClashes(
   tx: Tx,
@@ -634,6 +643,7 @@ export async function createClass(
 
   // Issue #100: teacher, room and closed-day clashes of every planned session, before anything is
   // written. Scheduled later (#145): no session is planned, so nothing is checked.
+  if (input.teacherId !== null && !input.scheduleLater) await lockTeacherAssignment(tx, ctx.tenantId, input.teacherId);
   const proposal =
     input.scheduleLater || input.teacherId === null || input.roomId === null
       ? null
@@ -789,6 +799,7 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
   }
 
   const now = deps.now?.() ?? new Date();
+  if (!unscheduled && input.teacherId !== null) await lockTeacherAssignment(tx, ctx.tenantId, input.teacherId);
   const proposal =
     unscheduled || input.teacherId === null || input.roomId === null
       ? null

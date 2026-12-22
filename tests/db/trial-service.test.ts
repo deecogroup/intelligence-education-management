@@ -705,3 +705,59 @@ describe("two bookings of the last seat (class row locked)", () => {
     }
   });
 });
+
+describe("a booking and a concurrent lead move (lock order class, then lead)", () => {
+  it("the lead is lost while the booking waits for its row: no deadlock, the booking is refused and no place stays", async () => {
+    const pool = createDb(process.env.DATABASE_URL!, { max: 3 });
+    let fixture: { classId: string; roomId: string; studentId: string; sessionId: string } | null = null;
+    try {
+      fixture = await withTenant(
+        owner(),
+        async (tx) => {
+          const s = await newSession(tx, { branchId: B2 });
+          const [r] = await rows<{ room_id: string }>(tx, sql`select room_id::text from class where id = ${s.classId}`);
+          const studentId = await newLead(tx, B2);
+          return { classId: s.classId, roomId: r.room_id, studentId, sessionId: s.sessionId };
+        },
+        pool.db,
+      );
+      const f = fixture;
+      // The move holds the lead row (app_lead_move locks it) until it commits.
+      const move = withTenant(
+        owner(),
+        async (tx) => {
+          await tx.execute(sql`select app_lead_move(${f.studentId}::uuid, 'lost'::text, 'other'::text, null::text)`);
+          await tx.execute(sql`select pg_sleep(0.6)`);
+        },
+        pool.db,
+      );
+      await new Promise((r) => setTimeout(r, 150));
+      const booking = withTenant(sales(), (tx) => bookTrial({ tx, jobs: recordingJobs() }, sales(), { studentId: f.studentId, classSessionId: f.sessionId }), pool.db);
+      const [, result] = await Promise.all([move, booking]);
+      expect(result).toMatchObject({ ok: false, error: { code: "trials.lead_closed" } });
+      const left = await withTenant(
+        owner(),
+        (tx) => rows<{ id: string }>(tx, sql`select id from class_enrolment where student_id = ${f.studentId}`),
+        pool.db,
+      );
+      expect(left).toHaveLength(0);
+    } finally {
+      if (fixture) {
+        const f = fixture;
+        await withTenant(
+          owner(),
+          async (tx) => {
+            await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
+            await tx.execute(sql`delete from class where id = ${f.classId}`);
+            await tx.execute(sql`delete from room where id = ${f.roomId}`);
+            await tx.execute(sql`delete from lead_stage_history where student_id = ${f.studentId}`);
+            await tx.execute(sql`delete from lead where student_id = ${f.studentId}`);
+            await tx.execute(sql`delete from student where id = ${f.studentId}`);
+          },
+          pool.db,
+        ).catch(() => {});
+      }
+      await pool.close();
+    }
+  });
+});

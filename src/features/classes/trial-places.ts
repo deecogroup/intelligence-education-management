@@ -104,6 +104,7 @@ export async function listTrialSessions(
   now: Date = new Date(),
 ): Promise<Result<{ items: TrialSessionOption[]; more: boolean }>> {
   authorize(ctx, "write", "classes", null, { entity: { type: "class" } });
+  authorize(ctx, "write", "leads", null, { entity: { type: "student" } });
   const parsed = listSchema.safeParse(raw);
   if (!parsed.success) return fail("validation.invalid");
   const input = parsed.data;

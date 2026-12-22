@@ -289,7 +289,7 @@ async function buildProposal(
   };
 }
 
-async function loadView(tx: Tx, ctx: PermissionContext, classId: string, now: Date, lock = false): Promise<Result<NextLevelView>> {
+async function loadView(tx: Tx, ctx: PermissionContext, classId: string, now: Date, lock = false, withProposal = true): Promise<Result<NextLevelView>> {
   const cls = await loadClass(tx, ctx, classId, lock);
   if (!cls) return fail("not_found");
   authorize(ctx, "read", "next_level", cls.branchId, entity(cls.id));
@@ -325,7 +325,7 @@ async function loadView(tx: Tx, ctx: PermissionContext, classId: string, now: Da
   const empty = { proposal: null, successor: state === "none" ? successorView : null, students: [], canConfirm: false };
   if ((state !== "due" && state !== "confirmed") || !nextCourse || !last) return ok({ ...base, ...empty });
   const students = await loadStudents(tx, ctx, { classId: cls.id, branchId: cls.branchId, nextCourseId: nextCourse.id, successorId: successor?.id ?? null, lastDate: last, today });
-  const proposal = state === "due" ? await buildProposal(tx, ctx, cls, nextCourse, { lastDate: last, today, timeZone, students }) : null;
+  const proposal = state === "due" && withProposal ? await buildProposal(tx, ctx, cls, nextCourse, { lastDate: last, today, timeZone, students }) : null;
   return ok({
     ...base,
     proposal,
@@ -526,7 +526,8 @@ export async function confirmNextLevel(deps: ClassDeps, ctx: PermissionContext, 
     const cls = await loadClass(sp, ctx, classId, true);
     if (!cls) return fail("not_found");
     authorize(ctx, "write", "next_level", cls.branchId, entity(cls.id));
-    const view = abortOn(await loadView(sp, ctx, classId, now));
+    // The proposal (teacher, room and clash report) is not read here: the manager's edited values are checked by createClass.
+    const view = abortOn(await loadView(sp, ctx, classId, now, false, false));
     if (view.state === "confirmed") return fail("next_level.already_confirmed");
     if (view.state !== "due" || !view.nextCourse) return fail("next_level.not_due");
     const byId = new Map(view.students.map((s) => [s.studentId, s]));

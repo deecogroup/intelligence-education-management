@@ -18,7 +18,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { classSession, MANUAL_SCHEDULE_CHANGE_REASON_CODES, SCHEDULE_CHANGE_REASON_CODES, SCHEDULE_NOTE_MAX, schoolClass, scheduleChange, teacher, type Tx } from "@/db";
 import { toLocal } from "@/features/classes/plan";
-import { auditClashOverride, fieldErrors, gateClashes, tenantTimeZone } from "@/features/classes/service";
+import { auditClashOverride, fieldErrors, gateClashes, lockTeacherAssignment, tenantTimeZone } from "@/features/classes/service";
 import type { ClashDraft } from "@/features/clashes/types";
 import { addTeacherBranch } from "@/features/teachers/service";
 import { CLASH_OVERRIDE_REASON_CODES, writeAudit, type AuditRequest } from "@/lib/audit";
@@ -326,14 +326,14 @@ async function writeChange(
   s: Locked,
   next: string | null,
   input: { version: number; reasonCode?: (typeof SCHEDULE_CHANGE_REASON_CODES)[number] | null; reasonNote: string | null },
-  before: () => Promise<void>,
+  before: (sp: Tx) => Promise<void>,
   audit: (sp: Tx, changeId: string, leavePartId: string | null) => Promise<void>,
 ): Promise<Result<{ version: number; changeId: string }>> {
   const { session } = s.loaded;
   try {
     return ok(
       await deps.tx.transaction(async (sp) => {
-        await before();
+        await before(sp);
         const leaveBefore = next === null ? null : await leavePartOf(sp, session);
         const updated = await sp
           .update(classSession)
@@ -405,7 +405,7 @@ export async function assignSubstitute(deps: Deps, ctx: PermissionContext, raw: 
   }
 
   // Two managers handing one free teacher two overlapping lessons run one after the other.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`substitute:${ctx.tenantId}:${person.id}`}, 0))`);
+  await lockTeacherAssignment(tx, ctx.tenantId, person.id);
   const draft: ClashDraft = {
     branchId: session.branchId,
     sessions: [{ key: session.id, startsAt: new Date(session.startsAt), endsAt: new Date(session.endsAt), teacherId: person.id, roomId: null }],
@@ -423,9 +423,9 @@ export async function assignSubstitute(deps: Deps, ctx: PermissionContext, raw: 
     locked.data,
     person.id,
     input,
-    async () => {
+    async (sp) => {
       if (!needsBranch) return;
-      const added = await addTeacherBranch({ tx: deps.tx, request: deps.request }, ctx, { teacherId: person.id, branchId: session.branchId });
+      const added = await addTeacherBranch({ tx: sp, request: deps.request }, ctx, { teacherId: person.id, branchId: session.branchId });
       // Rights were checked above: anything else is a bug, and rolls the savepoint back.
       if (!added.ok) throw new Error(`addTeacherBranch refused: ${added.error.code}`);
       branchAdded = added.data.added;
