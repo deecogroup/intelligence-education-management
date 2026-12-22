@@ -222,6 +222,8 @@ describe("getTeachingMonths (slice C)", () => {
       const closureLast = await session(tx, { classId: w.classId }, "2026-02-20", "18:00", 60, "cancelled");
       await change(closureLast, "family_request", "2026-02-20");
       await change(closureLast, "center_closed", "2026-02-20"); // same changed_at, higher seq: a closure
+      const mid = cellOf((await teaching(tx, OWNER, [B1])).cells, FEB, B1)!;
+      expect([mid.cancelled - before.cancelled, mid.cancelledClosure - before.cancelledClosure]).toEqual([0, 1]);
       const otherLast = await session(tx, { classId: w.classId }, "2026-02-21", "18:00", 60, "cancelled");
       await change(otherLast, "center_closed", "2026-02-21");
       await change(otherLast, "family_request", "2026-02-21"); // same changed_at, higher seq: not a closure
