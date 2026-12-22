@@ -27,11 +27,11 @@ const SECTION_LINK = "inline-flex min-h-touch items-center rounded-md px-1 text-
 
 export type DrillHref = (kind: NonNullable<DrillKind>, month: string, branchId: string | null) => string | null;
 export type PayCommissionView = { branchId: string | null; from: string; to: string; months: number | null };
-type Props = { report: PayCommissionReport; previous: PayCommissionReport; showBranch: boolean; view: PayCommissionView; hrefOf: DrillHref; currentMonth: string; tableOpen: boolean; tables: ReactNode };
+type Props = { report: PayCommissionReport; previous: PayCommissionReport; showBranch: boolean; view: PayCommissionView; hrefOf: DrillHref; currentMonth: string; tableOpen: boolean; people: ReactNode; tables: ReactNode };
 
 type Totals = { approvedVnd: number; draftVnd: number };
 
-export function PayCommissionDashboard({ report, previous, showBranch, view, hrefOf, currentMonth, tableOpen, tables }: Props) {
+export function PayCommissionDashboard({ report, previous, showBranch, view, hrefOf, currentMonth, tableOpen, people, tables }: Props) {
   const t = useTranslations("payCommissionReport");
   const r = useTranslations("reportDashboard");
   const { pay, commission } = report;
@@ -223,6 +223,8 @@ export function PayCommissionDashboard({ report, previous, showBranch, view, hre
       >
         <TrendLine series={trendSeries} groups={trendGroups} axisText={short} caption={t("trend.caption")} testId="pc-chart" />
       </DashboardPanel>
+
+      {people}
 
       {compare ? <PanelGrid>
           {branchPanel("pay", pay)}

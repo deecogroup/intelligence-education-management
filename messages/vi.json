@@ -5757,7 +5757,33 @@
       "label": "{branch}: {series} {amount}",
       "labelProvisional": "{branch}: {series} {amount}; tạm tính {provisional}"
     },
-    "help": "Giải thích"
+    "help": "Giải thích",
+    "people": {
+      "payTitle": "Lương theo giáo viên",
+      "commissionTitle": "Hoa hồng theo tư vấn viên",
+      "subtitle": "Chỉ tính số đã duyệt, xếp từ cao xuống thấp. Số tạm tính ghi riêng bên dưới tên.",
+      "payCaption": "Lương đã duyệt theo giáo viên",
+      "commissionCaption": "Hoa hồng đã duyệt theo tư vấn viên",
+      "valueShare": "{amount} · {percent}%",
+      "empty": "Chưa có số liệu trong khoảng thời gian này.",
+      "noName": "Chưa rõ tên",
+      "restTeacher": "Còn lại ({count, number} giáo viên)",
+      "restSalesperson": "Còn lại ({count, number} tư vấn viên)",
+      "viewAll": "Xem tất cả",
+      "provisionalNote": "Tạm tính: {amount} (chưa duyệt)",
+      "label": "{name}: đã duyệt {amount}.",
+      "labelShare": "{name}: đã duyệt {amount}, {percent}% tổng đã duyệt.",
+      "labelProvisional": " Tạm tính {amount}, chưa duyệt, không nằm trong thanh.",
+      "labelUnpriced": " {count, number} dòng chưa có đơn giá.",
+      "tableTeacher": "Lương theo giáo viên",
+      "tableSalesperson": "Hoa hồng theo tư vấn viên",
+      "columnName": "Tên",
+      "columnApproved": "Đã duyệt",
+      "columnProvisional": "Tạm tính",
+      "columnUnpriced": "Dòng chưa có đơn giá",
+      "provisionalCell": "Tạm tính: {amount}",
+      "none": "–"
+    }
   },
   "cashReport": {
     "charts": {
