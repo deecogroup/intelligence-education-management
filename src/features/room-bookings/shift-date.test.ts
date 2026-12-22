@@ -65,4 +65,17 @@ describe("followTypedStart (partial values per keystroke)", () => {
     const r = followTypedStart(anchor, "2026-03-18", end); // start finished
     expect(r.end).toBe("2026-03-20");
   });
+  it("key by key from the form's initial state (no anchor yet) the end moves by the same days (#515)", () => {
+    // Mirrors the form: the first keystroke seeds the anchor from the current start and end.
+    let anchor: DateAnchor | null = null;
+    let end = "2026-03-11";
+    const start = "2026-03-10";
+    const keys = ["", "1", "17", "17/", "17/0", "17/02", "17/02/2", "17/02/20", "17/02/202", "2026-03-17"];
+    for (const v of keys) {
+      const r = followTypedStart(anchor ?? anchorWithEnd(null, start, end), v, end);
+      anchor = r.anchor;
+      end = r.end;
+    }
+    expect(end).toBe("2026-03-18");
+  });
 });

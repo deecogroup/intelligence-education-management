@@ -71,6 +71,8 @@ export function normalizeTimeValue(value: string): string {
  */
 export function maskDateTyping(raw: string, deleting: boolean): string {
   if (deleting) return raw;
+  // A separator typed right after the automatic one ("17/" then "/") is the same separator, not a second one.
+  raw = raw.replace(/([/.-])[/.-]+/g, "$1");
   // "dd/mm" followed by a digit: the second slash goes in.
   const mid = /^(\d{2})\/(\d{2})(\d{1,4})$/.exec(raw);
   if (mid) return `${mid[1]}/${mid[2]}/${mid[3]}`;

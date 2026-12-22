@@ -65,3 +65,11 @@ describe("time input parsing", () => {
     expect(maskTimeTyping("830", false)).toBe("830");
   });
 });
+
+describe("typing a date with literal separators", () => {
+  it("a typed slash after the automatic one does not double it", () => {
+    let text = "";
+    for (const ch of "17/02/2028") text = maskDateTyping(text + ch, false);
+    expect(text).toBe("17/02/2028");
+  });
+});
