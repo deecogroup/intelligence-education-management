@@ -8,7 +8,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
-import { monthOfDate } from "@/features/commission/form";
+import { addMonths, monthOfDate } from "@/features/commission/form";
 import { getCommissionSummary } from "@/features/commission/service";
 import { clearSalesTarget, listSalesTargets, setSalesTarget } from "@/features/sales-targets/service";
 import { todayIn } from "@/lib/format/date";
@@ -27,6 +27,8 @@ const OWNER_ID = user("owner").id;
 const OWNER = ctx("owner");
 const ZONE = "Asia/Ho_Chi_Minh";
 const THIS = monthOfDate(todayIn(ZONE));
+/** One month past the window (2020-01 to 24 months after the current month). */
+const TOO_FAR = addMonths(THIS, 25);
 /** A month with no seeded targets (the seed has December 2026). */
 const M = "2027-04";
 const M_DATE = "2027-04-01";
@@ -117,7 +119,7 @@ describe("owner sets, changes and clears (AC1)", () => {
       const own = data(await set(tx, OWNER, { salesUserId: OWNER_ID }));
       const past = await set(tx, OWNER, { month: "2024-01" });
       const tooEarly = await set(tx, OWNER, { month: "2019-12" });
-      const tooFar = await set(tx, OWNER, { month: "2030-01" });
+      const tooFar = await set(tx, OWNER, { month: TOO_FAR });
       return { branchRow, own, past, tooEarly, tooFar, listed: branch(await list(tx, OWNER), B2) };
     });
     expect(r.branchRow.created).toBe(true);
@@ -176,7 +178,7 @@ describe("the branch total (AC2, defaults row 67)", () => {
     const r = await inRollback(OWNER, async (tx) => ({
       listed: await list(tx, OWNER),
       tooEarly: await clear(tx, OWNER, { month: "2019-12" }),
-      tooFar: await clear(tx, OWNER, { month: "2030-01" }),
+      tooFar: await clear(tx, OWNER, { month: TOO_FAR }),
     }));
     for (const b of r.listed.branches) expect(b.people.find((p) => p.salesUserId === OWNER_ID)).toMatchObject({ role: "owner", current: true, id: null, version: null });
     expect(r.tooEarly).toMatchObject({ ok: false, error: { code: "sales_target.month_invalid" } });
