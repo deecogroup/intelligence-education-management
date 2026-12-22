@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { callsAny, exportedValues, fileCallsCheck, hasUseServerDirective, inlineServerFunctions, parse, routeHandlers } from "./entry-point-ast";
+import { callsAny, exportedValues, fileCallsCheck, hasUseServerDirective, inlineServerFunctions, parse, refusesForeignOrigin, routeHandlers } from "./entry-point-ast";
 
 // Issue #6 / #62 / 0007: every entry point checks the session itself. Layouts do not re-render
 // on client navigation and do not stop nested segments from rendering (Next.js
@@ -468,11 +468,23 @@ describe("Route Handlers check the session themselves", () => {
       const sf = read(path.join(APP, file));
       for (const h of routeHandlers(sf).filter((x) => MUTATING_METHODS.has(x.name))) {
         expect(h.fn, `${h.name} must be a function declared in this file`).toBeTruthy();
-        const text = (h.fn as NonNullable<typeof h.fn>).getText(sf).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
-        expect(text, `${h.name} must refuse a missing or foreign Origin`).toMatch(/isSameOriginRequest\(|importJobRoute\([^;]*?\{\s*mutating:\s*true\s*\}/);
+        expect(refusesForeignOrigin(h.fn as NonNullable<typeof h.fn>), `${h.name} must refuse a missing or foreign Origin`).toBe(true);
       }
     },
   );
+
+  it("the Origin guard scanner counts only a real refusing guard", () => {
+    const fn = (src: string) => parse(`export async function POST(request: Request) {\n${src}\n}`, "x.ts").statements[0];
+    expect(refusesForeignOrigin(fn("if (!isSameOriginRequest(request.headers)) return errorResponse('x');"))).toBe(true);
+    expect(refusesForeignOrigin(fn("if (!s || !isSameOriginRequest(request.headers)) { throw new Error('x'); }"))).toBe(true);
+    expect(refusesForeignOrigin(fn("return importJobRoute(request, s, id, { mutating: true, write: true }, async () => 1);"))).toBe(true);
+    expect(refusesForeignOrigin(fn("return importJobRoute(request, s, id, { write: true, mutating: true }, async () => 1);"))).toBe(true);
+    expect(refusesForeignOrigin(fn("// isSameOriginRequest(\nconst t = 'isSameOriginRequest(';"))).toBe(false);
+    expect(refusesForeignOrigin(fn("isSameOriginRequest(request.headers);"))).toBe(false);
+    expect(refusesForeignOrigin(fn("if (isSameOriginRequest(request.headers)) return 1;"))).toBe(false);
+    expect(refusesForeignOrigin(fn("if (!isSameOriginRequest(request.headers)) { log(); }"))).toBe(false);
+    expect(refusesForeignOrigin(fn("return importJobRoute(request, s, id, { mutating: false }, async () => 1);"))).toBe(false);
+  });
 
   it("importJobRoute checks the Origin for mutating calls", () => {
     expect(code(path.join(SRC, "features", "import", "route-support.ts"))).toMatch(/opts\.mutating && !isSameOriginRequest\(request\.headers\)/);
