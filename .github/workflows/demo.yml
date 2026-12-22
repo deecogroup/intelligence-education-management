@@ -81,6 +81,7 @@ jobs:
       FEATURE_MANUAL_DISCOUNTS: "on"
       FEATURE_PROMOTION_REPORTS: "on"
       FEATURE_OWNER_APPROVALS: "on"
+      FEATURE_OWNER_ALERTS: "on"
       FEATURE_RECORD_MERGE: "on"
       FEATURE_WEEKLY_CALENDAR: "on"
       FEATURE_TEACHER_AVAILABILITY: "on"
@@ -180,6 +181,12 @@ jobs:
         # through the app's own services, in the throwaway database only. Refuses a non-localhost database; the shared
         # seed and the tests are untouched.
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-manual-discounts.mts
+      - name: Add the waiting items of the owner's "Cần duyệt" list (demo database only)
+        # #497: with the discount requests above, this adds a waiting refund (through the refund service), puts the seed's
+        # second payroll period in review (pay statements), adds a draft commission statement of a past month and
+        # keeps the seed's draft promotion, so /staff/approvals/m shows every kind. Refuses a non-localhost database;
+        # the shared seed and the tests are untouched.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-owner-approvals.mts
       - name: Add a duplicate student and parent pair (demo database only)
         # #171: the shared seed has no duplicate records, so the merge screens would have nothing to compare. This adds
         # a fake kept student and its duplicate at the first branch, each with its own parent (different phones), with

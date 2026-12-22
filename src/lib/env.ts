@@ -209,6 +209,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_OWNER_APPROVALS must be on or off" })),
+    // Owner alerts (#161): "on" schedules the daily alert job (queue owner.alerts), shows the alert panel on the
+    // overview and Settings → Cảnh báo. Off by default; the database part is always in place.
+    FEATURE_OWNER_ALERTS: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_OWNER_ALERTS must be on or off" })),
     // Merging duplicate records (#171): "on" shows "Gộp hồ sơ" on a student's and a parent's profile
     // (owner and branch managers). Off by default; the merge functions and the database rules
     // (migration 0153) are always in place.

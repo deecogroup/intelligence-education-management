@@ -4541,3 +4541,47 @@ export async function deleteConsent175Of(t: SeedCenter, studentIds: string[]): P
     await q`delete from consent_record where tenant_id = ${t.id} and student_id in ${q(studentIds)} and wording_version = 'test-175'`;
   });
 }
+
+/**
+ * Owner alerts fixture (issue #161): opens an alert of `kind` at `branchId` as the alerts job does (system actor; the insert
+ * notifies the owner and the branch manager), first clearing any open one of the same kind and branch so a crashed run leaves
+ * nothing behind. Use kinds the seed does not open (overdue_high, leavers_spike, renewals_drop, behind_target) so parallel
+ * projects never touch the seeded rows. Returns the alert id; end it with clearOwnerAlertFixture.
+ */
+export async function openOwnerAlertFixture(t: SeedCenter, kind: string, branchId: string, accountantVisible = false): Promise<string> {
+  return asSystem(t, async (tx) => {
+    await tx.execute(sql`update owner_alert set cleared_on = app_tenant_today(), cleared_at = now(), clear_reason = 'condition_ended'
+      where kind = ${kind} and branch_id = ${branchId}::uuid and cleared_at is null`);
+    const [row] = (await tx.execute(sql`insert into owner_alert (tenant_id, branch_id, kind, opened_on, last_seen_on, accountant_visible)
+      values (${t.id}::uuid, ${branchId}::uuid, ${kind}, app_tenant_today(), app_tenant_today(), ${accountantVisible}) returning id::text`)) as unknown as { id: string }[];
+    return row.id;
+  });
+}
+
+/** Ends the fixture alert (an alert row is never deleted; a cleared one is final and shown nowhere). */
+export async function clearOwnerAlertFixture(t: SeedCenter, alertId: string): Promise<void> {
+  await asSystem(t, async (tx) => {
+    await tx.execute(sql`update owner_alert set cleared_on = app_tenant_today(), cleared_at = now(), clear_reason = 'condition_ended'
+      where id = ${alertId}::uuid and cleared_at is null`);
+  });
+}
+
+/** What the job applies when `alerts.accountant_access` changes: marks the open branch alerts as visible (or not) to accountants. */
+export async function setOpenAlertsAccountantVisible(t: SeedCenter, visible: boolean): Promise<void> {
+  await asSystem(t, async (tx) => {
+    await tx.execute(sql`update owner_alert set accountant_visible = ${visible} where branch_id is not null and cleared_at is null`);
+  });
+}
+
+/** One exclusive session lock around a test that changes tenant-wide alert state (accountant access, an alert switch): phone and desktop run in parallel. */
+export async function withOwnerAlertsLock<T>(fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await s`select pg_advisory_lock(${161161})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}

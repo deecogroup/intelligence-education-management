@@ -17,6 +17,8 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import { anonymousContext, type RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
+import { addDays } from "@/features/classes/plan";
+import { todayIn } from "@/lib/format/date";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0085, ROLLBACK_0085 } from "./rollback-0085";
 
@@ -133,20 +135,23 @@ describe("rosters during a pause (#123 AC1, AC3)", () => {
     expect(r.cancelled).toBe(true);
   });
 
+  // Relative to today: the list shows the pause as of today (null) too, so a seeded January date would drift into the past.
+  const FROM = addDays(todayIn("Asia/Ho_Chi_Minh"), 3);
+  const TO = addDays(FROM, 6);
   it("the class list keeps the seat and shows the current or next pause, to the teacher too", async () => {
     const r = await inRollback(seeded("branch_manager"), async (tx) => {
-      await tx.execute(insertPause(P1.enrolmentId, B1, "2027-01-04", "2027-01-10"));
+      await tx.execute(insertPause(P1.enrolmentId, B1, FROM, TO));
       type Row = { student_id: string; paused_from: string | null; paused_to: string | null };
       const list = (on: string | null) =>
         rows<Row>(tx, sql`select student_id, paused_from::text, paused_to::text from app_class_roster(${C1.id}::uuid, ${on}::date)`);
-      const during = (await list("2027-01-05")).find((x) => x.student_id === P1.studentId);
+      const during = (await list(addDays(FROM, 1))).find((x) => x.student_id === P1.studentId);
       const now = (await list(null)).find((x) => x.student_id === P1.studentId);
-      const later = (await list("2027-01-11")).find((x) => x.student_id === P1.studentId);
+      const later = (await list(addDays(TO, 1))).find((x) => x.student_id === P1.studentId);
       await as(tx, seeded("teacher"));
-      const teacher = (await list("2027-01-05")).find((x) => x.student_id === P1.studentId);
+      const teacher = (await list(addDays(FROM, 1))).find((x) => x.student_id === P1.studentId);
       return { during, now, later, teacher };
     });
-    const paused = { student_id: P1.studentId, paused_from: "2027-01-04", paused_to: "2027-01-10" };
+    const paused = { student_id: P1.studentId, paused_from: FROM, paused_to: TO };
     expect(r.during).toEqual(paused);
     expect(r.now).toEqual(paused); // the next pause, as of today
     expect(r.later).toEqual({ student_id: P1.studentId, paused_from: null, paused_to: null });

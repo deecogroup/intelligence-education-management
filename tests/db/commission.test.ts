@@ -636,18 +636,25 @@ describe("commission_rule (AC3, #151, defaults row 36)", () => {
 describe("commission_statement (AC3, #153)", () => {
   it("sales read only their own approved statements; the accountant builds, only the owner approves, then it is locked", async () => {
     const r = await inRollback(ctx("accountant"), async (tx) => {
+      // The seed's lines are earned on the day the seed ran or in its fixed months, so the statements are made for the
+      // line's own month and the month before it, not for fixed months.
+      const [line] = await rows<{ id: string; earned_on: string; month: string; prev_month: string }>(
+        tx,
+        sql`select id, earned_on::text, date_trunc('month', earned_on)::date::text as month,
+                   (date_trunc('month', earned_on) - interval '1 month')::date::text as prev_month
+              from commission_line where branch_id = ${B2} order by id limit 1`,
+      );
       const [s] = await rows<{ id: string; created_by: string }>(
         tx,
         sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month, status)
-            values (${A.id}, ${B2}, ${SALES}, '2026-12-01', 'approved') returning id, status, created_by`,
+            values (${A.id}, ${B2}, ${SALES}, ${line.month}::date, 'approved') returning id, status, created_by`,
       );
       const accountantApproves = await fails(tx, sql`update commission_statement set status = 'approved' where id = ${s.id}`);
       // A line joins the draft of its month (or later); not an earlier month's statement.
-      const [line] = await rows<{ id: string; earned_on: string }>(tx, sql`select id, earned_on::text from commission_line where branch_id = ${B2}`);
       // An open (draft) statement of an earlier month than the line's: the line cannot join it. (The seed has only
       // approved statements, which would refuse with the lock instead.)
-      await tx.execute(sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month) values (${A.id}, ${B2}, ${SALES}, '2026-11-01')`);
-      const early = await fails(tx, sql`update commission_line set statement_id = (select id from commission_statement where branch_id = ${B2} and sales_user_id = ${SALES} and period_month = '2026-11-01') where id = ${line.id}`);
+      await tx.execute(sql`insert into commission_statement (tenant_id, branch_id, sales_user_id, period_month) values (${A.id}, ${B2}, ${SALES}, ${line.prev_month}::date)`);
+      const early = await fails(tx, sql`update commission_line set statement_id = (select id from commission_statement where branch_id = ${B2} and sales_user_id = ${SALES} and period_month = ${line.prev_month}::date) where id = ${line.id}`);
       await tx.execute(sql`update commission_line set statement_id = ${s.id} where id = ${line.id}`);
       await as(tx, ctx("sales"));
       const salesDraft = await count(tx, "commission_statement");
@@ -667,7 +674,7 @@ describe("commission_statement (AC3, #153)", () => {
     });
     expect(r.s.created_by).toBe(user("accountant"));
     expect(r.accountantApproves).toMatchObject({ code: "42501", constraint: "commission_statement_approve_role" });
-    if (r.lineEarned >= "2026-12-01") expect(r.early).toMatchObject({ code: "23514", constraint: "commission_line_statement_month" });
+    expect(r.early).toMatchObject({ code: "23514", constraint: "commission_line_statement_month" });
     expect(r.salesDraft).toBe(0);
     expect(r.approved).toEqual({ status: "approved", approved_by: OWNER });
     expect(r.locked).toMatchObject({ code: "23514", constraint: "commission_statement_locked" });
@@ -1247,7 +1254,7 @@ describe("commission lines (AC6): sales own only, managers their branches, HR an
 // ===== Definers reading commission_line (architecture.md §5) =======================================
 
 describe("definers that read commission tables", () => {
-  it("are exactly the accrual job and the leaderboard", async () => {
+  it("are exactly the accrual job, the leaderboard and the owner alerts measures", async () => {
     const r = await inRollback(ctx("owner"), (tx) =>
       rows<{ proname: string }>(
         tx,
@@ -1257,7 +1264,8 @@ describe("definers that read commission tables", () => {
              order by 1`,
       ),
     );
-    expect(r.map((x) => x.proname)).toEqual(["app_commission_accrue_pending", "app_sales_leaderboard"]);
+    // 0155 (#161): app_owner_alert_measures (system actor only) sums credited sales and reads targets per branch.
+    expect(r.map((x) => x.proname)).toEqual(["app_commission_accrue_pending", "app_owner_alert_measures", "app_sales_leaderboard"]);
   });
 });
 

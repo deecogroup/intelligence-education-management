@@ -10,6 +10,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import type { RequestContext, UserContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { moveSessionToNow } from "./session-time";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -970,8 +971,15 @@ describe("#56: taught sessions (defaults rows 8 and 41)", () => {
     );
     expect(ok).toHaveLength(1);
     // A teacher cannot mark a session that has not started yet.
+    // (The seeded "later" session is in the past once the calendar has moved on: it is put 30 days ahead first.)
     expect(
-      await failsIn(teacherCtx(), sql`update class_session set status = 'taught' where id = ${laterB1().id}`),
+      await pgError(
+        inRolledBack(ctx("owner"), async (tx) => {
+          await moveSessionToNow(tx, laterB1().id, "30 days");
+          await switchTo(tx, teacherCtx());
+          await tx.execute(sql`update class_session set status = 'taught' where id = ${laterB1().id}`);
+        }),
+      ),
     ).toMatch(/cannot be taught before it starts/);
   });
 

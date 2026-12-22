@@ -14,7 +14,7 @@
 // Exit code 1 when the safety scan finds anything or the link check fails: nothing is published.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { writeApprovalsDemo } from "./demo-approvals.mts";
+import { writeOwnerAlertsDemo } from "./demo-owner-alerts.mts";
 import { writeConsentDemo } from "./demo-consent.mts";
 import { DEMO_FORMAT, FORMAT_FILE } from "./demo-site.mts";
 import type { BrowserContext, Page } from "@playwright/test";
@@ -262,7 +262,13 @@ function assemble(manifest: Manifest) {
 
   // Design-only screens that are not in the app yet (#175, see DESIGN_ONLY_PAGES in demo-routes.mts).
   writeConsentDemo(OUT, BASE_PATH);
-  writeApprovalsDemo(OUT, BASE_PATH); // #163
+  writeOwnerAlertsDemo(OUT, BASE_PATH); // #161
+  // #163 "Cần duyệt": the real screens (/staff/approvals/m) now show every kind, so the design-only pages are gone;
+  // one redirect keeps old links working.
+  write(
+    path.join(OUT, "design/163/inbox.html"),
+    `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${BASE_PATH}/staff/approvals/m"><title>Cần duyệt</title></head><body><p><a href="${BASE_PATH}/staff/approvals/m">Mở màn hình Cần duyệt</a></p></body></html>\n`,
+  );
 
   for (const name of ["index.html", "404.html", "demo.css"]) {
     const text = fill(readFileSync(path.join(TEMPLATES, name), "utf8"), date);

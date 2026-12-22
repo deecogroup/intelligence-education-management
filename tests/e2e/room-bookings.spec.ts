@@ -36,6 +36,13 @@ const mark = (info: TestInfo) => `Kiểm thử đặt phòng ${tag(info)} (mẫu
 /** The Monday of this project's week, 400 or 420 days ahead (nothing is planned there). */
 const weekOf = (info: TestInfo) => mondayOf(addDays(todayIn(VN), (desktop(info) ? 400 : 420) + 14 * info.repeatEachIndex));
 const SEQ = (info: TestInfo) => (desktop(info) ? [91, 92] : [93, 94]).map((n) => n + 10 * info.repeatEachIndex);
+const display = (iso: string) => iso.split("-").reverse().join("/");
+/** Fills the booking form's date and times from two 'YYYY-MM-DDTHH:mm' values on the same day. */
+const setWhen = async (dialog: ReturnType<Page["getByRole"]>, start: string, end: string) => {
+  await dialog.getByLabel("Ngày", { exact: true }).fill(display(start.slice(0, 10)));
+  await dialog.getByLabel("Giờ bắt đầu", { exact: true }).fill(start.slice(11));
+  await dialog.getByLabel("Giờ kết thúc", { exact: true }).fill(end.slice(11));
+};
 const at = (date: string, time: string) => localToUtc(date, time, VN).toISOString();
 const url = (baseURL: string | undefined, info: TestInfo, week = weekOf(info)) => centerUrl(baseURL, CENTER_A.label, `/staff/rooms/calendar?branch=${B1}&week=${week}`);
 const items = (page: Page) => page.locator('[data-testid="calendar-item"]:visible');
@@ -140,8 +147,7 @@ test("AC2, AC3: booking a room; a clash with a class or a booking is refused and
       await dialog.getByRole("combobox", { name: "Mục đích", exact: true }).click();
       await page.getByRole("option", { name: v.purpose, exact: true }).click();
     }
-    await dialog.getByLabel("Bắt đầu", { exact: true }).fill(v.start);
-    await dialog.getByLabel("Kết thúc", { exact: true }).fill(v.end);
+    await setWhen(dialog, v.start, v.end);
     await dialog.getByLabel("Số người", { exact: true }).fill(v.people);
     await dialog.getByLabel("Ghi chú", { exact: true }).fill(v.note ?? `${mark(info)} lần thử`);
   };
@@ -187,8 +193,7 @@ test("AC2, AC3: booking a room; a clash with a class or a booking is refused and
   await expect(dialog.getByTestId("booking-clashes")).toContainText("Họp");
   await expect(dialog.getByTestId("booking-clashes")).toContainText("09:00–10:00");
   // Touching times are no clash: it starts when the other ends.
-  await dialog.getByLabel("Bắt đầu", { exact: true }).fill(`${fri}T10:00`);
-  await dialog.getByLabel("Kết thúc", { exact: true }).fill(`${fri}T11:00`);
+  await setWhen(dialog, `${fri}T10:00`, `${fri}T11:00`);
   await dialog.getByLabel("Ghi chú", { exact: true }).fill(`${mark(info)} liền kề`);
   await dialog.getByRole("button", { name: "Đặt phòng", exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -210,8 +215,7 @@ test("AC4: moving and cancelling a booking are logged", async ({ page, baseURL }
   await items(page).filter({ hasText: "Họp · 3 người" }).click();
   await page.getByRole("button", { name: "Sửa hoặc dời" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Bắt đầu", { exact: true }).fill(`${wed}T15:00`);
-  await dialog.getByLabel("Kết thúc", { exact: true }).fill(`${wed}T16:00`);
+  await setWhen(dialog, `${wed}T15:00`, `${wed}T16:00`);
   await dialog.getByRole("button", { name: "Lưu", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Đã lưu lượt đặt phòng.")).toBeVisible();
@@ -224,8 +228,7 @@ test("AC4: moving and cancelling a booking are logged", async ({ page, baseURL }
   // A move onto the 09:00 trial in the same room is refused with that booking shown.
   await moved.click();
   await page.getByRole("button", { name: "Sửa hoặc dời" }).click();
-  await dialog.getByLabel("Bắt đầu", { exact: true }).fill(`${wed}T09:30`);
-  await dialog.getByLabel("Kết thúc", { exact: true }).fill(`${wed}T10:30`);
+  await setWhen(dialog, `${wed}T09:30`, `${wed}T10:30`);
   await dialog.getByRole("button", { name: "Lưu", exact: true }).click();
   await expect(dialog.getByTestId("booking-clashes")).toContainText("Học thử");
   await dialog.locator("form").getByRole("button", { name: "Đóng", exact: true }).click();

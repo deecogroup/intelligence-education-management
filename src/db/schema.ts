@@ -30,7 +30,7 @@ import {
 } from "drizzle-orm/pg-core";
 // Relative import: drizzle-kit loads this file without the `@/` path alias. actions.ts is
 // plain data (no server-only code), so the DB CHECK and the TS type share one list.
-import { AUDIT_ACTIONS, SIGN_IN_FAILURE_REASONS, SIGN_IN_METHODS } from "../lib/audit/actions";
+import { AUDIT_ACTIONS, PORTAL_SIGN_IN_AUDIT_ACTIONS, SIGN_IN_FAILURE_REASONS, SIGN_IN_METHODS } from "../lib/audit/actions";
 
 /** Staff roles (docs/specs/roles.md). Parents and students are portal accounts, not staff. */
 export const STAFF_ROLES = [
@@ -316,6 +316,11 @@ export const auditLog = pgTable(
     index("audit_log_tenant_entity_idx").on(t.tenantId, t.entityType, t.entityId),
     index("audit_log_tenant_actor_idx").on(t.tenantId, t.actorUserId, t.occurredAt.desc()),
     index("audit_log_tenant_branch_idx").on(t.tenantId, t.branchId, t.occurredAt.desc()),
+    // Portal sign-ins per month for the owner overview (#158, migration 0156): successful sign-ins
+    // only, so the month scan never walks the rest of the log. Same list as PORTAL_SIGN_IN_AUDIT_ACTIONS.
+    index("audit_log_tenant_portal_sign_in_idx")
+      .on(t.tenantId, t.occurredAt)
+      .where(sql`${t.action} in (${inList(PORTAL_SIGN_IN_AUDIT_ACTIONS)})`),
     check("audit_log_actor_type_check", sql`${t.actorType} in (${inList(AUDIT_ACTOR_TYPES)})`),
     check(
       "audit_log_actor_user_check",
@@ -3016,9 +3021,11 @@ export const NOTIFICATION_KINDS = [
   "discount_request.proposed",
   "discount_request.approved",
   "discount_request.declined",
+  /** 0155 (#161): an owner alert opened (once per condition until it clears). Entity = the owner_alert row. */
+  "owner_alert.opened",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
-export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part", "class", "follow_up_task", "discount_request"] as const;
+export const NOTIFICATION_ENTITY_TYPES = ["leave_request_part", "class", "follow_up_task", "discount_request", "owner_alert"] as const;
 export type NotificationEntityType = (typeof NOTIFICATION_ENTITY_TYPES)[number];
 export const SCHEDULE_NOTE_MAX = 500;
 /** ISO weekday of a class pattern: 1 = Monday ... 7 = Sunday (`extract(isodow ...)`). */
@@ -8452,5 +8459,87 @@ export const recordMerge = pgTable(
                  and ${t.branchId} is null and ${t.keptStudentId} is null and ${t.mergedStudentId} is null end`,
     ),
     check("record_merge_moved_check", sql`jsonb_typeof(${t.moved}) = 'object'`),
+  ],
+);
+
+/**
+ * Owner alerts (#161, migration 0155; architecture.md §4 "Migrated: owner alerts"). The six kinds
+ * of spec 07 "Alerts and weekly summary". `approvals_waiting` is center-level (branch_id NULL; the
+ * owner's approvals inbox is the owner's alone); every other kind is evaluated per branch.
+ */
+export const OWNER_ALERT_KINDS = [
+  "behind_target",
+  "renewals_drop",
+  "overdue_high",
+  "class_under_minimum",
+  "leavers_spike",
+  "approvals_waiting",
+] as const;
+export type OwnerAlertKind = (typeof OWNER_ALERT_KINDS)[number];
+/** Why an open alert was closed: its condition no longer holds, or the owner turned the alert off. */
+export const OWNER_ALERT_CLEAR_REASONS = ["condition_ended", "turned_off"] as const;
+export type OwnerAlertClearReason = (typeof OWNER_ALERT_CLEAR_REASONS)[number];
+
+/**
+ * One alert condition from the day the daily job first saw it until the day it saw it end (#161).
+ * At most one open row (cleared_at NULL) per center, kind and branch, so an alert fires once per
+ * condition: the row's insert is the only thing that notifies (owner_alert_notify, 0155). Holds no
+ * figure (no amount, rate or count): the overview panel reads the live figures through the
+ * overview's own reads, under the reader's permissions. Written only by the system actor (the
+ * job); read by the owner, the branch managers of the branch and, when `accountant_visible`, its
+ * accountants. Never deleted by the app.
+ */
+export const ownerAlert = pgTable(
+  "owner_alert",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    /** NULL only for the center-level kind `approvals_waiting`. */
+    branchId: uuid("branch_id"),
+    kind: text("kind").$type<OwnerAlertKind>().notNull(),
+    /** The tenant calendar day the job first saw the condition. */
+    openedOn: date("opened_on").notNull(),
+    /** The last tenant calendar day the job saw the condition still holding. */
+    lastSeenOn: date("last_seen_on").notNull(),
+    /** Set once, with cleared_at and clear_reason, when the job closes the alert. */
+    clearedOn: date("cleared_on"),
+    clearReason: text("clear_reason").$type<OwnerAlertClearReason>(),
+    /** The center's `alerts.accountant_access` setting as last applied by the job (branch kinds only). */
+    accountantVisible: boolean("accountant_visible").notNull().default(false),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+    clearedAt: timestamp("cleared_at", { withTimezone: true }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("owner_alert_tenant_id_id_key").on(t.tenantId, t.id),
+    foreignKey({
+      name: "owner_alert_branch_fk",
+      columns: [t.tenantId, t.branchId],
+      foreignColumns: [branch.tenantId, branch.id],
+    }),
+    // Once per condition: one open alert per center, kind and branch (two partial keys, as
+    // branch_id is NULL for the center-level kind).
+    uniqueIndex("owner_alert_tenant_open_branch_key")
+      .on(t.tenantId, t.kind, t.branchId)
+      .where(sql`${t.clearedAt} is null and ${t.branchId} is not null`),
+    uniqueIndex("owner_alert_tenant_open_center_key")
+      .on(t.tenantId, t.kind)
+      .where(sql`${t.clearedAt} is null and ${t.branchId} is null`),
+    // The overview panel and the history of a branch, newest first (also backs the foreign key).
+    index("owner_alert_tenant_branch_opened_idx").on(t.tenantId, t.branchId, t.openedAt),
+    check("owner_alert_kind_check", sql`${t.kind} in (${inList(OWNER_ALERT_KINDS)})`),
+    check("owner_alert_clear_reason_check", sql`${t.clearReason} is null or ${t.clearReason} in (${inList(OWNER_ALERT_CLEAR_REASONS)})`),
+    check("owner_alert_branch_check", sql`(${t.kind} = 'approvals_waiting') = (${t.branchId} is null)`),
+    check(
+      "owner_alert_cleared_check",
+      sql`(${t.clearedAt} is null) = (${t.clearedOn} is null) and (${t.clearedAt} is null) = (${t.clearReason} is null)`,
+    ),
+    check(
+      "owner_alert_days_check",
+      sql`${t.lastSeenOn} >= ${t.openedOn} and (${t.clearedOn} is null or ${t.clearedOn} >= ${t.lastSeenOn})`,
+    ),
+    check("owner_alert_accountant_check", sql`${t.branchId} is not null or not ${t.accountantVisible}`),
   ],
 );

@@ -23,6 +23,8 @@ import { CLEAR_0092, DOWN_0092, REAPPLY_0092, ROLLBACK_0092, UP_0092 } from "./r
 import { CLEAR_0093, DOWN_0093, REAPPLY_0093, ROLLBACK_0093, UP_0093 } from "./rollback-0093";
 import { CLEAR_0094, DOWN_0094, REAPPLY_0094, ROLLBACK_0094, UP_0094 } from "./rollback-0094";
 import { DOWN_0096, REAPPLY_0096, ROLLBACK_0096 } from "./rollback-0096";
+import { SEED_TAUGHT_BEFORE } from "../../scripts/db/seed-data.mts";
+import { moveSessionToNow, scheduledSessionAhead } from "./session-time";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -83,27 +85,41 @@ const failed = (f: "ok" | Failure): string => (f === "ok" ? "ok" : (f.constraint
 
 type Session = { id: string; day: string; starts_at: Date };
 /**
- * A session of the class that is not cancelled, taught by teacher 1 (no substitute), 3 to 30 days
- * ago: the teacher's default window (one day after the session) is closed, wideWindow opens it.
+ * A session of the class that is not cancelled, taught by teacher 1 (no substitute), 5 days ago: the
+ * teacher's default window (one day after the session) is closed, wideWindow opens it. The database
+ * compares the session with the real clock (app_attendance_window), so the seeded session is moved
+ * to now() - 5 days inside the test transaction (room cleared: no time-of-day clash), which keeps the
+ * test independent of the seed date. Call it as the owner.
  */
-const recentSession = (tx: Tx, classId: string) =>
-  one<Session>(
+async function recentSession(tx: Tx, classId: string): Promise<Session> {
+  const picked = await one<{ id: string }>(
     tx,
-    sql`select s.id::text, ((s.starts_at at time zone t.time_zone)::date)::text as day, s.starts_at
-          from class_session s join tenant t on t.id = s.tenant_id
+    sql`select s.id::text from class_session s
          where s.class_id = ${classId} and s.status <> 'cancelled' and s.substitute_teacher_id is null
-           and s.starts_at < now() - interval '3 days' and s.starts_at > now() - interval '30 days'
+           and s.starts_at < ${SEED_TAUGHT_BEFORE}::timestamptz - interval '3 days' and s.starts_at > ${SEED_TAUGHT_BEFORE}::timestamptz - interval '30 days'
          order by s.starts_at desc limit 1`,
   );
-/** A later session of the class (a trial booked ahead). */
-const futureSession = (tx: Tx, classId: string) =>
-  one<Session>(
+  if (!picked) return picked;
+  await moveSessionToNow(tx, picked.id, "-5 days");
+  return one<Session>(
     tx,
     sql`select s.id::text, ((s.starts_at at time zone t.time_zone)::date)::text as day, s.starts_at
-          from class_session s join tenant t on t.id = s.tenant_id
-         where s.class_id = ${classId} and s.status = 'scheduled' and s.starts_at > now()
-         order by s.starts_at limit 1`,
+          from class_session s join tenant t on t.id = s.tenant_id where s.id = ${picked.id}`,
   );
+}
+/**
+ * A later session of the class (a trial booked ahead): a seeded scheduled session moved to now() + `ahead`
+ * inside the test transaction (room cleared), so it exists whatever the date. Call it as the owner; give two
+ * sessions of teacher 1 different `ahead` values.
+ */
+async function futureSession(tx: Tx, classId: string, ahead = "2 days"): Promise<Session> {
+  const id = await scheduledSessionAhead(tx, classId, ahead);
+  return one<Session>(
+    tx,
+    sql`select s.id::text, ((s.starts_at at time zone t.time_zone)::date)::text as day, s.starts_at
+          from class_session s join tenant t on t.id = s.tenant_id where s.id = ${id}`,
+  );
+}
 const trialPlace = (branchId: string, classId: string, studentId: string, day: string) =>
   sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on, tag)
       values (${A.id}, ${branchId}, ${classId}, null, ${studentId}, ${day}, ${day}, 'trial') returning id::text`;
@@ -131,7 +147,7 @@ describe("trial places: owner, branch managers and sales of the branch (#154 AC1
   it("planners place and remove a trial; HR, accountants and teachers cannot; sales not at another branch", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const s1 = await futureSession(tx, C1.id);
-      const s2 = await futureSession(tx, C2.id);
+      const s2 = await futureSession(tx, C2.id, "3 days");
       const out: Record<string, string> = {};
       for (const [name, c, branch, cls, lead, s] of [
         ["owner", ctx("owner"), B1, C1.id, LEAD1.id, s1],

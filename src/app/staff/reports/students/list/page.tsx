@@ -60,7 +60,7 @@ async function StudentReportListContent({ searchParams }: Pick<PageProps<"/staff
   const kind = params.kind;
   const scope = await getBranchScope();
   const branchIds = studentReportBranchIds(session, params.branchId, scope.branchIds);
-  const query = { branchIds, from: params.from, to: params.to, kind, month: params.month ?? undefined, leavingReason: params.leavingReason ?? undefined };
+  const query = { branchIds, from: params.from, to: params.to, kind, month: params.month ?? undefined, leavingReason: params.leavingReason ?? undefined, consent: params.consent ?? undefined };
   const audit = await beginPageView();
   const result = await withTenant(session.ctx, async (tx) => {
     const r = await listStudentReportItems(tx, session.ctx, query);
@@ -71,6 +71,7 @@ async function StudentReportListContent({ searchParams }: Pick<PageProps<"/staff
   const scopeText = [
     params.month ? t("list.scopeMonth", { month: Number(params.month.slice(5)), year: params.month.slice(0, 4) }) : t("period", { from: t("monthShort", { month: params.from.slice(5), year: params.from.slice(0, 4) }), to: t("monthShort", { month: params.to.slice(5), year: params.to.slice(0, 4) }) }),
     params.leavingReason ? t("list.scopeReason", { reason: t(`reasons.${params.leavingReason}`) }) : null,
+    params.consent ? t("list.scopeConsentMissing") : null,
   ]
     .filter(Boolean)
     .join(" · ");

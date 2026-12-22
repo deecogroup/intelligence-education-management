@@ -500,6 +500,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `renewalRate` | Tỷ lệ gia hạn | | |
 | `fillRate` | Tỷ lệ lấp đầy | | |
 | `attendanceRate` | Tỷ lệ chuyên cần | | |
+| `roomUsage` | Tỷ lệ sử dụng phòng | Công suất phòng | Room minutes used ÷ room minutes open, on the owner's overview (#158). Can pass 100%. |
+| `sameDayReport` | Báo cáo buổi học trong ngày | Nhận xét đúng hạn | Share of finished sessions whose lesson report was first saved on the session's day (#158). |
+| `portalSignIns` | Tài khoản đã đăng nhập cổng thông tin | Lượt truy cập | Number of parent or student portal accounts that signed in during the month (#158); the table also counts sign-ins ("Lượt đăng nhập"). |
+| `consentRecorded` | Đã có xác nhận đồng ý | | Share of studying students with a consent decision recorded (#158); the list is "Chưa có xác nhận đồng ý" (`consentNotRecorded`). |
 | `previousPeriod` | Kỳ trước | | Same number of months immediately before the selected range (cùng số tháng ngay trước khoảng đã chọn). |
 | `reportOverview` | Tổng quan | | Figure cards at the top of a report (chart-first pattern, `docs/specs/reports.md`). |
 | `reportTrend` | Diễn biến theo tháng | | Title of the monthly trend chart. |

@@ -82,9 +82,14 @@ try {
         return e.id;
       };
       const todayIso = today.toISOString().slice(0, 10);
-      // A payment is never dated in the future.
-      const pay = (enrolmentId: string, amount: number, date: string) =>
-        tx.execute(sql`select * from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash', ${`${date > todayIso ? todayIso : date}T09:00:00+07:00`}::timestamptz, 'Học phí mẫu (demo)', false, ${randomUUID()}::uuid)`);
+      // A payment is never dated in the future: the stamp is 09:00 local (+07:00) on its day, but never later than
+      // a few minutes before now (between 00:00 and 02:00 UTC, 09:00 +07:00 of today's UTC date is still ahead).
+      const latestPaidAt = today.getTime() - 5 * 60_000;
+      const pay = (enrolmentId: string, amount: number, date: string) => {
+        const wanted = Date.parse(`${date > todayIso ? todayIso : date}T09:00:00+07:00`);
+        const paidAt = new Date(Math.min(wanted, latestPaidAt)).toISOString();
+        return tx.execute(sql`select * from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash', ${paidAt}::timestamptz, 'Học phí mẫu (demo)', false, ${randomUUID()}::uuid)`);
+      };
 
       for (let back = 12; back >= 0; back--) {
         const start = addMonths(cur.y, cur.m, -back);

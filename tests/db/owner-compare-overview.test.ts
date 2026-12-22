@@ -17,6 +17,8 @@ import { buildMoneyOverview } from "@/features/owner-overview/money-model";
 import { getOverviewEarned, getOverviewFlows } from "@/features/owner-overview/money-service";
 import { overviewMonths } from "@/features/owner-overview/params";
 import { buildStudentsOverview } from "@/features/owner-overview/students-model";
+import { attendanceRate, buildTeachingOverview, consentRate, fillRate, roomUsage, sameDayReportRate } from "@/features/owner-overview/teaching-model";
+import { getOverviewParents, getOverviewTeaching } from "@/features/owner-overview/teaching-service";
 import { getOverviewGrowth, getOverviewStudents } from "@/features/owner-overview/students-service";
 import type { StaffContext } from "@/lib/auth/session";
 import { ForbiddenError } from "@/lib/permissions/map";
@@ -111,6 +113,33 @@ describe("the comparison equals the tabs it links to", () => {
       }
       expect(valuesOf(c, B1).active as number).toBeGreaterThanOrEqual(3);
       expect(c.drills[B1].active).toContain(`branch=${B1}`);
+    }, true);
+  });
+
+  it("the ten teaching and parents figures of every branch are the teaching tab's own figures for the same month (#158)", async () => {
+    await inRollback(OWNER, async (tx) => {
+      for (const b of [B1, B2]) await enrolAt(tx, b, "2026-02-03");
+      const branches = A.branches.map((b) => ({ id: b.id, name: b.name }));
+      const flows = await getComparisonFlows(tx, OWNER, q([B1, B2]));
+      const c = comparisonOf(flows, { month: M, currentMonth: CURRENT, branches });
+      const [teaching, parents] = await Promise.all([getOverviewTeaching(tx, OWNER, q([B1, B2])), getOverviewParents(tx, OWNER, q([B1, B2]))]);
+      const overview = buildTeachingOverview({ month: M, currentMonth: CURRENT, months: overviewMonths(M), branches, teaching, parents });
+      const tm = overview.months.find((m) => m.month === M)!;
+      for (const id of [B1, B2]) {
+        const v = valuesOf(c, id);
+        const f = tm.byBranch[id];
+        expect(v.fillRate).toBe(fillRate(f));
+        expect(v.roomUsage).toBe(roomUsage(f));
+        expect(v.attendanceRate).toBe(attendanceRate(f));
+        expect(v.cancelled).toBe(f.cancelled);
+        expect(v.substituted).toBe(f.substituted);
+        expect(v.sameDayReports).toBe(sameDayReportRate(f));
+        expect(v.makeupOutstanding).toBe(f.makeupOutstanding);
+        expect(v.makeupExpired).toBe(f.makeupExpired);
+        expect(v.portalSignIns).toBe(f.portalAccounts);
+        expect(v.consentRate).toBe(consentRate(f));
+      }
+      expect(valuesOf(c, B1).consentRate).toBe(0); // three active students, no consent recorded
     }, true);
   });
 

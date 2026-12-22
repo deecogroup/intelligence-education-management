@@ -83,6 +83,17 @@ test("owner: best and worst are marked in words and the figure selector changes 
   await expect(page.getByTestId("compare-ranking")).toContainText("Ngừng học");
 });
 
+test("teaching and parents figures are in the selector and the table (#158)", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL, `?month=${CURRENT}&figure=fillRate`));
+  await expect(page.getByTestId("compare-ranking")).toContainText("Tỷ lệ lấp đầy");
+  for (const k of ["fillRate", "attendanceRate", "cancelled", "portalSignIns", "consentRate"]) await expect(page.locator(`#compare-filters-extra option[value="${k}"]`)).toHaveCount(1);
+  await page.getByTestId("compare-data").locator("summary").click();
+  for (const b of [B1, B2]) await expect(page.getByTestId(`compare-cell-${b.id}-fillRate`)).toBeVisible();
+  await page.getByTestId("compare-sort-cancelled").click();
+  await expect(page).toHaveURL(/sort=cancelled&dir=asc/);
+});
+
 test("the table sorts by a column (link with aria-sort) and again in the other direction", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL, `?month=${CURRENT}`));

@@ -8,9 +8,12 @@ import { anonymousContext, type RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { cancelPause, changePauseEnd, endPauseToday, listEnrolmentPauses, listPauseReturns, pauseEnrolment } from "@/features/pauses/service";
+import { addDays } from "@/features/classes/plan";
 import { portalStudentSessions } from "@/features/portal-timetable/service";
+import { todayIn } from "@/lib/format/date";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { keepClassSessionsAhead } from "./session-time";
 
 const [A, B] = SEED_TENANTS;
 const sc = A.records.schedule;
@@ -123,9 +126,14 @@ describe("tenant isolation of pauses", () => {
 describe("a paused student in the portal and the staff absence form", () => {
   it("the portal timetable leaves the paused days out and shows them again when the pause is cancelled", async () => {
     const acc = A.records.portalAccount.id;
+    const FROM = addDays(todayIn(TZ), 1);
+    const TO = addDays(todayIn(TZ), 10);
     const out = await inRollback(asReq(ctxOf("owner")), async (tx) => {
       await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship) values (${A.id}, ${P1.studentId}, ${A.records.portalAccount.guardianId}, 'mother') on conflict do nothing`);
       await tx.execute(sql`insert into portal_account_student (tenant_id, portal_account_id, student_id) values (${A.id}, ${acc}, ${P1.studentId}) on conflict do nothing`);
+      // The portal lists the sessions from today on: the class's sessions are moved ahead of now() (rolled back) and
+      // the pause covers the first week of them, whatever the date of the run.
+      await keepClassSessionsAhead(tx, C1.id, 1);
       const days = async () => {
         await setRequestContext(tx, anonymousContext(A.id));
         const s = await portalStudentSessions(tx, acc, P1.studentId, TZ, 50);
@@ -133,7 +141,7 @@ describe("a paused student in the portal and the staff absence form", () => {
         return s.map((x) => x.date.split("/").reverse().join("-"));
       };
       const before = await days();
-      const made = await pauseEnrolment({ tx }, ctxOf("owner"), body);
+      const made = await pauseEnrolment({ tx }, ctxOf("owner"), { ...body, startsOn: FROM, endsOn: TO });
       if (!made.ok) throw new Error(JSON.stringify(made));
       const during = await days();
       const id = made.data.pauseId;
@@ -141,7 +149,7 @@ describe("a paused student in the portal and the staff absence form", () => {
       const after = await days();
       return { before, during, after };
     });
-    const inPause = (d: string) => d >= "2027-01-04" && d <= "2027-01-10";
+    const inPause = (d: string) => d >= FROM && d <= TO;
     expect(out.before.some(inPause), "fixture has a session in the window").toBe(true);
     expect(out.during.some(inPause)).toBe(false);
     expect(out.during).toEqual(out.before.filter((d) => !inPause(d)));

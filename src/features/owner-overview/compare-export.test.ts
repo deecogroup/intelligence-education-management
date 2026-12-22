@@ -27,6 +27,17 @@ describe("comparisonSheets", () => {
     expect(sheet.rows[2].slice(4)).toEqual(["L:earnedVnd", "L:active"]);
     expect(sheet.rows[3].slice(4)).toEqual(["L:active", "L:earnedVnd"]);
   });
+  it("writes the teaching and parents columns as numbers: rates with one decimal, counts as they are, null empty (#158)", () => {
+    const f = ["fillRate", "cancelled", "portalSignIns", "consentRate"].map((k) => figureByKey(k)!);
+    const r: CompareRow[] = [
+      { branchId: "a", name: "A", values: { fillRate: 66.666, cancelled: 3, portalSignIns: 12, consentRate: null } },
+      { branchId: "b", name: "B", values: { fillRate: 100, cancelled: 0, portalSignIns: 0, consentRate: 79.2 } },
+    ];
+    const [t] = comparisonSheets({ month: "2026-11", rows: r, figures: f, extremes: {} }, labels);
+    expect(t.rows[1].slice(1, 5)).toEqual(["L:fillRate", "L:cancelled", "L:portalSignIns", "L:consentRate"]);
+    expect(t.rows[2].slice(1, 5)).toEqual([66.7, 3, 12, null]);
+    expect(t.rows[3].slice(1, 5)).toEqual([100, 0, 0, 79.2]);
+  });
   it("names the file with month and date", () => {
     expect(comparisonFileName("2026-11", "2026-12-19")).toBe("so-sanh-chi-nhanh-2026-11-20261219.xlsx");
   });

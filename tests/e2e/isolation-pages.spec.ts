@@ -99,6 +99,10 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/overview": { action: "read", resource: "finance_reports" },
   "/staff/overview/money": { action: "read", resource: "finance_reports" },
   "/staff/overview/students": { action: "read", resource: "finance_reports" },
+  // Teaching and parents (issue #158) and the list behind its figures: the same roles as the money figures (owner, branch managers and
+  // accountants); sales, HR and teachers are refused and it is audited once.
+  "/staff/overview/teaching": { action: "read", resource: "finance_reports" },
+  "/staff/overview/teaching/list": { action: "read", resource: "finance_reports" },
   // Branch comparison (issue #160): the same roles; sales, HR and teachers are refused and it is audited once.
   "/staff/overview/compare": { action: "read", resource: "finance_reports" },
   // Earned and outstanding report (issue #168): owner, branch managers and accountants; sales, HR and teachers are refused (AC4).
@@ -122,6 +126,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/settings/data-export": { action: "read", resource: "data_export" },
   // Users (issue #77): the owner only (resource `users`); everyone else is refused and it is audited.
   "/staff/settings/users": { action: "read", resource: "users" },
+  // Alerts (issue #161, behind FEATURE_OWNER_ALERTS): the owner only (write owner_alerts, also for the accountant who may see alerts); everyone else is refused and it is audited.
+  "/staff/settings/alerts": { action: "write", resource: "owner_alerts" },
   // Commission rules (issue #151): owner, branch managers and accountants; sales only when the center allows it
   // (off in the seed, so they are refused here too: see SALES_REFUSED below); HR and teachers are refused.
   "/staff/settings/commission-rules": { action: "read", resource: "commission_rules" },

@@ -590,3 +590,17 @@ describe("audit log viewer metadata (issue #180)", () => {
     expect(validateAuditMetadata("class_assessment.created", { ...base, maxScore: "0.00" }).dropped).toEqual(["maxScore"]);
   });
 });
+
+describe("owner overview list metadata (issue #158)", () => {
+  it("student.list_viewed keeps the optional list code and drops anything else", () => {
+    expect(validateAuditMetadata("student.list_viewed", { rows: 3, searched: false, list: "makeup_credits" })).toEqual({ data: { rows: 3, searched: false, list: "makeup_credits" }, dropped: [] });
+    expect(validateAuditMetadata("student.list_viewed", { rows: 3, searched: false }).dropped).toEqual([]);
+    expect(validateAuditMetadata("student.list_viewed", { rows: 3, searched: false, list: "Nguyen Van A" }).dropped).toEqual(["list"]);
+  });
+
+  it("student_report.list_viewed keeps consent: missing only", () => {
+    const base = { kind: "active", month: "2026-02", rows: 4, branchCount: 1 };
+    expect(validateAuditMetadata("student_report.list_viewed", { ...base, consent: "missing" })).toEqual({ data: { ...base, consent: "missing" }, dropped: [] });
+    expect(validateAuditMetadata("student_report.list_viewed", { ...base, consent: "granted" }).dropped).toEqual(["consent"]);
+  });
+});

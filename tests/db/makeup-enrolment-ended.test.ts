@@ -31,6 +31,7 @@ import { REAPPLY_0138, ROLLBACK_0138 } from "./rollback-0138";
 import { CLEAR_0139, DOWN_0139, REAPPLY_0139, ROLLBACK_0139, UP_0139 } from "./rollback-0139";
 import { DOWN_0140, REAPPLY_0140, ROLLBACK_0140, UP_0140 } from "./rollback-0140";
 import { REAPPLY_0142, ROLLBACK_0142 } from "./rollback-0142";
+import { SEED_TAUGHT_BEFORE } from "../../scripts/db/seed-data.mts";
 
 const [A] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -110,7 +111,7 @@ async function fixture(tx: Tx): Promise<Fixture> {
           join class_session cs on cs.tenant_id = a.tenant_id and cs.id = a.class_session_id
          where a.branch_id = ${B1} and e.branch_id = ${B1} and a.status = 'present' and e.status = 'active'
            and c.billing_unit = 'sessions' and ce.tag = 'regular' and cs.status <> 'cancelled'
-           and cs.starts_at > now() - interval '25 days' and cs.starts_at < now() - interval '1 day'
+           and cs.starts_at > ${SEED_TAUGHT_BEFORE}::timestamptz - interval '25 days' and cs.starts_at < ${SEED_TAUGHT_BEFORE}::timestamptz - interval '1 day'
            and not exists (select 1 from makeup_credit x where x.missed_class_session_id = a.class_session_id and x.student_id = a.student_id)
            and not exists (select 1 from pause p where p.enrolment_id = e.id)
            and not exists (select 1 from refund r where r.enrolment_id = e.id)

@@ -21,6 +21,8 @@ import { DOWN_0077, REAPPLY_0077, ROLLBACK_0077 } from "./rollback-0077";
 import { DOWN_0079, REAPPLY_0079, ROLLBACK_0079 } from "./rollback-0079";
 import { CLEAR_0082, DOWN_0082, UP_0082 } from "./rollback-0082";
 import { REAPPLY_0089, ROLLBACK_0089 } from "./rollback-0089";
+import { SEED_TAUGHT_BEFORE } from "../../scripts/db/seed-data.mts";
+import { moveSessionToNow, scheduledSessionAhead } from "./session-time";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -95,7 +97,7 @@ async function freshMarks(tx: Tx, n: number): Promise<Mark[]> {
           join enrolment e on e.tenant_id = ce.tenant_id and e.id = ce.enrolment_id
           join class_session cs on cs.tenant_id = a.tenant_id and cs.id = a.class_session_id
          where a.branch_id = ${B1} and e.branch_id = ${B1} and a.status = 'present' and e.status = 'active'
-           and cs.status <> 'cancelled' and cs.starts_at > now() - interval '25 days' and cs.starts_at < now()
+           and cs.status <> 'cancelled' and cs.starts_at > ${SEED_TAUGHT_BEFORE}::timestamptz - interval '25 days' and cs.starts_at < ${SEED_TAUGHT_BEFORE}::timestamptz
            and not exists (select 1 from makeup_credit m where m.missed_class_session_id = a.class_session_id and m.student_id = a.student_id)
          order by ce.enrolment_id, cs.starts_at desc limit ${n}`,
   );
@@ -116,9 +118,14 @@ const mark = (tx: Tx, m: Mark, status: string) => tx.execute(sql`update attendan
 const setting = (tx: Tx, key: string, value: unknown) =>
   tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, ${key}, ${JSON.stringify(value)}::jsonb)
                  on conflict (tenant_id, key) do update set value = excluded.value`);
-/** The seed teacher becomes the session's substitute, inside a widened attendance window. */
+/**
+ * The seed teacher becomes the session's substitute, inside a widened attendance window. The database
+ * compares the session with the real clock (app_attendance_window), so the session is moved to
+ * now() - 5 days (room cleared: no time-of-day clash), independent of the seed date. Call as the owner.
+ */
 async function teacherTakes(tx: Tx, sessionId: string) {
   await setting(tx, "attendance.teacher_edit_days_after", 31);
+  await moveSessionToNow(tx, sessionId, "-5 days");
   await tx.execute(sql`update class_session set substitute_teacher_id = ${TEACHER_PROFILE.id}
                        where id = ${sessionId} and coalesce(substitute_teacher_id, teacher_id) <> ${TEACHER_PROFILE.id}`);
 }
@@ -439,8 +446,8 @@ describe("app_makeup_credit_expire_due: the daily job (#125 AC3)", () => {
         await tx.execute(sql`update makeup_credit set expires_at = (select starts_at + interval '1 minute' from class_session where id = ${x.class_session_id})
                              where enrolment_id = ${x.enrolment_id} and missed_class_session_id = ${x.class_session_id}`);
       }
-      const slot = await one<{ id: string }>(tx, sql`select id from class_session where branch_id = ${B1} and status = 'scheduled' and starts_at > now() order by starts_at limit 1`);
-      await tx.execute(sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${slot.id} where id = ${cn.id}`);
+      const slotId = await scheduledSessionAhead(tx, (await one<{ class_id: string }>(tx, sql`select class_id::text from class_session where id = ${n.class_session_id}`)).class_id, "2 days");
+      await tx.execute(sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${slotId} where id = ${cn.id}`);
       const usedBefore = (await one<{ sessions_used: number }>(tx, sql`select sessions_used from app_enrolment_sessions_left(array[${m.enrolment_id}]::uuid[])`)).sessions_used;
       const out: Record<string, unknown> = {};
       for (const role of ["owner", "branch_manager", "sales"] as const) {
