@@ -51,8 +51,12 @@ async function fixture(info: TestInfo, name: string, input: { branchId: string; 
 
 async function openRoster(page: Page, baseURL: string | undefined, classId: string) {
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/classes/${classId}`));
-  await page.getByTestId("class-tabs").getByRole("link", { name: "Danh sách lớp" }).click();
-  await expect(page).toHaveURL(/\?tab=roster$/);
+  // Retried: a click on the tab link before the page has hydrated does not navigate (#539).
+  // Clicking again is harmless, so retry the click until the URL has changed.
+  await expect(async () => {
+    if (!/\?tab=roster$/.test(page.url())) await page.getByTestId("class-tabs").getByRole("link", { name: "Danh sách lớp" }).click();
+    await expect(page).toHaveURL(/\?tab=roster$/, { timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
   await expect(page.getByTestId("class-roster")).toBeVisible();
 }
 
