@@ -17,7 +17,7 @@ export type BarListItem = {
   pattern?: ChartPattern;
   /** The viewer's own row (a leaderboard): drawn with a solid outline and marked aria-current; its label must also say so in words (never colour or outline alone). */
   highlight?: boolean;
-  /** A muted line under the label (e.g. "Tạm tính: 3,2 triệu"), with a hatched swatch: text, never colour alone. Not part of the bar. */
+  /** A muted line under the label (e.g. "Tạm tính: 3,2 triệu"), with a hatched swatch: text, never colour alone. Not part of the bar. The row is role="img" or a labelled link, so the note is not read out: callers must repeat it in `ariaLabel`. */
   note?: string;
   /** null: not a link (a bar of 0 is never linked). */
   href: string | null;

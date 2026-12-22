@@ -40,7 +40,7 @@ export function PayCommissionDashboard({ report, previous, showBranch, view, hre
   const shortMonth = (m: string) => t("monthShort", { month: m.slice(5), year: m.slice(0, 4) });
   const short = (n: number) => {
     const c = compactVnd(n);
-    return t(`charts.compact.${c.unit}`, { value: number.format(Math.abs(c.value)) });
+    return t(`charts.compact.${c.unit}`, { value: number.format(c.value) });
   };
   const singleMonth = view.from === view.to;
   const includesOpenMonth = view.to === currentMonth;

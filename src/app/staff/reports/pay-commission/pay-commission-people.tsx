@@ -22,7 +22,7 @@ function useShort() {
   const t = useTranslations("payCommissionReport");
   return (n: number) => {
     const c = compactVnd(n);
-    return t(`charts.compact.${c.unit}`, { value: number.format(Math.abs(c.value)) });
+    return t(`charts.compact.${c.unit}`, { value: number.format(c.value) });
   };
 }
 
@@ -33,20 +33,25 @@ export function PeopleBarPanel({ panel, viewAllHref }: { panel: PeoplePanel; vie
   const name = (p: { name: string | null }) => p.name ?? t("noName");
   const text = (approved: number, percent: number | null, provisional: number, who: string, unpriced = 0) =>
     (percent === null ? t("label", { name: who, amount: formatVnd(approved) }) : t("labelShare", { name: who, amount: formatVnd(approved), percent })) +
-    (provisional > 0 ? t("labelProvisional", { amount: formatVnd(provisional) }) : "") +
+    (provisional !== 0 ? t("labelProvisional", { amount: formatVnd(provisional) }) : "") +
     (unpriced > 0 ? t("labelUnpriced", { count: unpriced }) : "");
-  const row = (k: string, label: string, approved: number, percent: number | null, provisional: number, unpriced: number, testId: string): BarListItem => ({
+  const row = (k: string, label: string, approved: number, sharePercent: number | null, provisional: number, unpriced: number, testId: string): BarListItem => {
+    const percent = anyNegative ? null : sharePercent;
+    return {
     key: k,
     label,
     value: approved,
     valueText: percent === null ? short(approved) : t("valueShare", { amount: short(approved), percent }),
-    note: provisional > 0 ? t("provisionalNote", { amount: short(provisional) }) : undefined,
+    note: provisional !== 0 ? t("provisionalNote", { amount: short(provisional) }) : undefined,
     href: null,
     ariaLabel: text(approved, percent, provisional, label, unpriced),
     testId,
-  });
+    };
+  };
   // With one person more than the limit "Còn lại (1 ...)" would only hide a name: list everyone then (the model cuts at the limit).
   const listAll = panel.personCount <= PEOPLE_PANEL_LIMIT + 1;
+  // A share of a total that has a negative person in it can pass 100%: show no share then (like the model's null-share rule).
+  const anyNegative = panel.all.some((p) => p.approvedVnd < 0);
   const shown = listAll ? panel.all : panel.top;
   const rest = listAll ? null : panel.rest;
   const items: BarListItem[] = [
@@ -78,10 +83,10 @@ export function PeopleTable({ panel }: { panel: PeoplePanel }) {
   if (panel.personCount === 0) return null;
   const label = (text: string) => <span className="mr-2 text-xs text-muted-foreground md:hidden">{text}</span>;
   const provisional = (v: number, flag: boolean) =>
-    v > 0 || flag ? (
+    v !== 0 || flag ? (
       <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
         <Badge variant="warning">{t("provisional")}</Badge>
-        {v > 0 ? <span>{formatVnd(v)}</span> : null}
+        {v !== 0 ? <span>{formatVnd(v)}</span> : null}
       </span>
     ) : (
       p("none")

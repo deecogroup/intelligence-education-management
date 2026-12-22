@@ -229,7 +229,7 @@ ${role === "hr" ? "" : `<div><span class="small muted">${esc(COPY.commission)} �
   return `<section class="pp-panel" aria-labelledby="br-t"><header><h2 id="br-t">${esc(COPY.byBranch)}</h2></header><ul class="bl">${rows}</ul></section>`;
 }
 
-function tableBlock(id: string, caption: string, people: Person[], open: boolean): string {
+function tableBlock(id: string, caption: string, people: Person[]): string {
   const sorted = [...people].sort((a, b) => b.approved - a.approved);
   const C = COPY.cols;
   const prov = (v: number) => (v > 0 ? `${COPY.provisionalWord}: ${full(v)}` : "–");
@@ -252,7 +252,7 @@ function report(ctx: Ctx, role: Role, o: { after: boolean; open?: boolean }): st
   const wide = role === "manager" ? "" : branchPanel(role).replace('class="pp-panel"', `class="pp-panel${role === "owner" || !o.after ? " wide" : ""}"`);
   const tables = o.after
     ? `<details class="pp-table" id="bang"${o.open ? " open" : ""}><summary>${esc(COPY.showTable)}</summary><div class="body">
-<div id="bang-gv">${tableBlock("gv", COPY.tableTeacher, pay, true)}</div>${role === "hr" ? "" : `<div id="bang-tv">${tableBlock("tv", COPY.tableSales, com, true)}</div>`}</div></details>`
+<div id="bang-gv">${tableBlock("gv", COPY.tableTeacher, pay)}</div>${role === "hr" ? "" : `<div id="bang-tv">${tableBlock("tv", COPY.tableSales, com)}</div>`}</div></details>`
     : `<details class="pp-table"><summary>${esc(COPY.showTable)}</summary></details>`;
   const body = `${o.after ? "" : `<span class="pp-before-tag">${esc(COPY.before)}</span>`}
 <div class="stack-sm"><h1>${esc(COPY.title)}</h1><p class="small muted">${esc(COPY.subtitle)} · ${esc(scope)}</p></div>

@@ -10,9 +10,9 @@ const pay = (i: number, approved: number, draft = 0, unpriced = 0): PayPersonDbR
   name: `Giáo viên ${i} (Mẫu)`,
   month: "2026-12",
   approvedVnd: approved,
-  approvedStatementCount: approved > 0 ? 1 : 0,
+  approvedStatementCount: approved !== 0 ? 1 : 0,
   draftVnd: draft,
-  draftStatementCount: draft > 0 ? 1 : 0,
+  draftStatementCount: draft !== 0 ? 1 : 0,
   unpricedLineCount: unpriced,
 });
 const com = (i: number, approved: number, unfiled = 0): CommissionPersonDbRow => ({
@@ -58,6 +58,13 @@ describe("PeopleBarPanel", () => {
     expect(out).toContain("--bar:50%");
     expect(out).not.toContain("--bar:6"); // 13,2 triệu would be 132% if added
   });
+  it("keeps the sign of a negative approved amount and shows a negative provisional amount, with no share", () => {
+    const out = render(<PeopleBarPanel panel={buildPayPeoplePanel([pay(1, 1_000_000), pay(2, -500_000, -300_000)])} viewAllHref="/x#t" />);
+    expect(out).toContain("-500 nghìn");
+    expect(out).toContain("Tạm tính: -300 nghìn (chưa duyệt)");
+    expect(out).toMatch(/aria-label="Giáo viên 2 \(Mẫu\): đã duyệt -500\.000\s₫\. Tạm tính -300\.000\s₫/);
+    expect(out).not.toContain("tổng đã duyệt");
+  });
   it("uses the salesperson wording for commission", () => {
     const out = render(<PeopleBarPanel panel={buildCommissionPeoplePanel(Array.from({ length: 9 }, (_, i) => com(i + 1, (10 - i) * 1_000_000)))} viewAllHref="/x#t" />);
     expect(out).toContain("Hoa hồng theo tư vấn viên");
@@ -76,6 +83,12 @@ describe("PeopleTable", () => {
     expect(out).toContain("Tạm tính");
     expect(out).toContain("Tổng cộng");
     expect(out).not.toContain("<a ");
+  });
+  it("shows negative approved and provisional amounts in the cells and the total row", () => {
+    const out = render(<PeopleTable panel={buildPayPeoplePanel([pay(1, 1_000_000), pay(2, -500_000, -300_000)])} />);
+    expect(out).toMatch(/-500\.000\s₫/);
+    expect(out).toMatch(/-300\.000\s₫/);
+    expect(out.match(/-300\.000\s₫/g)?.length).toBe(2); // the person's cell and the total row
   });
   it("adds the unpriced column for pay only when some line has no rate", () => {
     expect(render(<PeopleTable panel={buildPayPeoplePanel([pay(1, 1_000_000, 0, 2)])} />)).toContain("Dòng chưa có đơn giá");

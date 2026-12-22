@@ -29,12 +29,12 @@ import { CommissionTable, PayTable } from "./pay-commission-tables";
 // and branch, drafts shown apart as "Tạm tính" and never added to approved figures. Owner, branch
 // managers (their branches), accountants and HR (pay only; commission is not even read for HR).
 // Sales and teachers see a refusal (403, audited) before anything is looked up. Filters live in the
-// URL (a plain GET form). No view audit: aggregates, no personal data (like the cash report).
+// URL (a plain GET form). The per-person panels write a view audit entry (months and counts only).
 // Reports > Finance > Pay and commission (issue #170, an analytics dashboard since #387): approved teacher pay and commission
 // per month and branch, drafts shown apart as "Tạm tính" / "Bản nháp" and never added to approved figures. Owner, branch
 // managers (their branches), accountants and HR (pay only; commission is not even read for HR).
 // Sales and teachers see a refusal (403, audited) before anything is looked up. Filters live in the URL (period presets
-// `months=1|3|6|12`, or an older `from`/`to`; branch picker). No view audit: aggregates, no personal data (like the cash report).
+// `months=1|3|6|12`, or an older `from`/`to`; branch picker). The per-person panels write a view audit entry (months and counts only).
 export default function PayCommissionPage({ searchParams }: PageProps<"/staff/reports/pay-commission">) {
   return (
     <Suspense fallback={<Loading />}>
