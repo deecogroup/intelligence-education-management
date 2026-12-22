@@ -104,6 +104,8 @@ The function still reads every attendance mark up to the chosen month, so its ti
 
 If the database's statistics do not know a center yet (for example right after a very large first import, before autovacuum has analyzed the tables), the earned-tuition function can take more than 40 s, before and after migration 0160 alike. Simulated here by analyzing the tables without the center's rows. With only some tables out of date the new body was as fast or faster than the old one; with no statistics at all it was slower (2.1 s against 1.45 s). Autovacuum normally corrects this within minutes; `ANALYZE` corrects it at once.
 
+Since migration 0161 (#534) an import that creates 500 rows or more refreshes the statistics of the tables it wrote as soon as it has committed. If the server log says `analyze after import failed`, or data was loaded another way, run `ANALYZE` as the migration owner (`iem_owner`). The app role cannot: PostgreSQL answers with a warning and skips the table.
+
 ## Caveats
 
 - One developer machine (4 cores, 16 GB), default PostgreSQL settings (JIT on, 128 MB shared buffers), warm cache, one user. Production concurrency and network add to these numbers.

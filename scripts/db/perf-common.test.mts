@@ -10,7 +10,7 @@ describe("assertLocalOnly (performance seed guard)", () => {
   });
 
   it("refuses any other host, even with ALLOW_FAKE_SEED=1, and never echoes the password", () => {
-    for (const host of ["iem-staging.postgres.database.azure.com:5432", "10.0.0.4", "db.example.com"]) {
+    for (const host of ["iem-staging.postgres.database.azure.com:5432", "10.0.0.4", "db.example.com", "localhost,db.example.com"]) {
       expect(() => assertLocalOnly(url(host), { ALLOW_FAKE_SEED: "1" })).toThrow(/Refusing/);
     }
     expect(() => assertLocalOnly(url("10.0.0.4"), {})).not.toThrow(/pw/);

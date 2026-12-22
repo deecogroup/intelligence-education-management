@@ -1253,6 +1253,7 @@ describe("SECURITY DEFINER inventory", () => {
     const legacy = ["search_path=public, pg_temp"]; // 0002/0004/0005 helpers, reviewed then
     expect(r.map((f) => f.name)).toEqual([
       "app_active_tenant_ids()",
+      "app_analyze_import_tables()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
       // 0116 (#173 AC1): a class test sheet's roster on the test day with each result, for a
       // signed-in user who reads the sheet (student-records roles, teachers of the class); never

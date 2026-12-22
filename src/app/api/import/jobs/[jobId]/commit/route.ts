@@ -4,6 +4,7 @@ import { SYLLABUS_IMPORT_MODES } from "@/db/schema";
 import { withTenant } from "@/db";
 import { CommitConflict, commitImport, markImportFailed } from "@/features/import/commit";
 import { failure, importJobRoute } from "@/features/import/route-support";
+import { analyzeAfterLargeImport } from "@/features/import/analyze";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { requireStaffRoute } from "@/lib/auth";
 import { PAYMENT_IMPORT_DB_ERRORS } from "@/modules/records";
@@ -23,12 +24,17 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
     const labels = { guardianFallbackName: (name: string) => t("commit.guardianFallbackName", { name }) };
     // Read before the tenant transaction opens; the same-origin and role checks follow in importJobRoute.
     const body = await readBody(request);
+    let created = 0;
     try {
-      return await importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {
+      const response = await importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {
         if (!body.success) return errorResponse("validation.invalid");
         const result = await commitImport(deps, ctx, { jobId, syllabusMode: body.data.syllabusMode }, labels);
+        if (result.ok) created = result.counts.created;
         return result.ok ? Response.json({ counts: result.counts }) : failure(result);
       });
+      // The commit transaction has finished: refresh planner statistics after a large import (#534).
+      if (response.ok) await analyzeAfterLargeImport(session.ctx, created);
+      return response;
     } catch (e) {
       if (isForbiddenError(e)) throw e;
       // A record changed under the commit (rolled back): check again, nothing to mark.

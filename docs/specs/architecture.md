@@ -8335,6 +8335,26 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: planner statistics after a large import (issue #534, `drizzle/0161_analyze_import_tables.sql`)
+
+Journal idx 127, tag `0161_analyze_import_tables` (`when` 1797760000000, after
+`0160_earned_months_sessions_once`, idx 126; snapshot `0161_snapshot.json` chained after
+`0160_snapshot.json`, schema unchanged). One new function; no table, policy or audit action.
+
+- `app_analyze_import_tables() RETURNS void`: `ANALYZE (SKIP_LOCKED)` of the ten tables an import
+  commit writes. `SECURITY DEFINER`, pinned `search_path`, EXECUTE for `iem_app` only; a `user` actor
+  with `app_can_see_student_records()`, else 42501 `analyze_import_tables_role`. No arguments, reads
+  and returns no rows. Needed because `ANALYZE` takes the table owner on PostgreSQL 16, and as
+  `iem_app` it only warns and skips, so a direct call looks like a success.
+- The commit route calls it through `analyzeAfterLargeImport(ctx, created)`
+  (`src/features/import/analyze.ts`) after the import has committed, in its own transaction, from 500
+  created rows. It runs inside the request (a bounded sample per table) and never fails the import.
+  A table written by a new kind of import must be added to the function.
+
+Rollback drops the function. In tests `ROLLBACK_0161` / `REAPPLY_0161` are in
+`tests/db/rollback-0161.ts`; `ROLLBACK_0160` runs `ROLLBACK_0161` first and `REAPPLY_0160` re-applies
+it last, so every older chain does too. Tests: `tests/db/analyze-import-tables.test.ts`.
+
 ### Migrated: earned months read each session once (issue #501, `drizzle/0160_earned_months_sessions_once.sql`)
 
 Journal idx 126, tag `0160_earned_months_sessions_once` (`when` 1797680000000, after
