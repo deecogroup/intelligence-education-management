@@ -4,7 +4,7 @@ import { describe, expect, it, vi as vitest } from "vitest";
 import vi from "../../../../../messages/vi.json";
 import type { ClassDetail, ClassSessionView } from "@/features/classes/service";
 import type { ClassChangeHistoryItem } from "@/features/classes/session-changes";
-import { ClassDetailView } from "./class-detail-view";
+import { ClassDetailView, NEXT_SESSION_SCROLL_SCRIPT, shouldScrollToNext, tabScrollLeft } from "./class-detail-view";
 
 // The re-link button reads the app router, which is not mounted in a static render.
 vitest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
@@ -191,5 +191,32 @@ describe("session editor entry points (#101)", () => {
     expect(out).toContain('data-testid="add-session"');
     expect(out).toContain("class-change-history");
     expect(render({ sessionEditor: null, history: null, detail: empty })).not.toContain('data-testid="add-session"');
+  });
+});
+
+describe("tabScrollLeft", () => {
+  const bar = { scrollLeft: 0, clientWidth: 300, scrollWidth: 500 };
+  it("does nothing when the bar does not scroll", () => {
+    expect(tabScrollLeft({ scrollLeft: 0, clientWidth: 400, scrollWidth: 400, offsetLeft: 300, offsetWidth: 100 })).toBeNull();
+  });
+  it("leaves a fully visible tab alone, whatever the scroll position", () => {
+    expect(tabScrollLeft({ ...bar, offsetLeft: 0, offsetWidth: 100 })).toBeNull();
+    expect(tabScrollLeft({ ...bar, scrollLeft: 150, offsetLeft: 200, offsetWidth: 100 })).toBeNull();
+  });
+  it("centres a tab that is cut off or out of view", () => {
+    expect(tabScrollLeft({ ...bar, offsetLeft: 350, offsetWidth: 100 })).toBe(250);
+    expect(tabScrollLeft({ ...bar, scrollLeft: 200, offsetLeft: 0, offsetWidth: 100 })).toBe(-100);
+  });
+});
+
+describe("next-session scroll", () => {
+  it("scrolls on phones at the top only", () => {
+    expect(shouldScrollToNext(0, true)).toBe(true);
+    expect(shouldScrollToNext(120, true)).toBe(false);
+    expect(shouldScrollToNext(0, false)).toBe(false);
+  });
+  it("the inline script targets the marked card and flags the scroll", () => {
+    expect(NEXT_SESSION_SCROLL_SCRIPT).toContain("[data-next]");
+    expect(NEXT_SESSION_SCROLL_SCRIPT).toContain("__nextSessionScrolled");
   });
 });
