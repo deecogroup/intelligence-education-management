@@ -1,0 +1,40 @@
+/* Design-only pages for #395 (waiting list of a class that is no longer planned) and #422 (attendance save blocked by a
+   moved make-up). Extends consent.css, alerts-shell.css and owner-alerts.css (same tokens, shell); not part of the app. */
+.wa-tag { align-self: flex-start; font-size: .75rem; font-weight: 700; background: var(--muted); color: var(--muted-fg); border-radius: 999px; padding: .125rem .6rem; }
+.wa-tag.after { background: #dcfce7; color: #166534; }
+.wa-tabs { display: flex; gap: .25rem; overflow-x: auto; border-bottom: 1px solid var(--border); }
+.wa-tabs a { flex: none; display: inline-flex; align-items: center; min-height: var(--touch); padding: 0 .875rem; color: var(--muted-fg); text-decoration: none; border-bottom: 2px solid transparent; font-size: .875rem; }
+.cd .wa-tabs a[aria-current] { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.wa-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; justify-content: space-between; }
+.wa-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.wa-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.wa-item { display: grid; grid-template-columns: 1.75rem 1fr; gap: .5rem; padding: .875rem 1rem; border-bottom: 1px solid var(--border); }
+.wa-item:last-child { border-bottom: 0; }
+.wa-item .who { font-weight: 600; }
+.wa-item > span:nth-child(3) { display: none; }
+.wa-item .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem; }
+@media (min-width: 861px) { .wa-item { grid-template-columns: 3rem 1fr auto; align-items: center; } .wa-item .acts { grid-column: auto; justify-content: flex-end; } }
+.wa-pos { font-weight: 700; color: var(--muted-fg); }
+.wa-dialog { max-width: 28rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 10px 30px rgba(15, 23, 42, .18); padding: 1.25rem; display: flex; flex-direction: column; gap: .75rem; }
+.wa-dialog .acts { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
+.wa-scrim { background: rgba(15, 23, 42, .35); padding: 1.5rem 1rem; display: grid; place-items: start center; border-radius: var(--radius); }
+
+/* Attendance sheet (#422) */
+.wa-sheet { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.wa-row { display: flex; flex-direction: column; gap: .5rem; padding: .875rem 1rem; border-bottom: 1px solid var(--border); border-left: 4px solid transparent; }
+.wa-row:last-child { border-bottom: 0; }
+.wa-row .top { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; justify-content: space-between; }
+.wa-row .name { font-weight: 600; }
+.wa-seg { display: grid; grid-template-columns: repeat(2, 1fr); gap: .375rem; }
+@media (min-width: 861px) { .wa-seg { grid-template-columns: repeat(4, auto); justify-content: start; } }
+.wa-seg .btn { min-height: var(--touch); padding: 0 .75rem; font-size: .875rem; }
+.wa-seg .btn[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.cd a.wa-seg-btn[aria-pressed="true"] { color: #fff; }
+.wa-row.blocked { border-left-color: var(--destructive); background: #fef2f2; }
+.wa-row.blocked .btn[aria-pressed="true"] { background: var(--destructive); border-color: var(--destructive); }
+.wa-row .why { display: flex; gap: .5rem; align-items: flex-start; color: #7f1d1d; font-size: .875rem; }
+.wa-row .why .ic { flex: none; width: 1.25rem; height: 1.25rem; margin-top: .125rem; }
+.wa-row .was { font-size: .8125rem; color: var(--muted-fg); }
+.wa-save { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; padding: .75rem 1rem; border-top: 1px solid var(--border); background: var(--card); }
+.wa-notice { display: flex; flex-direction: column; gap: .5rem; }
+.wa-notice ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .25rem; }
