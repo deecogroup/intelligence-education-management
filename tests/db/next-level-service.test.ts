@@ -363,6 +363,21 @@ describe("confirming", () => {
     expect(by(r.w.students[2].studentId)).toMatchObject({ waiting: null, renewal: null, defaultTicked: true });
   });
 
+  it("confirming that fills the new class's list to its minimum keeps the minimum-reached alert: once, to the branch manager, not to the owner who confirmed (#406)", async () => {
+    const r = await rolledBack(owner(), async (tx) => {
+      const w = await world(tx, { n: 3 });
+      const v = await view(tx, owner(), w.classId);
+      const done = okData(await confirm(tx, owner(), input(v, w.students.map((x) => x.studentId))));
+      const count = async (c: StaffContext) => {
+        await as(tx, c);
+        const [row] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from notification where entity_type = 'class' and entity_id = ${done.classId} and kind = 'waiting_list.minimum_reached'`);
+        return row.n;
+      };
+      return { manager: await count(manager()), owner: await count(owner()) };
+    });
+    expect(r).toEqual({ manager: 1, owner: 0 });
+  });
+
   it("without a free teacher and room the class is created scheduled later; an existing renewal is left as it was", async () => {
     const r = await rolledBack(owner(), async (tx) => {
       const w = await world(tx, { n: 2 });

@@ -174,6 +174,7 @@ export async function listMoveTargets(
   if (!from) return fail("not_found");
   const place = await loadPlace(tx, ctx, from.id, parsed.data.classEnrolmentId.toLowerCase(), false);
   if (!place) return fail("not_found");
+  if (from.status !== "planned" && from.status !== "open") return fail("classes.class_closed");
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
   const today = todayIn(timeZone, now);
   const lastAttendedOn = await lastAttendedDay(tx, ctx, place.id, timeZone);
@@ -298,6 +299,8 @@ async function resolveMove(tx: Tx, ctx: PermissionContext, raw: unknown, lock: b
   const { from, to } = classes.data;
   const place = await loadPlace(tx, ctx, from.id, input.classEnrolmentId, lock);
   if (!place) return fail("not_found");
+  // #380: a student is moved out of a planned or open class only (removing from the class stays allowed in any status).
+  if (from.status !== "planned" && from.status !== "open") return fail("classes.class_closed");
   if (to.branchId !== from.branchId || to.courseId !== from.courseId) return fail("classes.move_other_course");
   if (to.status !== "planned" && to.status !== "open") return fail("classes.class_closed");
 

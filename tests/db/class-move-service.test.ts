@@ -102,6 +102,8 @@ type Opts = {
   toMax?: number;
   toRoom?: number;
   toStatus?: "planned" | "open" | "finished" | "cancelled";
+  /** Status of the old class (default open); set after the places and sessions exist. */
+  fromStatus?: "planned" | "open" | "finished" | "cancelled";
   /** Lesson numbers of the target's sessions from the move date (default 4 and 5: continues the old class). */
   toLessons?: (number | null)[];
   /** Lesson numbers of the old class's sessions (default 1..5; the first three are before the move date). */
@@ -175,6 +177,7 @@ async function world(tx: Tx, o: Opts = {}): Promise<World> {
   const toDays = [d(21), d(25), d(29)];
   const toSessions: string[] = [];
   for (const [i, no] of toLessons.entries()) toSessions.push(await addSession(tx, to, i + 1, toDays[i], no === null ? null : lessons.get(no)!));
+  if (o.fromStatus) await tx.execute(sql`update class set status = ${o.fromStatus} where id = ${from}`);
   return { from, to, student: st.studentId, enrolmentId: st.enrolmentId, place, fromSessions, toSessions };
 }
 const input = (w: World, over: Record<string, unknown> = {}) => ({ classId: w.from, classEnrolmentId: w.place, toClassId: w.to, movedOn: MOVE, ...over });
@@ -343,6 +346,24 @@ describe("refusals", () => {
     expect(r.closed).toMatchObject({ error: { code: "classes.class_closed" } });
     expect(r.unknown).toMatchObject({ error: { code: "not_found" } });
     expect(r.invalid).toMatchObject({ error: { code: "validation.invalid" } });
+  });
+
+  it("moving out of an old class needs it planned or open: finished and cancelled are 409 in the preview, the save and the target list (#380)", async () => {
+    const r = await rolledBack(owner(), async (tx) => {
+      const out: Record<string, { preview: string; targets: string; save: string }> = {};
+      for (const status of ["planned", "open", "finished", "cancelled"] as const) {
+        const w = await world(tx, { fromStatus: status });
+        await as(tx, owner());
+        const targets = await listMoveTargets(tx, owner(), { classId: w.from, classEnrolmentId: w.place });
+        const preview = await previewStudentMove(tx, owner(), input(w));
+        const save = await moveStudentToClass({ tx }, owner(), input(w));
+        out[status] = { preview: code(preview), targets: code(targets), save: code(save) };
+      }
+      return out;
+    });
+    const ok = { preview: "ok", targets: "ok", save: "ok" };
+    const closed = { preview: "classes.class_closed", targets: "classes.class_closed", save: "classes.class_closed" };
+    expect(r).toEqual({ planned: ok, open: ok, finished: closed, cancelled: closed });
   });
 
   it("the move date: after the old joined date, within the target's bounds by role, not before attendance", async () => {
