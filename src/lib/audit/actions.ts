@@ -871,6 +871,12 @@ export const AUDIT_ACTIONS = [
   /** The proposer or the owner withdrew the request while it was pending. */
   "discount_request.withdrawn",
   /**
+   * The database closed a waiting request because its enrolment ended (#489, migration 0158).
+   * Written by the service that ended the enrolment (refund, transfer, branch move) through
+   * `auditClosedDiscountRequests` (src/features/manual-discounts), actor = that user.
+   */
+  "discount_request.closed",
+  /**
    * Data export (#181, migration 0152, ADR 0018). Entity = the `data_export`; no branch (the
    * export covers the center). Not restricted: the metadata holds counts and sizes only, and only
    * the owner reads exports anyway.
@@ -1055,6 +1061,7 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "discount_request.approved": "discount",
   "discount_request.declined": "discount",
   "discount_request.withdrawn": "discount",
+  "discount_request.closed": "discount",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */

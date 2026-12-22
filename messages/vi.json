@@ -910,7 +910,7 @@
       "no_price": "Ghi danh này chưa có học phí gốc nên chưa đề xuất giảm giá được.",
       "exceeds_price": "Số tiền giảm không được vượt quá học phí áp dụng hiện tại ({agreedPriceVnd}).",
       "exceeds_requested": "Số tiền duyệt không được lớn hơn số tiền đã đề xuất. Muốn giảm nhiều hơn, hãy tạo đề xuất mới.",
-      "enrolment_not_active": "Ghi danh này đã kết thúc hoặc đã hủy nên không giảm giá được. Hãy từ chối đề xuất.",
+      "enrolment_not_active": "Ghi danh này đã kết thúc hoặc đã hủy nên không giảm giá được. Đề xuất cũ còn chờ duyệt thì hãy từ chối.",
       "note_required": "Vui lòng nhập ghi chú khi từ chối đề xuất.",
       "final": "Đề xuất này đã được xử lý nên không thay đổi được. Vui lòng tải lại trang."
     },
@@ -3953,6 +3953,10 @@
       "manager_approve_max_vnd": {
         "label": "Quản lý chi nhánh tự duyệt giảm giá đến",
         "help": "Quản lý chi nhánh được duyệt hoặc từ chối đề xuất giảm giá ngoài chính sách đến số tiền này ở chi nhánh của mình. Chọn 0 đ: mọi đề xuất do chủ trung tâm quyết định."
+      },
+      "allow_self_approval": {
+        "label": "Người đề xuất được tự duyệt giảm giá",
+        "help": "Khi tắt, đề xuất giảm giá của quản lý chi nhánh phải do một người khác quyết định: chủ trung tâm, hoặc một quản lý chi nhánh khác trong hạn mức. Chủ trung tâm luôn tự quyết định đề xuất của mình. Người đề xuất vẫn có thể rút lại đề xuất."
       }
     },
     "commission": {
@@ -8163,7 +8167,8 @@
       "pending": "Chờ duyệt",
       "approved": "Đã duyệt",
       "declined": "Đã từ chối",
-      "withdrawn": "Đã rút"
+      "withdrawn": "Đã rút",
+      "closed": "Hết hiệu lực"
     },
     "card": {
       "title": "Giảm giá ngoài chính sách",
@@ -8178,6 +8183,7 @@
       "proposedBy": "{name} đề xuất ngày {date}",
       "decidedBy": "{name} quyết định ngày {date}",
       "withdrawnBy": "{name} rút ngày {date}",
+      "closedOn": "Hết hiệu lực ngày {date} vì ghi danh kết thúc",
       "grantedOf": "{granted} (đề xuất {requested})"
     },
     "form": {
@@ -8202,7 +8208,8 @@
         "all": "Tất cả",
         "approved": "Đã duyệt",
         "declined": "Đã từ chối",
-        "withdrawn": "Đã rút"
+        "withdrawn": "Đã rút",
+        "closed": "Hết hiệu lực"
       },
       "columns": {
         "student": "Học viên",
@@ -8264,6 +8271,7 @@
       "discountProposed": "Có đề xuất giảm giá {amount} cho {student}, khóa học {course}, tại {branch}. Giá chờ duyệt.",
       "discountApproved": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã được duyệt.",
       "discountDeclined": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã bị từ chối.",
+      "discountClosed": "Đề xuất giảm giá {amount} cho {student}, khóa học {course}, đã hết hiệu lực vì ghi danh kết thúc.",
       "ownerAlert": {
         "behind_target": "{branch} đang chậm so với chỉ tiêu doanh số tháng này.",
         "renewals_drop": "Tỷ lệ gia hạn tháng trước của {branch} giảm.",
@@ -8647,6 +8655,7 @@
       "discount_request_approved": "Duyệt đề xuất giảm giá",
       "discount_request_declined": "Từ chối đề xuất giảm giá",
       "discount_request_withdrawn": "Rút đề xuất giảm giá",
+      "discount_request_closed": "Đề xuất giảm giá hết hiệu lực do ghi danh kết thúc",
       "data_export_requested": "Yêu cầu xuất dữ liệu",
       "data_export_completed": "Hoàn tất xuất dữ liệu",
       "data_export_failed": "Xuất dữ liệu không thành công",

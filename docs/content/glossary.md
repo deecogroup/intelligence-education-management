@@ -398,7 +398,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `earlyRenewalDiscount` | Ưu đãi gia hạn sớm | | |
 | `combinable` | Được cộng dồn | Kết hợp, dùng chung | An offer that cannot stack reads "không cộng dồn với ưu đãi khác" (promotions screen, enrol form #111). Not the same as `cumulative` (lũy kế) in reports. |
 | `manualDiscount` | Giảm giá ngoài chính sách | Giảm tay | Proposed by a branch manager, decided by the owner. |
-| `discountRequest` | Đề xuất giảm giá | | A manual discount proposed on an enrolment (#147). Menu item for the list of requests: "Duyệt giảm giá". Statuses: Chờ duyệt / Đã duyệt / Đã từ chối / Đã rút. |
+| `discountRequest` | Đề xuất giảm giá | | A manual discount proposed on an enrolment (#147). Menu item for the list of requests: "Duyệt giảm giá". Statuses: Chờ duyệt / Đã duyệt / Đã từ chối / Đã rút / Hết hiệu lực (`closed`: closed by the app because the enrolment ended, #489; not "Đã đóng", which in tuition wording means paid). |
 | `pricePending` | Giá chờ duyệt | Giá tạm, Chưa chốt giá | Badge on an enrolment and flag on its payment schedule while a discount request waits for a decision (#147). Never shows the amount or the reason. |
 | `voucher` | Mã ưu đãi | Voucher, coupon | |
 | `gift` | Quà tặng | | |

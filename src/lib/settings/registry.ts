@@ -37,6 +37,18 @@ export const TUITION_ROLES = [
   "sales",
 ] as const satisfies readonly StaffRole[];
 
+/**
+ * Roles offered in `discounts.request_roles` (#487, migration 0158): the roles that hold a write on
+ * `discount_requests` in the permission map. The accountant is not offered (they record money, they
+ * do not negotiate prices); the database ignores an accountant in a stored list
+ * (app_discount_request_may_propose, 0158), so the registry refuses it and never reads looser.
+ */
+export const DISCOUNT_REQUEST_ROLES = [
+  "owner",
+  "branch_manager",
+  "sales",
+] as const satisfies readonly StaffRole[];
+
 /** What reads the setting in the database, if anything (ADR 0013 "Agreement with the database"). */
 export type SettingDbReader =
   /** `app_setting_int(key, default, min, max)` (0015): default and range compared with the function sources. */
@@ -564,7 +576,8 @@ export const TENANT_SETTINGS = {
   /**
    * Defaults row 65 (#147): who may propose a manual discount on an enrolment ("Đề xuất giảm
    * giá"); the owner decides it. Sales, when listed, only on the enrolments credited to them
-   * (discount_request_guard via app_discount_request_may_propose, 0151).
+   * (discount_request_guard via app_discount_request_may_propose, 0151). Not the accountant
+   * (#487, 0158: DISCOUNT_REQUEST_ROLES).
    */
   "discounts.request_roles": {
     kind: "role_list",
@@ -574,7 +587,7 @@ export const TENANT_SETTINGS = {
     managerVisible: true,
     usedBy: [147],
     db: "sql",
-    options: TUITION_ROLES,
+    options: DISCOUNT_REQUEST_ROLES,
     default: ["owner", "branch_manager"],
   },
   /**
@@ -595,6 +608,23 @@ export const TENANT_SETTINGS = {
     max: 100_000_000,
     nullable: false,
     default: 0,
+  },
+  /**
+   * Defaults row 402 (#488): may someone other than the owner decide (approve or decline) a manual
+   * discount request they proposed themselves? Off by default: a branch manager's own request goes
+   * to the owner (or to another branch manager of the branch within discounts.manager_approve_max_vnd).
+   * The owner always decides their own requests. Read by discount_request_guard through
+   * app_discount_allow_self_approval (0158); 42501 discount_request_self_approval when refused.
+   */
+  "discounts.allow_self_approval": {
+    kind: "boolean",
+    group: "tuition",
+    defaultsRow: 402,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [488],
+    db: "sql",
+    default: false,
   },
   /**
    * Defaults rows 47 and 112: the center's policy text printed on the registration form

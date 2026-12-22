@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { course, enrolment, transfer, transferAmount, type TransferKind, type Tx } from "@/db";
+import { auditClosedDiscountRequests } from "@/features/manual-discounts/service";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { getVndRoundingRule } from "@/lib/money/round";
 import type { PermissionContext } from "@/lib/permissions/map";
@@ -224,6 +225,8 @@ export async function transferEnrolment(tx: Tx, input: TransferEnrolmentInput, r
       request,
     });
   }
+  // #489: the transfer (or branch move) ended the old enrolment; the database closed its waiting discount request, audit it.
+  await auditClosedDiscountRequests(tx, [input.fromEnrolmentId], request);
   return out;
 }
 

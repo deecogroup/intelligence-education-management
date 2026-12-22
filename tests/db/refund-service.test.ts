@@ -14,6 +14,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { createEnrolment } from "@/features/enrolments/service";
+import { proposeDiscount } from "@/features/manual-discounts/service";
 import { toPaymentItems } from "@/features/payments/list";
 import { readPaymentSettings } from "@/features/payments/service";
 import { decideEnrolmentRefund, getRefundScreen, markStudentLeft, proposeEnrolmentRefund, requestEnrolmentRefund } from "@/features/refunds/service";
@@ -235,6 +236,31 @@ describe("approving records the refund (AC2, AC3, AC6)", () => {
     expect(r.open).toBe(0);
     expect(r.ended).toBe(true);
     expect(r.proposal).toBeNull();
+  });
+
+  it("a full refund closes the enrolment's waiting discount request and audits it (#489); a partial one does not", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      // The seed may already hold a waiting request on this enrolment; otherwise propose one.
+      const waiting = await rows<{ id: string }>(tx, sql`select id::text from discount_request where enrolment_id = ${E1.id} and status = 'pending'`);
+      const proposed = waiting.length ? null : await proposeDiscount({ tx }, ctx("owner"), { enrolmentId: E1.id, amountVnd: 100_000, reason: "Giảm giá thử (FAKE)" });
+      if (proposed && !proposed.ok) throw new Error(`propose: ${proposed.error.code}`);
+      const p = { data: { id: waiting[0]?.id ?? (proposed as { data: { id: string } }).data.id } };
+      await as(tx, ctx("accountant"));
+      const partial = await requested(tx, { endsEnrolment: false });
+      await as(tx, ctx("branch_manager"));
+      await decide(tx, ctx("branch_manager"), partial, true);
+      const afterPartial = (await rows<{ status: string }>(tx, sql`select status from discount_request where id = ${p.data.id}`))[0].status;
+      await as(tx, ctx("accountant"));
+      const full = await requested(tx, { endsEnrolment: true, effectiveOn: TODAY });
+      await as(tx, ctx("branch_manager"));
+      await decide(tx, ctx("branch_manager"), full, true);
+      const afterFull = (await rows<{ status: string }>(tx, sql`select status from discount_request where id = ${p.data.id}`))[0].status;
+      const audit = await rows<{ data: Record<string, unknown>; branch_id: string }>(tx, sql`select data, branch_id::text from audit_log where action = 'discount_request.closed' and entity_id = ${p.data.id}`);
+      return { afterPartial, afterFull, audit };
+    });
+    expect(r.afterPartial).toBe("pending");
+    expect(r.afterFull).toBe("closed");
+    expect(r.audit).toEqual([{ data: { enrolmentId: E1.id }, branch_id: B1 }]);
   });
 
   it("with approval switched off the recording role records at once (both audit entries), and sales still only request", async () => {

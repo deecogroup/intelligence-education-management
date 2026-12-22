@@ -136,7 +136,7 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
 }
 
 // discount_request.* (#147, migration 0151) is rendered from `discount`.
-const DISCOUNT_KEY = { "discount_request.proposed": "discountProposed", "discount_request.approved": "discountApproved", "discount_request.declined": "discountDeclined" } as const;
+const DISCOUNT_KEY = { "discount_request.proposed": "discountProposed", "discount_request.approved": "discountApproved", "discount_request.declined": "discountDeclined", "discount_request.closed": "discountClosed" } as const;
 const KIND_KEY = { "leave.requested": "requested", "leave.withdrawn": "withdrawn", "leave.approved": "approved", "leave.declined": "declined" } as const;
 // waiting_list.minimum_reached (#145, migration 0122) is rendered from `waitingList`, not from a leave part.
 const isLeaveKind = (k: NotificationItem["kind"]): k is keyof typeof KIND_KEY => k in KIND_KEY;

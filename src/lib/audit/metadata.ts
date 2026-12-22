@@ -1905,6 +1905,8 @@ export const AUDIT_METADATA_SCHEMAS = {
   },
   "discount_request.declined": { enrolmentId: z.uuid(), requestedAmountVnd: VND },
   "discount_request.withdrawn": { enrolmentId: z.uuid(), requestedAmountVnd: VND },
+  // 0158 (#489): ids only (the closing caller may be a role that reads no request amount).
+  "discount_request.closed": { enrolmentId: z.uuid() },
   // Data export (0152, #181): counts and sizes only; never a table's content or a file name.
   "data_export.requested": {},
   "data_export.completed": {

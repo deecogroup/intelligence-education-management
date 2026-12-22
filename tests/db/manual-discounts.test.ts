@@ -441,7 +441,8 @@ describe("deciding (#147 AC2, AC5)", () => {
       out.bad = await fails(tx, decideSql(id, 1, "maybe"));
       out.missing = await fails(tx, decideSql(randomUUID(), 1, "approved"));
       await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${e}`);
-      out.ended = await fails(tx, decideSql(id, 1, "approved"));
+      // 0158 (#489): ending the enrolment closed the waiting request (version 2), so it is final.
+      out.ended = await fails(tx, decideSql(id, 2, "approved"));
       await setRequestContext(tx, staff("owner", B));
       out.otherCenter = await fails(tx, decideSql(id, 1, "declined", null, "x"));
       return out;
@@ -449,7 +450,7 @@ describe("deciding (#147 AC2, AC5)", () => {
     expect(r.more).toMatchObject({ code: "23514", constraint: "discount_request_decided_exceeds_requested" });
     expect(r.bad).toMatchObject({ code: "22023", constraint: "discount_request_input" });
     expect(r.missing).toMatchObject({ code: "P0002", constraint: "discount_request_not_found" });
-    expect(r.ended).toMatchObject({ code: "23514", constraint: "discount_request_enrolment_not_active" });
+    expect(r.ended).toMatchObject({ code: "23514", constraint: "discount_request_final" });
     expect(r.otherCenter).toMatchObject({ code: "P0002", constraint: "discount_request_not_found" });
   });
 
@@ -482,9 +483,10 @@ describe("deciding (#147 AC2, AC5)", () => {
     for (const k of ["accountant", "sales", "hr", "teacher"] as const) expect(["42501", "P0002"]).toContain(r[k].code);
   });
 
-  it("with discounts.manager_approve_max_vnd a branch manager decides small requests at their branch, even their own, and writes the price", async () => {
+  it("with discounts.manager_approve_max_vnd (and discounts.allow_self_approval for their own) a branch manager decides small requests at their branch and writes the price", async () => {
     const r = await inRollback(staff("owner"), async (tx) => {
       await setting(tx, "discounts.manager_approve_max_vnd", 500_000);
+      await setting(tx, "discounts.allow_self_approval", true);
       const e = await enrol(tx, B1);
       const big = await enrol(tx, B1);
       await setRequestContext(tx, staff("branch_manager"));
@@ -524,6 +526,7 @@ describe("no other way to write a manual discount or a later price (#147 AC5, de
   it("a branch manager cannot write a later revision directly, nor a typed price next to an approval", async () => {
     const r = await inRollback(staff("owner"), async (tx) => {
       await setting(tx, "discounts.manager_approve_max_vnd", 500_000);
+      await setting(tx, "discounts.allow_self_approval", true); // their own request (0158)
       const e = await enrol(tx, B1);
       const out: Record<string, PgFailure> = {};
       await setRequestContext(tx, staff("branch_manager"));

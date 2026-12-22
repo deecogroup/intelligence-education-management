@@ -1272,6 +1272,9 @@ describe("SECURITY DEFINER inventory", () => {
       // 0151 (#147): may the signed-in user propose a manual discount (discounts.request_roles,
       // through the definer-internal app_payment_roles_setting); returns a boolean.
       "app_discount_request_may_propose()",
+      // 0158 (#489): the ids of the requests of these enrolments closed in this transaction (the
+      // enrolment ended here, at a branch of the caller), for the discount_request.closed audit entry.
+      "app_discount_requests_closed_here(p_enrolment_ids uuid[])",
       // 0054_pause_rosters (#123): active pause dates (no reason) of enrolments in the caller's
       // branches, for any signed-in staff role (pause rows themselves are owner/manager/accountant).
       // 0073_overdue_state (#257): the statement trigger of the money tables; refreshes the stored
@@ -1563,6 +1566,9 @@ describe("SECURITY DEFINER inventory", () => {
       // 0151 (#147 AC1, AC2): trigger on a new or decided discount request; discount_request.*
       // notifications (ids only) to the active owners but the proposer, or to the proposer unless
       // they decided it. Not executable by the app.
+      // 0158 (#489): trigger on enrolment leaving 'active'; closes its waiting discount request (the
+      // ender may be an accountant or a system job, who cannot write discount_request). Not executable by the app.
+      "discount_request_close_on_end()",
       "discount_request_notify()",
       // 0051_leads_promotions (#75): a discount line's checks raise the promotion's usage count
       // (no app grant on times_used), and its removal gives the use back.
@@ -1709,6 +1715,8 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_discount_request_may_propose", pinned, true, "s"],
       ["app_enrolment_discount_pending", pinned, true, "s"],
     ]);
+    // Added by 0158 (#489): pinned, callable by the app, read-only (ids only).
+    expect(r.filter((x) => /^app_discount_requests_closed_here\(/.test(x.name)).map((f) => [f.config, f.app, f.volatility])).toEqual([[pinned, true, "s"]]);
     // Added by 0124 (#361): pinned, callable by the app; the limiter and its cleanup write. The
     // recipient read is volatile since 0130 (#370 AC3): it locks the login's row (FOR SHARE).
     expect(

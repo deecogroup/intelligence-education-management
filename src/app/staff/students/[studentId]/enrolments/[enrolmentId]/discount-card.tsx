@@ -175,7 +175,8 @@ export function DiscountCard({
                   {r.decisionNote ? <span className="break-words text-muted-foreground">{t("card.noteLine", { note: r.decisionNote })}</span> : null}
                   <span className="text-xs text-muted-foreground">
                     {t("card.proposedBy", { name: r.proposedBy.name, date: dayInZone(r.proposedAt, timeZone) })}
-                    {r.decidedAt && r.decidedBy ? ` · ${t(r.status === "withdrawn" ? "card.withdrawnBy" : "card.decidedBy", { name: r.decidedBy.name, date: dayInZone(r.decidedAt, timeZone) })}` : ""}
+                    {r.status === "closed" && r.decidedAt ? ` · ${t("card.closedOn", { date: dayInZone(r.decidedAt, timeZone) })}` : null}
+                    {r.status !== "closed" && r.decidedAt && r.decidedBy ? ` · ${t(r.status === "withdrawn" ? "card.withdrawnBy" : "card.decidedBy", { name: r.decidedBy.name, date: dayInZone(r.decidedAt, timeZone) })}` : ""}
                   </span>
                 </li>
               ))}

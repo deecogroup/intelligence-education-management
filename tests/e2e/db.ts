@@ -4361,12 +4361,13 @@ export async function deleteReferralFixtures(t: SeedCenter, f: { studentNames: s
  * A pending manual discount request (#147) on an enrolment, as the owner (who may propose everywhere): its id.
  * Remove with deleteDiscountFixture (which also removes the traces it leaves).
  */
-export async function insertDiscountRequestFixture(t: SeedCenter, input: { enrolmentId: string; amountVnd: number; reason: string }): Promise<string> {
-  return asOwner(t, async (tx) => {
+export async function insertDiscountRequestFixture(t: SeedCenter, input: { enrolmentId: string; amountVnd: number; reason: string; proposedByRole?: "owner" | "branch_manager" }): Promise<string> {
+  // The database stamps the proposer with the acting user, so the role decides who proposed it.
+  return asRole(t, input.proposedByRole ?? "owner", async (tx) => {
     const [e] = (await tx.execute(sql`select branch_id from enrolment where id = ${input.enrolmentId}`)) as unknown as { branch_id: string }[];
     const [r] = (await tx.execute(
       sql`insert into discount_request (tenant_id, branch_id, enrolment_id, requested_amount_vnd, reason, proposed_by)
-          values (${t.id}, ${e.branch_id}, ${input.enrolmentId}, ${input.amountVnd}, ${input.reason}, ${seedUser(t, "owner").id}) returning id`,
+          values (${t.id}, ${e.branch_id}, ${input.enrolmentId}, ${input.amountVnd}, ${input.reason}, ${seedUser(t, input.proposedByRole ?? "owner").id}) returning id`,
     )) as unknown as { id: string }[];
     return r.id;
   });
@@ -4405,11 +4406,38 @@ export async function discountNoticesOf(t: SeedCenter, requestId: string): Promi
   });
 }
 
+/**
+ * Serialises the tests that change the manual-discount settings (`discounts.manager_approve_max_vnd`,
+ * `discounts.allow_self_approval`; tenant-wide) against each other: the phone and desktop projects run in parallel.
+ * A session advisory lock on a dedicated connection, held while `fn` runs.
+ */
+export async function withDiscountSettingLock<T>(fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await s`select pg_advisory_lock(${488488})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}
+
+/** A course change at the same branch of an enrolment, as the branch manager through app_transfer_enrolment() (#489 fixtures). Remove with deleteTransfersFrom. */
+export async function transferCourseFixture(t: SeedCenter, enrolmentId: string, toCourseId: string, on: string): Promise<void> {
+  await asRole(t, "branch_manager", async (tx) => {
+    await tx.execute(
+      sql`select * from app_transfer_enrolment(${enrolmentId}::uuid, ${toCourseId}::uuid, null::uuid, ${on}::date, ${on}::date, null::integer, null::bigint, null::uuid,
+                                               0::bigint, 0::bigint, 0::integer, null::text, gen_random_uuid())`,
+    );
+  });
+}
+
 /** Removes a schedule fixture whose enrolment got discount requests (#147): the requests, their notices and audit entries too. */
-export async function deleteDiscountFixture(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {
+export async function deleteDiscountFixture(t: SeedCenter, f: ScheduleFixture | undefined, removeFixture: (t: SeedCenter, f: ScheduleFixture) => Promise<void> = deleteScheduleFixture): Promise<void> {
   if (!f) return;
   const ids = (await discountRequestsOf(t, f.enrolmentId)).map((r) => r.id);
-  await deleteScheduleFixture(t, f);
+  await removeFixture(t, f);
   if (ids.length === 0) return;
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the discount fixture's notices and audit entries (see .env.example)");
