@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followStartDate } from "./shift-date";
+import { anchorWithEnd, followStartDate, followTypedStart, type DateAnchor } from "./shift-date";
 
 describe("followStartDate", () => {
   it("keeps the gap between start and end", () => {
@@ -13,5 +13,41 @@ describe("followStartDate", () => {
     expect(followStartDate("2026-03-10", "", "2026-03-11")).toBe("2026-03-11");
     expect(followStartDate("2026-03-10", "2026-03-1", "2026-03-11")).toBe("2026-03-11");
     expect(followStartDate("", "2026-03-12", "2026-03-11")).toBe("2026-03-11");
+  });
+});
+
+// Replays what a typed date field emits, one value per keystroke.
+function replay(startEnd: [string, string], values: string[]) {
+  let anchor: DateAnchor | null = { start: startEnd[0], end: startEnd[1] };
+  let end = startEnd[1];
+  for (const v of values) {
+    const r = followTypedStart(anchor, v, end);
+    anchor = r.anchor;
+    end = r.end;
+  }
+  return end;
+}
+
+describe("followTypedStart (partial values per keystroke)", () => {
+  it("select all and retype: the end follows once the date is complete", () => {
+    const values = ["", "1", "18", "18/", "18/0", "18/03", "18/03/2", "18/03/20", "18/03/202", "2026-03-18"];
+    expect(replay(["2026-03-10", "2026-03-11"], values)).toBe("2026-03-19");
+  });
+  it("Backspace edit 25/03 to 18/03 moves the end by 7 days, not by the last partial step", () => {
+    // day 25 -> Backspace -> "2" (incomplete) -> "1" typed -> "18" (complete)
+    const values = ["", "2026-03-2", "2026-03-18"];
+    expect(replay(["2026-03-25", "2026-03-26"], values)).toBe("2026-03-19");
+  });
+  it("a complete date in one step (paste) shifts once", () => {
+    expect(replay(["2026-03-10", "2026-03-11"], ["2026-03-18"])).toBe("2026-03-19");
+  });
+  it("two complete changes in a row stay consistent", () => {
+    expect(replay(["2026-03-10", "2026-03-11"], ["2026-03-18", "2026-03-20", "2026-03-10"])).toBe("2026-03-11");
+  });
+  it("an end date typed by hand becomes the new anchor end", () => {
+    const a = anchorWithEnd({ start: "2026-03-10", end: "2026-03-11" }, "2026-03-10", "2026-03-12");
+    expect(a).toEqual({ start: "2026-03-10", end: "2026-03-12" });
+    expect(followTypedStart(a, "2026-03-11", "2026-03-12").end).toBe("2026-03-13");
+    expect(anchorWithEnd(a, "2026-03-10", "2026-03-1")).toBe(a);
   });
 });

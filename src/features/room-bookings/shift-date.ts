@@ -15,3 +15,25 @@ export function followStartDate(oldStart: string, newStart: string, end: string)
   if (a === null || b === null || e === null) return end;
   return new Date(e + (b - a)).toISOString().slice(0, 10);
 }
+
+/** The last complete start date and the end date that belonged to it. */
+export type DateAnchor = { start: string; end: string };
+
+/**
+ * A typed date field emits partial text on every keystroke, so the end date must shift from the last
+ * complete start date (and the end date that belonged to it), not from the previous keystroke.
+ * Returns the end date to show and the anchor to keep. While `newStart` is incomplete nothing moves.
+ */
+export function followTypedStart(anchor: DateAnchor | null, newStart: string, currentEnd: string): { end: string; anchor: DateAnchor | null } {
+  if (utcDay(newStart) === null) return { end: currentEnd, anchor };
+  const base = anchor && utcDay(anchor.start) !== null && utcDay(anchor.end) !== null ? anchor : { start: newStart, end: currentEnd };
+  const end = followStartDate(base.start, newStart, base.end);
+  return { end, anchor: { start: newStart, end } };
+}
+
+/** An end date typed by hand becomes the end date that belongs to the current anchor start. */
+export function anchorWithEnd(anchor: DateAnchor | null, start: string, end: string): DateAnchor | null {
+  if (utcDay(end) === null) return anchor;
+  if (anchor && utcDay(anchor.start) !== null) return { start: anchor.start, end };
+  return utcDay(start) === null ? anchor : { start, end };
+}

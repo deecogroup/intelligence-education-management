@@ -4,7 +4,7 @@ import { CalendarOffIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +20,7 @@ import { ROOM_BOOKING_PURPOSES } from "@/db/schema";
 import { TEACHER_BUSY_WARNING, type RoomBookingView, type RoomCalendar, type RoomCalendarItem, type RoomClashItem, type RoomCalendarRoom } from "@/features/room-bookings/types";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate, formatDateRange, formatDayMonth, fromLocalInput, toLocalInput } from "@/lib/format/date";
-import { followStartDate } from "@/features/room-bookings/shift-date";
+import { anchorWithEnd, followTypedStart, type DateAnchor } from "@/features/room-bookings/shift-date";
 import { cn } from "@/lib/utils";
 import { cancelRoomBookingAction, createRoomBookingAction, updateRoomBookingAction } from "./actions";
 
@@ -458,9 +458,19 @@ function BookingForm({
   const generalError = error && !clashes && (!error.fields || Object.keys(error.fields).some((f) => !shown.has(f)));
   const closedStart = closedDays.includes(date);
   // An overnight booking keeps its length in days when the start date moves.
+  // The date field emits partial text per keystroke, so the shift starts from the last complete start date.
+  const anchor = useRef<DateAnchor | null>(null);
   function changeDate(next: string) {
-    if (separateEndDate) setEndDateOwn((end0) => followStartDate(date, next, end0));
+    if (separateEndDate) {
+      const moved = followTypedStart(anchor.current ?? anchorWithEnd(null, date, endDateOwn), next, endDateOwn);
+      anchor.current = moved.anchor;
+      setEndDateOwn(moved.end);
+    }
     setDate(next);
+  }
+  function changeEndDate(next: string) {
+    anchor.current = anchorWithEnd(anchor.current, date, next);
+    setEndDateOwn(next);
   }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -562,7 +572,7 @@ function BookingForm({
         {separateEndDate && (
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${ids}-endDate`}>{t("endDate")}</Label>
-            <DateInput id={`${ids}-endDate`} required value={endDateOwn} onValueChange={setEndDateOwn} data-testid="booking-end-date" {...invalid("endsAt")} />
+            <DateInput id={`${ids}-endDate`} required value={endDateOwn} onValueChange={changeEndDate} data-testid="booking-end-date" {...invalid("endsAt")} />
           </div>
         )}
         {closedStart && (

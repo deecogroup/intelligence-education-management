@@ -6041,9 +6041,9 @@
       "countPointLabel": "{series} {count, number}",
       "standardTypeHint": "Ưu đãi chung là các ưu đãi áp dụng khi ghi danh. Mã ưu đãi, ưu đãi anh chị em, gia hạn sớm và giảm giá ngoài chính sách tính riêng.",
       "droppedTypes": "Không vẽ trên đường xu hướng: {types}. Xem phần giảm giá theo loại.",
-      "droppedSteps": "Không vẽ trên đường xu hướng: {steps}. Xem phần phễu giới thiệu.",
-      "scopeNoteTypes": "Quản lý chi nhánh chỉ đọc được ưu đãi của chi nhánh mình. Ưu đãi không đọc được hiện là \"Ưu đãi khác\" và tính vào loại Ưu đãi chung, nên cách chia theo loại có thể khác với số của chủ trung tâm.",
-      "scopeNoteReferrals": "Quản lý chi nhánh chỉ thấy ghi danh tại chi nhánh mình. Học viên được giới thiệu ghi danh ở chi nhánh khác chưa tính là đã ghi danh, nên số đã ghi danh có thể thấp hơn số của chủ trung tâm.",
+      "droppedSteps": "Không vẽ trên đường xu hướng: {steps}. Xem phần \"Giới thiệu: từ ghi nhận đến quà\".",
+      "scopeNoteTypes": "Người chỉ phụ trách một số chi nhánh chỉ đọc được ưu đãi của các chi nhánh đó. Ưu đãi không đọc được hiện là \"Ưu đãi khác\" và tính vào loại Ưu đãi chung, nên cách chia theo loại có thể khác với số của chủ trung tâm.",
+      "scopeNoteReferrals": "Người chỉ phụ trách một số chi nhánh chỉ thấy ghi danh tại các chi nhánh đó. Học viên được giới thiệu ghi danh ở chi nhánh khác chưa tính là đã ghi danh, nên số đã ghi danh có thể thấp hơn số của chủ trung tâm.",
       "noDiscounts": "Không có giảm giá trong khoảng thời gian này.",
       "referralNote": "Tính theo tháng ghi nhận giới thiệu; số đã ghi danh và đã có quà của tháng cũ có thể tăng thêm."
     },
