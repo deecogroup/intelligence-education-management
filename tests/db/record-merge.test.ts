@@ -595,6 +595,20 @@ describe("merged records stay archived; the marker cannot be forged", () => {
       const k = await newStudent(tx, B1);
       const m = await newStudent(tx, B1);
       const cls = await one<{ id: string }>(tx, sql`select id from class where branch_id = ${B1} order by id limit 1`);
+      const w = await one<{ id: string }>(
+        tx,
+        sql`insert into waiting_list_entry (tenant_id, branch_id, class_id, student_id) values (${A.id}, ${B1}, ${cls.id}, ${m}) returning id`,
+      );
+      // One message each for the same occasion: the merged student's copy stays on the merged record
+      // (0159 refuses adding a new row there), so there is a real row to re-point afterwards.
+      const g = await newGuardian(tx);
+      for (const s of [k, m]) await link(tx, s, g.id, true);
+      await setRequestContext(tx, system());
+      for (const s of [k, m]) {
+        await tx.execute(sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id)
+                             values (${A.id}, ${B1}, 'consent_request', 'guardian', ${s}, ${g.id}, 'student', ${k})`);
+      }
+      await setRequestContext(tx, staff("branch_manager"));
       const r = await mergeStudents(tx, k, m);
       // The record_merge row for m -> k exists in this transaction; an app statement still gets no bypass.
       const moves = await one<{ ok: boolean }>(
@@ -602,18 +616,15 @@ describe("merged records stay archived; the marker cannot be forged", () => {
         sql`select app_record_merge_moves(jsonb_build_object('tenant_id', ${A.id}::text, 'student_id', ${m}::text),
                                           jsonb_build_object('tenant_id', ${A.id}::text, 'student_id', ${k}::text), 'student_id', 'student') as ok`,
       );
-      const w = await one<{ id: string }>(
-        tx,
-        sql`insert into waiting_list_entry (tenant_id, branch_id, class_id, student_id) values (${A.id}, ${B1}, ${cls.id}, ${m}) returning id`,
-      );
+      const left = await one<{ n: number }>(tx, sql`select count(*)::int as n from message where student_id = ${m}`);
       // No column grant to begin with (and the guard would refuse: the marker needs the owner role).
-      const repoint = await fails(tx, sql`update waiting_list_entry set student_id = ${k} where id = ${w.id}`);
+      const repoint = await fails(tx, sql`update waiting_list_entry set student_id = ${m} where id = ${w.id}`);
       const message = await fails(tx, sql`update message set student_id = ${k} where student_id = ${m}`);
-      return { merged: !!r.merge_id, moves: moves.ok, repoint: repoint.code, message: message.code };
+      return { merged: !!r.merge_id, moves: moves.ok, left: left.n, repoint: repoint.code, message: message.code };
     });
     expect(out.merged).toBe(true);
     expect(out.moves).toBe(false);
-    expect(out).toMatchObject({ repoint: "42501", message: "42501" });
+    expect(out).toMatchObject({ left: 1, repoint: "42501", message: "42501" });
   });
 });
 

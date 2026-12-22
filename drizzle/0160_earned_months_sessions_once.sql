@@ -1,9 +1,7 @@
 -- Earned months read each class session once (issue #501, slice A; docs/runbooks/overview-load-time.md).
--- Journal idx 125 (`when` 1797680000000), tag 0160_earned_months_sessions_once, after
--- 0158_discount_request_followups (idx 124; snapshot chained after 0158's). 0159 (#493, merged
--- records) is held by other open work and is not on main: whichever lands later rechains (journal
--- idx, a later `when` than the one before it, snapshot prevId, the test rollback chain). The two
--- touch no common object.
+-- Journal idx 126 (`when` 1797680000000), tag 0160_earned_months_sessions_once, after
+-- 0159_merged_record_targets (#493, idx 125; snapshot chained after 0159's), which touches no
+-- object of this file.
 --
 -- app_earned_tuition_inputs_months (0103, body as of 0132) takes nearly all the database time of
 -- the owner overview pages: it looked up class_session by primary key once per attendance mark

@@ -28,6 +28,7 @@
 //   overlapping rows of one enrolment: 23P01), class_enrolment_tenant_enrolment_open_key
 //   (23505). Their refusals answer the same codes as the checks here. Defaults used: rows 23,
 //   24, 41 and 88.
+import { mergedRecordFailure } from "@/lib/sql/merged-record";
 import { escapeLike } from "@/lib/sql/like";
 import { and, asc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -105,6 +106,9 @@ const pgError = (e: unknown): PgError => {
 
 /** The database's refusals of a roster write, as this module's codes (others rethrow). */
 export function rosterGuardFailure(e: unknown): Result<never> | null {
+  // A merged student is not "not eligible": say so (0159 trigger, #529).
+  const merged = mergedRecordFailure(e);
+  if (merged) return merged;
   const c = pgError(e);
   // One open row per enrolment, or overlapping rows of one enrolment (trigger, 23P01).
   if (c.code === "23P01" || (c.code === "23505" && c.constraint_name === "class_enrolment_tenant_enrolment_open_key")) {

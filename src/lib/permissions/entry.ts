@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { UnauthenticatedError } from "@/lib/auth";
 import { errorResponse, type AppError } from "@/lib/errors";
+import { isMergedRecordRefusal, mergedRecordFailure } from "@/lib/sql/merged-record";
 import { metrics } from "@/lib/observability/metrics";
 import { routePattern } from "@/lib/observability/routes";
 import { forbiddenResponse, forbiddenResult } from "./deny";
@@ -44,6 +45,12 @@ export async function handleStaffRoute(request: Request, fn: () => Promise<Respo
       record(res.status);
       return res;
     }
+    // A write that named a record merged in the meantime (migration 0159): 409, the transaction is gone.
+    if (isMergedRecordRefusal(e)) {
+      const res = errorResponse("record_merge.record_merged");
+      record(res.status);
+      return res;
+    }
     record(500);
     throw e;
   }
@@ -61,6 +68,9 @@ export async function handleStaffAction<T>(
     return await fn();
   } catch (e) {
     if (isForbiddenError(e)) return forbiddenResult(e, auditRequestFromHeaders(await headers()));
+    // A write that named a record merged in the meantime (migration 0159): the transaction rolled back.
+    const merged = mergedRecordFailure(e);
+    if (merged) return merged;
     throw e;
   }
 }

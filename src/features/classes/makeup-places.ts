@@ -20,6 +20,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { attendance, classEnrolment, classSession, room, schoolClass, type Tx } from "@/db";
 import { OVERRIDE_REASON_CODES, type AuditRequest, type OverrideReasonCode } from "@/lib/audit";
+import { mergedRecordFailure } from "@/lib/sql/merged-record";
 import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { tenantTimeZone } from "@/features/teachers/timetable";
@@ -264,6 +265,8 @@ export async function placeMakeup(deps: MakeupPlaceDeps, ctx: PermissionContext,
       sameLesson: missed?.same === true,
     });
   } catch (e) {
+    const merged = mergedRecordFailure(e);
+    if (merged) return merged;
     const c = pgError(e);
     if (c.code === "23505") return fail("makeup.already_on_roster");
     if (c.code === "23514" && (c.constraint_name === "class_enrolment_makeup_credit" || c.constraint_name === "class_enrolment_makeup_credit_fixed")) {

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ROLLBACK_0158, REAPPLY_0158, DOWN_0158, UP_0158 } from "./rollback-0158";
+import { ROLLBACK_0159, REAPPLY_0159, DOWN_0159, UP_0159 } from "./rollback-0159";
 import { DOWN_0160, REAPPLY_0160, ROLLBACK_0160, UP_0160 } from "./rollback-0160";
 
 const FN = "app_earned_tuition_inputs_months";
@@ -65,10 +65,10 @@ describe("0160: earned months read each class session once", () => {
     expect(out!.up).toEqual(out!.before);
   });
 
-  it("is the newest: ROLLBACK_0158 runs it first and REAPPLY_0158 re-applies it last", () => {
+  it("is the newest: ROLLBACK_0159 runs it first and REAPPLY_0159 re-applies it last", () => {
     expect(ROLLBACK_0160).toBe(DOWN_0160);
     expect(REAPPLY_0160).toBe(UP_0160);
-    expect(ROLLBACK_0158).toBe(`${ROLLBACK_0160}\n${DOWN_0158}`);
-    expect(REAPPLY_0158).toBe(`${UP_0158}\n${REAPPLY_0160}`);
+    expect(ROLLBACK_0159).toBe(`${ROLLBACK_0160}\n${DOWN_0159}`);
+    expect(REAPPLY_0159).toBe(`${UP_0159}\n${REAPPLY_0160}`);
   });
 });
