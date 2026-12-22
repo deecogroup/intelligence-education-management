@@ -373,7 +373,7 @@ describe("review findings of #537", () => {
     await t.channel.send(message());
     const r = setup({ row: "expiring", log: (l) => lines.push(l), script: { [ZALO_TOKEN_URL]: ["token-app-refused"] } });
     await r.channel.send(message());
-    expect(lines.some((l) => l.includes("error number -115") || /error number -\d+/.test(l))).toBe(true);
+    expect(lines.some((l) => l.includes("error number -115"))).toBe(true);
     expect(lines.some((l) => l.includes("-14002"))).toBe(true);
     expect(lines.join("\n")).not.toMatch(/fake-(access|refresh|secret)|Access token is invalid|balance/i);
   });
