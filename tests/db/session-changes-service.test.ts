@@ -541,4 +541,18 @@ describe("the log (#139 reads it)", () => {
     });
     expect(seen.map((c) => c.kind)).toEqual(["cancelled", "replacement"]);
   });
+
+  it("changes of one transaction are listed in the order they were made, also when only the newest are read (#399)", async () => {
+    const r = await rolledBack(owner, async (tx) => {
+      const classId = await makeClass(tx, owner);
+      const sessions = (await sessionsOf(tx, classId)).slice(0, 6);
+      for (const s of sessions) await cancelSession(deps(tx), owner, { id: s.id, version: s.version, reasonCode: "other", addReplacement: false });
+      const q = { branchIds: [B1], from: "2000-01-01T00:00:00Z", to: "2999-01-01T00:00:00Z", classId };
+      return { made: sessions.map((s) => s.id), all: await listScheduleChanges(tx, owner, q), newest: await listScheduleChanges(tx, owner, q, { newest: 2 }) };
+    });
+    expect(r.made.length).toBeGreaterThan(3); // random ids would match by chance otherwise
+    expect(new Set(r.all.map((c) => c.changedAt)).size).toBe(1);
+    expect(r.all.map((c) => c.classSessionId)).toEqual(r.made);
+    expect(r.newest.map((c) => c.classSessionId)).toEqual(r.made.slice(-2));
+  });
 });

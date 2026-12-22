@@ -24,6 +24,8 @@ import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./r
 import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
 import { DOWN_0130, REAPPLY_0130, ROLLBACK_0130, UP_0130 } from "./rollback-0130";
 import { CLEAR_0132, DOWN_0132, REAPPLY_0132, ROLLBACK_0132, UP_0132 } from "./rollback-0132";
+import { DOWN_0162, REAPPLY_0162, ROLLBACK_0162, UP_0162 } from "./rollback-0162";
+import { REAPPLY_0163, ROLLBACK_0163 } from "./rollback-0163";
 import { keepClassSessionsAhead } from "./session-time";
 
 const [A, B] = SEED_TENANTS;
@@ -139,13 +141,13 @@ async function cancel(tx: Tx, s: Sess): Promise<string> {
   );
   return r.id;
 }
-/** An added session at the given times (the class's room and teacher), logged as `kind`. */
-async function add(tx: Tx, like: Sess, startsAt: string, endsAt: string, kind: "added" | "replacement" = "added", replaces: string | null = null) {
+/** An added session at the given times (the class's room and teacher unless given), logged as `kind`. */
+async function add(tx: Tx, like: Sess, startsAt: string, endsAt: string, kind: "added" | "replacement" = "added", replaces: string | null = null, other: { roomId?: string; teacherId?: string } = {}) {
   const [n] = await rows<Sess>(
     tx,
     sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id, teacher_id)
         select ${A.id}, ${like.branch_id}, ${like.class_id}, max(sequence_no) + 1, ${startsAt}::timestamptz, ${endsAt}::timestamptz,
-               ${like.room_id}::uuid, ${like.teacher_id}::uuid
+               ${other.roomId ?? like.room_id}::uuid, ${other.teacherId ?? like.teacher_id}::uuid
           from class_session where class_id = ${like.class_id}
         returning id::text, class_id::text, branch_id::text, starts_at::text, ends_at::text, room_id::text, teacher_id::text`,
   );
@@ -561,6 +563,80 @@ describe("items: horizon, undo, roster, pauses, kinds (AC1-AC3)", () => {
     expect(r.v).toMatchObject({ change_kind: "room", change_count: 3, class_name: C1.name });
     expect(r.v.room_name).toBe(r.items[0].room_name);
   });
+
+  it("a session put back at its own times with another room or teacher is one room or teacher change (#399)", async () => {
+    const r = await inRollback(seeded("branch_manager"), async (tx) => {
+      const [s1, s2, s3, s4, s5] = await upcoming(tx, C1.id);
+      const back = async (s: Sess, other: { roomId?: string; teacherId?: string }) => add(tx, s, s.starts_at, s.ends_at, "replacement", await cancel(tx, s), other);
+      const room = await back(s1, { roomId: ROOM_102 });
+      const teacher = await back(s2, { teacherId: T2.id });
+      const both = await back(s3, { roomId: ROOM_102, teacherId: T2.id });
+      // Same class teacher, now with a substitute: the effective teacher differs.
+      const covered = await back(s4, {});
+      await substitute(tx, covered, T2.id);
+      // The substitute the family already knew of (no new log row) now teaches it as its teacher: nothing changed.
+      await tx.execute(sql`update class_session set substitute_teacher_id = ${T2.id}::uuid where id = ${s5.id}`);
+      const cancelled5 = await cancel(tx, s5);
+      await add(tx, s5, s5.starts_at, s5.ends_at, "replacement", cancelled5, { teacherId: T2.id });
+      const got = await collect(tx);
+      const n = (await noticeOf(tx, cancelled5))!;
+      const m = await requestFor(tx, n, S1.studentId);
+      const items = await rows<Item & { previous_room_name: string | null }>(
+        tx,
+        sql`select class_session_id::text, kind, previous_starts_at::text, starts_at::text, room_name, previous_room_name
+              from app_schedule_notice_message_items(${m}::uuid)`,
+      );
+      return { s1, room, teacher, both, covered, got: got.filter((g) => g.notice_id === n), items, v: await valuesOf(tx, m) };
+    });
+    expect(r.got).toHaveLength(1);
+    expect(r.items.map((i) => [i.class_session_id, i.kind])).toEqual([
+      [r.room.id, "room"],
+      [r.teacher.id, "teacher"],
+      [r.both.id, "room"],
+      [r.covered.id, "teacher"],
+    ]);
+    for (const i of r.items) expect(iso(i.previous_starts_at)).toBe(iso(i.starts_at));
+    expect(r.items[0].room_name).not.toBe(r.items[0].previous_room_name);
+    expect(r.items[1].room_name).toBe(r.items[1].previous_room_name);
+    expect(r.v).toMatchObject({ cancelled: false, change_kind: "room", change_count: 4, room_name: r.items[0].room_name });
+    expect(iso(r.v.session_starts_at)).toBe(iso(r.s1.starts_at));
+  });
+
+  it("changes of one transaction are read in the order they were written, not by their random id (#399)", async () => {
+    const r = await inRollback(
+      seeded("branch_manager"),
+      async (tx) => {
+        await tx.execute(
+          sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+              values (${A.id}, ${childEnrolment.branchId}, ${C1.id}, ${childEnrolment.id}, ${child}, '2026-11-02')`,
+        );
+        const [s1] = await upcoming(tx, C1.id);
+        const first = await move(tx, s1, 1);
+        const second = await move(tx, await current(tx, s1.id), 1);
+        // Ids in the opposite order of the writes; changed_at is the same.
+        await tx.execute(sql`update schedule_change set id = 'ffffffff-ffff-4fff-bfff-ffffffffffff' where id = ${first}`);
+        await tx.execute(sql`update schedule_change set id = '00000000-0000-4000-8000-000000000001' where id = ${second}`);
+        const [{ times }] = await rows<{ times: number }>(tx, sql`select count(distinct changed_at)::int as times from schedule_change where class_session_id = ${s1.id}`);
+        await collect(tx);
+        const n = (await noticeOf(tx, "ffffffff-ffff-4fff-bfff-ffffffffffff"))!;
+        const items = await itemsOf(tx, n, S1.studentId);
+        await as(tx, anonymousContext(A.id));
+        const marks = await rows<{ original_starts_at: string | null }>(
+          tx,
+          sql`select original_starts_at::text from app_portal_session_changes(${portal.id}::uuid, ${child}::uuid, array[${s1.id}]::uuid[])`,
+        );
+        return { s1, times, items, marks };
+      },
+      own.db,
+    );
+    const start = new Date(r.s1.starts_at).getTime();
+    expect(r.times).toBe(1);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0].kind).toBe("moved");
+    expect(iso(r.items[0].previous_starts_at)).toBe(new Date(start).toISOString());
+    expect(iso(r.items[0].starts_at)).toBe(new Date(start + 2 * 3600_000).toISOString());
+    expect(r.marks.map((m) => iso(m.original_starts_at))).toEqual([new Date(start).toISOString()]);
+  });
 });
 
 // ===== Who may do what ===========================================================================
@@ -778,5 +854,43 @@ describe("rollback 0133", () => {
     );
     expect(r.refused).toMatch(/schedule_notice/);
     expect(r).toMatchObject({ gone: 0, tables: 0, back: 2 });
+  });
+});
+
+describe("rollback 0163 (#399)", () => {
+  it("numbers the existing log by changed_at, replacements last; down and up again keep every row", async () => {
+    expect(ROLLBACK_0162).toBe(`${ROLLBACK_0163}\n${DOWN_0162}`);
+    expect(REAPPLY_0162).toBe(`${UP_0162}\n${REAPPLY_0163}`);
+    const r = await inRollback(
+      seeded("branch_manager"),
+      async (tx) => {
+        const [s1, s2] = await upcoming(tx, C1.id);
+        const cancelled = await cancel(tx, s1);
+        const extra = await add(tx, s1, s1.starts_at, s1.ends_at, "replacement", cancelled);
+        const seqs = () =>
+          rows<{ kind: string; seq: number }>(
+            tx,
+            sql`select kind, seq::int as seq from schedule_change where class_session_id in (${s1.id}, ${extra.id}) order by seq`,
+          );
+        const before = await rows<{ n: number }>(tx, sql`select count(*)::int as n from schedule_change`);
+        const column = () => rows<{ n: number }>(tx, sql`select count(*)::int as n from information_schema.columns where table_name = 'schedule_change' and column_name = 'seq'`);
+        await tx.execute(sql.raw(ROLLBACK_0163));
+        const gone = (await column())[0].n;
+        await tx.execute(sql.raw(REAPPLY_0163));
+        const renumbered = await seqs();
+        const after = await rows<{ n: number }>(tx, sql`select count(*)::int as n from schedule_change`);
+        // The sequence goes on after the numbered rows, and row security is forced again.
+        const moved = await move(tx, s2, 1);
+        const [last] = await rows<{ newest: boolean }>(tx, sql`select seq = (select max(seq) from schedule_change) as newest from schedule_change where id = ${moved}`);
+        const [rls] = await rows<{ forced: boolean }>(tx, sql`select relforcerowsecurity as forced from pg_class where relname = 'schedule_change'`);
+        return { before: before[0].n, after: after[0].n, gone, renumbered, newest: last.newest, forced: rls.forced };
+      },
+      own.db,
+    );
+    expect(r.gone).toBe(0);
+    expect(r.after).toBe(r.before);
+    expect(r.renumbered.map((x) => x.kind)).toEqual(["cancelled", "replacement"]);
+    expect(r.newest).toBe(true);
+    expect(r.forced).toBe(true);
   });
 });

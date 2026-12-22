@@ -3996,6 +3996,8 @@ export const scheduleChange = pgTable(
     replacesChangeId: uuid("replaces_change_id"),
     changedBy: uuid("changed_by"),
     changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Insertion order: orders changes of one transaction, which share `changed_at` (0163, #399). */
+    seq: bigint("seq", { mode: "number" }).notNull().generatedAlwaysAsIdentity(),
   },
   (t) => [
     unique("schedule_change_tenant_id_id_key").on(t.tenantId, t.id),
