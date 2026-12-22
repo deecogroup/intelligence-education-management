@@ -38,11 +38,13 @@
 //     across centers (db/platform.ts, issue #361);
 //   - ops.queue_alerts: every five minutes, alerts on failed messages and a delivery backlog
 //     (queue-alerts.ts, issue #183). Errors go through the error reporter (ERROR_REPORTER).
-// Fake channels only until the Zalo and SMS stories (MESSAGE_CHANNEL).
+// Channels: MESSAGE_CHANNEL (fake, or the Zalo Official Account channel of #81, ADR 0020; real SMS
+// does not exist yet). A refused Zalo login raises `channel-auth-failed:<tenantId>`; the minute
+// sweep also keeps each center's Zalo login alive.
 import { PgBoss, type Job, type JobWithMetadata } from "pg-boss";
 import { cleanSignedOutIpHits, listActiveTenantIds } from "@/db/platform";
 import { env } from "@/lib/env";
-import { getQueueChannels, type QueueChannel } from "@/lib/messaging/queue/channels";
+import { buildChannelSet, type ChannelSet, type QueueChannel } from "@/lib/messaging/queue/channels";
 import { deliverMessage } from "@/lib/messaging/queue/deliver";
 import { appBossOptions, bossJobSender } from "@/lib/messaging/queue/jobs";
 import {
@@ -96,7 +98,7 @@ import { deliverStaffMessage } from "@/lib/messaging/staff-message/deliver";
 import { bossStaffJobSender } from "@/lib/messaging/staff-message/jobs";
 import { markStaffSendUnknown, sweepStaffMessages } from "@/lib/messaging/staff-message/sweep";
 import { registerStaffLinkMinters } from "./staff-link-minters";
-import { createAlertSender, withCooldown, type AlertSender } from "@/lib/observability/alerts";
+import { buildAlert, createAlertSender, withCooldown, type AlertSender } from "@/lib/observability/alerts";
 import { buildErrorEvent, reportError } from "@/lib/observability/error-reporter";
 import { runQueueAlerts, thresholdsFromEnv } from "./queue-alerts";
 import { buildDataExport, cleanupDataExports } from "./data-export";
@@ -130,7 +132,9 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   const url = options.connectionString ?? config.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set (the worker connects as the app role)");
   const log = options.log ?? ((line: string) => console.log(line));
-  const channels = options.channels ?? getQueueChannels(config);
+  const channelSet: ChannelSet = options.channels ? { channels: options.channels } : buildChannelSet(config, { log });
+  const channels = channelSet.channels;
+  const keepAlive = channelSet.keepAlive;
 
   const boss = new PgBoss({ ...appBossOptions(url), instanceName: "message-worker" });
   // A database error message carries SQL and parameters: log the class and code only (ADR 0016).
@@ -149,6 +153,19 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
         throw e;
       }
     };
+  const sender = options.alertSender ?? withCooldown(createAlertSender(config), config.ALERT_COOLDOWN_MINUTES * 60_000);
+  // Ids and a code only: no names, numbers or text (ADR 0016). One alert per center and kind (the cooldown).
+  const raiseChannelAlert = (kind: "channel_auth_failed" | "channel_balance", tenantId: string) =>
+    sender
+      .send(
+        buildAlert(
+          kind === "channel_auth_failed"
+            ? { key: `channel-auth-failed:${tenantId}`, step: "channel-auth-failed", severity: "critical", summary: "A center's Zalo login is refused: its family messages are failing.", tenantId, values: {} }
+            : { key: `channel-balance:${tenantId}`, step: "channel-balance", summary: "A center's Zalo balance or daily quota is used up.", tenantId, values: {} },
+          config.RUNBOOK_BASE_URL,
+        ),
+      )
+      .catch(() => undefined);
   await boss.start();
   const jobs = bossJobSender(() => boss);
   const staffJobs = bossStaffJobSender(() => boss);
@@ -164,6 +181,7 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
     const outcome = await deliverMessage(payload, {
       channels,
       jobs,
+      onChannelAlert: ({ kind, tenantId }) => void raiseChannelAlert(kind, tenantId),
       onUnexpectedError: (name) => log(`message.deliver: ${payload.messageId} unexpected error (${name}), recorded as an attempt`),
     });
     log(`message.deliver: ${payload.messageId} ${outcome}`);
@@ -194,6 +212,20 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
         // After the due jobs, in its own transaction: a bad setting does not stop the re-queueing.
         const unknown = await markSendUnknown(tenantId, {});
         if (unknown > 0) log(`message.sweep: tenant ${tenantId}: ${unknown} message(s) stuck in sending marked send_unknown`);
+        if (keepAlive) {
+          // Its own try: a Zalo problem must not stop the re-queueing of this center's messages.
+          try {
+            const kept = await keepAlive(tenantId);
+            if (kept === "refreshed") log(`message.sweep: tenant ${tenantId}: Zalo login refreshed (keep-alive)`);
+            if (kept === "failed") log(`message.sweep: tenant ${tenantId}: Zalo keep-alive refresh failed, will try again`);
+            if (kept === "channel_auth_failed") {
+              log(`message.sweep: tenant ${tenantId}: Zalo keep-alive refresh refused`);
+              await raiseChannelAlert("channel_auth_failed", tenantId);
+            }
+          } catch (e) {
+            log(`message.sweep: tenant ${tenantId}: Zalo keep-alive failed (${e instanceof Error ? e.constructor.name : typeof e})`);
+          }
+        }
         const staffSent = await sweepStaffMessages(tenantId, { jobs: staffJobs });
         const staffUnknown = await markStaffSendUnknown(tenantId, {});
         if (staffUnknown > 0) log(`message.sweep: tenant ${tenantId}: ${staffUnknown} staff message(s) stuck in sending marked send_unknown`);
@@ -370,7 +402,6 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   await boss.schedule(SIGNED_OUT_CLEANUP_QUEUE, SIGNED_OUT_CLEANUP_CRON);
 
   // Queue alerts (issue #183): counts and ages only, through the alert adapter.
-  const sender = options.alertSender ?? withCooldown(createAlertSender(config), config.ALERT_COOLDOWN_MINUTES * 60_000);
   await boss.work(QUEUE_ALERTS_QUEUE, reported(QUEUE_ALERTS_QUEUE, async () => {
     const raised = await runQueueAlerts(await listActiveTenantIds(), {
       sender,

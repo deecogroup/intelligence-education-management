@@ -17,11 +17,11 @@ export const OTP_CHANNELS = ["fake", "sms", "zalo"] as const;
 const IMPLEMENTED_OTP_CHANNELS: ReadonlySet<string> = new Set(["fake"]);
 
 /**
- * Values of MESSAGE_CHANNEL: how the queue worker delivers family messages (#80). Only `fake`
- * exists until the Zalo and SMS stories: it delivers nothing and keeps the rendered text on the
- * message row for /dev/outbox.
+ * Values of MESSAGE_CHANNEL: how the queue worker delivers family messages (#80, #81). `fake`
+ * delivers nothing and keeps the rendered text on the message row for /dev/outbox; `zalo` is the
+ * Zalo Official Account channel (ADR 0020), disabled while its credentials are not set.
  */
-export const MESSAGE_CHANNEL_VALUES = ["fake"] as const;
+export const MESSAGE_CHANNEL_VALUES = ["fake", "zalo"] as const;
 
 /** Values of EMAIL_DRIVER (issue #178): how staff emails are delivered. The provider is not decided. */
 export const EMAIL_DRIVER_VALUES = ["fake", "smtp"] as const;
@@ -307,6 +307,14 @@ const schema = z
     // reaches a real person from staging) and no channel in production, where the worker then
     // records `channel_not_configured`. fake is refused in production.
     MESSAGE_CHANNEL: z.enum(MESSAGE_CHANNEL_VALUES).optional(),
+    // The platform's Zalo app (#81, ADR 0020), shared by all centers. Used with MESSAGE_CHANNEL=zalo.
+    // None of the three set: Zalo is disabled. Some: startup error. The secret and the key are
+    // secrets (secret store) and never logged; the key goes to the worker and `pnpm zalo:connect` only.
+    ZALO_APP_ID: z.string().trim().min(1).optional(),
+    ZALO_APP_SECRET: z.string().trim().min(1).optional(),
+    // 32 random bytes, base64: encrypts the stored provider tokens. _PREVIOUS only decrypts, during a key change.
+    CHANNEL_CREDENTIAL_KEY: z.string().trim().min(1).optional(),
+    CHANNEL_CREDENTIAL_KEY_PREVIOUS: z.string().trim().min(1).optional(),
     // Staff email channel (#178). Unset means fake in development, test and staging (kept for
     // /dev/outbox in development and test only, nothing is ever sent) and no driver in
     // production, where sending records `channel_not_configured`. fake is refused in production;
@@ -453,6 +461,30 @@ const schema = z
 
 export type Env = z.infer<typeof schema>;
 
+const ZALO_SETTINGS = ["ZALO_APP_ID", "ZALO_APP_SECRET", "CHANNEL_CREDENTIAL_KEY"] as const;
+
+/** True when a credential key value is 32 bytes of base64. */
+function isCredentialKey(value: string): boolean {
+  return /^[A-Za-z0-9+/_-]+={0,2}$/.test(value) && Buffer.from(value, "base64").length === 32;
+}
+
+/**
+ * MESSAGE_CHANNEL=zalo (ADR 0020 §1): none of the three settings is allowed (Zalo is then disabled,
+ * see getQueueChannels), all three are, a part is a startup error. Messages name the variable,
+ * never its value.
+ */
+function validateZaloEnv(parsed: Pick<Env, (typeof ZALO_SETTINGS)[number] | "CHANNEL_CREDENTIAL_KEY_PREVIOUS">): void {
+  const set = ZALO_SETTINGS.filter((n) => parsed[n] !== undefined);
+  if (set.length > 0 && set.length < ZALO_SETTINGS.length) {
+    const missing = ZALO_SETTINGS.filter((n) => parsed[n] === undefined);
+    throw new Error(`MESSAGE_CHANNEL=zalo needs all of ${ZALO_SETTINGS.join(", ")} or none of them: ${missing.join(", ")} is not set`);
+  }
+  for (const name of ["CHANNEL_CREDENTIAL_KEY", "CHANNEL_CREDENTIAL_KEY_PREVIOUS"] as const) {
+    const value = parsed[name];
+    if (value !== undefined && !isCredentialKey(value)) throw new Error(`${name} must be 32 random bytes, base64 encoded`);
+  }
+}
+
 const LOCAL_HOSTS = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
@@ -487,6 +519,7 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
         "Leave it unset until a real channel exists.",
     );
   }
+  if (parsed.MESSAGE_CHANNEL === "zalo") validateZaloEnv(parsed);
   if (parsed.EMAIL_DRIVER === "fake" && parsed.DEPLOY_ENV === "production") {
     throw new Error(
       "EMAIL_DRIVER=fake is not allowed when DEPLOY_ENV=production: staff emails would never reach anyone. " +

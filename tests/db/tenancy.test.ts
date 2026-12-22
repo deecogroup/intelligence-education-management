@@ -28,6 +28,9 @@ const PRE_SIGN_IN_ONLY = [
   "staff_invitation_token",
 ];
 
+/** Tables only the `system` actor (jobs) reads: no staff context, the owner included, sees a row (0162). */
+const SYSTEM_ONLY = ["message_channel_credential"];
+
 const ctxFor = (t: typeof A): RequestContext => {
   const owner = t.users.find((u) => u.role === "owner")!;
   return {
@@ -364,7 +367,8 @@ describe("cross-tenant isolation", () => {
     it(`${me.subdomain} sees its own rows and none of ${other.subdomain}'s in every table`, async () => {
       // Tables closed to signed-in users (sign-in data) are checked in a pre-sign-in context.
       const checks: [RequestContext, string[]][] = [
-        [ctxFor(me), tenantTables.filter((t) => !PRE_SIGN_IN_ONLY.includes(t))],
+        [ctxFor(me), tenantTables.filter((t) => !PRE_SIGN_IN_ONLY.includes(t) && !SYSTEM_ONLY.includes(t))],
+        [{ actorType: "system", tenantId: me.id, userId: null, role: null, branchIds: [] }, SYSTEM_ONLY],
         [{ actorType: "anonymous", tenantId: me.id, userId: null, role: null, branchIds: [] }, PRE_SIGN_IN_ONLY],
       ];
       for (const [c, tables] of checks) {

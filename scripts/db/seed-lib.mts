@@ -49,6 +49,7 @@ import {
   makeupCredit,
   makeupCreditWithheld,
   message,
+  messageChannelCredential,
   messageSendLog,
   messageSetting,
   messageTemplate,
@@ -206,6 +207,9 @@ export async function seedTenants(db: Db, tenants: readonly SeedTenant[] = SEED_
     // The staff email worker's part (#178; 0112): one delivered password reset to the teacher's
     // login (ids and delivery facts only; nothing queued, so no worker sends it).
     await withSystemActor(t.id, (tx) => seedStaffMessage(tx, t), db);
+    // The center's Zalo login (#81; 0162): a refused one with made-up ciphertext, so the table has a
+    // row in every center and no seeded center can ever look connected.
+    await withSystemActor(t.id, (tx) => seedChannelCredential(tx, t), db);
     // The owner's data export (#181; 0152): asked by the owner, started and given up by the export
     // job (system actor), so the table has a row in every center and no file exists.
     await withSystemActor(t.id, (tx, ctx) => seedDataExport(tx, t, ctx), db);
@@ -1111,6 +1115,17 @@ async function seedDataExport(tx: Tx, t: SeedTenant, system: SystemContext): Pro
     .update(dataExport)
     .set({ status: "failed", errorCode: "internal_error", finishedAt: sql`now()` })
     .where(eq(dataExport.id, row.id));
+}
+
+/** A Zalo login the provider refused: not a real token, not decryptable, never used (0162). */
+async function seedChannelCredential(tx: Tx, t: SeedTenant): Promise<void> {
+  await tx.insert(messageChannelCredential).values({
+    tenantId: t.id,
+    channel: "zalo",
+    accountId: `fake-oa-${t.subdomain}`,
+    status: "auth_failed",
+    refreshTokenEncrypted: `v1.fakekey0.${"A".repeat(16)}.${"A".repeat(22)}.fake`,
+  });
 }
 
 /** As the worker would: render and mark the absent notice sent; create one portal link. */

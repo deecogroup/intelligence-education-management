@@ -657,6 +657,70 @@ describe("retries and fallback (#80 AC5)", () => {
     expect(r.row.rendered_text).toMatch(/^Trung tâm mẫu thông báo: .+ vắng mặt buổi học ngày \d\d\/\d\d\/\d{4}\.$/);
   });
 
+  it("fails at once on channel_auth_failed and send_unknown: no retry, no SMS; raises the alert for the first (#81, ADR 0020 §5)", async () => {
+    const r = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      const out: Record<string, unknown> = {};
+      for (const error of ["channel_auth_failed", "send_unknown"] as const) {
+        const id = await insertMessage(tx, "absent_notice", p, "guardian", A, `test0081${error}`);
+        const zalo = scripted("zalo", [{ ok: false, error }]);
+        const sms = scripted("sms", []);
+        const alerts: unknown[] = [];
+        const d = deps(tx, { channels: [zalo, sms] });
+        const outcome = await deliverMessage({ tenantId: A.id, messageId: id }, { ...d, onChannelAlert: (a) => alerts.push(a) });
+        out[error] = { outcome, row: await readMessage(tx, id), smsCalls: sms.texts.length, retries: d.jobs.sent.length, alerts, audit: await auditOf(tx, [id]) };
+      }
+      // A balance alert rides on an ordinary permanent failure, which still falls back to SMS.
+      const id = await insertMessage(tx, "absent_notice", p, "guardian", A, "test0081balance");
+      const zalo = scripted("zalo", [{ ok: false, error: "rejected", alert: "channel_balance" }]);
+      const sms = scripted("sms", [{ ok: true, providerMessageId: "fake-sms-9", costVnd: 0 }]);
+      const alerts: unknown[] = [];
+      const outcome = await deliverMessage({ tenantId: A.id, messageId: id }, { ...deps(tx, { channels: [zalo, sms] }), onChannelAlert: (a) => alerts.push(a) });
+      out.balance = { outcome, smsCalls: sms.texts.length, alerts };
+      // The template of the center is not registered with Zalo: permanent, SMS once.
+      const id2 = await insertMessage(tx, "absent_notice", p, "guardian", A, "test0081template");
+      const z2 = scripted("zalo", [{ ok: false, error: "template_missing" }]);
+      const s2 = scripted("sms", [{ ok: true, providerMessageId: "fake-sms-10", costVnd: 0 }]);
+      out.templateMissing = { outcome: await deliverMessage({ tenantId: A.id, messageId: id2 }, deps(tx, { channels: [z2, s2] })), smsCalls: s2.texts.length };
+      return out as Record<string, { outcome: string; row: { status: string; last_error_code: string; attempts: number }; smsCalls: number; retries: number; alerts: unknown[]; audit: { action: string; data: unknown }[] }>;
+    });
+    expect(r.channel_auth_failed).toMatchObject({ outcome: "failed", smsCalls: 0, retries: 0, alerts: [{ kind: "channel_auth_failed", tenantId: A.id }] });
+    expect(r.channel_auth_failed.row).toMatchObject({ status: "failed", last_error_code: "channel_auth_failed", attempts: 1 });
+    expect(r.send_unknown).toMatchObject({ outcome: "failed", smsCalls: 0, retries: 0, alerts: [] });
+    expect(r.send_unknown.row).toMatchObject({ status: "failed", last_error_code: "send_unknown", attempts: 1 });
+    // The worker's direct write leaves the same audit entry as the sweeper's.
+    expect(r.send_unknown.audit).toEqual([expect.objectContaining({ action: "message.send_unknown", data: { channel: "fake", attempt: 1 } })]);
+    expect(r.channel_auth_failed.audit.map((e) => e.action)).not.toContain("message.send_unknown");
+    expect(r.balance).toMatchObject({ outcome: "sent", smsCalls: 1, alerts: [{ kind: "channel_balance", tenantId: A.id }] });
+    expect(r.templateMissing).toMatchObject({ outcome: "sent", smsCalls: 1 });
+  });
+
+  it("hands the channel the template's placeholder values and no Zalo user id yet (#81 AC1)", async () => {
+    const seen = await scenario(async (tx) => {
+      await setRequestContext(tx, staff("owner"));
+      const p = await pick(tx, "class_session");
+      await consent(tx, p.student_id, "granted");
+      const id = await insertMessage(tx, "absent_notice", p);
+      const got: unknown[] = [];
+      const spy: QueueChannel = {
+        name: "fake",
+        route: "zalo",
+        async send(m) {
+          got.push({ params: m.params, zaloUserId: m.zaloUserId });
+          return { ok: true, providerMessageId: "fake-1", costVnd: 0 };
+        },
+      };
+      await deliverMessage({ tenantId: A.id, messageId: id }, deps(tx, { channels: [spy, scripted("sms", [])] }));
+      return got as { params: Record<string, string>; zaloUserId: string | null }[];
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].zaloUserId).toBeNull();
+    expect(Object.keys(seen[0].params).length).toBeGreaterThan(0);
+    expect(seen[0].params.ten_hoc_vien).toBeTruthy();
+  });
+
   it("fails channel_not_configured when no channel exists (production before Zalo/SMS)", async () => {
     const r = await scenario(async (tx) => {
       await setRequestContext(tx, staff("owner"));

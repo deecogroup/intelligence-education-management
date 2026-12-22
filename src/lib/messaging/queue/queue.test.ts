@@ -3,7 +3,7 @@ import { MESSAGE_RELATED_TYPE_OF, MESSAGE_TYPES, type MessageType, type RequestC
 import { MESSAGE_TEMPLATE_SOURCES } from "@/lib/messaging/templates/catalog";
 import { GREETINGS } from "@/lib/messaging/templates/params";
 import { MAX_DELIVERY_ATTEMPTS, RETRY_DELAYS_MINUTES, nextRetryAt } from "./backoff";
-import { PERMANENT_CHANNEL_ERRORS, createFakeQueueChannel, getQueueChannels } from "./channels";
+import { PERMANENT_CHANNEL_ERRORS, TERMINAL_CHANNEL_ERRORS, buildChannelSet, createFakeQueueChannel, getQueueChannels } from "./channels";
 import { EnqueueRefusedError, enqueueMessage } from "./enqueue";
 import { bossJobSender } from "./jobs";
 import { DELIVER_PAYLOAD_KEYS, DELIVER_QUEUE, QUEUES, deliverPayload, parseDeliverPayload } from "./queues";
@@ -352,15 +352,59 @@ describe("channels (#80 AC1, AC5, AC7)", () => {
       ["fake", "zalo"],
       ["fake", "sms"],
     ]);
-    const r = await chans[0].send({ tenantId: T, messageId: M, phone: "0100000001", text: "x", zaloTemplateId: null });
+    const r = await chans[0].send({ tenantId: T, messageId: M, phone: "0100000001", text: "x", zaloTemplateId: null, params: {}, zaloUserId: null });
     expect(r).toMatchObject({ ok: true, costVnd: 0 });
     expect(r.ok && r.providerMessageId).toMatch(/^fake-zalo-/);
     expect(getQueueChannels({ MESSAGE_CHANNEL: null })).toEqual([]);
   });
   it("treats a refusal as permanent (fallback to SMS) and a send failure as retryable", () => {
-    expect([...PERMANENT_CHANNEL_ERRORS].sort()).toEqual(["fake_phone_refused", "invalid_phone", "rejected"]);
+    expect([...PERMANENT_CHANNEL_ERRORS].sort()).toEqual(["channel_not_configured", "fake_phone_refused", "invalid_phone", "rejected", "template_missing"]);
+    // A refused login and an unknown outcome end the message: no retry, no SMS (ADR 0020 §5).
+    expect([...TERMINAL_CHANNEL_ERRORS].sort()).toEqual(["channel_auth_failed", "send_unknown"]);
+    for (const e of TERMINAL_CHANNEL_ERRORS) expect(PERMANENT_CHANNEL_ERRORS.has(e)).toBe(false);
     expect(PERMANENT_CHANNEL_ERRORS.has("send_failed")).toBe(false);
     expect(createFakeQueueChannel("sms").route).toBe("sms");
+  });
+});
+
+describe("Zalo channel selection (#81, ADR 0020 §1)", () => {
+  const key = Buffer.alloc(32, 7).toString("base64");
+  const all = { ZALO_APP_ID: "fake-app", ZALO_APP_SECRET: "fake-secret", CHANNEL_CREDENTIAL_KEY: key };
+
+  it("is disabled without its settings: fake channels outside production, none in production, one log line", () => {
+    const log = vi.fn();
+    expect(getQueueChannels({ MESSAGE_CHANNEL: "zalo", DEPLOY_ENV: "staging" }, { log }).map((c) => [c.name, c.route])).toEqual([
+      ["fake", "zalo"],
+      ["fake", "sms"],
+    ]);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0][0]).toMatch(/Zalo is disabled/);
+    const prod = vi.fn();
+    expect(getQueueChannels({ MESSAGE_CHANNEL: "zalo", DEPLOY_ENV: "production" }, { log: prod })).toEqual([]);
+    expect(prod).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses Zalo then the fake SMS outside production, Zalo alone in production, and keeps the login alive", () => {
+    const log = vi.fn();
+    const dev = buildChannelSet({ MESSAGE_CHANNEL: "zalo", DEPLOY_ENV: "development", ...all }, { log });
+    expect(dev.channels.map((c) => [c.name, c.route])).toEqual([
+      ["zalo", "zalo"],
+      ["fake", "sms"],
+    ]);
+    expect(dev.keepAlive).toBeTypeOf("function");
+    expect(log).not.toHaveBeenCalled();
+    expect(getQueueChannels({ MESSAGE_CHANNEL: "zalo", DEPLOY_ENV: "production", ...all }).map((c) => c.name)).toEqual(["zalo"]);
+  });
+
+  it("refuses a partial set without printing a value", () => {
+    expect(() => buildChannelSet({ MESSAGE_CHANNEL: "zalo", ZALO_APP_ID: "fake-app" })).toThrow(/together/);
+  });
+
+  it("never logs a secret", () => {
+    const log = vi.fn();
+    buildChannelSet({ MESSAGE_CHANNEL: "zalo", ...all }, { log });
+    buildChannelSet({ MESSAGE_CHANNEL: "zalo" }, { log });
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/fake-secret|fake-app/);
   });
 });
 
