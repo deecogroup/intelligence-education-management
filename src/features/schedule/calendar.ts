@@ -186,6 +186,7 @@ export async function getWeeklyCalendar(tx: Tx, ctx: PermissionContext, raw: unk
     closedDays: days.filter((d) => closed.some((r) => r.startDate <= d && d <= r.endDate)),
     rows,
     canPlan: can(ctx, "write", "classes", branchId),
+    showsAbsence: can(ctx, "read", "leave_requests", branchId),
   });
 }
 

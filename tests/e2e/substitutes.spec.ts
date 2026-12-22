@@ -275,3 +275,14 @@ test("HR, sales and the accountant are refused the picker; the owner opens it", 
   await expect(page.getByTestId("picker-class")).toContainText(code);
   await expect(candidate(page, subA.fullName)).toHaveCount(1);
 });
+
+test("a branch 1 manager opening the cover list for branch 2 is refused and sees no items", async ({ page, baseURL }) => {
+  const B2 = SEED.A.branches[1];
+  await as(page, baseURL, "branch_manager");
+  await page.goto(url(baseURL, `/staff/leave/cover?branch=${B1.id}`));
+  await expect(coverRow(page)).toHaveCount(1);
+  await page.goto(url(baseURL, `/staff/leave/cover?branch=${B2.id}`));
+  await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
+  await expect(page.getByTestId("cover-item")).toHaveCount(0);
+  await expect(page.getByTestId("cover-list")).toHaveCount(0);
+});

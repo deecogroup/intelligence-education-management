@@ -101,6 +101,12 @@ describe("who may read (#140 AC4)", () => {
     expect(out).toEqual({ owner: true, branch_manager: true, sales: true, accountant: false, hr: false });
   });
 
+  it("only roles that read leave get the flag for the leave note", async () => {
+    const out: Record<string, boolean> = {};
+    for (const role of ["owner", "branch_manager", "sales", "accountant", "hr"] as const) out[role] = (await rolledBack(ctx(role), (tx) => view(tx, ctx(role)))).showsAbsence;
+    expect(out).toEqual({ owner: true, branch_manager: true, sales: false, accountant: false, hr: true });
+  });
+
   it("a teacher is refused (their own timetable is the teacher's screen)", async () => {
     const c = ctx("teacher");
     const err = await rolledBack(c, async (tx) => {

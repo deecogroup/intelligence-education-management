@@ -75,6 +75,8 @@ export type WeeklyCalendar = {
   rows: CalendarRow[];
   /** Planner at this branch: a click on a session may open the session editor (needs the feature on). */
   canPlan: boolean;
+  /** Reads leave at this branch: approved leave is drawn as "Nghỉ" (others see no leave blocks at all). */
+  showsAbsence: boolean;
 };
 
 /** Raw rows as the service reads them (instants are UTC). */

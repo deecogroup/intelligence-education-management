@@ -285,6 +285,8 @@ async function listSharedLessons(
       join room rm on rm.tenant_id = b.tenant_id and rm.id = b.room_id
       join teacher t on t.tenant_id = b.tenant_id and t.id = b.teacher_id
      where b.tenant_id = ${ctx.tenantId}::uuid and b.branch_id = ${credit.branchId}::uuid and b.purpose = 'makeup' and b.status = 'booked'
+       and (select count(*) from makeup_credit m
+             where m.tenant_id = b.tenant_id and m.scheduled_room_booking_id = b.id and m.status in ('scheduled', 'used')) between 1 and rm.capacity - 1
        and b.starts_at > ${now.toISOString()}::timestamptz
        and (b.starts_at at time zone ${timeZone})::date between ${window.from}::date and ${window.to}::date
        and not exists (select 1 from makeup_credit m
@@ -373,7 +375,7 @@ async function bookedCount(tx: Tx, ctx: PermissionContext, bookingId: string): P
  * equal to the students booked into it (at least 1), through the room-booking service so it is checked and audited like
  * any change to a booking. Locks the booking row first, so two students joining at once are counted one after the other.
  */
-async function syncHeadCount(deps: MakeupSchedulingDeps, ctx: PermissionContext, bookingId: string, count: number): Promise<Result<{ capacity: number }>> {
+async function syncHeadCount(deps: MakeupSchedulingDeps, ctx: PermissionContext, bookingId: string, joining: number): Promise<Result<{ capacity: number; count: number }>> {
   const { tx } = deps;
   const [b] = (await tx.execute(sql`
     select b.version::int as version, b.room_id::text as "roomId", b.purpose, b.teacher_id::text as "teacherId", b.note, b.people_count::int as "peopleCount",
@@ -394,9 +396,12 @@ async function syncHeadCount(deps: MakeupSchedulingDeps, ctx: PermissionContext,
     endsAt: string;
   }[];
   if (!b || b.status !== "booked") return fail("makeup.booking_invalid");
+  // Counted in a new statement after the lock, so it sees every credit booked or released by a transaction that held the lock before.
+  const count = (await bookedCount(tx, ctx, bookingId)) + joining;
+  if (count === 0) return ok({ capacity: b.capacity, count });
   if (count > b.capacity) return fail("room_bookings.over_capacity", { fields: { peopleCount: "room_bookings.over_capacity" }, meta: { capacity: b.capacity }, details: { capacity: b.capacity } });
   const head = Math.max(1, count);
-  if (head === b.peopleCount) return ok({ capacity: b.capacity });
+  if (head === b.peopleCount) return ok({ capacity: b.capacity, count });
   const saved = await updateRoomBooking(deps, ctx, {
     id: bookingId,
     version: b.version,
@@ -409,7 +414,7 @@ async function syncHeadCount(deps: MakeupSchedulingDeps, ctx: PermissionContext,
     note: b.note,
   });
   if (!saved.ok) return saved;
-  return ok({ capacity: b.capacity });
+  return ok({ capacity: b.capacity, count });
 }
 
 // -------------------------------------------------------------------------------------------
@@ -495,15 +500,10 @@ async function unbookInTx(deps: MakeupSchedulingDeps, ctx: PermissionContext, cr
     if (!removed.ok) return removed;
     unbooked = { target: "place", classId: booked.classId, roomBookingId: null, makeupOn: booked.day, startsAt: booked.startsAt };
   } else if (booked?.kind === "separate") {
-    const [others] = (await tx.execute(sql`
-      select count(*)::int as n from makeup_credit
-       where tenant_id = ${ctx.tenantId}::uuid and scheduled_room_booking_id = ${booked.roomBookingId}::uuid and status in ('scheduled', 'used')`)) as unknown as { n: number }[];
-    if (others.n > 0) {
-      // Other students keep the lesson: its head count follows (a lesson that already started is refused above).
-      const synced = await syncHeadCount(deps, ctx, booked.roomBookingId, others.n);
-      if (!synced.ok) return synced;
-    }
-    if (others.n === 0) {
+    // Lock the booking, then count (this credit is already released): the last student to leave cancels the lesson.
+    const synced = await syncHeadCount(deps, ctx, booked.roomBookingId, 0);
+    if (!synced.ok) return synced;
+    if (synced.data.count === 0) {
       const [b] = (await tx.execute(sql`
         select version::int as version from room_booking where tenant_id = ${ctx.tenantId}::uuid and id = ${booked.roomBookingId}::uuid`)) as unknown as { version: number }[];
       if (b) {
@@ -657,9 +657,8 @@ export async function scheduleMakeup(deps: MakeupSchedulingDeps, ctx: Permission
       if (!u) return fail("conflict.stale");
       version = u.version;
     } else if (target.kind === "shared") {
-      // Count after the credit's own old booking was given up; the head count includes this student.
-      const taken = await bookedCount(sp, ctx, target.roomBookingId);
-      const synced = await syncHeadCount(sub, ctx, target.roomBookingId, taken + 1);
+      // Lock the booking, then count (after the credit's own old booking was given up) and check; the head count includes this student.
+      const synced = await syncHeadCount(sub, ctx, target.roomBookingId, 1);
       if (!synced.ok) return synced;
       const [row] = (await sp.execute(sql`
         select rm.name as "roomName", t.full_name as "teacherName"

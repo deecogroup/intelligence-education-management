@@ -173,7 +173,7 @@ export function WeeklyCalendarView({
       {switcher}
       <WeekNav week={week} basePath={base} />
       {!calendar.canPlan && <p className="text-sm text-muted-foreground">{t("readOnly")}</p>}
-      {calendar.view === "teacher" && <p className="text-sm text-muted-foreground">{t("busyNote")}</p>}
+      {calendar.view === "teacher" && <p className="text-sm text-muted-foreground" data-testid="calendar-busy-note">{t(calendar.showsAbsence ? "busyNote" : "busyNoteNoLeave")}</p>}
       {empty ? (
         <EmptyState title={t(`empty.${calendar.view}.title` as never)} description={t("empty.body")} />
       ) : (
