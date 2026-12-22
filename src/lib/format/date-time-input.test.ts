@@ -33,6 +33,8 @@ describe("date input parsing", () => {
     expect(maskDateTyping("040", false)).toBe("04/0");
     expect(maskDateTyping("0401", false)).toBe("04/01/");
     expect(maskDateTyping("04012026", false)).toBe("04/01/2026");
+    expect(maskDateTyping("18//2028", false)).toBe("18//2028");
+    expect(maskDateTyping("17//", false)).toBe("17/");
     expect(maskDateTyping("04", true)).toBe("04");
     expect(maskDateTyping("04/0", false)).toBe("04/0");
     expect(maskDateTyping("04/052", false)).toBe("04/05/2");
@@ -63,5 +65,13 @@ describe("time input parsing", () => {
     expect(maskTimeTyping("1830", false)).toBe("18:30");
     expect(maskTimeTyping("18", true)).toBe("18");
     expect(maskTimeTyping("830", false)).toBe("830");
+  });
+});
+
+describe("typing a date with literal separators", () => {
+  it("a typed slash after the automatic one does not double it", () => {
+    let text = "";
+    for (const ch of "17/02/2028") text = maskDateTyping(text + ch, false);
+    expect(text).toBe("17/02/2028");
   });
 });

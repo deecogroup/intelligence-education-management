@@ -38,6 +38,12 @@ describe("followTypedStart (partial values per keystroke)", () => {
     const values = ["", "2026-03-2", "2026-03-18"];
     expect(replay(["2026-03-25", "2026-03-26"], values)).toBe("2026-03-19");
   });
+  it("the complete mid-Backspace value 2026-03-02 shifts from the anchor, and the finished date ends in the right place", () => {
+    // day 25 -> Backspace -> "2" is read as 2026-03-02 (complete) -> "1" typed -> 2026-03-18 (complete)
+    const values = ["2026-03-02", "2026-03-18"];
+    expect(replay(["2026-03-25", "2026-03-26"], ["2026-03-02"])).toBe("2026-03-03");
+    expect(replay(["2026-03-25", "2026-03-26"], values)).toBe("2026-03-19");
+  });
   it("a complete date in one step (paste) shifts once", () => {
     expect(replay(["2026-03-10", "2026-03-11"], ["2026-03-18"])).toBe("2026-03-19");
   });
@@ -49,5 +55,27 @@ describe("followTypedStart (partial values per keystroke)", () => {
     expect(a).toEqual({ start: "2026-03-10", end: "2026-03-12" });
     expect(followTypedStart(a, "2026-03-11", "2026-03-12").end).toBe("2026-03-13");
     expect(anchorWithEnd(a, "2026-03-10", "2026-03-1")).toBe(a);
+  });
+  it("an end date typed while the start date is incomplete is not shifted when the start is finished", () => {
+    let anchor: DateAnchor | null = { start: "2026-03-10", end: "2026-03-11" };
+    let end = "2026-03-11";
+    anchor = followTypedStart(anchor, "2026-03-1", end).anchor; // start half typed
+    anchor = anchorWithEnd(anchor, "2026-03-1", "2026-03-20"); // end typed meanwhile
+    end = "2026-03-20";
+    const r = followTypedStart(anchor, "2026-03-18", end); // start finished
+    expect(r.end).toBe("2026-03-20");
+  });
+  it("key by key from the form's initial state (no anchor yet) the end moves by the same days (#515)", () => {
+    // Mirrors the form: the first keystroke seeds the anchor from the current start and end.
+    let anchor: DateAnchor | null = null;
+    let end = "2026-03-11";
+    const start = "2026-03-10";
+    const keys = ["", "1", "17", "17/", "17/0", "17/02", "17/02/2", "17/02/20", "17/02/202", "2026-03-17"];
+    for (const v of keys) {
+      const r = followTypedStart(anchor ?? anchorWithEnd(null, start, end), v, end);
+      anchor = r.anchor;
+      end = r.end;
+    }
+    expect(end).toBe("2026-03-18");
   });
 });

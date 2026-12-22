@@ -31,9 +31,14 @@ export function followTypedStart(anchor: DateAnchor | null, newStart: string, cu
   return { end, anchor: { start: newStart, end } };
 }
 
-/** An end date typed by hand becomes the end date that belongs to the current anchor start. */
+/**
+ * An end date typed by hand becomes the end date that belongs to the current anchor start.
+ * Typed while the start date is half typed, it is the person's own choice: the anchor is dropped so
+ * finishing the start date does not shift it.
+ */
 export function anchorWithEnd(anchor: DateAnchor | null, start: string, end: string): DateAnchor | null {
   if (utcDay(end) === null) return anchor;
+  if (utcDay(start) === null) return null;
   if (anchor && utcDay(anchor.start) !== null) return { start: anchor.start, end };
   return utcDay(start) === null ? anchor : { start, end };
 }

@@ -563,7 +563,19 @@ function BookingForm({
         )}
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${ids}-date`}>{separateEndDate ? t("startDate") : t("date")}</Label>
-          <DateInput id={`${ids}-date`} required value={date} onValueChange={changeDate} data-testid="booking-date" {...invalid("startsAt")} />
+          <DateInput
+            id={`${ids}-date`}
+            required
+            value={date}
+            onValueChange={changeDate}
+            data-testid="booking-date"
+            {...invalid("startsAt")}
+            {...(closedStart
+              ? {
+                  "aria-describedby": [fieldError("startsAt") ? `${ids}-startsAt-error` : "", `${ids}-closed-warning`].filter(Boolean).join(" "),
+                }
+              : {})}
+          />
         </div>
         <div className="grid grid-cols-2 gap-4">
           {field("startsAt", t("startTime"), <TimeInput id={`${ids}-startsAt`} required value={startTime} onValueChange={setStartTime} data-testid="booking-start" {...invalid("startsAt")} />)}
@@ -576,7 +588,7 @@ function BookingForm({
           </div>
         )}
         {closedStart && (
-          <p className="rounded-md bg-warning/15 px-3 py-2 text-sm" data-testid="booking-closed-warning">
+          <p id={`${ids}-closed-warning`} className="rounded-md bg-warning/15 px-3 py-2 text-sm" data-testid="booking-closed-warning">
             {t("closedWarning", { date: formatDate(date) })}
           </p>
         )}

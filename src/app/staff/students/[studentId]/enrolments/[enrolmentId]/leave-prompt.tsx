@@ -26,10 +26,11 @@ export function LeavePrompt({ prompt }: { prompt: { studentId: string; version: 
   const [saved, setSaved] = useState(false);
   // The live region is always mounted and empty until the save succeeds, so screen readers register it
   // before the text arrives and announce the change (issue #373); the form, and with it the focused
-  // submit button, goes away at the same time.
+  // submit button, goes away at the same time. While empty it takes no space in the card's flex gap
+  // (absolute, not hidden, so it stays in the accessibility tree).
   return (
     <>
-      <div role="status">
+      <div role="status" className="empty:absolute" data-testid="leave-status">
         {saved ? (
           <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm font-medium" data-testid="leave-done">
             {t("done")}
