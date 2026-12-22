@@ -191,7 +191,7 @@ const flows: Flow[] = [
         await tctx.close();
       }
       await page.goto(url("/staff/leave"));
-      const mine = page.getByTestId("leave-inbox-item").filter({ hasText: "Cơ sở 1" }).filter({ hasText: label }).filter({ hasText: /[1-9]\d* buổi dạy bị ảnh hưởng/ }).first();
+      const mine = page.getByTestId("leave-inbox-item").filter({ hasText: "Chi nhánh 1" }).filter({ hasText: label }).filter({ hasText: /[1-9]\d* buổi dạy bị ảnh hưởng/ }).first();
       await mine.waitFor().catch(async () => {
         const rows = await page.getByTestId("leave-inbox-item").allInnerTexts();
         throw new Error(`no pending branch 1 request for ${label}; the inbox has: ${JSON.stringify(rows.map((r) => r.replace(/\s+/g, " ")))}`);

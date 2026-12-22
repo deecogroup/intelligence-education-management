@@ -145,6 +145,8 @@ test("the manager approves the leave, opens the picker from the cover list, sees
   await expect(a).toHaveAttribute("data-suggested", "true");
   await expect(a.getByTestId("label-any-level")).toHaveText("Dạy mọi trình độ");
   await expect(a.getByTestId("label-not-recorded")).toHaveText("Chưa khai báo lịch rảnh");
+  // #364 item 5: the fixture teacher has no pay rate at this branch, so the manager sees the unpriced label.
+  await expect(a.getByTestId("label-no-pay-rate")).toHaveText("Chưa có đơn giá dạy");
   const b = page.getByTestId("picker-others").getByTestId("candidate").filter({ hasText: subB.fullName });
   await expect(b.getByTestId("label-clash")).toHaveText("Trùng lịch");
   // A teacher of branch 2 only: labelled "Chi nhánh khác", not suggested (the manager cannot add the branch), no branch name anywhere.
@@ -173,6 +175,10 @@ test("the manager approves the leave, opens the picker from the cover list, sees
   const dialog = page.getByTestId("substitute-confirm-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(subA.fullName);
+  // A manager reads pay but cannot add rates: the prompt asks HR or the owner, with no link.
+  await expect(dialog.getByTestId("substitute-unpriced")).toContainText("Hãy nhờ nhân sự hoặc chủ trung tâm thêm đơn giá dạy");
+  await expect(dialog.getByTestId("substitute-unpriced-link")).toHaveCount(0);
+  await shot(page, info, "picker-unpriced-prompt");
   await dialog.getByRole("button", { name: "Không" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("picker-current")).toHaveText("Chưa có giáo viên dạy thay");

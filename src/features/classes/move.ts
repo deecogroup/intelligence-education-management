@@ -63,8 +63,10 @@ export type MoveTarget = {
   slots: { weekday: number; startTime: string; endTime: string }[];
   teacherName: string | null;
   roomName: string | null;
-  /** Places taken today and later (left date empty or not before today). */
+  /** Places taken on `countedOn` and later (left date empty or not before it): the same count the preview gives for that date. */
   count: number;
+  /** The move date the count is for: the one offered first (`defaultMovedOn`). */
+  countedOn: string;
   maxStudents: number;
   roomCapacity: number | null;
   startDate: string;
@@ -188,8 +190,6 @@ export async function listMoveTargets(
       teacherName: teacher.fullName,
       roomName: room.name,
       roomCapacity: room.capacity,
-      count: sql<number>`(select count(*)::int from ${classEnrolment} ce where ce.tenant_id = ${schoolClass.tenantId} and ce.class_id = ${schoolClass.id}
-        and (ce.left_on is null or ce.left_on >= ${today}::date))`,
     })
     .from(schoolClass)
     .leftJoin(teacher, and(eq(teacher.tenantId, schoolClass.tenantId), eq(teacher.id, schoolClass.teacherId)))
@@ -222,6 +222,19 @@ export async function listMoveTargets(
     oldJoinedOn: place.joinedOn,
     lastAttendedOn,
   });
+  // #380: places are counted on the move date the dialog offers first for that class (the preview counts on the date
+  // chosen, so the two agree until the user picks another date), not on today.
+  const countOn = new Map(rows.map((r) => [r.id, defaultMovedOn(input(r))]));
+  const counts =
+    rows.length === 0
+      ? []
+      : ((await tx.execute(sql`
+          select ce.class_id::text as class_id, count(*)::int as n
+            from ${classEnrolment} ce
+            join (values ${sql.join(rows.map((r) => sql`(${r.id}::uuid, ${countOn.get(r.id)!}::date)`), sql`, `)}) as v(class_id, on_date) on v.class_id = ce.class_id
+           where ce.tenant_id = ${ctx.tenantId}::uuid and (ce.left_on is null or ce.left_on >= v.on_date)
+           group by ce.class_id`)) as unknown as { class_id: string; n: number }[]);
+  const countOf = new Map(counts.map((c) => [c.class_id, c.n]));
   const targets: MoveTarget[] = rows.map((r) => {
     const slots = patterns.filter((p) => p.classId === r.id).map((p) => ({ weekday: p.weekday, startTime: toHhMm(p.startTime), endTime: toHhMm(p.endTime) }));
     const bounds = moveDateBounds(input(r));
@@ -234,7 +247,8 @@ export async function listMoveTargets(
       slots,
       teacherName: r.teacherName,
       roomName: r.roomName,
-      count: r.count,
+      count: countOf.get(r.id) ?? 0,
+      countedOn: countOn.get(r.id)!,
       maxStudents: r.maxStudents,
       roomCapacity: r.roomCapacity,
       startDate: r.startDate,

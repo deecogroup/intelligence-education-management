@@ -18,6 +18,20 @@ export type MakeupBooked =
     }
   | { kind: "separate"; roomBookingId: string; roomName: string; teacherName: string | null; startsAt: string; endsAt: string; day: string };
 
+/** A separate make-up lesson already booked at the student's branch that has a free place (#422 item 4, defaults row 313). */
+export type SharedLessonOption = {
+  roomBookingId: string;
+  roomName: string;
+  teacherName: string | null;
+  startsAt: string;
+  endsAt: string;
+  /** Local day `YYYY-MM-DD`. */
+  day: string;
+  /** Students already booked into it (other credits), and the room's places. */
+  taken: number;
+  capacity: number;
+};
+
 export type MakeupOptions = {
   credit: {
     id: string;
@@ -38,6 +52,8 @@ export type MakeupOptions = {
   more: boolean;
   /** `course.session_minutes`, the default length of a separate lesson. */
   separate: { sessionMinutes: number };
+  /** Separate lessons of the branch in the search window with a free place, soonest first (at most 50). */
+  shared: SharedLessonOption[];
 };
 
 export type SeparateOptions = {

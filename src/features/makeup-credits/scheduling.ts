@@ -25,7 +25,7 @@ import { checkClashes } from "@/features/clashes/service";
 import type { ClassClashesDetails, Clash } from "@/features/clashes/types";
 import { listMakeupSessions, placeMakeup, removeMakeupPlace } from "@/features/classes/makeup-places";
 import { toLocal } from "@/features/classes/plan";
-import { cancelRoomBooking, createRoomBooking, findRoomUseMany } from "@/features/room-bookings/service";
+import { cancelRoomBooking, createRoomBooking, findRoomUseMany, updateRoomBooking } from "@/features/room-bookings/service";
 import type { RoomBookingView } from "@/features/room-bookings/types";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { messagesConsentGranted } from "@/features/students/consent";
@@ -50,10 +50,11 @@ import type {
   MakeupOptions,
   MakeupScheduled,
   SeparateOptions,
+  SharedLessonOption,
 } from "./scheduling-types";
 
 export { scheduleMakeupSchema } from "./scheduling-schema";
-export type { MakeupBooked, MakeupOptions, MakeupScheduled, SeparateOptions } from "./scheduling-types";
+export type { MakeupBooked, MakeupOptions, MakeupScheduled, SeparateOptions, SharedLessonOption } from "./scheduling-types";
 
 export type MakeupSchedulingDeps = { tx: Tx; request?: AuditRequest; now?: () => Date; jobs?: JobSender };
 
@@ -220,7 +221,7 @@ export async function getMakeupOptions(tx: Tx, ctx: PermissionContext, raw: unkn
   const { credit, timeZone } = opened.data;
   const settings = await getTenantSettings(tx, ["makeup.search_days"]);
   const window = searchWindow(todayIn(timeZone, now), settings["makeup.search_days"] as number);
-  const [list, scheduled] = await Promise.all([
+  const [list, scheduled, shared] = await Promise.all([
     listMakeupSessions(
       tx,
       ctx,
@@ -236,6 +237,7 @@ export async function getMakeupOptions(tx: Tx, ctx: PermissionContext, raw: unkn
       now,
     ),
     credit.status === "scheduled" ? bookedOf(tx, ctx, credit, timeZone) : Promise.resolve(null),
+    credit.enrolmentStatus === "active" ? listSharedLessons(tx, ctx, credit, window, timeZone, now) : Promise.resolve([] as SharedLessonOption[]),
   ]);
   return ok({
     credit: {
@@ -255,7 +257,53 @@ export async function getMakeupOptions(tx: Tx, ctx: PermissionContext, raw: unkn
     sessions: list.items,
     more: list.more,
     separate: { sessionMinutes: credit.sessionMinutes },
+    shared,
   });
+}
+
+/**
+ * #422 item 4 (defaults row 313): separate make-up lessons of the credit's branch that start in the search window, are
+ * booked, led by a teacher, and still have a free place (the room's capacity minus the credits already booked into it).
+ * Lessons the student already holds a place in (this or another credit) are left out. Names are the room's and the
+ * teacher's only: no other student is named here.
+ */
+async function listSharedLessons(
+  tx: Tx,
+  ctx: PermissionContext,
+  credit: CreditRow,
+  window: { from: string; to: string },
+  timeZone: string,
+  now: Date,
+): Promise<SharedLessonOption[]> {
+  const rows = (await tx.execute(sql`
+    select b.id::text as id, rm.name as "roomName", t.full_name as "teacherName", rm.capacity::int as capacity,
+           (extract(epoch from b.starts_at) * 1000)::float8 as "startsMs", (extract(epoch from b.ends_at) * 1000)::float8 as "endsMs",
+           (b.starts_at at time zone ${timeZone})::date::text as day,
+           (select count(*)::int from makeup_credit m
+             where m.tenant_id = b.tenant_id and m.scheduled_room_booking_id = b.id and m.status in ('scheduled', 'used')) as taken
+      from room_booking b
+      join room rm on rm.tenant_id = b.tenant_id and rm.id = b.room_id
+      join teacher t on t.tenant_id = b.tenant_id and t.id = b.teacher_id
+     where b.tenant_id = ${ctx.tenantId}::uuid and b.branch_id = ${credit.branchId}::uuid and b.purpose = 'makeup' and b.status = 'booked'
+       and b.starts_at > ${now.toISOString()}::timestamptz
+       and (b.starts_at at time zone ${timeZone})::date between ${window.from}::date and ${window.to}::date
+       and not exists (select 1 from makeup_credit m
+                        where m.tenant_id = b.tenant_id and m.scheduled_room_booking_id = b.id and m.status in ('scheduled', 'used')
+                          and m.student_id = ${credit.studentId}::uuid)
+     order by b.starts_at, b.id
+     limit 50`)) as unknown as { id: string; roomName: string; teacherName: string | null; capacity: number; startsMs: number; endsMs: number; day: string; taken: number }[];
+  return rows
+    .filter((r) => r.taken >= 1 && r.taken < r.capacity)
+    .map((r) => ({
+      roomBookingId: r.id,
+      roomName: r.roomName,
+      teacherName: r.teacherName,
+      startsAt: new Date(r.startsMs).toISOString(),
+      endsAt: new Date(r.endsMs).toISOString(),
+      day: r.day,
+      taken: r.taken,
+      capacity: r.capacity,
+    }));
 }
 
 /** AC3: free rooms and the branch's teachers for a separate lesson at the given time. */
@@ -310,6 +358,58 @@ export async function getSeparateMakeupOptions(tx: Tx, ctx: PermissionContext, r
           a.id.localeCompare(b.id),
       ),
   });
+}
+
+/** Students booked into a separate lesson (credits scheduled or used on it). */
+async function bookedCount(tx: Tx, ctx: PermissionContext, bookingId: string): Promise<number> {
+  const [r] = (await tx.execute(sql`
+    select count(*)::int as n from makeup_credit
+     where tenant_id = ${ctx.tenantId}::uuid and scheduled_room_booking_id = ${bookingId}::uuid and status in ('scheduled', 'used')`)) as unknown as { n: number }[];
+  return r?.n ?? 0;
+}
+
+/**
+ * Keeps a shared separate lesson's head count (`people_count`, which the room-booking screens and the capacity guard read)
+ * equal to the students booked into it (at least 1), through the room-booking service so it is checked and audited like
+ * any change to a booking. Locks the booking row first, so two students joining at once are counted one after the other.
+ */
+async function syncHeadCount(deps: MakeupSchedulingDeps, ctx: PermissionContext, bookingId: string, count: number): Promise<Result<{ capacity: number }>> {
+  const { tx } = deps;
+  const [b] = (await tx.execute(sql`
+    select b.version::int as version, b.room_id::text as "roomId", b.purpose, b.teacher_id::text as "teacherId", b.note, b.people_count::int as "peopleCount",
+           b.status, rm.capacity::int as capacity,
+           to_char(b.starts_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "startsAt",
+           to_char(b.ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "endsAt"
+      from room_booking b join room rm on rm.tenant_id = b.tenant_id and rm.id = b.room_id
+     where b.tenant_id = ${ctx.tenantId}::uuid and b.id = ${bookingId}::uuid for update of b`)) as unknown as {
+    version: number;
+    roomId: string;
+    purpose: "makeup";
+    teacherId: string | null;
+    note: string | null;
+    peopleCount: number;
+    status: string;
+    capacity: number;
+    startsAt: string;
+    endsAt: string;
+  }[];
+  if (!b || b.status !== "booked") return fail("makeup.booking_invalid");
+  if (count > b.capacity) return fail("room_bookings.over_capacity", { fields: { peopleCount: "room_bookings.over_capacity" }, meta: { capacity: b.capacity }, details: { capacity: b.capacity } });
+  const head = Math.max(1, count);
+  if (head === b.peopleCount) return ok({ capacity: b.capacity });
+  const saved = await updateRoomBooking(deps, ctx, {
+    id: bookingId,
+    version: b.version,
+    roomId: b.roomId,
+    startsAt: b.startsAt,
+    endsAt: b.endsAt,
+    purpose: b.purpose,
+    peopleCount: head,
+    teacherId: b.teacherId,
+    note: b.note,
+  });
+  if (!saved.ok) return saved;
+  return ok({ capacity: b.capacity });
 }
 
 // -------------------------------------------------------------------------------------------
@@ -398,6 +498,11 @@ async function unbookInTx(deps: MakeupSchedulingDeps, ctx: PermissionContext, cr
     const [others] = (await tx.execute(sql`
       select count(*)::int as n from makeup_credit
        where tenant_id = ${ctx.tenantId}::uuid and scheduled_room_booking_id = ${booked.roomBookingId}::uuid and status in ('scheduled', 'used')`)) as unknown as { n: number }[];
+    if (others.n > 0) {
+      // Other students keep the lesson: its head count follows (a lesson that already started is refused above).
+      const synced = await syncHeadCount(deps, ctx, booked.roomBookingId, others.n);
+      if (!synced.ok) return synced;
+    }
     if (others.n === 0) {
       const [b] = (await tx.execute(sql`
         select version::int as version from room_booking where tenant_id = ${ctx.tenantId}::uuid and id = ${booked.roomBookingId}::uuid`)) as unknown as { version: number }[];
@@ -456,6 +561,25 @@ export async function scheduleMakeup(deps: MakeupSchedulingDeps, ctx: Permission
     startsAt = row.startsAt;
     endsAt = row.endsAt;
     sessionId = row.id;
+  } else if (input.target.kind === "shared") {
+    // A separate lesson someone else booked (defaults row 313): the same room, teacher and time, in the credit's branch.
+    if (credit.enrolmentStatus !== "active") return fail("makeup.enrolment_ended");
+    const [row] = (await tx.execute(sql`
+      select b.branch_id::text as "branchId", b.status, b.purpose, b.teacher_id::text as "teacherId", b.starts_at as "startsAt", b.ends_at as "endsAt"
+        from room_booking b
+       where b.tenant_id = ${ctx.tenantId}::uuid and b.id = ${input.target.roomBookingId}::uuid`)) as unknown as {
+      branchId: string;
+      status: string;
+      purpose: string;
+      teacherId: string | null;
+      startsAt: Date | string;
+      endsAt: Date | string;
+    }[];
+    if (!row || row.purpose !== "makeup") return fail("not_found");
+    if (row.branchId !== credit.branchId) return fail("makeup.not_eligible");
+    startsAt = new Date(row.startsAt);
+    endsAt = new Date(row.endsAt);
+    if (row.status !== "booked" || !row.teacherId || startsAt <= now) return fail("makeup.session_not_open");
   } else {
     startsAt = new Date(input.target.startsAt);
     endsAt = new Date(input.target.endsAt);
@@ -532,6 +656,40 @@ export async function scheduleMakeup(deps: MakeupSchedulingDeps, ctx: Permission
         returning version::int as version`)) as unknown as { version: number }[];
       if (!u) return fail("conflict.stale");
       version = u.version;
+    } else if (target.kind === "shared") {
+      // Count after the credit's own old booking was given up; the head count includes this student.
+      const taken = await bookedCount(sp, ctx, target.roomBookingId);
+      const synced = await syncHeadCount(sub, ctx, target.roomBookingId, taken + 1);
+      if (!synced.ok) return synced;
+      const [row] = (await sp.execute(sql`
+        select rm.name as "roomName", t.full_name as "teacherName"
+          from room_booking b join room rm on rm.tenant_id = b.tenant_id and rm.id = b.room_id
+          left join teacher t on t.tenant_id = b.tenant_id and t.id = b.teacher_id
+         where b.tenant_id = ${ctx.tenantId}::uuid and b.id = ${target.roomBookingId}::uuid`)) as unknown as { roomName: string; teacherName: string | null }[];
+      booked = {
+        kind: "separate",
+        roomBookingId: target.roomBookingId,
+        roomName: row.roomName,
+        teacherName: row.teacherName,
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        day: toLocal(startsAt, timeZone).date,
+      };
+      try {
+        const [u] = (await sp.transaction((inner) =>
+          inner.execute(sql`
+            update makeup_credit set status = 'scheduled', scheduled_room_booking_id = ${target.roomBookingId}::uuid, version = version + 1, updated_at = now()
+             where tenant_id = ${ctx.tenantId}::uuid and id = ${credit.id}::uuid and version = ${version}
+            returning version::int as version`),
+        )) as unknown as { version: number }[];
+        if (!u) return fail("conflict.stale");
+        version = u.version;
+      } catch (e) {
+        const c = pgError(e);
+        if (c.code === "23514" && c.constraint_name === "makeup_credit_enrolment_ended") return fail("makeup.enrolment_ended");
+        if (c.code === "23514" && c.constraint_name === "makeup_credit_booking") return fail("makeup.booking_invalid");
+        throw e;
+      }
     } else {
       const created = await createRoomBooking(sub, ctx, {
         branchId: credit.branchId,

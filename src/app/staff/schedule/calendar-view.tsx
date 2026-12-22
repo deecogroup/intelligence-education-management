@@ -21,6 +21,8 @@ type Editor = { teachers: { id: string; fullName: string }[]; rooms: { id: strin
 
 const BUTTON_ITEM =
   "flex min-h-touch w-full flex-col items-start gap-0.5 rounded-md border px-2 py-1.5 text-left text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-0";
+// A teacher's approved leave at this branch (#375): warm and solid, so it reads differently from the grey dashed "Bận".
+const LEAVE_ITEM = "flex w-full flex-col items-start gap-0.5 rounded-md border border-warning/50 bg-warning/10 px-2 py-1.5 text-left text-xs text-foreground";
 const BUSY_ITEM = "flex w-full flex-col items-start gap-0.5 rounded-md border border-dashed bg-muted px-2 py-1.5 text-left text-xs text-muted-foreground";
 
 /** What the session editor (#101) takes: only a session that can still change (taught, cancelled and attendance lock it). */
@@ -96,6 +98,15 @@ export function WeeklyCalendarView({
         <div className={BUSY_ITEM} data-testid="calendar-busy" data-item-kind="busy">
           {when}
           <span>{t("busy")}</span>
+          {phoneLine}
+        </div>
+      );
+    }
+    if (item.kind === "leave") {
+      return (
+        <div className={LEAVE_ITEM} data-testid="calendar-leave" data-item-kind="leave">
+          {when}
+          <span>{t("leave")}</span>
           {phoneLine}
         </div>
       );

@@ -176,6 +176,7 @@ function Labels({ c }: { c: SubstituteCandidate }) {
       {c.availability === "not_recorded" && <Item variant="secondary" id="not-recorded">{t("notRecorded")}</Item>}
       {c.availability === "outside_hours" && <Item variant="warning" id="outside-hours">{t("outsideHours")}</Item>}
       {c.availability === "day_off" && <Item variant="warning" id="day-off">{t("dayOff")}</Item>}
+      {c.noPayRate === true && <Item variant="warning" id="no-pay-rate">{t("noPayRate")}</Item>}
       {c.clashes.length > 0 && (
         <Item variant="destructive" id="clash">
           {travelOnly ? t("travel") : t("clash")}
@@ -290,6 +291,21 @@ function ConfirmForm({ data, when, target, onClose }: { data: SubstitutePicker; 
           <p className="rounded-md border p-3 text-sm" data-testid="substitute-add-branch">
             {t("confirm.addBranch", { name, branch: session.branchName })}
           </p>
+        )}
+        {candidate?.noPayRate === true && (
+          <section className="flex flex-col gap-2 rounded-md border border-dashed p-3 text-sm" role="note" data-testid="substitute-unpriced">
+            <p className="font-medium">{t("confirm.unpricedTitle")}</p>
+            <p>{t("confirm.unpricedBody", { name, branch: session.branchName })}</p>
+            {data.canSetPayRate ? (
+              <Button asChild variant="outline" size="sm" className="self-start">
+                <Link href={`/staff/teachers/${candidate.teacherId}/pay-rates`} data-testid="substitute-unpriced-link">
+                  {t("confirm.unpricedLink")}
+                </Link>
+              </Button>
+            ) : (
+              <p className="text-muted-foreground">{t("confirm.unpricedAsk")}</p>
+            )}
+          </section>
         )}
         {warnings.length > 0 && (
           <div className="flex flex-col gap-1 text-sm" data-testid="substitute-warnings">

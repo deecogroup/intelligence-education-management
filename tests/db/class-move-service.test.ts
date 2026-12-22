@@ -267,6 +267,26 @@ describe("the move (AC1)", () => {
   });
 });
 
+describe("target list counts (#380)", () => {
+  it("counts places on the move date the dialog offers first, the same number the preview gives for it, not on today", async () => {
+    const r = await rolledBack(owner(), async (tx) => {
+      const w = await world(tx, { toMax: 10, toRoom: 12 });
+      // A place in the target that is still there today but leaves the day before the target starts (the class starts on d(10), so the first move date is that or later).
+      const other = await student(tx, B1, starters.id, "Học Viên Rời Sớm");
+      await placeIn(tx, w.to, other, d(0));
+      await tx.execute(sql`update class_enrolment set left_on = ${d(8)} where class_id = ${w.to} and student_id = ${other.studentId}`);
+      await as(tx, manager());
+      const list = await listMoveTargets(tx, manager(), { classId: w.from, classEnrolmentId: w.place });
+      const target = list.ok ? list.data.targets.find((t) => t.classId === w.to) : undefined;
+      const preview = await previewStudentMove(tx, manager(), input(w, { movedOn: target?.countedOn }));
+      return { target, preview };
+    });
+    expect(r.target?.count).toBe(0);
+    expect(r.target?.countedOn).toBe(r.target?.defaultMovedOn);
+    expect(r.preview.ok && r.preview.data.capacity.count).toBe(r.target?.count);
+  });
+});
+
 describe("permissions (AC4)", () => {
   it("HR, accountant and teacher are refused (403) before anything is read", async () => {
     const r = await rolledBack(owner(), async (tx) => {

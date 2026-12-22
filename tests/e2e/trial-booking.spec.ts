@@ -101,7 +101,7 @@ test("sales book a lead into a trial: the dialog, the stage, the roster tag, and
   await shot(page, info, "book-dialog", false);
   await expectNoHorizontalScroll(page);
   await dialog.getByTestId("book-trial-submit").click();
-  await expect(page.getByText("Đã đặt học thử. Chưa gửi tin nhắn xác nhận vì chưa ghi nhận đồng ý nhận tin nhắn.")).toBeVisible();
+  await expect(page.getByText("Đã đặt lịch học thử. Chưa gửi tin nhắn xác nhận vì chưa ghi nhận đồng ý nhận tin nhắn.")).toBeVisible();
 
   // AC3: the trial is listed, the lead moved to the trial stage, the booking is audited.
   const trial = page.getByTestId("lead-trial").filter({ hasText: f.code });

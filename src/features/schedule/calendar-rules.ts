@@ -51,7 +51,9 @@ export type CalendarBookingItem = When & {
 };
 /** A teacher's time at another branch (or on leave there): times only, never the class, branch or reason (defaults row 35). */
 export type CalendarBusyItem = When & { kind: "busy"; id: string; teacherId: string };
-export type CalendarItem = CalendarSessionItem | CalendarBookingItem | CalendarBusyItem;
+/** A teacher's approved leave at this branch (#375): times only, drawn as "Nghỉ"; the reason is never read. */
+export type CalendarLeaveItem = When & { kind: "leave"; id: string; teacherId: string };
+export type CalendarItem = CalendarSessionItem | CalendarBookingItem | CalendarBusyItem | CalendarLeaveItem;
 
 export type CalendarRow = {
   /** Room, teacher or class id; `none` for the line of sessions without a room or teacher. */
@@ -106,6 +108,8 @@ export type RawBooking = {
   endsAt: Date;
 };
 export type RawBusy = { id: string; teacherId: string; startsAt: Date; endsAt: Date };
+/** An approved leave part of this branch (the caller's row-level security decides who reads these). */
+export type RawLeave = { id: string; teacherId: string; startsAt: Date; endsAt: Date };
 
 export type BuildInput = {
   view: CalendarView;
@@ -115,6 +119,8 @@ export type BuildInput = {
   sessions: RawSession[];
   bookings: RawBooking[];
   busy: RawBusy[];
+  /** Approved leave at this branch, teacher view only; omitted or empty for roles that do not read leave. */
+  leave?: RawLeave[];
   /** The week's local dates: busy and booking pieces outside them are dropped. */
   days?: readonly string[];
 };
@@ -172,7 +178,8 @@ const byTime = (a: CalendarItem, b: CalendarItem) => a.date.localeCompare(b.date
  * - room: every active room (inactive ones only when used), with its sessions and booked
  *   bookings; sessions without a room on a last line.
  * - teacher: every active teacher of the branch, with the sessions they run (the substitute, when
- *   there is one), the bookings they lead and their time at other branches as busy; sessions
+ *   there is one), the bookings they lead, their time at other branches as busy and their approved
+ *   leave at this branch as leave (#375); sessions
  *   without a teacher on a last line.
  * - class: every class that has a session in the week, with its sessions.
  * Items are ordered by day and time; lines by name.
@@ -224,6 +231,10 @@ export function buildCalendarRows(input: BuildInput): CalendarRow[] {
     for (const x of input.busy) {
       const row = rows.get(x.teacherId);
       if (row) for (const w of daySegments(x.startsAt, x.endsAt, timeZone, input.days)) row.items.push({ kind: "busy", id: x.id, teacherId: x.teacherId, ...w });
+    }
+    for (const x of input.leave ?? []) {
+      const row = rows.get(x.teacherId);
+      if (row) for (const w of daySegments(x.startsAt, x.endsAt, timeZone, input.days)) row.items.push({ kind: "leave", id: x.id, teacherId: x.teacherId, ...w });
     }
   } else {
     for (const s of sessionItems) line(s.classId, s.className, s.classCode).items.push(s);

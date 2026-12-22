@@ -429,7 +429,7 @@ async function capacityClashes(tx: Tx, ctx: PermissionContext, all: Local[], bas
     if (count === 0) continue;
     const roomCapacity = l.s.roomId ? (capacities.get(l.s.roomId) ?? null) : null;
     const maxStudents = l.d.maxStudents ?? null;
-    const verdict = capacityClash(count, maxStudents, roomCapacity);
+    const verdict = capacityClash(count, maxStudents, roomCapacity, l.d.roomUnchanged === true && (l.d.studentIds?.length ?? 0) === 0);
     if (verdict) out[l.di].push({ ...base(l), kind: "capacity", severity: verdict.severity, count, maxStudents, roomCapacity });
   }
 }

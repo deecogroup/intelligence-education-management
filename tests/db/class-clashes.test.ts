@@ -407,12 +407,27 @@ describe("closed days, capacity and availability", () => {
         warn: await run(R102.id, n - 1, []),
         within: await run(R102.id, n, []),
         noMax: await run(R102.id, null, []),
+        // A room smaller than the roster the class already has (as after an import), kept by an edit (#311 item 6): a warning, not a block.
+        kept: await (async () => {
+          // A second place (any enrolment of the class's course that is not in it yet), then a room that holds one fewer.
+          await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+            select e.tenant_id, c.branch_id, c.id, e.id, e.student_id, c.start_date
+              from class c join enrolment e on e.tenant_id = c.tenant_id and e.course_id = c.course_id and e.branch_id = c.branch_id
+             where c.id = ${TN1A.id} and not exists (select 1 from class_enrolment x where x.class_id = c.id and x.student_id = e.student_id)
+             order by e.id limit 1`);
+          const [{ m }] = await rows<{ m: number }>(tx, sql`select count(*)::int as m from class_enrolment where class_id = ${TN1A.id} and left_on is null`);
+          await tx.execute(sql`update room set capacity = ${Math.max(1, m - 1)} where id = ${R102.id}`);
+          return checkClashes(tx, c, draft([proposed("10:00", "11:00", { roomId: R102.id })], { classId: TN1A.id, maxStudents: 20, roomUnchanged: true, kinds: ["capacity"] }));
+        })(),
       };
     });
     expect(seen.n).toBeGreaterThanOrEqual(1);
     expect(seen.extraCount).toBeGreaterThanOrEqual(R101.capacity - seen.n + 1);
     expect(of(seen.over, "capacity")).toEqual([expect.objectContaining({ severity: "block", count: R101.capacity + 1, roomCapacity: R101.capacity, maxStudents: 20 })]);
     expect(seen.over.blocked).toBe(true);
+    // The same roster over the same room, in an edit that keeps the room: the line stays, as a warning.
+    expect(of(seen.kept, "capacity")).toEqual([expect.objectContaining({ severity: "warning", count: seen.n + 1, roomCapacity: seen.n })]);
+    expect(seen.kept.blocked).toBe(false);
     expect(of(seen.warn, "capacity")).toEqual([expect.objectContaining({ severity: "warning", count: seen.n, maxStudents: seen.n - 1, roomCapacity: R102.capacity })]);
     expect(seen.warn.blocked).toBe(false);
     expect(of(seen.within, "capacity")).toEqual([]);

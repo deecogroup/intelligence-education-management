@@ -60,8 +60,18 @@ export function availabilityProblem(
  * More students than the room holds blocks (nobody exceeds the room, row 24); more than the class
  * maximum but within the room is a warning.
  */
-export function capacityClash(count: number, maxStudents: number | null, roomCapacity: number | null): null | { severity: "block" | "warning" } {
-  if (roomCapacity !== null && count > roomCapacity) return { severity: "block" };
+export function capacityClash(
+  count: number,
+  maxStudents: number | null,
+  roomCapacity: number | null,
+  /**
+   * An edit that keeps the class's room (#311 item 6): a roster that already exceeds the room (for example
+   * an import) is warned about, not blocked, so the maximum or the schedule can still be edited. Never set
+   * when students are being added or the room changes.
+   */
+  roomUnchanged = false,
+): null | { severity: "block" | "warning" } {
+  if (roomCapacity !== null && count > roomCapacity) return { severity: roomUnchanged ? "warning" : "block" };
   if (maxStudents !== null && count > maxStudents) return { severity: "warning" };
   return null;
 }

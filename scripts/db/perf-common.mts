@@ -7,9 +7,9 @@ export const PERF_TENANT = {
   subdomain: "perf-mau",
   name: "Trung tâm Hiệu năng (Mẫu)",
   branches: [
-    { id: "00000000-0000-4000-8000-00000000f5b1", code: "PF1", name: "Cơ sở 1 (Mẫu)" },
-    { id: "00000000-0000-4000-8000-00000000f5b2", code: "PF2", name: "Cơ sở 2 (Mẫu)" },
-    { id: "00000000-0000-4000-8000-00000000f5b3", code: "PF3", name: "Cơ sở 3 (Mẫu)" },
+    { id: "00000000-0000-4000-8000-00000000f5b1", code: "PF1", name: "Chi nhánh 1 (Mẫu)" },
+    { id: "00000000-0000-4000-8000-00000000f5b2", code: "PF2", name: "Chi nhánh 2 (Mẫu)" },
+    { id: "00000000-0000-4000-8000-00000000f5b3", code: "PF3", name: "Chi nhánh 3 (Mẫu)" },
   ],
   owner: { id: "00000000-0000-4000-8000-00000000f5a1", email: "chu.so.huu@perf-mau.example.test", fullName: `Chủ trung tâm ${FAKE_MARK}` },
   manager: { id: "00000000-0000-4000-8000-00000000f5a2", email: "quan.ly.cs1@perf-mau.example.test", fullName: `Quản lý cơ sở 1 ${FAKE_MARK}` },
