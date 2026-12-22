@@ -8,7 +8,6 @@
 // notice for a trial place, and two bookings of the last seat. Fixtures are written as the owner
 // inside rolled-back transactions on the seed center A (the race commits its own and deletes it).
 import { sql } from "drizzle-orm";
-import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
