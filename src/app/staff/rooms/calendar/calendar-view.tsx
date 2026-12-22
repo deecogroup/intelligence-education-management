@@ -569,8 +569,12 @@ function BookingForm({
             value={date}
             onValueChange={changeDate}
             data-testid="booking-date"
-            {...(closedStart ? { "aria-describedby": `${ids}-closed-warning` } : {})}
             {...invalid("startsAt")}
+            {...(closedStart
+              ? {
+                  "aria-describedby": [fieldError("startsAt") ? `${ids}-startsAt-error` : "", `${ids}-closed-warning`].filter(Boolean).join(" "),
+                }
+              : {})}
           />
         </div>
         <div className="grid grid-cols-2 gap-4">

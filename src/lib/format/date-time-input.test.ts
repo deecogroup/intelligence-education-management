@@ -33,6 +33,8 @@ describe("date input parsing", () => {
     expect(maskDateTyping("040", false)).toBe("04/0");
     expect(maskDateTyping("0401", false)).toBe("04/01/");
     expect(maskDateTyping("04012026", false)).toBe("04/01/2026");
+    expect(maskDateTyping("18//2028", false)).toBe("18//2028");
+    expect(maskDateTyping("17//", false)).toBe("17/");
     expect(maskDateTyping("04", true)).toBe("04");
     expect(maskDateTyping("04/0", false)).toBe("04/0");
     expect(maskDateTyping("04/052", false)).toBe("04/05/2");
