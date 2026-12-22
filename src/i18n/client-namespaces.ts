@@ -14,7 +14,10 @@
  * Always pass a literal namespace to `useTranslations` in client code; the test rejects calls
  * without one. To update the lists run the test and apply the diff it prints.
  */
-export const CLIENT_NAMESPACES: Record<string, readonly string[]> = {
+type Catalogue = typeof import("../../messages/vi.json");
+
+// `satisfies`: a namespace that is not in the catalogue is a type error, and the keys stay literal.
+export const CLIENT_NAMESPACES = {
   "": ["ui"],
   "design-system": ["designSystem", "ui"],
   "dev": ["devOutbox"],
@@ -41,13 +44,13 @@ export const CLIENT_NAMESPACES: Record<string, readonly string[]> = {
   "staff/students": ["classes", "errors", "import", "leads", "makeupCredits", "makeupScheduling", "manualDiscounts", "pauses", "paymentSchedule", "payments", "placementTests", "recordMerge", "referrals", "refunds", "roomCalendar", "students", "transfers", "trials", "ui"],
   "staff/teachers": ["availability", "errors", "payRates", "teachers", "timetable", "ui"],
   "staff/tuition": ["errors", "followUpTasks", "tuitionLedger", "ui"],
-};
+} satisfies Record<string, readonly (keyof Catalogue)[]>;
 
 export type ClientMessagesArea = keyof typeof CLIENT_NAMESPACES;
 
 /** The subset of the catalogue the browser needs for `area`. */
 export function pickClientMessages<T extends Record<string, unknown>>(all: T, area: string): Partial<T> {
-  const namespaces = CLIENT_NAMESPACES[area];
+  const namespaces = (CLIENT_NAMESPACES as Record<string, readonly string[] | undefined>)[area];
   if (!namespaces) throw new Error(`Unknown client messages area "${area}"`);
   const out: Record<string, unknown> = {};
   for (const ns of namespaces) if (ns in all) out[ns] = all[ns];
