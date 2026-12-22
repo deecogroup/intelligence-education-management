@@ -876,6 +876,13 @@
       "when": 1797520000000,
       "tag": "0158_discount_request_followups",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1797680000000,
+      "tag": "0160_earned_months_sessions_once",
+      "breakpoints": true
     }
   ]
 }

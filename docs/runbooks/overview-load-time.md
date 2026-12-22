@@ -35,39 +35,34 @@ pnpm db:perf-http --runs=7              # whole page over HTTP (creates two loca
 
 ## Results (page over HTTP, production build)
 
-Time until the dashboard is complete (the page streams: the first byte, the loading skeleton, arrives after about 0.01 s). Seven timed runs after one first run.
+Time until the dashboard is complete (the page streams: the first byte, the loading skeleton, arrives after about 0.01 s). "Before" is the function body of migration 0132, "after" is migration 0160; same build, same data, same machine. Two sweeps each, alternating before and after, seven timed runs per sweep after one first run; medians of both sweeps, lowest and highest run of both.
 
-| Page | First run | Median | Min | Max |
-|---|---|---|---|---|
-| `/staff/overview/money`, owner, 3 branches | 2.14 s | 1.88 s | 1.62 s | 2.02 s |
-| `/staff/overview/students`, owner, 3 branches | 1.65 s | 1.75 s | 1.67 s | 2.05 s |
-| `/staff/overview/money`, branch manager, 1 branch | 0.69 s | 0.70 s | 0.68 s | 0.79 s |
-| `/staff/overview/students`, branch manager, 1 branch | 0.75 s | 0.70 s | 0.68 s | 0.75 s |
+| Page | Before: medians | Before: min to max | Before: first runs | After: medians | After: min to max | After: first runs |
+|---|---|---|---|---|---|---|
+| `/staff/overview/money`, owner, 3 branches | 1.99 s, 1.61 s | 1.43 to 2.02 s | 2.26 s, 1.92 s | 1.27 s, 1.34 s | 1.18 to 1.48 s | 1.19 s, 1.40 s |
+| `/staff/overview/students`, owner, 3 branches | 1.87 s, 1.69 s | 1.52 to 1.99 s | 2.07 s, 1.64 s | 1.33 s, 1.30 s | 1.20 to 1.52 s | 1.54 s, 1.33 s |
+| `/staff/overview/money`, branch manager, 1 branch | 0.78 s, 0.67 s | 0.64 to 0.83 s | 0.82 s, 0.63 s | 0.55 s, 0.61 s | 0.52 to 0.63 s | 0.54 s, 0.56 s |
+| `/staff/overview/students`, branch manager, 1 branch | 0.73 s, 0.68 s | 0.65 to 0.81 s | 0.75 s, 0.68 s | 0.58 s, 0.62 s | 0.54 to 0.67 s | 0.58 s, 0.65 s |
 
-A first sweep of five runs gave 1.80 s and 1.67 s medians for the owner pages (maximum 2.01 s and 1.96 s, first run 2.09 s on the money page), so the owner pages sit at about 1.7 to 1.9 s with single runs just over 2 s.
+An earlier measurement of the "before" state on another run of the seed agrees (owner medians 1.88 s and 1.75 s, first run of the money page 2.14 s).
 
 ## Results (database and service time of the page reads, no rendering)
 
-The reads each page starts in parallel (one connection each), as the owner and as a branch manager. Seven timed runs after one first run.
+The reads each page starts in parallel (one connection each), then single reads for the owner. Median of seven timed runs after one first run.
 
-| Read | First run | Median | Min | Max |
-|---|---|---|---|---|
-| money page reads, owner, 3 branches | 1.19 s | 1.16 s | 1.13 s | 1.23 s |
-| students page reads, owner, 3 branches | 1.14 s | 1.17 s | 1.14 s | 1.22 s |
-| money page reads, branch manager, 1 branch | 0.47 s | 0.49 s | 0.46 s | 0.53 s |
-| students page reads, branch manager, 1 branch | 0.47 s | 0.49 s | 0.48 s | 0.51 s |
-
-Parts, owner, 3 branches, one at a time:
-
-| Read | Median |
-|---|---|
-| `getOverviewEarned` (earned tuition at 13 month ends, both pages) | 1.15 s |
-| `getOverviewFlows` (cash, discounts, overdue; money page) | 0.05 s |
-| `getOverviewStudents` (student report, activity, renewal outcomes) | 0.23 s |
-| `getOverviewGrowth` (leads by source, sales trend) | 0.03 s |
-| `getLeadSourceMonths` | 0.02 s |
-| `getStudentActivityMonths` | 0.06 s |
-| `getRenewalOutcomeMonths` | 0.03 s |
+| Read | Before | After |
+|---|---|---|
+| money page reads, owner, 3 branches | 1.21 s | 0.89 s |
+| students page reads, owner, 3 branches | 1.13 s | 0.87 s |
+| money page reads, branch manager, 1 branch | 0.48 s | 0.37 s |
+| students page reads, branch manager, 1 branch | 0.49 s | 0.38 s |
+| `getOverviewEarned` (earned tuition at 13 month ends, both pages) | 1.15 s | 0.87 s |
+| `getOverviewFlows` (cash, discounts, overdue; money page) | 0.04 s | unchanged |
+| `getOverviewStudents` (student report, activity, renewal outcomes) | 0.09 s | unchanged |
+| `getOverviewGrowth` (leads by source, sales trend) | 0.03 s | unchanged |
+| `getLeadSourceMonths` | 0.02 s | unchanged |
+| `getStudentActivityMonths` | 0.03 s | unchanged |
+| `getRenewalOutcomeMonths` | 0.02 s | unchanged |
 
 ## EXPLAIN (ANALYZE, BUFFERS) of the three named reads (owner, 3 branches, 13 months)
 
@@ -82,18 +77,35 @@ All buffers were cache hits. Together the three reads take about 0.1 s of the pa
 
 ## Verdict
 
-- Branch manager (one branch): met, about 0.7 s.
-- Owner (all branches): borderline. Median 1.7 to 1.9 s, but single runs reach 2.0 to 2.1 s (first run of the money page 2.14 s). The 2 s target is not met with margin.
+- Owner (all branches): met with margin after migration 0160, about 1.3 s, slowest run 1.54 s. Before it, 1.6 to 2.0 s with single runs up to 2.26 s.
+- Branch manager (one branch): met, about 0.6 s.
 - The three reads named in the issue are not the problem (about 0.1 s together) and need no index at this size.
-- The time is in `getOverviewEarned`, the earned-tuition read (`app_earned_tuition_inputs_months`, migration 0103, replaced in 0132): about 1.15 s of the 1.2 s of database time, and both pages run it. An `auto_explain` of the function shows the time in its attendance branch: a nested loop from `attendance` (index scan `attendance_tenant_class_enrolment_idx`) to `class_session` (primary key lookup) over about 97,000 attendance rows (about 0.7 s), then several merge joins over the result. It is not an unindexed scan: it reads every attendance row of the 13 months, so it grows with attendance volume (a real center keeps adding rows every day). Only the number of branches changes it (one branch is about 0.5 s).
 
-## Indexes
+## Cause and fix
 
-- Planned `lead (tenant_id, branch_id, created_at)`: not needed to reach the target. The overview window is 13 months and this data set has all its leads inside it, so the query reads every lead either way (15 ms). It would only pay off once a center holds many leads older than 13 months. Low priority.
-- For the architect to judge (not tested, no schema was changed): the earned-tuition read is the one to look at. Candidates are a covering index so the `attendance` to `class_session` join avoids the heap and primary key lookups (for example `attendance (tenant_id, class_enrolment_id) include (class_session_id, status)` and `class_session (tenant_id, id) include (starts_at, status)`), or reading earned tuition once per page from one query instead of in both parallel reads. Re-measure on staging data before choosing.
+`getOverviewEarned` (`app_earned_tuition_inputs_months`, one call per page) was nearly all of the database time. `auto_explain` showed about 97,000 attendance marks, each looking up its class session by primary key: about 97,000 lookups of 3,456 sessions, with the row-security conditions of `class_session` evaluated on every lookup. All pages were in memory, so the time was those conditions, not disk or index reads.
+
+Migration `0160_earned_months_sessions_once` reads the center's sessions once and joins the marks to them. The result is the same (same row count and checksum over all 13 months here; `tests/db/earned-tuition-months.test.ts` compares every month with the single-month function), and row security still applies as the caller.
+
+Options measured directly on the function (13 months, owner, `psql`, eight runs, typical time; before: 1.0 s):
+
+| Option | Time | Decision |
+|---|---|---|
+| Covering indexes on `attendance (tenant_id, class_enrolment_id)` and `class_session (tenant_id, id)` | 1.0 s | Not added: no gain |
+| Sessions read once (materialized step) | 0.65 s | Done, migration 0160 |
+| Enrolment ids as a variable with custom plans | 1.1 s (0.75 s with JIT off) | Not done: slower than the materialized step |
+| Row-security settings evaluated once per statement (policies of `attendance` and `class_session`), on top of 0160 | 0.5 s | Not done here: it changes the tenancy policies, so it needs its own issue and review |
+
+Decision on the planned `lead (tenant_id, branch_id, created_at)` index: **not added**. The overview window is 13 months and the lead read takes about 20 ms over 5,000 leads. It would only pay off once a center holds many leads older than 13 months.
+
+The function still reads every attendance mark up to the chosen month, so its time grows with attendance volume. Re-measure on staging, and again when a center passes about 200,000 marks.
+
+## Out-of-date planner statistics
+
+If the database's statistics do not know a center yet (for example right after a very large first import, before autovacuum has analyzed the tables), the earned-tuition function can take more than 40 s, before and after migration 0160 alike. Simulated here by analyzing the tables without the center's rows. With only some tables out of date the new body was as fast or faster than the old one; with no statistics at all it was slower (2.1 s against 1.45 s). Autovacuum normally corrects this within minutes; `ANALYZE` corrects it at once.
 
 ## Caveats
 
 - One developer machine (4 cores, 16 GB), default PostgreSQL settings (JIT on, 128 MB shared buffers), warm cache, one user. Production concurrency and network add to these numbers.
-- Attendance of 102,000 rows is an estimate of one year of a three-branch center; the real pilot figure may differ and moves `getOverviewEarned` roughly in proportion.
+- Attendance of 102,000 rows is an estimate of one year of a three-branch center; the real pilot figure may differ and moves `getOverviewEarned` with it.
 - Server-side work only. Browser time to render and hydrate 400 to 700 KB of HTML is not included.

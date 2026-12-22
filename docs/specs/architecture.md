@@ -5429,7 +5429,8 @@ queries on slice D tables. Defaults rows 34, 68, 140, 141, 186-190.
 - **Indexes**: existing ones cover every path (`commission_line_tenant_branch_earned_idx`,
   `_tenant_enrolment_idx`, `_tenant_payment_kind_key`; `lead_tenant_branch_stage_idx`,
   `lead_tenant_assigned_user_idx`). If conversion by `created_at` gets slow on large centers, a
-  later migration adds `lead (tenant_id, branch_id, created_at)`.
+  later migration adds `lead (tenant_id, branch_id, created_at)`. Measured in #501 at 5,000 leads:
+  not needed (see "Migrated: earned months read each session once").
 - **Audit**: viewing is not audited (no personal record is opened; commission screens are not
   either); refusals are, by the entry point.
 
@@ -8334,6 +8335,40 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: earned months read each session once (issue #501, `drizzle/0160_earned_months_sessions_once.sql`)
+
+Journal idx 125, tag `0160_earned_months_sessions_once` (`when` 1797680000000, after
+`0158_discount_request_followups`, idx 124; snapshot `0160_snapshot.json` chained after
+`0158_snapshot.json`, schema unchanged). 0159 (#493) is held by other open work and not on main:
+whichever lands later is rechained as in "Renumbering a migration". One function body changes; no
+table, column, index, policy, grant or audit action.
+
+**Problem.** At pilot size the owner's money and students overview took 1.7 to 2.0 s (target under
+2 s); about 1.1 s of it was `app_earned_tuition_inputs_months`, which looked up `class_session` by
+primary key once per attendance mark (about 97,000 lookups of 3,456 sessions) and evaluated the
+table's row security on every lookup.
+
+**Decision.** The function reads the center's not cancelled sessions once, in a `MATERIALIZED` step
+(id and local day), and joins the marks to it. Same signature, rule and rows; still
+`SECURITY INVOKER`, so the sessions pass the caller's row security as before. The owner pages now
+take about 1.3 s (`docs/runbooks/overview-load-time.md`).
+
+**Not chosen, each measured on the same data:**
+
+- Covering indexes `attendance (tenant_id, class_enrolment_id) include (...)` and
+  `class_session (tenant_id, id) include (...)`: no gain. The pages were already in memory; the time
+  is the row-security expressions evaluated per row.
+- `lead (tenant_id, branch_id, created_at)`: not needed; the three reads named in #501 take about
+  0.1 s together. Reconsider only when a center holds many leads older than the 13-month window.
+- Computing the earned months once per page: each page already calls the function once.
+- Evaluating the session settings once per statement in the policies of `attendance` and
+  `class_session` (scalar subqueries): would save about 0.15 s more here and help other large reads,
+  but it changes the tenancy policies. It belongs in its own issue and review.
+
+Rollback `drizzle/down/0160_earned_months_sessions_once.sql` restores 0132's body verbatim. In tests
+`ROLLBACK_0160` / `REAPPLY_0160` are in `tests/db/rollback-0160.ts`; `ROLLBACK_0158` runs
+`ROLLBACK_0160` first and `REAPPLY_0158` re-applies it last, so every older chain does too.
+
 ### Migrated: earned tuition for several month ends (issue #323, `drizzle/0103_earned_tuition_months.sql`)
 
 Journal idx 82, tag `0103_earned_tuition_months` (`when` 1796803000000, after
@@ -10691,7 +10726,8 @@ whatever the months or branches. Target under 2 s at pilot size, measured in the
 `enrolment_tenant_branch_start_idx`, `student_leaving_tenant_branch_left_at_idx`,
 `renewal_tenant_branch_status_idx`, `lead_tenant_branch_stage_idx`, the commission line indexes. If the
 lead read misses the target, the architect adds `lead (tenant_id, branch_id, created_at)` (next free
-migration number at the time); no snapshot.
+migration number at the time); no snapshot. Measured in #501: the lead read takes about 20 ms, so the
+index was not added; the slow read was the earned months, fixed in `0160`.
 
 **Screen** (reports.md §1 order; desktop-first, works at 375 px): header and filter bar (branch,
 month). **Students:** KPI tiles (active, new, renewals, leavers, renewal rate, average stay, revenue
