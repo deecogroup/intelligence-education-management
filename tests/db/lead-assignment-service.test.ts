@@ -221,6 +221,37 @@ describe("createLead: who gets the lead (#109 AC1, AC2, AC5)", () => {
   });
 });
 
+describe("createLead: the database refuses an assignee that stopped being eligible (#109, 23514 lead_assignee)", () => {
+  it("maps the constraint to the assignee field error when the user is disabled between the check and the insert", async () => {
+    await inRollback(ctx("owner"), async (tx) => {
+      const [sales] = await moreSales(tx, 1);
+      const input = await form(tx, { assignee: sales });
+      // The service check passes (the user is active); the user is disabled just before the lead row is written.
+      const racing = new Proxy(tx, {
+        get(target, prop, receiver) {
+          if (prop !== "insert") return Reflect.get(target, prop, receiver).bind?.(target) ?? Reflect.get(target, prop, receiver);
+          return (table: unknown) => {
+            const builder = target.insert(table as typeof lead);
+            if (table !== lead) return builder;
+            return {
+              values: async (v: Parameters<typeof builder.values>[0]) => {
+                await target.execute(sql`update app_user set status = 'disabled' where id = ${sales}`);
+                return builder.values(v);
+              },
+            };
+          };
+        },
+      });
+      // The refusal aborts the transaction in PostgreSQL, so a savepoint keeps the checks below possible.
+      await tx.execute(sql`savepoint before_lead`);
+      const r = await createLead({ tx: racing as Tx }, ctx("owner"), input);
+      expect(r).toEqual({ ok: false, error: { code: "validation.invalid", fields: { assignee: "leads.assignee_not_eligible" } } });
+      await tx.execute(sql`rollback to savepoint before_lead`);
+      expect(await rows(tx, sql`select 1 from lead l join student s on s.id = l.student_id where s.full_name = ${input.studentFullName}`)).toHaveLength(0);
+    });
+  });
+});
+
 describe("assignLead (#109 AC3, AC5, AC6)", () => {
   it("a manager reassigns: history from/to, version, audit lead.assigned (manual); unassign; unchanged is 409", async () => {
     await inRollback(ctx("owner"), async (tx) => {
