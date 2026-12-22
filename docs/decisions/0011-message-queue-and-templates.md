@@ -42,6 +42,8 @@ Amended for #130 (migration `0143_message_templates_approval`, same delegation):
 the sending mode and switch of its type as they were when it was filed, and a message waiting for
 approval is approved or discarded by the owner or a branch manager of its branch (§3i); the
 template editor writes revisions through 0030's policies; business defaults in rows 348-353.
+Extended for #81 (migration `0162_message_channel_credential`, ADR `0020`, Proposed): the real Zalo
+channel, each center's encrypted provider login and the error code `channel_auth_failed`.
 
 ## Context
 

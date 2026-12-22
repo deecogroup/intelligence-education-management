@@ -4770,6 +4770,8 @@ export const MESSAGE_FINAL_STATUSES = [
  * know whether the message went out; never re-sent) and `rate_limited` (the recipient's phone
  * already had `messaging.max_per_recipient` messages within `messaging.recipient_window_hours`;
  * nothing is sent).
+ * Since 0162 (#81, ADR 0020): `channel_auth_failed` (the center's provider login is no longer
+ * accepted and cannot be refreshed; nothing is sent until the center is connected again).
  */
 export const MESSAGE_ERRORS = [
   ...MESSAGE_SEND_ERRORS,
@@ -4784,6 +4786,7 @@ export const MESSAGE_ERRORS = [
   "internal_error",
   "send_unknown",
   "rate_limited",
+  "channel_auth_failed",
 ] as const;
 export type MessageError = (typeof MESSAGE_ERRORS)[number];
 /**
@@ -5323,6 +5326,70 @@ export const portalLinkToken = pgTable(
     check(
       "portal_link_token_expires_check",
       sql`${t.expiresAt} > ${t.createdAt} and ${t.expiresAt} <= ${t.createdAt} + interval '30 days'`,
+    ),
+  ],
+);
+
+/** Channels whose provider login is kept per center in `message_channel_credential` (0162, ADR 0020). */
+export const CREDENTIAL_CHANNELS = ["zalo"] as const;
+export type CredentialChannel = (typeof CREDENTIAL_CHANNELS)[number];
+/** `auth_failed`: the provider refused the refresh token; only connecting again makes it `active`. */
+export const CHANNEL_CREDENTIAL_STATUSES = ["active", "auth_failed"] as const;
+export type ChannelCredentialStatus = (typeof CHANNEL_CREDENTIAL_STATUSES)[number];
+/**
+ * The only shape a stored token may have: `v1.<key id>.<iv>.<tag>.<ciphertext>`, base64url parts
+ * (AES-256-GCM in the app, ADR 0020 §3), so a plain token is refused by the database.
+ */
+export const ENCRYPTED_TOKEN_PATTERN = "^v1[.][A-Za-z0-9_-]{8}[.][A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]+$";
+
+/**
+ * A center's login at a message provider (issue #81, drizzle/0162_message_channel_credential.sql,
+ * ADR 0020): one Zalo Official Account per center. The tokens change at every refresh, so they
+ * cannot live in environment variables; they are encrypted by the app with a key that is only in the
+ * environment. Read and written by the `system` actor only; never exported, logged or audited.
+ */
+export const messageChannelCredential = pgTable(
+  "message_channel_credential",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<CredentialChannel>().notNull(),
+    /** The provider's public id of the account (Zalo: the OA id). */
+    accountId: text("account_id").notNull(),
+    status: text("status").$type<ChannelCredentialStatus>().notNull().default("active"),
+    /** Single use: every refresh returns the next one. */
+    refreshTokenEncrypted: text("refresh_token_encrypted").notNull(),
+    /** NULL until the first refresh. */
+    accessTokenEncrypted: text("access_token_encrypted"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    /** The worker that is refreshing now: only the holder may store the result (ADR 0020 §4). */
+    refreshLeaseId: uuid("refresh_lease_id"),
+    refreshLeaseUntil: timestamp("refresh_lease_until", { withTimezone: true }),
+    /** When the refresh token was last replaced (at connecting, then at every refresh). */
+    refreshedAt: timestamp("refreshed_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: "message_channel_credential_pkey", columns: [t.tenantId, t.channel] }),
+    // One account belongs to one center: two centers refreshing the same single-use token would
+    // lock each other out.
+    unique("message_channel_credential_account_key").on(t.channel, t.accountId),
+    check("message_channel_credential_channel_check", sql`${t.channel} in (${inList(CREDENTIAL_CHANNELS)})`),
+    check("message_channel_credential_status_check", sql`${t.status} in (${inList(CHANNEL_CREDENTIAL_STATUSES)})`),
+    check("message_channel_credential_account_id_check", sql`${t.accountId} ~ '^[A-Za-z0-9_-]{1,64}$'`),
+    check(
+      "message_channel_credential_tokens_check",
+      sql`${t.refreshTokenEncrypted} ~ '${sql.raw(ENCRYPTED_TOKEN_PATTERN)}' and (${t.accessTokenEncrypted} is null or ${t.accessTokenEncrypted} ~ '${sql.raw(ENCRYPTED_TOKEN_PATTERN)}')`,
+    ),
+    check(
+      "message_channel_credential_access_check",
+      sql`(${t.accessTokenEncrypted} is null) = (${t.accessTokenExpiresAt} is null)`,
+    ),
+    check(
+      "message_channel_credential_lease_check",
+      sql`(${t.refreshLeaseId} is null) = (${t.refreshLeaseUntil} is null)`,
     ),
   ],
 );

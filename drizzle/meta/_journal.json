@@ -897,6 +897,13 @@
       "when": 1797760000000,
       "tag": "0161_analyze_import_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1797840000000,
+      "tag": "0162_message_channel_credential",
+      "breakpoints": true
     }
   ]
 }

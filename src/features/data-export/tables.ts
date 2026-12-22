@@ -104,6 +104,7 @@ export const DATA_EXPORT_TABLES = {
   makeup_credit: exportAll,
   makeup_credit_withheld: exportAll,
   message: exportAll,
+  message_channel_credential: { kind: "exclude", reason: "secret" },
   message_send_log: { kind: "exclude", reason: "security_log" },
   message_setting: exportAll,
   message_template: exportAll,
