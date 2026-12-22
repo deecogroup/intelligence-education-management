@@ -280,8 +280,8 @@ test("overnight booking: typing a new start date key by key moves the end date b
   await dialog.getByRole("button", { name: "Lưu", exact: true }).click();
   await expect(dialog).toBeHidden();
   const [row] = await roomBookingsNoted(SEED.A, `${mark(info)} đêm`);
-  expect(row.starts_at.toISOString()).toBe(at(thu, "22:00"));
-  expect(row.ends_at.toISOString()).toBe(at(addDays(week, 4), "06:00"));
+  expect(new Date(row.starts_at).toISOString()).toBe(at(thu, "22:00"));
+  expect(new Date(row.ends_at).toISOString()).toBe(at(addDays(week, 4), "06:00"));
 });
 
 test("AC5: HR and accountants only read; a teacher sees only their own bookings and sessions; sales book", async ({ page, baseURL, context }, info) => {
