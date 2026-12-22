@@ -16,6 +16,11 @@ vi.mock("@/features/import/route-support", async (importOriginal) => ({
     throw thrown.error;
   },
 }));
+const markFailed = vi.hoisted(() => vi.fn());
+vi.mock("@/features/import/commit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/import/commit")>()),
+  markImportFailed: markFailed,
+}));
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
   requireStaffRoute: async () => ({
@@ -33,6 +38,7 @@ const pgError = (code: string, extra: Record<string, unknown>) => Object.assign(
 
 beforeEach(() => {
   thrown.error = null;
+  markFailed.mockClear();
 });
 
 describe("commit route: database refusals of an enrolment import", () => {
@@ -48,5 +54,13 @@ describe("commit route: database refusals of an enrolment import", () => {
     const res = await post();
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: "import.overdue_setting_invalid" } });
+  });
+
+  it("maps a merged student or parent refusal to 409 import.check_changed and does not mark the job failed", async () => {
+    thrown.error = pgError("23514", { constraint_name: "guardian_merged_target" });
+    const res = await post();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "import.check_changed" } });
+    expect(markFailed).not.toHaveBeenCalled();
   });
 });

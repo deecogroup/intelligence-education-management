@@ -344,8 +344,8 @@ export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: Class
       }
       if (!result.ok) {
         setError(result.error);
-        // A chosen student was placed elsewhere or their enrolment changed: search again.
-        if (result.error.code === "classes.student_in_class" || result.error.code === "classes.student_not_eligible") {
+        // A chosen student was placed elsewhere, their enrolment changed, or their record was merged: search again.
+        if (result.error.code === "classes.student_in_class" || result.error.code === "classes.student_not_eligible" || result.error.code === "record_merge.record_merged") {
           setSelected(new Map());
           setSearchRun((n) => n + 1);
         }

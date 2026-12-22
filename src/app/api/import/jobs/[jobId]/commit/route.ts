@@ -8,6 +8,7 @@ import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { requireStaffRoute } from "@/lib/auth";
 import { PAYMENT_IMPORT_DB_ERRORS } from "@/modules/records";
 import { errorResponse } from "@/lib/errors";
+import { isMergedRecordRefusal } from "@/lib/sql/merged-record";
 import { handleStaffRoute, isForbiddenError } from "@/lib/permissions";
 
 // Import wizard step 4 (#28): save a checked job's students, parents and sibling links. One
@@ -52,6 +53,9 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
         console.warn("import commit lost a race; staff check again", sqlState(e), constraintName(e) ?? "");
         return errorResponse("import.check_changed");
       }
+      // A student or parent in the file was merged into another record under the commit (migration
+      // 0159, rolled back): check again, nothing to mark failed.
+      if (isMergedRecordRefusal(e)) return errorResponse("import.check_changed");
       console.error("import commit failed; nothing was saved", e instanceof Error ? e.name : "unknown");
       await withTenant(session.ctx, (tx) => markImportFailed(importDeps(tx, request.headers), session.ctx, { jobId }));
       return errorResponse("import.commit_failed");

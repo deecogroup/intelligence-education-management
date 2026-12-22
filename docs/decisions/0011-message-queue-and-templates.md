@@ -1189,13 +1189,16 @@ moment it writes the row. When the inbound Zalo webhook (week 4) is built it mus
 
 - Treat that refusal as "the parent was just merged", never as a failure of the message. Recognise it
   with `isMergedRecordRefusal()` in `src/lib/sql/merged-record.ts` (it sees through wrapped driver errors).
-- Roll back the failed statement (savepoint), then either retry the lookup once, which now finds
-  the kept parent (a merged parent has no phone, so the phone no longer matches it), or store the
-  message unmatched (`matched_guardian_id` NULL) so that staff can link it. The message is never dropped,
+- Roll back the failed statement (savepoint), then retry the lookup once, which now finds the kept
+  parent (a merged parent has no phone, so the phone no longer matches it). If no parent is found, or
+  the write is refused again, store the message unmatched (`matched_guardian_id` NULL) so that staff can
+  link it: the merged parent's phone may have been dropped. The message is never dropped,
   and the webhook still answers Zalo with a success so Zalo does not redeliver it.
 - Never put the kept parent's id in a log line or in an answer to Zalo.
 
-Staff-facing writes need nothing of the kind: `handleStaffAction` and `handleStaffRoute` answer the same
-refusal with `record_merge.record_merged` ("Hồ sơ này đã được gộp vào hồ sơ khác. Hãy mở hồ sơ còn lại.").
+Staff-facing writes: `handleStaffAction` and `handleStaffRoute` answer the same
+refusal with `record_merge.record_merged` ("Hồ sơ này đã được gộp vào hồ sơ khác. Hãy mở hồ sơ còn lại."). Routes that catch errors themselves must
+check `isMergedRecordRefusal()` before their own fallback; the import commit
+(`src/app/api/import/jobs/[jobId]/commit/route.ts`) does, answering `import.check_changed` without marking the job failed.
 Jobs (the queue worker, reminders) keep the rule of defaults row 403: the job's transaction rolls back and
 its retry reads the kept record.
