@@ -187,17 +187,23 @@ async function elsewhereRows(tx: Tx, teacherId: string, branchId: string, from: 
 // ---------------------------------------------------------------------------------------------
 
 /** A teacher's plans at one branch: the one valid today and the planned ones (AC1, AC3). */
-export async function getAvailability(deps: AvailabilityDeps, ctx: PermissionContext, raw: unknown): Promise<Result<TeacherAvailability>> {
+export async function getAvailability(
+  deps: AvailabilityDeps,
+  ctx: PermissionContext,
+  raw: unknown,
+  /** The tenant's today and travel buffer when the caller already read them (the screen reads them once for all branches). */
+  shared?: { today: string; travelBufferMinutes: number },
+): Promise<Result<TeacherAvailability>> {
   const { tx } = deps;
   const parsed = targetSchema.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error);
   const target = parsed.data;
   if (!(await resolveTarget(tx, ctx, "read", target))) return fail("not_found");
-  const { today } = await tenantToday(deps, ctx.tenantId);
-  const [rows, revision, settings] = await Promise.all([
+  const today = shared?.today ?? (await tenantToday(deps, ctx.tenantId)).today;
+  const [rows, revision, travelBufferMinutes] = await Promise.all([
     loadRows(tx, target.teacherId, target.branchId),
     revisionOf(tx, target.teacherId, target.branchId),
-    getTenantSettings(tx, ["schedule.travel_buffer_minutes"]),
+    shared ? shared.travelBufferMinutes : getTenantSettings(tx, ["schedule.travel_buffer_minutes"]).then((x) => x["schedule.travel_buffer_minutes"]),
   ]);
   const dated = rows.map(toDated);
   const starts = [...new Set(dated.filter((r) => r.validFrom > today).map((r) => r.validFrom))].sort();
@@ -207,7 +213,7 @@ export async function getAvailability(deps: AvailabilityDeps, ctx: PermissionCon
     current: planAt(dated, today),
     upcoming: starts.flatMap((d) => planAt(dated, d) ?? []),
     revision,
-    travelBufferMinutes: settings["schedule.travel_buffer_minutes"],
+    travelBufferMinutes,
     today,
   });
 }
@@ -237,13 +243,15 @@ export async function getAvailabilityScreen(deps: AvailabilityDeps, ctx: Permiss
   const shown = links.filter((l) => readable.has(l.branchId));
   if (shown.length === 0) return fail("not_found");
   const branches: AvailabilityBranchScreen[] = [];
+  const { today, timeZone } = await tenantToday(deps, ctx.tenantId);
+  const settings = await getTenantSettings(tx, ["schedule.travel_buffer_minutes"]);
+  const shared = { today, travelBufferMinutes: settings["schedule.travel_buffer_minutes"] };
   for (const l of shown) {
-    const a = await getAvailability(deps, ctx, { teacherId, branchId: l.branchId });
+    const a = await getAvailability(deps, ctx, { teacherId, branchId: l.branchId }, shared);
     if (!a.ok) return a;
     branches.push({ branchId: l.branchId, branchName: l.name, writable: writable.has(l.branchId), availability: a.data });
   }
-  const { timeZone } = await tenantToday(deps, ctx.tenantId);
-  return ok({ teacher: { id: t.id, fullName: t.fullName }, branches, today: branches[0].availability.today, timeZone });
+  return ok({ teacher: { id: t.id, fullName: t.fullName }, branches, today, timeZone });
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -583,7 +583,14 @@ describe("leave: the reader marker and concurrency (PR #298 review N1, B2)", () 
       await withTenant(
         owner(),
         async (tx) => {
-          for (const id of made) await tx.execute(sql`delete from leave_request where id = ${id}`);
+          for (const id of made) {
+            // The notifications about the parts (entity_id is a part id, no foreign key) are not removed with the request.
+            await tx.execute(
+              sql`delete from notification where entity_type = 'leave_request_part'
+                   and entity_id in (select id from leave_request_part where leave_request_id = ${id})`,
+            );
+            await tx.execute(sql`delete from leave_request where id = ${id}`);
+          }
         },
         ownerDb.db,
       );

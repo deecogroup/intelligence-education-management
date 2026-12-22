@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import {
   deleteFollowUpTasksOf,
+  deleteStaleOpenFollowUpTasksIn,
   deletePaymentFixture,
   followUpTasksOf,
   insertScheduleFixture,
@@ -58,6 +59,8 @@ test.afterEach(async () => {
   const done = fixtures.splice(0);
   await retried(() => deleteFollowUpTasksOf(A, done.map((f) => f.enrolmentId)));
   for (const f of done) await retried(() => deletePaymentFixture(A, f));
+  // Open tasks other specs left in branch 1 would page the fixture's task off the first page of the branch list.
+  await retried(() => deleteStaleOpenFollowUpTasksIn(A, B1.id, "E2E-OD-"));
 });
 
 async function overdueFixture(info: TestInfo) {
@@ -169,13 +172,10 @@ test("a manager sees every task of the branch and reassigns within it", async ({
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(tasksUrl(baseURL, "?scope=branch"));
   const c = card(page, f.name);
-  // The branch list is paged (50, oldest due first) and earlier tests of a full run leave open tasks of their
-  // own, so the fixture's task may be on a later page: follow "next" until it shows.
-  for (let i = 0; i < 40 && (await c.count()) === 0; i++) {
-    const next = page.getByTestId("task-next");
-    if ((await next.count()) === 0) break;
-    await page.goto(new URL((await next.getAttribute("href"))!, page.url()).toString());
-  }
+  // The branch list is paged (50, oldest due first). The afterEach above removes the open tasks that earlier
+  // tests left in branch 1, so the fixture's task is on the first page; clear leftovers from other specs first.
+  await retried(() => deleteStaleOpenFollowUpTasksIn(A, B1.id, "E2E-OD-"));
+  await page.reload();
   await expect(c).toHaveCount(1);
   const select = c.getByLabel("Giao cho");
   await expect(select).toBeVisible();

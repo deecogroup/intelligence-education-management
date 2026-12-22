@@ -35,3 +35,13 @@ Automatic lead capture from website/Facebook/Zalo; e-invoice connection; online 
 ## External dependencies (owner)
 
 Zalo OA access and template approval; Excel samples and syllabi from each branch; legal check on minors' data; answers to the open questions in each module spec; hosting decision (`0001-hosting.md`).
+
+## Release notes
+
+### Schedule change messages (#139, follow-up #399 item 6)
+
+Behind `FEATURE_SCHEDULE_MESSAGES` (`on` / `off`, default off). Read before switching it on for a center:
+
+- **The first run messages the last 24 hours.** The `schedule.notices` job gathers every logged change newer than a day that was not yet gathered. Switching the flag on at a center that has been changing schedules therefore sends families one message about changes made in the previous 24 hours. Switch it on at a quiet time, or after the changes of that day are old news, and tell the center first.
+- **Center templates that use the old time fields can fail.** The default `schedule_change` text uses `{gio}` and `{ngay}` (the session time; for a cancelled session the old time) and `{thay_doi}`. A center that edited its template to use the old or the new time unconditionally gets `value_missing` for a cancelled session (no new time) or an added one (no old time): that message fails instead of sending. Check the center's `schedule_change` template (Settings, message templates) before enabling, and restore the default text if it uses the old fields.
+- The window (`messaging.schedule_change_window_minutes`, default 10) and horizon (`messaging.schedule_change_horizon_days`, default 60) are tenant settings; ADR 0011 §3f describes the job and its known limit.

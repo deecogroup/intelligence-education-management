@@ -13,7 +13,7 @@
 //   and the lessons skipped or repeated, which must be ticked before the save.
 // - Lock order as the roster add and remove (#39): both class rows FOR UPDATE in ascending id
 //   order, then the old place, then reads, then the writes in savepoints, then the audit entries.
-import { and, asc, eq, gte, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { classEnrolment, classPattern, classSession, enrolment, room, schoolClass, syllabusLesson, teacher, type ClassStatus, type Tx } from "@/db";
 import { checkClashes } from "@/features/clashes/service";
@@ -341,10 +341,17 @@ async function resolveMove(tx: Tx, ctx: PermissionContext, raw: unknown, lock: b
     .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, to.id), ne(classSession.status, "cancelled"), sql`${localDate(timeZone)} >= ${movedOn}::date`))
     .orderBy(asc(classSession.startsAt), asc(classSession.sequenceNo))
     .limit(MAX_PROPOSED_SESSIONS);
-  const oldSessions = await tx
-    .select({ id: classSession.id })
-    .from(classSession)
-    .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, from.id), sql`${localDate(timeZone)} >= ${movedOn}::date`));
+  // Only old sessions that can overlap a proposed one need excluding from the clash check: those
+  // starting before the last proposed session ends; capped, and none when nothing is proposed.
+  const proposedEnd = targetSessions.reduce<Date | null>((m, s) => (m === null || s.endsAt > m ? s.endsAt : m), null);
+  const oldSessions = proposedEnd
+    ? await tx
+        .select({ id: classSession.id })
+        .from(classSession)
+        .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, from.id), sql`${localDate(timeZone)} >= ${movedOn}::date`, lt(classSession.startsAt, proposedEnd)))
+        .orderBy(asc(classSession.startsAt))
+        .limit(MAX_PROPOSED_SESSIONS)
+    : [];
   const [lastOld] = await tx
     .select({ lessonNo: syllabusLesson.sequenceNo })
     .from(classSession)

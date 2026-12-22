@@ -408,3 +408,46 @@ export function callsAny(sf: ts.SourceFile, fn: ts.Node, checks: ReadonlySet<str
 export function fileCallsCheck(sf: ts.SourceFile, checks: ReadonlySet<string>): boolean {
   return new Resolver(sf, checks).callsAnywhere();
 }
+
+/** `!isSameOriginRequest(...)`, also inside `||` / parentheses (e.g. `!a || !isSameOriginRequest(h)`). */
+function isNegatedOriginCheck(e: ts.Expression): boolean {
+  if (ts.isParenthesizedExpression(e)) return isNegatedOriginCheck(e.expression);
+  if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+    return isNegatedOriginCheck(e.left) || isNegatedOriginCheck(e.right);
+  }
+  if (!ts.isPrefixUnaryExpression(e) || e.operator !== ts.SyntaxKind.ExclamationToken) return false;
+  let inner: ts.Expression = e.operand;
+  while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
+  return ts.isCallExpression(inner) && ts.isIdentifier(inner.expression) && inner.expression.text === "isSameOriginRequest";
+}
+
+const exits = (s: ts.Statement): boolean =>
+  ts.isReturnStatement(s) || ts.isThrowStatement(s) || (ts.isBlock(s) && s.statements.some(exits));
+
+/**
+ * Whether `fn` refuses a request with a foreign Origin: an `if (!isSameOriginRequest(...))` whose
+ * branch returns or throws, or a call of importJobRoute with an options literal that has
+ * `mutating: true` (the helper does the check). A mention in a string or a comment, or a call
+ * whose result is ignored, does not count.
+ */
+export function refusesForeignOrigin(fn: ts.Node): boolean {
+  let found = false;
+  const visit = (n: ts.Node): void => {
+    if (found) return;
+    if (ts.isIfStatement(n) && isNegatedOriginCheck(n.expression) && exits(n.thenStatement)) {
+      found = true;
+      return;
+    }
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "importJobRoute") {
+      for (const a of n.arguments) {
+        if (!ts.isObjectLiteralExpression(a)) continue;
+        for (const p of a.properties) {
+          if (ts.isPropertyAssignment(p) && p.name.getText() === "mutating" && p.initializer.kind === ts.SyntaxKind.TrueKeyword) found = true;
+        }
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(fn);
+  return found;
+}

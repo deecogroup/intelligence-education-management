@@ -333,6 +333,71 @@ describe("app_schedule_notice_collect: one notice per staff member, branch and w
 });
 
 // ===== What a student is told ====================================================================
+describe("app_schedule_notice_collect: two collects at once (#399 item 5)", () => {
+  it("gather one change once: each student gets one row in total and the change is in one notice", async () => {
+    // Needs committed rows (a second connection cannot see an open transaction), so the log row is
+    // written for real and removed by the owner role afterwards (the notice itself cannot be deleted, see below), with the session put back as it was.
+    const manager = seeded("branch_manager");
+    const made = await withTenant(
+      manager,
+      async (tx) => {
+        // upcoming() shifts the class's scheduled sessions by whole weeks and this transaction commits: remember the times.
+        const existing = await rows<{ id: string; starts_at: string; ends_at: string }>(
+          tx,
+          sql`select id::text, starts_at::text, ends_at::text from class_session where class_id = ${C1.id} and status = 'scheduled'`,
+        );
+        const [s1] = await upcoming(tx, C1.id);
+        const before = (await rows<{ status: string; version: number }>(tx, sql`select status, version from class_session where id = ${s1.id}`))[0];
+        return { s1, before, existing, changeId: await move(tx, s1, 2) };
+      },
+      app.db,
+    );
+    try {
+      const runCollect = () =>
+        withTenant(
+          system(),
+          async (tx) => rows<Collected>(tx, sql`select notice_id::text, branch_id::text, student_id::text from app_schedule_notice_collect(now() + interval '11 minutes')`),
+          app.db,
+        );
+      const [first, second] = await Promise.all([runCollect(), runCollect()]);
+      const mine = [...first, ...second].filter((g) => g.branch_id === B1 && g.student_id === S1.studentId);
+      expect(mine, "the student's row comes back from exactly one of the two calls").toHaveLength(1);
+      const notices = await withTenant(
+        system(),
+        (tx) => rows<{ notice_id: string }>(tx, sql`select notice_id::text from schedule_notice_change where schedule_change_id = ${made.changeId}`),
+        app.db,
+      );
+      expect(notices).toHaveLength(1);
+      expect(notices[0].notice_id).toBe(mine[0].notice_id);
+      const noticeRows = await withTenant(
+        system(),
+        (tx) => rows<{ n: number }>(tx, sql`select count(*)::int as n from schedule_notice where id = ${mine[0].notice_id}`),
+        app.db,
+      );
+      expect(noticeRows[0].n).toBe(1);
+    } finally {
+      await withTenant(
+        seeded("owner"),
+        async (tx) => {
+          // schedule_notice has no delete policy (not even for the owner role): the notice stays, empty once its change is deleted
+          // (the cascade removes its items); no other test reads notices of this tenant by count.
+          await tx.execute(sql`delete from schedule_change where id = ${made.changeId}`);
+          await tx.execute(
+            sql`update class_session set status = ${made.before.status}, starts_at = ${made.s1.starts_at}::timestamptz, ends_at = ${made.s1.ends_at}::timestamptz,
+                  room_id = ${made.s1.room_id}::uuid, version = ${made.before.version} where id = ${made.s1.id}`,
+          );
+          // Put every scheduled session of the class back on its seeded time (two steps: (tenant, class, starts_at) is unique row by row).
+          await tx.execute(sql`update class_session set starts_at = starts_at + interval '100 years', ends_at = ends_at + interval '100 years' where class_id = ${C1.id} and status = 'scheduled'`);
+          for (const e of made.existing) {
+            await tx.execute(sql`update class_session set starts_at = ${e.starts_at}::timestamptz, ends_at = ${e.ends_at}::timestamptz where id = ${e.id}::uuid`);
+          }
+        },
+        own.db,
+      );
+    }
+  });
+});
+
 describe("items: horizon, undo, roster, pauses, kinds (AC1-AC3)", () => {
   it("no item for a session more than 60 days ahead; the horizon is a setting (AC2)", async () => {
     const r = await inRollback(seeded("branch_manager"), async (tx) => {

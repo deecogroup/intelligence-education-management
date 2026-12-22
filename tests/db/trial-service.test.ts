@@ -650,6 +650,41 @@ describe("the attendance save moves the lead to trial done (AC4)", () => {
   });
 });
 
+/**
+ * Removes what a committed fixture made, as the owner connection in one transaction, whatever the
+ * test did before: the app role cannot delete leads, and audit_log / lead_stage_event deny DELETE
+ * by policy and trigger, so those are lifted for this transaction only (a failure rolls the
+ * switch back with the deletes). Nothing is swallowed: a failed purge fails the test loudly.
+ */
+async function purge(f: { classId: string; roomId: string; studentIds: string[] }) {
+  const admin = createDb(process.env.DATABASE_OWNER_URL!, { max: 1 });
+  try {
+    // The owner role is still bound by row security: the deletes run in the center owner's context.
+    await withTenant(
+      owner(),
+      async (tx) => {
+        const guarded = ["audit_log", "lead_stage_event"];
+        const noForce = [...guarded, "lead"]; // lead: no DELETE policy for anyone
+        for (const g of noForce) await tx.execute(sql.raw(`ALTER TABLE ${g} NO FORCE ROW LEVEL SECURITY`));
+        for (const g of guarded) await tx.execute(sql.raw(`ALTER TABLE ${g} DISABLE TRIGGER USER`));
+        const students = sql.join(f.studentIds.map((id) => sql`${id}::uuid`), sql`, `);
+        await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
+        await tx.execute(sql`delete from audit_log where entity_id in (${f.classId}::text, ${sql.join(f.studentIds.map((id) => sql`${id}::text`), sql`, `)})`);
+        await tx.execute(sql`delete from class where id = ${f.classId}`);
+        await tx.execute(sql`delete from room where id = ${f.roomId}`);
+        await tx.execute(sql`delete from lead_stage_event where student_id in (${students})`);
+        await tx.execute(sql`delete from lead where student_id in (${students})`);
+        await tx.execute(sql`delete from student where id in (${students})`);
+        for (const g of guarded) await tx.execute(sql.raw(`ALTER TABLE ${g} ENABLE TRIGGER USER`));
+        for (const g of noForce) await tx.execute(sql.raw(`ALTER TABLE ${g} FORCE ROW LEVEL SECURITY`));
+      },
+      admin.db,
+    );
+  } finally {
+    await admin.close();
+  }
+}
+
 describe("two bookings of the last seat (class row locked)", () => {
   it("one wins, the other is refused (room_full)", async () => {
     const pool = createDb(process.env.DATABASE_URL!, { max: 3 });
@@ -688,19 +723,49 @@ describe("two bookings of the last seat (class row locked)", () => {
       expect(results.filter((r) => r.ok)).toHaveLength(1);
       expect(results.find((r) => !r.ok)).toMatchObject({ ok: false, error: { code: "classes.room_full" } });
     } finally {
-      if (fixture) {
-        const f = fixture;
-        await withTenant(
-          owner(),
-          async (tx) => {
-            await tx.execute(sql`delete from class_enrolment where class_id = ${f.classId}`);
-            await tx.execute(sql`delete from class where id = ${f.classId}`);
-            await tx.execute(sql`delete from room where id = ${f.roomId}`);
-            for (const id of f.students) await tx.execute(sql`delete from student where id = ${id}`);
-          },
-          pool.db,
-        ).catch(() => {});
-      }
+      if (fixture) await purge({ classId: fixture.classId, roomId: fixture.roomId, studentIds: fixture.students });
+      await pool.close();
+    }
+  });
+});
+
+describe("a booking and a concurrent lead move (lock order class, then lead)", () => {
+  it("the lead is lost while the booking waits for its row: no deadlock, the booking is refused and no place stays", async () => {
+    const pool = createDb(process.env.DATABASE_URL!, { max: 3 });
+    let fixture: { classId: string; roomId: string; studentId: string; sessionId: string } | null = null;
+    try {
+      fixture = await withTenant(
+        owner(),
+        async (tx) => {
+          const s = await newSession(tx, { branchId: B2 });
+          const [r] = await rows<{ room_id: string }>(tx, sql`select room_id::text from class where id = ${s.classId}`);
+          const studentId = await newLead(tx, B2);
+          return { classId: s.classId, roomId: r.room_id, studentId, sessionId: s.sessionId };
+        },
+        pool.db,
+      );
+      const f = fixture;
+      // The move holds the lead row (app_lead_move locks it) until it commits.
+      const move = withTenant(
+        owner(),
+        async (tx) => {
+          await tx.execute(sql`select app_lead_move(${f.studentId}::uuid, 'lost'::text, 'other'::text, null::text)`);
+          await tx.execute(sql`select pg_sleep(0.6)`);
+        },
+        pool.db,
+      );
+      await new Promise((r) => setTimeout(r, 150));
+      const booking = withTenant(sales(), (tx) => bookTrial({ tx, jobs: recordingJobs() }, sales(), { studentId: f.studentId, classSessionId: f.sessionId }), pool.db);
+      const [, result] = await Promise.all([move, booking]);
+      expect(result).toMatchObject({ ok: false, error: { code: "trials.lead_closed" } });
+      const left = await withTenant(
+        owner(),
+        (tx) => rows<{ id: string }>(tx, sql`select id from class_enrolment where student_id = ${f.studentId}`),
+        pool.db,
+      );
+      expect(left).toHaveLength(0);
+    } finally {
+      if (fixture) await purge({ classId: fixture.classId, roomId: fixture.roomId, studentIds: [fixture.studentId] });
       await pool.close();
     }
   });

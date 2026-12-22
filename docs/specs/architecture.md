@@ -4533,9 +4533,11 @@ branch; keys avoid "lead" and "note"):
   `chosen` (a manager named someone), `round_robin` (the function returned a user) or `none`
   (manual mode default, or the round-robin found nobody).
 
-`assignLead(deps, ctx, raw): Result<{ eventId: uuid | null, version, assignedUserId: uuid | null }>`
+`assignLead(deps, ctx, raw): Result<{ eventId: uuid | null, version, assignedUserId: uuid | null, unchanged: boolean }>`
 - Input (zod, strict): `studentId` uuid; `version` int >= 1; `userId` uuid \| null \| `"auto"`;
-  `note` optional, trimmed, <= 1000 (goes on the history row).
+  `note` optional, trimmed, <= 1000 (goes on the history row). A note together with `"auto"` is
+  refused (422 field error `note`: `validation.invalid`) because the round-robin function takes no
+  note and the note would otherwise be dropped silently.
 - Steps: `authorize(write, leads, null)`; lock and read the lead (`FOR UPDATE`, under row
   security; missing → `not_found`; version mismatch → `conflict.stale`); `authorize(write,
   lead_assignment, lead.branchId, { subjectUserId: userId === "auto" ? undefined : userId })`;
@@ -4544,8 +4546,8 @@ branch; keys avoid "lead" and "note"):
   only; `manual` mode → 422 `leads.auto_assign_off`) → `app_lead_assign_round_robin`, NULL → 422
   `leads.no_active_sales`; otherwise `app_lead_assign(studentId, userId, note)`.
 - `eventId` is null only when the round-robin picked the user the lead already had (the function
-  then moves the pointer but writes no history row); no `lead.assigned` entry then. Re-read
-  `version` after the call.
+  then moves the pointer but writes no history row); no `lead.assigned` entry then, and the result
+  has `unchanged: true` (otherwise `false`). Re-read `version` after the call.
 - Database errors: 42501 `lead_assign_self_only` → `auth.forbidden`; 23514 `lead_assignee` →
   field error `leads.assignee_not_eligible`; 23514 `lead_assignee_unchanged` →
   `leads.assignee_unchanged` (409); P0002 → `not_found`.

@@ -46,6 +46,7 @@ import {
   gateClashes,
   guardFailure,
   isRoomTaken,
+  lockTeacherAssignment,
   pgError,
   references,
   roomTakenFailure,
@@ -341,6 +342,12 @@ async function resolveAdd(tx: Tx, ctx: PermissionContext, input: z.output<typeof
   const sessions: ProposedSession[] = [{ key: "new", startsAt: input.startsAt, endsAt: input.endsAt, teacherId, roomId }];
   const draft: ClashDraft = { branchId: cls.branchId, classId: cls.id, sessions, maxStudents: cls.maxStudents };
   return ok({ action: "add", cls, startsAt: input.startsAt, endsAt: input.endsAt, roomId, teacherId, draft });
+}
+
+/** Takes the per-teacher lock of the lessons a draft proposes (after the class and session locks, before the clash check). */
+async function lockDraftTeachers(tx: Tx, ctx: PermissionContext, draft: ClashDraft | null): Promise<void> {
+  const ids = [...new Set((draft?.sessions ?? []).map((x) => x.teacherId).filter((t): t is string => t !== null))].sort();
+  for (const id of ids) await lockTeacherAssignment(tx, ctx.tenantId, id);
 }
 
 const proposalOf = (draft: ClashDraft | null): Proposal => (draft ? { draft, plannedEndDate: null } : null);
@@ -648,6 +655,7 @@ export async function moveSession(deps: ClassDeps, ctx: PermissionContext, raw: 
   if (!resolved.ok) return resolved;
   const r = resolved.data;
   if (r.action !== "move") throw new Error("unreachable");
+  await lockDraftTeachers(tx, ctx, r.draft);
   const gate = await gateClashes(tx, ctx, proposalOf(r.draft), input.clashOverride);
   if (gate.failure) return gate.failure;
   const { cls, session } = r;
@@ -693,6 +701,7 @@ export async function cancelSession(
   if (!resolved.ok) return resolved;
   const r = resolved.data;
   if (r.action !== "cancel") throw new Error("unreachable");
+  await lockDraftTeachers(tx, ctx, r.draft);
   const gate: Gate = r.draft ? await gateClashes(tx, ctx, proposalOf(r.draft), input.clashOverride) : { failure: null, warnings: [], overridden: [], reasonCode: null };
   if (gate.failure) return gate.failure;
   const { cls, session } = r;
@@ -747,6 +756,7 @@ export async function addSession(deps: ClassDeps, ctx: PermissionContext, raw: u
   if (!resolved.ok) return resolved;
   const r = resolved.data;
   if (r.action !== "add") throw new Error("unreachable");
+  await lockDraftTeachers(tx, ctx, r.draft);
   const gate = await gateClashes(tx, ctx, proposalOf(r.draft), input.clashOverride);
   if (gate.failure) return gate.failure;
   const { cls } = r;

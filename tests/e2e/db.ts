@@ -1659,6 +1659,32 @@ export async function deleteFollowUpTasksOf(t: SeedCenter, enrolmentIds: string[
 }
 
 /**
+ * Removes open overdue follow-up tasks of a branch that earlier specs of a run left behind (the
+ * branch list is paged by 50, oldest first, so they can push a fixture's task off page one),
+ * with the audit entries about them. Spares the tasks of enrolments whose student code starts
+ * with `keepCodePrefix` (the calling spec's own fixtures, which another Playwright project may be
+ * using right now) and any task created in the last `graceSeconds`, which a spec running in
+ * parallel may still be about to read.
+ */
+export async function deleteStaleOpenFollowUpTasksIn(t: SeedCenter, branchId: string, keepCodePrefix: string, graceSeconds = 120): Promise<number> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove follow-up task fixtures (see .env.example)");
+  let removed = 0;
+  await withRlsLifted(ownerUrl, ["follow_up_task", "audit_log"], async (q) => {
+    const ids = (
+      (await q`select ft.id from follow_up_task ft join student s on s.tenant_id = ft.tenant_id and s.id = ft.student_id
+        where ft.tenant_id = ${t.id} and ft.branch_id = ${branchId} and ft.status = 'open' and ft.kind = 'overdue'
+          and s.student_code not like ${`${keepCodePrefix}%`} and ft.created_at < now() - make_interval(secs => ${graceSeconds})`) as unknown as { id: string }[]
+    ).map((r) => r.id);
+    if (ids.length === 0) return;
+    await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(ids)}`;
+    await q`delete from follow_up_task where tenant_id = ${t.id} and id in ${q(ids)}`;
+    removed = ids.length;
+  });
+  return removed;
+}
+
+/**
  * The advisory lock app_renewal_sync takes (per tenant, transaction scoped): `'renewal_sync:' || tenant_id`.
  *
  * Root cause of the fixture race (#127): the sync is tenant-wide, not per fixture. It reads every

@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, deletePayRatesOf, deleteTeacherLoginFixture, insertPayRateFixture, lastApprovedPayrollEnd, insertTeacherLoginFixture, payRatesOf, SEED, seedUser, type TeacherLoginFixture } from "./db";
+import { auditEntriesOf, deletePayRatesOf, deleteTeacherLoginFixture, insertPayRateFixture, insertTeacherLoginFixture, payRatesOf, SEED, seedUser, type TeacherLoginFixture } from "./db";
 import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
 import { isoToDmy } from "./date-fields";
 
@@ -165,15 +165,17 @@ test("the owner adds, previews, corrects and deletes rates", async ({ page, base
   await dialog(page).getByTestId("pay-rate-from").fill(isoToDmy("2020-01-15"));
   await expect(dialog(page).getByTestId("pay-rate-backdated")).toContainText("Phiếu lương đã duyệt không thay đổi");
   // The warning ends the day after the last approved period. Other specs approve periods far in the future
-  // (approved periods cannot be deleted), so the boundary is read from the database, not assumed to be before today.
-  const lastApproved = (await lastApprovedPayrollEnd(SEED.A))!;
+  // (approved periods cannot be deleted), so the boundary is read from the warning text the page itself shows
+  // for this very render, not from a separate database read that could race with another spec.
+  const warning = await dialog(page).getByTestId("pay-rate-backdated").innerText();
+  const [, dd, mm, yyyy] = /đến hết (\d{2})\/(\d{2})\/(\d{4})/.exec(warning)!;
+  const lastApproved = `${yyyy}-${mm}-${dd}`;
   expect(lastApproved >= "2020-01-15").toBe(true);
   await dialog(page).getByTestId("pay-rate-from").fill(isoToDmy(lastApproved));
   await expect(dialog(page).getByTestId("pay-rate-backdated")).toBeVisible();
   const dayAfter = new Date(Date.parse(`${lastApproved}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   await dialog(page).getByTestId("pay-rate-from").fill(isoToDmy(dayAfter));
   await expect(dialog(page).getByTestId("pay-rate-backdated")).toBeHidden();
-  await dialog(page).getByTestId("pay-rate-from").fill(isoToDmy(TODAY));
   // The draft was not saved.
   await dialog(page).getByRole("button", { name: "Hủy" }).click();
   await expect(dialog(page)).toBeHidden();

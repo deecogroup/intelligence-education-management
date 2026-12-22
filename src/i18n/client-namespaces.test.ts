@@ -1,8 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+import tsc from "typescript";
 import { describe, expect, it } from "vitest";
 import vi from "../../messages/vi.json";
-import { CLIENT_NAMESPACES, pickClientMessages } from "./client-namespaces";
+import { CLIENT_NAMESPACES as REGISTRY, pickClientMessages } from "./client-namespaces";
+
+const CLIENT_NAMESPACES: Record<string, readonly string[]> = REGISTRY;
 
 const SRC = path.resolve(__dirname, "..");
 
@@ -75,6 +78,25 @@ function usedBy(area: string) {
 }
 
 describe("client message namespaces", () => {
+  // The scan follows only "@/" and relative imports. Any other alias would hide a client file
+  // (and its useTranslations calls) from it, so every such import in src must resolve, and
+  // "@/*" must stay the only alias in tsconfig.
+  it("every local import resolves, so the scan sees every client file", () => {
+    const unresolved: string[] = [];
+    for (const f of walk(SRC)) {
+      for (const m of read(f).matchAll(/(?:from|import\()\s*["']((?:@\/|\.\.?\/)[^"']+)["']/g)) {
+        if (/\.(css|json|svg|png|jpe?g|woff2?)$/.test(m[1])) continue;
+        if (!resolve(f, m[1])) unresolved.push(`${path.relative(SRC, f)}: ${m[1]}`);
+      }
+    }
+    expect(unresolved).toEqual([]);
+  });
+
+  it("tsconfig has no path alias other than @/*", () => {
+    const cfg = tsc.parseConfigFileTextToJson("tsconfig.json", fs.readFileSync(path.join(SRC, "..", "tsconfig.json"), "utf8")).config;
+    expect(Object.keys(cfg.compilerOptions.paths ?? {})).toEqual(["@/*"]);
+  });
+
   it.each(areas.map((a) => [a || "(root)", a]))("area %s has a layout that provides it", (_name, area) => {
     const layout = path.join(APP, area, "layout.tsx");
     expect(fs.existsSync(layout), `${layout} is missing`).toBe(true);
