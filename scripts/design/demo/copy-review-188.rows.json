@@ -1,0 +1,357 @@
+[
+ {
+  "slice": "Cross-cutting (shell, sign-in, shared errors)",
+  "rows": [
+   {
+    "keys": [
+     "unavailable.title"
+    ],
+    "reason": "Glossary §3 courseRetired: write \"ngừng\", not \"ngưng\" (same spelling as Ngừng học, Ngừng dạy)."
+   },
+   {
+    "keys": [
+     "unavailable.description"
+    ],
+    "reason": "Glossary §3 courseRetired: write \"ngừng\", not \"ngưng\" (same spelling as Ngừng học, Ngừng dạy)."
+   },
+   {
+    "keys": [
+     "notFound.description"
+    ],
+    "reason": "\"Đường dẫn\" is a technical word; \"địa chỉ trang\" is what the visitor sees in the browser."
+   },
+   {
+    "keys": [
+     "ui.error.title"
+    ],
+    "reason": "Same words as errors.internal and import.errors.generic (\"Có lỗi xảy ra\"); one wording for one situation."
+   },
+   {
+    "keys": [
+     "lessonReport.saving",
+     "payroll.create.saving",
+     "payroll.adjust.saving",
+     "payRates.saving",
+     "commissionRules.saving",
+     "payroll.period.calculating",
+     "payRates.preview.running",
+     "commissionRules.preview.running",
+     "payroll.approve.approving"
+    ],
+    "reason": "Copy guidelines, Success and status messages / glossary \"Spelling and text\": ellipsis is one character \"…\"."
+   },
+   {
+    "keys": [
+     "reportDashboard.currentMonthOpen",
+     "earnedOutstanding.charts.currentMonthOpen",
+     "salesDashboard.charts.currentMonthOpen",
+     "payCommissionReport.charts.currentMonthOpen",
+     "cashReport.charts.currentMonthOpen",
+     "cashReport.monthOpenNote",
+     "promotionReport.monthOpenNote",
+     "promotionReport.charts.currentMonthOpen"
+    ],
+    "reason": "Glossary §10 presetThisMonth: the period filter says \"Tháng này\"; the note under the chart should use the same words."
+   },
+   {
+    "keys": [
+     "payroll.period.introWrite",
+     "payroll.period.emptyWrite",
+     "promotionReport.charts.droppedSteps",
+     "promotionReport.charts.scopeNoteTypes",
+     "ownerOverview.compare.chart.help",
+     "ownerOverview.compare.table.note"
+    ],
+    "reason": "Quotes: every other string uses curly quotes “…”; these six use straight quotes."
+   },
+   {
+    "keys": [
+     "errors.validation.too_long"
+    ],
+    "reason": "Adds the fix."
+   },
+   {
+    "keys": [
+     "errors.users.last_owner"
+    ],
+    "reason": "The old sentence is hard to parse (\"... nên không đổi ... người này được\") and gives no next step."
+   },
+   {
+    "keys": [
+     "messageSettings.tuitionNote"
+    ],
+    "reason": "Glossary: \"Cài đặt\", not \"Thiết lập\"."
+   },
+   {
+    "keys": [
+     "dataExport.list.empty.description"
+    ],
+    "reason": "One verb for pressing a button: \"Bấm\" (20 uses) vs \"Nhấn\" (1 use)."
+   },
+   {
+    "keys": [
+     "centerRules.groups.portal"
+    ],
+    "reason": "Glossary §10 portal: \"Cổng thông tin\"; \"Cổng phụ huynh\" is used nowhere else."
+   },
+   {
+    "keys": [
+     "auditLog.entity.syllabus"
+    ],
+    "reason": "Glossary §3 syllabus: \"Giáo trình\" means the textbook."
+   }
+  ]
+ },
+ {
+  "slice": "A Records and money",
+  "rows": [
+   {
+    "keys": [
+     "errors.students.invalid_email"
+    ],
+    "reason": "Copy guidelines, Errors: say what is wrong and how to fix it; field errors are specific."
+   },
+   {
+    "keys": [
+     "errors.students.invalid_date"
+    ],
+    "reason": "Same pattern as ui.dateInput.invalid, which already gives the format."
+   },
+   {
+    "keys": [
+     "errors.enrolments.invalid_date"
+    ],
+    "reason": "Same pattern as ui.dateInput.invalid, which already gives the format."
+   },
+   {
+    "keys": [
+     "errors.students.date_in_future"
+    ],
+    "reason": "\"Ở tương lai\" is stiff; plain wording."
+   },
+   {
+    "keys": [
+     "errors.enrolments.voucher_invalid",
+     "students.enrol.vouchers.refusal.invalid"
+    ],
+    "reason": "\"Mã không hợp lệ\" says nothing about what to do; names the object (glossary: Mã ưu đãi) and the fix."
+   },
+   {
+    "keys": [
+     "errors.import.empty"
+    ],
+    "reason": "\"File trống.\" gives no next step (copy guidelines, Errors)."
+   },
+   {
+    "keys": [
+     "errors.courses.name_taken"
+    ],
+    "reason": "Adds the fix."
+   },
+   {
+    "keys": [
+     "studentReport.columns.salesperson"
+    ],
+    "reason": "Glossary §1 salesperson: \"Tư vấn viên\" everywhere (25 uses); avoid \"Nhân viên tư vấn\"."
+   },
+   {
+    "keys": [
+     "courses.syllabus.materialUrl"
+    ],
+    "reason": "Glossary §10: a web address a person opens is a \"liên kết\" (same word as the link in messages); \"đường dẫn\" is technical."
+   },
+   {
+    "keys": [
+     "errors.syllabus.invalid_link"
+    ],
+    "reason": "Glossary §10: a web address a person opens is a \"liên kết\" (same word as the link in messages); \"đường dẫn\" is technical."
+   },
+   {
+    "keys": [
+     "import.check.problems.linkIgnored"
+    ],
+    "reason": "Glossary §10: a web address a person opens is a \"liên kết\" (same word as the link in messages); \"đường dẫn\" is technical."
+   },
+   {
+    "keys": [
+     "tuitionLedger.filters.branchProblem",
+     "overdueList.filters.branchProblem",
+     "earnedOutstanding.filters.branchProblem",
+     "followUpTasks.filters.branchProblem",
+     "pauseReturns.filters.branchProblem",
+     "payCommissionReport.filters.branchProblem",
+     "cashReport.filters.branchProblem"
+    ],
+    "reason": "Plain wording for the page address (not a link a person clicks)."
+   },
+   {
+    "keys": [
+     "errors.students.guardian_shared_other_branch"
+    ],
+    "reason": "Copy guidelines, Forms of address: do not use \"con\" or \"bé\" for students."
+   },
+   {
+    "keys": [
+     "recordMerge.introGuardian"
+    ],
+    "reason": "Copy guidelines, Forms of address: do not use \"con\" or \"bé\" for students."
+   },
+   {
+    "keys": [
+     "recordMerge.pick.siblingsHeading"
+    ],
+    "reason": "Copy guidelines, Forms of address: do not use \"con\" or \"bé\" for students."
+   },
+   {
+    "keys": [
+     "recordMerge.children.title"
+    ],
+    "reason": "Copy guidelines, Forms of address: do not use \"con\" or \"bé\" for students."
+   },
+   {
+    "keys": [
+     "recordMerge.conflicts.guardian.both_portal_accounts"
+    ],
+    "reason": "Copy guidelines, Forms of address: do not use \"con\" or \"bé\" for students."
+   }
+  ]
+ },
+ {
+  "slice": "B Student care and portal",
+  "rows": [
+   {
+    "keys": [
+     "messageLog.error.send_failed"
+    ],
+    "reason": "\"Kênh gửi báo lỗi\" can be read as \"the channel reports an error\" or \"the channel is to report\"; say what happened."
+   },
+   {
+    "keys": [
+     "messageLog.error.channel_not_configured"
+    ],
+    "reason": "Glossary §10 settings: \"cài đặt\", not \"cấu hình\"; platformSupport = \"Bộ phận hỗ trợ\"; adds the next step."
+   },
+   {
+    "keys": [
+     "messageLog.error.internal_error"
+    ],
+    "reason": "Glossary §10 messageStatus avoids \"Lỗi\" as a label; say what did not happen."
+   },
+   {
+    "keys": [
+     "lessonReport.materialUrl"
+    ],
+    "reason": "Glossary §10: a web address a person opens is a \"liên kết\" (same word as the link in messages); \"đường dẫn\" is technical."
+   },
+   {
+    "keys": [
+     "lessonReport.exercises.link"
+    ],
+    "reason": "Glossary §10: a web address a person opens is a \"liên kết\" (same word as the link in messages); \"đường dẫn\" is technical."
+   },
+   {
+    "keys": [
+     "portalLessons.detail.openLink"
+    ],
+    "reason": "Glossary §10: a web address a person opens is a \"liên kết\" (same word as the link in messages); \"đường dẫn\" is technical."
+   },
+   {
+    "keys": [
+     "portalHome.noRoom",
+     "timetable.entry.noRoom",
+     "placementTests.section.noRoom"
+    ],
+    "reason": "\"Chưa có phòng\" reads as \"there is no room in the center\"; the session simply has no room assigned yet. Verb \"xếp\" is already used for scheduling (Xếp lớp, Xếp lịch)."
+   },
+   {
+    "keys": [
+     "portalSignIn.notices.consent_withdrawn"
+    ],
+    "reason": "Copy guidelines, Forms of address: the sign-in page does not know who is signing in, and the sentence next to it (consent_declined) says \"Phụ huynh\". A parent reading \"Bạn\" is addressed as a student. Neutral sentence."
+   },
+   {
+    "keys": [
+     "portalConsent.intro"
+    ],
+    "reason": "The old sentence repeats \"Phụ huynh\" twice and is long for a 375 px screen."
+   }
+  ]
+ },
+ {
+  "slice": "C Schedule and teachers",
+  "rows": [
+   {
+    "keys": [
+     "errors.rooms.name_taken"
+    ],
+    "reason": "Adds the fix."
+   },
+   {
+    "keys": [
+     "errors.pay_rate.immutable",
+     "errors.pay_rate.unknown_level",
+     "payRates.intro",
+     "payRates.scope.level",
+     "payRates.form.scopeLevel",
+     "payRates.form.level"
+    ],
+    "reason": "Glossary §3 level: \"Trình độ\"; avoid \"Cấp độ\"."
+   },
+   {
+    "keys": [
+     "availability.noProfile.body"
+    ],
+    "reason": "Same screen family (leave, timetable) already says \"quản lý chi nhánh\"; the center has no \"quản lý trung tâm\" role (glossary §1)."
+   },
+   {
+    "keys": [
+     "classes.roster.move.noRoom"
+    ],
+    "reason": "\"Chưa có phòng\" reads as \"there is no room in the center\"; the session simply has no room assigned yet. \"Xếp\" is already used for scheduling."
+   }
+  ]
+ },
+ {
+  "slice": "D Growth and owner",
+  "rows": [
+   {
+    "keys": [
+     "ownerOverview.money.kpi.earned",
+     "ownerOverview.money.panels.trend.subtitle",
+     "ownerOverview.money.panels.trend.caption",
+     "ownerOverview.money.panels.trend.help",
+     "ownerOverview.students.help.tiles.5.text"
+    ],
+    "reason": "Glossary §7 / Q9: the term is \"Doanh thu đã ghi nhận\" (19 other strings use it)."
+   },
+   {
+    "keys": [
+     "ownerApprovals.a.approveRefund",
+     "ownerApprovals.sheetRefund.intro",
+     "ownerApprovals.sheetRefund.submit",
+     "ownerApprovals.a.selfApproval",
+     "designSystem.dashboard.title"
+    ],
+    "reason": "Glossary §7 refund: \"Hoàn học phí\"; avoid \"Hoàn tiền\"."
+   },
+   {
+    "keys": [
+     "ownerOverview.teaching.panels.rates.attendanceRate.help"
+    ],
+    "reason": "Glossary §5: attendance status words; avoid \"Đi học\"."
+   },
+   {
+    "keys": [
+     "promotions.form.kindHints.sibling"
+    ],
+    "reason": "Copy guidelines, Forms of address: do not use \"con\" for students (\"Con đầu\"). Wording only; the rule itself is unchanged. See the open business question."
+   },
+   {
+    "keys": [
+     "ownerOverview.teaching.help.tiles.8.text"
+    ],
+    "reason": "Copy guidelines, Forms of address: do not use \"con\" for students."
+   }
+  ]
+ }
+]

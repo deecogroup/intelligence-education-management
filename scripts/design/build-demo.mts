@@ -17,6 +17,7 @@ import path from "node:path";
 import { writeOwnerAlertsDemo } from "./demo-owner-alerts.mts";
 import { writePayPeopleDemo } from "./demo-pay-people.mts";
 import { writePayCorrectionDemo } from "./demo-pay-correction.mts";
+import { writeCopyReviewDemo } from "./demo-copy-review.mts";
 import { writeConsentDemo } from "./demo-consent.mts";
 import { DEMO_FORMAT, FORMAT_FILE } from "./demo-site.mts";
 import type { BrowserContext, Page } from "@playwright/test";
@@ -267,6 +268,7 @@ function assemble(manifest: Manifest) {
   writeOwnerAlertsDemo(OUT, BASE_PATH); // #161
   writePayPeopleDemo(OUT, BASE_PATH); // #414
   writePayCorrectionDemo(OUT, BASE_PATH); // #317
+  writeCopyReviewDemo(OUT, BASE_PATH); // #188 (static before/after table, the real app text is unchanged)
   // #163 "Cần duyệt": the real screens (/staff/approvals/m) now show every kind, so the design-only pages are gone;
   // one redirect keeps old links working.
   write(
