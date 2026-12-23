@@ -283,8 +283,9 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     # deploy-pages@v4 polls for at most 10 minutes (its `timeout` input is capped at 600000 ms, so a
-    # larger value has no effect); restoring, saving and uploading a large site takes several more (#423).
-    timeout-minutes: 25
+    # larger value has no effect); restoring, saving and uploading a large site takes several more, and
+    # a failed first try is retried once after a 30 s wait (#419, #423).
+    timeout-minutes: 30
     permissions:
       contents: write # push the `demo-site` branch (this job only; never for pull requests)
       pull-requests: read # list open PRs to prune old previews
@@ -385,6 +386,11 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
+      # A failed deploy right after the upload said "No artifacts named github-pages" (#419): give the
+      # artifact time to become visible before the retry.
+      - name: Wait before retrying the deploy
+        if: ${{ steps.deployment.outcome == 'failure' }}
+        run: sleep 30
       - id: deployment_retry
         if: ${{ steps.deployment.outcome == 'failure' }}
         uses: actions/deploy-pages@v4
