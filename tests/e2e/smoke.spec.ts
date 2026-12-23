@@ -9,5 +9,6 @@ test("home page renders in Vietnamese", async ({ page }) => {
 test("health check responds", async ({ request }) => {
   const res = await request.get("/api/health");
   expect(res.ok()).toBeTruthy();
+  expect(res.headers()["cache-control"]).toBe("no-store");
   expect(await res.json()).toEqual({ status: "ok" });
 });
