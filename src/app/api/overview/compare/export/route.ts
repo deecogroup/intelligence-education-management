@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { withTenant } from "@/db";
+import { withTenant, withTenantSnapshotWrite } from "@/db";
 import { monthOf } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { parseCompareParams } from "@/features/owner-overview/compare-params";
@@ -37,7 +37,8 @@ export async function GET(request: Request) {
     const t = await getTranslations({ locale: "vi", namespace: "ownerOverview.compare" });
     const labels = makeCompareExportLabels((k, v) => t(k as never, v as never));
     const audit = auditRequestFromHeaders(request.headers);
-    return withTenant(session.ctx, async (tx) => {
+    // One REPEATABLE READ snapshot for every figure; it writes the audit entries, so the write variant (#603).
+    return withTenantSnapshotWrite(session.ctx, async (tx) => {
       const file = await buildComparisonFile(tx, session.ctx, { branchIds, month: params.month, sort: params.sort, dir: params.dir }, labels, audit);
       return new Response(Buffer.from(file.bytes), {
         headers: {

@@ -15,7 +15,7 @@ import type { ParentFlows, TeachingFlows } from "./teaching-model";
 // sign-ins, slice A consent coverage), which authorizes its own resource and reads as the caller under row security. This service
 // authorizes `finance_reports` (the role, then each branch) first, as the money and students sections do, so the page is open to the
 // owner, branch managers and accountants of their branches and refused (403) to sales, HR and teachers before anything is looked up.
-// The page runs the two reads in two parallel withTenant calls. A fixed number of grouped queries whatever the months or branches.
+// The page runs the two reads in one withTenantSnapshot (#603). A fixed number of grouped queries whatever the months or branches.
 
 type Q = { branchIds: string[]; month: string };
 

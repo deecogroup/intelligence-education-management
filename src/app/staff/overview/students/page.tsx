@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { DashboardHeader, FilterBar } from "@/components/charts/filter-bar";
 import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
-import { withTenant } from "@/db";
+import { withTenant, withTenantSnapshot } from "@/db";
 import { monthOf } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { overviewMonths, STUDENTS_PAGE, overviewPickerMonths, overviewQuery, parseOverviewParams } from "@/features/owner-overview/params";
@@ -66,12 +66,15 @@ async function OwnerStudentsContent({ searchParams }: Pick<PageProps<"/staff/ove
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
   const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
   const q = { branchIds, month: params.month };
-  // Three parallel reads (one connection each): the earned months are the slow one; the rest is a fixed number of grouped queries.
-  const [allBranches, earned, students, growth, alerts] = await Promise.all([
+  // One REPEATABLE READ snapshot for earned tuition, students and growth (#603); sequential, statements share one connection.
+  const [allBranches, [earned, students, growth], alerts] = await Promise.all([
     listAllowedBranches(session),
-    withTenant(session.ctx, (tx) => getOverviewEarned(tx, session.ctx, q)),
-    withTenant(session.ctx, (tx) => getOverviewStudents(tx, session.ctx, q)),
-    withTenant(session.ctx, (tx) => getOverviewGrowth(tx, session.ctx, q)),
+    withTenantSnapshot(session.ctx, async (tx) => {
+      const e = await getOverviewEarned(tx, session.ctx, q);
+      const s = await getOverviewStudents(tx, session.ctx, q);
+      const g = await getOverviewGrowth(tx, session.ctx, q);
+      return [e, s, g] as const;
+    }),
     loadOwnerAlertPanel(session, params.branchId),
   ]);
   const hide = parseStudentsHidden(raw.hide);

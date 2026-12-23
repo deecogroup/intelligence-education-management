@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { DashboardHeader, FilterBar } from "@/components/charts/filter-bar";
 import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
-import { withTenant } from "@/db";
+import { withTenant, withTenantSnapshot } from "@/db";
 import { monthOf } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { overviewMonths, overviewPickerMonths, overviewQuery, parseOverviewParams, TEACHING_PAGE } from "@/features/owner-overview/params";
@@ -65,12 +65,15 @@ async function OwnerTeachingContent({ searchParams }: Pick<PageProps<"/staff/ove
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
   const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
   const q = { branchIds, month: params.month };
-  // Two parallel reads (one connection each); each is a fixed number of grouped queries whatever the months or branches.
+  // One REPEATABLE READ snapshot for the teaching and parent figures (#603); each read is a fixed number of grouped queries.
   // The owner alerts panel (#161, behind FEATURE_OWNER_ALERTS) sits at the top of every overview section page.
-  const [allBranches, teaching, parents, alerts] = await Promise.all([
+  const [allBranches, [teaching, parents], alerts] = await Promise.all([
     listAllowedBranches(session),
-    withTenant(session.ctx, (tx) => getOverviewTeaching(tx, session.ctx, q)),
-    withTenant(session.ctx, (tx) => getOverviewParents(tx, session.ctx, q)),
+    withTenantSnapshot(session.ctx, async (tx) => {
+      const tch = await getOverviewTeaching(tx, session.ctx, q);
+      const par = await getOverviewParents(tx, session.ctx, q);
+      return [tch, par] as const;
+    }),
     loadOwnerAlertPanel(session, params.branchId),
   ]);
   // The picker and the comparison follow the branches this user may read finance figures for.

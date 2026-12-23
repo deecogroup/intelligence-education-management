@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { DashboardHeader, FilterBar } from "@/components/charts/filter-bar";
 import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
-import { withTenant } from "@/db";
+import { withTenant, withTenantSnapshot } from "@/db";
 import { monthOf } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { visibleFigures } from "@/features/owner-overview/compare-figures";
@@ -63,7 +63,7 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
   const scope = await getBranchScope();
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
   const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
-  const [allBranches, flows] = await Promise.all([listAllowedBranches(session), withTenant(session.ctx, (tx) => getComparisonFlows(tx, session.ctx, { branchIds, month: params.month }))]);
+  const [allBranches, flows] = await Promise.all([listAllowedBranches(session), withTenantSnapshot(session.ctx, (tx) => getComparisonFlows(tx, session.ctx, { branchIds, month: params.month }))]);
   // The picker, the rows and the file follow the branches this user may read finance figures for.
   const pickable = allBranches.filter((b) => financeAllowed.has(b.id));
   const covered = pickable.filter((b) => branchIds.includes(b.id)).map((b) => ({ id: b.id, name: b.name }));
