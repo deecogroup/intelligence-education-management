@@ -221,6 +221,9 @@ test("no tuition, pay or commission amount appears on the page or the lists", as
   await signIn(page, baseURL, CENTER_A.label, "owner");
   for (const u of [url(baseURL), listUrl(baseURL, `?kind=sessions&month=${CURRENT}`), listUrl(baseURL, `?kind=rooms&month=${CURRENT}`)]) {
     await page.goto(u);
+    // The content streams in behind a Suspense skeleton: wait for something that exists only in the loaded content,
+    // otherwise the text read below is the skeleton or empty and the check passes without checking anything.
+    await expect(page.getByTestId(u === url(baseURL) ? "teaching-cards" : "teaching-list-scope")).toBeVisible();
     // The section tabs are navigation, not figures: the money tab's label is "Tiền và doanh thu" (issue #156), so
     // the check reads the page without them.
     const text = (
