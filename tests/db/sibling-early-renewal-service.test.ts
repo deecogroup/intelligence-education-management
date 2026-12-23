@@ -16,6 +16,7 @@ import { quotePrice } from "@/features/pricing/service";
 import { createPromotion, updatePromotion } from "@/features/promotions/service";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { endEnrolment } from "./end-enrolment";
 
 const [A] = SEED_TENANTS;
 const user = (role: StaffRole) => A.users.find((u) => u.role === role)!;
@@ -194,7 +195,7 @@ describe("createEnrolment and describeDiscountLines", () => {
     await inRollback("owner", async (tx) => {
       const f = await family(tx);
       const sib = await promotion(tx, "sibling");
-      await tx.execute(sql`update enrolment set status = 'finished' where id = ${f.elderEnrolment}`);
+      await tx.execute(endEnrolment(f.elderEnrolment, "finished"));
       await setRequestContext(tx, ctx("sales"));
       const r = await enrol(tx, f.younger, [sib], FEE - Math.round(FEE / 10));
       expect(r).toMatchObject({ ok: false, error: { code: "enrolments.promotion_unavailable" } });

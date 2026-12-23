@@ -14,6 +14,7 @@ import { auditClosedDiscountRequests, decideDiscount, getEnrolmentDiscountScreen
 import { describeDiscountLines } from "@/features/pricing/discount-lines";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -144,7 +145,7 @@ describe("proposeDiscount (AC1, AC4, AC6)", () => {
       const e = await enrol(tx, B1, { agreed: FEE - 200_000 });
       const unpriced = await enrol(tx, B1, { price: false });
       const ended = await enrol(tx, B1);
-      await tx.execute(sql`update enrolment set status = 'finished', end_date = '2027-06-01' where id = ${ended}`);
+      await tx.execute(endEnrolment(ended, "finished", "2027-06-01"));
       await as(tx, "branch_manager");
       const bm = staff("branch_manager");
       expect(await proposeDiscount({ tx }, bm, { enrolmentId: e, amountVnd: FEE - 200_000 + 1, reason: REASON })).toMatchObject({
@@ -284,7 +285,7 @@ describe("closing on enrolment end (#489)", () => {
       if (!p.ok) throw new Error("propose");
       await as(tx, "owner");
       expect(await auditClosedDiscountRequests(tx, [e, other])).toBe(0);
-      await tx.execute(sql`update enrolment set status = 'finished', end_date = '2027-06-01' where id = ${e}`);
+      await tx.execute(endEnrolment(e, "finished", "2027-06-01"));
       expect(await auditClosedDiscountRequests(tx, [])).toBe(0);
       expect(await auditClosedDiscountRequests(tx, [e, e, other])).toBe(1);
       const [a] = await audits(tx, "discount_request.closed", p.data.id);

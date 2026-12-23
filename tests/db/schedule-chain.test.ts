@@ -14,6 +14,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { anonymousContext, type RequestContext, type UserContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0117 } from "./rollback-0117";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -300,7 +301,7 @@ describe("rosters (#39)", () => {
     expect(r.afterLeaving).toBe(1);
     const finished = await pgError(
       inRolledBack(ctx("owner"), async (tx) => {
-        await tx.execute(sql`update enrolment set status = 'finished' where id = ${waitingB1.id}`);
+        await tx.execute(endEnrolment(waitingB1.id, "finished"));
         await tx.execute(addToClass(C2.id, waitingB1));
       }),
     );
@@ -343,13 +344,13 @@ describe("rosters (#39)", () => {
     const r = await inRolledBack(ctx("owner"), async (tx) => {
       const [row] = await rows<{ id: string }>(tx, addToClass(C2.id, waitingB1));
       await tx.execute(sql`update class_enrolment set left_on = '2027-01-10' where id = ${row.id}`);
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${waitingB1.id}`);
+      await tx.execute(endEnrolment(waitingB1.id, "cancelled"));
       const reopen = await failsHere(tx, sql`update class_enrolment set left_on = null where id = ${row.id}`);
       const extend = await failsHere(tx, sql`update class_enrolment set left_on = '2027-02-10' where id = ${row.id}`);
       const joinEarlier = await failsHere(tx, sql`update class_enrolment set joined_on = joined_on - 30 where id = ${row.id}`);
       // Correcting a closed row inside its dates is still allowed.
       const shorten = (await rows(tx, sql`update class_enrolment set left_on = '2027-01-08' where id = ${row.id} returning 1`)).length;
-      await tx.execute(sql`update enrolment set status = 'finished' where id = ${waitingB1.id}`);
+      await tx.execute(endEnrolment(waitingB1.id, "finished"));
       const reopenFinished = await failsHere(tx, sql`update class_enrolment set left_on = null where id = ${row.id}`);
       return { reopen, extend, joinEarlier, shorten, reopenFinished };
     });

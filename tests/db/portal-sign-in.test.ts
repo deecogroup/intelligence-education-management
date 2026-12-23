@@ -1283,6 +1283,8 @@ describe("SECURITY DEFINER inventory", () => {
       // 0151 (#147 AC3): enrolments with a pending manual discount, for the tuition readers of the
       // branch (signed-in staff only, 42501 otherwise); ids and the date, never amount or reason.
       "app_enrolment_discount_pending(p_enrolment_ids uuid[])",
+      // 0165 (#429): ends an enrolment by hand; with app_enrolment_end the only writer of its status.
+      "app_enrolment_end_manual(p_enrolment_id uuid, p_status text, p_end_date date, p_expected_version integer)",
       "app_enrolment_overdue_state_sync()",
       "app_enrolment_pause_periods(p_enrolment_ids uuid[])",
       "app_find_guardian_by_phone(p_phone text)",
@@ -1722,6 +1724,8 @@ describe("SECURITY DEFINER inventory", () => {
     ]);
     // Added by 0158 (#489): pinned, callable by the app, read-only (ids only).
     expect(r.filter((x) => /^app_discount_requests_closed_here\(/.test(x.name)).map((f) => [f.config, f.app, f.volatility])).toEqual([[pinned, true, "s"]]);
+    // Added by 0165 (#429): pinned, callable by the app, writing (volatile).
+    expect(r.filter((x) => x.name.startsWith("app_enrolment_end_manual(")).map((f) => [f.config, f.app, f.volatility])).toEqual([[pinned, true, "v"]]);
     // Added by 0124 (#361): pinned, callable by the app; the limiter and its cleanup write. The
     // recipient read is volatile since 0130 (#370 AC3): it locks the login's row (FOR SHARE).
     expect(

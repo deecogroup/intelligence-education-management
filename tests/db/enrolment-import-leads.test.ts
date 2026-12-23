@@ -164,7 +164,7 @@ describe("enrolment import moves leads (#271)", () => {
     const seen = await rolledBack(async (d, q) => {
       const { jobId } = await commitEnrolment(d);
       // A person ends the enrolment, then moves the lead to another stage.
-      await q(sql`update enrolment set status = 'finished' where import_job_id = ${jobId}`);
+      await q(sql`select app_enrolment_end_manual(id, 'finished') from enrolment where import_job_id = ${jobId}`);
       await q(sql`select app_lead_move(${seedLead.studentId}::uuid, 'lost'::text, 'other'::text, null::text)`);
       const eventsBefore = (await stageEvents(q)).length;
       const result = await undoImport(d, owner, { jobId });

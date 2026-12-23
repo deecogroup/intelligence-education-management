@@ -18,6 +18,7 @@ import { CLEAR_0121, DOWN_0121, REAPPLY_0121, ROLLBACK_0121, UP_0121 } from "./r
 import { REAPPLY_0119, ROLLBACK_0119 } from "./rollback-0119";
 import { REAPPLY_0120, ROLLBACK_0120 } from "./rollback-0120";
 import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -292,7 +293,7 @@ describe("idempotency (#182 AC3)", () => {
       const second = await recalc(tx, month);
       const rowsAfter = await rows<{ n: number }>(tx, sql`select count(*)::int as n from active_student_count where month = ${month}::date`);
       // A backfill after a correction: the enrolment was a mistake.
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${e}`);
+      await tx.execute(endEnrolment(e, "cancelled"));
       const third = await recalc(tx, month);
       const fourth = await recalc(tx, month);
       return { before, first, second, rowsAfter: rowsAfter[0].n, third, fourth, last: await stored(tx, month) };

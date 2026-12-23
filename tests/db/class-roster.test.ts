@@ -19,6 +19,7 @@ import { todayIn } from "@/lib/format/date";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { keepClassSessionsAhead } from "./session-time";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -150,7 +151,7 @@ describe("candidates (AC1)", () => {
       await place(tx, C1.id, inOther); // open row in another class
       await place(tx, C1.id, leftOther, "2026-11-02");
       await tx.execute(sql`update class_enrolment set left_on = '2026-11-20' where enrolment_id = ${leftOther.id}`);
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${cancelled.id}`);
+      await tx.execute(endEnrolment(cancelled.id, "cancelled"));
       await as(tx, manager());
       const all = await listRosterCandidates(tx, manager(), { classId });
       const folded = await listRosterCandidates(tx, manager(), { classId, q: "nguyen thi anh" });
@@ -476,7 +477,7 @@ describe("permissions (AC6)", () => {
   it("an enrolment of another course or not active: 422", async () => {
     const out = await rolledBack(owner(), async (tx) => {
       const [otherCourse, finished] = [...(await enrolled(tx, 1, { courseId: b1Course.id })), ...(await enrolled(tx, 1))];
-      await tx.execute(sql`update enrolment set status = 'finished' where id = ${finished.id}`);
+      await tx.execute(endEnrolment(finished.id, "finished"));
       await openEnded(tx, C1.id);
       return Promise.all([
         addStudentsToClass({ tx }, owner(), { classId: C1.id, enrolmentIds: [otherCourse.id], joinedOn: TODAY }),

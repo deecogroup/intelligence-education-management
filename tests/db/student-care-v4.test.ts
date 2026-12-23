@@ -17,6 +17,7 @@ import { SEED_TAUGHT_BEFORE, SEED_TENANTS } from "../../scripts/db/seed-data.mts
 import { moveSessionToNow, scheduledSessionAhead } from "./session-time";
 import { CLEAR_0063, DOWN_0063, UP_0063 } from "./rollback-0063";
 import { ROLLBACK_0132 } from "./rollback-0132";
+import { endEnrolment, whileEnded } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -385,10 +386,8 @@ describe("renewed by the next enrolment (#127 AC4; trigger enrolment_renewal_mat
       const out: Record<string, string> = {};
       const f1 = await attempt(tx, link(other.enrolmentId));
       out.otherStudent = f1 === "ok" ? "ok" : String(f1.constraint ?? f1.code);
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${later.enrolmentId}`);
-      const f2 = await attempt(tx, link(later.enrolmentId));
+      const f2 = await whileEnded(tx, later.enrolmentId, "cancelled", (sp) => attempt(sp, link(later.enrolmentId)));
       out.cancelled = f2 === "ok" ? "ok" : String(f2.constraint);
-      await tx.execute(sql`update enrolment set status = 'active' where id = ${later.enrolmentId}`);
       await as(tx, ctx("sales", [B1, B2])); // sales of both branches
       const f3 = await attempt(tx, link(later.enrolmentId));
       out.salesLater = f3 === "ok" ? "ok" : String(f3.constraint);
@@ -415,7 +414,7 @@ describe("renewed by the next enrolment (#127 AC4; trigger enrolment_renewal_mat
       const s = await dueAtB1(tx);
       const n = await enrol(tx, B1, OTHER_COURSE.id, 10, s.studentId);
       await matchNow(tx);
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${n.enrolmentId}`);
+      await tx.execute(endEnrolment(n.enrolmentId, "cancelled"));
       await as(tx, SYSTEM);
       const changes = (await sync(tx)).filter((c) => c.renewal_id === s.renewalId).map((c) => c.change).sort();
       await as(tx, ctx("owner"));
@@ -453,7 +452,7 @@ describe("the sync re-matches open renewals (review of #275: deferred trigger an
       await matchNow(tx);
       const n2 = await enrol(tx, B1, OTHER_COURSE.id, 10, s.studentId); // matches nothing: the renewal is renewed
       await matchNow(tx);
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${n1.enrolmentId}`);
+      await tx.execute(endEnrolment(n1.enrolmentId, "cancelled"));
       await as(tx, SYSTEM);
       const changes = (await sync(tx)).filter((c) => c.renewal_id === s.renewalId).map((c) => c.change);
       await as(tx, ctx("owner"));

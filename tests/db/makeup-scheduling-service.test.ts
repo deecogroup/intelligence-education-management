@@ -33,6 +33,7 @@ import type { JobSender } from "@/lib/messaging/queue/jobs";
 import type { DeliverPayload } from "@/lib/messaging/queue/queues";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -665,7 +666,7 @@ describe("a separate make-up lesson (AC3)", () => {
       const room = await one<{ id: string }>(tx, sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, ${`Phòng riêng ${tag()}`}, 5) returning id::text`);
       await as(tx, owner());
       await tx.execute(sql`update class_enrolment set left_on = current_date - 1 where enrolment_id = ${k.enrolmentId} and left_on is null`);
-      await tx.execute(sql`update enrolment set status = 'finished', end_date = current_date - 1 where id = ${k.enrolmentId}`);
+      await tx.execute(endEnrolment(k.enrolmentId, "finished", sql`current_date - 1`));
       const result = await schedule(tx, manager(), k, { kind: "separate", roomId: room.id, teacherId: T2.id, ...slot(4) });
       await as(tx, owner());
       return { result, credit: await credit(tx, k.creditId) };
@@ -692,7 +693,7 @@ describe("a separate make-up lesson (AC3)", () => {
                 ended = true;
                 await as(target, owner());
                 await target.execute(sql`update class_enrolment set left_on = current_date - 1 where enrolment_id = ${k.enrolmentId} and left_on is null`);
-                await target.execute(sql`update enrolment set status = 'finished', end_date = current_date - 1 where id = ${k.enrolmentId}`);
+                await target.execute(endEnrolment(k.enrolmentId, "finished", sql`current_date - 1`));
                 await as(target, manager());
               }
               return r;
