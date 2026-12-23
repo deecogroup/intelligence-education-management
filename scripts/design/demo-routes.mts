@@ -138,6 +138,8 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   (owner, branch manager, none open) and the alert item in the bell list. The real screens exist behind the flag and the
  *   demo workflow turns it on (the seed has open alerts, so /staff/settings/alerts, the panel on /staff/overview/money and
  *   the bell items on /staff/notifications are captured too); these pages are the reviewed design.
+ *   #317 `scripts/design/demo-pay-correction.mts`: the control that names the earlier approved line a pay correction fixes (dialog
+ *   "Thêm thưởng / khấu trừ") and the "Lương của tôi" empty state for accountants and HR (link to Bảng lương). Demo only.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
  *   build-demo.mts leaves one redirect page at /design/163/inbox for old links.)
  */
@@ -169,6 +171,15 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 414, path: "/design/414/owner-table", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/hr", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/manager", role: "owner", viewport: "phone" },
+  // #317 (demo only, the real app waits for the owner's OK): the "Dòng cần sửa" control of the "Thêm thưởng / khấu trừ" dialog
+  // and the My pay empty state for accountants and HR (the demo has no accountant login, so /teacher/pay is shown here).
+  { issue: 317, path: "/design/317/adjust-before", role: "owner", viewport: "desktop" },
+  { issue: 317, path: "/design/317/adjust-off", role: "owner", viewport: "desktop" },
+  { issue: 317, path: "/design/317/adjust-on", role: "owner", viewport: "desktop" },
+  { issue: 317, path: "/design/317/adjust-empty", role: "owner", viewport: "desktop" },
+  { issue: 317, path: "/design/317/adjust-error", role: "owner", viewport: "desktop" },
+  { issue: 317, path: "/design/317/pay-before", role: "owner", viewport: "phone" },
+  { issue: 317, path: "/design/317/pay-after", role: "owner", viewport: "phone" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */

@@ -1,0 +1,27 @@
+/* Design-only pages for #317: the correction line control and the My pay link for office roles. Extends consent.css,
+   alerts-shell.css and owner-alerts.css (same tokens); not part of the app. */
+.pc-teacher { min-height: 100vh; display: flex; flex-direction: column; }
+.pc-thead { background: var(--primary); color: #fff; }
+.pc-thead .in { max-width: 36rem; margin: 0 auto; display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; }
+.pc-thead .logo { width: 2rem; height: 2rem; border-radius: .5rem; background: rgb(255 255 255 / .2); display: grid; place-items: center; }
+.pc-thead .name { flex: 1; font-weight: 600; }
+.pc-thead .avatar { width: 2rem; height: 2rem; border-radius: 999px; background: #fff; color: var(--primary); display: grid; place-items: center; font-weight: 700; }
+.pc-main { flex: 1; width: 100%; max-width: 36rem; margin: 0 auto; padding: 1rem 1rem 6rem; display: flex; flex-direction: column; gap: 1rem; }
+.pc-empty { border: 1px dashed var(--input); border-radius: calc(var(--radius) + 4px); padding: 2.5rem 1.5rem; display: flex; flex-direction: column; align-items: center; gap: .75rem; text-align: center; text-wrap: balance; }
+.pc-empty .ico { width: 3rem; height: 3rem; border-radius: 999px; background: var(--muted); display: grid; place-items: center; color: var(--muted-fg); }
+.pc-empty h2 { font-size: 1rem; }
+.pc-nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--border); }
+.pc-nav .in { max-width: 36rem; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
+.pc-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .125rem; min-height: 3.5rem; font-size: .75rem; color: var(--muted-fg); text-decoration: none; }
+.pc-nav a[aria-current] { color: var(--primary); font-weight: 600; }
+.pc-before-tag { align-self: flex-start; border-radius: 999px; background: var(--muted); color: var(--muted-fg); font-size: .75rem; font-weight: 700; padding: .1rem .6rem; }
+/* Correction control */
+.pc-corr { display: flex; flex-direction: column; gap: .75rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+.pc-corr .opt { align-items: flex-start; padding: .5rem .75rem; min-height: var(--touch); }
+.pc-corr .opt input { margin-top: .2rem; flex: none; }
+.pc-corr-body { display: none; flex-direction: column; gap: .75rem; }
+.pc-corr:has(input[type="checkbox"]:checked) .pc-corr-body { display: flex; }
+.pc-corr select.input[disabled] { background: var(--muted); color: var(--muted-fg); }
+.pc-picked { border-left: 3px solid var(--primary); background: var(--accent); border-radius: 0 var(--radius) var(--radius) 0; padding: .5rem .75rem; font-size: .875rem; }
+.pc-back { display: grid; gap: .5rem; }
+@media (min-width: 861px) { .pc-main { max-width: 62.5rem; } .pc-thead .in, .pc-nav .in { max-width: 62.5rem; } .pc-empty { padding: 4rem 1.5rem; } }
