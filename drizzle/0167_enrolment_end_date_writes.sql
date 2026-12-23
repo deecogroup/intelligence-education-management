@@ -1,0 +1,20 @@
+-- ===== #570 =======================================================================================
+-- enrolment.end_date is changed by database functions only (follow-up of #429; defaults row 320;
+-- architecture.md section 4 "Migrated: enrolment end date writes (#570)"). Tag
+-- 0167_enrolment_end_date_writes, after 0165_enrolment_status_writes (#429).
+-- No generated part: src/db/schema.ts does not change (snapshot 0167_snapshot.json is the previous
+-- one with a new id, chained after it).
+--
+-- 0016 granted iem_app UPDATE (end_date). The roster check (enrolment_roster_closed, 0129) fires on a
+-- status update only, so the app role could move the end date of an ended enrolment to before the
+-- last day of its class places without being refused. No code writes end_date, so the grant goes.
+-- The writers left set the status in the same statement, so the check always runs:
+-- app_enrolment_end (0050, 0137; internal) and app_enrolment_end_manual (0165), which also corrects
+-- the end date of an ended enrolment (same status, another date).
+--
+-- The app keeps UPDATE on start_date, version and updated_at, and end_date on INSERT (imports, new
+-- enrolments). Changing the end date of an ACTIVE enrolment has no path now and no screen needs one
+-- yet; the feature that adds it adds a function here.
+--
+-- Rollback: drizzle/down/0167_enrolment_end_date_writes.sql. Never refuses (no data).
+REVOKE UPDATE (end_date) ON enrolment FROM iem_app;
