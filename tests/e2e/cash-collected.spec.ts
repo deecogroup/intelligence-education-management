@@ -154,6 +154,7 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
     // each (READ COMMITTED), so a payment that another worker's spec records between two of them makes one render
     // differ from the next by that payment (#588; the phone and desktop runs share the center). Each attempt
     // is a fresh render; a figure that never adds up still fails once the attempts run out.
+    // The app fix in #594 will remove this toPass.
     await expect(async () => {
       await page.goto(reportUrl(baseURL));
       await expect(page.locator('[data-testid^="cash-bar-collected-"]')).toHaveCount(6);
@@ -181,7 +182,7 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
         const courses = await page.locator('[data-testid^="cash-course-"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
         expect(courses.reduce((n, l) => n + amountOf(l), 0)).toBe(await kpi("collected"));
       }
-    }).toPass({ timeout: 30_000 });
+    }).toPass({ timeout: 15_000 });
     // Branch comparison only for a reader of more than one branch.
     await expect(page.getByTestId("cash-chart-branches")).toHaveCount(branchCount(role) > 1 ? 1 : 0);
     await noOverflow(page);
