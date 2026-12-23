@@ -2,7 +2,7 @@
 // session guests and class change notices"; defaults rows 414-416). One `schedule_change` row of kind
 // `class_update` per save that changed the teacher, room, weekly timetable or start date, with
 // `notify_families` = staff ticked the box AND a message can go out. The notice job turns the ticked
-// ones into messages (app_schedule_notice_collect, 0166); nothing is sent from here, so an undo
+// ones into messages (app_schedule_notice_collect, 0168); nothing is sent from here, so an undo
 // within the combining window sends nothing. Consent, quiet hours and approval stay the worker's.
 import { sql } from "drizzle-orm";
 import { scheduleChange, type ScheduleChangePatternSlot, type Tx } from "@/db";

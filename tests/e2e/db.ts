@@ -3882,13 +3882,6 @@ export async function deleteEnrolmentsInCourse(t: SeedCenter, courseId: string):
   });
 }
 
-/** Sets the end date of an enrolment (a course of sessions has none until one is recorded). */
-export async function setEnrolmentEndDate(t: SeedCenter, enrolmentId: string, endDate: string): Promise<void> {
-  await asOwner(t, async (tx) => {
-    await tx.execute(sql`update enrolment set end_date = ${endDate}::date where id = ${enrolmentId}`);
-  });
-}
-
 /** The kind and window of a promotion by exact name. */
 export async function promotionKindOf(t: SeedCenter, name: string): Promise<{ id: string; kind: string; renewal_window_days: number | null; status: string } | null> {
   return asOwner(t, async (tx) => {

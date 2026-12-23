@@ -3938,7 +3938,7 @@ export const substitution = pgTable(
  * What a one-off schedule change did (#101): `replacement` is the session added for a cancelled one;
  * `substitute` (#106, migration 0115): the session's substitute was assigned, changed or removed
  * (`previous_teacher_id` = the substitute before, `teacher_id` = the substitute after, NULL = none);
- * `class_update` (#399, migration 0166): a class save changed the class teacher, room, weekly
+ * `class_update` (#399, migration 0168): a class save changed the class teacher, room, weekly
  * timetable or start date. One row per save, about the class and never a session.
  */
 export const SCHEDULE_CHANGE_KINDS = ["moved", "cancelled", "added", "replacement", "substitute", "class_update"] as const;
@@ -3959,7 +3959,7 @@ export const MANUAL_SCHEDULE_CHANGE_REASON_CODES = [
  */
 export const SCHEDULE_CHANGE_REASON_CODES = [...MANUAL_SCHEDULE_CHANGE_REASON_CODES, "closure_removed"] as const;
 export type ScheduleChangeReasonCode = (typeof SCHEDULE_CHANGE_REASON_CODES)[number];
-/** One weekly slot as a `class_update` row keeps it (0166): ISO weekday, local `HH:mm`; ordered by weekday, start. */
+/** One weekly slot as a `class_update` row keeps it (0168): ISO weekday, local `HH:mm`; ordered by weekday, start. */
 export type ScheduleChangePatternSlot = { weekday: number; startTime: string; endTime: string };
 
 
@@ -4010,7 +4010,7 @@ export const scheduleChange = pgTable(
      */
     holidayId: uuid("holiday_id"),
     /**
-     * Kind `class_update` only (0166, #399), NULL for every other kind: the class's start date and
+     * Kind `class_update` only (0168, #399), NULL for every other kind: the class's start date and
      * weekly timetable before and after the save (room and teacher use the columns above). Snapshots,
      * checked on insert against the class as it now is.
      */
@@ -4088,7 +4088,7 @@ export const scheduleChange = pgTable(
           end
           and (${t.kind} = 'replacement') = (${t.replacesChangeId} is not null)`,
     ),
-    // class_update (0166): both states in full, and something differs; the other kinds have none of it.
+    // class_update (0168): both states in full, and something differs; the other kinds have none of it.
     check(
       "schedule_change_class_update_check",
       sql`case when ${t.kind} = 'class_update'
@@ -4125,7 +4125,7 @@ export const scheduleNotice = pgTable(
       .references(() => tenant.id, { onDelete: "cascade" }),
     branchId: uuid("branch_id").notNull(),
     /**
-     * Set for a notice about a class (its `class_update` rows, 0166, #399); NULL for one about
+     * Set for a notice about a class (its `class_update` rows, 0168, #399); NULL for one about
      * sessions. The two never mix: a class save gives its own message, and "a later notice carries
      * an unsent earlier one" compares notices of the same class, or of sessions, only.
      */

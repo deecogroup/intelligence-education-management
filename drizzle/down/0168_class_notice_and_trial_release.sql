@@ -1,4 +1,4 @@
--- Rollback of 0166_class_notice_and_trial_release (#399). Applied by `pnpm db:rollback` as the owner
+-- Rollback of 0168_class_notice_and_trial_release (#399). Applied by `pnpm db:rollback` as the owner
 -- role. Refuses while schedule_change holds a `class_update` row (the change history is never
 -- rewritten by a rollback; an owner decision to remove them by hand first, with their notices). Then
 -- restores 0163's app_schedule_notice_student_items, 0133's _obsolete and _collect and 0115's guard
@@ -9,7 +9,7 @@ ALTER TABLE "schedule_change" NO FORCE ROW LEVEL SECURITY;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "schedule_change" WHERE "kind" = 'class_update') THEN
-    RAISE EXCEPTION 'schedule_change has class_update rows; remove them by hand before rolling back 0166';
+    RAISE EXCEPTION 'schedule_change has class_update rows; remove them by hand before rolling back 0168';
   END IF;
 END $$;
 ALTER TABLE "schedule_change" FORCE ROW LEVEL SECURITY;

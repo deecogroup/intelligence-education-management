@@ -2,7 +2,7 @@
 // guests and class change notices"; defaults rows 316, 412, 413): students on a booked make-up and
 // leads on a trial lesson. When the session is cancelled, moved to another local day, or replaced by
 // a regeneration of the class's timetable, their bookings are undone by the database in the same
-// transaction (class_session_makeup_release, 0132; class_session_trial_release, 0166). This file
+// transaction (class_session_makeup_release, 0132; class_session_trial_release, 0168). This file
 // names them for the staff, before (the confirm dialog) and after (the result); no message is sent
 // to them, staff call the family.
 // - Read under the caller's own row security, by those who may change the class (owner, branch

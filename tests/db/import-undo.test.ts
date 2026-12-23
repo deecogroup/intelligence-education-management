@@ -17,6 +17,7 @@ import { withTenant } from "@/db/tenant";
 import { recordConsent, removeGuardian, updateGuardian, updateStudent } from "@/features/students/service";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -365,7 +366,7 @@ beforeAll(async () => {
   );
   await withTenant(
     sales,
-    (tx) => tx.execute(sql`update enrolment set end_date = '2025-06-30', version = version + 1 where id = ${e2.enrolmentIds[0]}`),
+    (tx) => tx.execute(endEnrolment(e2.enrolmentIds[0], "finished", "2025-06-30")),
     app.db,
   );
   const [cls] = await withTenant(

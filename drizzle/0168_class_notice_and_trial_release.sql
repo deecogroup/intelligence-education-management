@@ -1,9 +1,9 @@
 -- ===== #399 items 1 and 7 =======================================================================
 -- Guests of a moved, cancelled or re-planned session, and "tell the families" on a class save (slice
 -- C; owner decisions of 2026-12-23 on #399; defaults rows 316, 412-416; architecture.md section 4
--- "Migrated: session guests and class change notices (#399)"). Journal idx 132 (`when`
--- 1798160000000), tag 0166_class_notice_and_trial_release, after 0165 (#429, idx 131; snapshot chained
--- after 0165's).
+-- "Migrated: session guests and class change notices (#399)"). Journal idx 133 (`when`
+-- 1798320000000), tag 0168_class_notice_and_trial_release, after 0167 (#570, idx 132; snapshot chained
+-- after 0167's).
 --
 -- Generated part (drizzle-kit, from src/db/schema.ts): schedule_change kind `class_update` with its
 -- columns (start date and weekly timetable before and after, notify_families, notify_student_count)
@@ -21,7 +21,7 @@
 -- unchanged: a class item has the shape of a session item, and the marks look rows up by session.
 -- No new table, policy, definer or audit action.
 --
--- Rollback: drizzle/down/0166_class_notice_and_trial_release.sql. Refuses while a `class_update` row
+-- Rollback: drizzle/down/0168_class_notice_and_trial_release.sql. Refuses while a `class_update` row
 -- exists (the log is never rewritten by a rollback). Deploy the previous app first.
 
 ALTER TABLE "schedule_change" DROP CONSTRAINT "schedule_change_kind_check";--> statement-breakpoint
@@ -133,7 +133,7 @@ DECLARE
   s record;
   v_ok boolean;
 BEGIN
-  -- 0166 (#399): a class save. About the class as it now is, under the caller's row security, and
+  -- 0168 (#399): a class save. About the class as it now is, under the caller's row security, and
   -- never about a session (what differs from before is schedule_change_class_update_check's).
   IF NEW.kind = 'class_update' THEN
     IF NEW.class_session_id IS NOT NULL OR NOT EXISTS (
@@ -294,7 +294,7 @@ $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION app_schedule_notice_class_item(uuid, uuid, timestamptz) FROM PUBLIC;
 --> statement-breakpoint
--- 0163's, verbatim but for the lines marked 0166.
+-- 0163's, verbatim but for the lines marked 0168.
 CREATE OR REPLACE FUNCTION app_schedule_notice_student_items(p_notice_id uuid, p_student_id uuid, p_at timestamptz)
   RETURNS TABLE (class_session_id uuid, class_id uuid, kind text,
                  previous_starts_at timestamptz, previous_ends_at timestamptz, previous_room_id uuid,
@@ -307,7 +307,7 @@ CREATE OR REPLACE FUNCTION app_schedule_notice_student_items(p_notice_id uuid, p
            public.app_setting_int('messaging.schedule_change_horizon_days', 60, 1, 365) AS horizon
       FROM public.schedule_notice sn
       JOIN public.tenant t ON t.id = sn.tenant_id
-     WHERE sn.tenant_id = public.app_current_tenant_id() AND sn.id = p_notice_id AND sn.class_id IS NULL -- 0166
+     WHERE sn.tenant_id = public.app_current_tenant_id() AND sn.id = p_notice_id AND sn.class_id IS NULL -- 0168
        AND p_student_id IS NOT NULL AND p_at IS NOT NULL
   ), told AS (
     SELECT DISTINCT x.related_id AS notice_id
@@ -315,13 +315,13 @@ CREATE OR REPLACE FUNCTION app_schedule_notice_student_items(p_notice_id uuid, p
         ON x.tenant_id = n.tenant_id AND x.student_id = p_student_id AND x.branch_id = n.branch_id
        AND x.message_type = 'schedule_change' AND x.related_type = 'schedule_notice'
        AND x.status IN ('sending', 'sent')
-       -- 0166: this notice is not "told" by its message to another recipient of the same family
+       -- 0168: this notice is not "told" by its message to another recipient of the same family
        -- (two guardians: the second one's message was cancelled as if nothing were left to say).
        AND x.related_id <> n.id
   ), carried AS (
     SELECT m.id AS notice_id
       FROM n JOIN public.schedule_notice m
-        ON m.tenant_id = n.tenant_id AND m.branch_id = n.branch_id AND m.class_id IS NULL -- 0166
+        ON m.tenant_id = n.tenant_id AND m.branch_id = n.branch_id AND m.class_id IS NULL -- 0168
        AND (m.formed_at, m.id) < (n.formed_at, n.id)
        AND m.formed_at > p_at - pg_catalog.make_interval(days => n.horizon)
      WHERE EXISTS (SELECT 1 FROM public.message x
@@ -441,7 +441,7 @@ CREATE OR REPLACE FUNCTION app_schedule_notice_student_items(p_notice_id uuid, p
                 ((CASE WHEN p.a_exists THEN p.a_start ELSE p.b_start END) AT TIME ZONE n.time_zone)::date))
    ORDER BY LEAST(CASE WHEN p.b_exists THEN p.b_start END, CASE WHEN p.a_exists THEN p.a_start END), p.session_id)
   UNION ALL
-  -- 0166 (#399): a notice about a class has one item, named by the first lesson it applies to.
+  -- 0168 (#399): a notice about a class has one item, named by the first lesson it applies to.
   SELECT i.class_session_id, i.class_id, i.kind, NULL::timestamptz, NULL::timestamptz, i.previous_room_id,
          i.starts_at, i.ends_at, i.room_id
     FROM public.app_schedule_notice_class_item(p_notice_id, p_student_id, p_at) i
@@ -464,7 +464,7 @@ CREATE OR REPLACE FUNCTION app_schedule_notice_obsolete(p_notice_id uuid, p_stud
             WHERE n.tenant_id = public.app_current_tenant_id() AND n.id = p_notice_id)
          OR NOT EXISTS (SELECT 1 FROM public.app_schedule_notice_student_items(p_notice_id, p_student_id, p_at)) $$;
 --> statement-breakpoint
--- 0133's, verbatim but for the lines marked 0166 and v_class: a class save staff asked to announce
+-- 0133's, verbatim but for the lines marked 0168 and v_class: a class save staff asked to announce
 -- makes a notice of its own per person and class; the others are never gathered.
 CREATE OR REPLACE FUNCTION app_schedule_notice_collect(p_at timestamptz DEFAULT now())
   RETURNS TABLE (notice_id uuid, branch_id uuid, student_id uuid)
@@ -477,7 +477,7 @@ DECLARE
   v_window interval;
   v_branch uuid;
   v_by uuid;
-  v_class uuid; -- 0166: the class of a class save, NULL for session changes
+  v_class uuid; -- 0168: the class of a class save, NULL for session changes
   v_first timestamptz;
   v_notice uuid;
 BEGIN
@@ -502,7 +502,7 @@ BEGIN
       FROM public.schedule_change c
      WHERE c.tenant_id = v_tenant
        AND c.changed_at > p_at - interval '1 day' AND c.changed_at <= p_at
-       AND (c.class_session_id IS NOT NULL OR (c.kind = 'class_update' AND c.notify_families)) -- 0166
+       AND (c.class_session_id IS NOT NULL OR (c.kind = 'class_update' AND c.notify_families)) -- 0168
        AND NOT EXISTS (SELECT 1 FROM public.schedule_notice_change l
                         WHERE l.tenant_id = v_tenant AND l.schedule_change_id = c.id)
      GROUP BY 1, 2, 3
@@ -521,7 +521,7 @@ BEGIN
      WHERE c.tenant_id = v_tenant AND c.branch_id = v_branch AND c.changed_by IS NOT DISTINCT FROM v_by
        AND (CASE WHEN c.kind = 'class_update' THEN c.class_id END) IS NOT DISTINCT FROM v_class
        AND c.changed_at >= v_first AND c.changed_at < v_first + v_window AND c.changed_at <= p_at
-       AND (c.class_session_id IS NOT NULL OR (c.kind = 'class_update' AND c.notify_families)) -- 0166
+       AND (c.class_session_id IS NOT NULL OR (c.kind = 'class_update' AND c.notify_families)) -- 0168
        AND NOT EXISTS (SELECT 1 FROM public.schedule_notice_change x
                         WHERE x.tenant_id = v_tenant AND x.schedule_change_id = c.id);
 

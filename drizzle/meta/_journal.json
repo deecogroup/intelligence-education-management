@@ -929,8 +929,15 @@
     {
       "idx": 132,
       "version": "7",
-      "when": 1798160000000,
-      "tag": "0166_class_notice_and_trial_release",
+      "when": 1798240000000,
+      "tag": "0167_enrolment_end_date_writes",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1798320000000,
+      "tag": "0168_class_notice_and_trial_release",
       "breakpoints": true
     }
   ]

@@ -1,4 +1,4 @@
-// Session guests and class change notices (issue #399 items 1 and 7, migration 0166; owner decisions
+// Session guests and class change notices (issue #399 items 1 and 7, migration 0168; owner decisions
 // of 2026-12-23; defaults rows 316, 412-416). Item 1: a session that is cancelled, moved to another
 // day or replaced by a regeneration undoes its booked make-ups and trial places; the services name
 // those guests before and after, nobody messages them, a same-day change keeps them. Item 7: one
@@ -24,7 +24,8 @@ import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0164, DOWN_0164 } from "./rollback-0164";
 import { DOWN_0165, REAPPLY_0165, ROLLBACK_0165, UP_0165 } from "./rollback-0165";
-import { CLEAR_0166, DOWN_0166, REAPPLY_0166, ROLLBACK_0166 } from "./rollback-0166";
+import { DOWN_0167, REAPPLY_0167, ROLLBACK_0167, UP_0167 } from "./rollback-0167";
+import { CLEAR_0168, DOWN_0168, REAPPLY_0168, ROLLBACK_0168 } from "./rollback-0168";
 
 const flag = vi.hoisted(() => ({ on: true }));
 vi.mock("@/lib/messaging/schedule-messages-flag", () => ({ scheduleMessagesEnabled: () => flag.on }));
@@ -782,11 +783,13 @@ describe("two guardians of one student (found while building #399)", () => {
 });
 
 // ===== Rollback ==================================================================================
-describe("rollback of 0166 (drizzle/down/0166_class_notice_and_trial_release.sql)", () => {
+describe("rollback of 0168 (drizzle/down/0168_class_notice_and_trial_release.sql)", () => {
   it("refuses while a class save is logged; cleared, it goes down and comes back; chained newest first", async () => {
-    expect(ROLLBACK_0166).toBe(`${CLEAR_0166}\n${DOWN_0166}`);
-    expect(ROLLBACK_0165).toBe(`${ROLLBACK_0166}\n${DOWN_0165}`);
-    expect(REAPPLY_0165).toBe(`${UP_0165}\n${REAPPLY_0166}`);
+    expect(ROLLBACK_0168).toBe(`${CLEAR_0168}\n${DOWN_0168}`);
+    expect(ROLLBACK_0167).toBe(`${ROLLBACK_0168}\n${DOWN_0167}`);
+    expect(REAPPLY_0167).toBe(`${UP_0167}\n${REAPPLY_0168}`);
+    expect(ROLLBACK_0165).toBe(`${ROLLBACK_0167}\n${DOWN_0165}`);
+    expect(REAPPLY_0165).toBe(`${UP_0165}\n${REAPPLY_0167}`);
     expect(ROLLBACK_0164).toBe(`${ROLLBACK_0165}\n${DOWN_0164}`);
     const r = await rolledBack(
       owner,
@@ -804,11 +807,11 @@ describe("rollback of 0166 (drizzle/down/0166_class_notice_and_trial_release.sql
                        (select bool_and(relrowsecurity and relforcerowsecurity) from pg_class where relname in ('schedule_change', 'schedule_notice', 'message')) as forced`,
           );
         const refusal = await tx
-          .transaction(async (sp) => void (await sp.execute(sql.raw(DOWN_0166))))
+          .transaction(async (sp) => void (await sp.execute(sql.raw(DOWN_0168))))
           .then(() => "accepted", (e: { cause?: { message: string } }) => e.cause?.message ?? String(e));
-        await tx.execute(sql.raw(ROLLBACK_0166));
+        await tx.execute(sql.raw(ROLLBACK_0168));
         const down = await state();
-        await tx.execute(sql.raw(REAPPLY_0166));
+        await tx.execute(sql.raw(REAPPLY_0168));
         return { refusal, down, up: await state() };
       },
       own.db,

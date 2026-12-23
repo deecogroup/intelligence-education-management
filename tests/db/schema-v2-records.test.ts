@@ -149,7 +149,7 @@ describe("schema v2 part 1 tables", () => {
     }
   });
 
-  it("enrolment is updatable only in start and end dates and bookkeeping columns, not status (0165)", async () => {
+  it("enrolment is updatable only in the start date and bookkeeping columns, not status (0165) or end date (0167)", async () => {
     const r = await withTenant(
       ctx("owner"),
       (tx) =>
@@ -161,7 +161,7 @@ describe("schema v2 part 1 tables", () => {
         ),
       app.db,
     );
-    expect(r.map((x) => x.column_name)).toEqual(["end_date", "start_date", "updated_at", "version"]);
+    expect(r.map((x) => x.column_name)).toEqual(["start_date", "updated_at", "version"]);
   });
 });
 
