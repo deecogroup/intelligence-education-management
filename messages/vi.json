@@ -2233,6 +2233,8 @@
       "chooseLater": "Chưa chọn",
       "laterHint": "Có thể để trống đến khi xác nhận mở lớp.",
       "statusUnscheduledHint": "Lớp chưa xếp lịch chỉ chuyển sang “Đã mở lớp” sau khi xác nhận mở lớp ở tab “Danh sách chờ”.",
+      "previewRetryText": "Chưa kiểm tra được thay đổi này ảnh hưởng đến ai nên chưa lưu được. Vui lòng thử lại.",
+      "previewRetry": "Thử lại",
       "notifyTitle": "Thông báo cho phụ huynh/học viên",
       "notifyLabel": "Thông báo cho phụ huynh/học viên",
       "notifyBody": "Gửi tin nhắn báo {changes} cho {count} học viên đã ghi danh và phụ huynh của học viên. Chỉ gửi cho người đã đồng ý nhận tin ({consented} học viên).",
@@ -2391,6 +2393,7 @@
           "slot": "{weekday}, {time}",
           "notified": "Đã thông báo",
           "notNotified": "Chưa thông báo",
+          "notifiedNobody": "Chưa có phụ huynh hoặc học viên nào đồng ý nhận tin nên không có tin nhắn nào được gửi.",
           "notifiedCount": "Tin nhắn gửi cho {count} học viên và phụ huynh đã đồng ý nhận tin"
         }
       },

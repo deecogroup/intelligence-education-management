@@ -629,6 +629,21 @@ describe("telling the families about a class save (item 7)", () => {
     expect(r.log).toHaveLength(1);
   });
 
+  it("an open class with only past sessions: the box is blocked (no lesson to come) and a tick is recorded as not notified", async () => {
+    const r = await rolledBack(owner, async (tx) => {
+      const c = await makeClass(tx);
+      await enrolled(tx, c);
+      await as(tx, owner);
+      await tx.execute(sql`update class_session set starts_at = now() - interval '30 days' + sequence_no * interval '1 day', ends_at = now() - interval '30 days' + sequence_no * interval '1 day' + interval '90 minutes', room_id = null, teacher_id = null where class_id = ${c.id}`);
+      const preview = ok<ClassClashPreview>(await previewClassClashes(tx, bm, previewOf(await editOf(tx, c, { roomId: R2.id })), new Date())).notice;
+      const saved = await save(tx, c, { roomId: R2.id, notifyFamilies: true });
+      return { preview, saved, log: await classRows(tx, c.id) };
+    });
+    expect(r.preview).toMatchObject({ available: false, blocked: "no_lessons", defaultOn: false });
+    expect(r.saved.familiesNotified).toBe(false);
+    expect(r.log.map((l) => l.notify_families)).toEqual([false]);
+  });
+
   it("once a session is taught, the timetable is locked (nothing logged) and a room change can still be told", async () => {
     const r = await rolledBack(owner, async (tx) => {
       const c = await makeClass(tx);

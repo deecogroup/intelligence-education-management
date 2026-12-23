@@ -171,7 +171,7 @@ test("moving to another day and cancelling a session name the one-day guests, un
 });
 
 /** A class with sessions on Wednesdays and Fridays from 1 January of the year (a Wednesday in 2031 and 2059). */
-async function createClass(page: Page, baseURL: string | undefined, info: TestInfo): Promise<string> {
+async function createClass(page: Page, baseURL: string | undefined, info: TestInfo, times: [string, string] = ["18:00", "19:30"]): Promise<string> {
   const year = isDesktop(info) ? 2031 : 2059;
   const code = `E2E-SG-F${tag(info)}-${Date.now().toString(36)}`.slice(0, 30);
   created.push(code);
@@ -184,8 +184,8 @@ async function createClass(page: Page, baseURL: string | undefined, info: TestIn
   await dialog.getByLabel("Ngày khai giảng").fill(isoToDmy(`${year}-01-01`));
   const slot1 = dialog.getByRole("group", { name: "Khung giờ 1" });
   await pick(page, slot1, "Thứ", "Thứ Tư");
-  await slot1.getByLabel("Giờ bắt đầu").fill("18:00");
-  await slot1.getByLabel("Giờ kết thúc").fill("19:30");
+  await slot1.getByLabel("Giờ bắt đầu").fill(times[0]);
+  await slot1.getByLabel("Giờ kết thúc").fill(times[1]);
   await pick(page, dialog, "Giáo viên", T1.fullName);
   const room = rooms.find((r) => r.branchId === B1.id)!;
   await pick(page, dialog, "Phòng học", `${room.name} (${room.capacity} chỗ)`);
@@ -247,4 +247,26 @@ test("the class form offers the notice box for a room or teacher change, not for
   await expect(told).toContainText(`${current.name} → ${other.name}`);
   await noOverflow(page);
   await shot(page, info, "class-history");
+});
+
+test("Save waits for the families box: a fast save after a room change is not possible until the preview answers", async ({ page, baseURL }, info) => {
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  const code = await createClass(page, baseURL, info, ["20:00", "21:30"]); // another hour: no clash with the classes of the other tests
+  const dialog = page.getByRole("dialog");
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/classes"));
+  await page.getByRole("button", { name: `Sửa lớp học ${code}` }).first().click();
+  await expect(dialog.getByRole("heading", { name: new RegExp(code) })).toBeVisible();
+  // Slow every server action, so the preview answers well after the edit.
+  await page.route("**/*", async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  const current = rooms.find((r) => r.branchId === B1.id)!;
+  const other = rooms.find((r) => r.branchId === B1.id && r.id !== current.id)!;
+  await pick(page, dialog, "Phòng học", `${other.name} (${other.capacity} chỗ)`);
+  const save = dialog.getByRole("button", { name: "Lưu" });
+  await expect(save).toBeDisabled();
+  await expect(dialog.getByTestId("class-notice-box")).toBeVisible();
+  await expect(save).toBeEnabled();
+  await expect(dialog.getByRole("checkbox", { name: "Thông báo cho phụ huynh/học viên" })).toBeChecked();
 });

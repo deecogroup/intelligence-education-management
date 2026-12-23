@@ -1,10 +1,9 @@
 -- ===== #399 items 1 and 7 =======================================================================
 -- Guests of a moved, cancelled or re-planned session, and "tell the families" on a class save (slice
 -- C; owner decisions of 2026-12-23 on #399; defaults rows 316, 412-416; architecture.md section 4
--- "Migrated: session guests and class change notices (#399)"). Journal idx 131 (`when`
--- 1798160000000), tag 0166_class_notice_and_trial_release, after 0164_cancel_closure_link (#369, idx
--- 130; snapshot chained after 0164's). 0165 is held by #429: whichever lands second rechains (they
--- share no object).
+-- "Migrated: session guests and class change notices (#399)"). Journal idx 132 (`when`
+-- 1798160000000), tag 0166_class_notice_and_trial_release, after 0165 (#429, idx 131; snapshot chained
+-- after 0165's).
 --
 -- Generated part (drizzle-kit, from src/db/schema.ts): schedule_change kind `class_update` with its
 -- columns (start date and weekly timetable before and after, notify_families, notify_student_count)

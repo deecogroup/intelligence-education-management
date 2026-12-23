@@ -401,7 +401,7 @@ function EditorForm({
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
             {t("close")}
           </Button>
-          <Button type="submit" variant={kind === "cancel" ? "destructive" : "default"} disabled={pending || !ready || blocked}>
+          <Button type="submit" variant={kind === "cancel" ? "destructive" : "default"} disabled={pending || !ready || blocked || checking}>
             {pending ? t("saving") : submitLabel}
           </Button>
         </DialogFooter>

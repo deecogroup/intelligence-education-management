@@ -26,7 +26,7 @@
 // - Class detail (#38 AC6, AC8): the class and its sessions for whoever reads the class (404
 //   otherwise; a teacher: own classes, own sessions).
 // - No tuition figures anywhere on class screens. Defaults used: rows 24, 41, 86 and 87.
-import { and, asc, eq, inArray, isNotNull, isNull, or, gte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, gte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import {
@@ -734,6 +734,16 @@ export async function hasSessions(tx: Tx, ctx: PermissionContext, classId: strin
   return row !== undefined;
 }
 
+/** Whether a session still to come (not cancelled) exists: the only case where a class notice can name a lesson (#399). */
+export async function hasComingSessions(tx: Tx, ctx: PermissionContext, classId: string, now: Date): Promise<boolean> {
+  const [row] = await tx
+    .select({ one: sql<number>`1` })
+    .from(classSession)
+    .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, classId), gte(classSession.startsAt, now), ne(classSession.status, "cancelled")))
+    .limit(1);
+  return row !== undefined;
+}
+
 type UpdateField = "name" | "code" | "teacherId" | "roomId" | "startDate" | "maxSize" | "minToOpen" | "status" | "pattern";
 
 /**
@@ -877,7 +887,7 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
           previous: { teacherId: current.teacherId, roomId: current.roomId, startDate: current.startDate, slots: currentSlots },
           next: input,
           notify: input.notifyFamilies,
-          hasSessions: !unscheduled,
+          hasSessions: await hasComingSessions(sp, ctx, current.id, now),
           today,
         });
         familiesNotified = logged.notified;
@@ -1012,6 +1022,7 @@ export async function previewClassClashes(tx: Tx, ctx: PermissionContext, raw: u
     now,
   );
   const sessionsExist = await hasSessions(tx, ctx, current.id);
+  const comingExist = await hasComingSessions(tx, ctx, current.id, now);
   const extra: Extra = {
     guests: schedule && sessionsExist ? await listSessionGuests(tx, ctx, { classId: current.id }) : [],
     notice: await classNoticePreview(tx, ctx, {
@@ -1022,7 +1033,7 @@ export async function previewClassClashes(tx: Tx, ctx: PermissionContext, raw: u
         ...(patternChanged ? ["pattern"] : []),
         ...(input.startDate !== current.startDate ? ["startDate"] : []),
       ]),
-      hasSessions: sessionsExist,
+      hasSessions: comingExist,
       today: todayIn(timeZone, now),
     }),
   };

@@ -586,8 +586,9 @@ function ChangeHistory({ history, sessions, timeZone }: { history: ClassChangeHi
           </div>
         ))}
         <span className="flex flex-wrap items-center gap-2 pt-1" data-testid="class-update-notified" data-notified={u.notified}>
-          <Badge variant={u.notified ? "success" : "outline"}>{u.notified ? tc("notified") : tc("notNotified")}</Badge>
-          {u.notified && u.studentCount !== null && <span className="text-xs text-muted-foreground">{tc("notifiedCount", { count: u.studentCount })}</span>}
+          <Badge variant={u.notified && (u.studentCount ?? 0) > 0 ? "success" : "outline"}>{u.notified ? tc("notified") : tc("notNotified")}</Badge>
+          {u.notified && (u.studentCount ?? 0) > 0 && <span className="text-xs text-muted-foreground">{tc("notifiedCount", { count: u.studentCount ?? 0 })}</span>}
+          {u.notified && u.studentCount === 0 && <span className="text-xs text-muted-foreground">{tc("notifiedNobody")}</span>}
         </span>
       </div>
     );
