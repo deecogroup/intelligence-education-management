@@ -1181,6 +1181,21 @@ export const TENANT_SETTINGS = {
     nullable: false,
     default: 300,
   },
+  // Per portal account (a family's sign-in), not per staff user: #591, defaults row 418.
+  "limits.portal_receipt_download_max": {
+    kind: "integer",
+    unit: "count",
+    group: "support",
+    defaultsRow: 418,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [591],
+    db: null,
+    min: 5,
+    max: 10000,
+    nullable: false,
+    default: 60,
+  },
   // ----- Owner alerts (#161, ADR 0019; Settings → Cảnh báo, not on Center rules) ------------------
   // Defaults rows 388-389 (guesses). Thresholds are center-wide; the daily job compares them with the
   // measures in src/features/owner-alerts/rules.ts. Read by TypeScript only.
@@ -1433,7 +1448,7 @@ export const SETTING_KEYS = Object.keys(TENANT_SETTINGS) as [
 
 /**
  * The only settings the anonymous context (sign-in pages and the parent/student portal) may read
- * (#196, migration 0129, `app_setting_portal_readable()`; a DB test keeps the two lists equal).
+ * (#196, migrations 0129 and 0171, `app_setting_portal_readable()`; a DB test keeps the two lists equal).
  * Any other key read there finds no row and reads as its default: read it in a staff or system
  * context, or through a SECURITY DEFINER function, or add it here and in a migration.
  */
@@ -1441,6 +1456,8 @@ export const PORTAL_READABLE_SETTING_KEYS = [
   "absence.portal_max_days_ahead",
   "portal.students_see_payments",
   "portal.link_valid_days",
+  "limits.window_minutes",
+  "limits.portal_receipt_download_max",
 ] as const satisfies readonly SettingKey[];
 
 type ValueOf<D> = D extends { kind: "integer"; nullable: true }

@@ -919,7 +919,8 @@ export const AUDIT_ACTIONS = [
   "commission_report.people_viewed",
   /**
    * A signed-in user reached the limit of heavy requests of one class (HTTP 429; #575, ADR 0021,
-   * migration 0170). Written for the first refusal of a window only. Entity = the user's own login.
+   * migration 0170). Written for the first refusal of a window only. Entity = the user's own login;
+   * for a family (receipt PDFs, #591) actor = `anonymous` and entity = the `portal_account`.
    */
   "request.rate_limited",
 ] as const;

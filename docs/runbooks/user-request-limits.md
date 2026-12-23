@@ -1,10 +1,10 @@
 # Limits on heavy requests per user
 
-Issue #575, ADR `docs/decisions/0021-user-request-limits.md` (Proposed). Defaults: `docs/decisions/defaults.md` row 417.
+Issues #575 and #591 (families), ADR `docs/decisions/0021-user-request-limits.md` (Proposed). Defaults: `docs/decisions/defaults.md` rows 417 and 418.
 
 ## What it is
 
-Each signed-in staff user may make a limited number of heavy requests per class in a fixed window. Past the maximum the app answers 429 `rate_limited` until the window ends, and writes one `request.rate_limited` audit entry for that user, class and window. Counters are in `user_request_hit`; the hourly worker job `auth.signed_out_cleanup` deletes windows that started more than 24 hours ago.
+Each signed-in staff user, and each family sign-in in the portal (receipt PDFs only), may make a limited number of heavy requests per class in a fixed window. Past the maximum the app answers 429 `rate_limited` until the window ends, and writes one `request.rate_limited` audit entry for that login, class and window. Counters are in `user_request_hit`; the hourly worker job `auth.signed_out_cleanup` deletes windows that started more than 24 hours ago.
 
 | Setting (per center) | Default | Range | Counts |
 |---|---|---|---|
@@ -13,12 +13,15 @@ Each signed-in staff user may make a limited number of heavy requests per class 
 | `limits.data_export_max` | 20 | 5–10000 | Data export request and download |
 | `limits.report_download_max` | 200 | 5–10000 | Report, ledger, commission and payroll files, pay statement PDFs |
 | `limits.receipt_download_max` | 300 | 5–10000 | Receipt PDFs (staff) |
+| `limits.portal_receipt_download_max` | 60 | 5–10000 | Receipt PDFs in the portal, per portal account (all its phones and children together) |
 
 ## When a user reports "try again later"
 
 1. Settings → audit log, filter on the action: who, which class, when, from which address.
 2. If the user did not do it, treat the session as stolen: disable the login or reset its password (both end its sessions) and follow `incident.md`.
 3. If it was real work, wait for the window to end, or raise the center's limit.
+
+For a family, the entry has no user: it names the portal account by its id (`portal_account`), never the family. If the family did not do it, somebody else may be signed in to their portal: follow `incident.md`.
 
 ## Raising a limit for one center
 
