@@ -1,8 +1,10 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser } from "./db";
+import { randomUUID } from "node:crypto";
+import { auditMarker, deleteStudentReportFixture, deniedEntriesTagged, insertStudentReportFixture, newEntries, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { todayIn } from "../../src/lib/format/date";
 
 // Owner business performance, students and growth section (issue #157), on the seeded fake center A at 375 px and 1280 px.
@@ -127,15 +129,28 @@ test("a tile opens the list behind it with the same month and branch", async ({ 
   }
 });
 
-test("a branch's bars link to the lists of that branch and month", async ({ page, baseURL }) => {
-  await signIn(page, baseURL, CENTER_A.label, "owner");
-  await page.goto(url(baseURL));
-  const bar = page.locator(`a[data-testid^="students-bar-branch-new-"]`).first();
-  if (await bar.count()) {
-    await expect(bar).toHaveAttribute("href", new RegExp(`kind=new&month=${CURRENT}&branch=[0-9a-f-]{36}`));
+test("a branch's bars link to the lists of that branch and month", async ({ page, baseURL }, info) => {
+  // The seed has no enrolment this month, so a branch bar would be a plain (unlinked) cell: make one new student at branch 1.
+  const course = A.records.courses[0];
+  const fixture = await insertStudentReportFixture(A, {
+    tag: `O${isDesktop(info) ? "D" : "P"}${info.parallelIndex}${randomUUID().slice(0, 6)}`,
+    branchId: B1.id,
+    courseId: course.id,
+    otherCourseId: (A.records.courses.find((c) => c.id !== course.id && c.branchIds.includes(B1.id)) ?? course).id,
+    salespersonUserId: seedUser(A, "owner").id,
+  });
+  try {
+    await signIn(page, baseURL, CENTER_A.label, "owner");
+    await page.goto(url(baseURL));
+    await expect(page.getByTestId("students-chart-branches")).toBeVisible();
+    const bar = page.locator(`a[data-testid="students-bar-branch-new-${B1.id}"]`);
+    await expect(bar).toHaveAttribute("href", new RegExp(`kind=new&month=${CURRENT}&branch=${B1.id}`));
+    // Sales-against-target links exist only for a branch with a target this month (not seeded): checked when present.
+    const sales = page.locator(`a[data-testid^="growth-sales-"]`).first();
+    if (await sales.count()) await expect(sales).toHaveAttribute("href", new RegExp(`/staff/commission/dashboard\\?month=${CURRENT}&months=1&branch=`));
+  } finally {
+    await deleteStudentReportFixture(A, fixture);
   }
-  const sales = page.locator(`a[data-testid^="growth-sales-"]`).first();
-  if (await sales.count()) await expect(sales).toHaveAttribute("href", new RegExp(`/staff/commission/dashboard\\?month=${CURRENT}&months=1&branch=`));
 });
 
 test("the current month is provisional (word and pattern); an earlier month is not", async ({ page, baseURL }) => {
@@ -147,6 +162,7 @@ test("the current month is provisional (word and pattern); an earlier month is n
   last.setUTCMonth(last.getUTCMonth() - 1);
   const prev = last.toISOString().slice(0, 7);
   await page.goto(url(baseURL, `?month=${prev}`));
+  await contentLoaded(page);
   await expect(page.getByTestId("students-kpi-active")).not.toContainText("Tạm tính");
   await expect(page.getByTestId("students-provisional")).toHaveCount(0);
 });
@@ -154,6 +170,7 @@ test("the current month is provisional (word and pattern); an earlier month is n
 test("filters: a branch narrows the page; a bad branch or month is repaired", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL, `?branch=${B1.id}`));
+  await contentLoaded(page);
   await expect(page.getByTestId("students-chart-branches")).toHaveCount(0);
   await expect(page.getByTestId(`students-table-${B2.id}`)).toHaveCount(0);
   await page.goto(url(baseURL, "?branch=nope&month=1999-01"));

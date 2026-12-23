@@ -15,6 +15,7 @@ import {
   type ScheduleFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Issue #147: manual discounts, at 375 px and 1280 px (both projects run every test). A branch manager proposes
 // an amount and a reason on an enrolment (the card "Giảm giá ngoài chính sách"); the enrolment and its payment
@@ -68,6 +69,7 @@ test("AC1, AC3, AC5: a branch manager proposes; the enrolment shows 'Giá chờ 
   const f = await fixture(info, "P");
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(enrolmentUrl(baseURL, f));
+  await contentLoaded(page);
   await expect(page.getByTestId("price-pending")).toHaveCount(0);
   await expect(page.getByTestId("discount-card")).toBeVisible();
   await shot(page, info, "enrolment-before-request");
@@ -246,12 +248,14 @@ test("AC4, AC6: roles without the decision see no button; sales see only request
     await expect(itemOf(page, info, own.name)).toBeVisible();
     await expect(page.getByTestId("approval-decide")).toHaveCount(0);
     await page.goto(enrolmentUrl(baseURL, own));
+    await contentLoaded(page);
     await expect(page.getByTestId("discount-request-open")).toHaveCount(0);
   }
   await page.context().clearCookies();
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   if (!BM.branchIds.includes(SALES_BRANCH)) {
     await page.goto(approvalsUrl(baseURL));
+    await contentLoaded(page);
     await expect(itemOf(page, info, own.name)).toHaveCount(0);
     await page.goto(enrolmentUrl(baseURL, own));
     await expect(page.getByText("Không tìm thấy trang")).toBeVisible();

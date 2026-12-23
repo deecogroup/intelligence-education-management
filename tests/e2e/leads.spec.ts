@@ -10,6 +10,7 @@ import {
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, auditEntriesTagged, auditMarker, deleteLeadAssignmentFixtures, deniedEntriesOf, insertLeadFixture, SEED, seedUser } from "./db";
 import { signIn, signInTagged } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { localDaysFromNow } from "./local-date";
 import { uniqueFakePhone } from "./fake-phone";
 import { isoToDmy } from "./date-fields";
@@ -311,6 +312,7 @@ test("the accountant sees the pipeline but cannot add or move leads", async ({
   await expect(page.getByTestId("add-lead")).toHaveCount(0);
   await expect(page.getByTestId("move-lead")).toHaveCount(0);
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/leads?view=list"));
+  await contentLoaded(page);
   await expect(page.getByTestId("move-lead")).toHaveCount(0);
   // The form is refused, and the refusal is audited.
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/leads/new"));
@@ -344,6 +346,7 @@ for (const role of ["hr", "teacher"] as const) {
     await page.goto(
       centerUrl(baseURL, CENTER_A.label, `/staff/students/${lead.studentId}`),
     );
+    await contentLoaded(page);
     await expect(page.getByTestId("profile-lead-history")).toHaveCount(0);
     const denied = await deniedEntriesOf(A, seedUser(A, role).id, since);
     expect(

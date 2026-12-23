@@ -4,6 +4,7 @@ import { todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { deletePausesOf, deletePaymentFixture, insertPauseFixture, insertScheduleFixture, pausesOf, SEED, type ScheduleFixture } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Pause flow (issue #123), basic happy paths on the seeded fake center at 375 px and 1280 px (both
 // projects run the visible tests; permission checks run once, on the desktop project). QA extends
@@ -54,6 +55,7 @@ async function open(page: Page, baseURL: string | undefined, path: string, role:
   await page.context().clearCookies();
   await signIn(page, baseURL, CENTER_A.label, role);
   await page.goto(centerUrl(baseURL, CENTER_A.label, path));
+  await contentLoaded(page);
 }
 const card = (page: Page) => page.getByTestId("enrolment-pauses");
 const dialog = (page: Page) => page.getByTestId("pause-dialog");
@@ -149,6 +151,7 @@ test("AC5: sales see the dates on the profile and no pause card; the accountant 
   await expect(page.locator('[data-testid="profile-paused"]:visible').first()).toContainText("Bảo lưu");
   await expect(page.getByText("Lý do riêng (mẫu)")).toHaveCount(0);
   await page.goto(centerUrl(baseURL, CENTER_A.label, enrolmentPath(f)));
+  await contentLoaded(page);
   await expect(card(page)).toHaveCount(0);
   await open(page, baseURL, enrolmentPath(f), "accountant");
   await expect(card(page)).toBeVisible();

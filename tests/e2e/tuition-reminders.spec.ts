@@ -27,6 +27,7 @@ import {
 } from "./db";
 import { unknownFakePhone } from "./portal";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Issue #119 (and #155 AC1): payment reminders, the overdue reminder and the escalation after 7 days,
 // and the owner's "Nhắc học phí" switch. Dates are faked: the database functions take the day, so no
@@ -211,6 +212,7 @@ test("the owner turns the tuition reminders off and on (audited per type); a bra
     }
 
     await page.reload();
+    await contentLoaded(page);
     await expect(ruleSwitch(page)).not.toBeChecked();
     await ruleSwitch(page).click();
     await expect(page.getByText("Đã bật nhắc học phí.").first()).toBeVisible();

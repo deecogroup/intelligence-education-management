@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import { grantPortalConsentIfAsked, guardianPhone, portalSignIn } from "./portal";
 import { randomTestIp, signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Issue #8: shells at 375 px (project "phone") and 1280 px (project "desktop").
 // Each test attaches a full-page screenshot to the report for UX review.
@@ -55,6 +56,7 @@ test("login page uses the center's theme and fits the screen", async ({ page, ba
 
 test("each center's login page shows its own branding", async ({ page, baseURL }) => {
   await page.goto(centerUrl(baseURL, CENTER_B.label, "/login"));
+  await contentLoaded(page);
   await expectCenterTheme(page, CENTER_B);
   await expect(page.getByText(CENTER_A.name)).toHaveCount(0);
 });

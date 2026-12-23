@@ -15,6 +15,7 @@ import {
   type RosterFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Trial lessons (issue #154) on the seeded fake center A. Sales (branch 2) book a lead into a real
 // session of a fixture class (teacher 1, branch 2) that starts in 20 minutes, so the teacher's
@@ -198,6 +199,7 @@ test("AC5: the accountant sees the trial list without the booking button; HR and
     try {
       await signIn(other, baseURL, CENTER_A.label, label);
       await other.goto(leadPage(baseURL, f.leadId));
+      await contentLoaded(other);
       // The booking button is only for lead writers; the accountant reads the list, the others no lead data.
       await expect(other.getByTestId("book-trial")).toHaveCount(0);
       await expect(other.getByTestId("cancel-trial")).toHaveCount(0);

@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesTagged, auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { todayIn } from "../../src/lib/format/date";
 
 // Owner branch comparison (issue #160), on the seeded fake center A at 375 px and 1280 px. Report dashboard pattern
@@ -164,6 +165,7 @@ test("branch manager: one branch, no tab, a note, no other branch name, nothing 
   const other = A.branches.find((b) => !bm.branchIds.includes(b.id))!;
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/overview/money"));
+  await contentLoaded(page);
   await expect(page.getByTestId("overview-tab-compare")).toHaveCount(0);
   await page.goto(url(baseURL));
   await expect(page.getByTestId("compare-need-two")).toContainText(mine.name);
@@ -185,6 +187,7 @@ test("branch manager: one branch, no tab, a note, no other branch name, nothing 
 test("no commission amount, rate or teacher pay appears on the page", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
+  await contentLoaded(page);
   const text = (await page.locator("main").innerText()).toLowerCase();
   for (const word of ["commission", "lương", "teacher_pay", "hoa hồng"]) expect(text.includes(word), word).toBe(false);
   const html = (await page.content()).toLowerCase();

@@ -2,6 +2,7 @@ import { expect, test, type TestInfo } from "@playwright/test";
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import { clearSettings, deleteEnrolmentsOf, deleteScheduleFixture, insertScheduleFixture, putSetting, SEED, seedUser, type ScheduleFixture, type SeedCenter } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { isoToDmy } from "./date-fields";
 
 // Issue #120, QA additions: roles that cannot enrol are refused on the enrol page even for an
@@ -60,6 +61,7 @@ test("with the setting off, sales enrols an overdue student without a block", as
     await putSetting(SEED.B, KEY, false);
     await signIn(page, baseURL, CENTER_B.label, "sales");
     await page.goto(centerUrl(baseURL, CENTER_B.label, `/staff/students/${f.studentId}/enrol`));
+    await contentLoaded(page);
     await expect(page.getByTestId("enrol-overdue")).toHaveCount(0);
     await page.getByLabel("Khóa học").selectOption(courseId);
     await page.getByLabel("Ngày bắt đầu").fill(isoToDmy(NEW_START));

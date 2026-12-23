@@ -14,6 +14,7 @@ import {
   type ScheduleFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Void or correct a payment with a reason (issue #86) on the seeded fake center A, at 375 px and
 // 1280 px (both projects run the visible tests). Each test makes its own fake student, enrolment
@@ -241,6 +242,7 @@ test("AC4: sales may void or correct only their own payment of today; a refusal 
   expect((await paymentsOf(A, f.enrolmentId)).filter((p) => p.voided)).toHaveLength(0);
   await dialog.getByRole("button", { name: "Không hủy", exact: true }).click();
   await page.reload();
+  await contentLoaded(page);
   await expect(row(700_000).getByTestId("void-payment")).toHaveCount(0);
 });
 
@@ -269,6 +271,7 @@ test("AC5: HR and teachers see no payment list and no buttons", async ({ page, b
     await expect(page.getByTestId("payment-list")).toHaveCount(0);
     await expect(page.getByTestId("void-payment")).toHaveCount(0);
     await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${f.studentId}`));
+    await contentLoaded(page);
     await expect(page.getByTestId("profile-payment-list")).toHaveCount(0);
     await expect(page.getByTestId("void-payment")).toHaveCount(0);
     await expect(page.getByTestId("correct-payment")).toHaveCount(0);

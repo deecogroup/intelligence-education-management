@@ -28,6 +28,7 @@ import {
 } from "./db";
 import { uniqueFakePhone } from "./fake-phone";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Issue #112: sibling and early-renewal discounts (defaults rows 335-341), at 375 px and 1280 px.
 // Every promotion and course here is made per run with the project's own tag, and the promotions are
@@ -371,6 +372,7 @@ test("AC5: HR and teachers see no discount lines", async ({ page, browser, baseU
     await expect(other.page.getByTestId("enrolment-discounts"), role).toHaveCount(0);
     await expect(other.page.getByText(f.elderName), role).toHaveCount(0);
     await other.page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${f.younger}/enrol`));
+    await contentLoaded(other.page);
     await expect(other.page.getByTestId("enrol-promotion"), role).toHaveCount(0);
     await expect(other.page.getByText(f.elderName), role).toHaveCount(0);
     await other.context.close();

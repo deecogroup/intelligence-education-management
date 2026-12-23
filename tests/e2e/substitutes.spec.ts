@@ -16,6 +16,7 @@ import {
   type TeacherLoginFixture,
 } from "./db";
 import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Substitutes (issue #106) on the seeded fake center A, at phone (375 px) and desktop (1280 px), with
 // FEATURE_LEAVE_REQUESTS=on and FEATURE_SUBSTITUTES=on. Each project makes its own teachers (logins) and classes
@@ -193,6 +194,7 @@ test("the manager approves the leave, opens the picker from the cover list, sees
   await shot(page, info, "assigned-state");
 
   await page.goto(url(baseURL, "/staff/leave/cover"));
+  await contentLoaded(page);
   await expect(coverRow(page)).toHaveCount(0);
 });
 
@@ -246,6 +248,7 @@ test("changing to a teacher with a clash asks for a reason; the previous substit
 test("removing the substitute puts the lesson back on the cover list", async ({ page, baseURL }) => {
   await as(page, baseURL, "branch_manager");
   await page.goto(url(baseURL, "/staff/leave/cover"));
+  await contentLoaded(page);
   await expect(coverRow(page)).toHaveCount(0);
   await page.goto(url(baseURL, `/staff/leave/cover/${classFixture.sessionIds[0]}`));
   await page.getByTestId("substitute-remove").click();

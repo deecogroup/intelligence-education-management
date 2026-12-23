@@ -11,6 +11,7 @@ import {
 } from "./db";
 import { grantPortalConsentIfAsked, portalSignIn, unknownFakePhone } from "./portal";
 import { randomTestIp } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Issue #174: a parent opens Học tập -> Kết quả and sees each class test of the selected child
 // (date dd/MM/yyyy, kind, score out of the maximum with the scale label and the decimal comma,
@@ -150,6 +151,7 @@ test("a signed-out visitor is sent to sign-in, and consent comes first", async (
   const f = fixture!;
   await portalSignIn(page, baseURL, CENTER_A.label, f.emptyGuardianPhone);
   await page.goto(url(baseURL, "/portal/learning/results"));
+  await contentLoaded(page);
   await expect(page).toHaveURL(/\/portal\/consent$/);
   await expect(page.getByTestId("portal-results-title")).toHaveCount(0);
 });

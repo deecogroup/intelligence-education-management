@@ -16,6 +16,7 @@ import {
   settingRowsOf,
 } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Settings → Center rules (issue #78, ADR 0013) on the seeded fake center A, at 375 px and 1280 px.
 // The phone and desktop projects share the center, so each edits its own setting and cleans up.
@@ -145,6 +146,7 @@ test("owner changes a value, sees it saved with an audit entry, then goes back t
   const since = new Date(Date.now() - 1000);
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
+  await contentLoaded(page);
   const field = row(page, m.key);
   await expect(field.getByText("Đã thay đổi")).toHaveCount(0);
   await field.getByLabel(m.label, { exact: true }).fill(m.value);

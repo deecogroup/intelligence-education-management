@@ -8,6 +8,7 @@ import { staffSectionPermission, type SectionPermission } from "../../src/lib/pe
 import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import { auditMarker, deniedEntriesTagged, ensureAssessmentSheetFixture, ensureStatementFixture, newEntries, receiptOfEnrolment, SEED, seededLeavePartId, seededLeaveRequestId, seedUser } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Tenant-isolation and permission suite for staff and teacher pages (issue #7 AC3, AC4).
 // Pages are discovered from src/app/staff and src/app/teacher; `/<shell>/[section]` is expanded
@@ -387,6 +388,7 @@ test("center A's session replayed on center B's subdomain opens no staff or teac
   await context.addCookies([{ ...session, domain: new URL(centerUrl(baseURL, CENTER_B.label)).hostname }]);
   for (const p of [...STAFF.pages, ...TEACHER.pages]) {
     await page.goto(centerUrl(baseURL, CENTER_B.label, p.path));
+    await contentLoaded(page);
     await expect(page, p.path).toHaveURL(centerUrl(baseURL, CENTER_B.label, "/login"));
     await expect(page.getByText(CENTER_A.name)).toHaveCount(0);
   }
@@ -486,6 +488,7 @@ test("a branch-1 user with the branch cookie set to branch 2 (or another center'
     await page.keyboard.press("Escape");
     for (const p of STAFF.pages) {
       await page.goto(centerUrl(baseURL, CENTER_A.label, p.path));
+      await contentLoaded(page);
       await settled(page);
       await expect(page.getByText(branch2.name), `${p.path} with cookie ${value}`).toHaveCount(0);
       await expect(page.getByText(SEED.B.branches[0].name)).toHaveCount(0);

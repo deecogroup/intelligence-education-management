@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesTagged, auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { todayIn } from "../../src/lib/format/date";
 
 // Owner business performance, teaching and parents section (issue #158), on the seeded fake center A at 375 px and 1280 px.
@@ -179,6 +180,7 @@ test("the current month is provisional (word and pattern); an earlier month is n
   const last = new Date(`${CURRENT}-01T00:00:00Z`);
   last.setUTCMonth(last.getUTCMonth() - 1);
   await page.goto(url(baseURL, `?month=${last.toISOString().slice(0, 7)}`));
+  await contentLoaded(page);
   await expect(page.getByTestId("teaching-kpi-fillRate")).not.toContainText("Tạm tính");
   await expect(page.getByTestId("teaching-provisional")).toHaveCount(0);
 });
@@ -186,6 +188,7 @@ test("the current month is provisional (word and pattern); an earlier month is n
 test("filters: a branch narrows the page; a bad branch or month is repaired", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL, `?branch=${B1.id}`));
+  await contentLoaded(page);
   await expect(page.getByTestId("teaching-chart-branches")).toHaveCount(0);
   await expect(page.getByTestId(`teaching-table-${B2.id}`)).toHaveCount(0);
   await expect(page.getByTestId(`teaching-row-fillRate-${B1.id}`)).toBeVisible();

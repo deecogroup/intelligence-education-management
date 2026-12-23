@@ -15,6 +15,7 @@ import {
   type ScheduleFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Commission overview and statements header as analytics dashboards (issues #325, #389) on the seeded fake center A, at 375 px and 1280 px.
 // The two projects run at the same time against one database, so each owns its own old month of 2026 (the seeded
@@ -254,6 +255,7 @@ test("AC4/AC7: a ranking row opens that person's lines of the period, a trend mo
   await expect(page).not.toHaveURL(/salesUserId/);
   // A month with only not-yet-filed commission has no statement to open, so it is not a link.
   await page.goto(url(baseURL, `?month=${p.month}`));
+  await contentLoaded(page);
   await expect(page.getByTestId(`cm-month-${p.month}`)).not.toHaveAttribute("href", /.*/);
   // A branch row opens that branch's overview of the same period.
   await page.getByTestId(/^cm-branch-row-/).filter({ hasText: A1.name }).click();

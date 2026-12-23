@@ -16,6 +16,7 @@ import {
   seedUser,
 } from "./db";
 import { SESSION_COOKIE, signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Placement tests of leads (issue #165) on the seeded fake centers.
 // AC1: sales book a lead into a room (booking with purpose placement test, clash refused, the lead moves to the placement test stage).
@@ -312,6 +313,7 @@ test("AC2: sales enter and change the result, the profile shows it, enrolling su
   expect((await placementRowsOf(A, lead.id))[0].assessment_id).toBeNull();
   expect(await placementAuditOf(A, "placement_test.result_removed", placementTestId)).toHaveLength(1);
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${lead.id}/enrol`));
+  await contentLoaded(page);
   await expect(page.getByTestId("enrol-suggested-level")).toHaveCount(0);
 });
 
@@ -361,6 +363,7 @@ test("AC3: the assigned teacher sees only their own tests and enters the result 
   expect(await placementAuditOf(A, "placement_test.result_saved", t1.placementTestId)).toHaveLength(1);
   // The lead profile of the office is not theirs: no lead data for a teacher.
   await page.goto(leadPage(baseURL, theirs.id));
+  await contentLoaded(page);
   await expect(page.getByTestId("profile-lead-placement-tests")).toHaveCount(0);
   await expect(page.getByTestId("book-placement")).toHaveCount(0);
 });
@@ -406,6 +409,7 @@ test("AC3: HR, accountant and teacher cannot book or enter results (no control, 
     const ua = auditMarker();
     await asRole(browser, page, baseURL, role, ua, async (other) => {
       await other.goto(leadPage(baseURL, resulted.id));
+      await contentLoaded(other);
       // The controls are only for writers (HR and teachers read no lead data; the accountant reads the list).
       for (const control of ["book-placement", "enter-placement-result", "edit-placement-result", "cancel-placement"]) await expect(other.getByTestId(control)).toHaveCount(0);
       if (role === "accountant") await expect(other.getByTestId("placement-result-level")).toHaveText("Trình độ: B1");
@@ -437,6 +441,7 @@ test("AC3: HR, accountant and teacher cannot book or enter results (no control, 
   const uaBm = auditMarker();
   await asRole(browser, page, baseURL, "branch_manager", uaBm, async (other) => {
     await other.goto(leadPage(baseURL, resulted.id));
+    await contentLoaded(other);
     await expect(other.getByTestId("profile-lead-placement-tests")).toHaveCount(0);
     for (const answer of [
       await callAction(other, baseURL, CENTER_A.label, profile, book, bookInput, uaBm),
