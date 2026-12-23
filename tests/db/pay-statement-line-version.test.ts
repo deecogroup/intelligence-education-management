@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { DOWN_0167, REAPPLY_0167, ROLLBACK_0167, UP_0167 } from "./rollback-0167";
+import { CLEAR_0168, DOWN_0168, REAPPLY_0168, ROLLBACK_0168, UP_0168 } from "./rollback-0168";
 import { DOWN_0169, REAPPLY_0169, ROLLBACK_0169, UP_0169 } from "./rollback-0169";
 
 const [A] = SEED_TENANTS;
@@ -167,7 +167,7 @@ describe("rollback of 0169 (drizzle/down/0169_pay_statement_line_version.sql)", 
   it("is chained newest first", () => {
     expect(ROLLBACK_0169).toBe(DOWN_0169);
     expect(REAPPLY_0169).toBe(UP_0169);
-    expect(ROLLBACK_0167).toBe(`${ROLLBACK_0169}\n${DOWN_0167}`);
-    expect(REAPPLY_0167).toBe(`${UP_0167}\n${REAPPLY_0169}`);
+    expect(ROLLBACK_0168).toBe(`${ROLLBACK_0169}\n${CLEAR_0168}\n${DOWN_0168}`);
+    expect(REAPPLY_0168).toBe(`${UP_0168}\n${REAPPLY_0169}`);
   });
 });

@@ -19,10 +19,14 @@
 //   defaults row 87); then the sessions are regenerated (#38, ./sessions.ts; refused while the class teacher or room could not be given
 //   to new sessions). Name, code, limits, teacher and room change at any time; a new teacher or
 //   room applies to future scheduled sessions.
+// - A change of the teacher, room, timetable or start date is logged once per save, and the families
+//   are told by a message when staff ask for it (#399, ./class-notice.ts). Regenerating undoes the
+//   make-up and trial bookings of the replaced sessions; the save names those guests
+//   (./session-guests.ts).
 // - Class detail (#38 AC6, AC8): the class and its sessions for whoever reads the class (404
 //   otherwise; a teacher: own classes, own sessions).
 // - No tuition figures anywhere on class screens. Defaults used: rows 24, 41, 86 and 87.
-import { and, asc, eq, inArray, isNotNull, isNull, or, gte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, gte, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import {
@@ -55,6 +59,9 @@ import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/pe
 import { getTenantSettings } from "@/lib/settings";
 import { toLocal } from "./plan";
 import { MAX_SLOTS, samePattern, slotProblems, sortSlots, toHhMm, type Slot } from "./pattern";
+import { classNoticePreview, logClassUpdate, noticeFields } from "./class-notice";
+import { listSessionGuests, settleSessionGuests } from "./session-guests";
+import type { SessionGuest } from "./session-guests-types";
 import { classSessionHooks, planClassSessions, ScheduleLockedError, scheduleLockingSessionCount, taughtSessionCount, type ClassSessionHooks } from "./sessions";
 
 /** Largest class maximum accepted (class.max_students is a smallint; rooms hold at most 500). */
@@ -159,6 +166,12 @@ export const classUpdateSchema = z.strictObject({
   status: z.enum(CLASS_STATUSES),
   ...common,
   clashOverride,
+  /**
+   * #399: tell the families about a change of teacher, room, timetable or start date. The form sends
+   * what the box shows (its default: `notice.defaultOn` of the preview); absent = nobody is told.
+   * Ignored when nothing of that changed or no message can go out.
+   */
+  notifyFamilies: z.boolean().default(false),
 });
 export type ClassUpdateInput = z.input<typeof classUpdateSchema>;
 
@@ -397,6 +410,10 @@ export type ClassSaved = {
   overRoomCapacity: boolean;
   /** The `warning` clashes of the save (a teacher's day off, a closed day, ...): shown, never blocking (#100). */
   clashWarnings: Clash[];
+  /** #399: one-day guests whose bookings the timetable or start-date change undid; staff call them. Empty otherwise. */
+  guests: SessionGuest[];
+  /** #399: whether the families will be told; null when nothing they are told about changed (and for a new class). */
+  familiesNotified: boolean | null;
 };
 
 /** The teacher (any branch of the center; RLS: tenant) and the room (in `branchId`, RLS: user's branches), or not found. */
@@ -704,7 +721,7 @@ export async function createClass(
     if (known) return known;
     throw e;
   }
-  return ok({ id, overRoomCapacity: refs.roomCapacity !== null && input.maxStudents > refs.roomCapacity, clashWarnings: gate.warnings });
+  return ok({ id, overRoomCapacity: refs.roomCapacity !== null && input.maxStudents > refs.roomCapacity, clashWarnings: gate.warnings, guests: [], familiesNotified: null });
 }
 
 /** Whether the class has any session row (as far as the caller can read them: planners read the whole branch). */
@@ -713,6 +730,16 @@ export async function hasSessions(tx: Tx, ctx: PermissionContext, classId: strin
     .select({ one: sql<number>`1` })
     .from(classSession)
     .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, classId)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** Whether a session still to come (not cancelled) exists: the only case where a class notice can name a lesson (#399). */
+export async function hasComingSessions(tx: Tx, ctx: PermissionContext, classId: string, now: Date): Promise<boolean> {
+  const [row] = await tx
+    .select({ one: sql<number>`1` })
+    .from(classSession)
+    .where(and(eq(classSession.tenantId, ctx.tenantId), eq(classSession.classId, classId), gte(classSession.startsAt, now), ne(classSession.status, "cancelled")))
     .limit(1);
   return row !== undefined;
 }
@@ -793,7 +820,7 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
   const refs = await references(tx, ctx, current.branchId, input.teacherId, input.roomId);
   if (!refs) return fail("not_found");
   const overRoomCapacity = refs.roomCapacity !== null && input.maxStudents > refs.roomCapacity;
-  if (changed.length === 0) return ok({ id: current.id, overRoomCapacity, clashWarnings: [] });
+  if (changed.length === 0) return ok({ id: current.id, overRoomCapacity, clashWarnings: [], guests: [], familiesNotified: null });
   // New sessions are given the class's teacher and room, which class_session_guard checks even
   // when the class keeps them (class_guard checks only changed ones): refuse before writing.
   if (scheduleChanged && input.teacherId !== null && input.roomId !== null) {
@@ -816,6 +843,11 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
         );
   const gate = await gateClashes(tx, ctx, proposal, input.clashOverride);
   if (gate.failure) return gate.failure;
+  // The class row is locked, and bookings take that lock: nobody is added between this read and the write.
+  const guestsBefore = scheduleChanged ? await listSessionGuests(tx, ctx, { classId: current.id }) : [];
+  const tellable = noticeFields(changed);
+  let guests: SessionGuest[] = [];
+  let familiesNotified: boolean | null = null;
 
   try {
     await tx.transaction(async (sp) => {
@@ -846,6 +878,20 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
       // In the savepoint too: when regeneration refuses (a session was taught or given
       // attendance meanwhile), the class edit is rolled back with it.
       const hooks = deps.sessions ?? classSessionHooks;
+      const today = todayIn(await tenantTimeZone(sp, ctx.tenantId), now);
+      let logged: { changeId: string; notified: boolean } | null = null;
+      if (tellable.length > 0) {
+        logged = await logClassUpdate(sp, ctx, {
+          id: current.id,
+          branchId: current.branchId,
+          previous: { teacherId: current.teacherId, roomId: current.roomId, startDate: current.startDate, slots: currentSlots },
+          next: input,
+          notify: input.notifyFamilies,
+          hasSessions: await hasComingSessions(sp, ctx, current.id, now),
+          today,
+        });
+        familiesNotified = logged.notified;
+      }
       await writeAudit(sp, {
         action: "class.updated",
         entityType: "class",
@@ -856,12 +902,14 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
           status: input.status,
           teacherId: input.teacherId,
           roomId: input.roomId,
-          appliedFrom: todayIn(await tenantTimeZone(sp, ctx.tenantId), now),
+          appliedFrom: today,
+          ...(logged ? { changeId: logged.changeId, familiesNotified: logged.notified } : {}),
         },
         request: deps.request,
       });
       await auditClashOverride(sp, gate, current, "class_updated", deps.request);
       if (scheduleChanged) await hooks.regenerate(sp, ctx, { classId: current.id, reason: "schedule_changed", request: deps.request });
+      guests = await settleSessionGuests(sp, { ctx, request: deps.request }, guestsBefore, () => current.branchId, "class_rescheduled");
       // After regeneration (#455): a schedule change deletes and re-plans every session with the new
       // teacher and room, so carrying first would move sessions about to be deleted into the new room
       // and trip room_double_booking on a state the clash check never judged. Now it only touches
@@ -874,7 +922,6 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
           from: now,
         });
       }
-
     });
   } catch (e) {
     if (e instanceof ScheduleLockedError) return scheduleLocked();
@@ -883,7 +930,7 @@ export async function updateClass(deps: ClassDeps, ctx: PermissionContext, raw: 
     if (known) return known;
     throw e;
   }
-  return ok({ id: current.id, overRoomCapacity, clashWarnings: gate.warnings });
+  return ok({ id: current.id, overRoomCapacity, clashWarnings: gate.warnings, guests, familiesNotified });
 }
 
 const previewFields = {
@@ -904,7 +951,9 @@ const previewUpdateSchema = z.strictObject({ id: z.uuid(), ...previewFields });
 export async function previewClassClashes(tx: Tx, ctx: PermissionContext, raw: unknown, now: Date = new Date()): Promise<Result<ClassClashPreview>> {
   authorize(ctx, "write", "classes", null, entity());
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
-  const empty = async (plannedEndDate: string | null): Promise<ClassClashPreview> => {
+  type Extra = Pick<ClassClashPreview, "guests" | "notice">;
+  const noExtra: Extra = { guests: [], notice: null };
+  const empty = async (plannedEndDate: string | null, extra: Extra): Promise<ClassClashPreview> => {
     const s = await getTenantSettings(tx, ["schedule.travel_buffer_minutes", "schedule.clash_override_roles"]);
     return {
       clashes: [],
@@ -915,9 +964,10 @@ export async function previewClassClashes(tx: Tx, ctx: PermissionContext, raw: u
       sessionCount: 0,
       plannedEndDate,
       timeZone,
+      ...extra,
     };
   };
-  const done = (report: ClashReport, sessionCount: number, plannedEndDate: string | null) => ok({ ...report, sessionCount, plannedEndDate, timeZone });
+  const done = (report: ClashReport, sessionCount: number, plannedEndDate: string | null, extra: Extra) => ok({ ...report, sessionCount, plannedEndDate, timeZone, ...extra });
 
   const isEdit = typeof raw === "object" && raw !== null && "id" in raw;
   if (!isEdit) {
@@ -935,8 +985,8 @@ export async function previewClassClashes(tx: Tx, ctx: PermissionContext, raw: u
     const notReady = await sessionReadiness(tx, ctx, input.branchId, input.teacherId, input.roomId);
     if (notReady) return notReady;
     const proposal = await createProposal(tx, ctx, input);
-    if (!proposal) return ok(await empty(null));
-    return done(await checkClashes(tx, ctx, proposal.draft), proposal.draft.sessions.length, proposal.plannedEndDate);
+    if (!proposal) return ok(await empty(null, noExtra));
+    return done(await checkClashes(tx, ctx, proposal.draft), proposal.draft.sessions.length, proposal.plannedEndDate, noExtra);
   }
 
   const parsed = previewUpdateSchema.safeParse(raw);
@@ -953,7 +1003,8 @@ export async function previewClassClashes(tx: Tx, ctx: PermissionContext, raw: u
       .from(classPattern)
       .where(and(eq(classPattern.tenantId, ctx.tenantId), eq(classPattern.classId, current.id)))
   ).map((s) => ({ weekday: s.weekday, startTime: toHhMm(s.startTime), endTime: toHhMm(s.endTime) }));
-  const schedule = !samePattern(input.slots, currentSlots) || input.startDate !== current.startDate;
+  const patternChanged = !samePattern(input.slots, currentSlots);
+  const schedule = patternChanged || input.startDate !== current.startDate;
   if (schedule && (await scheduleLockingSessionCount(tx, ctx, current.id)) > 0) {
     return fail("classes.schedule_locked", { fields: { slots: "classes.schedule_locked" } });
   }
@@ -970,8 +1021,24 @@ export async function previewClassClashes(tx: Tx, ctx: PermissionContext, raw: u
     { schedule, teacher: input.teacherId !== current.teacherId, room: input.roomId !== current.roomId, max: input.maxStudents !== current.maxStudents },
     now,
   );
-  if (!proposal) return ok(await empty(current.plannedEndDate));
-  return done(await checkClashes(tx, ctx, proposal.draft), proposal.draft.sessions.length, proposal.plannedEndDate);
+  const sessionsExist = await hasSessions(tx, ctx, current.id);
+  const comingExist = await hasComingSessions(tx, ctx, current.id, now);
+  const extra: Extra = {
+    guests: schedule && sessionsExist ? await listSessionGuests(tx, ctx, { classId: current.id }) : [],
+    notice: await classNoticePreview(tx, ctx, {
+      classId: current.id,
+      changes: noticeFields([
+        ...(input.teacherId !== current.teacherId ? ["teacherId"] : []),
+        ...(input.roomId !== current.roomId ? ["roomId"] : []),
+        ...(patternChanged ? ["pattern"] : []),
+        ...(input.startDate !== current.startDate ? ["startDate"] : []),
+      ]),
+      hasSessions: comingExist,
+      today: todayIn(timeZone, now),
+    }),
+  };
+  if (!proposal) return ok(await empty(current.plannedEndDate, extra));
+  return done(await checkClashes(tx, ctx, proposal.draft), proposal.draft.sessions.length, proposal.plannedEndDate, extra);
 }
 
 /** One session of a class for the class detail (#38 AC6): times in the tenant's zone. */

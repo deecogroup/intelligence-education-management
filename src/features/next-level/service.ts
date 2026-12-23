@@ -140,6 +140,8 @@ async function emptyPreview(tx: Tx, ctx: PermissionContext, timeZone: string): P
     sessionCount: 0,
     plannedEndDate: null,
     timeZone,
+    guests: [],
+    notice: null,
   };
 }
 
@@ -153,7 +155,7 @@ async function proposalReport(tx: Tx, ctx: PermissionContext, input: DraftInput,
     maxStudents: input.maxStudents,
     studentIds: input.studentIds.slice(0, Math.min(MAX_CLASH_STUDENTS, MAX_PREVIEW_STUDENTS)),
   });
-  return { ...report, sessionCount: plan.sessions.length, plannedEndDate: plan.plannedEndDate, timeZone };
+  return { ...report, sessionCount: plan.sessions.length, plannedEndDate: plan.plannedEndDate, timeZone, guests: [], notice: null };
 }
 
 // -------------------------------------------------------------------------------------------

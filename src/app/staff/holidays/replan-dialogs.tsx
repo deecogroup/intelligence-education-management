@@ -1,5 +1,6 @@
 "use client";
 
+import { SessionGuestsResult } from "@/app/staff/classes/session-guests-panel";
 import { AlertTriangleIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -90,7 +91,7 @@ export function ImpactDialog({ holidayId, onClose }: { holidayId: string; onClos
     if (!preview) return;
     setBusy(true);
     setError(null);
-    const total: ClosureReplanResult = { cancelled: 0, replaced: 0, flagged: 0, noSlot: 0, skipped: [], classes: [], remaining: 0 };
+    const total: ClosureReplanResult = { cancelled: 0, replaced: 0, flagged: 0, noSlot: 0, skipped: [], classes: [], remaining: 0, guests: [] };
     let current: ClosureReplanPreview | null = preview;
     try {
       while (current && current.classes.length > 0) {
@@ -104,6 +105,7 @@ export function ImpactDialog({ holidayId, onClose }: { holidayId: string; onClos
         total.flagged += r.data.flagged;
         total.noSlot += r.data.noSlot;
         total.skipped.push(...r.data.skipped);
+        total.guests.push(...r.data.guests);
         total.remaining = r.data.remaining;
         // No progress (everything skipped): stop instead of asking again.
         current = r.data.remaining > 0 && r.data.cancelled > 0 ? await load() : null;
@@ -136,6 +138,7 @@ export function ImpactDialog({ holidayId, onClose }: { holidayId: string; onClos
             ) : (
               <p>{t("doneClean")}</p>
             )}
+            <SessionGuestsResult guests={result.guests} />
           </div>
         ) : (
           preview &&
@@ -270,6 +273,7 @@ export function RestoreDialog({ scope, ignoreHolidayId, onClose }: { scope: Rest
           <div className="flex flex-col gap-2 text-sm" data-testid="restore-result">
             {result.skipped.length > 0 && <p className="text-muted-foreground">{t("doneSkipped", { count: result.skipped.length })}</p>}
             {result.flagged > 0 ? <p>{t("doneFlagged", { count: result.flagged })}</p> : <p>{tr("doneClean")}</p>}
+            <SessionGuestsResult guests={result.guests} />
           </div>
         ) : (
           preview &&

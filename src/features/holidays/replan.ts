@@ -19,6 +19,7 @@ import { checkClashes, checkClashesMany } from "@/features/clashes/service";
 import type { Clash, ClashDraft } from "@/features/clashes/types";
 import { addDays, localToUtc, toLocal, type Closure, type PlanSlot } from "@/features/classes/plan";
 import { relinkClassLessons } from "@/features/classes/lessons";
+import { listSessionGuests, settleSessionGuests } from "@/features/classes/session-guests";
 import {
   addedAuditEntry,
   addedChangeRow,
@@ -661,7 +662,7 @@ export async function confirmClosureReplan(deps: ClassDeps, ctx: PermissionConte
   for (const classId of todoClassIds) authorize(ctx, "write", "classes", classes.get(classId)!.branchId, classEntity(classId));
 
   const data = await planData(tx, ctx, todoClassIds);
-  const result: ClosureReplanResult = { cancelled: 0, replaced: 0, flagged: 0, noSlot: 0, skipped, classes: [], remaining: 0 };
+  const result: ClosureReplanResult = { cancelled: 0, replaced: 0, flagged: 0, noSlot: 0, skipped, classes: [], remaining: 0, guests: [] };
   const now = deps.now?.() ?? new Date();
   const w = { ctx, request: deps.request };
   const planned = todoClassIds.map((classId) => {
@@ -670,6 +671,8 @@ export async function confirmClosureReplan(deps: ClassDeps, ctx: PermissionConte
     return { cls, mine, ...planClass(cls, mine, data) };
   });
   const run = { tx, ctx, w, h, data, now, planned, result };
+  // #399: the cancels undo the sessions' booked make-ups and trials; the classes are locked, so the list holds.
+  const guestsBefore = await listSessionGuests(tx, ctx, { sessionIds: todo.map((s) => s.id) });
   // Set-based first (#454): the same statements for 3 and 30 classes. A write the database refuses
   // for one session (a room taken meanwhile, a room or teacher that cannot be used) cannot be
   // retried for that session alone inside one multi-row statement: the savepoint rolls back and the
@@ -693,6 +696,7 @@ export async function confirmClosureReplan(deps: ClassDeps, ctx: PermissionConte
     result.noSlot = fast.noSlot;
     result.classes = fast.classes;
   } else await writeReplanOneByOne(run);
+  result.guests = await settleSessionGuests(tx, w, guestsBefore, (g) => classes.get(g.classId)!.branchId, "session_cancelled");
   if (result.cancelled > 0) {
     await writeAudit(tx, {
       action: "holiday.sessions_replanned",
@@ -1001,8 +1005,12 @@ export async function confirmClosureRestore(deps: ClassDeps, ctx: PermissionCont
   const classIds = [...new Set(eligible.map((c) => c.classId))].sort();
   for (const classId of classIds) authorize(ctx, "write", "classes", classes.get(classId)!.branchId, classEntity(classId));
 
-  const result: ClosureRestoreResult = { movedBack: 0, added: 0, flagged: 0, skipped, classes: [] };
+  const result: ClosureRestoreResult = { movedBack: 0, added: 0, flagged: 0, skipped, classes: [], guests: [] };
   const w = { ctx, request: deps.request };
+  // #399: a replacement moved back to another day loses its own booked make-ups and trials.
+  const timeZone = await tenantTimeZone(tx, ctx.tenantId);
+  const backOn = new Map(eligible.flatMap((c) => (c.how === "move_back" && c.replacement ? [[c.replacement.id, toLocal(c.startsAt, timeZone).date] as const] : [])));
+  const guestsBefore = (await listSessionGuests(tx, ctx, { sessionIds: [...backOn.keys()] })).filter((g) => backOn.get(g.classSessionId) !== g.day);
   for (const classId of classIds) {
     const cls = classes.get(classId)!;
     const mine = eligible.filter((c) => c.classId === classId).sort((a, c) => a.startsAt.getTime() - c.startsAt.getTime());
@@ -1066,6 +1074,7 @@ export async function confirmClosureRestore(deps: ClassDeps, ctx: PermissionCont
     });
     result.classes.push({ classId, plannedEndDate, flaggedSessionIds: flaggedIds });
   }
+  result.guests = await settleSessionGuests(tx, w, guestsBefore, (g) => classes.get(g.classId)!.branchId, "session_moved");
   if (result.movedBack + result.added > 0) {
     await writeAudit(tx, {
       action: "holiday.sessions_restored",

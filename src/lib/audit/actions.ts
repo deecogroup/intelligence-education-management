@@ -1192,6 +1192,14 @@ export const TRIAL_CONFIRMATION_OUTCOMES = ["queued", "no_consent", "not_sent"] 
 export type TrialConfirmationOutcome = (typeof TRIAL_CONFIRMATION_OUTCOMES)[number];
 
 /**
+ * Why a trial place went without anybody cancelling the trial itself (`trial.cancelled`
+ * metadata.cause, #399): its lesson was moved to another day or cancelled, or the class's timetable
+ * or start date changed. Absent: cancelled by hand (#154). TypeScript only.
+ */
+export const TRIAL_RELEASE_CAUSES = ["session_moved", "session_cancelled", "class_rescheduled"] as const;
+export type TrialReleaseCause = (typeof TRIAL_RELEASE_CAUSES)[number];
+
+/**
  * Why an agreed price differs from the course fee (`enrolment.created` metadata.reasonCode,
  * issue #34 AC3, defaults row 21). A code, never free text; TypeScript only (no migration to
  * change it); labels come from the glossary (ux-content).

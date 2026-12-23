@@ -255,6 +255,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `cancelSession` | Hủy buổi học | | |
 | `addSession` | Thêm buổi học | | One-off extra session outside the weekly pattern (#101). |
 | `replacementSession` | Buổi học thêm vào cuối lịch | Buổi học bù | The session added after the class's last one when a session is cancelled (#101). Not "học bù": that is the make-up credit (#125). |
+| `sessionGuest` | Học viên đặt chỗ một ngày | Khách | A student in a session for one day only: a booked make-up ("Học bù") or a trial ("Học thử") (#399). When the session moves to another day or is cancelled their booking is undone: "Hủy lịch đặt". |
+| `cancelBooking` | Hủy lịch đặt | | The bookings of the one-day guests being undone when their session moves to another day or is cancelled (#399). Button text states the cost: "Dời buổi học và hủy {count} lịch đặt". |
+| `notifyFamilies` | Thông báo cho phụ huynh/học viên | Báo phụ huynh | The box on a class save (#399). Class history: `Đã thông báo` / `Chưa thông báo` (staff asked for the message or not; delivery is in the message log). |
 | `closureReplan` | Dời buổi học | | After a closure is saved, the sessions on it are cancelled and replaced at the end of the schedule (#102). Button "Dời buổi học"; pending count "{count} buổi cần dời". Undo after deleting a closure: "Đưa buổi học về ngày cũ" (a restore is a choice, never automatic). |
 | `sessionFlag` | Cần xử lý | | Badge on a session (and "Cần xử lý: {count}" on the class) that was created or restored but clashes (#102). Cleared with "Đã xử lý" (re-checked first; a teacher or student clash needs a reason from the owner or branch manager). Same words as `reviewQueue`, a different screen. |
 

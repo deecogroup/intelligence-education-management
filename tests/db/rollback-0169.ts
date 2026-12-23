@@ -1,8 +1,8 @@
 /**
  * Rolling back an older migration inside a test: 0169 (pay statement lines raise the statement's
- * version, #317) is the newest migration (after 0167_enrolment_end_date_writes, #570), so every older
- * chain rolls it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0167
- * (tests/db/rollback-0167.ts) runs ROLLBACK_0169 first and REAPPLY_0167 (= UP_0167 + REAPPLY_0169)
+ * version, #317) is the newest migration (journal idx 134, after 0168_class_notice_and_trial_release,
+ * #399), so every older chain rolls it back first, as `pnpm db:rollback` would (newest first):
+ * ROLLBACK_0168 (tests/db/rollback-0168.ts) runs ROLLBACK_0169 first and REAPPLY_0168 (= UP_0168 + REAPPLY_0169)
  * re-applies it last. Nothing to clear, and its down script never refuses.
  */
 import { readFileSync } from "node:fs";

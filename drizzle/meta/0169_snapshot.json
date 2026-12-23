@@ -1,6 +1,6 @@
 {
   "id": "35f03336-6fc1-4716-aff1-2ae028bea154",
-  "prevId": "fab6be8d-40f1-40c1-a063-5c5b8fc9fe4b",
+  "prevId": "2169936a-dcb9-4ad5-9d6b-e446e8b083a8",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -22576,6 +22576,42 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "previous_start_date": {
+          "name": "previous_start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_pattern": {
+          "name": "previous_pattern",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pattern": {
+          "name": "pattern",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notify_families": {
+          "name": "notify_families",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notify_student_count": {
+          "name": "notify_student_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -22796,7 +22832,7 @@
       "checkConstraints": {
         "schedule_change_kind_check": {
           "name": "schedule_change_kind_check",
-          "value": "\"schedule_change\".\"kind\" in ('moved', 'cancelled', 'added', 'replacement', 'substitute')"
+          "value": "\"schedule_change\".\"kind\" in ('moved', 'cancelled', 'added', 'replacement', 'substitute', 'class_update')"
         },
         "schedule_change_reason_code_check": {
           "name": "schedule_change_reason_code_check",
@@ -22812,7 +22848,11 @@
         },
         "schedule_change_shape_check": {
           "name": "schedule_change_shape_check",
-          "value": "case \"schedule_change\".\"kind\"\n            when 'moved' then \"schedule_change\".\"previous_starts_at\" is not null and \"schedule_change\".\"starts_at\" is not null\n            when 'cancelled' then \"schedule_change\".\"previous_starts_at\" is not null and \"schedule_change\".\"starts_at\" is null and \"schedule_change\".\"room_id\" is null\n                                  and \"schedule_change\".\"teacher_id\" is null and \"schedule_change\".\"reason_code\" is not null\n            when 'substitute' then \"schedule_change\".\"previous_starts_at\" is null and \"schedule_change\".\"starts_at\" is not null and \"schedule_change\".\"previous_room_id\" is null\n                                   and \"schedule_change\".\"previous_teacher_id\" is distinct from \"schedule_change\".\"teacher_id\"\n            else \"schedule_change\".\"previous_starts_at\" is null and \"schedule_change\".\"starts_at\" is not null and \"schedule_change\".\"previous_room_id\" is null\n                 and \"schedule_change\".\"previous_teacher_id\" is null\n          end\n          and (\"schedule_change\".\"kind\" = 'replacement') = (\"schedule_change\".\"replaces_change_id\" is not null)"
+          "value": "case \"schedule_change\".\"kind\"\n            when 'moved' then \"schedule_change\".\"previous_starts_at\" is not null and \"schedule_change\".\"starts_at\" is not null\n            when 'cancelled' then \"schedule_change\".\"previous_starts_at\" is not null and \"schedule_change\".\"starts_at\" is null and \"schedule_change\".\"room_id\" is null\n                                  and \"schedule_change\".\"teacher_id\" is null and \"schedule_change\".\"reason_code\" is not null\n            when 'substitute' then \"schedule_change\".\"previous_starts_at\" is null and \"schedule_change\".\"starts_at\" is not null and \"schedule_change\".\"previous_room_id\" is null\n                                   and \"schedule_change\".\"previous_teacher_id\" is distinct from \"schedule_change\".\"teacher_id\"\n            when 'class_update' then \"schedule_change\".\"previous_starts_at\" is null and \"schedule_change\".\"starts_at\" is null and \"schedule_change\".\"class_session_id\" is null\n                                     and \"schedule_change\".\"reason_code\" is null and \"schedule_change\".\"reason_note\" is null\n            else \"schedule_change\".\"previous_starts_at\" is null and \"schedule_change\".\"starts_at\" is not null and \"schedule_change\".\"previous_room_id\" is null\n                 and \"schedule_change\".\"previous_teacher_id\" is null\n          end\n          and (\"schedule_change\".\"kind\" = 'replacement') = (\"schedule_change\".\"replaces_change_id\" is not null)"
+        },
+        "schedule_change_class_update_check": {
+          "name": "schedule_change_class_update_check",
+          "value": "case when \"schedule_change\".\"kind\" = 'class_update'\n            then \"schedule_change\".\"previous_start_date\" is not null and \"schedule_change\".\"start_date\" is not null\n                 and coalesce(jsonb_typeof(\"schedule_change\".\"previous_pattern\") = 'array', false) and coalesce(jsonb_typeof(\"schedule_change\".\"pattern\") = 'array', false)\n                 and \"schedule_change\".\"notify_families\" is not null\n                 and (\"schedule_change\".\"notify_student_count\" is null or (\"schedule_change\".\"notify_families\" and \"schedule_change\".\"notify_student_count\" >= 0))\n                 and (\"schedule_change\".\"previous_room_id\" is distinct from \"schedule_change\".\"room_id\" or \"schedule_change\".\"previous_teacher_id\" is distinct from \"schedule_change\".\"teacher_id\"\n                      or \"schedule_change\".\"previous_start_date\" <> \"schedule_change\".\"start_date\" or \"schedule_change\".\"previous_pattern\" <> \"schedule_change\".\"pattern\")\n            else \"schedule_change\".\"previous_start_date\" is null and \"schedule_change\".\"start_date\" is null and \"schedule_change\".\"previous_pattern\" is null and \"schedule_change\".\"pattern\" is null\n                 and \"schedule_change\".\"notify_families\" is null and \"schedule_change\".\"notify_student_count\" is null\n          end"
         },
         "schedule_change_holiday_check": {
           "name": "schedule_change_holiday_check",
@@ -22844,6 +22884,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "class_id": {
+          "name": "class_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "changed_by": {
           "name": "changed_by",
           "type": "uuid",
@@ -22871,6 +22917,34 @@
         }
       },
       "indexes": {
+        "schedule_notice_tenant_class_formed_idx": {
+          "name": "schedule_notice_tenant_class_formed_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "class_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "formed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"schedule_notice\".\"class_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "schedule_notice_tenant_branch_formed_idx": {
           "name": "schedule_notice_tenant_branch_formed_idx",
           "columns": [
@@ -22963,6 +23037,23 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "schedule_notice_class_fk": {
+          "name": "schedule_notice_class_fk",
+          "tableFrom": "schedule_notice",
+          "tableTo": "class",
+          "columnsFrom": [
+            "tenant_id",
+            "class_id",
+            "branch_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id",
+            "branch_id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

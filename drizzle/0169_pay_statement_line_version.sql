@@ -1,8 +1,7 @@
 -- ===== #317 =======================================================================================
 -- Every insert or delete of pay statement lines raises the statement's version in the database
 -- (follow-up of #143; architecture.md section 4 "Migrated: pay statement line version (#317)"). Tag
--- 0169_pay_statement_line_version, after 0167_enrolment_end_date_writes (#570); 0168 is the number
--- of the open #399 branch.
+-- 0169_pay_statement_line_version, journal idx 134, after 0168_class_notice_and_trial_release (#399).
 -- No generated part: src/db/schema.ts changes in comments only (snapshot 0169_snapshot.json is the
 -- previous one with a new id, chained after it).
 --

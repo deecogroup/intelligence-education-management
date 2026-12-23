@@ -259,6 +259,20 @@ describe("template values from the render read (#80 AC7)", () => {
       }
       expect(v("teacher", 500).thay_doi).toBe("đổi giáo viên và 99+ buổi khác");
     });
+    it("a class save (#399): one phrase per kind, within 30 characters, never a count of other sessions", () => {
+      const v = (kind: string, count: number) => templateValues({ ...base, previousStartsAt: null, changeKind: kind, changeCount: count }, { ...ctx, link });
+      const phrases = Object.fromEntries(["class_schedule", "class_start", "class_room", "class_teacher", "class_several"].map((k) => [k, v(k, 1).thay_doi!]));
+      expect(phrases).toEqual({
+        class_schedule: "theo lịch học hằng tuần mới",
+        class_start: "theo ngày khai giảng mới",
+        class_room: "đổi phòng học từ buổi này",
+        class_teacher: "đổi giáo viên từ buổi này",
+        class_several: "đổi thông tin lớp từ buổi này",
+      });
+      for (const p of Object.values(phrases)) expect([...p].length, p).toBeLessThanOrEqual(30);
+      expect(v("class_room", 1).so_thay_doi_khac).toBe("0");
+      expect(text({ previousStartsAt: null, changeKind: "class_start" })).toContain("lúc 18:00 ngày 10/12/2026: theo ngày khai giảng mới.");
+    });
     it("exposes the room, and nothing for other types", () => {
       expect(templateValues({ ...base, roomName: "Phòng 2 (Mẫu)" }, ctx).phong).toBe("Phòng 2 (Mẫu)");
       const other = templateValues(renderValuesFor("absent_notice"), ctx);

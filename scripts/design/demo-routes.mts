@@ -15,6 +15,7 @@ export type RoleRoutes = {
 export const ROLES: Record<Role, RoleRoutes> = {
   // Screens behind a feature flag (the demo build turns the flags on, see .github/workflows/demo.yml):
   //   FEATURE_SESSION_CHANGES (#101): the session editor on /staff/classes/:id, reached from the class list.
+  //   #399 (one-day guests of a changed session, "Thông báo cho phụ huynh/học viên" on the class form, "Đã thông báo" / "Chưa thông báo" in the class history): the move and cancel dialogs, the class form box and the result views are not routes, so the PR screenshots show them; the history is on /staff/classes/:id. The design-only pages under /design/399 are retired.
   //   FEATURE_STUDENT_MOVE (#144): the "Chuyển lớp" row action on the roster tab of /staff/classes/:id and its dialog (target list, move date, preview with the clash panel, the skipped or repeated lessons and, since #378, the tick box "Gửi tin báo cho phụ huynh"). The dialog is not a route of its own, so the crawl shows the page; the PR screenshots show the dialog.
   //   FEATURE_WAITING_LISTS (#145): the "Danh sách chờ" tab of /staff/classes/:id (`?tab=waiting`, a query screen saved as `/staff/classes/:id/tab-waiting`, see QUERY_VARIANTS below; the PR screenshots also show the add dialog, the "Xác nhận mở lớp" dialog and the bell item), the "Xếp lịch sau" option of the class form on /staff/classes, and the minimum-reached item on /staff/notifications.
   //   FEATURE_NEXT_LEVEL (#146, effective with FEATURE_WAITING_LISTS): the "Lên trình độ" tab of /staff/classes/:id (`?tab=next-level`, saved as `/staff/classes/:id/tab-next-level`), and the count badge and filter "Cần đề xuất lớp kế tiếp" on /staff/classes (`?filter=next-level`, saved as `/staff/classes/filter-next-level`). The shared seed's renewal rules name no next course and its classes end after the 28 days, so the demo workflow runs scripts/design/demo-next-level.mts first (demo database only): it names a next course on each rule and sets the lead days to 120, so class TN1-A shows a due proposal. The "Lên trình độ" badge on /staff/renewals needs a confirmed proposal (a save), so it, the clash panel, the confirmed view and the dialog are on the PR screenshots only.
@@ -170,21 +171,6 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 414, path: "/design/414/owner-table", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/hr", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/manager", role: "owner", viewport: "phone" },
-  // #399 items 1 and 7 (move or cancel a session with one-day guests; class edit notice tick box): demo preview only,
-  // `scripts/design/demo-schedule-notice.mts`; meant to be looked at at 375 px and at 1280 px.
-  { issue: 399, path: "/design/399/move-before", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/move-after", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/move-result", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/cancel-before", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/cancel-after", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/cancel-result", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/form-before", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/form-room", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/form-teacher", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/form-pattern", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/form-start", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/form-name", role: "owner", viewport: "desktop" },
-  { issue: 399, path: "/design/399/history", role: "owner", viewport: "desktop" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
