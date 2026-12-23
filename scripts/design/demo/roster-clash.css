@@ -10,3 +10,12 @@
 .rc-picked { display: flex; flex-direction: column; gap: .25rem; border: 1px solid var(--border); border-radius: var(--radius); padding: .5rem .75rem; font-size: .9375rem; }
 .rc-chip { display: inline-block; align-self: flex-start; border-radius: 999px; background: #fef3c7; color: #78350f; font-size: .75rem; font-weight: 700; padding: .1rem .6rem; }
 .btn[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+
+/* Keep the page-list strip and the A/B/C notice above the dialog, uncovered at every width: the dialog's scrim fills only the stage below them. */
+body.cd { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.rc-top { flex: none; position: relative; z-index: 60; }
+.rc-stage { position: relative; flex: 1; min-height: 0; overflow: auto; }
+.rc-stage .scrim { position: absolute; z-index: 30; }
+.rc-stage .dialog { max-height: 100%; }
+.rc-stage .toast { position: absolute; bottom: 1rem; }
+.rc-extra { margin-top: .75rem; }

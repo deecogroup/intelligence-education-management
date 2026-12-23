@@ -38,7 +38,9 @@ describe("roster clash design pages (#604)", () => {
   it("before has no clash panel; the front desk is told to ask a manager; the manager picks a reason", () => {
     const f = (id: string) => pages[`${ROSTER_CLASH_DEMO_DIR}/${id}.html`];
     expect(f("before")).not.toContain("Trùng lịch");
-    expect(f("after")).toContain("Vui lòng nhờ quản lý chi nhánh xếp.");
+    expect(f("after")).toContain("Vui lòng nhờ quản lý chi nhánh hoặc chủ trung tâm xếp lớp này.");
+    expect(f("after")).toContain("Tư vấn viên (Mẫu)");
+    for (const html of Object.values(pages)) expect(html).not.toContain("Lễ tân");
     expect(f("after")).toContain("disabled");
     expect(f("after-manager")).toContain("Lý do vẫn xếp lớp");
     expect(f("after-result")).toContain("Đã thêm 1 học viên vào lớp.");
@@ -47,6 +49,20 @@ describe("roster clash design pages (#604)", () => {
   it("reuses wording that exists in messages/vi.json", () => {
     const vi = readFileSync(new URL("../../messages/vi.json", import.meta.url), "utf8");
     for (const s of ["Cần quản lý xác nhận", "Phụ huynh đồng ý", "Sắp xếp tạm thời", "Quyết định của quản lý", "Chọn lý do", "Ngày vào lớp"]) expect(vi).toContain(`"${s}"`);
-    expect(vi).toContain("Vui lòng nhờ quản lý chi nhánh xếp.");
+    expect(vi).toContain("Vui lòng nhờ quản lý chi nhánh hoặc chủ trung tâm lưu lớp này.");
+  });
+
+  it("the strip and the A/B/C notice come before the dialog and sit outside the stage that holds it", () => {
+    for (const html of Object.values(pages)) {
+      const stage = html.indexOf('class="rc-stage"');
+      expect(html.indexOf('class="rc-top"')).toBeGreaterThan(-1);
+      expect(html.indexOf("A. Giữ nguyên")).toBeLessThan(stage);
+      if (html.includes('class="scrim"')) expect(html.indexOf('class="scrim"')).toBeGreaterThan(stage);
+    }
+  });
+
+  it("the landing page links all four pages", () => {
+    const landing = readFileSync(new URL("./demo/index.html", import.meta.url), "utf8");
+    for (const id of ids) expect(landing, id).toContain(`{{BASE}}/${ROSTER_CLASH_DEMO_DIR}/${id}"`);
   });
 });

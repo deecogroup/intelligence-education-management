@@ -3,7 +3,7 @@
 // the same rule as editing or opening a class. Options A (nothing, as today) and B (show the clash and let staff continue) are
 // still open; these pages only illustrate C. The real app is not changed. Static pages written under /design/604/ by
 // build-demo.mts: no app code, no database, only generated, obviously fake sample data. The Vietnamese text is in COPY; most
-// strings are the existing ones in messages/vi.json (`classes.clash.*`, `classes.roster.addDialog.*`, `timetable.clashOverrideNotAllowed`);
+// strings are the existing ones in messages/vi.json (`classes.clash.*`, `classes.roster.addDialog.*`);
 // the ones marked NEW are proposed and move to messages/vi.json only if the owner picks option C. The pages stay until the
 // owner decides; remove them (and docs/design/previews/604/) when the real screens ship or the owner picks A.
 //
@@ -18,12 +18,12 @@ const COPY = {
   strip: "Bản xem thử (#604), chưa có trong ứng dụng. Dữ liệu mẫu, không lưu.",
   stripMenu: "Xem các màn hình khác",
   stripBack: "Về trang chọn vai trò",
-  open: "Chủ trung tâm còn đang chọn: A. Giữ nguyên, không kiểm tra · B. Hiện trùng lịch và cho tiếp tục · C. Hiện trùng lịch và cần quản lý nêu lý do (đề xuất). Các trang này chỉ minh họa phương án C.",
+  open: "Chủ trung tâm còn đang chọn: A. Giữ nguyên, không kiểm tra · B. Hiện trùng lịch và cho tiếp tục · C. Hiện trùng lịch; mọi tư vấn viên bị chặn, chỉ quản lý chi nhánh hoặc chủ trung tâm nêu lý do để tiếp tục (đề xuất). Các trang này chỉ minh họa phương án C.",
   center: "Trung tâm Mẫu A",
   menu: "Mở menu",
   navLabel: "Điều hướng chính",
   nav: ["Lớp học", "Học viên", "Báo cáo"],
-  who: { desk: "Lễ tân (Mẫu)", manager: "Quản lý chi nhánh (Mẫu)" },
+  who: { desk: "Tư vấn viên (Mẫu)", manager: "Quản lý chi nhánh (Mẫu)" },
   before: "Hiện tại (trước khi thay đổi)",
   beforeNote: "Học viên này đang học lớp TN2-B vào cùng giờ (Thứ Ba, Thứ Năm 18:00–19:30), nhưng hộp thoại không báo gì.",
   pageTitle: "Lớp TN1-A (Mẫu)",
@@ -46,18 +46,19 @@ const COPY = {
   clashTitle: "Trùng lịch",
   groupOverride: "Cần quản lý xác nhận",
   student: "Học viên Bé An (Mẫu) (HV0001) đang học lớp TN2-B – Lớp B (Mẫu) (18:00–19:30).",
-  repeated: "8 buổi: 05/01/2027, 07/01/2027, 12/01/2027, 14/01/2027 và 4 buổi khác.",
-  dateFirst: "Thứ Ba 05/01/2027 · 18:00–19:30",
+  repeated: "8 buổi: Thứ Ba 05/01/2027 · 18:00–19:30, Thứ Năm 07/01/2027 · 18:00–19:30, 12/01/2027, 14/01/2027…",
   reasonPlaceholder: "Chọn lý do",
-  reasonError: "Vui lòng chọn lý do.",
   reasons: ["Giáo viên đồng ý", "Phụ huynh đồng ý", "Sắp xếp tạm thời", "Quyết định của quản lý", "Lý do khác"],
-  // existing, timetable.clashOverrideNotAllowed (the front desk cannot continue)
-  deskBlocked: "Chỉ quản lý chi nhánh hoặc chủ trung tâm được xếp lịch khi học viên bị trùng lịch. Vui lòng nhờ quản lý chi nhánh xếp.",
+  // NEW (adapted from classes.clash.managerOnly): a tư vấn viên cannot continue and is told to ask a manager.
+  // Who may continue is the tenant setting schedule.clash_override_roles (default: owner and branch manager).
+  deskBlocked: "Học viên bị trùng lịch học. Vui lòng nhờ quản lý chi nhánh hoặc chủ trung tâm xếp lớp này.",
   // NEW (adapted from classes.clash.overrideIntro and its "Lý do vẫn lưu lớp"): same sentence shape, "xếp lớp" instead of "lưu lớp"
   managerIntro: "Học viên bị trùng lịch học. Quản lý chi nhánh hoặc chủ trung tâm chọn lý do để vẫn xếp lớp.",
   reasonLabel: "Lý do vẫn xếp lớp",
   // NEW: roster row after the student was added despite the clash
   rowChip: "Xếp dù trùng lịch · Phụ huynh đồng ý",
+  // Extra beyond "same rule as editing or opening a class": today the reason is only written to the audit log
+  extra: "Phần thêm, chưa có khi sửa hoặc mở lớp: dòng ghi lý do trên danh sách lớp (hiện lý do chỉ ghi vào nhật ký). Chọn phương án C không có nghĩa là đã duyệt phần này.",
 };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -85,15 +86,17 @@ const head = (ctx: Ctx, title: string) => `<!doctype html>
 
 function strip(ctx: Ctx): string {
   const li = (p: PageDef) => `<li${p.id === ctx.current ? ' aria-current="page"' : ""}><a href="${ctx.href(p.id)}">${esc(p.label)}</a></li>`;
-  return `<div class="cd-strip"><details><summary>${esc(COPY.strip)} ${esc(COPY.stripMenu)}</summary><ul>
+  return `<div class="rc-top"><div class="cd-strip"><details><summary>${esc(COPY.strip)} ${esc(COPY.stripMenu)}</summary><ul>
 ${PAGES.map(li).join("")}<li class="grp"><a href="${ctx.base}/">${esc(COPY.stripBack)}</a></li></ul></details></div>
-<div class="rc-open"><p>${esc(COPY.open)}</p></div>`;
+<div class="rc-open"><p>${esc(COPY.open)}</p></div></div>
+<div class="rc-stage">`;
 }
 
-function clashPanel(): string {
+function clashPanel(intro: string, reasonField: string): string {
   return `<section class="rc-panel" aria-labelledby="cl-t"><h3 id="cl-t">${esc(COPY.clashTitle)}</h3>
+<p class="small">${esc(intro)}</p>
 <p class="grp">${esc(COPY.groupOverride)}</p>
-<ul><li>${esc(COPY.student)}<span class="when">${esc(COPY.dateFirst)}</span><span class="when">${esc(COPY.repeated)}</span></li></ul></section>`;
+<ul><li>${esc(COPY.student)}<span class="when">${esc(COPY.repeated)}</span></li></ul>${reasonField}</section>`;
 }
 
 function dialog(v: Variant, ctx: Ctx): string {
@@ -102,12 +105,11 @@ function dialog(v: Variant, ctx: Ctx): string {
   let middle = "";
   let submitDisabled = false;
   if (v === "after") {
-    middle = `${clashPanel()}<p class="notice notice-warn" role="alert">${esc(COPY.deskBlocked)}</p>`;
+    middle = clashPanel(COPY.deskBlocked, "");
     submitDisabled = true;
   } else if (v === "after-manager") {
     const opts = [`<option>${esc(COPY.reasonPlaceholder)}</option>`, ...COPY.reasons.map((r, i) => `<option${i === 1 ? " selected" : ""}>${esc(r)}</option>`)].join("");
-    middle = `${clashPanel()}<p class="small">${esc(COPY.managerIntro)}</p>
-<div class="field"><label class="label" for="r">${esc(COPY.reasonLabel)} <span class="req" aria-hidden="true">*</span></label><select class="input" id="r">${opts}</select></div>`;
+    middle = clashPanel(COPY.managerIntro, `<div class="field"><label class="label" for="r">${esc(COPY.reasonLabel)} <span class="req" aria-hidden="true">*</span></label><select class="input" id="r">${opts}</select></div>`);
   }
   const tag = v === "before" ? `<span class="pc-before-tag">${esc(COPY.before)}</span><p class="small muted">${esc(COPY.beforeNote)}</p>` : "";
   const submit = submitDisabled
@@ -121,7 +123,7 @@ function dialog(v: Variant, ctx: Ctx): string {
 
 function page(ctx: Ctx, v: Variant): string {
   const nav = COPY.nav.map((n) => `<a href="${ctx.href(ctx.current)}"${n === "Lớp học" ? ' aria-current="page"' : ""}>${esc(n)}</a>`).join("");
-  const who = v === "after" ? COPY.who.desk : v === "before" ? COPY.who.manager : COPY.who.manager;
+  const who = v === "after" ? COPY.who.desk : COPY.who.manager;
   const result = v === "after-result";
   const rows = [
     `<tr><td>${esc(COPY.existing)}</td><td></td></tr>`,
@@ -136,8 +138,10 @@ function page(ctx: Ctx, v: Variant): string {
 ${result ? `<p class="toast" role="status">${esc(COPY.added)}</p>` : ""}
 <div class="stack-sm"><h2>${esc(COPY.rosterTitle)}</h2><p class="small muted">${result ? "2 học viên" : esc(COPY.rosterCount)}</p></div>
 <div><a class="btn" href="${ctx.href(ctx.current)}">+ ${esc(COPY.add)}</a></div>
-<div class="tbl-wrap"><table class="tbl"><tbody>${rows}</tbody></table></div></main></div></div>
+<div class="tbl-wrap"><table class="tbl"><tbody>${rows}</tbody></table></div>
+${result ? `<p class="notice notice-warn rc-extra">${esc(COPY.extra)}</p>` : ""}</main></div></div>
 ${result ? "" : dialog(v, ctx)}
+</div>
 </body>
 </html>
 `;
@@ -145,7 +149,7 @@ ${result ? "" : dialog(v, ctx)}
 
 export const PAGES: PageDef[] = [
   { id: "before", label: "Trước: hộp thoại Thêm học viên, không cảnh báo trùng lịch", html: (c) => page(c, "before") },
-  { id: "after", label: "Sau (C): lễ tân thấy trùng lịch, phải nhờ quản lý", html: (c) => page(c, "after") },
+  { id: "after", label: "Sau (C): tư vấn viên thấy trùng lịch, phải nhờ quản lý", html: (c) => page(c, "after") },
   { id: "after-manager", label: "Sau (C): quản lý chọn lý do rồi tiếp tục", html: (c) => page(c, "after-manager") },
   { id: "after-result", label: "Sau (C): đã thêm học viên, ghi nhận lý do", html: (c) => page(c, "after-result") },
 ];
