@@ -268,7 +268,7 @@ describe("calculatePayrollPeriod (AC1, AC3, AC4)", () => {
     const t3 = r.built.find((a) => a.metadata.teacherId === T3)!;
     expect(t3.branch_id).toBe(B2);
     expect(t3.entity_id).toBe(calc.parts.find((p) => p.teacherId === T3)!.statementId);
-    expect(t3.metadata).toEqual({ periodId: r.id, teacherId: T3, scope: "period", taughtLineCount: 2, unpricedLineCount: 2, adjustmentLineCount: 0, unpaidTaughtCount: 0, totalVnd: 0, version: 1 });
+    expect(t3.metadata).toEqual({ periodId: r.id, teacherId: T3, scope: "period", taughtLineCount: 2, unpricedLineCount: 2, adjustmentLineCount: 0, unpaidTaughtCount: 0, totalVnd: 0, version: 2 });
   });
 
   it("recalculation rebuilds drafts (rebuilt, scope teacher), keeps adjustments, discards an empty draft, leaves approved alone", async () => {
@@ -294,7 +294,7 @@ describe("calculatePayrollPeriod (AC1, AC3, AC4)", () => {
     });
     expect(r.delete_).toEqual([]);
     expect(r.second).toMatchObject({ created: 0, rebuilt: 2, discarded: 1, approved: 1 });
-    expect(r.second.parts.find((p) => p.teacherId === T1 && p.branchId === B1)).toMatchObject({ outcome: "rebuilt", taughtLineCount: 8, adjustmentLineCount: 1, totalVnd: 2_050_000, version: 2 });
+    expect(r.second.parts.find((p) => p.teacherId === T1 && p.branchId === B1)).toMatchObject({ outcome: "rebuilt", taughtLineCount: 8, adjustmentLineCount: 1, totalVnd: 2_050_000, version: 6 });
     expect(r.second.parts.find((p) => p.teacherId === T2)).toMatchObject({ outcome: "approved", totalVnd: 7 * 270_000 });
     // Audit: no entry for the approved part (nothing happened to it); one discarded entry; rebuilt per rebuilt draft.
     expect(r.discarded).toEqual([{ branch_id: B2, entity_id: r.t3b2.statementId, metadata: { periodId: r.id, teacherId: T3, reason: "empty", lineCount: 0, totalVnd: 0 } }]);
@@ -304,7 +304,7 @@ describe("calculatePayrollPeriod (AC1, AC3, AC4)", () => {
     expect(r.one).toMatchObject({ scope: "teacher", rebuilt: 2, approved: 0 });
     const last = r.rebuilt.filter((a) => a.metadata.scope === "teacher");
     expect(last).toHaveLength(2);
-    expect(last.find((a) => a.branch_id === B1)!.metadata).toMatchObject({ taughtLineCount: 8, adjustmentLineCount: 1, totalVnd: 2_050_000, version: 3 });
+    expect(last.find((a) => a.branch_id === B1)!.metadata).toMatchObject({ taughtLineCount: 8, adjustmentLineCount: 1, totalVnd: 2_050_000, version: 9 });
   });
 
   it("an HR user who holds one branch calculates that branch's parts only", async () => {

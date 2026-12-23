@@ -8287,7 +8287,9 @@ export const payStatement = pgTable(
  * approved, #142 AC2). `adjustment`: a bonus (positive) or deduction (negative) with a note,
  * optionally about a session or correcting a line of an earlier approved period
  * (`corrects_line_id`, #116 AC5). Lines are added and removed only while the statement is a draft
- * and never updated; a session is paid on at most one session line.
+ * and never updated; a session is paid on at most one session line. Adding or removing lines raises
+ * the statement's `version` in the database (triggers of 0169, #317), one per SQL statement: read it
+ * back, never bump it by hand.
  */
 export const payStatementLine = pgTable(
   "pay_statement_line",

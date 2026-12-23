@@ -4,13 +4,15 @@
 //   branch). Branch managers, teachers and sales are refused (403, audited by the entry point) before anything is
 //   looked up. The database checks the same again (restricted_pay_* policies, app_pay_approve_statements).
 // - AC1: a bonus or deduction (amount and a required note, row 64) is a signed `adjustment` line on the teacher's draft
-//   part at one branch; the part is created when the branch has none yet. Every change bumps the part's `version`, so an
-//   approver who looked at the old figures is refused (`conflict.stale`) and reloads.
+//   part at one branch; the part is created when the branch has none yet. The database raises the
+//   part's `version` on every line added or removed (0169, #317), so an approver who looked at the old figures is
+//   refused (`conflict.stale`) and reloads. A correction may name the earlier line it corrects (row 212).
 // - AC2: approval locks the parts (all or nothing, one statement) and writes one `pay_statement.approved` entry each.
 //   Defaults row 211: each branch's part is approved by a pay writer of that branch; "Duyệt" approves every part the
 //   approver holds. A negative total can be approved; nothing carries over (row 239).
 // - Audit metadata never carries the note text, a name or a line's contents (src/lib/audit/metadata.ts).
 import { sql } from "drizzle-orm";
+import type { Tx } from "@/db";
 import type { PayAdjustmentKind } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
@@ -18,6 +20,12 @@ import type { PermissionContext } from "@/lib/permissions/map";
 import { authorizePayroll } from "./access";
 import { addAdjustmentSchema, approveStatementsSchema, removeAdjustmentSchema } from "./form";
 import { inUuids, invalid, loadPeriod, mapPayrollError, pgError, refuser, type PayrollDeps } from "./service";
+
+/** The part's version as the database left it after a line change (triggers of 0169). */
+async function versionOf(tx: Tx, statementId: string): Promise<number> {
+  const [row] = await tx.execute<{ version: number }>(sql`select version from pay_statement where id = ${statementId}::uuid`);
+  return row.version;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Adding an adjustment (AC1)
@@ -34,8 +42,10 @@ export type AdjustmentAdded = {
 
 /**
  * AC1: adds a bonus or deduction (stored signed, a deduction negative) with its note to the teacher's part at the
- * branch. One transaction: the part is locked FOR UPDATE (or created), its version bumped, the line inserted, the
- * entry `pay_statement.adjustment_added` written.
+ * branch. One transaction: the part is locked FOR UPDATE (or created), the line inserted (which raises the version, 0169),
+ * the entry `pay_statement.adjustment_added` written. `correctsLineId` (optional, defaults row 212): the line this one
+ * corrects, of an approved statement of the same teacher and branch in an earlier period; anything else answers
+ * `pay_statement.correction_invalid`, whatever the reason (the caller is not told whether the line exists).
  */
 export async function addPayAdjustment(deps: PayrollDeps, ctx: PermissionContext, raw: unknown): Promise<Result<AdjustmentAdded>> {
   const { tx } = deps;
@@ -47,6 +57,7 @@ export async function addPayAdjustment(deps: PayrollDeps, ctx: PermissionContext
   const teacherId = input.teacherId.toLowerCase();
   const branchId = input.branchId.toLowerCase();
   authorizePayroll(ctx, "write", branchId);
+  const correctsLineId = input.correctsLineId?.toLowerCase() ?? null;
   const signed = input.kind === "deduction" ? -input.amountVnd : input.amountVnd;
   try {
     return await tx.transaction(async (sp) => {
@@ -61,38 +72,45 @@ export async function addPayAdjustment(deps: PayrollDeps, ctx: PermissionContext
         select id, status, version from pay_statement
         where period_id = ${periodId}::uuid and teacher_id = ${teacherId}::uuid and branch_id = ${branchId}::uuid
         for update`);
+      if (correctsLineId) {
+        // The database checks the same (pay_statement_line_correction and the branch and teacher foreign key).
+        const [corrected] = await sp.execute<{ id: string }>(sql`
+          select l.id from pay_statement_line l
+          join pay_statement s on s.tenant_id = l.tenant_id and s.id = l.statement_id and s.status = 'approved'
+          join payroll_period p on p.tenant_id = s.tenant_id and p.id = s.period_id
+          where l.id = ${correctsLineId}::uuid and l.teacher_id = ${teacherId}::uuid and l.branch_id = ${branchId}::uuid
+            and p.starts_on < ${period.startsOn}::date`);
+        if (!corrected) return fail("pay_statement.correction_invalid");
+      }
       let statementId: string;
-      let version: number;
       let statementCreated = false;
       if (!found) {
         if (input.statementVersion !== null) return fail("conflict.stale");
-        const [made] = await sp.execute<{ id: string; version: number }>(sql`
+        const [made] = await sp.execute<{ id: string }>(sql`
           insert into pay_statement (tenant_id, branch_id, period_id, teacher_id)
           values (${ctx.tenantId}::uuid, ${branchId}::uuid, ${periodId}::uuid, ${teacherId}::uuid)
           on conflict on constraint pay_statement_tenant_period_teacher_branch_key do nothing
-          returning id, version`);
+          returning id`);
         // Someone else created it between our read and insert: reload.
         if (!made) return fail("conflict.stale");
         statementId = made.id;
-        version = made.version;
         statementCreated = true;
       } else {
         if (found.status !== "draft") return fail("pay_statement.locked");
         if (found.version !== input.statementVersion) return fail("conflict.stale");
-        const [bumped] = await sp.execute<{ version: number }>(sql`update pay_statement set version = version + 1 where id = ${found.id}::uuid returning version`);
         statementId = found.id;
-        version = bumped.version;
       }
       const [line] = await sp.execute<{ id: string }>(sql`
-        insert into pay_statement_line (tenant_id, branch_id, statement_id, teacher_id, kind, amount_vnd, note)
-        values (${ctx.tenantId}::uuid, ${branchId}::uuid, ${statementId}::uuid, ${teacherId}::uuid, 'adjustment', ${signed}, ${input.note})
+        insert into pay_statement_line (tenant_id, branch_id, statement_id, teacher_id, kind, amount_vnd, note, corrects_line_id)
+        values (${ctx.tenantId}::uuid, ${branchId}::uuid, ${statementId}::uuid, ${teacherId}::uuid, 'adjustment', ${signed}, ${input.note}, ${correctsLineId}::uuid)
         returning id`);
+      const version = await versionOf(sp, statementId);
       await writeAudit(sp, {
         action: "pay_statement.adjustment_added",
         entityType: "pay_statement",
         entityId: statementId,
         branchId,
-        metadata: { periodId, teacherId, lineId: line.id, kind: input.kind, amountVnd: signed, correctsLineId: null, statementCreated, statementDiscarded: false, version },
+        metadata: { periodId, teacherId, lineId: line.id, kind: input.kind, amountVnd: signed, correctsLineId, statementCreated, statementDiscarded: false, version },
         request: deps.request,
       });
       return ok({ statementId, lineId: line.id, version, statementCreated });
@@ -117,7 +135,7 @@ export type AdjustmentRemoved = {
 
 /**
  * Removes an adjustment line from a draft part. A part left with no line is discarded (`pay_statement.discarded`,
- * reason `empty`), otherwise its version is bumped. Entry `pay_statement.adjustment_removed`.
+ * reason `empty`), otherwise the database has raised its version (0169). Entry `pay_statement.adjustment_removed`.
  */
 export async function removePayAdjustment(deps: PayrollDeps, ctx: PermissionContext, raw: unknown): Promise<Result<AdjustmentRemoved>> {
   const { tx } = deps;
@@ -149,8 +167,7 @@ export async function removePayAdjustment(deps: PayrollDeps, ctx: PermissionCont
       if (discard) {
         await sp.execute(sql`delete from pay_statement where id = ${part.id}::uuid`);
       } else {
-        const [bumped] = await sp.execute<{ version: number }>(sql`update pay_statement set version = version + 1 where id = ${part.id}::uuid returning version`);
-        version = bumped.version;
+        version = await versionOf(sp, part.id);
       }
       await writeAudit(sp, {
         action: "pay_statement.adjustment_removed",

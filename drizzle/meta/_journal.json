@@ -939,6 +939,13 @@
       "when": 1798320000000,
       "tag": "0168_class_notice_and_trial_release",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1798400000000,
+      "tag": "0169_pay_statement_line_version",
+      "breakpoints": true
     }
   ]
 }

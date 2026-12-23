@@ -56,6 +56,7 @@ export function mapPayrollError(err: unknown, refuse: () => ForbiddenError): Res
     // Review and approval (#143).
     if (name === "pay_statement_locked" || name === "pay_statement_line_locked") return fail("pay_statement.locked");
     if (name === "pay_statement_line_shape_check" || name === "pay_statement_line_note_check") return fail("pay_statement.adjustment_invalid");
+    if (name === "pay_statement_line_correction") return fail("pay_statement.correction_invalid");
     if (name === "pay_statement_unpriced") return fail("pay_statement.unpriced");
     if (name === "pay_statement_rate_stale" || name === "pay_statement_session_stale") return fail("pay_statement.needs_recalculation");
     return fail("validation.invalid");

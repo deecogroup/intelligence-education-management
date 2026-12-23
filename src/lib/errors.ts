@@ -372,6 +372,8 @@ export const ERROR_CODES = [
   "pay_statement.unpriced",
   "pay_statement.needs_recalculation",
   "pay_statement.adjustment_invalid",
+  // #317: a correction must name a line of an approved, earlier statement of the same teacher and branch.
+  "pay_statement.correction_invalid",
   "payroll.period_not_in_review",
   "payroll.period_approve_scope",
   "payroll.period_has_drafts",
@@ -801,6 +803,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "pay_statement.unpriced": 409,
   "pay_statement.needs_recalculation": 409,
   "pay_statement.adjustment_invalid": 422,
+  "pay_statement.correction_invalid": 422,
   "payroll.period_not_in_review": 409,
   "payroll.period_approve_scope": 403,
   "payroll.period_has_drafts": 409,

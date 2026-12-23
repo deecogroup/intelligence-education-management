@@ -26,6 +26,7 @@ import { ROLLBACK_0164, DOWN_0164 } from "./rollback-0164";
 import { DOWN_0165, REAPPLY_0165, ROLLBACK_0165, UP_0165 } from "./rollback-0165";
 import { DOWN_0167, REAPPLY_0167, ROLLBACK_0167, UP_0167 } from "./rollback-0167";
 import { CLEAR_0168, DOWN_0168, REAPPLY_0168, ROLLBACK_0168 } from "./rollback-0168";
+import { ROLLBACK_0169 } from "./rollback-0169";
 
 const flag = vi.hoisted(() => ({ on: true }));
 vi.mock("@/lib/messaging/schedule-messages-flag", () => ({ scheduleMessagesEnabled: () => flag.on }));
@@ -785,7 +786,7 @@ describe("two guardians of one student (found while building #399)", () => {
 // ===== Rollback ==================================================================================
 describe("rollback of 0168 (drizzle/down/0168_class_notice_and_trial_release.sql)", () => {
   it("refuses while a class save is logged; cleared, it goes down and comes back; chained newest first", async () => {
-    expect(ROLLBACK_0168).toBe(`${CLEAR_0168}\n${DOWN_0168}`);
+    expect(ROLLBACK_0168).toBe(`${ROLLBACK_0169}\n${CLEAR_0168}\n${DOWN_0168}`);
     expect(ROLLBACK_0167).toBe(`${ROLLBACK_0168}\n${DOWN_0167}`);
     expect(REAPPLY_0167).toBe(`${UP_0167}\n${REAPPLY_0168}`);
     expect(ROLLBACK_0165).toBe(`${ROLLBACK_0167}\n${DOWN_0165}`);
