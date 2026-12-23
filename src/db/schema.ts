@@ -3998,6 +3998,13 @@ export const scheduleChange = pgTable(
     changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
     /** Insertion order: orders changes of one transaction, which share `changed_at` (0163, #399). */
     seq: bigint("seq", { mode: "number" }).notNull().generatedAlwaysAsIdentity(),
+    /**
+     * Kind `cancelled`, reason `center_closed`: the closure on the calendar that the session was
+     * cancelled for, by the re-plan or by hand (0164, #369); NULL when no closure covered the day.
+     * No foreign key on purpose: the closure is deleted for good, and the link must outlive it (the
+     * restore offer comes after the delete). Checked on insert by schedule_change_holiday_guard.
+     */
+    holidayId: uuid("holiday_id"),
   },
   (t) => [
     unique("schedule_change_tenant_id_id_key").on(t.tenantId, t.id),
@@ -4062,6 +4069,7 @@ export const scheduleChange = pgTable(
           end
           and (${t.kind} = 'replacement') = (${t.replacesChangeId} is not null)`,
     ),
+    check("schedule_change_holiday_check", sql`${t.holidayId} is null or (${t.kind} = 'cancelled' and ${t.reasonCode} is not distinct from 'center_closed')`),
   ],
 );
 

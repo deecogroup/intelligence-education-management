@@ -11,7 +11,7 @@
 //   classes by id, then the sessions by id. A double confirm skips every session and writes nothing.
 // - The write steps are #101's (`writeCancel`, `writeAddedSession`, `writeMove`): session, then its
 //   schedule_change row, then its entry; the summary entry `holiday.sessions_replanned` / `_restored`.
-import { and, asc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { classPattern, classSession, holiday, schoolClass, scheduleChange, type ClassSessionStatus, type Tx } from "@/db";
@@ -738,10 +738,13 @@ type Candidate = {
 };
 
 /**
- * Sessions cancelled for a closure (`center_closed`) at a branch in the scope with the original
- * date in the range, and what could be put back: those not closed now (the closure before the
- * change is treated as gone when `ignoreHolidayId`), in the future, of a planned or open class,
- * with no live session of the class at that start. `only`: classify exactly these ids.
+ * What a restore could put back. Candidates: sessions cancelled for a closure on the calendar
+ * (`center_closed` with a `holiday_id`: by the re-plan, or by hand on a closed day; #369) at a branch
+ * in the scope with the original date in the range. Of those: not closed now (the closure before the
+ * change is treated as gone when `ignoreHolidayId`), in the future, of a planned or open class, with
+ * no live session of the class at that start. The link is not compared with the closure being removed:
+ * a session under two overlapping closures is linked to one and comes back with the last of them.
+ * `only`: classify exactly these ids.
  */
 async function loadRestore(
   tx: Tx,
@@ -774,6 +777,7 @@ async function loadRestore(
         eq(scheduleChange.classSessionId, classSession.id),
         eq(scheduleChange.kind, "cancelled"),
         eq(scheduleChange.reasonCode, "center_closed"),
+        isNotNull(scheduleChange.holidayId),
       ),
     )
     .where(

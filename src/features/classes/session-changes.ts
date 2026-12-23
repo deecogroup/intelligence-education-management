@@ -368,6 +368,8 @@ async function writeFailure(tx: Tx, ctx: PermissionContext, e: unknown, draft: C
   if (c.code === "23505" && c.constraint_name === "class_session_tenant_class_starts_key") {
     return fail("validation.invalid", { fields: { startsAt: "validation.invalid" } });
   }
+  // The closure was removed or changed between reading it and logging the cancel (#369).
+  if (c.code === "23514" && c.constraint_name === "schedule_change_holiday_guard") return fail("conflict.stale");
   throw e;
 }
 
@@ -454,7 +456,24 @@ export function cancelChangeRow(cls: { id: string; branchId: string }, session: 
     previousTeacherId: session.teacherId,
     reasonCode: opts.reasonCode,
     reasonNote: opts.reasonNote ?? null,
+    holidayId: opts.holidayId ?? null,
   };
+}
+
+/**
+ * The closure a session cancelled by hand with reason `center_closed` is linked to (#369): one that
+ * covers its local day, center-wide or of its branch, the branch's own first. None: no link, and the
+ * closure restore never offers the session.
+ */
+async function closureOfDay(tx: Tx, ctx: PermissionContext, cls: ClassRow, startsAt: Date): Promise<string | undefined> {
+  const day = toLocal(startsAt, await tenantTimeZone(tx, ctx.tenantId)).date;
+  const [row] = await tx
+    .select({ id: holiday.id })
+    .from(holiday)
+    .where(and(eq(holiday.tenantId, ctx.tenantId), or(isNull(holiday.branchId), eq(holiday.branchId, cls.branchId)), lte(holiday.startDate, day), gte(holiday.endDate, day)))
+    .orderBy(sql`${holiday.branchId} nulls last`, asc(holiday.startDate), asc(holiday.id))
+    .limit(1);
+  return row?.id;
 }
 
 /** The `class_session.cancelled` entry. */
@@ -711,7 +730,8 @@ export async function cancelSession(
     return ok(
       await tx.transaction(async (sp) => {
         const replacementId = r.replacement ? randomUUID() : null;
-        const { version, changeId } = await writeCancel(sp, w, cls, session, { reasonCode: input.reasonCode, reasonNote: input.reasonNote, replacementId });
+        const holidayId = input.reasonCode === "center_closed" ? await closureOfDay(sp, ctx, cls, session.startsAt) : undefined;
+        const { version, changeId } = await writeCancel(sp, w, cls, session, { reasonCode: input.reasonCode, reasonNote: input.reasonNote, holidayId, replacementId });
         let replacement: SessionRef | null = null;
         if (r.replacement && replacementId) {
           const added = await writeAddedSession(
