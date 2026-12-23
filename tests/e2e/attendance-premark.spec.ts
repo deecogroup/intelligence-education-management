@@ -6,6 +6,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { absentNoticesOf, attendanceOf, deleteAbsencesOf, deleteRosterFixture, insertTimetableFixture, SEED, type RosterFixture } from "./db";
 import { signIn } from "./sign-in";
 import { isoToDmy } from "./date-fields";
+import { startedTodayAt } from "./local-date";
 
 // Issue #438 (#96 AC2): a student whose family announced an absence for a session is pre-marked
 // "Vắng có phép" on the teacher's attendance sheet while nothing is saved. The teacher can change
@@ -39,7 +40,8 @@ const row = (page: Page, name: string) => page.locator("[data-student-id]").filt
 const choice = (page: Page, name: string, label: string) => row(page, name).getByRole("radio", { name: label, exact: true });
 
 test("an announced absence is pre-marked excused; the teacher can change it, and saving keeps it with no absent notice", async ({ page, baseURL }, info) => {
-  const startsAt = new Date(Date.now() - 20 * 60_000);
+  // 20 minutes ago, but on the center's current day: just after local midnight the absence form would refuse yesterday.
+  const startsAt = startedTodayAt(20);
   const f = await insertTimetableFixture(SEED.A, {
     code: `E2E-PM-${info.project.name}-${Date.now().toString(36)}`.slice(0, 30),
     branchId: B1.id,
