@@ -19,6 +19,7 @@ import {
   type ScheduleFixture,
   type SeedCenter,
 } from "./db";
+import { contentLoaded } from "./loaded";
 import { signIn } from "./sign-in";
 
 // Transfer flow (issue #122), basic happy paths on the seeded fake center at 375 px and 1280 px
@@ -79,6 +80,7 @@ async function open(page: Page, baseURL: string | undefined, f: ScheduleFixture,
   await page.context().clearCookies();
   await signIn(page, baseURL, CENTER_A.label, role);
   await page.goto(centerUrl(baseURL, CENTER_A.label, enrolmentPath(f)));
+  await contentLoaded(page);
 }
 
 const card = (page: Page) => page.getByTestId("enrolment-transfer");

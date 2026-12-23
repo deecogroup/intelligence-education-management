@@ -198,6 +198,16 @@ test.describe("matrix", () => {
     // Control: the signed-in parent's own child opens every page (the 404s above are not a broken page).
     for (const p of CHILD_PAGES) {
       await page.goto(url(baseURL, `${p}?child=${f.emptyChild.id}`));
+      // Positive wait first: an h1 that is not the 404 title, so "no 404" below is not a pass on an empty shell.
+      await expect(
+        page
+          .locator("main")
+          .getByRole("heading", { level: 1 })
+          .filter({ hasNotText: NOT_FOUND })
+          .first(),
+        `${p} with the own child`,
+      ).toBeVisible();
+      await contentLoaded(page);
       await expect(
         page.getByRole("heading", { level: 1, name: NOT_FOUND }),
         `${p} with the own child`,
@@ -239,6 +249,7 @@ test.describe("matrix", () => {
         );
         // Pages in NOT_CHILD_SCOPED ignore ?child= and list only the account's own children: they never 404, so only assert that no foreign child shows.
         if (Object.hasOwn(NOT_CHILD_SCOPED, href.split("?")[0])) {
+          await contentLoaded(page);
           for (const name of [
             f.children[0].fullName,
             f.classmate.fullName,
@@ -430,6 +441,7 @@ test.describe("matrix", () => {
           centerUrl(baseURL, CENTER_B.label, `${concrete}?child=${id}`),
         );
         await expect(page, p).toHaveURL(new RegExp("/portal/sign-in"));
+        await contentLoaded(page);
         await expect(page.getByText(CENTER_A.name)).toHaveCount(0);
       }
     }

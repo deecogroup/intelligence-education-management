@@ -350,6 +350,7 @@ test("teachers and sales have no payroll menu entry and are refused", async ({ p
 
   // Sales: the staff menu has no entry; the pages say they have no permission and show no amounts.
   await signIn(page, baseURL, CENTER_A.label, "sales");
+  await contentLoaded(page);
   await expect(await navLink(page, info)).toHaveCount(0);
   for (const u of urls) {
     await page.goto(centerUrl(baseURL, CENTER_A.label, u));

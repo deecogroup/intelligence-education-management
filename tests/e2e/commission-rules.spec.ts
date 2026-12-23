@@ -4,6 +4,7 @@ import { addMonths, monthOf } from "../../src/features/commission-rules/form";
 import { todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, clearSettings, commissionRulesWithPercent, deleteCommissionRulesWithPercent, insertCommissionRuleFixture, putSetting, SEED, seedUser } from "./db";
+import { contentLoaded } from "./loaded";
 import { signIn } from "./sign-in";
 
 // Settings → Commission rules (issue #151, defaults rows 9, 36, 144) on the seeded fake center A, at 375 px and
@@ -211,6 +212,7 @@ test("AC4: sales are refused until the center allows it; HR and teachers get 403
   // Sales: the setting is off, so no nav entry and a refusal that is audited.
   const since = new Date(Date.now() - 1000);
   const sales = await open("sales");
+  await contentLoaded(sales.page);
   await expect(sales.page.getByRole("navigation").getByRole("link", { name: "Cách tính hoa hồng" })).toHaveCount(0);
   await sales.page.goto(url(baseURL));
   await expect(sales.page.getByText(FORBIDDEN)).toBeVisible();

@@ -112,6 +112,7 @@ async function open(page: Page, baseURL: string | undefined, f: Fx, role: string
   await page.context().clearCookies();
   await signIn(page, baseURL, f.label, role);
   await page.goto(enrolmentUrl(baseURL, f));
+  await contentLoaded(page);
 }
 
 const card = (page: Page) => page.getByTestId("enrolment-refund");

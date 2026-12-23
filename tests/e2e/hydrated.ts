@@ -6,5 +6,9 @@ import { expect, type Locator } from "@playwright/test";
  * test that opens a dialog right after `page.goto` waits for this first (#583).
  */
 export async function expectHydrated(locator: Locator) {
-  await expect.poll(() => locator.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps$")))).toBe(true);
+  await expect
+    .poll(() => locator.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps$"))), {
+      message: "the element has not been hydrated by React (no __reactProps$ key)",
+    })
+    .toBe(true);
 }

@@ -198,6 +198,7 @@ test("branch manager reopens a lost renewal; the accountant sees it with no acti
   const hr = await hrCtx.newPage();
   try {
     await signIn(hr, baseURL, CENTER_A.label, "hr");
+    await contentLoaded(hr);
     await expect(hr.getByRole("navigation").getByRole("link", { name: "Gia hạn", exact: true })).toHaveCount(0);
     for (const path of ["/staff/renewals", `/staff/courses/${course.id}/renewal`]) {
       await hr.goto(centerUrl(baseURL, CENTER_A.label, path));

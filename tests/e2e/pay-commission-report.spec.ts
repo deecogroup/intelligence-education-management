@@ -347,6 +347,7 @@ test("AC3: a branch manager sees only their own branch, on the page and in the e
 for (const role of ["sales", "teacher"] as const) {
   test(`AC5: ${role} has no menu entry, a refusal page and 403 on the export`, async ({ page, baseURL }, info) => {
     await signIn(page, baseURL, CENTER_A.label, role);
+    await contentLoaded(page);
     await expect(await navEntry(page, info)).toHaveCount(0);
     await page.goto(url(baseURL, monthQuery(month)));
     await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();

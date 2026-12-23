@@ -55,6 +55,7 @@ async function open(page: Page, baseURL: string | undefined, path: string, role:
   await page.context().clearCookies();
   await signIn(page, baseURL, CENTER_A.label, role);
   await page.goto(centerUrl(baseURL, CENTER_A.label, path));
+  await contentLoaded(page);
 }
 const card = (page: Page) => page.getByTestId("enrolment-pauses");
 const dialog = (page: Page) => page.getByTestId("pause-dialog");

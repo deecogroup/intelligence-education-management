@@ -341,6 +341,7 @@ test("AC6: a branch manager does not see the screen in the menu and gets 403, au
   const page = await ctx.newPage();
   await page.setExtraHTTPHeaders({ "x-forwarded-for": randomTestIp() });
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  await contentLoaded(page);
   await expect(page.getByRole("link", { name: "Người dùng", exact: true })).toHaveCount(0);
   await page.goto(usersUrl(baseURL));
   await expect(page.getByText(FORBIDDEN)).toBeVisible();
