@@ -2785,11 +2785,27 @@ export async function deleteAttendanceOfClass(t: SeedCenter, classId: string): P
   await asOwner(t, (tx) => tx.execute(sql`delete from attendance where class_id = ${classId}`));
 }
 
-/** Moves a booking `minutes` earlier (the owner's context): a lesson that is already under way, which the screens cannot book. */
+/**
+ * Moves a booking `minutes` earlier (the owner's context): a lesson that is already under way, which the screens cannot book.
+ * The earlier window can overlap a class session or another booking in the same room (what is on at that hour depends on the
+ * time of day the test runs: #582), and the room guard refuses that. So the booking keeps its room only when the room is free
+ * for the whole new window; otherwise it moves to another active, non-fixture room of the branch that is (the tests that call
+ * this do not look at the room).
+ */
 export async function moveBookingEarlier(t: SeedCenter, bookingId: string, minutes: number): Promise<void> {
-  await asOwner(t, (tx) =>
-    tx.execute(sql`update room_booking set starts_at = starts_at - make_interval(mins => ${minutes}), ends_at = ends_at - make_interval(mins => ${minutes}) where id = ${bookingId}`),
-  );
+  await asOwner(t, async (tx) => {
+    const free = (room: ReturnType<typeof sql>) => sql`
+      not exists (select 1 from class_session s where s.tenant_id = b.tenant_id and s.room_id = ${room} and s.status <> 'cancelled'
+                    and s.starts_at < b.ends_at - make_interval(mins => ${minutes}) and s.ends_at > b.starts_at - make_interval(mins => ${minutes}))
+      and not exists (select 1 from room_booking o where o.tenant_id = b.tenant_id and o.room_id = ${room} and o.status = 'booked' and o.id <> b.id
+                    and o.starts_at < b.ends_at - make_interval(mins => ${minutes}) and o.ends_at > b.starts_at - make_interval(mins => ${minutes}))`;
+    const [pick] = (await tx.execute(sql`
+      select r.id::text as id from room_booking b join room r on r.tenant_id = b.tenant_id and r.branch_id = b.branch_id
+       where b.id = ${bookingId} and r.is_active and (r.id = b.room_id or r.name not like 'E2E-%') and ${free(sql`r.id`)}
+       order by (r.id = b.room_id) desc, r.name limit 1`)) as unknown as { id: string }[];
+    if (!pick) throw new Error(`moveBookingEarlier: no room of the branch is free ${minutes} minutes earlier`);
+    await tx.execute(sql`update room_booking set room_id = ${pick.id}, starts_at = starts_at - make_interval(mins => ${minutes}), ends_at = ends_at - make_interval(mins => ${minutes}) where id = ${bookingId}`);
+  });
 }
 
 /** The credit's status and what it points at (the owner's context). */

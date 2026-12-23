@@ -189,6 +189,9 @@ test("branch manager: only their branch, no other branch name, no comparison, a 
 test("no commission amount, rate or teacher pay appears on the page (the help only says there is none)", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
+  // The content streams in: wait for it before reading, or the read is the skeleton and the check proves nothing.
+  await expect(page.getByTestId("students-cards")).toBeVisible();
+  await expect(page.getByTestId("growth-sales")).toBeVisible();
   // Visible text of the page content only (the side menu has its own pay links); the help folded away says there is none.
   const text = (await page.locator("main").innerText()).toLowerCase();
   for (const word of ["commission", "lương", "teacher_pay", "hoa hồng"]) expect(text.includes(word), word).toBe(false);
