@@ -221,7 +221,15 @@ test("no tuition, pay or commission amount appears on the page or the lists", as
   await signIn(page, baseURL, CENTER_A.label, "owner");
   for (const u of [url(baseURL), listUrl(baseURL, `?kind=sessions&month=${CURRENT}`), listUrl(baseURL, `?kind=rooms&month=${CURRENT}`)]) {
     await page.goto(u);
-    const text = (await page.locator("main").innerText()).toLowerCase();
+    // The section tabs are navigation, not figures: the money tab's label is "Tiền và doanh thu" (issue #156), so
+    // the check reads the page without them.
+    const text = (
+      await page.locator("main").evaluate((el) => {
+        const copy = el.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll('[data-testid="overview-tabs"]').forEach((n) => n.remove());
+        return copy.textContent ?? "";
+      })
+    ).toLowerCase();
     for (const word of ["hoa hồng", "lương", "học phí", "₫", "doanh thu"]) expect(text.includes(word), `${word} on ${u}`).toBe(false);
   }
 });
