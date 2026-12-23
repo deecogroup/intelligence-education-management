@@ -3891,13 +3891,6 @@ export async function detachPromotionCourses(t: SeedCenter, courseId: string): P
   });
 }
 
-/** Removes every enrolment in a course (discount lines and prices go with them). */
-export async function deleteEnrolmentsInCourse(t: SeedCenter, courseId: string): Promise<void> {
-  await asOwner(t, async (tx) => {
-    await tx.execute(sql`delete from enrolment where tenant_id = ${t.id} and course_id = ${courseId}`);
-  });
-}
-
 /** The kind and window of a promotion by exact name. */
 export async function promotionKindOf(t: SeedCenter, name: string): Promise<{ id: string; kind: string; renewal_window_days: number | null; status: string } | null> {
   return asOwner(t, async (tx) => {
@@ -3926,7 +3919,7 @@ export async function insertBareStudent(t: SeedCenter, input: { code: string; fu
   });
 }
 
-/** Removes a student made by insertBareStudent (enrolments made for it by a test go first, see deleteEnrolmentsInCourse). */
+/** Removes a student made by insertBareStudent (enrolments made for it by a test go first, see removeEnrolmentsWithRenewals). */
 export async function deleteBareStudent(t: SeedCenter, studentId: string | undefined): Promise<void> {
   if (!studentId) return;
   await asOwner(t, async (tx) => {
@@ -3971,19 +3964,26 @@ export async function removeSharedGuardian(t: SeedCenter, guardianId: string | u
 }
 
 /**
- * Removes the renewal rows, renewal follow-up tasks and their audit entries of the students' enrolments (the
- * renewal sync opens one for a course ending soon, and a renewal points at the enrolment that renewed it), so the
- * enrolments can be removed.
+ * Removes the enrolments of a run (every enrolment in `courseId`, then every enrolment of `studentIds`) together
+ * with their renewal rows, renewal tasks and audit entries, in ONE transaction that holds the renewal sync lock
+ * (#588). The renewal sync is tenant-wide and other workers run it (renewal specs call it from their fixtures);
+ * with the clear-up and the delete in two transactions a sync that ran in between gave a renewal to the
+ * enrolment being removed ("renewed" by the run's new enrolment, or "due" for a course ending soon) and the
+ * delete failed with renewal_renewed_enrolment_fk / renewal_enrolment_fk.
  */
-export async function clearRenewalsOfStudents(t: SeedCenter, studentIds: string[]): Promise<void> {
-  if (studentIds.length === 0) return;
+export async function removeEnrolmentsWithRenewals(t: SeedCenter, input: { courseId?: string; studentIds: string[] }): Promise<void> {
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove renewal rows (see .env.example)");
   await withRlsLifted(
     ownerUrl,
-    ["follow_up_task", "audit_log", "renewal"],
+    // "promotion" is lifted too: deleting enrolments cascades to enrolment_discount, whose release trigger lowers
+    // promotion.times_used. promotion has FORCE RLS, so without the lift that update matches 0 rows and
+    // deletePromotionsNamed (times_used = 0 only) would leave the promotions behind.
+    ["follow_up_task", "audit_log", "renewal", "enrolment", "promotion"],
     async (q) => {
-      const enrolments = ((await q`select id from enrolment where tenant_id = ${t.id} and student_id in ${q(studentIds)}`) as unknown as { id: string }[]).map((r) => r.id);
+      const byCourse = input.courseId ? ((await q`select id from enrolment where tenant_id = ${t.id} and course_id = ${input.courseId}`) as unknown as { id: string }[]).map((r) => r.id) : [];
+      const byStudent = input.studentIds.length > 0 ? ((await q`select id from enrolment where tenant_id = ${t.id} and student_id in ${q(input.studentIds)}`) as unknown as { id: string }[]).map((r) => r.id) : [];
+      const enrolments = [...new Set([...byCourse, ...byStudent])];
       if (enrolments.length === 0) return;
       const renewals = ((await q`select id from renewal where tenant_id = ${t.id} and (enrolment_id in ${q(enrolments)} or renewed_enrolment_id in ${q(enrolments)})`) as unknown as { id: string }[]).map((r) => r.id);
       const tasks = ((await q`select id from follow_up_task where tenant_id = ${t.id} and enrolment_id in ${q(enrolments)} and kind = 'renewal'`) as unknown as { id: string }[]).map((r) => r.id);
@@ -3991,6 +3991,9 @@ export async function clearRenewalsOfStudents(t: SeedCenter, studentIds: string[
       await q`delete from audit_log where tenant_id = ${t.id} and (data->>'enrolmentId' in ${q(enrolments)} ${ids.length ? q`or entity_id in ${q(ids)}` : q``})`;
       await q`delete from follow_up_task where tenant_id = ${t.id} and enrolment_id in ${q(enrolments)} and kind = 'renewal'`;
       await q`delete from renewal where tenant_id = ${t.id} and (enrolment_id in ${q(enrolments)} or renewed_enrolment_id in ${q(enrolments)})`;
+      if (byCourse.length > 0) await q`delete from enrolment where tenant_id = ${t.id} and id in ${q(byCourse)}`;
+      const rest = byStudent.filter((id) => !byCourse.includes(id));
+      if (rest.length > 0) await q`delete from enrolment where tenant_id = ${t.id} and id in ${q(rest)}`;
     },
     { renewalSyncOf: t.id },
   );
