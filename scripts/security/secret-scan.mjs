@@ -145,7 +145,7 @@ async function* linesOf(stream) {
 }
 
 /** Fixed output format whatever the git config says; quotePath off so accented file names stay readable. */
-const LOG_ARGS = ["-c", "core.quotePath=false", "log", "--all", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "--diff-merges=first-parent", "-p", "-U0", "--format=%x00%H"];
+const LOG_ARGS = ["-c", "core.quotePath=false", "log", "--all", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "--diff-merges=first-parent", "-p", "-U0", "--format=%x00%H"];
 
 async function scanHistory(findings) {
   const commits = new Set();
@@ -159,6 +159,9 @@ async function scanHistory(findings) {
   let commit = "";
   let file = "";
   let lineNo = 0;
+  // "+++ b/file" is a file header only between "diff --git" and the first "@@" of that file; after that
+  // every "+" line is content, even one whose text starts with "++".
+  let inHeader = false;
   const seen = new Set();
   for await (const raw of linesOf(child.stdout)) {
     if (raw.startsWith("\0")) {
@@ -168,6 +171,7 @@ async function scanHistory(findings) {
     }
     if (raw.startsWith("diff --git ")) {
       // Names with a quote, backslash or control character are still quoted by git.
+      inHeader = true;
       file = (raw.split(/ "?b\//).pop() ?? "").replace(/"$/, "");
       for (const f of checkFileName(file)) {
         const key = `${f.rule}|${file}|${commit}`;
@@ -179,10 +183,11 @@ async function scanHistory(findings) {
       continue;
     }
     if (raw.startsWith("@@")) {
+      inHeader = false;
       lineNo = Number(/\+(\d+)/.exec(raw)?.[1] ?? 0) - 1;
       continue;
     }
-    if (raw.startsWith("+") && !raw.startsWith("+++")) {
+    if (raw.startsWith("+") && !(inHeader && raw.startsWith("+++"))) {
       lineNo++;
       if (SKIP_CONTENT.test(file)) continue;
       for (const f of scanLine(raw.slice(1))) {
