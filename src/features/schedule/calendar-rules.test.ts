@@ -200,6 +200,10 @@ describe("sameBranchLeaveAsBusy (#553)", () => {
     const out = sameBranchLeaveAsBusy(slots, [sess("t1", null, "08:00", "09:00"), sess("t9", "t2", "08:00", "09:00")], [{ teacherId: "t1", startsAt: at("2027-01-05", "10:00"), endsAt: at("2027-01-05", "11:00") }]);
     expect(out.map((x) => x.id)).toEqual(["d"]);
   });
+  it("drops a slot equal to one already shown (a leave at two branches has one slot each) and repeated equal slots", () => {
+    const shown = [slot("x", "t1", "08:00", "09:00")];
+    expect(sameBranchLeaveAsBusy([slot("a", "t1", "08:00", "09:00"), slot("b", "t1", "10:00", "11:00"), slot("c", "t1", "10:00", "11:00")], [], [], shown).map((s) => s.id)).toEqual(["b"]);
+  });
   it("a cancelled session has no slot, so an equal slot is leave", () => {
     expect(sameBranchLeaveAsBusy([slot("a", "t1", "08:00", "09:00")], [sess("t1", null, "08:00", "09:00", "cancelled")], []).map((x) => x.id)).toEqual(["a"]);
   });

@@ -189,7 +189,7 @@ export async function getWeeklyCalendar(tx: Tx, ctx: PermissionContext, raw: unk
     bookings = (await bookingsQuery()) as RawBooking[];
     busy = await busyQuery();
     if (can(ctx, "read", "leave_requests", branchId)) leave = await leaveQuery();
-    else busy = [...busy, ...sameBranchLeaveAsBusy(await ownBranchBusyQuery(), sessions, bookings)];
+    else busy = [...busy, ...sameBranchLeaveAsBusy(await ownBranchBusyQuery(), sessions, bookings, busy)];
   }
 
   const rows = buildCalendarRows({ view, timeZone, rooms, teachers, sessions, bookings, busy, leave, days });

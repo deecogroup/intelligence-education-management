@@ -7831,7 +7831,7 @@
     "intro": "Xem lịch học của chi nhánh theo tuần, theo phòng học, giáo viên hoặc lớp học. Bấm vào một buổi học để xem hoặc đổi lịch.",
     "readOnly": "Bạn chỉ xem được lịch, không đổi được lịch học.",
     "busyNote": "Giờ dạy hoặc giờ nghỉ của giáo viên ở chi nhánh khác chỉ hiện là “Bận”. Đơn xin nghỉ đã duyệt tại chi nhánh này hiện là “Nghỉ”.",
-    "busyNoteSameBranch": "Giờ bận của giáo viên ở chi nhánh này. Không hiển thị lý do.",
+    "busyNoteSameBranch": "Giờ bận của giáo viên ở chi nhánh này hoặc chi nhánh khác. Không hiển thị lý do.",
     "allDay": "Cả ngày",
     "noBranch": "Bạn chưa có chi nhánh nào để xem lịch.",
     "branch": "Chi nhánh",

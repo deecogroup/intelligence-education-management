@@ -49,7 +49,7 @@ export type CalendarBookingItem = When & {
   teacherId: string | null;
   teacherName: string | null;
 };
-/** A teacher's time at another branch (or on leave there): times only, never the class, branch or reason (defaults row 35). */
+/** A teacher's time at another branch (or on leave there), or leave at this branch for roles that cannot read leave: times only, never the class, branch or reason (defaults row 35). */
 export type CalendarBusyItem = When & { kind: "busy"; id: string; teacherId: string };
 /** A teacher's approved leave at this branch (#375): times only, drawn as "Nghỉ"; the reason is never read. */
 export type CalendarLeaveItem = When & { kind: "leave"; id: string; teacherId: string };
@@ -75,7 +75,7 @@ export type WeeklyCalendar = {
   rows: CalendarRow[];
   /** Planner at this branch: a click on a session may open the session editor (needs the feature on). */
   canPlan: boolean;
-  /** Reads leave at this branch: approved leave is drawn as "Nghỉ" (others see no leave blocks at all). */
+  /** Reads leave at this branch: approved leave is drawn as "Nghỉ" (others see leave only as a neutral busy block). */
   showsAbsence: boolean;
 };
 
@@ -132,17 +132,28 @@ export type BuildInput = {
  * teacher bookings are leave. Sales and accountants cannot read leave, but may see that the teacher is busy;
  * the slot has no type or reason in it. A slot is a session's or booking's when teacher, start and end are
  * equal (a cancelled session has no slot; the effective teacher is the substitute when there is one).
+ * A leave that spans two branches has one slot per branch with the same times: a slot equal to one already in
+ * `shown` (the other-branch slots) is dropped, so the teacher gets one "Bận" block, not two.
+ * CONDITION: this inference holds only while sessions, teacher bookings and approved leave parts are the sole
+ * writers of `teacher_busy_slot`; a fourth source must revisit it (see the Calendar contract, #140).
  */
 export function sameBranchLeaveAsBusy(
   slots: readonly RawBusy[],
   sessions: readonly Pick<RawSession, "teacherId" | "substituteId" | "startsAt" | "endsAt" | "status">[],
   bookings: readonly Pick<RawBooking, "teacherId" | "startsAt" | "endsAt">[],
+  shown: readonly RawBusy[] = [],
 ): RawBusy[] {
   const key = (teacherId: string | null, a: Date, b: Date) => `${teacherId}|${a.getTime()}|${b.getTime()}`;
   const known = new Set<string>();
   for (const s of sessions) if (s.status !== "cancelled") known.add(key(effectiveTeacherId(s), s.startsAt, s.endsAt));
   for (const b of bookings) known.add(key(b.teacherId, b.startsAt, b.endsAt));
-  return slots.filter((x) => !known.has(key(x.teacherId, x.startsAt, x.endsAt)));
+  for (const x of shown) known.add(key(x.teacherId, x.startsAt, x.endsAt));
+  return slots.filter((x) => {
+    const k = key(x.teacherId, x.startsAt, x.endsAt);
+    if (known.has(k)) return false;
+    known.add(k);
+    return true;
+  });
 }
 
 const NONE = "none";

@@ -20,7 +20,8 @@ import type { ClassStatus } from "@/db/schema";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { summarize } from "@/features/clashes/rules";
-import type { Clash, ClassClashesDetails, ClashOverrideReasonCode } from "@/features/clashes/types";
+import { mergeCapacityWarning } from "./capacity-warning";
+import type { ClassClashesDetails, ClashOverrideReasonCode } from "@/features/clashes/types";
 import { ClashPanel, useClashLines, type ClashPanelReport } from "./clash-panel";
 import { createClassAction, previewClassClashesAction, updateClassAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
@@ -353,9 +354,7 @@ function ClassForm({
   const clashLines = useClashLines(clashReport?.timeZone, clashReport?.travelBufferMinutes);
   // #553: the form's "maximum above the room" warning and the server's "roster already over the room, room kept" warning
   // (defaults row 24) are one message when both apply; the blocking refusal for a changed room stays in the panel.
-  const isKeptOver = (c: Clash) => c.kind === "capacity" && c.severity === "warning" && c.roomCapacity !== null && c.count > c.roomCapacity;
-  const keptOver = overRoom ? clashReport?.clashes.find(isKeptOver) : undefined;
-  const panelReport = clashReport && keptOver ? { ...clashReport, clashes: clashReport.clashes.filter((c) => !isKeptOver(c)) } : clashReport;
+  const { keptOverCount, panelReport } = mergeCapacityWarning(Boolean(overRoom), clashReport);
   const clashSummary = clashReport ? summarize(clashReport.clashes, clashReport.canOverride) : null;
 
   const fieldError = (field: string) => error?.fields?.[field];
@@ -670,8 +669,8 @@ function ClassForm({
           )}
         </div>
         {overRoom && (
-          <p role="status" className="rounded-md border border-warning bg-warning/10 p-3 text-sm" data-testid={keptOver ? "class-capacity-merged" : "class-over-room"}>
-            {keptOver ? t("form.overRoomMerged", { name: room.name, room: room.capacity, max: max ?? 0, count: keptOver.kind === "capacity" ? keptOver.count : 0 }) : t("form.overRoom", { count: room.capacity })}
+          <p role="status" className="rounded-md border border-warning bg-warning/10 p-3 text-sm" data-testid={keptOverCount !== null ? "class-capacity-merged" : "class-over-room"}>
+            {keptOverCount !== null ? t("form.overRoomMerged", { name: room.name, room: room.capacity, max: max ?? 0, count: keptOverCount }) : t("form.overRoom", { count: room.capacity })}
           </p>
         )}
         <ClashPanel failed={requestKey !== null && !checking && answer?.report === null} report={panelReport} checking={checking} reason={reason} onReason={(r) => { setReason(r); setReasonError(false); }} reasonError={reasonError} />

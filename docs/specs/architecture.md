@@ -430,8 +430,22 @@ getWeeklyCalendar(tx, ctx, { branchId, weekStart /* any local date; its Monday i
   branch's teachers at a different branch (a session, a booking or an approved leave there), read
   as teacher, start and end only (the app has no grant on `source_type`/`source_id`). One slot can
   span days (a leave): the service splits it per local day (`daySegments`, `24:00` for a piece that
-  continues). The class, room, branch name or reason are never selected. Same-branch busy slots are
-  not read: the sessions and bookings are shown with their details.
+  continues). The class, room, branch name or reason are never selected.
+- **Leave at this branch for roles that cannot read it (#553):** the sessions and bookings of this
+  branch are shown with their details, and approved leave is read from the leave tables only by
+  roles that read them (owner, branch manager, HR: "Nghỉ"). For the others (sales, accountant) the
+  teacher view also reads this branch's own `teacher_busy_slot` rows (teacher, start, end; the
+  caller's row security, tenant and authorized branch in the filter) and drops every slot that
+  equals a session of the week (effective teacher: substitute or class teacher, not cancelled) or
+  a teacher booking; what is left is leave, drawn as the same neutral "Bận" block with no type,
+  reason, branch or leave id (`sameBranchLeaveAsBusy`). A slot equal to a slot already shown from
+  another branch is dropped too, so a leave at two branches gives one block per day, not two.
+  `showsAbsence` stays false for them. A leave with exactly the times of a session shows only the
+  session (harmless). **Condition:** the rule holds only while sessions, teacher bookings and
+  approved leave parts are the only writers of `teacher_busy_slot` (migrations 0008, 0086, 0106);
+  if a fourth busy-slot source is added, this inference must be revisited (a `source_type` grant
+  is deliberately not given to the app, so that no role can tell leave from a session).
+- **All-day label:** a block from 00:00 to 24:00 (or a whole local day) reads "Cả ngày".
 - **Cost:** a fixed number of statements per view, whatever the number of sessions (no N+1):
   branch check, time zone, sessions (one join with class, room, teacher, substitute and an
   attendance `exists`), closed days, plus rooms and bookings (room view) or teachers, bookings and
@@ -11858,6 +11872,7 @@ export type MakeupOptions = {
             courseId: string; courseName: string; missedOn: string; validUntil: string | null;
             status: "available" | "scheduled"; scheduled: MakeupBooked | null };
   window: { from: string; to: string };                       // today .. today + makeup.search_days - 1
+  shared: SharedLessonOption[];   // #422 item 4, #553: separate lessons already booked with a free place
   sessions: MakeupSessionOption[]; more: boolean;
   separate: { sessionMinutes: number };                       // course.session_minutes, the default length
 };
@@ -11877,6 +11892,12 @@ getSeparateMakeupOptions(tx, ctx, raw: { creditId: string; startsAt: string; end
   : Promise<Result<SeparateOptions>>
   // Same checks. Teachers of the branch (teacher_branch, active); busy from teacher_busy_slot (granted columns),
   // unavailable from teacher_availability (#103 rules); teachesLevel = course.level in teacher.levels. Free first.
+// SharedLessonOption = { roomBookingId, roomName, teacherName, startsAt, endsAt, day, taken, capacity,
+//   courseName: string | null, level: string | null, sameCourse: boolean }   // #553 adds the last three
+//   courseName and level are those of the first booked student of the lesson (credits ordered by scheduled_at,
+//   then id; a booking has no course of its own); sameCourse = that course is the credit's own course. It is a
+//   label only ("Cùng khóa học" / "Khác khóa học", defaults row 313): joining another course stays allowed.
+//   No other student is named.
 export const scheduleMakeupSchema = z.strictObject({
   creditId: z.uuid(),
   version: z.number().int().positive(),
