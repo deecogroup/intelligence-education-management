@@ -24,6 +24,11 @@ on:
       - "scripts/design/**"
       - "next.config.ts"
   workflow_dispatch:
+    inputs:
+      copy_proposal:
+        description: "Preview only: show the proposed wording of docs/design/copy-review-188.md (issue #188) at preview/<branch>-after/. Ignored on main."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -100,7 +105,8 @@ jobs:
       - name: Work out the base path (main at the root, a branch preview under preview/<slug>)
         env:
           REPO_NAME: ${{ github.event.repository.name }}
-          BRANCH: ${{ github.ref_name }}
+          # A copy-proposal preview (#188) is a second preview of the same branch: <branch>-after.
+          BRANCH: ${{ github.ref_name }}${{ (inputs.copy_proposal && github.ref != 'refs/heads/main') && '-after' || '' }}
         run: |
           base="/${REPO_NAME}"
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${GITHUB_REF}" != "refs/heads/main" ]; then
@@ -109,6 +115,11 @@ jobs:
           fi
           echo "DEMO_BASE_PATH=${base}" >> "$GITHUB_ENV"
           echo "Base path: ${base}"
+      - name: Apply the proposed copy (preview of issue #188 only, never main)
+        # Rewrites messages/vi.json in this throwaway checkout from docs/design/copy-review-188.overrides.json,
+        # so the build shows the "after" wording. Nothing is committed; the script refuses to run on main.
+        if: ${{ inputs.copy_proposal && github.ref != 'refs/heads/main' }}
+        run: node --experimental-strip-types scripts/design/apply-copy-proposal.mts
       - name: Create roles and database
         env:
           PGPASSWORD: postgres
@@ -296,7 +307,7 @@ jobs:
       url: ${{ steps.deployment_retry.outputs.page_url || steps.deployment.outputs.page_url }}
     env:
       REPO_NAME: ${{ github.event.repository.name }}
-      BRANCH: ${{ github.ref_name }}
+      BRANCH: ${{ github.ref_name }}${{ (inputs.copy_proposal && github.ref != 'refs/heads/main') && '-after' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
