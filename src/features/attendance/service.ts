@@ -498,12 +498,19 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
       );
       // Make-up places (#126 AC4): present or late on a make-up place uses its credit; absent or
       // excused returns it (also when a mark is corrected). Always on: no make-up place, no rows.
-      await syncMakeupPlaces(
-        sp,
-        { sessionId: s.id, classId: s.class_id, branchId: s.branch_id, missedOn: toLocal(new Date(s.starts_ms), timeZone).date },
-        changed,
-        deps.request,
-      );
+      // One student at a time, each in its own savepoint, so a refusal (`makeup_place_credit_moved`)
+      // names the student whose credit was booked into another lesson (#422 item 6). The save stays
+      // all or nothing: the whole savepoint rolls back.
+      const placeSession = { sessionId: s.id, classId: s.class_id, branchId: s.branch_id, missedOn: toLocal(new Date(s.starts_ms), timeZone).date };
+      for (const studentId of changed.filter((id) => onRoster.get(id)?.tag === "makeup")) {
+        try {
+          await sp.transaction((one) => syncMakeupPlaces(one, placeSession, [studentId], deps.request));
+        } catch (e) {
+          const c = pgError(e);
+          if (c.code === "23514" && c.constraint_name === "makeup_place_credit_moved") throw new MakeupMoved(studentId);
+          throw e;
+        }
+      }
       // Trial lessons (#154 AC4, defaults rows 229, 230): a lead marked present or late on its trial
       // place moves from `trial` to `trial_done` (a narrow definer: the saver is usually a teacher).
       // Only when a mark was inserted or changed status and the center uses the trial stages.
@@ -568,6 +575,7 @@ export async function saveAttendance(deps: AttendanceDeps, ctx: PermissionContex
   } catch (e) {
     if (e instanceof StaleWrite) return fail("conflict.stale");
     if (e instanceof EnqueueFailure) throw e.cause;
+    if (e instanceof MakeupMoved) return fail("attendance.makeup_moved", { fields: { [e.studentId]: "attendance.makeup_moved" as ErrorCode } });
     const known = writeFailure(e);
     if (known) return known;
     throw e;
@@ -592,6 +600,14 @@ class EnqueueFailure extends Error {
   constructor(readonly cause: unknown) {
     super("attendance: the absent notice could not be filed");
     this.name = "EnqueueFailure";
+  }
+}
+
+/** The make-up credit of this student's place was booked into another lesson (the save is refused). */
+class MakeupMoved extends Error {
+  constructor(readonly studentId: string) {
+    super("attendance: the make-up credit moved to another lesson");
+    this.name = "MakeupMoved";
   }
 }
 

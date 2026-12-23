@@ -186,7 +186,7 @@ describe("adding (AC1)", () => {
     expect(entry(r.s1.studentId)).toMatchObject({ enrolmentId: r.s1.enrolmentId, note: "Học buổi tối" });
     expect(["lead", "enrolled"]).toContain(entry(r.s1.studentId).studentStatus);
     expect(r.list).toMatchObject({ waitingCount: 3, minimumReached: true, rosterCount: 0, canEdit: true, canConfirm: true, class: { status: "planned", minStudents: 3, maxStudents: 10, unscheduled: true } });
-    expect(r.salesList).toMatchObject({ canEdit: true, canConfirm: false, waitingCount: 1, minimumReached: false });
+    expect(r.salesList).toMatchObject({ canEdit: true, canWithdraw: true, canConfirm: false, waitingCount: 1, minimumReached: false });
     // One audit entry per entry, ids and counts only (never names or the note).
     expect(r.added).toHaveLength(3);
     expect(r.added.find((a) => a.data.studentId === r.l1)).toMatchObject({ entity_type: "waiting_list_entry", branch_id: B1, data: { classId: r.w1.classId, status: "lead", waitingCount: 2, minimumReached: false } });
@@ -371,7 +371,7 @@ describe("withdraw and offer (AC3)", () => {
       const list = okData(await getWaitingList(tx, owner(), { classId: w.classId }));
       return { list, done: await withdrawFromWaitingList({ tx }, owner(), { classId: w.classId, entryId: entry.id, version: entry.version }) };
     });
-    expect(r.list).toMatchObject({ canEdit: false, canConfirm: false });
+    expect(r.list).toMatchObject({ canEdit: false, canWithdraw: true, canConfirm: false });
     expect(code(r.done)).toBe("ok");
   });
 

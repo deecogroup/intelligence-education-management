@@ -64,6 +64,7 @@ export function WaitingTab({
   timeZone: string;
 }) {
   const t = useTranslations("waitingList");
+  const tc = useTranslations("classes");
   const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [withdrawing, setWithdrawing] = useState<WaitingEntry | null>(null);
@@ -110,7 +111,11 @@ export function WaitingTab({
         )}
         {!list.canEdit && (
           <p className="text-sm text-muted-foreground" data-testid="waiting-note">
-            {list.class.status === "planned" ? t("readOnly") : t("notPlanned")}
+            {list.class.status === "planned"
+              ? t("readOnly")
+              : list.canWithdraw
+                ? t("closedNote", { status: tc(`status.${list.class.status}` as never) })
+                : t("notPlanned")}
           </p>
         )}
         {list.waiting.length === 0 ? (
@@ -120,6 +125,7 @@ export function WaitingTab({
             entries={list.waiting}
             cls={cls}
             canEdit={list.canEdit}
+            canWithdraw={list.canWithdraw}
             canPlace={roster !== null && roster.canEdit && (cls.status === "planned" || cls.status === "open")}
             timeZone={timeZone}
             onWithdraw={setWithdrawing}
@@ -180,6 +186,7 @@ function EntryList({
   entries,
   cls,
   canEdit,
+  canWithdraw,
   canPlace,
   timeZone,
   onWithdraw,
@@ -189,6 +196,7 @@ function EntryList({
   entries: WaitingEntry[];
   cls: ClassView;
   canEdit: boolean;
+  canWithdraw: boolean;
   canPlace: boolean;
   timeZone: string;
   onWithdraw: (e: WaitingEntry) => void;
@@ -223,22 +231,22 @@ function EntryList({
       : null;
   const enrolHref = (e: WaitingEntry) => `/staff/students/${e.studentId}/enrol?courseId=${cls.courseId}&startDate=${cls.startDate}`;
   const actions = (e: WaitingEntry, card: boolean) => {
-    if (!canEdit) return null;
+    if (!canEdit && !canWithdraw) return null;
     const size = card ? ROW_BUTTON : undefined;
     const btn = card ? ("default" as const) : ("sm" as const);
     return (
       <div className={`flex flex-wrap gap-2 ${card ? "" : "justify-end"}`}>
-        <Button type="button" variant="outline" size={card ? btn : "sm"} className={size} disabled={pending} aria-label={e.offeredAt ? t("offer.clearLabel", { name: e.fullName }) : t("offer.setLabel", { name: e.fullName })} onClick={() => toggleOffer(e)} data-offer-toggle={e.studentCode}>
+        {canEdit && <Button type="button" variant="outline" size={card ? btn : "sm"} className={size} disabled={pending} aria-label={e.offeredAt ? t("offer.clearLabel", { name: e.fullName }) : t("offer.setLabel", { name: e.fullName })} onClick={() => toggleOffer(e)} data-offer-toggle={e.studentCode}>
           {e.offeredAt ? t("offer.clear") : t("offer.set")}
-        </Button>
-        {e.offeredAt && !e.enrolmentId && (
+        </Button>}
+        {canEdit && e.offeredAt && !e.enrolmentId && (
           <Button asChild variant="outline" size={card ? btn : "sm"} className={size}>
             <Link href={enrolHref(e)} aria-label={t("enrolLabel", { name: e.fullName })} data-enrol-link={e.studentCode}>
               {t("enrol")}
             </Link>
           </Button>
         )}
-        {e.enrolmentId && canPlace && (
+        {canEdit && e.enrolmentId && canPlace && (
           <Button type="button" variant="outline" size={card ? btn : "sm"} className={size} aria-label={t("placeLabel", { name: e.fullName })} onClick={() => onPlace(e)} data-place={e.studentCode}>
             {t("place")}
           </Button>
@@ -262,7 +270,7 @@ function EntryList({
               <TableHead>{t("code")}</TableHead>
               <TableHead>{t("addedOn")}</TableHead>
               <TableHead>{t("noteLabel")}</TableHead>
-              {canEdit && <TableHead className="text-right">{t("actions")}</TableHead>}
+              {(canEdit || canWithdraw) && <TableHead className="text-right">{t("actions")}</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -288,7 +296,7 @@ function EntryList({
                 <TableCell className="tabular-nums">{e.studentCode}</TableCell>
                 <TableCell className="tabular-nums">{formatDate(dayOf(e.addedAt, timeZone))}</TableCell>
                 <TableCell className="max-w-64 break-words">{e.note ?? "—"}</TableCell>
-                {canEdit && <TableCell className="text-right">{actions(e, false)}</TableCell>}
+                {(canEdit || canWithdraw) && <TableCell className="text-right">{actions(e, false)}</TableCell>}
               </TableRow>
             ))}
           </TableBody>

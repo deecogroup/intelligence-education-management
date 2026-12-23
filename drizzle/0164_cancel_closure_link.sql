@@ -1,7 +1,7 @@
 -- ===== #369 item 3 ================================================================================
 -- A session cancelled with reason `center_closed` names the closure it was cancelled for, so the
 -- restore offer (#102) brings back only sessions a closure took away (slice C; defaults rows 253,
--- 254, 409; architecture.md section 4 "Migrated: closure of a cancelled session (#369)"). Journal idx
+-- 254, 411; architecture.md section 4 "Migrated: closure of a cancelled session (#369)"). Journal idx
 -- 130 (`when` 1798000000000), tag 0164_cancel_closure_link, after 0163_schedule_notice_room_teacher
 -- (#399, idx 129; snapshot chained after 0163's).
 --

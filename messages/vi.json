@@ -2901,6 +2901,14 @@
     "markAllPresent": "Đánh dấu tất cả có mặt",
     "markAllHint": "Chỉ áp dụng cho học viên chưa điểm danh.",
     "unmarkedRow": "Chưa điểm danh",
+    "makeupMoved": {
+      "title": "Chưa lưu được điểm danh. Không có thay đổi nào được lưu.",
+      "body": "Lượt học bù của {name} đã được xếp vào buổi học khác nên chưa sửa được điểm danh của học viên này.",
+      "fix1": "Đặt lại điểm danh của {name} như cũ để lưu các thay đổi còn lại.",
+      "fix2": "Muốn sửa điểm danh của {name}: nhờ nhân viên văn phòng hủy lịch học bù đã xếp, rồi sửa lại.",
+      "taught": "Nếu buổi học bù đã xếp đó đã diễn ra, lịch học bù không hủy được nữa. Khi đó, vui lòng nhờ nhân viên văn phòng xem lại lượt học bù của {name}.",
+      "row": "Học bù đã xếp sang buổi học khác nên chưa đổi được. Đặt lại như cũ để lưu."
+    },
     "announcedAbsence": "Đã báo vắng",
     "unmarked": "Còn {count} học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu.",
     "addNote": "Ghi chú",
@@ -9656,6 +9664,7 @@
     "unscheduledNoteManager": "Lớp chưa xếp lịch. Khi đủ học viên, xác nhận ngày khai giảng, giáo viên và phòng học để tạo buổi học.",
     "readOnly": "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên thêm hoặc đổi danh sách chờ được.",
     "notPlanned": "Lớp không còn ở trạng thái “Chờ mở lớp” nên không thêm học viên vào danh sách chờ được.",
+    "closedNote": "Lớp đang ở trạng thái “{status}” nên không thêm học viên hay mời ghi danh từ danh sách chờ được. Bạn vẫn rút học viên khỏi danh sách chờ được.",
     "empty": "Danh sách chờ đang trống",
     "emptyBody": "Thêm học viên tiềm năng hoặc học viên đang học muốn vào lớp này.",
     "position": "Thứ tự",
@@ -9677,7 +9686,7 @@
       "withdrawn": "Đã rút"
     },
     "past": "Đã xếp lớp hoặc đã rút ({count})",
-    "withdraw": "Rút khỏi danh sách",
+    "withdraw": "Rút khỏi danh sách chờ",
     "withdrawLabel": "Rút {name} khỏi danh sách chờ",
     "enrol": "Ghi danh",
     "enrolLabel": "Ghi danh cho {name}",
@@ -9719,7 +9728,7 @@
     "withdrawDialog": {
       "title": "Rút {name} khỏi danh sách chờ?",
       "description": "Mã học viên {code}. Nếu thêm lại, học viên sẽ đứng ở cuối danh sách.",
-      "submit": "Rút khỏi danh sách",
+      "submit": "Rút khỏi danh sách chờ",
       "saving": "Đang lưu…",
       "cancel": "Không rút",
       "done": "Đã rút {name} khỏi danh sách chờ."

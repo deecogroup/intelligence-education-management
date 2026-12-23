@@ -193,6 +193,7 @@ export async function getWaitingList(tx: Tx, ctx: PermissionContext, raw: unknow
     minimumReached: minimumReached(waitingRows.length, cls.minStudents),
     rosterCount: facts.roster_count,
     canEdit: planned && canWrite("waiting_lists"),
+    canWithdraw: canWrite("waiting_lists"),
     canConfirm: unscheduled && canWrite("class_opening"),
   });
 }

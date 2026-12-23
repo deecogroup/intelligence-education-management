@@ -14,7 +14,6 @@
 // Exit code 1 when the safety scan finds anything or the link check fails: nothing is published.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { writeWaitingAttendanceDemo } from "./demo-waiting-attendance.mts";
 import { writeOwnerAlertsDemo } from "./demo-owner-alerts.mts";
 import { writePayPeopleDemo } from "./demo-pay-people.mts";
 import { writeConsentDemo } from "./demo-consent.mts";
@@ -266,7 +265,6 @@ function assemble(manifest: Manifest) {
   writeConsentDemo(OUT, BASE_PATH);
   writeOwnerAlertsDemo(OUT, BASE_PATH); // #161
   writePayPeopleDemo(OUT, BASE_PATH); // #414
-  writeWaitingAttendanceDemo(OUT, BASE_PATH); // #395 item 4, #422 item 6
   // #163 "Cần duyệt": the real screens (/staff/approvals/m) now show every kind, so the design-only pages are gone;
   // one redirect keeps old links working.
   write(

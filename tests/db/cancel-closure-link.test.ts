@@ -1,5 +1,5 @@
 // The closure a cancelled session was cancelled for (issue #369 item 3, migration 0164; defaults
-// rows 254, 409): schedule_change.holiday_id, its CHECK and guard, the rollback with the backfill
+// rows 254, 411): schedule_change.holiday_id, its CHECK and guard, the rollback with the backfill
 // from the audit log, and the service: a hand cancel (#101) with reason `center_closed` is linked to
 // the closure that covers its day, and the restore offer (#102) lists linked cancels only. Runs as
 // the APP role in rolled-back transactions; the rollback as the owner role.

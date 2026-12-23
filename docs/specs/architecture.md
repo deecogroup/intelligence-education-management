@@ -8342,7 +8342,7 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 
 Journal idx 130, tag `0164_cancel_closure_link` (`when` 1798000000000, after
 `0163_schedule_notice_room_teacher`, idx 129; snapshot `0164_snapshot.json` chained after
-`0163_snapshot.json`). Defaults rows 254, 409. No policy, grant or audit action changes.
+`0163_snapshot.json`). Defaults rows 254, 411. No policy, grant or audit action changes.
 
 - `schedule_change.holiday_id` (uuid, NULL): the closure a session was cancelled for. Only on a
   `cancelled` row with reason `center_closed` (`schedule_change_holiday_check`). **No foreign key**: the
