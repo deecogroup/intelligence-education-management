@@ -61,6 +61,8 @@ function ownerOf(file: string): string {
   return areas.filter((a) => a === "" || rel === a || rel.startsWith(`${a}/`)).sort((x, y) => y.length - x.length)[0];
 }
 
+const MERGE_PROVIDER = path.join(SRC, "i18n", "merge-client-messages.tsx");
+
 /** Namespaces the client components of one area use: client files reachable from its files, plus what they import. */
 function usedBy(area: string) {
   const own = walk(APP).filter((f) => ownerOf(f) === area);
@@ -68,6 +70,7 @@ function usedBy(area: string) {
   const used = new Set<string>();
   const unsupported: string[] = [];
   for (const f of reach(client)) {
+    if (f === MERGE_PROVIDER) continue; // forwards the parent's messages as a whole; reads no namespace
     for (const m of read(f).matchAll(/\buse(?:Translations|Messages)\(\s*([^)]*)\)/g)) {
       const lit = /^["']([^"'`]+)["']/.exec(m[1].trim());
       if (m[0].startsWith("useMessages") || !lit) unsupported.push(`${path.relative(SRC, f)}: ${m[0]}`);
@@ -106,7 +109,9 @@ describe("client message namespaces", () => {
   it.each(areas.map((a) => [a || "(root)", a]))("area %s lists exactly the namespaces its client components use", (_name, area) => {
     const { used, unsupported } = usedBy(area);
     expect(unsupported, "pass a literal namespace to useTranslations in client components").toEqual([]);
-    expect([...CLIENT_NAMESPACES[area]].sort(), "update CLIENT_NAMESPACES in src/i18n/client-namespaces.ts").toEqual(used);
+    // Nested providers add to the ones above (MergeClientMessages): list only what no ancestor area sends.
+    const inherited = new Set(areas.filter((a) => a !== area && (a === "" || area.startsWith(`${a}/`))).flatMap((a) => CLIENT_NAMESPACES[a]));
+    expect([...CLIENT_NAMESPACES[area]].sort(), "update CLIENT_NAMESPACES in src/i18n/client-namespaces.ts").toEqual(used.filter((n) => !inherited.has(n)));
   });
 
   it("only names namespaces that exist in the catalogue", () => {
