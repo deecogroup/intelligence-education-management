@@ -20,6 +20,7 @@ import { getTenantSetting, getTenantSettings } from "@/lib/settings/read";
 import {
   isSettingKey,
   parseSettingValue,
+  isSupportSetting,
   SETTING_KEYS,
   SETTING_RULES,
   settingDefaults,
@@ -709,7 +710,7 @@ describe("listCenterRules (AC2, AC6)", () => {
     ]);
     const all = view.groups.flatMap((g) => g.rules);
     // The alert settings (#161) have their own screen, Settings → Cảnh báo.
-    expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].filter((k) => TENANT_SETTINGS[k].group !== "owner_alerts").sort());
+    expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].filter((k) => TENANT_SETTINGS[k].group !== "owner_alerts" && !isSupportSetting(k)).sort());
     const byKey = new Map(all.map((r) => [r.key, r]));
     // Seeded: the travel buffer equals its default (stored row), make-up credits changed.
     // The clash check (#100) uses the travel buffer.

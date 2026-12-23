@@ -4,6 +4,7 @@ import { exportPayrollPeriodXlsx } from "@/features/payroll/export-service";
 import { makePayrollExportLabels } from "@/features/payroll/labels";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaffRoute } from "@/lib/auth";
+import { limitUserRequest } from "@/lib/auth/user-request-limit";
 import { errorResponse } from "@/lib/errors";
 import { handleStaffRoute } from "@/lib/permissions";
 
@@ -16,6 +17,8 @@ export async function GET(request: Request, { params }: RouteContext<"/api/payro
   const answer = await handleStaffRoute(request, async () => {
     const session = await requireStaffRoute();
     const { periodId } = await params;
+    const limited = await limitUserRequest(request, session.ctx, "report_download");
+    if (limited) return limited;
     const t = await getTranslations({ locale: "vi", namespace: "payroll.export" });
     const labels = makePayrollExportLabels((k, v) => t(k as never, v as never));
     const audit = auditRequestFromHeaders(request.headers);

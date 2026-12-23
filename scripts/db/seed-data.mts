@@ -1259,11 +1259,13 @@ export const SEED_PASSWORD = "MatKhauMau#2026";
  * non-commercial values, only settings that no code reads yet (the DB tests rely on the
  * defaults of the others). The travel buffer equals its default (shown as "default" on Center
  * rules); make-up credits expire after 90 days, so the screen has one changed value.
+ * The import limit (#575, support only) is raised: the Playwright suite runs every import as a few users.
  * tests/db/tenant-settings.test.ts checks every key is registered and valid.
  */
 export const SEED_SETTINGS: Record<string, unknown> = {
   "schedule.travel_buffer_minutes": 30,
   "makeup.credit_valid_days": 90,
+  "limits.import_max": 2000,
 };
 
 /** Teacher pay and waiting lists (#116, 0087); see SeedPay. */

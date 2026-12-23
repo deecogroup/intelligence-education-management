@@ -26,7 +26,7 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
     const body = await readBody(request);
     let created = 0;
     try {
-      const response = await importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {
+      const response = await importJobRoute(request, session, jobId, { mutating: true, limited: true }, async (deps, ctx) => {
         if (!body.success) return errorResponse("validation.invalid");
         const result = await commitImport(deps, ctx, { jobId, syllabusMode: body.data.syllabusMode }, labels);
         if (result.ok) created = result.counts.created;

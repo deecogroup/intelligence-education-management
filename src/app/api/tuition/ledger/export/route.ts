@@ -5,6 +5,7 @@ import { ledgerFilter, parseLedgerParams } from "@/features/tuition-ledger/param
 import { buildLedgerExportFile, ledgerBranchIds } from "@/features/tuition-ledger/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaffRoute } from "@/lib/auth";
+import { limitUserRequest } from "@/lib/auth/user-request-limit";
 import { errorResponse } from "@/lib/errors";
 import { authorize, branchScopeFromSelection, handleStaffRoute } from "@/lib/permissions";
 import { readBranchCookie } from "@/lib/permissions/branch-cookie";
@@ -24,6 +25,8 @@ export async function GET(request: Request) {
     if (params.dateProblem) return errorResponse("validation.invalid");
     const scope = branchScopeFromSelection(session, await readBranchCookie());
     const filter = ledgerFilter(params, ledgerBranchIds(session, params.branchId, scope.branchIds));
+    const limited = await limitUserRequest(request, session.ctx, "report_download");
+    if (limited) return limited;
     const t = await getTranslations({
       locale: "vi",
       namespace: "tuitionLedger",

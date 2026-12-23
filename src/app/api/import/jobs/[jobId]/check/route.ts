@@ -12,7 +12,7 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
     const session = await requireStaffRoute();
     if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
-    return importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {
+    return importJobRoute(request, session, jobId, { mutating: true, limited: true }, async (deps, ctx) => {
       const result = await runImportCheck(deps, ctx, { jobId });
       return result.ok ? Response.json({ summary: result.summary, notSaved: result.notSaved }) : failure(result);
     });

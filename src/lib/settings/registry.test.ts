@@ -11,6 +11,7 @@ import {
   SETTING_GROUPS,
   SETTING_KEYS,
   settingDefaults,
+  SUPPORT_SETTING_GROUP,
   TENANT_SETTINGS,
   type SettingDefinition,
   type SettingValue,
@@ -30,7 +31,7 @@ describe("registry shape", () => {
   it("keys follow tenant_setting_key_check and groups are known", () => {
     for (const [key, def] of defs) {
       expect(key).toMatch(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/);
-      expect(SETTING_GROUPS).toContain(def.group);
+      expect([...SETTING_GROUPS, SUPPORT_SETTING_GROUP]).toContain(def.group);
       expect(def.scope).toBe("center");
     }
   });

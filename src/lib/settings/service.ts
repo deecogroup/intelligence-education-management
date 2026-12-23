@@ -9,6 +9,7 @@ import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
 import { effectiveValue, readStoredSettings, type StoredSetting } from "./read";
 import {
   isSettingKey,
+  isSupportSetting,
   parseSettingValue,
   sameSettingValue,
   SETTING_GROUPS,
@@ -30,7 +31,7 @@ import {
 /** One setting as the screen shows it. `definition` is the registry entry (type, range, options). */
 export type CenterRule = {
   key: SettingKey;
-  group: SettingGroup;
+  group: SettingDefinition["group"];
   definition: SettingDefinition;
   /** The effective value (the default when nothing valid is stored). */
   value: unknown;
@@ -94,7 +95,7 @@ export async function listCenterRules(
   );
   // The owner_alerts group has its own screen (Settings → Cảnh báo, #161).
   const rules = keys
-    .filter((k) => TENANT_SETTINGS[k].group !== "owner_alerts")
+    .filter((k) => TENANT_SETTINGS[k].group !== "owner_alerts" && !isSupportSetting(k))
     .map((k) => toRule(k, stored.get(k)));
   return {
     editable,
@@ -215,7 +216,7 @@ export async function saveCenterRules(
     { version: number | null; loaded: unknown; value: unknown }
   >();
   for (const change of parsed.data.changes) {
-    if (!isSettingKey(change.key)) {
+    if (!isSettingKey(change.key) || isSupportSetting(change.key)) {
       fields.set(change.key, "settings.unknown_setting");
       continue;
     }

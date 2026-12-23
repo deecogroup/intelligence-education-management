@@ -18,7 +18,7 @@ export function GET(request: Request, { params }: RouteContext<"/api/import/jobs
     const session = await requireStaffRoute();
     if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
-    return importJobRoute(request, session, jobId, { mutating: false }, async (deps, ctx, tx) => {
+    return importJobRoute(request, session, jobId, { mutating: false, limited: true }, async (deps, ctx, tx) => {
       const result = await errorFileRows(deps, ctx, { jobId });
       if (!result.ok) return failure(result);
       const t = await getTranslations({ locale: "vi", namespace: "import" });

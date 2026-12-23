@@ -50,6 +50,7 @@ import {
   PASSWORD_RESET_REQUEST_OUTCOMES,
   SCHEDULE_CHANGE_REASON_CODES,
   STAFF_ROLES,
+  USER_REQUEST_CLASSES,
   USER_STATUSES,
   STUDENT_STATUSES,
   TRANSFER_KINDS,
@@ -761,6 +762,12 @@ export const AUDIT_METADATA_SCHEMAS = {
     /** The cap (messaging.max_per_recipient) and the window (messaging.recipient_window_hours). */
     maxCount: COUNT,
     windowHours: z.number().int().min(1).max(168),
+  },
+  // Heavy requests per user (0170, #575): the class and the limit, never what was asked for.
+  "request.rate_limited": {
+    requestClass: z.enum(USER_REQUEST_CLASSES),
+    maxCount: COUNT,
+    windowMinutes: z.number().int().min(1).max(1440),
   },
   // Message log (0096, #131): no recipient, phone, text or message type.
   "message.viewed": {

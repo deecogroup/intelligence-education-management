@@ -164,6 +164,7 @@ export const DATA_EXPORT_TABLES = {
   transfer_amount: exportAll,
   user_branch: exportAll,
   user_credential: { kind: "exclude", reason: "secret" },
+  user_request_hit: { kind: "exclude", reason: "internal" },
   voucher: exportAll,
   waiting_list_entry: exportAll,
 } as const satisfies Record<string, DataExportTableRule>;

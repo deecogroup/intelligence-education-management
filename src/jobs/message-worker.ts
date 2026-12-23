@@ -35,14 +35,14 @@
 //     (data-export.ts, issue #181); data_export.cleanup: hourly, per active tenant, deletes expired
 //     exports' files and fails exports stuck for over 6 hours;
 //   - auth.signed_out_cleanup: hourly, deletes the ended windows of the per-IP sign-in counters
-//     across centers (db/platform.ts, issue #361);
+//     across centers (db/platform.ts, issue #361) and of the per-user request counters (#575);
 //   - ops.queue_alerts: every five minutes, alerts on failed messages and a delivery backlog
 //     (queue-alerts.ts, issue #183). Errors go through the error reporter (ERROR_REPORTER).
 // Channels: MESSAGE_CHANNEL (fake, or the Zalo Official Account channel of #81, ADR 0020; real SMS
 // does not exist yet). A refused Zalo login raises `channel-auth-failed:<tenantId>`; the minute
 // sweep also keeps each center's Zalo login alive.
 import { PgBoss, type Job, type JobWithMetadata } from "pg-boss";
-import { cleanSignedOutIpHits, listActiveTenantIds } from "@/db/platform";
+import { cleanSignedOutIpHits, cleanUserRequestHits, listActiveTenantIds } from "@/db/platform";
 import { env } from "@/lib/env";
 import { buildChannelSet, type ChannelSet, type QueueChannel } from "@/lib/messaging/queue/channels";
 import { deliverMessage } from "@/lib/messaging/queue/deliver";
@@ -398,6 +398,9 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   await boss.work(SIGNED_OUT_CLEANUP_QUEUE, reported(SIGNED_OUT_CLEANUP_QUEUE, async () => {
     const removed = await cleanSignedOutIpHits();
     if (removed > 0) log(`${SIGNED_OUT_CLEANUP_QUEUE}: ${removed} ended window(s) deleted`);
+    // The per-user counters of heavy requests (#575, ADR 0021), same rule.
+    const users = await cleanUserRequestHits();
+    if (users > 0) log(`${SIGNED_OUT_CLEANUP_QUEUE}: ${users} ended user window(s) deleted`);
   }));
   await boss.schedule(SIGNED_OUT_CLEANUP_QUEUE, SIGNED_OUT_CLEANUP_CRON);
 

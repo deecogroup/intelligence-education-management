@@ -2,6 +2,8 @@
 
 Issue #361, ADR `docs/decisions/0017-signed-out-limits-across-centers.md` (Proposed). Defaults: `docs/decisions/defaults.md` row 284.
 
+Heavy requests of signed-in users have their own limits: `user-request-limits.md`.
+
 ## What it is
 
 Besides each center's own limits (`AUTH_MAX_FAILURES_PER_IP`, `OTP_*`, `PASSWORD_RESET_MAX_*`), every signed-out endpoint counts requests per client IP (IPv4 address, or IPv6 /64) across all centers in a fixed window. Past the maximum the endpoint answers as it does for its own limit (sign-in and portal: "try later"; password reset: the usual "sent" page, nothing sent). The counters are in the platform table `signed_out_ip_hit`; they hold a keyed digest of the IP bucket, never an address. The worker queue `auth.signed_out_cleanup` deletes windows that started more than 24 hours ago every hour (an ended window is never counted again; the delay only keeps rows a little longer).

@@ -21,6 +21,11 @@ export const SETTING_GROUPS = [
   "owner_alerts",
 ] as const;
 export type SettingGroup = (typeof SETTING_GROUPS)[number];
+/**
+ * Settings changed by support only (#575, ADR 0021): stored per center like every setting, but on no
+ * screen, and saveCenterRules() refuses them, so a misused owner session cannot lift its own limits.
+ */
+export const SUPPORT_SETTING_GROUP = "support";
 
 /**
  * Where a value applies. Only `center` exists today (one row per center in `tenant_setting`);
@@ -59,7 +64,7 @@ export type SettingDbReader =
   | null;
 
 type Common = {
-  group: SettingGroup;
+  group: SettingGroup | typeof SUPPORT_SETTING_GROUP;
   /** Row of docs/decisions/defaults.md the default comes from. */
   defaultsRow: number;
   scope: "center";
@@ -1104,6 +1109,78 @@ export const TENANT_SETTINGS = {
     default: 180,
   },
 
+  // ----- Heavy requests per signed-in user (#575, ADR 0021; support only, on no screen) ------------
+  // Defaults row 417. Requests of one class per user and window; read by src/lib/auth/user-request-limit.ts.
+  "limits.window_minutes": {
+    kind: "integer",
+    unit: "minutes",
+    group: "support",
+    defaultsRow: 417,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [575],
+    db: null,
+    min: 1,
+    max: 1440,
+    nullable: false,
+    default: 15,
+  },
+  "limits.import_max": {
+    kind: "integer",
+    unit: "count",
+    group: "support",
+    defaultsRow: 417,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [575],
+    db: null,
+    min: 5,
+    max: 10000,
+    nullable: false,
+    default: 60,
+  },
+  "limits.data_export_max": {
+    kind: "integer",
+    unit: "count",
+    group: "support",
+    defaultsRow: 417,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [575],
+    db: null,
+    min: 5,
+    max: 10000,
+    nullable: false,
+    default: 20,
+  },
+  "limits.report_download_max": {
+    kind: "integer",
+    unit: "count",
+    group: "support",
+    defaultsRow: 417,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [575],
+    db: null,
+    min: 5,
+    max: 10000,
+    nullable: false,
+    default: 200,
+  },
+  "limits.receipt_download_max": {
+    kind: "integer",
+    unit: "count",
+    group: "support",
+    defaultsRow: 417,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [575],
+    db: null,
+    min: 5,
+    max: 10000,
+    nullable: false,
+    default: 300,
+  },
   // ----- Owner alerts (#161, ADR 0019; Settings → Cảnh báo, not on Center rules) ------------------
   // Defaults rows 388-389 (guesses). Thresholds are center-wide; the daily job compares them with the
   // measures in src/features/owner-alerts/rules.ts. Read by TypeScript only.
@@ -1392,6 +1469,11 @@ export type SettingValues<K extends SettingKey = SettingKey> = {
 
 export function isSettingKey(key: string): key is SettingKey {
   return Object.hasOwn(TENANT_SETTINGS, key);
+}
+
+/** A setting only support changes: on no screen, refused by saveCenterRules(). */
+export function isSupportSetting(key: SettingKey): boolean {
+  return TENANT_SETTINGS[key].group === SUPPORT_SETTING_GROUP;
 }
 
 export function settingDefinition<K extends SettingKey>(

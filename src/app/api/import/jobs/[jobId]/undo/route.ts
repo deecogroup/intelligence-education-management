@@ -15,7 +15,7 @@ export function GET(request: Request, { params }: RouteContext<"/api/import/jobs
     if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
     // The used-records check locks rows, so it needs the write role even to look.
-    return importJobRoute(request, session, jobId, { mutating: false, write: true }, async (deps, ctx) => {
+    return importJobRoute(request, session, jobId, { mutating: false, write: true, limited: true }, async (deps, ctx) => {
       const result = await previewUndo(deps, ctx, { jobId });
       return result.ok ? Response.json({ status: result.status, kind: result.kind, used: result.used }) : failure(result);
     });
@@ -28,7 +28,7 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
     if (!importWizardEnabled()) return errorResponse("not_found");
     const { jobId } = await params;
     try {
-      return await importJobRoute(request, session, jobId, { mutating: true }, async (deps, ctx) => {
+      return await importJobRoute(request, session, jobId, { mutating: true, limited: true }, async (deps, ctx) => {
         const result = await undoImport(deps, ctx, { jobId });
         if (result.ok) return Response.json({ counts: result.counts });
         if (result.status === 409 && result.reason === "undoBlocked") {

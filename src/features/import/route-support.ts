@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { withTenant, type Tx } from "@/db";
 import { isSameOriginRequest, type StaffContext, type StaffSession } from "@/lib/auth";
+import { limitUserRequest } from "@/lib/auth/user-request-limit";
 import { errorResponse, type ErrorCode } from "@/lib/errors";
 import type { MappingProblem } from "./mapping";
 import type { ParseErrorCode } from "./parse";
@@ -71,7 +72,8 @@ export async function importJobRoute(
   session: StaffSession,
   jobId: string,
   /** `write`: a read (GET) that still needs the import write role (e.g. the undo check). */
-  opts: { mutating: boolean; write?: boolean },
+  /** `limited`: heavy work, counted against the user's import limit (#575, ADR 0021). */
+  opts: { mutating: boolean; write?: boolean; limited?: boolean },
   fn: (deps: ImportDeps, ctx: StaffContext, tx: Tx) => Promise<Response>,
 ): Promise<Response> {
   // Mutating Route Handler: refuse pages of another origin, including other centers (0004 §7).
@@ -83,6 +85,10 @@ export async function importJobRoute(
   authorizeImportAnywhere(session, opts.mutating || opts.write ? "write" : "read", { type: "import_job" });
   if (!z.uuid().safeParse(jobId).success) return errorResponse("not_found");
   const ctx = session.ctx;
+  if (opts.limited) {
+    const limited = await limitUserRequest(request, ctx, "import");
+    if (limited) return limited;
+  }
   return withTenant(ctx, (tx) => fn(importDeps(tx, request.headers), ctx, tx));
 }
 
