@@ -9,7 +9,7 @@ import { DashboardHeader } from "@/components/charts/filter-bar";
 import { changeText, compactVnd, periodChange, type PeriodChange } from "@/components/charts/figures";
 import { KpiRow, KpiTile, type KpiDelta } from "@/components/charts/kpi-tile";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
-import { NotTeacherPayState, NoTeacherProfileState } from "@/components/timetable/teacher-states";
+import { NotTeacherState, NoTeacherProfileState } from "@/components/timetable/teacher-states";
 import { EmptyState } from "@/components/ui/empty-state";
 import { withTenant } from "@/db";
 import { getOwnTeacherId } from "@/features/pay-rates/service";
@@ -23,8 +23,7 @@ import { checkPageAccess } from "@/lib/permissions";
 // "Lương của tôi" (issue #143 AC3): the signed-in teacher's own approved months, newest first, each with the month's
 // total and the amount per branch. Drafts never appear. Their own login only (the profile's linked login decides);
 // the database shows nobody else's pay. Roles that may read teacher pay (owner, branch managers, accountants, HR;
-// roles.md) but have no linked teacher profile see the not-a-teacher state with a link to the payroll screen (#317: not a
-// 403 and not audited, they may read this pay there); sales are refused (403, audited).
+// roles.md) but have no linked teacher profile are pointed to the teacher list; sales are refused (403, audited).
 // Phone-first. Issue #327: above the list, a vertical bar trend of the last six
 // approved months (the month total only; the branch parts stay in the list, which is also the text alternative) and the
 // change of the latest month against the one before. Built from the same rows as the list, so a draft never gets a bar.
@@ -82,7 +81,7 @@ async function TeacherPay() {
     return (
       <div className="flex flex-col gap-4">
         {heading}
-        {data.kind === "no_profile" ? <NoTeacherProfileState /> : <NotTeacherPayState />}
+        {data.kind === "no_profile" ? <NoTeacherProfileState /> : <NotTeacherState />}
       </div>
     );
   }

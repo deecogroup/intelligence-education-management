@@ -7983,11 +7983,6 @@
     "back": "Quay lại lương của tôi",
     "caption": "Các dòng phiếu lương của bạn tại {branch}",
     "sessionTaught": "Buổi dạy",
-    "notTeacher": {
-      "title": "Trang này dành cho giáo viên",
-      "body": "Phiếu lương của giáo viên ở chi nhánh bạn xem ở màn hình Bảng lương.",
-      "link": "Mở bảng lương"
-    },
     "trend": {
       "caption": "Lương đã duyệt theo kỳ lương (tối đa 6 kỳ gần nhất)",
       "series": "Tổng cộng của kỳ lương (đã duyệt)",

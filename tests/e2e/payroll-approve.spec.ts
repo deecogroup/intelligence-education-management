@@ -484,23 +484,3 @@ test("sales get no access to the payroll pages, files or the teacher's pay pages
     expect(res.status(), path).toBe(403);
   }
 });
-
-test("office roles without a teacher profile are pointed from the teacher's pay pages to the payroll screen (#317)", async ({ page, baseURL }, info) => {
-  // Not a 403: they may read this pay, on /staff/payroll (accountants may not open the teacher list, so no link there).
-  for (const role of ["accountant", "hr"] as const) {
-    await signIn(page, baseURL, CENTER_A.label, role);
-    for (const u of [`/teacher/pay/${SEED.A.records.pay.periods[0].id}`, "/teacher/pay"]) {
-      await page.goto(centerUrl(baseURL, CENTER_A.label, u));
-      await expect(page.getByText("Trang này dành cho giáo viên"), `${role} ${u}`).toBeVisible();
-      await expect(page.getByText(FORBIDDEN_TEXT)).toHaveCount(0);
-      await expect(page.getByTestId("my-pay-period")).toHaveCount(0);
-      await expect(page.getByTestId("my-pay-line")).toHaveCount(0);
-    }
-    await shot(page, info, `teacher-pay-${role}`);
-    await page.getByRole("link", { name: "Mở bảng lương" }).click();
-    await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff/payroll"));
-    await expect(page.getByRole("heading", { level: 1, name: "Bảng lương" })).toBeVisible();
-    await expect(page.getByText(FORBIDDEN_TEXT)).toHaveCount(0);
-    await page.context().clearCookies();
-  }
-});

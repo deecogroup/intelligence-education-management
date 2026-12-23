@@ -212,18 +212,18 @@ test("AC5: one approved month shows its bar and list entry without a change; non
   await shot(page, info, "my-pay-none");
 });
 
-test("AC9: owner, branch manager, accountant and HR are pointed to the payroll screen, sales is refused; no chart for any of them", async ({ page, baseURL }) => {
+test("AC9: owner, branch manager, accountant and HR are pointed to the teacher list, sales is refused; no chart for any of them", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(payUrl(baseURL));
-  await expect(main(page).getByText("Trang này dành cho giáo viên")).toBeVisible();
-  await expect(main(page).getByRole("link", { name: "Mở bảng lương" })).toBeVisible();
+  await expect(main(page).getByText("Màn hình dành cho giáo viên")).toBeVisible();
+  await expect(main(page).getByRole("link", { name: "Mở danh sách giáo viên" })).toBeVisible();
   await expect(page.getByTestId("my-pay-chart")).toHaveCount(0);
   // Same as before this story: roles with pay access but no teacher profile get the pointer, not a refusal.
   for (const role of ["branch_manager", "accountant", "hr"]) {
     await page.context().clearCookies();
     await signIn(page, baseURL, CENTER_A.label, role);
     await page.goto(payUrl(baseURL));
-    await expect(main(page).getByText("Trang này dành cho giáo viên")).toBeVisible();
+    await expect(main(page).getByText("Màn hình dành cho giáo viên")).toBeVisible();
     await expect(page.getByTestId("my-pay-chart")).toHaveCount(0);
   }
   for (const role of ["sales"]) {

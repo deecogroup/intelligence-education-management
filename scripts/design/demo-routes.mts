@@ -60,8 +60,6 @@ export const ROLES: Record<Role, RoleRoutes> = {
     seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts"],
     prefixes: ["/staff"],
   },
-  // Office roles on /teacher/pay (#317, no flag): the not-a-teacher state links to /staff/payroll. Not captured: the site keeps
-  // one page per path and /teacher/pay is the teacher's own; the PR screenshots show it (accountant and HR, phone and desktop).
   teacher: {
     seeds: ["/teacher", "/teacher/availability", "/teacher/leave", "/teacher/leave/new", "/teacher/notifications", "/teacher/placement-tests"],
     prefixes: ["/teacher"],

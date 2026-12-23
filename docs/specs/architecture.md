@@ -8380,11 +8380,6 @@ branch in an **earlier** period. Anything else, a line the caller cannot read in
 adjustment's audit entry carries the id. The "Thêm thưởng / khấu trừ" dialog does not offer it yet:
 choosing the line is a new control, shown to the owner in the demo first.
 
-**`/teacher/pay` for office roles (#317 AC2).** Owner, branch managers, accountants and HR without a
-linked teacher profile get the not-a-teacher state with a link to `/staff/payroll`, which all four
-may open (not the teacher list: accountants are refused there); no 403, no audit entry. Sales: 403,
-audited. The same on `/teacher/pay/[periodId]`.
-
 Rollback drops the triggers and the function; it never refuses, but the app must go back with it (the
 services rely on the triggers). In tests `ROLLBACK_0169` / `REAPPLY_0169` are in
 `tests/db/rollback-0169.ts`; `ROLLBACK_0168` runs `ROLLBACK_0169` first and `REAPPLY_0168` re-applies
