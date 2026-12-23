@@ -235,6 +235,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `attendanceCorrectionReason` | Lý do sửa điểm danh | | Owner or branch manager changing a saved mark after the teacher's window (#41). Reasons: Nhập nhầm, Báo muộn, Theo yêu cầu của gia đình, Quản lý quyết định, Lý do khác. |
 | `pastMembers` | Đã rời lớp | | Students whose left date has passed (#39). |
 | `waitingList` | Danh sách chờ | | |
+| `waitingWithdraw` | Rút khỏi danh sách chờ | Xóa khỏi danh sách | Button on a waiting list entry (also its dialog button) and the action in the log; available whatever the class status (#395 item 4). The entry stays and shows under "Đã xếp lớp hoặc đã rút". |
 | `roomBooking` | Đặt phòng | | A room used outside a class (#107). The button and the dialog title are "Đặt phòng"; one booking is a "lượt đặt phòng". Cancelled with "Hủy đặt phòng"; the booking stays in the history. |
 | `roomCalendar` | Lịch phòng học | Lịch phòng | Rooms by days for one branch and week, with classes and bookings (#107). |
 | `weeklyCalendar` | Lịch tuần | Thời khóa biểu | Staff week of one branch by Phòng học, Giáo viên or Lớp học (#140); the menu item stays "Lịch học". A teacher's time at another branch shows only as "Bận" (`busy`, defaults row 35). |
