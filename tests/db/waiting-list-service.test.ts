@@ -19,6 +19,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { moveStudentToClass } from "@/features/classes/move";
 import { addDays } from "@/features/classes/plan";
 import { addStudentsToClass } from "@/features/classes/roster";
+import { previewClassClashes } from "@/features/classes/service";
 import { listMyNotifications } from "@/features/notifications/service";
 import { addToWaitingList, confirmClassOpening, getWaitingList, searchWaitingCandidates, setWaitingOffer, withdrawFromWaitingList } from "@/features/waiting-list/service";
 import type { StaffContext } from "@/lib/auth/session";
@@ -568,6 +569,113 @@ describe("confirming the opening (AC3)", () => {
     expect(r.withOverride.ok).toBe(true);
     expect(r.overridden).toHaveLength(1);
     expect(r.overridden[0].data).toMatchObject({ via: "opening_confirmed", reasonCode: "manager_decision", kinds: ["teacher"] });
+  });
+
+  /** The preview the opening dialog asks for. */
+  const preview = (tx: Tx, c: StaffContext, w: World, over: Record<string, unknown> = {}) =>
+    previewClassClashes(tx, c, {
+      classId: w.classId,
+      branchId: w.branchId,
+      courseId: starters.id,
+      startDate: START,
+      slots: [{ weekday: isoWeekday(START), startTime: "18:00", endTime: "19:30" }],
+      teacherId: T1.id,
+      roomId: w.roomId,
+      maxStudents: 10,
+      ...over,
+    });
+  /** As the owner: another open class with one lesson at the time of the opening's first one, with a place for the student through a second enrolment. */
+  async function busyElsewhere(tx: Tx, s: { studentId: string }, o: { leftOn?: string } = {}) {
+    const other = await world(tx, { branchId: B1, status: "open", pattern: false });
+    await tx.execute(sql`update class set start_date = ${d(-5)} where id = ${other.classId}`);
+    await tx.execute(
+      sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, room_id)
+          values (${A.id}, ${B1}, ${other.classId}, 1, (${START}::date + time '11:00') at time zone 'UTC', (${START}::date + time '12:30') at time zone 'UTC', ${other.roomId})`,
+    );
+    const [e] = await rows<{ id: string }>(
+      tx,
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased) values (${A.id}, ${B1}, ${s.studentId}, ${starters.id}, ${d(-20)}, 24) returning id`,
+    );
+    await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on)
+      values (${A.id}, ${B1}, ${other.classId}, ${e.id}, ${s.studentId}, ${d(-5)}, ${o.leftOn ?? null})`);
+    return other;
+  }
+
+  it("a student placed before the opening whose other class is at the same time needs an override; the preview shows the same clash; the override is audited (#395)", async () => {
+    const r = await rolledBack(owner(), async (tx) => {
+      const w = await world(tx, { branchId: B1 });
+      const s = await enrolled(tx, B1);
+      const other = await busyElsewhere(tx, s);
+      await as(tx, manager());
+      okData(await addStudentsToClass({ tx }, manager(), { classId: w.classId, enrolmentIds: [s.enrolmentId], joinedOn: START }));
+      const version = await classVersion(tx, w.classId);
+      const previewed = okData(await preview(tx, manager(), w));
+      const without = await confirm(tx, manager(), w, version);
+      const noSessions = (await rows<{ n: number }>(tx, sql`select count(*)::int as n from class_session where class_id = ${w.classId}`))[0].n;
+      const withOverride = await confirm(tx, manager(), w, version, { clashOverride: { reasonCode: "manager_decision" } });
+      const overridden = await rows<AuditRow>(tx, sql`select action, entity_type, entity_id::text, branch_id::text, data from audit_log where action = 'class.clash_overridden' and entity_id = ${w.classId}`);
+      const afterOpening = await preview(tx, manager(), w);
+      return { s, other, previewed, without, noSessions, withOverride, overridden, afterOpening };
+    });
+    const clash = { kind: "student", severity: "override", studentId: r.s.studentId, date: START, with: { classId: r.other.classId } };
+    expect(r.previewed.needsOverride).toBe(true);
+    expect(r.previewed.clashes.filter((c) => c.kind === "student")).toMatchObject([clash]);
+    expect(code(r.without)).toBe("classes.clashes");
+    const details = (r.without as unknown as { error: { details: { clashes: { kind: string }[] } } }).error.details;
+    expect(details.clashes.filter((c) => c.kind === "student")).toMatchObject([clash]);
+    expect(r.noSessions).toBe(0);
+    expect(code(r.withOverride)).toBe("ok");
+    expect(r.overridden).toHaveLength(1);
+    expect(r.overridden[0].data).toMatchObject({ via: "opening_confirmed", kinds: ["student"], studentIds: [r.s.studentId] });
+    expect(code(r.afterOpening)).toBe("class_opening.already_scheduled");
+  });
+
+  it("no student clash for a student only on the waiting list, or one who has left the other class by then (#395)", async () => {
+    const r = await rolledBack(owner(), async (tx) => {
+      const w = await world(tx, { branchId: B1 });
+      const waiting = await enrolled(tx, B1);
+      await busyElsewhere(tx, waiting);
+      okData(await add(tx, owner(), w.classId, [waiting.studentId]));
+      const gone = await enrolled(tx, B1);
+      await busyElsewhere(tx, gone, { leftOn: d(1) });
+      okData(await addStudentsToClass({ tx }, owner(), { classId: w.classId, enrolmentIds: [gone.enrolmentId], joinedOn: START }));
+      return { previewed: okData(await preview(tx, owner(), w)), done: await confirm(tx, owner(), w, await classVersion(tx, w.classId)) };
+    });
+    expect(r.previewed.clashes.filter((c) => c.kind === "student")).toEqual([]);
+    expect(code(r.done)).toBe("ok");
+  });
+
+  it("a roster larger than the chosen room is refused, with a reason too (#395; row 24)", async () => {
+    const r = await rolledBack(owner(), async (tx) => {
+      const w = await world(tx, { branchId: B1 });
+      const [s1, s2] = [await enrolled(tx, B1), await enrolled(tx, B1)];
+      okData(await addStudentsToClass({ tx }, owner(), { classId: w.classId, enrolmentIds: [s1.enrolmentId, s2.enrolmentId], joinedOn: START }));
+      await tx.execute(sql`update room set capacity = 1 where id = ${w.roomId}`);
+      return confirm(tx, owner(), w, await classVersion(tx, w.classId), { clashOverride: { reasonCode: "manager_decision" } });
+    });
+    expect(r).toMatchObject({ ok: false, error: { code: "classes.clashes", details: { clashes: expect.arrayContaining([expect.objectContaining({ kind: "capacity", severity: "block", count: 2 })]) } } });
+  });
+
+  it("the preview of an opening: another branch's or center's class is not_found, also with the caller's own branch; HR is refused (#395)", async () => {
+    const r = await rolledBack(owner(), async (tx) => {
+      const w = await world(tx, { branchId: B2 });
+      const own = await world(tx, { branchId: B1 });
+      const wrongBranch = await preview(tx, owner(), w, { branchId: B1, roomId: own.roomId });
+      await as(tx, manager());
+      const otherBranch = await preview(tx, manager(), own, { classId: w.classId });
+      const mine = await preview(tx, manager(), own);
+      const hr = ctx("hr");
+      await as(tx, hr);
+      const refused = await refusal(preview(tx, hr, own));
+      const other = ctx("owner", B);
+      await as(tx, other);
+      const { courses, schedule } = B.records;
+      const otherTenant = await preview(tx, other, own, { branchId: B.branches[0].id, courseId: courses[0].id, teacherId: schedule.teachers[0].id, roomId: schedule.rooms[0].id });
+      return { wrongBranch, otherBranch, mine, refused, otherTenant };
+    });
+    expect([code(r.wrongBranch), code(r.otherBranch), code(r.otherTenant)]).toEqual(["not_found", "not_found", "not_found"]);
+    expect(code(r.mine)).toBe("ok");
+    expect(r.refused).toBeInstanceOf(ForbiddenError);
   });
 });
 

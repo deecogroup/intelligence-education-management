@@ -554,8 +554,10 @@ function OpeningDialog({ cls, list, options, onDone }: { cls: ClassView; list: W
     const timer = setTimeout(async () => {
       let next: { key: string; report: ClashPanelReport | null; error: AppError | null } = { key: requestKey, report: null, error: null };
       try {
-        // The class has no session, so the sessions its pattern would create are checked like a new class's.
+        // The class has no session, so the sessions its pattern would create are checked like a new class's,
+        // with the students already on its roster.
         const result = await previewClassClashesAction({
+          classId: cls.id,
           branchId: cls.branchId,
           courseId: cls.courseId,
           startDate,

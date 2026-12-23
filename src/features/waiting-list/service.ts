@@ -533,6 +533,7 @@ export async function confirmClassOpening(deps: ClassDeps, ctx: PermissionContex
   const notReady = await sessionReadiness(tx, ctx, cls.branchId, teacherId, roomId);
   if (notReady) return notReady;
   const proposal = await createProposal(tx, ctx, {
+    classId: cls.id, // students already placed on the roster are checked too (#395)
     branchId: cls.branchId,
     courseId: cls.courseId,
     startDate: input.startDate,

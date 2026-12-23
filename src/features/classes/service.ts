@@ -470,11 +470,12 @@ export type Proposal = { draft: ClashDraft; plannedEndDate: string | null } | nu
 export async function createProposal(
   tx: Tx,
   ctx: PermissionContext,
-  input: { branchId: string; courseId: string; startDate: string; slots: Slot[]; teacherId: string; roomId: string; maxStudents: number | null },
+  // `classId`: the opening of an unscheduled class (#145), whose roster is checked too (#395).
+  input: { classId?: string; branchId: string; courseId: string; startDate: string; slots: Slot[]; teacherId: string; roomId: string; maxStudents: number | null },
 ): Promise<Proposal> {
   const plan = await planClassSessions(tx, ctx, input);
   if (plan.sessions.length === 0) return null;
-  return { draft: { branchId: input.branchId, sessions: plan.sessions, maxStudents: input.maxStudents }, plannedEndDate: plan.plannedEndDate };
+  return { draft: { branchId: input.branchId, classId: input.classId, sessions: plan.sessions, maxStudents: input.maxStudents }, plannedEndDate: plan.plannedEndDate };
 }
 
 async function editProposal(
@@ -940,7 +941,8 @@ const previewFields = {
   roomId: z.uuid(),
   maxStudents: optionalWholeNumber(MAX_CLASS_SIZE),
 };
-const previewCreateSchema = z.strictObject({ branchId: z.uuid(), courseId: z.uuid(), ...previewFields });
+/** `classId`: the opening of an unscheduled planned class (#145); its roster is checked as at the confirmation (#395). */
+const previewCreateSchema = z.strictObject({ branchId: z.uuid(), courseId: z.uuid(), classId: z.uuid().optional(), ...previewFields });
 const previewUpdateSchema = z.strictObject({ id: z.uuid(), ...previewFields });
 
 /**
@@ -981,6 +983,15 @@ export async function previewClassClashes(tx: Tx, ctx: PermissionContext, raw: u
     if (b?.status !== "active") return fail("validation.invalid", { fields: { branchId: "validation.invalid" } });
     const [c] = await tx.select({ id: course.id }).from(course).where(and(eq(course.tenantId, ctx.tenantId), eq(course.id, input.courseId)));
     if (!c) return fail("not_found");
+    if (input.classId !== undefined) {
+      // RLS: a class of another tenant or a branch the user does not have does not exist for them.
+      const [opened] = await tx
+        .select({ id: schoolClass.id, branchId: schoolClass.branchId, courseId: schoolClass.courseId })
+        .from(schoolClass)
+        .where(and(eq(schoolClass.tenantId, ctx.tenantId), eq(schoolClass.id, input.classId)));
+      if (!opened || opened.branchId !== input.branchId.toLowerCase() || opened.courseId !== input.courseId.toLowerCase()) return fail("not_found");
+      if (await hasSessions(tx, ctx, opened.id)) return fail("class_opening.already_scheduled");
+    }
     if (!(await references(tx, ctx, input.branchId, input.teacherId, input.roomId))) return fail("not_found");
     const notReady = await sessionReadiness(tx, ctx, input.branchId, input.teacherId, input.roomId);
     if (notReady) return notReady;
