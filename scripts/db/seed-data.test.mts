@@ -4,11 +4,11 @@ import { isFakePhone, normalizeVnPhone } from "../../src/lib/phone";
 import { buildSeedTenants, FAKE_MARK, generateSeedSessions, SEED_TENANTS, type SeedClass } from "./seed-data.mts";
 
 describe("seed tenants", () => {
-  it("has two tenants, two branches each and one staff user per role", () => {
+  it("has two tenants, two branches each and one staff user per role (plus a second sales user for the seeded statements)", () => {
     expect(SEED_TENANTS).toHaveLength(2);
     for (const t of SEED_TENANTS) {
       expect(t.branches).toHaveLength(2);
-      expect(t.users.map((u) => u.role).sort()).toEqual([...STAFF_ROLES].sort());
+      expect(t.users.map((u) => u.role).sort()).toEqual([...STAFF_ROLES, "sales"].sort());
     }
   });
 

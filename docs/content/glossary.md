@@ -12,7 +12,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | Code key | Vietnamese | Avoid | Notes |
 |---|---|---|---|
 | `tenant` | Trung tâm | Công ty, khách hàng | One center = one tenant. Never show "tenant" to users. |
-| `branch` | Chi nhánh | Cơ sở ⚠️ | Some centers say "cơ sở"; see open question Q1. |
+| `branch` | Chi nhánh | Cơ sở | Settled: always "Chi nhánh" in the app, seed data and messages (#553). Import files may carry a "Cơ sở" column header; the import maps it. |
 | `allBranches` | Tất cả chi nhánh | Toàn hệ thống | Branch switcher option. |
 | `homeBranch` | Chi nhánh chính | | For teachers. |
 | `room` | Phòng học | Phòng | "Phòng" alone is fine in tight table columns. |
@@ -608,7 +608,7 @@ Terms marked ⚠️. Until answered, build with the listed term. Each term lives
 
 | # | Concept | We use | Alternatives | Question |
 |---|---|---|---|---|
-| Q1 | Branch | Chi nhánh | Cơ sở | Do staff and parents say "chi nhánh" or "cơ sở"? |
+| Q1 | Branch | Chi nhánh | Cơ sở | Settled (#553): "Chi nhánh". Reopen only if the pilot center asks for "cơ sở". |
 | Q2 | Owner role | Chủ trung tâm | Giám đốc, Ban giám đốc | What is the owner's title shown to staff? |
 | Q3 | Sales role | Tư vấn viên | Nhân viên kinh doanh, Sale | What do they call front desk and sales staff? |
 | Q4 | Lead | Học viên tiềm năng | Khách hàng tiềm năng, Data | What do sales staff call an enquiry that has not enrolled? |
