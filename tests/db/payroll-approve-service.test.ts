@@ -195,24 +195,24 @@ describe("addPayAdjustment (AC1)", () => {
       return { b, bonusAdded, deductionAdded, lines, detail, added: await audits(tx, "pay_statement.adjustment_added") };
     });
     const first = okData(r.bonusAdded);
-    expect(first).toMatchObject({ statementId: r.b.part(T1, B1).statementId, version: 2, statementCreated: false });
-    expect(okData(r.deductionAdded)).toMatchObject({ version: 3 });
+    expect(first).toMatchObject({ statementId: r.b.part(T1, B1).statementId, version: 3, statementCreated: false });
+    expect(okData(r.deductionAdded)).toMatchObject({ version: 4 });
     expect(r.lines).toEqual([
       { amount_vnd: "500000", note: "Thưởng chuyên cần (mẫu)", kind: "adjustment" },
       { amount_vnd: "-120000", note: "Đi muộn (mẫu)", kind: "adjustment" },
     ]);
     const part = r.detail.parts.find((p) => p.branchId === B1)!;
-    expect(part).toMatchObject({ version: 3, totalVnd: 2_000_000 + 500_000 - 120_000, adjustmentLineCount: 2, canWrite: true });
+    expect(part).toMatchObject({ version: 4, totalVnd: 2_000_000 + 500_000 - 120_000, adjustmentLineCount: 2, canWrite: true });
     // (Both lines share the transaction's timestamp here, so their order is not asserted.)
     expect(part.lines.filter((l) => l.kind === "adjustment").map((l) => l.amountVnd).sort((a, b) => b! - a!)).toEqual([500_000, -120_000]);
     expect(r.detail.adjustmentBranches).toEqual([
-      { id: B1, name: expect.any(String), statementVersion: 3 },
-      { id: B2, name: expect.any(String), statementVersion: 1 },
+      { id: B1, name: expect.any(String), statementVersion: 4 },
+      { id: B2, name: expect.any(String), statementVersion: 2 },
     ]);
     expect(r.added).toHaveLength(2);
     expect(r.added[0]).toMatchObject({ branch_id: B1, entity_id: r.b.part(T1, B1).statementId, entity_type: "pay_statement" });
-    expect(r.added[0].metadata).toEqual({ periodId: r.b.periodId, teacherId: T1, lineId: first.lineId, kind: "bonus", amountVnd: 500_000, correctsLineId: null, statementCreated: false, statementDiscarded: false, version: 2 });
-    expect(r.added[1].metadata).toMatchObject({ kind: "deduction", amountVnd: -120_000, version: 3 });
+    expect(r.added[0].metadata).toEqual({ periodId: r.b.periodId, teacherId: T1, lineId: first.lineId, kind: "bonus", amountVnd: 500_000, correctsLineId: null, statementCreated: false, statementDiscarded: false, version: 3 });
+    expect(r.added[1].metadata).toMatchObject({ kind: "deduction", amountVnd: -120_000, version: 4 });
     // The note is never in the audit trail.
     expect(JSON.stringify(r.added)).not.toContain("chuyên cần");
   });
@@ -227,11 +227,11 @@ describe("addPayAdjustment (AC1)", () => {
       return { stale, created, again, row, added: await audits(tx, "pay_statement.adjustment_added") };
     });
     expect(errCode(r.stale)).toBe("conflict.stale");
-    expect(okData(r.created)).toMatchObject({ version: 1, statementCreated: true });
+    expect(okData(r.created)).toMatchObject({ version: 2, statementCreated: true });
     expect(errCode(r.again)).toBe("conflict.stale");
-    expect(r.row).toEqual({ status: "draft", version: 1 });
+    expect(r.row).toEqual({ status: "draft", version: 2 });
     expect(r.added).toHaveLength(1);
-    expect(r.added[0].metadata).toMatchObject({ statementCreated: true, version: 1 });
+    expect(r.added[0].metadata).toMatchObject({ statementCreated: true, version: 2 });
     expect(r.added[0].branch_id).toBe(B2);
   });
 
@@ -265,6 +265,54 @@ describe("addPayAdjustment (AC1)", () => {
   });
 });
 
+describe("corrections that name the line they correct (#317 AC3, defaults row 212)", () => {
+  // November built and teacher 1's part at branch 1 approved; February is the later period.
+  const twoMonths = async (tx: Tx) => {
+    const b = await built(tx);
+    const [wrong] = await rows<{ id: string }>(tx, sql`select id from pay_statement_line where statement_id = ${b.part(T1, B1).statementId} order by id limit 1`);
+    const [draft] = await rows<{ id: string }>(tx, sql`select id from pay_statement_line where statement_id = ${b.part(T1, B2).statementId} order by id limit 1`);
+    const [other] = await rows<{ id: string }>(tx, sql`select id from pay_statement_line where statement_id = ${b.part(T2, B1).statementId} order by id limit 1`);
+    okData(await approvePayStatements({ tx }, HR, { parts: [b.part(T1, B1), b.part(T2, B1)].map((p) => ({ statementId: p.statementId, version: p.version })) }));
+    const february = okData(await createPayrollPeriod({ tx }, HR, { startsOn: "2027-02-01", endsOn: "2027-02-28" })).periodId;
+    const fix = (over: Record<string, unknown>) =>
+      addPayAdjustment({ tx }, HR, { periodId: february, teacherId: T1, branchId: B1, statementVersion: null, kind: "deduction", amountVnd: 50_000, note: "Tính nhầm buổi dạy (mẫu)", ...over });
+    return { b, wrong: wrong.id, draft: draft.id, other: other.id, february, fix };
+  };
+
+  it("stores and audits the corrected line; removing the correction names it too", async () => {
+    const r = await inRollback(HR, async (tx) => {
+      const m = await twoMonths(tx);
+      const made = okData(await m.fix({ correctsLineId: m.wrong.toUpperCase() }));
+      const [line] = await rows<{ corrects_line_id: string; amount_vnd: string }>(tx, sql`select corrects_line_id, amount_vnd::text from pay_statement_line where id = ${made.lineId}`);
+      const plain = okData(await m.fix({ statementVersion: made.version }));
+      okData(await removePayAdjustment({ tx }, HR, { lineId: made.lineId, statementVersion: plain.version }));
+      return { m, line, added: await audits(tx, "pay_statement.adjustment_added"), removed: await audits(tx, "pay_statement.adjustment_removed") };
+    });
+    expect(r.line).toEqual({ corrects_line_id: r.m.wrong, amount_vnd: "-50000" });
+    expect(r.added.map((a) => a.metadata.correctsLineId)).toEqual([r.m.wrong, null]);
+    expect(r.removed.map((a) => a.metadata.correctsLineId)).toEqual([r.m.wrong]);
+  });
+
+  it("refuses a line of a draft, of another branch or teacher, of the same period, of another center or unknown, with one answer and nothing written", async () => {
+    const r = await inRollback(HR, async (tx) => {
+      const m = await twoMonths(tx);
+      const out = {
+        draft: await m.fix({ correctsLineId: m.draft, branchId: B2 }),
+        otherBranch: await m.fix({ correctsLineId: m.wrong, branchId: B2 }),
+        otherTeacher: await m.fix({ correctsLineId: m.other }),
+        samePeriod: await m.fix({ correctsLineId: m.wrong, periodId: m.b.periodId, statementVersion: 3 }),
+        otherCenter: await m.fix({ correctsLineId: B.records.pay.lines[0].id }),
+        unknown: await m.fix({ correctsLineId: "00000000-0000-4000-8000-0000000000fb" }),
+      };
+      const [left] = await rows<{ n: number }>(tx, sql`select count(*)::int as n from pay_statement where period_id = ${m.february}`);
+      return { out, left, added: await audits(tx, "pay_statement.adjustment_added") };
+    });
+    for (const [k, v] of Object.entries(r.out)) expect(errCode(v), k).toBe("pay_statement.correction_invalid");
+    expect(r.left.n).toBe(0);
+    expect(r.added).toEqual([]);
+  });
+});
+
 describe("removePayAdjustment (AC1)", () => {
   it("removes a line (version bump, audited); removing the last line of a part created for it discards the part", async () => {
     const r = await inRollback(HR, async (tx) => {
@@ -279,12 +327,12 @@ describe("removePayAdjustment (AC1)", () => {
       return { b, first, created, stale, removed, again, discarded, left, removedAudit: await audits(tx, "pay_statement.adjustment_removed"), discardedAudit: await audits(tx, "pay_statement.discarded") };
     });
     expect(errCode(r.stale)).toBe("conflict.stale");
-    expect(okData(r.removed)).toEqual({ statementId: r.first.statementId, version: 3, statementDiscarded: false });
+    expect(okData(r.removed)).toEqual({ statementId: r.first.statementId, version: 4, statementDiscarded: false });
     expect(errCode(r.again)).toBe("pay_statement.not_found");
     expect(okData(r.discarded)).toEqual({ statementId: r.created.statementId, version: null, statementDiscarded: true });
     expect(r.left[0].n).toBe(0);
     expect(r.removedAudit).toHaveLength(2);
-    expect(r.removedAudit[0].metadata).toEqual({ periodId: r.b.periodId, teacherId: T1, lineId: r.first.lineId, kind: "bonus", amountVnd: 500_000, correctsLineId: null, statementCreated: false, statementDiscarded: false, version: 3 });
+    expect(r.removedAudit[0].metadata).toEqual({ periodId: r.b.periodId, teacherId: T1, lineId: r.first.lineId, kind: "bonus", amountVnd: 500_000, correctsLineId: null, statementCreated: false, statementDiscarded: false, version: 4 });
     expect(r.removedAudit[1].metadata).toEqual({ periodId: r.b.periodId, teacherId: T2, lineId: r.created.lineId, kind: "deduction", amountVnd: -70_000, correctsLineId: null, statementCreated: false, statementDiscarded: true });
     expect(r.discardedAudit).toEqual([{ branch_id: B2, entity_id: r.created.statementId, entity_type: "pay_statement", metadata: { periodId: r.b.periodId, teacherId: T2, reason: "empty", lineCount: 0, totalVnd: 0 } }]);
   });
@@ -326,15 +374,15 @@ describe("approvePayStatements (AC2)", () => {
     const out = okData(r.approved).approved;
     expect(out.map((a) => [a.statementId, a.totalVnd, a.version]).sort()).toEqual(
       [
-        [r.p1.statementId, 2_500_000, 3],
-        [r.p2.statementId, 7 * 270_000, 2],
+        [r.p1.statementId, 2_500_000, 4],
+        [r.p2.statementId, 7 * 270_000, 3],
       ].sort(),
     );
     expect(r.status.every((s) => s.status === "approved" && s.approved_by === user("hr").id)).toBe(true);
     expect(r.audit).toHaveLength(2);
     const a1 = r.audit.find((a) => a.entity_id === r.p1.statementId)!;
     expect(a1).toMatchObject({ branch_id: B1, entity_type: "pay_statement" });
-    expect(a1.metadata).toEqual({ periodId: r.b.periodId, teacherId: T1, lineCount: 9, taughtLineCount: 8, adjustmentLineCount: 1, totalVnd: 2_500_000, version: 3 });
+    expect(a1.metadata).toEqual({ periodId: r.b.periodId, teacherId: T1, lineCount: 9, taughtLineCount: 8, adjustmentLineCount: 1, totalVnd: 2_500_000, version: 4 });
     expect(errCode(r.again)).toBe("pay_statement.locked");
     expect(errCode(r.add)).toBe("pay_statement.locked");
   });
@@ -636,6 +684,7 @@ describe("error mapping", () => {
     ["23514", "pay_statement_line_locked", "pay_statement.locked"],
     ["23514", "pay_statement_line_shape_check", "pay_statement.adjustment_invalid"],
     ["23514", "pay_statement_line_note_check", "pay_statement.adjustment_invalid"],
+    ["23514", "pay_statement_line_correction", "pay_statement.correction_invalid"],
     ["23514", "pay_statement_unpriced", "pay_statement.unpriced"],
     ["23514", "pay_statement_rate_stale", "pay_statement.needs_recalculation"],
     ["23514", "pay_statement_session_stale", "pay_statement.needs_recalculation"],

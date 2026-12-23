@@ -112,6 +112,8 @@ export const addAdjustmentSchema = z.strictObject({
     .string("validation.required")
     .transform((v) => v.trim())
     .pipe(z.string().min(1, "validation.required").max(MAX_ADJUSTMENT_NOTE, "validation.too_long")),
+  /** The line of an approved statement of an earlier period this one corrects (defaults row 212, #317); absent or null: none. */
+  correctsLineId: z.uuid("validation.invalid").nullish(),
 });
 export type AddAdjustmentRequest = z.input<typeof addAdjustmentSchema>;
 

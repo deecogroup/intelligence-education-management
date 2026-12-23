@@ -7984,16 +7984,17 @@ that approves parts and then the period in one transaction locks the period `FOR
   `conflict.stale`), `INSERT pay_statement (draft) ... ON CONFLICT ON CONSTRAINT
   pay_statement_tenant_period_teacher_branch_key DO NOTHING RETURNING` (no row: `conflict.stale`);
   (3) found: approved → `pay_statement.locked`; version ≠ `statementVersion` → `conflict.stale`;
-  `UPDATE pay_statement SET version = version + 1` (so an approver holding the old version is
-  refused); (4) `INSERT pay_statement_line (kind 'adjustment', amount_vnd, note)`; (5) audit
+  (4) `INSERT pay_statement_line (kind 'adjustment', amount_vnd, note)`; (5) audit
   `pay_statement.adjustment_added`. The branch picker offers the caller's write branches; the
   teacher must be a teacher of the center (`teacher.not_found` 404 otherwise). `corrects_line_id`
-  (a correction of an earlier approved line, #116 AC5) is not on the #143 form.
+  (a correction of an earlier approved line, #116 AC5) is not on the #143 form; the service takes it
+  since #317. The insert raises the part's version in the database (`0169`, #317), so an approver
+  holding the old version is refused; the service reads it back.
 - `removePayAdjustment(deps, ctx, { lineId, statementVersion })`: read the line (must be `kind =
   'adjustment'`, else `pay_statement.not_found`), lock its part `FOR UPDATE`, approved →
   `pay_statement.locked`, version check, `DELETE` the line (0 rows → `pay_statement.locked`); if the
   part has no line left, `DELETE` the part and also write `pay_statement.discarded` (`reason:
-  "empty"`, `lineCount: 0`, `totalVnd: 0`), else bump its version. Audit
+  "empty"`, `lineCount: 0`, `totalVnd: 0`), else read back its version, raised by the delete (`0169`). Audit
   `pay_statement.adjustment_removed`.
 - `approvePayStatements(deps, ctx, { parts: { statementId, version }[] })`: read the parts as the
   caller to authorize `write teacher_pay` at each branch, then `select * from
@@ -8039,7 +8040,7 @@ that approves parts and then the period in one transaction locks the period `FOR
 - Audit metadata allowlists (`src/lib/audit/metadata.ts`, done in this migration's PR): approved =
   `periodId`, `teacherId`, `lineCount`, `taughtLineCount`, `adjustmentLineCount`, `totalVnd`,
   `version`; adjustment_added / _removed = `periodId`, `teacherId`, `lineId`, `kind`, `amountVnd`
-  (signed), `correctsLineId` (null), `statementCreated`, `statementDiscarded`, `version` (absent when
+  (signed), `correctsLineId` (null unless a correction, #317), `statementCreated`, `statementDiscarded`, `version` (absent when
   discarded); exported as above. Never the note text ("note" is a forbidden key token), names or
   line contents.
 - Error codes (`src/lib/errors.ts` + `messages/vi.json`, builder with ux-content; messages never
@@ -8352,6 +8353,45 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: pay statement line version (issue #317, `drizzle/0169_pay_statement_line_version.sql`)
+
+Journal idx 133, tag `0169_pay_statement_line_version` (`when` 1798400000000, after
+`0167_enrolment_end_date_writes`, idx 132; snapshot `0169_snapshot.json` chained after
+`0167_snapshot.json`). Number 0168 belongs to the open #399 branch: whichever of the two merges
+second is chained again after the other, and takes a higher number if needed. No table, policy, grant or audit action changes.
+
+- **The database raises `pay_statement.version` on every change of its lines.** Statement-level
+  triggers `pay_statement_line_insert_version` and `pay_statement_line_delete_version` (AFTER INSERT,
+  AFTER DELETE, transition tables; function `pay_statement_line_bump_version()`, INVOKER, no EXECUTE
+  for the app) add one per SQL statement to each pay statement whose lines it added or removed. So a
+  line removed outside a rebuild makes an approver's version stale (40001
+  `pay_statement_version_stale` from `app_pay_approve_statements`). Lines are never updated (`0087`).
+- **Services read the version back and never compute or bump it:** `addPayAdjustment` and
+  `removePayAdjustment` no longer update it. A new part with its first lines is at version 2; a
+  rebuild (`0093`, unchanged) raises it by one for the lines removed, one for the lines added and
+  one itself.
+- Not counted: cascades (a discarded draft's lines, tenant offboarding; `pg_trigger_depth() > 1`).
+- Locks: lock the statement `FOR UPDATE` before changing its lines (the build and the services do).
+  Two writers that do not may deadlock on it; PostgreSQL refuses one (40P01).
+
+**Corrections name their line (#317 AC3, defaults row 212).** `addPayAdjustment` takes an optional
+`correctsLineId`: a line (session or adjustment) of an **approved** statement of the same teacher and
+branch in an **earlier** period. Anything else, a line the caller cannot read included, answers
+`pay_statement.correction_invalid` (422), as does 23514 `pay_statement_line_correction`. The
+adjustment's audit entry carries the id. The "Thêm thưởng / khấu trừ" dialog does not offer it yet:
+choosing the line is a new control, shown to the owner in the demo first.
+
+**`/teacher/pay` for office roles (#317 AC2).** Owner, branch managers, accountants and HR without a
+linked teacher profile get the not-a-teacher state with a link to `/staff/payroll`, which all four
+may open (not the teacher list: accountants are refused there); no 403, no audit entry. Sales: 403,
+audited. The same on `/teacher/pay/[periodId]`.
+
+Rollback drops the triggers and the function; it never refuses, but the app must go back with it (the
+services rely on the triggers). In tests `ROLLBACK_0169` / `REAPPLY_0169` are in
+`tests/db/rollback-0169.ts`; `ROLLBACK_0167` runs `ROLLBACK_0169` first and `REAPPLY_0167` re-applies
+it last, so every older chain does too. Tests: `tests/db/pay-statement-line-version.test.ts`,
+`tests/db/payroll-approve-service.test.ts`.
+
 ### Migrated: enrolment end date writes (issue #570, `drizzle/0167_enrolment_end_date_writes.sql`)
 
 Journal idx 132, tag `0167_enrolment_end_date_writes` (`when` 1798240000000, after
@@ -8369,7 +8409,7 @@ Journal idx 132, tag `0167_enrolment_end_date_writes` (`when` 1798240000000, aft
   adds one asks for a function.
 
 Rollback gives the grant back; it never refuses. In tests `ROLLBACK_0167` / `REAPPLY_0167` are in
-`tests/db/rollback-0167.ts`; `ROLLBACK_0165` runs `ROLLBACK_0167` first and `REAPPLY_0165` re-applies it
+`tests/db/rollback-0167.ts` (`ROLLBACK_0167` runs `ROLLBACK_0169`, #317, first); `ROLLBACK_0165` runs `ROLLBACK_0167` first and `REAPPLY_0165` re-applies it
 last, so every older chain does too. Tests: `tests/db/enrolment-end-date-writes.test.ts`.
 
 ### Migrated: enrolment status writes (issue #429, `drizzle/0165_enrolment_status_writes.sql`)

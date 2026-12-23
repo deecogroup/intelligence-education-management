@@ -932,6 +932,13 @@
       "when": 1798240000000,
       "tag": "0167_enrolment_end_date_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1798400000000,
+      "tag": "0169_pay_statement_line_version",
+      "breakpoints": true
     }
   ]
 }

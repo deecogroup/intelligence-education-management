@@ -69,6 +69,11 @@ describe("adjustments (#143, defaults row 64)", () => {
     expect(addAdjustmentSchema.safeParse({ ...base, amountVnd: 999_999_999_999 }).success).toBe(true);
   });
 
+  it("takes the id of the line it corrects, or none (#317)", () => {
+    for (const correctsLineId of [U, null, undefined]) expect(addAdjustmentSchema.safeParse({ ...base, correctsLineId }).success, String(correctsLineId)).toBe(true);
+    expect(addAdjustmentSchema.safeParse({ ...base, correctsLineId: "x" }).success).toBe(false);
+  });
+
   it("refuses a missing note, a zero, negative, fractional or huge amount, an unknown kind and extra keys", () => {
     for (const bad of [{ note: "   " }, { note: "" }, { note: "x".repeat(1001) }, { amountVnd: 0 }, { amountVnd: -5 }, { amountVnd: 1.5 }, { amountVnd: 1_000_000_000_000 }, { kind: "fine" }, { extra: 1 }]) {
       expect(addAdjustmentSchema.safeParse({ ...base, ...bad }).success, JSON.stringify(bad)).toBe(false);

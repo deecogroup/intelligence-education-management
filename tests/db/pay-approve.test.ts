@@ -168,7 +168,7 @@ const GUARD_0087 = (() => {
 async function detailOf(tx: Tx, b: Record<string, Built>): Promise<string | undefined> {
   try {
     await tx.transaction(async (sp) => {
-      await sp.execute(approveCall([b["T1@B2"].statement_id, b["T3@B2"].statement_id], [1, 1]));
+      await sp.execute(approveCall([b["T1@B2"].statement_id, b["T3@B2"].statement_id], [2, 2]));
     });
   } catch (e) {
     const err = e as { detail?: string; cause?: { detail?: string } };
@@ -304,9 +304,9 @@ describe("app_pay_approve_statements (#143 AC2; defaults row 211)", () => {
     });
     expect(r.t1.map((x) => x.statement_id)).toEqual([r.b["T1@B1"].statement_id, r.b["T1@B2"].statement_id].sort());
     const one = r.t1.find((x) => x.branch_id === B1)!;
-    expect(one).toMatchObject({ teacher_id: T1, line_count: 8, session_line_count: 8, adjustment_line_count: 0, total_vnd: 2_000_000, version: 2 });
+    expect(one).toMatchObject({ teacher_id: T1, line_count: 8, session_line_count: 8, adjustment_line_count: 0, total_vnd: 2_000_000, version: 3 });
     expect(one.approved_at).not.toBeNull();
-    expect(r.s).toMatchObject({ status: "approved", version: 2, approved_by: user("hr") });
+    expect(r.s).toMatchObject({ status: "approved", version: 3, approved_by: user("hr") });
     expect(r.rest).toHaveLength(2);
     expect(r.period).toBe("approved");
     expect(r.addAfter).toMatchObject({ code: "23514", constraint: "pay_statement_line_locked" });
@@ -316,12 +316,12 @@ describe("app_pay_approve_statements (#143 AC2; defaults row 211)", () => {
     const r = await inRollback(ctx("hr"), async (tx) => {
       const period = await november(tx);
       const b = byKey(await build(tx, period));
-      const err = await fails(tx, approveCall([b["T1@B2"].statement_id, b["T3@B2"].statement_id], [1, 1]));
+      const err = await fails(tx, approveCall([b["T1@B2"].statement_id, b["T3@B2"].statement_id], [2, 2]));
       return { b, err, t1: await statusOf(tx, b["T1@B2"].statement_id), detail: await detailOf(tx, b) };
     });
     expect(r.err).toMatchObject({ code: "23514", constraint: "pay_statement_unpriced" });
     expect(r.detail).toBe(r.b["T3@B2"].statement_id);
-    expect(r.t1).toMatchObject({ status: "draft", version: 1 });
+    expect(r.t1).toMatchObject({ status: "draft", version: 2 });
   });
 
   it("refuses a stale version (40001), an approved part (23514 locked), bad arguments (22023 / 22004)", async () => {
@@ -333,7 +333,7 @@ describe("app_pay_approve_statements (#143 AC2; defaults row 211)", () => {
       await approveMany(tx, [b["T1@B1"]]);
       return {
         stale,
-        locked: await fails(tx, approveCall([id], [2])),
+        locked: await fails(tx, approveCall([id], [3])),
         empty: await fails(tx, sql`select * from app_pay_approve_statements('{}'::uuid[], '{}'::integer[])`),
         mismatch: await fails(tx, approveCall([b["T2@B1"].statement_id], [1, 1])),
         duplicate: await fails(tx, approveCall([b["T2@B1"].statement_id, b["T2@B1"].statement_id], [1, 1])),
@@ -351,7 +351,7 @@ describe("app_pay_approve_statements (#143 AC2; defaults row 211)", () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
       const period = await november(tx);
       const b = byKey(await build(tx, period));
-      const call = approveCall([b["T1@B2"].statement_id], [1]);
+      const call = approveCall([b["T1@B2"].statement_id], [2]);
       const out: Record<string, PgFailure | Approved[]> = {};
       for (const [k, c] of [
         ["branch_manager", ctx("branch_manager")],

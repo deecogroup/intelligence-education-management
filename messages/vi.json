@@ -1098,7 +1098,8 @@
       "locked": "Bảng lương đã duyệt; điều chỉnh vào kỳ sau.",
       "unpriced": "Phiếu lương còn buổi dạy chưa có đơn giá nên chưa duyệt được. Hãy thêm đơn giá dạy rồi tính lại.",
       "needs_recalculation": "Đơn giá hoặc buổi dạy đã thay đổi từ lần tính lương gần nhất. Hãy tính lại phiếu lương rồi duyệt.",
-      "adjustment_invalid": "Khoản thưởng hoặc khấu trừ không hợp lệ. Hãy nhập số tiền lớn hơn 0 và ghi chú lý do."
+      "adjustment_invalid": "Khoản thưởng hoặc khấu trừ không hợp lệ. Hãy nhập số tiền lớn hơn 0 và ghi chú lý do.",
+      "correction_invalid": "Chỉ điều chỉnh được một dòng trong phiếu lương đã duyệt của giáo viên này, cùng chi nhánh và ở kỳ lương trước."
     },
     "commission": {
       "month_invalid": "Tháng không hợp lệ. Vui lòng chọn tháng từ danh sách.",
@@ -7928,6 +7929,11 @@
     "back": "Quay lại lương của tôi",
     "caption": "Các dòng phiếu lương của bạn tại {branch}",
     "sessionTaught": "Buổi dạy",
+    "notTeacher": {
+      "title": "Trang này dành cho giáo viên",
+      "body": "Phiếu lương của giáo viên ở chi nhánh bạn xem ở màn hình Bảng lương.",
+      "link": "Mở bảng lương"
+    },
     "trend": {
       "caption": "Lương đã duyệt theo kỳ lương (tối đa 6 kỳ gần nhất)",
       "series": "Tổng cộng của kỳ lương (đã duyệt)",

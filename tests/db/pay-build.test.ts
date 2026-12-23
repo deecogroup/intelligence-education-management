@@ -192,7 +192,7 @@ describe("app_pay_build_statements: the first calculation (#142 AC1, AC2, AC4, A
     });
     const b = byKey(r.built);
     expect(Object.keys(b).sort()).toEqual(["T1@B1", "T1@B2", "T2@B1", "T3@B2"]);
-    expect(r.built.every((x) => x.outcome === "created" && x.version === 1 && x.adjustment_line_count === 0 && x.unpaid_session_count === 0)).toBe(true);
+    expect(r.built.every((x) => x.outcome === "created" && x.version === 2 && x.adjustment_line_count === 0 && x.unpaid_session_count === 0)).toBe(true);
     expect([b["T1@B1"].session_line_count, b["T1@B2"].session_line_count, b["T2@B1"].session_line_count, b["T3@B2"].session_line_count]).toEqual([8, 4, 7, 2]);
     // Every taught session exactly once, on the statement of whoever taught it (row 40).
     expect(r.lines.map((l) => l.class_session_id).sort()).toEqual(r.taught.map((s) => s.id).sort());
@@ -293,7 +293,7 @@ describe("app_pay_build_statements: the first calculation (#142 AC1, AC2, AC4, A
       return { t3, refused, again, rate: rate.id, approved: await rows(tx, approve(t3.statement_id)), lines: await linesOf(tx, period) };
     });
     expect(r.refused).toMatchObject({ code: "23514", constraint: "pay_statement_unpriced" });
-    expect(r.again).toMatchObject({ statement_id: r.t3.statement_id, outcome: "rebuilt", unpriced_line_count: 0, session_line_count: 2, total_vnd: 400_000, version: 2 });
+    expect(r.again).toMatchObject({ statement_id: r.t3.statement_id, outcome: "rebuilt", unpriced_line_count: 0, session_line_count: 2, total_vnd: 400_000, version: 5 });
     expect(r.approved).toEqual([{ status: "approved" }]);
     expect(r.lines.filter((l) => l.statement_id === r.t3.statement_id).every((l) => l.pay_rate_id === r.rate)).toBe(true);
   });
@@ -337,7 +337,7 @@ describe("recalculation (#142 AC3)", () => {
     expect(r.after.filter((l) => l.kind === "adjustment").map((l) => l.id).sort()).toEqual([r.bonus, r.deduction].sort());
     for (const k of Object.keys(r.first)) {
       expect(r.second[k].statement_id, k).toBe(r.first[k].statement_id);
-      expect(r.second[k]).toMatchObject({ outcome: "rebuilt", version: 2, session_line_count: r.first[k].session_line_count });
+      expect(r.second[k]).toMatchObject({ outcome: "rebuilt", version: ["T1@B1", "T3@B2"].includes(k) ? 6 : 5 /* the adjustment added in between */, session_line_count: r.first[k].session_line_count });
     }
     expect(r.second["T1@B1"]).toMatchObject({ adjustment_line_count: 1, total_vnd: 2_100_000 });
     expect(r.second["T3@B2"]).toMatchObject({ adjustment_line_count: 1, total_vnd: -50_000, unpriced_line_count: 2 });
@@ -358,7 +358,7 @@ describe("recalculation (#142 AC3)", () => {
     });
     expect(r.second["T1@B1"]).toMatchObject({ outcome: "rebuilt", session_line_count: 7, total_vnd: 7 * 260_000 });
     expect(r.lines.some((l) => l.class_session_id === r.untaught)).toBe(false);
-    expect(r.second["T3@B2"]).toMatchObject({ statement_id: r.first["T3@B2"].statement_id, outcome: "discarded", session_line_count: 0, total_vnd: 0, version: 1 });
+    expect(r.second["T3@B2"]).toMatchObject({ statement_id: r.first["T3@B2"].statement_id, outcome: "discarded", session_line_count: 0, total_vnd: 0, version: 3 });
     expect(r.left).toBe(0);
     expect(r.second["T1@B2"]).toMatchObject({ outcome: "rebuilt", total_vnd: 1_000_000 });
   });
@@ -402,7 +402,7 @@ describe("recalculation (#142 AC3)", () => {
       return { first, second, before, after, late: late.id, statements: count[0].n, allLines: await linesOf(tx, period) };
     });
     expect(r.after).toEqual(r.before);
-    expect(r.second["T1@B1"]).toMatchObject({ outcome: "approved", unpaid_session_count: 1, session_line_count: 8, total_vnd: 2_000_000, version: 2 });
+    expect(r.second["T1@B1"]).toMatchObject({ outcome: "approved", unpaid_session_count: 1, session_line_count: 8, total_vnd: 2_000_000, version: 3 });
     expect(r.statements).toBe(1);
     expect(r.allLines.some((l) => l.class_session_id === r.late)).toBe(false);
     // The raise is at branch 1 only: the branch 2 draft is rebuilt at the old rate.
