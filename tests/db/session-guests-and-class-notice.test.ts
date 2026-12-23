@@ -23,6 +23,7 @@ import { templateValues, type RenderValues } from "@/lib/messaging/queue/values"
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { ROLLBACK_0164, REAPPLY_0164, DOWN_0164, UP_0164 } from "./rollback-0164";
+import { DOWN_0165, REAPPLY_0165, ROLLBACK_0165, UP_0165 } from "./rollback-0165";
 import { CLEAR_0166, DOWN_0166, REAPPLY_0166, ROLLBACK_0166 } from "./rollback-0166";
 
 const flag = vi.hoisted(() => ({ on: true }));
@@ -769,8 +770,9 @@ describe("two guardians of one student (found while building #399)", () => {
 describe("rollback of 0166 (drizzle/down/0166_class_notice_and_trial_release.sql)", () => {
   it("refuses while a class save is logged; cleared, it goes down and comes back; chained newest first", async () => {
     expect(ROLLBACK_0166).toBe(`${CLEAR_0166}\n${DOWN_0166}`);
-    expect(ROLLBACK_0164).toBe(`${ROLLBACK_0166}\n${DOWN_0164}`);
-    expect(REAPPLY_0164).toBe(`${UP_0164}\n${REAPPLY_0166}`);
+    expect(ROLLBACK_0165).toBe(`${ROLLBACK_0166}\n${DOWN_0165}`);
+    expect(REAPPLY_0165).toBe(`${UP_0165}\n${REAPPLY_0166}`);
+    expect(ROLLBACK_0164).toBe(`${ROLLBACK_0165}\n${DOWN_0164}`);
     const r = await rolledBack(
       owner,
       async (tx) => {

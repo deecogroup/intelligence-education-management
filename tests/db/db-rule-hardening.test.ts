@@ -22,6 +22,7 @@ import { PORTAL_READABLE_SETTING_KEYS, SETTING_KEYS } from "@/lib/settings/regis
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0129, REAPPLY_0129, ROLLBACK_0129, UP_0129 } from "./rollback-0129";
 import { REAPPLY_0130, ROLLBACK_0130 } from "./rollback-0130";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -330,7 +331,7 @@ describe("an enrolment is finished or cancelled only with its roster places clos
     const out = await scenario(async (tx, as) => {
       await as(staff("owner"));
       const p = await openPlace(tx);
-      const setStatus = (s: string) => sql`update enrolment set status = ${s} where id = ${p.e}`;
+      const setStatus = (s: "finished" | "cancelled") => endEnrolment(p.e, s);
       const r: Record<string, Failure> = {
         cancel: await attempt(tx, async (sp) => {
           await sp.execute(setStatus("cancelled"));
@@ -338,13 +339,6 @@ describe("an enrolment is finished or cancelled only with its roster places clos
         }),
         finish: await attempt(tx, async (sp) => {
           await sp.execute(setStatus("finished"));
-          await immediate(sp);
-        }),
-        // Changed back within the transaction: judged as it is at the check.
-        cancelThenActive: await attempt(tx, async (sp) => {
-          await deferred(sp);
-          await sp.execute(setStatus("cancelled"));
-          await sp.execute(setStatus("active"));
           await immediate(sp);
         }),
       };
@@ -366,7 +360,7 @@ describe("an enrolment is finished or cancelled only with its roster places clos
       return r;
     });
     const refused = { code: "23514", constraint: "enrolment_roster_open" };
-    expect(out).toEqual({ cancel: refused, finish: refused, cancelThenActive: null, cancelThenClose: null, managerCancel: refused });
+    expect(out).toEqual({ cancel: refused, finish: refused, cancelThenClose: null, managerCancel: refused });
   });
 
   it("an end date before a place's left date is refused; app_enrolment_end (refunds, transfers) passes", async () => {
@@ -403,6 +397,11 @@ describe("an enrolment is finished or cancelled only with its roster places clos
             await sp`update class_enrolment set left_on = current_date + 30 where id = ${p.ce}`;
             await sp`update enrolment set status = 'finished', end_date = current_date + 20 where id = ${p.e}`;
           }),
+          // Changed back within the transaction (the owner role only, 0165): judged as it is at the check.
+          cancelThenActive: await run(tx, async (sp) => {
+            await sp`update enrolment set status = 'cancelled' where id = ${p.e}`;
+            await sp`update enrolment set status = 'active' where id = ${p.e}`;
+          }),
           onTime: await run(tx, async (sp) => {
             await sp`update class_enrolment set left_on = current_date + 20 where id = ${p.ce}`;
             await sp`update enrolment set status = 'finished', end_date = current_date + 20 where id = ${p.e}`;
@@ -417,7 +416,7 @@ describe("an enrolment is finished or cancelled only with its roster places clos
     } finally {
       await pg.end({ timeout: 5 });
     }
-    expect(out).toEqual({ lateLeft: "23514:enrolment_roster_open", onTime: "ok", enrolmentEnd: "ok" });
+    expect(out).toEqual({ lateLeft: "23514:enrolment_roster_open", cancelThenActive: "ok", onTime: "ok", enrolmentEnd: "ok" });
   });
 });
 

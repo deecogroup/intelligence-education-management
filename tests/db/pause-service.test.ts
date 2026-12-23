@@ -17,6 +17,7 @@ import { todayIn } from "@/lib/format/date";
 import { can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { readPausePeriods } from "@/modules/records";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { endEnrolment } from "./end-enrolment";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -226,7 +227,7 @@ describe("pauseEnrolment (AC1, AC2, AC4)", () => {
               from attendance a join class_session s on s.id = a.class_session_id where a.class_enrolment_id = ${P1.id}`,
       );
       const taken = first ? await pause(tx, c, body(P1.enrolmentId, { startsOn: first, endsOn: first })) : null;
-      await tx.execute(sql`update enrolment set status = 'finished' where id = ${P4.enrolmentId}`);
+      await tx.execute(endEnrolment(P4.enrolmentId, "finished"));
       const inactive = await pause(tx, c, body(P4.enrolmentId, { startsOn: "2027-01-04", endsOn: "2027-01-05" }));
       return { overlap, before, taken, first, inactive };
     });

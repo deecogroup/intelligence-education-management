@@ -24,6 +24,7 @@ import { todayIn } from "@/lib/format/date";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -407,7 +408,7 @@ describe("refusals", () => {
   it("a cancelled enrolment cannot be moved", async () => {
     const r = await rolledBack(owner(), async (tx) => {
       const w = await world(tx);
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${w.enrolmentId}`);
+      await tx.execute(endEnrolment(w.enrolmentId, "cancelled"));
       await as(tx, manager());
       return moveStudentToClass({ tx }, manager(), input(w));
     });

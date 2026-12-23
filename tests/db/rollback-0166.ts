@@ -1,8 +1,8 @@
 /**
  * Rolling back an older migration inside a test: 0166 (class change notices and the release of trial
- * places, #399) is the newest migration (journal idx 131, after 0164_cancel_closure_link, #369), so
- * every older chain rolls it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0164
- * (tests/db/rollback-0164.ts) runs ROLLBACK_0166 first and REAPPLY_0164 (= UP_0164 + REAPPLY_0166)
+ * places, #399) is the newest migration (journal idx 132, after 0165_enrolment_status_writes, #429), so
+ * every older chain rolls it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0165
+ * (tests/db/rollback-0165.ts) runs ROLLBACK_0166 first and REAPPLY_0165 (= UP_0165 + REAPPLY_0166)
  * re-applies it last. Its down script refuses while a `class_update` row exists, so CLEAR_0166
  * removes them first, with their notices and messages (owner role, inside the test's rolled-back
  * transaction).

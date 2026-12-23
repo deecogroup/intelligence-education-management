@@ -922,6 +922,13 @@
     {
       "idx": 131,
       "version": "7",
+      "when": 1798080000000,
+      "tag": "0165_enrolment_status_writes",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
       "when": 1798160000000,
       "tag": "0166_class_notice_and_trial_release",
       "breakpoints": true

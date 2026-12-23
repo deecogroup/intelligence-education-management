@@ -82,7 +82,7 @@ try {
   await withTenant(
     owner,
     async (tx) => {
-      await tx.execute(sql`update enrolment set status = 'finished', end_date = current_date where id = ${closed}`);
+      await tx.execute(sql`select app_enrolment_end_manual(${closed}::uuid, 'finished', current_date)`);
       await auditClosedDiscountRequests(tx, [closed]);
     },
     db,

@@ -32,6 +32,7 @@ import { CLEAR_0139, DOWN_0139, REAPPLY_0139, ROLLBACK_0139, UP_0139 } from "./r
 import { DOWN_0140, REAPPLY_0140, ROLLBACK_0140, UP_0140 } from "./rollback-0140";
 import { REAPPLY_0142, ROLLBACK_0142 } from "./rollback-0142";
 import { SEED_TAUGHT_BEFORE } from "../../scripts/db/seed-data.mts";
+import { endEnrolment as endEnrolmentSql } from "./end-enrolment";
 
 const [A] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -144,7 +145,7 @@ const booking = (tx: Tx, f: Fixture, day: string, time: string) =>
 async function endEnrolment(tx: Tx, f: Fixture, status: "finished" | "cancelled") {
   await as(tx, ctx("owner"));
   await tx.execute(sql`update class_enrolment set left_on = current_date - 1 where enrolment_id = ${f.enrolmentId} and (left_on is null or left_on >= current_date)`);
-  await tx.execute(sql`update enrolment set status = ${status}, end_date = current_date - 1 where id = ${f.enrolmentId}`);
+  await tx.execute(endEnrolmentSql(f.enrolmentId, status, sql`current_date - 1`));
 }
 const bookInto = (bookingId: string, creditId: string) =>
   sql`update makeup_credit set status = 'scheduled', scheduled_room_booking_id = ${bookingId}::uuid, version = version + 1 where id = ${creditId}`;

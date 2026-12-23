@@ -17,6 +17,7 @@ import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0158, REAPPLY_0158, ROLLBACK_0158, UP_0158 } from "./rollback-0158";
 import { REAPPLY_0159, ROLLBACK_0159 } from "./rollback-0159";
 import { REAPPLY_0157, ROLLBACK_0157 } from "./rollback-0157";
+import { endEnrolment } from "./end-enrolment";
 
 const [A] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -173,7 +174,7 @@ describe("#489: a waiting request is closed when its enrolment ends", () => {
       await setRequestContext(tx, staff("branch_manager"));
       const id = await proposed(tx, e);
       await setRequestContext(tx, staff("accountant"));
-      await tx.execute(sql`update enrolment set status = 'finished', end_date = '2027-06-01' where id = ${e}`);
+      await tx.execute(endEnrolment(e, "finished", "2027-06-01"));
       const closedHere = await rows<{ request_id: string; enrolment_id: string }>(
         tx,
         sql`select request_id::text, enrolment_id::text from app_discount_requests_closed_here(array[${e}]::uuid[])`,
@@ -199,7 +200,8 @@ describe("#489: a waiting request is closed when its enrolment ends", () => {
       const mine = await proposed(tx, e1);
       const declined = await proposed(tx, e2);
       await rows(tx, decideSql(declined, 1, "declined", "Không phù hợp (FAKE)"));
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id in (${e1}, ${e2})`);
+      await tx.execute(endEnrolment(e1, "cancelled"));
+      await tx.execute(endEnrolment(e2, "cancelled"));
       // The owner proposed and ended it: no notice to the owner (the recipient reads their own).
       return { mine: await request(tx, mine), declined: await request(tx, declined), notified: await notices(tx, mine) };
     });
@@ -215,7 +217,7 @@ describe("#489: a waiting request is closed when its enrolment ends", () => {
       const open = await proposed(tx, e1);
       const byHand = await fails(tx, sql`update discount_request set status = 'closed' where id = ${open}`);
       const closed = await proposed(tx, e2);
-      await tx.execute(sql`update enrolment set status = 'finished', end_date = '2027-06-01' where id = ${e2}`);
+      await tx.execute(endEnrolment(e2, "finished", "2027-06-01"));
       const reopen = await fails(tx, sql`update discount_request set status = 'pending' where id = ${closed}`);
       const withdraw = await fails(tx, sql`update discount_request set status = 'withdrawn' where id = ${closed}`);
       return { byHand, reopen, withdraw };

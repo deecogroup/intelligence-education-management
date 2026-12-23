@@ -22,6 +22,7 @@ import { listStudentReportItems } from "@/features/student-reports/service";
 import type { StaffContext } from "@/lib/auth/session";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0083, ROLLBACK_0083 } from "./rollback-0083";
+import { endEnrolment } from "./end-enrolment";
 
 const [A] = SEED_TENANTS;
 const B2 = A.branches[1].id;
@@ -231,7 +232,7 @@ describe("new or renewal: two enrolments with the same start date, saved togethe
       const earlierStart = { a: await kindOf(tx, a), b: await kindOf(tx, b) };
       await setRequestContext(tx, OWNER);
       await tx.execute(sql`update enrolment set start_date = start_date + 1 where id = ${a}::uuid`);
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${b}::uuid`);
+      await tx.execute(endEnrolment(b, "cancelled"));
       const cancelled = { a: await kindOf(tx, a) };
       return { earlierStart, cancelled };
     });
