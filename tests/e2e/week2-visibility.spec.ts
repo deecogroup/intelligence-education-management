@@ -108,17 +108,22 @@ for (const role of ["hr", "teacher"]) {
         expect(res.status, `${role} ${path} rsc=${rsc}`).toBeLessThan(500);
         if (rsc) expect(res.type, `${role} ${path} is an RSC payload`).toContain("text/x-component");
         expect(leaks(res.text), `${role} ${path} rsc=${rsc} has a price key`).toBe(false);
-        if (res.status === 200 && !rsc && !res.text.includes("Không tìm thấy trang")) opened.push(path);
+        if (res.status === 200 && !rsc) opened.push(path);
       }
     }
     // What is shown: no amount in the page content either.
+    // A not-found page streams with status 200 and its text sits in every page's message bundle,
+    // so "really opened" is judged on the visible main content, not on the HTML.
+    const read: string[] = [];
     for (const path of opened) {
       await page.goto(centerUrl(baseURL, CENTER_A.label, path));
       await contentLoaded(page);
-      await expect(page.locator("main"), `${role} ${path} shows an amount`).not.toContainText("₫");
+      const main = page.locator("main");
+      await expect(main, `${role} ${path} shows an amount`).not.toContainText("₫");
+      if (!(await main.innerText()).includes("Không tìm thấy trang")) read.push(path);
     }
     // The scan means something only if the role really opened week-2 screens.
-    expect(opened, `${role} opened`).toContain(`/staff/classes/${TN1A.id}`);
+    expect(read, `${role} opened`).toContain(`/staff/classes/${TN1A.id}`);
   });
 
   test(`${role}: the import JSON routes answer 403 with only an error code`, async ({ page, baseURL }) => {
