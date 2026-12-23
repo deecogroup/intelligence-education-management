@@ -700,11 +700,18 @@ const primaryGuardian = (col: "full_name" | "phone") =>
 
 /**
  * AC4, read time (defaults row 153): an open lead whose salesperson is disabled or no longer at
- * the branch. Nothing is changed in the data.
+ * the branch. Nothing is changed in the data. Inlined `not exists` of `app_lead_assignee_ok` (0051) so
+ * the planner can use the indexes instead of calling the function per row; keep the two in step.
  */
 const assigneeInactiveSql = sql<boolean>`(${lead.assignedUserId} is not null
   and ${lead.stage} not in ('enrolled', 'lost')
-  and not app_lead_assignee_ok(${lead.assignedUserId}, ${lead.branchId}))`;
+  and not exists (select 1 from app_user au
+                   where au.tenant_id = ${lead.tenantId} and au.id = ${lead.assignedUserId} and au.status = 'active'
+                     and (au.role = 'owner'
+                          or (au.role in ('sales', 'branch_manager')
+                              and exists (select 1 from user_branch ub
+                                           where ub.tenant_id = au.tenant_id and ub.user_id = au.id
+                                             and ub.branch_id = ${lead.branchId})))))`;
 
 const rowColumns = {
   studentId: lead.studentId,

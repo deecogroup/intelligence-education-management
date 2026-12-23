@@ -3,7 +3,8 @@
  * everything they import) read messages with `useTranslations("<namespace>...")`; the catalogue
  * (messages/vi.json) is large, so each layout wraps its subtree in `<ClientMessages area="...">`
  * (src/i18n/client-messages.tsx), which provides only the namespaces listed here for that area.
- * A nested provider replaces the outer one, so an area lists everything its own subtree needs.
+ * A nested provider adds to the ones above it (`MergeClientMessages`), so an area lists only what its
+ * own subtree needs beyond its ancestors' lists ("ui" is sent once, by the root).
  * Server components use `getTranslations` with the full catalogue and are not affected.
  *
  * Keys are directories under `src/app` that have a layout using `<ClientMessages area="<key>">`
@@ -19,31 +20,31 @@ type Catalogue = typeof import("../../messages/vi.json");
 // `satisfies`: a namespace that is not in the catalogue is a type error, and the keys stay literal.
 export const CLIENT_NAMESPACES = {
   "": ["ui"],
-  "design-system": ["designSystem", "ui"],
+  "design-system": ["designSystem"],
   "dev": ["devOutbox"],
-  "l": ["portalLink", "portalSignIn", "ui"],
-  "login": ["login", "passwordReset", "staffInvitation", "ui"],
-  "portal": ["errors", "portalAbsence", "portalConsent", "portalConsentSettings", "portalHome", "portalSignIn", "shell", "timetable", "ui"],
-  "teacher": ["assessments", "attendance", "availability", "errors", "leave", "lessonReport", "makeupScheduling", "notifications", "payRates", "placementTests", "shell", "timetable", "trials", "ui"],
-  "staff": ["shell", "ui"],
-  "staff/approvals": ["errors", "manualDiscounts", "ownerApprovals", "ui"],
-  "staff/classes": ["assessments", "attendance", "classes", "errors", "holidays", "lessonReport", "makeupScheduling", "nextLevel", "renewals", "roomCalendar", "trials", "ui", "waitingList"],
-  "staff/commission": ["commissionStatements", "errors", "salesTargets", "ui"],
-  "staff/courses": ["courses", "errors", "ui"],
-  "staff/holidays": ["errors", "holidays", "ui"],
-  "staff/leads": ["classes", "errors", "leads", "roomCalendar", "students", "trials", "ui"],
-  "staff/leave": ["classes", "errors", "leave", "substitutes", "ui"],
-  "staff/messages": ["messageApproval", "messageLog", "ui"],
+  "l": ["portalLink", "portalSignIn"],
+  "login": ["login", "passwordReset", "staffInvitation"],
+  "portal": ["errors", "portalAbsence", "portalConsent", "portalConsentSettings", "portalHome", "portalSignIn", "shell", "timetable"],
+  "teacher": ["assessments", "attendance", "availability", "errors", "leave", "lessonReport", "makeupScheduling", "notifications", "payRates", "placementTests", "shell", "timetable", "trials"],
+  "staff": ["shell"],
+  "staff/approvals": ["errors", "manualDiscounts", "ownerApprovals"],
+  "staff/classes": ["assessments", "attendance", "classes", "errors", "holidays", "lessonReport", "makeupScheduling", "nextLevel", "renewals", "roomCalendar", "trials", "waitingList"],
+  "staff/commission": ["commissionStatements", "errors", "salesTargets"],
+  "staff/courses": ["courses", "errors"],
+  "staff/holidays": ["errors", "holidays"],
+  "staff/leads": ["classes", "errors", "leads", "roomCalendar", "students", "trials"],
+  "staff/leave": ["classes", "errors", "leave", "substitutes"],
+  "staff/messages": ["messageApproval", "messageLog"],
   "staff/notifications": ["notifications"],
-  "staff/payroll": ["errors", "payroll", "ui"],
-  "staff/promotions": ["errors", "promotions", "ui", "vouchers"],
-  "staff/renewals": ["errors", "renewals", "ui"],
-  "staff/rooms": ["errors", "roomCalendar", "rooms", "timetable", "ui"],
-  "staff/schedule": ["classes", "errors", "roomCalendar", "timetable", "ui", "weeklyCalendar"],
-  "staff/settings": ["centerRules", "commissionRules", "dataExport", "errors", "messageSettings", "shell", "ui", "users"],
-  "staff/students": ["classes", "errors", "import", "leads", "makeupCredits", "makeupScheduling", "manualDiscounts", "pauses", "paymentSchedule", "payments", "placementTests", "recordMerge", "referrals", "refunds", "roomCalendar", "students", "transfers", "trials", "ui"],
-  "staff/teachers": ["availability", "errors", "payRates", "teachers", "timetable", "ui"],
-  "staff/tuition": ["errors", "followUpTasks", "tuitionLedger", "ui"],
+  "staff/payroll": ["errors", "payroll"],
+  "staff/promotions": ["errors", "promotions", "vouchers"],
+  "staff/renewals": ["errors", "renewals"],
+  "staff/rooms": ["errors", "roomCalendar", "rooms", "timetable"],
+  "staff/schedule": ["classes", "errors", "roomCalendar", "timetable", "weeklyCalendar"],
+  "staff/settings": ["centerRules", "commissionRules", "dataExport", "errors", "messageSettings", "users"],
+  "staff/students": ["classes", "errors", "import", "leads", "makeupCredits", "makeupScheduling", "manualDiscounts", "pauses", "paymentSchedule", "payments", "placementTests", "recordMerge", "referrals", "refunds", "roomCalendar", "students", "transfers", "trials"],
+  "staff/teachers": ["availability", "errors", "payRates", "teachers", "timetable"],
+  "staff/tuition": ["errors", "followUpTasks", "tuitionLedger"],
 } satisfies Record<string, readonly (keyof Catalogue)[]>;
 
 export type ClientMessagesArea = keyof typeof CLIENT_NAMESPACES;
