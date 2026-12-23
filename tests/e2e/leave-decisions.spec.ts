@@ -13,6 +13,7 @@ import {
   type TeacherLoginFixture,
 } from "./db";
 import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Leave decisions (issue #105) on the seeded fake center A, at phone (375 px) and desktop (1280 px), with
 // FEATURE_LEAVE_REQUESTS=on. Each project makes its own teacher (a login at both branches) with one class session
@@ -270,6 +271,7 @@ test("the branch-1 manager gets a 403 on branch 2's part and the inbox lists onl
   await page.goto(url(baseURL, "/staff/leave/parts/00000000-0000-4000-8000-00000000dead"));
   await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
   await page.goto(url(baseURL, "/staff/leave"));
+  await contentLoaded(page);
   await expect(page.getByTestId("leave-inbox-item").filter({ hasText: B2.name })).toHaveCount(0);
 });
 

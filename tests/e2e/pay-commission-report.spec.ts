@@ -17,6 +17,7 @@ import {
   type TeacherLoginFixture,
 } from "./db";
 import { SEED_PASSWORD, signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // "Lương và hoa hồng" finance report (issue #170) on the seeded fake center A, at 375 px and 1280 px.
 // - AC1: owner and accountant see the pay and the commission sections; drafts are "Tạm tính" columns that are never
@@ -271,6 +272,7 @@ test("AC3: HR reaches the report from the menu and sees the pay section only", a
     await expect(page.getByTestId("pc-chart-legend").locator("li")).toHaveCount(1); // the pay line only
   }
   await page.goto(url(baseURL, monthQuery(month)));
+  await contentLoaded(page);
   await expectChartsFit(page, info, ["pc-chart"]);
   await openTables(page);
   const main = page.locator("main");
@@ -377,6 +379,7 @@ test("drill-down (#331): a pay month and the pay tile open the payroll list filt
   await expect(page.getByText("Không có kỳ lương nào bắt đầu trong tháng 1/1999")).toBeVisible();
   // A malformed value is ignored (the full list), never an error page.
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/payroll?month=zz"));
+  await contentLoaded(page);
   await expect(page.getByTestId("payroll-month-filter")).toHaveCount(0);
   await expect(page.getByTestId("period-row").first()).toBeVisible();
 });
@@ -398,6 +401,7 @@ test("AC2: the period presets and the month range change the figures; months win
   await expect(active(6)).toHaveAttribute("aria-current", "true");
   // A custom single month has no active preset and shows its draft.
   await page.goto(url(baseURL, monthQuery(month)));
+  await contentLoaded(page);
   await expect(page.getByTestId("pc-filters").locator("[aria-current]")).toHaveCount(0);
   await openTables(page);
   await expect(payRow(page, B1.name).getByTestId("pc-cell-pay-draft")).toContainText(/400\.000/);

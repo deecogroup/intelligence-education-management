@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deletePaymentFixture, insertScheduleFixture, paymentsOf, SEED, seedUser, type ScheduleFixture } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Record a payment against an enrolment (issue #84) on the seeded fake center A, at 375 px and
 // 1280 px (both projects run every test, AC8). Each test makes its own fake student and
@@ -231,6 +232,7 @@ test("AC6: HR and teachers get no button and no amounts; another branch's enrolm
     await page.goto(centerUrl(baseURL, CENTER_A.label, enrolmentPath(f)));
     await expect(page.getByText("Bạn không có quyền xem trang này")).toBeVisible();
     await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${f.studentId}`));
+    await contentLoaded(page);
     await expect(page.getByTestId("record-payment")).toHaveCount(0);
     await expect(page.getByTestId("tuition-summary")).toHaveCount(0);
     await expect(page.getByText(vnd(3_000_000))).toHaveCount(0);

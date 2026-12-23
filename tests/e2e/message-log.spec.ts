@@ -18,6 +18,7 @@ import {
 } from "./db";
 import { uniqueFakePhone } from "./fake-phone";
 import { signIn, signInTagged } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { isoToDmy } from "./date-fields";
 
 // Message log (issue #131) on the seeded fake center A, at 375 px and 1280 px. Each project (phone, desktop) builds its
@@ -188,6 +189,7 @@ test("owner retries a failed message once; the button goes and a second retry is
   await expect(stale.getByTestId("message-retry-problem")).toContainText("đã được gửi lại rồi");
   expect((await auditEntriesOf(A, OWNER.id, "message.retried", since)).filter((e) => e.entity_id === m.retry)).toHaveLength(1);
   await page.reload();
+  await contentLoaded(page);
   await expect(page.getByTestId("message-retry")).toHaveCount(0);
   expect(await noOverflow(page)).toBe(true);
   // Views: the first open, the stale copy, the reload. The refresh after the retry is not a view (issue #314).
@@ -279,6 +281,7 @@ for (const role of ["sales", "accountant", "hr", "teacher"] as const) {
     // The profile (sales: own branch 2; the others: branch 1) has no Messages section, and no message text.
     const student = role === "sales" ? s2 : s1;
     await page.goto(url(baseURL, `/staff/students/${student.sf.studentId}`));
+    await contentLoaded(page);
     await expect(page.getByTestId("profile-messages")).toHaveCount(0);
     await expect(page.getByTestId("student-messages")).toHaveCount(0);
     expect(await page.locator("body").innerText()).not.toContain("Tin của chi nhánh khác");

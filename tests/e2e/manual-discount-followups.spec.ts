@@ -19,6 +19,7 @@ import {
   type ScheduleFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Issues #487, #488, #489 (manual discount follow-ups), at 375 px and 1280 px (both projects run every test):
 // - #487: the accountant is not offered as a proposer in Center rules.
@@ -112,6 +113,7 @@ test("#489: a refund that ends the enrolment closes the waiting request ('Hết 
   await expect(itemOf(page, info, f.name).getByTestId(isDesktop(info) ? "discount-status" : "approval-card-status")).toHaveText("Hết hiệu lực");
   await expect(itemOf(page, info, f.name).getByTestId("approval-decide")).toHaveCount(0);
   await page.goto(approvalsUrl(baseURL));
+  await contentLoaded(page);
   await expect(itemOf(page, info, f.name)).toHaveCount(0);
   // The enrolment's history shows it as closed.
   await page.goto(enrolmentUrl(baseURL, f));

@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deleteClassesCoded, deleteHolidays, insertHoliday, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { isoToDmy } from "./date-fields";
 
 // One-off session changes (issue #101) on the seeded fake center A, at 375 and 1280 px. A branch
@@ -191,6 +192,7 @@ test("a taught session shows no move or cancel (AC4); teacher, accountant and HR
     await page.context().clearCookies();
     await signIn(page, baseURL, CENTER_A.label, role);
     await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/classes/${tn1a.id}`));
+    await contentLoaded(page);
     if (role === "hr") {
       // HR reads sessions only where the permission map lets them; either way no editor.
       await expect(page.locator("[data-move-session], [data-cancel-session], [data-testid='add-session']")).toHaveCount(0);

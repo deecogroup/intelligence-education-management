@@ -6,6 +6,7 @@ import { addDays } from "../../src/features/classes/plan";
 import { todayIn } from "../../src/lib/format/date";
 import { auditEntriesOf, deletePaymentFixture, insertScheduleFixture, recordPaymentFixture, recordRefundFixture, SEED, seedUser, type ScheduleFixture } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // "Cash collected, refunds, transfers and pauses" report (issue #167) on the seeded fake center A,
 // at 375 px and 1280 px.
@@ -184,6 +185,7 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
 test("#322 AC4, AC10: a branch manager of one branch has no branch comparison and no other branch in the HTML", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(reportUrl(baseURL));
+  await contentLoaded(page);
   await expect(page.getByTestId("cash-chart-branches")).toHaveCount(0);
   const html = await page.content();
   for (const b of A.branches.filter((x) => !seedUser(A, "branch_manager").branchIds.includes(x.id))) {

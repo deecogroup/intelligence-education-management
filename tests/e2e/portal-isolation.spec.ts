@@ -19,6 +19,7 @@ import {
   unknownFakePhone,
 } from "./portal";
 import { randomTestIp } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Portal isolation matrix (issue #366, from the #174 review): a parent signed in to center A asks every
 // /portal/** page for another family's child, an adult student account of another family, a classmate and another
@@ -332,6 +333,7 @@ test.describe("matrix", () => {
     // Controls: the parent's own child opens every page and the lesson (the 404s above are not broken pages).
     for (const p of CHILD_PAGES) {
       await page.goto(url(baseURL, `${p}?child=${f.children[0].id}`));
+      await contentLoaded(page);
       await expect(notFound, `${p} with the own child`).toHaveCount(0);
       await expect(
         page.locator("main").getByRole("heading", { level: 1 }).first(),
@@ -344,6 +346,7 @@ test.describe("matrix", () => {
         `/portal/learning/${lesson.sessionId}?child=${f.children[0].id}`,
       ),
     );
+    await contentLoaded(page);
     await expect(notFound).toHaveCount(0);
     await expect(page.getByTestId("portal-lesson-detail")).toBeVisible();
   });

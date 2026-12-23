@@ -16,6 +16,7 @@ import {
   type TeacherLoginFixture,
 } from "./db";
 import { fillSignIn, randomTestIp, SEED_PASSWORD, signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Pay statement review, approval and export (issue #143) on the seeded fake center A, at 375 and 1280 px.
 //  - HR adds a bonus and a deduction (the note is required) to a draft part and removes one (AC1).
@@ -413,6 +414,7 @@ test("a teacher reads their own approved months on the phone and nothing else", 
   // Staff side: a bonus for U (with a note the teacher will read), then approve U and V in X and V in W. Y stays draft.
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(statementUrl(baseURL, x.id, u.teacherId));
+  await contentLoaded(page);
   await addAdjustment(page, { kind: "Thưởng", branchName: B1.name, amount: "50000", note: "Thưởng lớp đông học viên" });
   await expect(page.getByTestId("adjustment-dialog")).toBeHidden();
   await expect(page.getByTestId("payroll-total")).toContainText(/^450\.000/);

@@ -17,6 +17,7 @@ import {
 } from "./db";
 import { grantPortalConsentIfAsked, portalSignIn, unknownFakePhone } from "./portal";
 import { randomTestIp } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Issue #176: the portal home is a summary (next session, newest lesson report, homework due this
 // week, make-up credits, and the balance only where payments are allowed); an empty card says why;
@@ -159,6 +160,7 @@ test("a student account sees its own home, and no balance card while the center 
       await portalSignIn(page, baseURL, CENTER_A.label, f.adult.phone);
       await grantPortalConsentIfAsked(page);
       await page.goto(url(baseURL, "/portal"));
+      await contentLoaded(page);
       await expect(page.getByRole("combobox")).toHaveCount(0);
       await expect(page.getByTestId("home-card-balance")).toHaveCount(1);
       await putSetting(SEED.A, SETTING, false);

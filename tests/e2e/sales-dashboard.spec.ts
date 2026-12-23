@@ -23,6 +23,7 @@ import {
   type ScheduleFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Sales dashboard (issue #164) on the seeded fake center A, at 375 px (phone) and 1280 px (desktop). The two
 // projects run these tests at the same time against one database, so each project owns its own month (in the
@@ -385,6 +386,7 @@ test("AC3: the owner and the accountant see all their branches with amounts per 
     await expect(page.getByTestId("sd-revenue-value")).toContainText(dots(p.s2Amount));
     await expect(page.getByTestId("sd-revenue-value")).not.toContainText(dots(p.s2Amount + p.mine.first + p.mine.renewal));
     await page.goto(url(baseURL, `?month=${p.month}&months=1&salesUserId=${p.s2.id}`));
+    await contentLoaded(page);
     await expect(page.getByTestId(`sd-branch-${A1.id}`)).toHaveCount(0);
     await page.goto(url(baseURL, `?month=${p.month}&months=1`));
     await expect(page.getByTestId(`sd-branch-${A2.id}`)).toBeVisible();
@@ -559,6 +561,7 @@ test("#388: a trend bar opens that month alone; the target is explained in the p
   const prev = prevOf(p.month);
   await signIn(page, baseURL, CENTER_A.label, "sales");
   await page.goto(url(baseURL, `?month=${p.month}&months=1`));
+  await contentLoaded(page);
   // The single month shown is not a link; an earlier month with a figure is.
   await expect(page.getByTestId(`sd-bar-revenue-${p.month}`)).not.toHaveAttribute("href", /.+/);
   await page.getByTestId(`sd-bar-revenue-${prev}`).click();
@@ -652,6 +655,7 @@ test("#324 AC5: the owner and the accountant compare branches against target and
   // Branch manager: their one branch, no comparison, the people ranked with amounts; each opens that person.
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(url(baseURL, `?month=${p.month}&months=1`));
+  await contentLoaded(page);
   await expect(page.getByTestId("sd-compare")).toHaveCount(0);
   const row = page.getByTestId("sd-leaderboard-row").filter({ hasText: p.s1.name });
   await expect(row).toContainText("triệu");
@@ -661,6 +665,7 @@ test("#324 AC5: the owner and the accountant compare branches against target and
   // Sales: no comparison, and no branch name or amount of another branch.
   await signIn(page, baseURL, CENTER_A.label, "sales");
   await page.goto(url(baseURL, `?month=${p.month}`));
+  await contentLoaded(page);
   await expect(page.getByTestId("sd-compare")).toHaveCount(0);
   await expect(page.getByTestId("sd-data-branches")).toHaveCount(0);
 });
@@ -670,6 +675,7 @@ test("#324 AC10: the trend of sales carries nobody else's amount, target or id i
   await signIn(page, baseURL, CENTER_A.label, "sales");
   const target = url(baseURL, `?month=${p.month}`);
   const response = await page.goto(target);
+  await contentLoaded(page);
   const html = await response!.text();
   const rendered = await page.content();
   const secrets = [p.s2Amount, p.s2Target, p.s1Amount, p.s1Target].flatMap((n) => [String(n), dots(n)]);

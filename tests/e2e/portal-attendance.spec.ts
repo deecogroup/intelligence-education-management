@@ -14,6 +14,7 @@ import {
 } from "./db";
 import { grantPortalConsentIfAsked, portalSignIn, unknownFakePhone } from "./portal";
 import { randomTestIp } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Issue #133: a parent opens Điểm danh and sees each past session with its status (absent,
 // excused, cancelled, not marked), the class's report note and a lesson link, plus the child's
@@ -216,6 +217,7 @@ test("consent comes first: a parent with no consent is sent to the consent scree
   const f = fixture!;
   await portalSignIn(page, baseURL, CENTER_A.label, f.emptyGuardianPhone);
   await page.goto(url(baseURL, "/portal/attendance"));
+  await contentLoaded(page);
   await expect(page).toHaveURL(/\/portal\/consent$/);
   await expect(page.getByTestId("portal-attendance-title")).toHaveCount(0);
 });

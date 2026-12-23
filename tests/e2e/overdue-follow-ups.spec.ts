@@ -17,6 +17,7 @@ import {
   type ScheduleFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Overdue list and My tasks (issue #118) on the seeded fake center A, at 375 px and 1280 px.
 // Fake enrolments with an instalment due in 2026-10 (long past): the age filter "Trên 30 ngày"
@@ -107,6 +108,7 @@ test("AC1-AC5: job task, overdue list, outcome with date, done keeps overdue, pa
   await noOverflow(page);
   // The age filter: 0-7 days does not hold it.
   await page.goto(overdueUrl(baseURL, "?age=0-7"));
+  await contentLoaded(page);
   await expect(overdueRow(page, f.name)).toHaveCount(0);
 
   // AC4: record the outcome on My tasks, with its date.
@@ -141,6 +143,7 @@ test("AC1-AC5: job task, overdue list, outcome with date, done keeps overdue, pa
   // AC5: the full balance is paid; overdue clears at once and the daily job closes the task.
   await retried(() => recordPaymentFixture(A, f.enrolmentId, { amountVnd: 3_000_000 }));
   await page.goto(overdueUrl(baseURL, "?age=30%2B"));
+  await contentLoaded(page);
   await expect(overdueRow(page, f.name)).toHaveCount(0);
 });
 
@@ -162,6 +165,7 @@ test("AC4: a salesperson sees only their own tasks and cannot reassign", async (
   await expect(page.getByText(f.name)).toHaveCount(0);
   await expect(page.getByLabel("Hiển thị")).toHaveCount(0);
   await page.goto(overdueUrl(baseURL));
+  await contentLoaded(page);
   await expect(page.getByText(f.name)).toHaveCount(0);
   await noOverflow(page);
 });
@@ -246,9 +250,11 @@ test("AC3: owner filters the list by branch and age through the form", async ({ 
   await pick(other.id, "Trên 30 ngày");
   await expect(overdueRow(page, f.name)).toHaveCount(0);
   await page.goto(overdueUrl(baseURL, `?branch=${B1.id}&age=8-30`));
+  await contentLoaded(page);
   await expect(overdueRow(page, f.name)).toHaveCount(0);
   // A made-up branch id shows nothing and no error page.
   await page.goto(overdueUrl(baseURL, `?branch=00000000-0000-4000-8000-000000000000&age=30%2B`));
+  await contentLoaded(page);
   await expect(overdueRow(page, f.name)).toHaveCount(0);
   await noOverflow(page);
 });
@@ -258,6 +264,7 @@ test("AC7: a branch manager cannot reach another center's data by switching subd
   const b = SEED.B ? centerUrl(baseURL, "mau-b", "/staff/tuition/overdue") : null;
   if (!b) test.skip();
   const res = await page.goto(b!);
+  await contentLoaded(page);
   const body = (await page.locator("body").innerText()).toLowerCase();
   expect(page.url().includes("/staff/tuition/overdue") && res?.status() === 200 && /trung tâm mẫu b/i.test(body) && body.includes("danh sách quá hạn") && !/đăng nhập/.test(body)).toBe(false);
 });

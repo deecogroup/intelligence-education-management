@@ -17,6 +17,7 @@ import {
   type RosterFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { isoToDmy } from "./date-fields";
 
 // Class tests and scores (issue #173) on the seeded fake center A, with its own fixture classes (teacher 1,
@@ -279,6 +280,7 @@ test("desktop: a branch manager enters and changes scores and edits the test; th
     await expect(hrPage.getByTestId("assessment-card")).toHaveCount(0);
     // The class page has no tests tab for HR.
     await hrPage.goto(centerUrl(baseURL, CENTER_A.label, `/staff/classes/${f.classId}`));
+    await contentLoaded(hrPage);
     await expect(hrPage.getByRole("link", { name: "Bài kiểm tra" })).toHaveCount(0);
   } finally {
     await hr.close();
