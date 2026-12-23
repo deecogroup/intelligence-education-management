@@ -180,6 +180,8 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 317, path: "/design/317/adjust-error", role: "owner", viewport: "desktop" },
   { issue: 317, path: "/design/317/pay-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-after", role: "owner", viewport: "phone" },
+  { issue: 317, path: "/design/317/pay-rates-before", role: "owner", viewport: "phone" },
+  { issue: 317, path: "/design/317/pay-rates-after", role: "owner", viewport: "phone" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */

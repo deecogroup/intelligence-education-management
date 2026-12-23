@@ -21,7 +21,5 @@
 .pc-corr .opt input { margin-top: .2rem; flex: none; }
 .pc-corr-body { display: none; flex-direction: column; gap: .75rem; }
 .pc-corr:has(input[type="checkbox"]:checked) .pc-corr-body { display: flex; }
-.pc-corr select.input[disabled] { background: var(--muted); color: var(--muted-fg); }
 .pc-picked { border-left: 3px solid var(--primary); background: var(--accent); border-radius: 0 var(--radius) var(--radius) 0; padding: .5rem .75rem; font-size: .875rem; }
-.pc-back { display: grid; gap: .5rem; }
 @media (min-width: 861px) { .pc-main { max-width: 62.5rem; } .pc-thead .in, .pc-nav .in { max-width: 62.5rem; } .pc-empty { padding: 4rem 1.5rem; } }
