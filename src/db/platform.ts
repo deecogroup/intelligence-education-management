@@ -43,3 +43,20 @@ export async function cleanSignedOutIpHits(db: Db = getDb()): Promise<number> {
     return Number(rows[0]?.n ?? 0);
   });
 }
+
+/**
+ * Deletes the ended windows of the per-user heavy request counters of every center (#575, ADR 0021),
+ * with app_user_request_cleanup() in the same context as cleanSignedOutIpHits().
+ */
+export async function cleanUserRequestHits(db: Db = getDb()): Promise<number> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select
+        set_config('app.tenant_id', '', true),
+        set_config('app.actor_type', 'system', true),
+        set_config('app.user_id', '', true),
+        set_config('app.role', '', true),
+        set_config('app.branch_ids', '', true)`);
+    const rows = (await tx.execute(sql`select app_user_request_cleanup() as n`)) as unknown as { n: number }[];
+    return Number(rows[0]?.n ?? 0);
+  });
+}

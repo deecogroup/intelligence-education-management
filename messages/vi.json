@@ -8611,6 +8611,7 @@
       "message_send_unknown": "Chưa rõ tin nhắn đã gửi được hay chưa",
       "message_send_resolved": "Có kết quả gửi cho tin nhắn chưa rõ",
       "message_rate_limited": "Tin nhắn bị chặn vì gửi quá nhiều cho một người nhận",
+      "request_rate_limited": "Đã yêu cầu quá nhiều lần",
       "message_viewed": "Xem nội dung tin nhắn",
       "message_retried": "Gửi lại tin nhắn lỗi",
       "setting_changed": "Đổi quy định của trung tâm",

@@ -1,9 +1,11 @@
 import { getTranslations } from "next-intl/server";
 import { withTenant } from "@/db";
+import { authorizeStatementRole } from "@/features/commission-statements/access";
 import { makeStatementExportLabels } from "@/features/commission-statements/labels";
 import { exportCommissionStatement } from "@/features/commission-statements/service";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaffRoute } from "@/lib/auth";
+import { limitUserRequest } from "@/lib/auth/user-request-limit";
 import { errorResponse } from "@/lib/errors";
 import { handleStaffRoute } from "@/lib/permissions";
 
@@ -17,6 +19,10 @@ export async function GET(request: Request, { params }: RouteContext<"/api/commi
     const session = await requireStaffRoute();
     const { statementId } = await params;
     const format = new URL(request.url).searchParams.get("format") ?? "";
+    // Before the counter, so a refused role is always 403 and audited; the service checks again.
+    authorizeStatementRole(session.ctx);
+    const limited = await limitUserRequest(request, session.ctx, "report_download");
+    if (limited) return limited;
     const t = await getTranslations({ locale: "vi", namespace: "commissionStatements" });
     const labels = makeStatementExportLabels((k, v) => t(k as never, v as never));
     const audit = auditRequestFromHeaders(request.headers);

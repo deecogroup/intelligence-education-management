@@ -6,6 +6,7 @@ import { parseErrorResponse } from "@/features/import/route-support";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
 import { uploadImportFile } from "@/features/import/service";
 import { isSameOriginRequest, requireStaffRoute } from "@/lib/auth";
+import { limitUserRequest } from "@/lib/auth/user-request-limit";
 import { errorResponse } from "@/lib/errors";
 import { handleStaffRoute } from "@/lib/permissions";
 import { authorizeImportAnywhere, authorizeImportKindSync } from "@/features/import/rights";
@@ -32,6 +33,8 @@ export function POST(request: Request) {
       return errorResponse("import.length_required");
     }
     if (declared > MAX_FILE_BYTES + 64 * 1024) return errorResponse("import.too_large");
+    const limited = await limitUserRequest(request, session.ctx, "import");
+    if (limited) return limited;
 
     let form: FormData;
     try {

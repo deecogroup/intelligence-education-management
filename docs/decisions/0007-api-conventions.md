@@ -210,7 +210,8 @@ type Result<T> =
   would (the check compares hosts only). `GET` never mutates.
 - **Rate limits:** sign-in per `0004`. Other abusable or expensive operations (one-time codes,
   exports, imports, message sends) use the same Postgres-backed limiter keyed by tenant and
-  user or IP, return `rate_limited`, and read limits from environment variables. Coarse per-IP
+  user or IP, return `rate_limited`, and read limits from environment variables (heavy signed-in
+  requests: per user, limits in tenant settings, ADR `0021`). Coarse per-IP
   limits belong to the ingress (`infra/`).
 - **Body size:** keep the 1 MB action limit; large files go through Route Handlers or the
   storage adapter.

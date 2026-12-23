@@ -195,6 +195,8 @@ resolves branch value, then center value, then default. Center-scoped keys keep 
 
 The `sales` group holds slice D's lead settings since issue #75: `leads.placement_test_stage` and `leads.trial_stages` (booleans, default true, defaults row 6) and `leads.assignment_mode` (`round_robin` or `manual`, default `round_robin`, defaults row 7), all read by TypeScript only (`db: null`). Lead sources (defaults row 58) are rows in `lead_source`, not a setting (`architecture.md` §4).
 
+**Support-only settings (#575, ADR `0021`).** The `support` group (`limits.*`, defaults row 417) is in the registry and read with `getTenantSettings`, but on no screen, has no label or help text, and `saveCenterRules` refuses it (`isSupportSetting`).
+
 ## Consequences
 
 - One place to look for a rule's key, default and range; the type checker rejects an unknown key

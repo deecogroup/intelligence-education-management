@@ -1104,10 +1104,11 @@ async function seedStaffMessage(tx: Tx, t: SeedTenant): Promise<void> {
     .where(eq(staffMessage.id, invitation.id));
 }
 
-/** A failed data export (#181, 0152), written as the app and the job write it. */
+/** A failed data export (#181, 0152), written as the app and the job write it, and its counted request (#575, 0170). */
 async function seedDataExport(tx: Tx, t: SeedTenant, system: SystemContext): Promise<void> {
   const owner = t.users.find((u) => u.role === "owner")!;
   await setRequestContext(tx, { tenantId: t.id, userId: owner.id, role: "owner", branchIds: t.branches.map((b) => b.id) });
+  await tx.execute(sql`select app_user_request_hit('data_export', 20, 900)`);
   const [row] = await tx.insert(dataExport).values({ tenantId: t.id, requestedBy: owner.id }).returning({ id: dataExport.id });
   await setRequestContext(tx, system);
   await tx.update(dataExport).set({ status: "running", startedAt: sql`now()` }).where(eq(dataExport.id, row.id));

@@ -9,8 +9,19 @@ const state = vi.hoisted(() => ({
   stored: null as null | { bytes: Uint8Array; meta: { tenantId: string; contentType: string; byteLength: number } },
   denied: [] as unknown[],
   claimed: [] as unknown[],
+  limited: false,
+  counted: [] as unknown[],
 }));
 
+vi.mock("@/lib/auth/user-request-limit", async () => {
+  const { errorResponse } = await import("@/lib/errors");
+  return {
+    limitUserRequest: async (_request: Request, _ctx: unknown, requestClass: string) => {
+      state.counted.push(requestClass);
+      return state.limited ? errorResponse("rate_limited") : null;
+    },
+  };
+});
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
   requireStaffRoute: async () => ({
@@ -56,6 +67,8 @@ beforeEach(() => {
   state.stored = { bytes: new Uint8Array([80, 75, 3, 4]), meta: { tenantId: "t", contentType: "application/zip", byteLength: 4 } };
   state.denied = [];
   state.claimed = [];
+  state.limited = false;
+  state.counted = [];
 });
 
 describe("GET /api/data-exports/[exportId]/download", () => {
@@ -77,6 +90,7 @@ describe("GET /api/data-exports/[exportId]/download", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(state.denied).toHaveLength(1);
     expect(state.claimed).toEqual([]);
+    expect(state.counted).toEqual([]);
   });
 
   it("an id that is not a UUID is 404 without a lookup", async () => {
@@ -103,5 +117,15 @@ describe("GET /api/data-exports/[exportId]/download", () => {
     const res = await get();
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: { code: "not_found" } });
+  });
+
+  it("past the user's limit: 429 rate_limited, uncached, and the export is never looked up (#575)", async () => {
+    state.limited = true;
+    const res = await get();
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: { code: "rate_limited" } });
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(state.claimed).toEqual([]);
+    expect(state.counted).toEqual(["data_export"]);
   });
 });

@@ -8,6 +8,7 @@ import { monthOf } from "@/features/finance-reports/params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaffRoute } from "@/lib/auth";
+import { limitUserRequest } from "@/lib/auth/user-request-limit";
 import { errorResponse } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { authorize, branchScopeFromSelection, handleStaffRoute } from "@/lib/permissions";
@@ -32,6 +33,8 @@ export async function GET(request: Request) {
     authorize(session, "read", "pay_report", params.branchId);
     const scope = branchScopeFromSelection(session, await readBranchCookie());
     const branchIds = payCommissionBranchIds(session, params.branchId, scope.branchIds);
+    const limited = await limitUserRequest(request, session.ctx, "report_download");
+    if (limited) return limited;
     const t = await getTranslations({ locale: "vi", namespace: "payCommissionReport" });
     const labels = makePayCommissionExportLabels((k, v) => t(k as never, v as never));
     const audit = auditRequestFromHeaders(request.headers);

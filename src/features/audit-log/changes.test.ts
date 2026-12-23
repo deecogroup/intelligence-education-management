@@ -3,7 +3,7 @@ import { AUDIT_ACTIONS, AUDIT_RESTRICTED_ACTIONS, auditActionCategory } from "@/
 import type { PermissionContext } from "@/lib/permissions/map";
 import type { StaffRole } from "@/db/schema";
 import vi from "../../../messages/vi.json";
-import { SETTING_KEYS } from "@/lib/settings/registry";
+import { isSupportSetting, SETTING_KEYS } from "@/lib/settings/registry";
 import { fieldRank, orderChanges, auditActorOf, canReadAuditFamily, changesFor, extractChanges, kindOf, valueLabelNamespace } from "./changes";
 
 const X = "0a1b2c3d-1111-4222-8333-444455556666";
@@ -180,10 +180,11 @@ describe("field order", () => {
 });
 
 describe("setting labels in the viewer", () => {
-  it("every known setting key has a Vietnamese label", () => {
+  it("every setting key the owner can change has a Vietnamese label", () => {
     // next-intl splits a key at every dot, so a three-part key (alerts.behind_target.enabled, #161) is nested.
     const at = (path: string[]) => path.reduce<unknown>((node, part) => (node && typeof node === "object" ? (node as Record<string, unknown>)[part] : undefined), vi.centerRules) as { label?: string } | undefined;
-    for (const key of SETTING_KEYS) {
+    // Support-only settings (#575) are never saved through the app, so no entry names them.
+    for (const key of SETTING_KEYS.filter((k) => !isSupportSetting(k))) {
       expect(at(key.split("."))?.label, key).toBeTruthy();
     }
   });

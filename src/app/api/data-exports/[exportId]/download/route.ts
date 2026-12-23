@@ -3,6 +3,7 @@ import { withTenant } from "@/db";
 import { claimDownload, exportFileName } from "@/features/data-export/download";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaffRoute } from "@/lib/auth";
+import { limitUserRequest } from "@/lib/auth/user-request-limit";
 import { errorResponse } from "@/lib/errors";
 import { authorize, handleStaffRoute } from "@/lib/permissions";
 import { fileStorage } from "@/lib/storage";
@@ -19,6 +20,8 @@ export async function GET(request: Request, { params }: RouteContext<"/api/data-
     authorize(session, "read", "data_export", null, { entity: { type: "data_export" } });
     const { exportId } = await params;
     if (!z.uuid().safeParse(exportId).success) return errorResponse("not_found");
+    const limited = await limitUserRequest(request, session.ctx, "data_export");
+    if (limited) return limited;
     const audit = auditRequestFromHeaders(request.headers);
     const { target, today } = await withTenant(session.ctx, async (tx) => ({
       target: await claimDownload(tx, session.ctx.tenantId, exportId.toLowerCase(), audit),

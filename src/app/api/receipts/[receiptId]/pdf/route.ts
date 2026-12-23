@@ -5,6 +5,7 @@ import { makeReceiptLabels } from "@/features/receipts/labels";
 import { renderReceiptPdf } from "@/features/receipts/pdf";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaffRoute } from "@/lib/auth";
+import { limitUserRequest } from "@/lib/auth/user-request-limit";
 import { errorResponse } from "@/lib/errors";
 import { authorize, handleStaffRoute } from "@/lib/permissions";
 import { getReceipt, recordReceiptDownload } from "@/modules/records";
@@ -22,6 +23,8 @@ export async function GET(request: Request, { params }: RouteContext<"/api/recei
     });
     const { receiptId } = await params;
     if (!z.uuid().safeParse(receiptId).success) return errorResponse("not_found");
+    const limited = await limitUserRequest(request, session.ctx, "receipt_download");
+    if (limited) return limited;
     const t = await getTranslations({ locale: "vi", namespace: "receipt" });
     const tp = await getTranslations({ locale: "vi", namespace: "payments" });
     const labels = makeReceiptLabels(

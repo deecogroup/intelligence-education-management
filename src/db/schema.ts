@@ -5775,6 +5775,51 @@ export const signedOutIpHit = pgTable(
   ],
 );
 
+// ===== Platform: heavy requests per signed-in user (issue #575, migration 0170, ADR 0021) ========
+
+/**
+ * The classes of heavy signed-in requests limited per user (#575, ADR 0021): import upload, check,
+ * commit, undo and error file; the owner's data export (request and download); report, ledger,
+ * commission and payroll files; receipt PDFs. Limits are the `limits.*` tenant settings.
+ */
+export const USER_REQUEST_CLASSES = ["import", "data_export", "report_download", "receipt_download"] as const;
+export type UserRequestClass = (typeof USER_REQUEST_CLASSES)[number];
+
+/**
+ * Fixed-window counters per staff login and request class. Written only by `app_user_request_hit`
+ * (the signed-in user's own rows, inside a definer) and deleted only by `app_user_request_cleanup`
+ * (system actor, no tenant). The app role reads `tenant_id` only.
+ */
+export const userRequestHit = pgTable(
+  "user_request_hit",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    requestClass: text("request_class").$type<UserRequestClass>().notNull(),
+    /** Start of the fixed window (UTC), a multiple of window_seconds since the epoch. */
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    windowSeconds: integer("window_seconds").notNull(),
+    /** Requests admitted in the window (refused requests are not added). */
+    hits: integer("hits").notNull(),
+    /** First refusal in the window: only that one is audited. */
+    refusedAt: timestamp("refused_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ name: "user_request_hit_pkey", columns: [t.tenantId, t.userId, t.requestClass, t.windowStart] }),
+    foreignKey({
+      name: "user_request_hit_user_fk",
+      columns: [t.tenantId, t.userId],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }).onDelete("cascade"),
+    index("user_request_hit_window_start_idx").on(t.windowStart),
+    check("user_request_hit_request_class_check", sql`${t.requestClass} in (${inList(USER_REQUEST_CLASSES)})`),
+    check("user_request_hit_window_seconds_check", sql`${t.windowSeconds} between 60 and 86400`),
+    check("user_request_hit_hits_check", sql`${t.hits} between 1 and 100000`),
+  ],
+);
+
 // ===== Platform: staff invitations (issue #77, migration 0118, ADR 0004 §10) =================
 
 /**

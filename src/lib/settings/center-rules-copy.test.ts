@@ -1,7 +1,7 @@
 import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 import vi from "../../../messages/vi.json";
-import { SETTING_GROUPS, SETTING_KEYS, TENANT_SETTINGS } from "./registry";
+import { isSupportSetting, SETTING_GROUPS, SETTING_KEYS, TENANT_SETTINGS } from "./registry";
 
 // Issue #78 / ADR 0013: every registered setting has its Vietnamese label and help text (and one
 // label per option of an enum) under `centerRules`; every group has a title.
@@ -23,7 +23,8 @@ describe("center rules copy", () => {
       expect(at(`groups.${group}`), group).toEqual(expect.any(String));
   });
 
-  it.each(SETTING_KEYS)("%s has label and help", (key) => {
+  // Support-only settings (#575, ADR 0021) are on no screen, so they have no text.
+  it.each(SETTING_KEYS.filter((k) => !isSupportSetting(k)))("%s has label and help", (key) => {
     expect(at(`${key}.label`)).toEqual(expect.stringMatching(/\S/));
     expect(at(`${key}.help`)).toEqual(expect.stringMatching(/\S/));
   });

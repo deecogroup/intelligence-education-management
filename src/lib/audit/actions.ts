@@ -917,6 +917,11 @@ export const AUDIT_ACTIONS = [
   "pay_report.people_viewed",
   /** Staff loaded the per-salesperson commission breakdown of Reports → Pay and commission (#414). Restricted as `commission`. */
   "commission_report.people_viewed",
+  /**
+   * A signed-in user reached the limit of heavy requests of one class (HTTP 429; #575, ADR 0021,
+   * migration 0170). Written for the first refusal of a window only. Entity = the user's own login.
+   */
+  "request.rate_limited",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

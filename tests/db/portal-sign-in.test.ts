@@ -1550,6 +1550,10 @@ describe("SECURITY DEFINER inventory", () => {
       // 0121 (#182): the only writer of active_student_count (the app has SELECT only); the usage
       // job's `system` actor with every branch of the center; counts per branch, no student ids.
       "app_usage_recalculate_month(p_month date)",
+      // 0170 (#575, ADR 0021): the only paths to user_request_hit. A signed-in user counts one heavy
+      // request of their own; the system actor without a tenant deletes ended windows.
+      "app_user_request_cleanup()",
+      "app_user_request_hit(p_class text, p_max integer, p_window_seconds integer)",
       // 0118 (#77 AC4): trigger on app_user status / email; deletes the login's sessions when it
       // leaves `active` (bound by session's policies: the owner or the anonymous actor) and ends
       // its live invitation link when it is disabled or its email changes. Not executable by the app.
@@ -1736,6 +1740,13 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_signed_out_ip_cleanup", pinned, true, false, "v"],
       ["app_signed_out_ip_hit", pinned, true, false, "v"],
       ["app_staff_message_recipient", pinned, true, false, "v"],
+    ]);
+    // Added by 0170 (#575): pinned, callable by the app only, writing.
+    expect(
+      r.filter((x) => x.name.startsWith("app_user_request_")).map((f) => [f.name.split("(")[0], f.config, f.app, f.pub, f.volatility]),
+    ).toEqual([
+      ["app_user_request_cleanup", pinned, true, false, "v"],
+      ["app_user_request_hit", pinned, true, false, "v"],
     ]);
     // Added by 0132 (#126): pinned, callable by the app, volatile (they switch the context).
     expect(
