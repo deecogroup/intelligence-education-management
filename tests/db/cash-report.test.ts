@@ -14,7 +14,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
-import { setRequestContext, withTenant } from "@/db/tenant";
+import { setRequestContext, withTenant, withTenantSnapshot, withTenantSnapshotWrite } from "@/db/tenant";
 import { makeCashExportLabels } from "@/features/finance-reports/cash-labels";
 import { buildCashFile, getCashReport, getCashTotals } from "@/features/finance-reports/cash-service";
 import type { StaffContext } from "@/lib/auth/session";
@@ -338,5 +338,69 @@ describe("getCashTotals (the previous-period read)", () => {
         expect(totals).toEqual({ from: FROM, to: TO, total: full.total });
       });
     }
+  });
+});
+
+// A payment committed while a report is being read (#594). The report reads its totals and its
+// course breakdown in separate statements; under READ COMMITTED the second sees the new payment and
+// the first does not. Under one REPEATABLE READ snapshot both agree. The payment is committed (a
+// second connection), in a month no other case reads, with fake data.
+describe("cash report under a concurrent payment (#594)", () => {
+  const MONTH = "2025-06";
+  const owner = ctx("owner");
+  const q = { branchIds: [B1], from: MONTH, to: MONTH };
+  const bySum = (r: { byCourse: { amountVnd: number }[] }) => r.byCourse.reduce((n, c) => n + c.amountVnd, 0);
+
+  async function commitPayment(amount: number, at: string) {
+    await withTenant(
+      owner,
+      async (tx) => {
+        const e = await enrol(tx, B1);
+        await pay(tx, e.enrolmentId, amount, "cash", at);
+      },
+      app.db,
+    );
+  }
+
+  /** Totals first, then (after `between` committed a payment) the report with its breakdown. */
+  async function readWithPaymentBetween(run: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>) {
+    return run(async (tx) => {
+      const first = await getCashTotals(tx, owner, q);
+      await commitPayment(3_000_000, "2025-06-10T09:00:00+07:00");
+      const report = await getCashReport(tx, owner, q);
+      return { totals: first.total.collectedVnd, reportTotal: report.total.collectedVnd, breakdown: bySum(report) };
+    });
+  }
+
+  it("with a snapshot the totals and the breakdown agree, and the new payment shows on the next read", async () => {
+    await commitPayment(1_000_000, "2025-06-05T09:00:00+07:00");
+    const out = await readWithPaymentBetween((fn) => withTenantSnapshot(owner, fn, app.db));
+    expect(out.reportTotal).toBe(out.totals);
+    expect(out.breakdown).toBe(out.totals);
+    const after = await withTenantSnapshot(owner, (tx) => getCashReport(tx, owner, q), app.db);
+    expect(after.total.collectedVnd).toBe(out.totals + 3_000_000);
+    expect(bySum(after)).toBe(after.total.collectedVnd);
+  });
+
+  it("without one (READ COMMITTED) the two reads differ, so the test is meaningful", async () => {
+    const out = await readWithPaymentBetween((fn) => withTenant(owner, fn, app.db));
+    expect(out.reportTotal).toBe(out.totals + 3_000_000);
+    expect(out.totals).not.toBe(out.breakdown);
+  });
+
+  it("the write variant is REPEATABLE READ, read write, in the caller's context, and the same snapshot holds", async () => {
+    const out = await withTenantSnapshotWrite(
+      owner,
+      async (tx) => {
+        const [r] = await rows<{ iso: string; ro: string; tenant: string }>(tx, sql`select current_setting('transaction_isolation') as iso, current_setting('transaction_read_only') as ro, app_current_tenant_id()::text as tenant`);
+        const first = await getCashTotals(tx, owner, q);
+        await commitPayment(2_000_000, "2025-06-12T09:00:00+07:00");
+        const file = await buildCashFile(tx, owner, q, labels);
+        return { ...r, first: first.total.collectedVnd, file: file.bytes.length };
+      },
+      app.db,
+    );
+    expect(out).toMatchObject({ iso: "repeatable read", ro: "off", tenant: A.id });
+    expect(out.file).toBeGreaterThan(0);
   });
 });

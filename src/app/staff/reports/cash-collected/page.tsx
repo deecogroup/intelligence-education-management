@@ -6,7 +6,7 @@ import { DashboardHeader, FilterBar, periodPresets } from "@/components/charts/f
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { withTenant } from "@/db";
+import { withTenant, withTenantSnapshot } from "@/db";
 import { cashQuery, parseCashParams } from "@/features/finance-reports/cash-params";
 import { previousMonthRange } from "@/features/finance-reports/pay-commission-chart";
 import { getCashReport, getCashTotals } from "@/features/finance-reports/cash-service";
@@ -68,16 +68,13 @@ async function CashCollectedContent({ searchParams }: Pick<PageProps<"/staff/rep
   const prevRange = previousMonthRange(params.from, params.to);
   const [allBranches, [report, previous]] = await Promise.all([
     listAllowedBranches(session),
-    withTenant(session.ctx, (tx) =>
-      Promise.all([
-        getCashReport(tx, session.ctx, {
-          branchIds,
-          from: params.from,
-          to: params.to,
-        }),
-        getCashTotals(tx, session.ctx, { branchIds, ...prevRange }),
-      ]),
-    ),
+    // One REPEATABLE READ snapshot: the report, its course breakdown and the previous period agree even if
+    // a payment is recorded meanwhile (#594). Sequential: statements share one connection.
+    withTenantSnapshot(session.ctx, async (tx) => {
+      const current = await getCashReport(tx, session.ctx, { branchIds, from: params.from, to: params.to });
+      const before = await getCashTotals(tx, session.ctx, { branchIds, ...prevRange });
+      return [current, before] as const;
+    }),
   ]);
   const branches = allBranches.filter((b) => financeAllowed.has(b.id));
   // The branch picker and branch column follow the branches this user may read finance reports
