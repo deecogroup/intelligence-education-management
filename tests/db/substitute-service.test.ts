@@ -225,6 +225,21 @@ describe("suggestions (AC1, AC4, defaults rows 12, 35, 55, 225, 244, 250)", () =
     expect(r.asOwner.suggested.map((c) => c.teacherId)).toEqual([T2, T3]);
   });
 
+  it("flags a teacher with no pay rate at the lesson's branch for the owner and the branch manager, never with an amount (#364 item 5)", async () => {
+    const r = await inRollback(OWNER, async (tx) => {
+      await opens(tx, T2, B1, S1);
+      await tx.execute(sql`insert into pay_rate (tenant_id, branch_id, teacher_id, unit, amount_vnd, effective_from) values (${OWNER.tenantId}, ${B1}, ${T2}, 'per_session', 150000, '2020-01-01')`);
+      return { asManager: await picker(tx, BM), asOwner: await picker(tx, OWNER) };
+    });
+    for (const p of [r.asManager, r.asOwner]) {
+      expect(find(all(p), T2)).toMatchObject({ noPayRate: false });
+      expect(find(all(p), T3)).toMatchObject({ noPayRate: true });
+      expect(JSON.stringify(p)).not.toContain("150000");
+    }
+    expect(r.asOwner.canSetPayRate).toBe(true);
+    expect(r.asManager.canSetPayRate).toBe(false);
+  });
+
   it("level filter: another level is listed with its reason, not suggested; availability verdicts; no teacher shown the others' hours", async () => {
     const r = await inRollback(OWNER, async (tx) => {
       await opens(tx, T2, B1, S1); // T2 levels {B1}: course level Starters

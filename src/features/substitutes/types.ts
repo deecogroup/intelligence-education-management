@@ -31,6 +31,12 @@ export type SubstituteCandidate = {
   canAssign: boolean;
   /** The session's substitute now. */
   current: boolean;
+  /**
+   * #364 item 5: no pay rate at the session's branch for this course and day, so the lesson would be unpriced on the
+   * pay statement (the screen asks HR to set one). null when the caller does not read teacher pay at that branch.
+   * Never an amount.
+   */
+  noPayRate: boolean | null;
   /** No clash, available (or not recorded), not another level, and assignable. */
   suggested: boolean;
 };
@@ -67,6 +73,8 @@ export type SubstitutePicker = {
   travelBufferMinutes: number;
   /** The caller's role is in `schedule.clash_override_roles`. */
   canOverride: boolean;
+  /** The caller may add pay rates at the session's branch (the owner), so the unpriced prompt links to them (#364 item 5). */
+  canSetPayRate: boolean;
   timeZone: string;
   /** The name search applied ("" for none). */
   query: string;

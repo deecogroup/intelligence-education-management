@@ -107,6 +107,8 @@ test("a branch manager moves a student to another class: preview, lesson warning
   await expect(preview.getByTestId("move-last-day")).toHaveText(formatDate(addDays(TODAY, -1)));
   await expect(preview.getByTestId("move-first-session")).toContainText(`${formatDate(addDays(TODAY, 2))} lúc 18:00`);
   await expect(preview.getByTestId("move-capacity")).toHaveText("Sĩ số lớp mới từ ngày chuyển: 0/10.");
+  // #380: the target list shows the same count as the preview (both count from the move date).
+  await expect(targets.locator("li").filter({ hasText: to.code }).getByText("Còn 10 chỗ (0/10)")).toBeVisible();
   // AC2: lessons 4 and 5 are skipped; the move needs the tick.
   const gap = preview.getByTestId("move-lesson-gap");
   await expect(gap).toContainText("Học viên sẽ bỏ qua 2 bài học");

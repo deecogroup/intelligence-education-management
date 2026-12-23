@@ -156,7 +156,7 @@ Sidebar navigation, branch switcher with "All branches", user menu. On a phone t
 </tr>
 </table>
 
-**Weekly calendar (#140, `/staff/schedule`): one branch and week by Phòng học, Giáo viên or Lớp học; a teacher's time at another branch shows only as "Bận"; at 375 px a day-by-day list replaces the grid.**
+**Weekly calendar (#140, `/staff/schedule`): one branch and week by Phòng học, Giáo viên or Lớp học; a teacher's time at another branch shows only as "Bận"; an approved leave at this branch shows as "Nghỉ" (no reason; only people who can read leave see it); at 375 px a day-by-day list replaces the grid. The image shows the teacher view of the week of a sample leave (run `--only=leave` before `--only=calendar`).**
 
 <table>
 <tr>

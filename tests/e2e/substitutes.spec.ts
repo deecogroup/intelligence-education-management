@@ -145,6 +145,8 @@ test("the manager approves the leave, opens the picker from the cover list, sees
   await expect(a).toHaveAttribute("data-suggested", "true");
   await expect(a.getByTestId("label-any-level")).toHaveText("Dạy mọi trình độ");
   await expect(a.getByTestId("label-not-recorded")).toHaveText("Chưa khai báo lịch rảnh");
+  // #364 item 5: the fixture teacher has no pay rate at this branch, so the manager sees the unpriced label.
+  await expect(a.getByTestId("label-no-pay-rate")).toHaveText("Chưa có đơn giá dạy");
   const b = page.getByTestId("picker-others").getByTestId("candidate").filter({ hasText: subB.fullName });
   await expect(b.getByTestId("label-clash")).toHaveText("Trùng lịch");
   // A teacher of branch 2 only: labelled "Chi nhánh khác", not suggested (the manager cannot add the branch), no branch name anywhere.
@@ -173,6 +175,10 @@ test("the manager approves the leave, opens the picker from the cover list, sees
   const dialog = page.getByTestId("substitute-confirm-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(subA.fullName);
+  // A manager reads pay but cannot add rates: the prompt asks HR or the owner, with no link.
+  await expect(dialog.getByTestId("substitute-unpriced")).toContainText("Hãy nhờ nhân sự hoặc chủ trung tâm thêm đơn giá dạy");
+  await expect(dialog.getByTestId("substitute-unpriced-link")).toHaveCount(0);
+  await shot(page, info, "picker-unpriced-prompt");
   await dialog.getByRole("button", { name: "Không" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("picker-current")).toHaveText("Chưa có giáo viên dạy thay");
@@ -268,4 +274,15 @@ test("HR, sales and the accountant are refused the picker; the owner opens it", 
   await page.goto(url(baseURL, `/staff/leave/cover/${classFixture.sessionIds[0]}`));
   await expect(page.getByTestId("picker-class")).toContainText(code);
   await expect(candidate(page, subA.fullName)).toHaveCount(1);
+});
+
+test("a branch 1 manager opening the cover list for branch 2 is refused and sees no items", async ({ page, baseURL }) => {
+  const B2 = SEED.A.branches[1];
+  await as(page, baseURL, "branch_manager");
+  await page.goto(url(baseURL, `/staff/leave/cover?branch=${B1.id}`));
+  await expect(coverRow(page)).toHaveCount(1);
+  await page.goto(url(baseURL, `/staff/leave/cover?branch=${B2.id}`));
+  await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
+  await expect(page.getByTestId("cover-item")).toHaveCount(0);
+  await expect(page.getByTestId("cover-list")).toHaveCount(0);
 });

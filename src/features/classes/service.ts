@@ -472,7 +472,10 @@ async function editProposal(
     // Regeneration replaces the untaught sessions: the plan it would create (after the kept ones).
     const plan = await planClassSessions(tx, ctx, { classId: current.id, branchId: current.branchId, courseId: current.courseId, ...input });
     if (plan.sessions.length === 0) return null;
-    return { draft: { branchId: current.branchId, classId: current.id, sessions: plan.sessions, maxStudents: input.maxStudents }, plannedEndDate: plan.plannedEndDate };
+    return {
+      draft: { branchId: current.branchId, classId: current.id, sessions: plan.sessions, maxStudents: input.maxStudents, roomUnchanged: !flags.room },
+      plannedEndDate: plan.plannedEndDate,
+    };
   }
   if (!flags.teacher && !flags.room && !flags.max) return null;
   // Teacher or room only: the future scheduled sessions carryTeacherAndRoom would change, with the
@@ -519,7 +522,7 @@ async function editProposal(
   if (flags.room) ["room", "capacity"].forEach((k) => kinds.add(k as ClashKind));
   if (flags.max) kinds.add("capacity");
   return {
-    draft: { branchId: current.branchId, classId: current.id, sessions, maxStudents: input.maxStudents, kinds: [...kinds] },
+    draft: { branchId: current.branchId, classId: current.id, sessions, maxStudents: input.maxStudents, roomUnchanged: !flags.room, kinds: [...kinds] },
     plannedEndDate: current.plannedEndDate,
   };
 }

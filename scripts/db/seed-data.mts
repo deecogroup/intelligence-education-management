@@ -454,8 +454,8 @@ function makeTenant(rng: Rng, t: "a" | "b", color: string): SeedTenant {
     name: `Trung tâm Mẫu ${T}`,
     primaryColor: color,
     branches: [
-      { id: b1, code: "CS1", name: `Cơ sở 1 (Mẫu ${T})` },
-      { id: b2, code: "CS2", name: `Cơ sở 2 (Mẫu ${T})` },
+      { id: b1, code: "CS1", name: `Chi nhánh 1 (Mẫu ${T})` },
+      { id: b2, code: "CS2", name: `Chi nhánh 2 (Mẫu ${T})` },
     ],
     users,
     records: makeRecords(rng, t, [b1, b2], users),

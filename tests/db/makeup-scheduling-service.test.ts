@@ -951,6 +951,81 @@ describe("move and unbook", () => {
     expect(out.credit).toMatchObject({ status: "available", scheduled_room_booking_id: null });
   });
 
+  it("several students share one separate lesson up to the room's places (#422 item 4): listed with seats left, the head count follows, a full lesson is refused", async () => {
+    const out = await rolledBack(async (tx) => {
+      const k1 = await newCase(tx);
+      const k2 = await newCase(tx);
+      const k3 = await newCase(tx);
+      const room = await one<{ id: string }>(tx, sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, ${`Phòng chung ${tag()}`}, 2) returning id::text`);
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + 4);
+      d.setUTCHours(3, 0, 0, 0);
+      const when = { startsAt: d.toISOString(), endsAt: new Date(d.getTime() + 3_600_000).toISOString() };
+      const first = await schedule(tx, manager(), k1, { kind: "separate", roomId: room.id, teacherId: T2.id, ...when });
+      const bookingId = first.ok ? first.data.booked.roomBookingId! : "";
+      await as(tx, manager());
+      const listed = await getMakeupOptions(tx, manager(), { creditId: k2.creditId });
+      const joined = await schedule(tx, manager(), k2, { kind: "shared", roomBookingId: bookingId });
+      await as(tx, owner());
+      const afterJoin = await one<{ people_count: number; status: string }>(tx, sql`select people_count::int, status from room_booking where id = ${bookingId}`);
+      // Full now (2 of 2): not offered to the third student and refused when asked for.
+      await as(tx, manager());
+      const listedFull = await getMakeupOptions(tx, manager(), { creditId: k3.creditId });
+      const refused = await schedule(tx, manager(), k3, { kind: "shared", roomBookingId: bookingId });
+      // The student already in it does not see it again.
+      await as(tx, manager());
+      const listedOwn = await getMakeupOptions(tx, manager(), { creditId: k2.creditId });
+      // The second student gives it up: the lesson stays for the first, head count back to 1.
+      await as(tx, manager());
+      const cur = await credit(tx, k2.creditId);
+      const un = await unscheduleMakeup({ tx }, manager(), { creditId: k2.creditId, version: cur.version });
+      await as(tx, owner());
+      const afterUn = await one<{ people_count: number; status: string }>(tx, sql`select people_count::int, status from room_booking where id = ${bookingId}`);
+      return { first, listed, joined, afterJoin, listedFull, refused, listedOwn, un, afterUn, credit2: await credit(tx, k2.creditId), bookingId };
+    });
+    expect(out.first.ok && out.listed.ok && out.joined.ok).toBe(true);
+    if (!out.listed.ok || !out.joined.ok || !out.listedFull.ok || !out.listedOwn.ok) throw new Error("setup failed");
+    expect(out.listed.data.shared).toEqual([expect.objectContaining({ roomBookingId: out.bookingId, taken: 1, capacity: 2 })]);
+    expect(out.joined.data.booked).toMatchObject({ kind: "separate", roomBookingId: out.bookingId });
+    expect(out.afterJoin).toEqual({ people_count: 2, status: "booked" });
+    expect(out.listedFull.data.shared.some((x) => x.roomBookingId === out.bookingId)).toBe(false);
+    expect(code(out.refused)).toBe("room_bookings.over_capacity");
+    expect(out.listedOwn.data.shared.some((x) => x.roomBookingId === out.bookingId)).toBe(false);
+    expect(out.un.ok).toBe(true);
+    expect(out.afterUn).toEqual({ people_count: 1, status: "booked" });
+    expect(out.credit2).toMatchObject({ status: "available", scheduled_room_booking_id: null });
+  });
+
+  it("a shared lesson of another branch or one that is not a make-up is refused", async () => {
+    const out = await rolledBack(async (tx) => {
+      const k = await newCase(tx);
+      const room = await one<{ id: string }>(tx, sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B2}, ${`Phòng khác cơ sở ${tag()}`}, 4) returning id::text`);
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + 4);
+      d.setUTCHours(3, 0, 0, 0);
+      const mk = (purpose: string) =>
+        one<{ id: string }>(
+          tx,
+          sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, people_count, teacher_id)
+              values (${A.id}, ${B2}, ${room.id}, ${d.toISOString()}, ${new Date(d.getTime() + 3_600_000).toISOString()}, ${purpose}, 1, ${T1.id}) returning id::text`,
+        );
+      const other = await mk("makeup");
+      const nonMakeup = await one<{ id: string }>(
+        tx,
+        sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, people_count)
+            values (${A.id}, ${B2}, ${room.id}, ${new Date(d.getTime() + 7_200_000).toISOString()}, ${new Date(d.getTime() + 10_800_000).toISOString()}, 'meeting', 1) returning id::text`,
+      );
+      return {
+        otherBranch: await schedule(tx, manager(), k, { kind: "shared", roomBookingId: other.id }),
+        notMakeup: await schedule(tx, manager(), k, { kind: "shared", roomBookingId: nonMakeup.id }),
+        credit: await credit(tx, k.creditId),
+      };
+    });
+    expect(code(out.otherBranch)).toMatch(/^(makeup\.not_eligible|not_found)$/);
+    expect(code(out.notMakeup)).toBe("not_found");
+    expect(out.credit.status).toBe("available");
+  });
+
   it("a cancelled session gives the credit back and removes the make-up place", async () => {
     const out = await rolledBack(async (tx) => {
       const k = await newCase(tx);
@@ -1221,5 +1296,166 @@ describe("two bookings of the last seat (class row locked)", () => {
       }
       await pool.close();
     }
+  });
+});
+
+describe("two students at once in one shared make-up lesson (booking row locked first)", () => {
+  type Fx = { cases: Case[]; roomId: string; bookingId: string };
+
+  /** Committed fixtures: `n` students, a room of `capacity`, and a separate lesson that the first student holds. */
+  async function setup(pool: { db: Db }, n: number, capacity: number): Promise<Fx> {
+    const cases = await withTenant(
+      owner(),
+      async (tx) => {
+        const out: Case[] = [];
+        for (let i = 0; i < n; i++) out.push(await newCase(tx, { branchId: B1 }));
+        return out;
+      },
+      pool.db,
+    );
+    const roomId = await withTenant(
+      owner(),
+      async (tx) => (await one<{ id: string }>(tx, sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, ${`Phòng chung ${tag()}`}, ${capacity}) returning id::text`)).id,
+      pool.db,
+    );
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() + 5);
+    d.setUTCHours(3, 0, 0, 0);
+    const first = await withTenant(
+      manager(),
+      (tx) => schedule(tx, manager(), cases[0], { kind: "separate", roomId, teacherId: T2.id, startsAt: d.toISOString(), endsAt: new Date(d.getTime() + 3_600_000).toISOString() }),
+      pool.db,
+    );
+    if (!first.ok) throw new Error(`setup failed: ${first.error.code}`);
+    return { cases, roomId, bookingId: first.data.booked.roomBookingId! };
+  }
+
+  async function cleanup(fx: Fx | null) {
+    if (!fx) return;
+    const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+    try {
+      await s.begin(async (tx) => {
+        const entityIds: string[] = [...fx.cases.map((c) => c.creditId), fx.bookingId, fx.roomId];
+        await tx`alter table audit_log no force row level security`;
+        await tx`delete from audit_log where tenant_id = ${A.id} and entity_id in ${tx(entityIds)}`;
+        await tx`alter table audit_log force row level security`;
+        for (const t of ["makeup_credit", "attendance", "room_booking"]) await tx.unsafe(`alter table ${t} no force row level security`);
+        await tx`select set_config('app.tenant_id', ${A.id}, true), set_config('app.actor_type', 'user', true),
+                        set_config('app.user_id', ${owner().userId}, true), set_config('app.role', 'owner', true),
+                        set_config('app.branch_ids', ${owner().branchIds.join(",")}, true)`;
+        const students = fx.cases.map((c) => c.studentId);
+        const classes = fx.cases.map((c) => c.homeClassId);
+        await tx`delete from class_enrolment where tenant_id = ${A.id} and student_id in ${tx(students)} and makeup_credit_id is not null`;
+        await tx`delete from makeup_credit where tenant_id = ${A.id} and student_id in ${tx(students)}`;
+        await tx`delete from room_booking where tenant_id = ${A.id} and room_id = ${fx.roomId}`;
+        await tx`delete from attendance where tenant_id = ${A.id} and student_id in ${tx(students)}`;
+        await tx`delete from class_enrolment where tenant_id = ${A.id} and student_id in ${tx(students)}`;
+        await tx`delete from class_session where tenant_id = ${A.id} and class_id in ${tx(classes)}`;
+        await tx`delete from class where tenant_id = ${A.id} and id in ${tx(classes)}`;
+        await tx`delete from room where tenant_id = ${A.id} and id = ${fx.roomId}`;
+        await tx`delete from enrolment where tenant_id = ${A.id} and student_id in ${tx(students)}`;
+        await tx`delete from student where tenant_id = ${A.id} and id in ${tx(students)}`;
+        for (const t of ["room_booking", "attendance", "makeup_credit"]) await tx.unsafe(`alter table ${t} force row level security`);
+      });
+    } finally {
+      await s.end();
+    }
+  }
+
+  it("two students joining the last place together: one joins, the other is refused, the head count equals the credits booked", async () => {
+    const pool = createDb(process.env.DATABASE_URL!, { max: 3 });
+    let fx: Fx | null = null;
+    try {
+      fx = await setup(pool, 3, 2);
+      const f = fx;
+      const join = (k: Case, hold: boolean) =>
+        withTenant(
+          manager(),
+          async (tx) => {
+            const r = await schedule(tx, manager(), k, { kind: "shared", roomBookingId: f.bookingId });
+            if (hold) await tx.execute(sql`select pg_sleep(0.4)`); // hold the booking lock
+            return r;
+          },
+          pool.db,
+        );
+      const first = join(f.cases[1], true);
+      await new Promise((r) => setTimeout(r, 100));
+      const second = join(f.cases[2], false);
+      const results = await Promise.all([first, second]);
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(results.find((r) => !r.ok)).toMatchObject({ ok: false, error: { code: "room_bookings.over_capacity" } });
+      const state = await withTenant(
+        owner(),
+        async (tx) => ({
+          booking: await one<{ people_count: number; status: string }>(tx, sql`select people_count::int, status from room_booking where id = ${f.bookingId}`),
+          booked: await one<{ n: number }>(tx, sql`select count(*)::int as n from makeup_credit where scheduled_room_booking_id = ${f.bookingId} and status in ('scheduled', 'used')`),
+        }),
+        pool.db,
+      );
+      expect(state.booked.n).toBe(2);
+      expect(state.booking).toEqual({ people_count: 2, status: "booked" });
+    } finally {
+      await cleanup(fx);
+      await pool.close();
+    }
+  });
+
+  it("the last two students leaving together: the lesson is cancelled, none is left empty and booked", async () => {
+    const pool = createDb(process.env.DATABASE_URL!, { max: 3 });
+    let fx: Fx | null = null;
+    try {
+      fx = await setup(pool, 2, 5);
+      const f = fx;
+      const joined = await withTenant(manager(), (tx) => schedule(tx, manager(), f.cases[1], { kind: "shared", roomBookingId: f.bookingId }), pool.db);
+      expect(joined.ok).toBe(true);
+      const leave = (k: Case, hold: boolean) =>
+        withTenant(
+          manager(),
+          async (tx) => {
+            await as(tx, manager());
+            const cur = await credit(tx, k.creditId);
+            const r = await unscheduleMakeup({ tx }, manager(), { creditId: k.creditId, version: cur.version });
+            if (hold) await tx.execute(sql`select pg_sleep(0.4)`);
+            return r;
+          },
+          pool.db,
+        );
+      const first = leave(f.cases[0], true);
+      await new Promise((r) => setTimeout(r, 100));
+      const second = leave(f.cases[1], false);
+      const results = await Promise.all([first, second]);
+      expect(results.every((r) => r.ok)).toBe(true);
+      const state = await withTenant(
+        owner(),
+        async (tx) => ({
+          booking: await one<{ status: string }>(tx, sql`select status from room_booking where id = ${f.bookingId}`),
+          booked: await one<{ n: number }>(tx, sql`select count(*)::int as n from makeup_credit where scheduled_room_booking_id = ${f.bookingId} and status in ('scheduled', 'used')`),
+        }),
+        pool.db,
+      );
+      expect(state.booked.n).toBe(0);
+      expect(state.booking.status).toBe("cancelled");
+    } finally {
+      await cleanup(fx);
+      await pool.close();
+    }
+  });
+
+  it("sales of the branch can join a shared lesson", async () => {
+    const out = await rolledBack(async (tx) => {
+      const k1 = await newCase(tx, { branchId: B1 });
+      const k2 = await newCase(tx, { branchId: B1 });
+      const room = await one<{ id: string }>(tx, sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, ${`Phòng chung ${tag()}`}, 3) returning id::text`);
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + 4);
+      d.setUTCHours(3, 0, 0, 0);
+      const first = await schedule(tx, manager(), k1, { kind: "separate", roomId: room.id, teacherId: T2.id, startsAt: d.toISOString(), endsAt: new Date(d.getTime() + 3_600_000).toISOString() });
+      const bookingId = first.ok ? first.data.booked.roomBookingId! : "";
+      const joined = await schedule(tx, salesAtB1(), k2, { kind: "shared", roomBookingId: bookingId });
+      await as(tx, owner());
+      return { joined, booking: await one<{ people_count: number }>(tx, sql`select people_count::int from room_booking where id = ${bookingId}`) };
+    });
+    expect(out.joined.ok).toBe(true);
+    expect(out.booking.people_count).toBe(2);
   });
 });

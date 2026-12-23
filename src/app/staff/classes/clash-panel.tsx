@@ -59,6 +59,9 @@ export function useClashLines(timeZone: string | undefined, travelBufferMinutes?
       case "closed_day":
         return t(c.scope === "center" ? "closedCenter" : "closedBranch", { name: c.holidayName });
       case "capacity":
+        // A block is a roster passing the room; the same over-room count as a warning is a roster already
+        // over the room in an edit that keeps it (#311 item 6, e.g. after an import).
+        if (c.roomCapacity !== null && c.count > c.roomCapacity && c.severity === "warning") return t("capacityRoomKept", { count: c.count, room: c.roomCapacity });
         return c.roomCapacity !== null && c.count > c.roomCapacity
           ? t("capacityRoom", { count: c.count, room: c.roomCapacity })
           : t("capacityMax", { count: c.count, max: c.maxStudents ?? 0 });

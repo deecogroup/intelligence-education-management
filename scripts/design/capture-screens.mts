@@ -191,7 +191,7 @@ const flows: Flow[] = [
         await tctx.close();
       }
       await page.goto(url("/staff/leave"));
-      const mine = page.getByTestId("leave-inbox-item").filter({ hasText: "Cơ sở 1" }).filter({ hasText: label }).filter({ hasText: /[1-9]\d* buổi dạy bị ảnh hưởng/ }).first();
+      const mine = page.getByTestId("leave-inbox-item").filter({ hasText: "Chi nhánh 1" }).filter({ hasText: label }).filter({ hasText: /[1-9]\d* buổi dạy bị ảnh hưởng/ }).first();
       await mine.waitFor().catch(async () => {
         const rows = await page.getByTestId("leave-inbox-item").allInnerTexts();
         throw new Error(`no pending branch 1 request for ${label}; the inbox has: ${JSON.stringify(rows.map((r) => r.replace(/\s+/g, " ")))}`);
@@ -240,12 +240,15 @@ const flows: Flow[] = [
     },
   },
   {
-    // Weekly calendar (#140, FEATURE_WEEKLY_CALENDAR=on): the room view of the current week of the first branch.
+    // Weekly calendar (#140, FEATURE_WEEKLY_CALENDAR=on): the teacher view of next week at the first branch, the week the
+    // "leave" flow above filed and approved a leave for, so the "Nghỉ" blocks of #375 show (run `--only=leave` first; without
+    // it the same screen shows no "Nghỉ" block).
     name: "calendar",
     names: ["staff-weekly-calendar"],
     async run({ page, shot }) {
       await staffSignIn(page, "owner");
-      await page.goto(url("/staff/schedule"));
+      const nextWeek = new Date(Date.now() + 7 * 3600_000 + 7 * 86400_000).toISOString().slice(0, 10);
+      await page.goto(url(`/staff/schedule?view=teacher&week=${nextWeek}`));
       await page.getByTestId("calendar-views").waitFor();
       await shot("staff-weekly-calendar");
     },

@@ -222,6 +222,35 @@ test("a part decided by someone else meanwhile is refused in words; the approved
   await expect(item.getByTestId("cover-teacher")).toContainText(B1.name);
   await noOverflow(page);
   await shot(page, info, "leave-cover");
+  // #359 item 3: a one-branch manager has no branch filter; the owner narrows the list to a branch.
+  await expect(page.getByTestId("cover-branch")).toHaveCount(0);
+  await as(page, baseURL, "owner");
+  await page.goto(url(baseURL, "/staff/leave/cover"));
+  await expect(page.getByTestId("cover-item").filter({ hasText: code })).toHaveCount(1);
+  await page.getByTestId("cover-branch").selectOption(B2.id);
+  await page.getByRole("button", { name: "Áp dụng" }).click();
+  await expect(page).toHaveURL(new RegExp(`branch=${B2.id}`));
+  await expect(page.getByTestId("cover-item").filter({ hasText: code })).toHaveCount(0);
+  await page.getByTestId("cover-branch").selectOption(B1.id);
+  await page.getByRole("button", { name: "Áp dụng" }).click();
+  await expect(page.getByTestId("cover-item").filter({ hasText: code })).toHaveCount(1);
+  await noOverflow(page);
+  await as(page, baseURL, "branch_manager");
+  // #375: the approved leave at this branch is a "Nghỉ" block on the teacher's line of the weekly calendar (times only).
+  const calendarUrl = `/staff/schedule?branch=${B1.id}&view=teacher&week=${near}`;
+  await page.goto(url(baseURL, calendarUrl));
+  const block = page.locator('[data-testid="calendar-leave"]:visible').first();
+  await expect(block).toContainText("Nghỉ");
+  await expect(block).toContainText("00:00–24:00");
+  await expect(page.getByText("Khám sức khỏe")).toHaveCount(0);
+  await noOverflow(page);
+  await shot(page, info, "calendar-leave");
+  // Sales read the calendar but not leave: no block, and nothing says why.
+  await as(page, baseURL, "sales");
+  await page.goto(url(baseURL, calendarUrl));
+  await expect(page.getByTestId("calendar-views")).toBeVisible();
+  await expect(page.getByTestId("calendar-leave")).toHaveCount(0);
+  await as(page, baseURL, "branch_manager");
   // Decided parts move to the "Đã xử lý" tab.
   await page.goto(url(baseURL, "/staff/leave?tab=decided"));
   await expect(page.getByTestId("leave-inbox-item").filter({ hasText: teacher.fullName }).filter({ hasText: "Đã duyệt" }).first()).toBeVisible();

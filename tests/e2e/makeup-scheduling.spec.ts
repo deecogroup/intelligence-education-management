@@ -232,6 +232,52 @@ test("a separate lesson: the teacher opens the make-up sheet from the timetable,
   });
 });
 
+test("#422 item 4: a second student joins the separate lesson the first booked; the dialog lists it with the places left", async ({ page, baseURL }, info) => {
+  await withMakeupSettingLock("shared", async () => {
+    const c = await newCase(info);
+    const [an, binh] = c.credits;
+    // A day 5 or 6 days ahead at 10:00 or 11:00 (phone and desktop run together and take different rooms).
+    const day = toLocal(new Date(Date.now() + (isDesktop(info) ? 6 : 5) * 86_400_000), VN).date;
+    await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+    await page.goto(profile(baseURL, an.studentId));
+    await section(page).getByTestId("makeup-schedule").click();
+    let dialog = page.getByTestId("makeup-dialog");
+    await dialog.getByTestId("makeup-tab-separate").click();
+    await dialog.getByTestId("makeup-date").fill(isoToDmy(day));
+    await dialog.getByTestId("makeup-time").fill(isDesktop(info) ? "11:00" : "10:00");
+    await dialog.getByTestId("makeup-minutes").fill("60");
+    const rooms = dialog.getByTestId("makeup-room");
+    await expect.poll(() => rooms.locator("option").count()).toBeGreaterThan(1);
+    const options = await rooms.locator("option").evaluateAll((o) => (o as HTMLOptionElement[]).filter((x) => x.value && !x.textContent?.includes("E2E-")).map((x) => x.value));
+    await rooms.selectOption(isDesktop(info) ? options[options.length - 1] : options[0]);
+    await dialog.getByTestId("makeup-teacher").selectOption(T1.id);
+    await dialog.getByTestId("makeup-submit").click();
+    await expect(dialog).toBeHidden();
+    const first = await makeupCreditPlace(A, an.creditId);
+    expect(first.roomBookingId).not.toBeNull();
+
+    // The second student: the separate tab lists that lesson to join, with seats left, and no other student's name.
+    await page.goto(profile(baseURL, binh.studentId));
+    await section(page).getByTestId("makeup-schedule").click();
+    dialog = page.getByTestId("makeup-dialog");
+    await dialog.getByTestId("makeup-tab-separate").click();
+    const lesson = dialog.locator(`[data-testid="makeup-shared-lesson"][data-booking-id="${first.roomBookingId}"]`);
+    await expect(lesson).toBeVisible();
+    await expect(lesson.getByTestId("makeup-shared-seats")).toContainText("Còn");
+    await expect(dialog).not.toContainText(an.name);
+    await noOverflow(page);
+    await shot(page, info, "dialog-shared", dialog);
+    await lesson.click();
+    await expect(dialog.getByTestId("makeup-date")).toHaveCount(0);
+    await dialog.getByTestId("makeup-submit").click();
+    await expect(dialog).toBeHidden();
+    await expect(section(page).getByTestId("makeup-status")).toHaveText("Đã xếp lịch");
+    const second = await makeupCreditPlace(A, binh.creditId);
+    expect(second.status).toBe("scheduled");
+    expect(second.roomBookingId).toBe(first.roomBookingId);
+  });
+});
+
 test("HR, the accountant and sales of another branch see no scheduling button", async ({ page, baseURL }, info) => {
   await withMakeupSettingLock("shared", async () => {
     const c = await newCase(info);

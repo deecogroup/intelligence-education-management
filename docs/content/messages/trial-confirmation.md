@@ -15,7 +15,7 @@
 
 ```text
 {loi_chao}
-Trung tâm xin xác nhận buổi học thử của học viên {ten_hoc_vien}:
+Trung tâm xin xác nhận lịch học thử của học viên {ten_hoc_vien}:
 Lớp: {ten_lop}
 Thời gian: {gio} ngày {ngay}
 Chi nhánh: {ten_chi_nhanh}
@@ -27,7 +27,7 @@ Trân trọng,
 ## SMS
 
 ```text
-{ten_trung_tam}: Đã xếp buổi học thử cho học viên {ten_hoc_vien}: lớp {ten_lop}, {gio} ngày {ngay}, tại {ten_chi_nhanh}. Nếu cần đổi lịch, vui lòng liên hệ trung tâm.
+{ten_trung_tam}: Đã đặt lịch học thử cho học viên {ten_hoc_vien}: lớp {ten_lop}, {gio} ngày {ngay}, tại {ten_chi_nhanh}. Nếu cần đổi lịch, vui lòng liên hệ trung tâm.
 ```
 
 ## Parameters
@@ -46,7 +46,7 @@ Trân trọng,
 
 ```text
 Kính gửi Quý phụ huynh,
-Trung tâm xin xác nhận buổi học thử của học viên Lê Thu Hà (Mẫu):
+Trung tâm xin xác nhận lịch học thử của học viên Lê Thu Hà (Mẫu):
 Lớp: A1-01 (Mẫu)
 Thời gian: 18:00 ngày 10/12/2026
 Chi nhánh: Quận 1 (Mẫu)
@@ -56,7 +56,7 @@ Trung tâm Mẫu A
 ```
 
 ```text
-Trung tâm Mẫu A: Đã xếp buổi học thử cho học viên Lê Thu Hà (Mẫu): lớp A1-01 (Mẫu), 18:00 ngày 10/12/2026, tại Quận 1 (Mẫu). Nếu cần đổi lịch, vui lòng liên hệ trung tâm.
+Trung tâm Mẫu A: Đã đặt lịch học thử cho học viên Lê Thu Hà (Mẫu): lớp A1-01 (Mẫu), 18:00 ngày 10/12/2026, tại Quận 1 (Mẫu). Nếu cần đổi lịch, vui lòng liên hệ trung tâm.
 ```
 
 ## Length
@@ -66,5 +66,5 @@ Trung tâm Mẫu A: Đã xếp buổi học thử cho học viên Lê Thu Hà (M
 
 ## Open points
 
-- No portal link: a lead's family usually has no portal account yet (defaults row 43). Draft wording by the architect for #154, modelled on the make-up confirmation; ux-content to review.
+- No portal link: a lead's family usually has no portal account yet (defaults row 43). Wording by the architect for #154, reviewed by ux-content (#313 item 9): lịch học thử and Đã đặt lịch học thử follow the glossary's trial terms (Đặt lịch học thử), not the make-up wording xếp lịch.
 - Not sent when the trial is cancelled before the worker picks it up (the place is gone: related_mismatch), nor once the session is cancelled or has started (cancelled, 0094).

@@ -15,6 +15,8 @@ export const scheduleMakeupSchema = z.strictObject({
       endsAt: z.iso.datetime(),
       note: z.string().max(500).nullish(),
     }),
+    // Joins a separate make-up lesson someone else already booked (defaults row 313): the same room, teacher and time.
+    z.strictObject({ kind: z.literal("shared"), roomBookingId: z.uuid() }),
   ]),
   clashOverride: z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish(),
   sendConfirmation: z.boolean().default(true),

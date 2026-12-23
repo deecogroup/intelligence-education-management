@@ -65,6 +65,10 @@ describe("scheduleMakeupSchema (#126)", () => {
     expect(scheduleMakeupSchema.safeParse({ ...base, target }).success).toBe(true);
     expect(scheduleMakeupSchema.safeParse({ ...base, target: { ...target, extra: 1 } }).success).toBe(false);
     expect(scheduleMakeupSchema.safeParse({ ...base, target: { kind: "separate", roomId: id } }).success).toBe(false);
+    // Joining a separate lesson someone else booked (#422 item 4): only its id.
+    expect(scheduleMakeupSchema.safeParse({ ...base, target: { kind: "shared", roomBookingId: id } }).success).toBe(true);
+    expect(scheduleMakeupSchema.safeParse({ ...base, target: { kind: "shared" } }).success).toBe(false);
+    expect(scheduleMakeupSchema.safeParse({ ...base, target: { kind: "shared", roomBookingId: id, roomId: id } }).success).toBe(false);
     expect(scheduleMakeupSchema.safeParse({ ...base, target: { kind: "session", classSessionId: id }, other: 1 }).success).toBe(false);
   });
 

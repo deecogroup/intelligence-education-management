@@ -140,6 +140,35 @@ describe("itemsByDay and dayList", () => {
   });
 });
 
+describe("approved leave at this branch (#375)", () => {
+  const days = ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"];
+  it("is drawn as a leave block on the teacher's line, one piece per day, never in the other views", () => {
+    const leave = [{ id: "l1", teacherId: "t1", startsAt: at("2027-01-05", "00:00"), endsAt: at("2027-01-07", "00:00") }];
+    const rows = buildCalendarRows(base({ view: "teacher", days, leave }));
+    expect(rows.find((r) => r.id === "t1")?.items.map((i) => [i.kind, i.date, i.startTime, i.endTime])).toEqual([
+      ["leave", "2027-01-05", "00:00", "24:00"],
+      ["leave", "2027-01-06", "00:00", "24:00"],
+    ]);
+    for (const view of ["room", "class"] as const) {
+      expect(buildCalendarRows(base({ view, days, leave })).flatMap((r) => r.items).filter((i) => i.kind === "leave")).toEqual([]);
+    }
+  });
+  it("a part-day leave keeps its hours; a leave of a teacher with no line here is dropped", () => {
+    const rows = buildCalendarRows(
+      base({
+        view: "teacher",
+        days,
+        leave: [
+          { id: "l1", teacherId: "t1", startsAt: at("2027-01-05", "13:00"), endsAt: at("2027-01-05", "17:30") },
+          { id: "l2", teacherId: "nobody", startsAt: at("2027-01-05", "13:00"), endsAt: at("2027-01-05", "17:30") },
+        ],
+      }),
+    );
+    expect(rows.find((r) => r.id === "t1")?.items.map((i) => [i.kind, i.startTime, i.endTime])).toEqual([["leave", "13:00", "17:30"]]);
+    expect(rows.some((r) => r.id === "nobody")).toBe(false);
+  });
+});
+
 describe("daySegments (a leave is one busy slot of several days)", () => {
   const days = ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"];
   it("splits a span into one piece per local day, clipped to the week", () => {

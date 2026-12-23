@@ -67,6 +67,8 @@ export function ScheduleMakeupDialog({
   const [load, setLoad] = useState<Load>(null);
   const [tab, setTab] = useState<Tab>("session");
   const [sessionId, setSessionId] = useState("");
+  // #422 item 4: "" = a new separate lesson, otherwise the id of a separate lesson already booked that this student joins.
+  const [sharedId, setSharedId] = useState("");
   const [send, setSend] = useState(true);
   const [error, setError] = useState<AppError | null>(null);
   const [clash, setClash] = useState<ClashPanelReport | null>(null);
@@ -89,6 +91,7 @@ export function ScheduleMakeupDialog({
       setLoad(null);
       setTab("session");
       setSessionId("");
+      setSharedId("");
       setSend(true);
       setError(null);
       setClash(null);
@@ -163,6 +166,7 @@ export function ScheduleMakeupDialog({
 
   // Only the answer for the time now typed (an older answer is ignored).
   const separate = fetched && fetched.key === startKey ? fetched.value : null;
+  const sharedLessons = options?.shared ?? [];
   const selected = options?.sessions.find((s) => s.classSessionId === sessionId) ?? null;
   const teacher = separate && "teachers" in separate ? separate.teachers.find((x) => x.id === teacherId) ?? null : null;
   const today = todayIn(timeZone);
@@ -193,6 +197,11 @@ export function ScheduleMakeupDialog({
         setError({ code: "validation.invalid", fields: { classSessionId: "validation.invalid" } });
         return;
       }
+    } else if (sharedId) {
+      if (!sharedLessons.some((x) => x.roomBookingId === sharedId)) {
+        setError({ code: "validation.invalid", fields: { separate: "validation.invalid" } });
+        return;
+      }
     } else if (!startsAt || !endsAt || !lengthOk || !roomId || !teacherId) {
       setError({ code: "validation.invalid", fields: { separate: "validation.invalid" } });
       return;
@@ -208,7 +217,9 @@ export function ScheduleMakeupDialog({
     const target =
       tab === "session"
         ? { kind: "session" as const, classSessionId: selected!.classSessionId, ...(needsCapacityReason && capacityReason ? { reasonCode: capacityReason } : {}) }
-        : { kind: "separate" as const, roomId, teacherId, startsAt: startsAt!.toISOString(), endsAt: endsAt!.toISOString() };
+        : sharedId
+          ? { kind: "shared" as const, roomBookingId: sharedId }
+          : { kind: "separate" as const, roomId, teacherId, startsAt: startsAt!.toISOString(), endsAt: endsAt!.toISOString() };
     inFlight.current = true;
     startTransition(async () => {
       let result: Result<MakeupScheduled>;
@@ -455,6 +466,69 @@ export function ScheduleMakeupDialog({
               {tab === "separate" && (
                 <div role="tabpanel" id={`${ids}-panel-separate`} aria-labelledby={`${ids}-tab-separate`} className="flex flex-col gap-3">
                   <p className="text-sm text-muted-foreground">{t("separate.hint")}</p>
+                  {sharedLessons.length > 0 && (
+                    <fieldset className="flex flex-col gap-2" data-testid="makeup-shared">
+                      <legend className="text-sm font-medium">{t("separate.sharedLegend")}</legend>
+                      <p className="text-xs text-muted-foreground">{t("separate.sharedHint")}</p>
+                      <ul className="flex max-h-[30dvh] flex-col gap-2 overflow-y-auto">
+                        {sharedLessons.map((x) => {
+                          const id = `${ids}-shared-${x.roomBookingId}`;
+                          const range = `${toLocal(new Date(x.startsAt), timeZone).time}–${toLocal(new Date(x.endsAt), timeZone).time}`;
+                          return (
+                            <li key={x.roomBookingId}>
+                              <label
+                                htmlFor={id}
+                                className={cn("flex min-h-touch cursor-pointer items-start gap-3 rounded-md border p-3 text-sm md:min-h-0", sharedId === x.roomBookingId && "border-primary bg-primary/5")}
+                                data-testid="makeup-shared-lesson"
+                                data-booking-id={x.roomBookingId}
+                              >
+                                <input
+                                  id={id}
+                                  type="radio"
+                                  name={`${ids}-shared`}
+                                  className="mt-1 size-4"
+                                  checked={sharedId === x.roomBookingId}
+                                  onChange={() => {
+                                    setSharedId(x.roomBookingId);
+                                    reset();
+                                  }}
+                                />
+                                <span className="flex min-w-0 flex-col gap-0.5">
+                                  <span className="font-medium tabular-nums">{t("separate.sharedWhen", { date: formatDate(x.day), time: range })}</span>
+                                  <span className="text-muted-foreground">{[t("sessions.room", { room: x.roomName }), x.teacherName ? t("sessions.teacher", { name: x.teacherName }) : null].filter(Boolean).join(" · ")}</span>
+                                  <span className="tabular-nums text-muted-foreground" data-testid="makeup-shared-seats">
+                                    {t("separate.sharedSeats", { left: x.capacity - x.taken, taken: x.taken, capacity: x.capacity })}
+                                  </span>
+                                </span>
+                              </label>
+                            </li>
+                          );
+                        })}
+                        <li>
+                          <label
+                            htmlFor={`${ids}-shared-new`}
+                            className={cn("flex min-h-touch cursor-pointer items-center gap-3 rounded-md border p-3 text-sm md:min-h-0", sharedId === "" && "border-primary bg-primary/5")}
+                          >
+                            <input
+                              id={`${ids}-shared-new`}
+                              type="radio"
+                              name={`${ids}-shared`}
+                              className="size-4"
+                              checked={sharedId === ""}
+                              onChange={() => {
+                                setSharedId("");
+                                reset();
+                              }}
+                              data-testid="makeup-shared-new"
+                            />
+                            <span className="font-medium">{t("separate.sharedNew")}</span>
+                          </label>
+                        </li>
+                      </ul>
+                    </fieldset>
+                  )}
+                  {!sharedId && (
+                  <>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor={`${ids}-date`}>{t("separate.date")}</Label>
@@ -524,6 +598,8 @@ export function ScheduleMakeupDialog({
                         )}
                       </div>
                     </>
+                  )}
+                  </>
                   )}
                   {error?.fields?.separate && <p className="text-sm text-destructive">{t("separate.incomplete")}</p>}
                 </div>
