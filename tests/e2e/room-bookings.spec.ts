@@ -14,6 +14,7 @@ import {
   SEED,
   seedUser,
 } from "./db";
+import { expectHydrated } from "./hydrated";
 import { signIn } from "./sign-in";
 
 // Room calendar and bookings (issue #107) on the seeded fake center A, at phone (375 px) and
@@ -45,6 +46,11 @@ const setWhen = async (dialog: ReturnType<Page["getByRole"]>, start: string, end
 };
 const at = (date: string, time: string) => localToUtc(date, time, VN).toISOString();
 const url = (baseURL: string | undefined, info: TestInfo, week = weekOf(info)) => centerUrl(baseURL, CENTER_A.label, `/staff/rooms/calendar?branch=${B1}&week=${week}`);
+/** Opens the week and waits until the calendar is hydrated, so the first click on an entry is not lost (#583). */
+const openWeek = async (page: Page, baseURL: string | undefined, info: TestInfo) => {
+  await page.goto(url(baseURL, info));
+  await expectHydrated(page.getByTestId("calendar-week"));
+};
 const items = (page: Page) => page.locator('[data-testid="calendar-item"]:visible');
 const holidayName = (info: TestInfo) => `Nghỉ kiểm thử đặt phòng ${tag(info)} (mẫu)`;
 
@@ -81,7 +87,7 @@ test("AC1, AC6: the week shows classes and bookings per room, closed days and wo
   const week = weekOf(info);
   await insertHoliday(SEED.A, { name: holidayName(info), branchId: B1, startDate: addDays(week, 4) });
   await signIn(page, baseURL, CENTER_A.label, "owner");
-  await page.goto(url(baseURL, info));
+  await openWeek(page, baseURL, info);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lịch phòng học");
   await expect(page.getByTestId("calendar-week")).toHaveText(`Tuần ${formatDateRange(week, addDays(week, 6))}`);
 
@@ -134,7 +140,7 @@ test("AC2, AC3: booking a room; a clash with a class or a booking is refused and
   const fri = addDays(week, 4);
   await insertHoliday(SEED.A, { name: holidayName(info), branchId: B1, startDate: fri });
   await signIn(page, baseURL, CENTER_A.label, "owner");
-  await page.goto(url(baseURL, info));
+  await openWeek(page, baseURL, info);
 
   const open = async () => {
     await page.getByRole("button", { name: "Đặt phòng", exact: true }).first().click();
@@ -207,7 +213,7 @@ test("AC4: moving and cancelling a booking are logged", async ({ page, baseURL }
   const week = weekOf(info);
   const wed = addDays(week, 2);
   await signIn(page, baseURL, CENTER_A.label, "owner");
-  await page.goto(url(baseURL, info));
+  await openWeek(page, baseURL, info);
   // Audit entries are read by this project's own booking id, never by user and time, so other workers' entries do not count.
   const meeting = (await roomBookingsNoted(SEED.A, `${mark(info)} B`))[0];
 
@@ -263,7 +269,7 @@ test("overnight booking: typing a new start date key by key moves the end date b
     branchId: B1, roomId: R102.id, startsAt: at(mon, "22:00"), endsAt: at(tue, "06:00"), purpose: "meeting", peopleCount: 2, note: `${mark(info)} đêm`,
   });
   await signIn(page, baseURL, CENTER_A.label, "owner");
-  await page.goto(url(baseURL, info));
+  await openWeek(page, baseURL, info);
   await items(page).filter({ hasText: "Họp · 2 người" }).first().click();
   await page.getByRole("button", { name: "Sửa hoặc dời" }).click();
   const dialog = page.getByRole("dialog");
@@ -289,7 +295,7 @@ test("AC5: HR and accountants only read; a teacher sees only their own bookings 
   for (const role of ["hr", "accountant"] as const) {
     await context.clearCookies();
     await signIn(page, baseURL, CENTER_A.label, role);
-    await page.goto(url(baseURL, info));
+    await openWeek(page, baseURL, info);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lịch phòng học");
     await expect(page.getByTestId("calendar-read-only")).toHaveText("Bạn chỉ xem được lịch phòng học.");
     await expect(page.getByRole("button", { name: "Đặt phòng", exact: true })).toHaveCount(0);
@@ -305,7 +311,7 @@ test("AC5: HR and accountants only read; a teacher sees only their own bookings 
   // The teacher login is teacher 1: their trial and their own session, not teacher 2's meeting.
   await context.clearCookies();
   await signIn(page, baseURL, CENTER_A.label, "teacher");
-  await page.goto(url(baseURL, info));
+  await openWeek(page, baseURL, info);
   await expect(page.getByTestId("calendar-read-only")).toContainText("Bạn chỉ thấy các buổi học bạn dạy");
   await expect(page.getByRole("button", { name: "Đặt phòng", exact: true })).toHaveCount(0);
   await expect(items(page)).toHaveCount(2);
