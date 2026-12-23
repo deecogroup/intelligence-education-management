@@ -1446,6 +1446,58 @@ describe("two students at once in one shared make-up lesson (booking row locked 
     }
   });
 
+  it("leaving a shared lesson is always allowed, even when the room was later made smaller than the head count (#553)", async () => {
+    const out = await rolledBack(async (tx) => {
+      const k1 = await newCase(tx, { branchId: B1 });
+      const k2 = await newCase(tx, { branchId: B1 });
+      const k3 = await newCase(tx, { branchId: B1 });
+      const room = await one<{ id: string }>(tx, sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, ${`Phòng chung ${tag()}`}, 3) returning id::text`);
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + 4);
+      d.setUTCHours(3, 0, 0, 0);
+      const first = await schedule(tx, manager(), k1, { kind: "separate", roomId: room.id, teacherId: T2.id, startsAt: d.toISOString(), endsAt: new Date(d.getTime() + 3_600_000).toISOString() });
+      const bookingId = first.ok ? first.data.booked.roomBookingId! : "";
+      const j2 = await schedule(tx, manager(), k2, { kind: "shared", roomBookingId: bookingId });
+      const j3 = await schedule(tx, manager(), k3, { kind: "shared", roomBookingId: bookingId });
+      // The room is made smaller than the 3 students booked into it.
+      await as(tx, owner());
+      await tx.execute(sql`update room set capacity = 1 where id = ${room.id}`);
+      await as(tx, manager());
+      const cur = await credit(tx, k3.creditId);
+      const left = await unscheduleMakeup({ tx }, manager(), { creditId: k3.creditId, version: cur.version });
+      await as(tx, owner());
+      return { j2, j3, left, credit3: await credit(tx, k3.creditId), booking: await one<{ status: string }>(tx, sql`select status from room_booking where id = ${bookingId}`) };
+    });
+    expect(out.j2.ok && out.j3.ok).toBe(true);
+    expect(out.left.ok).toBe(true);
+    expect(out.credit3).toMatchObject({ status: "available", scheduled_room_booking_id: null });
+    expect(out.booking.status).toBe("booked");
+  });
+
+  it("joining reads the lesson time after the booking lock: a lesson moved into the past by a transaction holding the lock is refused, not clash-checked at the old time (#553)", async () => {
+    const pool = createDb(process.env.DATABASE_URL!, { max: 3 });
+    let fx: Fx | null = null;
+    try {
+      fx = await setup(pool, 2, 3);
+      const f = fx;
+      const mover = withTenant(
+        owner(),
+        async (tx) => {
+          await tx.execute(sql`update room_booking set starts_at = now() - interval '3 hours', ends_at = now() - interval '2 hours' where id = ${f.bookingId}`);
+          await tx.execute(sql`select pg_sleep(0.5)`); // hold the booking lock while the joiner starts
+        },
+        pool.db,
+      );
+      await new Promise((r) => setTimeout(r, 150));
+      const joined = await withTenant(manager(), (tx) => schedule(tx, manager(), f.cases[1], { kind: "shared", roomBookingId: f.bookingId }), pool.db);
+      await mover;
+      expect(joined).toMatchObject({ ok: false, error: { code: "makeup.session_not_open" } });
+    } finally {
+      await cleanup(fx);
+      await pool.close();
+    }
+  });
+
   it("sales of the branch can join a shared lesson", async () => {
     const out = await rolledBack(async (tx) => {
       const k1 = await newCase(tx, { branchId: B1 });

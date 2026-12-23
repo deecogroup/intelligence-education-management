@@ -399,6 +399,8 @@ async function syncHeadCount(deps: MakeupSchedulingDeps, ctx: PermissionContext,
   // Counted in a new statement after the lock, so it sees every credit booked or released by a transaction that held the lock before.
   const count = (await bookedCount(tx, ctx, bookingId)) + joining;
   if (count === 0) return ok({ capacity: b.capacity, count });
+  // Leaving is always allowed (#553): a room made smaller than the head count later must not trap the students in it.
+  if (joining === 0 && count > b.capacity) return ok({ capacity: b.capacity, count });
   if (count > b.capacity) return fail("room_bookings.over_capacity", { fields: { peopleCount: "room_bookings.over_capacity" }, meta: { capacity: b.capacity }, details: { capacity: b.capacity } });
   const head = Math.max(1, count);
   if (head === b.peopleCount) return ok({ capacity: b.capacity, count });
@@ -563,11 +565,14 @@ export async function scheduleMakeup(deps: MakeupSchedulingDeps, ctx: Permission
     sessionId = row.id;
   } else if (input.target.kind === "shared") {
     // A separate lesson someone else booked (defaults row 313): the same room, teacher and time, in the credit's branch.
+    // The booking row is locked by this read (#553), so the time, status and teacher used for the clash check below are
+    // read after the lock and cannot change before the join is saved (a change of the booking waits for this transaction).
     if (credit.enrolmentStatus !== "active") return fail("makeup.enrolment_ended");
     const [row] = (await tx.execute(sql`
       select b.branch_id::text as "branchId", b.status, b.purpose, b.teacher_id::text as "teacherId", b.starts_at as "startsAt", b.ends_at as "endsAt"
         from room_booking b
-       where b.tenant_id = ${ctx.tenantId}::uuid and b.id = ${input.target.roomBookingId}::uuid`)) as unknown as {
+       where b.tenant_id = ${ctx.tenantId}::uuid and b.id = ${input.target.roomBookingId}::uuid
+         for update of b`)) as unknown as {
       branchId: string;
       status: string;
       purpose: string;
