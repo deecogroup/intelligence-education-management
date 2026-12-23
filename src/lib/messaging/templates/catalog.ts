@@ -240,7 +240,7 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     i18nKey: "scheduleChange",
     name: "Thay đổi lịch học",
     trigger:
-      "Schedule changes one staff member made within the combining window (moved, cancelled, added, room, teacher or substitute) that concern the student (#139; one message per student and notice).",
+      "Schedule changes one staff member made within the combining window (moved, cancelled, added, room, teacher or substitute) that concern the student (#139; one message per student and notice), or a class save that staff asked to announce (teacher, room, weekly timetable or start date, #399; its own message).",
     relatedType: "schedule_notice",
     audience: "guardian_or_student",
     params: ["loi_chao", "ten_hoc_vien", "ten_lop", "gio", "ngay", "thay_doi", "lien_ket", "ten_trung_tam"],
@@ -257,6 +257,7 @@ export const MESSAGE_TEMPLATE_SOURCES = [
       SMS_NO_LINK,
       "One text for every kind of change (moved, cancelled, added, room, teacher or substitute): the worker fills {thay_doi} with a short phrase for the first changed session by kind, and {gio} {ngay} with that session's time (the new time; the old one for a cancelled session, which has no new time). The phrase ends with \"và N buổi khác\" when the message covers more sessions. Times are never used unconditionally for the old or the new side: a cancelled session has no new time and an added one no old time (value_missing otherwise).",
       "The room name ({phong}) and the count of further sessions ({so_thay_doi_khac}) are available to a center's own text but not used here: a room is empty for a cancelled session, and a count of 0 would read badly without conditional text.",
+      "A class save (#399) uses the same text: {gio} {ngay} are the first lesson to come the change applies to, and {thay_doi} is \"đổi phòng học từ buổi này\", \"đổi giáo viên từ buổi này\", \"theo lịch học hằng tuần mới\", \"theo ngày khai giảng mới\" or, for more than one of these, \"đổi thông tin lớp từ buổi này\". {phong} is empty then: a center's own text for this message should not use it.",
       "The teacher's name is never in the message (a substitute is only \"đổi giáo viên\"); the family sees the details on the portal timetable.",
       "Wording checked by ux-content: polite, one sentence per change, glossary terms (Hủy, Dời, Buổi học thêm, Phòng học, Giáo viên). Phrases stay under the 30-character ZNS limit; with more sessions the suffix is dropped when the phrase would not fit (the first change is still named).",
     ],

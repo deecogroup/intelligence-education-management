@@ -13,6 +13,7 @@ import { buildSeedTenants } from "../../scripts/db/seed-data.mts";
 import { endEnrolment } from "./end-enrolment";
 import { DOWN_0165, REAPPLY_0165, ROLLBACK_0165, UP_0165 } from "./rollback-0165";
 import { DOWN_0167, REAPPLY_0167, ROLLBACK_0167, UP_0167 } from "./rollback-0167";
+import { REAPPLY_0168, ROLLBACK_0168 } from "./rollback-0168";
 
 const [A] = buildSeedTenants();
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -172,8 +173,8 @@ describe("rollback of 0167 (drizzle/down/0167_enrolment_end_date_writes.sql)", (
   });
 
   it("is chained newest first", () => {
-    expect(ROLLBACK_0167).toBe(DOWN_0167);
-    expect(REAPPLY_0167).toBe(UP_0167);
+    expect(ROLLBACK_0167).toBe(`${ROLLBACK_0168}\n${DOWN_0167}`);
+    expect(REAPPLY_0167).toBe(`${UP_0167}\n${REAPPLY_0168}`);
     expect(ROLLBACK_0165).toBe(`${ROLLBACK_0167}\n${DOWN_0165}`);
     expect(REAPPLY_0165).toBe(`${UP_0165}\n${REAPPLY_0167}`);
   });

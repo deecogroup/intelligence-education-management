@@ -9,6 +9,8 @@
 //   session as it now is), then the lessons are linked again and planned_end_date follows.
 // - Taught sessions, sessions with attendance and cancelled ones are never moved or cancelled
 //   (409); a stale version is `conflict.stale`; a finished or cancelled class is closed.
+// - A cancel, or a move to another local day, undoes the session's booked make-ups and trials (#399;
+//   the database does it, ./session-guests.ts); the preview and the save name those guests.
 // - Clashes (#100) are checked on the session the save creates or changes, with #100's override
 //   rules (`classes.clashes`, `classes.clash_override_not_allowed`).
 import { randomUUID } from "node:crypto";
@@ -28,6 +30,7 @@ import {
   teacher,
   type ClassSessionStatus,
   type ScheduleChangeKind,
+  type ScheduleChangePatternSlot,
   type ScheduleChangeReasonCode,
   type Tx,
 } from "@/db";
@@ -39,6 +42,9 @@ import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { getTenantSettings } from "@/lib/settings";
 import { CLASS_CHANGE_HISTORY_LIMIT } from "./history-limit";
 import { relinkClassLessons } from "./lessons";
+import { samePattern, toHhMm } from "./pattern";
+import { listSessionGuests, settleSessionGuests } from "./session-guests";
+import type { ClassNoticeField, SessionGuest } from "./session-guests-types";
 import { replacementSlot, toLocal, type PlanSlot } from "./plan";
 import {
   auditClashOverride,
@@ -63,9 +69,24 @@ export type SessionChangeSaved = SessionRef & {
   status: "moved" | "cancelled" | "scheduled";
   clashWarnings: Clash[];
   plannedEndDate: string | null;
+  /** #399: one-day guests of the session as they ended up; staff call the families. Empty for a same-day change and an added session. */
+  guests: SessionGuest[];
 };
-export type SessionChangePreview = ClashReport & { replacement: { startsAt: string; endsAt: string } | null; timeZone: string };
+/** `guests` (#399): whose bookings the save would undo (`released`), or who keeps the place although the lesson goes (`kept`). */
+export type SessionChangePreview = ClashReport & { replacement: { startsAt: string; endsAt: string } | null; timeZone: string; guests: SessionGuest[] };
 export type ScheduleChangeValues = { startsAt: string; endsAt: string; roomId: string | null; teacherId: string | null };
+/** Kind `class_update` (#399): the class before and after one save, and whether the families are told. */
+export type ClassUpdateValues = { startDate: string; slots: ScheduleChangePatternSlot[]; roomId: string | null; teacherId: string | null };
+export type ClassUpdateView = {
+  /** What the save changed (never empty). */
+  fields: ClassNoticeField[];
+  previous: ClassUpdateValues;
+  next: ClassUpdateValues;
+  /** "Đã thông báo" / "Chưa thông báo". */
+  notified: boolean;
+  /** Enrolled students whose family had agreed to messages at the save; null when not notified. */
+  studentCount: number | null;
+};
 export type ScheduleChangeView = {
   id: string;
   classId: string;
@@ -78,6 +99,8 @@ export type ScheduleChangeView = {
   replacesChangeId: string | null;
   changedBy: string | null;
   changedAt: string;
+  /** Kind `class_update` only (then `classSessionId`, `previous` and `next` are null); null for a session's change. */
+  classUpdate: ClassUpdateView | null;
 };
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -679,6 +702,8 @@ export async function moveSession(deps: ClassDeps, ctx: PermissionContext, raw: 
   if (gate.failure) return gate.failure;
   const { cls, session } = r;
   const w = { ctx, request: deps.request };
+  // The class row is locked, and bookings take that lock: nobody is added between this read and the write.
+  const guestsBefore = await guestsOf(tx, ctx, r);
 
   try {
     return ok(
@@ -687,6 +712,7 @@ export async function moveSession(deps: ClassDeps, ctx: PermissionContext, raw: 
         await relinkClassLessons(sp, cls.id);
         const plannedEndDate = await updatePlannedEnd(sp, ctx, cls.id);
         await auditClashOverride(sp, gate, cls, "session_moved", deps.request);
+        const guests = await settleSessionGuests(sp, w, guestsBefore, () => cls.branchId, "session_moved");
         return {
           id: session.id,
           sequenceNo: session.sequenceNo,
@@ -697,6 +723,7 @@ export async function moveSession(deps: ClassDeps, ctx: PermissionContext, raw: 
           status: "moved" as const,
           clashWarnings: gate.warnings,
           plannedEndDate,
+          guests,
         };
       }),
     );
@@ -725,6 +752,8 @@ export async function cancelSession(
   if (gate.failure) return gate.failure;
   const { cls, session } = r;
   const w = { ctx, request: deps.request };
+  // The class row is locked, and bookings take that lock: nobody is added between this read and the write.
+  const guestsBefore = await guestsOf(tx, ctx, r);
 
   try {
     return ok(
@@ -746,6 +775,7 @@ export async function cancelSession(
         await relinkClassLessons(sp, cls.id);
         const plannedEndDate = await updatePlannedEnd(sp, ctx, cls.id);
         if (replacement) await auditClashOverride(sp, gate, cls, "session_added", deps.request);
+        const guests = await settleSessionGuests(sp, w, guestsBefore, () => cls.branchId, "session_cancelled");
         return {
           id: session.id,
           sequenceNo: session.sequenceNo,
@@ -756,6 +786,7 @@ export async function cancelSession(
           status: "cancelled" as const,
           clashWarnings: gate.warnings,
           plannedEndDate,
+          guests,
           replacement,
         };
       }),
@@ -789,12 +820,25 @@ export async function addSession(deps: ClassDeps, ctx: PermissionContext, raw: u
         await relinkClassLessons(sp, cls.id);
         const plannedEndDate = await updatePlannedEnd(sp, ctx, cls.id);
         await auditClashOverride(sp, gate, cls, "session_added", deps.request);
-        return { ...ref(added), version: added.version, changeId, status: "scheduled" as const, clashWarnings: gate.warnings, plannedEndDate };
+        return { ...ref(added), version: added.version, changeId, status: "scheduled" as const, clashWarnings: gate.warnings, plannedEndDate, guests: [] };
       }),
     );
   } catch (e) {
     return writeFailure(tx, ctx, e, r.draft);
   }
+}
+
+// -------------------------------------------------------------------------------------------
+// Guests (#399)
+
+/** The one-day guests a move or cancel concerns: none when the session stays on its local day (the bookings stay). */
+async function guestsOf(tx: Tx, ctx: PermissionContext, r: Resolved): Promise<SessionGuest[]> {
+  if (r.action === "add") return [];
+  if (r.action === "move") {
+    const timeZone = await tenantTimeZone(tx, ctx.tenantId);
+    if (toLocal(r.session.startsAt, timeZone).date === toLocal(r.startsAt, timeZone).date) return [];
+  }
+  return listSessionGuests(tx, ctx, { sessionIds: [r.session.id] });
 }
 
 // -------------------------------------------------------------------------------------------
@@ -827,6 +871,7 @@ export async function previewSessionChange(tx: Tx, ctx: PermissionContext, raw: 
   const r = resolved.data;
   const timeZone = await tenantTimeZone(tx, ctx.tenantId);
   const replacement = r.action === "cancel" && r.replacement ? { startsAt: iso(r.replacement.startsAt), endsAt: iso(r.replacement.endsAt) } : null;
+  const guests = await guestsOf(tx, ctx, r);
   if (!r.draft) {
     const s = await getTenantSettings(tx, ["schedule.travel_buffer_minutes", "schedule.clash_override_roles"]);
     return ok({
@@ -837,9 +882,10 @@ export async function previewSessionChange(tx: Tx, ctx: PermissionContext, raw: 
       travelBufferMinutes: s["schedule.travel_buffer_minutes"],
       replacement,
       timeZone,
+      guests,
     });
   }
-  return ok({ ...(await checkClashes(tx, ctx, r.draft)), replacement, timeZone });
+  return ok({ ...(await checkClashes(tx, ctx, r.draft)), replacement, timeZone, guests });
 }
 
 const listQuery = z.strictObject({
@@ -894,15 +940,36 @@ export async function listScheduleChanges(tx: Tx, ctx: PermissionContext, q: unk
     replacesChangeId: r.replacesChangeId,
     changedBy: r.changedBy,
     changedAt: iso(r.changedAt),
+    classUpdate: classUpdateOf(r),
   }));
 }
 
+/** The `class_update` part of a log row (its CHECK keeps the columns together). */
+function classUpdateOf(r: typeof scheduleChange.$inferSelect): ClassUpdateView | null {
+  if (r.kind !== "class_update" || !r.previousStartDate || !r.startDate || !r.previousPattern || !r.pattern) return null;
+  const slots = (list: ScheduleChangePatternSlot[]) => list.map((s) => ({ weekday: s.weekday, startTime: toHhMm(s.startTime), endTime: toHhMm(s.endTime) }));
+  const fields: ClassNoticeField[] = [];
+  if (r.previousTeacherId !== r.teacherId) fields.push("teacherId");
+  if (r.previousRoomId !== r.roomId) fields.push("roomId");
+  if (!samePattern(r.previousPattern, r.pattern)) fields.push("pattern");
+  if (r.previousStartDate !== r.startDate) fields.push("startDate");
+  return {
+    fields,
+    previous: { startDate: r.previousStartDate, slots: slots(r.previousPattern), roomId: r.previousRoomId, teacherId: r.previousTeacherId },
+    next: { startDate: r.startDate, slots: slots(r.pattern), roomId: r.roomId, teacherId: r.teacherId },
+    notified: r.notifyFamilies === true,
+    studentCount: r.notifyStudentCount,
+  };
+}
+
 /** A change of the class history with the room and teacher names resolved (class detail, planners). */
-export type ClassChangeHistoryItem = Omit<ScheduleChangeView, "previous" | "next"> & {
+type WithNames = { roomName: string | null; teacherName: string | null };
+export type ClassChangeHistoryItem = Omit<ScheduleChangeView, "previous" | "next" | "classUpdate"> & {
   /** Who made the change (the staff user's name; null when unknown or the user no longer exists). */
   changedByName: string | null;
-  previous: (ScheduleChangeValues & { roomName: string | null; teacherName: string | null }) | null;
-  next: (ScheduleChangeValues & { roomName: string | null; teacherName: string | null }) | null;
+  previous: (ScheduleChangeValues & WithNames) | null;
+  next: (ScheduleChangeValues & WithNames) | null;
+  classUpdate: (Omit<ClassUpdateView, "previous" | "next"> & { previous: ClassUpdateValues & WithNames; next: ClassUpdateValues & WithNames }) | null;
 };
 
 /** The class's schedule change history, newest first (at most CLASS_CHANGE_HISTORY_LIMIT), with names for rooms, teachers and who changed it. */
@@ -911,14 +978,28 @@ export async function getClassChangeHistory(tx: Tx, ctx: PermissionContext, clas
   const userIds = [...new Set(changes.flatMap((c) => (c.changedBy ? [c.changedBy] : [])))];
   const users = userIds.length ? await tx.select({ id: appUser.id, name: appUser.fullName }).from(appUser).where(and(eq(appUser.tenantId, ctx.tenantId), inArray(appUser.id, userIds))) : [];
   const userName = new Map(users.map((u) => [u.id, u.name]));
-  const ids = (pick: (v: ScheduleChangeValues) => string | null) => [...new Set(changes.flatMap((c) => [c.previous, c.next].flatMap((v) => (v && pick(v) ? [pick(v)!] : []))))];
+  type Refs = { roomId: string | null; teacherId: string | null };
+  const ids = (pick: (v: Refs) => string | null) => [
+    ...new Set(changes.flatMap((c) => [c.previous, c.next, c.classUpdate?.previous ?? null, c.classUpdate?.next ?? null].flatMap((v) => (v && pick(v) ? [pick(v)!] : [])))),
+  ];
   const roomIds = ids((v) => v.roomId);
   const teacherIds = ids((v) => v.teacherId);
   const rooms = roomIds.length ? await tx.select({ id: room.id, name: room.name }).from(room).where(and(eq(room.tenantId, ctx.tenantId), inArray(room.id, roomIds))) : [];
   const teachers = teacherIds.length ? await tx.select({ id: teacher.id, name: teacher.fullName }).from(teacher).where(and(eq(teacher.tenantId, ctx.tenantId), inArray(teacher.id, teacherIds))) : [];
   const roomName = new Map(rooms.map((r) => [r.id, r.name]));
   const teacherName = new Map(teachers.map((t) => [t.id, t.name]));
-  const named = (v: ScheduleChangeValues | null) =>
-    v ? { ...v, roomName: v.roomId ? (roomName.get(v.roomId) ?? null) : null, teacherName: v.teacherId ? (teacherName.get(v.teacherId) ?? null) : null } : null;
-  return changes.map((c) => ({ ...c, changedByName: c.changedBy ? (userName.get(c.changedBy) ?? null) : null, previous: named(c.previous), next: named(c.next) })).reverse();
+  const names = <T extends Refs>(v: T): T & WithNames => ({
+    ...v,
+    roomName: v.roomId ? (roomName.get(v.roomId) ?? null) : null,
+    teacherName: v.teacherId ? (teacherName.get(v.teacherId) ?? null) : null,
+  });
+  return changes
+    .map((c) => ({
+      ...c,
+      changedByName: c.changedBy ? (userName.get(c.changedBy) ?? null) : null,
+      previous: c.previous && names(c.previous),
+      next: c.next && names(c.next),
+      classUpdate: c.classUpdate && { ...c.classUpdate, previous: names(c.classUpdate.previous), next: names(c.classUpdate.next) },
+    }))
+    .reverse();
 }

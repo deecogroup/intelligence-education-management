@@ -158,7 +158,7 @@ describe("create", () => {
         audits: await audits(tx, id),
       };
     });
-    expect(seen.created).toEqual({ ok: true, data: { id: expect.any(String), overRoomCapacity: false, clashWarnings: expect.any(Array) } });
+    expect(seen.created).toEqual({ ok: true, data: { id: expect.any(String), overRoomCapacity: false, clashWarnings: expect.any(Array), guests: [], familiesNotified: null } });
     expect(seen.listed).toMatchObject({
       branchId: B1,
       courseId: starters.id,
@@ -425,7 +425,7 @@ describe("edit", () => {
       return { before, saved, after, sessions, audits: await audits(tx, taughtClass.id) };
     });
     expect(seen.before.hasTaughtSessions).toBe(true);
-    expect(seen.saved).toEqual({ ok: true, data: { id: taughtClass.id, overRoomCapacity: true, clashWarnings: expect.any(Array) } });
+    expect(seen.saved).toEqual({ ok: true, data: { id: taughtClass.id, overRoomCapacity: true, clashWarnings: expect.any(Array), guests: [], familiesNotified: false } });
     expect(seen.after).toMatchObject({ name: "Lớp Đổi Tên", maxStudents: 18, minStudents: null, teacherId: T2.id, roomId: roomB1Big.id, version: seen.before.version + 1 });
     const future = seen.sessions.filter((s) => s.future && s.status === "scheduled");
     const taught = seen.sessions.filter((s) => s.status === "taught");
@@ -437,7 +437,7 @@ describe("edit", () => {
     expect(seen.audits.at(-1)).toEqual({
       action: "class.updated",
       branch_id: B1,
-      data: { fields: ["name", "teacherId", "roomId", "maxSize", "minToOpen"], status: seen.before.status, teacherId: T2.id, roomId: roomB1Big.id, appliedFrom: "2026-11-28" },
+      data: { fields: ["name", "teacherId", "roomId", "maxSize", "minToOpen"], status: seen.before.status, teacherId: T2.id, roomId: roomB1Big.id, appliedFrom: "2026-11-28", changeId: expect.any(String), familiesNotified: false },
     });
   });
 
