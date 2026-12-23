@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { SECURITY_HEADERS } from "./src/lib/security-headers";
 
 // Build-time only, for the static design demo on GitHub Pages (ADR 0015): the demo is served under
 // /<repo-name>. Unset in every real deployment, so production builds are unchanged.
@@ -16,6 +17,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pg-boss", "pdfkit"],
   // PDF fonts (ADR 0012) are read from disk at run time: keep them in the standalone output.
   outputFileTracingIncludes: { "/**": ["./assets/fonts/**"] },
+  async headers() {
+    return [{ source: "/:path*", headers: [...SECURITY_HEADERS] }];
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -9,4 +9,5 @@ Written by the `platform-engineer`:
 - `rollback.md` – rolling back a migration, and the down scripts that refuse while data exists
 - `data-export.md` – the owner's data export: what the jobs do, the size cap, a stuck or failed export, the storage file
 - `signin-limits.md` – the per-IP limits on signed-out endpoints across centers: settings and what to do when a shared network hits them
+- `security-review.md` – the security review checklist (OWASP, auth, sessions, CSRF, uploads, SSRF, secrets, minors' data) with status, evidence and findings
 - `overview-load-time.md` – load time of the owner overview pages at pilot size: how to generate fake data and measure, results, and the slow read
