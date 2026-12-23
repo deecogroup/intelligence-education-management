@@ -29,13 +29,14 @@ const COPY = {
   // ---- items 1 and 2: calendar
   calTitle: "Lịch tuần theo giáo viên",
   calSub: "Chi nhánh 1 · Tuần 21/12/2026 – 27/12/2026",
+  noItemsDay: "Không có buổi học nào.",
   teacherCol: "Giáo viên",
   days: ["Thứ 2 21/12", "Thứ 3 22/12", "Thứ 4 23/12", "Thứ 5 24/12", "Thứ 6 25/12"],
   leave: "Nghỉ",
   busy: "Bận",
   allDay: "Cả ngày",
   allDayRange: "00:00–24:00",
-  noLeaveNote: "Lịch nghỉ của giáo viên không hiển thị với vai trò của bạn.",
+  noLeaveNote: "Giờ dạy hoặc giờ nghỉ của giáo viên ở chi nhánh khác chỉ hiện là “Bận”. Lịch nghỉ của giáo viên tại chi nhánh này không hiện ở đây, hãy hỏi quản lý chi nhánh hoặc nhân sự trước khi xếp lịch.",
   roleOwner: "Người xem: Quản lý chi nhánh 1 (Mẫu)",
   roleSales: "Người xem: Nhân viên tư vấn (Mẫu)",
   roleAccountant: "Người xem: Kế toán (Mẫu)",
@@ -62,10 +63,8 @@ const COPY = {
   fRoom: "Phòng học",
   fRoomValue: "Phòng 101 (12 chỗ)",
   warnRoomMax: "Sĩ số tối đa lớn hơn sức chứa phòng ({room} chỗ). Lớp vẫn được lưu nhưng chỉ nhận tối đa {room} học viên.",
-  warnRoomCount: "Có {count} học viên, nhiều hơn sức chứa phòng ({room} chỗ).",
+  warnRoomCount: "Lớp đã có {count} học viên, nhiều hơn sức chứa phòng ({room} chỗ). Phòng không đổi nên vẫn lưu được; hãy cân nhắc đổi phòng hoặc chuyển bớt học viên.",
   warnMerged: "{name} chỉ có {room} chỗ, ít hơn sĩ số tối đa ({max}) và ít hơn số học viên hiện có ({count}). Lớp vẫn được lưu nhưng chỉ nhận tối đa {room} học viên. Hãy cân nhắc đổi phòng hoặc chuyển bớt học viên.",
-  reasonLabel: "Lý do vẫn lưu lớp",
-  reasonValue: "Chọn lý do",
   save: "Lưu thay đổi",
   back: "Quay lại",
 };
@@ -125,10 +124,21 @@ function calendar(opts: { rows: { name: string; cells: Blk[][] }[]; note?: strin
     blocks
       .map((b) => `<div class="lf-blk lf-${b.kind}"><span class="lf-when">${esc(b.when)}</span>${b.text ? `<span>${esc(b.text)}</span>` : ""}</div>`)
       .join("");
+  // Phone (below 640 px): one list per day, like the real screen below md.
+  const list = COPY.days
+    .map((d, i) => {
+      const entries = opts.rows.flatMap((r) => r.cells[i].map((b) => ({ r, b })));
+      const inner = entries.length
+        ? `<ul>${entries.map(({ r, b }) => `<li><span class="small muted">${esc(r.name)}</span><div class="lf-blk lf-${b.kind}"><span class="lf-when">${esc(b.when)}</span>${b.text ? `<span>${esc(b.text)}</span>` : ""}</div></li>`).join("")}</ul>`
+        : `<p class="small muted">${esc(COPY.noItemsDay)}</p>`;
+      return `<li><h3>${esc(d)}</h3>${inner}</li>`;
+    })
+    .join("");
   const body = opts.rows
     .map((r) => `<tr><th scope="row">${esc(r.name)}</th>${r.cells.map((c) => `<td>${cell(c)}</td>`).join("")}</tr>`)
     .join("");
   return `<section class="card" aria-label="${esc(COPY.calTitle)}"><div class="card-h"><h2>${esc(COPY.calTitle)}</h2><p class="small muted">${esc(COPY.calSub)}</p></div>
+<ol class="lf-list">${list}</ol>
 <div class="lf-scroll"><table class="lf-cal"><thead><tr><th scope="col">${esc(COPY.teacherCol)}</th>${COPY.days.map((d) => `<th scope="col">${esc(d)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
 ${opts.note ? `<p class="small muted lf-note">${esc(opts.note)}</p>` : ""}</section>`;
 }
@@ -188,7 +198,7 @@ function makeup(ctx: Ctx, after: boolean): string {
       ? `<span class="lf-meta"><span>${esc(fmt(COPY.sharedCourse, { course: s.course }))}</span><span>${esc(fmt(COPY.sharedLevel, { level: s.level }))}</span><span class="chip ${s.same ? "chip-granted" : "chip-warn"}">${esc(s.same ? COPY.sharedSameCourse : COPY.sharedOtherCourse)}</span></span>`
       : "";
     return `<label class="opt sn-opt lf-shared"><input type="radio" name="shared"${i === 0 ? " checked" : ""}><span><strong>${esc(s.when)}</strong>
-<span class="small muted lf-seats">${esc(fmt(COPY.sharedSeats, s))}</span>${extra}</span></label>`;
+<span class="small muted lf-seats">${esc(fmt(COPY.sharedSeats, { left: s.left, taken: s.taken, capacity: s.capacity }))}</span>${extra}</span></label>`;
   }).join("");
   const body = `${tag(after)}
 <div class="stack-sm"><h1>${esc(COPY.mkTitle)}</h1><p class="small muted">${esc(COPY.mkSub)}</p></div>
@@ -213,7 +223,7 @@ function classForm(ctx: Ctx, after: boolean): string {
 <div class="sn-slots"><div class="field"><span class="label">${esc(COPY.fMax)}</span><span class="input sn-val">${v.max}</span></div>
 <div class="field"><span class="label">${esc(COPY.fMin)}</span><span class="input sn-val">6</span></div></div>
 ${warns}
-<div class="field"><span class="label">${esc(COPY.reasonLabel)}</span><span class="input sn-val muted">${esc(COPY.reasonValue)}</span></div></div></section>
+</div></section>
 <div class="sn-actions"><a class="btn" href="${self(ctx)}">${esc(COPY.back)}</a><a class="btn btn-primary" href="${self(ctx)}">${esc(COPY.save)}</a></div>`;
   return shell(ctx, COPY.formTitle, "Lớp học", COPY.roleOwner, body);
 }

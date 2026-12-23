@@ -53,4 +53,8 @@ describe("leftover screens design pages (#553)", () => {
     expect(html("class-form-before").match(/notice notice-warn/g)).toHaveLength(2);
     expect(html("class-form-after").match(/notice notice-warn/g)).toHaveLength(1);
   });
+
+  it("the class form adds no reason field (the app only warns and saves)", () => {
+    for (const id of ["class-form-before", "class-form-after"]) expect(html(id)).not.toContain("Lý do");
+  });
 });
