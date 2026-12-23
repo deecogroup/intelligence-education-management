@@ -33,7 +33,7 @@ export type RenderValues = {
   portalAccountId: string | null;
   /** 0043: the session the portal lesson page takes (lesson_report_ready, homework_reminder), else null. */
   classSessionId: string | null;
-  /** 0133 (schedule_change): kind of the first changed session: moved, cancelled, added, room or teacher; else null. */
+  /** 0133 (schedule_change): kind of the first changed session: moved, cancelled, added, room or teacher; 0166: class_room, class_teacher, class_schedule, class_start or class_several for a class save; else null. */
   changeKind: string | null;
   /** How many sessions the message covers (the first one is described); null for other types. */
   changeCount: number | null;
@@ -111,6 +111,17 @@ export function changePhrase(kind: string | null, count: number | null, oldDate:
     case "teacher":
       base = "đổi giáo viên";
       break;
+    // A class save (0166, #399): {gio} {ngay} are the first lesson it applies to. One item, no "và N buổi khác".
+    case "class_room":
+      return "đổi phòng học từ buổi này";
+    case "class_teacher":
+      return "đổi giáo viên từ buổi này";
+    case "class_schedule":
+      return "theo lịch học hằng tuần mới";
+    case "class_start":
+      return "theo ngày khai giảng mới";
+    case "class_several":
+      return "đổi thông tin lớp từ buổi này";
     default:
       return null;
   }

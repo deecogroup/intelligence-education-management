@@ -70,6 +70,7 @@ import {
   OVERRIDE_REASON_CODES,
   CLASH_OVERRIDE_REASON_CODES,
   CLASH_OVERRIDE_VIA,
+  TRIAL_RELEASE_CAUSES,
   OVERRIDABLE_CLASH_KINDS,
   SESSION_FLAG_PROBLEMS,
   SESSION_ADDED_KINDS,
@@ -462,6 +463,10 @@ export const AUDIT_METADATA_SCHEMAS = {
     roomId: z.uuid().nullable(),
     /** First local date from which future sessions took the new teacher or room. */
     appliedFrom: DATE,
+    /** #399: the `class_update` log row, when the teacher, room, timetable or start date changed. */
+    changeId: z.uuid(),
+    /** #399: the families are told by a message; absent when there was nothing to tell. */
+    familiesNotified: z.boolean(),
   },
   "class.sessions_generated": {
     /** Sessions inserted. */
@@ -1415,6 +1420,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     studentId: z.uuid(),
     trialOn: DATE,
     startsAt: INSTANT,
+    /** #399: released with its lesson (moved, cancelled, re-planned); absent when cancelled by hand. */
+    cause: z.enum(TRIAL_RELEASE_CAUSES),
   },
   // Review, approval and export (#143, migration 0097): restricted as pay. Never the adjustment's
   // note ("note" is a forbidden key token; the text stays on the line), names or line contents.

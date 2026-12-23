@@ -341,6 +341,41 @@ export const TENANT_SETTINGS = {
     db: null,
     default: true,
   },
+  /**
+   * Defaults row 414 (#399): whether "tell the families" is ticked by default on the class form when
+   * the room, the timetable or start date, or the teacher changes. The person saving decides each
+   * time; several changes at once: ticked only when each of them is. Read by the app only.
+   */
+  "messaging.class_notice_room": {
+    kind: "boolean",
+    group: "messages",
+    defaultsRow: 414,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [399],
+    db: null,
+    default: true,
+  },
+  "messaging.class_notice_schedule": {
+    kind: "boolean",
+    group: "messages",
+    defaultsRow: 414,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [399],
+    db: null,
+    default: true,
+  },
+  "messaging.class_notice_teacher": {
+    kind: "boolean",
+    group: "messages",
+    defaultsRow: 414,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [399],
+    db: null,
+    default: false,
+  },
 
   // ----- Tuition --------------------------------------------------------------------------------
   /** Defaults row 4: an instalment is overdue 3 days after its due date. */

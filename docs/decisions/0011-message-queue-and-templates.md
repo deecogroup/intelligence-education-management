@@ -487,6 +487,13 @@ a told notice (beyond the horizon then) is later described from the state after 
   earlier ones except through the portal timetable. Rare (it needs a failure and a second burst
   inside the retry period); accepted for the pilot. The message log shows the failed message and
   staff can retry it by hand (§3e), which is the remedy. Follow-up #399 item 2.
+- **Class saves (#399 item 7, `0166`).** The same mechanism carries a change of the whole class
+  (room, teacher, weekly timetable, start date): one log row without a session, gathered only when
+  staff ticked "tell the families", into its own notice per person and class
+  (`schedule_notice.class_id`). Rejected: one log row per coming session (dozens of rows for one save, a
+  wrong "N other sessions" count, and nothing to point at when a new timetable deletes the
+  sessions). Same message type, so consent, quiet hours and approval are unchanged. Contract:
+  `architecture.md` §4 "Migrated: session guests and class change notices".
 
 ### 3e. The message log and the retry by hand (amendment for #131)
 

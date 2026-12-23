@@ -1,6 +1,7 @@
 // Closure re-plan (issue #102): wire types shared by the service, the Server Actions and the
 // dialogs. No server code here, so client components may import them. Contract:
 // docs/specs/architecture.md section 4 "Migrated: closure re-plan".
+import type { SessionGuest } from "@/features/classes/session-guests-types";
 import type { SessionFlagProblem } from "@/lib/audit/actions";
 
 /** Sessions per confirm (the preview lists the same first 200). */
@@ -64,6 +65,8 @@ export type ClosureReplanResult = {
   classes: { classId: string; plannedEndDate: string | null; flaggedSessionIds: string[] }[];
   /** Affected sessions still on the closure after this batch. */
   remaining: number;
+  /** #399: one-day guests of the cancelled sessions; staff call the families of the released ones. */
+  guests: SessionGuest[];
 };
 
 export type ClosureRestorePreview = {
@@ -92,4 +95,6 @@ export type ClosureRestoreResult = {
   flagged: number;
   skipped: { id: string; reason: SkipReason }[];
   classes: { classId: string; plannedEndDate: string | null; flaggedSessionIds: string[] }[];
+  /** #399: one-day guests of replacement sessions moved back to another day. */
+  guests: SessionGuest[];
 };

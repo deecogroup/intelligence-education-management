@@ -90,7 +90,7 @@ export function ImpactDialog({ holidayId, onClose }: { holidayId: string; onClos
     if (!preview) return;
     setBusy(true);
     setError(null);
-    const total: ClosureReplanResult = { cancelled: 0, replaced: 0, flagged: 0, noSlot: 0, skipped: [], classes: [], remaining: 0 };
+    const total: ClosureReplanResult = { cancelled: 0, replaced: 0, flagged: 0, noSlot: 0, skipped: [], classes: [], remaining: 0, guests: [] };
     let current: ClosureReplanPreview | null = preview;
     try {
       while (current && current.classes.length > 0) {
@@ -104,6 +104,7 @@ export function ImpactDialog({ holidayId, onClose }: { holidayId: string; onClos
         total.flagged += r.data.flagged;
         total.noSlot += r.data.noSlot;
         total.skipped.push(...r.data.skipped);
+        total.guests.push(...r.data.guests);
         total.remaining = r.data.remaining;
         // No progress (everything skipped): stop instead of asking again.
         current = r.data.remaining > 0 && r.data.cancelled > 0 ? await load() : null;

@@ -86,6 +86,7 @@ const change = (id: string, kind: ClassChangeHistoryItem["kind"], over: Partial<
   changedBy: null,
   changedByName: null,
   changedAt: "2027-03-01T03:00:00.000Z",
+  classUpdate: null,
   ...over,
 });
 const values = { startsAt: "2027-03-08T11:00:00.000Z", endsAt: "2027-03-08T12:30:00.000Z", roomId: ROOM, teacherId: TEACHER, roomName: "Phòng 101", teacherName: "Giáo Viên Mẫu" };
@@ -166,6 +167,13 @@ describe("session editor entry points (#101)", () => {
     expect(out).toContain("Từ Giáo Viên Thay (mẫu)");
     expect(out).toContain("Sang Không có giáo viên dạy thay");
     expect(out).not.toContain("kind.substitute");
+  });
+
+  it("lists a class save (#399) as a change of the class, not of a removed session", () => {
+    const out = render({ sessionEditor: options, history: [change("8", "class_update", { classSessionId: null })] });
+    expect(out).toContain('data-change="class_update"');
+    expect(out).toContain("Sửa thông tin lớp");
+    expect(out).not.toContain("Đã xóa");
   });
 
   it("says there is no change yet for an empty history", () => {

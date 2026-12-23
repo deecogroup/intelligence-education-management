@@ -19,6 +19,7 @@ import type { StaffContext } from "@/lib/auth/session";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { REAPPLY_0163, ROLLBACK_0163, UP_0163, DOWN_0163 } from "./rollback-0163";
 import { DOWN_0164, REAPPLY_0164, ROLLBACK_0164, UP_0164 } from "./rollback-0164";
+import { REAPPLY_0166, ROLLBACK_0166 } from "./rollback-0166";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -331,8 +332,8 @@ describe("rollback of 0164 (drizzle/down/0164_cancel_closure_link.sql)", () => {
   });
 
   it("is chained newest first", () => {
-    expect(ROLLBACK_0164).toBe(DOWN_0164);
-    expect(REAPPLY_0164).toBe(UP_0164);
+    expect(ROLLBACK_0164).toBe(`${ROLLBACK_0166}\n${DOWN_0164}`);
+    expect(REAPPLY_0164).toBe(`${UP_0164}\n${REAPPLY_0166}`);
     expect(ROLLBACK_0163).toBe(`${ROLLBACK_0164}\n${DOWN_0163}`);
     expect(REAPPLY_0163).toBe(`${UP_0163}\n${REAPPLY_0164}`);
   });

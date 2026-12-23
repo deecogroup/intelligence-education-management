@@ -2352,7 +2352,8 @@
           "cancelled": "Hủy buổi học",
           "added": "Thêm buổi học",
           "replacement": "Buổi học thêm vào cuối lịch",
-          "substitute": "Đổi giáo viên dạy thay"
+          "substitute": "Đổi giáo viên dạy thay",
+          "class_update": "Sửa thông tin lớp"
         },
         "from": "Từ {value}",
         "to": "Sang {value}",
@@ -3728,6 +3729,18 @@
       "class_change_enabled": {
         "label": "Báo cho phụ huynh khi học viên chuyển lớp",
         "help": "Khi nhân viên chuyển học viên sang lớp khác, phụ huynh nhận một tin nhắn nêu lớp cũ, lớp mới và buổi học đầu tiên của lớp mới. Chỉ gửi khi đã có đồng ý nhận tin. Nhân viên vẫn có thể bỏ chọn gửi tin cho từng lần chuyển lớp."
+      },
+      "class_notice_room": {
+        "label": "Chọn sẵn “Thông báo cho phụ huynh/học viên” khi đổi phòng học của lớp",
+        "help": "Khi sửa lớp và đổi phòng học, ô thông báo được chọn sẵn. Người sửa lớp vẫn chọn lại được cho từng lần lưu. Chỉ gửi cho người đã đồng ý nhận tin."
+      },
+      "class_notice_schedule": {
+        "label": "Chọn sẵn “Thông báo cho phụ huynh/học viên” khi đổi lịch học hằng tuần hoặc ngày khai giảng",
+        "help": "Khi sửa lớp và đổi lịch học hằng tuần hoặc ngày khai giảng, ô thông báo được chọn sẵn. Người sửa lớp vẫn chọn lại được cho từng lần lưu. Chỉ gửi cho người đã đồng ý nhận tin."
+      },
+      "class_notice_teacher": {
+        "label": "Chọn sẵn “Thông báo cho phụ huynh/học viên” khi đổi giáo viên của lớp",
+        "help": "Mặc định không chọn sẵn, vì nên gọi điện giải thích với phụ huynh trước khi gửi tin nhắn. Người sửa lớp vẫn chọn lại được cho từng lần lưu."
       }
     },
     "payments": {

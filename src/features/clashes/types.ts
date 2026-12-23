@@ -1,6 +1,7 @@
 // Clash checks (issue #100): wire types shared by the service, the class service and the clash
 // panel. No server code here, so client components may import them. Contract:
 // docs/specs/architecture.md section 4 "Migrated: clash checks".
+import type { ClassNoticePreview, SessionGuest } from "@/features/classes/session-guests-types";
 import type { RoomBookingPurpose, RoomClashItem } from "@/features/room-bookings/types";
 
 /** A class plan has at most this many sessions to check; more is `validation.invalid`. */
@@ -106,6 +107,10 @@ export type ClassClashPreview = ClashReport & {
   plannedEndDate: string | null;
   /** The tenant's zone, for the local times of the panel. */
   timeZone: string;
+  /** Edit of the timetable or start date (#399): the one-day guests whose bookings the save undoes; else empty. */
+  guests: SessionGuest[];
+  /** Edit (#399): the "tell the families" box; null for a new class. */
+  notice: ClassNoticePreview | null;
 };
 
 /** Details of a `classes.clashes` refusal. */

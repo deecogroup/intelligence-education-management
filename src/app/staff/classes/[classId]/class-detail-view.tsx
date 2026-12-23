@@ -581,7 +581,8 @@ function ChangeHistory({ history, sessions, timeZone }: { history: ClassChangeHi
         {c.next && <span className="tabular-nums">{tk("to", { value: value(c.next) })}</span>}
       </div>
     );
-  const sessionNo = (c: ClassChangeHistoryItem) => number(c.classSessionId) ?? tk("removedSession");
+  // A class save (#399) is about the class, not a session. What changed and "Đã thông báo" come with the screen work.
+  const sessionNo = (c: ClassChangeHistoryItem) => (c.kind === "class_update" ? "—" : (number(c.classSessionId) ?? tk("removedSession")));
   return (
     <Section title={tk("title")} testId="class-change-history">
       {history.length === 0 ? (

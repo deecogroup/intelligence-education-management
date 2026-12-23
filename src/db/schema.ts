@@ -3937,9 +3937,11 @@ export const substitution = pgTable(
 /**
  * What a one-off schedule change did (#101): `replacement` is the session added for a cancelled one;
  * `substitute` (#106, migration 0115): the session's substitute was assigned, changed or removed
- * (`previous_teacher_id` = the substitute before, `teacher_id` = the substitute after, NULL = none).
+ * (`previous_teacher_id` = the substitute before, `teacher_id` = the substitute after, NULL = none);
+ * `class_update` (#399, migration 0166): a class save changed the class teacher, room, weekly
+ * timetable or start date. One row per save, about the class and never a session.
  */
-export const SCHEDULE_CHANGE_KINDS = ["moved", "cancelled", "added", "replacement", "substitute"] as const;
+export const SCHEDULE_CHANGE_KINDS = ["moved", "cancelled", "added", "replacement", "substitute", "class_update"] as const;
 export type ScheduleChangeKind = (typeof SCHEDULE_CHANGE_KINDS)[number];
 /** Why a session was cancelled (required) or moved or added (optional), #101. Codes; labels in the i18n files. */
 export const MANUAL_SCHEDULE_CHANGE_REASON_CODES = [
@@ -3957,6 +3959,8 @@ export const MANUAL_SCHEDULE_CHANGE_REASON_CODES = [
  */
 export const SCHEDULE_CHANGE_REASON_CODES = [...MANUAL_SCHEDULE_CHANGE_REASON_CODES, "closure_removed"] as const;
 export type ScheduleChangeReasonCode = (typeof SCHEDULE_CHANGE_REASON_CODES)[number];
+/** One weekly slot as a `class_update` row keeps it (0166): ISO weekday, local `HH:mm`; ordered by weekday, start. */
+export type ScheduleChangePatternSlot = { weekday: number; startTime: string; endTime: string };
 
 
 /**
@@ -3979,7 +3983,7 @@ export const scheduleChange = pgTable(
       .references(() => tenant.id, { onDelete: "cascade" }),
     branchId: uuid("branch_id").notNull(),
     classId: uuid("class_id").notNull(),
-    /** NOT NULL on insert (guard); NULL once the session is deleted by a regeneration. */
+    /** NOT NULL on insert (guard); NULL once the session is deleted by a regeneration. Always NULL for `class_update`. */
     classSessionId: uuid("class_session_id"),
     kind: text("kind").$type<ScheduleChangeKind>().notNull(),
     previousStartsAt: timestamp("previous_starts_at", { withTimezone: true }),
@@ -4005,6 +4009,19 @@ export const scheduleChange = pgTable(
      * restore offer comes after the delete). Checked on insert by schedule_change_holiday_guard.
      */
     holidayId: uuid("holiday_id"),
+    /**
+     * Kind `class_update` only (0166, #399), NULL for every other kind: the class's start date and
+     * weekly timetable before and after the save (room and teacher use the columns above). Snapshots,
+     * checked on insert against the class as it now is.
+     */
+    previousStartDate: date("previous_start_date"),
+    startDate: date("start_date"),
+    previousPattern: jsonb("previous_pattern").$type<ScheduleChangePatternSlot[]>(),
+    pattern: jsonb("pattern").$type<ScheduleChangePatternSlot[]>(),
+    /** Kind `class_update`: staff asked to tell the families and the system could (the "Đã thông báo" mark). */
+    notifyFamilies: boolean("notify_families"),
+    /** With `notify_families`: enrolled students whose family had agreed to messages when the class was saved. */
+    notifyStudentCount: integer("notify_student_count"),
   },
   (t) => [
     unique("schedule_change_tenant_id_id_key").on(t.tenantId, t.id),
@@ -4064,10 +4081,26 @@ export const scheduleChange = pgTable(
                                   and ${t.teacherId} is null and ${t.reasonCode} is not null
             when 'substitute' then ${t.previousStartsAt} is null and ${t.startsAt} is not null and ${t.previousRoomId} is null
                                    and ${t.previousTeacherId} is distinct from ${t.teacherId}
+            when 'class_update' then ${t.previousStartsAt} is null and ${t.startsAt} is null and ${t.classSessionId} is null
+                                     and ${t.reasonCode} is null and ${t.reasonNote} is null
             else ${t.previousStartsAt} is null and ${t.startsAt} is not null and ${t.previousRoomId} is null
                  and ${t.previousTeacherId} is null
           end
           and (${t.kind} = 'replacement') = (${t.replacesChangeId} is not null)`,
+    ),
+    // class_update (0166): both states in full, and something differs; the other kinds have none of it.
+    check(
+      "schedule_change_class_update_check",
+      sql`case when ${t.kind} = 'class_update'
+            then ${t.previousStartDate} is not null and ${t.startDate} is not null
+                 and coalesce(jsonb_typeof(${t.previousPattern}) = 'array', false) and coalesce(jsonb_typeof(${t.pattern}) = 'array', false)
+                 and ${t.notifyFamilies} is not null
+                 and (${t.notifyStudentCount} is null or (${t.notifyFamilies} and ${t.notifyStudentCount} >= 0))
+                 and (${t.previousRoomId} is distinct from ${t.roomId} or ${t.previousTeacherId} is distinct from ${t.teacherId}
+                      or ${t.previousStartDate} <> ${t.startDate} or ${t.previousPattern} <> ${t.pattern})
+            else ${t.previousStartDate} is null and ${t.startDate} is null and ${t.previousPattern} is null and ${t.pattern} is null
+                 and ${t.notifyFamilies} is null and ${t.notifyStudentCount} is null
+          end`,
     ),
     check("schedule_change_holiday_check", sql`${t.holidayId} is null or (${t.kind} = 'cancelled' and ${t.reasonCode} is not distinct from 'center_closed')`),
   ],
@@ -4091,6 +4124,12 @@ export const scheduleNotice = pgTable(
       .notNull()
       .references(() => tenant.id, { onDelete: "cascade" }),
     branchId: uuid("branch_id").notNull(),
+    /**
+     * Set for a notice about a class (its `class_update` rows, 0166, #399); NULL for one about
+     * sessions. The two never mix: a class save gives its own message, and "a later notice carries
+     * an unsent earlier one" compares notices of the same class, or of sessions, only.
+     */
+    classId: uuid("class_id"),
     /** Who made the changes (schedule_change.changed_by); NULL when unknown or the login was deleted. */
     changedBy: uuid("changed_by"),
     /** The first change's `changed_at`. */
@@ -4114,6 +4153,12 @@ export const scheduleNotice = pgTable(
       columns: [t.tenantId, t.changedBy],
       foreignColumns: [appUser.tenantId, appUser.id],
     }).onDelete("set null"),
+    foreignKey({
+      name: "schedule_notice_class_fk",
+      columns: [t.tenantId, t.classId, t.branchId],
+      foreignColumns: [schoolClass.tenantId, schoolClass.id, schoolClass.branchId],
+    }).onDelete("cascade"),
+    index("schedule_notice_tenant_class_formed_idx").on(t.tenantId, t.classId, t.formedAt).where(sql`${t.classId} is not null`),
     // The worker's "a later notice of this branch" and "notices before this one" reads.
     index("schedule_notice_tenant_branch_formed_idx").on(t.tenantId, t.branchId, t.formedAt),
     index("schedule_notice_tenant_changed_by_idx").on(t.tenantId, t.changedBy).where(sql`${t.changedBy} is not null`),
