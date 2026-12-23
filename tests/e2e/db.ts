@@ -3996,6 +3996,39 @@ export async function clearRenewalsOfStudents(t: SeedCenter, studentIds: string[
   );
 }
 
+/**
+ * Removes the enrolments of a run (every enrolment in `courseId`, then every enrolment of `studentIds`) together
+ * with their renewal rows, renewal tasks and audit entries, in ONE transaction that holds the renewal sync lock
+ * (#588). The renewal sync is tenant-wide and other workers run it (renewal specs call it from their fixtures);
+ * with the clear-up and the delete in two transactions a sync that ran in between gave a renewal to the
+ * enrolment being removed ("renewed" by the run's new enrolment, or "due" for a course ending soon) and the
+ * delete failed with renewal_renewed_enrolment_fk / renewal_enrolment_fk.
+ */
+export async function removeEnrolmentsWithRenewals(t: SeedCenter, input: { courseId?: string; studentIds: string[] }): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove renewal rows (see .env.example)");
+  await withRlsLifted(
+    ownerUrl,
+    ["follow_up_task", "audit_log", "renewal", "enrolment"],
+    async (q) => {
+      const byCourse = input.courseId ? ((await q`select id from enrolment where tenant_id = ${t.id} and course_id = ${input.courseId}`) as unknown as { id: string }[]).map((r) => r.id) : [];
+      const byStudent = input.studentIds.length > 0 ? ((await q`select id from enrolment where tenant_id = ${t.id} and student_id in ${q(input.studentIds)}`) as unknown as { id: string }[]).map((r) => r.id) : [];
+      const enrolments = [...new Set([...byCourse, ...byStudent])];
+      if (enrolments.length === 0) return;
+      const renewals = ((await q`select id from renewal where tenant_id = ${t.id} and (enrolment_id in ${q(enrolments)} or renewed_enrolment_id in ${q(enrolments)})`) as unknown as { id: string }[]).map((r) => r.id);
+      const tasks = ((await q`select id from follow_up_task where tenant_id = ${t.id} and enrolment_id in ${q(enrolments)} and kind = 'renewal'`) as unknown as { id: string }[]).map((r) => r.id);
+      const ids = [...renewals, ...tasks];
+      await q`delete from audit_log where tenant_id = ${t.id} and (data->>'enrolmentId' in ${q(enrolments)} ${ids.length ? q`or entity_id in ${q(ids)}` : q``})`;
+      await q`delete from follow_up_task where tenant_id = ${t.id} and enrolment_id in ${q(enrolments)} and kind = 'renewal'`;
+      await q`delete from renewal where tenant_id = ${t.id} and (enrolment_id in ${q(enrolments)} or renewed_enrolment_id in ${q(enrolments)})`;
+      if (byCourse.length > 0) await q`delete from enrolment where tenant_id = ${t.id} and id in ${q(byCourse)}`;
+      const rest = byStudent.filter((id) => !byCourse.includes(id));
+      if (rest.length > 0) await q`delete from enrolment where tenant_id = ${t.id} and id in ${q(rest)}`;
+    },
+    { renewalSyncOf: t.id },
+  );
+}
+
 // ===== Renewal reminder preview (issue #128 AC3) ===================================================
 
 /**
