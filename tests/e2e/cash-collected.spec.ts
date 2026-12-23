@@ -150,39 +150,33 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
     await expect(page.locator('[data-testid^="cash-bar-net-"]')).toHaveCount(0);
     expect(await page.getByTestId("cash-chart").locator('[data-provisional="true"]').count()).toBeGreaterThanOrEqual(1);
     await expect(page.getByTestId("cash-chart").getByText("Tháng hiện tại chưa kết thúc")).toHaveCount(1);
-    // The charts equal the cards and the folded table, to the dong. The page reads its figures with one statement
-    // each (READ COMMITTED), so a payment that another worker's spec records between two of them makes one render
-    // differ from the next by that payment (#588; the phone and desktop runs share the center). Each attempt
-    // is a fresh render; a figure that never adds up still fails once the attempts run out.
-    // The app fix in #594 will remove this toPass.
-    await expect(async () => {
-      await page.goto(reportUrl(baseURL));
-      await expect(page.locator('[data-testid^="cash-bar-collected-"]')).toHaveCount(6);
-      const sumBars = async (series: string) => {
-        const labels = await page.locator(`[data-testid^="cash-bar-${series}-"]`).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-        return labels.reduce((n, l) => n + amountOf(l), 0);
-      };
-      const kpi = (key: string) => tileValue(page, key);
-      expect(await sumBars("collected")).toBe(await kpi("collected"));
-      if ((await page.locator('[data-testid^="cash-bar-refund-"]').count()) > 0) expect(await sumBars("refund")).toBe(await kpi("refund"));
-      expect(await kpi("net")).toBe((await kpi("collected")) - (await kpi("refund")));
-      const methods = await Promise.all(["cash", "bank_transfer", "card", "other"].map(async (m) => amountOf(await page.getByTestId(`cash-method-${m}`).getAttribute("aria-label"))));
-      if ((await kpi("collected")) > 0) {
-        expect(methods.reduce((a, b) => a + b, 0)).toBe(await kpi("collected"));
-      }
-      await page.getByTestId("cash-data").locator("summary").click();
-      if (isDesktop(info)) {
-        expect(digits(await page.getByTestId("cash-total-row-cash").getByTestId("cash-total-collected").textContent())).toBe(await kpi("collected"));
-        expect(digits(await page.getByTestId("cash-total-row-refunds").getByTestId("cash-total-net").textContent())).toBe(await kpi("net"));
-      } else {
-        await expect(page.getByTestId("cash-cards-cash").first()).toBeVisible();
-      }
-      // Courses add up to cash too (every payment sits on one enrolment).
-      if ((await kpi("collected")) > 0) {
-        const courses = await page.locator('[data-testid^="cash-course-"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-        expect(courses.reduce((n, l) => n + amountOf(l), 0)).toBe(await kpi("collected"));
-      }
-    }).toPass({ timeout: 15_000 });
+    // The charts equal the cards and the folded table, to the dong.
+    await page.goto(reportUrl(baseURL));
+    await expect(page.locator('[data-testid^="cash-bar-collected-"]')).toHaveCount(6);
+    const sumBars = async (series: string) => {
+      const labels = await page.locator(`[data-testid^="cash-bar-${series}-"]`).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      return labels.reduce((n, l) => n + amountOf(l), 0);
+    };
+    const kpi = (key: string) => tileValue(page, key);
+    expect(await sumBars("collected")).toBe(await kpi("collected"));
+    if ((await page.locator('[data-testid^="cash-bar-refund-"]').count()) > 0) expect(await sumBars("refund")).toBe(await kpi("refund"));
+    expect(await kpi("net")).toBe((await kpi("collected")) - (await kpi("refund")));
+    const methods = await Promise.all(["cash", "bank_transfer", "card", "other"].map(async (m) => amountOf(await page.getByTestId(`cash-method-${m}`).getAttribute("aria-label"))));
+    if ((await kpi("collected")) > 0) {
+      expect(methods.reduce((a, b) => a + b, 0)).toBe(await kpi("collected"));
+    }
+    await page.getByTestId("cash-data").locator("summary").click();
+    if (isDesktop(info)) {
+      expect(digits(await page.getByTestId("cash-total-row-cash").getByTestId("cash-total-collected").textContent())).toBe(await kpi("collected"));
+      expect(digits(await page.getByTestId("cash-total-row-refunds").getByTestId("cash-total-net").textContent())).toBe(await kpi("net"));
+    } else {
+      await expect(page.getByTestId("cash-cards-cash").first()).toBeVisible();
+    }
+    // Courses add up to cash too (every payment sits on one enrolment).
+    if ((await kpi("collected")) > 0) {
+      const courses = await page.locator('[data-testid^="cash-course-"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      expect(courses.reduce((n, l) => n + amountOf(l), 0)).toBe(await kpi("collected"));
+    }
     // Branch comparison only for a reader of more than one branch.
     await expect(page.getByTestId("cash-chart-branches")).toHaveCount(branchCount(role) > 1 ? 1 : 0);
     await noOverflow(page);

@@ -60,6 +60,28 @@ export async function withTenantSnapshot<T>(
   );
 }
 
+/**
+ * withTenantSnapshot() without READ ONLY: one REPEATABLE READ transaction that may also write.
+ * For a read that must be consistent across statements and also writes its audit entry in the same
+ * transaction (the cash report's Excel export, #594). Under REPEATABLE READ a write that meets a row
+ * changed by a concurrent commit fails with a serialization error (40001); the audit insert only adds
+ * rows, so that does not happen there. Use withTenantSnapshot() when nothing is written.
+ */
+export async function withTenantSnapshotWrite<T>(
+  ctx: RequestContext,
+  fn: (tx: Tx) => Promise<T>,
+  db: Db = getDb(),
+): Promise<T> {
+  contextSettings(ctx);
+  return db.transaction(
+    async (tx) => {
+      await setRequestContext(tx, ctx);
+      return fn(tx);
+    },
+    { isolationLevel: "repeatable read", accessMode: "read write" },
+  );
+}
+
 /** The tenant of a job is not active (suspended, closed or unknown): the job must not run. */
 export class TenantNotActiveError extends Error {
   constructor(readonly tenantId: string) {

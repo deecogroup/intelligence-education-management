@@ -1,5 +1,5 @@
 // Public database API for application code.
-export { withTenant, withTenantSnapshot, withSystemActor, TenantNotActiveError } from "./tenant";
+export { withTenant, withTenantSnapshot, withTenantSnapshotWrite, withSystemActor, TenantNotActiveError } from "./tenant";
 export { resolveTenantBySubdomain, type ResolvedTenant } from "./resolve-tenant";
 export {
   ACTOR_TYPES,

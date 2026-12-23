@@ -1,5 +1,7 @@
 // "Cash collected, refunds, transfers and pauses" report (issue #167) end to end as the APP role
-// with fake data. Every case runs in a rolled-back transaction; nothing is committed.
+// with fake data. Every case runs in a rolled-back transaction, except the #594 block at the end:
+// it commits a few payments (with their students, enrolments and prices) through a second connection
+// and removes every committed row again over the owner connection when the file is done.
 // * Who (AC5): owner, branch manager and accountant of the named branches; sales, HR and teachers
 //   ForbiddenError before any query; a manager naming another branch is refused.
 // * Cash (AC1, AC4): per month, branch and method equals an independent sum of the payment rows
@@ -11,10 +13,11 @@
 import { randomUUID } from "node:crypto";
 import { strFromU8, unzipSync } from "fflate";
 import { sql } from "drizzle-orm";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
-import { setRequestContext, withTenant } from "@/db/tenant";
+import { setRequestContext, withTenant, withTenantSnapshot, withTenantSnapshotWrite } from "@/db/tenant";
 import { makeCashExportLabels } from "@/features/finance-reports/cash-labels";
 import { buildCashFile, getCashReport, getCashTotals } from "@/features/finance-reports/cash-service";
 import type { StaffContext } from "@/lib/auth/session";
@@ -338,5 +341,134 @@ describe("getCashTotals (the previous-period read)", () => {
         expect(totals).toEqual({ from: FROM, to: TO, total: full.total });
       });
     }
+  });
+});
+
+// A payment committed while a report is being read (#594). The report reads its totals and its
+// course breakdown in separate statements; under READ COMMITTED the second sees the new payment and
+// the first does not. Under one REPEATABLE READ snapshot both agree. The payment is committed (a
+// second connection), in a month no other case reads, with fake data.
+describe("cash report under a concurrent payment (#594)", () => {
+  const MONTH = "2025-06";
+  const owner = ctx("owner");
+  const q = { branchIds: [B1], from: MONTH, to: MONTH };
+  const committedStudents: string[] = [];
+  let counters: { branch_id: string; year: number; next_number: number }[] = [];
+  const ownerSql = () => postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+  const FORCED = ["commission_accrual_job", "receipt", "payment", "receipt_counter", "enrolment_price", "enrolment", "student"];
+
+  beforeAll(async () => {
+    // Read through the app role in tenant context: the owner role has FORCE RLS and no tenant, so it would see no rows.
+    counters = await withTenant(
+      owner,
+      async (tx) => (await rows<{ branch_id: string; year: number; next_number: number }>(tx, sql`select branch_id::text as branch_id, year, next_number from receipt_counter where tenant_id = ${A.id}`)).map((x) => ({ branch_id: x.branch_id, year: Number(x.year), next_number: Number(x.next_number) })),
+      app.db,
+    );
+    expect(counters.length).toBeGreaterThan(0);
+  });
+
+  /** Removes every row the committed payments created, then puts the receipt counters back as they were. */
+  afterAll(async () => {
+    const s = ownerSql();
+    try {
+      await s.begin(async (tx) => {
+        for (const t of FORCED) await tx.unsafe(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`);
+        if (committedStudents.length > 0) {
+          const ids = committedStudents;
+          const enr = (await tx`select id from enrolment where student_id in ${tx(ids)}`).map((x) => x.id as string);
+          const pay = enr.length ? (await tx`select id from payment where enrolment_id in ${tx(enr)}`).map((x) => x.id as string) : [];
+          if (pay.length > 0) {
+            await tx`delete from commission_accrual_job where payment_id in ${tx(pay)}`;
+            await tx`delete from receipt where payment_id in ${tx(pay)}`;
+            await tx`delete from payment where id in ${tx(pay)}`;
+          }
+          if (enr.length > 0) {
+            await tx`delete from enrolment_price where enrolment_id in ${tx(enr)}`;
+            await tx`delete from enrolment where id in ${tx(enr)}`;
+          }
+          await tx`delete from student where id in ${tx(ids)}`;
+        }
+        const keep = counters.map((c) => `('${c.branch_id}'::uuid, ${c.year})`);
+        await tx.unsafe(`delete from receipt_counter where tenant_id = '${A.id}' ${keep.length ? `and (branch_id, year) not in (${keep.join(",")})` : ""}`);
+        for (const c of counters) await tx`update receipt_counter set next_number = ${c.next_number} where tenant_id = ${A.id} and branch_id = ${c.branch_id} and year = ${c.year}`;
+        for (const t of FORCED) await tx.unsafe(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`);
+      });
+    } finally {
+      await s.end({ timeout: 5 });
+    }
+  });
+
+  const bySum = (r: { byCourse: { amountVnd: number }[] }) => r.byCourse.reduce((n, c) => n + c.amountVnd, 0);
+
+  async function commitPayment(amount: number, at: string) {
+    await withTenant(
+      owner,
+      async (tx) => {
+        const e = await enrol(tx, B1);
+        committedStudents.push(e.studentId);
+        await pay(tx, e.enrolmentId, amount, "cash", at);
+      },
+      app.db,
+    );
+  }
+
+  /** Totals first, then (after `between` committed a payment) the report with its breakdown. */
+  async function readWithPaymentBetween(run: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>) {
+    return run(async (tx) => {
+      const first = await getCashTotals(tx, owner, q);
+      await commitPayment(3_000_000, "2025-06-10T09:00:00+07:00");
+      const report = await getCashReport(tx, owner, q);
+      return { totals: first.total.collectedVnd, reportTotal: report.total.collectedVnd, breakdown: bySum(report) };
+    });
+  }
+
+  it("with a snapshot the totals and the breakdown agree, and the new payment shows on the next read", async () => {
+    await commitPayment(1_000_000, "2025-06-05T09:00:00+07:00");
+    const out = await readWithPaymentBetween((fn) => withTenantSnapshot(owner, fn, app.db));
+    expect(out.reportTotal).toBe(out.totals);
+    expect(out.breakdown).toBe(out.totals);
+    const after = await withTenantSnapshot(owner, (tx) => getCashReport(tx, owner, q), app.db);
+    expect(after.total.collectedVnd).toBe(out.totals + 3_000_000);
+    expect(bySum(after)).toBe(after.total.collectedVnd);
+  });
+
+  it("without one (READ COMMITTED) the two reads differ, so the test is meaningful", async () => {
+    const out = await readWithPaymentBetween((fn) => withTenant(owner, fn, app.db));
+    expect(out.reportTotal).toBe(out.totals + 3_000_000);
+    expect(out.totals).not.toBe(out.breakdown);
+  });
+
+  it("the write variant is REPEATABLE READ, read write, in the caller's context, and the same snapshot holds", async () => {
+    // The export commits its audit row, so the transaction is rolled back at the end to leave no finance_report.exported row behind.
+    let out: { iso: string; ro: string; tenant: string; first: number; again: number; bytes: Uint8Array; entries: { branch_id: string; data: Record<string, unknown> }[] } | undefined;
+    await withTenantSnapshotWrite(
+      owner,
+      async (tx) => {
+        const [r] = await rows<{ iso: string; ro: string; tenant: string }>(tx, sql`select current_setting('transaction_isolation') as iso, current_setting('transaction_read_only') as ro, app_current_tenant_id()::text as tenant`);
+        const first = await getCashTotals(tx, owner, q);
+        await commitPayment(2_000_000, "2025-06-12T09:00:00+07:00");
+        const again = await getCashTotals(tx, owner, q);
+        const file = await buildCashFile(tx, owner, q, labels);
+        const entries = await rows<{ branch_id: string; data: Record<string, unknown> }>(tx, sql`select branch_id::text as branch_id, data from audit_log where action = 'finance_report.exported' and data->>'report' = 'cash_collected' and data->>'month' = ${MONTH} and branch_id = ${B1}`);
+        out = { ...r, first: first.total.collectedVnd, again: again.total.collectedVnd, bytes: file.bytes, entries };
+        throw new Rollback();
+      },
+      app.db,
+    ).catch((e) => {
+      if (!(e instanceof Rollback)) throw e;
+    });
+    expect(out).toBeDefined();
+    const o = out!;
+    expect(o).toMatchObject({ iso: "repeatable read", ro: "off", tenant: A.id });
+    // A second read after the concurrent payment still returns the snapshot's figure.
+    expect(o.again).toBe(o.first);
+    // The file holds the snapshot's figure (taken before the payment that committed meanwhile), to the dong.
+    const sheet1 = strFromU8(unzipSync(o.bytes)["xl/worksheets/sheet1.xml"]);
+    expect(sheet1).toContain(`<v>${o.first}</v>`);
+    expect(sheet1).not.toContain(`<v>${o.first + 2_000_000}</v>`);
+    // The export's audit row was written in the same write transaction, and it carries no amounts.
+    expect(o.entries).toHaveLength(1);
+    expect(o.entries[0].data).toMatchObject({ report: "cash_collected", month: MONTH, toMonth: MONTH });
+    expect(Object.keys(o.entries[0].data).some((k) => /vnd/i.test(k))).toBe(false);
   });
 });

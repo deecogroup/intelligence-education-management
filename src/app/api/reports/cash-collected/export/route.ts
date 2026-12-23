@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { withTenant } from "@/db";
+import { withTenant, withTenantSnapshotWrite } from "@/db";
 import { makeCashExportLabels } from "@/features/finance-reports/cash-labels";
 import { parseCashParams } from "@/features/finance-reports/cash-params";
 import { buildCashFile } from "@/features/finance-reports/cash-service";
@@ -37,7 +37,8 @@ export async function GET(request: Request) {
     const t = await getTranslations({ locale: "vi", namespace: "cashReport" });
     const labels = makeCashExportLabels((k, v) => t(k as never, v as never));
     const audit = auditRequestFromHeaders(request.headers);
-    return withTenant(session.ctx, async (tx) => {
+    // One snapshot for every read of the file (the audit entry is written in it, so not READ ONLY).
+    return withTenantSnapshotWrite(session.ctx, async (tx) => {
       const file = await buildCashFile(tx, session.ctx, { branchIds, from: params.from, to: params.to }, labels, audit);
       return new Response(Buffer.from(file.bytes), {
         headers: {
