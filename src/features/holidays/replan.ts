@@ -11,7 +11,7 @@
 //   classes by id, then the sessions by id. A double confirm skips every session and writes nothing.
 // - The write steps are #101's (`writeCancel`, `writeAddedSession`, `writeMove`): session, then its
 //   schedule_change row, then its entry; the summary entry `holiday.sessions_replanned` / `_restored`.
-import { and, asc, eq, gte, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { classPattern, classSession, holiday, schoolClass, scheduleChange, type ClassSessionStatus, type Tx } from "@/db";
@@ -745,6 +745,11 @@ type Candidate = {
  * no live session of the class at that start. The link is not compared with the closure being removed:
  * a session under two overlapping closures is linked to one and comes back with the last of them.
  * `only`: classify exactly these ids.
+ * Last departure (#563): a class + start is offered only when the last time a session of the class left
+ * that start (a `cancelled` or `moved` change with that `previous_starts_at`, highest `seq`, any reason)
+ * was the closure cancel itself. A session restored and then cancelled or moved by hand is not put
+ * back by a later closure removal: nothing is offered and ids sent for it are skipped `not_affected`.
+ * The confirm gets the same answer under its locks, because it calls this again after them.
  */
 async function loadRestore(
   tx: Tx,
@@ -818,7 +823,7 @@ async function loadRestore(
   const classIds = [...new Set(rows.map((r) => r.classId))];
   const first = rows.reduce((m, r) => (r.startsAt < m ? r.startsAt : m), rows[0].startsAt);
   const last = rows.reduce((m, r) => (r.startsAt > m ? r.startsAt : m), rows[0].startsAt);
-  const [closures, live, replacements] = await Promise.all([
+  const [closures, live, replacements, departures] = await Promise.all([
     tx.select({ id: holiday.id, branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate }).from(holiday).where(eq(holiday.tenantId, ctx.tenantId)),
     tx
       .select({ classId: classSession.classId, startsAt: classSession.startsAt })
@@ -852,7 +857,27 @@ async function loadRestore(
           ),
         ),
       ),
+    // The latest departure from each class + start, whatever its reason. A move that only changes room,
+    // teacher or end time also counts, but it leaves the session standing, so `already_back` answers first.
+    tx
+      .selectDistinctOn([scheduleChange.classId, scheduleChange.previousStartsAt], {
+        id: scheduleChange.id,
+        classId: scheduleChange.classId,
+        startsAt: scheduleChange.previousStartsAt,
+      })
+      .from(scheduleChange)
+      .where(
+        and(
+          eq(scheduleChange.tenantId, ctx.tenantId),
+          inArray(scheduleChange.classId, classIds),
+          inArray(scheduleChange.kind, ["cancelled", "moved"]),
+          gte(scheduleChange.previousStartsAt, first),
+          lte(scheduleChange.previousStartsAt, last),
+        ),
+      )
+      .orderBy(asc(scheduleChange.classId), asc(scheduleChange.previousStartsAt), desc(scheduleChange.seq)),
   ]);
+  const lastDeparture = new Map(departures.map((d) => [`${d.classId}|${d.startsAt!.getTime()}`, d.id]));
   const standing = closures.filter((c) => c.id !== opts.ignoreHolidayId);
   const liveAt = new Set(live.map((l) => `${l.classId}|${l.startsAt.getTime()}`));
   const replacementOf = new Map(replacements.map((r) => [r.replacesChangeId, r]));
@@ -868,7 +893,9 @@ async function loadRestore(
             ? "in_past"
             : liveAt.has(slotOf(r))
               ? "already_back"
-              : null;
+              : lastDeparture.get(slotOf(r)) !== r.cancelChangeId
+                ? "not_affected"
+                : null;
     const sent = !asked || asked.has(r.cancelledId);
     reasons.set(slotOf(r), reason ?? (sent ? "already_back" : "not_affected"));
     if (reason && asked && sent) skipped.push({ id: r.cancelledId, reason });
