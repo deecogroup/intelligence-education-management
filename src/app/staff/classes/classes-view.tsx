@@ -22,6 +22,9 @@ import { formatDate } from "@/lib/format/date";
 import { summarize } from "@/features/clashes/rules";
 import type { ClassClashesDetails, ClashOverrideReasonCode } from "@/features/clashes/types";
 import { ClashPanel, useClashLines, type ClashPanelReport } from "./clash-panel";
+import { SessionGuestsResult, SessionGuestsWarning } from "./session-guests-panel";
+import type { ClassNoticeField, ClassNoticePreview, SessionGuest } from "@/features/classes/session-guests-types";
+import type { ClassClashPreview } from "@/features/clashes/types";
 import { createClassAction, previewClassClashesAction, updateClassAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
 import { isHhMm } from "@/lib/format/date-time-input";
@@ -325,7 +328,11 @@ function ClassForm({
   const complete =
     !later && /^\d{4}-\d{2}-\d{2}$/.test(startDate) && !!teacherId && !!roomId && (!!cls || (!!branchId && !!courseId)) && slots.every((x) => isHhMm(x.startTime) && isHhMm(x.endTime));
   const requestKey = complete ? JSON.stringify([cls?.id ?? null, branchId, courseId, startDate, teacherId, roomId, maxStudents, slots.map((x) => [x.weekday, x.startTime, x.endTime])]) : null;
-  const [answer, setAnswer] = useState<{ key: string; report: ClashPanelReport | null } | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; report: ClashPanelReport | null; notice?: ClassNoticePreview | null; guests?: SessionGuest[] } | null>(null);
+  // #399: the box "Thông báo cho phụ huynh/học viên": null until staff touch it (then the center's default applies).
+  const [notifyChoice, setNotifyChoice] = useState<boolean | null>(null);
+  // After a save that undid bookings: the dialog stays open and lists who to contact.
+  const [savedGuests, setSavedGuests] = useState<{ guests: SessionGuest[]; message: string } | null>(null);
   useEffect(() => {
     if (requestKey === null) return;
     let current = true;
@@ -333,13 +340,17 @@ function ClassForm({
       const slotsInput = slots.map(({ weekday, startTime, endTime }) => ({ weekday, startTime, endTime }));
       const common = { startDate, slots: slotsInput, teacherId, roomId, maxStudents };
       let report: ClashPanelReport | null = null;
+      let preview: ClassClashPreview | null = null;
       try {
         const result = await previewClassClashesAction(cls ? { id: cls.id, ...common } : { branchId, courseId, ...common });
-        if (result.ok) report = result.data;
+        if (result.ok) {
+          report = result.data;
+          preview = result.data;
+        }
       } catch {
         report = null;
       }
-      if (current) setAnswer({ key: requestKey, report });
+      if (current) setAnswer({ key: requestKey, report, notice: preview?.notice ?? null, guests: preview?.guests ?? [] });
     }, 400);
     return () => {
       current = false;
@@ -352,6 +363,11 @@ function ClassForm({
   const clashReport = requestKey === null ? null : (answer?.report ?? null);
   const clashLines = useClashLines(clashReport?.timeZone, clashReport?.travelBufferMinutes);
   const clashSummary = clashReport ? summarize(clashReport.clashes, clashReport.canOverride) : null;
+  // #399: the tick box shows only for an edit that changes what families are told about; blocked: shown off, with the reason.
+  const notice = cls && requestKey !== null && answer?.key === requestKey ? (answer.notice ?? null) : null;
+  const showNotice = !!notice && notice.changes.length > 0;
+  const notify = showNotice && notice.available ? (notifyChoice ?? notice.defaultOn) : false;
+  const guests = requestKey !== null && answer?.key === requestKey ? (answer.guests ?? []) : [];
 
   const fieldError = (field: string) => error?.fields?.[field];
   // "Overlaps slot {n}": the earlier slot (1-based) the refused slot overlaps.
@@ -411,7 +427,7 @@ function ClassForm({
       let result: Result<ClassSaved>;
       try {
         result = cls
-          ? await updateClassAction({ ...input, id: cls.id, version: cls.version, status, clashOverride })
+          ? await updateClassAction({ ...input, id: cls.id, version: cls.version, status, clashOverride, notifyFamilies: notify })
           : await createClassAction({ ...input, branchId, courseId, clashOverride, ...(scheduleLater ? { scheduleLater: true } : {}) });
       } catch {
         result = { ok: false, error: { code: "internal" } };
@@ -437,9 +453,11 @@ function ClassForm({
           duration: 15000,
           style: { whiteSpace: "pre-line" },
         });
-      } else toast.success(t("form.saved"));
-      onDone();
+      } else toast.success(result.data.familiesNotified === true ? t("form.savedNotified") : result.data.familiesNotified === false ? t("form.savedNotNotified") : t("form.saved"));
       router.refresh();
+      // Bookings were undone: staff must call these families, so the dialog shows who.
+      if (result.data.guests.length > 0) return setSavedGuests({ guests: result.data.guests, message: t("form.savedTitle") });
+      onDone();
     });
   }
 
@@ -470,6 +488,23 @@ function ClassForm({
       </SelectContent>
     </Select>
   );
+
+  if (savedGuests) {
+    return (
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-testid="class-saved-result">
+        <DialogHeader>
+          <DialogTitle>{savedGuests.message}</DialogTitle>
+          <DialogDescription className="sr-only">{savedGuests.message}</DialogDescription>
+        </DialogHeader>
+        <SessionGuestsResult guests={savedGuests.guests} />
+        <DialogFooter>
+          <Button type="button" onClick={onDone}>
+            {t("form.savedClose")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    );
+  }
 
   return (
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
@@ -510,6 +545,7 @@ function ClassForm({
             "startDate",
             later ? t("form.plannedStartDate") : t("form.startDate"),
             <DateInput id={`${ids}-startDate`} name="startDate" required disabled={locked} value={startDate} onValueChange={(v) => setStartDate(v)} {...invalid("startDate")} />,
+            cls ? (locked ? t("form.patternLocked") : t("form.lockNote")) : undefined,
           )}
         </div>
 
@@ -670,6 +706,45 @@ function ClassForm({
           </p>
         )}
         <ClashPanel failed={requestKey !== null && !checking && answer?.report === null} report={clashReport} checking={checking} reason={reason} onReason={(r) => { setReason(r); setReasonError(false); }} reasonError={reasonError} />
+        {guests.length > 0 && <SessionGuestsWarning guests={guests} action="regenerate" />}
+        {showNotice && (
+          <section className="flex flex-col gap-2 rounded-md border p-3" aria-labelledby={`${ids}-notify-title`} data-testid="class-notice-box">
+            <h3 id={`${ids}-notify-title`} className="text-sm font-medium">
+              {t("form.notifyTitle")}
+            </h3>
+            <label className="flex min-h-touch cursor-pointer items-start gap-3 text-sm md:min-h-0">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-5 shrink-0 accent-primary md:size-4"
+                checked={notify}
+                disabled={!notice.available}
+                onChange={(e) => setNotifyChoice(e.target.checked)}
+                data-testid="class-notify-families"
+              />
+              <span>{t("form.notifyLabel")}</span>
+            </label>
+            {notice.available ? (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  {t("form.notifyBody", {
+                    changes: new Intl.ListFormat("vi", { type: "conjunction" }).format(notice.changes.map((c: ClassNoticeField) => t(`form.notifyChange.${c}`))),
+                    count: notice.studentCount,
+                    consented: notice.consentedCount,
+                  })}
+                </p>
+                {!notice.defaultOn && notice.changes.includes("teacherId") && (
+                  <p role="note" className="text-xs text-muted-foreground">
+                    {t("form.notifyTeacherHint")}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-xs text-muted-foreground" data-testid="class-notify-blocked">
+                {notice.blocked ? t(`form.notifyBlocked.${notice.blocked}`) : null}
+              </p>
+            )}
+          </section>
+        )}
         {cls && (
           <div className="grid gap-4 md:grid-cols-2">
             {cls.status === "planned" || cls.status === "open"

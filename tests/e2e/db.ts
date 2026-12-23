@@ -4662,3 +4662,21 @@ export async function rebookMakeupCredit(t: SeedCenter, creditId: string, sessio
 export async function setClassStatus(t: SeedCenter, classId: string, status: "planned" | "open" | "finished" | "cancelled"): Promise<void> {
   await asOwner(t, (tx) => tx.execute(sql`update class set status = ${status}, version = version + 1 where id = ${classId}`));
 }
+
+/** A trial place (#399) of a lead on the local day of a class session (the owner's context). Removed with the class (deleteTrialFixtures). */
+export async function insertTrialPlace(t: SeedCenter, input: { classId: string; studentId: string; sessionId: string; timeZone?: string }): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on, tag)
+      select ${t.id}, c.branch_id, c.id, null, ${input.studentId}, d, d, 'trial'
+        from class c, (select (starts_at at time zone ${input.timeZone ?? "Asia/Ho_Chi_Minh"})::date as d from class_session where id = ${input.sessionId}) x
+       where c.id = ${input.classId}`);
+  });
+}
+
+/** The status of a make-up credit and whether its session is still set (the owner's context). */
+export async function makeupCreditState(t: SeedCenter, creditId: string): Promise<{ status: string; sessionId: string | null }> {
+  return asOwner(t, async (tx) => {
+    const [r] = (await tx.execute(sql`select status, scheduled_class_session_id::text as "sessionId" from makeup_credit where id = ${creditId}`)) as unknown as { status: string; sessionId: string | null }[];
+    return r;
+  });
+}

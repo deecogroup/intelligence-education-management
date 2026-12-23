@@ -2232,7 +2232,26 @@
       "roomOptional": "Phòng học (chọn sau được)",
       "chooseLater": "Chưa chọn",
       "laterHint": "Có thể để trống đến khi xác nhận mở lớp.",
-      "statusUnscheduledHint": "Lớp chưa xếp lịch chỉ chuyển sang “Đã mở lớp” sau khi xác nhận mở lớp ở tab “Danh sách chờ”."
+      "statusUnscheduledHint": "Lớp chưa xếp lịch chỉ chuyển sang “Đã mở lớp” sau khi xác nhận mở lớp ở tab “Danh sách chờ”.",
+      "notifyTitle": "Thông báo cho phụ huynh/học viên",
+      "notifyLabel": "Thông báo cho phụ huynh/học viên",
+      "notifyBody": "Gửi tin nhắn báo {changes} cho {count} học viên đã ghi danh và phụ huynh của học viên. Chỉ gửi cho người đã đồng ý nhận tin ({consented} học viên).",
+      "notifyChange": {
+        "teacherId": "giáo viên mới",
+        "roomId": "phòng học mới",
+        "pattern": "lịch học hằng tuần mới",
+        "startDate": "ngày khai giảng mới"
+      },
+      "notifyTeacherHint": "Nên gọi điện giải thích với phụ huynh trước, rồi mới đánh dấu ô này để gửi tin nhắn.",
+      "notifyBlocked": {
+        "messages_off": "Tin nhắn lịch học đang tắt nên chưa gửi được thông báo. Vui lòng liên hệ phụ huynh.",
+        "no_lessons": "Lớp không còn buổi học sắp tới nên không có gì để thông báo."
+      },
+      "lockNote": "Chỉ đổi được ngày khai giảng và lịch học hằng tuần khi lớp chưa có buổi học đã dạy hoặc đã điểm danh.",
+      "savedNotified": "Đã lưu lớp học. Tin nhắn thông báo sẽ gửi cho phụ huynh và học viên đã đồng ý nhận tin.",
+      "savedNotNotified": "Đã lưu lớp học. Chưa gửi thông báo cho phụ huynh/học viên.",
+      "savedTitle": "Đã lưu lớp học",
+      "savedClose": "Đóng"
     },
     "clash": {
       "title": "Trùng lịch",
@@ -2361,8 +2380,25 @@
         "valueRoomTeacher": "{date}, {time} · {room} · {teacher}",
         "none": "—",
         "noSubstitute": "Không có giáo viên dạy thay",
-        "removedSession": "Đã xóa"
-      }
+        "removedSession": "Đã xóa",
+        "classUpdate": {
+          "teacherId": "Đổi giáo viên",
+          "roomId": "Đổi phòng học",
+          "pattern": "Đổi lịch học hằng tuần",
+          "startDate": "Đổi ngày khai giảng",
+          "fromTo": "{from} → {to}",
+          "unset": "Chưa chọn",
+          "slot": "{weekday}, {time}",
+          "notified": "Đã thông báo",
+          "notNotified": "Chưa thông báo",
+          "notifiedCount": "Tin nhắn gửi cho {count} học viên và phụ huynh đã đồng ý nhận tin"
+        }
+      },
+      "submitMoveCost": "Dời buổi học và hủy {count} lịch đặt",
+      "submitCancelCost": "Hủy buổi học và hủy {count} lịch đặt",
+      "resultMovedTitle": "Đã dời buổi {n} sang {when}.",
+      "resultCancelledTitle": "Đã hủy buổi {n}.",
+      "resultCancelledReplacement": "Đã hủy buổi {n} và thêm buổi {m} vào cuối lịch."
     },
     "detail": {
       "back": "Danh sách lớp học",
@@ -10281,5 +10317,30 @@
     },
     "accountantOn": "Kế toán đang xem được cảnh báo của chi nhánh mình.",
     "accountantOff": "Kế toán chưa xem được cảnh báo."
+  },
+  "sessionGuests": {
+    "makeup": "Học bù",
+    "trial": "Học thử",
+    "noteMakeup": "Dùng lượt học bù",
+    "noteTrial": "Học viên tiềm năng, đặt lịch học thử",
+    "noteKept": "Còn buổi khác trong ngày nên vẫn giữ chỗ học thử",
+    "warnTitle": "Buổi này có {count} học viên đặt chỗ một ngày",
+    "warnTitleRegenerate": "Thay đổi này ảnh hưởng {count} học viên đặt chỗ một ngày",
+    "action": {
+      "move": "dời buổi học",
+      "cancel": "hủy buổi học",
+      "regenerate": "đổi lịch học của lớp"
+    },
+    "releaseBody": "Khi {action}, các lịch đặt này bị hủy: lượt học bù trở về “Chưa dùng”, chỗ học thử được trả lại.",
+    "keptBody": "Học viên học thử còn buổi khác trong ngày vẫn giữ chỗ. Vui lòng báo cho phụ huynh biết buổi học đổi.",
+    "contact": "Hệ thống không tự gửi tin nhắn cho các học viên này. Vui lòng liên hệ phụ huynh để chọn ngày học mới.",
+    "resultTitle": "Cần liên hệ",
+    "resultBody": "Đã hủy lịch đặt của {count} học viên.",
+    "resultBodyKept": "Các học viên này vẫn giữ chỗ học thử trong ngày.",
+    "resultMakeup": "Lượt học bù đã trở về “Chưa dùng”",
+    "resultTrial": "Đã trả lại chỗ học thử",
+    "scheduleMakeup": "Xếp lịch học bù",
+    "bookTrial": "Đặt lịch học thử",
+    "actionLabel": "{action} cho {name}"
   }
 }

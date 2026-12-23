@@ -169,6 +169,27 @@ describe("session editor entry points (#101)", () => {
     expect(out).not.toContain("kind.substitute");
   });
 
+  it("shows what a class save changed and whether the families were told (#399)", () => {
+    const base = { startDate: "2027-03-01", slots: [{ weekday: 1, startTime: "18:00", endTime: "19:30" }], roomId: ROOM, teacherId: TEACHER, roomName: "Phòng 101", teacherName: "Giáo Viên Mẫu" };
+    const told = change("9", "class_update", {
+      classSessionId: null,
+      classUpdate: { fields: ["roomId", "pattern"], notified: true, studentCount: 10, previous: base, next: { ...base, roomId: null, roomName: "Phòng 203", slots: [{ weekday: 2, startTime: "18:00", endTime: "19:30" }] } },
+    });
+    const untold = change("10", "class_update", {
+      classSessionId: null,
+      classUpdate: { fields: ["teacherId"], notified: false, studentCount: null, previous: base, next: { ...base, teacherName: "Giáo Viên B (Mẫu)" } },
+    });
+    const out = render({ sessionEditor: options, history: [told, untold] });
+    expect(out).toContain("Đổi phòng học");
+    expect(out).toContain("Phòng 101 → Phòng 203");
+    expect(out).toContain("Đổi lịch học hằng tuần");
+    expect(out).toContain("T2, 18:00–19:30 → T3, 18:00–19:30");
+    expect(out).toContain("Đã thông báo");
+    expect(out).toContain("Tin nhắn gửi cho 10 học viên và phụ huynh đã đồng ý nhận tin");
+    expect(out).toContain("Giáo Viên Mẫu → Giáo Viên B (Mẫu)");
+    expect(out).toContain("Chưa thông báo");
+  });
+
   it("lists a class save (#399) as a change of the class, not of a removed session", () => {
     const out = render({ sessionEditor: options, history: [change("8", "class_update", { classSessionId: null })] });
     expect(out).toContain('data-change="class_update"');

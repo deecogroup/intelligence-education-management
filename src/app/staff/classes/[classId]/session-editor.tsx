@@ -16,6 +16,8 @@ import { MANUAL_SCHEDULE_CHANGE_REASON_CODES, type ScheduleChangeReasonCode } fr
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate, formatTimeRange } from "@/lib/format/date";
 import { ClashPanel, type ClashPanelReport } from "../clash-panel";
+import { SessionGuestsResult, SessionGuestsWarning, releasedCount } from "../session-guests-panel";
+import type { SessionGuest } from "@/features/classes/session-guests-types";
 import { addSessionAction, cancelSessionAction, moveSessionAction, previewSessionChangeAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
 import { TimeInput } from "@/components/ui/time-input";
@@ -118,23 +120,27 @@ function EditorForm({
   const questionKey = !ready
     ? null
     : JSON.stringify([kind, session?.id, instants?.startsAt, instants?.endsAt, roomId, teacherId, kind === "cancel" ? addReplacement : null]);
-  const [answer, setAnswer] = useState<{ key: string; report: ClashPanelReport | null; replacement: { startsAt: string; endsAt: string } | null } | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; report: ClashPanelReport | null; replacement: { startsAt: string; endsAt: string } | null; guests: SessionGuest[] } | null>(null);
+  // After a save that undid bookings: the dialog stays open and lists who to contact.
+  const [done, setDone] = useState<{ title: string; guests: SessionGuest[] } | null>(null);
   useEffect(() => {
     if (questionKey === null) return;
     let current = true;
     const timer = setTimeout(async () => {
       let report: ClashPanelReport | null = null;
       let replacement: { startsAt: string; endsAt: string } | null = null;
+      let guests: SessionGuest[] = [];
       try {
         const result = await previewSessionChangeAction({ action: kind, ...questionFields });
         if (result.ok) {
           report = result.data;
           replacement = result.data.replacement;
+          guests = result.data.guests;
         }
       } catch {
         report = null;
       }
-      if (current) setAnswer({ key: questionKey, report, replacement });
+      if (current) setAnswer({ key: questionKey, report, replacement, guests });
     }, 400);
     return () => {
       current = false;
@@ -165,7 +171,7 @@ function EditorForm({
     setError(null);
     const clashOverride = needsOverride && overrideReason ? { reasonCode: overrideReason } : undefined;
     startTransition(async () => {
-      let result: Result<{ replacement?: { sequenceNo: number } | null; sequenceNo: number }>;
+      let result: Result<{ replacement?: { sequenceNo: number } | null; sequenceNo: number; guests?: SessionGuest[] }>;
       try {
         result =
           kind === "move"
@@ -183,19 +189,34 @@ function EditorForm({
             key: questionKey,
             report: { clashes: details.clashes, canOverride: details.canOverride, timeZone: details.timeZone ?? timeZone, travelBufferMinutes: clashReport?.travelBufferMinutes },
             replacement: current?.replacement ?? null,
+            guests: current?.guests ?? [],
           });
         }
         return setError(result.error);
       }
-      toast.success(
+      const message =
         kind === "move"
           ? t("movedDone")
           : kind === "add"
             ? t("addedDone", { n: result.data.sequenceNo })
             : result.data.replacement
               ? t("cancelledReplacement", { n: result.data.replacement.sequenceNo })
-              : t("cancelledDone"),
-      );
+              : t("cancelledDone");
+      const guests = result.data.guests ?? [];
+      if (guests.length > 0 && kind !== "add") {
+        // Staff must call these families: keep the dialog open with the list.
+        const n = session!.sequenceNo;
+        const title =
+          kind === "move"
+            ? t("resultMovedTitle", { n, when: `${formatDate(date)}, ${formatTimeRange(startTime, endTime)}` })
+            : result.data.replacement
+              ? t("resultCancelledReplacement", { n, m: result.data.replacement.sequenceNo })
+              : t("resultCancelledTitle", { n });
+        toast.success(message);
+        setDone({ title, guests });
+        return;
+      }
+      toast.success(message);
       onClose();
     });
   }
@@ -207,7 +228,18 @@ function EditorForm({
   const pastNote = kind !== "cancel" && instants !== null && new Date(instants.startsAt).getTime() <= openedAt;
   const title = kind === "add" ? t("addTitle") : kind === "move" ? t("moveTitle", { n: session!.sequenceNo }) : t("cancelTitle", { n: session!.sequenceNo });
   const description = kind === "add" ? t("addDescription") : kind === "move" ? t("moveDescription") : t("cancelDescription");
-  const submitLabel = kind === "add" ? t("submitAdd") : kind === "move" ? t("submitMove") : t("submitCancel");
+  const guests = current?.guests ?? [];
+  const undone = releasedCount(guests);
+  const submitLabel =
+    kind === "add"
+      ? t("submitAdd")
+      : kind === "move"
+        ? undone > 0
+          ? t("submitMoveCost", { count: undone })
+          : t("submitMove")
+        : undone > 0
+          ? t("submitCancelCost", { count: undone })
+          : t("submitCancel");
   const blocked = !!summary?.blocked || (!!summary?.needsOverride && !summary.canOverride);
 
   const choose = (name: string, label: string, value: string, onChange: (v: string) => void, items: { id: string; label: string }[], none: string) => (
@@ -257,6 +289,23 @@ function EditorForm({
       )}
     </div>
   );
+
+  if (done) {
+    return (
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-testid="session-editor-result" data-kind={kind}>
+        <DialogHeader>
+          <DialogTitle>{done.title}</DialogTitle>
+          <DialogDescription className="sr-only">{done.title}</DialogDescription>
+        </DialogHeader>
+        <SessionGuestsResult guests={done.guests} />
+        <DialogFooter>
+          <Button type="button" onClick={onClose}>
+            {t("close")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    );
+  }
 
   return (
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-testid="session-editor" data-kind={kind}>
@@ -342,6 +391,7 @@ function EditorForm({
             reasonError={overrideError}
           />
         )}
+        {kind !== "add" && <SessionGuestsWarning guests={guests} action={kind} />}
         {error && (!error.fields || Object.keys(error.fields).some((f) => !SHOWN_FIELDS.has(f))) && (
           <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" data-testid="session-editor-error">
             {te(error.code as never)}

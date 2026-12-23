@@ -22,7 +22,7 @@ import type { Result } from "@/lib/errors";
 import { templateValues, type RenderValues } from "@/lib/messaging/queue/values";
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { ROLLBACK_0164, REAPPLY_0164, DOWN_0164, UP_0164 } from "./rollback-0164";
+import { ROLLBACK_0164, DOWN_0164 } from "./rollback-0164";
 import { DOWN_0165, REAPPLY_0165, ROLLBACK_0165, UP_0165 } from "./rollback-0165";
 import { CLEAR_0166, DOWN_0166, REAPPLY_0166, ROLLBACK_0166 } from "./rollback-0166";
 

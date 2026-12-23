@@ -567,8 +567,35 @@ function ChangeHistory({ history, sessions, timeZone }: { history: ClassChangeHi
   };
   // A substitute change (#106) names the substitute before and after; the session itself did not move.
   const substitute = (v: ClassChangeHistoryItem["next"]) => v?.teacherName ?? tk("noSubstitute");
+  // A class save (#399): one line per field that changed, then "Đã thông báo" / "Chưa thông báo".
+  const tc = useTranslations("classes.sessionEditor.history.classUpdate");
+  const tw = useTranslations("classes.weekdayShort");
+  const patternText = (slots: { weekday: number; startTime: string; endTime: string }[]) =>
+    slots.map((x) => tc("slot", { weekday: tw(String(x.weekday) as never), time: formatTimeRange(x.startTime, x.endTime) })).join("; ");
+  const classUpdate = (c: ClassChangeHistoryItem) => {
+    const u = c.classUpdate;
+    if (!u) return <span className="font-medium">{tk("kind.class_update")}</span>;
+    const text = (field: (typeof u.fields)[number], v: typeof u.previous) =>
+      field === "teacherId" ? (v.teacherName ?? tc("unset")) : field === "roomId" ? (v.roomName ?? tc("unset")) : field === "pattern" ? patternText(v.slots) : formatDate(v.startDate);
+    return (
+      <div className="flex flex-col gap-0.5">
+        {u.fields.map((f) => (
+          <div key={f} className="flex flex-col gap-0.5" data-class-update-field={f}>
+            <span className="font-medium">{tc(f)}</span>
+            <span className="tabular-nums">{tc("fromTo", { from: text(f, u.previous), to: text(f, u.next) })}</span>
+          </div>
+        ))}
+        <span className="flex flex-wrap items-center gap-2 pt-1" data-testid="class-update-notified" data-notified={u.notified}>
+          <Badge variant={u.notified ? "success" : "outline"}>{u.notified ? tc("notified") : tc("notNotified")}</Badge>
+          {u.notified && u.studentCount !== null && <span className="text-xs text-muted-foreground">{tc("notifiedCount", { count: u.studentCount })}</span>}
+        </span>
+      </div>
+    );
+  };
   const change = (c: ClassChangeHistoryItem) =>
-    c.kind === "substitute" ? (
+    c.kind === "class_update" ? (
+      classUpdate(c)
+    ) : c.kind === "substitute" ? (
       <div className="flex flex-col gap-0.5">
         <span className="font-medium">{tk("kind.substitute")}</span>
         <span className="text-muted-foreground">{tk("from", { value: substitute(c.previous) })}</span>
@@ -581,7 +608,7 @@ function ChangeHistory({ history, sessions, timeZone }: { history: ClassChangeHi
         {c.next && <span className="tabular-nums">{tk("to", { value: value(c.next) })}</span>}
       </div>
     );
-  // A class save (#399) is about the class, not a session. What changed and "Đã thông báo" come with the screen work.
+  // A class save (#399) is about the class, not a session: no session number.
   const sessionNo = (c: ClassChangeHistoryItem) => (c.kind === "class_update" ? "—" : (number(c.classSessionId) ?? tk("removedSession")));
   return (
     <Section title={tk("title")} testId="class-change-history">

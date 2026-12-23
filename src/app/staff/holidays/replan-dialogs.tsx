@@ -1,5 +1,6 @@
 "use client";
 
+import { SessionGuestsResult } from "@/app/staff/classes/session-guests-panel";
 import { AlertTriangleIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
@@ -137,6 +138,7 @@ export function ImpactDialog({ holidayId, onClose }: { holidayId: string; onClos
             ) : (
               <p>{t("doneClean")}</p>
             )}
+            <SessionGuestsResult guests={result.guests} />
           </div>
         ) : (
           preview &&
@@ -271,6 +273,7 @@ export function RestoreDialog({ scope, ignoreHolidayId, onClose }: { scope: Rest
           <div className="flex flex-col gap-2 text-sm" data-testid="restore-result">
             {result.skipped.length > 0 && <p className="text-muted-foreground">{t("doneSkipped", { count: result.skipped.length })}</p>}
             {result.flagged > 0 ? <p>{t("doneFlagged", { count: result.flagged })}</p> : <p>{tr("doneClean")}</p>}
+            <SessionGuestsResult guests={result.guests} />
           </div>
         ) : (
           preview &&
