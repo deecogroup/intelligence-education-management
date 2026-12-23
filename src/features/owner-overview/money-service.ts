@@ -9,8 +9,8 @@ import type { MoneyFlows } from "./money-model";
 
 // Owner business performance, money section (issue #156; architecture.md §4 "Planned: owner money
 // overview"). No SQL of its own: every figure is read through slice A's functions, which authorize
-// (`finance_reports`) and read as the caller under row security. The page runs these two reads in two
-// parallel withTenant calls (one connection each): the earned months are the slow one.
+// (`finance_reports`) and read as the caller under row security. The page runs these two reads in one
+// read-only REPEATABLE READ snapshot (withTenantSnapshot, #603), one after the other, so the figures agree.
 export { OVERVIEW_TREND_MONTHS };
 
 type Q = { branchIds: string[]; month: string };

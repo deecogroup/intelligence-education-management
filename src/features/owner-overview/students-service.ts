@@ -17,8 +17,8 @@ import type { GrowthFlows, StudentFlows } from "./students-model";
 // resource (student_reports, renewals, leads, sales_dashboard) and reads as the caller under row security. This service
 // authorizes `finance_reports` (the role, then each branch) first, as the money section does, so the page is open to the
 // owner, branch managers and accountants of their branches and refused (403) to sales, HR and teachers before anything
-// is looked up. The page runs `getOverviewEarned` (money-service), `getOverviewStudents` and `getOverviewGrowth` in three
-// parallel withTenant calls. A fixed number of grouped queries whatever the months or branches.
+// is looked up. The page runs `getOverviewEarned` (money-service), `getOverviewStudents` and `getOverviewGrowth` in one
+// withTenantSnapshot (#603). A fixed number of grouped queries whatever the months or branches.
 export { getOverviewEarned };
 
 type Q = { branchIds: string[]; month: string };

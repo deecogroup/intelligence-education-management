@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { DashboardHeader, FilterBar } from "@/components/charts/filter-bar";
 import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
-import { withTenant } from "@/db";
+import { withTenant, withTenantSnapshot } from "@/db";
 import { monthOf } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { buildMoneyOverview } from "@/features/owner-overview/money-model";
@@ -64,11 +64,15 @@ async function OwnerMoneyContent({ searchParams }: Pick<PageProps<"/staff/overvi
   const scope = await getBranchScope();
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
   const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
-  // Two parallel reads (one connection each): the earned months are the slow one; the rest is a fixed number of grouped queries.
-  const [allBranches, earned, flows, alerts] = await Promise.all([
+  // One REPEATABLE READ snapshot for every figure, so earned tuition, cash, refunds, discounts and overdue agree even if
+  // a payment is recorded meanwhile (#603). Sequential: statements share one connection.
+  const [allBranches, [earned, flows], alerts] = await Promise.all([
     listAllowedBranches(session),
-    withTenant(session.ctx, (tx) => getOverviewEarned(tx, session.ctx, { branchIds, month: params.month })),
-    withTenant(session.ctx, (tx) => getOverviewFlows(tx, session.ctx, { branchIds, month: params.month })),
+    withTenantSnapshot(session.ctx, async (tx) => {
+      const e = await getOverviewEarned(tx, session.ctx, { branchIds, month: params.month });
+      const f = await getOverviewFlows(tx, session.ctx, { branchIds, month: params.month });
+      return [e, f] as const;
+    }),
     loadOwnerAlertPanel(session, params.branchId),
   ]);
   const hide = parseMoneyHidden(raw.hide);
