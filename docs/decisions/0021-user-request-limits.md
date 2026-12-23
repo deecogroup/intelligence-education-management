@@ -34,8 +34,10 @@ Option 4, `drizzle/0170_user_request_limit.sql`:
   is admitted, however many requests arrive together; a refused request is not counted, so a block
   ends with its window. Across a window boundary up to twice the maximum can pass; accepted.
 - `admitUserRequest()` / `limitUserRequest()` (`src/lib/auth/user-request-limit.ts`) count in their
-  own short transaction, before the work. Routes that check the role themselves count after that
-  check; the commission and payroll routes, whose service checks it, count before.
+  own short transaction, before the work and after the role check, in every route: a wrong role is always 403 and
+  audited, never 429, and is not counted. Where a service checks the role itself (commission, payroll),
+  the route runs the same check first and the service keeps its own. The import upload checks "may import at
+  all" first; its check of the kind and branch in the form needs the parsed form and so runs after.
 - **Answer:** 429 `{ error: { code: "rate_limited" } }` (ADR `0007`) with its existing text; the data
   export action returns the same code as a `Result`.
 - **Audit:** `request.rate_limited`, entity = the user's own login, metadata = class, maximum and

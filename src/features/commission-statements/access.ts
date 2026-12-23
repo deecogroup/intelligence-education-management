@@ -5,6 +5,7 @@ import type { Tx } from "@/db";
 import {
   allowedBranchIdsFor,
   authorize,
+  ForbiddenError,
   listFilter,
   type ListFilter,
   type PermissionContext,
@@ -26,6 +27,17 @@ export function statementReadScope(ctx: PermissionContext, branchId?: string | n
 
 /** The role check before a statement id is looked up: HR and teachers get 403 whatever the id. */
 export const authorizeStatementRole = (ctx: PermissionContext): ListFilter => listFilter(ctx, "read", "commission_statements");
+
+/**
+ * The check of the month export, for the people who see a whole team: throws ForbiddenError for HR,
+ * teachers and sales (`own` scope), and for a branch the caller does not hold. Shared by the download
+ * route (before the request is counted, ADR 0021) and the service.
+ */
+export function authorizeStatementMonthExport(ctx: PermissionContext, branchId: unknown): void {
+  const branchArg = typeof branchId === "string" ? branchId.toLowerCase() : null;
+  const scope = statementReadScope(ctx, branchArg);
+  if (scope.ownUserId) throw new ForbiddenError({ ctx, action: "read", resource: "commission_statements", branchId: branchArg, reason: "own" });
+}
 
 /** Whether the caller may read this statement. The service answers `not_found` when not (never 403 with details). */
 export function maySeeStatement(ctx: PermissionContext, s: { branchId: string; salesUserId: string; status: string }): boolean {

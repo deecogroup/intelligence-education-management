@@ -22,6 +22,16 @@ describe("heavy signed-in routes are limited per user (AC1)", () => {
     expect(files.filter((r) => !limited(r.source)).map((r) => r.name)).toEqual([]);
   });
 
+  it("the role is checked before the request is counted, so a wrong role is 403 and audited, never 429", () => {
+    const counting = routes.filter((r) => /await limitUserRequest\(/.test(r.source));
+    expect(counting.length).toBeGreaterThanOrEqual(12);
+    const late = counting.filter((r) => {
+      const check = r.source.search(/^\s*authorize\w*\(/m);
+      return check < 0 || check > r.source.indexOf("await limitUserRequest(");
+    });
+    expect(late.map((r) => r.name)).toEqual([]);
+  });
+
   it.each(["import/files", "import/jobs/[jobId]/check", "import/jobs/[jobId]/commit", "import/jobs/[jobId]/undo"])("%s counts the request", (name) => {
     expect(limited(routes.find((r) => r.name === name)!.source)).toBe(true);
   });

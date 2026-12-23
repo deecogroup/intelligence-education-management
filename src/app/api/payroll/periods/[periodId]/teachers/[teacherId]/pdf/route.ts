@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { withTenant } from "@/db";
+import { authorizePayroll } from "@/features/payroll/access";
 import { exportPayStatementPdf } from "@/features/payroll/export-service";
 import { makePayrollExportLabels } from "@/features/payroll/labels";
 import { auditRequestFromHeaders } from "@/lib/audit";
@@ -15,6 +16,8 @@ export async function GET(request: Request, { params }: RouteContext<"/api/payro
   const answer = await handleStaffRoute(request, async () => {
     const session = await requireStaffRoute();
     const { periodId, teacherId } = await params;
+    // Before the counter, so a refused role is always 403 and audited; the service checks again.
+    authorizePayroll(session.ctx, "read");
     const limited = await limitUserRequest(request, session.ctx, "report_download");
     if (limited) return limited;
     const t = await getTranslations({ locale: "vi", namespace: "payroll.export" });

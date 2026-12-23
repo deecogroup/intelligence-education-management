@@ -37,7 +37,7 @@ import {
   type ExportFormat,
   type StatementStatus,
 } from "./form";
-import { authorizeStatementRole, buildableBranchIds, maySeeStatement, salesMaySeeRules, statementReadScope } from "./access";
+import { authorizeStatementMonthExport, authorizeStatementRole, buildableBranchIds, maySeeStatement, salesMaySeeRules, statementReadScope } from "./access";
 import { monthWorkbook, PDF_TYPE, statementWorkbook, XLSX_TYPE, type StatementExportLabels, type StatementFile } from "./export";
 import { renderStatementPdf } from "./pdf";
 
@@ -593,11 +593,7 @@ export async function exportCommissionStatement(
 /** A month of one branch as Excel (not for sales). */
 export async function exportCommissionMonth(deps: CommissionStatementDeps, ctx: PermissionContext, raw: unknown, labels: StatementExportLabels): Promise<Result<StatementFile>> {
   const { tx, request } = deps;
-  const branchRaw = (raw as { branchId?: unknown } | null | undefined)?.branchId;
-  const branchArg = typeof branchRaw === "string" ? branchRaw.toLowerCase() : null;
-  const scope = statementReadScope(ctx, branchArg);
-  // The month export is for the people who see the whole team (sales: 403).
-  if (scope.ownUserId) throw new ForbiddenError({ ctx, action: "read", resource: "commission_statements", branchId: branchArg, reason: "own" });
+  authorizeStatementMonthExport(ctx, (raw as { branchId?: unknown } | null | undefined)?.branchId);
   const parsed = exportMonthSchema.safeParse(raw ?? {});
   if (!parsed.success) return fail("validation.invalid");
   const month = parseMonth(parsed.data.month);
