@@ -18,6 +18,7 @@ import {
 } from "./db";
 import { signIn } from "./sign-in";
 import { contentLoaded } from "./loaded";
+import { expectHydrated } from "./hydrated";
 
 // Overdue list and My tasks (issue #118) on the seeded fake center A, at 375 px and 1280 px.
 // Fake enrolments with an instalment due in 2026-10 (long past): the age filter "Trên 30 ngày"
@@ -183,6 +184,10 @@ test("a manager sees every task of the branch and reassigns within it", async ({
   await expect(c).toHaveCount(1);
   const select = c.getByLabel("Giao cho");
   await expect(select).toBeVisible();
+  // React removes DOM nodes it did not render when it hydrates the select (checked in #588): an option injected
+  // into the server-rendered HTML of a slow, loaded run vanished, and selectOption then waited out the whole
+  // 120 s test timeout for it. Inject only after hydration.
+  await expectHydrated(select);
   await noOverflow(page);
 
   // An assignee the database refuses (an HR user has no tuition role): the i18n message, no change.

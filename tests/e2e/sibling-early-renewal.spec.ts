@@ -5,10 +5,8 @@ import { CENTER_A, centerUrl } from "./center-url";
 import {
   addEnrolmentTo,
   addSharedGuardian,
-  clearRenewalsOfStudents,
   deleteBareStudent,
   deleteCoursesNamed,
-  deleteEnrolmentsInCourse,
   deletePromotionsNamed,
   deleteScheduleFixture,
   detachPromotionCourses,
@@ -20,6 +18,7 @@ import {
   insertScheduleFixture,
   promotionKindOf,
   promotionUse,
+  removeEnrolmentsWithRenewals,
   removeSharedGuardian,
   SEED,
   setPromotionsCombinable,
@@ -84,8 +83,8 @@ test.afterEach(async () => {
   run = undefined;
   if (!r) return;
   // The renewal sync may have opened a renewal for a course ending soon; it points at the new enrolment.
-  await clearRenewalsOfStudents(A, [...r.fixtures.map((f) => f.studentId), ...r.bareStudents]);
-  await deleteEnrolmentsInCourse(A, r.courseId);
+  // The run's enrolments go in one transaction with their renewal rows, under the renewal sync lock (#588).
+  await removeEnrolmentsWithRenewals(A, { courseId: r.courseId, studentIds: [...r.fixtures.map((f) => f.studentId), ...r.bareStudents] });
   for (const id of r.promotionIds) await expirePromotion(A, id).catch(() => undefined);
   await deletePromotionsNamed(A, r.promotionNames);
   await detachPromotionCourses(A, r.courseId);
