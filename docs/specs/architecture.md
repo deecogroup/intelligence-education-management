@@ -10806,10 +10806,10 @@ per `reports.md`). **No migration**: every figure comes from slice A functions t
 are thin read functions added to slice A in this PR (one shared aggregate each, so the finance
 reports and the overview cannot drift). Defaults rows 71, 129, 281-283.
 
-**Decision.** No new SQL function and no snapshot. The heavy part is earned tuition at 13 month
+**Decision.** No new SQL function and no stored snapshot table. The heavy part is earned tuition at 13 month
 ends; `app_earned_tuition_inputs_months` (0103) was measured at about 1.15 s for twelve month ends at
 pilot size (3,036 enrolments, 115,190 attendance marks), so thirteen fit the 2 s target if it is the
-only slow call and runs in parallel with the rest. Cash, refunds and discounts are grouped
+only slow call; it now runs in sequence with the flows read (one connection, see below). Cash, refunds and discounts are grouped
 aggregates on indexed `(tenant_id, branch_id, paid_at | created_at)` paths; overdue reads the stored
 overdue state (0073). If the measurement in the PR misses the target, the next step is the attendance
 lower bound in 0103's scaling note (an architect migration), not a per-page cache.
@@ -10903,8 +10903,11 @@ buildMoneyOverview(input: { month; currentMonth; branches: { id; name }[]; earne
 // MoneyFigures = { earnedVnd, collectedVnd, receivedNotEarnedVnd, outstandingVnd, refundVnd, discountVnd }  (VND integers)
 ```
 
-The page runs `getOverviewEarned` and `getOverviewFlows` in **two parallel `withTenant` calls** (one
-connection each, same `ctx`), plus `listAllowedBranches`; total query count is fixed whatever the
+The page runs `getOverviewEarned` and `getOverviewFlows` in **one `withTenantSnapshot`** (REPEATABLE READ,
+READ ONLY, #603): `getOverviewEarned` then `getOverviewFlows`, one after the other on one connection, so
+both read the same data. `listAllowedBranches` and the alerts panel run alongside it, outside the
+snapshot. The owner alerts panel is read outside the snapshot on purpose: it shows the daily job's stored
+result, not live figures (#607). Total query count is fixed whatever the
 number of months or branches (no N+1, no per-month or per-branch loop over a service). Combined
 figures come from the functions' own totals (earned `totals`, the cash combined row of each month, or the only branch's row when there is one), per branch from
 `byBranch` / branch rows; the model never recomputes a money rule.
@@ -11053,13 +11056,14 @@ buildStudentsOverview(input: { month; currentMonth; branches; students; growth; 
 //   leftByReason (chosen month), leadsBySource (chosen month), salesByBranch (chosen month: revenueVnd, revenueTargetVnd | null, enrolments, enrolmentTarget | null) }
 ```
 
-The page runs **three parallel `withTenant` calls**: `getOverviewEarned` (the slow one, reused from
-#156), `getOverviewStudents`, `getOverviewGrowth`, plus `listAllowedBranches`. Fixed query count
+The page runs **one `withTenantSnapshot`** (REPEATABLE READ, READ ONLY, #603)
+with `getOverviewEarned` (the slow one, reused from #156), `getOverviewStudents`, `getOverviewGrowth`, in
+that order on one connection; `listAllowedBranches` runs alongside it, outside the snapshot. Fixed query count
 whatever the months or branches. Target under 2 s at pilot size, measured in the PR (not CI). Indexes:
 `enrolment_tenant_branch_start_idx`, `student_leaving_tenant_branch_left_at_idx`,
 `renewal_tenant_branch_status_idx`, `lead_tenant_branch_stage_idx`, the commission line indexes. If the
 lead read misses the target, the architect adds `lead (tenant_id, branch_id, created_at)` (next free
-migration number at the time); no snapshot. Measured in #501: the lead read takes about 20 ms, so the
+migration number at the time); no stored snapshot table. Measured in #501: the lead read takes about 20 ms, so the
 index was not added; the slow read was the earned months, fixed in `0160`.
 
 **Screen** (reports.md §1 order; desktop-first, works at 375 px): header and filter bar (branch,
@@ -11383,8 +11387,9 @@ buildTeachingOverview(input: { month; currentMonth; months?: string[]; branches;
 // line, marker, value getter, drill), added to src/components/charts/series-patterns.test.ts.
 ```
 
-The page runs **two parallel `withTenant` calls** (`getOverviewTeaching`, `getOverviewParents`) plus
-`listAllowedBranches`; a fixed number of queries whatever the number of months or branches. Target
+The page runs **one `withTenantSnapshot`** (REPEATABLE READ, READ ONLY, #603)
+with `getOverviewTeaching` then `getOverviewParents` one after the other on one connection; `listAllowedBranches`
+runs alongside it, outside the snapshot; a fixed number of queries whatever the number of months or branches. Target
 under 2 s at pilot size (about 100 classes, 15,000 sessions and 115,000 attendance marks over 13
 months), measured in the PR, not in CI. Indexes used are listed with each function; no other index is
 needed. If the places count misses the target, the next step is an architect migration (an index on
