@@ -130,6 +130,18 @@ describe("proxy(): password reset links (#179)", () => {
   });
 });
 
+describe("proxy(): signed portal links (#79)", () => {
+  beforeEach(() => {
+    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+  });
+
+  it("lets a link through without any cookie and sends Referrer-Policy: no-referrer", async () => {
+    const res = await proxy(request("mau-a.localhost:3000", `/l/${"a".repeat(43)}`));
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+  });
+});
+
 describe("proxy(): staff invitation links (#77)", () => {
   beforeEach(() => {
     mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });

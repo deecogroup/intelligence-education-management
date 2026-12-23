@@ -93,6 +93,21 @@ describe("secret-scan run on a repository never passes silently", () => {
     expect(r.status).toBe(1);
   });
 
+  it("scans a file marked -diff or binary in .gitattributes", () => {
+    writeFileSync(join(dir, ".gitattributes"), "*.dat -diff\n*.bin binary\n");
+    commitAndDelete("a.dat", j("id = AK", "IA", "ABCDEFGHIJKLMNOP\n"));
+    const r = scan();
+    expect(r.stdout).toContain("[aws-access-key]");
+    expect(r.status).toBe(1);
+  });
+
+  it("scans an added line whose content starts with ++", () => {
+    commitAndDelete("a.txt", j("++ id = AK", "IA", "ABCDEFGHIJKLMNOP\n"));
+    const r = scan();
+    expect(r.stdout).toContain("[aws-access-key]");
+    expect(r.status).toBe(1);
+  });
+
   it("still runs when started through a symlinked path", () => {
     commitAndDelete("server.pem", "x");
     symlinkSync(scriptDir, join(dir, "link"));

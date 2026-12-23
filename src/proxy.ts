@@ -16,7 +16,8 @@
 //     session cookie                    -> 307 to /portal/sign-in (requirePortal(), ADR 0010),
 //                                         or 403 if only a staff cookie is set (#44 AC8)
 //   active center, /l/<token> (signed portal link, #79; public, the token is the credential)
-//     with a token of the wrong shape   -> 404; otherwise the request continues
+//     with a token of the wrong shape   -> 404; otherwise the request continues with
+//                                         Referrer-Policy: no-referrer
 //   active center, /login/reset/<token> (password reset link, #179; public, the token is the
 //     credential)                       -> the request continues with Referrer-Policy: no-referrer
 //   active center, /login/invite/<token> (staff invitation link, #77): the same
@@ -121,6 +122,8 @@ async function proxyRequest(request: NextRequest, forward: Headers | null) {
         return NextResponse.redirect(new URL(PORTAL_SIGN_IN_PATH, request.url));
       }
       const response = next();
+      // A signed portal link (#79) carries its token in the path: never sent as a Referer.
+      if (linkToken !== null) response.headers.set("Referrer-Policy", "no-referrer");
       // A password reset (#179) or staff invitation (#77) link carries its secret in the path: the browser must not send it
       // as a Referer to anything (the page also sets <meta name="referrer">, belt and braces).
       if (path.startsWith(PASSWORD_RESET_ROUTE) || path.startsWith(STAFF_INVITATION_ROUTE)) response.headers.set("Referrer-Policy", "no-referrer");
