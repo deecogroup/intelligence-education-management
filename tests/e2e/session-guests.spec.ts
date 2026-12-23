@@ -85,8 +85,10 @@ test("moving to another day and cancelling a session name the one-day guests, un
     const base = { branchId: B1.id, courseId: starters.id, teacherId: T1.id, startDate: addDays(todayIn(VN, now), -7) };
     const homeAt = new Date(now.getTime() - 3 * 3_600_000);
     const home = await insertTimetableFixture(A, { ...base, code: `E2E-SG-H${tag(info)}-${stamp}`.slice(0, 30), names: [MAKEUP_NAME], sessions: [{ startsAt: homeAt, endsAt: new Date(homeAt.getTime() + 3_600_000) }] });
-    // The host class: two lessons on different days, 3 and 6 days ahead, at 11:00 UTC (18:00 local).
-    const at = (days: number) => new Date(`${addDays(todayIn(VN, now), days)}T11:00:00.000Z`);
+    // The host class: two lessons on different days, 3 and 6 days ahead, at 07:00 UTC (14:00 local).
+    // 14:00 on purpose: the seeded timetable has teacher 1 teaching at 17:30-19:30 on Mondays, Wednesdays and Fridays,
+    // so an evening slot would clash (and need a manager's reason) on whichever weekday the run happens to fall.
+    const at = (days: number) => new Date(`${addDays(todayIn(VN, now), days)}T07:00:00.000Z`);
     const host = await insertTimetableFixture(A, {
       ...base,
       code: `E2E-SG-C${tag(info)}-${stamp}`.slice(0, 30),
@@ -131,13 +133,13 @@ test("moving to another day and cancelling a session name the one-day guests, un
     await shot(page, info, "move-guests");
     // The same day, another time: nothing is undone.
     await dialog.getByLabel("Ngày học").fill(isoToDmy(toLocal(at(3 + off), VN).date));
-    await dialog.getByLabel("Giờ bắt đầu").fill("19:00");
-    await dialog.getByLabel("Giờ kết thúc").fill("20:30");
+    await dialog.getByLabel("Giờ bắt đầu").fill("16:00");
+    await dialog.getByLabel("Giờ kết thúc").fill("17:00");
     await expect(warning).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Dời buổi học", exact: true })).toBeEnabled();
     await dialog.getByLabel("Ngày học").fill(isoToDmy(addDays(todayIn(VN, now), 4 + off)));
-    await dialog.getByLabel("Giờ bắt đầu").fill("18:00");
-    await dialog.getByLabel("Giờ kết thúc").fill("19:30");
+    await dialog.getByLabel("Giờ bắt đầu").fill("14:00");
+    await dialog.getByLabel("Giờ kết thúc").fill("15:30");
     await expect(warning).toBeVisible();
     await dialog.getByRole("button", { name: "Dời buổi học và hủy 2 lịch đặt" }).click();
 
