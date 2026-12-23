@@ -16,6 +16,7 @@ import type { StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { endEnrolment } from "./end-enrolment";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -288,17 +289,18 @@ describe("enrolment.end_date", () => {
     sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date)
         values (${A.id}, ${B2}, ${leadB2.id}, ${course.id}, '2025-03-01', ${end}) returning id`;
 
-  it("is optional, may equal the start date, and is never before it (insert and update)", async () => {
+  it("is optional, may equal the start date, and is never before it (on insert, and when it is ended)", async () => {
     const r = await inRolledBack(ctx("sales"), async (tx) => {
       const [open] = await rows<{ id: string }>(tx, manual(null));
       const [same] = await rows<{ id: string }>(tx, manual("2025-03-01"));
-      const upd = await rows(tx, sql`update enrolment set end_date = '2025-06-30', version = version + 1 where id = ${open.id} returning end_date::text`);
+      await tx.execute(endEnrolment(open.id, "finished", "2025-06-30"));
+      const upd = await rows(tx, sql`select end_date::text from enrolment where id = ${open.id}`);
       return { same, upd };
     });
     expect(r.same).toBeDefined();
     expect(r.upd).toEqual([{ end_date: "2025-06-30" }]);
     expect((await failsIn(ctx("sales"), manual("2025-02-28"))).code).toBe("23514");
-    const e = await failsIn(ctx("sales"), sql`update enrolment set end_date = start_date - 1 where branch_id = ${B2}`);
+    const e = await failsIn(ctx("sales"), sql`select app_enrolment_end_manual(id, 'finished', start_date - 1) from enrolment where branch_id = ${B2}`);
     expect(e.code).toBe("23514");
     expect(e.message).toMatch(/enrolment_end_date_check/);
   });

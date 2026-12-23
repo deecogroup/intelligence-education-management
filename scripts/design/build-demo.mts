@@ -15,7 +15,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { writeScheduleNoticeDemo } from "./demo-schedule-notice.mts";
-import { writeLeftoverScreensDemo } from "./demo-leftover-screens.mts";
 import { writeOwnerAlertsDemo } from "./demo-owner-alerts.mts";
 import { writePayPeopleDemo } from "./demo-pay-people.mts";
 import { writeConsentDemo } from "./demo-consent.mts";
@@ -268,7 +267,6 @@ function assemble(manifest: Manifest) {
   writeOwnerAlertsDemo(OUT, BASE_PATH); // #161
   writePayPeopleDemo(OUT, BASE_PATH); // #414
   writeScheduleNoticeDemo(OUT, BASE_PATH); // #399 items 1 and 7
-  writeLeftoverScreensDemo(OUT, BASE_PATH); // #553
   // #163 "Cần duyệt": the real screens (/staff/approvals/m) now show every kind, so the design-only pages are gone;
   // one redirect keeps old links working.
   write(

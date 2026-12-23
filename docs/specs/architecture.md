@@ -469,7 +469,7 @@ getWeeklyCalendar(tx, ctx, { branchId, weekStart /* any local date; its Monday i
 | `course_branch` | tenant read | writes: `app_branch_allowed(branch_id)` and `app_can_manage_course(course_id)` | S I D |
 | `course_fee` (one row per course and branch) | branch | read `app_can_read_tuition(branch_id)`; write `app_can_write_tuition(branch_id)` and owner only | S I U D |
 | `student_former_branch` | branch (the branch left) | `app_can_read_finance(branch_id)` (owner, branch manager, accountant of that branch; restrictive SELECT `TO iem_app`, `0060`). Written only by the trigger `student_former_branch_track` on `student.branch_id` (SECURITY DEFINER, in the mover's context) | S |
-| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`, inserts also `app_can_write_student_records()` (restrictive, `TO iem_app`, `0021`: not the accountant); DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers); set to `finished` or `cancelled` only with its roster places closed (deferred constraint trigger `enrolment_roster_closed`, 23514 `enrolment_roster_open`, `0129`, #196, defaults row 320: no `class_enrolment` row of it with `left_on` NULL or after its end date at commit; `app_enrolment_end` closes them in the same transaction; fired by a status update only, so changing only `end_date` of an already finished or cancelled enrolment is not re-checked: no code does that today, and `app_enrolment_end` and `app_enrolment_end_manual` set both in one statement, so a future writer of `end_date` on ended enrolments must set the status in the same statement or extend the trigger, #417); `status` changes only through `app_enrolment_end` (refunds, transfers; internal) and `app_enrolment_end_manual` (by hand), `0165`, #429 | S I D, U on `start_date`, `end_date`, `version`, `updated_at` |
+| `enrolment` (no money) | branch | none for reads (teachers and HR list it); writes `app_can_see_student_records()`, inserts also `app_can_write_student_records()` (restrictive, `TO iem_app`, `0021`: not the accountant); DELETE owner only, or imported rows inside the transaction that undoes their import while the price is revision 1 and the row is unedited (`0019`); must be at the student's branch, and an imported row must come from a job committed in the same transaction (triggers); set to `finished` or `cancelled` only with its roster places closed (deferred constraint trigger `enrolment_roster_closed`, 23514 `enrolment_roster_open`, `0129`, #196, defaults row 320: no `class_enrolment` row of it with `left_on` NULL or after its end date at commit; `app_enrolment_end` closes them in the same transaction; fired by a status update only, so an UPDATE of `end_date` alone is not checked: `iem_app` cannot make one (`0167`, #570), and a new database function that writes `end_date` of ended enrolments must set the status in the same statement, as the two below do, or extend the trigger, #417); `status` (`0165`, #429) and `end_date` (`0167`, #570) change only through `app_enrolment_end` (refunds, transfers; internal) and `app_enrolment_end_manual` (by hand) | S I D, U on `start_date`, `version`, `updated_at` |
 | `enrolment_price` (restricted, append-only) | branch | read `app_can_read_tuition(branch_id)`; insert `app_can_write_tuition(branch_id)`; revision > 1 owner only; revision 1 of a manual enrolment: list price = current fee, agreed price = fee unless owner (`0021`) | S I |
 | `portal_account` | tenant | `anonymous` actor: read, and UPDATE of `last_sign_in_at` only (trigger); staff: `app_can_see_student_records()` and the holder (student or guardian) visible; `system` none. Inserts by the app need a staff role (`TO iem_app`, `0009`); accounts are created at sign-in by `app_portal_open_account` (owner role), which may also move an account to its holder's current phone or detach (phone NULL, `0010`) an account whose holder no longer has its phone | S I U D |
 | `portal_account_student` | tenant | `anonymous` actor: read only; staff: `app_can_see_student_records()` and the student visible; new links also need the account visible and the student in its family; `system` none (all `TO iem_app` since `0009`). Owner role (`portal_account_student_owner`): anonymous or a records role that sees the student, new links in the family only; the sign-in syncs links | S I D |
@@ -1005,7 +1005,7 @@ Enrolments are imported through the same job and row tables as students (#28). T
   role owner, branch_manager or sales (`42501` otherwise, including the accountant, who keeps
   read access to records). This covers student imports too.
 - **`enrolment.end_date`** `date NULL`, `CHECK (end_date IS NULL OR end_date >= start_date)`,
-  updatable like `start_date`.
+  set on INSERT; afterwards changed only by the functions that end an enrolment (`0167`, #570).
 - **Unknown price:** an enrolment imported without an agreed price has **no**
   `enrolment_price` row (never 0). A first price added later is revision 1 (any tuition
   writer); revision 2+ stays owner-only (`enrolment_price_revision_guard`, unchanged). Reads
@@ -8352,6 +8352,26 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: enrolment end date writes (issue #570, `drizzle/0167_enrolment_end_date_writes.sql`)
+
+Journal idx 132, tag `0167_enrolment_end_date_writes` (`when` 1798240000000, after
+`0165_enrolment_status_writes`, idx 131; snapshot `0167_snapshot.json` chained after
+`0165_snapshot.json`). Defaults row 320. No table, policy, trigger, function or audit action changes.
+
+- `iem_app` loses UPDATE on `enrolment.end_date` (a column grant since `0016`). It could move the end
+  date of an ended enrolment to before the last day of its class places, because
+  `enrolment_roster_closed` (`0129`) fires on status updates only. No code did. It keeps UPDATE on
+  `start_date`, `version` and `updated_at`, and an end date on INSERT (imports).
+- To correct the end date of an ended enrolment, call `app_enrolment_end_manual` with its current
+  status and the new date: the status is in the same UPDATE, so the roster check runs at commit
+  (23514 `enrolment_roster_open`). It cannot clear an end date (NULL keeps the stored one).
+- The end date of an **active** enrolment has no write path. No screen needs one; the feature that
+  adds one asks for a function.
+
+Rollback gives the grant back; it never refuses. In tests `ROLLBACK_0167` / `REAPPLY_0167` are in
+`tests/db/rollback-0167.ts`; `ROLLBACK_0165` runs `ROLLBACK_0167` first and `REAPPLY_0165` re-applies it
+last, so every older chain does too. Tests: `tests/db/enrolment-end-date-writes.test.ts`.
+
 ### Migrated: enrolment status writes (issue #429, `drizzle/0165_enrolment_status_writes.sql`)
 
 Journal idx 131, tag `0165_enrolment_status_writes` (`when` 1798080000000, after
@@ -8359,7 +8379,7 @@ Journal idx 131, tag `0165_enrolment_status_writes` (`when` 1798080000000, after
 `0164_snapshot.json`). Defaults row 320. No table, policy, trigger or audit action changes.
 
 - `iem_app` loses UPDATE on `enrolment.status` (a column grant since `0004`). It keeps UPDATE on
-  `start_date`, `end_date`, `version` and `updated_at`, and INSERT with any status (imports save
+  `start_date`, `version` and `updated_at` (`end_date` too until `0167`, #570), and INSERT with any status (imports save
   finished enrolments).
 - `app_enrolment_end_manual(enrolment, status, end_date = NULL, expected_version = NULL)` (SECURITY
   DEFINER, app EXECUTE) ends an enrolment by hand as `finished` or `cancelled`, or corrects one to the
@@ -8375,7 +8395,7 @@ Journal idx 131, tag `0165_enrolment_status_writes` (`when` 1798080000000, after
 - The app can no longer set an ended enrolment back to `active`; no code did.
 
 Rollback gives the grant back and drops the function; it never refuses. In tests `ROLLBACK_0165` /
-`REAPPLY_0165` are in `tests/db/rollback-0165.ts`; test setup ends enrolments with
+`REAPPLY_0165` are in `tests/db/rollback-0165.ts` (`ROLLBACK_0165` runs `ROLLBACK_0167`, #570, first); test setup ends enrolments with
 `tests/db/end-enrolment.ts`. Tests: `tests/db/enrolment-status-writes.test.ts`.
 
 ### Migrated: closure of a cancelled session (issue #369, `drizzle/0164_cancel_closure_link.sql`)

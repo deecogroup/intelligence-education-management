@@ -87,13 +87,13 @@ async function newStudent(tx: Tx, branchId: string) {
   const [s] = await rows<{ id: string }>(tx, sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${A.id}, ${branchId}, ${code}, ${`Học Viên Báo Cáo ${code} (Mẫu)`}) returning id`);
   return { id: s.id, code };
 }
-async function enrol(tx: Tx, branchId: string, startDate: string, o: { studentId?: string; courseId?: string; status?: string; sessions?: number } = {}) {
+async function enrol(tx: Tx, branchId: string, startDate: string, o: { studentId?: string; courseId?: string; status?: string; sessions?: number; endDate?: string } = {}) {
   const sid = o.studentId ?? (await newStudent(tx, branchId)).id;
   const courseId = o.courseId ?? STARTERS.id;
   const [e] = await rows<{ id: string }>(
     tx,
-    sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, salesperson_user_id, status)
-        values (${A.id}, ${branchId}, ${sid}, ${courseId}, ${startDate}::date, ${o.sessions ?? 10}, ${user("sales").id}, ${o.status ?? "active"}) returning id`,
+    sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date, sessions_purchased, salesperson_user_id, status)
+        values (${A.id}, ${branchId}, ${sid}, ${courseId}, ${startDate}::date, ${o.endDate ?? null}::date, ${o.sessions ?? 10}, ${user("sales").id}, ${o.status ?? "active"}) returning id`,
   );
   await tx.execute(sql`insert into enrolment_price (tenant_id, branch_id, enrolment_id, list_price_vnd, agreed_price_vnd, created_by)
                        values (${A.id}, ${branchId}, ${e.id}, (select f.fee_vnd from course_fee f where f.course_id = ${courseId} and f.branch_id = ${branchId}), 20000000, ${user("owner").id})`);
@@ -362,8 +362,7 @@ describe("dashboard extras (#384)", () => {
       const before = await extras(tx, ctx("owner"), [B1], true);
       expect(before.headcount.map((p) => p.month)).toEqual(["2025-12", "2026-01", "2026-02", "2026-03"]);
       // Studying in January and February (ends 2026-02-15), another from February on, paused on 2026-03-31.
-      const a = await enrol(tx, B1, "2026-01-05");
-      await tx.execute(sql`update enrolment set end_date = '2026-02-15' where id = ${a.enrolmentId}::uuid`);
+      await enrol(tx, B1, "2026-01-05", { endDate: "2026-02-15" });
       const b = await enrol(tx, B1, "2026-02-10");
       await tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason) values (${A.id}, ${B1}, ${b.enrolmentId}, '2026-03-20', '2026-04-10', 'Việc gia đình (mẫu)')`);
       // A cancelled enrolment never counts.

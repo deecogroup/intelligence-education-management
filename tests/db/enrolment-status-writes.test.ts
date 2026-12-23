@@ -14,6 +14,7 @@ import { buildSeedTenants } from "../../scripts/db/seed-data.mts";
 import { endEnrolment } from "./end-enrolment";
 import { DOWN_0164, REAPPLY_0164, ROLLBACK_0164, UP_0164 } from "./rollback-0164";
 import { DOWN_0165, REAPPLY_0165, ROLLBACK_0165, UP_0165 } from "./rollback-0165";
+import { REAPPLY_0167, ROLLBACK_0167 } from "./rollback-0167";
 
 const [A, B] = buildSeedTenants();
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -130,7 +131,7 @@ describe("nothing else writes the status", () => {
                and has_column_privilege(current_user, attrelid, attnum, 'UPDATE')`,
       ),
     );
-    expect(g.cols).toBe("end_date,start_date,updated_at,version");
+    expect(g.cols).toBe("start_date,updated_at,version");
   });
 
   it("only app_enrolment_end and app_enrolment_end_manual set it among the database functions", async () => {
@@ -175,8 +176,8 @@ describe("rollback of 0165 (drizzle/down/0165_enrolment_status_writes.sql)", () 
   });
 
   it("is chained newest first", () => {
-    expect(ROLLBACK_0165).toBe(DOWN_0165);
-    expect(REAPPLY_0165).toBe(UP_0165);
+    expect(ROLLBACK_0165).toBe(`${ROLLBACK_0167}\n${DOWN_0165}`);
+    expect(REAPPLY_0165).toBe(`${UP_0165}\n${REAPPLY_0167}`);
     expect(ROLLBACK_0164).toBe(`${ROLLBACK_0165}\n${DOWN_0164}`);
     expect(REAPPLY_0164).toBe(`${UP_0164}\n${REAPPLY_0165}`);
   });
