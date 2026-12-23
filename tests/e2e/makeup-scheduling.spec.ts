@@ -5,8 +5,10 @@ import { todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import {
   deleteMakeupSchedulingOf,
+  deleteRoomsNamed,
   deleteRosterFixture,
   insertAttendance,
+  insertRoomFixture,
   insertTimetableFixture,
   makeupCreditPlace,
   makeupCreditsOf,
@@ -65,7 +67,22 @@ test.afterAll(async () => {
     await deleteRosterFixture(A, c.target);
     await deleteRosterFixture(A, c.home);
   }
+  // After the bookings are gone (above): the rooms the tests made for themselves.
+  await deleteRoomsNamed(A, ownRooms.splice(0));
 });
+
+/**
+ * A room only this test uses (#582). The branch has two seeded rooms; the phone and desktop projects, other specs and
+ * their fixtures' sessions share them, so a lesson moved to "under way now" can find both busy over its whole new
+ * window. The "E2E-" name keeps the other tests, which skip such rooms, from picking it.
+ */
+const ownRooms: string[] = [];
+async function ownRoom(info: TestInfo): Promise<string> {
+  const name = `E2E-MS-R${tag(info)}-${Date.now().toString(36)}`;
+  ownRooms.push(name);
+  await insertRoomFixture(A, { branchId: B1.id, name, capacity: 12 });
+  return name;
+}
 
 async function newCase(info: TestInfo): Promise<Case> {
   const now = new Date();
@@ -162,6 +179,7 @@ test("a separate lesson: the teacher opens the make-up sheet from the timetable,
   await withMakeupSettingLock("shared", async () => {
     const c = await newCase(info);
     const [, binh] = c.credits;
+    const roomName = await ownRoom(info);
     // 20 minutes from now in the center's time zone (the marking window opens 30 minutes before the start).
     const atMs = Date.now() + 20 * 60_000;
     const at = toLocal(new Date(atMs), VN);
@@ -177,11 +195,11 @@ test("a separate lesson: the teacher opens the make-up sheet from the timetable,
     await dialog.getByTestId("makeup-date").fill(isoToDmy(at.date));
     await dialog.getByTestId("makeup-time").fill(at.time);
     await dialog.getByTestId("makeup-minutes").fill("60");
-    // Phone and desktop run in parallel: each takes a different free room.
+    // The lesson is moved 40 minutes earlier below, so it needs a room that stays free: one made for this run, per project.
     const rooms = dialog.getByTestId("makeup-room");
-    await expect.poll(() => rooms.locator("option").count()).toBeGreaterThan(1);
-    const options = await rooms.locator("option").evaluateAll((o) => (o as HTMLOptionElement[]).filter((x) => x.value && !x.textContent?.includes("E2E-")).map((x) => x.value));
-    await rooms.selectOption(isDesktop(info) ? options[options.length - 1] : options[0]);
+    const ownOption = rooms.locator("option", { hasText: roomName });
+    await ownOption.waitFor({ state: "attached" });
+    await rooms.selectOption((await ownOption.getAttribute("value"))!);
     const teachers = dialog.getByTestId("makeup-teacher");
     await teachers.selectOption(T1.id);
     const size = page.viewportSize();

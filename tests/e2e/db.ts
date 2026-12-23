@@ -57,8 +57,18 @@ async function asRole<T>(t: SeedCenter, role: "owner" | "sales" | "accountant" |
  * overlap a running renewal sync. That wait comes before any table lock, so it holds nothing a
  * sync needs while it waits; a sync that holds the lock and wants the renewal table is waited
  * for, never deadlocked with. lock_timeout (5 s) still bounds every wait.
+ *
+ * `options.moneyLocksOf` does the same for the per-enrolment money locks 'payment_schedule:<tenant>:<enrolment>'
+ * (MONEY_LOCK below): the daily overdue sync try-locks each enrolment it would give a task to and skips a locked
+ * one, so while this transaction holds them, deleting an enrolment's tasks and the enrolment itself cannot be
+ * interleaved with a task insert (#595, follow_up_task_enrolment_fk).
  */
-async function withRlsLifted<T>(ownerUrl: string, tables: string[], fn: (q: postgres.TransactionSql) => Promise<T>, options: { renewalSyncOf?: string } = {}): Promise<T> {
+async function withRlsLifted<T>(
+  ownerUrl: string,
+  tables: string[],
+  fn: (q: postgres.TransactionSql) => Promise<T>,
+  options: { renewalSyncOf?: string; moneyLocksOf?: { tenantId: string; enrolmentIds: string[] } } = {},
+): Promise<T> {
   const ordered = [...new Set(tables)].sort();
   const s = postgres(ownerUrl, { max: 1, onnotice: () => {} });
   try {
@@ -71,6 +81,13 @@ async function withRlsLifted<T>(ownerUrl: string, tables: string[], fn: (q: post
           // Before any table lock (a sync holding this lock needs the renewal table: taking it after
           // `lock table` would deadlock). See RENEWAL_SYNC_LOCK.
           if (options.renewalSyncOf) await q`select pg_advisory_xact_lock(hashtextextended(${RENEWAL_SYNC_LOCK + options.renewalSyncOf}, 0))`;
+          // Same rule for the money locks (#595): waited for before any table lock, in id order, so the overdue sync
+          // (which only try-locks them and skips a locked enrolment) cannot open a task for an enrolment being removed.
+          if (options.moneyLocksOf) {
+            for (const id of [...new Set(options.moneyLocksOf.enrolmentIds.map((e) => e.toLowerCase()))].sort()) {
+              await q`select pg_advisory_xact_lock(hashtextextended(${`payment_schedule:${options.moneyLocksOf.tenantId}:${id}`}, 0))`;
+            }
+          }
           if (ordered.length > 0) await q.unsafe(`lock table ${ordered.join(", ")} in access exclusive mode nowait`);
           for (const table of ordered) await q.unsafe(`alter table ${table} no force row level security`);
           const result = await fn(q);
@@ -241,6 +258,16 @@ export async function auditEntriesOf(t: SeedCenter, userId: string, action: stri
       where action = ${action} and actor_user_id = ${userId} and occurred_at >= ${since.toISOString()}::timestamptz
       order by occurred_at desc`)) as unknown as AuditEntry[],
   );
+}
+
+/** Adds a room of a branch (fixture; use an "E2E-" name so the tests that pick the first free room skip it; remove with deleteRoomsNamed once nothing uses it). Returns its id. */
+export async function insertRoomFixture(t: SeedCenter, input: { branchId: string; name: string; capacity?: number }): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(
+      sql`insert into room (tenant_id, branch_id, name, capacity) values (${t.id}, ${input.branchId}, ${input.name}, ${input.capacity ?? 12}) returning id::text`,
+    )) as unknown as { id: string }[];
+    return row.id;
+  });
 }
 
 /** Removes rooms an end-to-end test created (exact names; unused rooms only). */
@@ -1140,15 +1167,33 @@ export async function instalmentsOf(t: SeedCenter, enrolmentId: string): Promise
  */
 export async function deleteScheduleFixture(t: SeedCenter, f: ScheduleFixture | undefined): Promise<void> {
   if (!f) return;
-  await asOwner(t, async (tx) => {
-    await tx.execute(sql`delete from enrolment where id = ${f.enrolmentId}`);
-    await tx.execute(sql`delete from student where id = ${f.studentId}`);
-  });
   const ownerUrl = process.env.DATABASE_OWNER_URL;
-  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the schedule fixture's audit entries (see .env.example)");
-  await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
-    await q`delete from audit_log where tenant_id = ${t.id} and entity_id in (${f.enrolmentId}, ${f.studentId})`;
-  });
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the schedule fixture (see .env.example)");
+  await withRlsLifted(ownerUrl, SCHEDULE_FIXTURE_TABLES, (q) => removeScheduleRows(q, t, f), { moneyLocksOf: { tenantId: t.id, enrolmentIds: [f.enrolmentId] } });
+}
+
+/**
+ * Tables lifted to remove a schedule fixture as the owner in ONE transaction (#595). "promotion" because deleting
+ * an enrolment cascades to enrolment_discount, whose release trigger updates promotion.times_used.
+ */
+const SCHEDULE_FIXTURE_TABLES = ["follow_up_task", "audit_log", "enrolment", "student", "promotion"];
+
+/**
+ * The delete of a schedule fixture, inside a withRlsLifted transaction that holds the enrolment's money lock
+ * (#595): its follow-up tasks (the overdue sync may have opened one, or the test's action did) with the audit entries
+ * about them, then the enrolment (prices and instalments cascade), the student and the audit entries about both.
+ * Tasks and enrolment go in one locked transaction, so no sync can add a task in between.
+ */
+async function removeScheduleRows(q: postgres.TransactionSql, t: SeedCenter, f: ScheduleFixture): Promise<void> {
+  const taskIds = ((await q`select id from follow_up_task where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string }[]).map((r) => r.id);
+  if (taskIds.length > 0) {
+    await q`delete from audit_log where tenant_id = ${t.id} and entity_id in ${q(taskIds)}`;
+    await q`delete from follow_up_task where tenant_id = ${t.id} and id in ${q(taskIds)}`;
+  }
+  await q`delete from audit_log where tenant_id = ${t.id} and data->>'enrolmentId' = ${f.enrolmentId}`;
+  await q`delete from enrolment where tenant_id = ${t.id} and id = ${f.enrolmentId}`;
+  await q`delete from student where tenant_id = ${t.id} and id = ${f.studentId}`;
+  await q`delete from audit_log where tenant_id = ${t.id} and entity_id in (${f.enrolmentId}, ${f.studentId})`;
 }
 
 export type AbsentNoticeRow = { student_id: string; status: string; recipient_kind: string; requested_by: string | null };
@@ -1233,7 +1278,9 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
   await deleteAttendedClassOf(t, f);
   for (const id of extraEnrolments.get(f.enrolmentId) ?? []) await asOwner(t, (tx) => tx.execute(sql`delete from enrolment where id = ${id}`));
   extraEnrolments.delete(f.enrolmentId);
-  const tables = ["commission_line", "commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log", "refund"];
+  // One transaction for the money rows, the tasks and the enrolment, holding the enrolment's money lock (#595): with the
+  // enrolment removed in a later transaction the overdue sync could open a task (no payments left = overdue again) in between.
+  const tables = ["commission_line", "commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log", "refund", ...SCHEDULE_FIXTURE_TABLES];
   await withRlsLifted(ownerUrl, tables, async (q) => {
       // Refunds of the enrolment (issue #121): their commission requests and audit entries go first.
       const refundIds = ((await q`select id from refund where tenant_id = ${t.id} and enrolment_id = ${f.enrolmentId}`) as unknown as { id: string }[]).map((r) => r.id);
@@ -1261,8 +1308,8 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
                    where c.tenant_id = ${t.id} and c.branch_id = ${branchId}`;
         }
       }
-  });
-  await deleteScheduleFixture(t, f);
+      await removeScheduleRows(q, t, f);
+  }, { moneyLocksOf: { tenantId: t.id, enrolmentIds: [f.enrolmentId] } });
 }
 
 /** The seeded leave request of teacher 1 (first day 2027-01-11, submitted by the seed, issue #104), as stored. */
@@ -2801,7 +2848,7 @@ export async function moveBookingEarlier(t: SeedCenter, bookingId: string, minut
                     and o.starts_at < b.ends_at - make_interval(mins => ${minutes}) and o.ends_at > b.starts_at - make_interval(mins => ${minutes}))`;
     const [pick] = (await tx.execute(sql`
       select r.id::text as id from room_booking b join room r on r.tenant_id = b.tenant_id and r.branch_id = b.branch_id
-       where b.id = ${bookingId} and r.is_active and (r.id = b.room_id or r.name not like 'E2E-%') and ${free(sql`r.id`)}
+       where b.id = ${bookingId} and r.is_active and (r.id = b.room_id or r.name not like '%E2E-%') and ${free(sql`r.id`)}
        order by (r.id = b.room_id) desc, r.name limit 1`)) as unknown as { id: string }[];
     if (!pick) throw new Error(`moveBookingEarlier: no room of the branch is free ${minutes} minutes earlier`);
     await tx.execute(sql`update room_booking set room_id = ${pick.id}, starts_at = starts_at - make_interval(mins => ${minutes}), ends_at = ends_at - make_interval(mins => ${minutes}) where id = ${bookingId}`);
