@@ -252,6 +252,39 @@ describe("the restore offer lists linked cancels only (#369)", () => {
   });
 });
 
+describe("cancel for a closure that goes away mid-save (#369)", () => {
+  it("answers conflict.stale and writes nothing when the closure is deleted while the cancel is saved", async () => {
+    const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+    let out: { r: { ok: boolean; error?: { code: string } }; before: S; after: S; logged: number } | undefined;
+    try {
+      await drizzle(s)
+        .transaction(async (raw) => {
+          const tx = raw as unknown as Tx;
+          await setRequestContext(tx, owner);
+          const classId = await makeClass(tx, owner);
+          const [mon] = await sessionsOf(tx, classId);
+          await makeClosure(tx, owner);
+          // Stands in for a colleague deleting the closure between the check and the insert of the change row.
+          await tx.execute(sql.raw(`create function pg_temp.closure_goes() returns trigger language plpgsql as $$ begin delete from public.holiday where id = new.holiday_id; return new; end $$`));
+          await tx.execute(sql.raw(`create trigger closure_goes before insert on schedule_change for each row when (new.holiday_id is not null) execute function pg_temp.closure_goes()`));
+          const r = await cancelSession(deps(tx), owner, { id: mon.id, version: mon.version, reasonCode: "center_closed", addReplacement: true });
+          const logged = await rowsOf(tx, sql`select 1 from schedule_change where class_session_id = ${mon.id} and kind = 'cancelled'`);
+          out = { r: r as never, before: mon, after: (await sessionsOf(tx, classId))[0], logged: logged.length };
+          throw new Rollback();
+        })
+        .catch((e) => {
+          if (!(e instanceof Rollback)) throw e;
+        });
+    } finally {
+      await s.end({ timeout: 5 });
+    }
+    expect(out!.r).toMatchObject({ ok: false, error: { code: "conflict.stale" } });
+    expect(out!.after.status).toBe("scheduled");
+    expect(out!.after.version).toBe(out!.before.version);
+    expect(out!.logged).toBe(0);
+  });
+});
+
 describe("rollback of 0164 (drizzle/down/0164_cancel_closure_link.sql)", () => {
   it("drops the column and guard with links in place; the up file fills the links back in from the audit log, and only those", async () => {
     const s = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
