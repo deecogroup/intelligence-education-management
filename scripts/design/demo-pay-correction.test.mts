@@ -35,4 +35,25 @@ describe("pay correction design pages (#317)", () => {
   it("the error page shows the existing correction_invalid text", () => {
     expect(pages[`${PAY_CORRECTION_DEMO_DIR}/adjust-error.html`]).toContain("ở kỳ lương trước.");
   });
+
+  it("the pay rates pair mirrors the My pay fix, with the real heading", () => {
+    const before = pages[`${PAY_CORRECTION_DEMO_DIR}/pay-rates-before.html`];
+    const after = pages[`${PAY_CORRECTION_DEMO_DIR}/pay-rates-after.html`];
+    expect(before).toContain("Đơn giá dạy của tôi");
+    expect(before).toContain("Mở danh sách giáo viên");
+    expect(after).toContain("Đơn giá dạy của tôi");
+    expect(after).toContain("Mở bảng lương");
+    expect(after).not.toContain("Mở danh sách giáo viên");
+  });
+
+  it("the error select is described by both the hint and the error", () => {
+    expect(pages[`${PAY_CORRECTION_DEMO_DIR}/adjust-error.html`]).toContain('aria-describedby="corr-help corr-err"');
+  });
+
+  it("the chosen-line note matches the selected option and the amount", () => {
+    const html = pages[`${PAY_CORRECTION_DEMO_DIR}/adjust-on.html`];
+    expect(html).toContain("<option selected>12/11/2026 · Buổi dạy · TN1-A · 450.000 ₫</option>");
+    expect(html).toContain("Sẽ sửa: Buổi dạy 12/11/2026, lớp TN1-A, 450.000 ₫ (kỳ lương 11/2026).");
+    expect(html).toContain('value="450.000"');
+  });
 });
