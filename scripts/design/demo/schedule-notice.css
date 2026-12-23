@@ -1,0 +1,36 @@
+/* Design-only pages for #399 (moving or cancelling a session with one-day guests; class edit notice tick box).
+   Extends consent.css, alerts-shell.css, owner-alerts.css and waiting-attendance.css; not part of the app. */
+.chip-warn { background: #fef3c7; color: #78350f; }
+.notice-success { background: #f0fdf4; border-color: #86efac; color: #14532d; display: flex; flex-direction: column; gap: .375rem; }
+.notice-success strong { display: flex; gap: .5rem; align-items: flex-start; }
+.notice-success .ic, .chip .ic { flex: none; width: 1.1rem; height: 1.1rem; }
+.chip .ic { margin-right: .25rem; }
+.sn-sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sn-session { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .75rem 1rem; border-bottom: 1px solid var(--border); }
+.sn-session:last-child { border-bottom: 0; }
+.sn-session .who { font-weight: 600; }
+.sn-session .acts { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; }
+@media (max-width: 860px) { .sn-session .acts { margin-left: 0; width: 100%; } .sn-session .acts .btn { flex: 1; } }
+.sn-dialog { max-width: 32rem; width: 100%; }
+.sn-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.sn-val { display: flex; align-items: center; }
+.sn-guests { display: flex; flex-direction: column; gap: .5rem; }
+.sn-guest-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.sn-guest { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; }
+.sn-guest .who { font-weight: 600; }
+.sn-people .sn-guest { padding: .75rem 1rem; border-bottom: 1px solid var(--border); }
+.sn-people .sn-guest:last-child { border-bottom: 0; }
+.sn-people .sn-guest .btn { margin-left: auto; }
+@media (max-width: 860px) { .sn-people .sn-guest .btn { margin-left: 0; width: 100%; } }
+.sn-form { display: flex; flex-direction: column; gap: 1rem; }
+.sn-was { font-size: .8125rem; color: var(--muted-fg); display: flex; flex-wrap: wrap; gap: .375rem; align-items: center; }
+.sn-slots { display: grid; gap: .75rem; grid-template-columns: 1fr; }
+@media (min-width: 861px) { .sn-slots { grid-template-columns: 1fr 1fr; } }
+.sn-opt { background: var(--accent); }
+.sn-notify { border-color: var(--primary); }
+.sn-actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
+@media (max-width: 860px) { .sn-actions .btn { flex: 1; } }
+.sn-hist { padding: .875rem 1rem; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: .25rem; }
+.sn-hist:last-child { border-bottom: 0; }
+.sn-hist .top { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; justify-content: space-between; }
+.card-h .small { margin-top: .125rem; }
