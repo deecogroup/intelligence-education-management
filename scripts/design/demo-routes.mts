@@ -142,6 +142,8 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   "Thêm thưởng / khấu trừ") and the "Lương của tôi" empty state for accountants and HR (link to Bảng lương). Demo only.
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only.
+ *   #604 `scripts/design/demo-roster-clash.mts`: the "Thêm học viên vào lớp" dialog ("Xếp lớp") with a clash check, option C (a manager's reason);
+ *   options A and B are still open for the owner. Demo only; the pages stay until the owner decides.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
  *   build-demo.mts leaves one redirect page at /design/163/inbox for old links.)
  */
@@ -185,6 +187,11 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 188, path: "/design/188/", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-after", role: "owner", viewport: "phone" },
+  // #604 "Xếp lớp" clash check, option C preview (options A and B still open; the real app is unchanged). Stays until the owner decides.
+  { issue: 604, path: "/design/604/before", role: "owner", viewport: "desktop" },
+  { issue: 604, path: "/design/604/after", role: "owner", viewport: "desktop" },
+  { issue: 604, path: "/design/604/after-manager", role: "owner", viewport: "desktop" },
+  { issue: 604, path: "/design/604/after-result", role: "owner", viewport: "desktop" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
