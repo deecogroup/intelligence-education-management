@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { TimetableClosure, TimetableDay, TimetableEntry } from "@/features/teachers/timetable";
 import type { TimetableWeek } from "@/features/teachers/week";
-import { formatDateRange, formatDayMonth, formatTimeRange } from "@/lib/format/date";
+import { formatDateRange, formatDayMonth, formatTimeRange, isAllDay } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 
 // Teacher timetable building blocks (issue #40), shared by the teacher's phone screens and the
@@ -37,7 +37,7 @@ function BusyCard({ entry }: { entry: TimetableEntry }) {
       className="flex min-h-touch flex-col justify-center gap-0.5 rounded-md border border-dashed bg-muted/50 px-3 py-2 text-sm text-muted-foreground"
       data-testid="timetable-busy"
     >
-      <span className="font-medium tabular-nums">{formatTimeRange(entry.startTime, entry.endTime)}</span>
+      <span className="font-medium tabular-nums">{isAllDay(entry.startTime, entry.endTime) ? t("entry.allDay") : formatTimeRange(entry.startTime, entry.endTime)}</span>
       <span>{t("entry.busyBranch", { branch: entry.branchName ?? t("entry.otherBranch") })}</span>
     </div>
   );

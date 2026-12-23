@@ -112,6 +112,7 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
   { role: "owner", path: "/staff/classes", query: "filter=next-level", slug: "filter-next-level" },
   { role: "owner", path: "/staff/leave/cover", query: "branch=00000000-0000-4000-8000-00000000a011", slug: "branch-1" }, // #359 item 3: the cover list narrowed to branch 1 (the branch filter shows for the owner's two branches)
   { role: "owner", path: "/staff/schedule", query: "branch=00000000-0000-4000-8000-00000000a011&view=teacher&week=2027-01-11", slug: "teacher-leave-week" }, // #375: the week of the seed's leave (SEED_LEAVE_STARTS_ON, approved by demo-leave-decisions.mts), the teacher view with the "Nghỉ" block
+  { role: "accountant", path: "/staff/schedule", query: "branch=00000000-0000-4000-8000-00000000a011&view=teacher&week=2027-01-11", slug: "teacher-busy-week" }, // #553: the same week for a role that cannot read leave: a neutral "Bận", no "Nghỉ", no reason
   { role: "owner", path: "/staff/messages", query: "type=schedule_change", slug: "type-schedule-change" }, // #139: the schedule change messages (demo-schedule-messages.mts)
   { role: "owner", path: "/staff/messages", query: "type=class_change", slug: "type-class-change" }, // #378: the class change message, sent (demo-class-change-message.mts); its row leads to the text
   { role: "owner", path: "/staff/messages", query: "status=waiting_approval", slug: "status-waiting" }, // #130: the waiting messages (demo-approval-queue.mts); each row leads to the text with the Duyệt and Bỏ buttons

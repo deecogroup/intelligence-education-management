@@ -127,8 +127,10 @@ test("AC3, AC4: HR and the accountant open a read-only detail, not the editor", 
     const note = page.getByTestId("calendar-busy-note");
     if (role === "hr") await expect(note).toContainText("hiện là “Nghỉ”");
     else {
-      await expect(note).toContainText("không hiện ở đây");
+      // #553: the accountant sees leave only as a neutral "Bận" (no "Nghỉ", no reason); the note says so.
+      await expect(note).toContainText("Không hiển thị lý do");
       await expect(note).not.toContainText("hiện là “Nghỉ”");
+      await expect(page.getByTestId("calendar-leave")).toHaveCount(0);
     }
     await page.context().clearCookies();
   }

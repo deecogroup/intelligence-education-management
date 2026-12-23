@@ -127,6 +127,24 @@ export type BuildInput = {
   days?: readonly string[];
 };
 
+/**
+ * #553 (defaults row 35): the busy slots of THIS branch that are neither one of its sessions nor one of its
+ * teacher bookings are leave. Sales and accountants cannot read leave, but may see that the teacher is busy;
+ * the slot has no type or reason in it. A slot is a session's or booking's when teacher, start and end are
+ * equal (a cancelled session has no slot; the effective teacher is the substitute when there is one).
+ */
+export function sameBranchLeaveAsBusy(
+  slots: readonly RawBusy[],
+  sessions: readonly Pick<RawSession, "teacherId" | "substituteId" | "startsAt" | "endsAt" | "status">[],
+  bookings: readonly Pick<RawBooking, "teacherId" | "startsAt" | "endsAt">[],
+): RawBusy[] {
+  const key = (teacherId: string | null, a: Date, b: Date) => `${teacherId}|${a.getTime()}|${b.getTime()}`;
+  const known = new Set<string>();
+  for (const s of sessions) if (s.status !== "cancelled") known.add(key(effectiveTeacherId(s), s.startsAt, s.endsAt));
+  for (const b of bookings) known.add(key(b.teacherId, b.startsAt, b.endsAt));
+  return slots.filter((x) => !known.has(key(x.teacherId, x.startsAt, x.endsAt)));
+}
+
 const NONE = "none";
 const collator = new Intl.Collator("vi");
 

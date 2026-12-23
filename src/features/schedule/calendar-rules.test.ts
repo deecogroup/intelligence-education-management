@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildCalendarRows, dayList, daySegments, effectiveTeacherId, itemsByDay, parseCalendarView, type BuildInput, type RawSession } from "./calendar-rules";
+import { buildCalendarRows, dayList, daySegments, effectiveTeacherId, itemsByDay, parseCalendarView, sameBranchLeaveAsBusy, type BuildInput, type RawSession } from "./calendar-rules";
+import { isAllDay } from "@/lib/format/date";
 
 const TZ = "Asia/Ho_Chi_Minh";
 // Monday 2027-01-04, local 18:00-19:30 is 11:00-12:30 UTC.
@@ -188,5 +189,27 @@ describe("daySegments (a leave is one busy slot of several days)", () => {
   it("busy time of a multi-day leave shows on each day of the teacher's line", () => {
     const rows = buildCalendarRows(base({ view: "teacher", days, busy: [{ id: "x1", teacherId: "t1", startsAt: at("2027-01-05", "00:00"), endsAt: at("2027-01-08", "00:00") }] }));
     expect(rows.find((r) => r.id === "t1")?.items.map((i) => i.date)).toEqual(["2027-01-05", "2027-01-06", "2027-01-07"]);
+  });
+});
+
+describe("sameBranchLeaveAsBusy (#553)", () => {
+  const slot = (id: string, teacherId: string, from: string, to: string) => ({ id, teacherId, startsAt: at("2027-01-05", from), endsAt: at("2027-01-05", to) });
+  const sess = (teacherId: string | null, substituteId: string | null, from: string, to: string, status = "scheduled") => ({ teacherId, substituteId, startsAt: at("2027-01-05", from), endsAt: at("2027-01-05", to), status }) as Parameters<typeof sameBranchLeaveAsBusy>[1][number];
+  it("keeps only the slots that are not a session or a booking of the branch (those are leave)", () => {
+    const slots = [slot("a", "t1", "08:00", "09:00"), slot("b", "t1", "10:00", "11:00"), slot("c", "t2", "08:00", "09:00"), slot("d", "t3", "12:00", "13:00")];
+    const out = sameBranchLeaveAsBusy(slots, [sess("t1", null, "08:00", "09:00"), sess("t9", "t2", "08:00", "09:00")], [{ teacherId: "t1", startsAt: at("2027-01-05", "10:00"), endsAt: at("2027-01-05", "11:00") }]);
+    expect(out.map((x) => x.id)).toEqual(["d"]);
+  });
+  it("a cancelled session has no slot, so an equal slot is leave", () => {
+    expect(sameBranchLeaveAsBusy([slot("a", "t1", "08:00", "09:00")], [sess("t1", null, "08:00", "09:00", "cancelled")], []).map((x) => x.id)).toEqual(["a"]);
+  });
+});
+
+describe("isAllDay (#553)", () => {
+  it("is a whole local day, not a part day", () => {
+    expect(isAllDay("00:00", "24:00")).toBe(true);
+    expect(isAllDay("00:00", "00:00")).toBe(true);
+    expect(isAllDay("00:00", "17:30")).toBe(false);
+    expect(isAllDay("13:00", "24:00")).toBe(false);
   });
 });

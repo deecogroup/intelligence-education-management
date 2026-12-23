@@ -985,7 +985,7 @@ describe("move and unbook", () => {
     });
     expect(out.first.ok && out.listed.ok && out.joined.ok).toBe(true);
     if (!out.listed.ok || !out.joined.ok || !out.listedFull.ok || !out.listedOwn.ok) throw new Error("setup failed");
-    expect(out.listed.data.shared).toEqual([expect.objectContaining({ roomBookingId: out.bookingId, taken: 1, capacity: 2 })]);
+    expect(out.listed.data.shared).toEqual([expect.objectContaining({ roomBookingId: out.bookingId, taken: 1, capacity: 2, sameCourse: true, courseName: expect.any(String) })]);
     expect(out.joined.data.booked).toMatchObject({ kind: "separate", roomBookingId: out.bookingId });
     expect(out.afterJoin).toEqual({ people_count: 2, status: "booked" });
     expect(out.listedFull.data.shared.some((x) => x.roomBookingId === out.bookingId)).toBe(false);

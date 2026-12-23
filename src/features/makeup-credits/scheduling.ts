@@ -265,7 +265,8 @@ export async function getMakeupOptions(tx: Tx, ctx: PermissionContext, raw: unkn
  * #422 item 4 (defaults row 313): separate make-up lessons of the credit's branch that start in the search window, are
  * booked, led by a teacher, and still have a free place (the room's capacity minus the credits already booked into it).
  * Lessons the student already holds a place in (this or another credit) are left out. Names are the room's and the
- * teacher's only: no other student is named here.
+ * teacher's only: no other student is named here. The course and level are shown, and whether the course is the
+ * credit's own (#553): joining a lesson of another course stays allowed (owner decision, row 313), it is only labelled.
  */
 async function listSharedLessons(
   tx: Tx,
@@ -279,11 +280,19 @@ async function listSharedLessons(
     select b.id::text as id, rm.name as "roomName", t.full_name as "teacherName", rm.capacity::int as capacity,
            (extract(epoch from b.starts_at) * 1000)::float8 as "startsMs", (extract(epoch from b.ends_at) * 1000)::float8 as "endsMs",
            (b.starts_at at time zone ${timeZone})::date::text as day,
+           fc.id::text as "courseId", fc.name as "courseName", fc.level as "courseLevel",
            (select count(*)::int from makeup_credit m
              where m.tenant_id = b.tenant_id and m.scheduled_room_booking_id = b.id and m.status in ('scheduled', 'used')) as taken
       from room_booking b
       join room rm on rm.tenant_id = b.tenant_id and rm.id = b.room_id
       join teacher t on t.tenant_id = b.tenant_id and t.id = b.teacher_id
+      -- The lesson's course is the course of the student booked first (its earliest credit).
+      left join lateral (select co.id, co.name, co.level
+                           from makeup_credit m
+                           join enrolment e on e.tenant_id = m.tenant_id and e.id = m.enrolment_id
+                           join course co on co.tenant_id = e.tenant_id and co.id = e.course_id
+                          where m.tenant_id = b.tenant_id and m.scheduled_room_booking_id = b.id and m.status in ('scheduled', 'used')
+                          order by m.scheduled_at nulls last, m.id limit 1) fc on true
      where b.tenant_id = ${ctx.tenantId}::uuid and b.branch_id = ${credit.branchId}::uuid and b.purpose = 'makeup' and b.status = 'booked'
        and (select count(*) from makeup_credit m
              where m.tenant_id = b.tenant_id and m.scheduled_room_booking_id = b.id and m.status in ('scheduled', 'used')) between 1 and rm.capacity - 1
@@ -293,7 +302,7 @@ async function listSharedLessons(
                         where m.tenant_id = b.tenant_id and m.scheduled_room_booking_id = b.id and m.status in ('scheduled', 'used')
                           and m.student_id = ${credit.studentId}::uuid)
      order by b.starts_at, b.id
-     limit 50`)) as unknown as { id: string; roomName: string; teacherName: string | null; capacity: number; startsMs: number; endsMs: number; day: string; taken: number }[];
+     limit 50`)) as unknown as { id: string; roomName: string; teacherName: string | null; capacity: number; startsMs: number; endsMs: number; day: string; taken: number; courseId: string | null; courseName: string | null; courseLevel: string | null }[];
   return rows
     .filter((r) => r.taken >= 1 && r.taken < r.capacity)
     .map((r) => ({
@@ -305,6 +314,9 @@ async function listSharedLessons(
       day: r.day,
       taken: r.taken,
       capacity: r.capacity,
+      courseName: r.courseName,
+      level: r.courseLevel,
+      sameCourse: r.courseId !== null && r.courseId === credit.courseId,
     }));
 }
 
@@ -400,6 +412,9 @@ async function syncHeadCount(deps: MakeupSchedulingDeps, ctx: PermissionContext,
   const count = (await bookedCount(tx, ctx, bookingId)) + joining;
   if (count === 0) return ok({ capacity: b.capacity, count });
   // Leaving is always allowed (#553): a room made smaller than the head count later must not trap the students in it.
+  // The one exception to "people_count equals the students booked": when the lesson is still over the room's capacity after
+  // someone leaves, the stored head count is left as it was (the booking update would be refused for being over capacity);
+  // the credits stay the source of truth and the count catches up on the next change once the lesson fits the room again.
   if (joining === 0 && count > b.capacity) return ok({ capacity: b.capacity, count });
   if (count > b.capacity) return fail("room_bookings.over_capacity", { fields: { peopleCount: "room_bookings.over_capacity" }, meta: { capacity: b.capacity }, details: { capacity: b.capacity } });
   const head = Math.max(1, count);

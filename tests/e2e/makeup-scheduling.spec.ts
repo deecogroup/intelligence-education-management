@@ -264,6 +264,9 @@ test("#422 item 4: a second student joins the separate lesson the first booked; 
     const lesson = dialog.locator(`[data-testid="makeup-shared-lesson"][data-booking-id="${first.roomBookingId}"]`);
     await expect(lesson).toBeVisible();
     await expect(lesson.getByTestId("makeup-shared-seats")).toContainText("Còn");
+    // #553: the course and level are shown, with a chip; the same course here, and a different course stays joinable.
+    await expect(lesson.getByTestId("makeup-shared-course")).toContainText("Khóa học:");
+    await expect(lesson.getByTestId("makeup-shared-same")).toHaveText("Cùng khóa học");
     await expect(dialog).not.toContainText(an.name);
     await noOverflow(page);
     await shot(page, info, "dialog-shared", dialog);
