@@ -20,6 +20,7 @@ import {
 } from "./db";
 import { signIn } from "./sign-in";
 import { contentLoaded } from "./loaded";
+import { localDaysFromNow } from "./local-date";
 
 // Issues #487, #488, #489 (manual discount follow-ups), at 375 px and 1280 px (both projects run every test):
 // - #487: the accountant is not offered as a proposer in Center rules.
@@ -102,7 +103,7 @@ test("#489: a refund that ends the enrolment closes the waiting request ('Hết 
   const f = await fixture(info, "CR", deletePaymentFixture);
   // Proposed by the owner; the refund is approved by the branch manager (a second person), so the owner is told.
   const id = await insertDiscountRequestFixture(A, { enrolmentId: f.enrolmentId, amountVnd: 100_000, reason: REASON, proposedByRole: "owner" });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDaysFromNow(0);
   await recordRefundFixture(A, f.enrolmentId, { amountVnd: 0, priceReleasedVnd: f.priceVnd, sessionsReturned: null, endsEnrolment: true, effectiveOn: today, reason: "Nghỉ học (FAKE)" });
   expect((await discountRequestsOf(A, f.enrolmentId))[0]).toMatchObject({ id, status: "closed", decided: null });
   expect((await discountNoticesOf(A, id)).map((n) => [n.kind, n.recipient])).toContainEqual(["discount_request.closed", OWNER.id]);

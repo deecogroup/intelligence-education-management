@@ -395,8 +395,10 @@ describe("trial_confirmation (#154 AC3)", () => {
       await as(tx, SYSTEM);
       const gone = await values();
       await as(tx, ctx("owner"));
-      await rows(tx, trialPlace(B2, C2.id, LEAD2.id, s.day));
+      // Cancel first, then put the place back: cancelling releases an unmarked trial place of that day (0168) unless the
+      // class has another session the same local day, which only happens on some weekdays of the run.
       await tx.execute(sql`update class_session set status = 'cancelled' where id = ${s.id}`);
+      await rows(tx, trialPlace(B2, C2.id, LEAD2.id, s.day));
       await as(tx, SYSTEM);
       const cancelled = await values();
       return { ok, cancelled, gone, starts: s.starts_at };
