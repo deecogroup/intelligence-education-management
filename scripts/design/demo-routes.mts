@@ -140,6 +140,8 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   the bell items on /staff/notifications are captured too); these pages are the reviewed design.
  *   #317 `scripts/design/demo-pay-correction.mts`: the control that names the earlier approved line a pay correction fixes (dialog
  *   "Thêm thưởng / khấu trừ") and the "Lương của tôi" empty state for accountants and HR (link to Bảng lương). Demo only.
+ *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
+ *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
  *   build-demo.mts leaves one redirect page at /design/163/inbox for old links.)
  */
@@ -180,6 +182,7 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 317, path: "/design/317/adjust-error", role: "owner", viewport: "desktop" },
   { issue: 317, path: "/design/317/pay-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-after", role: "owner", viewport: "phone" },
+  { issue: 188, path: "/design/188/", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-after", role: "owner", viewport: "phone" },
 ];

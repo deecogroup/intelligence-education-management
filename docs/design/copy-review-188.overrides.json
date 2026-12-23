@@ -1,0 +1,447 @@
+[
+ {
+  "key": "unavailable.title",
+  "before": "Trung tâm tạm ngưng hoạt động",
+  "after": "Trung tâm tạm ngừng hoạt động"
+ },
+ {
+  "key": "unavailable.description",
+  "before": "Trang của trung tâm hiện đang tạm ngưng. Vui lòng liên hệ trực tiếp với trung tâm để biết thêm thông tin.",
+  "after": "Trang của trung tâm hiện đang tạm ngừng. Vui lòng liên hệ trực tiếp với trung tâm để biết thêm thông tin."
+ },
+ {
+  "key": "notFound.description",
+  "before": "Địa chỉ này không tồn tại hoặc trung tâm không còn hoạt động. Vui lòng kiểm tra lại đường dẫn.",
+  "after": "Địa chỉ này không tồn tại hoặc trung tâm không còn hoạt động. Vui lòng kiểm tra lại địa chỉ trang."
+ },
+ {
+  "key": "ui.error.title",
+  "before": "Đã có lỗi xảy ra",
+  "after": "Có lỗi xảy ra"
+ },
+ {
+  "key": "lessonReport.saving",
+  "before": "Đang lưu...",
+  "after": "Đang lưu…"
+ },
+ {
+  "key": "payroll.create.saving",
+  "before": "Đang lưu...",
+  "after": "Đang lưu…"
+ },
+ {
+  "key": "payroll.adjust.saving",
+  "before": "Đang lưu...",
+  "after": "Đang lưu…"
+ },
+ {
+  "key": "payRates.saving",
+  "before": "Đang lưu...",
+  "after": "Đang lưu…"
+ },
+ {
+  "key": "commissionRules.saving",
+  "before": "Đang lưu...",
+  "after": "Đang lưu…"
+ },
+ {
+  "key": "payroll.period.calculating",
+  "before": "Đang tính...",
+  "after": "Đang tính…"
+ },
+ {
+  "key": "payRates.preview.running",
+  "before": "Đang tính...",
+  "after": "Đang tính…"
+ },
+ {
+  "key": "commissionRules.preview.running",
+  "before": "Đang tính...",
+  "after": "Đang tính…"
+ },
+ {
+  "key": "payroll.approve.approving",
+  "before": "Đang duyệt...",
+  "after": "Đang duyệt…"
+ },
+ {
+  "key": "reportDashboard.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "earnedOutstanding.charts.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "salesDashboard.charts.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "payCommissionReport.charts.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "cashReport.charts.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "cashReport.monthOpenNote",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "promotionReport.monthOpenNote",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "promotionReport.charts.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "payroll.period.introWrite",
+  "before": "Bấm \"Tính lương\" để tạo phiếu lương nháp từ các buổi đã dạy. Có thể tính lại nhiều lần trước khi duyệt: các dòng buổi dạy được tạo lại, các khoản điều chỉnh được giữ nguyên.",
+  "after": "Bấm “Tính lương” để tạo phiếu lương nháp từ các buổi đã dạy. Có thể tính lại nhiều lần trước khi duyệt: các dòng buổi dạy được tạo lại, các khoản điều chỉnh được giữ nguyên."
+ },
+ {
+  "key": "payroll.period.emptyWrite",
+  "before": "Chưa có phiếu lương nào trong kỳ này. Bấm \"Tính lương\" để tạo từ các buổi đã dạy.",
+  "after": "Chưa có phiếu lương nào trong kỳ này. Bấm “Tính lương” để tạo từ các buổi đã dạy."
+ },
+ {
+  "key": "promotionReport.charts.droppedSteps",
+  "before": "Không vẽ trên đường xu hướng: {steps}. Xem phần \"Giới thiệu: từ ghi nhận đến quà\".",
+  "after": "Không vẽ trên đường xu hướng: {steps}. Xem phần “Giới thiệu: từ ghi nhận đến quà”."
+ },
+ {
+  "key": "promotionReport.charts.scopeNoteTypes",
+  "before": "Người chỉ phụ trách một số chi nhánh chỉ đọc được ưu đãi của các chi nhánh đó. Ưu đãi không đọc được hiện là \"Ưu đãi khác\" và tính vào loại Ưu đãi chung, nên cách chia theo loại có thể khác với số của chủ trung tâm.",
+  "after": "Người chỉ phụ trách một số chi nhánh chỉ đọc được ưu đãi của các chi nhánh đó. Ưu đãi không đọc được hiện là “Ưu đãi khác” và tính vào loại Ưu đãi chung, nên cách chia theo loại có thể khác với số của chủ trung tâm."
+ },
+ {
+  "key": "ownerOverview.compare.chart.help",
+  "before": "Mỗi thanh là một chi nhánh. Chi nhánh tốt nhất có thanh đặc và chữ \"Tốt nhất\", chi nhánh kém nhất có thanh gạch chéo và chữ \"Kém nhất\", các chi nhánh còn lại có thanh chấm. Với doanh thu, học viên đang học và các tỷ lệ, tốt nhất là giá trị cao nhất; với học viên ngừng học, hoàn học phí, giảm giá đã cho, công nợ và quá hạn, tốt nhất là giá trị thấp nhất. Chỉ số không tính được hiện dấu \"–\" và không được đánh dấu. Bấm vào thanh để mở danh sách phía sau số liệu.",
+  "after": "Mỗi thanh là một chi nhánh. Chi nhánh tốt nhất có thanh đặc và chữ “Tốt nhất”, chi nhánh kém nhất có thanh gạch chéo và chữ “Kém nhất”, các chi nhánh còn lại có thanh chấm. Với doanh thu, học viên đang học và các tỷ lệ, tốt nhất là giá trị cao nhất; với học viên ngừng học, hoàn học phí, giảm giá đã cho, công nợ và quá hạn, tốt nhất là giá trị thấp nhất. Chỉ số không tính được hiện dấu “–” và không được đánh dấu. Bấm vào thanh để mở danh sách phía sau số liệu."
+ },
+ {
+  "key": "ownerOverview.compare.table.note",
+  "before": "Bấm tên cột để sắp xếp. Số trong bảng là số đầy đủ; \"–\" nghĩa là chưa tính được.",
+  "after": "Bấm tên cột để sắp xếp. Số trong bảng là số đầy đủ; “–” nghĩa là chưa tính được."
+ },
+ {
+  "key": "errors.students.invalid_email",
+  "before": "Email không hợp lệ.",
+  "after": "Email chưa đúng. Vui lòng nhập lại, ví dụ ten@example.com."
+ },
+ {
+  "key": "errors.students.invalid_date",
+  "before": "Ngày không hợp lệ.",
+  "after": "Ngày chưa đúng. Nhập theo dạng dd/mm/yyyy, ví dụ 25/12/2026."
+ },
+ {
+  "key": "errors.enrolments.invalid_date",
+  "before": "Ngày bắt đầu không hợp lệ.",
+  "after": "Ngày bắt đầu chưa đúng. Nhập theo dạng dd/mm/yyyy, ví dụ 25/12/2026."
+ },
+ {
+  "key": "errors.students.date_in_future",
+  "before": "Ngày không được ở tương lai.",
+  "after": "Ngày không được sau hôm nay."
+ },
+ {
+  "key": "errors.enrolments.voucher_invalid",
+  "before": "Mã không hợp lệ.",
+  "after": "Mã ưu đãi chưa đúng. Vui lòng kiểm tra lại mã."
+ },
+ {
+  "key": "students.enrol.vouchers.refusal.invalid",
+  "before": "Mã không hợp lệ.",
+  "after": "Mã ưu đãi chưa đúng. Vui lòng kiểm tra lại mã."
+ },
+ {
+  "key": "errors.import.empty",
+  "before": "File trống.",
+  "after": "File không có dữ liệu. Vui lòng chọn file khác."
+ },
+ {
+  "key": "errors.validation.too_long",
+  "before": "Nội dung quá dài.",
+  "after": "Nội dung quá dài. Vui lòng rút ngắn lại."
+ },
+ {
+  "key": "errors.users.last_owner",
+  "before": "Trung tâm cần ít nhất một chủ trung tâm đang hoạt động nên không đổi vai trò hoặc ngừng hoạt động người này được.",
+  "after": "Trung tâm cần ít nhất một chủ trung tâm đang hoạt động. Vui lòng thêm chủ trung tâm khác trước khi đổi vai trò hoặc ngừng hoạt động người này."
+ },
+ {
+  "key": "errors.courses.name_taken",
+  "before": "Trung tâm đã có khóa học với tên này.",
+  "after": "Trung tâm đã có khóa học với tên này. Vui lòng chọn tên khác."
+ },
+ {
+  "key": "errors.rooms.name_taken",
+  "before": "Chi nhánh đã có phòng học với tên này.",
+  "after": "Chi nhánh đã có phòng học với tên này. Vui lòng chọn tên khác."
+ },
+ {
+  "key": "messageLog.error.send_failed",
+  "before": "Kênh gửi báo lỗi",
+  "after": "Kênh gửi trả về lỗi"
+ },
+ {
+  "key": "messageLog.error.channel_not_configured",
+  "before": "Chưa cấu hình kênh gửi tin",
+  "after": "Chưa cài đặt kênh gửi tin. Vui lòng liên hệ bộ phận hỗ trợ."
+ },
+ {
+  "key": "messageLog.error.internal_error",
+  "before": "Lỗi hệ thống khi gửi",
+  "after": "Chưa gửi được do sự cố hệ thống"
+ },
+ {
+  "key": "messageSettings.tuitionNote",
+  "before": "Hai loại tin nhắc học phí cũng bật hoặc tắt được ở mục Quy định của trung tâm (Nhắc học phí). Hai nơi dùng chung một thiết lập.",
+  "after": "Hai loại tin nhắc học phí cũng bật hoặc tắt được ở mục Quy định của trung tâm (Nhắc học phí). Hai nơi dùng chung một cài đặt."
+ },
+ {
+  "key": "dataExport.list.empty.description",
+  "before": "Nhấn “Xuất dữ liệu” để tạo bản đầu tiên.",
+  "after": "Bấm “Xuất dữ liệu” để tạo bản đầu tiên."
+ },
+ {
+  "key": "ownerOverview.money.kpi.earned",
+  "before": "Doanh thu ghi nhận",
+  "after": "Doanh thu đã ghi nhận"
+ },
+ {
+  "key": "ownerOverview.money.panels.trend.subtitle",
+  "before": "Doanh thu ghi nhận và tiền thu, 12 tháng gần nhất",
+  "after": "Doanh thu đã ghi nhận và tiền thu, 12 tháng gần nhất"
+ },
+ {
+  "key": "ownerOverview.money.panels.trend.caption",
+  "before": "Doanh thu ghi nhận và tiền thu theo tháng, 12 tháng gần nhất",
+  "after": "Doanh thu đã ghi nhận và tiền thu theo tháng, 12 tháng gần nhất"
+ },
+ {
+  "key": "ownerOverview.money.panels.trend.help",
+  "before": "Doanh thu ghi nhận tính theo phần học đã diễn ra, không phải tiền đã thu, nên hai đường có thể khác nhau trong cùng một tháng. Thu trước và công nợ là số dư cuối tháng; mỗi ghi danh tính riêng, không bù trừ cho nhau. Chọn một tháng dưới biểu đồ để xem báo cáo doanh thu và công nợ của tháng đó.",
+  "after": "Doanh thu đã ghi nhận tính theo phần học đã diễn ra, không phải tiền đã thu, nên hai đường có thể khác nhau trong cùng một tháng. Thu trước và công nợ là số dư cuối tháng; mỗi ghi danh tính riêng, không bù trừ cho nhau. Chọn một tháng dưới biểu đồ để xem báo cáo doanh thu và công nợ của tháng đó."
+ },
+ {
+  "key": "ownerOverview.students.help.tiles.5.text",
+  "before": "Doanh thu ghi nhận của tháng chia cho số học viên đang học, làm tròn đến đồng. Cùng số liệu với tab “Tiền và doanh thu”.",
+  "after": "Doanh thu đã ghi nhận của tháng chia cho số học viên đang học, làm tròn đến đồng. Cùng số liệu với tab “Tiền và doanh thu”."
+ },
+ {
+  "key": "errors.pay_rate.immutable",
+  "before": "Giáo viên, chi nhánh, khóa học và cấp độ của đơn giá đã lưu không đổi được. Vui lòng thêm đơn giá mới.",
+  "after": "Giáo viên, chi nhánh, khóa học và trình độ của đơn giá đã lưu không đổi được. Vui lòng thêm đơn giá mới."
+ },
+ {
+  "key": "errors.pay_rate.unknown_level",
+  "before": "Cấp độ này không có trong danh mục khóa học. Vui lòng chọn cấp độ từ danh sách.",
+  "after": "Trình độ này không có trong danh mục khóa học. Vui lòng chọn trình độ từ danh sách."
+ },
+ {
+  "key": "payRates.intro",
+  "before": "Đơn giá dạy của giáo viên theo buổi hoặc theo giờ, theo từng chi nhánh. Khi nhiều đơn giá cùng phù hợp, đơn giá cụ thể nhất được dùng: khóa học, rồi cấp độ, rồi đơn giá chung. Mỗi thay đổi là một đơn giá mới áp dụng từ ngày bạn chọn.",
+  "after": "Đơn giá dạy của giáo viên theo buổi hoặc theo giờ, theo từng chi nhánh. Khi nhiều đơn giá cùng phù hợp, đơn giá cụ thể nhất được dùng: khóa học, rồi trình độ, rồi đơn giá chung. Mỗi thay đổi là một đơn giá mới áp dụng từ ngày bạn chọn."
+ },
+ {
+  "key": "payRates.scope.level",
+  "before": "Cấp độ {level}",
+  "after": "Trình độ {level}"
+ },
+ {
+  "key": "payRates.form.scopeLevel",
+  "before": "Một cấp độ",
+  "after": "Một trình độ"
+ },
+ {
+  "key": "payRates.form.level",
+  "before": "Cấp độ",
+  "after": "Trình độ"
+ },
+ {
+  "key": "studentReport.columns.salesperson",
+  "before": "Nhân viên tư vấn",
+  "after": "Tư vấn viên"
+ },
+ {
+  "key": "availability.noProfile.body",
+  "before": "Tài khoản của bạn chưa được gắn với hồ sơ giáo viên. Vui lòng liên hệ quản lý trung tâm.",
+  "after": "Tài khoản của bạn chưa được gắn với hồ sơ giáo viên. Vui lòng liên hệ quản lý chi nhánh."
+ },
+ {
+  "key": "centerRules.groups.portal",
+  "before": "Cổng phụ huynh và học viên",
+  "after": "Cổng thông tin"
+ },
+ {
+  "key": "auditLog.entity.syllabus",
+  "before": "Giáo trình",
+  "after": "Chương trình học"
+ },
+ {
+  "key": "ownerApprovals.a.approveRefund",
+  "before": "Duyệt hoàn tiền",
+  "after": "Duyệt hoàn học phí"
+ },
+ {
+  "key": "ownerApprovals.sheetRefund.intro",
+  "before": "Chọn cách hoàn và ngày hoàn tiền cho học viên.",
+  "after": "Chọn cách hoàn và ngày hoàn học phí cho học viên."
+ },
+ {
+  "key": "ownerApprovals.sheetRefund.submit",
+  "before": "Duyệt hoàn tiền",
+  "after": "Duyệt hoàn học phí"
+ },
+ {
+  "key": "ownerApprovals.a.selfApproval",
+  "before": "Bạn là người đề xuất hoàn tiền này. Theo quy định của trung tâm, bạn chỉ có thể từ chối.",
+  "after": "Bạn là người đề xuất hoàn học phí này. Theo quy định của trung tâm, bạn chỉ có thể từ chối."
+ },
+ {
+  "key": "designSystem.dashboard.title",
+  "before": "Thu tiền và hoàn tiền (mẫu)",
+  "after": "Thu tiền và hoàn học phí (mẫu)"
+ },
+ {
+  "key": "ownerOverview.teaching.panels.rates.attendanceRate.help",
+  "before": "Lượt điểm danh “Có mặt” và “Đi trễ” chia cho tất cả lượt điểm danh của các buổi học trong tháng. “Vắng có phép” và “Vắng không phép” đều tính là không đi học. Học viên học thử không tính, học viên học bù tính. Buổi chưa điểm danh không được tính.",
+  "after": "Lượt điểm danh “Có mặt” và “Đi trễ” chia cho tất cả lượt điểm danh của các buổi học trong tháng. “Vắng có phép” và “Vắng không phép” đều tính là không có mặt. Học viên học thử không tính, học viên học bù tính. Buổi chưa điểm danh không được tính."
+ },
+ {
+  "key": "courses.syllabus.materialUrl",
+  "before": "Đường dẫn",
+  "after": "Liên kết"
+ },
+ {
+  "key": "lessonReport.materialUrl",
+  "before": "Đường dẫn",
+  "after": "Liên kết"
+ },
+ {
+  "key": "lessonReport.exercises.link",
+  "before": "Đường dẫn (không bắt buộc)",
+  "after": "Liên kết (không bắt buộc)"
+ },
+ {
+  "key": "portalLessons.detail.openLink",
+  "before": "Mở đường dẫn",
+  "after": "Mở liên kết"
+ },
+ {
+  "key": "errors.syllabus.invalid_link",
+  "before": "Đường dẫn phải bắt đầu bằng http:// hoặc https://.",
+  "after": "Liên kết phải bắt đầu bằng http:// hoặc https://."
+ },
+ {
+  "key": "import.check.problems.linkIgnored",
+  "before": "Có đường dẫn trong {field} không bắt đầu bằng http:// hoặc https:// nên sẽ không được lưu.",
+  "after": "Có liên kết trong {field} không bắt đầu bằng http:// hoặc https:// nên sẽ không được lưu."
+ },
+ {
+  "key": "tuitionLedger.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "overdueList.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "earnedOutstanding.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "followUpTasks.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "pauseReturns.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "payCommissionReport.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "cashReport.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "errors.students.guardian_shared_other_branch",
+  "before": "Phụ huynh này có con học ở chi nhánh khác. Chỉ chủ trung tâm được sửa thông tin của phụ huynh này.",
+  "after": "Phụ huynh này có học viên học ở chi nhánh khác. Chỉ chủ trung tâm được sửa thông tin của phụ huynh này."
+ },
+ {
+  "key": "recordMerge.introGuardian",
+  "before": "Chọn phụ huynh trùng để gộp vào phụ huynh này. Các con và tài khoản cổng thông tin được chuyển sang phụ huynh giữ lại.",
+  "after": "Chọn phụ huynh trùng để gộp vào phụ huynh này. Các học viên và tài khoản cổng thông tin được chuyển sang phụ huynh giữ lại."
+ },
+ {
+  "key": "recordMerge.pick.siblingsHeading",
+  "before": "Phụ huynh của cùng các con",
+  "after": "Phụ huynh của cùng các học viên"
+ },
+ {
+  "key": "recordMerge.children.title",
+  "before": "Các con",
+  "after": "Học viên"
+ },
+ {
+  "key": "recordMerge.conflicts.guardian.both_portal_accounts",
+  "before": "Cả hai phụ huynh đều có tài khoản cổng thông tin: các con của tài khoản được gộp sẽ chuyển sang tài khoản giữ lại.",
+  "after": "Cả hai phụ huynh đều có tài khoản cổng thông tin: học viên của tài khoản được gộp sẽ chuyển sang tài khoản giữ lại."
+ },
+ {
+  "key": "ownerOverview.teaching.help.tiles.8.text",
+  "before": "Số tài khoản phụ huynh hoặc học viên đã đăng nhập cổng thông tin ít nhất một lần trong tháng (bằng mã hoặc bằng liên kết trong tin nhắn). Tài khoản có con học ở hai chi nhánh tính ở cả hai chi nhánh và một lần trong toàn trung tâm. Bảng số liệu có thêm tổng số lượt đăng nhập.",
+  "after": "Số tài khoản phụ huynh hoặc học viên đã đăng nhập cổng thông tin ít nhất một lần trong tháng (bằng mã hoặc bằng liên kết trong tin nhắn). Tài khoản có học viên học ở hai chi nhánh tính ở cả hai chi nhánh và một lần trong toàn trung tâm. Bảng số liệu có thêm tổng số lượt đăng nhập."
+ },
+ {
+  "key": "portalHome.noRoom",
+  "before": "Chưa có phòng",
+  "after": "Chưa xếp phòng"
+ },
+ {
+  "key": "timetable.entry.noRoom",
+  "before": "Chưa có phòng",
+  "after": "Chưa xếp phòng"
+ },
+ {
+  "key": "placementTests.section.noRoom",
+  "before": "Chưa có phòng",
+  "after": "Chưa xếp phòng"
+ },
+ {
+  "key": "classes.roster.move.noRoom",
+  "before": "chưa có phòng",
+  "after": "chưa xếp phòng"
+ },
+ {
+  "key": "portalSignIn.notices.consent_withdrawn",
+  "before": "Bạn đã rút lại đồng ý dùng cổng thông tin. Nếu muốn đồng ý lại, vui lòng liên hệ trung tâm.",
+  "after": "Đồng ý dùng cổng thông tin đã được rút lại. Nếu muốn đồng ý lại, vui lòng liên hệ trung tâm."
+ },
+ {
+  "key": "portalConsent.intro",
+  "before": "Trước khi xem thông tin học tập, Phụ huynh vui lòng cho trung tâm biết Phụ huynh có đồng ý với từng nội dung dưới đây cho mỗi học viên.",
+  "after": "Trước khi xem thông tin học tập, Phụ huynh vui lòng cho trung tâm biết lựa chọn của mình với từng nội dung dưới đây, cho mỗi học viên."
+ }
+]
