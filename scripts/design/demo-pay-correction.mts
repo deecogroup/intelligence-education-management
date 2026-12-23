@@ -1,7 +1,8 @@
 // Design-only pages for #317, in the clickable demo (ADR 0015): (1) the control in the "Thêm thưởng / khấu trừ" dialog that names
 // the earlier approved line a correction fixes (service: correctsLineId; error pay_statement.correction_invalid), (2) the empty
-// state of My pay (/teacher/pay) and of teacher pay rates (/teacher/pay-rates) for accountants and HR, which links to Bảng lương. The real app does not have either yet: this
-// changes the demo only. Static pages written under /design/317/ by build-demo.mts: no app code, no database, only generated,
+// state of My pay (/teacher/pay) for accountants and HR, which links to Bảng lương (/staff/payroll), and of a teacher's pay rates
+// (/teacher/pay-rates), which links to Đơn giá dạy (/staff/payroll/rates). The real app does not have either yet: this changes the
+// demo only. Static pages written under /design/317/ by build-demo.mts: no app code, no database, only generated,
 // obviously fake sample data. The Vietnamese text is in COPY and moves to messages/vi.json (`payroll.adjust.correction.*`,
 // `myPay.notTeacher.*`) when the owner approves. The demo has no page for /teacher/pay that accountants can open, so these are
 // the pages that show it. Look at every page at 375 px and at 1280 px.
@@ -64,9 +65,11 @@ const COPY = {
   afterBody: "Phiếu lương của giáo viên ở chi nhánh bạn xem ở màn hình Bảng lương.",
   afterLink: "Mở bảng lương",
   // Teacher pay rates (/teacher/pay-rates, src/app/teacher/pay-rates/page.tsx): the page heading is payRates.myTitle; the empty state is
-  // the shared NotTeacherState (timetable.notTeacher, link to /staff/teachers, which accountants and HR cannot open: 403).
+  // the shared NotTeacherState (timetable.notTeacher, link to /staff/teachers, which accountants cannot open: 403; HR can).
   ratesTitle: "Đơn giá dạy của tôi",
-  ratesAfterBody: "Đơn giá dạy của giáo viên ở chi nhánh bạn xem ở màn hình Bảng lương.",
+  // The fix links to the payroll rates list (/staff/payroll/rates, menu "Đơn giá dạy"), which the pay roles can open; Bảng lương has no rates.
+  ratesAfterBody: "Để xem đơn giá dạy của giáo viên tại chi nhánh của bạn, mở màn hình Đơn giá dạy.",
+  ratesAfterLink: "Mở đơn giá dạy",
 };
 
 // The line the "on" page has chosen: the first option of the first group. The note under the select is built from it.
@@ -165,7 +168,7 @@ function myPay(ctx: Ctx, after: boolean, page: "pay" | "rates" = "pay"): string 
   const heading = page === "rates" ? COPY.ratesTitle : COPY.myPay;
   const title = after ? COPY.afterTitle : COPY.beforeTitle;
   const body = after ? (page === "rates" ? COPY.ratesAfterBody : COPY.afterBody) : COPY.beforeBody;
-  const link = after ? COPY.afterLink : COPY.beforeLink;
+  const link = after ? (page === "rates" ? COPY.ratesAfterLink : COPY.afterLink) : COPY.beforeLink;
   const nav = COPY.teacherNav.map((n) => `<a href="${ctx.href(ctx.current)}"${n === "Cá nhân" ? ' aria-current="page"' : ""}>${esc(n)}</a>`).join("");
   return `${head(ctx, heading)}${strip(ctx)}
 <div class="pc-teacher"><header class="pc-thead"><div class="in"><span class="logo" aria-hidden="true">${svg('<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>')}</span><span class="name">${esc(COPY.center)}</span><span class="avatar" aria-hidden="true">K</span></div></header>

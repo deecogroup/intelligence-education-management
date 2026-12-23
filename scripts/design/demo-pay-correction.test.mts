@@ -36,13 +36,14 @@ describe("pay correction design pages (#317)", () => {
     expect(pages[`${PAY_CORRECTION_DEMO_DIR}/adjust-error.html`]).toContain("ở kỳ lương trước.");
   });
 
-  it("the pay rates pair mirrors the My pay fix, with the real heading", () => {
+  it("the pay rates pair keeps the real heading and links to the pay rates list, not to payroll", () => {
     const before = pages[`${PAY_CORRECTION_DEMO_DIR}/pay-rates-before.html`];
     const after = pages[`${PAY_CORRECTION_DEMO_DIR}/pay-rates-after.html`];
     expect(before).toContain("Đơn giá dạy của tôi");
     expect(before).toContain("Mở danh sách giáo viên");
     expect(after).toContain("Đơn giá dạy của tôi");
-    expect(after).toContain("Mở bảng lương");
+    expect(after).toContain("Mở đơn giá dạy");
+    expect(after).not.toContain("Mở bảng lương");
     expect(after).not.toContain("Mở danh sách giáo viên");
   });
 
