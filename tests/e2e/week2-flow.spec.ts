@@ -4,6 +4,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { deleteClassesCoded, deleteHolidays, deleteRosterFixture, deleteStudentsTagged, insertHoliday, SEED, studentByName } from "./db";
 import { isoToDmy } from "./date-fields";
 import { uniqueFakePhone } from "./fake-phone";
+import { expectHydrated } from "./hydrated";
 import { contentLoaded } from "./loaded";
 import { signIn } from "./sign-in";
 
@@ -40,10 +41,22 @@ const classCodes: string[] = [];
 const classIds: string[] = [];
 let tag = "";
 test.afterAll(async () => {
-  for (const id of classIds.splice(0)) await deleteRosterFixture(SEED.A, { classId: id, roomId: "00000000-0000-4000-8000-000000000000", students: [] });
-  await deleteClassesCoded(SEED.A, classCodes.splice(0));
-  await deleteHolidays(SEED.A, { years: [PLAIN_YEAR, CLOSED_YEAR] });
-  if (tag) await deleteStudentsTagged(SEED.A, tag);
+  // Only what this run made (the tag is empty when the test was skipped, e.g. on the phone project), each step on its own
+  // so one failure does not skip the rest.
+  const steps: (() => Promise<void>)[] = [];
+  if (tag) {
+    for (const id of classIds) steps.push(() => deleteRosterFixture(SEED.A, { classId: id, roomId: "00000000-0000-4000-8000-000000000000", students: [] }));
+    steps.push(() => deleteClassesCoded(SEED.A, classCodes));
+    steps.push(() => deleteHolidays(SEED.A, { names: [`Nghỉ hành trình ${tag} (mẫu)`] }));
+    steps.push(() => deleteStudentsTagged(SEED.A, tag));
+  }
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (e) {
+      console.warn("week2-flow cleanup step failed:", e);
+    }
+  }
 });
 
 async function pick(page: Page, scope: ReturnType<Page["getByRole"]>, label: string, option: string) {
@@ -76,7 +89,9 @@ async function commit(page: Page) {
 /** Creates a class on the class page (one weekly Monday slot) and returns its id from the URL of its detail page. */
 async function createClass(page: Page, baseURL: string | undefined, code: string, startIso: string): Promise<string> {
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/classes"));
-  await page.getByRole("button", { name: "Thêm lớp học" }).first().click();
+  const add = page.getByRole("button", { name: "Thêm lớp học" }).first();
+  await expectHydrated(add);
+  await add.click();
   const dialog = page.getByRole("dialog");
   await pick(page, dialog, "Khóa học", starters.name);
   await dialog.getByLabel("Mã lớp").fill(code);

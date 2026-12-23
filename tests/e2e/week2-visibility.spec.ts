@@ -26,7 +26,7 @@ const PAID1 = SEED.A.records.enrolments.find((e) => e.id === SEED.A.records.paym
  * A price or fee key with a number (or null or an object) as its value, in JSON or in an escaped RSC string (camelCase or
  * snake_case). The page HTML also carries the whole message bundle, where "price" is a label with a text value: not a field.
  */
-const PRICE_KEY = /\\?"(?:[a-zA-Z]*(?:Price|Fee)[a-zA-Z]*|price|fee|(?:list|agreed|unit|total)_?price(?:_vnd)?|fee_vnd|price_vnd)\\?"\s*:\s*(?:-?\d|null|\{)/;
+const PRICE_KEY = /\\?"(?:[a-zA-Z]*(?:Price|Fee)[a-zA-Z]*|price|fee|(?:list|agreed|unit|total)_?price(?:_vnd)?|fee_vnd|price_vnd|feeVnd|priceVnd)\\?"\s*:\s*(?:-?\d|null|\{)/;
 const leaks = (body: string) => PRICE_KEY.test(body);
 
 type Got = { status: number; type: string; text: string };
@@ -53,11 +53,15 @@ test("the price scanner itself finds keys and amounts (so a clean result means s
   expect(leaks('{"listPrice":4500000}')).toBe(true);
   expect(leaks('\\"agreedPriceVnd\\":1')).toBe(true);
   expect(leaks('{"fee_vnd":1}')).toBe(true);
+  expect(leaks('{"feeVnd":4500000}')).toBe(true);
+  expect(leaks('\\"priceVnd\\":null')).toBe(true);
+  expect(leaks('{"price_vnd":{"a":1}}')).toBe(true);
   expect(leaks('{"price":null}')).toBe(true);
   expect(leaks('{"className":"TN1-A","feedback":"ok","price":"Học phí"}')).toBe(false);
 });
 
 const WEEK2_PAGES = [
+  "/staff/courses",
   "/staff/classes",
   `/staff/classes/${TN1A.id}`,
   `/staff/classes/${TN1A.id}?tab=roster`,
@@ -84,6 +88,15 @@ test("owner control: the enrolment page of a paid student does carry prices", as
   await expect(page.locator("main")).toContainText("₫");
 });
 
+test("owner control: the courses page carries the fee key", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  for (const rsc of [false, true]) {
+    const res = await get(page, baseURL, CENTER_A.label, "/staff/courses", rsc);
+    expect(res.status).toBe(200);
+    expect(leaks(res.text), `owner /staff/courses rsc=${rsc}`).toBe(true);
+  }
+});
+
 for (const role of ["hr", "teacher"]) {
   test(`${role}: no price, fee or amount in any week-2 page or its RSC payload`, async ({ page, baseURL }) => {
     test.setTimeout(120_000);
@@ -95,7 +108,7 @@ for (const role of ["hr", "teacher"]) {
         expect(res.status, `${role} ${path} rsc=${rsc}`).toBeLessThan(500);
         if (rsc) expect(res.type, `${role} ${path} is an RSC payload`).toContain("text/x-component");
         expect(leaks(res.text), `${role} ${path} rsc=${rsc} has a price key`).toBe(false);
-        if (res.status === 200 && !rsc) opened.push(path);
+        if (res.status === 200 && !rsc && !res.text.includes("Không tìm thấy trang")) opened.push(path);
       }
     }
     // What is shown: no amount in the page content either.
