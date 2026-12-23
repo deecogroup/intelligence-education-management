@@ -24,6 +24,7 @@ import { DOWN_0084, REAPPLY_0084, ROLLBACK_0084, UP_0084 } from "./rollback-0084
 import { DOWN_0085, REAPPLY_0085, ROLLBACK_0085, UP_0085 } from "./rollback-0085";
 import { REAPPLY_0086, ROLLBACK_0086 } from "./rollback-0086";
 import { REAPPLY_0087, ROLLBACK_0087 } from "./rollback-0087";
+import { endEnrolment } from "./end-enrolment";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -277,7 +278,7 @@ describe("revision 1 of a manual enrolment (0021 enrolment_price_fee_guard, defa
   it("cancel and re-enrol does not let sales choose a price", async () => {
     const existing = A.records.enrolments.find((e) => e.branchId === B1 && e.source === "manual")!;
     await inRollback(ctx("sales", [B1]), async (tx) => {
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${existing.id}`);
+      await tx.execute(endEnrolment(existing.id, "cancelled"));
       const [again] = (await tx.execute(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
           values (${A.id}, ${B1}, ${existing.studentId}, ${existing.courseId}, '2027-01-04') returning id`)) as unknown as {
         id: string;

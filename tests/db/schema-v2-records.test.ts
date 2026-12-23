@@ -10,6 +10,7 @@ import type { RequestContext, UserContext } from "@/db/context";
 import { contextCanSeeTuition, listCourses, listStudentEnrolments } from "@/modules/records";
 import { type SeedEnrolment, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { enrolmentsAfterMoves, studentsAfterMoves } from "./seed-moves";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -148,7 +149,7 @@ describe("schema v2 part 1 tables", () => {
     }
   });
 
-  it("enrolment is updatable only in status, start and end dates and bookkeeping columns", async () => {
+  it("enrolment is updatable only in start and end dates and bookkeeping columns, not status (0165)", async () => {
     const r = await withTenant(
       ctx("owner"),
       (tx) =>
@@ -160,7 +161,7 @@ describe("schema v2 part 1 tables", () => {
         ),
       app.db,
     );
-    expect(r.map((x) => x.column_name)).toEqual(["end_date", "start_date", "status", "updated_at", "version"]);
+    expect(r.map((x) => x.column_name)).toEqual(["end_date", "start_date", "updated_at", "version"]);
   });
 });
 
@@ -333,11 +334,12 @@ describe("enrolments are readable by every staff role in its branches (ADR 0006 
         ),
       ).toMatch(/row-level security/);
       const touched = await inRolledBack(c, async (tx) => {
-        const u = await rows(tx, sql`update enrolment set status = 'finished' where id = ${e.id} returning 1`);
+        const u = await rows(tx, sql`update enrolment set start_date = start_date where id = ${e.id} returning 1`);
         const d = await rows(tx, sql`delete from enrolment where id = ${e.id} returning 1`);
-        return u.length + d.length;
+        const [ended] = await rows<{ version: number | null }>(tx, endEnrolment(e.id, "finished"));
+        return { rows: u.length + d.length, ended: ended.version };
       });
-      expect(touched).toBe(0);
+      expect(touched).toEqual({ rows: 0, ended: null });
     });
   }
 });
@@ -558,11 +560,16 @@ describe("agreed price: append-only revisions, changes by the owner only (defaul
     expect(n).toBe(0);
   });
 
-  it("a branch manager can still update an enrolment's status", async () => {
-    const r = await inRolledBack(branchOneOnly(), (tx) =>
-      rows(tx, sql`update enrolment set status = 'finished', version = version + 1 where id = ${e().id} returning 1`),
-    );
-    expect(r).toHaveLength(1);
+  it("a branch manager ends an enrolment of the branch through app_enrolment_end_manual, not by updating its status (0165, #429)", async () => {
+    const r = await inRolledBack(branchOneOnly(), async (tx) => {
+      const read = () => rows<{ status: string; version: number }>(tx, sql`select status, version from enrolment where id = ${e().id}`);
+      const [before] = await read();
+      const [ended] = await rows<{ version: number | null }>(tx, endEnrolment(e().id, "finished"));
+      return { before, ended: ended.version, after: (await read())[0] };
+    });
+    expect(r.ended).toBe(r.before.version + 1);
+    expect(r.after).toEqual({ status: "finished", version: r.before.version + 1 });
+    expect(await failsIn(branchOneOnly(), sql`update enrolment set status = 'finished' where id = ${e().id}`)).toMatch(/permission denied/);
   });
 });
 

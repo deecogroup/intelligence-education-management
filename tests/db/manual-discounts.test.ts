@@ -20,6 +20,7 @@ import { dropAuditRowsOutside } from "./audit-rollback";
 import { CLEAR_0149, DOWN_0149, REAPPLY_0149, ROLLBACK_0149, UP_0149 } from "./rollback-0149";
 import { CLEAR_0151, DOWN_0151, REAPPLY_0151, ROLLBACK_0151, UP_0151 } from "./rollback-0151";
 import { REAPPLY_0152, ROLLBACK_0152 } from "./rollback-0152";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -229,7 +230,7 @@ describe("proposing a manual discount (#147 AC1, AC4, AC6)", () => {
       const unpriced = await enrol(tx, B1, { price: false });
       const e = await enrol(tx, B1, { agreed: FEE - 200_000 });
       const ended = await enrol(tx, B1);
-      await tx.execute(sql`update enrolment set status = 'finished', end_date = '2027-06-01' where id = ${ended}`);
+      await tx.execute(endEnrolment(ended, "finished", "2027-06-01"));
       await setRequestContext(tx, staff("branch_manager"));
       const out: Record<string, PgFailure> = {};
       out.noPrice = await fails(tx, propose(B1, unpriced, 100_000));
@@ -440,7 +441,7 @@ describe("deciding (#147 AC2, AC5)", () => {
       out.more = await fails(tx, decideSql(id, 1, "approved", 100_001));
       out.bad = await fails(tx, decideSql(id, 1, "maybe"));
       out.missing = await fails(tx, decideSql(randomUUID(), 1, "approved"));
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${e}`);
+      await tx.execute(endEnrolment(e, "cancelled"));
       // 0158 (#489): ending the enrolment closed the waiting request (version 2), so it is final.
       out.ended = await fails(tx, decideSql(id, 2, "approved"));
       await setRequestContext(tx, staff("owner", B));

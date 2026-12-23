@@ -19,6 +19,7 @@ import { getTenantSettings } from "@/lib/settings/read";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { DOWN_0056, ROLLBACK_0055 } from "./rollback-0055";
+import { whileEnded } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -328,9 +329,8 @@ describe("app_lead_move (#108 AC3, AC4)", () => {
         sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased)
             values (${A.id}, ${B1}, ${LEAD1}, ${course0.id}, '2026-12-20', 24) returning id`,
       );
-      await tx.execute(sql`update enrolment set status = 'cancelled', version = version + 1 where id = ${e.id}`);
-      expect(await fails(tx, move(LEAD1, "enrolled"))).toMatchObject({ constraint: "lead_enrolled_needs_enrolment" });
-      await tx.execute(sql`update enrolment set status = 'active', version = version + 1 where id = ${e.id}`);
+      const cancelled = await whileEnded(tx, e.id, "cancelled", (sp) => fails(sp, move(LEAD1, "enrolled")));
+      expect(cancelled).toMatchObject({ constraint: "lead_enrolled_needs_enrolment" });
       await tx.execute(move(LEAD1, "enrolled", null, ""));
       // Slice A enrols the student: the student row changes status, the pipeline keeps its history.
       await tx.execute(sql`update student set status = 'enrolled', version = version + 1 where id = ${LEAD1}`);

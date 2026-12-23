@@ -23,6 +23,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0073, UP_0073 } from "./rollback-0073";
 import { REAPPLY_0075, ROLLBACK_0075 } from "./rollback-0075";
+import { whileEnded } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -222,13 +223,9 @@ describe("the stored state never drifts from the money rule (#257 AC2)", () => {
         ran.push("transfer");
       }
       steps.transfer = await drift(tx);
-      // Status changes straight on the enrolment (cascade keeps branch and status).
+      // Ended by hand (cascade keeps branch and status); active again for the steps below.
       await as(tx, seeded("owner"));
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${e4.id}`);
-      steps.cancel = await drift(tx);
-      await as(tx, seeded("owner"));
-      await tx.execute(sql`update enrolment set status = 'active' where id = ${e4.id}`);
-      steps.reactivate = await drift(tx);
+      steps.cancel = await whileEnded(tx, e4.id, "cancelled", (sp) => drift(sp));
       // The grace setting moves "overdue today" but not the stored date.
       for (const grace of [0, 30, 60]) {
         await as(tx, seeded("owner"));

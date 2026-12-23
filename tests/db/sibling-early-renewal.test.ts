@@ -19,6 +19,7 @@ import { REAPPLY_0136, ROLLBACK_0136 } from "./rollback-0136";
 import { DOWN_0137, REAPPLY_0137, ROLLBACK_0137, UP_0137 } from "./rollback-0137";
 import { DOWN_0138, REAPPLY_0138, ROLLBACK_0138, UP_0138 } from "./rollback-0138";
 import { REAPPLY_0139, ROLLBACK_0139 } from "./rollback-0139";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -157,7 +158,7 @@ describe("app_promotion_conditions: sibling (AC1, rows 335, 336)", () => {
       const elderAfter = await conditions(tx, f.elder);
       const youngerAfter = await conditions(tx, f.younger);
       // The elder's enrolment finishes: the younger is now the first child; the elder, enrolling again, is the second.
-      await tx.execute(sql`update enrolment set status = 'finished' where id = ${f.elderEnrolment}`);
+      await tx.execute(endEnrolment(f.elderEnrolment, "finished"));
       const elderLater = await conditions(tx, f.elder);
       const youngerLater = await conditions(tx, f.younger);
       return { f, younger, elder, elderAfter, youngerAfter, youngerEnrolment, elderLater, youngerLater };
@@ -178,11 +179,11 @@ describe("app_promotion_conditions: sibling (AC1, rows 335, 336)", () => {
       const b = await addStudent(tx, B2);
       await link(tx, a, g1);
       await link(tx, b, g2);
-      await addEnrolment(tx, { studentId: a, branchId: B2, start: "2026-01-05" });
+      const ofA = await addEnrolment(tx, { studentId: a, branchId: B2, start: "2026-01-05" });
       const unrelated = await conditions(tx, b);
       const c = await addStudent(tx, B2);
       await link(tx, c, g1);
-      await tx.execute(sql`update enrolment set status = 'cancelled' where student_id = ${a}`);
+      await tx.execute(endEnrolment(ofA, "cancelled"));
       const cancelled = await conditions(tx, c);
       return { unrelated, cancelled };
     });

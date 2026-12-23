@@ -24,6 +24,7 @@ import { REAPPLY_0122, ROLLBACK_0122 } from "./rollback-0122";
 import { DOWN_0124, REAPPLY_0124, ROLLBACK_0124, UP_0124 } from "./rollback-0124";
 import { CLEAR_0125, DOWN_0125, REAPPLY_0125, ROLLBACK_0125, UP_0125 } from "./rollback-0125";
 import { REAPPLY_0129, ROLLBACK_0129 } from "./rollback-0129";
+import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -233,7 +234,7 @@ describe("app_renewal_open_next_level", () => {
     const out = await inRollback(async (tx) => {
       const atB2 = await enrol(tx, B2);
       const cancelled = await enrol(tx, B1);
-      await tx.execute(sql`update enrolment set status = 'cancelled' where id = ${cancelled.enrolmentId}`);
+      await tx.execute(endEnrolment(cancelled.enrolmentId, "cancelled"));
       const ok = await enrol(tx, B1);
       await setRequestContext(tx, ctxOf("branch_manager")); // branch 1 only
       const otherBranch = await failure(tx, open([ok.enrolmentId, atB2.enrolmentId]));
