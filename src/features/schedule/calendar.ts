@@ -12,6 +12,8 @@
 // - Other branches (row 35): in the teacher view a teacher's time at another branch (a session
 //   or a leave part there) comes from `teacher_busy_slot` as "busy" with times only; its class,
 //   room, branch and reason are never read (the app has no grant on the source columns).
+// - Same branch, roles that do not read leave (sales, accountants; #553, row 35): a leave at this branch is a
+//   neutral "busy" block (times only, never the type or the reason), derived from the branch's own busy slots.
 // - Cost: a fixed number of statements per view, however many sessions the week has (no N+1):
 //   branch, time zone, sessions (one join with class, room, teacher, substitute and an attendance
 //   `exists`), closed days, plus rooms and bookings (room view), teachers, bookings and busy
@@ -25,7 +27,7 @@ import { dayBounds } from "@/features/teachers/week";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
-import { buildCalendarRows, CALENDAR_VIEWS, type RawBooking, type RawBusy, type RawLeave, type RawSession, type WeeklyCalendar } from "./calendar-rules";
+import { buildCalendarRows, CALENDAR_VIEWS, sameBranchLeaveAsBusy, type RawBooking, type RawBusy, type RawLeave, type RawSession, type WeeklyCalendar } from "./calendar-rules";
 
 const entity = () => ({ entity: { type: "class_session" as const } });
 
@@ -144,6 +146,18 @@ export async function getWeeklyCalendar(tx: Tx, ctx: PermissionContext, raw: unk
       .where(and(eq(teacherBusySlot.tenantId, ctx.tenantId), ne(teacherBusySlot.branchId, branchId), lt(teacherBusySlot.startsAt, to), gt(teacherBusySlot.endsAt, from)))
       .orderBy(asc(teacherBusySlot.startsAt), asc(teacherBusySlot.id));
 
+  // #553: this branch's own busy slots, read only by roles that do not read leave (sales, accountants). Times and ids
+  // only (the app has no grant on the source columns, so it cannot tell leave from a session here); the slots that
+  // match a session or booking of the week are dropped by `sameBranchLeaveAsBusy`, what is left is leave, shown as a
+  // neutral "Bận" with no type and no reason. The leave tables themselves stay unreadable for these roles.
+  const ownBranchBusyQuery = () =>
+    tx
+      .select({ id: teacherBusySlot.id, teacherId: teacherBusySlot.teacherId, startsAt: teacherBusySlot.startsAt, endsAt: teacherBusySlot.endsAt })
+      .from(teacherBusySlot)
+      .innerJoin(teacherBranch, and(eq(teacherBranch.tenantId, teacherBusySlot.tenantId), eq(teacherBranch.teacherId, teacherBusySlot.teacherId), eq(teacherBranch.branchId, branchId)))
+      .where(and(eq(teacherBusySlot.tenantId, ctx.tenantId), eq(teacherBusySlot.branchId, branchId), lt(teacherBusySlot.startsAt, to), gt(teacherBusySlot.endsAt, from)))
+      .orderBy(asc(teacherBusySlot.startsAt), asc(teacherBusySlot.id));
+
   // #375: approved leave at this branch, as a "Nghỉ" block on the teacher's line. Read as the caller: only the
   // owner, branch managers and HR of the branch read leave parts (leave_request_part policies), so for sales and
   // accountants this is empty and nothing is hidden by the screen. Ids and times only; the reason column is not read.
@@ -175,6 +189,7 @@ export async function getWeeklyCalendar(tx: Tx, ctx: PermissionContext, raw: unk
     bookings = (await bookingsQuery()) as RawBooking[];
     busy = await busyQuery();
     if (can(ctx, "read", "leave_requests", branchId)) leave = await leaveQuery();
+    else busy = [...busy, ...sameBranchLeaveAsBusy(await ownBranchBusyQuery(), sessions, bookings, busy)];
   }
 
   const rows = buildCalendarRows({ view, timeZone, rooms, teachers, sessions, bookings, busy, leave, days });

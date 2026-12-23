@@ -496,6 +496,13 @@ export function ScheduleMakeupDialog({
                                 <span className="flex min-w-0 flex-col gap-0.5">
                                   <span className="font-medium tabular-nums">{t("separate.sharedWhen", { date: formatDate(x.day), time: range })}</span>
                                   <span className="text-muted-foreground">{[t("sessions.room", { room: x.roomName }), x.teacherName ? t("sessions.teacher", { name: x.teacherName }) : null].filter(Boolean).join(" · ")}</span>
+                                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground" data-testid="makeup-shared-course">
+                                    {x.courseName && <span>{t("separate.sharedCourse", { course: x.courseName })}</span>}
+                                    {x.level && <span>{t("separate.sharedLevel", { level: x.level })}</span>}
+                                    <Badge variant={x.sameCourse ? "success" : "warning"} data-testid="makeup-shared-same">
+                                      {t(x.sameCourse ? "separate.sharedSameCourse" : "separate.sharedOtherCourse")}
+                                    </Badge>
+                                  </span>
                                   <span className="tabular-nums text-muted-foreground" data-testid="makeup-shared-seats">
                                     {t("separate.sharedSeats", { left: x.capacity - x.taken, taken: x.taken, capacity: x.capacity })}
                                   </span>

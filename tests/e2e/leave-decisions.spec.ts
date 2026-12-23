@@ -241,7 +241,7 @@ test("a part decided by someone else meanwhile is refused in words; the approved
   await page.goto(url(baseURL, calendarUrl));
   const block = page.locator('[data-testid="calendar-leave"]:visible').first();
   await expect(block).toContainText("Nghỉ");
-  await expect(block).toContainText("00:00–24:00");
+  await expect(block).toContainText("Cả ngày");
   await expect(page.getByText("Khám sức khỏe")).toHaveCount(0);
   await noOverflow(page);
   await shot(page, info, "calendar-leave");
@@ -250,6 +250,9 @@ test("a part decided by someone else meanwhile is refused in words; the approved
   await page.goto(url(baseURL, calendarUrl));
   await expect(page.getByTestId("calendar-views")).toBeVisible();
   await expect(page.getByTestId("calendar-leave")).toHaveCount(0);
+  // #553: the same hours are a neutral "Bận" block (no "Nghỉ", no reason).
+  await expect(page.locator('[data-testid="calendar-busy"]:visible').filter({ hasText: "Cả ngày" }).first()).toBeVisible();
+  await shot(page, info, "calendar-busy-sales");
   await as(page, baseURL, "branch_manager");
   // Decided parts move to the "Đã xử lý" tab.
   await page.goto(url(baseURL, "/staff/leave?tab=decided"));

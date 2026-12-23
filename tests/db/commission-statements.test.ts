@@ -572,7 +572,7 @@ describe("statement access (AC2-AC4)", () => {
     );
     return { M, own1: own1.statement_id, own2: own2.statement_id, other: other.id, ownDraft: ownDraft.id };
   }
-  // The seed's approved statements (credited to the HR user, one per branch) are not part of these cases.
+  // The seed's approved statements (credited to the second salesperson, one per branch) are not part of these cases.
   const visible = async (tx: Tx) =>
     (await rows<{ id: string }>(tx, sql`select id from commission_statement where sales_user_id <> ${SEEDED_STATEMENTS_USER} order by id`)).map((x) => x.id);
 

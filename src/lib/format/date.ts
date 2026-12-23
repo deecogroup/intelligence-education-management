@@ -25,6 +25,11 @@ export function formatTimeRange(start: string, end: string): string {
   return `${start}–${end}`;
 }
 
+/** True for a whole local day (`00:00` to `24:00`, or to `00:00` of the next day): shown as "Cả ngày", not as a range. */
+export function isAllDay(start: string, end: string): boolean {
+  return start === "00:00" && (end === "24:00" || end === "00:00");
+}
+
 /** A calendar range. One day: `07/12/2026`; same year: `07/12 – 13/12/2026`; otherwise both full dates. */
 export function formatDateRange(start: string, end: string): string {
   if (start === end) return formatDate(start);

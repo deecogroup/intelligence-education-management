@@ -253,7 +253,7 @@ describe("other branches show as busy only (#140 AC2, defaults row 35)", () => {
     expect(json).not.toMatch(/leave/i);
   });
 
-  it("a teacher's approved leave at this branch is a leave block for those who read leave (owner, branch manager, HR), never the reason; sales and the accountant see none (#375)", async () => {
+  it("a teacher's approved leave at this branch is a leave block for those who read leave (owner, branch manager, HR), never the reason; sales and the accountant see a neutral busy block with times only (#375, #553)", async () => {
     const TEACHER = ctx("teacher");
     const BM_B1 = ctx("branch_manager", [B1]);
     const out = await rolledBack(TEACHER, async (tx) => {
@@ -288,9 +288,44 @@ describe("other branches show as busy only (#140 AC2, defaults row 35)", () => {
       expect(leaveOf(out.byRole[role]).map((i) => [i.date, i.startTime, i.endTime]), role).toEqual([["2027-01-25", "13:00", "24:00"], ["2027-01-26", "00:00", "17:30"]]);
       expect(JSON.stringify(out.byRole[role])).not.toContain("Việc riêng");
     }
-    expect(leaveOf(out.byRole.sales)).toEqual([]);
-    expect(leaveOf(out.byRole.accountant)).toEqual([]);
+    // #553: no leave item, no type, no reason; the same hours as a neutral "busy" item (this branch's own slots).
+    const busyOf = (cal: WeeklyCalendar) => cal.rows.find((x) => x.id === T1.id)!.items.filter((i) => i.kind === "busy" && i.date <= "2027-01-26").map((i) => [i.date, i.startTime, i.endTime]);
+    for (const role of ["sales", "accountant"] as const) {
+      expect(leaveOf(out.byRole[role]), role).toEqual([]);
+      expect(busyOf(out.byRole[role]), role).toEqual([["2027-01-25", "13:00", "24:00"], ["2027-01-26", "00:00", "17:30"]]);
+      expect(JSON.stringify(out.byRole[role])).not.toMatch(/Việc riêng|leave/);
+    }
+    for (const role of ["owner", "manager", "hr"] as const) expect(busyOf(out.byRole[role]), role).toEqual([]);
     expect(out.roomView.rows.flatMap((r) => r.items).some((i) => i.kind === "leave")).toBe(false);
+  });
+
+  it("a leave at both branches, both parts approved, is one neutral busy block per day for sales and the accountant, not two (#553)", async () => {
+    const TEACHER = ctx("teacher");
+    const BM_B1 = ctx("branch_manager", [B1]);
+    const BM_B2 = ctx("branch_manager", [B2]);
+    const out = await rolledBack(TEACHER, async (tx) => {
+      await setRequestContext(tx, TEACHER);
+      const sent = await submitLeaveRequest({ tx, now: () => new Date("2026-12-10T03:00:00Z") }, TEACHER, { startsOn: "2027-01-25", endsOn: "2027-01-29", startsTime: null, endsTime: null, reason: "Việc riêng (mẫu)" });
+      if (!sent.ok) throw new Error(`leave failed: ${sent.error.code}`);
+      for (const [bm, branch] of [[BM_B1, B1], [BM_B2, B2]] as const) {
+        await setRequestContext(tx, bm);
+        const part = sent.data.parts.find((p) => p.branchId === branch)!.id;
+        const [{ version }] = (await tx.execute(sql`select version from leave_request_part where id = ${part}::uuid`)) as unknown as { version: number }[];
+        const decided = await decideLeavePart({ tx }, bm, { id: part, version, decision: "approved", note: null });
+        if (!decided.ok) throw new Error(`decision failed: ${decided.error.code}`);
+      }
+      const read = async (c: Ctx) => {
+        await setRequestContext(tx, c);
+        const r = await getWeeklyCalendar(tx, c, { branchId: B1, weekStart: "2027-01-25", view: "teacher" });
+        if (!r.ok) throw new Error(r.error.code);
+        return r.data;
+      };
+      return { sales: await read(ctx("sales", [B1])), accountant: await read(ctx("accountant")) };
+    });
+    for (const role of ["sales", "accountant"] as const) {
+      const days = out[role].rows.find((x) => x.id === T1.id)!.items.filter((i) => i.kind === "busy" && i.date >= "2027-01-25" && i.date <= "2027-01-29" && i.startTime === "00:00" && i.endTime === "24:00").map((i) => i.date);
+      expect(days, role).toEqual(["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29"]);
+    }
   });
 
   it("branch 2's manager sees branch 1's teacher time as busy, with the class hidden, in the teacher view", async () => {
