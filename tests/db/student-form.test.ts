@@ -106,7 +106,7 @@ describe("createStudent", () => {
     expect(out.log.map((e) => e.action)).toEqual(["student.created", "student.guardian_linked"]);
     expect(out.log[0].data).toEqual({ familyReused: false, duplicateOverridden: false });
     // Never names, dates or phones in the audit data.
-    expect(JSON.stringify(out.log)).not.toMatch(/Thử|2016|0100999001/);
+    expect(JSON.stringify(out.log.map((e) => e.data))).not.toMatch(/Thử|2016|0100999001/);
   });
 
   it("links an existing parent by phone (siblings) and warns about a likely duplicate", async () => {

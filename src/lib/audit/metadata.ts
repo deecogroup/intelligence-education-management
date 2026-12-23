@@ -1483,7 +1483,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     reasonCode: z.enum(SCHEDULE_CHANGE_REASON_CODES),
     /** The replacement session added in the same save; null when the planner unticked it (#101 AC2). */
     replacementId: z.uuid().nullable(),
-    /** #102: the closure whose re-plan cancelled it (absent for a one-off cancel). */
+    /** The closure it was cancelled for: by the re-plan (#102), or by hand on a closed day with reason `center_closed` (#369); else absent. */
     holidayId: z.uuid(),
   },
   "class_session.added": {

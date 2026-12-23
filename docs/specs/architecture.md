@@ -8338,6 +8338,32 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: closure of a cancelled session (issue #369, `drizzle/0164_cancel_closure_link.sql`)
+
+Journal idx 130, tag `0164_cancel_closure_link` (`when` 1798000000000, after
+`0163_schedule_notice_room_teacher`, idx 129; snapshot `0164_snapshot.json` chained after
+`0163_snapshot.json`). Defaults rows 254, 411. No policy, grant or audit action changes.
+
+- `schedule_change.holiday_id` (uuid, NULL): the closure a session was cancelled for. Only on a
+  `cancelled` row with reason `center_closed` (`schedule_change_holiday_check`). **No foreign key**: the
+  closure is deleted for good before the restore is offered, and the link must outlive it.
+- `schedule_change_holiday_guard` (AFTER INSERT, invoker; 23514 with that constraint name): the closure
+  exists in the same tenant, is center-wide or of the row's branch, and covers the session's local
+  day. The app has no UPDATE grant on the log, so the link never changes.
+- Written by the re-plan (its closure) and by `cancelSession` with reason `center_closed`: the closure
+  covering the session's day, the branch's own first; none: NULL. The planner picks nothing and the
+  input is unchanged. The `class_session.cancelled` entry gets the same `holidayId`. If the closure goes between the
+  read and the write, the save answers `conflict.stale`.
+- The restore offers only cancels **with** a link. It does not compare the link with the closure
+  being removed: a session under two overlapping closures is linked to one of them and must come back
+  when the last one goes.
+- Existing rows: filled from the re-plan's audit entries. Older hand cancels stay NULL (not offered).
+
+Rollback drops the guard and the column; it never refuses, and re-applying fills the links from the
+audit log. In tests `ROLLBACK_0164` / `REAPPLY_0164` are in `tests/db/rollback-0164.ts`; `ROLLBACK_0163`
+runs `ROLLBACK_0164` first and `REAPPLY_0163` re-applies it last, so every older chain does too. Tests:
+`tests/db/cancel-closure-link.test.ts`.
+
 ### Migrated: schedule notices compare room and teacher (issue #399, `drizzle/0163_schedule_notice_room_teacher.sql`)
 
 Journal idx 129, tag `0163_schedule_notice_room_teacher` (`when` 1797920000000, after
@@ -8524,6 +8550,7 @@ for one-off moves.
 | `starts_at`, `ends_at`, `room_id`, `teacher_id` | after (`moved`, `added`, `replacement`); NULL for `cancelled` |
 | `reason_code` | `SCHEDULE_CHANGE_REASON_CODES`: `teacher_unavailable`, `room_unavailable`, `center_closed`, `family_request`, `low_attendance`, `other`; **required for `cancelled`**, optional otherwise (defaults row 242) |
 | `reason_note` | optional free text, trimmed, ≤ 500 (`SCHEDULE_NOTE_MAX`); never in the audit log |
+| `holiday_id` | `cancelled` with reason `center_closed` only (CHECK; `0164`, #369): the closure it was cancelled for; NULL when none covered the day. No foreign key: it outlives the closure |
 | `replaces_change_id` | `replacement` only (CHECK): the `cancelled` row it makes up for; unique (one replacement per cancel) |
 | `changed_by`, `changed_at` | stamped by `schedule_change_stamp` (BEFORE INSERT): `app_current_user_id()`, `now()` (UTC) |
 
@@ -9980,7 +10007,7 @@ runs on confirm.
 `deleteHolidayAction` / `updateHolidayAction` succeeds, the client calls `previewClosureRestore`
 with the closure's values **before** the change (the delete dialog may call it first with
 `ignoreHolidayId` to say how many could come back). Candidates: sessions with status `cancelled`
-whose `cancelled` log row has reason `center_closed`, at a branch in the scope, original local date
+whose `cancelled` log row has reason `center_closed` and a `holiday_id` (`0164`, #369), at a branch in the scope, original local date
 in the range and **not closed now** (no remaining center or branch closure covers it, ignoring
 `ignoreHolidayId`), original start after now, class `planned` or `open`, and no live session of the
 class at that start (else `already_back`). The range is the closure's whole range before the

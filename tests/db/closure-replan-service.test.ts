@@ -589,6 +589,33 @@ describe("restore (AC4)", () => {
     expect(okData<ClosureRestoreResult>(seen.late).skipped.map((s) => s.reason).sort()).toEqual(["in_past", "still_closed"]);
   });
 
+  it("closing the same day twice offers each class and start time once, and the second restore succeeds (#559)", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const { c1, closure, p } = await replanned(tx, bm);
+      await deleteHoliday({ tx }, bm, { id: closure, version: p.holidayVersion });
+      const idsOf = (o: ClosureRestorePreview) => o.classes.flatMap((k) => k.sessions.map((x) => x.cancelledId));
+      const first = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, before, NOW));
+      await confirmClosureRestore(deps(tx), bm, { holidayId: closure, ...before, cancelledSessionIds: idsOf(first) });
+      // Second cycle, same day.
+      const closure2 = await makeClosure(tx, bm);
+      const p2 = await preview(tx, bm, closure2);
+      await confirm(tx, bm, p2);
+      await deleteHoliday({ tx }, bm, { id: closure2, version: p2.holidayVersion });
+      const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, before, NOW));
+      const olderIds = (await rowsOf<{ id: string }>(tx, sql`select id from class_session where class_id = ${c1} and status = 'cancelled'`)).map((r) => r.id).filter((id) => !idsOf(offer).includes(id));
+      const result = await confirmClosureRestore(deps(tx), bm, { holidayId: closure2, ...before, cancelledSessionIds: [...idsOf(offer), ...olderIds] });
+      return { offer, olderIds, result, after: await sessionsOf(tx, c1) };
+    });
+    expect(seen.offer.total).toBe(2);
+    expect(seen.olderIds.length).toBeGreaterThan(0);
+    const r = okData<ClosureRestoreResult>(seen.result);
+    expect(r.movedBack + r.added).toBe(2);
+    expect(r.skipped.map((s) => s.reason)).toEqual(seen.olderIds.map(() => "already_back"));
+    const live = seen.after.filter((s) => s.status !== "cancelled").map((s) => iso(s.starts_at));
+    expect(live).toContain(at("2030-03-04", "18:00"));
+    expect(live).toContain(at("2030-03-06", "18:00"));
+  });
+
   it("ignoreHolidayId treats the closure as gone (the delete dialog)", async () => {
     const seen = await rolledBack(bm, async (tx) => {
       const { closure } = await replanned(tx, bm);
