@@ -7,7 +7,6 @@ import {
   auditEntriesTagged,
   auditMarker,
   changeAgreedPrice,
-  deleteFollowUpTasksOf,
   deletePaymentFixture,
   insertScheduleFixture,
   recordPaymentFixture,
@@ -66,19 +65,8 @@ async function retried<T>(fn: () => Promise<T>): Promise<T> {
 const fixtures: ScheduleFixture[] = [];
 test.afterEach(async () => {
   const done = fixtures.splice(0);
-  // The daily overdue job of another worker may have opened a task for an overdue fixture (#257 tests).
-  // Another worker's job can open a task between the two deletes: take the tasks again and retry.
-  for (const f of done) {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        await retried(() => deleteFollowUpTasksOf(A, [f.enrolmentId]));
-        await retried(() => deletePaymentFixture(A, f));
-        break;
-      } catch (e) {
-        if (attempt >= 4 || !/follow_up_task_enrolment_fk/.test(String((e as { cause?: unknown }).cause ?? e))) throw e;
-      }
-    }
-  }
+  // deletePaymentFixture removes the tasks, payments and enrolment in one transaction holding the money lock (#595).
+  for (const f of done) await retried(() => deletePaymentFixture(A, f));
 });
 
 type Fx = ScheduleFixture & { name: string };

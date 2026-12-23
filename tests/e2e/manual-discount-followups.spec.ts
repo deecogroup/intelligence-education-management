@@ -134,7 +134,7 @@ test("#489: a transfer to another course closes the waiting request on the old e
   test.skip(courses.length < 2, "needs a second course at the branch");
   const f = await fixture(info, "CT", deleteTransfersFrom);
   const id = await insertDiscountRequestFixture(A, { enrolmentId: f.enrolmentId, amountVnd: 100_000, reason: REASON, proposedByRole: "branch_manager" });
-  await transferCourseFixture(A, f.enrolmentId, courses[1].id, new Date().toISOString().slice(0, 10));
+  await transferCourseFixture(A, f.enrolmentId, courses[1].id, localDaysFromNow(0));
   expect((await discountRequestsOf(A, f.enrolmentId))[0]).toMatchObject({ id, status: "closed" });
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(enrolmentUrl(baseURL, f));
