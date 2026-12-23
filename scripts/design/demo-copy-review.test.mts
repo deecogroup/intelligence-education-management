@@ -40,7 +40,10 @@ describe("copy review demo page (#188)", () => {
 
   it("the intro names question 4 and question 5 accurately", () => {
     const intro = html.slice(html.indexOf('id="open-h"'), html.indexOf('class="cr-open"'));
-    expect(intro).toContain("Câu hỏi 4");
+    expect(intro).toContain("câu hỏi 1 đến 4");
+    expect(intro).toContain("có thể được sửa thêm theo lựa chọn");
+    expect(intro).not.toContain("không phụ thuộc câu trả lời");
+    expect(intro).not.toContain("không có câu nào nằm trong bảng");
     expect(intro).toContain("Câu hỏi 5 chỉ nằm ở đây");
     expect(intro).not.toContain("không có câu nào của chúng nằm trong bảng");
     expect(text).toContain("Vui lòng"); // table rows do touch question 4 strings

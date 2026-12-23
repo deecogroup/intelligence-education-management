@@ -39,7 +39,7 @@ const COPY = {
   sliceIds: ["Chung", "A", "B", "C", "D"],
   strings: "câu",
   openTitle: "Câu hỏi còn mở",
-  openIntro: "Các câu hỏi dưới đây cần chủ trung tâm chọn. Câu hỏi 1, 2 và 3 không có câu nào nằm trong bảng ở trên. Câu hỏi 4 (“Hãy” hay “Vui lòng”): các dòng ở trên có sửa “Hãy” và thêm “Vui lòng”, những chỗ này đúng với cả ba lựa chọn nên không phụ thuộc câu trả lời. Câu hỏi 5 chỉ nằm ở đây, chưa có chữ đề xuất; câu liên quan sẽ được sửa sau khi có câu trả lời.",
+  openIntro: "Các câu hỏi dưới đây cần chủ trung tâm chọn. Một số câu trong bảng ở trên có chứa các từ được hỏi ở câu hỏi 1 đến 4; phần sửa đề xuất không nhằm trả lời các câu hỏi đó, và những câu này có thể được sửa thêm theo lựa chọn. Câu hỏi 5 chỉ nằm ở đây, chưa có chữ đề xuất; câu liên quan sẽ được sửa sau khi có câu trả lời.",
   openNoChange: "Chưa áp dụng thay đổi nào.",
   q5Current: "Chữ hiện tại (chưa có chữ đề xuất):",
   open: [
