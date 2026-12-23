@@ -8,7 +8,7 @@ name: Design demo (GitHub Pages)
 #
 # Switching it on is the repository owner's job, once: Settings > Pages > Source: GitHub Actions, then
 # a repository variable DEMO_PAGES=on. Until then this workflow builds, scans and uploads the site as
-# an artifact ("github-pages") and skips the deploy job, so main stays green.
+# an artifact and skips the deploy job, so main stays green.
 #
 # Main is published at the Pages root and each manually previewed branch under preview/<slug>/, side by
 # side (issue #403, docs/design/README.md). Every deploy drops previews of branches without an open pull
@@ -283,8 +283,9 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     # deploy-pages@v4 polls for at most 10 minutes (its `timeout` input is capped at 600000 ms, so a
-    # larger value has no effect); restoring, saving and uploading a large site takes several more (#423).
-    timeout-minutes: 25
+    # larger value has no effect); restoring, saving and uploading a large site takes several more, and
+    # a failed first try is retried once after a 30 s wait (#419, #423).
+    timeout-minutes: 30
     permissions:
       contents: write # push the `demo-site` branch (this job only; never for pull requests)
       pull-requests: read # list open PRs to prune old previews
@@ -292,7 +293,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment_retry.outputs.page_url || steps.deployment.outputs.page_url }}
     env:
       REPO_NAME: ${{ github.event.repository.name }}
       BRANCH: ${{ github.ref_name }}
@@ -371,15 +372,32 @@ jobs:
           git commit -q -m "Demo site for ${GITHUB_SHA}"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" demo-site:demo-site
           rm -rf .git
-      - uses: actions/upload-pages-artifact@v3
+      # The Pages artifact name carries the attempt number: "Re-run failed jobs" keeps the artifacts of
+      # the earlier attempt, and two artifacts named `github-pages` make deploy-pages fail (#419).
+      - uses: actions/upload-pages-artifact@v4
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: site
+      # No `timeout` input: v4 caps it at its 10-minute default. A ~450 MB site hit "Timeout reached"
+      # (#423); the fix is keeping the site small (pruning above), not a longer wait.
+      # A transient failure is retried once by the next step (#419).
       - id: deployment
-        # No `timeout` input: v4 caps it at its 10-minute default. A ~450 MB site hit "Timeout reached"
-        # (#423); the fix is keeping the site small (pruning above), not a longer wait.
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      # A failed deploy right after the upload said "No artifacts named github-pages" (#419): give the
+      # artifact time to become visible before the retry.
+      - name: Wait before retrying the deploy
+        if: ${{ steps.deployment.outcome == 'failure' }}
+        run: sleep 30
+      - id: deployment_retry
+        if: ${{ steps.deployment.outcome == 'failure' }}
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
       - name: Print the addresses
         env:
-          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          PAGE_URL: ${{ steps.deployment_retry.outputs.page_url || steps.deployment.outputs.page_url }}
         run: |
           echo "Demo root - ${PAGE_URL}" >> "$GITHUB_STEP_SUMMARY"
