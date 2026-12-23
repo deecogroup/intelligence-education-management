@@ -14,6 +14,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 
 /** @type {{ id: string, re: RegExp, group?: number }[]} */
 export const RULES = [
@@ -24,6 +25,7 @@ export const RULES = [
   { id: "stripe-key", re: /\b[sr]k_live_[A-Za-z0-9]{16,}\b/ },
   { id: "google-api-key", re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
   { id: "sentry-dsn", re: /https:\/\/[0-9a-f]{20,}@[a-z0-9.-]*sentry\.io\/\d+/ },
+  { id: "ai-api-key", re: /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}/ },
   { id: "jwt", re: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/ },
   { id: "azure-storage-key", re: /(?:AccountKey|SharedAccessKey)=[A-Za-z0-9+/=]{30,}/ },
   { id: "azure-sas-signature", re: /[?&]sig=[A-Za-z0-9%+/=]{30,}/ },
@@ -33,15 +35,27 @@ export const RULES = [
   // name = "long literal"  where the name says it is a secret
   {
     id: "secret-assignment",
-    re: /\b[A-Za-z0-9_.-]*(?:secret|passwd|password|api[_-]?key|access[_-]?key|auth[_-]?token|private[_-]?key|client[_-]?secret|webhook[_-]?url)[A-Za-z0-9_.-]*["']?\s*[:=]\s*["'`]([^"'`\s${}]{16,})["'`]/i,
+    re: /\b[A-Za-z0-9_.-]*(?:secret|passwd|password|api[_-]?key|access[_-]?key|auth[_-]?token|private[_-]?key|client[_-]?secret|webhook[_-]?url|(?:hmac|credential|encryption|signing)[_-]?key|[_-]token)[A-Za-z0-9_.-]*["']?\s*[:=]\s*["'`]([^"'`\s${}]{16,})["'`]/i,
+    group: 1,
+  },
+  // The same without quotes, alone on its line: .env style, YAML, Dockerfile ENV, shell export.
+  // Only plain token characters with a digit, so code (`token: hashToken(x)`) does not match.
+  {
+    id: "secret-assignment",
+    re: /^\s*(?:-\s+|export\s+|ENV\s+)?[A-Za-z0-9_.-]*(?:secret|passwd|password|token|(?:api|access|private|hmac|credential|encryption|signing)[_-]?key)[A-Za-z0-9_.-]*\s*[:=]\s*(?=[^\s]*\d)([A-Za-z0-9+/=_-]{16,})\s*(?:#.*)?$/i,
     group: 1,
   },
 ];
 
 /** A matched value that is clearly a placeholder or a documented fake. */
 const ALLOW_VALUE =
-  /^(?:dev_(?:app|owner)_pw|MatKhauMau#2026)$|^A?MatKhau(?:Cu|Moi|-)|^sai-mat-khau|^https?:\/\/(?:127\.0\.0\.1|localhost)|^abcdefghijklmnop|example|placeholder|changeme|change-me|your[-_]|xxxx|\*{3,}|<[^>]+>|\$\{|process\.env|fake|dummy|sample|redacted|not-a-secret|test[-_]?(?:secret|key|token|password)|^(?:secret|password|token)$/i;
-const ALLOW_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\]|db|postgres|app|host|hostname|example\.(?:com|org|test)|[a-z0-9.-]*\.example|[a-z0-9.-]*\.invalid|[a-z0-9.-]*\.test)$/i;
+  /^(?:dev_(?:app|owner)_pw|MatKhauMau#2026)$|^(?:db-)?test-only-|^https:\/\/oauth\.zaloapp\.com\/v4\/oa\/access_token$|^A?MatKhau(?:Cu|Moi|-)|^sai-mat-khau|^https?:\/\/(?:127\.0\.0\.1|localhost)|^abcdefghijklmnop|example|placeholder|changeme|change-me|your[-_]|xxxx|\*{3,}|<[^>]+>|\$\{|process\.env|fake|dummy|sample|redacted|not-a-secret|not-secret$|test[-_]?(?:secret|key|token|password)|^(?:secret|password|token)$/i;
+const ALLOW_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\]|host|hostname|example\.(?:com|org|test)|[a-z0-9.-]*\.example|[a-z0-9.-]*\.invalid|[a-z0-9.-]*\.test)$/i;
+
+/** Early local compose file (user and password "app", in history only). */
+const ALLOW_CONNECTION = /^postgres:\/\/app:app@db$/;
+
+const GLOBAL_RULES = RULES.map((rule) => ({ ...rule, re: new RegExp(rule.re, `${rule.re.flags}g`) }));
 
 /** File names that must never be committed (the .env.example template is fine). */
 export const FORBIDDEN_FILES = [
@@ -55,6 +69,10 @@ const ALLOW_FILE = /^(?:tests\/fixtures\/|scripts\/fixtures\/|public\/templates\
 
 const SKIP_CONTENT = /(?:^|\/)(?:pnpm-lock\.yaml|node_modules\/|\.next\/|package-lock\.json)|\.(?:png|jpe?g|gif|webp|ico|woff2?|pdf|zip|gz|xlsx)$/i;
 
+/** Long lines (minified files, JSON) are scanned in overlapping windows, so patterns stay fast. */
+const WINDOW = 2000;
+const OVERLAP = 500;
+
 /** Mask a secret: first 2 characters and the length only. */
 export const mask = (v) => `${v.slice(0, 2)}${"*".repeat(4)} (${v.length} chars)`;
 
@@ -63,16 +81,26 @@ export const mask = (v) => `${v.slice(0, 2)}${"*".repeat(4)} (${v.length} chars)
  * A line with `secret-scan:ignore` is skipped (use sparingly, with a reason on the same line).
  */
 export function scanLine(line) {
-  if (line.length > 2000 || line.includes("secret-scan:ignore")) return [];
+  if (line.includes("secret-scan:ignore")) return [];
+  const out = new Map();
+  for (let at = 0; at === 0 || at + OVERLAP < line.length; at += WINDOW - OVERLAP) {
+    for (const f of scanText(line.slice(at, at + WINDOW))) out.set(`${f.rule}|${f.masked}`, f);
+  }
+  return [...out.values()];
+}
+
+function scanText(text) {
   const out = [];
-  for (const rule of RULES) {
-    const m = rule.re.exec(line);
-    if (!m) continue;
-    const value = rule.group ? m[rule.group] : m[0];
-    if (rule.id === "connection-string" && (ALLOW_HOST.test(m[2]) || ALLOW_VALUE.test(value))) continue;
-    if (rule.id === "secret-assignment" && (ALLOW_VALUE.test(value) || /^[A-Z][A-Z0-9_]*$/.test(value) || /^[a-z]+(?:[A-Z][a-z]+)+$/.test(value))) continue;
-    if (rule.id !== "connection-string" && rule.id !== "secret-assignment" && ALLOW_VALUE.test(value)) continue;
-    out.push({ rule: rule.id, masked: rule.id === "private-key" ? m[0] : mask(value) });
+  for (const rule of GLOBAL_RULES) {
+    // Every match, not only the first: an allowed value must not hide a real one after it.
+    for (const m of text.matchAll(rule.re)) {
+      const value = rule.group ? m[rule.group] : m[0];
+      if (ALLOW_VALUE.test(value)) continue;
+      if (rule.id === "connection-string" && (ALLOW_HOST.test(m[2]) || ALLOW_CONNECTION.test(m[0]))) continue;
+      // CONSTANT_NAME and camelCase identifiers are references, not values.
+      if (rule.id === "secret-assignment" && (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(value) || /^[a-z]+(?:[A-Z][a-z]+)+$/.test(value))) continue;
+      out.push({ rule: rule.id, masked: rule.id === "private-key" ? m[0] : mask(value) });
+    }
   }
   return out;
 }
@@ -105,7 +133,13 @@ function scanTree(findings) {
 
 async function scanHistory(findings) {
   const commits = new Set();
-  const child = spawn("git", ["log", "--all", "--no-color", "--no-ext-diff", "--no-renames", "-p", "-U0", "--format=%x00%H"], { stdio: ["ignore", "pipe", "inherit"] });
+  const child = spawn("git", ["log", "--all", "--no-color", "--no-ext-diff", "--no-renames", "--diff-merges=first-parent", "-p", "-U0", "--format=%x00%H"], { stdio: ["ignore", "pipe", "inherit"] });
+  // Fail closed: an incomplete history read must never be reported as clean.
+  const closed = new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`git log failed (exit ${code}), history not scanned`))));
+  });
+  closed.catch(() => {}); // awaited below, after the output is read
   const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
   let commit = "";
   let file = "";
@@ -144,7 +178,7 @@ async function scanHistory(findings) {
       }
     }
   }
-  await new Promise((r) => child.on("close", r));
+  await closed;
   return commits.size;
 }
 
@@ -167,6 +201,12 @@ export async function main(argv) {
   return findings.length ? 1 : 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  main(process.argv.slice(2)).then((c) => process.exit(c));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).then(
+    (c) => process.exit(c),
+    (e) => {
+      console.error(`secret-scan: ${e.message}`);
+      process.exit(2);
+    },
+  );
 }

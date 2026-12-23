@@ -13,6 +13,12 @@ describe("secret-scan rules", () => {
     ["azure key", j("Account", "Key=", "A".repeat(40), "=="), "azure-storage-key"],
     ["secret assignment", j('const clientSecret = "', "Zq8vN2xLmP4rT7yU9", '"'), "secret-assignment"],
     ["jwt", j("ey", "JhbGciOiJIUzI1NiJ9.", "ey", "JzdWIiOiIxMjM0NTY3ODkwIn0.", "abcdefghijklmnop"), "jwt"],
+    ["unquoted env value", j("AUTH_EMAIL_HMAC", "_KEY=", "Zq8vN2xLmP4rT7yU9"), "secret-assignment"],
+    ["unquoted yaml value", j("  client_", "secret: ", "Zq8vN2xLmP4rT7yU9"), "secret-assignment"],
+    ["quoted metrics token", j("METRICS", '_TOKEN="', "Zq8vN2xLmP4rT7yU9", '"'), "secret-assignment"],
+    ["base32 secret", j('const sec', 'ret = "', "JBSWY3DPEHPK3PXPJBSW", '"'), "secret-assignment"],
+    ["real value after an allowed one", j("postgres://a:dev_app_pw@localhost/x postgres", "://a:", "Zq8vN2xLm@prod.internal.net/x"), "connection-string"],
+    ["secret far into a long line", j(" ".repeat(5000), "AK", "IA", "ABCDEFGHIJKLMNOP"), "aws-access-key"],
   ])("finds %s and masks it", (_n, line, rule) => {
     const f = scanLine(line);
     expect(f.map((x: { rule: string }) => x.rule)).toContain(rule);
@@ -25,6 +31,8 @@ describe("secret-scan rules", () => {
     "const secret = process.env.SECRET_VALUE_FROM_ENV_X;",
     'apiKey: "your-api-key-goes-here-1234"',
     'const token = "<paste-a-token-here-please>";',
+    "const token = tokenFromRequestHeaders2;",
+    "AUTH_EMAIL_HMAC_KEY: local-compose-only-email-hmac-key-not-secret",
     "url: https://user:pass@example.com/x",
   ])("allows the documented fake or placeholder: %s", (line) => {
     expect(scanLine(line)).toEqual([]);

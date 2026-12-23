@@ -5,7 +5,8 @@
 // policies call refuses the roles that roles.md denies.
 //
 // Tables are DISCOVERED (any table with a policy named restricted_*), then compared with the
-// pinned map below, so a new restricted table fails here until it is listed with its helper.
+// pinned map below, so a new restricted table fails here until it is listed with its helper. Tables
+// with a money column (*_vnd) are discovered too, so one added without any role policy also fails.
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
@@ -68,6 +69,26 @@ function f(helper: string, ...cmds: string[]): Family {
   return { helper, cmds };
 }
 
+/** Restricted figures whose read policy does not follow the restricted_* naming: table -> [SELECT policy, helper]. */
+const NAMED_OTHERWISE: Record<string, [policy: string, helper: string]> = {
+  commission_accrual_job: ["commission_accrual_job_select", "app_can_read_tuition"],
+  discount_request: ["discount_request_select", "app_can_read_discount_request"],
+  payroll_period: ["payroll_period_select", "app_can_read_payroll_period"],
+  referral: ["referral_select", "app_can_read_tuition"],
+  voucher: ["voucher_select", "app_can_read_tuition"],
+};
+
+/** Tables with a money column (*_vnd) that is not a restricted figure, with the reason. */
+const MONEY_NOT_RESTRICTED: Record<string, string> = {
+  message: "cost of sending a message, not tuition, pay or commission",
+  staff_message: "cost of sending a message, not tuition, pay or commission",
+};
+
+/** Commands the app role holds on a pinned table without a role policy, with the reason. */
+const OPEN_COMMANDS: Record<string, string> = {
+  "enrolment SELECT": "teachers and HR read rosters; prices live in enrolment_price (0006)",
+};
+
 /** Tables whose restrictive policy is named differently (audit log: entries carrying tuition, pay or commission figures). */
 const OTHER_RESTRICTIVE = { audit_log: "audit_log_restricted_read" };
 
@@ -104,7 +125,7 @@ describe("restricted tables carry their restrictive role policy", () => {
 
   it("every restricted table has RLS enabled and forced", async () => {
     const bad = await tablesWithoutForcedRls(owner.db);
-    const wanted = [...Object.keys(RESTRICTED), ...Object.keys(OTHER_RESTRICTIVE)];
+    const wanted = [RESTRICTED, NAMED_OTHERWISE, OTHER_RESTRICTIVE].flatMap((m) => Object.keys(m));
     expect(bad.filter((t) => wanted.includes(t))).toEqual([]);
   });
 
@@ -118,6 +139,44 @@ describe("restricted tables carry their restrictive role policy", () => {
       expect(cmds.includes(p!.cmd), `${table}.${name} covers ${p!.cmd}, expected one of ${cmds}`).toBe(true);
       expect(`${p!.qual ?? ""} ${p!.with_check ?? ""}`, `${table}.${name} must call ${helper}`).toContain(helper);
     }
+  });
+
+  it.each(Object.entries(NAMED_OTHERWISE))("%s (own policy name)", async (table, [name, helper]) => {
+    const p = (await policies()).find((x) => x.tablename === table && x.policyname === name);
+    expect(p?.permissive).toBe("RESTRICTIVE");
+    expect(p?.cmd).toBe("SELECT");
+    expect(p?.qual).toContain(helper);
+  });
+
+  // Independent of policy names: a new table with amounts and no role policy at all fails here.
+  it("every table with a money column is pinned as restricted or listed with a reason", async () => {
+    const found = await rows<{ t: string }>(
+      owner.db,
+      sql`select distinct c.relname as t from pg_class c join pg_attribute a on a.attrelid = c.oid
+          where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not a.attisdropped
+            and a.attname like '%\\_vnd'`,
+    );
+    expect(found.length).toBeGreaterThan(15);
+    const known = [RESTRICTED, NAMED_OTHERWISE, MONEY_NOT_RESTRICTED].flatMap((m) => Object.keys(m));
+    expect(found.map((r) => r.t).filter((t) => !known.includes(t))).toEqual([]);
+  });
+
+  it("every command the app role holds on a restricted table has a restrictive policy", async () => {
+    const tables = sql.join([...Object.keys(RESTRICTED), ...Object.keys(NAMED_OTHERWISE)].map((t) => sql`${t}`), sql`, `);
+    const gaps = await rows<{ gap: string }>(
+      owner.db,
+      sql`select c.relname || ' ' || x.cmd as gap
+          from pg_class c cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) x(cmd)
+          where c.relnamespace = 'public'::regnamespace and c.relname in (${tables})
+            and (has_table_privilege('iem_app', c.oid, x.cmd)
+                 or (x.cmd <> 'DELETE' and has_any_column_privilege('iem_app', c.oid, x.cmd)))
+            and not exists (
+              select 1 from pg_policies p
+              where p.schemaname = 'public' and p.tablename = c.relname and p.permissive = 'RESTRICTIVE'
+                and p.cmd in (x.cmd, 'ALL') and p.roles && array['public', 'iem_app']::name[])
+          order by 1`,
+    );
+    expect(gaps.map((g) => g.gap)).toEqual(Object.keys(OPEN_COMMANDS));
   });
 
   it("audit_log keeps its restricted-read policy (figures of tuition, pay and commission)", async () => {

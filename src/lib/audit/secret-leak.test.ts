@@ -50,7 +50,7 @@ describe("console calls in the app never name a secret", () => {
     for (const f of files("src")) {
       const text = readFileSync(f, "utf8");
       // The argument list of each console call (up to the closing parenthesis on the same statement).
-      for (const m of text.matchAll(/console\.(?:log|info|warn|error|debug)\(([^;]*?)\);/gs)) {
+      for (const m of text.matchAll(/console\.(?:log|info|warn|error|debug)\(([^;]*?)\);/g)) {
         const args = m[1];
         // A plain string literal that merely mentions the word ("password reset failed") is fine;
         // an identifier, property or template placeholder is not.
