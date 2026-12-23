@@ -4689,3 +4689,24 @@ export async function makeupCreditState(t: SeedCenter, creditId: string): Promis
     return r;
   });
 }
+
+/**
+ * Removes the fake students an import test created (full name contains `tag`), with their enrolments, guardian links and the
+ * guardians nobody else is linked to. Class places (roster rows) go first, as deleteRosterFixture does for its own students.
+ */
+export async function deleteStudentsTagged(t: SeedCenter, tag: string): Promise<void> {
+  if (!/^[A-Za-z0-9]{4,}$/.test(tag)) throw new Error("deleteStudentsTagged: the tag must be 4 or more letters and digits");
+  await asOwner(t, async (tx) => {
+    const ids = sql`(select id from student where tenant_id = ${t.id} and full_name like ${`%${tag}%`})`;
+    const guardians = sql`(select guardian_id from student_guardian where student_id in ${ids})`;
+    await tx.execute(sql`delete from class_enrolment where tenant_id = ${t.id} and student_id in ${ids}`);
+    await tx.execute(sql`delete from enrolment where tenant_id = ${t.id} and student_id in ${ids}`);
+    const orphans = (await tx.execute(
+      sql`select g.id from guardian g where g.id in ${guardians}
+          and not exists (select 1 from student_guardian sg where sg.guardian_id = g.id and sg.student_id not in ${ids})`,
+    )) as unknown as { id: string }[];
+    await tx.execute(sql`delete from student_guardian where student_id in ${ids}`);
+    await tx.execute(sql`delete from student where tenant_id = ${t.id} and full_name like ${`%${tag}%`}`);
+    for (const g of orphans) await tx.execute(sql`delete from guardian where id = ${g.id}`);
+  });
+}
