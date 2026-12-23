@@ -8,11 +8,11 @@ Re-run: `pnpm security:scan` (secrets), `pnpm audit --prod --audit-level high` (
 
 | Id | Severity | Issue | Status |
 |---|---|---|---|
-| S-1 | medium | #573 No Content-Security-Policy header | Open. Nonces do not work with Partial Prerendering (`cacheComponents`), so `script-src` needs an architect decision; `frame-ancestors`, `object-src` and `base-uri` do not and can ship first |
-| S-2 | low | #574 Dependency audit covers production only; 1 moderate dev-only advisory (esbuild via drizzle-kit) | Open |
+| S-1 | medium | #573 No Content-Security-Policy header | Part one fixed; script-src open. Shipped (enforced) in `src/lib/security-headers.ts`: `frame-ancestors 'none'; object-src 'none'; base-uri 'self'`. `form-action` left out: tenant subdomains and the open hosting/domain decision may redirect a form post to another host, which it would block. Remaining: decide nonce vs hash approach (nonces conflict with Partial Prerendering / `cacheComponents`), owner's written acceptance of the trade-off, roll out `script-src`/`default-src`/`style-src` as report-only first, then a Playwright check that pages load with no CSP violations, then enforce. Issue stays open |
+| S-2 | low | #574 Dependency audit covers production only; 1 moderate dev-only advisory (esbuild via drizzle-kit) | Mitigated. PR CI keeps `pnpm audit --prod --audit-level high` (blocking). New weekly `.github/workflows/audit-full.yml` (plus manual run) runs `pnpm audit --audit-level moderate` on all dependencies, reports in the job summary and never blocks merges. The advisory stays until drizzle-kit drops `@esbuild-kit` |
 | S-3 | low | #575 No rate limit on heavy signed-in endpoints | Open |
 | S-4 | low | Audit metadata sanitiser kept a string such as a connection string with a password under a harmless key | Fixed here (`src/lib/audit/sanitize.ts`, tests in `sanitize.test.ts`, `secret-leak.test.ts`) |
-| S-5 | low | No security response headers at all (nosniff, framing, referrer, HSTS) | Fixed here (`src/lib/security-headers.ts`, `next.config.ts`); CSP stays S-1 |
+| S-5 | low | No security response headers at all (nosniff, framing, referrer, HSTS) | Fixed here (`src/lib/security-headers.ts`, `next.config.ts`); CSP script-src stays S-1 |
 
 No high findings. Nothing blocks go-live on the application side. Open items outside the code are listed under "Not checkable yet".
 
@@ -24,7 +24,7 @@ No high findings. Nothing blocks go-live on the application side. Open items out
 | A02 Cryptographic failures | OK | Passwords argon2id (`src/lib/auth/password.ts`); session and link tokens 32 random bytes, only sha256 stored (`src/lib/auth/token.ts`); cookie `httpOnly`, `secure`, `sameSite=lax` (`src/lib/auth/config.ts`). TLS and storage encryption depend on hosting: see "Not checkable yet". |
 | A03 Injection | OK | Drizzle parameterised queries. `sql.raw` never receives request input: `follow-ups/after-payment.ts` validates its value with `/^\d+(ms\|s)$/`, `data-export/build.ts` uses catalog type names checked against `SAFE_TYPE`, the others take constants or fixed aliases from code. No `dangerouslySetInnerHTML` except one constant script (`class-detail-view.tsx`). CSV export guards formula injection (`features/data-export/csv.ts`, tested). |
 | A04 Insecure design | OK | Tenant resolved from Host, never from input; hidden rows answer 404 (ADR 0007); consent gate before messages (AC4 below); threat notes in ADRs 0004, 0007, 0017. |
-| A05 Security misconfiguration | Finding | S-1 (no CSP), S-5 fixed. `poweredByHeader` is off. Production TLS redirect, HSTS scope and DB network exposure: see "Not checkable yet". |
+| A05 Security misconfiguration | Finding | S-1 (CSP script-src open), S-5 fixed. `poweredByHeader` is off. Production TLS redirect, HSTS scope and DB network exposure: see "Not checkable yet". |
 | A06 Vulnerable and outdated components | Finding | CI runs `pnpm audit --prod --audit-level high`: no known vulnerabilities. Full `pnpm audit`: 1 moderate, dev tooling only (S-2). Image scanning is a platform item (see below). |
 | A07 Identification and authentication failures | OK | See "Authentication" below. |
 | A08 Software and data integrity failures | OK | `pnpm-lock.yaml` with `--frozen-lockfile` in CI; migrations are append-only with a journal test (`scripts/db/migrations-journal.test.mts`); signed portal links are HMAC tokens, single purpose (`src/lib/auth/portal/link.ts`). CI action versions are pinned by major tag, not by SHA (accepted, low). |
@@ -42,7 +42,7 @@ No high findings. Nothing blocks go-live on the application side. Open items out
 | Rate limits | OK, Finding | Signed-out endpoints: per center and per IP, tested (`rate-limit.test.ts`, `signed-out-limit.test.ts`, `tests/db/signed-out-limits.test.ts`). Signed-in heavy endpoints: none (S-3). |
 | File upload | OK | Import upload (`src/app/api/import/files/route.ts`): staff only, same-origin, role x branch checked before the body is read, `Content-Length` required, 10 MB cap, zip signature check, zip-bomb and cell limits in `parse-xlsx.ts`; the file is parsed, never executed or served back; stored in the storage adapter, not on a public path. Never logged. |
 | SSRF | OK | See A10. |
-| XSS | OK | React escaping; no raw HTML sinks (A03); CSP missing (S-1). |
+| XSS | OK | React escaping; no raw HTML sinks (A03); no script-src CSP yet (S-1). |
 | Dependency audit | Finding | `pnpm audit --prod`: clean. `pnpm audit`: 1 moderate dev-only (S-2). |
 | Secrets in repository and logs | OK | See AC3 below. |
 | Tenant data export | OK | Owner only, audited, signed short-lived download (`data-export.md`, `src/features/data-export`). |
