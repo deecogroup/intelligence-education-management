@@ -277,3 +277,21 @@ describe("bounded time on hostile input", () => {
     expect(performance.now() - start).toBeLessThan(100);
   });
 });
+
+describe("secret-shaped values are dropped whatever their key (issue #187)", () => {
+  const j = (...p: string[]) => p.join("");
+  it.each([
+    j("postgres", "://u:pw@host/db"),
+    j("-----BEGIN RSA PRIV", "ATE KEY-----"),
+    j("ey", "JhbGciOiJIUzI1NiJ9.", "ey", "JzdWIiOiIxMjM0In0.sig"),
+    j("Bearer_", "a".repeat(30)),
+    j("gh", "p_", "a".repeat(30)),
+  ])("drops %s", (v) => {
+    expect(isForbiddenMetadataString(v)).toBe(true);
+    expect(sanitizeAuditMetadata({ outcome: v }).data).toEqual({});
+  });
+  it("keeps plain codes and plain URLs without credentials", () => {
+    expect(isForbiddenMetadataString("late_arrival")).toBe(false);
+    expect(isForbiddenMetadataString("https://app.example/path")).toBe(false);
+  });
+});

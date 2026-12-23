@@ -135,12 +135,21 @@ export function containsPersonalData(value: string): boolean {
   return false;
 }
 
+/**
+ * Values shaped like a secret, whatever their key (issue #187): credentials in a URL
+ * (`scheme://user:password@host`), PEM private keys, JWTs, bearer tokens and well-known vendor
+ * tokens (GitHub, AWS, Slack, Stripe).
+ */
+const SECRET_SHAPED =
+  /:\/\/[^\s/:@]+:[^\s/@]+@|-----BEGIN [A-Z ]*PRIVATE KEY|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.|\bBearer[\s_-]*[\w.~+/-]{20,}|\b(?:gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,}|[sr]k_live_[A-Za-z0-9]{10,})/;
+
 /** True for a string value that may not be stored in audit metadata (rule 5). */
 export function isForbiddenMetadataString(value: string): boolean {
   if (UUID.test(value)) return false;
   const stored = value.slice(0, MAX_STRING);
   if (!CODE_LIKE.test(stored)) return true;
   if (URL_WITH_QUERY.test(stored)) return true;
+  if (SECRET_SHAPED.test(stored)) return true;
   return containsPersonalData(value.slice(0, SCAN_WINDOW));
 }
 
