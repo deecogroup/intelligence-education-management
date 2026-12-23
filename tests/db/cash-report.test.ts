@@ -358,12 +358,13 @@ describe("cash report under a concurrent payment (#594)", () => {
   const FORCED = ["commission_accrual_job", "receipt", "payment", "receipt_counter", "enrolment_price", "enrolment", "student"];
 
   beforeAll(async () => {
-    const s = ownerSql();
-    try {
-      counters = await s`select branch_id::text as branch_id, year, next_number from receipt_counter where tenant_id = ${A.id}`.then((r) => r.map((x) => ({ branch_id: x.branch_id as string, year: x.year as number, next_number: x.next_number as number })));
-    } finally {
-      await s.end({ timeout: 5 });
-    }
+    // Read through the app role in tenant context: the owner role has FORCE RLS and no tenant, so it would see no rows.
+    counters = await withTenant(
+      owner,
+      async (tx) => (await rows<{ branch_id: string; year: number; next_number: number }>(tx, sql`select branch_id::text as branch_id, year, next_number from receipt_counter where tenant_id = ${A.id}`)).map((x) => ({ branch_id: x.branch_id, year: Number(x.year), next_number: Number(x.next_number) })),
+      app.db,
+    );
+    expect(counters.length).toBeGreaterThan(0);
   });
 
   /** Removes every row the committed payments created, then puts the receipt counters back as they were. */
@@ -438,26 +439,36 @@ describe("cash report under a concurrent payment (#594)", () => {
   });
 
   it("the write variant is REPEATABLE READ, read write, in the caller's context, and the same snapshot holds", async () => {
-    const out = await withTenantSnapshotWrite(
+    // The export commits its audit row, so the transaction is rolled back at the end to leave no finance_report.exported row behind.
+    let out: { iso: string; ro: string; tenant: string; first: number; again: number; bytes: Uint8Array; entries: { branch_id: string; data: Record<string, unknown> }[] } | undefined;
+    await withTenantSnapshotWrite(
       owner,
       async (tx) => {
         const [r] = await rows<{ iso: string; ro: string; tenant: string }>(tx, sql`select current_setting('transaction_isolation') as iso, current_setting('transaction_read_only') as ro, app_current_tenant_id()::text as tenant`);
         const first = await getCashTotals(tx, owner, q);
         await commitPayment(2_000_000, "2025-06-12T09:00:00+07:00");
+        const again = await getCashTotals(tx, owner, q);
         const file = await buildCashFile(tx, owner, q, labels);
         const entries = await rows<{ branch_id: string; data: Record<string, unknown> }>(tx, sql`select branch_id::text as branch_id, data from audit_log where action = 'finance_report.exported' and data->>'report' = 'cash_collected' and data->>'month' = ${MONTH} and branch_id = ${B1}`);
-        return { ...r, first: first.total.collectedVnd, bytes: file.bytes, entries };
+        out = { ...r, first: first.total.collectedVnd, again: again.total.collectedVnd, bytes: file.bytes, entries };
+        throw new Rollback();
       },
       app.db,
-    );
-    expect(out).toMatchObject({ iso: "repeatable read", ro: "off", tenant: A.id });
+    ).catch((e) => {
+      if (!(e instanceof Rollback)) throw e;
+    });
+    expect(out).toBeDefined();
+    const o = out!;
+    expect(o).toMatchObject({ iso: "repeatable read", ro: "off", tenant: A.id });
+    // A second read after the concurrent payment still returns the snapshot's figure.
+    expect(o.again).toBe(o.first);
     // The file holds the snapshot's figure (taken before the payment that committed meanwhile), to the dong.
-    const sheet1 = strFromU8(unzipSync(out.bytes)["xl/worksheets/sheet1.xml"]);
-    expect(sheet1).toContain(`<v>${out.first}</v>`);
-    expect(sheet1).not.toContain(`<v>${out.first + 2_000_000}</v>`);
+    const sheet1 = strFromU8(unzipSync(o.bytes)["xl/worksheets/sheet1.xml"]);
+    expect(sheet1).toContain(`<v>${o.first}</v>`);
+    expect(sheet1).not.toContain(`<v>${o.first + 2_000_000}</v>`);
     // The export's audit row was written in the same write transaction, and it carries no amounts.
-    expect(out.entries).toHaveLength(1);
-    expect(out.entries[0].data).toMatchObject({ report: "cash_collected", month: MONTH, toMonth: MONTH });
-    expect(Object.keys(out.entries[0].data).some((k) => /vnd/i.test(k))).toBe(false);
+    expect(o.entries).toHaveLength(1);
+    expect(o.entries[0].data).toMatchObject({ report: "cash_collected", month: MONTH, toMonth: MONTH });
+    expect(Object.keys(o.entries[0].data).some((k) => /vnd/i.test(k))).toBe(false);
   });
 });
