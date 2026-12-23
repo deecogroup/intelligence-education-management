@@ -183,6 +183,17 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 399, path: "/design/399/form-start", role: "owner", viewport: "desktop" },
   { issue: 399, path: "/design/399/form-name", role: "owner", viewport: "desktop" },
   { issue: 399, path: "/design/399/history", role: "owner", viewport: "desktop" },
+  // #553 (all-day leave block, neutral Bận for sales and accountants, course and level in the shared make-up list, one capacity warning):
+  // demo preview only, `scripts/design/demo-leftover-screens.mts`; meant to be looked at at 375 px and at 1280 px.
+  { issue: 553, path: "/design/553/allday-before", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/allday-after", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/busy-before", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/busy-after", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/busy-accountant-after", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/makeup-before", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/makeup-after", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/class-form-before", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/class-form-after", role: "owner", viewport: "desktop" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
