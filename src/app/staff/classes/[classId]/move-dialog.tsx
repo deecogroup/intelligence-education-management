@@ -185,7 +185,9 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
             <ul className="flex max-h-72 flex-col overflow-y-auto rounded-md border" data-testid="move-targets">
               {loaded.data!.targets.map((x) => {
                 const targetLimit = rosterLimit(x.maxStudents, x.roomCapacity);
-                const left = targetLimit - x.count;
+                // The chosen class shows the preview's own count once it is in (the date may have been changed).
+                const count = preview && toClassId === x.classId && target?.classId === x.classId ? preview.capacity.count : x.count;
+                const left = targetLimit - count;
                 return (
                   <li key={x.classId} className="border-b last:border-b-0">
                     <label className="flex min-h-touch cursor-pointer items-start gap-3 px-3 py-2 text-sm md:min-h-10">
@@ -204,7 +206,7 @@ export function MoveDialog({ classId, courseName, member, onDone }: { classId: s
                           {tm("teacherRoom", { teacher: x.teacherName ?? tm("noTeacher"), room: x.roomName ?? tm("noRoom") })}
                         </span>
                         <span className={`tabular-nums ${left > 0 ? "text-muted-foreground" : "font-medium text-foreground"}`}>
-                          {left > 0 ? tm("placesLeft", { left, count: x.count, limit: targetLimit }) : tm("placesFull", { count: x.count, limit: targetLimit })}
+                          {left > 0 ? tm("placesLeft", { left, count, limit: targetLimit }) : tm("placesFull", { count, limit: targetLimit })}
                         </span>
                       </span>
                     </label>

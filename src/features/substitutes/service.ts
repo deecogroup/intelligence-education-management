@@ -68,12 +68,13 @@ type Loaded = {
   classStatus: string;
   rawStatus: string;
   roomId: string | null;
+  courseId: string;
   hasRecords: boolean;
 };
 
 const SESSION_SELECT = sql`
   select s.id::text, s.version, s.branch_id::text, b.name as branch_name, s.class_id::text, c.code as class_code, c.name as class_name,
-         c.status as class_status, co.level as course_level, s.starts_at, s.ends_at, s.status, s.room_id::text,
+         c.status as class_status, c.course_id::text as course_id, co.level as course_level, s.starts_at, s.ends_at, s.status, s.room_id::text,
          s.teacher_id::text, t.full_name as teacher_name, s.substitute_teacher_id::text, st.full_name as substitute_name,
          (exists (select 1 from attendance a where a.tenant_id = s.tenant_id and a.class_session_id = s.id)
           or exists (select 1 from lesson_report r where r.tenant_id = s.tenant_id and r.class_session_id = s.id)) as has_records
@@ -95,6 +96,7 @@ function toLoaded(r: Row, now: Date): Loaded {
     classStatus,
     rawStatus: status,
     roomId: (r.room_id as string | null) ?? null,
+    courseId: r.course_id as string,
     hasRecords,
     session: {
       id: r.id as string,
@@ -137,7 +139,7 @@ export async function getSubstitutePicker(tx: Tx, ctx: PermissionContext, raw: u
 
   const [row] = rowsOf<Row>(await tx.execute(sql`${SESSION_SELECT} where s.tenant_id = ${ctx.tenantId}::uuid and s.id = ${sessionId}::uuid`));
   if (!row) return fail("not_found");
-  const { session } = toLoaded(row, now?.() ?? new Date());
+  const { session, courseId } = toLoaded(row, now?.() ?? new Date());
   authorize(ctx, "read", "substitutes", session.branchId, entity(session.id));
 
   const [settings, timeZone] = await Promise.all([
@@ -161,7 +163,7 @@ export async function getSubstitutePicker(tx: Tx, ctx: PermissionContext, raw: u
        limit ${MAX_CANDIDATES + 1}`),
   );
   const { page: people, truncated } = sliceWithTruncation(found, MAX_CANDIDATES);
-  if (people.length === 0) return ok(picker(session, [], buffer, canOverride, timeZone, query, false));
+  if (people.length === 0) return ok(picker(ctx, session, [], buffer, canOverride, timeZone, query, false));
   const ids = people.map((p) => p.id as string);
   const idArray = uuidList(ids);
 
@@ -179,6 +181,21 @@ export async function getSubstitutePicker(tx: Tx, ctx: PermissionContext, raw: u
         from app_substitute_availability(${session.id}::uuid, ${idArray}::uuid[])`),
   );
   session.leavePartId = await leavePartOf(tx, session);
+
+  // #364 item 5: who has no pay rate at the lesson's branch for this course and day (a lesson they cover would be
+  // unpriced on the pay statement). Only for a caller who reads teacher pay at that branch (the owner, a branch
+  // manager of it): row-level security hides rates from everyone else, so for them it is unknown (null), never "none".
+  const readsPay = can(ctx, "read", "teacher_pay", session.branchId);
+  const unpriced = new Set<string>();
+  if (readsPay) {
+    const priced = rowsOf<Row>(
+      await tx.execute(sql`
+        select c.id::text as teacher_id, (p.id is not null) as priced
+          from unnest(${idArray}::uuid[]) as c(id)
+          cross join lateral app_pay_rate_pick(c.id, ${session.branchId}::uuid, ${courseId}::uuid, ${toLocal(startsAt, timeZone).date}::date) p`),
+    );
+    for (const r of priced) if (r.priced !== true) unpriced.add(r.teacher_id as string);
+  }
 
   // Who may be given the lesson's branch: rights on it and on the teacher's home branch (statement only when needed).
   const away = [...new Set(people.filter((p) => p.at_branch !== true).map((p) => p.home_branch_id as string))];
@@ -241,14 +258,15 @@ export async function getSubstitutePicker(tx: Tx, ctx: PermissionContext, raw: u
       needsBranch: !atBranch,
       canAssign,
       current: teacherId === session.substituteTeacherId,
+      noPayRate: readsPay ? unpriced.has(teacherId) : null,
     };
     return { ...base, suggested: isSuggested(base) };
   });
-  return ok(picker(session, candidates, buffer, canOverride, timeZone, query, truncated));
+  return ok(picker(ctx, session, candidates, buffer, canOverride, timeZone, query, truncated));
 }
 
-function picker(session: SubstituteSession, candidates: SubstituteCandidate[], travelBufferMinutes: number, canOverride: boolean, timeZone: string, query: string, truncated: boolean): SubstitutePicker {
-  return { session, ...rankCandidates(candidates), travelBufferMinutes, canOverride, timeZone, query, truncated };
+function picker(ctx: PermissionContext, session: SubstituteSession, candidates: SubstituteCandidate[], travelBufferMinutes: number, canOverride: boolean, timeZone: string, query: string, truncated: boolean): SubstitutePicker {
+  return { session, ...rankCandidates(candidates), travelBufferMinutes, canOverride, canSetPayRate: can(ctx, "write", "teacher_pay", session.branchId), timeZone, query, truncated };
 }
 
 // -------------------------------------------------------------------------------------------

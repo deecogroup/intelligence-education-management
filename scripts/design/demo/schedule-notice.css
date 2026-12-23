@@ -1,5 +1,10 @@
 /* Design-only pages for #399 (moving or cancelling a session with one-day guests; class edit notice tick box).
-   Extends consent.css, alerts-shell.css, owner-alerts.css and waiting-attendance.css; not part of the app. */
+   Extends consent.css, alerts-shell.css, and owner-alerts.css; not part of the app. */
+.wa-tag { align-self: flex-start; font-size: .75rem; font-weight: 700; background: var(--muted); color: var(--muted-fg); border-radius: 999px; padding: .125rem .6rem; }
+.wa-tag.after { background: #dcfce7; color: #166534; }
+.wa-dialog { max-width: 28rem; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--card); box-shadow: 0 10px 30px rgba(15, 23, 42, .18); padding: 1.25rem; display: flex; flex-direction: column; gap: .75rem; }
+.wa-dialog .acts { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
+.wa-scrim { background: rgba(15, 23, 42, .35); padding: 1.5rem 1rem; display: grid; place-items: start center; border-radius: var(--radius); }
 .chip-warn { background: #fef3c7; color: #78350f; }
 .notice-success { background: #f0fdf4; border-color: #86efac; color: #14532d; display: flex; flex-direction: column; gap: .375rem; }
 .notice-success strong { display: flex; gap: .5rem; align-items: flex-start; }

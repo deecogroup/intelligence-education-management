@@ -227,6 +227,11 @@ jobs:
         # a roster and the teacher's "Buổi học bù riêng" list and sheet would not show. This adds a second class of a
         # course and books through the app's own service, in the throwaway database; the shared seed and the tests are untouched.
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-makeup.mts
+      - name: Over-full room and a second make-up credit that can join the separate lesson (demo database only)
+        # #311 item 6 and #422 item 4: makes a class roster larger than its room (the clash panel warns instead of
+        # blocking) and adds a second make-up credit at branch 2 so the make-up dialog lists the separate lesson
+        # demo-makeup.mts booked ("Buổi học bù riêng đã có"). Runs after it; refuses a non-localhost database.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-leftover-fixes.mts
       - name: Move one student to the second class and deliver the parent message (demo database only)
         # #378: the real move service with the tick box "Gửi tin báo cho phụ huynh" on, then the delivery job once with
         # the fake channel, so /staff/messages lists a sent "Chuyển lớp" message and its page shows the text. It adds a

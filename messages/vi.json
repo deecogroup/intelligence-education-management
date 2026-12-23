@@ -302,7 +302,7 @@
       "classB": "Lớp mẫu 2",
       "dateLabel": "Ngày khai giảng",
       "timeLabel": "Giờ bắt đầu"
-     },
+    },
     "dashboard": {
       "intro": "Mẫu một báo cáo dạng dashboard dựng từ các thành phần dùng chung. Số liệu là dữ liệu mẫu.",
       "title": "Thu tiền và hoàn tiền (mẫu)",
@@ -2267,6 +2267,7 @@
       "closedCenter": "Ngày nghỉ của trung tâm: {name}.",
       "closedBranch": "Ngày nghỉ của chi nhánh: {name}.",
       "capacityRoom": "Có {count} học viên, nhiều hơn sức chứa phòng ({room} chỗ).",
+      "capacityRoomKept": "Lớp đã có {count} học viên, nhiều hơn sức chứa phòng ({room} chỗ). Phòng không đổi nên vẫn lưu được; hãy cân nhắc đổi phòng hoặc chuyển bớt học viên.",
       "capacityMax": "Có {count} học viên, nhiều hơn sĩ số tối đa của lớp ({max}).",
       "reason": "Lý do vẫn lưu lớp",
       "reasonPlaceholder": "Chọn lý do",
@@ -2900,6 +2901,14 @@
     "markAllPresent": "Đánh dấu tất cả có mặt",
     "markAllHint": "Chỉ áp dụng cho học viên chưa điểm danh.",
     "unmarkedRow": "Chưa điểm danh",
+    "makeupMoved": {
+      "title": "Chưa lưu được điểm danh. Không có thay đổi nào được lưu.",
+      "body": "Lượt học bù của {name} đã được xếp vào buổi học khác nên chưa sửa được điểm danh của học viên này.",
+      "fix1": "Đặt lại điểm danh của {name} như cũ để lưu các thay đổi còn lại.",
+      "fix2": "Muốn sửa điểm danh của {name}: nhờ nhân viên văn phòng hủy lịch học bù đã xếp, rồi sửa lại.",
+      "taught": "Nếu buổi học bù đã xếp đó đã diễn ra, lịch học bù không hủy được nữa. Khi đó, vui lòng nhờ nhân viên văn phòng xem lại lượt học bù của {name}.",
+      "row": "Học bù đã xếp sang buổi học khác nên chưa đổi được. Đặt lại như cũ để lưu."
+    },
     "announcedAbsence": "Đã báo vắng",
     "unmarked": "Còn {count} học viên chưa điểm danh. Vui lòng chọn trạng thái cho từng học viên rồi lưu.",
     "addNote": "Ghi chú",
@@ -6261,7 +6270,7 @@
     "book": {
       "button": "Đặt học thử",
       "title": "Đặt lịch học thử",
-      "description": "Chọn buổi học thử cho {name}. Học viên có tên trong danh sách lớp đúng ngày đó và được tính vào sĩ số.",
+      "description": "Chọn buổi học để {name} học thử. Tên học viên sẽ có trong danh sách lớp đúng ngày đó và được tính vào sĩ số.",
       "course": "Khóa học",
       "allCourses": "Tất cả khóa học",
       "sessions": "Buổi học còn chỗ trong 30 ngày tới",
@@ -6288,9 +6297,9 @@
       "clashesIntro": "Học viên bị trùng lịch học.",
       "clashOverrideNotAllowed": "Chỉ quản lý chi nhánh hoặc chủ trung tâm được đặt học thử khi học viên bị trùng lịch. Vui lòng nhờ quản lý chi nhánh đặt lịch này.",
       "booked": {
-        "queued": "Đã đặt học thử và gửi tin nhắn xác nhận cho phụ huynh.",
-        "no_consent": "Đã đặt học thử. Chưa gửi tin nhắn xác nhận vì chưa ghi nhận đồng ý nhận tin nhắn.",
-        "not_sent": "Đã đặt học thử. Chưa gửi tin nhắn xác nhận."
+        "queued": "Đã đặt lịch học thử và gửi tin nhắn xác nhận cho phụ huynh.",
+        "no_consent": "Đã đặt lịch học thử. Chưa gửi tin nhắn xác nhận vì chưa ghi nhận đồng ý nhận tin nhắn.",
+        "not_sent": "Đã đặt lịch học thử. Chưa gửi tin nhắn xác nhận."
       }
     },
     "cancel": {
@@ -7232,6 +7241,11 @@
       "teachesLevel": "dạy trình độ này",
       "busyWarning": "Giáo viên này đang bận vào giờ này. Vẫn có thể xếp lịch.",
       "unavailableWarning": "Giờ này nằm ngoài lịch dạy của giáo viên. Vẫn có thể xếp lịch.",
+      "sharedLegend": "Buổi học bù riêng đã có",
+      "sharedHint": "Học viên có thể học chung với một buổi học bù riêng đã được xếp, nếu còn chỗ. Phòng, giáo viên và giờ học giữ nguyên.",
+      "sharedWhen": "{date} · {time}",
+      "sharedSeats": "Còn {left} chỗ ({taken}/{capacity})",
+      "sharedNew": "Xếp một buổi học bù riêng mới",
       "incomplete": "Vui lòng chọn ngày, giờ, thời lượng, phòng và giáo viên.",
       "noMessage": "Buổi học bù riêng chưa gửi tin nhắn cho phụ huynh. Vui lòng báo phụ huynh trực tiếp."
     },
@@ -7810,7 +7824,8 @@
     "title": "Lịch tuần",
     "intro": "Xem lịch học của chi nhánh theo tuần, theo phòng học, giáo viên hoặc lớp học. Bấm vào một buổi học để xem hoặc đổi lịch.",
     "readOnly": "Bạn chỉ xem được lịch, không đổi được lịch học.",
-    "busyNote": "Giờ dạy hoặc giờ nghỉ của giáo viên ở chi nhánh khác chỉ hiện là “Bận”.",
+    "busyNote": "Giờ dạy hoặc giờ nghỉ của giáo viên ở chi nhánh khác chỉ hiện là “Bận”. Đơn xin nghỉ đã duyệt tại chi nhánh này hiện là “Nghỉ”.",
+    "busyNoteNoLeave": "Giờ dạy hoặc giờ nghỉ của giáo viên ở chi nhánh khác chỉ hiện là “Bận”. Lịch nghỉ của giáo viên tại chi nhánh này không hiện ở đây, hãy hỏi quản lý chi nhánh hoặc nhân sự trước khi xếp lịch.",
     "noBranch": "Bạn chưa có chi nhánh nào để xem lịch.",
     "branch": "Chi nhánh",
     "viewLabel": "Xem lịch theo",
@@ -7835,6 +7850,7 @@
     "noItemsDay": "Chưa có lịch",
     "noRoom": "Chưa xếp phòng",
     "busy": "Bận",
+    "leave": "Nghỉ",
     "substituteLine": "Dạy thay: {name}",
     "bookingLabel": "{purpose} · {count} người",
     "purpose": {
@@ -8075,6 +8091,12 @@
       "openRequest": "Xem đơn xin nghỉ",
       "pickSubstitute": "Chọn giáo viên dạy thay",
       "needsLabel": "Cần dạy thay",
+      "filters": {
+        "branch": "Chi nhánh",
+        "branchAny": "Tất cả chi nhánh",
+        "apply": "Áp dụng",
+        "clear": "Xóa bộ lọc"
+      },
       "back": "Quay lại danh sách đơn"
     },
     "detail": {
@@ -8132,6 +8154,7 @@
       "travel": "Không kịp di chuyển",
       "clashOtherBranch": "Trùng lịch ở chi nhánh khác",
       "needsBranch": "Thêm chi nhánh cho giáo viên",
+      "noPayRate": "Chưa có đơn giá dạy",
       "current": "Đang dạy thay",
       "levels": "Trình độ: {levels}"
     },
@@ -8150,6 +8173,10 @@
       "removeTitle": "Bỏ giáo viên dạy thay?",
       "removeBody": "{previous} sẽ không còn thấy buổi học {when}. Buổi học trở về giáo viên của lớp.",
       "addBranch": "{name} chưa dạy tại chi nhánh {branch}. Chi nhánh này sẽ được thêm cho giáo viên khi bạn xác nhận.",
+      "unpricedTitle": "Giáo viên này chưa có đơn giá dạy tại chi nhánh",
+      "unpricedBody": "{name} chưa có đơn giá dạy tại {branch} cho khóa học này. Bạn vẫn phân công được, nhưng buổi dạy thay sẽ hiện “Chưa có đơn giá” trên phiếu lương, và phiếu lương chưa thể duyệt cho đến khi có đơn giá.",
+      "unpricedLink": "Thêm đơn giá dạy",
+      "unpricedAsk": "Hãy nhờ nhân sự hoặc chủ trung tâm thêm đơn giá dạy cho giáo viên này.",
       "warnings": "Lưu ý khi xác nhận",
       "noteLabel": "Ghi chú (không bắt buộc)",
       "noteHint": "Ghi chú được lưu trong nhật ký thay đổi lịch học.",
@@ -9637,6 +9664,7 @@
     "unscheduledNoteManager": "Lớp chưa xếp lịch. Khi đủ học viên, xác nhận ngày khai giảng, giáo viên và phòng học để tạo buổi học.",
     "readOnly": "Chỉ chủ trung tâm, quản lý chi nhánh và tư vấn viên thêm hoặc đổi danh sách chờ được.",
     "notPlanned": "Lớp không còn ở trạng thái “Chờ mở lớp” nên không thêm học viên vào danh sách chờ được.",
+    "closedNote": "Lớp đang ở trạng thái “{status}” nên không thêm học viên hay mời ghi danh từ danh sách chờ được. Bạn vẫn rút học viên khỏi danh sách chờ được.",
     "empty": "Danh sách chờ đang trống",
     "emptyBody": "Thêm học viên tiềm năng hoặc học viên đang học muốn vào lớp này.",
     "position": "Thứ tự",
@@ -9658,7 +9686,7 @@
       "withdrawn": "Đã rút"
     },
     "past": "Đã xếp lớp hoặc đã rút ({count})",
-    "withdraw": "Rút khỏi danh sách",
+    "withdraw": "Rút khỏi danh sách chờ",
     "withdrawLabel": "Rút {name} khỏi danh sách chờ",
     "enrol": "Ghi danh",
     "enrolLabel": "Ghi danh cho {name}",
@@ -9700,7 +9728,7 @@
     "withdrawDialog": {
       "title": "Rút {name} khỏi danh sách chờ?",
       "description": "Mã học viên {code}. Nếu thêm lại, học viên sẽ đứng ở cuối danh sách.",
-      "submit": "Rút khỏi danh sách",
+      "submit": "Rút khỏi danh sách chờ",
       "saving": "Đang lưu…",
       "cancel": "Không rút",
       "done": "Đã rút {name} khỏi danh sách chờ."

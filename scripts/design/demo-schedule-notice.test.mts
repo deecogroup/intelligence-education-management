@@ -34,7 +34,7 @@ describe("schedule notice design pages (#399 items 1 and 7)", () => {
       expect(html(id)).toContain("Học viên E (Mẫu)");
       expect(html(id)).toContain(">Học bù<");
       expect(html(id)).toContain(">Học thử<");
-      expect(html(id)).toContain("Hệ thống không tự gửi tin nhắn");
+      expect(html(id)).toContain("Hệ thống không tự gửi tin nhắn cho các học viên này");
     }
     for (const id of ["move-before", "cancel-before"]) expect(html(id)).not.toContain("Học viên E (Mẫu)");
   });
@@ -44,6 +44,16 @@ describe("schedule notice design pages (#399 items 1 and 7)", () => {
     expect(html("form-teacher")).toMatch(/<input type="checkbox">/);
     expect(html("form-teacher")).toContain("Nên gọi điện");
     for (const id of ["form-before", "form-name"]) expect(html(id)).not.toContain('type="checkbox"');
+  });
+
+  it("result pages show session 6 as moved or cancelled, without actions on it", () => {
+    expect(html("move-result")).toContain("Buổi 6 · 20/12/2026, 18:00");
+    expect(html("move-result")).toContain(">Đã dời<");
+    expect(html("cancel-result")).toContain(">Đã hủy<");
+  });
+
+  it("start date and timetable pages state the lock rule", () => {
+    for (const id of ["form-start", "form-pattern"]) expect(html(id)).toContain("chưa có buổi học đã dạy hoặc đã điểm danh");
   });
 
   it("the history records notified and not notified", () => {

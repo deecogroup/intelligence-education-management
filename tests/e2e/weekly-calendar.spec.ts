@@ -72,6 +72,7 @@ test("AC1, AC5: the manager switches room, teacher and class views of the week",
   await expect(busy).toContainText("Bận");
   await expect(busy).toContainText("17:30–19:00");
   await expect(page.getByText(TNB.code)).toHaveCount(0);
+  await expect(page.getByTestId("calendar-busy-note")).toContainText("hiện là “Nghỉ”");
   await shot(page, info, "teacher");
 
   // Class view: one line per class of the week.
@@ -121,6 +122,14 @@ test("AC3, AC4: HR and the accountant open a read-only detail, not the editor", 
     await expect(page.getByRole("heading", { name: /^Dời buổi/ })).toHaveCount(0);
     if (role === "hr") await shot(page, info, "detail");
     await page.keyboard.press("Escape");
+    // The teacher view's note: HR reads leave ("Nghỉ"), the accountant does not and is told so.
+    await page.goto(url(baseURL, "&view=teacher"));
+    const note = page.getByTestId("calendar-busy-note");
+    if (role === "hr") await expect(note).toContainText("hiện là “Nghỉ”");
+    else {
+      await expect(note).toContainText("không hiện ở đây");
+      await expect(note).not.toContainText("hiện là “Nghỉ”");
+    }
     await page.context().clearCookies();
   }
 });

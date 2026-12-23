@@ -200,6 +200,10 @@ test("AC1-AC3: the accountant builds, the owner approves, the salesperson sees i
   await sales.goto(url(baseURL, `/statements?month=${PREV}`));
   await card.getByTestId("statement-link").click();
   await expect(sales.getByTestId("statement-line-card").filter({ hasText: name })).toHaveCount(1);
+  // #283 item 4: the phone card carries the receipt number and enrolment kind (and the rate rows when a rule gave one).
+  const lineCard = sales.getByTestId("statement-line-card").filter({ hasText: name }).first();
+  await expect(lineCard.getByTestId("statement-card-receipt")).toBeVisible();
+  await expect(lineCard).toContainText("Phiếu thu");
   await noOverflow(sales);
   await shot(sales, info, "statement-detail-sales", 375);
   const download = sales.waitForEvent("download");
@@ -211,6 +215,18 @@ test("AC1-AC3: the accountant builds, the owner approves, the salesperson sees i
   const xlsx = owner.waitForEvent("download");
   await owner.getByTestId("statement-export-xlsx").click();
   expect((await xlsx).suggestedFilename()).toMatch(/\.xlsx$/);
+  // #283 item 4: at 375 px the owner's line cards carry the receipt number, kind and, when a rule gave one, the rate and fixed amount.
+  const phoneOwnerCtx = await browser.newContext({ viewport: { width: 375, height: 812 } });
+  const phoneOwner = await phoneOwnerCtx.newPage();
+  await signIn(phoneOwner, baseURL, CENTER_A.label, "owner");
+  await phoneOwner.goto(statementUrl);
+  const ownerCard = phoneOwner.getByTestId("statement-line-card").filter({ hasText: name }).first();
+  await expect(ownerCard.getByTestId("statement-card-receipt")).toBeVisible();
+  await expect(ownerCard).toContainText("Mới/Gia hạn");
+  await expect(ownerCard.getByTestId("statement-card-rate")).toBeVisible();
+  await noOverflow(phoneOwner);
+  await shot(phoneOwner, info, "statement-detail-owner-phone", 375);
+  await phoneOwnerCtx.close();
   await salesCtx.close();
   await ownerCtx.close();
   expect(PREV_TEXT).toMatch(/^\d{2}\/\d{4}$/);

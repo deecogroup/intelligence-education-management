@@ -33,6 +33,11 @@ export type ClashDraft = {
   excludeSessionIds?: string[];
   /** The class maximum for the capacity check (null: none). */
   maxStudents?: number | null;
+  /**
+   * The save keeps the class's room and adds no students (a class edit, #311 item 6): a roster already over
+   * the room is then a warning, not a block. Ignored when `studentIds` is set.
+   */
+  roomUnchanged?: boolean;
   /** Students the save adds (roster add), at most 50. */
   studentIds?: string[];
   /** Limit the check (default: every kind). */

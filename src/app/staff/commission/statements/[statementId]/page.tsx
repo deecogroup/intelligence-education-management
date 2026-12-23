@@ -200,9 +200,29 @@ async function StatementContent({ params }: Pick<PageProps<"/staff/commission/st
                     </div>
                     {l.carriedOver ? <div className="text-xs text-muted-foreground">{t("detail.carriedOver")}</div> : null}
                     <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">{t("detail.columns.receipt")}</dt>
+                      <dd className="text-right break-words" data-testid="statement-card-receipt">{l.receiptNumber ?? t("detail.none")}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">{t("detail.columns.enrolmentKind")}</dt>
+                      <dd className="text-right">{t(`enrolmentKinds.${l.enrolmentKind}`)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">{t("detail.columns.base")}</dt>
                       <dd className="text-right tabular-nums">{formatVnd(l.baseVnd)}</dd>
                     </div>
+                    {showRules ? (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-muted-foreground">{t("detail.columns.rate")}</dt>
+                        <dd className="text-right tabular-nums" data-testid="statement-card-rate">{l.percentBp === null ? t("detail.none") : t("detail.rate", { percent: percentText(l.percentBp) })}</dd>
+                      </div>
+                    ) : null}
+                    {showRules ? (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-muted-foreground">{t("detail.columns.fixed")}</dt>
+                        <dd className="text-right tabular-nums">{l.fixedVnd === null ? t("detail.none") : formatVnd(l.fixedVnd)}</dd>
+                      </div>
+                    ) : null}
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">{t("detail.columns.amount")}</dt>
                       <dd className="text-right font-semibold tabular-nums">{formatVnd(l.amountVnd)}</dd>

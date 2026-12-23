@@ -83,6 +83,11 @@ describe("capacityClash (defaults row 24)", () => {
     expect(capacityClash(11, 10, 12)).toEqual({ severity: "warning" });
     expect(capacityClash(11, 10, null)).toEqual({ severity: "warning" });
   });
+  it("a roster already over the room is a warning when the edit keeps the room (#311 item 6), a block otherwise", () => {
+    expect(capacityClash(13, 20, 12, true)).toEqual({ severity: "warning" });
+    expect(capacityClash(13, 20, 12, false)).toEqual({ severity: "block" });
+    expect(capacityClash(12, 10, 12, true)).toEqual({ severity: "warning" });
+  });
   it("at the limit, or with no limits, is fine", () => {
     expect(capacityClash(12, 12, 12)).toBeNull();
     expect(capacityClash(10, 10, 12)).toBeNull();

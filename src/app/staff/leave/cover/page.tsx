@@ -15,7 +15,8 @@ import { sessionWhen } from "@/features/leave/format";
 import { substitutesEnabled } from "@/features/substitutes/flag";
 import { DEFAULT_COVER_DAYS } from "@/features/leave/types";
 import { requireStaff } from "@/lib/auth";
-import { checkPageAccess } from "@/lib/permissions";
+import { Label } from "@/components/ui/label";
+import { checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { tenantToday } from "@/lib/tenancy/today";
 
 // The branch's to-do list "Buổi cần dạy thay" (issue #105 AC2): sessions of teachers whose leave was
@@ -23,15 +24,19 @@ import { tenantToday } from "@/lib/tenancy/today";
 // (nothing is stored on the session), so assigning a substitute (#106: each row opens the picker, behind FEATURE_SUBSTITUTES) or
 // withdrawing the request takes a session off the list. Owner and branch managers; read-only here.
 // Desktop-first, one card per session at 375 px. Behind FEATURE_LEAVE_REQUESTS.
-export default function LeaveCoverPage() {
+export default function LeaveCoverPage({ searchParams }: PageProps<"/staff/leave/cover">) {
   return (
     <Suspense>
-      <LeaveCover />
+      <LeaveCover searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function LeaveCover() {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const nativeSelect =
+  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
+
+async function LeaveCover({ searchParams }: Pick<PageProps<"/staff/leave/cover">, "searchParams">) {
   const session = await requireStaff();
   if (!leaveRequestsEnabled()) notFound();
   const t = await getTranslations("leave.cover");
@@ -44,8 +49,22 @@ async function LeaveCover() {
       </div>
     );
   }
+  // #359 item 3: `?branch=` narrows the list to one of the caller's branches (a branch they do not hold is
+  // refused and audited, issue #6); the 92-day service limit of #106 and the 28-day window are unchanged.
+  const rawBranch = (await searchParams).branch;
+  const branchParam = Array.isArray(rawBranch) ? rawBranch[0] : rawBranch;
+  const branchId = typeof branchParam === "string" && UUID.test(branchParam) ? branchParam.toLowerCase() : undefined;
+  if (branchId && !(await checkPageAccess(session, "read", "leave_decisions", branchId))) {
+    return (
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+        {heading}
+        <ForbiddenState />
+      </div>
+    );
+  }
+  const branches = session.branchIds.length > 1 ? await listAllowedBranches(session) : [];
   const data = await withTenant(session.ctx, async (tx) => {
-    const result = await listNeedsSubstitute(tx, session, {});
+    const result = await listNeedsSubstitute(tx, session, { branchId });
     const { timeZone } = await tenantToday({ tx }, session.tenantId);
     return { items: result.ok ? result.data.items : [], timeZone };
   });
@@ -54,6 +73,27 @@ async function LeaveCover() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       {heading}
       <p className="text-sm text-muted-foreground">{t("intro", { days: DEFAULT_COVER_DAYS })}</p>
+      {branches.length > 1 ? (
+        <form method="get" className="flex flex-wrap items-end gap-3" data-testid="cover-filters">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5 md:max-w-xs">
+            <Label htmlFor="cover-branch">{t("filters.branch")}</Label>
+            <select id="cover-branch" name="branch" defaultValue={branchId ?? ""} className={nativeSelect} data-testid="cover-branch">
+              <option value="">{t("filters.branchAny")}</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Button type="submit">{t("filters.apply")}</Button>
+          {branchId ? (
+            <Button asChild variant="outline">
+              <Link href="/staff/leave/cover">{t("filters.clear")}</Link>
+            </Button>
+          ) : null}
+        </form>
+      ) : null}
       {data.items.length === 0 ? (
         <EmptyState icon={<UserRoundPlusIcon aria-hidden />} title={t("emptyTitle")} description={t("emptyBody")} />
       ) : (

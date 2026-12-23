@@ -15,7 +15,7 @@
 // - Cost: a fixed number of statements per view, however many sessions the week has (no N+1):
 //   branch, time zone, sessions (one join with class, room, teacher, substitute and an attendance
 //   `exists`), closed days, plus rooms and bookings (room view), teachers, bookings and busy
-//   slots (teacher view). Pure grouping is in ./calendar-rules.ts.
+//   slots and approved leave of the branch (teacher view). Pure grouping is in ./calendar-rules.ts.
 import { and, asc, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -25,7 +25,7 @@ import { dayBounds } from "@/features/teachers/week";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { fail, ok, type Result } from "@/lib/errors";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
-import { buildCalendarRows, CALENDAR_VIEWS, type RawBooking, type RawBusy, type RawSession, type WeeklyCalendar } from "./calendar-rules";
+import { buildCalendarRows, CALENDAR_VIEWS, type RawBooking, type RawBusy, type RawLeave, type RawSession, type WeeklyCalendar } from "./calendar-rules";
 
 const entity = () => ({ entity: { type: "class_session" as const } });
 
@@ -144,12 +144,29 @@ export async function getWeeklyCalendar(tx: Tx, ctx: PermissionContext, raw: unk
       .where(and(eq(teacherBusySlot.tenantId, ctx.tenantId), ne(teacherBusySlot.branchId, branchId), lt(teacherBusySlot.startsAt, to), gt(teacherBusySlot.endsAt, from)))
       .orderBy(asc(teacherBusySlot.startsAt), asc(teacherBusySlot.id));
 
+  // #375: approved leave at this branch, as a "Nghỉ" block on the teacher's line. Read as the caller: only the
+  // owner, branch managers and HR of the branch read leave parts (leave_request_part policies), so for sales and
+  // accountants this is empty and nothing is hidden by the screen. Ids and times only; the reason column is not read.
+  const leaveQuery = async (): Promise<RawLeave[]> => {
+    const found = (await tx.execute(sql`
+      select p.id::text as id, p.teacher_id::text as "teacherId", lb.starts_at as "startsAt", lb.ends_at as "endsAt"
+        from leave_request_part p
+        join leave_request r on r.tenant_id = p.tenant_id and r.id = p.leave_request_id
+        cross join lateral app_leave_bounds(r.starts_on, r.ends_on, r.starts_time, r.ends_time) lb
+       where p.tenant_id = ${ctx.tenantId}::uuid and p.branch_id = ${branchId}::uuid and p.status = 'approved' and r.status = 'active'
+         and lb.starts_at < ${to.toISOString()}::timestamptz and lb.ends_at > ${from.toISOString()}::timestamptz
+       order by lb.starts_at, p.id`)) as unknown as { id: string; teacherId: string; startsAt: Date | string; endsAt: Date | string }[];
+    // A raw statement returns timestamps as text: make them instants.
+    return found.map((r) => ({ id: r.id, teacherId: r.teacherId, startsAt: new Date(r.startsAt), endsAt: new Date(r.endsAt) }));
+  };
+
   const sessions = (await sessionsQuery) as RawSession[];
   const closed = await closedQuery;
   let rooms: { id: string; name: string; isActive: boolean }[] = [];
   let teachers: { id: string; fullName: string }[] = [];
   let bookings: RawBooking[] = [];
   let busy: RawBusy[] = [];
+  let leave: RawLeave[] = [];
   if (view === "room") {
     rooms = await roomsQuery().orderBy(asc(sql`lower(${room.name})`), asc(room.id));
     bookings = (await bookingsQuery()) as RawBooking[];
@@ -157,9 +174,10 @@ export async function getWeeklyCalendar(tx: Tx, ctx: PermissionContext, raw: unk
     teachers = await teachersQuery();
     bookings = (await bookingsQuery()) as RawBooking[];
     busy = await busyQuery();
+    if (can(ctx, "read", "leave_requests", branchId)) leave = await leaveQuery();
   }
 
-  const rows = buildCalendarRows({ view, timeZone, rooms, teachers, sessions, bookings, busy, days });
+  const rows = buildCalendarRows({ view, timeZone, rooms, teachers, sessions, bookings, busy, leave, days });
   return ok({
     branchId,
     view,
@@ -168,6 +186,7 @@ export async function getWeeklyCalendar(tx: Tx, ctx: PermissionContext, raw: unk
     closedDays: days.filter((d) => closed.some((r) => r.startDate <= d && d <= r.endDate)),
     rows,
     canPlan: can(ctx, "write", "classes", branchId),
+    showsAbsence: can(ctx, "read", "leave_requests", branchId),
   });
 }
 

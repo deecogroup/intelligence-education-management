@@ -110,6 +110,7 @@ const cand = (o: Partial<SubstituteCandidate> = {}): SubstituteCandidate => ({
   otherBranch: false,
   homeBranchName: null,
   needsBranch: false,
+  noPayRate: null,
   canAssign: true,
   current: false,
   suggested: true,

@@ -11,7 +11,7 @@
 // All Vietnamese text is in COPY below (terms from docs/content/glossary.md) and moves to messages/vi.json
 // (`sessionEditor.*`, `classForm.notify*`, `classHistory.*`) when the owner approves and the screens are built.
 // Responsive: look at every page at 375 px and at 1280 px. Styles: consent.css + alerts-shell.css + owner-alerts.css +
-// waiting-attendance.css + schedule-notice.css.
+// schedule-notice.css.
 //
 //   tsx scripts/design/demo-schedule-notice.mts --out=<dir> [--base=/repo-name]   (writes the pages, for a quick look)
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
@@ -56,14 +56,14 @@ const COPY = {
   guestsBody: "Khi {action}, các lịch đặt này bị hủy: lượt học bù trở về “Chưa dùng”, chỗ học thử được trả lại.",
   guestsActionMove: "dời buổi học",
   guestsActionCancel: "hủy buổi học",
-  guestsContact: "Hệ thống không tự gửi tin nhắn. Vui lòng liên hệ phụ huynh để chọn ngày học mới.",
+  guestsContact: "Hệ thống không tự gửi tin nhắn cho các học viên này. Vui lòng liên hệ phụ huynh để chọn ngày học mới.",
   submitMove: "Dời buổi học và hủy {count} lịch đặt",
   submitCancel: "Hủy buổi học và hủy {count} lịch đặt",
   keepMove: "Không dời",
   keepCancel: "Giữ buổi học",
   resultMovedTitle: "Đã dời buổi {n} sang {when}.",
   resultCancelledTitle: "Đã hủy buổi {n}.",
-  resultBody: "Đã hủy lịch đặt của {count} học viên. Hệ thống không gửi tin nhắn: vui lòng liên hệ phụ huynh để chọn ngày học mới.",
+  resultBody: "Đã hủy lịch đặt của {count} học viên. Hệ thống không tự gửi tin nhắn cho các học viên này: vui lòng liên hệ phụ huynh để chọn ngày học mới.",
   resultMakeup: "Lượt học bù đã trở về “Chưa dùng”",
   resultTrial: "Đã trả lại chỗ học thử",
   resultMakeupAction: "Xếp lịch học bù",
@@ -85,19 +85,20 @@ const COPY = {
   back: "Quay lại",
   notifyTitle: "Thông báo cho phụ huynh/học viên",
   notifyLabel: "Thông báo cho phụ huynh/học viên",
-  notifyRoom: "Gửi tin nhắn báo phòng học mới cho {count} học viên đang học và phụ huynh của học viên. Chỉ gửi cho người đã đồng ý nhận tin.",
-  notifyTeacher: "Gửi tin nhắn báo giáo viên mới cho {count} học viên đang học và phụ huynh của học viên. Chỉ gửi cho người đã đồng ý nhận tin.",
-  notifyPattern: "Gửi tin nhắn báo lịch học hằng tuần mới cho {count} học viên đang học và phụ huynh của học viên. Chỉ gửi cho người đã đồng ý nhận tin.",
+  notifyRoom: "Gửi tin nhắn báo phòng học mới cho {count} học viên đã ghi danh và phụ huynh của học viên. Chỉ gửi cho người đã đồng ý nhận tin.",
+  notifyTeacher: "Gửi tin nhắn báo giáo viên mới cho {count} học viên đã ghi danh và phụ huynh của học viên. Chỉ gửi cho người đã đồng ý nhận tin.",
+  notifyPattern: "Gửi tin nhắn báo lịch học hằng tuần mới cho {count} học viên đã ghi danh và phụ huynh của học viên. Chỉ gửi cho người đã đồng ý nhận tin.",
   notifyStart: "Gửi tin nhắn báo ngày khai giảng mới cho {count} học viên đã ghi danh và phụ huynh của học viên. Chỉ gửi cho người đã đồng ý nhận tin.",
-  teacherHint: "Nên gọi điện giải thích với phụ huynh trước, rồi mới tick để gửi tin nhắn.",
-  startNote: "Ngày khai giảng chỉ đổi được khi lớp chưa có buổi học nào.",
+  teacherHint: "Nên gọi điện giải thích với phụ huynh trước, rồi mới đánh dấu ô này để gửi tin nhắn.",
+  lockNote: "Chỉ đổi được ngày khai giảng và lịch học hằng tuần khi lớp chưa có buổi học đã dạy hoặc đã điểm danh.",
+  addMakeup: "Thêm một buổi học vào cuối lịch để bù buổi này",
   noBox: "Chỉ đổi tên lớp nên không có thông báo cho phụ huynh/học viên.",
   // ---- history
   historyTitle: "Thay đổi của lớp",
   historyCaption: "Các lần sửa giáo viên, phòng học, lịch học hằng tuần và ngày khai giảng",
   notified: "Đã thông báo",
   notNotified: "Chưa thông báo",
-  notifiedCount: "Tin nhắn gửi cho {count} học viên và phụ huynh",
+  notifiedCount: "Tin nhắn gửi cho {count} học viên và phụ huynh đã đồng ý nhận tin",
   by: "Bởi {name}",
   kindRoom: "Đổi phòng học",
   kindTeacher: "Đổi giáo viên",
@@ -108,11 +109,13 @@ const COPY = {
 // ---------------------------------------------------------------- fake data
 
 const CLASS = { code: "GT-C (Mẫu)", course: "Giao tiếp B1 (Mẫu)", branch: "Chi nhánh 1" };
+const FORM_CLASS = { code: "GT-D (Mẫu)", course: "Giao tiếp B1 (Mẫu)", branch: "Chi nhánh 1" }; // nothing taught yet
 const GUESTS = [
   { name: "Học viên E (Mẫu)", kind: "makeup" as const },
   { name: "Học viên H (Mẫu)", kind: "trial" as const },
 ];
 const ENROLLED = 12;
+const CONSENTED = 10; // only families that agreed to messages are told
 const TEACHERS = { old: "Giáo viên A (Mẫu)", now: "Giáo viên B (Mẫu)" };
 const ROOMS = { old: "Phòng 101", now: "Phòng 203" };
 const PATTERN = { old: ["Thứ 2, 18:00–19:30", "Thứ 4, 18:00–19:30"], now: ["Thứ 3, 18:00–19:30", "Thứ 5, 18:00–19:30"] };
@@ -145,7 +148,6 @@ const head = (ctx: Ctx, title: string) => `<!doctype html>
 <link rel="stylesheet" href="${ctx.base}/consent-demo.css">
 <link rel="stylesheet" href="${ctx.base}/alerts-shell-demo.css">
 <link rel="stylesheet" href="${ctx.base}/owner-alerts-demo.css">
-<link rel="stylesheet" href="${ctx.base}/waiting-attendance-demo.css">
 <link rel="stylesheet" href="${ctx.base}/schedule-notice-demo.css">
 </head>
 <body class="cd">`;
@@ -178,15 +180,15 @@ const tag = (after: boolean) => `<span class="wa-tag${after ? " after" : ""}">${
 
 type Kind = "move" | "cancel";
 
-function sessionsBehind(ctx: Ctx): string {
-  const rows = [
+function sessionsBehind(ctx: Ctx, six: "scheduled" | "moved" | "cancelled" = "scheduled"): string {
+  const rows: { n: number; when: string; s: "scheduled" | "moved" | "cancelled" }[] = [
     { n: 5, when: "09/12/2026, 18:00", s: "scheduled" as const },
-    { n: 6, when: "14/12/2026, 18:00", s: "scheduled" as const },
+    { n: 6, when: six === "moved" ? "20/12/2026, 18:00" : "14/12/2026, 18:00", s: six },
     { n: 7, when: "16/12/2026, 18:00", s: "scheduled" as const },
   ]
     .map(
       (r) => `<li class="sn-session"><span class="who">${esc(fmt(COPY.sessionRow, { n: r.n, when: r.when }))}</span><span class="chip chip-none">${esc(COPY.sessionStatus[r.s])}</span>
-<span class="acts"><a class="btn btn-sm" href="${self(ctx)}">${esc(COPY.move)}</a><a class="btn btn-sm" href="${self(ctx)}">${esc(COPY.cancel)}</a></span></li>`,
+${r.s === "scheduled" ? `<span class="acts"><a class="btn btn-sm" href="${self(ctx)}">${esc(COPY.move)}</a><a class="btn btn-sm" href="${self(ctx)}">${esc(COPY.cancel)}</a></span>` : ""}</li>`,
     )
     .join("");
   return `<div class="stack-sm"><h1>${esc(fmt(COPY.sessionsTitle, { code: CLASS.code }))}</h1><p class="small muted">${esc(fmt(COPY.sessionsSub, CLASS))}</p></div>
@@ -219,7 +221,7 @@ function dialog(ctx: Ctx, o: { after: boolean; kind: Kind }): string {
   return `${sessionsBehind(ctx)}
 <div class="wa-scrim"><div class="wa-dialog sn-dialog" role="dialog" aria-modal="true" aria-labelledby="sn-t"><h2 id="sn-t">${esc(title)}</h2>
 <p class="small muted">${esc(move ? COPY.moveDescription : COPY.cancelDescription)}</p>
-${fields}${reason}${o.after ? guestsBlock(o.kind) : ""}
+${fields}${reason}${move ? "" : `<label class="opt sn-opt"><input type="checkbox" checked><span>${esc(COPY.addMakeup)}</span></label>`}${o.after ? guestsBlock(o.kind) : ""}
 <div class="acts"><a class="btn" href="${self(ctx)}">${esc(keep)}</a><a class="btn ${primary}" href="${result}">${esc(submit)}</a></div></div></div>`;
 }
 
@@ -236,7 +238,7 @@ function result(ctx: Ctx, kind: Kind): string {
 <div class="notice notice-success sn-result" role="status"><strong>${CHECK}<span>${esc(title)}</span></strong>
 <p>${esc(fmt(COPY.resultBody, { count: GUESTS.length }))}</p></div>
 <section class="card" aria-label="${esc(COPY.resultListTitle)}"><div class="card-h"><h2>${esc(COPY.resultListTitle)}</h2></div><ul class="sn-sessions sn-people">${items}</ul></section>
-${sessionsBehind(ctx)}`;
+${sessionsBehind(ctx, move ? "moved" : "cancelled")}`;
 }
 
 // ---------------------------------------------------------------- item 7: class edit form
@@ -263,16 +265,16 @@ ${c === "teacher" ? `<p class="notice notice-info" role="note">${esc(COPY.teache
         ? `<p class="small muted">${esc(COPY.noBox)}</p>`
         : "";
   const body = `${tag(o.after)}
-<div class="stack-sm"><h1>${esc(fmt(COPY.formTitle, { code: CLASS.code }))}</h1><p class="small muted">${esc(fmt(COPY.formSub, CLASS))}</p></div>
+<div class="stack-sm"><h1>${esc(fmt(COPY.formTitle, { code: FORM_CLASS.code }))}</h1><p class="small muted">${esc(fmt(COPY.formSub, FORM_CLASS))}</p></div>
 <section class="card"><div class="card-b sn-form">
 <div class="field"><span class="label">${esc(COPY.fName)}</span><span class="input sn-val">${esc(c === "name" ? "Giao tiếp B1 tối (Mẫu)" : "Giao tiếp B1 (Mẫu)")}</span></div>
 <div class="field"><span class="label">${esc(COPY.fTeacher)}</span><span class="input sn-val">${esc(teacher)}</span>${mark(c === "teacher", TEACHERS.old)}</div>
 <div class="field"><span class="label">${esc(COPY.fRoom)}</span><span class="input sn-val">${esc(room)}</span>${mark(c === "room", ROOMS.old)}</div>
-<div class="field"><span class="label">${esc(COPY.fStart)}</span><span class="input sn-val">${esc(start)}</span>${c === "start" ? `${mark(true, START.old)}<p class="hint">${esc(COPY.startNote)}</p>` : ""}</div>
-<fieldset class="opts"><legend class="label">${esc(COPY.fPattern)}</legend><div class="sn-slots">${slots}</div>${mark(c === "pattern", PATTERN.old.join(", "))}</fieldset></div></section>
+<div class="field"><span class="label">${esc(COPY.fStart)}</span><span class="input sn-val">${esc(start)}</span>${c === "start" ? `${mark(true, START.old)}<p class="hint">${esc(COPY.lockNote)}</p>` : ""}</div>
+<fieldset class="opts"><legend class="label">${esc(COPY.fPattern)}</legend><div class="sn-slots">${slots}</div>${mark(c === "pattern", PATTERN.old.join(", "))}${c === "pattern" ? `<p class="hint">${esc(COPY.lockNote)}</p>` : ""}</fieldset></div></section>
 ${box}
 <div class="sn-actions"><a class="btn" href="${self(ctx)}">${esc(COPY.back)}</a><a class="btn btn-primary" href="${self(ctx)}">${esc(COPY.save)}</a></div>`;
-  return shell(ctx, fmt(COPY.formTitle, { code: CLASS.code }), "Lớp học", body);
+  return shell(ctx, fmt(COPY.formTitle, { code: FORM_CLASS.code }), "Lớp học", body);
 }
 
 // ---------------------------------------------------------------- history
@@ -282,13 +284,13 @@ function history(ctx: Ctx): string {
     const chip = h.notified
       ? `<span class="chip chip-granted">${CHECK}${esc(COPY.notified)}</span>`
       : `<span class="chip chip-none">${esc(COPY.notNotified)}</span>`;
-    const extra = h.notified ? ` · ${esc(fmt(COPY.notifiedCount, { count: ENROLLED }))}` : "";
+    const extra = h.notified ? ` · ${esc(fmt(COPY.notifiedCount, { count: CONSENTED }))}` : "";
     return `<li class="sn-hist"><div class="top"><strong>${esc(COPY[h.kind])}</strong>${chip}</div>
 <p>${esc(h.from)} → ${esc(h.to)}</p>
 <p class="small muted">${esc(h.when)} · ${esc(fmt(COPY.by, { name: h.who }))}${extra}</p></li>`;
   }).join("");
   const body = `${tag(true)}
-<div class="stack-sm"><h1>${esc(fmt(COPY.formTitle, { code: CLASS.code }))}</h1><p class="small muted">${esc(fmt(COPY.formSub, CLASS))}</p></div>
+<div class="stack-sm"><h1>${esc(fmt(COPY.formTitle, { code: FORM_CLASS.code }))}</h1><p class="small muted">${esc(fmt(COPY.formSub, FORM_CLASS))}</p></div>
 <section class="card" aria-label="${esc(COPY.historyTitle)}"><div class="card-h"><h2>${esc(COPY.historyTitle)}</h2><p class="small muted">${esc(COPY.historyCaption)}</p></div><ul class="sn-sessions">${items}</ul></section>`;
   return shell(ctx, COPY.historyTitle, "Lớp học", body);
 }
@@ -330,7 +332,6 @@ export function writeScheduleNoticeDemo(outDir: string, base: string) {
   cpSync(path.join(demo, "consent.css"), path.join(outDir, "consent-demo.css"));
   cpSync(path.join(demo, "alerts-shell.css"), path.join(outDir, "alerts-shell-demo.css"));
   cpSync(path.join(demo, "owner-alerts.css"), path.join(outDir, "owner-alerts-demo.css"));
-  cpSync(path.join(demo, "waiting-attendance.css"), path.join(outDir, "waiting-attendance-demo.css"));
   cpSync(path.join(demo, "schedule-notice.css"), path.join(outDir, "schedule-notice-demo.css"));
 }
 

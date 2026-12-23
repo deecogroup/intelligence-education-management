@@ -51,6 +51,8 @@ export type WaitingList = {
   rosterCount: number;
   /** can(write, waiting_lists, branch) and the class is planned. */
   canEdit: boolean;
+  /** can(write, waiting_lists, branch), whatever the class status: a waiting entry can always be withdrawn (#395). */
+  canWithdraw: boolean;
   /** can(write, class_opening, branch) and the class is unscheduled. */
   canConfirm: boolean;
 };
