@@ -410,11 +410,6 @@
   "after": "Cả hai phụ huynh đều có tài khoản cổng thông tin: học viên của tài khoản được gộp sẽ chuyển sang tài khoản giữ lại."
  },
  {
-  "key": "promotions.form.kindHints.sibling",
-  "before": "Tự áp dụng cho học viên có anh/chị/em đang học (kể cả ở chi nhánh khác). Con đầu vẫn đóng học phí đầy đủ.",
-  "after": "Tự áp dụng cho học viên có anh/chị/em đang học (kể cả ở chi nhánh khác). Học viên đầu tiên của gia đình vẫn đóng học phí đầy đủ."
- },
- {
   "key": "ownerOverview.teaching.help.tiles.8.text",
   "before": "Số tài khoản phụ huynh hoặc học viên đã đăng nhập cổng thông tin ít nhất một lần trong tháng (bằng mã hoặc bằng liên kết trong tin nhắn). Tài khoản có con học ở hai chi nhánh tính ở cả hai chi nhánh và một lần trong toàn trung tâm. Bảng số liệu có thêm tổng số lượt đăng nhập.",
   "after": "Số tài khoản phụ huynh hoặc học viên đã đăng nhập cổng thông tin ít nhất một lần trong tháng (bằng mã hoặc bằng liên kết trong tin nhắn). Tài khoản có học viên học ở hai chi nhánh tính ở cả hai chi nhánh và một lần trong toàn trung tâm. Bảng số liệu có thêm tổng số lượt đăng nhập."

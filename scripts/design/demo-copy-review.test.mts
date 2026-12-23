@@ -5,6 +5,7 @@ import { COPY_REVIEW_DEMO_DIR, copyReviewDemoPages, diffWords } from "./demo-cop
 import { DESIGN_ONLY_PAGES } from "./demo-routes.mts";
 
 const overrides: { key: string; before: string; after: string }[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../docs/design/copy-review-188.overrides.json"), "utf8"));
+const SIBLING = "promotions.form.kindHints.sibling";
 const groups: { rows: { keys: string[] }[] }[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "demo/copy-review-188.rows.json"), "utf8"));
 const html = copyReviewDemoPages("/repo")[`${COPY_REVIEW_DEMO_DIR}/index.html`];
 const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&#64;/g, "@").replace(/&amp;/g, "&");
@@ -23,6 +24,31 @@ describe("copy review demo page (#188)", () => {
       expect(text, o.key).toContain(o.before);
       expect(text, o.key).toContain(o.after);
     }
+  });
+
+  it("keeps the question 5 string out of the table and shows it only under question 5, with no proposed text", () => {
+    expect(overrides.some((o) => o.key === SIBLING)).toBe(false);
+    expect(groups.flatMap((g) => g.rows.flatMap((r) => r.keys))).not.toContain(SIBLING);
+    const cut = html.indexOf('id="open"');
+    expect(html.slice(0, cut)).not.toContain(SIBLING);
+    expect(html.slice(0, cut)).not.toContain("Học viên đầu tiên của gia đình");
+    const open = html.slice(cut);
+    expect(open.split(SIBLING).length - 1).toBe(1); // named once, in question 5
+    expect(open).toContain("Con đầu vẫn đóng học phí đầy đủ"); // current text, as shown under the question
+    expect(open).not.toContain("Học viên đầu tiên của gia đình");
+  });
+
+  it("the intro names question 4 and question 5 accurately", () => {
+    const intro = html.slice(html.indexOf('id="open-h"'), html.indexOf('class="cr-open"'));
+    expect(intro).toContain("Câu hỏi 4");
+    expect(intro).toContain("Câu hỏi 5 chỉ nằm ở đây");
+    expect(intro).not.toContain("không có câu nào của chúng nằm trong bảng");
+    expect(text).toContain("Vui lòng"); // table rows do touch question 4 strings
+  });
+
+  it("has one heading per group, in the same order as the rows file", () => {
+    expect((html.match(/<h2 id="s-\d+"/g) ?? []).length).toBe(groups.length);
+    expect(groups.length).toBe(5);
   });
 
   it("keeps the open questions apart, with no change applied", () => {

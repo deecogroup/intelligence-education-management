@@ -22,6 +22,8 @@ ins { background: #dcfce7; color: #14532d; text-decoration: underline; }
 .cr-tbl { width: 100%; border-collapse: collapse; font-size: .9375rem; }
 .cr-tbl th, .cr-tbl td { text-align: left; vertical-align: top; padding: .5rem .75rem; border: 1px solid var(--border); overflow-wrap: anywhere; }
 .cr-tbl th { background: var(--soft); font-size: .8125rem; }
+.cr-cur { font-size: .875rem; }
+@media (min-width: 768px) { .cr-tbl { table-layout: fixed; } .cr-tbl th:nth-child(1) { width: 28%; } .cr-tbl th:nth-child(2), .cr-tbl th:nth-child(3) { width: 36%; } }
 .cr-tbl code { font-size: .8125rem; }
 @media (max-width: 767px) {
   .cr-tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

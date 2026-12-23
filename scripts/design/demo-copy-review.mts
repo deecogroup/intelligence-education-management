@@ -1,8 +1,9 @@
 // Static page for #188 in the clickable demo: the copy review's before/after table, so the owner can read it from a plain link.
 // Written to /design/188/ by build-demo.mts. It is generated from docs/design/copy-review-188.overrides.json (every key, before,
 // after) plus scripts/design/demo/copy-review-188.rows.json (slice and reason per row). Nothing here changes the real app: no
-// string in messages/vi.json is touched, and the open style questions are shown with no change applied. Page chrome is Vietnamese
-// and lives in COPY; the reasons are the reviewer's notes and stay as written.
+// string in messages/vi.json is touched. The open questions are shown below the table, with no proposed text for the string that
+// question 5 is about (promotions.form.kindHints.sibling is not in the table). Page chrome is Vietnamese and lives in COPY; the
+// reasons are the reviewer's notes in English and are marked lang="en".
 //
 //   node scripts/design/demo-copy-review.mts --out=<dir> [--base=/repo-name]
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -38,8 +39,9 @@ const COPY = {
   sliceIds: ["Chung", "A", "B", "C", "D"],
   strings: "câu",
   openTitle: "Câu hỏi còn mở",
-  openIntro: "Các câu hỏi dưới đây cần chủ trung tâm chọn. Chưa có thay đổi nào được áp dụng cho chúng và không có câu nào của chúng nằm trong bảng ở trên.",
+  openIntro: "Các câu hỏi dưới đây cần chủ trung tâm chọn. Câu hỏi 1, 2 và 3 không có câu nào nằm trong bảng ở trên. Câu hỏi 4 (“Hãy” hay “Vui lòng”): các dòng ở trên có sửa “Hãy” và thêm “Vui lòng”, những chỗ này đúng với cả ba lựa chọn nên không phụ thuộc câu trả lời. Câu hỏi 5 chỉ nằm ở đây, chưa có chữ đề xuất; câu liên quan sẽ được sửa sau khi có câu trả lời.",
   openNoChange: "Chưa áp dụng thay đổi nào.",
+  q5Current: "Chữ hiện tại (chưa có chữ đề xuất):",
   open: [
     {
       q: "1. “Bạn” và “của tôi” trên màn hình giáo viên và màn hình tự phục vụ của nhân viên",
@@ -63,7 +65,8 @@ const COPY = {
     },
     {
       q: "5. Câu hỏi nghiệp vụ: giảm giá cho anh chị em",
-      body: "Ở dòng D4 (promotions.form.kindHints.sibling), chỉ đổi chữ “con” trong “Con đầu vẫn đóng học phí đầy đủ”. Cần xác nhận ý nghĩa thực tế: người đóng đủ học phí là học viên đăng ký trước, hay là người anh/chị lớn nhất? Nếu là người lớn nhất, câu phải nói rõ như vậy.",
+      body: "Khóa i18n promotions.form.kindHints.sibling không nằm trong bảng. Câu hiện tại nói “Con đầu vẫn đóng học phí đầy đủ”; chữ “con” cần bỏ (hướng dẫn viết không dùng “con” cho học viên), nhưng cần xác nhận ý nghĩa thực tế: người đóng đủ học phí là học viên đăng ký trước, hay là người anh/chị lớn nhất? Chữ mới sẽ viết theo câu trả lời.",
+      key: "promotions.form.kindHints.sibling",
       options: ["Học viên đăng ký đầu tiên của gia đình.", "Học viên lớn tuổi nhất của gia đình."],
     },
   ],
@@ -94,6 +97,14 @@ const overrideOf = (key: string): Override => {
   return o;
 };
 
+// Current app text for the open question 5 string, read from the real messages file (it is not in the overrides).
+const APP_TEXT: Record<string, unknown> = JSON.parse(readFileSync(path.join(ROOT, "messages/vi.json"), "utf8"));
+function overrideBefore(key: string): string {
+  const v = key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], APP_TEXT);
+  if (typeof v !== "string") throw new Error(`open question names a key that is not in messages/vi.json: ${key}`);
+  return v;
+}
+
 function rowHtml(sliceId: string, n: number, row: ReviewRow): string {
   const id = `${sliceId} ${n}`;
   const body = row.keys
@@ -105,7 +116,7 @@ function rowHtml(sliceId: string, n: number, row: ReviewRow): string {
     .join("");
   return `<article class="cr-row" id="r-${esc(id.replace(" ", "-"))}" aria-labelledby="h-${esc(id.replace(" ", "-"))}">
 <h3 id="h-${esc(id.replace(" ", "-"))}">${esc(COPY.rowLabel)} ${esc(id)} <span class="cr-n">(${row.keys.length} ${esc(COPY.strings)})</span></h3>
-<p class="cr-reason"><strong>${esc(COPY.reason)}:</strong> ${esc(row.reason)}</p>
+<p class="cr-reason"><strong>${esc(COPY.reason)}:</strong> <span lang="en">${esc(row.reason)}</span></p>
 <table class="cr-tbl" aria-label="${esc(COPY.tableLabel(id))}"><thead><tr><th scope="col">${esc(COPY.cols.key)}</th><th scope="col">${esc(COPY.cols.before)}</th><th scope="col">${esc(COPY.cols.after)}</th></tr></thead><tbody>${body}</tbody></table>
 </article>`;
 }
@@ -123,7 +134,7 @@ ${g.rows.map((r, i) => rowHtml(COPY.sliceIds[gi], i + 1, r)).join("\n")}</sectio
     .map(
       (o) => `<article class="cr-open"><h3>${esc(o.q)}</h3><p>${esc(o.body)}</p>
 <ul class="cr-opts" aria-label="${esc(COPY.optionLabel)}">${o.options.map((t, i) => `<li><strong>${esc(COPY.optionLabel)} ${String.fromCharCode(65 + i)}.</strong> ${esc(t)}</li>`).join("")}</ul>
-<p class="cr-none">${esc(COPY.openNoChange)}</p></article>`,
+${"key" in o && o.key ? `<p class="cr-cur">${esc(COPY.q5Current)} ${esc(overrideBefore(o.key))}</p>\n` : ""}<p class="cr-none">${esc(COPY.openNoChange)}</p></article>`,
     )
     .join("\n");
   return `<!doctype html>
