@@ -7274,6 +7274,7 @@ Which sessions a save proposes (and with which kinds):
 | Save | Proposed sessions | Kinds |
 |---|---|---|
 | create | every planned session (`planClassSessions`), class teacher and room | all |
+| opening of an unscheduled class (#145, #395) | every planned session, chosen teacher and room, `classId` set (its roster is checked) | all |
 | edit, start date or pattern changed | the sessions regeneration would create (after the kept ones), new teacher and room, `classId` set | all |
 | edit, teacher and/or room changed only | future scheduled sessions `carryTeacherAndRoom` would change, with the new values | teacher change: `teacher`, `teacher_unavailable`; room change: `room`, `capacity` |
 | edit, maximum changed only | future sessions not cancelled | `capacity` |
@@ -11606,8 +11607,11 @@ Rules:
   (`waiting_list.class_not_planned`) and unscheduled (`class_opening.already_scheduled`, 409);
   the class's pattern (unchanged here; edit the class to change it); `references` and
   `sessionReadiness` for teacher and room (`classes.teacher_not_at_branch`, `teacher_inactive`,
-  `room_inactive`); `createProposal` with the new values + `gateClashes(clashOverride)`
-  (`classes.clashes`, `classes.clash_override_not_allowed`); `offerEntryIds` all `waiting` entries
+  `room_inactive`); `createProposal` with the new values and the `classId` (so the students already
+  on the roster are in the student and capacity checks, #395; waiting entries are not) +
+  `gateClashes(clashOverride)` (`classes.clashes`, `classes.clash_override_not_allowed`); the dialog's
+  preview is `previewClassClashes` with the create fields and `classId` (`not_found` unless the class
+  is of that branch and course; `class_opening.already_scheduled` once it has sessions); `offerEntryIds` all `waiting` entries
   of this class (`not_found` / `waiting_list.entry_not_waiting`). Then in one savepoint: UPDATE class
   (teacher, room, start date, `version + 1`), `regenerate(reason "created")`, UPDATE the offered
   entries, audit `class.opening_confirmed` (`teacherId`, `roomId`, `startDate`, `created` = sessions generated, `plannedEndDate`, `offered`) (+ `class.clash_overridden` via `"opening_confirmed"`:
