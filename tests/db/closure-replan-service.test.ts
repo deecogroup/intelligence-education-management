@@ -616,6 +616,65 @@ describe("restore (AC4)", () => {
     expect(live).toContain(at("2030-03-06", "18:00"));
   });
 
+  /** Close, re-plan, delete, restore; then close, re-plan and delete again. Older ids are the first cycle's cancels. */
+  async function closedTwice(tx: Tx) {
+    const { c1, closure, p } = await replanned(tx, bm);
+    // A re-plan adds one replacement per cancelled lesson, so the live count is the one before the first closure.
+    const planned = (await sessionsOf(tx, c1)).filter((s) => s.status !== "cancelled").length;
+    await deleteHoliday({ tx }, bm, { id: closure, version: p.holidayVersion });
+    const idsOf = (o: ClosureRestorePreview) => o.classes.flatMap((k) => k.sessions.map((x) => x.cancelledId));
+    const first = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, before, NOW));
+    await confirmClosureRestore(deps(tx), bm, { holidayId: closure, ...before, cancelledSessionIds: idsOf(first) });
+    const closure2 = await makeClosure(tx, bm);
+    const p2 = await preview(tx, bm, closure2);
+    await confirm(tx, bm, p2);
+    await deleteHoliday({ tx }, bm, { id: closure2, version: p2.holidayVersion });
+    const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, before, NOW));
+    const newestIds = idsOf(offer);
+    const olderIds = (await rowsOf<{ id: string }>(tx, sql`select id from class_session where class_id = ${c1} and status = 'cancelled'`)).map((r) => r.id).filter((id) => !newestIds.includes(id));
+    const live = async () => (await sessionsOf(tx, c1)).filter((s) => s.status !== "cancelled").length;
+    return { c1, closure2, newestIds, olderIds, planned, live };
+  }
+
+  it("an older cancel sent alone restores nothing and is skipped as not_affected (#369)", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const k = await closedTwice(tx);
+      const result = await confirmClosureRestore(deps(tx), bm, { holidayId: k.closure2, ...before, cancelledSessionIds: k.olderIds });
+      return { k: { olderIds: k.olderIds, planned: k.planned }, result, live: await k.live() };
+    });
+    expect(seen.k.olderIds.length).toBeGreaterThan(0);
+    const r = okData<ClosureRestoreResult>(seen.result);
+    expect(r).toMatchObject({ movedBack: 0, added: 0 });
+    expect(r.skipped.map((s) => s.id).sort()).toEqual([...seen.k.olderIds].sort());
+    expect(r.skipped.every((s) => s.reason === "not_affected")).toBe(true);
+    expect(seen.live).toBe(seen.k.planned);
+  });
+
+  it("an older and the latest cancel sent together are both in_past when the day has passed (#369)", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const k = await closedTwice(tx);
+      const result = await confirmClosureRestore(deps(tx, new Date("2030-03-20T00:00:00Z")), bm, { holidayId: k.closure2, ...before, cancelledSessionIds: [...k.olderIds, ...k.newestIds] });
+      return { k, result };
+    });
+    const r = okData<ClosureRestoreResult>(seen.result);
+    expect(r).toMatchObject({ movedBack: 0, added: 0 });
+    expect(r.skipped.map((s) => s.id).sort()).toEqual([...seen.k.olderIds, ...seen.k.newestIds].sort());
+    expect(r.skipped.every((s) => s.reason === "in_past")).toBe(true);
+  });
+
+  it("an older and the latest cancel sent together are both still_closed while another closure covers the day (#369)", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const k = await closedTwice(tx);
+      await makeClosure(tx, bm, { name: "Nghỉ khác (mẫu)" });
+      const result = await confirmClosureRestore(deps(tx), bm, { holidayId: k.closure2, ...before, cancelledSessionIds: [...k.olderIds, ...k.newestIds] });
+      return { k, result };
+    });
+    const r = okData<ClosureRestoreResult>(seen.result);
+    expect(r).toMatchObject({ movedBack: 0, added: 0 });
+    expect(r.skipped.map((s) => s.id).sort()).toEqual([...seen.k.olderIds, ...seen.k.newestIds].sort());
+    expect(r.skipped.every((s) => s.reason === "still_closed")).toBe(true);
+  });
+
   it("ignoreHolidayId treats the closure as gone (the delete dialog)", async () => {
     const seen = await rolledBack(bm, async (tx) => {
       const { closure } = await replanned(tx, bm);

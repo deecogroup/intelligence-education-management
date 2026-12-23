@@ -10010,7 +10010,10 @@ with the closure's values **before** the change (the delete dialog may call it f
 whose `cancelled` log row has reason `center_closed` and a `holiday_id` (`0164`, #369), at a branch in the scope, original local date
 in the range and **not closed now** (no remaining center or branch closure covers it, ignoring
 `ignoreHolidayId`), original start after now, class `planned` or `open`, and no live session of the
-class at that start (else `already_back`). The range is the closure's whole range before the
+class at that start (else `already_back`). Only the latest closure cancel per class and start can come
+back, judged over all of them in the range and not just the ids sent: an older id is skipped with the
+latest one's own reason (`class_closed`, `still_closed`, `in_past`, `already_back`), else
+`already_back` when the latest was also sent and comes back in the same call, else `not_affected`. The range is the closure's whole range before the
 change (also when it was only shortened): days it still covers, or another closure covers, come out
 as `still_closed`, so the client needs no date arithmetic. When several reasons apply, the first of
 `class_closed`, `still_closed`, `in_past`, `already_back` is reported (the replan confirm likewise:

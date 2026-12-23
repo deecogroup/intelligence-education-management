@@ -13,6 +13,11 @@
 --      `class_session.cancelled` entry (`holidayId`, next to `changeId`). Hand cancels made before
 --      this migration have none and stay NULL: no longer offered, as nothing says which closure, if
 --      any, they were for.
+--      If the previous app still served requests after this file was applied, closures it re-planned
+--      in between have the entry but a NULL holiday_id. Once the new app runs, run the backfill again
+--      as the migration owner: the UPDATE below with the two NO FORCE lines before it and the two
+--      FORCE lines after it, in one transaction (without them row security hides every row and it
+--      updates none). Safe to repeat. Hand cancels made in between stay NULL.
 --   3. schedule_change_holiday_guard (AFTER INSERT, only for rows with holiday_id; SECURITY INVOKER,
 --      so row security refuses first): the closure exists in the row's tenant, is center-wide or of
 --      the row's branch, and covers the session's day in the tenant's time zone. The log is

@@ -788,25 +788,29 @@ async function loadRestore(
         gte(classSession.startsAt, b.from),
         lt(classSession.startsAt, b.to),
         scope.branchId ? eq(classSession.branchId, scope.branchId) : undefined,
-        opts.only ? inArray(classSession.id, [...opts.only]) : undefined,
+        // Every closure cancel at the class and start of an id sent, not only the ids sent.
+        opts.only
+          ? sql`(${classSession.classId}, ${classSession.startsAt}) in (select o.class_id, o.starts_at from class_session o where o.tenant_id = ${ctx.tenantId} and ${inArray(sql`o.id`, [...opts.only])})`
+          : undefined,
       ),
     )
     .orderBy(asc(schoolClass.code), asc(schoolClass.id), asc(classSession.startsAt));
   // One offer per class and start time: closing, re-planning, removing and restoring the same day
   // twice leaves several cancelled sessions at one start, and only one can come back (unique
-  // class + start). The latest cancel (by its change order) is the one offered; the older ones are
-  // "already_back" once it is restored. Computed over the rows read, so an `only` list holding just
-  // an older id still restores that one.
+  // class + start). Only the latest cancel (by its change order) can: an older id is always skipped,
+  // for the reason of the latest one, "already_back" when that one comes back in this call, or
+  // "not_affected" when it could but was not sent.
+  const slotOf = (r: { classId: string; startsAt: Date }) => `${r.classId}|${r.startsAt.getTime()}`;
   const newest = new Map<string, (typeof all)[number]>();
   for (const r of all) {
-    const k = `${r.classId}|${r.startsAt.getTime()}`;
+    const k = slotOf(r);
     const m = newest.get(k);
     if (!m || r.cancelSeq > m.cancelSeq) newest.set(k, r);
   }
-  const rows = all.filter((r) => newest.get(`${r.classId}|${r.startsAt.getTime()}`) === r);
+  const rows = all.filter((r) => newest.get(slotOf(r)) === r);
   const skipped: { id: string; reason: SkipReason }[] = [];
+  const asked = opts.only && new Set(opts.only);
   if (opts.only) {
-    for (const r of all) if (!rows.includes(r)) skipped.push({ id: r.cancelledId, reason: "already_back" });
     const seen = new Set(all.map((r) => r.cancelledId));
     for (const id of opts.only) if (!seen.has(id)) skipped.push({ id, reason: "not_affected" });
   }
@@ -853,6 +857,7 @@ async function loadRestore(
   const liveAt = new Set(live.map((l) => `${l.classId}|${l.startsAt.getTime()}`));
   const replacementOf = new Map(replacements.map((r) => [r.replacesChangeId, r]));
   const eligible: Candidate[] = [];
+  const reasons = new Map<string, SkipReason>(); // class + start -> why its older cancels are skipped
   for (const r of rows) {
     const reason: SkipReason | null =
       r.classStatus !== "planned" && r.classStatus !== "open"
@@ -861,17 +866,18 @@ async function loadRestore(
           ? "still_closed"
           : r.startsAt.getTime() <= opts.now.getTime()
             ? "in_past"
-            : liveAt.has(`${r.classId}|${r.startsAt.getTime()}`)
+            : liveAt.has(slotOf(r))
               ? "already_back"
               : null;
-    if (reason) {
-      if (opts.only) skipped.push({ id: r.cancelledId, reason });
-      continue;
-    }
+    const sent = !asked || asked.has(r.cancelledId);
+    reasons.set(slotOf(r), reason ?? (sent ? "already_back" : "not_affected"));
+    if (reason && asked && sent) skipped.push({ id: r.cancelledId, reason });
+    if (reason || !sent) continue;
     const rep = replacementOf.get(r.cancelChangeId);
     const movable = rep && (rep.status === "scheduled" || rep.status === "moved") && !rep.attended;
     eligible.push({ ...r, how: movable ? "move_back" : "add", replacement: movable ? { id: rep.id, substituteTeacherId: rep.substituteTeacherId } : null });
   }
+  if (asked) for (const r of all) if (newest.get(slotOf(r)) !== r && asked.has(r.cancelledId)) skipped.push({ id: r.cancelledId, reason: reasons.get(slotOf(r))! });
   return { timeZone: b.timeZone, eligible, skipped };
 }
 
