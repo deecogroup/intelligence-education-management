@@ -1,0 +1,21 @@
+/* Design-only pages for #604: the clash panel in the "Thêm học viên vào lớp" dialog. Extends consent.css, alerts-shell.css,
+   owner-alerts.css and pay-correction.css (same tokens); not part of the app. */
+.rc-open { background: #fffbeb; border-bottom: 1px solid #f59e0b; padding: .5rem 1rem; font-size: .8125rem; line-height: 1.25rem; color: #1f2937; }
+.rc-open p { margin: 0; max-width: 62.5rem; }
+.rc-panel { border: 1px solid #fcd34d; background: #fffbeb; border-radius: var(--radius); padding: .75rem; display: flex; flex-direction: column; gap: .5rem; color: #78350f; }
+.rc-panel h3 { font-size: .9375rem; margin: 0; }
+.rc-panel .grp { font-size: .8125rem; font-weight: 700; }
+.rc-panel ul { margin: 0; padding-left: 1.25rem; font-size: .875rem; display: grid; gap: .25rem; }
+.rc-panel .when { display: block; font-size: .8125rem; opacity: .85; }
+.rc-picked { display: flex; flex-direction: column; gap: .25rem; border: 1px solid var(--border); border-radius: var(--radius); padding: .5rem .75rem; font-size: .9375rem; }
+.rc-chip { display: inline-block; align-self: flex-start; border-radius: 999px; background: #fef3c7; color: #78350f; font-size: .75rem; font-weight: 700; padding: .1rem .6rem; }
+.btn[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+
+/* Keep the page-list strip and the A/B/C notice above the dialog, uncovered at every width: the dialog's scrim fills only the stage below them. */
+body.cd { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.rc-top { flex: none; position: relative; z-index: 60; }
+.rc-stage { position: relative; flex: 1; min-height: 0; overflow: auto; }
+.rc-stage .scrim { position: absolute; z-index: 30; }
+.rc-stage .dialog { max-height: 100%; }
+.rc-stage .toast { position: absolute; bottom: 1rem; }
+.rc-extra { margin-top: .75rem; }
