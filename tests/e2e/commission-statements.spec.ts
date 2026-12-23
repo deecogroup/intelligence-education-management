@@ -15,6 +15,7 @@ import {
   type ScheduleFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Commission statements (issue #153) on the seeded fake center A, at 375 px and 1280 px. The stateful flow runs
 // once (desktop project; the salesperson's part switches the viewport to 375 px) because the phone and desktop
@@ -131,6 +132,7 @@ test("AC1-AC3: the accountant builds, the owner approves, the salesperson sees i
   const bm = await bmCtx.newPage();
   await signIn(bm, baseURL, CENTER_A.label, "branch_manager");
   await bm.goto(statementUrl);
+  await contentLoaded(bm);
   await expectNotFound(bm);
   await expect(bm.getByText(name)).toHaveCount(0);
   await bmCtx.close();
@@ -140,9 +142,11 @@ test("AC1-AC3: the accountant builds, the owner approves, the salesperson sees i
   const sales = await salesCtx.newPage();
   await signIn(sales, baseURL, CENTER_A.label, "sales");
   await sales.goto(statementUrl);
+  await contentLoaded(sales);
   await expectNotFound(sales);
   await expect(sales.getByText(name)).toHaveCount(0);
   await sales.goto(url(baseURL, `/statements?month=${PREV}`));
+  await contentLoaded(sales);
   await expect(sales.getByTestId("statement-card")).toHaveCount(0);
   // The overview (#325) shows a salesperson no draft statement either: no approved bar for last month yet.
   await sales.goto(url(baseURL, `?month=${PREV}`));
@@ -177,6 +181,7 @@ test("AC1-AC3: the accountant builds, the owner approves, the salesperson sees i
   await acc.page.getByTestId("build-confirm").click();
   await expect(acc.page.getByTestId("build-dialog")).toBeHidden();
   await acc.page.goto(statementUrl);
+  await contentLoaded(acc.page);
   await expect(acc.page.getByTestId("rebuild-statement")).toHaveCount(0);
   await expect(acc.page.getByTestId("discard-statement")).toHaveCount(0);
   await expect(acc.page.getByTestId("approve-statement")).toHaveCount(0);
@@ -314,6 +319,7 @@ test("AC3-AC4: sales see only their own approved statement, branch managers read
   for (const a of ACTIONS) await expect(bm.p.getByTestId(a)).toHaveCount(0);
   await expect(bm.p.getByTestId("statement-export-xlsx")).toBeVisible();
   await bm.p.goto(page(approvedA1));
+  await contentLoaded(bm.p);
   for (const a of ACTIONS) await expect(bm.p.getByTestId(a)).toHaveCount(0);
   await bm.p.goto(page(approvedA2));
   await expectNotFound(bm.p);
@@ -342,6 +348,7 @@ test("AC3-AC4: sales see only their own approved statement, branch managers read
   // Owner: an approved statement is locked (no actions); the draft offers Approve, enabled only once the month has ended.
   const owner = await open("owner");
   await owner.p.goto(page(approvedA1));
+  await contentLoaded(owner.p);
   for (const a of ACTIONS) await expect(owner.p.getByTestId(a)).toHaveCount(0);
   await owner.p.goto(page(draftA1));
   await expect(owner.p.getByTestId("approve-statement")).toBeEnabled();

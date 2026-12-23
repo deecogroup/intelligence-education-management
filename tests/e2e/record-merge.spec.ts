@@ -3,6 +3,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deleteMergeFixtures, deniedEntriesOf, insertMergeFixture, mergeStateOf, SEED, seedUser, type MergeFixture } from "./db";
 import { uniqueFakePhone } from "./fake-phone";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Issue #171: merge duplicate student and parent records (FEATURE_RECORD_MERGE), at 375 px and 1280 px.
 // The owner merges two students with a choice per differing field, confirms in a dialog, sees the result, and the
@@ -216,6 +217,7 @@ test("AC5: a branch manager is refused for records of another branch, and cannot
   // Own branch's student against a student of the other branch: no merge is possible.
   const own = await fixture(info, BRANCH_1);
   await page.goto(url(baseURL, `/staff/students/${own.keptId}/merge?with=${other.dupId}`));
+  await contentLoaded(page);
   await expect(page.getByTestId("merge-confirm-submit")).toHaveCount(0);
   await expect(page.getByTestId("merge-confirm-open")).toHaveCount(0);
   await expect(page.getByText(other.dupName)).toHaveCount(0);

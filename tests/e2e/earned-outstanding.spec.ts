@@ -5,6 +5,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, deletePaymentFixture, insertNoPriceEnrolmentFixture, insertScheduleFixture, recordPaymentFixture, SEED, seedUser, type ScheduleFixture } from "./db";
 import { localDaysAgo } from "./local-date";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // "Earned and outstanding" report (issue #168) on the seeded fake center A, at 375 px and 1280 px.
 // - AC1: month picker, earned / received-not-earned / outstanding per branch and course.
@@ -98,6 +99,7 @@ test("AC1: the month picker changes the month end shown, and a bad month falls b
   await page.goto(reportUrl(baseURL, "?month=2026-01"));
   await expect(page.getByTestId("earned-header")).toContainText("31/01/2026");
   await page.goto(reportUrl(baseURL, "?month=zzz"));
+  await contentLoaded(page);
   await expect(page.getByTestId("earned-header")).not.toContainText("31/01/2026");
   await expect(page.getByRole("combobox", { name: "Tháng" })).toBeVisible();
 });
@@ -239,6 +241,7 @@ test("#386 AC1: with several branches the picker is in the bar, and applying it 
 test("#323 AC5, AC10: a branch manager of one branch has no branch comparison and no other branch in the HTML", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(reportUrl(baseURL));
+  await contentLoaded(page);
   await expect(page.getByTestId("earned-chart-branches")).toHaveCount(0);
   const html = await page.content();
   for (const b of A.branches.filter((x) => !seedUser(A, "branch_manager").branchIds.includes(x.id))) {

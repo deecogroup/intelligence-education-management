@@ -15,6 +15,7 @@ import {
   type StudentReportFixture,
 } from "./db";
 import { signIn, signInTagged } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Reports > Students (issue #169) on the seeded fake center A, at 375 px and 1280 px.
 // Fixtures (fake students, dated today in the center's calendar) at branch 1 and branch 2: one new
@@ -308,6 +309,7 @@ test("the period presets are links that resolve to a range; the branch form keep
   expect(href).not.toContain("months=");
   // A custom range from an old link has no active preset.
   await page.goto(url(baseURL, "/staff/reports/students", `?from=${addMonth(month, -4)}&to=${addMonth(month, -1)}`));
+  await contentLoaded(page);
   await expect(page.locator('[data-testid^="student-report-filters-preset-"][aria-current]')).toHaveCount(0);
   await noOverflow(page);
 });

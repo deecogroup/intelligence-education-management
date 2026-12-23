@@ -16,6 +16,7 @@ import {
   type TeacherLoginFixture,
 } from "./db";
 import { fillSignIn, randomTestIp, SEED_PASSWORD, seedEmail, signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { isoToDmy } from "./date-fields";
 
 // Monthly pay statements (issue #142) on the seeded fake center A, at 375 and 1280 px.
@@ -250,6 +251,7 @@ test("the owner opens a period, calculates and fixes an unpriced line with a rat
 
   // Back on the period: no warning, grand total 900.000; the period moves to review and back.
   await page.goto(periodUrl(baseURL, periodId));
+  await contentLoaded(page);
   await expect(page.getByTestId("payroll-unpriced-warning")).toHaveCount(0);
   await expect(page.getByTestId("payroll-grand-total")).toContainText(/^900\.000/);
   await page.getByTestId("payroll-status").click();
@@ -348,6 +350,7 @@ test("teachers and sales have no payroll menu entry and are refused", async ({ p
 
   // Sales: the staff menu has no entry; the pages say they have no permission and show no amounts.
   await signIn(page, baseURL, CENTER_A.label, "sales");
+  await contentLoaded(page);
   await expect(await navLink(page, info)).toHaveCount(0);
   for (const u of urls) {
     await page.goto(centerUrl(baseURL, CENTER_A.label, u));
@@ -363,6 +366,7 @@ test("teachers and sales have no payroll menu entry and are refused", async ({ p
   await fillSignIn(page, seedEmail(CENTER_A.label, "teacher"), SEED_PASSWORD);
   await expect(page).not.toHaveURL(/\/login/);
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/teacher"));
+  await contentLoaded(page);
   await expect(page.getByRole("link", { name: "Bảng lương" })).toHaveCount(0);
   for (const u of urls) {
     await page.goto(centerUrl(baseURL, CENTER_A.label, u));

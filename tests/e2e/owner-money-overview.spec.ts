@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { todayIn } from "../../src/lib/format/date";
 
 // Owner business performance, money section (issue #156), on the seeded fake center A at 375 px and 1280 px.
@@ -146,6 +147,7 @@ test("the current month is provisional (word and pattern); an earlier month is n
   await expect(page.getByTestId(`money-trend-${prevMonth(CURRENT)}`)).not.toHaveAttribute("aria-label", /chưa kết thúc/);
 
   await page.goto(url(baseURL, `?month=${prevMonth(CURRENT)}`));
+  await contentLoaded(page);
   await expect(page.getByTestId("money-kpi-earned")).not.toContainText("Tạm tính");
   await expect(page.getByTestId("money-chart-trend-note")).toHaveCount(0);
   await expect(page.getByTestId(`money-trend-${CURRENT}`)).toHaveCount(0); // the trend ends with the chosen month
@@ -172,6 +174,7 @@ test("filters: a month and a branch change the figures; a bad month or branch is
   await expect(page.getByTestId("money-chart-branches")).toHaveCount(0); // the request covers one branch: nothing to compare
   // hide=earned: the line is gone, collected stays; the parameter is carried by the form.
   await page.goto(url(baseURL, "?hide=earned"));
+  await contentLoaded(page);
   await expect(page.locator('[data-testid^="money-chart-trend-point-earned-"]')).toHaveCount(0);
   await expect(page.locator('[data-testid^="money-chart-trend-point-collected-"]').first()).toBeVisible();
   await expect(page.getByTestId("money-filters").locator('input[name="hide"]')).toHaveValue("earned");
@@ -234,6 +237,7 @@ for (const role of ["hr", "sales", "teacher"] as const) {
       const before = await deniedEntriesTagged(A, user.id, ua);
       await signIn(p, baseURL, CENTER_A.label, role);
       await p.goto(centerUrl(baseURL, CENTER_A.label, "/staff"));
+      await contentLoaded(p);
       if (isDesktop(info) && role !== "teacher") await expect(p.getByTestId("staff-sidebar").getByRole("link", { name: "Hiệu quả kinh doanh" })).toHaveCount(0);
       await p.goto(url(baseURL));
       await expect(p.getByText(FORBIDDEN)).toBeVisible();

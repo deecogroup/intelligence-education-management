@@ -19,6 +19,7 @@ import {
   type ScheduleFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Registration form (issue #88) on the seeded fake center A, at 375 px and 1280 px.
 // - AC1: the form shows student, parents, course, start date, sessions or months, list and agreed
@@ -476,6 +477,7 @@ test("AC5: HR and teachers get 403 (audited permission.denied) and no entry; oth
   try {
     const p = await anon.newPage();
     await p.goto(formUrl(baseURL, m.f));
+    await contentLoaded(p);
     await expect(p).toHaveURL(/\/login/);
     await expect(p.getByText(m.name)).toHaveCount(0);
   } finally {

@@ -25,6 +25,7 @@ import {
   type SeedCenter,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Refund flow (issue #121) on the seeded fake centers, at 375 px and 1280 px (both projects run
 // the visible tests; permission, isolation and settings checks run once, on the desktop project).
@@ -111,6 +112,7 @@ async function open(page: Page, baseURL: string | undefined, f: Fx, role: string
   await page.context().clearCookies();
   await signIn(page, baseURL, f.label, role);
   await page.goto(enrolmentUrl(baseURL, f));
+  await contentLoaded(page);
 }
 
 const card = (page: Page) => page.getByTestId("enrolment-refund");
@@ -251,6 +253,7 @@ test("AC1, AC2, AC4, AC6: the accountant requests, the branch manager approves, 
 
   // The ledger no longer lists it as owing anything due in the month: the 3 000 000 went back and the rest was released.
   await page.goto(ledgerUrl);
+  await contentLoaded(page);
   await expect(ledgerRows(page)).toHaveCount(0);
 });
 
@@ -452,6 +455,7 @@ test("AC5: other branch and other center do not see the enrolment or its refunds
   const cookies = await page.context().cookies();
   expect(cookies.length).toBeGreaterThan(0);
   await page.goto(centerUrl(baseURL, CENTER_B.label, enrolmentPath(other)));
+  await contentLoaded(page);
   await expect(card(page)).toHaveCount(0);
 });
 

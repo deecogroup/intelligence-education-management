@@ -12,6 +12,7 @@ import {
   type ScheduleFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Commission read side (issue #152) on the seeded fake center A, at 375 px and 1280 px (both projects
 // run the visible tests). Each test makes its own fake student, enrolment and payment (removed
@@ -118,6 +119,7 @@ test("AC1: the month picker moves to another month and a bad month is ignored wi
   await expect(page.getByTestId("commission-filters-preset-1")).toHaveAttribute("aria-current", "true");
   await expect(lineOf).toHaveCount(1);
   await page.goto(url(baseURL, `?month=${prevMonth()}&months=1`));
+  await contentLoaded(page);
   await expect(lineOf).toHaveCount(0);
   await page.goto(url(baseURL, "?month=zzz"));
   await expect(page.getByTestId("commission-month-problem")).toBeVisible();
@@ -178,6 +180,7 @@ test("AC4: the owner sees a payment with no salesperson on the unassigned list, 
   await voidPaymentFixture(A, receipt.paymentId, "Nhập sai (mẫu)");
   await runCommissionAccrual(A);
   await page.reload();
+  await contentLoaded(page);
   await expect(page.getByTestId(isDesktop(info) ? "unassigned-row" : "unassigned-card").filter({ hasText: name })).toHaveCount(0);
   expect(f.enrolmentId).toBeTruthy();
 });

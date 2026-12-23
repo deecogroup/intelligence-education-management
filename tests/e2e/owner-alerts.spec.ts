@@ -3,6 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { clearOwnerAlertFixture, clearSettings, deniedEntriesOf, openOwnerAlertFixture, putSetting, setOpenAlertsAccountantVisible, SEED, seedUser, withOwnerAlertsLock } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Issue #161: owner alerts, on the seeded fake center A at 375 px and 1280 px (both projects run every test).
 // The seed opens a "class under minimum" alert at each branch and an "approvals waiting" alert for the whole center
@@ -98,6 +99,7 @@ test("owner: a newly opened alert appears on the panel and as one bell item, and
   await clearOwnerAlertFixture(A, id);
   fixtures.pop();
   await page.goto(url(baseURL, PAGES[0]));
+  await contentLoaded(page);
   await expect(items(page, m.kind)).toHaveCount(0);
   await page.goto(url(baseURL, "/staff/notifications"));
   const ended = page.getByTestId("notification").filter({ hasText: m.bell }).filter({ hasText: B1.name }).first();
@@ -153,6 +155,7 @@ test("owner turns an alert off in Settings → Cảnh báo and it disappears fro
 test("owner: the settings screen offers 'Kế toán xem được cảnh báo' off by default", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL, "/staff/settings/alerts"));
+  await contentLoaded(page);
   await expect(page.locator('[data-rule="alerts.accountant_access"]').getByRole("switch")).not.toBeChecked();
 });
 
@@ -199,6 +202,7 @@ test("accountant: no panel and no bell item while alerts.accountant_access is of
       await expect(items(page)).toHaveCount(0);
     }
     await page.goto(url(baseURL, "/staff/notifications"));
+    await contentLoaded(page);
     await expect(page.getByTestId("notification").filter({ has: page.getByTestId("notification-alert-state") })).toHaveCount(0);
     const since = new Date(Date.now() - 1000);
     await page.goto(url(baseURL, "/staff/settings/alerts"));
@@ -251,6 +255,7 @@ for (const role of ["hr", "sales", "teacher"] as const) {
     const denied = await deniedEntriesOf(A, seedUser(A, role).id, since);
     expect(denied.filter((d) => d.data?.permission === "owner_alerts.write").length).toBeGreaterThanOrEqual(1);
     await page.goto(url(baseURL, "/staff/notifications"));
+    await contentLoaded(page);
     await expect(page.getByTestId("notification").filter({ has: page.getByTestId("notification-alert-state") })).toHaveCount(0);
   });
 }

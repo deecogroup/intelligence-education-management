@@ -5,6 +5,7 @@ import { formatDate, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { deleteClassesCoded, deleteWaitingFixture, insertWaitingFixture, SEED, setClassStatus, type WaitingFixture } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { isoToDmy } from "./date-fields";
 
 // Waiting list of a planned class and the class opening (issue #145) on the seeded fake center A, at
@@ -175,6 +176,7 @@ test("the owner adds leads to a planned class; the manager gets the minimum aler
 
   // The sessions were generated with the manager's teacher and room.
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/classes/${f.classId}`));
+  await contentLoaded(page);
   await expect(page.getByTestId("class-session-count")).not.toHaveText("0 buổi");
   await expect(page.getByTestId("class-summary")).toContainText(T1.fullName);
   await expect(page.getByTestId("class-summary")).toContainText(`Phòng ${f.code}`);
@@ -226,6 +228,7 @@ test("sales reaches the minimum at a branch without a manager: the owner is aler
   await noOverflow(page);
   // The adder gets no alert for their own add.
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/notifications"));
+  await contentLoaded(page);
   await expect(page.getByTestId("notification").filter({ hasText: `Lớp ${f.code}` })).toHaveCount(0);
 
   await page.context().clearCookies();

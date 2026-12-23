@@ -5,6 +5,7 @@ import { formatDate, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
 import { deleteNextLevelFixture, enrolFixtureStudent, insertNextLevelFixture, SEED, type NextLevelFixture } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { isoToDmy } from "./date-fields";
 
 // Next-level class proposal (issue #146) on the seeded fake center A, at 375 and 1280 px. A branch manager
@@ -199,9 +200,11 @@ test("HR gets no tab and no count on the class list", async ({ page, baseURL }, 
   const f = await fixture(info, "HR");
   await signIn(page, baseURL, CENTER_A.label, "hr");
   await page.goto(tabUrl(baseURL, f.classId));
+  await contentLoaded(page);
   await expect(page.getByTestId("class-tabs").getByRole("link", { name: "Lên trình độ" })).toHaveCount(0);
   await expect(page.getByTestId("class-next-level")).toHaveCount(0);
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/classes"));
+  await contentLoaded(page);
   await expect(page.getByTestId("class-next-level-filter")).toHaveCount(0);
 });
 

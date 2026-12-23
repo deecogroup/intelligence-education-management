@@ -5,6 +5,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { deletePaymentFixture, insertScheduleFixture, SEED, type ScheduleFixture } from "./db";
 import { localDaysAgo } from "./local-date";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // QA gap tests for the "Earned and outstanding" report (issue #168) on the seeded fake center A,
 // at 375 px and 1280 px:
@@ -138,6 +139,7 @@ test("branch manager: the page and the drill-down stay in the manager's own bran
   await expect(page.locator("body")).not.toContainText(B2.name);
   // Naming the other branch in the URL is a refusal, not an empty report or the other branch's figures.
   await page.goto(reportUrl(baseURL, `?branch=${B2.id}`));
+  await contentLoaded(page);
   await expect(page.getByTestId("earned-totals")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(B2.name);
   await page.goto(reportUrl(baseURL));

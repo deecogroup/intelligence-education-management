@@ -16,6 +16,7 @@ import {
   type RenewalFixture,
 } from "./db";
 import { signIn, signInTagged } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 
 // Renewal list and renewal rule (issue #127) on the seeded fake center A, at 375 px and 1280 px.
@@ -187,6 +188,7 @@ test("branch manager reopens a lost renewal; the accountant sees it with no acti
     await expect(sales.getByRole("heading", { level: 1, name: "Gia hạn" })).toBeVisible();
     await expect(row(sales, f.name)).toHaveCount(0);
     await sales.goto(listUrl(baseURL, `?salesperson=any&status=all&branch=${B1.id}`));
+    await contentLoaded(sales);
     await expect(row(sales, f.name)).toHaveCount(0);
   } finally {
     await salesCtx.close();
@@ -196,6 +198,7 @@ test("branch manager reopens a lost renewal; the accountant sees it with no acti
   const hr = await hrCtx.newPage();
   try {
     await signIn(hr, baseURL, CENTER_A.label, "hr");
+    await contentLoaded(hr);
     await expect(hr.getByRole("navigation").getByRole("link", { name: "Gia hạn", exact: true })).toHaveCount(0);
     for (const path of ["/staff/renewals", `/staff/courses/${course.id}/renewal`]) {
       await hr.goto(centerUrl(baseURL, CENTER_A.label, path));
@@ -260,14 +263,17 @@ test("the list's filters (AC3): course, status and salesperson narrow the rows; 
   await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=${sales.id}`));
   await expect(row(page, f.name)).toHaveCount(1);
   await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=${owner.id}`));
+  await contentLoaded(page);
   await expect(row(page, f.name)).toHaveCount(0);
   // Status: it is due (open), not renewed or lost.
   await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=any&status=renewed`));
+  await contentLoaded(page);
   await expect(row(page, f.name)).toHaveCount(0);
   await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=any&status=due`));
   await expect(row(page, f.name)).toHaveCount(1);
   // Due range: a range in the past hides it.
   await page.goto(listUrl(baseURL, `?branch=${B2.id}&salesperson=any&status=all&dueTo=2000-01-01`));
+  await contentLoaded(page);
   await expect(row(page, f.name)).toHaveCount(0);
 });
 

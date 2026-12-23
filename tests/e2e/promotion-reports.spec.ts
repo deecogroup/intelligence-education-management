@@ -4,6 +4,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
 import { auditEntriesOf, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 
 // Discount, referral and promotion usage report (issue #166) on the seeded fake center A, at 375 px and 1280 px.
 // - AC1: discounts per month by type (promotion, sibling, early renewal, voucher, manual) and branch, with totals.
@@ -203,6 +204,7 @@ test("the report is in the menu for finance roles and opens from it", async ({ p
 test("a branch manager of one branch has no branch comparison and no other branch in the HTML", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
   await page.goto(reportUrl(baseURL));
+  await contentLoaded(page);
   await expect(page.getByTestId("promo-chart-branches")).toHaveCount(0);
   const html = await page.content();
   for (const b of A.branches.filter((x) => !seedUser(A, "branch_manager").branchIds.includes(x.id))) {

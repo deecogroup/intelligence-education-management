@@ -17,6 +17,7 @@ import {
   type RosterFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { contentLoaded } from "./loaded";
 import { isoToDmy } from "./date-fields";
 
 // Scheduling a make-up credit (issue #126) on the seeded fake center A, at 375 px and 1280 px.
@@ -288,6 +289,7 @@ test("HR, the accountant and sales of another branch see no scheduling button", 
     for (const role of ["accountant", "hr"]) {
       await signIn(page, baseURL, CENTER_A.label, role);
       await page.goto(profile(baseURL, an.studentId));
+      await contentLoaded(page);
       await expect(page.getByTestId("makeup-schedule")).toHaveCount(0);
       await expect(page.getByTestId("makeup-move")).toHaveCount(0);
       await page.context().clearCookies();
@@ -295,6 +297,7 @@ test("HR, the accountant and sales of another branch see no scheduling button", 
     // Sales of branch 2 cannot open a branch 1 profile.
     await signIn(page, baseURL, CENTER_A.label, "sales");
     await page.goto(profile(baseURL, an.studentId));
+    await contentLoaded(page);
     await expect(page.getByTestId("makeup-schedule")).toHaveCount(0);
   });
 });
