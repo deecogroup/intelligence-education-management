@@ -270,3 +270,56 @@ test("Save waits for the families box: a fast save after a room change is not po
   await expect(save).toBeEnabled();
   await expect(dialog.getByRole("checkbox", { name: "Thông báo cho phụ huynh/học viên" })).toBeChecked();
 });
+
+test("an invalid edit shows the server's field error (no retry box), and clearing the start date is refused instead of saved silently", async ({ page, baseURL }, info) => {
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  const code = await createClass(page, baseURL, info, ["21:30", "22:30"]);
+  const dialog = page.getByRole("dialog");
+  const edit = async () => {
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/classes"));
+    await page.getByRole("button", { name: `Sửa lớp học ${code}` }).first().click();
+    await expect(dialog.getByRole("heading", { name: new RegExp(code) })).toBeVisible();
+  };
+  const save = () => dialog.getByRole("button", { name: "Lưu" });
+
+  // A second slot overlapping the first: the real message shows, no "Thử lại" box, Save stays off until fixed.
+  await edit();
+  await dialog.getByRole("button", { name: "Thêm khung giờ" }).click();
+  const slot2 = dialog.getByRole("group", { name: "Khung giờ 2" });
+  await pick(page, slot2, "Thứ", "Thứ Tư");
+  await slot2.getByLabel("Giờ bắt đầu").fill("22:00");
+  await slot2.getByLabel("Giờ kết thúc").fill("23:00");
+  await expect(dialog.getByText("Khung giờ này trùng với khung giờ 1 trong cùng ngày.").first()).toBeVisible();
+  await expect(dialog.getByTestId("class-preview-failed")).toHaveCount(0);
+  await expect(save()).toBeDisabled();
+  await slot2.getByLabel("Giờ bắt đầu").fill("23:00");
+  await slot2.getByLabel("Giờ kết thúc").fill("23:30");
+  await expect(dialog.getByText("Khung giờ này trùng với khung giờ 1")).toHaveCount(0);
+
+  // Start date cleared and the room changed: the server refuses the empty date; nothing is saved with "do not tell".
+  await edit();
+  const current = rooms.find((r) => r.branchId === B1.id)!;
+  const other = rooms.find((r) => r.branchId === B1.id && r.id !== current.id)!;
+  await dialog.getByLabel("Ngày khai giảng").fill("");
+  await pick(page, dialog, "Phòng học", `${other.name} (${other.capacity} chỗ)`);
+  await save().click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("[id$='-startDate-error']")).toBeVisible();
+});
+
+test("move and cancel wait for the guest check: submit is disabled while checking", async ({ page, baseURL }, info) => {
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  const code = await createClass(page, baseURL, info, ["16:00", "17:00"]);
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/classes"));
+  await page.getByRole("link", { name: `Xem buổi học của lớp ${code}` }).click();
+  await page.route("**/*", async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await sessionRow(page, info, 1).locator("[data-cancel-session]").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Hủy buổi 1" })).toBeVisible();
+  const submit = dialog.locator("form button[type=submit]");
+  await expect(submit).toBeDisabled();
+  await expect(submit).toBeEnabled({ timeout: 15000 });
+});

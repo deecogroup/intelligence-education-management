@@ -13,7 +13,7 @@ import { isoWeekday } from "@/features/classes/plan";
 import type { ClassSessionView } from "@/features/classes/service";
 import { CALENDAR_VIEWS, dayList, itemsByDay, type CalendarBookingItem, type CalendarItem, type CalendarRow, type CalendarSessionItem, type CalendarView, type WeeklyCalendar } from "@/features/schedule/calendar-rules";
 import type { TimetableWeek } from "@/features/teachers/week";
-import { formatDate, formatDayMonth, formatTimeRange } from "@/lib/format/date";
+import { formatDate, formatDayMonth, formatTimeRange, isAllDay } from "@/lib/format/date";
 import { cn } from "@/lib/utils";
 import { SessionEditor, type SessionEditorOptions, type SessionEditorTarget } from "../classes/[classId]/session-editor";
 
@@ -91,7 +91,7 @@ export function WeeklyCalendarView({
   };
 
   const itemButton = (row: CalendarRow, item: CalendarItem, phone: boolean) => {
-    const when = <span className="font-medium tabular-nums">{formatTimeRange(item.startTime, item.endTime)}</span>;
+    const when = <span className="font-medium tabular-nums">{(item.kind === "leave" || item.kind === "busy") && isAllDay(item.startTime, item.endTime) ? t("allDay") : formatTimeRange(item.startTime, item.endTime)}</span>;
     const phoneLine = phone ? <span className="text-muted-foreground">{labelOf(row)}</span> : null;
     if (item.kind === "busy") {
       return (
@@ -173,7 +173,7 @@ export function WeeklyCalendarView({
       {switcher}
       <WeekNav week={week} basePath={base} />
       {!calendar.canPlan && <p className="text-sm text-muted-foreground">{t("readOnly")}</p>}
-      {calendar.view === "teacher" && <p className="text-sm text-muted-foreground" data-testid="calendar-busy-note">{t(calendar.showsAbsence ? "busyNote" : "busyNoteNoLeave")}</p>}
+      {calendar.view === "teacher" && <p className="text-sm text-muted-foreground" data-testid="calendar-busy-note">{t(calendar.showsAbsence ? "busyNote" : "busyNoteSameBranch")}</p>}
       {empty ? (
         <EmptyState title={t(`empty.${calendar.view}.title` as never)} description={t("empty.body")} />
       ) : (

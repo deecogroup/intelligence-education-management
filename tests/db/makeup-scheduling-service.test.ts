@@ -952,6 +952,29 @@ describe("move and unbook", () => {
     expect(out.credit).toMatchObject({ status: "available", scheduled_room_booking_id: null });
   });
 
+  it("a shared lesson of a different course is listed as another course, with its course name and level, and joining still works (#553, label only)", async () => {
+    const out = await rolledBack(async (tx) => {
+      const k1 = await newCase(tx, { courseId: b1Course.id });
+      const k2 = await newCase(tx); // the starters course
+      const room = await one<{ id: string }>(tx, sql`insert into room (tenant_id, branch_id, name, capacity) values (${A.id}, ${B1}, ${`Phòng khác khóa ${tag()}`}, 3) returning id::text`);
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + 4);
+      d.setUTCHours(3, 0, 0, 0);
+      const first = await schedule(tx, manager(), k1, { kind: "separate", roomId: room.id, teacherId: T2.id, startsAt: d.toISOString(), endsAt: new Date(d.getTime() + 3_600_000).toISOString() });
+      const bookingId = first.ok ? first.data.booked.roomBookingId! : "";
+      await as(tx, manager());
+      const listed = await getMakeupOptions(tx, manager(), { creditId: k2.creditId });
+      const joined = await schedule(tx, manager(), k2, { kind: "shared", roomBookingId: bookingId });
+      await as(tx, owner());
+      const afterJoin = await one<{ people_count: number }>(tx, sql`select people_count::int from room_booking where id = ${bookingId}`);
+      return { first, listed, joined, afterJoin, bookingId };
+    });
+    expect(out.first.ok && out.listed.ok && out.joined.ok).toBe(true);
+    if (!out.listed.ok) throw new Error("setup failed");
+    expect(out.listed.data.shared).toEqual([expect.objectContaining({ roomBookingId: out.bookingId, sameCourse: false, courseName: b1Course.name, level: b1Course.level ?? null })]);
+    expect(out.afterJoin.people_count).toBe(2);
+  });
+
   it("several students share one separate lesson up to the room's places (#422 item 4): listed with seats left, the head count follows, a full lesson is refused", async () => {
     const out = await rolledBack(async (tx) => {
       const k1 = await newCase(tx);
@@ -986,7 +1009,7 @@ describe("move and unbook", () => {
     });
     expect(out.first.ok && out.listed.ok && out.joined.ok).toBe(true);
     if (!out.listed.ok || !out.joined.ok || !out.listedFull.ok || !out.listedOwn.ok) throw new Error("setup failed");
-    expect(out.listed.data.shared).toEqual([expect.objectContaining({ roomBookingId: out.bookingId, taken: 1, capacity: 2 })]);
+    expect(out.listed.data.shared).toEqual([expect.objectContaining({ roomBookingId: out.bookingId, taken: 1, capacity: 2, sameCourse: true, courseName: expect.any(String) })]);
     expect(out.joined.data.booked).toMatchObject({ kind: "separate", roomBookingId: out.bookingId });
     expect(out.afterJoin).toEqual({ people_count: 2, status: "booked" });
     expect(out.listedFull.data.shared.some((x) => x.roomBookingId === out.bookingId)).toBe(false);

@@ -120,8 +120,9 @@ function EditorForm({
   const questionKey = !ready
     ? null
     : JSON.stringify([kind, session?.id, instants?.startsAt, instants?.endsAt, roomId, teacherId, kind === "cancel" ? addReplacement : null]);
-  const [answer, setAnswer] = useState<{ key: string; report: ClashPanelReport | null; replacement: { startsAt: string; endsAt: string } | null; guests: SessionGuest[] } | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; report: ClashPanelReport | null; replacement: { startsAt: string; endsAt: string } | null; guests: SessionGuest[]; refused?: boolean } | null>(null);
   // After a save that undid bookings: the dialog stays open and lists who to contact.
+  const [retryTick, setRetryTick] = useState(0);
   const [done, setDone] = useState<{ title: string; guests: SessionGuest[] } | null>(null);
   useEffect(() => {
     if (questionKey === null) return;
@@ -130,17 +131,18 @@ function EditorForm({
       let report: ClashPanelReport | null = null;
       let replacement: { startsAt: string; endsAt: string } | null = null;
       let guests: SessionGuest[] = [];
+      let refused = false;
       try {
         const result = await previewSessionChangeAction({ action: kind, ...questionFields });
         if (result.ok) {
           report = result.data;
           replacement = result.data.replacement;
           guests = result.data.guests;
-        }
+        } else if (result.error.code !== "internal") refused = true;
       } catch {
         report = null;
       }
-      if (current) setAnswer({ key: questionKey, report, replacement, guests });
+      if (current) setAnswer({ key: questionKey, report, replacement, guests, refused });
     }, 400);
     return () => {
       current = false;
@@ -148,10 +150,13 @@ function EditorForm({
     };
     // The question key stands for every input of the question.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [questionKey]);
+  }, [questionKey, retryTick]);
   const checking = questionKey !== null && answer?.key !== questionKey;
   const current = questionKey !== null && answer?.key === questionKey ? answer : null;
   const clashReport = current?.report ?? null;
+  // No answer at all (thrown or internal): who is affected is unknown, so move/cancel waits for a retry.
+  // A refusal of the question itself is left to the save, which shows the server's message.
+  const previewFailed = kind !== "add" && !checking && current !== null && current.report === null && !current.refused;
   const summary = clashReport ? summarize(clashReport.clashes, clashReport.canOverride) : null;
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -391,6 +396,14 @@ function EditorForm({
             reasonError={overrideError}
           />
         )}
+        {previewFailed && (
+          <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning bg-warning/10 p-3 text-sm" data-testid="session-preview-failed">
+            <p>{t("previewRetryText")}</p>
+            <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => { setAnswer(null); setRetryTick((n) => n + 1); }}>
+              {t("previewRetry")}
+            </Button>
+          </div>
+        )}
         {kind !== "add" && <SessionGuestsWarning guests={guests} action={kind} />}
         {error && (!error.fields || Object.keys(error.fields).some((f) => !SHOWN_FIELDS.has(f))) && (
           <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" data-testid="session-editor-error">
@@ -401,7 +414,7 @@ function EditorForm({
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
             {t("close")}
           </Button>
-          <Button type="submit" variant={kind === "cancel" ? "destructive" : "default"} disabled={pending || !ready || blocked || checking}>
+          <Button type="submit" variant={kind === "cancel" ? "destructive" : "default"} disabled={pending || !ready || blocked || checking || previewFailed}>
             {pending ? t("saving") : submitLabel}
           </Button>
         </DialogFooter>

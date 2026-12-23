@@ -30,6 +30,11 @@ export type SharedLessonOption = {
   /** Students already booked into it (other credits), and the room's places. */
   taken: number;
   capacity: number;
+  /** The course and level of the lesson (that of the student booked first), for the label (#553). */
+  courseName: string | null;
+  level: string | null;
+  /** The course is the credit's own; a lesson of another course can still be joined. */
+  sameCourse: boolean;
 };
 
 export type MakeupOptions = {
