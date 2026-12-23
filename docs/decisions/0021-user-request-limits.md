@@ -1,6 +1,6 @@
 # 0021 – Limits on heavy requests per signed-in user
 
-**Status:** Proposed (architect, issue #575, security review finding S-3). Only the owner can change this to Accepted.
+**Status:** Proposed (architect, issues #575 and #591, security review finding S-3). Only the owner can change this to Accepted.
 
 ## Context
 
@@ -47,14 +47,34 @@ Option 4, `drizzle/0170_user_request_limit.sql`:
   owner session is the case the limit is for, so it must not be able to lift it. Support changes them
   (`docs/runbooks/user-request-limits.md`).
 
+## Families: receipt PDFs in the portal (issue #591)
+
+A family has no staff login and its context is `anonymous`, so it needs its own key. Options: a second
+counter table (the same table, policies and cleanup twice), the client address (`0017`; a shared address
+would share a budget), or the same table with a second kind of login. **Chosen: the same table**,
+`drizzle/0171_portal_request_limit.sql`:
+
+- `user_request_hit` holds either `user_id` or `portal_account_id`, never both, each with its own unique
+  key; the primary key becomes a plain `id`. The staff function, the cleanup and the audit action are
+  unchanged.
+- `app_portal_request_hit(account, class, max, window_seconds)`: anonymous actor of a center only, class
+  `receipt_download` only. The account is a parameter, as in every `app_portal_*` function (ADR `0010`):
+  the app passes the one of the session it has just validated, and the foreign key ties it to the center.
+- **Per portal account, not per session:** signing in again or on a second phone gives no new budget. A
+  parent with two children has one budget; two parents of one child have one each.
+- The route counts after the sign-in and the consent step and before the receipt is looked up, so past
+  the limit every id gets the same 429, and guessed ids count.
+- Same answer and audit entry (actor `anonymous`, entity = the `portal_account`, by id only).
+- `limits.portal_receipt_download_max` (defaults row 418), support only, with the shared
+  `limits.window_minutes`. The portal may read these two settings (`app_setting_portal_readable()`);
+  they are not sensitive.
+
 ## Consequences
 
 - One small write and one settings read more per heavy request; contention only between requests of
   the same user and class.
 - A download is a plain link, so a refused one shows the JSON answer, as a 403 does today.
-- The portal's receipt PDF is **not** covered: a family has no staff login, and its context is
-  `anonymous`. It needs a portal-account key and its own limit (open question in row 417).
 - Showing the limits on the Center rules screen later needs labels and help texts (ux-content) and an
   owner decision on who may raise them.
 - Rollback drops the table and functions; it refuses while audit entries of the new action exist. Roll
-  the app back first.
+  the app back first. Rolling back `0171` deletes the families' counters only and never refuses.

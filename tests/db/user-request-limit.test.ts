@@ -1,10 +1,11 @@
-// Limits on heavy requests per signed-in user (issue #575, migration 0170, ADR 0021), as the APP role:
+// Limits on heavy requests per signed-in user (issues #575, #591; migrations 0170, 0171; ADR 0021), as the APP role:
 // * app_user_request_hit admits exactly the limit per user, class and window, also in parallel, and
 //   reports the first refusal once; users and centers never share a counter;
 // * the table is reached only through its two definers; contexts and parameters are checked; cleanup;
 // * admitUserRequest reads the center's `limits.*` settings and audits one refusal per window, without
 //   personal data; the settings are changed by support only;
-// * the rollback of 0170 and its re-application.
+// * a family's receipt PDFs are counted per portal account, with their own limit (#591);
+// * the rollbacks of 0170 and 0171 and their re-application.
 // The parallel case commits (own window length) and deletes its rows; the rest is rolled back.
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
@@ -13,10 +14,11 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext, UserContext } from "@/db/context";
 import { USER_REQUEST_CLASSES, type StaffRole } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
-import { admitUserRequest } from "@/lib/auth/user-request-limit";
+import { admitPortalReceiptDownload, admitUserRequest } from "@/lib/auth/user-request-limit";
 import { listCenterRules, saveCenterRules } from "@/lib/settings/service";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0170, REAPPLY_0170, ROLLBACK_0170 } from "./rollback-0170";
+import { REAPPLY_0171, ROLLBACK_0171 } from "./rollback-0171";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -292,6 +294,160 @@ describe("admitUserRequest (AC1, AC2)", () => {
     expect(out.save).toEqual({
       ok: false,
       error: { code: "validation.invalid", fields: { "limits.import_max": "settings.unknown_setting" } },
+    });
+  });
+});
+
+/** A guardian with a portal account in center `t`, written as its owner. */
+async function account(tx: Tx, as: (c: RequestContext) => Promise<void>, n: number, t: SeedTenant = A): Promise<string> {
+  await as(staff("owner", t));
+  const phone = `010980000${n}`;
+  const [g] = await rows<{ id: string }>(
+    tx,
+    sql`insert into guardian (tenant_id, full_name, phone) values (${t.id}, 'Phụ Huynh Giới Hạn (Mẫu)', ${phone}) returning id`,
+  );
+  const [a] = await rows<{ id: string }>(
+    tx,
+    sql`insert into portal_account (tenant_id, kind, guardian_id, phone) values (${t.id}, 'guardian', ${g.id}, ${phone}) returning id`,
+  );
+  return a.id;
+}
+const portalHit = async (tx: Tx, id: string | null, cls = "receipt_download", max = 2, window = 900): Promise<string> =>
+  (await rows<{ o: string }>(tx, sql`select app_portal_request_hit(${id}::uuid, ${cls}, ${max}, ${window}) as o`))[0].o;
+
+describe("app_portal_request_hit (#591)", () => {
+  it("counts per portal account, apart from staff; the first refusal is reported once", async () => {
+    const out = await scenario(async (tx, as) => {
+      const [one, two] = [await account(tx, as, 1), await account(tx, as, 2)];
+      await as(anonymous());
+      const first = [await portalHit(tx, one), await portalHit(tx, one), await portalHit(tx, one), await portalHit(tx, one)];
+      const other = await portalHit(tx, two);
+      await as(staff("owner"));
+      return { first, other, staff: await hit(tx, "receipt_download") };
+    });
+    expect(out).toEqual({ first: ["admitted", "admitted", "refused_first", "refused"], other: "admitted", staff: "admitted" });
+  });
+
+  it("anonymous actor of the account's own center only; parameters are checked; counters stay hidden", async () => {
+    const out = await scenario(async (tx, as) => {
+      const own = await account(tx, as, 1);
+      const foreign = await account(tx, as, 2, B);
+      const res: Record<string, string | null> = {};
+      await as(staff("owner"));
+      res.staff = await attempt(tx, (sp) => portalHit(sp, own));
+      await as(system());
+      res.system = await attempt(tx, (sp) => portalHit(sp, own));
+      await as(anonymous());
+      res.own = await attempt(tx, (sp) => portalHit(sp, own));
+      res.otherCenter = await attempt(tx, (sp) => portalHit(sp, foreign));
+      res.noAccount = await attempt(tx, (sp) => portalHit(sp, null));
+      res.staffClass = await attempt(tx, (sp) => portalHit(sp, own, "import"));
+      res.max0 = await attempt(tx, (sp) => portalHit(sp, own, "receipt_download", 0));
+      res.windowShort = await attempt(tx, (sp) => portalHit(sp, own, "receipt_download", 1, 59));
+      res.read = await attempt(tx, (sp) => sp.execute(sql`select portal_account_id from user_request_hit`));
+      return res;
+    });
+    expect(out).toEqual({
+      staff: "42501",
+      system: "42501",
+      own: null,
+      otherCenter: "23503",
+      noAccount: "22023",
+      staffClass: "22023",
+      max0: "22023",
+      windowShort: "22023",
+      read: "42501",
+    });
+  });
+
+  it("the cleanup deletes the ended windows of families too", async () => {
+    const left = await ownerRolledBack(async (tx) => {
+      await rawContext(tx, { tenantId: A.id, userId: staff("owner").userId, actor: "user" });
+      const [g] = await tx`insert into guardian (tenant_id, full_name, phone) values (${A.id}, 'Phụ Huynh Giới Hạn (Mẫu)', '0109800001') returning id`;
+      const [a] = await tx`insert into portal_account (tenant_id, kind, guardian_id, phone) values (${A.id}, 'guardian', ${g.id}, '0109800001') returning id`;
+      await rawContext(tx, { tenantId: A.id, actor: "anonymous" });
+      await tx`select app_portal_request_hit(${a.id}, 'receipt_download', 5, 900)`;
+      const count = async () => (await tx`select 1 from user_request_hit where portal_account_id = ${a.id}`).length;
+      const before = await count();
+      await tx`update user_request_hit set window_start = window_start - interval '2 days' where portal_account_id = ${a.id}`;
+      await rawContext(tx, { actor: "system" });
+      await tx`select app_user_request_cleanup()`;
+      await rawContext(tx, { tenantId: A.id, actor: "anonymous" });
+      return [before, await count()];
+    });
+    expect(left).toEqual([1, 0]);
+  });
+
+  it("admitPortalReceiptDownload uses the center's own limit and audits one entry, by account id only", async () => {
+    const headers = new Headers({ "user-agent": "vitest" });
+    const out = await scenario(async (tx, as) => {
+      const db = tx as unknown as Db;
+      const own = await account(tx, as, 1);
+      const foreign = await account(tx, as, 2, B);
+      await as(system());
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, 'limits.portal_receipt_download_max', '5'::jsonb)`);
+      const answers: boolean[] = [];
+      for (let i = 0; i < 8; i++) answers.push(await admitPortalReceiptDownload({ tenantId: A.id, portalAccountId: own }, headers, db));
+      // Center B keeps the default.
+      const b: boolean[] = [];
+      for (let i = 0; i < 8; i++) b.push(await admitPortalReceiptDownload({ tenantId: B.id, portalAccountId: foreign }, headers, db));
+      await as(staff("owner"));
+      const entries = await rows(
+        tx,
+        sql`select actor_type, actor_user_id, entity_type, entity_id, branch_id, data from audit_log where action = 'request.rate_limited'`,
+      );
+      return { own, answers, b, entries };
+    });
+    expect(out.answers).toEqual([true, true, true, true, true, false, false, false]);
+    expect(out.b.every(Boolean)).toBe(true);
+    expect(out.entries).toEqual([
+      {
+        actor_type: "anonymous",
+        actor_user_id: null,
+        entity_type: "portal_account",
+        entity_id: out.own,
+        branch_id: null,
+        data: { requestClass: "receipt_download", maxCount: 5, windowMinutes: 15 },
+      },
+    ]);
+  });
+});
+
+describe("rollback of 0171 (drizzle/down/0171_portal_request_limit.sql)", () => {
+  it("drops the families' counters, keeps the staff ones, and the up file brings the rest back", async () => {
+    const o = staff("owner");
+    const out = await ownerRolledBack(async (tx) => {
+      const state = async () => {
+        const [r] = await tx`select
+          (select count(*)::int from pg_attribute where attrelid = 'user_request_hit'::regclass and attname in ('id', 'portal_account_id') and not attisdropped) as cols,
+          (select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'user_request_hit'::regclass and contype = 'p') as pk,
+          (select count(*)::int from pg_proc where proname = 'app_portal_request_hit') as fn,
+          app_setting_portal_readable('limits.window_minutes') as readable`;
+        return [r.cols, r.pk, r.fn, r.readable];
+      };
+      await rawContext(tx, { tenantId: o.tenantId, userId: o.userId, actor: "user" });
+      const [g] = await tx`insert into guardian (tenant_id, full_name, phone) values (${A.id}, 'Phụ Huynh Giới Hạn (Mẫu)', '0109800001') returning id`;
+      const [a] = await tx`insert into portal_account (tenant_id, kind, guardian_id, phone) values (${A.id}, 'guardian', ${g.id}, '0109800001') returning id`;
+      await rawContext(tx, { tenantId: A.id, actor: "anonymous" });
+      await tx`select app_portal_request_hit(${a.id}, 'receipt_download', 5, 900)`;
+      await rawContext(tx, { tenantId: o.tenantId, userId: o.userId, actor: "user" });
+      const count = async () => (await tx`select app_user_request_hit('import', 1, 900) as o`)[0].o as string;
+      const first = await count();
+      const before = await state();
+      await tx.unsafe(ROLLBACK_0171);
+      const down = await state();
+      const kept = await count();
+      await tx.unsafe(REAPPLY_0171);
+      return { first, before, down, kept, up: await state(), again: await count() };
+    });
+    const now = [2, "PRIMARY KEY (id)", 1, true];
+    expect(out).toEqual({
+      first: "admitted",
+      before: now,
+      down: [0, "PRIMARY KEY (tenant_id, user_id, request_class, window_start)", 0, false],
+      kept: "refused_first",
+      up: now,
+      again: "refused",
     });
   });
 });

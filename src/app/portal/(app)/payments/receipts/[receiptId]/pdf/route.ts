@@ -7,6 +7,7 @@ import { makeReceiptLabels } from "@/features/receipts/labels";
 import { renderReceiptPdf } from "@/features/receipts/pdf";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requirePortal } from "@/lib/auth/portal";
+import { limitPortalReceiptDownload } from "@/lib/auth/user-request-limit";
 import { errorResponse } from "@/lib/errors";
 
 // Receipt PDF for a family (issue #132 AC2; ADR 0012). Same layout as the staff PDF without the
@@ -15,12 +16,15 @@ import { errorResponse } from "@/lib/errors";
 // student the account may not see tuition for (defaults row 31), another center's and an id that
 // is not a UUID all answer the same 404. Each download writes `receipt.downloaded` (actor
 // anonymous) in the same transaction that reads the receipt, before the bytes are returned; a
-// failed render rolls it back. A money record: private, never cached.
+// failed render rolls it back. Each family sign-in may ask for a limited number in a window (#591, ADR
+// 0021), counted before the receipt is looked up: past it every id answers the same 429. A money record: private, never cached.
 export async function GET(request: Request, { params }: RouteContext<"/portal/payments/receipts/[receiptId]/pdf">) {
   const session = await requirePortal();
   // Consent first (#45), as the pages; child data only while that step is on.
   await requirePortalConsent(session);
   if (!portalTimetableEnabled()) return noStore(errorResponse("not_found"));
+  const limited = await limitPortalReceiptDownload(request, session);
+  if (limited) return noStore(limited);
   const { receiptId } = await params;
   const t = await getTranslations({ locale: "vi", namespace: "receipt" });
   const tp = await getTranslations({ locale: "vi", namespace: "payments" });

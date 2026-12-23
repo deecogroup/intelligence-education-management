@@ -9,9 +9,12 @@ import { isSupportSetting, SETTING_KEYS, settingDefault } from "@/lib/settings/r
 // #575, ADR 0021. The counting itself is tested in tests/db/user-request-limit.test.ts.
 
 const API = path.resolve(__dirname, "../../app/api");
-const routes = readdirSync(API, { recursive: true, encoding: "utf8" })
-  .filter((f) => path.basename(f) === "route.ts")
-  .map((f) => ({ name: path.dirname(f), source: readFileSync(path.join(API, f), "utf8") }));
+const PORTAL = path.resolve(__dirname, "../../app/portal");
+const routesIn = (dir: string) =>
+  readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((f) => path.basename(f) === "route.ts")
+    .map((f) => ({ name: path.dirname(f), source: readFileSync(path.join(dir, f), "utf8") }));
+const routes = routesIn(API);
 
 describe("heavy signed-in routes are limited per user (AC1)", () => {
   const limited = (source: string) => /await limitUserRequest\(/.test(source) || /limited: true/.test(source);
@@ -37,8 +40,20 @@ describe("heavy signed-in routes are limited per user (AC1)", () => {
   });
 });
 
+describe("the portal's files are limited per family sign-in (#591)", () => {
+  it("every portal route that answers a file counts the request after the sign-in", () => {
+    const files = routesIn(PORTAL).filter((r) => r.source.includes("content-disposition"));
+    expect(files.length).toBeGreaterThanOrEqual(1);
+    const wrong = files.filter((r) => {
+      const signIn = r.source.indexOf("await requirePortal()");
+      return signIn < 0 || signIn > r.source.indexOf("await limitPortalReceiptDownload(");
+    });
+    expect(wrong.map((r) => r.name)).toEqual([]);
+  });
+});
+
 describe("limits and answer", () => {
-  it("has the documented defaults (defaults.md row 417), changed by support only", () => {
+  it("has the documented defaults (defaults.md rows 417 and 418), changed by support only", () => {
     const keys = SETTING_KEYS.filter((k) => k.startsWith("limits."));
     expect(Object.fromEntries(keys.map((k) => [k, settingDefault(k)]))).toEqual({
       "limits.window_minutes": 15,
@@ -46,8 +61,10 @@ describe("limits and answer", () => {
       "limits.data_export_max": 20,
       "limits.report_download_max": 200,
       "limits.receipt_download_max": 300,
+      "limits.portal_receipt_download_max": 60,
     });
-    expect(keys).toHaveLength(USER_REQUEST_CLASSES.length + 1);
+    // One per staff class, the window and the families' receipt PDFs.
+    expect(keys).toHaveLength(USER_REQUEST_CLASSES.length + 2);
     expect(keys.every(isSupportSetting)).toBe(true);
   });
 

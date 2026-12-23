@@ -5775,7 +5775,7 @@ export const signedOutIpHit = pgTable(
   ],
 );
 
-// ===== Platform: heavy requests per signed-in user (issue #575, migration 0170, ADR 0021) ========
+// ===== Platform: heavy requests per signed-in user (issues #575, #591; migrations 0170, 0171; ADR 0021) =
 
 /**
  * The classes of heavy signed-in requests limited per user (#575, ADR 0021): import upload, check,
@@ -5786,17 +5786,21 @@ export const USER_REQUEST_CLASSES = ["import", "data_export", "report_download",
 export type UserRequestClass = (typeof USER_REQUEST_CLASSES)[number];
 
 /**
- * Fixed-window counters per staff login and request class. Written only by `app_user_request_hit`
- * (the signed-in user's own rows, inside a definer) and deleted only by `app_user_request_cleanup`
- * (system actor, no tenant). The app role reads `tenant_id` only.
+ * Fixed-window counters per login and request class: a staff login (`user_id`) or a family's portal
+ * account (`portal_account_id`, #591), never both. Written only by `app_user_request_hit` (the
+ * signed-in user's own rows) and `app_portal_request_hit` (anonymous actor, receipt PDFs), inside
+ * definers, and deleted only by `app_user_request_cleanup` (system actor, no tenant). The app role
+ * reads `tenant_id` only.
  */
 export const userRequestHit = pgTable(
   "user_request_hit",
   {
+    id: uuid("id").primaryKey().defaultRandom(),
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenant.id, { onDelete: "cascade" }),
-    userId: uuid("user_id").notNull(),
+    userId: uuid("user_id"),
+    portalAccountId: uuid("portal_account_id"),
     requestClass: text("request_class").$type<UserRequestClass>().notNull(),
     /** Start of the fixed window (UTC), a multiple of window_seconds since the epoch. */
     windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
@@ -5807,13 +5811,22 @@ export const userRequestHit = pgTable(
     refusedAt: timestamp("refused_at", { withTimezone: true }),
   },
   (t) => [
-    primaryKey({ name: "user_request_hit_pkey", columns: [t.tenantId, t.userId, t.requestClass, t.windowStart] }),
+    // One counter per login, class and window: the ON CONFLICT targets of the two definers. A null
+    // key never conflicts, so each constraint covers its own kind of login only.
+    unique("user_request_hit_user_key").on(t.tenantId, t.userId, t.requestClass, t.windowStart),
+    unique("user_request_hit_portal_key").on(t.tenantId, t.portalAccountId, t.requestClass, t.windowStart),
     foreignKey({
       name: "user_request_hit_user_fk",
       columns: [t.tenantId, t.userId],
       foreignColumns: [appUser.tenantId, appUser.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "user_request_hit_portal_account_fk",
+      columns: [t.tenantId, t.portalAccountId],
+      foreignColumns: [portalAccount.tenantId, portalAccount.id],
+    }).onDelete("cascade"),
     index("user_request_hit_window_start_idx").on(t.windowStart),
+    check("user_request_hit_login_check", sql`num_nonnulls(${t.userId}, ${t.portalAccountId}) = 1`),
     check("user_request_hit_request_class_check", sql`${t.requestClass} in (${inList(USER_REQUEST_CLASSES)})`),
     check("user_request_hit_window_seconds_check", sql`${t.windowSeconds} between 60 and 86400`),
     check("user_request_hit_hits_check", sql`${t.hits} between 1 and 100000`),

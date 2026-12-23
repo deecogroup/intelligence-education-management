@@ -1405,6 +1405,9 @@ describe("SECURITY DEFINER inventory", () => {
       "app_portal_receipt_detail(p_portal_account_id uuid, p_receipt_id uuid)",
       "app_portal_record_absence(p_portal_account_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_portal_record_consent(p_portal_account_id uuid, p_student_ids uuid[], p_scopes text[], p_decisions text[], p_wording_version text)",
+      // 0171 (#591, ADR 0021): counts one receipt PDF of a portal account (anonymous only); returns
+      // admitted or refused, nothing about the account.
+      "app_portal_request_hit(p_portal_account_id uuid, p_class text, p_max integer, p_window_seconds integer)",
       // 0133 (#139 AC4): marks of the account's own child's sessions (original time, added, room
       // changed, substitute) from the schedule change log, through schedule_change_portal_read;
       // read-only, no names, reasons or notes.
@@ -1643,6 +1646,8 @@ describe("SECURITY DEFINER inventory", () => {
       ["app_portal_record_absence", pinned, true, "v"],
       // 0020_portal_consent: writes consent_record.
       ["app_portal_record_consent", pinned, true, "v"],
+      // 0171_portal_request_limit (#591): counts one receipt PDF in user_request_hit.
+      ["app_portal_request_hit", pinned, true, "v"],
       // 0133_schedule_notices (#139): session change marks, read-only.
       ["app_portal_session_changes", pinned, true, "s"],
       ["app_portal_sign_in_eligible", pinned, true, "s"],
