@@ -330,7 +330,7 @@ export type SeedGrowth = {
    * Approved statements, one per branch, with no lines (#153): sample rows for the isolation suites, in the fixed far-past
    * month 2020-01 so they can never be the current or previous month that end-to-end tests build in (#294). They are
    * approved, never drafts: an earlier draft blocks building the next month of the branch, so an empty seeded
-   * draft would stop a dev center building December. Credited to the HR user (not a salesperson in any test) so the sales user sees none.
+   * draft would stop a dev center building December. Credited to a second, dedicated sales user (not the first sales user any test signs in as), so the first sales user sees none.
    * The seeded payments' commission lines are dated in the month the seed runs (seedPayments), so the sales user has no
    * line of an earlier month without a statement and building that month is not refused as a skipped month (#153).
    */
@@ -432,11 +432,11 @@ function makeTenant(rng: Rng, t: "a" | "b", color: string): SeedTenant {
   const b2 = id(t, "012");
   // IDs, emails and branches stay fixed whatever the seed, so tests and sign-in can rely on
   // them; only the generated names change with the seed.
-  const user = (n: string, role: StaffRole, branchIds: string[]): SeedUser => ({
+  const user = (n: string, role: StaffRole, branchIds: string[], emailTag = "", nameRng: Rng = rng): SeedUser => ({
     id: id(t, n),
     role,
-    email: `${role.replace("_", ".")}@mau-${t}.example`,
-    fullName: `${fakeName(rng).fullName} ${FAKE_MARK}`,
+    email: `${role.replace("_", ".")}${emailTag}@mau-${t}.example`,
+    fullName: `${fakeName(nameRng).fullName} ${FAKE_MARK}`,
     branchIds,
   });
   const users = [
@@ -447,6 +447,9 @@ function makeTenant(rng: Rng, t: "a" | "b", color: string): SeedTenant {
     user("104", "hr", [b1, b2]),
     user("105", "sales", [b2]),
     user("106", "teacher", [b1, b2]),
+    // A second salesperson, used only to hold the seeded approved commission statements (#283 item 2); the first
+    // sales user (105) stays the one tests and the sign-in rely on, so this one never owns leads, targets or tasks.
+    user("107", "sales", [], ".2", createRng(deriveSeed(DEFAULT_SEED, `extra-sales-${t}`))),
   ];
   return {
     id: id(t, "000"),
@@ -983,7 +986,8 @@ function makeRecords(rng: Rng, t: "a" | "b", [b1, b2]: string[], users: SeedUser
     })),
     { id: growthId(20), branchId: b2, kind: "fixed_per_enrolment" as const, percentBp: null, amountVnd: 100_000, enrolmentKind: "new" as const, fromMonth: "2026-01-01" },
   ];
-  const commissionStatements = [b1, b2].map((b) => ({ branchId: b, salesUserId: byRole("hr"), periodMonth: "2020-01-01" }));
+  const statementsSalesId = users.filter((u) => u.role === "sales")[1].id;
+  const commissionStatements = [b1, b2].map((b) => ({ branchId: b, salesUserId: statementsSalesId, periodMonth: "2020-01-01" }));
 
   const portalGuardian = guardians[0];
   const schedule = makeSchedule(

@@ -168,6 +168,32 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 414, path: "/design/414/owner-table", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/hr", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/manager", role: "owner", viewport: "phone" },
+  // #399 items 1 and 7 (move or cancel a session with one-day guests; class edit notice tick box): demo preview only,
+  // `scripts/design/demo-schedule-notice.mts`; meant to be looked at at 375 px and at 1280 px.
+  { issue: 399, path: "/design/399/move-before", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/move-after", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/move-result", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/cancel-before", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/cancel-after", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/cancel-result", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/form-before", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/form-room", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/form-teacher", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/form-pattern", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/form-start", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/form-name", role: "owner", viewport: "desktop" },
+  { issue: 399, path: "/design/399/history", role: "owner", viewport: "desktop" },
+  // #553 (all-day leave block, neutral Bận for sales and accountants, course and level in the shared make-up list, one capacity warning):
+  // demo preview only, `scripts/design/demo-leftover-screens.mts`; meant to be looked at at 375 px and at 1280 px.
+  { issue: 553, path: "/design/553/allday-before", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/allday-after", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/busy-before", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/busy-after", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/busy-accountant-after", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/makeup-before", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/makeup-after", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/class-form-before", role: "owner", viewport: "desktop" },
+  { issue: 553, path: "/design/553/class-form-after", role: "owner", viewport: "desktop" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */

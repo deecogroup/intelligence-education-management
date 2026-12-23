@@ -37,6 +37,8 @@ const SALES = user("sales");
 const OWNER = user("owner");
 /** Another person credited as a salesperson on a statement (the foreign key only needs a user of the center). */
 const OTHER = user("branch_manager");
+/** The seed's second sales user, who holds the seeded approved statements (#283 item 2); they are left out of what a test counts. */
+const SEEDED_STATEMENTS_USER = A.users.filter((u) => u.role === "sales")[1].id;
 const TZ = "Asia/Ho_Chi_Minh";
 
 let app: { db: Db; close: () => Promise<void> };
@@ -572,7 +574,7 @@ describe("statement access (AC2-AC4)", () => {
   }
   // The seed's approved statements (credited to the HR user, one per branch) are not part of these cases.
   const visible = async (tx: Tx) =>
-    (await rows<{ id: string }>(tx, sql`select id from commission_statement where sales_user_id <> ${user("hr")} order by id`)).map((x) => x.id);
+    (await rows<{ id: string }>(tx, sql`select id from commission_statement where sales_user_id <> ${SEEDED_STATEMENTS_USER} order by id`)).map((x) => x.id);
 
   it("sales read only their own approved statements and can change none", async () => {
     const r = await inRollback(ctx("owner"), async (tx) => {
