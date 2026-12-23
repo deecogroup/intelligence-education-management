@@ -58,10 +58,13 @@ async function asRole<T>(t: SeedCenter, role: "owner" | "sales" | "accountant" |
  * sync needs while it waits; a sync that holds the lock and wants the renewal table is waited
  * for, never deadlocked with. lock_timeout (5 s) still bounds every wait.
  *
- * `options.moneyLocksOf` does the same for the per-enrolment money locks 'payment_schedule:<tenant>:<enrolment>'
- * (MONEY_LOCK below): the daily overdue sync try-locks each enrolment it would give a task to and skips a locked
- * one, so while this transaction holds them, deleting an enrolment's tasks and the enrolment itself cannot be
- * interleaved with a task insert (#595, follow_up_task_enrolment_fk).
+ * What prevents the race with the app and other workers is the pair of table locks (LOCK ... NOWAIT on every lifted
+ * table, held to commit) and the single transaction: nothing else can write those tables between the deletes.
+ *
+ * `options.moneyLocksOf` additionally follows the money-lock protocol of the app: it waits for the per-enrolment
+ * advisory locks 'payment_schedule:<tenant>:<enrolment>' (before any table lock, in id order). The daily overdue sync
+ * try-locks each enrolment it would give a task to and skips a locked one, so it never opens a task for an
+ * enrolment this transaction is removing (#595, follow_up_task_enrolment_fk).
  */
 async function withRlsLifted<T>(
   ownerUrl: string,
@@ -1276,8 +1279,7 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the payment fixture (see .env.example)");
   await deleteAttendedClassOf(t, f);
-  for (const id of extraEnrolments.get(f.enrolmentId) ?? []) await asOwner(t, (tx) => tx.execute(sql`delete from enrolment where id = ${id}`));
-  extraEnrolments.delete(f.enrolmentId);
+  const extras = extraEnrolments.get(f.enrolmentId) ?? [];
   // One transaction for the money rows, the tasks and the enrolment, holding the enrolment's money lock (#595): with the
   // enrolment removed in a later transaction the overdue sync could open a task (no payments left = overdue again) in between.
   const tables = ["commission_line", "commission_accrual_job", "receipt", "payment", "receipt_counter", "audit_log", "refund", ...SCHEDULE_FIXTURE_TABLES];
@@ -1308,8 +1310,11 @@ export async function deletePaymentFixture(t: SeedCenter, f: ScheduleFixture | u
                    where c.tenant_id = ${t.id} and c.branch_id = ${branchId}`;
         }
       }
+      // Other enrolments of the student (addActiveEnrolment) go in the same locked transaction, before the student.
+      if (extras.length > 0) await q`delete from enrolment where tenant_id = ${t.id} and id in ${q(extras)}`;
       await removeScheduleRows(q, t, f);
-  }, { moneyLocksOf: { tenantId: t.id, enrolmentIds: [f.enrolmentId] } });
+  }, { moneyLocksOf: { tenantId: t.id, enrolmentIds: [f.enrolmentId, ...extras] } });
+  extraEnrolments.delete(f.enrolmentId);
 }
 
 /** The seeded leave request of teacher 1 (first day 2027-01-11, submitted by the seed, issue #104), as stored. */

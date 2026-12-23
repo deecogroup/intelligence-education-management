@@ -7,6 +7,7 @@ import { absentNoticesOf, auditEntriesOf, deleteRosterFixture, insertTimetableFi
 import { signIn } from "./sign-in";
 import { uniqueFakePhone } from "./fake-phone";
 import { isoToDmy } from "./date-fields";
+import { startedTodayAt } from "./local-date";
 
 // Issue #98: the absent notice. The teacher saves attendance on the phone with one student
 // absent: one notice request is queued for that student only, and saving the same sheet again
@@ -40,7 +41,7 @@ const statusButton = (page: Page, name: string, label: string) => row(page, name
 
 test("phone: the teacher saves one student absent; one notice request is queued for that student, once", async ({ page, baseURL }, info) => {
   test.skip(isDesktop(info), "phone-first sheet (375 px)");
-  const startsAt = new Date(Date.now() - 20 * 60_000);
+  const startsAt = startedTodayAt(20);
   const code = `E2E-AN-${Date.now().toString(36)}`.slice(0, 30);
   const f = await insertTimetableFixture(A, {
     code,
