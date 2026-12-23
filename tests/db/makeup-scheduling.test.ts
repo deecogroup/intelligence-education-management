@@ -480,7 +480,14 @@ describe("a cancelled, moved or deleted session releases its make-ups (0132 §5)
       await as(tx, ctx("branch_manager"));
       const place = async () => (await rows(tx, sql`select 1 from class_enrolment where makeup_credit_id = ${f.creditId}`)).length;
       const p1 = await book(tx, f, f.laterSession);
-      await tx.execute(sql`update class_session set starts_at = starts_at + interval '30 minutes', ends_at = ends_at + interval '30 minutes' where id = ${f.laterSession.id}`);
+      // A shift within the local day: 30 minutes later, or earlier when that would cross local midnight (the session is
+      // now() + 5 days, so it falls in the last half hour of the day for 30 minutes of every day).
+      await tx.execute(sql`update class_session
+                              set starts_at = starts_at + shift.d, ends_at = ends_at + shift.d
+                             from (select case when (starts_at + interval '30 minutes') at time zone 'Asia/Ho_Chi_Minh' >= date_trunc('day', starts_at at time zone 'Asia/Ho_Chi_Minh') + interval '1 day'
+                                               then interval '-30 minutes' else interval '30 minutes' end as d
+                                     from class_session where id = ${f.laterSession.id}) shift
+                            where id = ${f.laterSession.id}`);
       const sameDay = { credit: (await credit(tx, f.creditId)).status, place: await place() };
       await tx.execute(sql`update class_session set starts_at = starts_at + interval '2 days', ends_at = ends_at + interval '2 days' where id = ${f.laterSession.id}`);
       const otherDay = { credit: (await credit(tx, f.creditId)).status, place: await place() };
