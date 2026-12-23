@@ -10013,10 +10013,18 @@ in the range and **not closed now** (no remaining center or branch closure cover
 class at that start (else `already_back`). Only the latest closure cancel per class and start can come
 back, judged over all of them in the range and not just the ids sent: an older id is skipped with the
 latest one's own reason (`class_closed`, `still_closed`, `in_past`, `already_back`), else
-`already_back` when the latest was also sent and comes back in the same call, else `not_affected`. The range is the closure's whole range before the
+`already_back` when the latest was also sent and comes back in the same call, else `not_affected`.
+**Last departure rule** (#563): a class and start is offered only when the last time a session of the
+class left that start was that closure cancel. A departure is a `schedule_change` row of the class with
+`previous_starts_at` = that start and kind `cancelled` (any reason) or `moved` to another start (a
+change of room, teacher or end time only is not one); the last is the highest `seq`, read from the log
+whatever the ids sent. Otherwise (a restored session cancelled by hand for another reason, or moved
+away) nothing is offered there and its ids are skipped as `not_affected`. Moving a replacement that
+still stands at the end of the schedule is not a departure from the original start, so its session is
+still offered. Preview and confirm share the rule; confirm applies it again under the locks. The range is the closure's whole range before the
 change (also when it was only shortened): days it still covers, or another closure covers, come out
 as `still_closed`, so the client needs no date arithmetic. When several reasons apply, the first of
-`class_closed`, `still_closed`, `in_past`, `already_back` is reported (the replan confirm likewise:
+`class_closed`, `still_closed`, `in_past`, `already_back`, `not_affected` is reported (the replan confirm likewise:
 `cancelled`, `taught`, `has_attendance`, `class_closed`, `not_affected`). `how`: `move_back` when the replacement (the
 `replacement` row with `replaces_change_id` = that cancel row, its `class_session_id`) is `scheduled`
 or `moved`, not taught, without attendance; else `add`. Confirm (1..200 ids, nothing preselected or

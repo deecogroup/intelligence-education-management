@@ -12,7 +12,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { createClass, getClassDetail, listClasses } from "@/features/classes/service";
-import { addSession, cancelSession } from "@/features/classes/session-changes";
+import { addSession, cancelSession, moveSession } from "@/features/classes/session-changes";
 import { confirmClosureReplan, confirmClosureRestore, clearSessionFlag, flaggedSessionProblems, previewClosureReplan, previewClosureRestore } from "@/features/holidays/replan";
 import { createHoliday, deleteHoliday, listHolidays } from "@/features/holidays/service";
 import type { ClosureReplanPreview, ClosureReplanResult, ClosureRestorePreview, ClosureRestoreResult } from "@/features/holidays/replan-types";
@@ -685,6 +685,122 @@ describe("restore (AC4)", () => {
     });
     expect(seen.withIt.total).toBe(0);
     expect(seen.ignoring.total).toBe(2);
+  });
+
+  // "Last departure" rule (#563): a start is offered only when the last time a session of the class left it was the closure cancel.
+  const monday = at("2030-03-04", "18:00");
+  const idsOfOffer = (o: ClosureRestorePreview) => o.classes.flatMap((k) => k.sessions.map((x) => x.cancelledId));
+  /** Replan, delete the closure, restore only Monday 4 March (Wednesday stays unrestored as the control). */
+  async function restoredMonday(tx: Tx) {
+    const { c1, closure, p } = await replanned(tx, bm);
+    await deleteHoliday({ tx }, bm, { id: closure, version: p.holidayVersion });
+    const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, before, NOW));
+    const mondayId = offer.classes[0].sessions.find((s) => s.startsAt === monday)!.cancelledId;
+    const wednesdayId = offer.classes[0].sessions.find((s) => s.startsAt !== monday)!.cancelledId;
+    okData<ClosureRestoreResult>(await confirmClosureRestore(deps(tx), bm, { holidayId: closure, ...before, cancelledSessionIds: [mondayId] }));
+    const liveMonday = (await sessionsOf(tx, c1)).find((s) => s.status !== "cancelled" && iso(s.starts_at) === monday)!;
+    return { c1, closure, mondayId, wednesdayId, liveMonday };
+  }
+  /** The same closure again without a re-plan, then removed: the restore preview for it. */
+  async function closureAgain(tx: Tx) {
+    const closure = await makeClosure(tx, bm);
+    const p = await preview(tx, bm, closure);
+    await deleteHoliday({ tx }, bm, { id: closure, version: p.holidayVersion });
+    return closure;
+  }
+  async function handChangedAfterRestore(tx: Tx, how: "cancel" | "move") {
+    const k = await restoredMonday(tx);
+    const done =
+      how === "cancel"
+        ? await cancelSession(deps(tx), bm, { id: k.liveMonday.id, version: k.liveMonday.version, reasonCode: "teacher_unavailable", addReplacement: false })
+        : await moveSession(deps(tx), bm, { id: k.liveMonday.id, version: k.liveMonday.version, startsAt: at("2030-03-05", "18:00"), endsAt: at("2030-03-05", "19:30"), roomId: roomB1.id, teacherId: T1.id });
+    okData(done);
+    const handVersion = (await sessionsOf(tx, k.c1)).find((s) => s.id === k.liveMonday.id)!.version;
+    const closure2 = await closureAgain(tx);
+    const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, before, NOW));
+    const result = okData<ClosureRestoreResult>(await confirmClosureRestore(deps(tx), bm, { holidayId: closure2, ...before, cancelledSessionIds: [k.mondayId, k.wednesdayId] }));
+    return { k, offer, result, handVersion, after: await sessionsOf(tx, k.c1) };
+  }
+
+  it("a session cancelled by hand after a restore is not offered again by a later closure, and its id is skipped as not_affected (#563)", async () => {
+    const seen = await rolledBack(bm, (tx) => handChangedAfterRestore(tx, "cancel"));
+    expect(idsOfOffer(seen.offer)).toEqual([seen.k.wednesdayId]);
+    expect(seen.result.movedBack + seen.result.added).toBe(1);
+    expect(seen.result.skipped).toEqual([{ id: seen.k.mondayId, reason: "not_affected" }]);
+    expect(seen.after.filter((s) => s.status !== "cancelled").map((s) => iso(s.starts_at))).not.toContain(monday);
+  });
+
+  it("a session moved by hand after a restore is not offered again, and the moved session stays where it is (#563)", async () => {
+    const seen = await rolledBack(bm, (tx) => handChangedAfterRestore(tx, "move"));
+    expect(idsOfOffer(seen.offer)).toEqual([seen.k.wednesdayId]);
+    expect(seen.result.movedBack + seen.result.added).toBe(1);
+    expect(seen.result.skipped).toEqual([{ id: seen.k.mondayId, reason: "not_affected" }]);
+    const live = seen.after.find((s) => s.id === seen.k.liveMonday.id)!;
+    expect(iso(live.starts_at)).toBe(at("2030-03-05", "18:00"));
+    expect(live.version).toBe(seen.handVersion);
+    expect(seen.after.filter((s) => s.status !== "cancelled").map((s) => iso(s.starts_at))).not.toContain(monday);
+  });
+
+  it("the confirm applies the rule itself: an offer taken before a hand cancel writes nothing for that start (#563)", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const { c1, closure, p } = await replanned(tx, bm);
+      await deleteHoliday({ tx }, bm, { id: closure, version: p.holidayVersion });
+      const closure2 = await closureAgain(tx);
+      const old = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, before, NOW));
+      const mondayId = old.classes[0].sessions.find((s) => s.startsAt === monday)!.cancelledId;
+      const wed = old.classes[0].sessions.find((s) => s.startsAt !== monday)!.cancelledId;
+      okData<ClosureRestoreResult>(await confirmClosureRestore(deps(tx), bm, { holidayId: closure2, ...before, cancelledSessionIds: [mondayId] }));
+      const live = (await sessionsOf(tx, c1)).find((s) => s.status !== "cancelled" && iso(s.starts_at) === monday)!;
+      okData(await cancelSession(deps(tx), bm, { id: live.id, version: live.version, reasonCode: "other", addReplacement: false }));
+      const audits = (await auditsOf(tx, "holiday.sessions_restored")).length;
+      const before2 = await sessionsOf(tx, c1);
+      const result = okData<ClosureRestoreResult>(await confirmClosureRestore(deps(tx), bm, { holidayId: closure2, ...before, cancelledSessionIds: [mondayId] }));
+      return { mondayId, wed, audits, result, before2, after: await sessionsOf(tx, c1), auditsAfter: (await auditsOf(tx, "holiday.sessions_restored")).length };
+    });
+    expect(seen.result).toMatchObject({ movedBack: 0, added: 0 });
+    expect(seen.result.skipped).toEqual([{ id: seen.mondayId, reason: "not_affected" }]);
+    expect(seen.after).toEqual(seen.before2);
+    expect(seen.auditsAfter).toBe(seen.audits);
+  });
+
+  it("closed again after the hand change, the start is offered again with the newest cancel (#563)", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const k = await restoredMonday(tx);
+      okData(await cancelSession(deps(tx), bm, { id: k.liveMonday.id, version: k.liveMonday.version, reasonCode: "teacher_unavailable", addReplacement: false }));
+      okData(await addSession(deps(tx), bm, { classId: k.c1, startsAt: monday, endsAt: at("2030-03-04", "19:30"), roomId: roomB1.id, teacherId: T1.id }));
+      const closure2 = await makeClosure(tx, bm);
+      const p2 = await preview(tx, bm, closure2);
+      await confirm(tx, bm, p2);
+      await deleteHoliday({ tx }, bm, { id: closure2, version: p2.holidayVersion });
+      const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, before, NOW));
+      const newest = await rowsOf<{ id: string }>(
+        tx,
+        sql`select cs.id from schedule_change sc join class_session cs on cs.id = sc.class_session_id where sc.class_id = ${k.c1} and sc.kind = 'cancelled' and sc.reason_code = 'center_closed' and cs.starts_at = ${monday} order by sc.seq desc limit 1`,
+      );
+      return { offer, newestId: newest[0].id };
+    });
+    const atMonday = seen.offer.classes[0].sessions.filter((s) => s.startsAt === monday);
+    expect(atMonday.map((s) => s.cancelledId)).toEqual([seen.newestId]);
+  });
+
+  it("moving a never-restored replacement leaves the original closure cancel the last departure: Monday is offered and comes back by moving (#563)", async () => {
+    const seen = await rolledBack(bm, async (tx) => {
+      const { c1, closure, p } = await replanned(tx, bm);
+      const repStart = p.classes[0].sessions.find((s) => s.startsAt === monday)!.replacement!.startsAt;
+      const rep = (await sessionsOf(tx, c1)).find((s) => s.status !== "cancelled" && iso(s.starts_at) === repStart)!;
+      const lastLive = (await sessionsOf(tx, c1)).filter((s) => s.status !== "cancelled").map((s) => new Date(s.starts_at).getTime()).sort((a, b) => b - a)[0];
+      // A free day after the class's last session (a Tuesday is outside the weekly pattern).
+      const day = new Date(lastLive + 8 * 86400_000).toISOString().slice(0, 10);
+      okData(await moveSession(deps(tx), bm, { id: rep.id, version: rep.version, startsAt: at(day, "10:00"), endsAt: at(day, "11:30"), roomId: roomB1.id, teacherId: T1.id }));
+      await deleteHoliday({ tx }, bm, { id: closure, version: p.holidayVersion });
+      const offer = okData<ClosureRestorePreview>(await previewClosureRestore(tx, bm, before, NOW));
+      const mondayId = offer.classes[0].sessions.find((s) => s.startsAt === monday)?.cancelledId;
+      const result = okData<ClosureRestoreResult>(await confirmClosureRestore(deps(tx), bm, { holidayId: closure, ...before, cancelledSessionIds: mondayId ? [mondayId] : [] }));
+      return { offer, result, after: await sessionsOf(tx, c1) };
+    });
+    expect(seen.offer.classes[0].sessions.filter((s) => s.startsAt === monday).map((s) => s.how)).toEqual(["move_back"]);
+    expect(seen.result).toMatchObject({ movedBack: 1, added: 0 });
+    expect(seen.after.filter((s) => s.status !== "cancelled").map((s) => iso(s.starts_at))).toContain(monday);
   });
 });
 
