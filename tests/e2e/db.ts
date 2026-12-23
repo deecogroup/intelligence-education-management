@@ -4639,3 +4639,26 @@ export async function withOwnerAlertsLock<T>(fn: () => Promise<T>): Promise<T> {
     await s.end();
   }
 }
+
+/**
+ * Puts a make-up credit on a one-day place of a class session (as the office's booking does): the place row
+ * (`class_enrolment` tagged make-up, joined and left on the session's local day) and the credit marked scheduled.
+ */
+export async function bookMakeupPlace(t: SeedCenter, input: { creditId: string; sessionId: string; day: string }): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on, tag, makeup_credit_id)
+      select c.tenant_id, s.branch_id, s.class_id, c.enrolment_id, c.student_id, ${input.day}::date, ${input.day}::date, 'makeup', c.id
+        from makeup_credit c, class_session s where c.id = ${input.creditId} and s.id = ${input.sessionId}`);
+    await tx.execute(sql`update makeup_credit set status = 'scheduled', scheduled_class_session_id = ${input.sessionId}, version = version + 1 where id = ${input.creditId}`);
+  });
+}
+
+/** The office books the credit into another session (the credit only; as the owner). */
+export async function rebookMakeupCredit(t: SeedCenter, creditId: string, sessionId: string): Promise<void> {
+  await asOwner(t, (tx) => tx.execute(sql`update makeup_credit set scheduled_class_session_id = ${sessionId}, version = version + 1 where id = ${creditId}`));
+}
+
+/** Sets a class's status (the owner's context): a class that has opened, finished or been cancelled. */
+export async function setClassStatus(t: SeedCenter, classId: string, status: "planned" | "open" | "finished" | "cancelled"): Promise<void> {
+  await asOwner(t, (tx) => tx.execute(sql`update class set status = ${status}, version = version + 1 where id = ${classId}`));
+}

@@ -1125,11 +1125,16 @@ describe("attendance moves the credit (AC4)", () => {
       const rebooked = await schedule(tx, manager(), k, target(later.sessions[0].id));
       const v = absent.ok ? absent.data.rows[0].version : 0;
       const fix = await save(tx, teacher(), session, k.studentId, "present", v);
-      return { absent, rebooked, fix };
+      await as(tx, owner());
+      const stored = await tx.execute(sql`select status from attendance where class_session_id = ${session} and student_id = ${k.studentId}`);
+      return { absent, rebooked, fix, k, stored: stored as unknown as { status: string }[] };
     });
     expect(out.absent.ok).toBe(true);
     expect(out.rebooked.ok).toBe(true);
     expect(code(out.fix)).toBe("attendance.makeup_moved");
+    // #422 item 6: the refusal names the blocking student, and nothing was saved (all or nothing).
+    expect(!out.fix.ok && out.fix.error.fields).toEqual({ [out.k.studentId]: "attendance.makeup_moved" });
+    expect(out.stored).toEqual([{ status: "absent" }]);
   });
 });
 

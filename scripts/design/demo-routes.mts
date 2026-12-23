@@ -168,15 +168,6 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 414, path: "/design/414/owner-table", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/hr", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/manager", role: "owner", viewport: "phone" },
-  // #395 item 4 (waiting list of a class that is no longer planned) and #422 item 6 (attendance save blocked by a moved make-up):
-  // demo preview only, `scripts/design/demo-waiting-attendance.mts`; both are meant to be looked at at 375 px and at 1280 px.
-  { issue: 395, path: "/design/395/before", role: "owner", viewport: "desktop" },
-  { issue: 395, path: "/design/395/after", role: "owner", viewport: "desktop" },
-  { issue: 395, path: "/design/395/after-open", role: "owner", viewport: "desktop" },
-  { issue: 395, path: "/design/395/after-cancelled", role: "owner", viewport: "desktop" },
-  { issue: 395, path: "/design/395/after-dialog", role: "owner", viewport: "desktop" },
-  { issue: 422, path: "/design/422/before", role: "owner", viewport: "desktop" },
-  { issue: 422, path: "/design/422/after", role: "owner", viewport: "desktop" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */

@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { addDays } from "../../src/features/classes/plan";
 import { formatDate, todayIn } from "../../src/lib/format/date";
 import { CENTER_A, centerUrl } from "./center-url";
-import { deleteClassesCoded, deleteWaitingFixture, insertWaitingFixture, SEED, type WaitingFixture } from "./db";
+import { deleteClassesCoded, deleteWaitingFixture, insertWaitingFixture, SEED, setClassStatus, type WaitingFixture } from "./db";
 import { signIn } from "./sign-in";
 import { isoToDmy } from "./date-fields";
 
@@ -293,4 +293,28 @@ test("a class made with \"Xếp lịch sau\" has no teacher, room or sessions an
   await expect(page.getByTestId("class-session-count")).toHaveText("0 buổi");
   await expect(page.getByTestId("class-tabs").getByRole("link", { name: "Danh sách chờ" })).toBeVisible();
   await noOverflow(page);
+});
+
+test("a class that is no longer planned keeps the withdraw button only, with the note (#395 item 4)", async ({ page, baseURL }, info) => {
+  const f = await fixture(info, "CL", B1.id, null);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(waitingUrl(baseURL, f.classId));
+  await addThree(page, info, f);
+  await expect(page.getByTestId("waiting-count")).toBeVisible();
+  await setClassStatus(SEED.A, f.classId, "finished");
+  await page.goto(waitingUrl(baseURL, f.classId));
+  await expect(page.getByTestId("waiting-note")).toHaveText(
+    "Lớp đang ở trạng thái “Đã kết thúc” nên không thêm học viên hay mời ghi danh từ danh sách chờ được. Bạn vẫn rút học viên khỏi danh sách chờ được.",
+  );
+  await expect(page.getByTestId("waiting-add")).toHaveCount(0);
+  const row = entryRow(page, info, f.students[0].code);
+  await expect(row.locator("[data-offer-toggle]")).toHaveCount(0);
+  await expect(row.getByRole("button", { name: `Rút ${f.students[0].fullName} khỏi danh sách chờ` })).toHaveText("Rút khỏi danh sách chờ");
+  await noOverflow(page);
+  await shot(page, info, "waiting-closed-class");
+  await row.getByRole("button", { name: `Rút ${f.students[0].fullName} khỏi danh sách chờ` }).click();
+  await shot(page, info, "waiting-closed-class-dialog");
+  await page.getByTestId("waiting-withdraw-submit").click();
+  await expect(entryRow(page, info, f.students[0].code)).toHaveCount(0);
+  await expect(page.getByTestId("waiting-past")).toContainText("Đã xếp lớp hoặc đã rút (1)");
 });

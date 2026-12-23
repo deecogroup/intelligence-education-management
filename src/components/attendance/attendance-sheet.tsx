@@ -102,6 +102,11 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
   const [pending, startTransition] = useTransition();
   const listRef = useRef<HTMLOListElement>(null);
 
+  // The student whose make-up place blocked the save (#422 item 6): the row is marked and the message names them.
+  const blockedId = error?.kind === "message" && error.error.code === "attendance.makeup_moved" ? (Object.keys(error.error.fields ?? {})[0] ?? null) : null;
+  const blockedName = blockedId ? (names.get(blockedId) ?? null) : null;
+  const errorText = (e: AppError) => (blockedName && e.code === "attendance.makeup_moved" ? <MakeupMovedMessage name={blockedName} /> : errorMessage(e));
+
   const unmarked = unmarkedIds(order, marks);
   const unmarkedSet = new Set(unmarked);
   const changed = changedStoredIds(order, marks, stored);
@@ -263,6 +268,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
             {rows.map((r, i) => {
               const m = marks.get(r.studentId) ?? { status: null, note: "" };
               const missing = showUnmarked && unmarkedSet.has(r.studentId);
+              const blocked = blockedId === r.studentId;
               const noteOpen = notesOpen.has(r.studentId);
               const noteId = `${ids}-note-${i}`;
               return (
@@ -271,9 +277,10 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                   data-student-id={r.studentId}
                   data-status={m.status ?? "unmarked"}
                   data-unmarked={missing ? "true" : undefined}
+                  data-makeup-blocked={blocked ? "true" : undefined}
                   className={cn(
                     "flex flex-col gap-2 rounded-lg border bg-card p-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-x-4",
-                    missing && "border-2 border-destructive bg-destructive/5",
+                    (missing || blocked) && "border-2 border-destructive bg-destructive/5",
                   )}
                 >
                   <div className="flex min-w-0 items-baseline gap-2">
@@ -291,6 +298,11 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                       </span>
                       <span className="text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
                       {missing && <span className="text-xs font-medium text-destructive">{t("unmarkedRow")}</span>}
+                      {blocked && (
+                        <span className="text-xs font-medium text-destructive" data-testid="attendance-makeup-blocked-row">
+                          {t("makeupMoved.row")}
+                        </span>
+                      )}
                     </span>
                   </div>
                   <div role="radiogroup" aria-labelledby={`${ids}-name-${i}`} aria-required className="grid grid-cols-4 gap-1.5 md:w-[34rem]">
@@ -374,15 +386,15 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
         )}
         {error && (
           <div role="alert" className="flex flex-col gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" data-testid="attendance-error">
-            <p>
+            <div>
               {error.kind === "retry"
                 ? t("saveFailed")
                 : error.kind === "reloaded"
                   ? t("staleReloaded")
                   : error.kind === "reload"
                     ? t("rosterChanged")
-                    : errorMessage(error.error)}
-            </p>
+                    : errorText(error.error)}
+            </div>
             {(error.kind === "reload" || error.kind === "refresh") && (
               <Button
                 type="button"
@@ -418,10 +430,26 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
         onOpenChange={setReasonOpen}
         pending={pending}
         changes={changed.map((id) => ({ id, name: names.get(id) ?? "", from: stored.get(id)!.status, to: marks.get(id)!.status! }))}
-        error={error?.kind === "message" ? errorMessage(error.error) : null}
+        error={error?.kind === "message" ? errorText(error.error) : null}
         onConfirm={(code) => send(code)}
       />
     </div>
+  );
+}
+
+/** The refusal naming the student whose make-up was booked into another lesson (#422 item 6). Text only. */
+function MakeupMovedMessage({ name }: { name: string }) {
+  const t = useTranslations("attendance.makeupMoved");
+  return (
+    <span className="flex flex-col gap-2" data-testid="attendance-makeup-moved">
+      <strong>{t("title")}</strong>
+      <span>{t("body", { name })}</span>
+      <ul className="list-disc pl-5">
+        <li>{t("fix1", { name })}</li>
+        <li>{t("fix2", { name })}</li>
+      </ul>
+      <span className="text-xs">{t("taught", { name })}</span>
+    </span>
   );
 }
 
@@ -437,7 +465,7 @@ function ReasonDialog({
   onOpenChange: (open: boolean) => void;
   pending: boolean;
   changes: { id: string; name: string; from: AttendanceStatus; to: AttendanceStatus }[];
-  error: string | null;
+  error: React.ReactNode;
   onConfirm: (code: OverrideReasonCode) => void;
 }) {
   const t = useTranslations("attendance");
@@ -500,9 +528,9 @@ function ReasonDialog({
             )}
           </div>
           {error && (
-            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+            <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
               {error}
-            </p>
+            </div>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" className="h-touch md:h-10" onClick={() => onOpenChange(false)} disabled={pending}>
