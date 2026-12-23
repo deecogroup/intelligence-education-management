@@ -753,7 +753,7 @@ async function loadRestore(
   opts: { now: Date; ignoreHolidayId?: string; only?: readonly string[] },
 ): Promise<{ timeZone: string; eligible: Candidate[]; skipped: { id: string; reason: SkipReason }[] }> {
   const b = await boundsOf(tx, ctx, scope);
-  const rows = await tx
+  const all = await tx
     .select({
       cancelledId: classSession.id,
       classId: classSession.classId,
@@ -767,6 +767,7 @@ async function loadRestore(
       className: schoolClass.name,
       classStatus: schoolClass.status,
       cancelChangeId: scheduleChange.id,
+      cancelSeq: scheduleChange.seq,
     })
     .from(classSession)
     .innerJoin(schoolClass, and(eq(schoolClass.tenantId, classSession.tenantId), eq(schoolClass.id, classSession.classId)))
@@ -791,9 +792,22 @@ async function loadRestore(
       ),
     )
     .orderBy(asc(schoolClass.code), asc(schoolClass.id), asc(classSession.startsAt));
+  // One offer per class and start time: closing, re-planning, removing and restoring the same day
+  // twice leaves several cancelled sessions at one start, and only one can come back (unique
+  // class + start). The latest cancel (by its change order) is the one offered; the older ones are
+  // "already_back" once it is restored. Computed over the rows read, so an `only` list holding just
+  // an older id still restores that one.
+  const newest = new Map<string, (typeof all)[number]>();
+  for (const r of all) {
+    const k = `${r.classId}|${r.startsAt.getTime()}`;
+    const m = newest.get(k);
+    if (!m || r.cancelSeq > m.cancelSeq) newest.set(k, r);
+  }
+  const rows = all.filter((r) => newest.get(`${r.classId}|${r.startsAt.getTime()}`) === r);
   const skipped: { id: string; reason: SkipReason }[] = [];
   if (opts.only) {
-    const seen = new Set(rows.map((r) => r.cancelledId));
+    for (const r of all) if (!rows.includes(r)) skipped.push({ id: r.cancelledId, reason: "already_back" });
+    const seen = new Set(all.map((r) => r.cancelledId));
     for (const id of opts.only) if (!seen.has(id)) skipped.push({ id, reason: "not_affected" });
   }
   if (rows.length === 0) return { timeZone: b.timeZone, eligible: [], skipped };
