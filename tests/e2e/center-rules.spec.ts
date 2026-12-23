@@ -140,6 +140,8 @@ test("owner changes a value, sees it saved with an audit entry, then goes back t
   baseURL,
 }, info) => {
   const m = mine(info);
+  // The seed may already store this key (version 1); start from the default so the save is version 1.
+  await clearSettings(A, [m.key]);
   const since = new Date(Date.now() - 1000);
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
