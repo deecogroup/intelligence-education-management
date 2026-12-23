@@ -397,14 +397,14 @@ describe("an enrolment is finished or cancelled only with its roster places clos
             await sp`update class_enrolment set left_on = current_date + 30 where id = ${p.ce}`;
             await sp`update enrolment set status = 'finished', end_date = current_date + 20 where id = ${p.e}`;
           }),
-          onTime: await run(tx, async (sp) => {
-            await sp`update class_enrolment set left_on = current_date + 20 where id = ${p.ce}`;
-            await sp`update enrolment set status = 'finished', end_date = current_date + 20 where id = ${p.e}`;
-          }),
           // Changed back within the transaction (the owner role only, 0165): judged as it is at the check.
           cancelThenActive: await run(tx, async (sp) => {
             await sp`update enrolment set status = 'cancelled' where id = ${p.e}`;
             await sp`update enrolment set status = 'active' where id = ${p.e}`;
+          }),
+          onTime: await run(tx, async (sp) => {
+            await sp`update class_enrolment set left_on = current_date + 20 where id = ${p.ce}`;
+            await sp`update enrolment set status = 'finished', end_date = current_date + 20 where id = ${p.e}`;
           }),
           // The refund and transfer path: status, end date and places in one function.
           enrolmentEnd: await run(tx, (sp) => sp`select app_enrolment_end(${p2.e}::uuid, current_date + 7)`),
@@ -416,7 +416,7 @@ describe("an enrolment is finished or cancelled only with its roster places clos
     } finally {
       await pg.end({ timeout: 5 });
     }
-    expect(out).toEqual({ lateLeft: "23514:enrolment_roster_open", onTime: "ok", cancelThenActive: "ok", enrolmentEnd: "ok" });
+    expect(out).toEqual({ lateLeft: "23514:enrolment_roster_open", cancelThenActive: "ok", onTime: "ok", enrolmentEnd: "ok" });
   });
 });
 
