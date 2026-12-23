@@ -12,8 +12,7 @@
 // passwords, example.com, placeholders) are allowed; see ALLOW_VALUE below. Extend the allowlist
 // here, in review, never by weakening a rule.
 import { spawn, execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { createInterface } from "node:readline";
+import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 /** @type {{ id: string, re: RegExp, group?: number }[]} */
@@ -120,8 +119,10 @@ function scanTree(findings) {
     let text;
     try {
       text = readFileSync(file, "utf8");
-    } catch {
-      continue; // deleted or unreadable
+    } catch (e) {
+      // Deleted but still in the index, or a directory (submodule, linked folder). Anything else fails the scan.
+      if (e.code === "ENOENT" || e.code === "EISDIR") continue;
+      throw e;
     }
     if (text.includes("\0")) continue;
     text.split("\n").forEach((line, i) => {
@@ -131,28 +132,43 @@ function scanTree(findings) {
   return files.length;
 }
 
+/** Split on \n only: readline also splits on a lone \r and U+2028, and the rest of such a line would lose its "+". */
+async function* linesOf(stream) {
+  stream.setEncoding("utf8");
+  let rest = "";
+  for await (const chunk of stream) {
+    const parts = (rest + chunk).split("\n");
+    rest = parts.pop() ?? "";
+    yield* parts;
+  }
+  if (rest) yield rest;
+}
+
+/** Fixed output format whatever the git config says; quotePath off so accented file names stay readable. */
+const LOG_ARGS = ["-c", "core.quotePath=false", "log", "--all", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "--diff-merges=first-parent", "-p", "-U0", "--format=%x00%H"];
+
 async function scanHistory(findings) {
   const commits = new Set();
-  const child = spawn("git", ["log", "--all", "--no-color", "--no-ext-diff", "--no-renames", "--diff-merges=first-parent", "-p", "-U0", "--format=%x00%H"], { stdio: ["ignore", "pipe", "inherit"] });
+  const child = spawn("git", LOG_ARGS, { stdio: ["ignore", "pipe", "inherit"] });
   // Fail closed: an incomplete history read must never be reported as clean.
   const closed = new Promise((resolve, reject) => {
     child.on("error", reject);
     child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`git log failed (exit ${code}), history not scanned`))));
   });
   closed.catch(() => {}); // awaited below, after the output is read
-  const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
   let commit = "";
   let file = "";
   let lineNo = 0;
   const seen = new Set();
-  for await (const raw of rl) {
+  for await (const raw of linesOf(child.stdout)) {
     if (raw.startsWith("\0")) {
       commit = raw.slice(1, 13);
       commits.add(commit);
       continue;
     }
     if (raw.startsWith("diff --git ")) {
-      file = raw.split(" b/").pop() ?? "";
+      // Names with a quote, backslash or control character are still quoted by git.
+      file = (raw.split(/ "?b\//).pop() ?? "").replace(/"$/, "");
       for (const f of checkFileName(file)) {
         const key = `${f.rule}|${file}|${commit}`;
         if (!seen.has(key)) {
@@ -201,7 +217,8 @@ export async function main(argv) {
   return findings.length ? 1 : 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// realpath: in a symlinked checkout the two would differ and the scan would exit 0 without running.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).then(
     (c) => process.exit(c),
     (e) => {
