@@ -1,5 +1,7 @@
 // "Cash collected, refunds, transfers and pauses" report (issue #167) end to end as the APP role
-// with fake data. Every case runs in a rolled-back transaction; nothing is committed.
+// with fake data. Every case runs in a rolled-back transaction, except the #594 block at the end:
+// it commits a few payments (with their students, enrolments and prices) through a second connection
+// and removes every committed row again over the owner connection when the file is done.
 // * Who (AC5): owner, branch manager and accountant of the named branches; sales, HR and teachers
 //   ForbiddenError before any query; a manager naming another branch is refused.
 // * Cash (AC1, AC4): per month, branch and method equals an independent sum of the payment rows
@@ -11,6 +13,7 @@
 import { randomUUID } from "node:crypto";
 import { strFromU8, unzipSync } from "fflate";
 import { sql } from "drizzle-orm";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
@@ -349,6 +352,51 @@ describe("cash report under a concurrent payment (#594)", () => {
   const MONTH = "2025-06";
   const owner = ctx("owner");
   const q = { branchIds: [B1], from: MONTH, to: MONTH };
+  const committedStudents: string[] = [];
+  let counters: { branch_id: string; year: number; next_number: number }[] = [];
+  const ownerSql = () => postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+  const FORCED = ["commission_accrual_job", "receipt", "payment", "receipt_counter", "enrolment_price", "enrolment", "student"];
+
+  beforeAll(async () => {
+    const s = ownerSql();
+    try {
+      counters = await s`select branch_id::text as branch_id, year, next_number from receipt_counter where tenant_id = ${A.id}`.then((r) => r.map((x) => ({ branch_id: x.branch_id as string, year: x.year as number, next_number: x.next_number as number })));
+    } finally {
+      await s.end({ timeout: 5 });
+    }
+  });
+
+  /** Removes every row the committed payments created, then puts the receipt counters back as they were. */
+  afterAll(async () => {
+    const s = ownerSql();
+    try {
+      await s.begin(async (tx) => {
+        for (const t of FORCED) await tx.unsafe(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`);
+        if (committedStudents.length > 0) {
+          const ids = committedStudents;
+          const enr = (await tx`select id from enrolment where student_id in ${tx(ids)}`).map((x) => x.id as string);
+          const pay = enr.length ? (await tx`select id from payment where enrolment_id in ${tx(enr)}`).map((x) => x.id as string) : [];
+          if (pay.length > 0) {
+            await tx`delete from commission_accrual_job where payment_id in ${tx(pay)}`;
+            await tx`delete from receipt where payment_id in ${tx(pay)}`;
+            await tx`delete from payment where id in ${tx(pay)}`;
+          }
+          if (enr.length > 0) {
+            await tx`delete from enrolment_price where enrolment_id in ${tx(enr)}`;
+            await tx`delete from enrolment where id in ${tx(enr)}`;
+          }
+          await tx`delete from student where id in ${tx(ids)}`;
+        }
+        const keep = counters.map((c) => `('${c.branch_id}'::uuid, ${c.year})`);
+        await tx.unsafe(`delete from receipt_counter where tenant_id = '${A.id}' ${keep.length ? `and (branch_id, year) not in (${keep.join(",")})` : ""}`);
+        for (const c of counters) await tx`update receipt_counter set next_number = ${c.next_number} where tenant_id = ${A.id} and branch_id = ${c.branch_id} and year = ${c.year}`;
+        for (const t of FORCED) await tx.unsafe(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`);
+      });
+    } finally {
+      await s.end({ timeout: 5 });
+    }
+  });
+
   const bySum = (r: { byCourse: { amountVnd: number }[] }) => r.byCourse.reduce((n, c) => n + c.amountVnd, 0);
 
   async function commitPayment(amount: number, at: string) {
@@ -356,6 +404,7 @@ describe("cash report under a concurrent payment (#594)", () => {
       owner,
       async (tx) => {
         const e = await enrol(tx, B1);
+        committedStudents.push(e.studentId);
         await pay(tx, e.enrolmentId, amount, "cash", at);
       },
       app.db,
@@ -396,11 +445,19 @@ describe("cash report under a concurrent payment (#594)", () => {
         const first = await getCashTotals(tx, owner, q);
         await commitPayment(2_000_000, "2025-06-12T09:00:00+07:00");
         const file = await buildCashFile(tx, owner, q, labels);
-        return { ...r, first: first.total.collectedVnd, file: file.bytes.length };
+        const entries = await rows<{ branch_id: string; data: Record<string, unknown> }>(tx, sql`select branch_id::text as branch_id, data from audit_log where action = 'finance_report.exported' and data->>'report' = 'cash_collected' and data->>'month' = ${MONTH} and branch_id = ${B1}`);
+        return { ...r, first: first.total.collectedVnd, bytes: file.bytes, entries };
       },
       app.db,
     );
     expect(out).toMatchObject({ iso: "repeatable read", ro: "off", tenant: A.id });
-    expect(out.file).toBeGreaterThan(0);
+    // The file holds the snapshot's figure (taken before the payment that committed meanwhile), to the dong.
+    const sheet1 = strFromU8(unzipSync(out.bytes)["xl/worksheets/sheet1.xml"]);
+    expect(sheet1).toContain(`<v>${out.first}</v>`);
+    expect(sheet1).not.toContain(`<v>${out.first + 2_000_000}</v>`);
+    // The export's audit row was written in the same write transaction, and it carries no amounts.
+    expect(out.entries).toHaveLength(1);
+    expect(out.entries[0].data).toMatchObject({ report: "cash_collected", month: MONTH, toMonth: MONTH });
+    expect(Object.keys(out.entries[0].data).some((k) => /vnd/i.test(k))).toBe(false);
   });
 });
