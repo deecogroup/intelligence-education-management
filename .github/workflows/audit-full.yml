@@ -31,7 +31,7 @@ jobs:
           {
             echo "## pnpm audit (all dependencies, moderate and above)"
             echo
-            if [ "$status" -eq 0 ]; then echo "No advisories found."; else echo "Advisories found (exit code $status). Known: S-2 in docs/runbooks/security-review.md."; fi
+            if [ "$status" -eq 0 ]; then echo "No advisories found."; else echo "Audit exited with code $status (advisories or a registry error). One advisory is known: S-2 in docs/runbooks/security-review.md."; fi
             echo
             echo '```'
             cat audit.txt
