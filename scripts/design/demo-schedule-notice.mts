@@ -181,11 +181,12 @@ const tag = (after: boolean) => `<span class="wa-tag${after ? " after" : ""}">${
 type Kind = "move" | "cancel";
 
 function sessionsBehind(ctx: Ctx, six: "scheduled" | "moved" | "cancelled" = "scheduled"): string {
-  const rows: { n: number; when: string; s: "scheduled" | "moved" | "cancelled" }[] = [
+  const data: { n: number; when: string; s: "scheduled" | "moved" | "cancelled" }[] = [
     { n: 5, when: "09/12/2026, 18:00", s: "scheduled" as const },
     { n: 6, when: six === "moved" ? "20/12/2026, 18:00" : "14/12/2026, 18:00", s: six },
     { n: 7, when: "16/12/2026, 18:00", s: "scheduled" as const },
-  ]
+  ];
+  const rows = data
     .map(
       (r) => `<li class="sn-session"><span class="who">${esc(fmt(COPY.sessionRow, { n: r.n, when: r.when }))}</span><span class="chip chip-none">${esc(COPY.sessionStatus[r.s])}</span>
 ${r.s === "scheduled" ? `<span class="acts"><a class="btn btn-sm" href="${self(ctx)}">${esc(COPY.move)}</a><a class="btn btn-sm" href="${self(ctx)}">${esc(COPY.cancel)}</a></span>` : ""}</li>`,
