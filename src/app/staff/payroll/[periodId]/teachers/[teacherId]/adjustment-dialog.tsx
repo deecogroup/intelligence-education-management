@@ -155,6 +155,7 @@ export function AdjustmentDialog({ periodId, teacherId, branches, correctable = 
               onValueChange={(v) => {
                 setBranchId(v);
                 setLineId("");
+                setFieldErrors((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== "correctsLineId")));
               }}
             >
               <SelectTrigger id={`${ids}-branch`} data-testid="adjustment-branch" aria-invalid={fe("branchId") ? true : undefined} aria-describedby={errId("branchId")}>

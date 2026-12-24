@@ -8426,8 +8426,10 @@ Journal idx 134, tag `0169_pay_statement_line_version` (`when` 1798400000000, af
 `correctsLineId`: a line (session or adjustment) of an **approved** statement of the same teacher and
 branch in an **earlier** period. Anything else, a line the caller cannot read included, answers
 `pay_statement.correction_invalid` (422), as does 23514 `pay_statement_line_correction`. The
-adjustment's audit entry carries the id. The "Thêm thưởng / khấu trừ" dialog does not offer it yet:
-choosing the line is a new control, shown to the owner in the demo first.
+adjustment's audit entry carries the id. The "Thêm thưởng / khấu trừ" dialog offers the
+line through `listCorrectableLines` (`review.ts`): `write teacher_pay`, only the branches the caller
+writes pay at, approved statements of that teacher in periods starting earlier, newest period first,
+300 lines at most. Ticked without a chosen line, the dialog refuses to save.
 
 **`/teacher/pay` for office roles (#317 AC2).** Owner, branch managers, accountants and HR without a
 linked teacher profile get the not-a-teacher state with a link to `/staff/payroll`, which all four
