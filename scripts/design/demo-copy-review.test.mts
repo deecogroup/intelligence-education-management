@@ -7,7 +7,14 @@ import { DESIGN_ONLY_PAGES } from "./demo-routes.mts";
 const overrides: { key: string; before: string; after: string }[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../docs/design/copy-review-188.overrides.json"), "utf8"));
 const SIBLING = "promotions.form.kindHints.sibling";
 const groups: { rows: { keys: string[] }[] }[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "demo/copy-review-188.rows.json"), "utf8"));
-const html = copyReviewDemoPages("/repo")[`${COPY_REVIEW_DEMO_DIR}/index.html`];
+const fullHtml = copyReviewDemoPages("/repo")[`${COPY_REVIEW_DEMO_DIR}/index.html`];
+// The #188 part of the page: without the round 2 strip and without the round 2 section (which says plainly "not in the app yet").
+const html = fullHtml.replace(/<div class="cr-strip cr-strip-p2">[\s\S]*?<\/div>/, "").slice(0, fullHtml.indexOf('<section class="cr-slice cr-p2"')).replace('<li><a href="#p2">Đợt 2 (#616): chờ chủ trung tâm duyệt</a></li>', "");
+const p2Html = fullHtml.slice(fullHtml.indexOf('<section class="cr-slice cr-p2"'));
+const vi: Record<string, unknown> = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../messages/vi.json"), "utf8"));
+const viGet = (key: string) => key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], vi);
+const overrides616: { key: string; before: string; after: string }[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../docs/design/copy-review-616.overrides.json"), "utf8"));
+const p2: { groups: { title: string; rows: { keys: string[] }[] }[]; codeChanges: unknown[]; docRows: { file: string; where: string; before: string; after: string }[] } = JSON.parse(readFileSync(path.join(import.meta.dirname, "demo/copy-review-616.rows.json"), "utf8"));
 const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&#64;/g, "@").replace(/&amp;/g, "&");
 const text = unescape(html.replace(/<\/?(del|ins)>/g, ""));
 
@@ -92,5 +99,77 @@ describe("copy review demo page (#188)", () => {
       b: ["Trung tâm tạm ", "ngưng ", "hoạt động"],
       a: ["Trung tâm tạm ", "ngừng ", "hoạt động"],
     });
+  });
+});
+
+describe("round 2 section on the copy review page (#616): proposals, not in the app", () => {
+  const p2Text = unescape(p2Html.replace(/<\/?(del|ins)>/g, ""));
+  const p2Keys = p2.groups.flatMap((g) => g.rows.flatMap((r) => r.keys));
+
+  it("is labelled as waiting for the owner and says plainly that it is not in the app yet", () => {
+    expect(p2Html).toContain("Đợt 2 (#616): chờ chủ trung tâm duyệt");
+    expect(p2Html).toContain("CHƯA có trong ứng dụng");
+    expect(fullHtml).toContain('class="cr-strip cr-strip-p2"');
+    expect(fullHtml).toContain('href="#p2"');
+  });
+
+  it("each string key is in exactly one row, exists in messages/vi.json, and the before text matches it exactly", () => {
+    expect(p2Keys.length).toBe(overrides616.length);
+    expect(new Set(p2Keys).size).toBe(p2Keys.length);
+    expect(new Set(p2Keys)).toEqual(new Set(overrides616.map((o) => o.key)));
+    for (const o of overrides616) {
+      expect(viGet(o.key), o.key).toBe(o.before);
+      expect(o.after, o.key).not.toBe(o.before);
+    }
+  });
+
+  it("does not touch the #188 rows or the open question 5 string", () => {
+    const ids188 = new Set(overrides.map((o) => o.key));
+    for (const k of p2Keys) expect(ids188.has(k), k).toBe(false);
+    expect(p2Keys).not.toContain(SIBLING);
+    expect(p2Html).not.toContain(SIBLING);
+  });
+
+  it("shows every key with its before and after, and every group, code note and doc row", () => {
+    for (const o of overrides616) {
+      expect(p2Text, o.key).toContain(`<code>${o.key}</code>`);
+      expect(p2Text, o.key).toContain(o.before);
+      expect(p2Text, o.key).toContain(o.after);
+    }
+    for (const g of p2.groups) expect(p2Text).toContain(g.title);
+    for (const d of p2.docRows) {
+      expect(p2Text).toContain(d.file);
+      expect(p2Text).toContain(d.before);
+      expect(p2Text).toContain(d.after);
+    }
+    expect((p2Html.match(/<h3 id="p2-code"/g) ?? []).length).toBe(1);
+    expect(p2.codeChanges.length).toBeGreaterThan(0);
+  });
+
+  it("applies the agreed rules to the proposed text", () => {
+    const of = (prefix: string) => overrides616.filter((o) => o.key.endsWith(prefix));
+    expect(of("currentMonthOpen").length).toBe(6);
+    for (const o of of("currentMonthOpen")) expect(o.after).toBe("Tháng này chưa kết thúc");
+    for (const o of overrides616.filter((x) => /branchProblem$|filters\.problem$/.test(x.key))) {
+      expect(o.after).toContain("địa chỉ trang");
+      expect(o.after).not.toMatch(/đường dẫn|liên kết/);
+    }
+    for (const o of overrides616) {
+      expect(o.after, o.key).not.toMatch(/ \*$/); // no asterisk on a label
+      if (/Hãy|hãy/.test(o.before) && !o.key.includes("branchProblem")) expect(o.after, o.key).not.toMatch(/(^|[^\p{L}])[Hh]ãy/u);
+    }
+  });
+
+  it("keeps docs and demo rows apart from app strings, with the pay-rate scope and old revenue label rows", () => {
+    expect(p2Html).toContain("không phải chữ hiển thị trong ứng dụng");
+    const scope = p2.docRows.find((d) => d.where === "payRateScope");
+    expect(scope?.after).toContain("Trình độ");
+    expect(scope?.after).not.toContain("Cấp độ");
+    expect(p2.docRows.some((d) => d.file.endsWith("demo-owner-alerts.mts") && d.after === "Doanh thu đã ghi nhận")).toBe(true);
+  });
+
+  it("passes the demo safety scan shapes: no e-mail address, no phone number", () => {
+    expect(fullHtml).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/);
+    expect(fullHtml).not.toMatch(/(?<![\w.,+\-/])(?:\+84[\s.-]?\d{2,3}|0\d{2,3})(?:[\s.-]?\d{3}[\s.-]?\d{3,4})(?![\w.,])/);
   });
 });

@@ -1,0 +1,242 @@
+{
+ "groups": [
+  {
+   "title": "1. Tháng này chưa kết thúc",
+   "rows": [
+    {
+     "keys": [
+      "studentReport.charts.currentMonthOpen",
+      "commission.charts.currentMonthOpen",
+      "usage.kpi.currentMonthOpen",
+      "ownerOverview.money.currentMonthOpen",
+      "ownerOverview.students.currentMonthOpen",
+      "ownerOverview.teaching.currentMonthOpen"
+     ],
+     "reason": "Same label as the keys already changed in #188 (reportDashboard, earnedOutstanding, salesDashboard, payCommissionReport, cashReport, promotionReport): \"Tháng này\" reads shorter and warmer than \"Tháng hiện tại\". usage.table.currentMonthOpen (\"chưa kết thúc\") is a short table suffix and is left as it is."
+    }
+   ]
+  },
+  {
+   "title": "2. Chi nhánh trong địa chỉ trang không hợp lệ",
+   "rows": [
+    {
+     "keys": [
+      "promotionReport.filters.branchProblem",
+      "studentReport.filters.branchProblem",
+      "renewals.filters.branchProblem",
+      "ownerOverview.money.filters.branchProblem",
+      "ownerOverview.students.filters.branchProblem",
+      "ownerOverview.compare.filters.branchProblem"
+     ],
+     "reason": "Same fix as the seven branchProblem keys already changed in #188: \"đường dẫn\" becomes \"địa chỉ trang\" (glossary portalLink: say \"liên kết\" for a sent link; for the page address in the browser use \"địa chỉ trang\", as in notFound.description). \"Hãy chọn chi nhánh trong bộ lọc.\" is a soft hint and keeps \"Hãy\"."
+    },
+    {
+     "keys": [
+      "ownerOverview.teaching.filters.branchProblem"
+     ],
+     "reason": "Same sentence, but this one says \"liên kết\" (a sent link, per the glossary) while it means the page address. Not in the issue's list of \"đường dẫn\" keys; added so the whole family reads the same."
+    },
+    {
+     "keys": [
+      "messageLog.filters.branchProblem"
+     ],
+     "reason": "Related key that still says \"đường dẫn\". Only the wording changes; the sentence has no \"Hãy\" and says the filter was not applied."
+    },
+    {
+     "keys": [
+      "auditLog.filters.problem"
+     ],
+     "reason": "Related key that still says \"đường dẫn\" (a filter value in the page address)."
+    }
+   ]
+  },
+  {
+   "title": "3. “Hãy” thành “Vui lòng” trong thông báo chặn người dùng",
+   "rows": [
+    {
+     "keys": [
+      "errors.students.consent_scope_required",
+      "errors.students.consent_note_required",
+      "errors.students.consent_guardian_required",
+      "errors.students.last_guardian",
+      "errors.absences.in_past",
+      "errors.syllabus.lesson_taught"
+     ],
+     "reason": "Copy guidelines: \"Vui lòng\" for requests and instructions after an error; \"Hãy\" only for soft hints. This message blocks the user (the action was refused or cannot continue), so it takes \"Vui lòng\". (students, absences, syllabus)"
+    },
+    {
+     "keys": [
+      "errors.auth.forbidden",
+      "errors.import.lessons_taught",
+      "errors.trials.lead_closed",
+      "errors.enrolments.override_with_promotions",
+      "errors.leads.enrolled_automatic",
+      "errors.placement_tests.lead_closed",
+      "errors.placement_tests.has_result",
+      "promotions.confirm.deleteUsed"
+     ],
+     "reason": "Copy guidelines: \"Vui lòng\" for requests and instructions after an error; \"Hãy\" only for soft hints. This message blocks the user (the action was refused or cannot continue), so it takes \"Vui lòng\". (permissions, enrolment, leads, promotions)"
+    },
+    {
+     "keys": [
+      "errors.lesson_report.carry_over_required",
+      "lessonReport.noLesson",
+      "lessonReport.saveFailed",
+      "lessonReport.exercises.noNextSession",
+      "centerRules.textOverLimit",
+      "tuitionLedger.filters.dateProblem"
+     ],
+     "reason": "Copy guidelines: \"Vui lòng\" for requests and instructions after an error; \"Hãy\" only for soft hints. This message blocks the user (the action was refused or cannot continue), so it takes \"Vui lòng\". lessonReport.saveFailed also matches the system-error pattern in the copy guidelines (\"Chưa lưu được. Vui lòng thử lại.\")."
+    },
+    {
+     "keys": [
+      "errors.payroll.period_has_drafts",
+      "errors.pay_statement.unpriced",
+      "errors.pay_statement.needs_recalculation",
+      "errors.pay_statement.adjustment_invalid",
+      "payroll.statement.unpricedWarning",
+      "payroll.approve.blocked",
+      "substitutes.confirm.unpricedAsk",
+      "commissionRules.form.previewNeedsSample"
+     ],
+     "reason": "Copy guidelines: \"Vui lòng\" for requests and instructions after an error; \"Hãy\" only for soft hints. This message blocks the user (the action was refused or cannot continue), so it takes \"Vui lòng\". (pay and commission)"
+    },
+    {
+     "keys": [
+      "errors.template.unknown_param",
+      "errors.template.too_long",
+      "errors.template.link_in_sms",
+      "import.check.summary.overLimit",
+      "import.check.problems.studentNotFound",
+      "import.check.problems.studentAmbiguous",
+      "import.check.problems.courseAmbiguous"
+     ],
+     "reason": "Copy guidelines: \"Vui lòng\" for requests and instructions after an error; \"Hãy\" only for soft hints. This message blocks the user (the action was refused or cannot continue), so it takes \"Vui lòng\". (message templates and import checks that stop the import)"
+    },
+    {
+     "keys": [
+      "errors.record_merge.branch_mismatch",
+      "errors.record_merge.same_class",
+      "errors.record_merge.both_referred",
+      "errors.record_merge.other_branch_rows",
+      "errors.record_merge.record_merged",
+      "recordMerge.conflicts.student.branch_mismatch",
+      "recordMerge.conflicts.student.same_class",
+      "recordMerge.conflicts.student.both_referred",
+      "recordMerge.conflicts.student.other_branch_rows",
+      "recordMerge.conflicts.guardian.other_branch_rows",
+      "recordMerge.conflicts.guardian.phone"
+     ],
+     "reason": "Copy guidelines: \"Vui lòng\" for requests and instructions after an error; \"Hãy\" only for soft hints. This message blocks the user (the action was refused or cannot continue), so it takes \"Vui lòng\". (record merge conflicts)"
+    },
+    {
+     "keys": [
+      "payments.voidDialog.forbidden",
+      "payments.correctDialog.forbidden",
+      "refunds.leave.askManager",
+      "ownerOverview.teachingList.problem"
+     ],
+     "reason": "Copy guidelines: \"Vui lòng\" for requests and instructions after an error; \"Hãy\" only for soft hints. This message blocks the user (the action was refused or cannot continue), so it takes \"Vui lòng\". (the user is not allowed, or the link is invalid, so the next step is a request)"
+    }
+   ]
+  },
+  {
+   "title": "4. Ô bắt buộc: bỏ dấu *, ô không bắt buộc ghi rõ",
+   "rows": [
+    {
+     "keys": [
+      "teachers.form.fullName",
+      "teachers.form.homeBranch",
+      "teachers.form.branches",
+      "teachers.form.employment",
+      "renewals.lost.reason",
+      "renewals.lost.noteRequired",
+      "renewals.link.enrolment"
+     ],
+     "reason": "Copy guidelines (owner answer to question 3): optional fields carry \"(không bắt buộc)\"; required fields carry no mark and no *. These strings include the * themselves, so dropping it is a pure copy change."
+    },
+    {
+     "keys": [
+      "teachers.form.displayName",
+      "teachers.form.levels",
+      "teachers.form.user",
+      "renewals.lost.note"
+     ],
+     "reason": "Once the * is gone from the required fields, the optional ones must say so. These four are optional in the form (blank is accepted), so they get the mark."
+    },
+    {
+     "keys": [
+      "teachers.form.description"
+     ],
+     "reason": "The sentence explains the * that is being dropped; the new one explains the optional mark instead."
+    }
+   ]
+  }
+ ],
+ "codeChanges": [
+  {
+   "file": "src/components/assessments/sheet-form-dialog.tsx",
+   "what": "Four labels (form.kind, form.assessedOn, form.maxScore, form.scale) append \" *\" in the component, not in the string.",
+   "fix": "Remove the \" *\"; no string change."
+  },
+  {
+   "file": "src/app/staff/payroll/[periodId]/teachers/[teacherId]/adjustment-dialog.tsx",
+   "what": "The label of the correction select renders <span aria-hidden>*</span> after payroll.adjust.correction.label.",
+   "fix": "Remove the span; no string change."
+  },
+  {
+   "file": "src/app/portal/(app)/absence/absence-form.tsx",
+   "what": "The reason legend and the shared field wrapper render <span aria-hidden>*</span> plus a screen-reader-only \"required\" text for required fields.",
+   "fix": "Remove the visible * and the screen-reader text, keep aria-required or required on the control, and add \"(không bắt buộc)\" to the optional fields of this form."
+  },
+  {
+   "file": "all forms",
+   "what": "Required fields marked with the HTML required attribute keep it (assistive technology still announces them).",
+   "fix": "Check for optional fields in these forms that have no \"(không bắt buộc)\" yet when the builder applies this."
+  }
+ ],
+ "docRows": [
+  {
+   "file": "docs/content/glossary.md",
+   "where": "payRateScope",
+   "before": "Chung / Cấp độ / Khóa học; \"Cấp độ {level}\"",
+   "after": "Chung / Trình độ / Khóa học; \"Trình độ {level}\"",
+   "reason": "The screens already say \"Trình độ {level}\" (payRates scope label) and the glossary row `level` forbids \"Cấp độ\"."
+  },
+  {
+   "file": "docs/content/glossary.md",
+   "where": "consentNote (example error)",
+   "before": "Hãy nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại.",
+   "after": "Vui lòng nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại.",
+   "reason": "Follows errors.students.consent_note_required in row 3."
+  },
+  {
+   "file": "docs/content/glossary.md",
+   "where": "moneyKpiShort",
+   "before": "Doanh thu ghi nhận · Tiền thu · Học phí thu trước · Công nợ · Quá hạn",
+   "after": "Doanh thu đã ghi nhận · Tiền thu · Học phí thu trước · Công nợ · Quá hạn",
+   "reason": "The app tile already reads \"Doanh thu đã ghi nhận\" (changed in #188, ownerOverview.money.kpi.earned); the glossary row still has the old short form. Question for the owner: the row says short labels have at most 3 words, and the full form has 4. Keep the 4-word label (as in the app) and relax the limit for this tile?"
+  },
+  {
+   "file": "docs/specs/reports.md",
+   "where": "lines 18, 27, 80 and 88 (unfinished-month marker)",
+   "before": "`Tháng hiện tại chưa kết thúc`",
+   "after": "`Tháng này chưa kết thúc`",
+   "reason": "Same label as row 1 (and as the reportDashboard.currentMonthOpen already in the app). The file has no \"Doanh thu ghi nhận\" today."
+  },
+  {
+   "file": "scripts/design/demo-pay-people.mts",
+   "where": "line 38, currentMonthOpen",
+   "before": "Tháng hiện tại chưa kết thúc",
+   "after": "Tháng này chưa kết thúc",
+   "reason": "Demo copy of the app label. The script has no \"Doanh thu ghi nhận\" today."
+  },
+  {
+   "file": "scripts/design/demo-owner-alerts.mts",
+   "where": "line 105, tiles",
+   "before": "Doanh thu ghi nhận",
+   "after": "Doanh thu đã ghi nhận",
+   "reason": "Demo tile label; the app says \"Doanh thu đã ghi nhận\" since #188."
+  }
+ ]
+}

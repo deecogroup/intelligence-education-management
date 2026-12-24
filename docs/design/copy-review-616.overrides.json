@@ -1,0 +1,387 @@
+[
+ {
+  "key": "studentReport.charts.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "commission.charts.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "usage.kpi.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "ownerOverview.money.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "ownerOverview.students.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "ownerOverview.teaching.currentMonthOpen",
+  "before": "Tháng hiện tại chưa kết thúc",
+  "after": "Tháng này chưa kết thúc"
+ },
+ {
+  "key": "promotionReport.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "studentReport.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "renewals.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "ownerOverview.money.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "ownerOverview.students.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "ownerOverview.compare.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "ownerOverview.teaching.filters.branchProblem",
+  "before": "Chi nhánh trong liên kết không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+ },
+ {
+  "key": "messageLog.filters.branchProblem",
+  "before": "Chi nhánh trong đường dẫn không hợp lệ nên bộ lọc chi nhánh không được áp dụng.",
+  "after": "Chi nhánh trong địa chỉ trang không hợp lệ nên bộ lọc chi nhánh không được áp dụng."
+ },
+ {
+  "key": "auditLog.filters.problem",
+  "before": "Có giá trị lọc trong đường dẫn không hợp lệ nên bộ lọc đó không được áp dụng.",
+  "after": "Có giá trị lọc trong địa chỉ trang không hợp lệ nên bộ lọc đó không được áp dụng."
+ },
+ {
+  "key": "errors.students.consent_scope_required",
+  "before": "Hãy chọn ít nhất một nội dung.",
+  "after": "Vui lòng chọn ít nhất một nội dung."
+ },
+ {
+  "key": "errors.students.consent_note_required",
+  "before": "Hãy nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại.",
+  "after": "Vui lòng nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."
+ },
+ {
+  "key": "errors.students.consent_guardian_required",
+  "before": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Hãy chọn phụ huynh.",
+  "after": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Vui lòng chọn phụ huynh."
+ },
+ {
+  "key": "errors.students.last_guardian",
+  "before": "Học viên chưa đủ 18 tuổi cần ít nhất một phụ huynh. Hãy thêm phụ huynh khác trước khi xóa.",
+  "after": "Học viên chưa đủ 18 tuổi cần ít nhất một phụ huynh. Vui lòng thêm phụ huynh khác trước khi xóa."
+ },
+ {
+  "key": "errors.absences.in_past",
+  "before": "Không ghi nhận vắng cho ngày đã qua. Hãy chọn từ hôm nay trở đi.",
+  "after": "Không ghi nhận vắng cho ngày đã qua. Vui lòng chọn từ hôm nay trở đi."
+ },
+ {
+  "key": "errors.syllabus.lesson_taught",
+  "before": "Có bài học đã được dạy nên không xóa được. Hãy giữ lại bài học đó.",
+  "after": "Có bài học đã được dạy nên không xóa được. Vui lòng giữ lại bài học đó."
+ },
+ {
+  "key": "errors.auth.forbidden",
+  "before": "Vai trò hoặc chi nhánh của bạn không được phép thực hiện thao tác này. Nếu cần, hãy liên hệ chủ trung tâm.",
+  "after": "Vai trò hoặc chi nhánh của bạn không được phép thực hiện thao tác này. Nếu cần, vui lòng liên hệ chủ trung tâm."
+ },
+ {
+  "key": "errors.import.lessons_taught",
+  "before": "Không thể thay thế chương trình học vì đã có buổi học được dạy theo chương trình học này. Hãy chọn thêm vào cuối.",
+  "after": "Không thể thay thế chương trình học vì đã có buổi học được dạy theo chương trình học này. Vui lòng chọn thêm vào cuối."
+ },
+ {
+  "key": "errors.trials.lead_closed",
+  "before": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt học thử được. Hãy mở lại trước khi đặt lịch.",
+  "after": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt học thử được. Vui lòng mở lại trước khi đặt lịch."
+ },
+ {
+  "key": "errors.enrolments.override_with_promotions",
+  "before": "Không dùng ưu đãi cùng lúc với học phí áp dụng tự nhập. Hãy bỏ chọn ưu đãi hoặc để trống học phí áp dụng.",
+  "after": "Không dùng ưu đãi cùng lúc với học phí áp dụng tự nhập. Vui lòng bỏ chọn ưu đãi hoặc để trống học phí áp dụng."
+ },
+ {
+  "key": "errors.leads.enrolled_automatic",
+  "before": "Học viên tiềm năng chuyển sang “Đã ghi danh” tự động khi được ghi danh vào khóa học. Hãy ghi danh cho học viên.",
+  "after": "Học viên tiềm năng chuyển sang “Đã ghi danh” tự động khi được ghi danh vào khóa học. Vui lòng ghi danh cho học viên."
+ },
+ {
+  "key": "errors.placement_tests.lead_closed",
+  "before": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt lịch kiểm tra đầu vào được. Hãy mở lại trước khi đặt lịch.",
+  "after": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt lịch kiểm tra đầu vào được. Vui lòng mở lại trước khi đặt lịch."
+ },
+ {
+  "key": "errors.placement_tests.has_result",
+  "before": "Bài kiểm tra đầu vào này đã có kết quả. Hãy xóa kết quả trước khi hủy lịch.",
+  "after": "Bài kiểm tra đầu vào này đã có kết quả. Vui lòng xóa kết quả trước khi hủy lịch."
+ },
+ {
+  "key": "promotions.confirm.deleteUsed",
+  "before": "Ưu đãi này đã được dùng nên không xóa được. Hãy chọn Ngừng áp dụng.",
+  "after": "Ưu đãi này đã được dùng nên không xóa được. Vui lòng chọn Ngừng áp dụng."
+ },
+ {
+  "key": "errors.lesson_report.carry_over_required",
+  "before": "Học chưa hết bài: hãy chọn phần chưa dạy hoặc ghi chú phần còn lại.",
+  "after": "Học chưa hết bài: vui lòng chọn phần chưa dạy hoặc ghi chú phần còn lại."
+ },
+ {
+  "key": "lessonReport.noLesson",
+  "before": "Buổi học này chưa gắn bài học trong chương trình học. Hãy nhập chủ đề bài học.",
+  "after": "Buổi học này chưa gắn bài học trong chương trình học. Vui lòng nhập chủ đề bài học."
+ },
+ {
+  "key": "lessonReport.saveFailed",
+  "before": "Chưa lưu được. Nội dung vẫn còn trên màn hình, hãy thử lại.",
+  "after": "Chưa lưu được. Nội dung vẫn còn trên màn hình, vui lòng thử lại."
+ },
+ {
+  "key": "lessonReport.exercises.noNextSession",
+  "before": "Lớp chưa có buổi học sau. Hãy chọn hạn nộp.",
+  "after": "Lớp chưa có buổi học sau. Vui lòng chọn hạn nộp."
+ },
+ {
+  "key": "centerRules.textOverLimit",
+  "before": "Vượt quá giới hạn, hãy rút gọn trước khi lưu.",
+  "after": "Vượt quá giới hạn, vui lòng rút gọn trước khi lưu."
+ },
+ {
+  "key": "tuitionLedger.filters.dateProblem",
+  "before": "Ngày không hợp lệ hoặc ngày bắt đầu sau ngày kết thúc. Hãy nhập theo dạng dd/mm/yyyy.",
+  "after": "Ngày không hợp lệ hoặc ngày bắt đầu sau ngày kết thúc. Vui lòng nhập theo dạng dd/mm/yyyy."
+ },
+ {
+  "key": "errors.payroll.period_has_drafts",
+  "before": "Kỳ lương còn phiếu lương nháp. Hãy duyệt hết các phiếu lương rồi duyệt kỳ lương.",
+  "after": "Kỳ lương còn phiếu lương nháp. Vui lòng duyệt hết các phiếu lương rồi duyệt kỳ lương."
+ },
+ {
+  "key": "errors.pay_statement.unpriced",
+  "before": "Phiếu lương còn buổi dạy chưa có đơn giá nên chưa duyệt được. Hãy thêm đơn giá dạy rồi tính lại.",
+  "after": "Phiếu lương còn buổi dạy chưa có đơn giá nên chưa duyệt được. Vui lòng thêm đơn giá dạy rồi tính lại."
+ },
+ {
+  "key": "errors.pay_statement.needs_recalculation",
+  "before": "Đơn giá hoặc buổi dạy đã thay đổi từ lần tính lương gần nhất. Hãy tính lại phiếu lương rồi duyệt.",
+  "after": "Đơn giá hoặc buổi dạy đã thay đổi từ lần tính lương gần nhất. Vui lòng tính lại phiếu lương rồi duyệt."
+ },
+ {
+  "key": "errors.pay_statement.adjustment_invalid",
+  "before": "Khoản thưởng hoặc khấu trừ không hợp lệ. Hãy nhập số tiền lớn hơn 0 và ghi chú lý do.",
+  "after": "Khoản thưởng hoặc khấu trừ không hợp lệ. Vui lòng nhập số tiền lớn hơn 0 và ghi chú lý do."
+ },
+ {
+  "key": "payroll.statement.unpricedWarning",
+  "before": "{count, plural, other {# buổi}} chưa có đơn giá nên chưa tính được tiền. Hãy thêm đơn giá dạy cho giáo viên rồi tính lại.",
+  "after": "{count, plural, other {# buổi}} chưa có đơn giá nên chưa tính được tiền. Vui lòng thêm đơn giá dạy cho giáo viên rồi tính lại."
+ },
+ {
+  "key": "payroll.approve.blocked",
+  "before": "Chưa duyệt được: còn buổi dạy chưa có đơn giá ở {branches}. Hãy thêm đơn giá dạy rồi tính lại.",
+  "after": "Chưa duyệt được: còn buổi dạy chưa có đơn giá ở {branches}. Vui lòng thêm đơn giá dạy rồi tính lại."
+ },
+ {
+  "key": "substitutes.confirm.unpricedAsk",
+  "before": "Hãy nhờ nhân sự hoặc chủ trung tâm thêm đơn giá dạy cho giáo viên này.",
+  "after": "Vui lòng nhờ nhân sự hoặc chủ trung tâm thêm đơn giá dạy cho giáo viên này."
+ },
+ {
+  "key": "commissionRules.form.previewNeedsSample",
+  "before": "Hãy nhập khoản thanh toán mẫu ở phần Xem thử hoa hồng bên dưới rồi thử lại.",
+  "after": "Vui lòng nhập khoản thanh toán mẫu ở phần Xem thử hoa hồng bên dưới rồi thử lại."
+ },
+ {
+  "key": "errors.template.unknown_param",
+  "before": "Có thông tin không dùng được cho loại tin này: {names}. Hãy xóa hoặc chọn thông tin trong danh sách.",
+  "after": "Có thông tin không dùng được cho loại tin này: {names}. Vui lòng xóa hoặc chọn thông tin trong danh sách."
+ },
+ {
+  "key": "errors.template.too_long",
+  "before": "Nội dung quá dài khi mọi thông tin ở độ dài lớn nhất ({used, number}/{limit, number}). Hãy rút ngắn.",
+  "after": "Nội dung quá dài khi mọi thông tin ở độ dài lớn nhất ({used, number}/{limit, number}). Vui lòng rút ngắn."
+ },
+ {
+  "key": "errors.template.link_in_sms",
+  "before": "SMS không chèn được liên kết đăng nhập. Hãy bỏ phần liên kết khỏi nội dung SMS.",
+  "after": "SMS không chèn được liên kết đăng nhập. Vui lòng bỏ phần liên kết khỏi nội dung SMS."
+ },
+ {
+  "key": "import.check.summary.overLimit",
+  "before": "Chương trình học có tối đa 300 bài học. Nếu thêm vào cuối, số bài học sẽ vượt giới hạn này: hãy bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có.",
+  "after": "Chương trình học có tối đa 300 bài học. Nếu thêm vào cuối, số bài học sẽ vượt giới hạn này: vui lòng bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có."
+ },
+ {
+  "key": "import.check.problems.studentNotFound",
+  "before": "Không tìm thấy học viên này ở chi nhánh (theo mã học viên, hoặc họ tên và số điện thoại phụ huynh). Hãy nhập học viên trước.",
+  "after": "Không tìm thấy học viên này ở chi nhánh (theo mã học viên, hoặc họ tên và số điện thoại phụ huynh). Vui lòng nhập học viên trước."
+ },
+ {
+  "key": "import.check.problems.studentAmbiguous",
+  "before": "Có nhiều học viên cùng họ tên và số điện thoại phụ huynh. Hãy ghi mã học viên vào file.",
+  "after": "Có nhiều học viên cùng họ tên và số điện thoại phụ huynh. Vui lòng ghi mã học viên vào file."
+ },
+ {
+  "key": "import.check.problems.courseAmbiguous",
+  "before": "Có nhiều khóa học tên “{value}”. Hãy đổi tên cho khác nhau trong danh mục Khóa học.",
+  "after": "Có nhiều khóa học tên “{value}”. Vui lòng đổi tên cho khác nhau trong danh mục Khóa học."
+ },
+ {
+  "key": "errors.record_merge.branch_mismatch",
+  "before": "Hai học viên thuộc hai chi nhánh khác nhau nên chưa gộp được. Hãy chuyển chi nhánh cho khớp trước.",
+  "after": "Hai học viên thuộc hai chi nhánh khác nhau nên chưa gộp được. Vui lòng chuyển chi nhánh cho khớp trước."
+ },
+ {
+  "key": "errors.record_merge.same_class",
+  "before": "Cả hai học viên đang học cùng một lớp. Hãy cho một bên nghỉ lớp đó trước khi gộp.",
+  "after": "Cả hai học viên đang học cùng một lớp. Vui lòng cho một bên nghỉ lớp đó trước khi gộp."
+ },
+ {
+  "key": "errors.record_merge.both_referred",
+  "before": "Cả hai hồ sơ đều có người giới thiệu nên chưa gộp được. Hãy xóa một lượt giới thiệu trước.",
+  "after": "Cả hai hồ sơ đều có người giới thiệu nên chưa gộp được. Vui lòng xóa một lượt giới thiệu trước."
+ },
+ {
+  "key": "errors.record_merge.other_branch_rows",
+  "before": "Hồ sơ này còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn) nên chưa gộp được. Hãy nhờ chủ trung tâm gộp.",
+  "after": "Hồ sơ này còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn) nên chưa gộp được. Vui lòng nhờ chủ trung tâm gộp."
+ },
+ {
+  "key": "errors.record_merge.record_merged",
+  "before": "Hồ sơ này đã được gộp vào hồ sơ khác. Hãy mở hồ sơ còn lại.",
+  "after": "Hồ sơ này đã được gộp vào hồ sơ khác. Vui lòng mở hồ sơ còn lại."
+ },
+ {
+  "key": "recordMerge.conflicts.student.branch_mismatch",
+  "before": "Hai học viên thuộc hai chi nhánh khác nhau. Hãy chuyển chi nhánh cho khớp trước khi gộp.",
+  "after": "Hai học viên thuộc hai chi nhánh khác nhau. Vui lòng chuyển chi nhánh cho khớp trước khi gộp."
+ },
+ {
+  "key": "recordMerge.conflicts.student.same_class",
+  "before": "Cả hai học viên đang học cùng một lớp. Hãy cho một bên nghỉ lớp đó trước khi gộp.",
+  "after": "Cả hai học viên đang học cùng một lớp. Vui lòng cho một bên nghỉ lớp đó trước khi gộp."
+ },
+ {
+  "key": "recordMerge.conflicts.student.both_referred",
+  "before": "Cả hai hồ sơ đều có người giới thiệu. Hãy xóa một lượt giới thiệu trước khi gộp.",
+  "after": "Cả hai hồ sơ đều có người giới thiệu. Vui lòng xóa một lượt giới thiệu trước khi gộp."
+ },
+ {
+  "key": "recordMerge.conflicts.student.other_branch_rows",
+  "before": "Hồ sơ trùng còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn). Hãy nhờ chủ trung tâm gộp hai hồ sơ này.",
+  "after": "Hồ sơ trùng còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn). Vui lòng nhờ chủ trung tâm gộp hai hồ sơ này."
+ },
+ {
+  "key": "recordMerge.conflicts.guardian.other_branch_rows",
+  "before": "Phụ huynh trùng còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ tin nhắn, lượt giới thiệu). Hãy nhờ chủ trung tâm gộp hai hồ sơ này.",
+  "after": "Phụ huynh trùng còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ tin nhắn, lượt giới thiệu). Vui lòng nhờ chủ trung tâm gộp hai hồ sơ này."
+ },
+ {
+  "key": "recordMerge.conflicts.guardian.phone",
+  "before": "Hai phụ huynh có số điện thoại khác nhau. Hãy chọn số giữ lại trước khi gộp.",
+  "after": "Hai phụ huynh có số điện thoại khác nhau. Vui lòng chọn số giữ lại trước khi gộp."
+ },
+ {
+  "key": "payments.voidDialog.forbidden",
+  "before": "Bạn không thể hủy khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được hủy khoản do mình ghi nhận trong ngày hôm nay; hãy nhờ người có quyền hủy khoản thanh toán.",
+  "after": "Bạn không thể hủy khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được hủy khoản do mình ghi nhận trong ngày hôm nay; vui lòng nhờ người có quyền hủy khoản thanh toán."
+ },
+ {
+  "key": "payments.correctDialog.forbidden",
+  "before": "Bạn không thể sửa khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được sửa khoản do mình ghi nhận trong ngày hôm nay; hãy nhờ người có quyền sửa khoản thanh toán.",
+  "after": "Bạn không thể sửa khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được sửa khoản do mình ghi nhận trong ngày hôm nay; vui lòng nhờ người có quyền sửa khoản thanh toán."
+ },
+ {
+  "key": "refunds.leave.askManager",
+  "before": "Học viên không còn ghi danh nào đang học. Vai trò của bạn không sửa được hồ sơ học viên; hãy nhờ quản lý chi nhánh cập nhật trạng thái nếu học viên đã nghỉ.",
+  "after": "Học viên không còn ghi danh nào đang học. Vai trò của bạn không sửa được hồ sơ học viên; vui lòng nhờ quản lý chi nhánh cập nhật trạng thái nếu học viên đã nghỉ."
+ },
+ {
+  "key": "ownerOverview.teachingList.problem",
+  "before": "Liên kết không hợp lệ: chưa rõ danh sách nào cần mở. Hãy quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu.",
+  "after": "Liên kết không hợp lệ: chưa rõ danh sách nào cần mở. Vui lòng quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu."
+ },
+ {
+  "key": "teachers.form.fullName",
+  "before": "Họ và tên *",
+  "after": "Họ và tên"
+ },
+ {
+  "key": "teachers.form.homeBranch",
+  "before": "Chi nhánh chính *",
+  "after": "Chi nhánh chính"
+ },
+ {
+  "key": "teachers.form.branches",
+  "before": "Chi nhánh dạy *",
+  "after": "Chi nhánh dạy"
+ },
+ {
+  "key": "teachers.form.employment",
+  "before": "Hình thức làm việc *",
+  "after": "Hình thức làm việc"
+ },
+ {
+  "key": "renewals.lost.reason",
+  "before": "Lý do không gia hạn *",
+  "after": "Lý do không gia hạn"
+ },
+ {
+  "key": "renewals.lost.noteRequired",
+  "before": "Ghi chú *",
+  "after": "Ghi chú"
+ },
+ {
+  "key": "renewals.link.enrolment",
+  "before": "Ghi danh mới *",
+  "after": "Ghi danh mới"
+ },
+ {
+  "key": "teachers.form.displayName",
+  "before": "Tên hiển thị với phụ huynh",
+  "after": "Tên hiển thị với phụ huynh (không bắt buộc)"
+ },
+ {
+  "key": "teachers.form.levels",
+  "before": "Trình độ",
+  "after": "Trình độ (không bắt buộc)"
+ },
+ {
+  "key": "teachers.form.user",
+  "before": "Người dùng liên kết",
+  "after": "Người dùng liên kết (không bắt buộc)"
+ },
+ {
+  "key": "renewals.lost.note",
+  "before": "Ghi chú",
+  "after": "Ghi chú (không bắt buộc)"
+ },
+ {
+  "key": "teachers.form.description",
+  "before": "Điền thông tin giáo viên. Mục có dấu * là bắt buộc.",
+  "after": "Điền thông tin giáo viên. Các mục ghi “không bắt buộc” có thể để trống."
+ }
+]
