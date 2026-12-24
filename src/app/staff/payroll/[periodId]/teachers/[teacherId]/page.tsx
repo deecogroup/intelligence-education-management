@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { STACKED_ON_PHONE, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withTenant } from "@/db";
 import { adjustmentKindOf } from "@/features/payroll/form";
+import { listCorrectableLines, type CorrectableLine } from "@/features/payroll/review";
 import { getPayStatement, type StatementLine } from "@/features/payroll/service";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, formatDateRange } from "@/lib/format/date";
@@ -50,7 +51,15 @@ async function PayrollStatementContent({ params }: Pick<PageProps<"/staff/payrol
   const periodId = z.uuid().safeParse(p.periodId);
   const teacherId = z.uuid().safeParse(p.teacherId);
   if (!periodId.success || !teacherId.success) notFound();
-  const result = await withTenant(session.ctx, (tx) => getPayStatement({ tx }, session, { periodId: periodId.data.toLowerCase(), teacherId: teacherId.data.toLowerCase() }));
+  const ids = { periodId: periodId.data.toLowerCase(), teacherId: teacherId.data.toLowerCase() };
+  // Lines an adjustment may correct (#317): read only for roles that can add adjustments here (write teacher_pay).
+  const loaded = await withTenant(session.ctx, async (tx) => {
+    const statement = await getPayStatement({ tx }, session, ids);
+    if (!statement.ok || statement.data.adjustmentBranches.length === 0) return { statement, correctable: [] as CorrectableLine[] };
+    const lines = await listCorrectableLines({ tx }, session, ids);
+    return { statement, correctable: lines.ok ? lines.data.lines : [] };
+  });
+  const result = loaded.statement;
   if (!result.ok) {
     if (result.error.code === "payroll.period_not_found" || result.error.code === "pay_statement.not_found") notFound();
     throw new Error(`payroll statement failed: ${result.error.code}`);
@@ -90,7 +99,7 @@ async function PayrollStatementContent({ params }: Pick<PageProps<"/staff/payrol
             limited={s.limitedToOwnBranches}
           />
         )}
-        {s.adjustmentBranches.length > 0 && <AdjustmentDialog periodId={s.period.id} teacherId={s.teacher.id} branches={s.adjustmentBranches} />}
+        {s.adjustmentBranches.length > 0 && <AdjustmentDialog periodId={s.period.id} teacherId={s.teacher.id} branches={s.adjustmentBranches} correctable={loaded.correctable} />}
         {s.canCalculate && <CalculateButton periodId={s.period.id} teacherId={s.teacher.id} label={t("statement.recalculate")} variant="outline" testId="payroll-calculate-teacher" />}
         <Button asChild variant="outline" size="lg" className="md:h-10 md:px-4 md:text-sm">
           <a href={`/api/payroll/periods/${s.period.id}/teachers/${s.teacher.id}/pdf`} download data-testid="statement-pdf">

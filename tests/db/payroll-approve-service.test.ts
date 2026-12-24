@@ -16,7 +16,7 @@ import { setRequestContext, withTenant } from "@/db/tenant";
 import { exportPayrollPeriodXlsx, exportPayStatementPdf } from "@/features/payroll/export-service";
 import { makePayrollExportLabels } from "@/features/payroll/labels";
 import { getMyPayStatement, listMyPayStatements } from "@/features/payroll/my-pay";
-import { addPayAdjustment, approvePayStatements, removePayAdjustment } from "@/features/payroll/review";
+import { addPayAdjustment, approvePayStatements, listCorrectableLines, removePayAdjustment } from "@/features/payroll/review";
 import { calculatePayrollPeriod, createPayrollPeriod, getPayStatement, listPayStatements, mapPayrollError, setPayrollPeriodStatus } from "@/features/payroll/service";
 import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -310,6 +310,71 @@ describe("corrections that name the line they correct (#317 AC3, defaults row 21
     for (const [k, v] of Object.entries(r.out)) expect(errCode(v), k).toBe("pay_statement.correction_invalid");
     expect(r.left.n).toBe(0);
     expect(r.added).toEqual([]);
+  });
+});
+
+describe("listCorrectableLines: the lines the correction control offers (#317 AC3 screen)", () => {
+  const twoMonths = async (tx: Tx) => {
+    const b = await built(tx);
+    const lines = async (t: string, b2: string) => (await rows<{ id: string }>(tx, sql`select id from pay_statement_line where statement_id = ${b.part(t, b2).statementId} order by id`)).map((l) => l.id);
+    const wrong = await lines(T1, B1);
+    const draft = await lines(T1, B2);
+    const other = await lines(T2, B1);
+    okData(await approvePayStatements({ tx }, HR, { parts: [b.part(T1, B1), b.part(T2, B1)].map((p) => ({ statementId: p.statementId, version: p.version })) }));
+    const february = okData(await createPayrollPeriod({ tx }, HR, { startsOn: "2027-02-01", endsOn: "2027-02-28" })).periodId;
+    return { b, wrong, draft, other, february };
+  };
+
+  it("lists the teacher's approved lines of earlier periods at the writable branches, newest period first, and nothing else", async () => {
+    const r = await inRollback(HR, async (tx) => {
+      const m = await twoMonths(tx);
+      const feb = okData(await listCorrectableLines({ tx }, HR, { periodId: m.february, teacherId: T1 }));
+      const nov = okData(await listCorrectableLines({ tx }, HR, { periodId: m.b.periodId, teacherId: T1 }));
+      // Whatever is listed is accepted by the service that stays the authority.
+      const accepted = await addPayAdjustment({ tx }, HR, { periodId: m.february, teacherId: T1, branchId: B1, statementVersion: null, kind: "deduction", amountVnd: 1_000, note: "Sửa (mẫu)", correctsLineId: feb.lines[0].id });
+      return { m, feb, nov, accepted };
+    });
+    const ids = r.feb.lines.map((l) => l.id);
+    // The seed has an approved statement of an earlier period too: it is listed along with the November lines.
+    for (const id of r.m.wrong) expect(ids).toContain(id);
+    expect(r.feb.lines.filter((l) => l.periodId !== r.m.b.periodId).every((l) => l.periodStartsOn < NOV.startsOn)).toBe(true);
+    expect(r.feb.lines.map((l) => l.periodStartsOn)).toEqual([...r.feb.lines.map((l) => l.periodStartsOn)].sort().reverse());
+    for (const id of [...r.m.draft, ...r.m.other]) expect(ids).not.toContain(id);
+    expect(r.feb.lines.every((l) => l.branchId === B1 || l.branchId === B2)).toBe(true);
+    expect(r.feb.lines.filter((l) => l.periodId === r.m.b.periodId).every((l) => l.branchId === B1 && l.periodStartsOn === NOV.startsOn)).toBe(true);
+    expect(r.feb.lines.some((l) => l.kind === "session" && l.sessionDay && l.className)).toBe(true);
+    // The period itself and anything later lists nothing from itself.
+    expect(r.nov.lines.map((l) => l.id)).not.toContain(r.m.wrong[0]);
+    okData(r.accepted);
+  });
+
+  it("is limited to the branches the caller writes pay at, and refused for roles without write access", async () => {
+    const hrB2 = ctx("hr", [B2]);
+    const [onlyB2, owner, accountant] = await inRollback(HR, async (tx) => {
+      const m = await twoMonths(tx);
+      const input = { periodId: m.february, teacherId: T1 };
+      await as(tx, hrB2);
+      const a = okData(await listCorrectableLines({ tx }, hrB2, input));
+      await as(tx, OWNER);
+      const o = okData(await listCorrectableLines({ tx }, OWNER, input));
+      await as(tx, ACCOUNTANT);
+      const c = okData(await listCorrectableLines({ tx }, ACCOUNTANT, input));
+      return [a.lines, o.lines, c.lines];
+    });
+    expect(onlyB2.filter((l) => l.branchId === B1)).toEqual([]);
+    expect(owner.length).toBeGreaterThan(0);
+    expect(accountant.length).toBeGreaterThan(0);
+    for (const c of [SALES, TEACHER, BM]) {
+      const e = await inRollback(c, (tx) => refused(() => listCorrectableLines({ tx }, c, { periodId: PERIOD_OPEN, teacherId: T1 })));
+      expect(isForbidden(e), c.role).toBe(true);
+    }
+  });
+
+  it("never shows another center's lines or periods", async () => {
+    const r = await inRollback(OWNER_B, async (tx) => listCorrectableLines({ tx }, OWNER_B, { periodId: PERIOD_OPEN, teacherId: T1 }));
+    expect(errCode(r)).toBe("payroll.period_not_found");
+    const own = await inRollback(OWNER_B, async (tx) => listCorrectableLines({ tx }, OWNER_B, { periodId: B.records.pay.periods[0].id, teacherId: T1 }));
+    if (own.ok) expect(own.data.lines).toEqual([]);
   });
 });
 

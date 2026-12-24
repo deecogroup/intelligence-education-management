@@ -16,9 +16,11 @@ import type { Tx } from "@/db";
 import type { PayAdjustmentKind } from "@/db/schema";
 import { writeAudit } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
-import type { PermissionContext } from "@/lib/permissions/map";
+import { todayIn } from "@/lib/format/date";
+import { allowedBranchIdsFor, type PermissionContext } from "@/lib/permissions/map";
+import { tenantToday } from "@/lib/tenancy/today";
 import { authorizePayroll } from "./access";
-import { addAdjustmentSchema, approveStatementsSchema, removeAdjustmentSchema } from "./form";
+import { addAdjustmentSchema, approveStatementsSchema, listCorrectableSchema, removeAdjustmentSchema } from "./form";
 import { inUuids, invalid, loadPeriod, mapPayrollError, pgError, refuser, type PayrollDeps } from "./service";
 
 /** The part's version as the database left it after a line change (triggers of 0169). */
@@ -120,6 +122,87 @@ export async function addPayAdjustment(deps: PayrollDeps, ctx: PermissionContext
     if (mapped) return mapped;
     throw err;
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lines an adjustment may correct (#317 AC3, screen)
+// ---------------------------------------------------------------------------------------------
+
+/** One line of an approved statement of an earlier period, as the "Dòng cần sửa" select lists it. */
+export type CorrectableLine = {
+  id: string;
+  branchId: string;
+  periodId: string;
+  periodStartsOn: string;
+  periodEndsOn: string;
+  kind: "session" | "adjustment";
+  /** Session lines: the day taught (tenant time zone) and the class. */
+  sessionDay: string | null;
+  className: string | null;
+  /** Signed: a deduction is negative. */
+  amountVnd: number;
+  note: string | null;
+};
+
+/** The most lines listed; newest period first, so the cap only cuts the oldest history. */
+export const MAX_CORRECTABLE_LINES = 300;
+
+/**
+ * Read side of `correctsLineId`: the lines of the teacher's approved statements in periods that start before the given
+ * period, at the branches the caller may write pay at (the same rule `addPayAdjustment` applies, which stays the
+ * authority). Needs `write teacher_pay`: owner, accountant and HR of the branch; others are refused (403, audited by the
+ * entry point) and a branch the caller does not hold is never listed. Row security hides the rest (restricted_pay_*).
+ * Newest period first, then by day taught and creation.
+ */
+export async function listCorrectableLines(deps: PayrollDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ lines: CorrectableLine[] }>> {
+  const { tx } = deps;
+  authorizePayroll(ctx, "write");
+  const parsed = listCorrectableSchema.safeParse(raw);
+  if (!parsed.success) return invalid(parsed.error);
+  const periodId = parsed.data.periodId.toLowerCase();
+  const teacherId = parsed.data.teacherId.toLowerCase();
+  const writable = allowedBranchIdsFor(ctx, "write", "teacher_pay");
+  if (writable.length === 0) return ok({ lines: [] });
+  const period = await loadPeriod(tx, periodId);
+  if (!period) return fail("payroll.period_not_found");
+  const { timeZone } = await tenantToday(deps, ctx.tenantId);
+  const rows = await tx.execute<{
+    id: string;
+    branch_id: string;
+    period_id: string;
+    starts_on: string;
+    ends_on: string;
+    kind: "session" | "adjustment";
+    starts_at: Date | string | null;
+    class_name: string | null;
+    amount_vnd: string | null;
+    note: string | null;
+  }>(sql`
+    select l.id, l.branch_id, p.id as period_id, p.starts_on::text as starts_on, p.ends_on::text as ends_on, l.kind,
+           cs.starts_at, c.name as class_name, l.amount_vnd::text as amount_vnd, l.note
+    from pay_statement_line l
+    join pay_statement s on s.tenant_id = l.tenant_id and s.id = l.statement_id and s.status = 'approved'
+    join payroll_period p on p.tenant_id = s.tenant_id and p.id = s.period_id
+    left join class_session cs on cs.tenant_id = l.tenant_id and cs.id = l.class_session_id
+    left join class c on c.tenant_id = cs.tenant_id and c.id = cs.class_id
+    where l.teacher_id = ${teacherId}::uuid and l.branch_id in (${inUuids(writable)})
+      and p.starts_on < ${period.startsOn}::date and l.amount_vnd is not null
+    order by p.starts_on desc, l.branch_id, cs.starts_at, l.created_at, l.id
+    limit ${MAX_CORRECTABLE_LINES}`);
+  return ok({
+    lines: [...rows].map((r) => ({
+      id: r.id,
+      branchId: r.branch_id,
+      periodId: r.period_id,
+      periodStartsOn: r.starts_on,
+      periodEndsOn: r.ends_on,
+      kind: r.kind,
+      sessionDay: r.starts_at ? todayIn(timeZone, new Date(r.starts_at)) : null,
+      className: r.class_name,
+      amountVnd: Number(r.amount_vnd),
+      note: r.note,
+    })),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

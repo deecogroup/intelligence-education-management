@@ -117,6 +117,8 @@ export const addAdjustmentSchema = z.strictObject({
 });
 export type AddAdjustmentRequest = z.input<typeof addAdjustmentSchema>;
 
+export const listCorrectableSchema = z.strictObject({ periodId: z.uuid(), teacherId: z.uuid() });
+
 export const removeAdjustmentSchema = z.strictObject({ lineId: z.uuid(), statementVersion: z.int().min(0) });
 
 export const MAX_APPROVE_PARTS = 1000;
