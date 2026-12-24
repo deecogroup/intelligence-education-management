@@ -6,7 +6,7 @@
 > and bump `PORTAL_CONSENT_WORDING_VERSION` in `src/features/portal-consent/schema.ts`: each
 > consent record stores that version.
 
-Version: `placeholder-2026-12-07`
+Version: `placeholder-2026-12-24`
 
 Shown to a parent at sign-in when a linked child has no granted portal consent, one block per
 child, with a separate choice (Đồng ý / Không đồng ý) for each scope. Nothing is pre-selected.
@@ -17,7 +17,7 @@ child, with a separate choice (Đồng ý / Không đồng ý) for each scope. N
 
 **Notice:** Nội dung này là bản tạm, trung tâm sẽ cập nhật sau khi rà soát pháp lý.
 
-**Intro:** Trước khi xem thông tin học tập, Phụ huynh vui lòng cho trung tâm biết Phụ huynh có đồng ý với từng nội dung dưới đây cho mỗi học viên.
+**Intro:** Trước khi xem thông tin học tập, Phụ huynh vui lòng cho trung tâm biết lựa chọn của mình với từng nội dung dưới đây, cho mỗi học viên.
 
 | Scope | Label | Description |
 |---|---|---|

@@ -16,7 +16,8 @@ Vietnamese has no neutral "you", so every audience gets a fixed choice. Tenants 
 
 | Audience | Where | We address them as | The center refers to itself as | Example |
 |---|---|---|---|---|
-| Staff and teachers | Staff screens, teacher screens | No pronoun. Use imperative labels and impersonal sentences. | No pronoun ("Hệ thống" only when needed) | "Chọn chi nhánh để tiếp tục." |
+| Staff | Staff screens | No pronoun. Use imperative labels and impersonal sentences. | No pronoun ("Hệ thống" only when needed) | "Chọn chi nhánh để tiếp tục." |
+| Teachers | Teacher screens, and any screen showing a person's own data (own account, own leave, own timetable) | **Bạn** / **của tôi** where the sentence is about the reader's own data | No pronoun | "Lịch dạy của tôi", "Bạn chưa có buổi dạy nào hôm nay." |
 | Parents | Zalo messages, email, portal | **Quý phụ huynh** in the opening of messages, **Phụ huynh** after that | **Trung tâm** | "Trung tâm xin thông báo học viên {studentName} vắng mặt buổi học hôm nay." |
 | Students | Portal (student account) | **Bạn** | **Trung tâm** | "Bạn có 2 bài tập cần nộp trước Thứ Sáu." |
 
@@ -26,7 +27,7 @@ Rules that apply to all audiences:
 - Never guess gender. Do not use anh/chị, thầy/cô, con trai/con gái from data. Say "giáo viên {teacherName}".
 - Do not use "bé" or "con" for students; many are teenagers or adults.
 - Messages to parents open politely and close with the center's name: "Trân trọng, {centerName}". No signature in portal screens.
-- "Vui lòng" for requests, "Xin cảm ơn" to close a request. Use "Xin lỗi" only when the center or system caused a problem.
+- "Vui lòng" for requests and instructions after an error. "Hãy" only for soft hints and suggestions ("Hãy chọn chi nhánh trong bộ lọc."). "Xin cảm ơn" closes a request. Use "Xin lỗi" only when the center or system caused a problem.
 
 ## Buttons and links
 
@@ -39,7 +40,7 @@ Rules that apply to all audiences:
 ## Labels, hints and placeholders
 
 - Field labels are nouns from the glossary: "Ngày sinh", "Số điện thoại phụ huynh".
-- Required fields are marked with `*`; do not write "(bắt buộc)" on every field.
+- Mark **optional** fields with "(không bắt buộc)" after the label; required fields carry no mark and no `*`.
 - Placeholders show a format, not an instruction, and never replace a label: `dd/mm/yyyy`, `09xx xxx xxx`.
 - Hints sit under the field and say why we ask: "Dùng để gửi tin nhắn Zalo cho phụ huynh."
 
@@ -48,7 +49,7 @@ Rules that apply to all audiences:
 - Say what is wrong and how to fix it, in that order. No error codes in the first line; put a reference code after if support needs it.
 - Field errors are specific: "Số điện thoại phải có 10 chữ số." not "Dữ liệu không hợp lệ."
 - System errors: "Chưa lưu được. Vui lòng thử lại." with a "Thử lại" button. If retry will not help: "Không kết nối được máy chủ. Vui lòng kiểm tra mạng rồi thử lại."
-- Permission errors do not reveal what exists: "Bạn không có quyền xem trang này." (the only staff sentence that uses "bạn"; impersonal phrasing reads as a fault here).
+- Permission errors do not reveal what exists: "Bạn không có quyền xem trang này." (on office staff screens this is the only sentence that uses "bạn"; impersonal phrasing reads as a fault here).
 - Clash and rule warnings explain the conflict: "Giáo viên {teacherName} đã có buổi học lúc 18:00–19:30 tại chi nhánh {branchName}."
 
 ## Confirmations

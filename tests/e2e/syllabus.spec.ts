@@ -33,10 +33,10 @@ test("staff who manage the course add a lesson, cannot remove a taught one, and 
   await added.getByLabel("Tên bài học").fill(title);
   await added.getByLabel("Từ vựng").fill("apple\nbanana");
   await added.getByRole("button", { name: "Thêm tài liệu" }).click();
-  await added.getByLabel("Đường dẫn").fill("ftp://example.com/x");
+  await added.getByLabel("Liên kết").fill("ftp://example.com/x");
   await page.getByRole("button", { name: "Lưu chương trình học" }).click();
-  await expect(added.getByText("Đường dẫn phải bắt đầu bằng http:// hoặc https://.")).toBeVisible();
-  await added.getByLabel("Đường dẫn").fill("https://example.com/tai-lieu");
+  await expect(added.getByText("Liên kết phải bắt đầu bằng http:// hoặc https://.")).toBeVisible();
+  await added.getByLabel("Liên kết").fill("https://example.com/tai-lieu");
   await added.getByLabel("Tên tài liệu").fill("Tài liệu thêm (mẫu)");
   await page.getByRole("button", { name: "Lưu chương trình học" }).click();
   await expect(page.getByTestId("syllabus-saved")).toBeVisible();

@@ -16,7 +16,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `allBranches` | Tất cả chi nhánh | Toàn hệ thống | Branch switcher option. |
 | `homeBranch` | Chi nhánh chính | | For teachers. |
 | `room` | Phòng học | Phòng | "Phòng" alone is fine in tight table columns. |
-| `user` | Người dùng | Tài khoản | A staff login. "Tài khoản" only on sign-in screens. |
+| `user` | Người dùng | Tài khoản | A staff login. "Người dùng" in the staff list and settings. "Tài khoản" is allowed where a person refers to their own login or portal account ("Tài khoản của bạn", "tài khoản cổng thông tin"). |
 | `staff` | Nhân viên | | |
 | `role` | Vai trò | Quyền, chức vụ | "Quyền" is reserved for `permission`. |
 | `permission` | Quyền | | |

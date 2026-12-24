@@ -33,7 +33,7 @@ describe("base components", () => {
     expect(render(<EmptyState title={vi.ui.empty.title} />)).toContain("Chưa có dữ liệu");
     const error = render(<ErrorState title={vi.ui.error.title} />);
     expect(error).toContain('role="alert"');
-    expect(error).toContain("Đã có lỗi xảy ra");
+    expect(error).toContain("Có lỗi xảy ra");
   });
 
   it("applies a tenant theme to the page and to a scoped preview", () => {

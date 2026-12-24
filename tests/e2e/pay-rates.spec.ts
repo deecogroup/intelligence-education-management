@@ -153,7 +153,7 @@ test("the owner adds, previews, corrects and deletes rates", async ({ page, base
   // the sample of the panel: branch 2, the Starters course, today).
   await previewOf(page, B2.name, starters.name);
   await page.getByTestId("pay-rate-add-open").click();
-  await choose(page, dialog(page).getByTestId("pay-rate-scope"), "Một cấp độ");
+  await choose(page, dialog(page).getByTestId("pay-rate-scope"), "Một trình độ");
   await choose(page, dialog(page).getByTestId("pay-rate-level"), "Starters");
   await dialog(page).getByTestId("pay-rate-amount-input").fill("300000");
   await dialog(page).getByTestId("pay-rate-preview-draft").click();

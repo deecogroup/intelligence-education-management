@@ -87,7 +87,7 @@ test("owner sees every group with current values and badges, and screenshots", a
     "Lịch học",
     "Chăm sóc học viên",
     "Tư vấn và bán hàng",
-    "Cổng phụ huynh và học viên",
+    "Cổng thông tin",
   ]) {
     await expect(
       page.getByRole("heading", { level: 2, name: g, exact: true }),

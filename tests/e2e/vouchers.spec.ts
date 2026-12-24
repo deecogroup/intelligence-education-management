@@ -114,10 +114,10 @@ test("AC2: sales enters a code on the enrol form; the discount is applied, saved
   const { name } = await openEnrol(page, baseURL);
   await shot(page, info, "enrol-voucher-field");
 
-  // An unknown code is "Mã không hợp lệ" and changes nothing.
+  // An unknown code is "Mã ưu đãi chưa đúng" and changes nothing.
   await page.getByTestId("enrol-voucher-input").fill("KHONG-CO-MA");
   await page.getByTestId("enrol-voucher-apply").click();
-  await expect(page.getByTestId("enrol-voucher-error")).toHaveText("Mã không hợp lệ.");
+  await expect(page.getByTestId("enrol-voucher-error")).toHaveText("Mã ưu đãi chưa đúng. Vui lòng kiểm tra lại mã.");
   expect(digits(await page.getByTestId("enrol-list-price").innerText())).toBe(FEE);
   await expect(page.getByTestId("enrol-voucher")).toHaveCount(0);
 

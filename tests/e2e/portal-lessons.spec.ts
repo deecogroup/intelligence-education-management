@@ -99,7 +99,7 @@ test("a parent sees the lessons, opens one their child missed, and the syllabus 
   await expect(ex).toHaveCount(1);
   await expect(ex).toContainText(l.exercise);
   await expect(ex).toContainText(`Hạn nộp: ${ddmmyyyy(l.dueDate)}`);
-  await expect(ex.getByRole("link", { name: "Mở đường dẫn" })).toHaveAttribute("target", "_blank");
+  await expect(ex.getByRole("link", { name: "Mở liên kết" })).toHaveAttribute("target", "_blank");
   await expect(page.locator("main")).not.toContainText("Ghi chú nội bộ");
   await expect(page.locator("main")).not.toContainText(f.classmate.fullName);
   await expectNoHorizontalScroll(page);

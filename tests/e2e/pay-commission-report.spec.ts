@@ -237,7 +237,7 @@ test("AC1: commission section of the current months is consistent (branches add 
   }
   await expect(page.getByTestId("pc-kpi-commission-draft")).toContainText("Bản nháp");
   await expect(page.getByTestId("pc-kpi-commission-unfiled")).toContainText("Chưa vào bảng");
-  await expect(page.getByTestId("pc-chart-note")).toContainText("Tháng hiện tại chưa kết thúc");
+  await expect(page.getByTestId("pc-chart-note")).toContainText("Tháng này chưa kết thúc");
   // One month: the unfiled card opens the month's commission lines.
   const current = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()).slice(0, 7);
   await page.goto(url(baseURL, monthQuery(current)));
