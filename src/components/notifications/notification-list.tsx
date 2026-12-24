@@ -56,7 +56,7 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                   {n.readAt === null && <Badge variant="default">{t("unread")}</Badge>}
                 </div>
                 {n.ownerAlert && (
-                  <p className="text-xs text-muted-foreground" data-testid="notification-alert-state">
+                  <p className="text-xs max-sm:text-sm text-muted-foreground" data-testid="notification-alert-state">
                     {t("alertSince", { date: formatDate(n.ownerAlert.openedOn) })}
                     {n.ownerAlert.cleared ? ` · ${t("alertCleared")}` : ""}
                   </p>
@@ -77,44 +77,44 @@ export function NotificationList({ items, role, timeZone, moreHref }: { items: N
                   </div>
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">{day(n.createdAt)}</span>
+                  <span className="text-xs max-sm:text-sm text-muted-foreground">{day(n.createdAt)}</span>
                   {n.leave && (
-                    <Button asChild variant="outline" size="sm">
+                    <Button asChild variant="outline" size="sm" className="max-md:h-touch">
                       <Link href={target(role, n.leave)} data-testid="notification-open">
                         {t("open")}
                       </Link>
                     </Button>
                   )}
                   {n.discount && (
-                    <Button asChild variant="outline" size="sm">
+                    <Button asChild variant="outline" size="sm" className="max-md:h-touch">
                       <Link href={n.kind === "discount_request.proposed" ? "/staff/approvals" : `/staff/students/${n.discount.studentId}/enrolments/${n.discount.enrolmentId}`} data-testid="notification-open">
                         {n.kind === "discount_request.proposed" ? t("openDiscountApprovals") : t("openOverdue")}
                       </Link>
                     </Button>
                   )}
                   {n.overdue && (
-                    <Button asChild variant="outline" size="sm">
+                    <Button asChild variant="outline" size="sm" className="max-md:h-touch">
                       <Link href={`/staff/students/${n.overdue.studentId}/enrolments/${n.overdue.enrolmentId}`} data-testid="notification-open">
                         {t("openOverdue")}
                       </Link>
                     </Button>
                   )}
                   {n.referral && (
-                    <Button asChild variant="outline" size="sm">
+                    <Button asChild variant="outline" size="sm" className="max-md:h-touch">
                       <Link href="/staff/tuition/tasks" data-testid="notification-open">
                         {t("openReferral")}
                       </Link>
                     </Button>
                   )}
                   {n.ownerAlert && (
-                    <Button asChild variant="outline" size="sm">
+                    <Button asChild variant="outline" size="sm" className="max-md:h-touch">
                       <Link href="/staff/overview/money" data-testid="notification-open">
                         {t("openOwnerAlert")}
                       </Link>
                     </Button>
                   )}
                   {n.waitingList && (
-                    <Button asChild variant="outline" size="sm">
+                    <Button asChild variant="outline" size="sm" className="max-md:h-touch">
                       <Link href={`/staff/classes/${n.waitingList.classId}?tab=waiting`} data-testid="notification-open">
                         {t("openWaitingList")}
                       </Link>

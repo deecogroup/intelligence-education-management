@@ -98,7 +98,7 @@ const BASE: Omit<
   warning: "#b45309",
   "warning-foreground": WHITE,
   border: "#e2e8f0",
-  input: "#94a3b8",
+  input: "#64748b",
 };
 
 // Chart series colours (issue #300, ADR 0014 amendment 1). chart-1 is the tenant's primary text colour,

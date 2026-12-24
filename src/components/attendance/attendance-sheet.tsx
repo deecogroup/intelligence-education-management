@@ -296,16 +296,16 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                           </Badge>
                         )}
                       </span>
-                      <span className="text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
-                      {missing && <span className="text-xs font-medium text-destructive">{t("unmarkedRow")}</span>}
+                      <span className="text-xs max-sm:text-sm text-muted-foreground tabular-nums">{r.studentCode}</span>
+                      {missing && <span className="text-xs max-sm:text-sm font-medium text-destructive">{t("unmarkedRow")}</span>}
                       {blocked && (
-                        <span className="text-xs font-medium text-destructive" data-testid="attendance-makeup-blocked-row">
+                        <span className="text-xs max-sm:text-sm font-medium text-destructive" data-testid="attendance-makeup-blocked-row">
                           {t("makeupMoved.row")}
                         </span>
                       )}
                     </span>
                   </div>
-                  <div role="radiogroup" aria-labelledby={`${ids}-name-${i}`} aria-required className="grid grid-cols-4 gap-1.5 md:w-[34rem]">
+                  <div role="radiogroup" aria-labelledby={`${ids}-name-${i}`} aria-required className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-1.5 md:w-[34rem]">
                     {ATTENDANCE_STATUSES.map((status) => {
                       const on = m.status === status;
                       return (
@@ -328,7 +328,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                           }}
                           data-status-button={status}
                           className={cn(
-                            "flex min-h-touch items-center justify-center rounded-md border px-1 py-1 text-center text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:min-h-10 md:text-sm",
+                            "flex min-h-touch items-center justify-center rounded-md border px-2 py-1 text-center text-sm leading-tight font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:min-h-10 md:text-sm",
                             on ? SELECTED[status] : "border-input bg-background hover:bg-accent",
                           )}
                         >
@@ -421,7 +421,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
           >
             {pending ? t("saving") : error?.kind === "retry" ? t("retry") : t("save")}
           </Button>
-          {sheet.lastSavedAt && <p className="text-xs text-muted-foreground">{t("lastSaved", at(sheet.lastSavedAt))}</p>}
+          {sheet.lastSavedAt && <p className="text-xs max-sm:text-sm text-muted-foreground">{t("lastSaved", at(sheet.lastSavedAt))}</p>}
         </div>
       </div>
 
@@ -626,7 +626,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
               </li>
             ))}
           </ol>
-          {sheet.lastSavedAt && <p className="text-xs text-muted-foreground">{t("lastSaved", at(sheet.lastSavedAt))}</p>}
+          {sheet.lastSavedAt && <p className="text-xs max-sm:text-sm text-muted-foreground">{t("lastSaved", at(sheet.lastSavedAt))}</p>}
         </>
       )}
     </div>

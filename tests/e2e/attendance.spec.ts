@@ -129,7 +129,9 @@ test("phone: the teacher marks everyone, is stopped while someone is unmarked, s
   await expectTouchTargets(page);
   for (const n of NAMES) {
     const buttons = await row(page, n).getByRole("radio").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
-    expect(new Set(buttons.map((b) => Math.round(b.top))).size, `${n}: the four buttons on one line`).toBe(1);
+    // #613: two by two below md, so "Vắng không phép" fits on one line at 14 px.
+    expect(new Set(buttons.map((b) => Math.round(b.top))).size, `${n}: the four buttons in two rows of two`).toBe(2);
+    expect(new Set(buttons.map((b) => Math.round(b.left))).size, `${n}: two columns`).toBe(2);
   }
   await page.evaluate(() => window.scrollTo(0, 0));
   const bar = page.getByTestId("attendance-save-bar");

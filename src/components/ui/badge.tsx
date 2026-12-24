@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 // Status badges (paid, overdue, present, absent ...). Pick the variant by meaning, not color.
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
+  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium max-sm:text-sm whitespace-nowrap",
   {
     variants: {
       variant: {

@@ -179,7 +179,7 @@ function ChangeMarks({ item }: { item: PortalSessionView }) {
         <li
           key={m.key}
           data-change={m.key}
-          className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium break-words text-foreground"
+          className="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs max-sm:text-sm font-medium break-words text-foreground"
         >
           {m.icon}
           {m.text}

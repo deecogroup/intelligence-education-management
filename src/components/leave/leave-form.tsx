@@ -144,7 +144,7 @@ export function LeaveForm({ today, timeZone }: { today: string; timeZone: string
 
       {scope === "part" && (
         <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor={`${ids}-st`}>{t("form.startsTime")}</Label>
               <TimeInput id={`${ids}-st`} value={startsTime} onValueChange={(v) => { setStartsTime(v); edited(); }} aria-invalid={timeError || undefined} />
