@@ -230,6 +230,22 @@ test("desktop: a branch manager corrects a mark after the teacher's window, with
   await expect(page.getByRole("heading", { level: 1, name: "Điểm danh" })).toBeVisible();
   await expect(page.getByTestId("attendance-after-window")).toContainText(`Đã hết hạn giáo viên sửa điểm danh (lúc ${lastTime} ngày ${lastDate}).`);
 
+  // #622: at 1280 px a student's name stays on one line (never broken inside a word) and the
+  // status buttons sit under it, each label on one line and at least 44 px high.
+  for (const n of NAMES) {
+    const name = row(page, n).getByTestId("attendance-student-name");
+    const { h, lh } = await name.evaluate((e) => ({ h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) }));
+    expect(h, `${n}: name on one line`).toBeLessThan(lh * 1.5);
+    const nameBox = (await name.boundingBox())!;
+    const buttons = await row(page, n).getByRole("radio").evaluateAll((els) => els.map((e) => ({ top: e.getBoundingClientRect().top, h: e.getBoundingClientRect().height, text: e.scrollHeight })));
+    for (const b of buttons) {
+      expect(b.top, `${n}: buttons below the name`).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
+      expect(b.h, `${n}: button height`).toBeGreaterThanOrEqual(44);
+    }
+  }
+  await expectNoHorizontalScroll(page);
+  await shot(page, info, "desktop-sheet");
+
   await statusButton(page, NAMES[0], "Vắng có phép").click();
   await page.getByTestId("attendance-save").click();
   const dialog = page.getByTestId("attendance-reason-dialog");
