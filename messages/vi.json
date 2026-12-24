@@ -793,7 +793,7 @@
     },
     "students": {
       "invalid_phone": "Số điện thoại không hợp lệ. Nhập số Việt Nam gồm 10 chữ số.",
-      "invalid_email": "Email chưa đúng. Vui lòng nhập lại, ví dụ ten@example.com.",
+      "invalid_email": "Email chưa đúng. Vui lòng nhập lại, ví dụ ten@vidu.example.",
       "invalid_date": "Ngày chưa đúng. Nhập theo dạng dd/mm/yyyy, ví dụ 25/12/2026.",
       "date_in_future": "Ngày không được sau hôm nay.",
       "likely_duplicate": "Trung tâm có thể đã có hồ sơ của học viên này (cùng tên và cùng số điện thoại phụ huynh).",

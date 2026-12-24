@@ -137,7 +137,7 @@
  {
   "key": "errors.students.invalid_email",
   "before": "Email không hợp lệ.",
-  "after": "Email chưa đúng. Vui lòng nhập lại, ví dụ ten@example.com."
+  "after": "Email chưa đúng. Vui lòng nhập lại, ví dụ ten@vidu.example."
  },
  {
   "key": "errors.students.invalid_date",
