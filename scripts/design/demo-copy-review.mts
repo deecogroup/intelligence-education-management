@@ -1,8 +1,9 @@
 // Static page for #188 in the clickable demo: the copy review's before/after list, so the owner can read it from a plain link.
 // Written to /design/188/ by build-demo.mts. It is generated from docs/design/copy-review-188.overrides.json (every key, before,
 // after) plus scripts/design/demo/copy-review-188.rows.json (slice and reason per row). The approved changes are now in
-// messages/vi.json (PR #609); the page keeps the list as a record. Questions 1 to 4 are answered (recommendation applied);
-// question 5 is still open and its string (promotions.form.kindHints.sibling) is unchanged in the app and is not in the table. Page chrome is Vietnamese and lives in COPY; the
+// messages/vi.json (PR #609); the page keeps the list as a record. Questions 1 to 4 are answered (option A chosen) and recorded in the copy guidelines and glossary; only the 89 strings listed here are applied
+// in the app. The app-wide pass (required-field asterisks, "Hãy" in blocking errors, other leftovers) is tracked in #616 and still needs the owner's OK.
+// Question 5 is still open and its string (promotions.form.kindHints.sibling) is unchanged in the app and is not in the table. Page chrome is Vietnamese and lives in COPY; the
 // reasons are the reviewer's notes in English and are marked lang="en".
 //
 //   node scripts/design/demo-copy-review.mts --out=<dir> [--base=/repo-name]
@@ -27,7 +28,7 @@ const COPY = {
   intro: "Các thay đổi chữ tiếng Việt dưới đây đã được duyệt và đã có trong ứng dụng. Trang này giữ lại danh sách trước và sau để tra cứu: khóa i18n, chữ cũ, chữ mới và lý do.",
   summary: (strings: number, rows: number) => `${strings} câu đã sửa, gộp thành ${rows} dòng (các dòng dùng chung một quy tắc được gộp lại và liệt kê đủ từng khóa).`,
   jump: "Nhảy tới nhóm",
-  openJump: "Câu hỏi còn mở",
+  openJump: "Câu hỏi và trả lời",
   rowLabel: "Dòng",
   reason: "Lý do",
   cols: { key: "Khóa i18n", before: "Trước (chữ cũ)", after: "Sau (đã áp dụng)" },
@@ -38,10 +39,10 @@ const COPY = {
   slices: ["Dùng chung: khung ứng dụng, đăng nhập, lỗi chung", "A. Hồ sơ và tiền", "B. Chăm sóc học viên và cổng thông tin", "C. Lịch học và giáo viên", "D. Tăng trưởng và chủ trung tâm"],
   sliceIds: ["Chung", "A", "B", "C", "D"],
   strings: "câu",
-  openTitle: "Câu hỏi còn mở",
-  openIntro: "Câu hỏi 1 đến 4 đã được trả lời và đề xuất được chọn đã áp dụng vào ứng dụng. Câu hỏi 5 vẫn còn mở: chữ trong ứng dụng chưa đổi, và câu này chỉ nằm ở đây, không có trong danh sách trước và sau. Câu liên quan sẽ được sửa sau khi có câu trả lời.",
+  openTitle: "Câu hỏi và trả lời",
+  openIntro: "Câu hỏi 1 đến 4 đã được trả lời (chọn Lựa chọn A) và đã ghi vào hướng dẫn viết và bảng thuật ngữ. Chỉ các câu trong danh sách trên đã được sửa trong ứng dụng; các câu khác chưa được sửa hết theo lựa chọn này. Câu hỏi 5 vẫn còn mở: chữ trong ứng dụng chưa đổi, và câu này chỉ nằm ở đây, không có trong danh sách trước và sau. Câu liên quan sẽ được sửa sau khi có câu trả lời.",
   openNoChange: "Còn mở. Chưa thay đổi gì trong ứng dụng.",
-  answered: "Đã trả lời: đã áp dụng đề xuất (Lựa chọn A) vào ứng dụng.",
+  answered: "Đã trả lời: chọn Lựa chọn A, đã ghi vào hướng dẫn viết và bảng thuật ngữ. Các câu khác trong ứng dụng chưa được sửa hết theo lựa chọn này.",
   q5Current: "Chữ hiện tại trong ứng dụng (chưa đổi, chưa có chữ mới):",
   open: [
     {

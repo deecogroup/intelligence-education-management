@@ -38,10 +38,12 @@ describe("copy review demo page (#188)", () => {
     expect(open).not.toContain("Học viên đầu tiên của gia đình");
   });
 
-  it("the intro says questions 1 to 4 are answered and applied, and question 5 is open", () => {
+  it("the intro says questions 1 to 4 are answered and recorded in the guidelines (not all applied), and question 5 is open", () => {
     const intro = html.slice(html.indexOf('id="open-h"'), html.indexOf('class="cr-open"'));
     expect(intro).toContain("Câu hỏi 1 đến 4 đã được trả lời");
-    expect(intro).toContain("đã áp dụng vào ứng dụng");
+    expect(intro).toContain("đã ghi vào hướng dẫn viết và bảng thuật ngữ");
+    expect(intro).toContain("các câu khác chưa được sửa hết");
+    expect(intro).not.toContain("đã áp dụng vào ứng dụng");
     expect(intro).toContain("Câu hỏi 5 vẫn còn mở");
     expect(intro).toContain("chữ trong ứng dụng chưa đổi");
     expect(text).toContain("Vui lòng");
@@ -54,8 +56,8 @@ describe("copy review demo page (#188)", () => {
 
   it("marks questions 1 to 4 answered and only question 5 open and unchanged", () => {
     const open = html.slice(html.indexOf('id="open"'));
-    expect(open).toContain("Câu hỏi còn mở");
-    expect(open.match(/Đã trả lời: đã áp dụng đề xuất/g)?.length).toBe(4);
+    expect(open).toContain("Câu hỏi và trả lời");
+    expect(open.match(/Đã trả lời: chọn Lựa chọn A, đã ghi vào hướng dẫn viết và bảng thuật ngữ\. Các câu khác trong ứng dụng chưa được sửa hết/g)?.length).toBe(4);
     expect(open.match(/Còn mở\. Chưa thay đổi gì trong ứng dụng\./g)?.length).toBe(1);
     const q5 = open.slice(open.indexOf("5. Câu hỏi nghiệp vụ"));
     expect(q5).toContain("Còn mở. Chưa thay đổi gì trong ứng dụng.");
