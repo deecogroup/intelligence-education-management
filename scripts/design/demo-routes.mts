@@ -60,6 +60,10 @@ export const ROLES: Record<Role, RoleRoutes> = {
     seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts"],
     prefixes: ["/staff"],
   },
+  // Office roles on /teacher/pay and /teacher/pay/[periodId] (#317, no flag): the not-a-teacher state links to /staff/payroll;
+  // on /teacher/pay-rates it links to /staff/payroll/rates. Not captured: the site keeps one page per path and these are the
+  // teacher's own; the PR screenshots show them (accountant, phone and desktop). The correction control of the "Thêm thưởng /
+  // khấu trừ" dialog is on /staff/payroll/<period>/teachers/<teacher> (a dialog, shown in the PR and the /design/317/ pages).
   teacher: {
     seeds: ["/teacher", "/teacher/availability", "/teacher/leave", "/teacher/leave/new", "/teacher/notifications", "/teacher/placement-tests"],
     prefixes: ["/teacher"],
@@ -175,7 +179,7 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 414, path: "/design/414/owner-table", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/hr", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/manager", role: "owner", viewport: "phone" },
-  // #317 (demo only, the real app waits for the owner's OK): the "Dòng cần sửa" control of the "Thêm thưởng / khấu trừ" dialog
+  // #317 (design pages kept as the before/after reference; the real screens are built, see the PR): the "Dòng cần sửa" control of the "Thêm thưởng / khấu trừ" dialog
   // and the My pay empty state for accountants and HR (the demo has no accountant login, so /teacher/pay is shown here).
   { issue: 317, path: "/design/317/adjust-before", role: "owner", viewport: "desktop" },
   { issue: 317, path: "/design/317/adjust-off", role: "owner", viewport: "desktop" },

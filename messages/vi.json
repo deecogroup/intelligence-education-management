@@ -1099,7 +1099,7 @@
       "unpriced": "Phiếu lương còn buổi dạy chưa có đơn giá nên chưa duyệt được. Hãy thêm đơn giá dạy rồi tính lại.",
       "needs_recalculation": "Đơn giá hoặc buổi dạy đã thay đổi từ lần tính lương gần nhất. Hãy tính lại phiếu lương rồi duyệt.",
       "adjustment_invalid": "Khoản thưởng hoặc khấu trừ không hợp lệ. Hãy nhập số tiền lớn hơn 0 và ghi chú lý do.",
-      "correction_invalid": "Chỉ điều chỉnh được một dòng trong phiếu lương đã duyệt của giáo viên này, cùng chi nhánh và ở kỳ lương trước."
+      "correction_invalid": "Chỉ điều chỉnh được một dòng trong phiếu lương đã duyệt của giáo viên này, cùng chi nhánh và ở một kỳ lương trước đó."
     },
     "commission": {
       "month_invalid": "Tháng không hợp lệ. Vui lòng chọn tháng từ danh sách.",
@@ -5338,7 +5338,21 @@
       "removeTitle": "Xóa khoản điều chỉnh này?",
       "removeIntro": "Dòng sẽ bị xóa khỏi phiếu lương nháp. Việc này được ghi vào nhật ký.",
       "removeConfirm": "Xóa khoản điều chỉnh",
-      "removed": "Đã xóa khoản điều chỉnh."
+      "removed": "Đã xóa khoản điều chỉnh.",
+      "correction": {
+        "check": "Khoản này sửa một dòng ở một kỳ lương trước đó",
+        "label": "Dòng cần sửa",
+        "choose": "Chọn dòng cần sửa",
+        "required": "Chọn dòng cần sửa, hoặc bỏ chọn ô phía trên nếu khoản này không sửa dòng nào.",
+        "needBranch": "Chọn chi nhánh trước để xem các dòng cần sửa.",
+        "help": "Chỉ có các dòng trong phiếu lương đã duyệt của giáo viên này, cùng chi nhánh, ở các kỳ lương trước. Dòng cũ giữ nguyên; khoản này nằm trên phiếu lương nháp của kỳ này.",
+        "empty": "Giáo viên này chưa có dòng nào ở kỳ lương trước tại chi nhánh đã chọn.",
+        "group": "Kỳ lương {period}",
+        "sessionOption": "{date} · Buổi dạy · {class} · {amount}",
+        "adjustmentOption": "{kind} · {amount} · {note}",
+        "pickedSession": "Sẽ sửa: Buổi dạy {date}, lớp {class}, {amount} (kỳ lương {period}).",
+        "pickedAdjustment": "Sẽ sửa: {kind} {amount} (kỳ lương {period})."
+      }
     },
     "approve": {
       "button": "Duyệt",
@@ -5452,6 +5466,11 @@
     "back": "Quay lại danh sách giáo viên",
     "backToPayList": "Quay lại danh sách đơn giá dạy",
     "myTitle": "Đơn giá dạy của tôi",
+    "notTeacher": {
+      "title": "Trang này dành cho giáo viên",
+      "body": "Để xem đơn giá dạy của giáo viên tại chi nhánh của bạn, mở màn hình Đơn giá dạy.",
+      "link": "Mở đơn giá dạy"
+    },
     "myLink": "Đơn giá dạy của tôi",
     "intro": "Đơn giá dạy của giáo viên theo buổi hoặc theo giờ, theo từng chi nhánh. Khi nhiều đơn giá cùng phù hợp, đơn giá cụ thể nhất được dùng: khóa học, rồi cấp độ, rồi đơn giá chung. Mỗi thay đổi là một đơn giá mới áp dụng từ ngày bạn chọn.",
     "introReadOnly": "Đơn giá dạy của giáo viên tại các chi nhánh của bạn. Chỉ chủ trung tâm, kế toán và nhân sự được thay đổi.",
@@ -7983,6 +8002,11 @@
     "back": "Quay lại lương của tôi",
     "caption": "Các dòng phiếu lương của bạn tại {branch}",
     "sessionTaught": "Buổi dạy",
+    "notTeacher": {
+      "title": "Trang này dành cho giáo viên",
+      "body": "Phiếu lương của giáo viên ở chi nhánh bạn xem ở màn hình Bảng lương.",
+      "link": "Mở bảng lương"
+    },
     "trend": {
       "caption": "Lương đã duyệt theo kỳ lương (tối đa 6 kỳ gần nhất)",
       "series": "Tổng cộng của kỳ lương (đã duyệt)",

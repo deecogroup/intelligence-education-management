@@ -486,3 +486,117 @@ test("sales get no access to the payroll pages, files or the teacher's pay pages
     expect(res.status(), path).toBe(403);
   }
 });
+
+test("office roles without a teacher profile are pointed from the teacher's pay pages to the payroll screen (#317)", async ({ page, baseURL }, info) => {
+  // Not a 403: they may read this pay, on /staff/payroll (accountants may not open the teacher list, so no link there).
+  for (const role of ["accountant", "hr"] as const) {
+    await signIn(page, baseURL, CENTER_A.label, role);
+    for (const u of [`/teacher/pay/${SEED.A.records.pay.periods[0].id}`, "/teacher/pay"]) {
+      await page.goto(centerUrl(baseURL, CENTER_A.label, u));
+      await expect(page.getByText("Trang này dành cho giáo viên"), `${role} ${u}`).toBeVisible();
+      await expect(page.getByText(FORBIDDEN_TEXT)).toHaveCount(0);
+      await expect(page.getByTestId("my-pay-period")).toHaveCount(0);
+      await expect(page.getByTestId("my-pay-line")).toHaveCount(0);
+    }
+    await shot(page, info, `teacher-pay-${role}`);
+    await page.getByRole("link", { name: "Mở bảng lương" }).click();
+    await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff/payroll"));
+    await expect(page.getByRole("heading", { level: 1, name: "Bảng lương" })).toBeVisible();
+    await expect(page.getByText(FORBIDDEN_TEXT)).toHaveCount(0);
+    await page.context().clearCookies();
+  }
+});
+
+test("the adjustment names the earlier line it corrects, from this teacher's approved lines at the chosen branch only (#317)", async ({ page, baseURL }, info) => {
+  // An earlier period with approved lines (kept: approved rows cannot be deleted) and a later one with a draft part.
+  const [from, mid, to] = isDesktop(info) ? ["2039-01-01", "2040-01-01", "2041-01-01"] : ["2037-01-01", "2038-01-01", "2039-01-01"];
+  const early = await insertFreePayrollPeriod(SEED.A, from, mid, 7);
+  const late = await insertFreePayrollPeriod(SEED.A, mid, to, 7);
+  periodStarts.push(late.startsOn);
+  const dayOf = (p: { startsOn: string }, d: number) => new Date(Date.parse(p.startsOn) + (d - 1) * 86_400_000).toISOString().slice(0, 10);
+  const mine = await teacherFixture(info, "sua", true);
+  const other = await teacherFixture(info, "khac", true);
+  for (const t of [mine, other]) await insertPayRateFixture(SEED.A, { teacherId: t.teacherId, branchId: B1.id, unit: "per_session", amountVnd: 200000, effectiveFrom: "2024-01-01" });
+  const sessions = (p: { startsOn: string }) => [{ startsAt: at(dayOf(p, 2), "09:00"), endsAt: at(dayOf(p, 2), "10:30"), status: "taught" as const }];
+  const mineClass = await classWith(info, B1.id, mine.teacherId, dayOf(early, 1), [...sessions(early), ...sessions(late)], true);
+  const otherClass = await classWith(info, B1.id, other.teacherId, dayOf(early, 1), sessions(early), true);
+  await buildPayStatements(SEED.A, early.id);
+  await signIn(page, baseURL, CENTER_A.label, "hr");
+  await approveStatement(page, baseURL, early.id, mine.teacherId);
+  await approveStatement(page, baseURL, early.id, other.teacherId);
+  await buildPayStatements(SEED.A, late.id);
+
+  await page.goto(statementUrl(baseURL, late.id, mine.teacherId));
+  await page.getByTestId("adjustment-add-open").click();
+  const dialog = page.getByTestId("adjustment-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId("adjustment-correct-line")).toHaveCount(0);
+  const toggle = dialog.getByRole("checkbox", { name: "Khoản này sửa một dòng ở một kỳ lương trước đó" });
+  await toggle.check();
+
+  // The other branch has no earlier line of this teacher: the empty state, and saving is blocked (nothing saved unlinked).
+  await dialog.getByTestId("adjustment-branch").click();
+  await page.getByRole("option", { name: B2.name, exact: true }).click();
+  await expect(dialog.getByTestId("adjustment-correct-empty")).toHaveText("Giáo viên này chưa có dòng nào ở kỳ lương trước tại chi nhánh đã chọn.");
+  await dialog.getByTestId("adjustment-amount").fill("50000");
+  await dialog.getByTestId("adjustment-note").fill("Tính nhầm buổi dạy tháng trước");
+  await dialog.getByTestId("adjustment-save").click();
+  await expect(dialog.getByTestId("adjustment-correct-error")).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('[data-testid="payroll-line"][data-kind="adjustment"]')).toHaveCount(0);
+  await shot(page, info, "adjust-correction-empty");
+
+  // The branch with the line: grouped by earlier period, only this teacher's lines.
+  await dialog.getByTestId("adjustment-branch").click();
+  await page.getByRole("option", { name: B1.name, exact: true }).click();
+  await expect(dialog.getByTestId("adjustment-correct-empty")).toHaveCount(0);
+  const select = dialog.getByTestId("adjustment-correct-line");
+  await expect(select).toBeVisible();
+  await select.click();
+  const options = page.getByTestId("adjustment-correct-option");
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toContainText(`Buổi dạy · ${mineClass.className}`);
+  await expect(page.getByText(otherClass.className)).toHaveCount(0);
+  await expect(page.getByRole("listbox").getByText(/^Kỳ lương /)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expectFitsPhone(page, info, []);
+
+  // Ticked but nothing chosen: refused with the select marked invalid, both help and error ids described.
+  await dialog.getByTestId("adjustment-save").click();
+  await expect(select).toHaveAttribute("aria-invalid", "true");
+  const described = (await select.getAttribute("aria-describedby"))!.split(" ");
+  expect(described).toHaveLength(2);
+  for (const id of described) await expect(page.locator(`[id="${id}"]`)).toBeVisible();
+  await expect(page.locator('[data-testid="payroll-line"][data-kind="adjustment"]')).toHaveCount(0);
+
+  await select.click();
+  await options.first().click();
+  await expect(dialog.getByTestId("adjustment-correct-picked")).toContainText(`Sẽ sửa: Buổi dạy`);
+  await expect(dialog.getByTestId("adjustment-correct-error")).toHaveCount(0);
+  await expect(select).not.toHaveAttribute("aria-invalid", "true");
+  await shot(page, info, "adjust-correction-on");
+  await dialog.getByTestId("adjustment-save").click();
+  await expect(dialog).toBeHidden();
+  const lines = page.locator('[data-testid="payroll-line"][data-kind="adjustment"]');
+  await expect(lines).toHaveCount(1);
+  await expect(lines.first()).toContainText("Tính nhầm buổi dạy tháng trước");
+
+  // Unticked: saves as before, no link needed.
+  await addAdjustment(page, { kind: "Thưởng", branchName: B1.name, amount: "10000", note: "Thưởng không sửa dòng nào" });
+  await expect(page.getByTestId("adjustment-dialog")).toBeHidden();
+  await expect(lines).toHaveCount(2);
+});
+
+test("only roles that write pay get the correction control; a branch manager and sales get none (#317)", async ({ page, baseURL }) => {
+  const periodId = SEED.A.records.pay.periods[1].id;
+  const teacherId = SEED.A.records.schedule.teachers[0].id;
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  await page.goto(statementUrl(baseURL, periodId, teacherId));
+  await expect(page.getByTestId("adjustment-add-open")).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "Khoản này sửa một dòng ở một kỳ lương trước đó" })).toHaveCount(0);
+  await page.context().clearCookies();
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+  await page.goto(statementUrl(baseURL, periodId, teacherId));
+  await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
+  await expect(page.getByTestId("adjustment-add-open")).toHaveCount(0);
+});

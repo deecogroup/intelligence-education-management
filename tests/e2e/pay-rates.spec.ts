@@ -299,3 +299,25 @@ test("a teacher of another center is not found", async ({ page, baseURL }) => {
   await expect(page.getByText("Không tìm thấy trang")).toBeVisible();
   await expect(page.getByTestId("pay-rate-row")).toHaveCount(0);
 });
+
+test("office roles without a teacher profile are pointed from My pay rates to Đơn giá dạy, sales are refused (#317)", async ({ page, baseURL }, info) => {
+  // Not the teacher list: accountants may not open it (403), they may open /staff/payroll/rates.
+  for (const role of ["owner", "branch_manager", "accountant", "hr"] as const) {
+    await signIn(page, baseURL, CENTER_A.label, role);
+    await page.goto(centerUrl(baseURL, CENTER_A.label, "/teacher/pay-rates"));
+    await expect(page.getByRole("heading", { level: 1, name: "Đơn giá dạy của tôi" }), role).toBeVisible();
+    await expect(page.getByText("Trang này dành cho giáo viên"), role).toBeVisible();
+    await expect(page.getByText("Để xem đơn giá dạy của giáo viên tại chi nhánh của bạn, mở màn hình Đơn giá dạy.")).toBeVisible();
+    await expect(page.getByText(FORBIDDEN_TEXT)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Mở danh sách giáo viên" })).toHaveCount(0);
+    await expect(page.getByTestId("pay-rate-row")).toHaveCount(0);
+    if (role === "accountant") {
+      await shot(page, info, "my-pay-rates-not-teacher", true);
+    }
+    await page.getByRole("link", { name: "Mở đơn giá dạy" }).click();
+    await expect(page).toHaveURL(centerUrl(baseURL, CENTER_A.label, "/staff/payroll/rates"));
+    await expect(page.getByRole("heading", { level: 1, name: "Đơn giá dạy của giáo viên" })).toBeVisible();
+    await expect(page.getByText(FORBIDDEN_TEXT)).toHaveCount(0);
+    await page.context().clearCookies();
+  }
+});
