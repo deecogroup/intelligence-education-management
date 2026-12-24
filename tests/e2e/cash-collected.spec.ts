@@ -149,7 +149,7 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
     await expect(bars).toHaveCount(6);
     await expect(page.locator('[data-testid^="cash-bar-net-"]')).toHaveCount(0);
     expect(await page.getByTestId("cash-chart").locator('[data-provisional="true"]').count()).toBeGreaterThanOrEqual(1);
-    await expect(page.getByTestId("cash-chart").getByText("Tháng hiện tại chưa kết thúc")).toHaveCount(1);
+    await expect(page.getByTestId("cash-chart").getByText("Tháng này chưa kết thúc")).toHaveCount(1);
     // The charts equal the cards and the folded table, to the dong.
     await page.goto(reportUrl(baseURL));
     await expect(page.locator('[data-testid^="cash-bar-collected-"]')).toHaveCount(6);

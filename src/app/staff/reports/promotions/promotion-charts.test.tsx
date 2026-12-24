@@ -69,7 +69,7 @@ describe("PromotionCharts", () => {
   });
   it("names every month with its full amounts, marks the unfinished month and keeps at most three lines", () => {
     expect(html).toContain("Tháng 5/2026: Ưu đãi chung 1.250.000");
-    expect(html).toContain("Tháng hiện tại chưa kết thúc");
+    expect(html).toContain("Tháng này chưa kết thúc");
     expect(html).toContain('data-testid="promo-chart-legend"');
     expect((html.match(/data-testid="promo-chart-legend"[\s\S]*?<\/ul>/)?.[0].match(/<li[ >]/g) ?? []).length).toBeLessThanOrEqual(3);
   });

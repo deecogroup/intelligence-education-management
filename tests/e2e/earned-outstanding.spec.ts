@@ -188,7 +188,7 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
       await expect(page.locator('[data-testid^="earned-month-"]')).toHaveCount(6);
       await expect(page.getByTestId("earned-chart").locator("polyline")).toHaveCount(2);
       await expect(page.getByTestId("earned-chart-legend").locator("li")).toHaveCount(2);
-      await expect(page.getByTestId("earned-chart-note")).toContainText("Tháng hiện tại chưa kết thúc");
+      await expect(page.getByTestId("earned-chart-note")).toContainText("Tháng này chưa kết thúc");
       await expect(page.getByTestId("earned-kpi-earnedInPeriod")).toContainText("Tạm tính");
       await expect(page.getByTestId("earned-trend-help")).toContainText("không phải tiền thu");
       // The chosen (last) month's trend points equal the tiles; courses and branches add up to them too.

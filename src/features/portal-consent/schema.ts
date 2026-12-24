@@ -17,7 +17,7 @@ export type ConsentChild = {
  * center knows which text the parent saw. Change it whenever docs/content/portal-consent.md
  * changes.
  */
-export const PORTAL_CONSENT_WORDING_VERSION = "placeholder-2026-12-07";
+export const PORTAL_CONSENT_WORDING_VERSION = "placeholder-2026-12-24";
 
 /** AC1, AC6: the screen is shown while any child lacks a granted portal consent. */
 export function consentPending(children: ConsentChild[]): boolean {

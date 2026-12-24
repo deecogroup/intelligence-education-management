@@ -115,7 +115,7 @@ describe("SalesDashboardBody trend", () => {
   });
   it("marks the unfinished month by pattern, word and name, links earlier months to that month alone", () => {
     expect(out).toContain('data-provisional="true"');
-    expect(out).toContain("Tháng hiện tại chưa kết thúc");
+    expect(out).toContain("Tháng này chưa kết thúc");
     expect(out).toContain("Tháng 12/2026, Doanh số: 1.234.567 ₫, Chỉ tiêu doanh số: 5.000.000 ₫");
     expect(out).toContain("month=2026-11&amp;months=1");
   });
@@ -181,7 +181,7 @@ describe("MonthlyTable", () => {
     expect(out).toContain("1.234.567");
     expect(out).toContain("3.100.000");
     expect(out).toContain("5.000.000");
-    expect(out).toContain("Tháng hiện tại chưa kết thúc");
+    expect(out).toContain("Tháng này chưa kết thúc");
     expect(out.match(/—/g)!.length).toBeGreaterThanOrEqual(6);
   });
 });

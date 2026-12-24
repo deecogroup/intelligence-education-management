@@ -539,8 +539,8 @@ test("#324 AC7: the current month is marked as unfinished by pattern, words and 
     await page.goto(url(baseURL));
     const bar = page.getByTestId(`sd-bar-revenue-${now}`);
     await expect(bar).toHaveAttribute("data-provisional", "true");
-    await expect(bar).toHaveAttribute("aria-label", /Tháng hiện tại chưa kết thúc/);
-    await expect(page.getByTestId("sd-chart-revenue")).toContainText("Tháng hiện tại chưa kết thúc");
+    await expect(bar).toHaveAttribute("aria-label", /Tháng này chưa kết thúc/);
+    await expect(page.getByTestId("sd-chart-revenue")).toContainText("Tháng này chưa kết thúc");
     await expect(page.getByTestId("sd-chart-revenue-provisional")).toBeVisible();
     // The flow tiles carry the word too, and so does the commission tile.
     await expect(page.getByTestId("sd-revenue")).toContainText("Tạm tính");
@@ -548,7 +548,7 @@ test("#324 AC7: the current month is marked as unfinished by pattern, words and 
     // The earlier months of the chart are not marked.
     await expect(page.locator('[data-provisional="true"]')).toHaveCount(1);
     const details = await openTables(page, A2.id);
-    await expect(details.getByTestId(`sd-table-month-${now}-${A2.id}`)).toContainText("Tháng hiện tại chưa kết thúc");
+    await expect(details.getByTestId(`sd-table-month-${now}-${A2.id}`)).toContainText("Tháng này chưa kết thúc");
   } finally {
     await deletePaymentFixture(A, f);
     fixtures.splice(fixtures.indexOf(f), 1);
