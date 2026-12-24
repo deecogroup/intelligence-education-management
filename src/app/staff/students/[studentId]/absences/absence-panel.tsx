@@ -125,7 +125,8 @@ export function AbsencePanel({ studentId, today, timeZone, absences }: { student
                       });
                     }}
                   >
-                    {t("delete")}
+                    <span className="md:hidden">{t("deleteShort")}</span>
+                    <span className="hidden md:inline">{t("delete")}</span>
                   </Button>
                 ) : null}
               </div>
