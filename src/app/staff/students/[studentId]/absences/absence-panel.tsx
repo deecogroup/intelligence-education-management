@@ -117,6 +117,7 @@ export function AbsencePanel({ studentId, today, timeZone, absences }: { student
                     variant="outline"
                     size="sm"
                     disabled={pending}
+                    aria-label={t("deleteLabel", { range: range(a) })}
                     onClick={() => {
                       if (!window.confirm(t("deleteConfirm"))) return;
                       startTransition(async () => {

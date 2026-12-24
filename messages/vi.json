@@ -2050,7 +2050,7 @@
         "email": "Qua email"
       },
       "deleteShort": "Xóa báo vắng",
-      "deleteLabel": "Xóa lần báo vắng {range}"
+      "deleteLabel": "Xóa báo vắng {range}"
     }
   },
   "teachers": {
@@ -4544,8 +4544,8 @@
       "price": "Học phí áp dụng của ghi danh mới",
       "priceOwnerHint": "Để trống để dùng học phí niêm yết của khóa học tại chi nhánh mới. Chỉ chủ trung tâm đặt được học phí khác.",
       "priceFeeHint": "Học phí niêm yết của khóa học tại chi nhánh mới. Chỉ chủ trung tâm đặt được học phí khác.",
-      "previewNew": "{state, select, credit {Ghi danh mới: đóng dư {amount}, có thể hoàn phần dư.} settled {Ghi danh mới: tiền mang sang đã đủ học phí.} due {Ghi danh mới: đóng thêm {amount}.} other {Ghi danh mới: chọn khóa học để xem học phí.}}",
-      "previewOld": "{state, select, credit {Ghi danh cũ: đóng dư {amount}.} settled {Ghi danh cũ: không còn số dư.} due {Ghi danh cũ: còn phải đóng {amount}.} other {Ghi danh cũ: chưa có học phí áp dụng.}}",
+      "previewNew": "{state, select, credit {Ghi danh mới: đóng dư {amount}, có thể hoàn phần dư.} settled {Ghi danh mới: tiền mang sang đã đủ học phí.} due {Ghi danh mới: học viên đóng thêm {amount}.} other {Ghi danh mới: chọn khóa học để xem học phí.}}",
+      "previewOld": "{state, select, credit {Ghi danh cũ sau khi chuyển: đóng dư {amount}.} settled {Ghi danh cũ sau khi chuyển: không còn số dư.} due {Ghi danh cũ sau khi chuyển: còn phải đóng {amount}.} other {Ghi danh cũ chưa có học phí áp dụng.}}",
       "confirmBalance": "{state, select, credit {Ghi danh cũ còn dư {amount} sau khi chuyển. Tôi đã kiểm tra và đồng ý chuyển.} other {Ghi danh cũ còn phải đóng {amount} sau khi chuyển. Tôi đã kiểm tra và đồng ý chuyển.}}",
       "amountChanged": "Số tiền khác với đề xuất. Bạn có thể ghi lý do thay đổi.",
       "reason": "Lý do chuyển (không bắt buộc)",
@@ -4644,7 +4644,7 @@
   },
   "pauseReturns": {
     "title": "Học viên sắp hết bảo lưu",
-    "intro": "Các đợt bảo lưu kết thúc từ {back} ngày trước đến {ahead} ngày tới. Học viên tự quay lại lớp; ai không còn buổi học hoặc chưa có lớp được đánh dấu để xếp lớp. Hệ thống không nhắn tin và không tạo việc.",
+    "intro": "Các đợt bảo lưu kết thúc từ {back} ngày trước đến {ahead} ngày tới. Học viên tự quay lại lớp; ai không còn buổi học hoặc chưa có lớp được đánh dấu để xếp lớp. Hệ thống không nhắn tin và không tạo việc cần làm.",
     "filters": {
       "label": "Bộ lọc danh sách bảo lưu",
       "branch": "Chi nhánh",

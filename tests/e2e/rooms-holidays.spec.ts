@@ -84,6 +84,13 @@ test("the owner adds, edits, deactivates and deletes a room; a room used by a cl
   await expect(dialog.getByRole("button", { name: "Xóa phòng" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Đóng" }).first().click();
   await expect(dialog).toBeHidden();
+
+  // Phone width: the visible button label names the object ("Xóa phòng học"); from md up it is just "Xóa".
+  const deleteName = `Xóa phòng học ${usedRoom.name}`;
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(page.locator(`[data-room-card="${usedRoom.name}"]`).getByRole("button", { name: deleteName })).toHaveText("Xóa phòng học", { useInnerText: true });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator(`[data-room="${usedRoom.name}"]`).getByRole("button", { name: deleteName })).toHaveText("Xóa", { useInnerText: true });
 });
 
 test("a branch manager adds a closure for their own branch only and sees the impact preview (no sessions affected)", async ({ page, baseURL }, info) => {
