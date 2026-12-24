@@ -47,6 +47,21 @@
       "auditLog.filters.problem"
      ],
      "reason": "Related key that still says \"đường dẫn\" (a filter value in the page address)."
+    },
+    {
+     "keys": [
+      "salesTargets.monthProblem",
+      "salesDashboard.monthProblem",
+      "commissionStatements.monthProblem",
+      "commission.monthProblem"
+     ],
+     "reason": "Same \"liên kết\" misuse as the teaching branchProblem key: the month sits in the page address, not in a sent link (glossary portalLink), so \"liên kết\" becomes \"địa chỉ trang\". No \"Hãy\" in these sentences."
+    },
+    {
+     "keys": [
+      "ownerOverview.teachingList.problem"
+     ],
+     "reason": "Also says \"Liên kết\" for the page address, so it takes \"Địa chỉ trang\". It refuses to open the list, so \"Hãy\" also becomes \"Vui lòng\" (two changes in one sentence)."
     }
    ]
   },
@@ -133,10 +148,16 @@
      "keys": [
       "payments.voidDialog.forbidden",
       "payments.correctDialog.forbidden",
-      "refunds.leave.askManager",
-      "ownerOverview.teachingList.problem"
+      "refunds.leave.askManager"
      ],
-     "reason": "Copy guidelines: \"Vui lòng\" for requests and instructions after an error; \"Hãy\" only for soft hints. This message blocks the user (the action was refused or cannot continue), so it takes \"Vui lòng\". (the user is not allowed, or the link is invalid, so the next step is a request)"
+     "reason": "Copy guidelines: \"Vui lòng\" for requests and instructions after an error; \"Hãy\" only for soft hints. This message blocks the user (the action was refused or cannot continue), so it takes \"Vui lòng\". (the user is not allowed, so the next step is a request)"
+    },
+    {
+     "keys": [
+      "errors.discount_request.exceeds_requested",
+      "errors.discount_request.enrolment_not_active"
+     ],
+     "reason": "Copy guidelines: \"Vui lòng\" for requests and instructions after an error; \"Hãy\" only for soft hints. Both are errors.* messages that refuse the action (the approved amount is too high, or the enrolment has ended), so the next step is a request. Added after the architect's check of #619."
     }
    ]
   },
@@ -177,22 +198,17 @@
   {
    "file": "src/components/assessments/sheet-form-dialog.tsx",
    "what": "Four labels (form.kind, form.assessedOn, form.maxScore, form.scale) append \" *\" in the component, not in the string.",
-   "fix": "Remove the \" *\"; no string change."
+   "fix": "Remove the \" *\" from the four labels. Dropping it also drops the cue for screen readers, so ADD required (or aria-required) to the controls that have none today: only the date has required now; add it to the kind, max score and scale controls. No string change."
   },
   {
    "file": "src/app/staff/payroll/[periodId]/teachers/[teacherId]/adjustment-dialog.tsx",
    "what": "The label of the correction select renders <span aria-hidden>*</span> after payroll.adjust.correction.label.",
-   "fix": "Remove the span; no string change."
+   "fix": "Remove the span and ADD aria-required to the correction select: it has no required cue today, so without it screen-reader users get no hint. No string change."
   },
   {
    "file": "src/app/portal/(app)/absence/absence-form.tsx",
    "what": "The reason legend and the shared field wrapper render <span aria-hidden>*</span> plus a screen-reader-only \"required\" text for required fields.",
-   "fix": "Remove the visible * and the screen-reader text, keep aria-required or required on the control, and add \"(không bắt buộc)\" to the optional fields of this form."
-  },
-  {
-   "file": "all forms",
-   "what": "Required fields marked with the HTML required attribute keep it (assistive technology still announces them).",
-   "fix": "Check for optional fields in these forms that have no \"(không bắt buộc)\" yet when the builder applies this."
+   "fix": "Remove the visible * and the screen-reader-only \"required\" text in the shared Field wrapper. The reason legend has only the *, so give the reason radio group aria-required and the note textarea required when \"other\" is chosen: neither has it today, so these must be ADDED, not kept. The date field already has required. Then add \"(không bắt buộc)\" to the optional fields of this form."
   }
  ],
  "docRows": [

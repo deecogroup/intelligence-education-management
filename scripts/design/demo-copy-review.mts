@@ -91,7 +91,7 @@ const COPY = {
     after: "Sau (đề xuất)",
     rowPrefix: "Đợt 2",
     codeTitle: "Việc cho người xây dựng: dấu * do mã nguồn tạo ra",
-    codeIntro: "Các chỗ này không phải dòng chữ trong messages/vi.json mà do thành phần giao diện tự thêm dấu *. Cần sửa mã nguồn, không phải sửa chữ.",
+    codeIntro: "Các chỗ này không phải dòng chữ trong messages/vi.json mà do thành phần giao diện tự thêm dấu *. Cần sửa mã nguồn, không phải sửa chữ. Khi bỏ dấu *, phải THÊM required hoặc aria-required cho các ô được nêu (hiện chưa có), để người dùng trình đọc màn hình vẫn biết ô nào bắt buộc. Người xây dựng cũng nên rà các biểu mẫu khác xem ô không bắt buộc đã có “(không bắt buộc)” chưa.",
     codeCols: { file: "Tệp", what: "Hiện tại", fix: "Đề xuất" },
     docsTitle: "Tài liệu và bản demo (không phải chữ hiển thị trong ứng dụng)",
     docsIntro: "Các dòng này sửa tài liệu và mã tạo bản demo cho khớp với chữ đã duyệt. Người dùng ứng dụng không nhìn thấy.",

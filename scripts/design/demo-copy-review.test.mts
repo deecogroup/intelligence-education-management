@@ -150,14 +150,24 @@ describe("round 2 section on the copy review page (#616): proposals, not in the 
     const of = (prefix: string) => overrides616.filter((o) => o.key.endsWith(prefix));
     expect(of("currentMonthOpen").length).toBe(6);
     for (const o of of("currentMonthOpen")) expect(o.after).toBe("Tháng này chưa kết thúc");
-    for (const o of overrides616.filter((x) => /branchProblem$|filters\.problem$/.test(x.key))) {
-      expect(o.after).toContain("địa chỉ trang");
-      expect(o.after).not.toMatch(/đường dẫn|liên kết/);
+    for (const o of overrides616.filter((x) => /branchProblem$|filters\.problem$|monthProblem$|teachingList\.problem$/.test(x.key))) {
+      expect(o.after.toLowerCase()).toContain("địa chỉ trang");
+      expect(o.after.toLowerCase()).not.toMatch(/đường dẫn|liên kết/);
     }
     for (const o of overrides616) {
       expect(o.after, o.key).not.toMatch(/ \*$/); // no asterisk on a label
       if (/Hãy|hãy/.test(o.before) && !o.key.includes("branchProblem")) expect(o.after, o.key).not.toMatch(/(^|[^\p{L}])[Hh]ãy/u);
     }
+  });
+
+  it("includes the checked additions: monthProblem keys, teachingList.problem and the two discount refusals", () => {
+    const get = (k: string) => overrides616.find((o) => o.key === k);
+    expect(overrides616.filter((o) => o.key.endsWith("monthProblem")).length).toBe(4);
+    expect(get("ownerOverview.teachingList.problem")?.after).toMatch(/^Địa chỉ trang không hợp lệ.*Vui lòng quay lại/);
+    for (const k of ["errors.discount_request.exceeds_requested", "errors.discount_request.enrolment_not_active"]) expect(get(k)?.after, k).toContain("vui lòng");
+    expect(overrides616.length).toBe(83);
+    expect(p2.groups.reduce((m, g) => m + g.rows.length, 0)).toBe(18);
+    expect(p2.codeChanges.length).toBe(3); // three files; the general "all forms" check is not a code place
   });
 
   it("keeps docs and demo rows apart from app strings, with the pay-rate scope and old revenue label rows", () => {

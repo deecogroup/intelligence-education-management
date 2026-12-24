@@ -75,6 +75,31 @@
   "after": "Có giá trị lọc trong địa chỉ trang không hợp lệ nên bộ lọc đó không được áp dụng."
  },
  {
+  "key": "salesTargets.monthProblem",
+  "before": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
+  "after": "Tháng trong địa chỉ trang không hợp lệ nên đang hiện tháng hiện tại."
+ },
+ {
+  "key": "salesDashboard.monthProblem",
+  "before": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
+  "after": "Tháng trong địa chỉ trang không hợp lệ nên đang hiện tháng hiện tại."
+ },
+ {
+  "key": "commissionStatements.monthProblem",
+  "before": "Tháng trong liên kết không hợp lệ nên đang hiện tháng trước.",
+  "after": "Tháng trong địa chỉ trang không hợp lệ nên đang hiện tháng trước."
+ },
+ {
+  "key": "commission.monthProblem",
+  "before": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
+  "after": "Tháng trong địa chỉ trang không hợp lệ nên đang hiện tháng hiện tại."
+ },
+ {
+  "key": "ownerOverview.teachingList.problem",
+  "before": "Liên kết không hợp lệ: chưa rõ danh sách nào cần mở. Hãy quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu.",
+  "after": "Địa chỉ trang không hợp lệ: chưa rõ danh sách nào cần mở. Vui lòng quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu."
+ },
+ {
   "key": "errors.students.consent_scope_required",
   "before": "Hãy chọn ít nhất một nội dung.",
   "after": "Vui lòng chọn ít nhất một nội dung."
@@ -320,11 +345,6 @@
   "after": "Học viên không còn ghi danh nào đang học. Vai trò của bạn không sửa được hồ sơ học viên; vui lòng nhờ quản lý chi nhánh cập nhật trạng thái nếu học viên đã nghỉ."
  },
  {
-  "key": "ownerOverview.teachingList.problem",
-  "before": "Liên kết không hợp lệ: chưa rõ danh sách nào cần mở. Hãy quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu.",
-  "after": "Liên kết không hợp lệ: chưa rõ danh sách nào cần mở. Vui lòng quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu."
- },
- {
   "key": "teachers.form.fullName",
   "before": "Họ và tên *",
   "after": "Họ và tên"
@@ -383,5 +403,15 @@
   "key": "teachers.form.description",
   "before": "Điền thông tin giáo viên. Mục có dấu * là bắt buộc.",
   "after": "Điền thông tin giáo viên. Các mục ghi “không bắt buộc” có thể để trống."
+ },
+ {
+  "key": "errors.discount_request.exceeds_requested",
+  "before": "Số tiền duyệt không được lớn hơn số tiền đã đề xuất. Muốn giảm nhiều hơn, hãy tạo đề xuất mới.",
+  "after": "Số tiền duyệt không được lớn hơn số tiền đã đề xuất. Muốn giảm nhiều hơn, vui lòng tạo đề xuất mới."
+ },
+ {
+  "key": "errors.discount_request.enrolment_not_active",
+  "before": "Ghi danh này đã kết thúc hoặc đã hủy nên không giảm giá được. Đề xuất cũ còn chờ duyệt thì hãy từ chối.",
+  "after": "Ghi danh này đã kết thúc hoặc đã hủy nên không giảm giá được. Đề xuất cũ còn chờ duyệt thì vui lòng từ chối."
  }
 ]
