@@ -8,18 +8,23 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toaster";
-import { MAX_ADJUSTMENT_NOTE, PAY_ADJUSTMENT_KINDS, parseAdjustmentDraft, type PayAdjustmentKind } from "@/features/payroll/form";
+import { MAX_ADJUSTMENT_NOTE, PAY_ADJUSTMENT_KINDS, adjustmentKindOf, parseAdjustmentDraft, type PayAdjustmentKind } from "@/features/payroll/form";
+import type { CorrectableLine } from "@/features/payroll/review";
 import type { AdjustmentBranch } from "@/features/payroll/service";
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
+import { formatDate, formatDateRange } from "@/lib/format/date";
+import { formatVnd } from "@/lib/format/money";
 import { addAdjustmentAction } from "../../../actions";
 
 // "Thêm thưởng / khấu trừ" (issue #143 AC1): the kind, a positive amount, the branch (the ones the caller may write at,
 // with no approved part) and a required note (defaults row 64). The part's version is the one the page was rendered
 // with (null when the branch has no part yet): a change made meanwhile answers `conflict.stale` and the page reloads.
-export function AdjustmentDialog({ periodId, teacherId, branches }: { periodId: string; teacherId: string; branches: AdjustmentBranch[] }) {
+// #317: a tick box names an earlier approved line this one corrects ("Dòng cần sửa", grouped by earlier period, same teacher
+// and branch). Ticked with nothing to choose, or nothing chosen, blocks the save: an adjustment is never saved unlinked by accident.
+export function AdjustmentDialog({ periodId, teacherId, branches, correctable = [] }: { periodId: string; teacherId: string; branches: AdjustmentBranch[]; correctable?: CorrectableLine[] }) {
   const t = useTranslations("payroll.adjust");
   const te = useTranslations("errors");
   const router = useRouter();
@@ -32,8 +37,26 @@ export function AdjustmentDialog({ periodId, teacherId, branches }: { periodId: 
   const [branchId, setBranchId] = useState(branches.length === 1 ? branches[0].id : "");
   const [fieldErrors, setFieldErrors] = useState<Record<string, ErrorCode>>({});
   const [error, setError] = useState<AppError | null>(null);
+  const [correcting, setCorrecting] = useState(false);
+  const [lineId, setLineId] = useState("");
+  const tc = useTranslations("payroll.adjust.correction");
+  const choices = correctable.filter((l) => l.branchId === branchId);
+  const chosen = choices.find((l) => l.id === lineId);
+  const lineText = (l: CorrectableLine) =>
+    l.kind === "session"
+      ? tc("sessionOption", { date: l.sessionDay ? formatDate(l.sessionDay) : "", class: l.className ?? "", amount: formatVnd(l.amountVnd) })
+      : tc("adjustmentOption", { kind: t(`kinds.${adjustmentKindOf(l.amountVnd)}` as never), amount: formatVnd(Math.abs(l.amountVnd)), note: l.note ?? "" });
+  const periodLabel = (l: CorrectableLine) => formatDateRange(l.periodStartsOn, l.periodEndsOn);
+  const groups = choices.reduce<{ periodId: string; label: string; lines: CorrectableLine[] }[]>((acc, l) => {
+    const g = acc.find((x) => x.periodId === l.periodId);
+    if (g) g.lines.push(l);
+    else acc.push({ periodId: l.periodId, label: periodLabel(l), lines: [l] });
+    return acc;
+  }, []);
 
   function reset() {
+    setCorrecting(false);
+    setLineId("");
     setKind("bonus");
     setAmount("");
     setNote("");
@@ -50,14 +73,19 @@ export function AdjustmentDialog({ periodId, teacherId, branches }: { periodId: 
     setFieldErrors({});
     const branch = branches.find((b) => b.id === parsed.adjustment.branchId);
     if (!branch) return setFieldErrors({ branchId: "validation.required" });
+    if (correcting && !chosen) return setFieldErrors({ correctsLineId: choices.length === 0 ? "pay_statement.correction_invalid" : "validation.required" });
     startTransition(async () => {
       let result: Result<unknown>;
       try {
-        result = await addAdjustmentAction({ periodId, teacherId, branchId: branch.id, statementVersion: branch.statementVersion, kind, amountVnd: parsed.adjustment.amountVnd, note: parsed.adjustment.note });
+        result = await addAdjustmentAction({ periodId, teacherId, branchId: branch.id, statementVersion: branch.statementVersion, kind, amountVnd: parsed.adjustment.amountVnd, note: parsed.adjustment.note, correctsLineId: correcting ? chosen!.id : null });
       } catch {
         result = { ok: false, error: { code: "internal" } };
       }
       if (!result.ok) {
+        if (result.error.code === "pay_statement.correction_invalid") {
+          setFieldErrors({ correctsLineId: "pay_statement.correction_invalid" });
+          return;
+        }
         setError(result.error);
         if (result.error.code === "conflict.stale" || result.error.code === "pay_statement.locked") router.refresh();
         return;
@@ -74,6 +102,13 @@ export function AdjustmentDialog({ periodId, teacherId, branches }: { periodId: 
     fe(key) && (
       <p id={`${ids}-${key}-error`} className="text-xs text-destructive">
         {te(fe(key) as never)}
+      </p>
+    );
+  // The correction's own refusal: nothing chosen (our text) or the server's `pay_statement.correction_invalid`.
+  const correctionError = () =>
+    fe("correctsLineId") && (
+      <p id={`${ids}-correctsLineId-error`} role="alert" className="text-xs text-destructive" data-testid="adjustment-correct-error">
+        {fe("correctsLineId") === "validation.required" ? tc("required") : te(fe("correctsLineId") as never)}
       </p>
     );
   const errId = (key: string) => (fe(key) ? `${ids}-${key}-error` : undefined);
@@ -115,7 +150,14 @@ export function AdjustmentDialog({ periodId, teacherId, branches }: { periodId: 
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-branch`}>{t("branch")}</Label>
-            <Select value={branchId || undefined} onValueChange={(v) => setBranchId(v)}>
+            <Select
+              value={branchId || undefined}
+              onValueChange={(v) => {
+                setBranchId(v);
+                setLineId("");
+                setFieldErrors((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== "correctsLineId")));
+              }}
+            >
               <SelectTrigger id={`${ids}-branch`} data-testid="adjustment-branch" aria-invalid={fe("branchId") ? true : undefined} aria-describedby={errId("branchId")}>
                 <SelectValue placeholder={t("choose")} />
               </SelectTrigger>
@@ -128,6 +170,80 @@ export function AdjustmentDialog({ periodId, teacherId, branches }: { periodId: 
               </SelectContent>
             </Select>
             {fieldError("branchId")}
+          </div>
+          <div className="flex flex-col gap-3" data-testid="adjustment-correction">
+            <label className="flex min-h-touch items-start gap-2 text-sm md:min-h-0">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4"
+                checked={correcting}
+                onChange={(e) => {
+                  setCorrecting(e.target.checked);
+                  setLineId("");
+                  setFieldErrors((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== "correctsLineId")));
+                }}
+                data-testid="adjustment-correct-toggle"
+              />
+              <span>{tc("check")}</span>
+            </label>
+            {correcting &&
+              (!branchId ? (
+                <p role="status" className="text-sm text-muted-foreground" data-testid="adjustment-correct-need-branch">
+                  {tc("needBranch")}
+                </p>
+              ) : choices.length === 0 ? (
+                <div className="flex flex-col gap-1.5">
+                  <p role="status" className="rounded-md border border-dashed p-3 text-sm" data-testid="adjustment-correct-empty">
+                    {tc("empty")}
+                  </p>
+                  {correctionError()}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`${ids}-corrects`}>
+                    {tc("label")} <span aria-hidden>*</span>
+                  </Label>
+                  <Select
+                    value={lineId || undefined}
+                    onValueChange={(v) => {
+                      setLineId(v);
+                      setFieldErrors((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== "correctsLineId")));
+                    }}
+                  >
+                    <SelectTrigger
+                      id={`${ids}-corrects`}
+                      data-testid="adjustment-correct-line"
+                      aria-invalid={fe("correctsLineId") ? true : undefined}
+                      aria-describedby={`${ids}-corrects-help ${errId("correctsLineId") ?? ""}`.trim()}
+                    >
+                      <SelectValue placeholder={tc("choose")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {groups.map((g) => (
+                        <SelectGroup key={g.periodId}>
+                          <SelectLabel>{tc("group", { period: g.label })}</SelectLabel>
+                          {g.lines.map((l) => (
+                            <SelectItem key={l.id} value={l.id} data-testid="adjustment-correct-option">
+                              {lineText(l)}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p id={`${ids}-corrects-help`} className="text-xs text-muted-foreground">
+                    {tc("help")}
+                  </p>
+                  {chosen && (
+                    <p role="status" className="text-xs font-medium" data-testid="adjustment-correct-picked">
+                      {chosen.kind === "session"
+                        ? tc("pickedSession", { date: chosen.sessionDay ? formatDate(chosen.sessionDay) : "", class: chosen.className ?? "", amount: formatVnd(chosen.amountVnd), period: periodLabel(chosen) })
+                        : tc("pickedAdjustment", { kind: t(`kinds.${adjustmentKindOf(chosen.amountVnd)}` as never), amount: formatVnd(Math.abs(chosen.amountVnd)), period: periodLabel(chosen) })}
+                    </p>
+                  )}
+                  {correctionError()}
+                </div>
+              ))}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${ids}-amount`}>{t("amount")}</Label>

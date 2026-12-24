@@ -2,7 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { RateTable } from "@/components/pay-rates/rate-table";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
-import { NotTeacherState, NoTeacherProfileState } from "@/components/timetable/teacher-states";
+import { NotTeacherRatesState, NoTeacherProfileState } from "@/components/timetable/teacher-states";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { withTenant } from "@/db";
@@ -12,7 +12,7 @@ import { checkPageAccess } from "@/lib/permissions";
 
 // A teacher's own pay rates, read-only (issue #141 AC4): the rates at the branches they teach at now.
 // Their own login only (the profile's linked login decides, never "own rows"); the database shows
-// nobody else's. Owner, branch managers, accountants and HR are pointed to the teacher list; sales
+// nobody else's. Owner, branch managers, accountants and HR are pointed to Đơn giá dạy (/staff/payroll/rates, #317); sales
 // are refused (403, audited). Phone-first.
 export default function TeacherPayRatesPage() {
   return (
@@ -45,7 +45,7 @@ async function TeacherPayRates() {
     return (
       <div className="flex flex-col gap-4">
         {heading}
-        {data.kind === "no_profile" ? <NoTeacherProfileState /> : <NotTeacherState />}
+        {data.kind === "no_profile" ? <NoTeacherProfileState /> : <NotTeacherRatesState />}
       </div>
     );
   }

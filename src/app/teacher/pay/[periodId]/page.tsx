@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { z } from "zod";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
-import { NotTeacherState, NoTeacherProfileState } from "@/components/timetable/teacher-states";
+import { NotTeacherPayState, NoTeacherProfileState } from "@/components/timetable/teacher-states";
 import { Badge } from "@/components/ui/badge";
 import { STACKED_ON_PHONE, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withTenant } from "@/db";
@@ -19,7 +19,8 @@ import { checkPageAccess } from "@/lib/permissions";
 // One approved month of the teacher's own pay (issue #143 AC3): the parts by branch with a line per session (day, time,
 // class, amount), the bonuses and deductions with their notes, each branch's total and the month's total. A month that
 // is not theirs, or is still a draft, is a 404 (the same answer either way). Lines of a branch they no longer work at
-// show without day and class (expected). Phone-first: the table stacks into cards at 375 px.
+// show without day and class (expected). Office roles without a teacher profile are pointed to the payroll screen, as on
+// /teacher/pay. Phone-first: the table stacks into cards at 375 px.
 export default function TeacherPayPeriodPage({ params }: PageProps<"/teacher/pay/[periodId]">) {
   return (
     <Suspense>
@@ -58,7 +59,7 @@ async function TeacherPayPeriod({ params }: Pick<PageProps<"/teacher/pay/[period
     return (
       <div className="flex flex-col gap-4">
         {heading}
-        {data.kind === "no_profile" ? <NoTeacherProfileState /> : <NotTeacherState />}
+        {data.kind === "no_profile" ? <NoTeacherProfileState /> : <NotTeacherPayState />}
       </div>
     );
   }
