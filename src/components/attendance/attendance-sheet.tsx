@@ -328,7 +328,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                           }}
                           data-status-button={status}
                           className={cn(
-                            "flex min-h-touch items-center justify-center rounded-md border px-2 py-1 text-center text-sm leading-tight font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:min-h-10 md:text-sm",
+                            "flex min-h-touch items-center justify-center rounded-md border px-2 md:px-1 py-1 text-center text-sm leading-tight font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:min-h-10 md:text-sm",
                             on ? SELECTED[status] : "border-input bg-background hover:bg-accent",
                           )}
                         >
@@ -621,7 +621,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                   </span>
                   {r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}
                 </div>
-                <span className="text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
+                <span className="text-sm sm:text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
                 {r.note && <span className="break-words text-muted-foreground">{r.note}</span>}
               </li>
             ))}

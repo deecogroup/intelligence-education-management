@@ -37,7 +37,7 @@ export function LeaveParts({ parts, timeZoneDate, partHref }: { parts: LeavePart
             </span>
             <LeaveStatusBadge status={p.status} testId="leave-part-status" />
           </div>
-          {p.decidedAt && <span className="text-xs text-muted-foreground">{t("decidedAt", { date: timeZoneDate ? timeZoneDate(p.decidedAt) : formatDate(p.decidedAt.slice(0, 10)) })}</span>}
+          {p.decidedAt && <span className="text-sm sm:text-xs text-muted-foreground">{t("decidedAt", { date: timeZoneDate ? timeZoneDate(p.decidedAt) : formatDate(p.decidedAt.slice(0, 10)) })}</span>}
           {p.note && <span className="break-words text-sm">{t("note", { note: p.note })}</span>}
           {partHref?.(p) && (
             <Link href={partHref(p)!.href} className="inline-flex min-h-touch items-center self-start text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-0" data-testid="leave-part-open">

@@ -19,7 +19,7 @@ const buttonVariants = cva(
         default: "h-10 px-4 py-2 pointer-coarse:h-touch",
         sm: "h-9 px-3 pointer-coarse:h-touch",
         // Phone screens: at least 44 px tall.
-        lg: "h-touch px-6 text-base",
+        lg: "h-touch px-6 text-base pointer-coarse:h-touch",
         icon: "size-10 pointer-coarse:size-touch",
         "icon-touch": "size-touch",
       },
