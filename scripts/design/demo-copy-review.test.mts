@@ -26,7 +26,7 @@ describe("copy review demo page (#188)", () => {
     }
   });
 
-  it("keeps the question 5 string out of the table and shows it only under question 5, with no proposed text", () => {
+  it("keeps the question 5 string out of the table and shows it only under question 5, still open and unchanged", () => {
     expect(overrides.some((o) => o.key === SIBLING)).toBe(false);
     expect(groups.flatMap((g) => g.rows.flatMap((r) => r.keys))).not.toContain(SIBLING);
     const cut = html.indexOf('id="open"');
@@ -38,15 +38,13 @@ describe("copy review demo page (#188)", () => {
     expect(open).not.toContain("Học viên đầu tiên của gia đình");
   });
 
-  it("the intro names question 4 and question 5 accurately", () => {
+  it("the intro says questions 1 to 4 are answered and applied, and question 5 is open", () => {
     const intro = html.slice(html.indexOf('id="open-h"'), html.indexOf('class="cr-open"'));
-    expect(intro).toContain("câu hỏi 1 đến 4");
-    expect(intro).toContain("có thể được sửa thêm theo lựa chọn");
-    expect(intro).not.toContain("không phụ thuộc câu trả lời");
-    expect(intro).not.toContain("không có câu nào nằm trong bảng");
-    expect(intro).toContain("Câu hỏi 5 chỉ nằm ở đây");
-    expect(intro).not.toContain("không có câu nào của chúng nằm trong bảng");
-    expect(text).toContain("Vui lòng"); // table rows do touch question 4 strings
+    expect(intro).toContain("Câu hỏi 1 đến 4 đã được trả lời");
+    expect(intro).toContain("đã áp dụng vào ứng dụng");
+    expect(intro).toContain("Câu hỏi 5 vẫn còn mở");
+    expect(intro).toContain("chữ trong ứng dụng chưa đổi");
+    expect(text).toContain("Vui lòng");
   });
 
   it("has one heading per group, in the same order as the rows file", () => {
@@ -54,16 +52,26 @@ describe("copy review demo page (#188)", () => {
     expect(groups.length).toBe(5);
   });
 
-  it("keeps the open questions apart, with no change applied", () => {
+  it("marks questions 1 to 4 answered and only question 5 open and unchanged", () => {
     const open = html.slice(html.indexOf('id="open"'));
     expect(open).toContain("Câu hỏi còn mở");
-    expect(open.match(/Chưa áp dụng thay đổi nào\./g)?.length).toBe(5);
+    expect(open.match(/Đã trả lời: đã áp dụng đề xuất/g)?.length).toBe(4);
+    expect(open.match(/Còn mở\. Chưa thay đổi gì trong ứng dụng\./g)?.length).toBe(1);
+    const q5 = open.slice(open.indexOf("5. Câu hỏi nghiệp vụ"));
+    expect(q5).toContain("Còn mở. Chưa thay đổi gì trong ứng dụng.");
+    expect(q5).not.toContain("Đã trả lời");
     expect(open).not.toContain("<ins>");
     expect(html.slice(0, html.indexOf('id="open"'))).not.toContain("Lựa chọn");
   });
 
-  it("says the real app text is unchanged and links back to the index", () => {
-    expect(html).toContain("Chữ thật của ứng dụng không thay đổi");
+  it("says the changes were approved and are in the app, keeps the list, and links back to the index", () => {
+    const strip = html.slice(html.indexOf('class="cr-strip"'), html.indexOf("</div>"));
+    expect(strip).toContain("đã được duyệt và đã có trong ứng dụng");
+    expect(strip).toContain("còn mở");
+    expect(html).toContain("giữ lại danh sách trước và sau");
+    expect(html).not.toContain("chưa có trong ứng dụng");
+    expect(html).not.toContain("chưa áp dụng gì cả");
+    expect(html).not.toContain("Bản đề xuất");
     expect(html).toContain('href="/repo/"');
     expect(html).toContain('href="/repo/copy-review-demo.css"');
   });

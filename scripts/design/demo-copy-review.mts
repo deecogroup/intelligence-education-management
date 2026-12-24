@@ -1,8 +1,8 @@
-// Static page for #188 in the clickable demo: the copy review's before/after table, so the owner can read it from a plain link.
+// Static page for #188 in the clickable demo: the copy review's before/after list, so the owner can read it from a plain link.
 // Written to /design/188/ by build-demo.mts. It is generated from docs/design/copy-review-188.overrides.json (every key, before,
-// after) plus scripts/design/demo/copy-review-188.rows.json (slice and reason per row). Nothing here changes the real app: no
-// string in messages/vi.json is touched. The open questions are shown below the table, with no proposed text for the string that
-// question 5 is about (promotions.form.kindHints.sibling is not in the table). Page chrome is Vietnamese and lives in COPY; the
+// after) plus scripts/design/demo/copy-review-188.rows.json (slice and reason per row). The approved changes are now in
+// messages/vi.json (PR #609); the page keeps the list as a record. Questions 1 to 4 are answered (recommendation applied);
+// question 5 is still open and its string (promotions.form.kindHints.sibling) is unchanged in the app and is not in the table. Page chrome is Vietnamese and lives in COPY; the
 // reasons are the reviewer's notes in English and are marked lang="en".
 //
 //   node scripts/design/demo-copy-review.mts --out=<dir> [--base=/repo-name]
@@ -22,15 +22,15 @@ const GROUPS: ReviewGroup[] = JSON.parse(readFileSync(path.join(import.meta.dirn
 
 const COPY = {
   title: "Rà soát cách dùng từ (#188): trước và sau",
-  strip: "Bản đề xuất, chưa có trong ứng dụng. Chữ thật của ứng dụng không thay đổi.",
+  strip: "Các thay đổi này đã được duyệt và đã có trong ứng dụng. Riêng câu hỏi 5 (gợi ý giảm giá anh chị em) còn mở, chữ trong ứng dụng chưa đổi.",
   back: "Về trang chọn vai trò",
-  intro: "Trang này liệt kê từng câu đề xuất sửa trong tiếng Việt của ứng dụng: khóa i18n, chữ hiện tại, chữ đề xuất và lý do. Chỉ để xem và góp ý; chưa áp dụng gì cả.",
-  summary: (strings: number, rows: number) => `${strings} câu đề xuất sửa, gộp thành ${rows} dòng (các dòng dùng chung một quy tắc được gộp lại và liệt kê đủ từng khóa).`,
+  intro: "Các thay đổi chữ tiếng Việt dưới đây đã được duyệt và đã có trong ứng dụng. Trang này giữ lại danh sách trước và sau để tra cứu: khóa i18n, chữ cũ, chữ mới và lý do.",
+  summary: (strings: number, rows: number) => `${strings} câu đã sửa, gộp thành ${rows} dòng (các dòng dùng chung một quy tắc được gộp lại và liệt kê đủ từng khóa).`,
   jump: "Nhảy tới nhóm",
   openJump: "Câu hỏi còn mở",
   rowLabel: "Dòng",
   reason: "Lý do",
-  cols: { key: "Khóa i18n", before: "Trước (hiện tại)", after: "Sau (đề xuất)" },
+  cols: { key: "Khóa i18n", before: "Trước (chữ cũ)", after: "Sau (đã áp dụng)" },
   tableLabel: (id: string) => `Các câu trong dòng ${id}`,
   legendRemoved: "Phần bị bỏ",
   legendAdded: "Phần thêm vào",
@@ -39,9 +39,10 @@ const COPY = {
   sliceIds: ["Chung", "A", "B", "C", "D"],
   strings: "câu",
   openTitle: "Câu hỏi còn mở",
-  openIntro: "Các câu hỏi dưới đây cần chủ trung tâm chọn. Một số câu trong bảng ở trên có chứa các từ được hỏi ở câu hỏi 1 đến 4; phần sửa đề xuất không nhằm trả lời các câu hỏi đó, và những câu này có thể được sửa thêm theo lựa chọn. Câu hỏi 5 chỉ nằm ở đây, chưa có chữ đề xuất; câu liên quan sẽ được sửa sau khi có câu trả lời.",
-  openNoChange: "Chưa áp dụng thay đổi nào.",
-  q5Current: "Chữ hiện tại (chưa có chữ đề xuất):",
+  openIntro: "Câu hỏi 1 đến 4 đã được trả lời và đề xuất được chọn đã áp dụng vào ứng dụng. Câu hỏi 5 vẫn còn mở: chữ trong ứng dụng chưa đổi, và câu này chỉ nằm ở đây, không có trong danh sách trước và sau. Câu liên quan sẽ được sửa sau khi có câu trả lời.",
+  openNoChange: "Còn mở. Chưa thay đổi gì trong ứng dụng.",
+  answered: "Đã trả lời: đã áp dụng đề xuất (Lựa chọn A) vào ứng dụng.",
+  q5Current: "Chữ hiện tại trong ứng dụng (chưa đổi, chưa có chữ mới):",
   open: [
     {
       q: "1. “Bạn” và “của tôi” trên màn hình giáo viên và màn hình tự phục vụ của nhân viên",
@@ -71,7 +72,7 @@ const COPY = {
     },
   ],
   optionLabel: "Lựa chọn",
-  foot: "Dữ liệu mẫu, không lưu. Phiên bản chữ trong ứng dụng thật nằm ở messages/vi.json và chưa thay đổi.",
+  foot: "Dữ liệu mẫu, không lưu. Chữ trong ứng dụng thật nằm ở messages/vi.json; các thay đổi đã duyệt đã có ở đó, trừ câu hỏi 5.",
 };
 
 // `@` is written as an entity so a sample address in a string is not mistaken for a real one by the demo's safety scan.
@@ -134,7 +135,7 @@ ${g.rows.map((r, i) => rowHtml(COPY.sliceIds[gi], i + 1, r)).join("\n")}</sectio
     .map(
       (o) => `<article class="cr-open"><h3>${esc(o.q)}</h3><p>${esc(o.body)}</p>
 <ul class="cr-opts" aria-label="${esc(COPY.optionLabel)}">${o.options.map((t, i) => `<li><strong>${esc(COPY.optionLabel)} ${String.fromCharCode(65 + i)}.</strong> ${esc(t)}</li>`).join("")}</ul>
-${"key" in o && o.key ? `<p class="cr-cur">${esc(COPY.q5Current)} ${esc(overrideBefore(o.key))}</p>\n` : ""}<p class="cr-none">${esc(COPY.openNoChange)}</p></article>`,
+${"key" in o && o.key ? `<p class="cr-cur">${esc(COPY.q5Current)} ${esc(overrideBefore(o.key))}</p>\n<p class="cr-none">${esc(COPY.openNoChange)}</p>` : `<p class="cr-none cr-done">${esc(COPY.answered)}</p>`}</article>`,
     )
     .join("\n");
   return `<!doctype html>
