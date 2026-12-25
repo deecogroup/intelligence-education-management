@@ -8373,7 +8373,7 @@
     "title": "Thông báo",
     "intro": "Các thông báo gửi đến bạn trong hệ thống.",
     "emptyTitle": "Chưa có thông báo",
-    "emptyBody": "Khi có đơn xin nghỉ, kết quả duyệt đơn, lớp đủ sĩ số tối thiểu để mở, học phí quá hạn cần xử lý hoặc cảnh báo cho chủ trung tâm, thông báo sẽ hiện ở đây.",
+    "emptyBody": "Thông báo về đơn xin nghỉ, học phí quá hạn và cảnh báo sẽ hiện ở đây.",
     "markAll": "Đánh dấu đã đọc tất cả",
     "marking": "Đang cập nhật…",
     "unread": "Chưa đọc",
