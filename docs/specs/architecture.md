@@ -7602,7 +7602,7 @@ rollback and chain); definer inventory in `tests/db/portal-sign-in.test.ts`; ren
   sessions of a branch in a date window by `class_session_tenant_branch_starts_idx` (existing).
 - **Known limits.** A trial place is for a day, not a session id: a class with two sessions on one
   day puts the lead on both. A session cancelled or moved to another day releases the place
-  (`0168`, #399; before, it stayed on the old day). The lead's history shows the teacher as the one who
+  (`0168`, #399; before, it stayed on the old day) and makes the lead due for a call today (row 412). The lead's history shows the teacher as the one who
   moved the lead to `trial_done` (true, and marked automatic in the audit entry).
 
 **Database contract.**
@@ -8506,6 +8506,27 @@ booking is undone in the same transaction, by the database, whoever writes the s
 Without a place there is no message: guests drop out of the notice (row 270's roster rule) and an unsent
 `trial_confirmation` ends as `related_mismatch`, as after `cancelTrial`. The lead's stage does not
 change (row 412). The trial state `session_cancelled` now appears only on places from before 0168.
+
+**Sales follow-up for a released trial** (owner decision of 2026-12-25, row 412; no migration).
+`settleSessionGuests` (C), the one place every service that cancels, moves, re-plans or regenerates
+sessions passes through, hands the leads whose place is gone to
+`onTrialsReleased(tx, ctx, studentIds) -> Map<studentId, date>`
+(`src/features/trials/released.ts`, slice D, which owns `lead`), in the save's transaction:
+
+- The follow-up is `lead.next_follow_up_date` = today (tenant calendar), what the leads page already
+  shows and filters on. **Not a `follow_up_task`:** that row needs an enrolment (`enrolment_id` NOT
+  NULL, in its keys and its tuition-role policies) and its screen is the tuition task list; a lead has
+  no enrolment, and a second list of lead follow-ups beside the date would have to be kept in step.
+- Idempotent: one date per lead; a date already due stays, a later one comes forward. A released place
+  is gone, so a repeat finds nobody. Leads locked in student order; `version` moves, so a lead dialog
+  opened before is refused as stale.
+- The assignee is `lead.assigned_user_id`, unchanged (NULL: the unassigned list). Stage and
+  `lead_stage_event` untouched, enrolled and lost leads skipped. Nothing is sent.
+- As the caller, under `lead_update` (owner, branch manager, sales of the branch: the same people who
+  may change a session). No definer.
+- Setting `leads.trial_cancelled_follow_up` (default true). Audit: `trial.cancelled` gains `dueOn`,
+  only when this release set the date.
+- Known limit: the leads page shows the date, not the reason; the reason is in the audit log.
 
 **Item 7: class change notices.** One `schedule_change` row of kind `class_update` per class save that
 changed the teacher, room, weekly timetable or start date.

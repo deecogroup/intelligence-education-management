@@ -3929,6 +3929,10 @@
         "label": "Có giai đoạn Học thử và Đã học thử",
         "help": "Tắt nếu trung tâm không cho học viên tiềm năng học thử; hai giai đoạn này sẽ không hiện trong quy trình tư vấn."
       },
+      "trial_cancelled_follow_up": {
+        "label": "Nhắc liên hệ khi trung tâm hủy buổi học thử",
+        "help": "Khi trung tâm hủy buổi học thử hoặc dời sang ngày khác, ngày liên hệ tiếp theo của học viên tiềm năng được đặt là hôm nay để người phụ trách gọi lại cho gia đình. Giai đoạn tư vấn không đổi, không có tin nhắn nào được gửi."
+      },
       "assignment_mode": {
         "label": "Phân công người phụ trách học viên tiềm năng mới",
         "help": "Tự động chia lượt: học viên tiềm năng mới được giao lần lượt cho từng tư vấn viên của chi nhánh. Thủ công: quản lý tự chọn người phụ trách.",

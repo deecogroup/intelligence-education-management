@@ -14,6 +14,7 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@/db";
 import { writeAuditMany, type AuditRequest, type TrialReleaseCause } from "@/lib/audit";
+import { onTrialsReleased } from "@/features/trials/released";
 import type { PermissionContext } from "@/lib/permissions/map";
 import type { SessionGuest } from "./session-guests-types";
 
@@ -80,6 +81,7 @@ export async function listSessionGuests(tx: Tx, ctx: PermissionContext, scope: G
  * After the write, in its savepoint: the guests as they ended up (the database decides: a place that
  * is gone was released), and one `trial.cancelled` entry per released trial, so the lead's history
  * says where the booking went. Make-ups: the credit's own state says it (as since #126).
+ * A released trial also puts its lead on sales' follow-up list for today (slice D, defaults row 412).
  */
 export async function settleSessionGuests(
   sp: Tx,
@@ -95,18 +97,21 @@ export async function settleSessionGuests(
   )) as unknown as { id: string }[];
   const still = new Set(left.map((r) => r.id));
   const after = before.map((g): SessionGuest => (g.kind === "trial" ? { ...g, outcome: still.has(g.placeId!) ? "kept" : "released" } : g));
+  const released = after.filter((g) => g.kind === "trial" && g.outcome === "released");
+  const dueDates = await onTrialsReleased(sp, w.ctx, [...new Set(released.map((g) => g.studentId))]);
   await writeAuditMany(
     sp,
-    after
-      .filter((g) => g.kind === "trial" && g.outcome === "released")
-      .map((g) => ({
+    released.map((g) => {
+      const dueOn = dueDates.get(g.studentId);
+      return {
         action: "trial.cancelled" as const,
         entityType: "class_enrolment" as const,
         entityId: g.placeId!,
         branchId: branchId(g),
-        metadata: { classId: g.classId, studentId: g.studentId, trialOn: g.day, startsAt: g.startsAt, cause },
+        metadata: { classId: g.classId, studentId: g.studentId, trialOn: g.day, startsAt: g.startsAt, cause, ...(dueOn ? { dueOn } : {}) },
         request: w.request,
-      })),
+      };
+    }),
   );
   return after;
 }
