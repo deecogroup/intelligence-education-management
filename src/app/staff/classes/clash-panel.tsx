@@ -102,6 +102,7 @@ export function ClashPanel({
   onReason,
   reasonError,
   failed = false,
+  context = "class",
 }: {
   report: ClashPanelReport | null;
   checking: boolean;
@@ -110,6 +111,8 @@ export function ClashPanel({
   reasonError: boolean;
   /** The preview call failed: say the check could not be done (the save checks again). */
   failed?: boolean;
+  /** `roster`: adding a student to a class (#604); the wording says "xếp lớp" instead of "lưu lớp". */
+  context?: "class" | "roster";
 }) {
   const t = useTranslations("classes.clash");
   const ids = useId();
@@ -143,7 +146,7 @@ export function ClashPanel({
       {report && summary && (
         <>
           {summary.blocked && <p className="text-sm">{t("blockedIntro")}</p>}
-          {!summary.blocked && summary.needsOverride && <p className="text-sm">{summary.canOverride ? t("overrideIntro") : t("managerOnly")}</p>}
+          {!summary.blocked && summary.needsOverride && <p className="text-sm">{summary.canOverride ? t(context === "roster" ? "rosterOverrideIntro" : "overrideIntro") : t(context === "roster" ? "rosterManagerOnly" : "managerOnly")}</p>}
           {!summary.blocked && !summary.needsOverride && report.clashes.length > 0 && <p className="text-sm">{t("warningIntro")}</p>}
           {grouped.map(({ severity, lines: items }) => {
             const shown = expanded ? items : items.slice(0, COLLAPSED);
@@ -170,7 +173,7 @@ export function ClashPanel({
           )}
           {!summary.blocked && summary.needsOverride && summary.canOverride && (
             <div className="flex flex-col gap-2">
-              <Label htmlFor={`${ids}-reason`}>{t("reason")}</Label>
+              <Label htmlFor={`${ids}-reason`}>{t(context === "roster" ? "rosterReason" : "reason")}</Label>
               <Select value={reason} onValueChange={(v) => onReason(v as ClashOverrideReasonCode)}>
                 <SelectTrigger id={`${ids}-reason`} aria-invalid={reasonError || undefined} aria-describedby={reasonError ? `${ids}-reason-error` : undefined}>
                   <SelectValue placeholder={t("reasonPlaceholder")} />
@@ -185,7 +188,7 @@ export function ClashPanel({
               </Select>
               {reasonError && (
                 <p className="text-xs text-destructive" id={`${ids}-reason-error`}>
-                  {t("reasonRequired")}
+                  {t(context === "roster" ? "rosterReasonRequired" : "reasonRequired")}
                 </p>
               )}
             </div>

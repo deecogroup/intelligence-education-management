@@ -18,11 +18,14 @@ import { toast } from "@/components/ui/toaster";
 import type { ClassRoster, RosterCandidate, RosterMember } from "@/features/classes/roster";
 import { capacityDecision, rosterLimit } from "@/features/classes/roster-rules";
 import type { ClassView } from "@/features/classes/service";
+import { summarize } from "@/features/clashes/rules";
+import type { ClashOverrideReasonCode, ClassClashesDetails } from "@/features/clashes/types";
 import type { OverrideReasonCode } from "@/lib/audit/actions";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { MoveDialog } from "./move-dialog";
-import { addStudentsToClassAction, removeStudentFromClassAction, searchRosterCandidatesAction } from "./actions";
+import { ClashPanel, type ClashPanelReport } from "../clash-panel";
+import { addStudentsToClassAction, previewRosterClashesAction, removeStudentFromClassAction, searchRosterCandidatesAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
 
 const ROW_BUTTON = "min-h-touch md:min-h-0";
@@ -265,6 +268,8 @@ export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: Class
   const [reasonCode, setReasonCode] = useState<OverrideReasonCode | "">("");
   const [error, setError] = useState<AppError | null>(null);
   const [reasonMissing, setReasonMissing] = useState(false);
+  const [clashReason, setClashReason] = useState<ClashOverrideReasonCode | "">("");
+  const [clashReasonMissing, setClashReasonMissing] = useState(false);
   // Bumped to search again after the server says a chosen student can no longer be placed.
   const [searchRun, setSearchRun] = useState(0);
 
@@ -289,6 +294,39 @@ export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: Class
       clearTimeout(timer);
     };
   }, [cls.id, q, searchRun]);
+
+  // The students' clashes with their other classes (#604), checked when students and a date are chosen.
+  const selectedKey = [...selected.keys()].sort().join(",");
+  const clashKey = selectedKey && /^\d{4}-\d{2}-\d{2}$/.test(joinedOn) ? `${selectedKey}|${joinedOn}` : null;
+  const [clashAnswer, setClashAnswer] = useState<{ key: string; report: ClashPanelReport | null; sessionCount: number; failed: boolean } | null>(null);
+  useEffect(() => {
+    if (clashKey === null) return;
+    let live = true;
+    const timer = setTimeout(async () => {
+      let next: { key: string; report: ClashPanelReport | null; sessionCount: number; failed: boolean };
+      try {
+        const result = await previewRosterClashesAction({ classId: cls.id, enrolmentIds: selectedKey.split(","), joinedOn });
+        next = result.ok ? { key: clashKey, report: result.data, sessionCount: result.data.sessionCount, failed: false } : { key: clashKey, report: null, sessionCount: 0, failed: true };
+      } catch {
+        next = { key: clashKey, report: null, sessionCount: 0, failed: true };
+      }
+      if (live) setClashAnswer(next);
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // The key stands for every input of the question.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clashKey, cls.id]);
+  const clashCurrent = clashAnswer && clashAnswer.key === clashKey ? clashAnswer : null;
+  const clashChecking = clashKey !== null && clashCurrent === null;
+  const clashReport = clashCurrent?.report ?? null;
+  const clashSummary = clashReport ? summarize(clashReport.clashes, clashReport.canOverride) : null;
+  const clashBlocked = !!clashSummary && (clashSummary.blocked || (clashSummary.needsOverride && !clashSummary.canOverride));
+  const needsClashReason = !!clashSummary && !clashSummary.blocked && clashSummary.needsOverride && clashSummary.canOverride;
+  // A class without sessions has nothing to check: the panel stays out of the way.
+  const showClashPanel = clashChecking || (clashCurrent !== null && (clashCurrent.failed || clashCurrent.sessionCount > 0));
 
   // Same count as the server: every row not left before the joined date, past rows included
   // (a back-dated joined date can reach students who have left since).
@@ -330,6 +368,8 @@ export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: Class
     setError(null);
     if (needsReason && !reasonCode) return setReasonMissing(true);
     setReasonMissing(false);
+    if (needsClashReason && !clashReason) return setClashReasonMissing(true);
+    setClashReasonMissing(false);
     startTransition(async () => {
       let result;
       try {
@@ -338,12 +378,23 @@ export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: Class
           enrolmentIds: [...selected.keys()],
           joinedOn,
           reasonCode: needsReason && reasonCode ? reasonCode : null,
+          clashOverride: needsClashReason && clashReason ? { reasonCode: clashReason } : null,
         });
       } catch {
         result = { ok: false as const, error: { code: "internal" as const } };
       }
       if (!result.ok) {
         setError(result.error);
+        // The check found something the preview did not (it was stale): show it in the panel.
+        const details = result.error.code === "classes.clashes" ? (result.error.details as ClassClashesDetails | undefined) : undefined;
+        if (details && clashKey !== null) {
+          setClashAnswer({
+            key: clashKey,
+            report: { clashes: details.clashes, canOverride: details.canOverride, timeZone: details.timeZone ?? clashReport?.timeZone ?? "Asia/Ho_Chi_Minh", travelBufferMinutes: clashReport?.travelBufferMinutes },
+            sessionCount: Math.max(1, clashCurrent?.sessionCount ?? 1),
+            failed: false,
+          });
+        }
         // A chosen student was placed elsewhere, their enrolment changed, or their record was merged: search again.
         if (result.error.code === "classes.student_in_class" || result.error.code === "classes.student_not_eligible" || result.error.code === "record_merge.record_merged") {
           setSelected(new Map());
@@ -490,7 +541,21 @@ export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: Class
             )}
           </div>
         )}
-        {error && !joinedError && (
+        {showClashPanel && (
+          <ClashPanel
+            report={clashReport ? { ...clashReport, sessionCount: clashCurrent?.sessionCount } : null}
+            checking={clashChecking}
+            failed={clashCurrent?.failed ?? false}
+            reason={clashReason}
+            onReason={(r) => {
+              setClashReason(r);
+              setClashReasonMissing(false);
+            }}
+            reasonError={clashReasonMissing}
+            context="roster"
+          />
+        )}
+        {error && !joinedError && error.code !== "classes.clashes" && (
           <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
             {errorMessage(error)}
           </p>
@@ -499,7 +564,7 @@ export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: Class
           <Button type="button" variant="outline" className="h-touch md:h-10" onClick={onDone} disabled={pending}>
             {t("addDialog.cancel")}
           </Button>
-          <Button type="submit" className="h-touch md:h-10" disabled={pending || selected.size === 0 || !decision.ok || !joinedOn}>
+          <Button type="submit" className="h-touch md:h-10" disabled={pending || selected.size === 0 || !decision.ok || !joinedOn || clashBlocked}>
             {pending ? t("addDialog.saving") : selected.size > 0 ? t("addDialog.submit", { count: selected.size }) : t("addDialog.submitNone")}
           </Button>
         </DialogFooter>

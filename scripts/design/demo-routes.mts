@@ -41,6 +41,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //   FEATURE_VOUCHERS (#148): Promotions > Vouchers /staff/promotions/vouchers (tab "Mã ưu đãi" next to "Ưu đãi" on /staff/promotions; listed as a seed), the voucher field "Nhập mã ưu đãi" on the enrol screen /staff/students/:id/enrol, and the card "Quà tặng" of an enrolment /staff/students/:id/enrolments/:id with the gifts on its registration form (.../registration-form). The form "Tạo mã" and the confirm dialogs are not routes, so the PR screenshots show them. The demo workflow runs scripts/design/demo-vouchers.mts first (demo database only): five fake codes at the first branch (one percent, two amount codes with three uses, one used up by an enrolment, one withdrawn), and that enrolment has a voucher line and two gifts (one handed over).
   //   FEATURE_REFERRALS (#149): Promotions > Referrals /staff/promotions/referrals (tab "Giới thiệu" next to "Ưu đãi"; listed as a seed; the shared seed gives every lead a recorded referral by a fake family, so the list has rows) and the card "Người giới thiệu" of a lead's profile /staff/students/:id (reached by links). The search and remove dialogs are not routes, so the PR screenshots show them; a rewarded referral, its task on /staff/tuition/tasks and its notification on /staff/notifications appear only after a first payment and the reward job, so the PR screenshots (Playwright, tests/e2e/referrals.spec.ts) show those.
   //   FEATURE_SCHEDULE_MESSAGES (#139): the parent messages about schedule changes ("Thay đổi lịch học"). Where to look: the staff message log /staff/messages (menu "Tin nhắn"; the filtered view `?type=schedule_change` is saved as `/staff/messages/type-schedule-change`, see QUERY_VARIANTS below) and, from its rows, the text of each message on /staff/messages/:id. The demo workflow runs scripts/design/demo-schedule-messages.mts after demo-schedule-marks.mts (demo database only): it runs the real `schedule.notices` job and the delivery job once with the fake channel, so the messages are the app's own, in the app's templates ("Đã gửi", or "Bỏ qua (chưa có đồng ý)" for a family without consent). The parent side of the same changes is /portal/schedule (change marks).
+  //   #604: the "Thêm học viên" dialog on the roster tab of /staff/classes/:id (button "Thêm học viên") now shows the student's clash with another class (the shared clash panel, "Xếp lớp"); it is a dialog, not a route, so the crawl cannot show it; the PR screenshots do.
   //   FEATURE_STUDENT_MOVE (#144, #378): the move dialog (button "Chuyển lớp" on the "Danh sách lớp" tab of /staff/classes/:id) is not a route, so the crawl cannot show it; the PR screenshots do. The message it files is on the staff message log: /staff/messages (menu "Tin nhắn"; filtered view `?type=class_change`, saved as `/staff/messages/type-class-change`) and its text on /staff/messages/:id ("Chuyển lớp", "Đã gửi"; related record: the new class). The demo workflow runs scripts/design/demo-class-change-message.mts after the make-up step (demo database only): it adds a second class TN1-C, moves one demo student into it with the real move service and delivers the message once with the fake channel.
   //   FEATURE_CLOSURE_REPLAN (#102): the impact and restore dialogs of /staff/holidays and the "Cần xử lý" badges on /staff/classes and /staff/classes/:id.
   //     The dialogs open after a closure is saved or removed (not routes of their own), so the crawl shows the pages; the PR screenshots show the dialogs.
@@ -146,8 +147,6 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   "Thêm thưởng / khấu trừ") and the "Lương của tôi" empty state for accountants and HR (link to Bảng lương). Demo only.
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
- *   #604 `scripts/design/demo-roster-clash.mts`: the "Thêm học viên vào lớp" dialog ("Xếp lớp") with a clash check, option C (a manager's reason);
- *   options A and B are still open for the owner. Demo only; the pages stay until the owner decides.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
  *   build-demo.mts leaves one redirect page at /design/163/inbox for old links.)
  */
@@ -191,11 +190,6 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 188, path: "/design/188/", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-after", role: "owner", viewport: "phone" },
-  // #604 "Xếp lớp" clash check, option C preview (options A and B still open; the real app is unchanged). Stays until the owner decides.
-  { issue: 604, path: "/design/604/before", role: "owner", viewport: "desktop" },
-  { issue: 604, path: "/design/604/after", role: "owner", viewport: "desktop" },
-  { issue: 604, path: "/design/604/after-manager", role: "owner", viewport: "desktop" },
-  { issue: 604, path: "/design/604/after-result", role: "owner", viewport: "desktop" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */

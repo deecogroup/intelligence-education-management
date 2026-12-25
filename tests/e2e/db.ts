@@ -1,6 +1,7 @@
 // Database access for end-to-end checks (audit entries) and clean-up of test data, as the APP
 // role with the owner's context of a seed center: RLS applies as in the app. Uses DATABASE_URL from the
 // environment or .env.local (playwright.config.ts loads it).
+import { randomUUID } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
@@ -413,6 +414,8 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
   await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
       await q`delete from audit_log where tenant_id = ${t.id} and action in ('class.student_added', 'class.student_updated', 'class.student_removed')
         and entity_type = 'class_enrolment' and data->>'classId' = ${f.classId}`;
+      // Clash overrides when students are added (#604) are about the class.
+      await q`delete from audit_log where tenant_id = ${t.id} and action = 'class.clash_overridden' and entity_id = ${f.classId}`;
       // Moves of a student between classes (#144) name both classes.
       await q`delete from audit_log where tenant_id = ${t.id} and action = 'class.student_moved'
         and (data->>'fromClassId' = ${f.classId} or data->>'toClassId' = ${f.classId})`;
@@ -422,6 +425,38 @@ export async function deleteRosterFixture(t: SeedCenter, f: RosterFixture | unde
         and data->>'classId' = ${f.classId}`;
       // Class tests (#173): the migration rollback test refuses while a class_assessment.* entry exists.
       await q`delete from audit_log where tenant_id = ${t.id} and action like 'class_assessment.%' and data->>'classId' = ${f.classId}`;
+  });
+}
+
+/**
+ * Clash fixture for adding students (#604): `target` gets two sessions on local `day` and 7 days later
+ * (`from`-`to`, default 18:00-19:30), and `other` (a roster fixture of another course, no students of
+ * its own) gets a session overlapping the first, with `student` placed in it through a second
+ * enrolment. Returns `other` with that enrolment listed as a pseudo student (random id, so the real
+ * student is left to the target's fixture), so deleteRosterFixture(other) removes it; delete `other`
+ * before `target`.
+ */
+export async function insertRosterClashFixture(
+  t: SeedCenter,
+  input: { target: RosterFixture; other: RosterFixture; student: RosterFixture["students"][number]; otherCourseId: string; day: string; from?: string; to?: string; otherFrom?: string; otherTo?: string },
+): Promise<RosterFixture> {
+  return asOwner(t, async (tx) => {
+    const one = async <T,>(q: ReturnType<typeof sql>) => ((await tx.execute(q)) as unknown as T[])[0];
+    const session = (classId: string, no: number, day: string, from: string, to: string) =>
+      tx.execute(sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at)
+        select ${t.id}, c.branch_id, c.id, ${no}, (${day}::date + ${from}::time) at time zone 'Asia/Ho_Chi_Minh', (${day}::date + ${to}::time) at time zone 'Asia/Ho_Chi_Minh'
+          from class c where c.id = ${classId}`);
+    const later = new Date(`${input.day}T12:00:00Z`);
+    later.setUTCDate(later.getUTCDate() + 7);
+    await session(input.target.classId, 1, input.day, input.from ?? "18:00", input.to ?? "19:30");
+    await session(input.target.classId, 2, later.toISOString().slice(0, 10), input.from ?? "18:00", input.to ?? "19:30");
+    await session(input.other.classId, 1, input.day, input.otherFrom ?? "18:30", input.otherTo ?? "20:00");
+    const e2 = await one<{ id: string }>(
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date) values (${t.id}, (select branch_id from class where id = ${input.other.classId}), ${input.student.id}, ${input.otherCourseId}, '2026-11-01') returning id`,
+    );
+    await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+      values (${t.id}, (select branch_id from class where id = ${input.other.classId}), ${input.other.classId}, ${e2.id}, ${input.student.id}, '2026-11-02')`);
+    return { ...input.other, students: [{ id: randomUUID(), enrolmentId: e2.id, fullName: input.student.fullName, code: input.student.code }] };
   });
 }
 
