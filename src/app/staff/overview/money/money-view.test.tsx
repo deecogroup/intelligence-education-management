@@ -50,7 +50,7 @@ describe("MoneyView", () => {
     for (const k of ["refund", "discount"]) expect(html).toContain(`data-testid="money-kpi-${k}"`);
     expect(html).toContain('data-testid="money-chart-trend"');
     expect(html).toContain("Tạm tính");
-    expect(html).toContain("Tháng hiện tại chưa kết thúc");
+    expect(html).toContain("Tháng này chưa kết thúc");
     expect(html).toContain('data-testid="money-chart-branches"');
     // Earned rose against last month: a green chip with a plain +25%; outstanding rose: red. Short labels carry the long glossary label in the accessible name.
     expect(html).toMatch(/data-testid="money-kpi-earned-delta"[^>]*data-direction="up"/);

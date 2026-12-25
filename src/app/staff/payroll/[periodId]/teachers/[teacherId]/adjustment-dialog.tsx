@@ -200,9 +200,7 @@ export function AdjustmentDialog({ periodId, teacherId, branches, correctable = 
                 </div>
               ) : (
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`${ids}-corrects`}>
-                    {tc("label")} <span aria-hidden>*</span>
-                  </Label>
+                  <Label htmlFor={`${ids}-corrects`}>{tc("label")}</Label>
                   <Select
                     value={lineId || undefined}
                     onValueChange={(v) => {
@@ -213,6 +211,7 @@ export function AdjustmentDialog({ periodId, teacherId, branches, correctable = 
                     <SelectTrigger
                       id={`${ids}-corrects`}
                       data-testid="adjustment-correct-line"
+                      aria-required="true"
                       aria-invalid={fe("correctsLineId") ? true : undefined}
                       aria-describedby={`${ids}-corrects-help ${errId("correctsLineId") ?? ""}`.trim()}
                     >

@@ -35,7 +35,7 @@ const COPY = {
   provisionalWord: "Tạm tính",
   trendTitle: "Theo tháng",
   trendNote: "Biểu đồ theo tháng: không đổi trong thiết kế này (#387).",
-  currentMonthOpen: "Tháng hiện tại chưa kết thúc",
+  currentMonthOpen: "Tháng này chưa kết thúc",
   byBranch: "Theo chi nhánh",
   payPeople: "Lương theo giáo viên",
   commissionPeople: "Hoa hồng theo tư vấn viên",

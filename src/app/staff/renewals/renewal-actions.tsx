@@ -262,7 +262,7 @@ function ActionDialog({ kind, row, choices, name, onClose }: { kind: Kind; row: 
             <>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={`${ids}-reason`}>{t("lost.reason")}</Label>
-                <select id={`${ids}-reason`} className={nativeSelect} value={reason} onChange={(e) => setReason(e.target.value as RenewalLostReason | "")} aria-invalid={fieldError("reason") ? true : undefined} data-testid="renewal-lost-reason">
+                <select id={`${ids}-reason`} required className={nativeSelect} value={reason} onChange={(e) => setReason(e.target.value as RenewalLostReason | "")} aria-invalid={fieldError("reason") ? true : undefined} data-testid="renewal-lost-reason">
                   <option value="">{t("lost.reasonPlaceholder")}</option>
                   {RENEWAL_LOST_REASONS.map((r) => (
                     <option key={r} value={r}>
@@ -278,7 +278,7 @@ function ActionDialog({ kind, row, choices, name, onClose }: { kind: Kind; row: 
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={`${ids}-note`}>{noteRequired ? t("lost.noteRequired") : t("lost.note")}</Label>
-                <Textarea id={`${ids}-note`} rows={3} maxLength={RENEWAL_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} aria-describedby={`${ids}-note-hint`} aria-invalid={fieldError("note") ? true : undefined} data-testid="renewal-lost-note" />
+                <Textarea id={`${ids}-note`} rows={3} maxLength={RENEWAL_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} aria-describedby={`${ids}-note-hint`} aria-invalid={fieldError("note") ? true : undefined} required={noteRequired} data-testid="renewal-lost-note" />
                 <p className="text-xs text-muted-foreground" id={`${ids}-note-hint`}>
                   {t("lost.noteHint")}
                 </p>
@@ -289,7 +289,7 @@ function ActionDialog({ kind, row, choices, name, onClose }: { kind: Kind; row: 
           {kind === "link" ? (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${ids}-enrolment`}>{t("link.enrolment")}</Label>
-              <select id={`${ids}-enrolment`} className={nativeSelect} value={enrolmentId} onChange={(e) => setEnrolmentId(e.target.value)} aria-invalid={fieldError("enrolmentId") ? true : undefined} data-testid="renewal-link-enrolment">
+              <select id={`${ids}-enrolment`} required className={nativeSelect} value={enrolmentId} onChange={(e) => setEnrolmentId(e.target.value)} aria-invalid={fieldError("enrolmentId") ? true : undefined} data-testid="renewal-link-enrolment">
                 {row.linkOptions.map((o) => (
                   <option key={o.enrolmentId} value={o.enrolmentId}>
                     {t("link.option", { course: o.courseName, date: formatDate(o.startOn) })}

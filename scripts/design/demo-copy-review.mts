@@ -1,9 +1,9 @@
-// Round 2 (#616) is a separate section at the end of the page: proposals waiting for the owner, NOT in the app. Data: docs/design/copy-review-616.overrides.json and demo/copy-review-616.rows.json.
+// Round 2 (#616) is a separate section at the end of the page: reviewed by the owner and now applied (PR "Apply reviewed wording, batch 2"). Data: docs/design/copy-review-616.overrides.json and demo/copy-review-616.rows.json.
 // Static page for #188 in the clickable demo: the copy review's before/after list, so the owner can read it from a plain link.
 // Written to /design/188/ by build-demo.mts. It is generated from docs/design/copy-review-188.overrides.json (every key, before,
 // after) plus scripts/design/demo/copy-review-188.rows.json (slice and reason per row). The approved changes are now in
 // messages/vi.json (PR #609); the page keeps the list as a record. Questions 1 to 4 are answered (option A chosen) and recorded in the copy guidelines and glossary; only the 89 strings listed here are applied
-// in the app. The app-wide pass (required-field asterisks, "Hãy" in blocking errors, other leftovers) is tracked in #616 and still needs the owner's OK.
+// in the app. The app-wide pass (required-field asterisks, "Hãy" in blocking errors, other leftovers) is round 2 (#616), applied too.
 // Question 5 is still open and its string (promotions.form.kindHints.sibling) is unchanged in the app and is not in the table. Page chrome is Vietnamese and lives in COPY; the
 // reasons are the reviewer's notes in English and are marked lang="en".
 //
@@ -22,7 +22,7 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const OVERRIDES: Override[] = JSON.parse(readFileSync(path.join(ROOT, "docs/design/copy-review-188.overrides.json"), "utf8"));
 const GROUPS: ReviewGroup[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "demo/copy-review-188.rows.json"), "utf8"));
 
-// Round 2 (#616): proposed rows, waiting for the owner. NOT in the app. Strings: docs/design/copy-review-616.overrides.json;
+// Round 2 (#616): rows approved by the owner and applied in the app. Strings: docs/design/copy-review-616.overrides.json;
 // groups, code notes and doc rows: scripts/design/demo/copy-review-616.rows.json.
 export type P2Group = { title: string; rows: ReviewRow[] };
 export type P2Code = { file: string; what: string; fix: string };
@@ -83,22 +83,22 @@ const COPY = {
   ],
   optionLabel: "Lựa chọn",
   p2: {
-    jump: "Đợt 2 (#616): chờ chủ trung tâm duyệt",
-    strip: "Đợt 2 (#616) ở cuối trang: đây là đề xuất, CHƯA có trong ứng dụng, đang chờ chủ trung tâm duyệt.",
-    title: "Đợt 2 (#616): chờ chủ trung tâm duyệt",
-    notInApp: "Các dòng dưới đây chỉ là đề xuất. Chúng CHƯA có trong ứng dụng: messages/vi.json chưa được sửa. Chỉ sau khi chủ trung tâm duyệt, người xây dựng mới áp dụng vào ứng dụng.",
-    summary: (strings: number, rows: number, docs: number, code: number) => `${strings} câu trong ứng dụng, gộp thành ${rows} dòng; ${code} chỗ cần sửa mã nguồn (không phải chữ); ${docs} dòng tài liệu và bản demo (không phải chữ hiển thị trong ứng dụng). Câu hỏi 5 (gợi ý giảm giá anh chị em) vẫn còn mở và không nằm trong đợt này.`,
-    after: "Sau (đề xuất)",
+    jump: "Đợt 2 (#616): đã áp dụng",
+    strip: "Đợt 2 (#616) ở cuối trang: các thay đổi này đã được chủ trung tâm duyệt và đã có trong ứng dụng. Câu hỏi 5 (gợi ý giảm giá anh chị em) vẫn còn mở.",
+    title: "Đợt 2 (#616): đã áp dụng",
+    applied: "Các dòng dưới đây đã được chủ trung tâm duyệt và đã có trong ứng dụng (messages/vi.json). Câu hỏi 5 (gợi ý giảm giá anh chị em) vẫn còn mở: chữ trong ứng dụng chưa đổi và không nằm trong đợt này.",
+    summary: (strings: number, rows: number, docs: number, code: number) => `${strings} câu đã sửa trong ứng dụng, gộp thành ${rows} dòng; ${code} chỗ đã sửa trong mã nguồn (không phải chữ); ${docs} dòng tài liệu và bản demo (không phải chữ hiển thị trong ứng dụng). Câu hỏi 5 (gợi ý giảm giá anh chị em) vẫn còn mở và không nằm trong đợt này.`,
+    after: "Sau (đã áp dụng)",
     rowPrefix: "Đợt 2",
-    codeTitle: "Việc cho người xây dựng: dấu * do mã nguồn tạo ra",
-    codeIntro: "Các chỗ này không phải dòng chữ trong messages/vi.json mà do thành phần giao diện tự thêm dấu *. Cần sửa mã nguồn, không phải sửa chữ. Khi bỏ dấu *, phải THÊM required hoặc aria-required cho các ô được nêu (hiện chưa có), để người dùng trình đọc màn hình vẫn biết ô nào bắt buộc. Người xây dựng cũng nên rà các biểu mẫu khác xem ô không bắt buộc đã có “(không bắt buộc)” chưa.",
-    codeCols: { file: "Tệp", what: "Hiện tại", fix: "Đề xuất" },
+    codeTitle: "Đã sửa trong mã nguồn: dấu * do mã nguồn tạo ra",
+    codeIntro: "Các chỗ này không phải dòng chữ trong messages/vi.json mà do thành phần giao diện tự thêm dấu *. Đã sửa mã nguồn, không phải sửa chữ. Khi bỏ dấu *, đã THÊM required hoặc aria-required cho các ô được nêu, để người dùng trình đọc màn hình vẫn biết ô nào bắt buộc. Các ô không bắt buộc của biểu mẫu báo vắng đã có “(không bắt buộc)”.",
+    codeCols: { file: "Tệp", what: "Trước", fix: "Việc đã làm" },
     docsTitle: "Tài liệu và bản demo (không phải chữ hiển thị trong ứng dụng)",
-    docsIntro: "Các dòng này sửa tài liệu và mã tạo bản demo cho khớp với chữ đã duyệt. Người dùng ứng dụng không nhìn thấy.",
-    docCols: { file: "Tệp", where: "Vị trí", before: "Trước", after: "Sau (đề xuất)", reason: "Lý do" },
+    docsIntro: "Các dòng này đã sửa tài liệu và mã tạo bản demo cho khớp với chữ đã duyệt. Người dùng ứng dụng không nhìn thấy.",
+    docCols: { file: "Tệp", where: "Vị trí", before: "Trước", after: "Sau (đã áp dụng)", reason: "Lý do" },
     docsLabel: "Dòng tài liệu",
-    codeLabel: "Chỗ cần sửa mã nguồn",
-    foot2: "Dữ liệu mẫu, không lưu. Đợt 2 chưa được áp dụng.",
+    codeLabel: "Chỗ đã sửa trong mã nguồn",
+    foot2: "Đợt 2 đã được áp dụng, trừ câu hỏi 5.",
   },
   foot: "Dữ liệu mẫu, không lưu. Chữ trong ứng dụng thật nằm ở messages/vi.json; các thay đổi đã duyệt đã có ở đó, trừ câu hỏi 5.",
 };
@@ -177,7 +177,7 @@ ${g.rows.map((r, i) => rowHtml(`P2-${gi + 1}`, i + 1, r, overrideOf616, c.after)
     })
     .join("");
   return `<section class="cr-slice cr-p2" id="p2" aria-labelledby="p2-h"><h2 id="p2-h">${esc(c.title)}</h2>
-<p class="cr-warn"><strong>${esc(c.notInApp)}</strong></p>
+<p class="cr-warn"><strong>${esc(c.applied)}</strong></p>
 <p class="cr-sum">${esc(c.summary(strings, rows, P2.docRows.length, P2.codeChanges.length))}</p>
 ${groups}
 <section class="cr-slice cr-p2g" aria-labelledby="p2-code"><h3 id="p2-code">${esc(c.codeTitle)} <span class="cr-n">(${P2.codeChanges.length})</span></h3><p>${esc(c.codeIntro)}</p>

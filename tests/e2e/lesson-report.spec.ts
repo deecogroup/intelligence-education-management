@@ -92,7 +92,7 @@ test("phone: after attendance the teacher saves the pre-filled report, partly co
   // AC3: partly covered, the grammar left over.
   await page.getByLabel("Học chưa hết bài").check();
   await page.getByTestId("lesson-report-save").click();
-  await expect(page.getByText("Học chưa hết bài: hãy chọn phần chưa dạy hoặc ghi chú phần còn lại.")).toBeVisible();
+  await expect(page.getByText("Học chưa hết bài: vui lòng chọn phần chưa dạy hoặc ghi chú phần còn lại.")).toBeVisible();
   await page.getByTestId("lesson-report-not-covered").getByLabel("Ngữ pháp").check();
   await page.getByLabel("Nhận xét của giáo viên (không bắt buộc)").fill("Cả lớp tham gia tốt (mẫu)");
 
@@ -168,7 +168,7 @@ test("desktop: without a lesson the topic is required; a branch manager saves af
   // #93 AC3: an exercise due before the session is refused; no next session = no default.
   const exercises = page.getByTestId("lesson-report-exercises");
   await exercises.getByRole("button", { name: "Thêm bài tập" }).click();
-  await expect(exercises.getByText("Lớp chưa có buổi học sau. Hãy chọn hạn nộp.")).toBeVisible();
+  await expect(exercises.getByText("Lớp chưa có buổi học sau. Vui lòng chọn hạn nộp.")).toBeVisible();
   await exercises.getByLabel("Tên bài tập").fill("Ôn từ vựng (mẫu)");
   const day = localDaysAgo(4);
   await exercises.getByLabel("Hạn nộp").fill(isoToDmy(day));

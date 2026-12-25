@@ -82,7 +82,7 @@ describe("TeamBody", () => {
     expect(out).toMatch(/stroke-dasharray="6 4"[^>]*data-series="draft"/);
     expect(out).toMatch(/stroke-dasharray="1 4"[^>]*data-series="unfiled"/);
     expect(out).toContain("Tháng 11/2026: Đã duyệt: 1.234.567 ₫; Bản nháp (tạm tính): 876.543 ₫; Tạm tính (chưa vào bảng): 0 ₫");
-    expect(out).toContain("Tháng 12/2026: Đã duyệt: 0 ₫; Bản nháp (tạm tính): 0 ₫; Tạm tính (chưa vào bảng): 1.900.000 ₫. Tháng hiện tại chưa kết thúc");
+    expect(out).toContain("Tháng 12/2026: Đã duyệt: 0 ₫; Bản nháp (tạm tính): 0 ₫; Tạm tính (chưa vào bảng): 1.900.000 ₫. Tháng này chưa kết thúc");
     expect(out).toContain("border-dashed border-foreground");
     expect(out).toContain('data-current="true"');
     expect(hrefOf(out, "cm-month-2026-11")).toBe("/staff/commission/statements?month=2026-11&months=6");
@@ -122,7 +122,7 @@ describe("tables", () => {
     const out = wrap(<MonthlyTable figures={figures} currentMonth="2026-12" />);
     for (const m of trend.months) expect(out).toContain(`cm-table-month-${m}`);
     for (const n of ["1.234.567", "876.543", "1.900.000", "200.000", "50.000", "21.000.000"]) expect(out).toContain(n);
-    expect(out).toContain("Tháng hiện tại chưa kết thúc");
+    expect(out).toContain("Tháng này chưa kết thúc");
     expect(out).toContain("Bản nháp (tạm tính)");
     expect(out).toContain("Thưởng bậc (bản nháp, tạm tính)");
   });
@@ -165,7 +165,7 @@ describe("a salesperson's page", () => {
   });
   it("draws their approved statement and the provisional running point for the open month, the table equals them", () => {
     expect(html).toContain("Tháng 11/2026: Đã duyệt (bảng hoa hồng): 412.345 ₫");
-    expect(html).toContain("Tháng 12/2026: Đã duyệt (bảng hoa hồng): 0 ₫; Tạm tính (các dòng hiện có): 800.000 ₫. Tháng hiện tại chưa kết thúc");
+    expect(html).toContain("Tháng 12/2026: Đã duyệt (bảng hoa hồng): 0 ₫; Tạm tính (các dòng hiện có): 800.000 ₫. Tháng này chưa kết thúc");
     expect(html).toContain("412.345");
     expect(html).toContain("border-dashed border-foreground");
   });

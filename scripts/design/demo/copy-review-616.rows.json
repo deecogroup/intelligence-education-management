@@ -231,7 +231,7 @@
    "where": "moneyKpiShort",
    "before": "Doanh thu ghi nhận · Tiền thu · Học phí thu trước · Công nợ · Quá hạn",
    "after": "Doanh thu đã ghi nhận · Tiền thu · Học phí thu trước · Công nợ · Quá hạn",
-   "reason": "The app tile already reads \"Doanh thu đã ghi nhận\" (changed in #188, ownerOverview.money.kpi.earned); the glossary row still has the old short form. Question for the owner: the row says short labels have at most 3 words, and the full form has 4. Keep the 4-word label (as in the app) and relax the limit for this tile?"
+   "reason": "The app tile already reads \"Doanh thu đã ghi nhận\" (changed in #188, ownerOverview.money.kpi.earned); the glossary row still has the old short form. Decided by the owner (provisional): keep the 4-word label, as in the app, and relax the 3-word limit for short labels; the glossary row now says short labels aim for 3 words or fewer and may run to 4 when that is the glossary term itself."
   },
   {
    "file": "docs/specs/reports.md",
