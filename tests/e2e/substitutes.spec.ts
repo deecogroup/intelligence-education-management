@@ -177,7 +177,7 @@ test("the manager approves the leave, opens the picker from the cover list, sees
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(subA.fullName);
   // A manager reads pay but cannot add rates: the prompt asks HR or the owner, with no link.
-  await expect(dialog.getByTestId("substitute-unpriced")).toContainText("Hãy nhờ nhân sự hoặc chủ trung tâm thêm đơn giá dạy");
+  await expect(dialog.getByTestId("substitute-unpriced")).toContainText("Vui lòng nhờ nhân sự hoặc chủ trung tâm thêm đơn giá dạy");
   await expect(dialog.getByTestId("substitute-unpriced-link")).toHaveCount(0);
   await shot(page, info, "picker-unpriced-prompt");
   await dialog.getByRole("button", { name: "Không" }).click();
