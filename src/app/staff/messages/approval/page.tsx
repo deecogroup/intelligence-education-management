@@ -16,6 +16,7 @@ import { formatDateTime } from "@/lib/format/date";
 import { can, checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { tenantToday } from "@/lib/tenancy/today";
 import { DecisionButton } from "../decision-button";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Messages → Chờ duyệt (issue #130 AC4): the messages of the types set to staff approval, oldest first,
 // for the owner (all branches) and branch managers (their branches). Everyone else: 403 (audited). No
@@ -28,9 +29,6 @@ export default function ApprovalPage({ searchParams }: PageProps<"/staff/message
     </Suspense>
   );
 }
-
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 async function ApprovalPageContent({ searchParams }: Pick<PageProps<"/staff/messages/approval">, "searchParams">) {
   const session = await requireStaff();

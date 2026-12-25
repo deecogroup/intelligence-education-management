@@ -14,6 +14,7 @@ import { requireStaff } from "@/lib/auth";
 import { checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { listAssignableUsers, listFollowUpTasks } from "@/modules/records";
 import { TaskList } from "./task-list";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // My tasks (issue #118): the follow-up tasks assigned to the signed-in user, soonest due first. A
 // salesperson records the contact outcome (with its date) and marks a task done. The owner,
@@ -27,9 +28,6 @@ export default function TuitionTasksPage({ searchParams }: PageProps<"/staff/tui
     </Suspense>
   );
 }
-
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 async function TasksContent({ searchParams }: Pick<PageProps<"/staff/tuition/tasks">, "searchParams">) {
   const session = await requireStaff();

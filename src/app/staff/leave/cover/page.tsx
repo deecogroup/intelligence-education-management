@@ -18,6 +18,7 @@ import { requireStaff } from "@/lib/auth";
 import { Label } from "@/components/ui/label";
 import { checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { tenantToday } from "@/lib/tenancy/today";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // The branch's to-do list "Buổi cần dạy thay" (issue #105 AC2): sessions of teachers whose leave was
 // approved and that have no substitute yet, for the next 28 days, by start. Derived by the database
@@ -33,8 +34,6 @@ export default function LeaveCoverPage({ searchParams }: PageProps<"/staff/leave
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 async function LeaveCover({ searchParams }: Pick<PageProps<"/staff/leave/cover">, "searchParams">) {
   const session = await requireStaff();

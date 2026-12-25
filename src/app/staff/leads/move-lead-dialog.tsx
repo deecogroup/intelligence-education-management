@@ -12,13 +12,10 @@ import { LEAD_LOST_REASONS, LEAD_NOTE_MAX, type LeadLostReason, type LeadStage }
 import type { AppError, Result } from "@/lib/errors";
 import { moveLeadAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Move a lead (issue #108 AC3): stage, a reason when lost, a note for the history and a next
 // follow-up date. "Enrolled" is not offered: an enrolment moves the lead there by itself.
-
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:h-10 md:text-sm";
-
 export function MoveLeadDialog({
   studentId,
   studentName,

@@ -16,6 +16,7 @@ import { requireStaff } from "@/lib/auth";
 import { can, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { RenewalCards, RenewalTable, type RenewalView } from "./renewal-list";
 import { DateInput } from "@/components/ui/date-input";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Renewal list (issue #127). Office staff screen, desktop-first (a table), cards at phone width.
 // Owner, branch managers and sales of their branches act (record a contact, mark lost, link a
@@ -30,9 +31,6 @@ export default function RenewalsPage({ searchParams }: PageProps<"/staff/renewal
     </Suspense>
   );
 }
-
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 async function RenewalsPageContent({ searchParams }: Pick<PageProps<"/staff/renewals">, "searchParams">) {
   const session = await requireStaff();

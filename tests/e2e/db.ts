@@ -4772,6 +4772,22 @@ export async function insertTrialPlace(t: SeedCenter, input: { classId: string; 
   });
 }
 
+/**
+ * Gives a student a one-day trial or make-up place on the local day of a session instead of the regular one, for layout checks
+ * of tagged attendance rows (the owner's context). Removed with the class.
+ */
+export async function setPlaceTag(t: SeedCenter, input: { classId: string; studentId: string; sessionId: string; tag: "trial" | "makeup" }): Promise<void> {
+  await asOwner(t, async (tx) => {
+    const [e] = (await tx.execute(sql`select enrolment_id from class_enrolment where tenant_id = ${t.id} and class_id = ${input.classId} and student_id = ${input.studentId}`)) as unknown as { enrolment_id: string }[];
+    await tx.execute(sql`delete from class_enrolment where tenant_id = ${t.id} and class_id = ${input.classId} and student_id = ${input.studentId}`);
+    // A trial place has no enrolment; a make-up place belongs to the student's own.
+    await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on, tag)
+      select ${t.id}, c.branch_id, c.id, ${input.tag === "trial" ? null : e.enrolment_id}::uuid, ${input.studentId}, d, d, ${input.tag}
+        from class c, (select (starts_at at time zone 'Asia/Ho_Chi_Minh')::date as d from class_session where id = ${input.sessionId}) x
+       where c.id = ${input.classId}`);
+  });
+}
+
 /** The status of a make-up credit and whether its session is still set (the owner's context). */
 export async function makeupCreditState(t: SeedCenter, creditId: string): Promise<{ status: string; sessionId: string | null }> {
   return asOwner(t, async (tx) => {

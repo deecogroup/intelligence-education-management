@@ -12,6 +12,7 @@ import { listPauseReturns } from "@/features/pauses/service";
 import { requireStaff } from "@/lib/auth";
 import { checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { PauseReturnList } from "./pause-return-list";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Students returning from a pause (issue #123 AC3, defaults row 139): pauses ending from 7 days ago
 // to 14 days ahead, by end date, with where each student goes back to: their class and its next
@@ -26,9 +27,6 @@ export default function PauseReturnsPage({ searchParams }: PageProps<"/staff/tui
     </Suspense>
   );
 }
-
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 async function PauseReturnsContent({ searchParams }: Pick<PageProps<"/staff/tuition/pause-returns">, "searchParams">) {
   const session = await requireStaff();

@@ -15,9 +15,8 @@ import { formatVnd } from "@/lib/format/money";
 import { ageBucketOf, FOLLOW_UP_OUTCOME_MAX } from "@/modules/records/overdue-params";
 import type { AssignableUser, FollowUpTaskRow } from "@/modules/records";
 import { updateFollowUpTaskAction } from "./actions";
+import { nativeSelect } from "@/components/ui/native-select";
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 const NONE = "";
 
 // Follow-up task cards (issue #118). One card per task on every width (phone first: a salesperson

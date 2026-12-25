@@ -17,14 +17,13 @@ import type { OverrideReasonCode } from "@/lib/audit/actions";
 import type { AppError, Result } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { bookTrialAction, listTrialSessionsAction } from "./actions";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Book a lead into a trial lesson (issue #154 AC1-AC3): pick a session of the lead's branch with a
 // place left (the list is the server's: planned or open classes, scheduled sessions, the next 30
 // days), see the student clashes (#100), and say whether the family gets a confirmation. A session
 // past the class maximum is offered to the owner and branch managers only, with a reason.
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:h-10 md:text-sm";
 /** Reasons offered for going past the class maximum (codes of OVERRIDE_REASON_CODES). */
 const CAPACITY_REASONS: OverrideReasonCode[] = ["family_request", "manager_decision", "other"];
 

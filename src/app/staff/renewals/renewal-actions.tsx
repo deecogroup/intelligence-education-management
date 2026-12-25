@@ -13,9 +13,8 @@ import { formatDate, fromLocalInput, toLocalInput } from "@/lib/format/date";
 import type { AppError, Result } from "@/lib/errors";
 import { RENEWAL_NOTE_MAX, type RenewalRow } from "@/features/renewals/types";
 import { linkRenewalAction, markRenewalLostAction, previewRenewalReminderAction, recordRenewalContactAction, reopenRenewalAction, updateRenewalAction } from "./actions";
+import { nativeSelect } from "@/components/ui/native-select";
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:h-10 md:text-sm";
 const NONE = "";
 
 export type RenewalChoices = {

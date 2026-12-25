@@ -22,6 +22,7 @@ import { formatVnPhone } from "@/lib/phone";
 import { AssignControl, isOverdue, LeadCard, useSourceLabel, type LeadViewContext } from "./lead-card";
 import { LeadBoardView } from "./lead-board";
 import { MoveLeadDialog } from "./move-lead-dialog";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Lead pipeline (issue #108). Office staff screen: the board (a column per stage; a stage tab
 // strip at phone width) or `?view=list`. Owner, branch managers and sales in their branches (the
@@ -34,9 +35,6 @@ export default function LeadsPage({ searchParams }: PageProps<"/staff/leads">) {
     </Suspense>
   );
 }
-
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 type T = Awaited<ReturnType<typeof getTranslations<"leads">>>;
 

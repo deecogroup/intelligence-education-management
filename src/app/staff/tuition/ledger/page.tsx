@@ -24,6 +24,7 @@ import { checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/perm
 import { listTuitionLedger, tuitionLedgerTotals } from "@/modules/records/ledger";
 import { getTuitionOverdue } from "@/modules/records/overdue";
 import { LedgerList } from "./ledger-list";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Tuition ledger (issue #89): every enrolment with agreed price, paid, balance, status and next
 // instalment, filterable, with totals of the filtered set and an Excel export. Office staff
@@ -37,9 +38,6 @@ export default function TuitionLedgerPage({ searchParams }: PageProps<"/staff/tu
     </Suspense>
   );
 }
-
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tuition/ledger">, "searchParams">) {
   const session = await requireStaff();

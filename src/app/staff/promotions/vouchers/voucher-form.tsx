@@ -13,9 +13,7 @@ import { emptyVoucherDraft, MAX_VOUCHER_BATCH, parseVoucherDraft, type VoucherDr
 import type { VouchersScreen } from "@/features/vouchers/service";
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { createVouchersAction } from "../voucher-actions";
-
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
+import { nativeSelect } from "@/components/ui/native-select";
 
 /**
  * The voucher form (AC1): one or many codes (typed, or random with an optional prefix), an amount or a percent,
