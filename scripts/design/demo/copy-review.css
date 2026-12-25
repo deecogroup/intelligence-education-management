@@ -37,3 +37,10 @@ ins { background: #dcfce7; color: #14532d; text-decoration: underline; }
 .cr-open { background: #fff; border: 1px solid var(--border); border-radius: .5rem; padding: 1rem; display: flex; flex-direction: column; gap: .5rem; }
 .cr-opts { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .35rem; }
 .cr-none { font-size: .8125rem; font-weight: 700; color: var(--muted); }
+/* Round 2 (#616): proposals, not in the app. */
+.cr-strip-p2 { background: #fee2e2; border-bottom-color: #b91c1c; color: #7f1d1d; }
+.cr-p2 { background: #fff7ed; border: 2px solid #c2410c; border-radius: .75rem; padding: 1rem; }
+.cr-p2 .cr-warn { font-size: .9375rem; color: #7c2d12; }
+.cr-p2g { border-top: 1px dashed var(--border); }
+.cr-p2 h3 { font-size: 1.0625rem; }
+@media (min-width: 768px) { .cr-tbl3 th:nth-child(1) { width: 28%; } .cr-tbl3 th:nth-child(2), .cr-tbl3 th:nth-child(3) { width: 36%; } .cr-tbl5 th:nth-child(1) { width: 17%; } .cr-tbl5 th:nth-child(2) { width: 12%; } .cr-tbl5 th:nth-child(3), .cr-tbl5 th:nth-child(4) { width: 21%; } .cr-tbl5 th:nth-child(5) { width: 29%; } }

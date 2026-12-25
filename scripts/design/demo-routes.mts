@@ -145,7 +145,7 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   #317 `scripts/design/demo-pay-correction.mts`: the control that names the earlier approved line a pay correction fixes (dialog
  *   "Thêm thưởng / khấu trừ") and the "Lương của tôi" empty state for accountants and HR (link to Bảng lương). Demo only.
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
- *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only.
+ *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
  *   #604 `scripts/design/demo-roster-clash.mts`: the "Thêm học viên vào lớp" dialog ("Xếp lớp") with a clash check, option C (a manager's reason);
  *   options A and B are still open for the owner. Demo only; the pages stay until the owner decides.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;

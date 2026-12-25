@@ -94,7 +94,8 @@ export function HolidaysView({
           </Button>
         )}
         <Button type="button" variant="ghost" size="sm" className={ROW_BUTTON} aria-label={t("deleteLabel", { name: h.name })} onClick={() => setDeleting(h)}>
-          {t("delete")}
+          <span className="md:hidden">{t("deleteShort")}</span>
+          <span className="hidden md:inline">{t("delete")}</span>
         </Button>
       </div>
     );

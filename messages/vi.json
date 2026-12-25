@@ -1583,7 +1583,8 @@
       "close": "Đóng",
       "inUseTitle": "Không xóa được phòng học “{name}”",
       "inUseBody": "Phòng đang được dùng cho lớp học hoặc lượt đặt phòng nên không xóa được. Bạn có thể bấm “Sửa” và chuyển trạng thái sang “Ngừng sử dụng”."
-    }
+    },
+    "deleteShort": "Xóa phòng học"
   },
   "holidays": {
     "title": "Lịch nghỉ",
@@ -1717,7 +1718,8 @@
         "doneSkipped": "{count} buổi không còn đưa về được (đã qua, vẫn nghỉ hoặc đã có buổi).",
         "doneFlagged": "{count} buổi bị trùng lịch và được đánh dấu “Cần xử lý”."
       }
-    }
+    },
+    "deleteShort": "Xóa ngày nghỉ"
   },
   "students": {
     "title": "Học viên",
@@ -2046,7 +2048,9 @@
         "portal": "Qua cổng thông tin",
         "zalo": "Qua Zalo",
         "email": "Qua email"
-      }
+      },
+      "deleteShort": "Xóa báo vắng",
+      "deleteLabel": "Xóa báo vắng {range}"
     }
   },
   "teachers": {
@@ -4186,7 +4190,7 @@
   },
   "earnedOutstanding": {
     "title": "Doanh thu và công nợ",
-    "intro": "Doanh thu đã ghi nhận, học phí thu trước và công nợ tính đến hết tháng đã chọn, theo chi nhánh và khóa học. Doanh thu đã ghi nhận là phần học phí tương ứng với các buổi đã học hoặc số ngày đã qua. Học phí thu trước là tiền đã thu nhưng chưa ghi nhận thành doanh thu. Công nợ là phần đã ghi nhận nhưng gia đình chưa đóng, chưa chắc đã đến hạn; khoản đã đến hạn mà chưa đóng được tính riêng là quá hạn.",
+    "intro": "Doanh thu đã ghi nhận là học phí của buổi đã học hoặc ngày đã qua. Học phí thu trước là tiền đã thu nhưng chưa ghi nhận. Công nợ là phần đã ghi nhận mà gia đình chưa đóng, chưa chắc đã đến hạn; khoản đã đến hạn là quá hạn, tính riêng.",
     "filters": {
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
@@ -4222,7 +4226,7 @@
     },
     "overdue": {
       "title": "Quá hạn theo số ngày",
-      "intro": "Tính đến hôm nay, không phụ thuộc tháng đã chọn nên có thể khác phần công nợ ở trên. Số ngày tính từ hạn đóng cũ nhất chưa đóng; khoản chỉ tính quá hạn sau thời gian ân hạn của trung tâm. Bấm vào từng nhóm để xem danh sách quá hạn.",
+      "intro": "Tính đến hôm nay, không phụ thuộc tháng đã chọn nên có thể khác công nợ ở trên. Số ngày tính từ hạn đóng cũ nhất chưa đóng, sau thời gian ân hạn của trung tâm. Bấm vào nhóm để xem danh sách.",
       "columns": {
         "bucket": "Số ngày quá hạn",
         "amount": "Số tiền quá hạn",
@@ -4253,7 +4257,7 @@
       },
       "trendTitle": "Diễn biến theo tháng",
       "trendCaption": "Doanh thu đã ghi nhận trong tháng, học phí thu trước và công nợ cuối mỗi tháng",
-      "trendHint": "Doanh thu đã ghi nhận tính theo buổi đã học hoặc số ngày đã qua, không phải tiền thu; tiền thu xem ở báo cáo Thu tiền và hoàn học phí. Công nợ là số dư cuối tháng nên chỉ có ở ô số liệu.",
+      "trendHint": "Doanh thu đã ghi nhận không phải tiền thu; tiền thu xem ở báo cáo Thu tiền và hoàn học phí. Công nợ là số dư cuối tháng nên chỉ có ở ô số liệu.",
       "overdueCaption": "Số tiền quá hạn theo số ngày, tính đến hôm nay ({date})",
       "overdueValue": "{amount} · {students, number} học viên",
       "overdueLabel": "{bucket}: {amount}, {students, number} học viên, {enrolments, number} ghi danh",
@@ -4540,7 +4544,7 @@
       "price": "Học phí áp dụng của ghi danh mới",
       "priceOwnerHint": "Để trống để dùng học phí niêm yết của khóa học tại chi nhánh mới. Chỉ chủ trung tâm đặt được học phí khác.",
       "priceFeeHint": "Học phí niêm yết của khóa học tại chi nhánh mới. Chỉ chủ trung tâm đặt được học phí khác.",
-      "previewNew": "{state, select, credit {Ghi danh mới: đóng dư {amount}, có thể hoàn học phí cho phần dư.} settled {Ghi danh mới: số tiền mang sang đã đủ học phí.} due {Ghi danh mới: học viên đóng thêm {amount}.} other {Ghi danh mới: chọn khóa học để xem học phí.}}",
+      "previewNew": "{state, select, credit {Ghi danh mới: đóng dư {amount}, có thể hoàn phần dư.} settled {Ghi danh mới: tiền mang sang đã đủ học phí.} due {Ghi danh mới: học viên đóng thêm {amount}.} other {Ghi danh mới: chọn khóa học để xem học phí.}}",
       "previewOld": "{state, select, credit {Ghi danh cũ sau khi chuyển: đóng dư {amount}.} settled {Ghi danh cũ sau khi chuyển: không còn số dư.} due {Ghi danh cũ sau khi chuyển: còn phải đóng {amount}.} other {Ghi danh cũ chưa có học phí áp dụng.}}",
       "confirmBalance": "{state, select, credit {Ghi danh cũ còn dư {amount} sau khi chuyển. Tôi đã kiểm tra và đồng ý chuyển.} other {Ghi danh cũ còn phải đóng {amount} sau khi chuyển. Tôi đã kiểm tra và đồng ý chuyển.}}",
       "amountChanged": "Số tiền khác với đề xuất. Bạn có thể ghi lý do thay đổi.",
@@ -4640,7 +4644,7 @@
   },
   "pauseReturns": {
     "title": "Học viên sắp hết bảo lưu",
-    "intro": "Các đợt bảo lưu kết thúc trong khoảng từ {back} ngày trước đến {ahead} ngày tới. Học viên tự quay lại lớp sau khi hết bảo lưu; học viên mà lớp không còn buổi học hoặc chưa có lớp được đánh dấu để xếp lớp. Hệ thống không gửi tin nhắn và không tạo việc cần làm.",
+    "intro": "Các đợt bảo lưu kết thúc từ {back} ngày trước đến {ahead} ngày tới. Học viên tự quay lại lớp; ai không còn buổi học hoặc chưa có lớp được đánh dấu để xếp lớp. Hệ thống không nhắn tin và không tạo việc cần làm.",
     "filters": {
       "label": "Bộ lọc danh sách bảo lưu",
       "branch": "Chi nhánh",
@@ -4672,7 +4676,8 @@
     "empty": {
       "title": "Không có đợt bảo lưu nào sắp hết",
       "description": "Không có đợt bảo lưu nào kết thúc trong khoảng thời gian này."
-    }
+    },
+    "help": "Giải thích"
   },
   "salesTargets": {
     "title": "Chỉ tiêu bán hàng",
@@ -4821,7 +4826,7 @@
       "range": "Từ tháng {from} đến tháng {to}",
       "previousRange": "So với kỳ trước: từ tháng {from} đến tháng {to}",
       "caption": "Doanh số theo tháng so với chỉ tiêu",
-      "help": "Doanh số là số tiền tính hoa hồng, giống bảng hoa hồng. Mỗi cột mở số liệu của tháng đó. Đường nét đứt là Chỉ tiêu doanh số; tháng chưa đặt chỉ tiêu không có đường nét đứt. Tiến độ chỉ tiêu chỉ tính các tháng đã đặt chỉ tiêu.",
+      "help": "Doanh số là số tiền tính hoa hồng, giống bảng hoa hồng. Đường nét đứt là Chỉ tiêu doanh số; tháng chưa đặt chỉ tiêu không có đường và không tính vào tiến độ. Mỗi cột mở số liệu của tháng.",
       "series": {
         "revenue": "Doanh số",
         "revenueTarget": "Chỉ tiêu doanh số",
@@ -5221,7 +5226,8 @@
       "emptyTitle": "Chưa có kỳ lương",
       "emptyBody": "Mở kỳ lương đầu tiên để tính lương cho giáo viên từ các buổi đã dạy.",
       "emptyReadOnly": "Chưa có kỳ lương nào. Chủ trung tâm, kế toán hoặc nhân sự sẽ mở kỳ lương.",
-      "title": "Các kỳ lương"
+      "title": "Các kỳ lương",
+      "deleteShort": "Xóa kỳ lương"
     },
     "create": {
       "title": "Mở kỳ lương",
@@ -5693,7 +5699,7 @@
   },
   "payCommissionReport": {
     "title": "Lương và hoa hồng",
-    "intro": "Lương giáo viên và hoa hồng theo từng tháng và chi nhánh. Số liệu đã duyệt là số cuối cùng; số liệu tạm tính (bản nháp, hoa hồng chưa vào bảng) còn có thể thay đổi nên không cộng vào số đã duyệt. Lương tính theo tháng bắt đầu của kỳ lương; hoa hồng tính theo tháng của bảng hoa hồng, khoản chưa vào bảng tính theo tháng phát sinh.",
+    "intro": "Số đã duyệt là số cuối cùng; số tạm tính (bản nháp, hoa hồng chưa vào bảng) còn đổi được nên không cộng vào. Lương tính theo tháng bắt đầu kỳ lương; hoa hồng theo tháng của bảng hoa hồng, khoản chưa vào bảng theo tháng phát sinh.",
     "filters": {
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
@@ -5709,7 +5715,7 @@
     "monthRowName": "{month} · {name}",
     "period": "Từ tháng {from} đến tháng {to}",
     "exportButton": "Xuất Excel",
-    "introPayOnly": "Lương giáo viên theo từng tháng và chi nhánh. Số liệu đã duyệt là số cuối cùng; số liệu tạm tính (phiếu lương nháp) còn có thể thay đổi nên không cộng vào số đã duyệt. Lương tính theo tháng bắt đầu của kỳ lương.",
+    "introPayOnly": "Số đã duyệt là số cuối cùng; số tạm tính (phiếu lương nháp) còn đổi được nên không cộng vào. Lương tính theo tháng bắt đầu kỳ lương.",
     "provisional": "Tạm tính",
     "provisionalHint": "Tạm tính: chưa duyệt, còn có thể thay đổi",
     "totalRow": "Tổng cộng",
@@ -5832,7 +5838,7 @@
       "provisionalUnfiled": "Hoa hồng chưa vào bảng {amount}",
       "provisionalMonth": "Tháng có số tạm tính",
       "tileOnly": "{series} nhỏ hơn nhiều so với {other} nên chỉ có ở ô số liệu, không vẽ chung một biểu đồ.",
-      "hint": "Đường chỉ vẽ số đã duyệt. Số tạm tính (bản nháp, hoa hồng chưa vào bảng) có ở các ô số liệu và không cộng vào số đã duyệt; tháng có số tạm tính đánh dấu bằng điểm rỗng viền đứt.",
+      "hint": "Đường chỉ vẽ số đã duyệt. Số tạm tính có ở các ô số liệu; tháng có số tạm tính đánh dấu bằng điểm rỗng viền đứt.",
       "hintPay": "Đường chỉ vẽ số đã duyệt. Số tạm tính (phiếu lương nháp) có ở ô số liệu và không cộng vào số đã duyệt; tháng có số tạm tính đánh dấu bằng điểm rỗng viền đứt."
     },
     "branches": {
@@ -5916,7 +5922,7 @@
     },
     "monthOpenNote": "Tháng này chưa kết thúc",
     "title": "Thu tiền và hoàn học phí",
-    "intro": "Tiền thu, hoàn học phí, chuyển khóa học, chuyển chi nhánh và bảo lưu theo từng tháng và chi nhánh. Tiền thu tính theo ngày nhận tiền, không gồm phiếu thu đã hủy; phiếu thu đã sửa chỉ tính một lần. Tiền hoàn tính theo ngày hoàn học phí. Số tiền mang sang không cộng vào tiền thu.",
+    "intro": "Tiền thu tính theo ngày nhận tiền, không gồm phiếu thu đã hủy; phiếu đã sửa chỉ tính một lần. Tiền hoàn tính theo ngày hoàn học phí.",
     "filters": {
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
@@ -6190,7 +6196,7 @@
   },
   "studentReport": {
     "title": "Học viên theo tháng",
-    "intro": "Số ghi danh mới, gia hạn, học viên quay lại học và học viên ngừng học theo từng tháng và chi nhánh, kèm lý do ngừng học. Ghi danh tính theo ngày bắt đầu học, không gồm ghi danh đã hủy và ghi danh do chuyển chi nhánh hoặc chuyển khóa. Học viên ngừng học tính theo ngày chuyển sang trạng thái Đã nghỉ, mỗi học viên một lần trong tháng. Báo cáo này không có số tiền.",
+    "intro": "Gồm ghi danh mới, gia hạn, quay lại học và ngừng học. Ghi danh tính theo ngày bắt đầu học, không gồm ghi danh đã hủy hoặc do chuyển chi nhánh, chuyển khóa. Ngừng học tính theo ngày chuyển sang Đã nghỉ, mỗi học viên một lần mỗi tháng.",
     "filters": {
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
@@ -8367,7 +8373,7 @@
     "title": "Thông báo",
     "intro": "Các thông báo gửi đến bạn trong hệ thống.",
     "emptyTitle": "Chưa có thông báo",
-    "emptyBody": "Khi có đơn xin nghỉ, kết quả duyệt đơn, lớp đủ sĩ số tối thiểu để mở, học phí quá hạn cần xử lý hoặc cảnh báo cho chủ trung tâm, thông báo sẽ hiện ở đây.",
+    "emptyBody": "Thông báo về đơn xin nghỉ, học phí quá hạn và cảnh báo sẽ hiện ở đây.",
     "markAll": "Đánh dấu đã đọc tất cả",
     "marking": "Đang cập nhật…",
     "unread": "Chưa đọc",
@@ -9105,7 +9111,7 @@
           "title": "Diễn biến theo tháng",
           "subtitle": "Doanh thu đã ghi nhận và tiền thu, 12 tháng gần nhất",
           "caption": "Doanh thu đã ghi nhận và tiền thu theo tháng, 12 tháng gần nhất",
-          "help": "Doanh thu đã ghi nhận tính theo phần học đã diễn ra, không phải tiền đã thu, nên hai đường có thể khác nhau trong cùng một tháng. Thu trước và công nợ là số dư cuối tháng; mỗi ghi danh tính riêng, không bù trừ cho nhau. Chọn một tháng dưới biểu đồ để xem báo cáo doanh thu và công nợ của tháng đó."
+          "help": "Doanh thu đã ghi nhận tính theo phần học đã diễn ra, không phải tiền đã thu, nên hai đường có thể khác nhau. Thu trước và công nợ là số dư cuối tháng, mỗi ghi danh tính riêng, không bù trừ. Chọn một tháng dưới biểu đồ để xem báo cáo."
         },
         "overdue": {
           "title": "Quá hạn theo số ngày",
@@ -9238,7 +9244,7 @@
           "pointLabel": "{series}: {count, number}",
           "monthTiny": "T{month}",
           "monthLabel": "Tháng {month}/{year}",
-          "help": "Ba đường khác nhau về kiểu nét và hình điểm: ghi danh mới (nét liền, điểm tròn), gia hạn (nét chấm, điểm thoi), ngừng học (nét đứt, điểm vuông). Tháng hiện tại chưa kết thúc nên số liệu còn thay đổi. Chọn một tháng dưới biểu đồ để xem danh sách học viên của tháng đó."
+          "help": "Ba đường khác nhau về nét và điểm: ghi danh mới (nét liền, điểm tròn), gia hạn (nét chấm, điểm thoi), ngừng học (nét đứt, điểm vuông). Tháng hiện tại chưa kết thúc nên số còn đổi. Chọn một tháng dưới biểu đồ để xem danh sách học viên."
         },
         "reasons": {
           "title": "Ngừng học theo lý do",
@@ -9301,7 +9307,7 @@
           },
           {
             "term": "Tỷ lệ gia hạn",
-            "text": "Số học viên đã gia hạn chia cho số học viên có khóa học kết thúc trong tháng. Ngày kết thúc là ngày kết thúc của ghi danh, hoặc ngày bắt đầu nhắc gia hạn nếu ghi danh không có ngày kết thúc. Chỉ tính khóa học nằm trong danh sách gia hạn; trường hợp đã đóng không tính. Học viên chưa trả lời được ghi riêng là “Đang chờ gia hạn” trong bảng."
+            "text": "Số học viên đã gia hạn chia cho số học viên có khóa học kết thúc trong tháng. Ngày kết thúc là ngày kết thúc ghi danh, hoặc ngày bắt đầu nhắc gia hạn nếu không có. Chỉ tính khóa học trong danh sách gia hạn, không tính trường hợp đã đóng. Học viên chưa trả lời ghi riêng là “Đang chờ gia hạn”."
           },
           {
             "term": "Thời gian học",
@@ -9424,7 +9430,7 @@
         "title": "Xếp hạng chi nhánh: {figure}",
         "subtitle": "Tháng {month}/{year}, tốt nhất ở đầu danh sách",
         "caption": "Các chi nhánh xếp theo {figure}, tháng {month}/{year}",
-        "help": "Mỗi thanh là một chi nhánh. Chi nhánh tốt nhất có thanh đặc và chữ “Tốt nhất”, chi nhánh kém nhất có thanh gạch chéo và chữ “Kém nhất”, các chi nhánh còn lại có thanh chấm. Với doanh thu, học viên đang học và các tỷ lệ, tốt nhất là giá trị cao nhất; với học viên ngừng học, hoàn học phí, giảm giá đã cho, công nợ và quá hạn, tốt nhất là giá trị thấp nhất. Chỉ số không tính được hiện dấu “–” và không được đánh dấu. Bấm vào thanh để mở danh sách phía sau số liệu.",
+        "help": "Mỗi thanh là một chi nhánh: thanh đặc “Tốt nhất”, thanh gạch chéo “Kém nhất”, thanh chấm là các chi nhánh còn lại. Tốt nhất là giá trị cao nhất, trừ học viên ngừng học, hoàn học phí, giảm giá đã cho, công nợ và quá hạn (thấp nhất là tốt nhất). Chỉ số không tính được hiện “–”, không đánh dấu. Bấm vào thanh để mở danh sách.",
         "helpLabel": "Cách đọc biểu đồ",
         "bar": "{branch}: {value}",
         "barOpen": "{branch}: {value}. Bấm để mở danh sách",
@@ -9544,17 +9550,17 @@
           "fillRate": {
             "title": "Tỷ lệ lấp đầy",
             "subtitle": "Học viên chính thức có mặt trong danh sách lớp / sĩ số tối đa, các buổi học của tháng {month}/{year}",
-            "help": "Với mỗi buổi học không bị hủy: số học viên chính thức của lớp vào ngày đó (học viên bảo lưu vẫn giữ chỗ; học viên học bù và học thử không tính) chia cho sĩ số tối đa của lớp, cộng dồn cả tháng. Tương đương số học viên trung bình mỗi buổi chia cho sĩ số trung bình. Buổi học sắp tới trong tháng hiện tại tính theo danh sách lớp hôm nay."
+            "help": "Mỗi buổi học không bị hủy: số học viên chính thức của lớp hôm đó chia cho sĩ số tối đa, cộng dồn cả tháng. Học viên bảo lưu vẫn giữ chỗ; học bù và học thử không tính. Buổi sắp tới trong tháng hiện tại tính theo danh sách lớp hôm nay."
           },
           "roomUsage": {
             "title": "Tỷ lệ sử dụng phòng",
             "subtitle": "Giờ phòng được dùng / giờ phòng mở cửa, tháng {month}/{year}",
-            "help": "Giờ phòng được dùng là các buổi học có phòng và các lượt đặt phòng chưa hủy (mọi mục đích). Giờ mở cửa là số phòng nhân số ngày không đóng cửa của chi nhánh hoặc trung tâm, nhân số giờ mở cửa mỗi tuần (Cài đặt, quy định của trung tâm), chia 7. Có thể vượt 100%; thanh dài tối đa đến 100%."
+            "help": "Giờ phòng được dùng gồm buổi học có phòng và lượt đặt phòng chưa hủy, mọi mục đích. Giờ mở cửa là số phòng nhân số ngày không đóng cửa, nhân số giờ mở cửa mỗi tuần (Cài đặt, quy định của trung tâm), chia 7. Có thể vượt 100%; thanh chỉ dài đến 100%."
           },
           "attendanceRate": {
             "title": "Tỷ lệ chuyên cần",
             "subtitle": "Có mặt hoặc đi trễ / tất cả lượt điểm danh, tháng {month}/{year}",
-            "help": "Lượt điểm danh “Có mặt” và “Đi trễ” chia cho tất cả lượt điểm danh của các buổi học trong tháng. “Vắng có phép” và “Vắng không phép” đều tính là không có mặt. Học viên học thử không tính, học viên học bù tính. Buổi chưa điểm danh không được tính."
+            "help": "Lượt “Có mặt” và “Đi trễ” chia cho mọi lượt điểm danh của các buổi trong tháng; “Vắng có phép” và “Vắng không phép” tính là không có mặt. Học bù tính, học thử không tính. Buổi chưa điểm danh không tính."
           },
           "sameDayReports": {
             "title": "Báo cáo buổi học trong ngày",
@@ -9564,7 +9570,7 @@
           "consentRate": {
             "title": "Đã có xác nhận đồng ý",
             "subtitle": "Học viên đang học đã có xác nhận đồng ý / học viên đang học, đến cuối tháng {month}/{year}",
-            "help": "Trong các học viên đang học của tháng, tỷ lệ học viên có ít nhất một xác nhận đồng ý đã ghi nhận (đồng ý hoặc không đồng ý, bất kỳ nội dung nào) trước cuối tháng. Ngược lại với “Chưa có xác nhận đồng ý”. Toàn trung tâm tính mỗi học viên một lần."
+            "help": "Trong học viên đang học của tháng, tỷ lệ có ít nhất một xác nhận đã ghi nhận (đồng ý hoặc không đồng ý, bất kỳ nội dung nào) trước cuối tháng. Ngược lại với “Chưa có xác nhận đồng ý”. Toàn trung tâm tính mỗi học viên một lần."
           }
         },
         "trend": {
@@ -9575,7 +9581,7 @@
             "title": "Buổi học bị hủy và có giáo viên dạy thay",
             "subtitle": "12 tháng gần nhất",
             "caption": "Buổi học bị hủy và buổi học có giáo viên dạy thay theo tháng, từ {from} đến {to}",
-            "help": "Buổi bị hủy không gồm buổi hủy do trung tâm hoặc chi nhánh đóng cửa (ghi riêng trong bảng số liệu). Buổi có giáo viên dạy thay là buổi trong tháng đã chọn giáo viên dạy thay. Cột đặc là buổi bị hủy, cột gạch chéo là buổi có giáo viên dạy thay. Ít hơn là tốt hơn."
+            "help": "Buổi bị hủy không gồm buổi hủy do đóng cửa (ghi riêng trong bảng số liệu). Buổi có giáo viên dạy thay là buổi trong tháng có giáo viên dạy thay. Cột đặc là buổi bị hủy, cột gạch chéo là buổi dạy thay. Ít hơn là tốt hơn."
           },
           "makeup": {
             "title": "Lượt học bù",
@@ -9601,7 +9607,7 @@
         "scopeAll": "Toàn trung tâm",
         "month": "Tháng",
         "provisionalRow": "{month} ({provisional})",
-        "note": "Số hiện trong bảng là số đầy đủ. Tỷ lệ luôn tính từ các số cộng lại, không lấy trung bình tỷ lệ của từng chi nhánh. Tài khoản cổng thông tin và học viên học ở hai chi nhánh chỉ tính một lần trong toàn trung tâm, nên tổng các chi nhánh có thể lớn hơn.",
+        "note": "Số trong bảng là số đầy đủ. Tỷ lệ tính từ các số cộng lại, không lấy trung bình tỷ lệ các chi nhánh. Tài khoản cổng thông tin và học viên ở hai chi nhánh chỉ tính một lần toàn trung tâm, nên tổng các chi nhánh có thể lớn hơn.",
         "cols": {
           "sessions": "Số buổi học",
           "avgStudents": "Học viên trung bình mỗi buổi",
@@ -9666,7 +9672,7 @@
           },
           {
             "term": "Tài khoản đã đăng nhập cổng thông tin",
-            "text": "Số tài khoản phụ huynh hoặc học viên đã đăng nhập cổng thông tin ít nhất một lần trong tháng (bằng mã hoặc bằng liên kết trong tin nhắn). Tài khoản có học viên học ở hai chi nhánh tính ở cả hai chi nhánh và một lần trong toàn trung tâm. Bảng số liệu có thêm tổng số lượt đăng nhập."
+            "text": "Số tài khoản phụ huynh hoặc học viên đã đăng nhập cổng thông tin ít nhất một lần trong tháng, bằng mã hoặc liên kết trong tin nhắn. Tài khoản có học viên ở hai chi nhánh tính ở cả hai, một lần toàn trung tâm. Bảng số liệu có thêm tổng lượt đăng nhập."
           },
           {
             "term": "Đã có xác nhận đồng ý",

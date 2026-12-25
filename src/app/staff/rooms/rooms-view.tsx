@@ -57,7 +57,8 @@ export function RoomsView({
           {t("edit")}
         </Button>
         <Button type="button" variant="ghost" size="sm" className={ROW_BUTTON} aria-label={t("deleteLabel", { name: r.name })} onClick={() => setDeleting(r)}>
-          {t("delete")}
+          <span className="md:hidden">{t("deleteShort")}</span>
+          <span className="hidden md:inline">{t("delete")}</span>
         </Button>
       </div>
     );

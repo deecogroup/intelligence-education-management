@@ -174,7 +174,7 @@ for (const role of ["owner", "accountant", "branch_manager"] as const) {
       expect([...present].sort((a, b) => a - b)).toEqual(present);
       expect(present.length).toBeGreaterThanOrEqual(5);
       // The long intro is no paragraph of the page: it is in the folded help of the trend panel.
-      await expect(page.getByTestId("earned-trend-help")).toContainText("Doanh thu đã ghi nhận là phần học phí");
+      await expect(page.getByTestId("earned-trend-help")).toContainText("Doanh thu đã ghi nhận là học phí");
       await expect(page.getByTestId("earned-trend-help")).not.toHaveAttribute("open", "");
       for (const key of ["earnedInPeriod", "receivedNotEarned", "outstanding"]) {
         await expect(page.getByTestId(`earned-kpi-${key}-delta`)).toContainText(/Kỳ trước: 0|so với kỳ trước|Không đổi so với kỳ trước/);

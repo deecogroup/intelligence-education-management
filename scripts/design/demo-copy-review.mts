@@ -1,8 +1,10 @@
-// Static page for #188 in the clickable demo: the copy review's before/after table, so the owner can read it from a plain link.
+// Round 2 (#616) is a separate section at the end of the page: proposals waiting for the owner, NOT in the app. Data: docs/design/copy-review-616.overrides.json and demo/copy-review-616.rows.json.
+// Static page for #188 in the clickable demo: the copy review's before/after list, so the owner can read it from a plain link.
 // Written to /design/188/ by build-demo.mts. It is generated from docs/design/copy-review-188.overrides.json (every key, before,
-// after) plus scripts/design/demo/copy-review-188.rows.json (slice and reason per row). Nothing here changes the real app: no
-// string in messages/vi.json is touched. The open questions are shown below the table, with no proposed text for the string that
-// question 5 is about (promotions.form.kindHints.sibling is not in the table). Page chrome is Vietnamese and lives in COPY; the
+// after) plus scripts/design/demo/copy-review-188.rows.json (slice and reason per row). The approved changes are now in
+// messages/vi.json (PR #609); the page keeps the list as a record. Questions 1 to 4 are answered (option A chosen) and recorded in the copy guidelines and glossary; only the 89 strings listed here are applied
+// in the app. The app-wide pass (required-field asterisks, "Hãy" in blocking errors, other leftovers) is tracked in #616 and still needs the owner's OK.
+// Question 5 is still open and its string (promotions.form.kindHints.sibling) is unchanged in the app and is not in the table. Page chrome is Vietnamese and lives in COPY; the
 // reasons are the reviewer's notes in English and are marked lang="en".
 //
 //   node scripts/design/demo-copy-review.mts --out=<dir> [--base=/repo-name]
@@ -20,17 +22,25 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const OVERRIDES: Override[] = JSON.parse(readFileSync(path.join(ROOT, "docs/design/copy-review-188.overrides.json"), "utf8"));
 const GROUPS: ReviewGroup[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "demo/copy-review-188.rows.json"), "utf8"));
 
+// Round 2 (#616): proposed rows, waiting for the owner. NOT in the app. Strings: docs/design/copy-review-616.overrides.json;
+// groups, code notes and doc rows: scripts/design/demo/copy-review-616.rows.json.
+export type P2Group = { title: string; rows: ReviewRow[] };
+export type P2Code = { file: string; what: string; fix: string };
+export type P2Doc = { file: string; where: string; before: string; after: string; reason: string };
+const OVERRIDES_616: Override[] = JSON.parse(readFileSync(path.join(ROOT, "docs/design/copy-review-616.overrides.json"), "utf8"));
+const P2: { groups: P2Group[]; codeChanges: P2Code[]; docRows: P2Doc[] } = JSON.parse(readFileSync(path.join(import.meta.dirname, "demo/copy-review-616.rows.json"), "utf8"));
+
 const COPY = {
   title: "Rà soát cách dùng từ (#188): trước và sau",
-  strip: "Bản đề xuất, chưa có trong ứng dụng. Chữ thật của ứng dụng không thay đổi.",
+  strip: "Các thay đổi này đã được duyệt và đã có trong ứng dụng. Riêng câu hỏi 5 (gợi ý giảm giá anh chị em) còn mở, chữ trong ứng dụng chưa đổi.",
   back: "Về trang chọn vai trò",
-  intro: "Trang này liệt kê từng câu đề xuất sửa trong tiếng Việt của ứng dụng: khóa i18n, chữ hiện tại, chữ đề xuất và lý do. Chỉ để xem và góp ý; chưa áp dụng gì cả.",
-  summary: (strings: number, rows: number) => `${strings} câu đề xuất sửa, gộp thành ${rows} dòng (các dòng dùng chung một quy tắc được gộp lại và liệt kê đủ từng khóa).`,
+  intro: "Các thay đổi chữ tiếng Việt dưới đây đã được duyệt và đã có trong ứng dụng. Trang này giữ lại danh sách trước và sau để tra cứu: khóa i18n, chữ cũ, chữ mới và lý do.",
+  summary: (strings: number, rows: number) => `${strings} câu đã sửa, gộp thành ${rows} dòng (các dòng dùng chung một quy tắc được gộp lại và liệt kê đủ từng khóa).`,
   jump: "Nhảy tới nhóm",
-  openJump: "Câu hỏi còn mở",
+  openJump: "Câu hỏi và trả lời",
   rowLabel: "Dòng",
   reason: "Lý do",
-  cols: { key: "Khóa i18n", before: "Trước (hiện tại)", after: "Sau (đề xuất)" },
+  cols: { key: "Khóa i18n", before: "Trước (chữ cũ)", after: "Sau (đã áp dụng)" },
   tableLabel: (id: string) => `Các câu trong dòng ${id}`,
   legendRemoved: "Phần bị bỏ",
   legendAdded: "Phần thêm vào",
@@ -38,10 +48,11 @@ const COPY = {
   slices: ["Dùng chung: khung ứng dụng, đăng nhập, lỗi chung", "A. Hồ sơ và tiền", "B. Chăm sóc học viên và cổng thông tin", "C. Lịch học và giáo viên", "D. Tăng trưởng và chủ trung tâm"],
   sliceIds: ["Chung", "A", "B", "C", "D"],
   strings: "câu",
-  openTitle: "Câu hỏi còn mở",
-  openIntro: "Các câu hỏi dưới đây cần chủ trung tâm chọn. Một số câu trong bảng ở trên có chứa các từ được hỏi ở câu hỏi 1 đến 4; phần sửa đề xuất không nhằm trả lời các câu hỏi đó, và những câu này có thể được sửa thêm theo lựa chọn. Câu hỏi 5 chỉ nằm ở đây, chưa có chữ đề xuất; câu liên quan sẽ được sửa sau khi có câu trả lời.",
-  openNoChange: "Chưa áp dụng thay đổi nào.",
-  q5Current: "Chữ hiện tại (chưa có chữ đề xuất):",
+  openTitle: "Câu hỏi và trả lời",
+  openIntro: "Câu hỏi 1 đến 4 đã được trả lời (chọn Lựa chọn A) và đã ghi vào hướng dẫn viết và bảng thuật ngữ. Chỉ các câu trong danh sách trên đã được sửa trong ứng dụng; các câu khác chưa được sửa hết theo lựa chọn này. Câu hỏi 5 vẫn còn mở: chữ trong ứng dụng chưa đổi, và câu này chỉ nằm ở đây, không có trong danh sách trước và sau. Câu liên quan sẽ được sửa sau khi có câu trả lời.",
+  openNoChange: "Còn mở. Chưa thay đổi gì trong ứng dụng.",
+  answered: "Đã trả lời: chọn Lựa chọn A, đã ghi vào hướng dẫn viết và bảng thuật ngữ. Các câu khác trong ứng dụng chưa được sửa hết theo lựa chọn này.",
+  q5Current: "Chữ hiện tại trong ứng dụng (chưa đổi, chưa có chữ mới):",
   open: [
     {
       q: "1. “Bạn” và “của tôi” trên màn hình giáo viên và màn hình tự phục vụ của nhân viên",
@@ -71,7 +82,25 @@ const COPY = {
     },
   ],
   optionLabel: "Lựa chọn",
-  foot: "Dữ liệu mẫu, không lưu. Phiên bản chữ trong ứng dụng thật nằm ở messages/vi.json và chưa thay đổi.",
+  p2: {
+    jump: "Đợt 2 (#616): chờ chủ trung tâm duyệt",
+    strip: "Đợt 2 (#616) ở cuối trang: đây là đề xuất, CHƯA có trong ứng dụng, đang chờ chủ trung tâm duyệt.",
+    title: "Đợt 2 (#616): chờ chủ trung tâm duyệt",
+    notInApp: "Các dòng dưới đây chỉ là đề xuất. Chúng CHƯA có trong ứng dụng: messages/vi.json chưa được sửa. Chỉ sau khi chủ trung tâm duyệt, người xây dựng mới áp dụng vào ứng dụng.",
+    summary: (strings: number, rows: number, docs: number, code: number) => `${strings} câu trong ứng dụng, gộp thành ${rows} dòng; ${code} chỗ cần sửa mã nguồn (không phải chữ); ${docs} dòng tài liệu và bản demo (không phải chữ hiển thị trong ứng dụng). Câu hỏi 5 (gợi ý giảm giá anh chị em) vẫn còn mở và không nằm trong đợt này.`,
+    after: "Sau (đề xuất)",
+    rowPrefix: "Đợt 2",
+    codeTitle: "Việc cho người xây dựng: dấu * do mã nguồn tạo ra",
+    codeIntro: "Các chỗ này không phải dòng chữ trong messages/vi.json mà do thành phần giao diện tự thêm dấu *. Cần sửa mã nguồn, không phải sửa chữ. Khi bỏ dấu *, phải THÊM required hoặc aria-required cho các ô được nêu (hiện chưa có), để người dùng trình đọc màn hình vẫn biết ô nào bắt buộc. Người xây dựng cũng nên rà các biểu mẫu khác xem ô không bắt buộc đã có “(không bắt buộc)” chưa.",
+    codeCols: { file: "Tệp", what: "Hiện tại", fix: "Đề xuất" },
+    docsTitle: "Tài liệu và bản demo (không phải chữ hiển thị trong ứng dụng)",
+    docsIntro: "Các dòng này sửa tài liệu và mã tạo bản demo cho khớp với chữ đã duyệt. Người dùng ứng dụng không nhìn thấy.",
+    docCols: { file: "Tệp", where: "Vị trí", before: "Trước", after: "Sau (đề xuất)", reason: "Lý do" },
+    docsLabel: "Dòng tài liệu",
+    codeLabel: "Chỗ cần sửa mã nguồn",
+    foot2: "Dữ liệu mẫu, không lưu. Đợt 2 chưa được áp dụng.",
+  },
+  foot: "Dữ liệu mẫu, không lưu. Chữ trong ứng dụng thật nằm ở messages/vi.json; các thay đổi đã duyệt đã có ở đó, trừ câu hỏi 5.",
 };
 
 // `@` is written as an entity so a sample address in a string is not mistaken for a real one by the demo's safety scan.
@@ -97,6 +126,12 @@ const overrideOf = (key: string): Override => {
   return o;
 };
 
+const overrideOf616 = (key: string): Override => {
+  const o = OVERRIDES_616.find((x) => x.key === key);
+  if (!o) throw new Error(`round 2 row names a key that is not in copy-review-616.overrides.json: ${key}`);
+  return o;
+};
+
 // Current app text for the open question 5 string, read from the real messages file (it is not in the overrides).
 const APP_TEXT: Record<string, unknown> = JSON.parse(readFileSync(path.join(ROOT, "messages/vi.json"), "utf8"));
 function overrideBefore(key: string): string {
@@ -105,20 +140,51 @@ function overrideBefore(key: string): string {
   return v;
 }
 
-function rowHtml(sliceId: string, n: number, row: ReviewRow): string {
+function rowHtml(sliceId: string, n: number, row: ReviewRow, find: (key: string) => Override = overrideOf, afterLabel: string = COPY.cols.after): string {
   const id = `${sliceId} ${n}`;
   const body = row.keys
     .map((k) => {
-      const o = overrideOf(k);
+      const o = find(k);
       const d = diffWords(o.before, o.after);
-      return `<tr><td data-label="${esc(COPY.cols.key)}"><code>${esc(k)}</code></td><td data-label="${esc(COPY.cols.before)}">${mark("del", d.b)}</td><td data-label="${esc(COPY.cols.after)}">${mark("ins", d.a)}</td></tr>`;
+      return `<tr><td data-label="${esc(COPY.cols.key)}"><code>${esc(k)}</code></td><td data-label="${esc(COPY.cols.before)}">${mark("del", d.b)}</td><td data-label="${esc(afterLabel)}">${mark("ins", d.a)}</td></tr>`;
     })
     .join("");
   return `<article class="cr-row" id="r-${esc(id.replace(" ", "-"))}" aria-labelledby="h-${esc(id.replace(" ", "-"))}">
 <h3 id="h-${esc(id.replace(" ", "-"))}">${esc(COPY.rowLabel)} ${esc(id)} <span class="cr-n">(${row.keys.length} ${esc(COPY.strings)})</span></h3>
 <p class="cr-reason"><strong>${esc(COPY.reason)}:</strong> <span lang="en">${esc(row.reason)}</span></p>
-<table class="cr-tbl" aria-label="${esc(COPY.tableLabel(id))}"><thead><tr><th scope="col">${esc(COPY.cols.key)}</th><th scope="col">${esc(COPY.cols.before)}</th><th scope="col">${esc(COPY.cols.after)}</th></tr></thead><tbody>${body}</tbody></table>
+<table class="cr-tbl" aria-label="${esc(COPY.tableLabel(id))}"><thead><tr><th scope="col">${esc(COPY.cols.key)}</th><th scope="col">${esc(COPY.cols.before)}</th><th scope="col">${esc(afterLabel)}</th></tr></thead><tbody>${body}</tbody></table>
 </article>`;
+}
+
+function round2Html(): string {
+  const c = COPY.p2;
+  const strings = P2.groups.reduce((n, g) => n + g.rows.reduce((m, r) => m + r.keys.length, 0), 0);
+  const rows = P2.groups.reduce((n, g) => n + g.rows.length, 0);
+  const groups = P2.groups
+    .map((g, gi) => {
+      const count = g.rows.reduce((m, r) => m + r.keys.length, 0);
+      return `<section class="cr-slice cr-p2g" aria-labelledby="p2-${gi}"><h3 id="p2-${gi}">${esc(g.title)} <span class="cr-n">(${count} ${esc(COPY.strings)})</span></h3>
+${g.rows.map((r, i) => rowHtml(`P2-${gi + 1}`, i + 1, r, overrideOf616, c.after)).join("\n")}</section>`;
+    })
+    .join("\n");
+  const code = P2.codeChanges
+    .map((x) => `<tr><td data-label="${esc(c.codeCols.file)}"><code>${esc(x.file)}</code></td><td data-label="${esc(c.codeCols.what)}"><span lang="en">${esc(x.what)}</span></td><td data-label="${esc(c.codeCols.fix)}"><span lang="en">${esc(x.fix)}</span></td></tr>`)
+    .join("");
+  const docs = P2.docRows
+    .map((x) => {
+      const d = diffWords(x.before, x.after);
+      return `<tr><td data-label="${esc(c.docCols.file)}"><code>${esc(x.file)}</code></td><td data-label="${esc(c.docCols.where)}">${esc(x.where)}</td><td data-label="${esc(c.docCols.before)}">${mark("del", d.b)}</td><td data-label="${esc(c.docCols.after)}">${mark("ins", d.a)}</td><td data-label="${esc(c.docCols.reason)}"><span lang="en">${esc(x.reason)}</span></td></tr>`;
+    })
+    .join("");
+  return `<section class="cr-slice cr-p2" id="p2" aria-labelledby="p2-h"><h2 id="p2-h">${esc(c.title)}</h2>
+<p class="cr-warn"><strong>${esc(c.notInApp)}</strong></p>
+<p class="cr-sum">${esc(c.summary(strings, rows, P2.docRows.length, P2.codeChanges.length))}</p>
+${groups}
+<section class="cr-slice cr-p2g" aria-labelledby="p2-code"><h3 id="p2-code">${esc(c.codeTitle)} <span class="cr-n">(${P2.codeChanges.length})</span></h3><p>${esc(c.codeIntro)}</p>
+<table class="cr-tbl cr-tbl3" aria-label="${esc(c.codeLabel)}"><thead><tr><th scope="col">${esc(c.codeCols.file)}</th><th scope="col">${esc(c.codeCols.what)}</th><th scope="col">${esc(c.codeCols.fix)}</th></tr></thead><tbody>${code}</tbody></table></section>
+<section class="cr-slice cr-p2g" aria-labelledby="p2-docs"><h3 id="p2-docs">${esc(c.docsTitle)} <span class="cr-n">(${P2.docRows.length})</span></h3><p>${esc(c.docsIntro)}</p>
+<table class="cr-tbl cr-tbl5" aria-label="${esc(c.docsLabel)}"><thead><tr><th scope="col">${esc(c.docCols.file)}</th><th scope="col">${esc(c.docCols.where)}</th><th scope="col">${esc(c.docCols.before)}</th><th scope="col">${esc(c.docCols.after)}</th><th scope="col">${esc(c.docCols.reason)}</th></tr></thead><tbody>${docs}</tbody></table></section>
+</section>`;
 }
 
 export function copyReviewPage(base: string): string {
@@ -134,7 +200,7 @@ ${g.rows.map((r, i) => rowHtml(COPY.sliceIds[gi], i + 1, r)).join("\n")}</sectio
     .map(
       (o) => `<article class="cr-open"><h3>${esc(o.q)}</h3><p>${esc(o.body)}</p>
 <ul class="cr-opts" aria-label="${esc(COPY.optionLabel)}">${o.options.map((t, i) => `<li><strong>${esc(COPY.optionLabel)} ${String.fromCharCode(65 + i)}.</strong> ${esc(t)}</li>`).join("")}</ul>
-${"key" in o && o.key ? `<p class="cr-cur">${esc(COPY.q5Current)} ${esc(overrideBefore(o.key))}</p>\n` : ""}<p class="cr-none">${esc(COPY.openNoChange)}</p></article>`,
+${"key" in o && o.key ? `<p class="cr-cur">${esc(COPY.q5Current)} ${esc(overrideBefore(o.key))}</p>\n<p class="cr-none">${esc(COPY.openNoChange)}</p>` : `<p class="cr-none cr-done">${esc(COPY.answered)}</p>`}</article>`,
     )
     .join("\n");
   return `<!doctype html>
@@ -148,16 +214,18 @@ ${"key" in o && o.key ? `<p class="cr-cur">${esc(COPY.q5Current)} ${esc(override
 </head>
 <body class="cr">
 <div class="cr-strip">${esc(COPY.strip)} <a href="${base}/">${esc(COPY.back)}</a></div>
+<div class="cr-strip cr-strip-p2">${esc(COPY.p2.strip)} <a href="#p2">${esc(COPY.p2.jump)}</a></div>
 <main class="cr-main" id="main">
 <h1>${esc(COPY.title)}</h1>
 <p>${esc(COPY.intro)}</p>
 <p class="cr-sum">${esc(COPY.summary(total, rows))}</p>
 <p class="cr-legend">${esc(COPY.legend)} <del>${esc(COPY.legendRemoved)}</del> <ins>${esc(COPY.legendAdded)}</ins></p>
-<nav aria-label="${esc(COPY.jump)}"><ul class="cr-jump">${jump}<li><a href="#open">${esc(COPY.openJump)}</a></li></ul></nav>
+<nav aria-label="${esc(COPY.jump)}"><ul class="cr-jump">${jump}<li><a href="#open">${esc(COPY.openJump)}</a></li><li><a href="#p2">${esc(COPY.p2.jump)}</a></li></ul></nav>
 ${sections}
 <section class="cr-slice cr-openbox" id="open" aria-labelledby="open-h"><h2 id="open-h">${esc(COPY.openTitle)}</h2><p>${esc(COPY.openIntro)}</p>
 ${open}</section>
-<p class="cr-foot">${esc(COPY.foot)}</p>
+${round2Html()}
+<p class="cr-foot">${esc(COPY.foot)} ${esc(COPY.p2.foot2)}</p>
 </main>
 </body>
 </html>
