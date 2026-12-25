@@ -10795,7 +10795,7 @@ app_usage_recalculate_month(p_month date)
   `listBranches` for names; a missing row is 0. Returns `{ currentMonth, months: string[],
   branches: { id, code, name }[], cells: { month, branchId, count }[], totals: { month, count }[]
   (sum of branches), current: { count, previous, change } , lastCalculatedAt }`. The current month is
-  provisional (`Tháng hiện tại chưa kết thúc`, reports.md §7).
+  provisional (`Tháng này chưa kết thúc`, reports.md §7).
 - **Screen** Settings → Usage (`/staff/settings/usage`), chart-first per `docs/specs/reports.md`:
   card = current month total and change against last month; `GroupedBars` of the 12 months, one
   series per branch (branch comparison only when more than one branch), current month marked
@@ -10863,7 +10863,7 @@ short label, colour, pattern, value getter, drill kind). Per month and per branc
 | `overdue` | Quá hạn by age | **as of today only**, `listOverdueFigures` + `overdueByAge` (A, #118/#168), grouped per branch by filtering the figures | total: `/staff/tuition/overdue` + `overdueQuery({ branchId })`; bucket: `overdueBucketHref(row, branchId)` |
 
 The current local month is provisional for every figure except overdue (row 281): `provisional:
-true` on its cells and cards, label `Tạm tính` plus the note `Tháng hiện tại chưa kết thúc`. Cards
+true` on its cells and cards, label `Tạm tính` plus the note `Tháng này chưa kết thúc`. Cards
 show the chosen month's value, the change against last month and the change against the same month
 last year (`periodChange` / `changeText` from `src/components/charts/figures.ts`, twice; previous zero
 → `Kỳ trước: 0`-style text from ux-content, never a percentage). The overdue card shows today's total
@@ -10992,7 +10992,7 @@ local month), `hide` (trend legend). Extract the generic part of `money-params.t
 `src/features/owner-overview/params.ts` (`parseOverviewParams`, `overviewMonths`, `lastMonthOf`,
 `sameMonthLastYearOf`, `overviewQuery(page, p)`); `money-params.ts` re-exports, behaviour unchanged.
 Months of the page: `month-12 .. month` (13); trend = last 12; cards compare with last month and the
-same month last year; the current month is `Tạm tính` / `Tháng hiện tại chưa kết thúc`.
+same month last year; the current month is `Tạm tính` / `Tháng này chưa kết thúc`.
 
 **Figures** (registry `src/features/owner-overview/students-series.ts` and `growth-series.ts`: key,
 glossary label, colour, pattern, line, marker, value getter, drill). Per month, per branch and combined:
@@ -11285,7 +11285,7 @@ must keep at least 13 months of these two actions, or this figure moves to its o
 - **URL state:** `parseOverviewParams` as the money and students tabs: `branch`, `month` (one of the
   12 months ending with the current local month, default the current month), `hide` (trend legend).
   Months of the page `month-12 .. month` (13); trend = the last 12; cards compare with last month
-  and with the same month last year; the current month is `Tạm tính` / `Tháng hiện tại chưa kết
+  and with the same month last year; the current month is `Tạm tính` / `Tháng này chưa kết
   thúc`. `TEACHING_PAGE = "/staff/overview/teaching"` in `params.ts`.
 
 #### Figures and definitions

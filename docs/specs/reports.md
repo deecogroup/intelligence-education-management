@@ -15,7 +15,7 @@ The visual form of each part is in `docs/design/report-dashboards.md` (sections 
 5. **Branch comparison** (a breakdown panel): only when the user may see more than one branch (for this report's data, not for all data). Omitted for one branch, and never shown to a role that has no branch totals for this data (for example sales on money figures: they see their own figures only).
 6. **Detail table(s)**, folded under `Xem bảng số liệu`: the former table, unchanged in content. It is the accessible text alternative and the place for exact amounts.
 
-**Captions and footnotes.** A chart's title is its panel's `h2`; the `figcaption` is visually hidden (`framed={false}`) and only names the chart for assistive technology. No caption or footnote restates the legend or the title. A line under a panel title stays only when it carries a rule the figures depend on (as-of date, `Tháng hiện tại chưa kết thúc`, branch scope); everything else moves to the panel's `Giải thích` or is deleted.
+**Captions and footnotes.** A chart's title is its panel's `h2`; the `figcaption` is visually hidden (`framed={false}`) and only names the chart for assistive technology. No caption or footnote restates the legend or the title. A line under a panel title stays only when it carries a rule the figures depend on (as-of date, `Tháng này chưa kết thúc`, branch scope); everything else moves to the panel's `Giải thích` or is deleted.
 
 ### 1a. Period: presets and the `months` parameter (decided for #382 phase 2)
 
@@ -24,7 +24,7 @@ The visual form of each part is in `docs/design/report-dashboards.md` (sections 
 - **Precedence.** A valid `months` wins over `from`/`to`. Without `months`, `from`/`to` are read exactly as today (bookmarks, back links from lists keep working). Preset links drop `from`/`to`; the branch form carries `months` (or `from`/`to`) as hidden inputs, and `hide=` is carried everywhere.
 - **Resolved range downstream.** The page resolves `months` into `from`/`to` once, in the report's params parser (pure, unit-tested next to `parseCashParams`). Drill-down links, the export link and the service call use the resolved `from`/`to`; the export route and list pages do not learn `months` (section 10: export unchanged).
 - **Active preset.** The preset whose range equals the resolved range is `aria-current`; a custom `from`/`to` range from an old link shows no active preset and the range in the subtitle. The visible from/to selects are removed from the bar; a visible custom-range picker is not part of phase 2 (question in `docs/decisions/defaults.md` if the owner wants it back).
-- **Unfinished month.** Every preset includes the current month, so flow tiles carry `Tạm tính` and the trend marks the month `Tháng hiện tại chưa kết thúc` (section 7). The change chip compares with the same number of full months before, as today.
+- **Unfinished month.** Every preset includes the current month, so flow tiles carry `Tạm tính` and the trend marks the month `Tháng này chưa kết thúc` (section 7). The change chip compares with the same number of full months before, as today.
 - **Single month-end reports** (earned and outstanding) keep their **month select** in the filter bar, no presets and no `months`: the figures are balances at one month end, not a range. Its sparklines and trend cover the six month ends up to the chosen month, from the one range query it already has.
 
 A section with nothing the user may see, or no data, is omitted (section 5 and 8), not shown as zeros.
@@ -77,7 +77,7 @@ Every figure card, bar and list row is a real link (`next/link`) to the rows beh
   - (a) A text label per `GroupedBars` bar. `ChartCell` has no label field and prints the raw `cell.value` today, so money would show `12500000` instead of `12,5 triệu`; `BarList` already has `valueText`, and `GroupedBars` gets the equivalent.
   - (b) A provisional flag per bar in `GroupedBars`: one month's bar is marked by pattern plus label, not a whole series.
   - (c) A highlighted row in `BarList` (own row in a leaderboard, best and worst in the owner dashboard), marked by label and pattern, not by colour alone.
-- **Glossary terms**: `Tạm tính` is confirmed (glossary, `provisional`), as is `Chưa vào bảng` (`commissionUnfiled`; the legend and accessible name read "Tạm tính (chưa vào bảng)"). `Kỳ trước: 0` stays a proposal for ux-content to confirm. (`Bản nháp` and `Tháng hiện tại chưa kết thúc` are already in use and are not proposals.) Builders do not invent wording.
+- **Glossary terms**: `Tạm tính` is confirmed (glossary, `provisional`), as is `Chưa vào bảng` (`commissionUnfiled`; the legend and accessible name read "Tạm tính (chưa vào bảng)"). `Kỳ trước: 0` stays a proposal for ux-content to confirm. (`Bản nháp` and `Tháng này chưa kết thúc` are already in use and are not proposals.) Builders do not invent wording.
 - One **series registry** per report in `src/features/<report>/series.ts` (as `src/features/student-reports/series.ts`): key, glossary label, short label, colour token (`chart-1..5`, `chart-neutral`), pattern, line style and marker (for `TrendLine`), value getter, drill-down kind. Cards, chart, legend and the folded table iterate it; a new measure is one registry entry plus its glossary strings.
 - **Fills (decided for #382 phase 2): solid by default.** Registries move to `pattern: "solid"` for the first series. A heavy pattern (`diagonal`, `dots`, `cross`, ...) is used only on the second and later series of a bar chart that shows two or more series at once (branch comparison), because colour alone does not separate the series in greyscale (section 9). A provisional bar uses `light` plus its word. In a `TrendLine`, series are separated by line style and marker, never by pattern.
 - Series can be hidden through legend links that write `hide=` into the URL; the last visible series cannot be hidden. No client JavaScript is required.
@@ -85,7 +85,7 @@ Every figure card, bar and list row is a real link (`next/link`) to the rows beh
 
 ## 7. Provisional and draft values
 
-Values from drafts (a pay or commission statement not yet approved, the current unfinished month, estimates) are visually different **and** labelled: a distinct pattern plus the word (`Tạm tính`, or `Bản nháp` for statements), in the legend, in the accessible name and in the folded table. Colour alone is never the signal. The current month is marked `Tháng hiện tại chưa kết thúc`. Provisional values are never added into an approved total without saying so.
+Values from drafts (a pay or commission statement not yet approved, the current unfinished month, estimates) are visually different **and** labelled: a distinct pattern plus the word (`Tạm tính`, or `Bản nháp` for statements), in the legend, in the accessible name and in the folded table. Colour alone is never the signal. The current month is marked `Tháng này chưa kết thúc`. Provisional values are never added into an approved total without saying so.
 
 ## 8. States
 

@@ -55,11 +55,11 @@ describe("TrendLine", () => {
     expect(out).not.toContain("<script");
   });
   it("highlights the current month with a band, its word and printed values, and draws its markers hollow when provisional", () => {
-    const g = group("2", 20, 4, { current: true, note: "Tháng hiện tại chưa kết thúc" });
+    const g = group("2", 20, 4, { current: true, note: "Tháng này chưa kết thúc" });
     g.points = g.points.map((p) => ({ ...p, provisional: true }));
     const out = html([group("1", 10, 2), g]);
     expect(out).toContain('data-testid="t-current"');
-    expect(out).toContain("Tháng hiện tại chưa kết thúc");
+    expect(out).toContain("Tháng này chưa kết thúc");
     expect(out).toContain("border-dashed");
   });
   it("anchors the printed values of the first and last month to the plot edge so they never overflow the chart", () => {

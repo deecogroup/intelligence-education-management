@@ -85,9 +85,9 @@ export function SheetFormDialog({
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
           <div className="flex flex-col gap-2">
-            <Label htmlFor={`${ids}-kind`}>{t("form.kind")} *</Label>
+            <Label htmlFor={`${ids}-kind`}>{t("form.kind")}</Label>
             <Select value={kind} onValueChange={(v) => setKind(v as ClassAssessmentKind)}>
-              <SelectTrigger id={`${ids}-kind`} aria-invalid={fieldError("kind") ? true : undefined} data-testid="assessment-kind">
+              <SelectTrigger id={`${ids}-kind`} aria-required="true" aria-invalid={fieldError("kind") ? true : undefined} data-testid="assessment-kind">
                 <SelectValue placeholder={t("form.kindPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
@@ -101,7 +101,7 @@ export function SheetFormDialog({
             {fieldError("kind") && <p className="text-xs text-destructive">{msg(fieldError("kind")!)}</p>}
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor={`${ids}-date`}>{t("form.assessedOn")} *</Label>
+            <Label htmlFor={`${ids}-date`}>{t("form.assessedOn")}</Label>
             <DateInput
               id={`${ids}-date`}
               className="md:w-48"
@@ -114,11 +114,12 @@ export function SheetFormDialog({
             {fieldError("assessedOn") && <p className="text-xs text-destructive">{msg(fieldError("assessedOn")!)}</p>}
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor={`${ids}-max`}>{t("form.maxScore")} *</Label>
+            <Label htmlFor={`${ids}-max`}>{t("form.maxScore")}</Label>
             <Input
               id={`${ids}-max`}
               inputMode="decimal"
               autoComplete="off"
+              required
               className="md:w-48"
               value={maxScore}
               aria-invalid={fieldError("maxScore") ? true : undefined}
@@ -136,12 +137,13 @@ export function SheetFormDialog({
             )}
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor={`${ids}-scale`}>{t("form.scale")} *</Label>
+            <Label htmlFor={`${ids}-scale`}>{t("form.scale")}</Label>
             <Input
               id={`${ids}-scale`}
               value={scale}
               maxLength={50}
               autoComplete="off"
+              required
               aria-invalid={fieldError("scale") ? true : undefined}
               aria-describedby={`${ids}-scale-hint`}
               onChange={(e) => setScale(e.target.value)}

@@ -8,8 +8,8 @@ const overrides: { key: string; before: string; after: string }[] = JSON.parse(r
 const SIBLING = "promotions.form.kindHints.sibling";
 const groups: { rows: { keys: string[] }[] }[] = JSON.parse(readFileSync(path.join(import.meta.dirname, "demo/copy-review-188.rows.json"), "utf8"));
 const fullHtml = copyReviewDemoPages("/repo")[`${COPY_REVIEW_DEMO_DIR}/index.html`];
-// The #188 part of the page: without the round 2 strip and without the round 2 section (which says plainly "not in the app yet").
-const html = fullHtml.replace(/<div class="cr-strip cr-strip-p2">[\s\S]*?<\/div>/, "").slice(0, fullHtml.indexOf('<section class="cr-slice cr-p2"')).replace('<li><a href="#p2">Đợt 2 (#616): chờ chủ trung tâm duyệt</a></li>', "");
+// The #188 part of the page: without the round 2 strip and without the round 2 section (checked separately below).
+const html = fullHtml.replace(/<div class="cr-strip cr-strip-p2">[\s\S]*?<\/div>/, "").slice(0, fullHtml.indexOf('<section class="cr-slice cr-p2"')).replace('<li><a href="#p2">Đợt 2 (#616): đã áp dụng</a></li>', "");
 const p2Html = fullHtml.slice(fullHtml.indexOf('<section class="cr-slice cr-p2"'));
 const vi: Record<string, unknown> = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../messages/vi.json"), "utf8"));
 const viGet = (key: string) => key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], vi);
@@ -102,23 +102,27 @@ describe("copy review demo page (#188)", () => {
   });
 });
 
-describe("round 2 section on the copy review page (#616): proposals, not in the app", () => {
+describe("round 2 section on the copy review page (#616): approved and applied", () => {
   const p2Text = unescape(p2Html.replace(/<\/?(del|ins)>/g, ""));
   const p2Keys = p2.groups.flatMap((g) => g.rows.flatMap((r) => r.keys));
 
-  it("is labelled as waiting for the owner and says plainly that it is not in the app yet", () => {
-    expect(p2Html).toContain("Đợt 2 (#616): chờ chủ trung tâm duyệt");
-    expect(p2Html).toContain("CHƯA có trong ứng dụng");
+  it("is labelled as applied, says plainly that it is in the app, and keeps question 5 open", () => {
+    expect(p2Html).toContain("Đợt 2 (#616): đã áp dụng");
+    expect(p2Html).toContain("đã được chủ trung tâm duyệt và đã có trong ứng dụng");
+    expect(p2Html).toContain("Câu hỏi 5 (gợi ý giảm giá anh chị em) vẫn còn mở");
+    expect(fullHtml).not.toContain("CHƯA có trong ứng dụng");
+    expect(fullHtml).not.toContain("chờ chủ trung tâm duyệt");
+    expect(fullHtml).not.toContain("Sau (đề xuất)");
     expect(fullHtml).toContain('class="cr-strip cr-strip-p2"');
     expect(fullHtml).toContain('href="#p2"');
   });
 
-  it("each string key is in exactly one row, exists in messages/vi.json, and the before text matches it exactly", () => {
+  it("each string key is in exactly one row, exists in messages/vi.json, and the app now has the after text", () => {
     expect(p2Keys.length).toBe(overrides616.length);
     expect(new Set(p2Keys).size).toBe(p2Keys.length);
     expect(new Set(p2Keys)).toEqual(new Set(overrides616.map((o) => o.key)));
     for (const o of overrides616) {
-      expect(viGet(o.key), o.key).toBe(o.before);
+      expect(viGet(o.key), o.key).toBe(o.after);
       expect(o.after, o.key).not.toBe(o.before);
     }
   });

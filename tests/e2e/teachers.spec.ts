@@ -39,14 +39,14 @@ test("the owner adds a teacher at two branches, then deactivates them", async ({
 
   await page.getByRole("button", { name: "Thêm giáo viên" }).first().click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Điền thông tin giáo viên. Mục có dấu * là bắt buộc.");
-  await dialog.getByLabel("Họ và tên *").fill(name);
+  await expect(dialog).toContainText("Điền thông tin giáo viên. Các mục ghi “không bắt buộc” có thể để trống.");
+  await dialog.getByLabel("Họ và tên").fill(name);
   await dialog.getByLabel("Tên hiển thị với phụ huynh").fill("Cô Kiểm Thử");
-  await dialog.getByLabel("Chi nhánh chính *").click();
+  await dialog.getByLabel("Chi nhánh chính").click();
   await page.getByRole("option", { name: B1.name }).click();
   await dialog.getByRole("checkbox", { name: B2.name }).check();
   await dialog.getByLabel("Trình độ").fill("Starters, B1");
-  await dialog.getByLabel("Hình thức làm việc *").click();
+  await dialog.getByLabel("Hình thức làm việc").click();
   await page.getByRole("option", { name: "Bán thời gian" }).click();
   // Linking a login is optional; the seed teacher's login is already linked, so not offered.
   await expect(dialog.getByLabel("Người dùng liên kết")).toContainText("Chưa liên kết");

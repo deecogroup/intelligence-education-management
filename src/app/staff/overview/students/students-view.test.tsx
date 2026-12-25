@@ -71,7 +71,7 @@ describe("StudentsView", () => {
   it("the current month is marked provisional by a word and a dashed outline, in tiles, panels and the table row", () => {
     const html = render(build([A, B], true));
     expect(html).toContain("Tạm tính");
-    expect(html).toContain("Tháng hiện tại chưa kết thúc");
+    expect(html).toContain("Tháng này chưa kết thúc");
     expect(html).toContain("border-dashed");
     expect(html).toContain("12/2026 (Tạm tính)".replace("12/2026", "Tháng 12/2026"));
   });

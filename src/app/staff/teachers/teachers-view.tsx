@@ -289,7 +289,7 @@ function TeacherForm({
               toggle(v, true);
             }}
           >
-            <SelectTrigger id={`${ids}-homeBranchId`} {...invalid("homeBranchId")}>
+            <SelectTrigger id={`${ids}-homeBranchId`} aria-required="true" {...invalid("homeBranchId")}>
               <SelectValue placeholder={t("form.chooseBranch")} />
             </SelectTrigger>
             <SelectContent>
@@ -334,7 +334,7 @@ function TeacherForm({
           "employmentType",
           t("form.employment"),
           <Select value={employmentType} onValueChange={(v) => setEmploymentType(v as EmploymentType)}>
-            <SelectTrigger id={`${ids}-employmentType`} {...invalid("employmentType")}>
+            <SelectTrigger id={`${ids}-employmentType`} aria-required="true" {...invalid("employmentType")}>
               <SelectValue placeholder={t("form.chooseEmployment")} />
             </SelectTrigger>
             <SelectContent>

@@ -189,7 +189,7 @@ export function AbsenceForm({
       <fieldset disabled={pending} className="contents">
         <Card>
           <CardContent className="flex flex-col gap-4 pt-4 md:pt-6">
-            <Field id={`${ids}-fromDate`} label={t("fromDate")} required={t("required")} error={errorLine("fromDate")}>
+            <Field id={`${ids}-fromDate`} label={t("fromDate")} error={errorLine("fromDate")}>
               <DateInput
                 id={`${ids}-fromDate`}
                 name="fromDate"
@@ -201,7 +201,7 @@ export function AbsenceForm({
                 {...invalid("fromDate")}
               />
             </Field>
-            <Field id={`${ids}-toDate`} label={t("toDate")} hint={t("toDateHint")} error={errorLine("toDate")}>
+            <Field id={`${ids}-toDate`} label={t("toDateOptional")} hint={t("toDateHint")} error={errorLine("toDate")}>
               <DateInput
                 id={`${ids}-toDate`}
                 name="toDate"
@@ -213,12 +213,12 @@ export function AbsenceForm({
               />
             </Field>
             <fieldset
+              role="radiogroup"
+              aria-required="true"
               className="flex flex-col gap-2"
               {...(fieldError("reasonChoice") ? { "aria-describedby": `${ids}-reasonChoice-error` } : {})}
             >
-              <legend className="mb-2 text-sm font-medium">
-                {t("reason")} <span aria-hidden>*</span>
-              </legend>
+              <legend className="mb-2 text-sm font-medium">{t("reason")}</legend>
               <div className="grid grid-cols-2 gap-2">
                 {REASON_CHOICES.map((c) => (
                   <label
@@ -248,7 +248,6 @@ export function AbsenceForm({
             <Field
               id={`${ids}-reasonNote`}
               label={choice === "other" ? t("noteOther") : t("note")}
-              required={choice === "other" ? t("required") : undefined}
               hint={choice === "other" ? t("noteOtherHint", { max: noteMax }) : t("noteHint", { max: noteMax })}
               error={errorLine("reasonNote")}
             >
@@ -257,6 +256,7 @@ export function AbsenceForm({
                 name="reasonNote"
                 rows={3}
                 maxLength={noteMax}
+                required={choice === "other"}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:text-sm"
@@ -325,31 +325,19 @@ export function AbsenceForm({
 function Field({
   id,
   label,
-  required,
   hint,
   error,
   children,
 }: {
   id: string;
   label: string;
-  /** Accessible text of the `*` mark; absent for optional fields. */
-  required?: string;
   hint?: string;
   error: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>
-        {label}
-        {required ? (
-          <>
-            {" "}
-            <span aria-hidden>*</span>
-            <span className="sr-only">{required}</span>
-          </>
-        ) : null}
-      </Label>
+      <Label htmlFor={id}>{label}</Label>
       {children}
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
       {error}

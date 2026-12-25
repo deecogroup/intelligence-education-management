@@ -157,7 +157,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `consentWithdrawn` / `consentGranted` | Đã rút lại / Đã đồng ý | | Decision chips, portal and staff. |
 | `consentScope` | Nội dung (đồng ý) | | The three scopes: Nhận tin nhắn, Cổng thông tin, Sử dụng dữ liệu. Only the first two can be changed in the portal; "Sử dụng dữ liệu" is read-only there ("Muốn thay đổi nội dung này, vui lòng liên hệ trung tâm."). |
 | `consentSettings` | Cài đặt đồng ý | | Portal entry under "Thêm" (issue #175). |
-| `consentNote` | Ghi chú | Lý do, Nội dung ghi chú | Staff note, required when staff record a withdrawal (field error: "Hãy nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."). |
+| `consentNote` | Ghi chú | Lý do, Nội dung ghi chú | Staff note, required when staff record a withdrawal (field error: "Vui lòng nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."). |
 | `consentDecidedBy` | Người quyết định | | Staff profile column: Phụ huynh / Học viên / Nhân viên. The portal never shows who decided. |
 | `merge` | Gộp hồ sơ | Hợp nhất | |
 | `duplicate` | Hồ sơ trùng | | |
@@ -385,7 +385,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `discountApplied` | Giảm giá đã áp dụng | Giảm giá (bare), Khuyến mãi | Promotion discount lines saved with the enrolment price, counted in the month the price was saved (defaults row 282). |
 | `overdueByAge` | Quá hạn theo số ngày | Nợ xấu, Tuổi nợ | Buckets `0–7 ngày`, `8–30 ngày`, `Trên 30 ngày`, counted to today; "Tính đến hôm nay, {date}". |
 | `sameMonthLastYear` | Cùng kỳ năm trước | Năm ngoái | Change line against the same month a year before; the other line is "Tháng trước". Format "Tháng trước: +1,2 triệu (+5%)", zero base "Tháng trước: 0". |
-| `moneyKpiShort` | Doanh thu ghi nhận · Tiền thu · Học phí thu trước · Công nợ · Quá hạn | Doanh thu (bare), Thu trước (bare) | Short tile labels of the owner money overview (report dashboard pattern, at most 3 words, except "Học phí thu trước", which keeps its full glossary form). The accessible name of a tile carries the full glossary term ("Doanh thu đã ghi nhận: 12.500.000 ₫"). The same month last year reads "Cùng kỳ: +8%" beside the change chip against last month. |
+| `moneyKpiShort` | Doanh thu đã ghi nhận · Tiền thu · Học phí thu trước · Công nợ · Quá hạn | Doanh thu (bare), Thu trước (bare) | Short tile labels of the owner money overview (report dashboard pattern). Short labels aim for 3 words or fewer, but may run to 4 when that is the glossary term itself ("Doanh thu đã ghi nhận", "Học phí thu trước"); never shorten a term in a way that changes its meaning (provisional decision, #616). The accessible name of a tile carries the full glossary term ("Doanh thu đã ghi nhận: 12.500.000 ₫"). The same month last year reads "Cùng kỳ: +8%" beside the change chip against last month. |
 | `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
 
 **Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn · `no_price` Chưa có học phí áp dụng (enrolment imported without a price; issue #84). An instalment shows the same words for what was paid against it (`unpaid`, `partly_paid`, `paid`; issue #83). `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
@@ -440,7 +440,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `payRate` | Đơn giá dạy | Lương, Thù lao | Pay rate of a teacher (#141): per session (`perSession`) or per hour (`hourly`), from a date (`effectiveFrom`), by branch, optionally for one level or one course. |
 | `perSession` / `hourly` | Theo buổi / Theo giờ | | |
 | `effectiveFrom` | Áp dụng từ | | |
-| `payRateScope` | Chung / Cấp độ / Khóa học | | Scope of a pay rate (#141): "Chung (mọi khóa học)", "Cấp độ {level}", "Khóa học {course}". The most specific applies. |
+| `payRateScope` | Chung / Trình độ / Khóa học | | Scope of a pay rate (#141): "Chung (mọi khóa học)", "Trình độ {level}", "Khóa học {course}". The most specific applies. |
 | `payRatePhase` | Sắp áp dụng / Đang áp dụng / Đã thay thế | Hết hạn, Đã kết thúc | Status of a pay rate (#141). A rate has no end date: a newer rate of the same scope replaces it ("Đã thay thế"). |
 | `allBranchesTaught` | Tất cả chi nhánh giáo viên dạy | | "All branches" choice when adding a pay rate: one rate per branch the teacher teaches at and the user manages (#141). |
 | `payrollPeriod` | Kỳ lương | | |

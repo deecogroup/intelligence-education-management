@@ -338,7 +338,7 @@ test("AC2/AC5/AC7: a salesperson sees their approved statements and lines with a
     expect(c!.y).toBeGreaterThan(a!.y);
   }
   const details = await openTable(page);
-  await expect(details.getByTestId(`cm-table-month-${thisMonth()}`)).toContainText("Tháng hiện tại chưa kết thúc");
+  await expect(details.getByTestId(`cm-table-month-${thisMonth()}`)).toContainText("Tháng này chưa kết thúc");
   await noOverflow(page);
   await shot(page, info, "sales");
 });

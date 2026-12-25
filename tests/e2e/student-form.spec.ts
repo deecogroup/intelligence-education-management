@@ -112,7 +112,7 @@ test("owner edits details, adds a parent and records consent; history is kept", 
   await consent.getByLabel("Rút lại đồng ý").check();
   // A withdrawal needs a note (ADR 0010 §5): without it the form shows the field error.
   await consent.getByRole("button", { name: "Ghi nhận xác nhận" }).click();
-  await expect(consent).toContainText("Hãy nhập ghi chú");
+  await expect(consent).toContainText("Vui lòng nhập ghi chú");
   await consent.getByLabel("Ghi chú").fill("Phụ huynh gọi điện đề nghị rút lại.");
   await consent.getByRole("button", { name: "Ghi nhận xác nhận" }).click();
   await expect(consent.getByTestId("consent-history").getByRole("listitem")).toHaveCount(4);

@@ -479,7 +479,7 @@
         "lessonsToCreate": "Bài học sẽ nhập",
         "existingLessons": "Bài học đang có trong chương trình học",
         "taughtLessons": "Bài học đã được dạy",
-        "overLimit": "Chương trình học có tối đa 300 bài học. Nếu thêm vào cuối, số bài học sẽ vượt giới hạn này: hãy bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có.",
+        "overLimit": "Chương trình học có tối đa 300 bài học. Nếu thêm vào cuối, số bài học sẽ vượt giới hạn này: vui lòng bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có.",
         "paymentsToCreate": "Khoản thanh toán sẽ nhập",
         "paymentsTotal": "Tổng số tiền",
         "paymentsEnrolments": "Ghi danh có thanh toán mới",
@@ -543,10 +543,10 @@
         "possibleDuplicateStudent": "Tên gần giống học viên {code} ở {branch}, cùng số điện thoại phụ huynh.",
         "siblingRow": "Anh chị em với dòng {row}: dùng chung một phụ huynh.",
         "existingGuardian": "Phụ huynh đã có trong hệ thống; học viên sẽ được gắn với phụ huynh này.",
-        "studentNotFound": "Không tìm thấy học viên này ở chi nhánh (theo mã học viên, hoặc họ tên và số điện thoại phụ huynh). Hãy nhập học viên trước.",
-        "studentAmbiguous": "Có nhiều học viên cùng họ tên và số điện thoại phụ huynh. Hãy ghi mã học viên vào file.",
+        "studentNotFound": "Không tìm thấy học viên này ở chi nhánh (theo mã học viên, hoặc họ tên và số điện thoại phụ huynh). Vui lòng nhập học viên trước.",
+        "studentAmbiguous": "Có nhiều học viên cùng họ tên và số điện thoại phụ huynh. Vui lòng ghi mã học viên vào file.",
         "courseNotFound": "Khóa học “{value}” chưa có trong danh mục, hoặc đã ngừng mở.",
-        "courseAmbiguous": "Có nhiều khóa học tên “{value}”. Hãy đổi tên cho khác nhau trong danh mục Khóa học.",
+        "courseAmbiguous": "Có nhiều khóa học tên “{value}”. Vui lòng đổi tên cho khác nhau trong danh mục Khóa học.",
         "courseNotOffered": "Khóa học “{value}” chưa mở ở chi nhánh này.",
         "endBeforeStart": "{field} trước ngày bắt đầu.",
         "invalidPrice": "{field} không đọc được. Ghi số tiền nguyên, ví dụ 4.500.000.",
@@ -719,7 +719,7 @@
   "errors": {
     "auth": {
       "unauthenticated": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
-      "forbidden": "Vai trò hoặc chi nhánh của bạn không được phép thực hiện thao tác này. Nếu cần, hãy liên hệ chủ trung tâm."
+      "forbidden": "Vai trò hoặc chi nhánh của bạn không được phép thực hiện thao tác này. Nếu cần, vui lòng liên hệ chủ trung tâm."
     },
     "not_found": "Không tìm thấy dữ liệu. Có thể dữ liệu đã bị xóa hoặc bạn không có quyền xem.",
     "validation": {
@@ -765,7 +765,7 @@
       "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh.",
       "not_undoable": "Lần nhập này không hoàn tác được: chỉ hoàn tác được lần nhập đã lưu và chưa hoàn tác.",
       "undo_blocked": "Không thể hoàn tác vì {count, plural, other {# hồ sơ}} đã được dùng sau khi nhập. Chưa có gì bị xóa.",
-      "lessons_taught": "Không thể thay thế chương trình học vì đã có buổi học được dạy theo chương trình học này. Hãy chọn thêm vào cuối.",
+      "lessons_taught": "Không thể thay thế chương trình học vì đã có buổi học được dạy theo chương trình học này. Vui lòng chọn thêm vào cuối.",
       "mode_required": "Khóa học đã có chương trình học. Vui lòng chọn thêm vào cuối hoặc thay thế chương trình học hiện có.",
       "undo_changed": "Dữ liệu vừa thay đổi trong lúc hoàn tác nên chưa có gì bị xóa. Vui lòng kiểm tra lại rồi thử lần nữa.",
       "too_many_lessons": "Chương trình học chỉ có tối đa 300 bài học. Vui lòng bỏ qua bớt dòng hoặc chọn thay thế chương trình học hiện có."
@@ -798,13 +798,13 @@
       "date_in_future": "Ngày không được sau hôm nay.",
       "likely_duplicate": "Trung tâm có thể đã có hồ sơ của học viên này (cùng tên và cùng số điện thoại phụ huynh).",
       "guardian_already_linked": "Phụ huynh này đã được liên kết với học viên.",
-      "last_guardian": "Học viên chưa đủ 18 tuổi cần ít nhất một phụ huynh. Hãy thêm phụ huynh khác trước khi xóa.",
+      "last_guardian": "Học viên chưa đủ 18 tuổi cần ít nhất một phụ huynh. Vui lòng thêm phụ huynh khác trước khi xóa.",
       "guardian_phone_taken": "Số điện thoại này đã thuộc về một phụ huynh khác của trung tâm.",
       "guardian_not_linked": "Phụ huynh này không còn liên kết với học viên. Vui lòng tải lại trang.",
       "guardian_shared_other_branch": "Phụ huynh này có học viên học ở chi nhánh khác. Chỉ chủ trung tâm được sửa thông tin của phụ huynh này.",
-      "consent_guardian_required": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Hãy chọn phụ huynh.",
-      "consent_scope_required": "Hãy chọn ít nhất một nội dung.",
-      "consent_note_required": "Hãy nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."
+      "consent_guardian_required": "Với học viên chưa đủ 18 tuổi, chỉ phụ huynh mới xác nhận đồng ý. Vui lòng chọn phụ huynh.",
+      "consent_scope_required": "Vui lòng chọn ít nhất một nội dung.",
+      "consent_note_required": "Vui lòng nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."
     },
     "consent": {
       "confirmation_required": "Vui lòng xác nhận trước khi rút lại đồng ý dùng cổng thông tin."
@@ -861,7 +861,7 @@
       "move_lesson_gap_unconfirmed": "Lớp mới đang ở bài học khác lớp cũ. Vui lòng xem số bài bị bỏ qua hoặc học lại rồi tích xác nhận trước khi chuyển."
     },
     "trials": {
-      "lead_closed": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt học thử được. Hãy mở lại trước khi đặt lịch.",
+      "lead_closed": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt học thử được. Vui lòng mở lại trước khi đặt lịch.",
       "other_branch": "Buổi học này ở chi nhánh khác với học viên tiềm năng. Vui lòng chọn buổi học cùng chi nhánh.",
       "session_not_open": "Buổi học này đã bắt đầu, đã dạy hoặc đã hủy nên không đặt học thử được. Vui lòng chọn buổi khác.",
       "already_booked": "Học viên đã có lịch học thử ở lớp này trong ngày đó.",
@@ -884,7 +884,7 @@
       "promotion_used_up": "Một ưu đãi vừa hết lượt dùng. Học phí đã được cập nhật, vui lòng kiểm tra lại rồi lưu.",
       "promotions_not_combinable": "Các ưu đãi đã chọn không cộng dồn được với nhau. Học phí đã được cập nhật, vui lòng kiểm tra lại rồi lưu.",
       "quote_changed": "Học phí áp dụng đã thay đổi so với lúc bạn xem. Vui lòng kiểm tra học phí mới rồi lưu lại.",
-      "override_with_promotions": "Không dùng ưu đãi cùng lúc với học phí áp dụng tự nhập. Hãy bỏ chọn ưu đãi hoặc để trống học phí áp dụng.",
+      "override_with_promotions": "Không dùng ưu đãi cùng lúc với học phí áp dụng tự nhập. Vui lòng bỏ chọn ưu đãi hoặc để trống học phí áp dụng.",
       "voucher_invalid": "Mã ưu đãi chưa đúng. Vui lòng kiểm tra lại mã.",
       "voucher_used_up": "Mã này đã hết lượt dùng.",
       "voucher_duplicate": "Mỗi mã chỉ nhập một lần cho một lần ghi danh."
@@ -909,8 +909,8 @@
       "already_pending": "Ghi danh này đã có một đề xuất giảm giá đang chờ duyệt. Vui lòng chờ quyết định hoặc rút đề xuất cũ.",
       "no_price": "Ghi danh này chưa có học phí gốc nên chưa đề xuất giảm giá được.",
       "exceeds_price": "Số tiền giảm không được vượt quá học phí áp dụng hiện tại ({agreedPriceVnd}).",
-      "exceeds_requested": "Số tiền duyệt không được lớn hơn số tiền đã đề xuất. Muốn giảm nhiều hơn, hãy tạo đề xuất mới.",
-      "enrolment_not_active": "Ghi danh này đã kết thúc hoặc đã hủy nên không giảm giá được. Đề xuất cũ còn chờ duyệt thì hãy từ chối.",
+      "exceeds_requested": "Số tiền duyệt không được lớn hơn số tiền đã đề xuất. Muốn giảm nhiều hơn, vui lòng tạo đề xuất mới.",
+      "enrolment_not_active": "Ghi danh này đã kết thúc hoặc đã hủy nên không giảm giá được. Đề xuất cũ còn chờ duyệt thì vui lòng từ chối.",
       "note_required": "Vui lòng nhập ghi chú khi từ chối đề xuất.",
       "final": "Đề xuất này đã được xử lý nên không thay đổi được. Vui lòng tải lại trang."
     },
@@ -918,7 +918,7 @@
       "invalid_range": "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
       "range_too_long": "Mỗi lần báo vắng tối đa 62 ngày. Vui lòng tách thành nhiều lần.",
       "already_started": "Lần báo vắng này đã bắt đầu nên không xóa được.",
-      "in_past": "Không ghi nhận vắng cho ngày đã qua. Hãy chọn từ hôm nay trở đi.",
+      "in_past": "Không ghi nhận vắng cho ngày đã qua. Vui lòng chọn từ hôm nay trở đi.",
       "too_far_ahead": "Ngày bắt đầu quá xa. Vui lòng chọn ngày gần hơn hoặc liên hệ trung tâm."
     },
     "portal": {
@@ -953,7 +953,7 @@
       "booking_not_open": "Chưa đến giờ điểm danh buổi học bù này hoặc buổi học đã hủy."
     },
     "syllabus": {
-      "lesson_taught": "Có bài học đã được dạy nên không xóa được. Hãy giữ lại bài học đó.",
+      "lesson_taught": "Có bài học đã được dạy nên không xóa được. Vui lòng giữ lại bài học đó.",
       "invalid_link": "Liên kết phải bắt đầu bằng http:// hoặc https://.",
       "too_many_lessons": "Chương trình học có tối đa 300 bài học."
     },
@@ -961,7 +961,7 @@
       "attendance_first": "Cần điểm danh buổi học này trước, rồi mới viết báo cáo buổi học.",
       "closed": "Đã hết thời gian sửa báo cáo buổi học này. Vui lòng liên hệ quản lý chi nhánh nếu cần sửa.",
       "reason_required": "Vui lòng chọn lý do sửa báo cáo rồi lưu lại.",
-      "carry_over_required": "Học chưa hết bài: hãy chọn phần chưa dạy hoặc ghi chú phần còn lại.",
+      "carry_over_required": "Học chưa hết bài: vui lòng chọn phần chưa dạy hoặc ghi chú phần còn lại.",
       "session_cancelled": "Buổi học này đã hủy nên không có báo cáo buổi học.",
       "due_before_session": "Hạn nộp không được trước ngày học ({date})."
     },
@@ -1091,14 +1091,14 @@
       "period_in_use": "Kỳ lương đã có phiếu lương nên không xóa được.",
       "period_not_in_review": "Chỉ duyệt được kỳ lương đang ở trạng thái xem xét.",
       "period_approve_scope": "Cần người phụ trách tất cả chi nhánh để duyệt kỳ lương.",
-      "period_has_drafts": "Kỳ lương còn phiếu lương nháp. Hãy duyệt hết các phiếu lương rồi duyệt kỳ lương."
+      "period_has_drafts": "Kỳ lương còn phiếu lương nháp. Vui lòng duyệt hết các phiếu lương rồi duyệt kỳ lương."
     },
     "pay_statement": {
       "not_found": "Không tìm thấy phiếu lương này.",
       "locked": "Bảng lương đã duyệt; điều chỉnh vào kỳ sau.",
-      "unpriced": "Phiếu lương còn buổi dạy chưa có đơn giá nên chưa duyệt được. Hãy thêm đơn giá dạy rồi tính lại.",
-      "needs_recalculation": "Đơn giá hoặc buổi dạy đã thay đổi từ lần tính lương gần nhất. Hãy tính lại phiếu lương rồi duyệt.",
-      "adjustment_invalid": "Khoản thưởng hoặc khấu trừ không hợp lệ. Hãy nhập số tiền lớn hơn 0 và ghi chú lý do.",
+      "unpriced": "Phiếu lương còn buổi dạy chưa có đơn giá nên chưa duyệt được. Vui lòng thêm đơn giá dạy rồi tính lại.",
+      "needs_recalculation": "Đơn giá hoặc buổi dạy đã thay đổi từ lần tính lương gần nhất. Vui lòng tính lại phiếu lương rồi duyệt.",
+      "adjustment_invalid": "Khoản thưởng hoặc khấu trừ không hợp lệ. Vui lòng nhập số tiền lớn hơn 0 và ghi chú lý do.",
       "correction_invalid": "Chỉ điều chỉnh được một dòng trong phiếu lương đã duyệt của giáo viên này, cùng chi nhánh và ở một kỳ lương trước đó."
     },
     "commission": {
@@ -1110,7 +1110,7 @@
       "source_retired": "Nguồn này đã ngừng sử dụng. Vui lòng chọn nguồn khác.",
       "follow_up_in_past": "Ngày liên hệ tiếp theo không được trước hôm nay.",
       "follow_up_too_far": "Ngày liên hệ tiếp theo không được quá 365 ngày kể từ hôm nay.",
-      "enrolled_automatic": "Học viên tiềm năng chuyển sang “Đã ghi danh” tự động khi được ghi danh vào khóa học. Hãy ghi danh cho học viên.",
+      "enrolled_automatic": "Học viên tiềm năng chuyển sang “Đã ghi danh” tự động khi được ghi danh vào khóa học. Vui lòng ghi danh cho học viên.",
       "stage_not_used": "Trung tâm không dùng giai đoạn này. Vui lòng chọn giai đoạn khác.",
       "stage_unchanged": "Học viên đã ở giai đoạn này. Vui lòng tải lại trang để xem giai đoạn mới nhất.",
       "lost_reason_required": "Vui lòng chọn lý do không ghi danh.",
@@ -1203,10 +1203,10 @@
       "student_branch": "Học viên đang thuộc chi nhánh khác với lớp nên chưa nhập được điểm. Kiểm tra chi nhánh của học viên."
     },
     "template": {
-      "unknown_param": "Có thông tin không dùng được cho loại tin này: {names}. Hãy xóa hoặc chọn thông tin trong danh sách.",
+      "unknown_param": "Có thông tin không dùng được cho loại tin này: {names}. Vui lòng xóa hoặc chọn thông tin trong danh sách.",
       "stray_brace": "Có dấu ngoặc nhọn chưa đúng. Mỗi thông tin phải nằm trọn trong một cặp dấu ngoặc nhọn.",
-      "too_long": "Nội dung quá dài khi mọi thông tin ở độ dài lớn nhất ({used, number}/{limit, number}). Hãy rút ngắn.",
-      "link_in_sms": "SMS không chèn được liên kết đăng nhập. Hãy bỏ phần liên kết khỏi nội dung SMS.",
+      "too_long": "Nội dung quá dài khi mọi thông tin ở độ dài lớn nhất ({used, number}/{limit, number}). Vui lòng rút ngắn.",
+      "link_in_sms": "SMS không chèn được liên kết đăng nhập. Vui lòng bỏ phần liên kết khỏi nội dung SMS.",
       "invalid_zalo_id": "Mã mẫu Zalo chỉ gồm chữ không dấu, số, dấu gạch dưới hoặc dấu gạch ngang, tối đa 64 ký tự."
     },
     "waiting_list": {
@@ -1226,20 +1226,20 @@
       "student_not_in_class": "Có học viên không thuộc danh sách của đề xuất này. Vui lòng tải lại trang."
     },
     "placement_tests": {
-      "lead_closed": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt lịch kiểm tra đầu vào được. Hãy mở lại trước khi đặt lịch.",
+      "lead_closed": "Học viên tiềm năng này đã ghi danh hoặc đã dừng theo dõi nên không đặt lịch kiểm tra đầu vào được. Vui lòng mở lại trước khi đặt lịch.",
       "other_branch": "Phòng học này ở chi nhánh khác với học viên tiềm năng. Vui lòng chọn phòng cùng chi nhánh.",
-      "has_result": "Bài kiểm tra đầu vào này đã có kết quả. Hãy xóa kết quả trước khi hủy lịch.",
+      "has_result": "Bài kiểm tra đầu vào này đã có kết quả. Vui lòng xóa kết quả trước khi hủy lịch.",
       "cancelled": "Lịch kiểm tra đầu vào này đã hủy nên không nhập được kết quả.",
       "result_exists": "Kết quả của bài kiểm tra này vừa được nhập ở nơi khác. Vui lòng tải lại trang để xem."
     },
     "record_merge": {
       "already_merged": "Một trong hai hồ sơ đã được gộp vào hồ sơ khác. Vui lòng tải lại trang.",
-      "branch_mismatch": "Hai học viên thuộc hai chi nhánh khác nhau nên chưa gộp được. Hãy chuyển chi nhánh cho khớp trước.",
-      "same_class": "Cả hai học viên đang học cùng một lớp. Hãy cho một bên nghỉ lớp đó trước khi gộp.",
-      "both_referred": "Cả hai hồ sơ đều có người giới thiệu nên chưa gộp được. Hãy xóa một lượt giới thiệu trước.",
-      "other_branch_rows": "Hồ sơ này còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn) nên chưa gộp được. Hãy nhờ chủ trung tâm gộp.",
+      "branch_mismatch": "Hai học viên thuộc hai chi nhánh khác nhau nên chưa gộp được. Vui lòng chuyển chi nhánh cho khớp trước.",
+      "same_class": "Cả hai học viên đang học cùng một lớp. Vui lòng cho một bên nghỉ lớp đó trước khi gộp.",
+      "both_referred": "Cả hai hồ sơ đều có người giới thiệu nên chưa gộp được. Vui lòng xóa một lượt giới thiệu trước.",
+      "other_branch_rows": "Hồ sơ này còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn) nên chưa gộp được. Vui lòng nhờ chủ trung tâm gộp.",
       "phone_required": "Vui lòng chọn số điện thoại giữ lại.",
-      "record_merged": "Hồ sơ này đã được gộp vào hồ sơ khác. Hãy mở hồ sơ còn lại."
+      "record_merged": "Hồ sơ này đã được gộp vào hồ sơ khác. Vui lòng mở hồ sơ còn lại."
     }
   },
   "messageTemplates": {
@@ -2093,20 +2093,20 @@
     "form": {
       "addTitle": "Thêm giáo viên",
       "editTitle": "Sửa hồ sơ giáo viên",
-      "description": "Điền thông tin giáo viên. Mục có dấu * là bắt buộc.",
-      "fullName": "Họ và tên *",
-      "displayName": "Tên hiển thị với phụ huynh",
+      "description": "Điền thông tin giáo viên. Các mục ghi “không bắt buộc” có thể để trống.",
+      "fullName": "Họ và tên",
+      "displayName": "Tên hiển thị với phụ huynh (không bắt buộc)",
       "displayNameHint": "Phụ huynh và học viên thấy tên này trong cổng thông tin. Để trống thì phụ huynh và học viên không thấy tên giáo viên.",
-      "homeBranch": "Chi nhánh chính *",
+      "homeBranch": "Chi nhánh chính",
       "chooseBranch": "Chọn chi nhánh",
       "chooseEmployment": "Chọn hình thức",
-      "branches": "Chi nhánh dạy *",
+      "branches": "Chi nhánh dạy",
       "branchesHint": "Luôn gồm chi nhánh chính. Chỉ đổi được chi nhánh mà người dùng hiện tại quản lý.",
       "otherBranchesKept": "Giáo viên còn dạy tại {count} chi nhánh khác. Các chi nhánh đó được giữ nguyên.",
-      "levels": "Trình độ",
+      "levels": "Trình độ (không bắt buộc)",
       "levelsHint": "Các trình độ giáo viên dạy được, ngăn cách bằng dấu phẩy, ví dụ: Starters, B1.",
-      "employment": "Hình thức làm việc *",
-      "user": "Người dùng liên kết",
+      "employment": "Hình thức làm việc",
+      "user": "Người dùng liên kết (không bắt buộc)",
       "userOption": "{name} ({email})",
       "userHint": "Giáo viên đăng nhập bằng người dùng này để xem lịch dạy của mình. Chỉ hiện người dùng có vai trò Giáo viên chưa liên kết với hồ sơ nào.",
       "status": "Trạng thái",
@@ -3028,7 +3028,7 @@
     "staffSubtitle": "{code} · {name}",
     "attendanceLink": "Điểm danh",
     "lesson": "Bài học {number}: {title}",
-    "noLesson": "Buổi học này chưa gắn bài học trong chương trình học. Hãy nhập chủ đề bài học.",
+    "noLesson": "Buổi học này chưa gắn bài học trong chương trình học. Vui lòng nhập chủ đề bài học.",
     "carriedSame": "Buổi trước học chưa hết bài này. Nội dung dưới đây là phần còn lại.",
     "carriedOther": "Buổi trước còn phần chưa học:",
     "carriedNote": "Ghi chú phần còn lại: {note}",
@@ -3060,7 +3060,7 @@
     "retry": "Thử lại",
     "saved": "Đã lưu báo cáo buổi học.",
     "unchanged": "Báo cáo không có thay đổi.",
-    "saveFailed": "Chưa lưu được. Nội dung vẫn còn trên màn hình, hãy thử lại.",
+    "saveFailed": "Chưa lưu được. Nội dung vẫn còn trên màn hình, vui lòng thử lại.",
     "stale": "Báo cáo vừa được người khác sửa. Tải lại để xem bản mới nhất.",
     "reload": "Tải lại",
     "lastSaved": "Đã lưu lúc {time} ngày {date}",
@@ -3090,7 +3090,7 @@
       "instructions": "Hướng dẫn (không bắt buộc)",
       "link": "Liên kết (không bắt buộc)",
       "dueDate": "Hạn nộp",
-      "noNextSession": "Lớp chưa có buổi học sau. Hãy chọn hạn nộp.",
+      "noNextSession": "Lớp chưa có buổi học sau. Vui lòng chọn hạn nộp.",
       "add": "Thêm bài tập",
       "remove": "Xóa bài tập {title}",
       "due": "Hạn nộp: {date}"
@@ -3272,7 +3272,7 @@
     "switcherLabel": "Báo vắng cho",
     "child": "Học viên: {name}",
     "fromDate": "Từ ngày",
-    "toDate": "Đến ngày",
+    "toDateOptional": "Đến ngày (không bắt buộc)",
     "toDateHint": "Để trống nếu chỉ vắng 1 ngày.",
     "reason": "Lý do",
     "reasons": {
@@ -3287,7 +3287,6 @@
     "noteOther": "Lý do cụ thể",
     "noteHint": "Không bắt buộc. Tối đa {max} ký tự.",
     "noteOtherHint": "Vui lòng ghi rõ lý do. Tối đa {max} ký tự.",
-    "required": "Bắt buộc",
     "preview": "Xem buổi học",
     "previewing": "Đang tải…",
     "previewHint": "Chọn lý do rồi bấm “Xem buổi học” để kiểm tra các buổi học sẽ vắng trước khi gửi.",
@@ -3477,7 +3476,7 @@
       "dismiss": "Không hủy",
       "doneTitle": "Đã hủy thanh toán",
       "done": "Khoản thanh toán đã được hủy. Số đã đóng của ghi danh đã được tính lại.",
-      "forbidden": "Bạn không thể hủy khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được hủy khoản do mình ghi nhận trong ngày hôm nay; hãy nhờ người có quyền hủy khoản thanh toán.",
+      "forbidden": "Bạn không thể hủy khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được hủy khoản do mình ghi nhận trong ngày hôm nay; vui lòng nhờ người có quyền hủy khoản thanh toán.",
       "close": "Đóng",
       "negativeWarning": "Ghi danh này đã có hoàn học phí được duyệt. Nếu hủy khoản thanh toán này, số đã đóng sẽ là {paid} (số âm), và số liệu học phí sẽ không còn đúng. Chỉ hủy khi chắc chắn."
     },
@@ -3492,7 +3491,7 @@
       "submitting": "Đang lưu…",
       "doneTitle": "Đã sửa thanh toán",
       "newReceipt": "Phiếu thu mới số {number}",
-      "forbidden": "Bạn không thể sửa khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được sửa khoản do mình ghi nhận trong ngày hôm nay; hãy nhờ người có quyền sửa khoản thanh toán."
+      "forbidden": "Bạn không thể sửa khoản thanh toán này. Tùy cài đặt của trung tâm, có vai trò chỉ được sửa khoản do mình ghi nhận trong ngày hôm nay; vui lòng nhờ người có quyền sửa khoản thanh toán."
     }
   },
   "receipt": {
@@ -3600,7 +3599,7 @@
       "dueFrom": "Hạn đóng từ ngày",
       "dueTo": "Hạn đóng đến ngày",
       "datePlaceholder": "dd/mm/yyyy",
-      "dateProblem": "Ngày không hợp lệ hoặc ngày bắt đầu sau ngày kết thúc. Hãy nhập theo dạng dd/mm/yyyy.",
+      "dateProblem": "Ngày không hợp lệ hoặc ngày bắt đầu sau ngày kết thúc. Vui lòng nhập theo dạng dd/mm/yyyy.",
       "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
       "apply": "Lọc",
       "clear": "Xóa bộ lọc"
@@ -3972,7 +3971,7 @@
       }
     },
     "textCount": "{count}/{max} ký tự",
-    "textOverLimit": "Vượt quá giới hạn, hãy rút gọn trước khi lưu.",
+    "textOverLimit": "Vượt quá giới hạn, vui lòng rút gọn trước khi lưu.",
     "refunds": {
       "approval_required": {
         "label": "Hoàn học phí cần duyệt",
@@ -4485,7 +4484,7 @@
     "leave": {
       "title": "Học viên đã ngừng học chưa?",
       "body": "Học viên không còn ghi danh nào đang học. Nếu học viên đã nghỉ, hãy đổi trạng thái sang Đã nghỉ và chọn lý do.",
-      "askManager": "Học viên không còn ghi danh nào đang học. Vai trò của bạn không sửa được hồ sơ học viên; hãy nhờ quản lý chi nhánh cập nhật trạng thái nếu học viên đã nghỉ.",
+      "askManager": "Học viên không còn ghi danh nào đang học. Vai trò của bạn không sửa được hồ sơ học viên; vui lòng nhờ quản lý chi nhánh cập nhật trạng thái nếu học viên đã nghỉ.",
       "reason": "Lý do ngừng học",
       "reasonPlaceholder": "Chọn lý do",
       "reasons": {
@@ -4685,7 +4684,7 @@
     "intro": "Chỉ tiêu doanh số và số ghi danh theo tháng của từng tư vấn viên và của cả chi nhánh. Doanh số hiện tại là số tiền tính hoa hồng trong tháng, giống bảng hoa hồng.",
     "introMine": "Chỉ tiêu của bạn trong tháng và doanh số bạn đã đạt được.",
     "monthOption": "Tháng {month}/{year}",
-    "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
+    "monthProblem": "Tháng trong địa chỉ trang không hợp lệ nên đang hiện tháng hiện tại.",
     "filtersLabel": "Bộ lọc chỉ tiêu",
     "month": "Tháng",
     "branch": "Chi nhánh",
@@ -4726,7 +4725,7 @@
     "title": "Tổng quan bán hàng",
     "titleMine": "Tổng quan bán hàng của tôi",
     "monthOption": "Tháng {month}/{year}",
-    "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
+    "monthProblem": "Tháng trong địa chỉ trang không hợp lệ nên đang hiện tháng hiện tại.",
     "salesProblem": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn.",
     "pending": "Số liệu cập nhật sau khoảng 5 phút",
     "filters": {
@@ -4922,7 +4921,7 @@
     "introMine": "Các bảng hoa hồng tháng của bạn đã được chủ trung tâm duyệt.",
     "monthLabel": "tháng {month}/{year}",
     "monthOption": "Tháng {month}/{year}",
-    "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng trước.",
+    "monthProblem": "Tháng trong địa chỉ trang không hợp lệ nên đang hiện tháng trước.",
     "status": {
       "draft": "Bản nháp",
       "approved": "Đã duyệt"
@@ -5316,7 +5315,7 @@
       "adjustment": "Điều chỉnh",
       "unpriced": "Chưa có đơn giá",
       "unpricedFix": "Thêm đơn giá dạy",
-      "unpricedWarning": "{count, plural, other {# buổi}} chưa có đơn giá nên chưa tính được tiền. Hãy thêm đơn giá dạy cho giáo viên rồi tính lại.",
+      "unpricedWarning": "{count, plural, other {# buổi}} chưa có đơn giá nên chưa tính được tiền. Vui lòng thêm đơn giá dạy cho giáo viên rồi tính lại.",
       "payRatesLink": "Đơn giá dạy của giáo viên",
       "downloadPdf": "Tải PDF"
     },
@@ -5369,7 +5368,7 @@
       "approving": "Đang duyệt…",
       "cancel": "Hủy",
       "done": "Đã duyệt {count, plural, other {# phần phiếu lương}}.",
-      "blocked": "Chưa duyệt được: còn buổi dạy chưa có đơn giá ở {branches}. Hãy thêm đơn giá dạy rồi tính lại.",
+      "blocked": "Chưa duyệt được: còn buổi dạy chưa có đơn giá ở {branches}. Vui lòng thêm đơn giá dạy rồi tính lại.",
       "atBranch": "(Chi nhánh {branch}.)",
       "recalculate": "Tính lại"
     },
@@ -5661,7 +5660,7 @@
       "replace": "Thay thế {count} cách tính hiện có cùng phạm vi (ngừng áp dụng từ tháng này)",
       "previewDraft": "Xem thử trước khi lưu",
       "previewResult": "Kết quả xem thử với cách tính mới",
-      "previewNeedsSample": "Hãy nhập khoản thanh toán mẫu ở phần Xem thử hoa hồng bên dưới rồi thử lại."
+      "previewNeedsSample": "Vui lòng nhập khoản thanh toán mẫu ở phần Xem thử hoa hồng bên dưới rồi thử lại."
     },
     "preview": {
       "title": "Xem thử hoa hồng",
@@ -6048,7 +6047,7 @@
     "filters": {
       "branch": "Chi nhánh",
       "branchAny": "Tất cả chi nhánh",
-      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
+      "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc.",
       "active": "Đang xem: {what}",
       "clear": "Xem tất cả",
       "promotion": "ưu đãi {name}"
@@ -6201,7 +6200,7 @@
       "label": "Bộ lọc báo cáo",
       "branch": "Chi nhánh",
       "branchAny": "Tất cả chi nhánh",
-      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+      "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
     "charts": {
       "trendTitle": "Ghi danh mới và ngừng học",
@@ -6213,7 +6212,7 @@
       "pointLabel": "{series} {count, number}",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
-      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "currentMonthOpen": "Tháng này chưa kết thúc",
       "showTable": "Xem bảng số liệu",
       "reasonsTitle": "Ngừng học theo lý do",
       "reasonsSubtitle": "Từ tháng {from} đến tháng {to}",
@@ -6621,7 +6620,7 @@
       "dueTo": "Đến hạn đến ngày",
       "apply": "Lọc",
       "clear": "Xóa bộ lọc",
-      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+      "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
     },
     "status": {
       "open": "Đang theo dõi",
@@ -6714,10 +6713,10 @@
     "lost": {
       "title": "Không gia hạn",
       "description": "Gia hạn của {name}: chọn lý do gia đình không tiếp tục học.",
-      "reason": "Lý do không gia hạn *",
+      "reason": "Lý do không gia hạn",
       "reasonPlaceholder": "Chọn lý do",
-      "note": "Ghi chú",
-      "noteRequired": "Ghi chú *",
+      "note": "Ghi chú (không bắt buộc)",
+      "noteRequired": "Ghi chú",
       "noteHint": "Việc cần làm về gia hạn này sẽ được đóng lại.",
       "submit": "Lưu",
       "submitting": "Đang lưu…",
@@ -6727,7 +6726,7 @@
     "link": {
       "title": "Chọn ghi danh mới",
       "description": "Gia hạn của {name}: chọn ghi danh mới của học viên để đánh dấu đã gia hạn.",
-      "enrolment": "Ghi danh mới *",
+      "enrolment": "Ghi danh mới",
       "option": "{course} (bắt đầu {date})",
       "submit": "Lưu",
       "submitting": "Đang lưu…",
@@ -6770,7 +6769,7 @@
   },
   "commission": {
     "charts": {
-      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "currentMonthOpen": "Tháng này chưa kết thúc",
       "provisional": "Tạm tính",
       "monthTiny": "T{month}",
       "monthTinyYear": "T{month}/{year}",
@@ -6859,7 +6858,7 @@
       "branch": "Chi nhánh",
       "branchAny": "Tất cả chi nhánh"
     },
-    "monthProblem": "Tháng trong liên kết không hợp lệ nên đang hiện tháng hiện tại.",
+    "monthProblem": "Tháng trong địa chỉ trang không hợp lệ nên đang hiện tháng hiện tại.",
     "salesProblem": "Không tìm thấy tư vấn viên này tại các chi nhánh của bạn.",
     "pending": "Có {count} khoản thu hoặc hoàn học phí đang được tính hoa hồng. Số liệu sẽ cập nhật trong khoảng 5 phút.",
     "kinds": {
@@ -7051,7 +7050,7 @@
       "withdrawBody": "Ưu đãi “{name}” sẽ không còn xuất hiện khi tính học phí. Các học viên đã được giảm không bị thay đổi.",
       "deleteTitle": "Xóa ưu đãi?",
       "deleteBody": "Ưu đãi “{name}” sẽ bị xóa. Chưa có học viên nào dùng ưu đãi này.",
-      "deleteUsed": "Ưu đãi này đã được dùng nên không xóa được. Hãy chọn Ngừng áp dụng.",
+      "deleteUsed": "Ưu đãi này đã được dùng nên không xóa được. Vui lòng chọn Ngừng áp dụng.",
       "cancel": "Hủy",
       "working": "Đang xử lý…"
     },
@@ -7398,7 +7397,7 @@
       "studentChip": "Chỉ tin của một học viên",
       "apply": "Lọc",
       "clear": "Xóa bộ lọc",
-      "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên bộ lọc chi nhánh không được áp dụng.",
+      "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên bộ lọc chi nhánh không được áp dụng.",
       "statusHint": "Không chọn: tất cả trạng thái, trừ tin đã chuyển cho phụ huynh."
     },
     "totals": "{count} tin nhắn · {cost}",
@@ -8268,7 +8267,7 @@
       "unpricedTitle": "Giáo viên này chưa có đơn giá dạy tại chi nhánh",
       "unpricedBody": "{name} chưa có đơn giá dạy tại {branch} cho khóa học này. Bạn vẫn phân công được, nhưng buổi dạy thay sẽ hiện “Chưa có đơn giá” trên phiếu lương, và phiếu lương chưa thể duyệt cho đến khi có đơn giá.",
       "unpricedLink": "Thêm đơn giá dạy",
-      "unpricedAsk": "Hãy nhờ nhân sự hoặc chủ trung tâm thêm đơn giá dạy cho giáo viên này.",
+      "unpricedAsk": "Vui lòng nhờ nhân sự hoặc chủ trung tâm thêm đơn giá dạy cho giáo viên này.",
       "warnings": "Lưu ý khi xác nhận",
       "noteLabel": "Ghi chú (không bắt buộc)",
       "noteHint": "Ghi chú được lưu trong nhật ký thay đổi lịch học.",
@@ -8477,7 +8476,7 @@
       "changeDown": "−{change} (−{percent}%) so với tháng trước",
       "changeNone": "= Không đổi so với tháng trước",
       "previousZero": "Tháng trước: 0",
-      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "currentMonthOpen": "Tháng này chưa kết thúc",
       "currentMonthNote": "Số của tháng này là tạm tính, có thể thay đổi đến hết tháng.",
       "lastCalculated": "Cập nhật lần cuối: {time}."
     },
@@ -8518,7 +8517,7 @@
       "branchAny": "Tất cả chi nhánh",
       "apply": "Lọc",
       "clear": "Xóa bộ lọc",
-      "problem": "Có giá trị lọc trong đường dẫn không hợp lệ nên bộ lọc đó không được áp dụng."
+      "problem": "Có giá trị lọc trong địa chỉ trang không hợp lệ nên bộ lọc đó không được áp dụng."
     },
     "columns": {
       "time": "Thời gian",
@@ -9043,7 +9042,7 @@
       "filters": {
         "month": "Tháng",
         "monthOption": "Tháng {month}/{year}",
-        "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+        "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
       },
       "figures": {
         "earned": "Doanh thu đã ghi nhận",
@@ -9075,7 +9074,7 @@
         "tileName": "{long}: {amount}"
       },
       "provisional": "Tạm tính",
-      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "currentMonthOpen": "Tháng này chưa kết thúc",
       "noPriceNote": "{count, plural, other {# ghi danh chưa có học phí áp dụng, chưa tính vào số liệu.}}",
       "empty": {
         "title": "Chưa có số liệu",
@@ -9154,12 +9153,12 @@
       "subtitle": "Học viên và tăng trưởng theo tháng, so với tháng trước và cùng kỳ năm trước",
       "scope": "Chi nhánh bạn quản lý: {branch}",
       "provisional": "Tạm tính",
-      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "currentMonthOpen": "Tháng này chưa kết thúc",
       "noData": "—",
       "filters": {
         "month": "Tháng",
         "monthOption": "Tháng {month}/{year}",
-        "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+        "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
       },
       "sections": {
         "students": "Học viên",
@@ -9372,7 +9371,7 @@
         "month": "Tháng",
         "monthOption": "Tháng {month}/{year}",
         "figure": "Chỉ số",
-        "branchProblem": "Chi nhánh trong đường dẫn không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+        "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
       },
       "provisional": "Tạm tính",
       "noData": "–",
@@ -9463,12 +9462,12 @@
       "subtitle": "Giảng dạy và phụ huynh theo tháng, so với tháng trước và cùng kỳ năm trước",
       "scope": "Chi nhánh bạn quản lý: {branch}",
       "provisional": "Tạm tính",
-      "currentMonthOpen": "Tháng hiện tại chưa kết thúc",
+      "currentMonthOpen": "Tháng này chưa kết thúc",
       "noData": "–",
       "filters": {
         "month": "Tháng",
         "monthOption": "Tháng {month}/{year}",
-        "branchProblem": "Chi nhánh trong liên kết không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+        "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
       },
       "sections": {
         "teaching": "Giảng dạy",
@@ -9684,7 +9683,7 @@
     "teachingList": {
       "title": "Giảng dạy và phụ huynh: danh sách",
       "back": "Quay lại giảng dạy và phụ huynh",
-      "problem": "Liên kết không hợp lệ: chưa rõ danh sách nào cần mở. Hãy quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu.",
+      "problem": "Địa chỉ trang không hợp lệ: chưa rõ danh sách nào cần mở. Vui lòng quay lại trang Hiệu quả kinh doanh và bấm vào một số liệu.",
       "kinds": {
         "sessions": "Buổi học trong tháng",
         "late": "Buổi học chưa có báo cáo trong ngày",
@@ -10133,10 +10132,10 @@
       "student": {
         "not_found": "Không tìm thấy một trong hai hồ sơ.",
         "already_merged": "Một trong hai hồ sơ đã được gộp vào hồ sơ khác.",
-        "branch_mismatch": "Hai học viên thuộc hai chi nhánh khác nhau. Hãy chuyển chi nhánh cho khớp trước khi gộp.",
-        "same_class": "Cả hai học viên đang học cùng một lớp. Hãy cho một bên nghỉ lớp đó trước khi gộp.",
-        "both_referred": "Cả hai hồ sơ đều có người giới thiệu. Hãy xóa một lượt giới thiệu trước khi gộp.",
-        "other_branch_rows": "Hồ sơ trùng còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn). Hãy nhờ chủ trung tâm gộp hai hồ sơ này.",
+        "branch_mismatch": "Hai học viên thuộc hai chi nhánh khác nhau. Vui lòng chuyển chi nhánh cho khớp trước khi gộp.",
+        "same_class": "Cả hai học viên đang học cùng một lớp. Vui lòng cho một bên nghỉ lớp đó trước khi gộp.",
+        "both_referred": "Cả hai hồ sơ đều có người giới thiệu. Vui lòng xóa một lượt giới thiệu trước khi gộp.",
+        "other_branch_rows": "Hồ sơ trùng còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn). Vui lòng nhờ chủ trung tâm gộp hai hồ sơ này.",
         "both_leads": "Cả hai hồ sơ đều có học viên tiềm năng: lịch sử của hồ sơ được gộp sẽ nhập vào hồ sơ giữ lại.",
         "both_portal_accounts": "Cả hai học viên đều có tài khoản cổng thông tin: tài khoản của hồ sơ được gộp sẽ bị đóng.",
         "waiting_list_duplicate": "Cả hai cùng nằm trong danh sách chờ của một lớp: lượt chờ của hồ sơ được gộp sẽ được rút.",
@@ -10145,8 +10144,8 @@
       "guardian": {
         "not_found": "Không tìm thấy một trong hai phụ huynh.",
         "already_merged": "Một trong hai phụ huynh đã được gộp vào hồ sơ khác.",
-        "other_branch_rows": "Phụ huynh trùng còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ tin nhắn, lượt giới thiệu). Hãy nhờ chủ trung tâm gộp hai hồ sơ này.",
-        "phone": "Hai phụ huynh có số điện thoại khác nhau. Hãy chọn số giữ lại trước khi gộp.",
+        "other_branch_rows": "Phụ huynh trùng còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ tin nhắn, lượt giới thiệu). Vui lòng nhờ chủ trung tâm gộp hai hồ sơ này.",
+        "phone": "Hai phụ huynh có số điện thoại khác nhau. Vui lòng chọn số giữ lại trước khi gộp.",
         "both_portal_accounts": "Cả hai phụ huynh đều có tài khoản cổng thông tin: học viên của tài khoản được gộp sẽ chuyển sang tài khoản giữ lại.",
         "shared_child": "Hai phụ huynh cùng liên kết với một học viên: liên kết của hồ sơ giữ lại được giữ nguyên."
       }

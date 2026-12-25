@@ -102,7 +102,7 @@ const COPY = {
     subtitle: "Tiền thu và học phí theo tháng",
     tabs: ["Tiền", "Học viên và tăng trưởng"],
     month: "Tháng 12/2026",
-    tiles: ["Doanh thu ghi nhận", "Tiền thu", "Học phí quá hạn", "Giảm giá"],
+    tiles: ["Doanh thu đã ghi nhận", "Tiền thu", "Học phí quá hạn", "Giảm giá"],
     branch: "Chi nhánh",
     allBranches: "Tất cả chi nhánh",
     apply: "Xem",

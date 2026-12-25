@@ -141,9 +141,9 @@ test("the current month is provisional (word and pattern); an earlier month is n
   await page.goto(url(baseURL));
   await expect(page.getByTestId("money-kpi-earned")).toContainText("Tạm tính");
   await expect(page.getByTestId("money-kpi-overdue")).not.toContainText("Tạm tính");
-  await expect(page.getByTestId("money-chart-trend-note")).toContainText("Tháng hiện tại chưa kết thúc");
+  await expect(page.getByTestId("money-chart-trend-note")).toContainText("Tháng này chưa kết thúc");
   await expect(page.getByTestId(`money-chart-trend-point-earned-${CURRENT}`)).toBeVisible();
-  await expect(page.getByTestId(`money-trend-${CURRENT}`)).toHaveAttribute("aria-label", /Tháng hiện tại chưa kết thúc/);
+  await expect(page.getByTestId(`money-trend-${CURRENT}`)).toHaveAttribute("aria-label", /Tháng này chưa kết thúc/);
   await expect(page.getByTestId(`money-trend-${prevMonth(CURRENT)}`)).not.toHaveAttribute("aria-label", /chưa kết thúc/);
 
   await page.goto(url(baseURL, `?month=${prevMonth(CURRENT)}`));

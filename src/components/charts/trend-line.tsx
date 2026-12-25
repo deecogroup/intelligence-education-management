@@ -19,7 +19,7 @@ export type TrendLineGroup = {
   key: string;
   /** Printed under the plot ("T12", "12/26"). */
   shortLabel: string;
-  /** Word printed under the label of the highlighted month ("Tháng hiện tại chưa kết thúc"). */
+  /** Word printed under the label of the highlighted month ("Tháng này chưa kết thúc"). */
   note?: string;
   /** The month to highlight (the current one). */
   current?: boolean;

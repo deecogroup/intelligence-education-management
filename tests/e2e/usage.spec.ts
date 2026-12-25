@@ -36,7 +36,7 @@ test("owner sees the total, the 12-month chart per branch with the current month
   await expect(open).toHaveAttribute("data-provisional", "true");
   await expect(page.locator('[data-testid^="usage-bar-"][data-provisional="true"]')).toHaveCount(A.branches.length);
   // Full figures sit in the accessible name, compact labels on the chart.
-  await expect(open).toHaveAttribute("aria-label", /học viên\. Tháng hiện tại chưa kết thúc$/);
+  await expect(open).toHaveAttribute("aria-label", /học viên\. Tháng này chưa kết thúc$/);
 
   // The table is folded away until asked for; its total row matches the card.
   const table = page.getByTestId("usage-data");

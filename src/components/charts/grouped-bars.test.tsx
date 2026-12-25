@@ -59,14 +59,14 @@ describe("GroupedBars", () => {
   });
   it("marks a provisional bar with a dashed outline and the group's note, keeping its series pattern or taking the light hatch on a solid series", () => {
     const g = group("1", 5, 10);
-    g.note = "Tháng hiện tại chưa kết thúc";
+    g.note = "Tháng này chưa kết thúc";
     g.cells[0].provisional = true;
     g.cells[1].provisional = true;
     const out = html([g]);
     expect(out).toContain('data-provisional="true"');
     expect(out.match(/data-provisional/g)).toHaveLength(2);
     expect(out.match(/outline-dashed/g)).toHaveLength(2);
-    expect(out).toContain("Tháng hiện tại chưa kết thúc");
+    expect(out).toContain("Tháng này chưa kết thúc");
     expect(out).toContain('data-testid="chart-note-1"');
     // Each provisional bar keeps its own series pattern (no shared cross pattern).
     const cell = (key: string) => out.slice(out.indexOf(`data-series="${key}"`)).split("</a>")[0];

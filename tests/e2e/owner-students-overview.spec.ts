@@ -157,7 +157,7 @@ test("the current month is provisional (word and pattern); an earlier month is n
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
   await expect(page.getByTestId("students-kpi-active")).toContainText("Tạm tính");
-  await expect(page.getByTestId("students-chart-trend")).toContainText("Tháng hiện tại chưa kết thúc");
+  await expect(page.getByTestId("students-chart-trend")).toContainText("Tháng này chưa kết thúc");
   const last = new Date(`${CURRENT}-01T00:00:00Z`);
   last.setUTCMonth(last.getUTCMonth() - 1);
   const prev = last.toISOString().slice(0, 7);
