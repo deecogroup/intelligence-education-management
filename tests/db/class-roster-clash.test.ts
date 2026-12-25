@@ -226,7 +226,9 @@ describe("clash when adding students (#604)", () => {
       await as(tx, owner());
       const otherBranchStudent = await enrolled(tx, starters.id, B2);
       await as(tx, manager());
-      const wrongBranch = await previewRosterClashes(tx, owner(), input(w, { enrolmentIds: [otherBranchStudent.enrolmentId] }));
+      const wrongBranch = await previewRosterClashes(tx, manager(), input(w, { enrolmentIds: [otherBranchStudent.enrolmentId] }));
+      await as(tx, owner());
+      const otherBranchPreview = await previewRosterClashes(tx, owner(), input(w, { enrolmentIds: [otherBranchStudent.enrolmentId] }));
       const bad = await previewRosterClashes(tx, manager(), { classId: w.target });
       const roles: Record<string, unknown> = {};
       for (const role of ["accountant", "hr", "teacher"] as const) {
@@ -235,13 +237,39 @@ describe("clash when adding students (#604)", () => {
         const added = await addStudentsToClass({ tx }, ctx(role), input(w)).catch((e) => (e instanceof ForbiddenError ? "forbidden" : e));
         roles[`${role}-add`] = added;
       }
-      return { otherBranch, otherCenter, foreignEnrolment, wrongBranch, bad, roles };
+      return { otherBranch, otherCenter, foreignEnrolment, wrongBranch, otherBranchPreview, bad, roles };
     });
     expect(code(r.otherBranch)).toBe("not_found");
     expect(code(r.otherCenter)).toBe("not_found");
     expect(code(r.foreignEnrolment)).toBe("not_found");
     expect(code(r.wrongBranch)).toBe("not_found");
+    expect(code(r.otherBranchPreview)).toBe("classes.student_other_branch");
     expect(code(r.bad)).toBe("validation.invalid");
     for (const v of Object.values(r.roles)) expect(v).toBe("forbidden");
+  });
+  it("a student's own trial place in the class being joined is not a clash; a real clash is still found", async () => {
+    const r = await rolledBack(owner(), async (tx) => {
+      const w = await world(tx, { otherDay: d(40) }); // the other class does not overlap
+      await tx.execute(
+        sql`insert into class_enrolment (tenant_id, branch_id, class_id, student_id, joined_on, left_on, tag)
+            values (${A.id}, ${B1}, ${w.target}, ${w.student.studentId}, ${d(20)}, ${d(20)}, 'trial')`,
+      );
+      await as(tx, sales());
+      const preview = await previewRosterClashes(tx, sales(), input(w));
+      const added = await addStudentsToClass({ tx }, sales(), input(w));
+      // Another class that really overlaps is still a clash.
+      await as(tx, owner());
+      const w2 = await world(tx);
+      await tx.execute(
+        sql`insert into class_enrolment (tenant_id, branch_id, class_id, student_id, joined_on, left_on, tag)
+            values (${A.id}, ${B1}, ${w2.target}, ${w2.student.studentId}, ${d(20)}, ${d(20)}, 'trial')`,
+      );
+      await as(tx, sales());
+      const real = await addStudentsToClass({ tx }, sales(), input(w2));
+      return { preview, added, real };
+    });
+    expect(r.preview.ok && r.preview.data.clashes).toEqual([]);
+    expect(code(r.added)).toBe("ok");
+    expect(code(r.real)).toBe("classes.clashes");
   });
 });

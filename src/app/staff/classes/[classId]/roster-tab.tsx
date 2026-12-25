@@ -268,7 +268,7 @@ export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: Class
   const [reasonCode, setReasonCode] = useState<OverrideReasonCode | "">("");
   const [error, setError] = useState<AppError | null>(null);
   const [reasonMissing, setReasonMissing] = useState(false);
-  const [clashReason, setClashReason] = useState<ClashOverrideReasonCode | "">("");
+  const [clashReasonPick, setClashReasonPick] = useState<{ key: string | null; code: ClashOverrideReasonCode | "" } | null>(null);
   const [clashReasonMissing, setClashReasonMissing] = useState(false);
   // Bumped to search again after the server says a chosen student can no longer be placed.
   const [searchRun, setSearchRun] = useState(0);
@@ -319,6 +319,9 @@ export function AddStudentsDialog({ cls, roster, onDone, initial }: { cls: Class
     // The key stands for every input of the question.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clashKey, cls.id]);
+  // A reason belongs to the clashes it was picked for: other students or another date start without one.
+  const clashReason: ClashOverrideReasonCode | "" = clashReasonPick && clashReasonPick.key === clashKey ? clashReasonPick.code : "";
+  const setClashReason = (code: ClashOverrideReasonCode | "") => setClashReasonPick({ key: clashKey, code });
   const clashCurrent = clashAnswer && clashAnswer.key === clashKey ? clashAnswer : null;
   const clashChecking = clashKey !== null && clashCurrent === null;
   const clashReport = clashCurrent?.report ?? null;

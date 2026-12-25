@@ -2121,6 +2121,10 @@
   },
   "classes": {
     "title": "Lớp học",
+    "rosterClash": {
+      "message": "Không xếp được vì học viên bị trùng lịch học với lớp khác: {names}. Vui lòng nhờ quản lý chi nhánh xếp học viên ở tab Danh sách lớp, nơi chọn được lý do.",
+      "link": "Mở Danh sách lớp"
+    },
     "intro": "Lớp học của từng chi nhánh: khóa học, giáo viên, phòng học, lịch học hằng tuần và sĩ số.",
     "introTeacher": "Các lớp bạn được phân công dạy.",
     "add": "Thêm lớp học",

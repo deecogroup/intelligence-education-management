@@ -22,6 +22,7 @@ import type { NextLevelProposal, NextLevelStudent, NextLevelView } from "@/featu
 import type { AppError } from "@/lib/errors";
 import { formatDate } from "@/lib/format/date";
 import { ClashPanel, type ClashPanelReport } from "../clash-panel";
+import { RosterClashNotice, clashingStudents } from "./roster-clash-notice";
 import { addStudentsToClassAction, confirmMoreNextLevelStudentsAction, confirmNextLevelAction, previewNextLevelAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
 import { isHhMm } from "@/lib/format/date-time-input";
@@ -512,10 +513,14 @@ function ConfirmedPanel({ view, head }: { view: NextLevelView; head: React.React
           </div>
         )}
         {view.canConfirm && placeable.length > 0 && <p className="text-xs text-muted-foreground">{tc("enrolHint")}</p>}
-        {error && (
-          <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-            {errorMessage(error)}
-          </p>
+        {error && error.code === "classes.clashes" && clashingStudents(error).length > 0 ? (
+          <RosterClashNotice classId={successor.id} names={clashingStudents(error)} testId="next-level-place-clash" />
+        ) : (
+          error && (
+            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              {errorMessage(error)}
+            </p>
+          )
         )}
         <ul className="flex flex-col rounded-md border" aria-label={t("caption")} data-testid="next-level-students">
           {view.students.map((s) => (

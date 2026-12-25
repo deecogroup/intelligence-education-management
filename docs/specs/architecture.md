@@ -15003,8 +15003,9 @@ decision on the demo: option C, defaults row 419 (see rows 24, 222, 224, 259).
 
 - **What is checked.** The class's live sessions (not `cancelled`) whose local day is on or after
   `joinedOn` (first 400), as `ClashDraft { branchId, sessions, maxStudents, studentIds, kinds:
-  ["student"] }` with **no `classId`** (so the class's own roster is not read; same shape as the move,
-  #144). No session: no check (`proposal` null; `previewRosterClashes` answers `sessionCount: 0`).
+  ["student"], excludeSessionIds: <those sessions> }` with **no `classId`** (so the class's own roster
+  is not read; same shape as the move, #144). `excludeSessionIds` keeps a lead's one-day trial place in
+  this same class from clashing with it (as `bookTrial`). No session: no check (`proposal` null; `previewRosterClashes` answers `sessionCount: 0`).
   Waiting-list entries are not part of it.
 - **Gate.** After the capacity decision and before the insert, `gateClashes(tx, ctx, proposal,
   input.clashOverride)`: no override sent and a student clash: `classes.clashes` (details: clashes,
@@ -15026,5 +15027,13 @@ decision on the demo: option C, defaults row 419 (see rows 24, 222, 224, 259).
   `classes.clash.rosterManagerOnly`, `rosterOverrideIntro`, `rosterReason` and `rosterReasonRequired`
   ("xếp lớp" instead of "lưu lớp"). Sales: the add button is off. A role in the setting: picks a reason
   (required), then adds. No reason chip on the roster row.
+- **Other callers.** Every caller of `addStudentsToClass` gets the check: the placement after a
+  transfer (`transfer-dialog.tsx`) and "Xếp lớp" / "Xếp lớp tất cả" (`next-level-tab.tsx`) send no
+  override. On `classes.clashes` they show `RosterClashNotice` (`classes.rosterClash`): it names each
+  clashing student (all of them for "Xếp lớp tất cả", which stays all or none) and links to the class's
+  `?tab=roster`, where a manager gives the reason in the add dialog.
+- **Known limit.** The add locks only the target class row. Two simultaneous adds of one student to two
+  overlapping classes (two enrolments) can both pass; the move has the same limit.
 - **Tests.** `tests/db/class-roster-clash.test.ts`, `tests/e2e/class-roster-clash.spec.ts`,
+  `src/app/staff/classes/[classId]/roster-clash-notice.test.tsx`,
   `src/app/staff/classes/clash-panel.test.tsx`.

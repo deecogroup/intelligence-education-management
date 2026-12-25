@@ -330,6 +330,8 @@ async function rosterClashProposal(
     maxStudents: cls.maxStudents,
     studentIds: [...new Set(studentIds)],
     kinds: ["student"],
+    // A lead's one-day trial place in this same class is not a clash with it (as bookTrial does).
+    excludeSessionIds: sessions.map((x) => x.id),
   };
   return { draft, plannedEndDate: null };
 }
