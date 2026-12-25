@@ -1,10 +1,9 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Month and branch picker: a plain GET form, so it works before JavaScript loads.
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 export function TargetFilters({ month, months, branchId, branches }: { month: string; months: string[]; branchId: string | null; branches: { id: string; name: string }[] }) {
   const t = useTranslations("salesTargets");

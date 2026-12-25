@@ -9,9 +9,8 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toaster";
 import type { AppError, Result } from "@/lib/errors";
 import { buildStatementsAction } from "./actions";
+import { nativeSelect } from "@/components/ui/native-select";
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 // "Tạo bảng hoa hồng" (issue #153): confirm, then build or rebuild the month's drafts of one branch.
 // The server checks the role, the branch, the month and the "earlier draft" and "skipped month"

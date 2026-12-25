@@ -13,6 +13,7 @@ import { requireStaff } from "@/lib/auth";
 import { checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { listOverdue } from "@/modules/records";
 import { OverdueList } from "./overdue-list";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Overdue list (issue #118): active enrolments with an unpaid instalment past its due date plus
 // the grace period (defaults row 4), oldest first, with amount, days overdue, salesperson and the
@@ -29,8 +30,6 @@ export default function OverduePage({ searchParams }: PageProps<"/staff/tuition/
   );
 }
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 async function OverdueContent({ searchParams }: Pick<PageProps<"/staff/tuition/overdue">, "searchParams">) {
   const session = await requireStaff();

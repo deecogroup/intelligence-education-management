@@ -7,15 +7,18 @@ import {
   attendanceOf,
   auditEntriesOf,
   changeAttendance,
+  deleteAbsencesOf,
   deleteRosterFixture,
   insertAttendance,
   insertTimetableFixture,
   SEED,
+  setPlaceTag,
   seedUser,
   sessionStatusOf,
   type RosterFixture,
 } from "./db";
 import { signIn } from "./sign-in";
+import { isoToDmy } from "./date-fields";
 
 // Attendance (issue #41) on the seeded fake center A, with its own fixture classes (teacher 1,
 // branch 1) removed afterwards. Phone (375 px): the teacher opens the sheet from the session
@@ -59,7 +62,10 @@ async function expectTouchTargets(page: Page) {
 
 const fixtures: RosterFixture[] = [];
 test.afterAll(async () => {
-  for (const f of fixtures.splice(0)) await deleteRosterFixture(SEED.A, f);
+  for (const f of fixtures.splice(0)) {
+    await deleteAbsencesOf(SEED.A, f.students.map((x) => x.id));
+    await deleteRosterFixture(SEED.A, f);
+  }
 });
 
 /** A fixture class of teacher 1 at branch 1 with one session starting `minutes` from now. */
@@ -83,6 +89,21 @@ async function sessionFixture(minutes: number, label: string) {
 
 const row = (page: Page, name: string) => page.locator("[data-student-id]").filter({ hasText: name });
 const statusButton = (page: Page, name: string, label: string) => row(page, name).getByRole("radio", { name: label, exact: true });
+
+/** Every status label on the row sits on one line (the text's own box is no taller than 1.5 lines). */
+async function expectStatusLabelsOneLine(page: Page, name: string) {
+  const labels = await row(page, name)
+    .getByRole("radio")
+    .evaluateAll((els) =>
+      els.map((e) => {
+        const range = document.createRange();
+        range.selectNodeContents(e);
+        return { text: e.textContent, h: range.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) };
+      }),
+    );
+  expect(labels).toHaveLength(4);
+  for (const l of labels) expect(l.h, `${name}: "${l.text}" on one line`).toBeLessThan(l.lh * 1.5);
+}
 
 test("phone: the teacher marks everyone, is stopped while someone is unmarked, saves, and retries after a dropped connection", async ({ page, baseURL }, info) => {
   test.skip(isDesktop(info), "phone-first sheet (375 px)");
@@ -132,6 +153,7 @@ test("phone: the teacher marks everyone, is stopped while someone is unmarked, s
     // #613: two by two below md, so "Vắng không phép" fits on one line at 14 px.
     expect(new Set(buttons.map((b) => Math.round(b.top))).size, `${n}: the four buttons in two rows of two`).toBe(2);
     expect(new Set(buttons.map((b) => Math.round(b.left))).size, `${n}: two columns`).toBe(2);
+    await expectStatusLabelsOneLine(page, n);
   }
   await page.evaluate(() => window.scrollTo(0, 0));
   const bar = page.getByTestId("attendance-save-bar");
@@ -242,6 +264,7 @@ test("desktop: a branch manager corrects a mark after the teacher's window, with
       expect(b.top, `${n}: buttons below the name`).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
       expect(b.h, `${n}: button height`).toBeGreaterThanOrEqual(44);
     }
+    await expectStatusLabelsOneLine(page, n);
   }
   await expectNoHorizontalScroll(page);
   await shot(page, info, "desktop-sheet");
@@ -297,4 +320,48 @@ test("desktop: the accountant sees the saved attendance read-only on the class d
   await expect(page.getByTestId("attendance-save")).toHaveCount(0);
   await expect(page.getByText("₫")).toHaveCount(0);
   await shot(page, info, "read-only");
+});
+
+test("tablet and desktop: a row with a trial, make-up or announced-absence tag keeps the name and tags clear of the status buttons", async ({ page, baseURL }, info) => {
+  test.skip(!isDesktop(info), "checked at 768 px and 1280 px in the desktop project");
+  const f = await sessionFixture(-20, "G");
+  const [an, binh, chi] = f.students;
+  await setPlaceTag(SEED.A, { classId: f.classId, studentId: an.id, sessionId: f.sessionId, tag: "trial" });
+  await setPlaceTag(SEED.A, { classId: f.classId, studentId: binh.id, sessionId: f.sessionId, tag: "makeup" });
+  // Chi: an announced absence, recorded by the branch manager (the real path).
+  const day = toLocal(f.startsAt, VN).date;
+  await signIn(page, baseURL, CENTER_A.label, "branch_manager");
+  await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${chi.id}/absences`));
+  await page.getByLabel("Từ ngày").fill(isoToDmy(day));
+  await page.getByLabel("Lý do", { exact: true }).fill("Con bị sốt (mẫu)");
+  await page.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(page.getByTestId("absence-saved")).toBeVisible();
+
+  await page.context().clearCookies();
+  await signIn(page, baseURL, CENTER_A.label, "teacher");
+  await page.goto(centerUrl(baseURL, CENTER_A.label, `/teacher/sessions/${f.sessionId}/attendance`));
+  await expect(page.locator("[data-student-id]")).toHaveCount(3);
+  await expect(row(page, NAMES[0]).getByTestId("trial-tag")).toHaveText("Học thử");
+  await expect(row(page, NAMES[1]).getByText("Học bù", { exact: true })).toBeVisible();
+  await expect(row(page, NAMES[2]).getByTestId("attendance-announced")).toHaveText("Đã báo vắng");
+
+  for (const width of [768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const n of NAMES) {
+      const name = row(page, n).getByTestId("attendance-student-name");
+      const nameBox = (await name.boundingBox())!;
+      // The name and its tags are inside the name box, which ends above the first status button.
+      const tags = await name.locator("[data-slot=badge], [data-testid]").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom, right: r.right })));
+      const buttons = await row(page, n).getByRole("radio").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ top: r.top, left: r.left, right: r.right })));
+      const rowBox = (await row(page, n).boundingBox())!;
+      for (const b of buttons) expect(b.top, `${width}px ${n}: buttons below the name and tags`).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 0.5);
+      for (const tg of tags) {
+        expect(tg.bottom, `${width}px ${n}: tags end above the buttons`).toBeLessThanOrEqual(Math.min(...buttons.map((b) => b.top)) + 0.5);
+        expect(tg.right, `${width}px ${n}: tags inside the row`).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
+      }
+      await expectStatusLabelsOneLine(page, n);
+    }
+    await expectNoHorizontalScroll(page);
+    await shot(page, info, `tagged-rows-${width}`, false);
+  }
 });

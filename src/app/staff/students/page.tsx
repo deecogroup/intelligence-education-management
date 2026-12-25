@@ -18,6 +18,7 @@ import { listCourseOptions, listStudents, type StudentListItem } from "@/modules
 import { parseStudentListParams, studentListQuery } from "@/modules/records/student-list-params";
 import { STUDENT_STATUSES } from "@/db/schema";
 import { STATUS_BADGE } from "./status-badge";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Student list (issue #32). Office staff screen: desktop-first table, cards below lg so it
 // stays usable at 375 px. Owner, branch manager, sales and accountant, in their branches; HR
@@ -31,8 +32,6 @@ export default function StudentsPage({ searchParams }: PageProps<"/staff/student
   );
 }
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 async function StudentsPageContent({ searchParams }: Pick<PageProps<"/staff/students">, "searchParams">) {
   const session = await requireStaff();

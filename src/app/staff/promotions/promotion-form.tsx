@@ -13,9 +13,8 @@ import type { PromotionItem, PromotionsScreen } from "@/features/promotions/serv
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { createPromotionAction, updatePromotionAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
+import { nativeSelect } from "@/components/ui/native-select";
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 function draftOf(p: PromotionItem): PromotionDraft {
   return {

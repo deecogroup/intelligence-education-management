@@ -8,9 +8,8 @@ import { toast } from "@/components/ui/toaster";
 import type { MessageSendingMode, MessageType } from "@/db/schema";
 import type { AppError } from "@/lib/errors";
 import { saveMessageSettingAction } from "./actions";
+import { nativeSelect } from "@/components/ui/native-select";
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 /**
  * Sending mode and on/off of one message type (issue #130 AC3). Saves with the version it loaded

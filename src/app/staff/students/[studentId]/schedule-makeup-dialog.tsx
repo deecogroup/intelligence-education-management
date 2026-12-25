@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { getMakeupOptionsAction, getSeparateMakeupOptionsAction, scheduleMakeupAction } from "../makeup-actions";
 import { DateInput } from "@/components/ui/date-input";
 import { TimeInput } from "@/components/ui/time-input";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Schedule a make-up credit (issue #126 AC1-AC3, AC5): a modal at 1280 px and a full-screen sheet at
 // 375 px. Tab "Buổi học cùng khóa": the server's list (same course, same lesson first, free seats),
@@ -30,8 +31,6 @@ import { TimeInput } from "@/components/ui/time-input";
 // one is only a warning). The same dialog moves a booked credit. A class that filled meanwhile
 // asks the owner or a branch manager for a reason; sales are told it is full.
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:h-10 md:text-sm";
 const CAPACITY_REASONS: OverrideReasonCode[] = ["family_request", "manager_decision", "other"];
 const isManager = (role: StaffRole) => role === "owner" || role === "branch_manager";
 

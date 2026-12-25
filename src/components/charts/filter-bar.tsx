@@ -42,7 +42,7 @@ export type PeriodSelect = {
   options: { value: string; label: string }[];
 };
 
-const SELECT_CLASS = "h-touch min-w-0 max-w-48 rounded-md border border-input bg-background px-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none max-sm:min-w-36 max-sm:flex-1 lg:h-9";
+const SELECT_CLASS = "h-touch min-w-0 max-w-48 rounded-md border border-input bg-background px-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none max-sm:min-w-36 max-sm:flex-1 lg:h-9 pointer-coarse:h-touch";
 
 export function FilterBar({
   action,

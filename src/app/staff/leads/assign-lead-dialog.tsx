@@ -10,13 +10,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { LEAD_NOTE_MAX } from "@/db/schema";
 import type { AppError, Result } from "@/lib/errors";
 import { assignLeadAction } from "./actions";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Assign a lead (issue #109 AC3): the owner and branch managers pick a salesperson eligible at
 // the lead's branch, "Auto (round-robin)" (only in round-robin mode) or "Unassign", with an
 // optional note for the history. Sales get a "Take" button on unassigned leads only (AC6).
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:h-10 md:text-sm";
 
 export type AssignLeadProps = {
   studentId: string;

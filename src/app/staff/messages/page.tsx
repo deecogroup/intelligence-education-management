@@ -17,6 +17,7 @@ import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { MessageCards, MessageTable } from "./message-list";
 import { DateInput } from "@/components/ui/date-input";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Message log (issue #131). Office staff screen, desktop-first (a table), cards at phone width.
 // Owner (all branches) and branch managers (their branches); accountants, HR, sales and teachers see
@@ -30,8 +31,6 @@ export default function MessagesPage({ searchParams }: PageProps<"/staff/message
   );
 }
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 const checkbox = "size-5 accent-primary md:size-4";
 
 async function MessagesPageContent({ searchParams }: Pick<PageProps<"/staff/messages">, "searchParams">) {

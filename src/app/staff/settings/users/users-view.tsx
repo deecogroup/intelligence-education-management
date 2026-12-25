@@ -18,6 +18,7 @@ import type { UserItem, UsersScreen } from "@/features/users/service";
 import { formatDateTime } from "@/lib/format/date";
 import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { createUserAction, deactivateUserAction, reactivateUserAction, resendInvitationAction, updateUserAction } from "./actions";
+import { nativeSelect } from "@/components/ui/native-select";
 
 type Dialogs =
   | { kind: "add" }
@@ -26,8 +27,6 @@ type Dialogs =
   | { kind: "reactivate"; user: UserItem }
   | null;
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:h-10 md:text-sm";
 
 const STATUS_VARIANT = { invited: "warning", active: "success", disabled: "secondary" } as const;
 

@@ -15,6 +15,7 @@ import { checkPageAccess } from "@/lib/permissions";
 import { tenantToday } from "@/lib/tenancy/today";
 import { PromotionsTabs } from "../promotions-tabs";
 import { ReferralsView } from "./referrals-view";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Promotions > Referrals (issue #149, defaults row 10): who referred which student, the status and the reward
 // the reward job recorded (a gift, or a voucher code with its expiry and whether it was used). The owner, branch
@@ -59,8 +60,6 @@ async function ReferralsPageContent({ searchParams }: { searchParams: Promise<Re
   const loaded = await withTenant(session.ctx, async (tx) => ({ result: await listReferrals({ tx }, session, input), zone: await tenantToday({ tx }, session.ctx.tenantId) }));
   if (!loaded.result.ok) return refused;
   const screen = loaded.result.data;
-  const nativeSelect =
-    "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
   const filtered = Boolean(input.branchId || input.status);
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">

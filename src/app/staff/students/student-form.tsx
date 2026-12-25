@@ -12,6 +12,7 @@ import type { AppError, Result } from "@/lib/errors";
 import { normalizeVnPhone } from "@/lib/phone";
 import { createStudentAction, lookupParentPhoneAction, updateStudentAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Add / edit student form (issue #33). Desktop-first two columns, one column on phones.
 // Errors are codes from the server, shown next to their fields in Vietnamese (AC7).
@@ -21,8 +22,7 @@ export function isRedirect(e: unknown): boolean {
   return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
 }
 
-export const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none aria-invalid:border-destructive md:h-10 md:text-sm";
+export { nativeSelect };
 
 export type StudentFormValues = {
   id?: string;

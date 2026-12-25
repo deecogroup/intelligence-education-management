@@ -15,6 +15,7 @@ import { checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { tenantToday } from "@/lib/tenancy/today";
 import { AuditCards, AuditTable } from "./audit-list";
 import { DateInput } from "@/components/ui/date-input";
+import { nativeSelect } from "@/components/ui/native-select";
 
 // Settings → Audit log (issue #180). Owner only: every other role gets the refusal (403, audited)
 // before anything is read. Filters live in the URL (a plain GET form, so it works before
@@ -28,8 +29,6 @@ export default function AuditLogPage({ searchParams }: PageProps<"/staff/setting
   );
 }
 
-const nativeSelect =
-  "flex h-touch w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none md:h-10 md:text-sm";
 
 async function AuditLogPageContent({ searchParams }: Pick<PageProps<"/staff/settings/audit-log">, "searchParams">) {
   const session = await requireStaff();
