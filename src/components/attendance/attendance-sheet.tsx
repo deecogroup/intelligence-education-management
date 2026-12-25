@@ -279,14 +279,14 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                   data-unmarked={missing ? "true" : undefined}
                   data-makeup-blocked={blocked ? "true" : undefined}
                   className={cn(
-                    "flex flex-col gap-2 rounded-lg border bg-card p-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-x-4",
+                    "flex flex-col gap-2 rounded-lg border bg-card p-3",
                     (missing || blocked) && "border-2 border-destructive bg-destructive/5",
                   )}
                 >
                   <div className="flex min-w-0 items-baseline gap-2">
                     <span className="w-6 shrink-0 text-right text-sm text-muted-foreground tabular-nums">{i + 1}</span>
                     <span className="flex min-w-0 flex-col">
-                      <span className="font-medium break-words" id={`${ids}-name-${i}`}>
+                      <span className="font-medium break-words" id={`${ids}-name-${i}`} data-testid="attendance-student-name">
                         {r.fullName}
                         {r.tag === "trial" && <TrialTag className="ml-2 align-middle" />}
                         {r.tag === "makeup" && <MakeupTag className="ml-2 align-middle" />}
@@ -296,16 +296,16 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                           </Badge>
                         )}
                       </span>
-                      <span className="text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
-                      {missing && <span className="text-xs font-medium text-destructive">{t("unmarkedRow")}</span>}
+                      <span className="text-xs max-sm:text-sm text-muted-foreground tabular-nums">{r.studentCode}</span>
+                      {missing && <span className="text-xs max-sm:text-sm font-medium text-destructive">{t("unmarkedRow")}</span>}
                       {blocked && (
-                        <span className="text-xs font-medium text-destructive" data-testid="attendance-makeup-blocked-row">
+                        <span className="text-xs max-sm:text-sm font-medium text-destructive" data-testid="attendance-makeup-blocked-row">
                           {t("makeupMoved.row")}
                         </span>
                       )}
                     </span>
                   </div>
-                  <div role="radiogroup" aria-labelledby={`${ids}-name-${i}`} aria-required className="grid grid-cols-4 gap-1.5 md:w-[34rem]">
+                  <div role="radiogroup" aria-labelledby={`${ids}-name-${i}`} aria-required className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-1.5 md:max-w-xl">
                     {ATTENDANCE_STATUSES.map((status) => {
                       const on = m.status === status;
                       return (
@@ -328,7 +328,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                           }}
                           data-status-button={status}
                           className={cn(
-                            "flex min-h-touch items-center justify-center rounded-md border px-1 py-1 text-center text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:min-h-10 md:text-sm",
+                            "flex min-h-touch items-center justify-center rounded-md border px-2 md:px-1 py-1 text-center text-sm leading-tight font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm",
                             on ? SELECTED[status] : "border-input bg-background hover:bg-accent",
                           )}
                         >
@@ -337,7 +337,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                       );
                     })}
                   </div>
-                  <div className="md:col-span-2">
+                  <div>
                     {noteOpen ? (
                       <div className="flex flex-col gap-1">
                         <Label htmlFor={noteId} className="text-xs text-muted-foreground">
@@ -421,7 +421,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
           >
             {pending ? t("saving") : error?.kind === "retry" ? t("retry") : t("save")}
           </Button>
-          {sheet.lastSavedAt && <p className="text-xs text-muted-foreground">{t("lastSaved", at(sheet.lastSavedAt))}</p>}
+          {sheet.lastSavedAt && <p className="text-xs max-sm:text-sm text-muted-foreground">{t("lastSaved", at(sheet.lastSavedAt))}</p>}
         </div>
       </div>
 
@@ -621,12 +621,12 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                   </span>
                   {r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}
                 </div>
-                <span className="text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
+                <span className="text-sm sm:text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
                 {r.note && <span className="break-words text-muted-foreground">{r.note}</span>}
               </li>
             ))}
           </ol>
-          {sheet.lastSavedAt && <p className="text-xs text-muted-foreground">{t("lastSaved", at(sheet.lastSavedAt))}</p>}
+          {sheet.lastSavedAt && <p className="text-xs max-sm:text-sm text-muted-foreground">{t("lastSaved", at(sheet.lastSavedAt))}</p>}
         </>
       )}
     </div>

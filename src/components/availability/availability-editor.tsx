@@ -290,8 +290,8 @@ function BranchEditor({ b, timeZone, branchNames }: { b: AvailabilityBranchScree
                   {s.mode === "ranges" && (
                     <div className="flex flex-col gap-2">
                       {s.ranges.map((r, i) => (
-                        <div key={i} className="flex flex-wrap items-end gap-2" data-testid="availability-range">
-                          <div className="flex min-w-28 flex-1 flex-col gap-1">
+                        <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2" data-testid="availability-range">
+                          <div className="flex flex-col gap-1">
                             <Label htmlFor={`${ids}-${w}-${i}-s`} className="text-xs">
                               {t("form.from")}
                             </Label>
@@ -302,7 +302,7 @@ function BranchEditor({ b, timeZone, branchNames }: { b: AvailabilityBranchScree
                               aria-label={`${t("form.range", { n: i + 1 })}: ${t("form.from")}`}
                             />
                           </div>
-                          <div className="flex min-w-28 flex-1 flex-col gap-1">
+                          <div className="flex flex-col gap-1">
                             <Label htmlFor={`${ids}-${w}-${i}-e`} className="text-xs">
                               {t("form.to")}
                             </Label>

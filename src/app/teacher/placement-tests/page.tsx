@@ -104,7 +104,7 @@ function TestCard({ test: x, timeZone, today, t }: { test: MyPlacementTest; time
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium break-words">{x.studentName}</span>
-          <span className="text-xs tabular-nums text-muted-foreground">{x.studentCode}</span>
+          <span className="text-sm sm:text-xs tabular-nums text-muted-foreground">{x.studentCode}</span>
           <span className="text-sm tabular-nums text-muted-foreground">{t("teacher.when", { date: formatDate(a.slice(0, 10)), time: `${a.slice(11)}–${b.slice(11)}` })}</span>
           {x.roomName && <span className="text-sm text-muted-foreground">{t("section.room", { room: x.roomName })}</span>}
         </div>

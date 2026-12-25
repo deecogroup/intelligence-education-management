@@ -1158,7 +1158,7 @@ function ReadOnlyExercises({ view }: { view: LessonReportView }) {
                   <ExternalLinkIcon aria-hidden className="size-3.5" />
                 </a>
               )}
-              <span className="text-xs tabular-nums">
+              <span className="text-sm sm:text-xs tabular-nums">
                 {t("due", { date: formatDate(e.dueDate) })}
               </span>
             </li>
