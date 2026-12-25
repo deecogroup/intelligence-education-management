@@ -963,6 +963,20 @@ export const TENANT_SETTINGS = {
     default: true,
   },
   /**
+   * Defaults row 412 (#399): when the center cancels a lead's trial lesson or moves it to another
+   * day, the lead's next contact date becomes today (src/features/trials/released.ts).
+   */
+  "leads.trial_cancelled_follow_up": {
+    kind: "boolean",
+    group: "sales",
+    defaultsRow: 412,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [399],
+    db: null,
+    default: true,
+  },
+  /**
    * Defaults row 7: a new lead without a chosen salesperson is assigned round-robin among the
    * branch's active sales users (app_lead_assign_round_robin, 0051), or left unassigned when
    * `manual` (#109 AC5). The database function does not read it: the lead service decides

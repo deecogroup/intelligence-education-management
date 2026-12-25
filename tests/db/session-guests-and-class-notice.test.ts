@@ -1,7 +1,8 @@
 // Session guests and class change notices (issue #399 items 1 and 7, migration 0168; owner decisions
 // of 2026-12-23; defaults rows 316, 412-416). Item 1: a session that is cancelled, moved to another
 // day or replaced by a regeneration undoes its booked make-ups and trial places; the services name
-// those guests before and after, nobody messages them, a same-day change keeps them. Item 7: one
+// those guests before and after, nobody messages them, a same-day change keeps them; a released
+// trial makes its lead due for a call today (row 412, 2026-12-25). Item 7: one
 // `class_update` log row per class save, told to the enrolled families only when staff ask for it.
 // Runs as the APP role under row-level security; every case rolls back. Classes are in 2030, far
 // from the seed's.
@@ -16,6 +17,7 @@ import { cancelSession, getClassChangeHistory, moveSession, previewSessionChange
 import { listSessionGuests } from "@/features/classes/session-guests";
 import type { ClassClashPreview } from "@/features/clashes/types";
 import { confirmClosureReplan, previewClosureReplan } from "@/features/holidays/replan";
+import { onTrialsReleased } from "@/features/trials/released";
 import { collectScheduleNotices } from "@/jobs/schedule-notices";
 import type { StaffContext } from "@/lib/auth/session";
 import type { Result } from "@/lib/errors";
@@ -423,6 +425,180 @@ describe("guests of a moved or cancelled session (item 1)", () => {
       return out;
     });
     expect(r).toEqual({ otherTenant: [], forgedTenant: [], otherBranch: [], otherBranchPreview: "not_found", hr: "403", accountant: "403", teacher: "403" });
+  });
+});
+
+// ===== Item 1: the sales follow-up (owner decision of 2026-12-25, row 412) =======================
+describe("a trial released by the center puts its lead on today's follow-up list (row 412)", () => {
+  const SETTING = "leads.trial_cancelled_follow_up";
+  /** The seed's salesperson (branch 2), here also working at branch 1 (see bookedLead). */
+  const salesB1: StaffContext = { ...ctx("sales"), branchIds: [B1] };
+  type LeadState = { stage: string; assigned: string | null; due: "today" | "none" | string; version: number; stageEvents: number };
+  const leadState = async (tx: Tx, studentId: string): Promise<LeadState> => {
+    await as(tx, owner);
+    return one<LeadState>(
+      tx,
+      sql`select l.stage, l.assigned_user_id::text as assigned, l.version::int,
+                 case when l.next_follow_up_date is null then 'none'
+                      when l.next_follow_up_date = (now() at time zone 'Asia/Ho_Chi_Minh')::date then 'today'
+                      else (l.next_follow_up_date - (now() at time zone 'Asia/Ho_Chi_Minh')::date)::text end as due,
+                 (select count(*)::int from lead_stage_event e where e.student_id = l.student_id and e.kind = 'stage') as "stageEvents"
+            from lead l where l.student_id = ${studentId}`,
+    );
+  };
+  const setDue = async (tx: Tx, studentId: string, days: number) => {
+    await as(tx, owner);
+    await tx.execute(sql`update lead set next_follow_up_date = (now() at time zone 'Asia/Ho_Chi_Minh')::date + ${days}::int where student_id = ${studentId}`);
+  };
+  /** A lead with a salesperson, in stage `trial`, as after a real booking. */
+  const bookedLead = async (tx: Tx, c: Made, session = c.sessions[0]) => {
+    const g = await trialGuest(tx, c, session);
+    await tx.execute(sql`insert into user_branch (tenant_id, user_id, branch_id) values (${A.id}, ${salesB1.userId}, ${B1}) on conflict do nothing`);
+    await tx.execute(sql`select app_lead_assign(${g.studentId}::uuid, ${salesB1.userId}::uuid, null)`);
+    await tx.execute(sql`select app_lead_move(${g.studentId}::uuid, 'trial', null, null)`);
+    return g;
+  };
+  const cancel = async (tx: Tx, s: { id: string; version: number }, by: StaffContext = bm) => {
+    await as(tx, by);
+    return cancelSession(deps(tx), by, { id: s.id, version: s.version, reasonCode: "teacher_unavailable", addReplacement: false });
+  };
+  const moveTo = async (tx: Tx, s: { id: string; version: number }, day: string, from = "18:00", to = "19:30") => {
+    await as(tx, bm);
+    return ok(await moveSession(deps(tx), bm, { id: s.id, version: s.version, startsAt: at(day, from), endsAt: at(day, to), roomId: R1.id, teacherId: T1.id }));
+  };
+  const tasksOf = (tx: Tx, studentId: string) => rows(tx, sql`select 1 from follow_up_task where student_id = ${studentId}`);
+  const dueDatesOf = async (tx: Tx, c: Made) => {
+    await as(tx, owner);
+    return (await rows<{ on: string | null }>(tx, sql`select data->>'dueOn' as on from audit_log where action = 'trial.cancelled' and data->>'classId' = ${c.id}`)).map((r) => r.on);
+  };
+
+  it.each(["cancel", "move"] as const)("%s to another day: due today for the lead's salesperson; stage and history unchanged; no message", async (kind) => {
+    const r = await rolledBack(owner, async (tx) => {
+      const c = await makeClass(tx);
+      const g = await bookedLead(tx, c);
+      const before = await leadState(tx, g.studentId);
+      if (kind === "cancel") ok(await cancel(tx, c.sessions[0]));
+      else await moveTo(tx, c.sessions[0], "2030-03-05");
+      const after = await leadState(tx, g.studentId);
+      const messages = await rows(tx, sql`select 1 from message where student_id = ${g.studentId}`);
+      return { before, after, messages, tasks: await tasksOf(tx, g.studentId), audit: await dueDatesOf(tx, c) };
+    });
+    expect(r.before).toMatchObject({ stage: "trial", assigned: salesB1.userId, due: "none", stageEvents: 1 });
+    expect(r.after).toEqual({ ...r.before, due: "today", version: r.before.version + 1 });
+    expect(r.messages).toEqual([]);
+    expect(r.tasks).toEqual([]); // the lead's own date, never a second record
+    expect(r.audit).toEqual([expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)]);
+  });
+
+  it("a same-day change, or another lesson left that day, sets nothing", async () => {
+    const r = await rolledBack(owner, async (tx) => {
+      const c = await makeClass(tx);
+      const g = await bookedLead(tx, c);
+      await moveTo(tx, c.sessions[0], "2030-03-04", "08:00", "09:30");
+      const sameDay = await leadState(tx, g.studentId);
+      const twice = await makeClass(tx, { slots: TWICE_MONDAY, startDate: "2030-03-11", teacherId: T2.id, roomId: R2.id });
+      const kept = await bookedLead(tx, twice);
+      ok(await cancel(tx, twice.sessions[0]));
+      const first = await leadState(tx, kept.studentId);
+      ok(await cancel(tx, twice.sessions[1]));
+      return { sameDay, first, last: await leadState(tx, kept.studentId) };
+    });
+    expect(r.sameDay.due).toBe("none");
+    expect(r.first.due).toBe("none");
+    expect(r.last.due).toBe("today");
+  });
+
+  it("no duplicate: a repeated cancel or a later move does not bring back a follow-up sales already handled", async () => {
+    const r = await rolledBack(owner, async (tx) => {
+      const c = await makeClass(tx);
+      const g = await bookedLead(tx, c);
+      const [s] = c.sessions;
+      await moveTo(tx, s, "2030-03-05");
+      const first = await leadState(tx, g.studentId);
+      await setDue(tx, g.studentId, 10); // sales called and set the next contact
+      const { version } = await one<{ version: number }>(tx, sql`select version::int from class_session where id = ${s.id}`);
+      ok(await cancel(tx, { id: s.id, version }));
+      const again = await cancel(tx, { id: s.id, version: version + 1 });
+      return { first, again: again.ok, last: await leadState(tx, g.studentId), audit: await dueDatesOf(tx, c) };
+    });
+    expect(r.first.due).toBe("today");
+    expect(r.again).toBe(false);
+    expect(r.last.due).toBe("10");
+    expect(r.audit).toHaveLength(1);
+  });
+
+  it("an earlier date stays, a later one comes forward, closed leads are left alone", async () => {
+    const r = await rolledBack(owner, async (tx) => {
+      const c = await makeClass(tx);
+      const [overdue, later, lost] = [await bookedLead(tx, c), await bookedLead(tx, c), await bookedLead(tx, c)];
+      await setDue(tx, overdue.studentId, -3);
+      await setDue(tx, later.studentId, 20);
+      await tx.execute(sql`select app_lead_move(${lost.studentId}::uuid, 'lost', 'price', null)`);
+      ok(await cancel(tx, c.sessions[0]));
+      const out = [];
+      for (const g of [overdue, later, lost]) out.push((await leadState(tx, g.studentId)).due);
+      return { out, audit: (await dueDatesOf(tx, c)).filter(Boolean).length };
+    });
+    expect(r).toEqual({ out: ["-3", "today", "none"], audit: 1 });
+  });
+
+  it("two trials of one lead released by one save (new timetable): one follow-up", async () => {
+    const r = await rolledBack(owner, async (tx) => {
+      const c = await makeClass(tx);
+      const g = await bookedLead(tx, c);
+      await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on, tag)
+        values (${A.id}, ${B1}, ${c.id}, null, ${g.studentId}, '2030-03-06', '2030-03-06', 'trial')`);
+      const before = await leadState(tx, g.studentId);
+      const saved = await save(tx, c, { slots: [{ weekday: 2, startTime: "17:00", endTime: "18:30" }] });
+      return { before, released: saved.guests.length, after: await leadState(tx, g.studentId) };
+    });
+    expect(r.released).toBe(2);
+    expect(r.after).toEqual({ ...r.before, due: "today", version: r.before.version + 1 });
+  });
+
+  it("a closure re-plan sets it too; the center can switch it off", async () => {
+    const r = await rolledBack(owner, async (tx) => {
+      const c = await makeClass(tx);
+      const g = await bookedLead(tx, c);
+      const off = await bookedLead(tx, c, c.sessions[1]);
+      const h = await one<{ id: string }>(tx, sql`insert into holiday (tenant_id, branch_id, name, start_date, end_date) values (${A.id}, ${B1}, 'Nghỉ mẫu', '2030-03-04', '2030-03-04') returning id::text`);
+      const preview = ok(await previewClosureReplan(tx, owner, { holidayId: h.id }, NOW));
+      ok(await confirmClosureReplan(deps(tx), owner, { holidayId: h.id, version: preview.holidayVersion, sessionIds: preview.classes.flatMap((x) => x.sessions.map((s) => s.id)) }));
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${A.id}, ${SETTING}, 'false'::jsonb)`);
+      const [, second] = c.sessions;
+      const released = ok(await cancel(tx, second)).guests;
+      return { on: await leadState(tx, g.studentId), released: guestKeys(released), offId: off.studentId, off: await leadState(tx, off.studentId) };
+    });
+    expect(r.on.due).toBe("today");
+    expect(r.released).toEqual([["trial", "released", r.offId]]);
+    expect(r.off).toMatchObject({ due: "none", stage: "trial" });
+  });
+
+  it("tenant and role: sales of the branch may cause it; another center, branch or role changes no lead", async () => {
+    const r = await rolledBack(owner, async (tx) => {
+      const c = await makeClass(tx);
+      const g = await bookedLead(tx, c);
+      const direct: Record<string, number> = {};
+      const others: [string, StaffContext][] = [
+        ["otherCenter", ctx("owner", B)],
+        ["otherBranch", { ...salesB1, branchIds: [B2] }],
+        ["hr", ctx("hr")],
+        ["teacher", ctx("teacher")],
+      ];
+      for (const [name, who] of others) {
+        await as(tx, who);
+        direct[name] = (await onTrialsReleased(tx, who, [g.studentId])).size;
+        if (name === "otherCenter") direct.forgedTenant = (await onTrialsReleased(tx, owner, [g.studentId])).size;
+      }
+      const untouched = await leadState(tx, g.studentId);
+      const refusedCancel = await cancel(tx, c.sessions[0], ctx("hr")).then(() => "ok", (e) => (e instanceof ForbiddenError ? "403" : String(e)));
+      ok(await cancel(tx, c.sessions[0], salesB1));
+      return { direct, untouched, refusedCancel, after: await leadState(tx, g.studentId) };
+    });
+    expect(r.direct).toEqual({ otherCenter: 0, forgedTenant: 0, otherBranch: 0, hr: 0, teacher: 0 });
+    expect(r.untouched.due).toBe("none");
+    expect(r.refusedCancel).toBe("403");
+    expect(r.after).toMatchObject({ due: "today", stage: "trial", assigned: salesB1.userId });
   });
 });
 

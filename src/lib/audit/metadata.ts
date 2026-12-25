@@ -1429,6 +1429,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     startsAt: INSTANT,
     /** #399: released with its lesson (moved, cancelled, re-planned); absent when cancelled by hand. */
     cause: z.enum(TRIAL_RELEASE_CAUSES),
+    /** #399: the follow-up date this release gave the lead (defaults row 412); absent when none was set. */
+    dueOn: DATE,
   },
   // Review, approval and export (#143, migration 0097): restricted as pay. Never the adjustment's
   // note ("note" is a forbidden key token; the text stays on the line), names or line contents.
