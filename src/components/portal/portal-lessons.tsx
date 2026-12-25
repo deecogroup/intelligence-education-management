@@ -500,7 +500,7 @@ function ProgressClass({ item }: { item: PortalProgressClass }) {
                 {l.title}
               </span>
               {l.doneOn && (
-                <span className="text-xs text-muted-foreground tabular-nums">
+                <span className="text-xs max-sm:text-sm text-muted-foreground tabular-nums">
                   {t("doneOn", { date: formatDate(l.doneOn) })}
                 </span>
               )}

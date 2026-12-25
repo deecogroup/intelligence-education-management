@@ -46,4 +46,13 @@ describe("base components", () => {
     expect(scope).toContain('data-tenant-theme="default"');
     expect(scope).toContain("--primary:#1d4ed8");
   });
+
+  it("gives every button size a 44 px height on coarse pointers", () => {
+    for (const size of ["default", "sm", "lg", "icon", "icon-touch"] as const) {
+      const html = render(<Button size={size}>x</Button>);
+      const cls = /class="([^"]*)"/.exec(html)?.[1] ?? "";
+      const ok = size === "icon-touch" ? cls.includes("size-touch") : cls.includes("pointer-coarse:h-touch") || cls.includes("pointer-coarse:size-touch");
+      expect(ok, size).toBe(true);
+    }
+  });
 });

@@ -23,7 +23,7 @@ function Section<C>({ id, caption, rows, total, cols, monthText, branchName }: {
         {r.sub ? <div className="text-xs text-muted-foreground">{r.sub}</div> : null}
       </TableCell>
       {cols.map((c) => (
-        <TableCell key={c.key} className={`whitespace-nowrap tabular-nums md:px-2 ${c.right ? "md:text-right" : ""}`} data-testid={`pc-cell-${id}-${c.key}`}>
+        <TableCell key={c.key} className={`whitespace-nowrap max-md:max-w-full max-md:whitespace-normal tabular-nums md:px-2 ${c.right ? "md:text-right" : ""}`} data-testid={`pc-cell-${id}-${c.key}`}>
           {label(c.label)}
           {c.render(r.cell, isTotal)}
         </TableCell>
@@ -89,7 +89,7 @@ export function PayTable({ months, branches, pay }: Shared & { pay: { rows: ({ b
       key: "unpriced",
       label: t("columns.unpricedLines"),
       right: true,
-      render: (c) => (c.unpricedLineCount > 0 ? <Badge variant="warning" data-testid="pc-unpriced">{t("unpriced", { count: c.unpricedLineCount })}</Badge> : <span className="text-muted-foreground">0</span>),
+      render: (c) => (c.unpricedLineCount > 0 ? <Badge variant="warning" data-testid="pc-unpriced" className="max-md:whitespace-normal">{t("unpriced", { count: c.unpricedLineCount })}</Badge> : <span className="text-muted-foreground">0</span>),
     },
   ];
   return <Section id="pay" caption={t("pay.title")} rows={build(months, branches, pay.rows, pay.byMonth)} total={pay.total} cols={cols} monthText={monthText} branchName={branchName} />;

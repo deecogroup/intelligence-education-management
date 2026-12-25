@@ -83,7 +83,7 @@ export function MyLeaveList({ items, timeZone }: { items: LeaveRequestView[]; ti
                   <h2 className="text-base font-semibold break-words" data-testid="leave-request-range">
                     {leaveRangeText(item)}
                   </h2>
-                  <span className="text-xs text-muted-foreground">{t("submittedAt", { date: day(item.createdAt) })}</span>
+                  <span className="text-sm sm:text-xs text-muted-foreground">{t("submittedAt", { date: day(item.createdAt) })}</span>
                 </div>
                 <LeaveStatusBadge status={item.overall} testId="leave-overall-status" />
               </div>

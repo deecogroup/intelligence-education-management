@@ -151,7 +151,7 @@ function ChildCard({
                 </Badge>
               </div>
               {state.date && (
-                <p className="text-xs text-muted-foreground" data-testid={`consent-date-${scope}`}>
+                <p className="text-xs max-sm:text-sm text-muted-foreground" data-testid={`consent-date-${scope}`}>
                   {t(granted ? "grantedOn" : "withdrawnOn", { date: state.date })}
                 </p>
               )}
