@@ -248,7 +248,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `publicHoliday` | Ngày lễ | | Suggested public holidays ("Thêm ngày lễ"); a closure in general is `holiday` (Ngày nghỉ). |
 | `clash` | Trùng lịch | Xung đột | |
 | `travelBuffer` | Thời gian di chuyển | | |
-| `clashOverride` | Vẫn lưu lớp | Bỏ qua cảnh báo | Saving a class despite a teacher or student clash; owner and branch manager only, with a reason (#100). Label of the reason picker: "Lý do vẫn lưu lớp". |
+| `clashOverride` | Vẫn lưu lớp | Bỏ qua cảnh báo | Saving a class despite a teacher or student clash; owner and branch manager only, with a reason (#100). Label of the reason picker: "Lý do vẫn lưu lớp". When a student is added to a class the same panel says "xếp lớp" instead of "lưu lớp": "Lý do vẫn xếp lớp"; a tư vấn viên is told "Vui lòng nhờ quản lý chi nhánh hoặc chủ trung tâm xếp lớp này." (#604, defaults row 419). |
 | `clashBusy` | Giáo viên bận | | What a teacher's time at another branch (or on leave) is called: never the class, branch or reason (#100, defaults row 35). |
 | `scheduleChange` | Thay đổi lịch học | | |
 | `moveSession` | Dời buổi học | Đổi lịch | |

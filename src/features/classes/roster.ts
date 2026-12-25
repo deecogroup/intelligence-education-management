@@ -24,21 +24,30 @@
 //   add. Attendance rows are never touched.
 // - Roster (AC5, AC7): names, codes and dates only, never tuition. A teacher of the class gets
 //   names and codes from app_class_roster (defaults row 23); HR gets no roster.
+// - Clashes (#604, defaults row 24 and 259): once the class has sessions, the students' other
+//   classes are checked from the joined date on, with the same engine and panel as editing a
+//   class (student kind only). A role outside `schedule.clash_override_roles` (sales by default)
+//   sees the clash and a manager must add the student; the others pick a reason (clashOverride),
+//   audited as `class.clash_overridden` via `roster_added`. A class without sessions: no check.
 // - The database checks again: class_enrolment_course_guard (course, active enrolment, no
 //   overlapping rows of one enrolment: 23P01), class_enrolment_tenant_enrolment_open_key
 //   (23505). Their refusals answer the same codes as the checks here. Defaults used: rows 23,
 //   24, 41 and 88.
 import { mergedRecordFailure } from "@/lib/sql/merged-record";
 import { escapeLike } from "@/lib/sql/like";
-import { and, asc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import { classEnrolment, enrolment, room, schoolClass, student, tenant, type ClassEnrolmentTag, type Tx } from "@/db";
-import { OVERRIDE_REASON_CODES, writeAudit, type AuditRequest, type OverrideReasonCode } from "@/lib/audit";
+import { classEnrolment, classSession, enrolment, room, schoolClass, student, tenant, type ClassEnrolmentTag, type Tx } from "@/db";
+import { checkClashes } from "@/features/clashes/service";
+import { MAX_PROPOSED_SESSIONS, type ClashDraft, type ClashReport } from "@/features/clashes/types";
+import { getTenantSettings } from "@/lib/settings";
+import { CLASH_OVERRIDE_REASON_CODES, OVERRIDE_REASON_CODES, writeAudit, type AuditRequest, type OverrideReasonCode } from "@/lib/audit";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
 import { todayIn } from "@/lib/format/date";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { markWaitingPlaced } from "@/features/waiting-list/service";
+import { auditClashOverride, gateClashes, type Proposal } from "./service";
 import {
   canOverrideMaximum,
   capacityDecision,
@@ -280,6 +289,96 @@ export async function listRosterCandidates(
   return ok({ candidates: rows.slice(0, MAX_CANDIDATES), more: rows.length > MAX_CANDIDATES });
 }
 
+/**
+ * The student clash check of an add (#604): the class's live sessions from the joined date (first
+ * 400) against the students' other classes. No classId: the check would also read the class's own
+ * roster, whose clashes are not this add's. Null when the class has no session to check (no
+ * timetable yet, or none from that date).
+ */
+async function rosterClashProposal(
+  tx: Tx,
+  ctx: PermissionContext,
+  cls: { id: string; branchId: string; maxStudents: number },
+  studentIds: string[],
+  joinedOn: string,
+): Promise<Proposal> {
+  const timeZone = await tenantTimeZone(tx, ctx.tenantId);
+  const sessions = await tx
+    .select({
+      id: classSession.id,
+      startsAt: classSession.startsAt,
+      endsAt: classSession.endsAt,
+      teacherId: classSession.teacherId,
+      substituteTeacherId: classSession.substituteTeacherId,
+      roomId: classSession.roomId,
+    })
+    .from(classSession)
+    .where(
+      and(
+        eq(classSession.tenantId, ctx.tenantId),
+        eq(classSession.classId, cls.id),
+        ne(classSession.status, "cancelled"),
+        sql`(${classSession.startsAt} at time zone ${timeZone})::date >= ${joinedOn}::date`,
+      ),
+    )
+    .orderBy(asc(classSession.startsAt), asc(classSession.sequenceNo))
+    .limit(MAX_PROPOSED_SESSIONS);
+  if (sessions.length === 0) return null;
+  const draft: ClashDraft = {
+    branchId: cls.branchId,
+    sessions: sessions.map((s) => ({ key: s.id, startsAt: s.startsAt, endsAt: s.endsAt, teacherId: s.substituteTeacherId ?? s.teacherId, roomId: s.roomId })),
+    maxStudents: cls.maxStudents,
+    studentIds: [...new Set(studentIds)],
+    kinds: ["student"],
+    // A lead's one-day trial place in this same class is not a clash with it (as bookTrial does).
+    excludeSessionIds: sessions.map((x) => x.id),
+  };
+  return { draft, plannedEndDate: null };
+}
+
+const previewSchema = z.strictObject({
+  classId: z.uuid(),
+  enrolmentIds: z.array(z.uuid()).min(1).max(MAX_STUDENTS_PER_ADD),
+  joinedOn: z.iso.date(),
+});
+
+export type RosterClashPreview = ClashReport & { sessionCount: number; timeZone: string };
+
+/**
+ * What adding would find (#604), nothing written: the clashes of the chosen students with their
+ * other classes. Same refusals as the add for a class or enrolment the user cannot see (`not_found`).
+ */
+export async function previewRosterClashes(tx: Tx, ctx: PermissionContext, raw: unknown): Promise<Result<RosterClashPreview>> {
+  authorize(ctx, "write", "classes", null, entity());
+  const parsed = previewSchema.safeParse(raw);
+  if (!parsed.success) return fail("validation.invalid");
+  const input = parsed.data;
+  const cls = await plannersClass(tx, ctx, input.classId, false);
+  if (!cls) return fail("not_found");
+  const ids = [...new Set(input.enrolmentIds.map((x) => x.toLowerCase()))];
+  const found = await tx
+    .select({ branchId: enrolment.branchId, studentId: enrolment.studentId })
+    .from(enrolment)
+    .where(and(eq(enrolment.tenantId, ctx.tenantId), inArray(enrolment.id, ids)));
+  if (found.length !== ids.length) return fail("not_found");
+  if (found.some((e) => e.branchId !== cls.branchId)) return fail("classes.student_other_branch");
+  const timeZone = await tenantTimeZone(tx, ctx.tenantId);
+  const proposal = await rosterClashProposal(tx, ctx, cls, found.map((e) => e.studentId), input.joinedOn);
+  if (!proposal) {
+    const s = await getTenantSettings(tx, ["schedule.travel_buffer_minutes", "schedule.clash_override_roles"]);
+    return ok({
+      clashes: [],
+      blocked: false,
+      needsOverride: false,
+      canOverride: (s["schedule.clash_override_roles"] as readonly string[]).includes(ctx.role),
+      travelBufferMinutes: s["schedule.travel_buffer_minutes"],
+      sessionCount: 0,
+      timeZone,
+    });
+  }
+  return ok({ ...(await checkClashes(tx, ctx, proposal.draft)), sessionCount: proposal.draft.sessions.length, timeZone });
+}
+
 export const addStudentsSchema = z.strictObject({
   classId: z.uuid(),
   enrolmentIds: z
@@ -289,6 +388,8 @@ export const addStudentsSchema = z.strictObject({
     .refine((xs) => new Set(xs.map((x) => x.toLowerCase())).size === xs.length, "duplicate"),
   joinedOn: z.iso.date(),
   reasonCode: z.enum(OVERRIDE_REASON_CODES).nullish(),
+  /** Why a student's clash with another class is passed (roles in `schedule.clash_override_roles` only). */
+  clashOverride: z.strictObject({ reasonCode: z.enum(CLASH_OVERRIDE_REASON_CODES) }).nullish(),
 });
 export type AddStudentsInput = z.input<typeof addStudentsSchema>;
 
@@ -362,6 +463,11 @@ export async function addStudentsToClass(deps: RosterDeps, ctx: PermissionContex
     });
   }
 
+  // #604: the students' other classes at the times of this class's sessions from the joined date.
+  const proposal = await rosterClashProposal(tx, ctx, cls, found.map((e) => e.studentId), input.joinedOn);
+  const gate = await gateClashes(tx, ctx, proposal, input.clashOverride);
+  if (gate.failure) return gate.failure;
+
   // enrolment_id is NULL only on trial places (0086); the regular places added here always have one.
   let inserted: { id: string; enrolmentId: string | null; studentId: string }[];
   try {
@@ -402,6 +508,7 @@ export async function addStudentsToClass(deps: RosterDeps, ctx: PermissionContex
       request: deps.request,
     });
   }
+  await auditClashOverride(tx, gate, { id: cls.id, branchId: cls.branchId }, "roster_added", deps.request);
   // #145: a student waiting for this class is placed now (same transaction; lock order: roster rows, then entries).
   await markWaitingPlaced(tx, ctx, {
     classId: cls.id,

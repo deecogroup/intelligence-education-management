@@ -14994,3 +14994,46 @@ runs it first and `REAPPLY_0117` (= `UP_0117` + `REAPPLY_0118`) re-applies it la
 older chain (`ROLLBACK_0116`, `ROLLBACK_0115`, ...) inherits it. Seed: one invited accountant
 login per tenant (no credential, one branch) with a delivered invitation and its minted
 (unusable) link.
+
+### Migrated: clash check when students are added to a class (issue #604, no schema change)
+
+`addStudentsToClass` (`src/features/classes/roster.ts`, #39) checks the chosen students' clashes with
+their other classes before it writes, with the engine of "Migrated: clash checks" (#100). Owner
+decision on the demo: option C, defaults row 419 (see rows 24, 222, 224, 259).
+
+- **What is checked.** The class's live sessions (not `cancelled`) whose local day is on or after
+  `joinedOn` (first 400), as `ClashDraft { branchId, sessions, maxStudents, studentIds, kinds:
+  ["student"], excludeSessionIds: <those sessions> }` with **no `classId`** (so the class's own roster
+  is not read; same shape as the move, #144). `excludeSessionIds` keeps a lead's one-day trial place in
+  this same class from clashing with it (as `bookTrial`). No session: no check (`proposal` null; `previewRosterClashes` answers `sessionCount: 0`).
+  Waiting-list entries are not part of it.
+- **Gate.** After the capacity decision and before the insert, `gateClashes(tx, ctx, proposal,
+  input.clashOverride)`: no override sent and a student clash: `classes.clashes` (details: clashes,
+  `canOverride`, `timeZone`; the dialog shows them in the shared clash panel); override sent by a role
+  outside `schedule.clash_override_roles`: `classes.clash_override_not_allowed`. Input gains
+  `clashOverride?: { reasonCode: ClashOverrideReasonCode } | null` (the roster's own capacity
+  `reasonCode` is separate and unchanged). All or none, as before.
+- **Audit.** After the `class.student_added` entries, `auditClashOverride(tx, gate, { id: classId,
+  branchId }, "roster_added", request)`: one `class.clash_overridden` (entity `class`; metadata as
+  #100: `reasonCode`, `via: "roster_added"`, `kinds: ["student"]`, `clashCount`, `studentIds`,
+  first and last instant). `CLASH_OVERRIDE_VIA` (TypeScript only, `src/lib/audit/actions.ts`) gains
+  `roster_added`; the audit action list in the database is unchanged.
+- **Preview.** `previewRosterClashes(tx, ctx, { classId, enrolmentIds (1-50), joinedOn })` returns
+  `ClashReport & { sessionCount, timeZone }`, read only, called (debounced) by the dialog through
+  `previewRosterClashesAction`. Same visibility as the add: a class or enrolment of another center or
+  of a branch the user lacks is `not_found`; an enrolment of another branch of the class is
+  `classes.student_other_branch`; accountant, HR and teacher are refused (403, audited).
+- **Screens.** The shared panel (`ClashPanel`, `context="roster"`) uses
+  `classes.clash.rosterManagerOnly`, `rosterOverrideIntro`, `rosterReason` and `rosterReasonRequired`
+  ("xếp lớp" instead of "lưu lớp"). Sales: the add button is off. A role in the setting: picks a reason
+  (required), then adds. No reason chip on the roster row.
+- **Other callers.** Every caller of `addStudentsToClass` gets the check: the placement after a
+  transfer (`transfer-dialog.tsx`) and "Xếp lớp" / "Xếp lớp tất cả" (`next-level-tab.tsx`) send no
+  override. On `classes.clashes` they show `RosterClashNotice` (`classes.rosterClash`): it names each
+  clashing student (all of them for "Xếp lớp tất cả", which stays all or none) and links to the class's
+  `?tab=roster`, where a manager gives the reason in the add dialog.
+- **Known limit.** The add locks only the target class row. Two simultaneous adds of one student to two
+  overlapping classes (two enrolments) can both pass; the move has the same limit.
+- **Tests.** `tests/db/class-roster-clash.test.ts`, `tests/e2e/class-roster-clash.spec.ts`,
+  `src/app/staff/classes/[classId]/roster-clash-notice.test.tsx`,
+  `src/app/staff/classes/clash-panel.test.tsx`.

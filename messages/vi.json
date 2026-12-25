@@ -2125,6 +2125,10 @@
   },
   "classes": {
     "title": "Lớp học",
+    "rosterClash": {
+      "message": "Không xếp được vì học viên bị trùng lịch học với lớp khác: {names}. Vui lòng nhờ quản lý chi nhánh xếp học viên ở tab Danh sách lớp, nơi chọn được lý do.",
+      "link": "Mở Danh sách lớp"
+    },
     "intro": "Lớp học của từng chi nhánh: khóa học, giáo viên, phòng học, lịch học hằng tuần và sĩ số.",
     "introTeacher": "Các lớp bạn được phân công dạy.",
     "add": "Thêm lớp học",
@@ -2299,6 +2303,10 @@
       "reason": "Lý do vẫn lưu lớp",
       "reasonPlaceholder": "Chọn lý do",
       "reasonRequired": "Vui lòng chọn lý do để lưu lớp.",
+      "rosterOverrideIntro": "Học viên bị trùng lịch học. Quản lý chi nhánh hoặc chủ trung tâm chọn lý do để vẫn xếp lớp.",
+      "rosterManagerOnly": "Học viên bị trùng lịch học. Vui lòng nhờ quản lý chi nhánh hoặc chủ trung tâm xếp lớp này.",
+      "rosterReason": "Lý do vẫn xếp lớp",
+      "rosterReasonRequired": "Vui lòng chọn lý do để xếp lớp.",
       "reasons": {
         "teacher_agreed": "Giáo viên đồng ý",
         "family_agreed": "Phụ huynh đồng ý",

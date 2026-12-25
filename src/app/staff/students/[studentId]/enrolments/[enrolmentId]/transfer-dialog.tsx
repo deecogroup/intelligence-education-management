@@ -27,6 +27,7 @@ import type { AppError, Result } from "@/lib/errors";
 import { formatVnd, parseVnd } from "@/lib/format/money";
 import { transferBalances } from "@/modules/records/transfer-balances";
 import type { TransferSuggestion } from "@/modules/records/transfers";
+import { RosterClashNotice, clashingStudents } from "../../../../classes/[classId]/roster-clash-notice";
 import { addStudentsToClassAction } from "../../../../classes/[classId]/actions";
 import { placementClassesAction, refreshStudentPagesAction, transferEnrolmentAction, transferProposalAction } from "../../../actions";
 import { messageValues } from "../../../payment-fields";
@@ -586,7 +587,9 @@ function TransferDoneView({ done, studentId, onClose }: { done: TransferDone; st
               </Button>
             </>
           )}
-          {error ? (
+          {error && error.code === "classes.clashes" && chosen && clashingStudents(error).length > 0 ? (
+            <RosterClashNotice classId={chosen.id} names={clashingStudents(error)} testId="transfer-placement-clash" />
+          ) : error ? (
             <p className="text-sm text-destructive" role="alert" data-testid="transfer-placement-error">
               {te(error.code as never, messageValues(error.meta) as never)}
             </p>

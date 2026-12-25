@@ -9,8 +9,10 @@ import { withTenant } from "@/db";
 import {
   addStudentsToClass,
   listRosterCandidates,
+  previewRosterClashes,
   removeStudentFromClass,
   type RosterCandidate,
+  type RosterClashPreview,
   type StudentsAdded,
 } from "@/features/classes/roster";
 import { listMoveTargets, moveStudentToClass, previewStudentMove, type MovePreview, type MoveTarget, type StudentMoved } from "@/features/classes/move";
@@ -43,6 +45,14 @@ export async function searchRosterCandidatesAction(input: unknown): Promise<Resu
   return handleStaffAction(async () => {
     const session = await requireStaff();
     return withTenant(session.ctx, (tx) => listRosterCandidates(tx, session, input));
+  });
+}
+
+/** The add dialog's clash check (read only, #604): what the add would find for the chosen students. */
+export async function previewRosterClashesAction(input: unknown): Promise<Result<RosterClashPreview>> {
+  return handleStaffAction(async () => {
+    const session = await requireStaff();
+    return withTenant(session.ctx, (tx) => previewRosterClashes(tx, session, input));
   });
 }
 
