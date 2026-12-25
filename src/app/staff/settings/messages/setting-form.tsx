@@ -10,7 +10,6 @@ import type { AppError } from "@/lib/errors";
 import { saveMessageSettingAction } from "./actions";
 import { nativeSelect } from "@/components/ui/native-select";
 
-
 /**
  * Sending mode and on/off of one message type (issue #130 AC3). Saves with the version it loaded
  * (a stale form is refused); a change applies to messages created from then on.

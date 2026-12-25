@@ -28,7 +28,6 @@ export default function PauseReturnsPage({ searchParams }: PageProps<"/staff/tui
   );
 }
 
-
 async function PauseReturnsContent({ searchParams }: Pick<PageProps<"/staff/tuition/pause-returns">, "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("pauseReturns");

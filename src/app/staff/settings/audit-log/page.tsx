@@ -29,7 +29,6 @@ export default function AuditLogPage({ searchParams }: PageProps<"/staff/setting
   );
 }
 
-
 async function AuditLogPageContent({ searchParams }: Pick<PageProps<"/staff/settings/audit-log">, "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("auditLog");

@@ -36,7 +36,6 @@ export default function LeadsPage({ searchParams }: PageProps<"/staff/leads">) {
   );
 }
 
-
 type T = Awaited<ReturnType<typeof getTranslations<"leads">>>;
 
 async function LeadsPageContent({ searchParams }: Pick<PageProps<"/staff/leads">, "searchParams">) {

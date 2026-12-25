@@ -30,7 +30,6 @@ export default function ApprovalPage({ searchParams }: PageProps<"/staff/message
   );
 }
 
-
 async function ApprovalPageContent({ searchParams }: Pick<PageProps<"/staff/messages/approval">, "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("messageApproval");

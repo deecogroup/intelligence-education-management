@@ -16,8 +16,6 @@ import { nativeSelect } from "@/components/ui/native-select";
 
 // Move a lead (issue #108 AC3): stage, a reason when lost, a note for the history and a next
 // follow-up date. "Enrolled" is not offered: an enrolment moves the lead there by itself.
-
-
 export function MoveLeadDialog({
   studentId,
   studentName,

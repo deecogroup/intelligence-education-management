@@ -29,7 +29,6 @@ export default function TuitionTasksPage({ searchParams }: PageProps<"/staff/tui
   );
 }
 
-
 async function TasksContent({ searchParams }: Pick<PageProps<"/staff/tuition/tasks">, "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("followUpTasks");

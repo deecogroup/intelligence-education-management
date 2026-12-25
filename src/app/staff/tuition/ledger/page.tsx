@@ -39,7 +39,6 @@ export default function TuitionLedgerPage({ searchParams }: PageProps<"/staff/tu
   );
 }
 
-
 async function TuitionLedgerContent({ searchParams }: Pick<PageProps<"/staff/tuition/ledger">, "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("tuitionLedger");

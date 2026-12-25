@@ -32,7 +32,6 @@ export default function RenewalsPage({ searchParams }: PageProps<"/staff/renewal
   );
 }
 
-
 async function RenewalsPageContent({ searchParams }: Pick<PageProps<"/staff/renewals">, "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("renewals");

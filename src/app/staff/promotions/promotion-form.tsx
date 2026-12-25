@@ -15,7 +15,6 @@ import { createPromotionAction, updatePromotionAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
 import { nativeSelect } from "@/components/ui/native-select";
 
-
 function draftOf(p: PromotionItem): PromotionDraft {
   return {
     name: p.name,

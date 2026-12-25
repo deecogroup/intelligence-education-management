@@ -30,7 +30,6 @@ export default function OverduePage({ searchParams }: PageProps<"/staff/tuition/
   );
 }
 
-
 async function OverdueContent({ searchParams }: Pick<PageProps<"/staff/tuition/overdue">, "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("overdueList");

@@ -17,6 +17,7 @@ import {
   sessionStatusOf,
   type RosterFixture,
 } from "./db";
+import { startedTodayAt } from "./local-date";
 import { signIn } from "./sign-in";
 import { isoToDmy } from "./date-fields";
 
@@ -69,9 +70,7 @@ test.afterAll(async () => {
 });
 
 /** A fixture class of teacher 1 at branch 1 with one session starting `minutes` from now. */
-async function sessionFixture(minutes: number, label: string) {
-  const now = new Date();
-  const startsAt = new Date(now.getTime() + minutes * 60_000);
+async function sessionFixture(minutes: number, label: string, startsAt = new Date(Date.now() + minutes * 60_000)) {
   const code = `E2E-AT-${label}-${Date.now().toString(36)}`.slice(0, 30);
   const f = await insertTimetableFixture(SEED.A, {
     code,
@@ -324,7 +323,8 @@ test("desktop: the accountant sees the saved attendance read-only on the class d
 
 test("tablet and desktop: a row with a trial, make-up or announced-absence tag keeps the name and tags clear of the status buttons", async ({ page, baseURL }, info) => {
   test.skip(!isDesktop(info), "checked at 768 px and 1280 px in the desktop project");
-  const f = await sessionFixture(-20, "G");
+  // 20 minutes ago, kept on the center's current day: just after local midnight the absence form refuses yesterday.
+  const f = await sessionFixture(-20, "G", startedTodayAt(20));
   const [an, binh, chi] = f.students;
   await setPlaceTag(SEED.A, { classId: f.classId, studentId: an.id, sessionId: f.sessionId, tag: "trial" });
   await setPlaceTag(SEED.A, { classId: f.classId, studentId: binh.id, sessionId: f.sessionId, tag: "makeup" });

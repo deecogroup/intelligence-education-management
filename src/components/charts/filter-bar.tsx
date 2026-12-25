@@ -156,7 +156,7 @@ export function FilterBar({
               </select>
             </>
           ) : null}
-          <button type="submit" className="inline-flex h-touch items-center rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:h-9">
+          <button type="submit" className="inline-flex h-touch items-center rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:h-9 pointer-coarse:h-touch">
             {applyLabel}
           </button>
         </form>

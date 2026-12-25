@@ -32,7 +32,6 @@ export default function StudentsPage({ searchParams }: PageProps<"/staff/student
   );
 }
 
-
 async function StudentsPageContent({ searchParams }: Pick<PageProps<"/staff/students">, "searchParams">) {
   const session = await requireStaff();
   const t = await getTranslations("students");

@@ -15,8 +15,6 @@ import { nativeSelect } from "@/components/ui/native-select";
 // Assign a lead (issue #109 AC3): the owner and branch managers pick a salesperson eligible at
 // the lead's branch, "Auto (round-robin)" (only in round-robin mode) or "Unassign", with an
 // optional note for the history. Sales get a "Take" button on unassigned leads only (AC6).
-
-
 export type AssignLeadProps = {
   studentId: string;
   studentName: string;

@@ -27,7 +27,6 @@ type Dialogs =
   | { kind: "reactivate"; user: UserItem }
   | null;
 
-
 const STATUS_VARIANT = { invited: "warning", active: "success", disabled: "secondary" } as const;
 
 async function call<T>(fn: () => Promise<Result<T>>): Promise<Result<T>> {

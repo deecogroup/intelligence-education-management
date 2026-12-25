@@ -15,7 +15,6 @@ import type { AppError, ErrorCode, Result } from "@/lib/errors";
 import { createVouchersAction } from "../voucher-actions";
 import { nativeSelect } from "@/components/ui/native-select";
 
-
 /**
  * The voucher form (AC1): one or many codes (typed, or random with an optional prefix), an amount or a percent,
  * a required expiry and a usage limit (default 1). The owner only; the server checks everything again.

@@ -11,7 +11,6 @@ import type { AppError, Result } from "@/lib/errors";
 import { buildStatementsAction } from "./actions";
 import { nativeSelect } from "@/components/ui/native-select";
 
-
 // "Tạo bảng hoa hồng" (issue #153): confirm, then build or rebuild the month's drafts of one branch.
 // The server checks the role, the branch, the month and the "earlier draft" and "skipped month"
 // rules again (the skipped month comes back in error.meta as { month, year }).
