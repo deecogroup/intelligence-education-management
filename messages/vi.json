@@ -3934,8 +3934,8 @@
         "help": "Tắt nếu trung tâm không cho học viên tiềm năng học thử; hai giai đoạn này sẽ không hiện trong quy trình tư vấn."
       },
       "trial_cancelled_follow_up": {
-        "label": "Nhắc liên hệ khi trung tâm hủy buổi học thử",
-        "help": "Khi trung tâm hủy buổi học thử hoặc dời sang ngày khác, ngày liên hệ tiếp theo của học viên tiềm năng được đặt là hôm nay để người phụ trách gọi lại cho gia đình. Giai đoạn tư vấn không đổi, không có tin nhắn nào được gửi."
+        "label": "Nhắc liên hệ khi buổi học thử bị hủy hoặc dời ngày",
+        "help": "Khi trung tâm hủy buổi học thử hoặc dời sang ngày khác, học viên tiềm năng được đưa vào danh sách cần liên hệ hôm nay; ngày liên hệ đã quá hạn thì giữ nguyên. Giai đoạn tư vấn không đổi, gia đình không nhận tin nhắn."
       },
       "assignment_mode": {
         "label": "Phân công người phụ trách học viên tiềm năng mới",
