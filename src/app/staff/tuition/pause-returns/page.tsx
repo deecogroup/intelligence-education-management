@@ -59,7 +59,15 @@ async function PauseReturnsContent({ searchParams }: Pick<PageProps<"/staff/tuit
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       {heading}
-      <p className="text-sm text-muted-foreground">{t("intro", { back: RETURNS_DAYS_BACK, ahead: RETURNS_DAYS_AHEAD })}</p>
+      <details className="group text-sm text-muted-foreground" data-testid="pause-returns-help">
+        <summary className="inline-flex min-h-touch cursor-pointer items-center gap-1 rounded-md text-primary-text underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8">
+          <span aria-hidden className="inline-flex size-4 items-center justify-center rounded-full border border-current text-[10px] leading-none font-semibold">
+            i
+          </span>
+          {t("help")}
+        </summary>
+        <p className="pt-1">{t("intro", { back: RETURNS_DAYS_BACK, ahead: RETURNS_DAYS_AHEAD })}</p>
+      </details>
       {showBranch ? (
         <form method="get" action="/staff/tuition/pause-returns" role="search" aria-label={t("filters.label")} className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="pause-returns-filters">
           <div className="col-span-2 flex flex-col gap-1.5 lg:col-span-1">

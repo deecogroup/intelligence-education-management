@@ -99,7 +99,8 @@ export function PeriodList({ periods }: { periods: PayrollPeriodItem[] }) {
                     {p.canDelete && (
                       <Button type="button" variant="outline" size="sm" className={ROW_BUTTON} aria-label={t("deleteLabel", { period: range })} onClick={() => setDeleting(p)} data-testid="period-delete">
                         <Trash2Icon aria-hidden />
-                        {t("delete")}
+                        <span className="md:hidden">{t("deleteShort")}</span>
+                        <span className="hidden md:inline">{t("delete")}</span>
                       </Button>
                     )}
                   </div>
