@@ -7014,7 +7014,7 @@
       },
       "kindHints": {
         "standard": "Nhân viên tự chọn khi ghi danh.",
-        "sibling": "Tự áp dụng cho học viên có anh/chị/em đang học (kể cả ở chi nhánh khác). Con đầu vẫn đóng học phí đầy đủ.",
+        "sibling": "Tự áp dụng cho học viên có anh/chị/em đang học (kể cả ở chi nhánh khác). Học viên ghi danh đầu tiên của gia đình đóng học phí đầy đủ; các học viên ghi danh sau được ưu đãi.",
         "early_renewal": "Tự áp dụng khi khóa hiện tại của học viên sắp kết thúc trong số ngày bên dưới."
       },
       "kindLocked": "Loại ưu đãi và số ngày chỉ đổi được khi ưu đãi còn là bản nháp.",
