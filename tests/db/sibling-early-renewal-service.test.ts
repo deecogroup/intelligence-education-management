@@ -17,6 +17,7 @@ import { createPromotion, updatePromotion } from "@/features/promotions/service"
 import { ForbiddenError } from "@/lib/permissions/map";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { endEnrolment } from "./end-enrolment";
+import { REAPPLY_0172, ROLLBACK_0172 } from "./rollback-0172";
 
 const [A] = SEED_TENANTS;
 const user = (role: StaffRole) => A.users.find((u) => u.role === role)!;
@@ -32,21 +33,24 @@ const COURSE = A.records.courses.find((c) => c.branchIds.includes(HOME) && c.bra
 const FEE = COURSE.feeVnd;
 
 let app: { db: Db; close: () => Promise<void> };
+let owner: { db: Db; close: () => Promise<void> };
 beforeAll(() => {
   app = createDb(process.env.DATABASE_URL!, { max: 2 });
+  owner = createDb(process.env.DATABASE_OWNER_URL!, { max: 1 });
 });
 afterAll(async () => {
   await app?.close();
+  await owner?.close();
 });
 class Rollback extends Error {}
-async function inRollback(role: StaffRole, fn: (tx: Tx) => Promise<void>): Promise<void> {
+async function inRollback(role: StaffRole, fn: (tx: Tx) => Promise<void>, via: "app" | "owner" = "app"): Promise<void> {
   await withTenant(
     ctx(role),
     async (tx) => {
       await fn(tx);
       throw new Rollback();
     },
-    app.db,
+    via === "owner" ? owner.db : app.db,
   ).catch((e) => {
     if (!(e instanceof Rollback)) throw e;
   });
@@ -66,11 +70,11 @@ async function guardianOf(tx: Tx, studentIds: string[]): Promise<void> {
   await tx.execute(sql`insert into guardian (id, tenant_id, full_name, phone) values (${g}, ${A.id}, 'Phụ huynh mẫu (FAKE)', ${"09" + String(Math.floor(Math.random() * 1e8)).padStart(8, "0")})`);
   for (const s of studentIds) await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship) values (${A.id}, ${s}, ${g}, 'mother')`);
 }
-async function activeEnrolment(tx: Tx, studentId: string, branchId: string, start: string, end: string | null = null): Promise<string> {
+async function activeEnrolment(tx: Tx, studentId: string, branchId: string, start: string, end: string | null = null, createdAt: string | null = null): Promise<string> {
   const [e] = await rows<{ id: string }>(
     tx,
-    sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date, sessions_purchased, status)
-        values (${A.id}, ${branchId}, ${studentId}, ${COURSE.id}, ${start}, ${end}, 24, 'active') returning id`,
+    sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date, sessions_purchased, status, created_at)
+        values (${A.id}, ${branchId}, ${studentId}, ${COURSE.id}, ${start}, ${end}, 24, 'active', coalesce(${createdAt}::timestamptz, now())) returning id`,
   );
   return e.id;
 }
@@ -217,6 +221,72 @@ describe("createEnrolment and describeDiscountLines", () => {
       const [d] = await describeDiscountLines(tx, [r.data.id]);
       expect(d).toMatchObject({ kind: "early_renewal", payBy: plusDays(today, 2), paidInFull: false });
     });
+  });
+});
+
+/** X enrolled first for a course starting later; Y (other branch) enrolled later for a course starting sooner. */
+async function enrolmentOrderPair(tx: Tx, xBranch = HOME, yBranch = OTHER) {
+  const x = await student(tx, xBranch, "Học viên X mẫu (FAKE)");
+  const y = await student(tx, yBranch, "Học viên Y mẫu (FAKE)");
+  await guardianOf(tx, [x, y]);
+  const ex = await activeEnrolment(tx, x, xBranch, "2026-09-01", null, "2026-05-01T03:00:00Z");
+  const ey = await activeEnrolment(tx, y, yBranch, "2026-06-01", null, "2026-05-10T03:00:00Z");
+  return { x, y, ex, ey };
+}
+
+describe("sibling discount follows the order of enrolment (migration 0172, #112 AC1)", () => {
+  it("quote: no automatic sibling discount for X (enrolled first, starts later), automatic for Y; Y's enrolment stores X's as the condition", async () => {
+    await inRollback("owner", async (tx) => {
+      const f = await enrolmentOrderPair(tx, OTHER, HOME);
+      const sib = await promotion(tx, "sibling");
+      const forX = await quotePrice({ tx }, ctx("owner"), { studentId: f.x, courseId: COURSE.id });
+      expect(forX.ok && forX.data.autoSelectedIds).toEqual([]);
+      expect(forX.ok && forX.data.quote!.discountVnd).toBe(0);
+      expect(forX.ok && forX.data.quote!.agreedPriceVnd).toBe(FEE);
+      expect(forX.ok && forX.data.conditions.sibling).toBeNull();
+      const forY = await quotePrice({ tx }, ctx("owner"), { studentId: f.y, courseId: COURSE.id });
+      expect(forY.ok && forY.data.autoSelectedIds).toEqual([sib]);
+      expect(forY.ok && forY.data.quote!.lines[0]).toMatchObject({ promotionId: sib, conditionEnrolmentId: f.ex });
+
+      // Y enrols through the service (Y studies at the sales user's branch).
+      await setRequestContext(tx, ctx("sales"));
+      const r = await enrol(tx, f.y, [sib], forY.ok ? forY.data.quote!.agreedPriceVnd : 0);
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      const [stored] = await rows<{ condition_enrolment_id: string }>(tx, sql`select condition_enrolment_id from enrolment_discount where enrolment_id = ${r.data.id}`);
+      expect(stored.condition_enrolment_id).toBe(f.ex);
+    });
+  });
+
+  it("recorded prices and discount lines stay as they were when 0172 is applied; a new quote follows the new rule", async () => {
+    await inRollback(
+      "owner",
+      async (tx) => {
+        const f = await enrolmentOrderPair(tx);
+        const sib = await promotion(tx, "sibling");
+        await tx.execute(sql.raw(ROLLBACK_0172));
+        // Old rule (course start first): Y ranks first, X is the second child and is offered the discount.
+        const old = await quotePrice({ tx }, ctx("owner"), { studentId: f.x, courseId: COURSE.id });
+        expect(old.ok && old.data.autoSelectedIds).toEqual([sib]);
+        const r = await createEnrolment({ tx }, ctx("owner"), { studentId: f.x, courseId: COURSE.id, startDate: ENROLMENT_START, salespersonUserId: user("sales").id, promotionIds: [sib], expectedAgreedPriceVnd: old.ok ? old.data.quote!.agreedPriceVnd : 0, overrideDuplicate: true });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        const recorded = async () => ({
+          price: await rows(tx, sql`select revision, list_price_vnd, agreed_price_vnd from enrolment_price where enrolment_id = ${r.data.id} order by revision`),
+          discount: await rows(tx, sql`select promotion_id, amount_vnd, condition_enrolment_id, pay_by, price_revision from enrolment_discount where enrolment_id = ${r.data.id} order by price_revision, promotion_id`),
+        });
+        const before = await recorded();
+        expect(before.discount).toHaveLength(1);
+        expect(before.discount[0]).toMatchObject({ promotion_id: sib, condition_enrolment_id: f.ey });
+
+        await tx.execute(sql.raw(REAPPLY_0172));
+        expect(await recorded()).toEqual(before);
+        const fresh = await quotePrice({ tx }, ctx("owner"), { studentId: f.x, courseId: COURSE.id });
+        expect(fresh.ok && fresh.data.autoSelectedIds).toEqual([]);
+        expect(fresh.ok && fresh.data.quote!.discountVnd).toBe(0);
+      },
+      "owner",
+    );
   });
 });
 

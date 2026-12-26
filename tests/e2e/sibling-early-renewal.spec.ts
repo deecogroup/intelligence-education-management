@@ -267,6 +267,36 @@ test("AC1, AC3, AC5: sales enrolling the second child sees the sibling discount 
   expect(await finalPrice(page)).toBe(FEE);
 });
 
+test("AC1: the sibling who enrolled first pays full price even though the course starts later; the other one gets the discount", async ({ page, baseURL }, info) => {
+  const r = await startRun(info);
+  // X enrolled first (May 1) for a course starting in September; Y enrolled later (May 10) for one starting in June.
+  const xName = `Em Đăng Ký Trước ${r.tag}`;
+  const yName = `Em Đăng Ký Sau ${r.tag}`;
+  const x = await insertBareStudent(A, { code: `X629-${r.tag}`.slice(0, 40), fullName: xName, branchId: HOME });
+  r.bareStudents.push(x);
+  const y = await insertBareStudent(A, { code: `Y629-${r.tag}`.slice(0, 40), fullName: yName, branchId: HOME });
+  r.bareStudents.push(y);
+  r.guardians.push(await addSharedGuardian(A, [x, y], { fullName: "Phụ Huynh Ưu Đãi (Mẫu)", phone: uniqueFakePhone() }));
+  await addEnrolmentTo(A, { studentId: x, branchId: HOME, courseId: HOME_COURSE.id, startDate: "2026-09-01", createdAt: "2026-05-01T03:00:00Z" });
+  await addEnrolmentTo(A, { studentId: y, branchId: HOME, courseId: HOME_COURSE.id, startDate: "2026-06-01", createdAt: "2026-05-10T03:00:00Z" });
+  const sib = await promo(r, "Anh chị em", { kind: "sibling", percentBp: 1000 });
+  await signIn(page, baseURL, CENTER_A.label, "sales");
+
+  await openEnrol(page, baseURL, x, r);
+  const forX = offer(page, sib.name);
+  await expect(forX).toBeVisible();
+  await expect(forX.getByRole("checkbox")).not.toBeChecked();
+  await expect(forX.getByRole("checkbox")).toBeDisabled();
+  expect(await finalPrice(page)).toBe(FEE);
+  await noOverflow(page);
+
+  await openEnrol(page, baseURL, y, r);
+  const forY = offer(page, sib.name);
+  await expect(forY.getByRole("checkbox")).toBeChecked();
+  expect(await finalPrice(page)).toBe(FEE - pct(1000));
+  await noOverflow(page);
+});
+
 test("AC1: the first child pays full; an elder at another branch hides the name from sales but not from the owner", async ({ page, browser, baseURL }, info) => {
   const r = await startRun(info);
   const f = await family(r, OTHER);
