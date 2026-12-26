@@ -8370,8 +8370,8 @@ family **to enrol** pays full price. `0138` ranked by course start date first.
   renewal reminder offer (`0139`) and `enrolment_discount_guard` (`0151`), so quote and guard agree.
 - **Unchanged:** only enrolments with status `active` count (ended ones do not; what an ended course means
   is still open in row 335). A pause (`pause` row) leaves the status `active`, so a paused enrolment
-  counts, as under `0138`; row 335 says it should not (open). Siblings at every branch count (row 336), the enrolment being priced is
-  excluded, early renewal. Recorded prices and discount lines are never re-ranked: `0172` writes no data
+  counts, as under `0138`; the owner confirmed on 2026-12-26 that a paused enrolment counts (row 335).
+  Siblings at every branch count (row 336), the enrolment being priced is excluded, early renewal. Recorded prices and discount lines are never re-ranked: `0172` writes no data
   and a line copied to a later price revision is only compared with the previous revision.
 
 Rollback restores `0138`'s function and never refuses. In tests `ROLLBACK_0172` / `REAPPLY_0172` are in
