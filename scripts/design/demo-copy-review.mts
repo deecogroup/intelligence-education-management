@@ -4,7 +4,7 @@
 // after) plus scripts/design/demo/copy-review-188.rows.json (slice and reason per row). The approved changes are now in
 // messages/vi.json (PR #609); the page keeps the list as a record. Questions 1 to 4 are answered (option A chosen) and recorded in the copy guidelines and glossary; only the 89 strings listed here are applied
 // in the app. The app-wide pass (required-field asterisks, "Hãy" in blocking errors, other leftovers) is round 2 (#616), applied too.
-// Question 5 is still open and its string (promotions.form.kindHints.sibling) is unchanged in the app and is not in the table. Page chrome is Vietnamese and lives in COPY; the
+// Question 5 is answered (the first student of the family to enrol pays full price) and its string (promotions.form.kindHints.sibling) is already reworded in the app; it is not in the table. Page chrome is Vietnamese and lives in COPY; the
 // reasons are the reviewer's notes in English and are marked lang="en".
 //
 //   node scripts/design/demo-copy-review.mts --out=<dir> [--base=/repo-name]
@@ -32,7 +32,7 @@ const P2: { groups: P2Group[]; codeChanges: P2Code[]; docRows: P2Doc[] } = JSON.
 
 const COPY = {
   title: "Rà soát cách dùng từ (#188): trước và sau",
-  strip: "Các thay đổi này đã được duyệt và đã có trong ứng dụng. Riêng câu hỏi 5 (gợi ý giảm giá anh chị em) còn mở, chữ trong ứng dụng chưa đổi.",
+  strip: "Các thay đổi này đã được duyệt và đã có trong ứng dụng. Câu hỏi 5 (gợi ý giảm giá anh chị em) cũng đã được trả lời và đã sửa trong ứng dụng.",
   back: "Về trang chọn vai trò",
   intro: "Các thay đổi chữ tiếng Việt dưới đây đã được duyệt và đã có trong ứng dụng. Trang này giữ lại danh sách trước và sau để tra cứu: khóa i18n, chữ cũ, chữ mới và lý do.",
   summary: (strings: number, rows: number) => `${strings} câu đã sửa, gộp thành ${rows} dòng (các dòng dùng chung một quy tắc được gộp lại và liệt kê đủ từng khóa).`,
@@ -49,10 +49,10 @@ const COPY = {
   sliceIds: ["Chung", "A", "B", "C", "D"],
   strings: "câu",
   openTitle: "Câu hỏi và trả lời",
-  openIntro: "Câu hỏi 1 đến 4 đã được trả lời (chọn Lựa chọn A) và đã ghi vào hướng dẫn viết và bảng thuật ngữ. Chỉ các câu trong danh sách trên đã được sửa trong ứng dụng; các câu khác chưa được sửa hết theo lựa chọn này. Câu hỏi 5 vẫn còn mở: chữ trong ứng dụng chưa đổi, và câu này chỉ nằm ở đây, không có trong danh sách trước và sau. Câu liên quan sẽ được sửa sau khi có câu trả lời.",
-  openNoChange: "Còn mở. Chưa thay đổi gì trong ứng dụng.",
+  openIntro: "Câu hỏi 1 đến 4 đã được trả lời (chọn Lựa chọn A) và đã ghi vào hướng dẫn viết và bảng thuật ngữ. Chỉ các câu trong danh sách trên đã được sửa trong ứng dụng; các câu khác chưa được sửa hết theo lựa chọn này. Câu hỏi 5 đã được trả lời (chọn: học viên đăng ký đầu tiên của gia đình) và chữ trong ứng dụng đã đổi; câu này chỉ nằm ở đây, không có trong danh sách trước và sau.",
+  openNoChange: "Đã trả lời: chọn: học viên đăng ký đầu tiên của gia đình. Chữ trong ứng dụng đã được sửa theo câu trả lời.",
   answered: "Đã trả lời: chọn Lựa chọn A, đã ghi vào hướng dẫn viết và bảng thuật ngữ. Các câu khác trong ứng dụng chưa được sửa hết theo lựa chọn này.",
-  q5Current: "Chữ hiện tại trong ứng dụng (chưa đổi, chưa có chữ mới):",
+  q5Current: "Chữ hiện tại trong ứng dụng (đã sửa):",
   open: [
     {
       q: "1. “Bạn” và “của tôi” trên màn hình giáo viên và màn hình tự phục vụ của nhân viên",
@@ -76,7 +76,7 @@ const COPY = {
     },
     {
       q: "5. Câu hỏi nghiệp vụ: giảm giá cho anh chị em",
-      body: "Khóa i18n promotions.form.kindHints.sibling không nằm trong bảng. Câu hiện tại nói “Con đầu vẫn đóng học phí đầy đủ”; chữ “con” cần bỏ (hướng dẫn viết không dùng “con” cho học viên), nhưng cần xác nhận ý nghĩa thực tế: người đóng đủ học phí là học viên đăng ký trước, hay là người anh/chị lớn nhất? Chữ mới sẽ viết theo câu trả lời.",
+      body: "Khóa i18n promotions.form.kindHints.sibling không nằm trong bảng. Câu cũ nói “Con đầu vẫn đóng học phí đầy đủ”; chữ “con” đã bỏ (hướng dẫn viết không dùng “con” cho học viên). Câu hỏi là người đóng đủ học phí là học viên đăng ký trước, hay là người anh/chị lớn nhất? Chủ trung tâm đã trả lời: học viên đăng ký đầu tiên của gia đình.",
       key: "promotions.form.kindHints.sibling",
       options: ["Học viên đăng ký đầu tiên của gia đình.", "Học viên lớn tuổi nhất của gia đình."],
     },
@@ -84,10 +84,10 @@ const COPY = {
   optionLabel: "Lựa chọn",
   p2: {
     jump: "Đợt 2 (#616): đã áp dụng",
-    strip: "Đợt 2 (#616) ở cuối trang: các thay đổi này đã được chủ trung tâm duyệt và đã có trong ứng dụng. Câu hỏi 5 (gợi ý giảm giá anh chị em) vẫn còn mở.",
+    strip: "Đợt 2 (#616) ở cuối trang: các thay đổi này đã được chủ trung tâm duyệt và đã có trong ứng dụng. Câu hỏi 5 (gợi ý giảm giá anh chị em) đã được trả lời và sửa riêng.",
     title: "Đợt 2 (#616): đã áp dụng",
-    applied: "Các dòng dưới đây đã được chủ trung tâm duyệt và đã có trong ứng dụng (messages/vi.json). Câu hỏi 5 (gợi ý giảm giá anh chị em) vẫn còn mở: chữ trong ứng dụng chưa đổi và không nằm trong đợt này.",
-    summary: (strings: number, rows: number, docs: number, code: number) => `${strings} câu đã sửa trong ứng dụng, gộp thành ${rows} dòng; ${code} chỗ đã sửa trong mã nguồn (không phải chữ); ${docs} dòng tài liệu và bản demo (không phải chữ hiển thị trong ứng dụng). Câu hỏi 5 (gợi ý giảm giá anh chị em) vẫn còn mở và không nằm trong đợt này.`,
+    applied: "Các dòng dưới đây đã được chủ trung tâm duyệt và đã có trong ứng dụng (messages/vi.json). Câu hỏi 5 (gợi ý giảm giá anh chị em) đã được trả lời và sửa riêng, không nằm trong đợt này.",
+    summary: (strings: number, rows: number, docs: number, code: number) => `${strings} câu đã sửa trong ứng dụng, gộp thành ${rows} dòng; ${code} chỗ đã sửa trong mã nguồn (không phải chữ); ${docs} dòng tài liệu và bản demo (không phải chữ hiển thị trong ứng dụng). Câu hỏi 5 (gợi ý giảm giá anh chị em) đã được trả lời và sửa riêng, không nằm trong đợt này.`,
     after: "Sau (đã áp dụng)",
     rowPrefix: "Đợt 2",
     codeTitle: "Đã sửa trong mã nguồn: dấu * do mã nguồn tạo ra",
@@ -98,9 +98,9 @@ const COPY = {
     docCols: { file: "Tệp", where: "Vị trí", before: "Trước", after: "Sau (đã áp dụng)", reason: "Lý do" },
     docsLabel: "Dòng tài liệu",
     codeLabel: "Chỗ đã sửa trong mã nguồn",
-    foot2: "Đợt 2 đã được áp dụng, trừ câu hỏi 5.",
+    foot2: "Đợt 2 đã được áp dụng.",
   },
-  foot: "Dữ liệu mẫu, không lưu. Chữ trong ứng dụng thật nằm ở messages/vi.json; các thay đổi đã duyệt đã có ở đó, trừ câu hỏi 5.",
+  foot: "Dữ liệu mẫu, không lưu. Chữ trong ứng dụng thật nằm ở messages/vi.json; các thay đổi đã duyệt đã có ở đó, kể cả câu hỏi 5.",
 };
 
 // `@` is written as an entity so a sample address in a string is not mistaken for a real one by the demo's safety scan.
