@@ -40,10 +40,10 @@ describe("copy review demo page (#188)", () => {
     expect(html.slice(0, cut)).not.toContain(SIBLING);
     const open = html.slice(cut);
     expect(open.split(SIBLING).length - 1).toBe(1); // named once, in question 5
-    expect(open).toContain("Học viên đăng ký đầu tiên của gia đình đóng học phí đầy đủ; các học viên đăng ký sau được ưu đãi"); // current app text, shown under the question
-    expect(open).toContain("chọn: học viên đăng ký đầu tiên của gia đình");
+    expect(open).toContain("Học viên ghi danh đầu tiên của gia đình đóng học phí đầy đủ; các học viên ghi danh sau được ưu đãi"); // current app text, shown under the question
+    expect(open).toContain("học viên ghi danh đầu tiên của gia đình");
     expect(open).not.toContain("Chữ hiện tại trong ứng dụng (chưa đổi");
-    expect(viGet(SIBLING)).toContain("Học viên đăng ký đầu tiên của gia đình đóng học phí đầy đủ");
+    expect(viGet(SIBLING)).toContain("Học viên ghi danh đầu tiên của gia đình đóng học phí đầy đủ");
     expect(viGet(SIBLING)).not.toContain("Con đầu");
   });
 
@@ -67,9 +67,9 @@ describe("copy review demo page (#188)", () => {
     const open = html.slice(html.indexOf('id="open"'));
     expect(open).toContain("Câu hỏi và trả lời");
     expect(open.match(/Đã trả lời: chọn Lựa chọn A, đã ghi vào hướng dẫn viết và bảng thuật ngữ\. Các câu khác trong ứng dụng chưa được sửa hết/g)?.length).toBe(4);
-    expect(open.match(/Đã trả lời: chọn: học viên đăng ký đầu tiên của gia đình\./g)?.length).toBe(1);
+    expect(open.match(/Đã trả lời: học viên ghi danh đầu tiên của gia đình\./g)?.length).toBe(1);
     const q5 = open.slice(open.indexOf("5. Câu hỏi nghiệp vụ"));
-    expect(q5).toContain("Đã trả lời: chọn: học viên đăng ký đầu tiên của gia đình.");
+    expect(q5).toContain("Đã trả lời: học viên ghi danh đầu tiên của gia đình.");
     expect(q5).not.toContain("Còn mở");
     expect(open).not.toContain("<ins>");
     expect(html.slice(0, html.indexOf('id="open"'))).not.toContain("Lựa chọn");

@@ -49,8 +49,8 @@ const COPY = {
   sliceIds: ["Chung", "A", "B", "C", "D"],
   strings: "câu",
   openTitle: "Câu hỏi và trả lời",
-  openIntro: "Câu hỏi 1 đến 4 đã được trả lời (chọn Lựa chọn A) và đã ghi vào hướng dẫn viết và bảng thuật ngữ. Chỉ các câu trong danh sách trên đã được sửa trong ứng dụng; các câu khác chưa được sửa hết theo lựa chọn này. Câu hỏi 5 đã được trả lời (chọn: học viên đăng ký đầu tiên của gia đình) và chữ trong ứng dụng đã đổi; câu này chỉ nằm ở đây, không có trong danh sách trước và sau.",
-  openNoChange: "Đã trả lời: chọn: học viên đăng ký đầu tiên của gia đình. Chữ trong ứng dụng đã được sửa theo câu trả lời.",
+  openIntro: "Câu hỏi 1 đến 4 đã được trả lời (chọn Lựa chọn A) và đã ghi vào hướng dẫn viết và bảng thuật ngữ. Chỉ các câu trong danh sách trên đã được sửa trong ứng dụng; các câu khác chưa được sửa hết theo lựa chọn này. Câu hỏi 5 đã được trả lời (học viên ghi danh đầu tiên của gia đình) và chữ trong ứng dụng đã đổi; câu này chỉ nằm ở đây, không có trong danh sách trước và sau.",
+  openNoChange: "Đã trả lời: học viên ghi danh đầu tiên của gia đình. Chữ trong ứng dụng đã được sửa theo câu trả lời.",
   answered: "Đã trả lời: chọn Lựa chọn A, đã ghi vào hướng dẫn viết và bảng thuật ngữ. Các câu khác trong ứng dụng chưa được sửa hết theo lựa chọn này.",
   q5Current: "Chữ hiện tại trong ứng dụng (đã sửa):",
   open: [
@@ -76,9 +76,9 @@ const COPY = {
     },
     {
       q: "5. Câu hỏi nghiệp vụ: giảm giá cho anh chị em",
-      body: "Khóa i18n promotions.form.kindHints.sibling không nằm trong bảng. Câu cũ nói “Con đầu vẫn đóng học phí đầy đủ”; chữ “con” đã bỏ (hướng dẫn viết không dùng “con” cho học viên). Câu hỏi là người đóng đủ học phí là học viên đăng ký trước, hay là người anh/chị lớn nhất? Chủ trung tâm đã trả lời: học viên đăng ký đầu tiên của gia đình.",
+      body: "Khóa i18n promotions.form.kindHints.sibling không nằm trong bảng. Câu cũ nói “Con đầu vẫn đóng học phí đầy đủ”; chữ “con” đã bỏ (hướng dẫn viết không dùng “con” cho học viên). Câu hỏi là người đóng đủ học phí là học viên ghi danh trước, hay là người anh/chị lớn nhất? Chủ trung tâm đã trả lời: học viên ghi danh đầu tiên của gia đình.",
       key: "promotions.form.kindHints.sibling",
-      options: ["Học viên đăng ký đầu tiên của gia đình.", "Học viên lớn tuổi nhất của gia đình."],
+      options: ["Học viên ghi danh đầu tiên của gia đình.", "Học viên lớn tuổi nhất của gia đình."],
     },
   ],
   optionLabel: "Lựa chọn",
