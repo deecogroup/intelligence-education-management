@@ -8355,6 +8355,28 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: sibling ranking by enrolment order (issue #112, `drizzle/0172_sibling_enrolment_order.sql`)
+
+Journal idx 137, tag `0172_sibling_enrolment_order` (`when` 1798640000000, after
+`0171_portal_request_limit`, idx 136; snapshot `0172_snapshot.json` chained after `0171_snapshot.json`,
+no table change). Defaults row 335: the owner answered (2026-12-26) that the first student of the
+family **to enrol** pays full price. `0138` ranked by course start date first.
+
+- **Only `app_promotion_conditions_core` changes** (same signature and grants). Rank of a student = the
+  first of their `active` enrolments by `(enrolled_at, start_date, created_at, id)`; `enrolled_at` =
+  `created_at` for a manual enrolment, and for an imported one (`source = 'import'`, where `created_at`
+  is the upload time) the earlier of `created_at` and the start of `start_date` in the center's zone.
+- **Callers follow without a change:** `app_promotion_conditions` (`quotePrice`, `createEnrolment`), the
+  renewal reminder offer (`0139`) and `enrolment_discount_guard` (`0151`), so quote and guard agree.
+- **Unchanged:** only enrolments with status `active` count (ended ones do not; what an ended course means
+  is still open in row 335). A pause (`pause` row) leaves the status `active`, so a paused enrolment
+  counts, as under `0138`; row 335 says it should not (open). Siblings at every branch count (row 336), the enrolment being priced is
+  excluded, early renewal. Recorded prices and discount lines are never re-ranked: `0172` writes no data
+  and a line copied to a later price revision is only compared with the previous revision.
+
+Rollback restores `0138`'s function and never refuses. In tests `ROLLBACK_0172` / `REAPPLY_0172` are in
+`tests/db/rollback-0172.ts`; `ROLLBACK_0171` runs `ROLLBACK_0172` first and `REAPPLY_0171` re-applies it last.
+
 ### Migrated: portal request limit (issue #591, `drizzle/0171_portal_request_limit.sql`)
 
 Journal idx 136, tag `0171_portal_request_limit` (`when` 1798560000000, after
@@ -8374,7 +8396,7 @@ ADR `0021`, defaults row 418.
   portal file needs its own class and limit (architect).
 
 Rollback deletes the families' counters and restores `0170`'s key and policies and `0129`'s list; it
-never refuses. In tests `ROLLBACK_0171` / `REAPPLY_0171` are in `tests/db/rollback-0171.ts`;
+never refuses. In tests `ROLLBACK_0171` (`ROLLBACK_0172` first) / `REAPPLY_0171` are in `tests/db/rollback-0171.ts`;
 `ROLLBACK_0170` runs `ROLLBACK_0171` first and `REAPPLY_0170` re-applies it last. Tests:
 `tests/db/user-request-limit.test.ts`.
 
@@ -12764,8 +12786,9 @@ the service, the two forms and the price-section reason.
   (siblings at other branches, row 336) and restores the caller's before returning (the import
   functions' pattern; a test checks the restore).
   - **Sibling** (row 335): a student sharing at least one guardian with this one, with an
-    `active` enrolment at any branch, that ranks before this student. Rank = the earliest active
-    enrolment's `(start_date, created_at, id)`, the enrolment being priced excluded; a student
+    `active` enrolment at any branch, that ranks before this student. Rank = the first active
+    enrolment's `(enrolled_at, start_date, created_at, id)` (since `0172`, enrolment order; `0138` had
+    `(start_date, created_at, id)`), the enrolment being priced excluded; a student
     with no other active enrolment ranks last. The earliest such sibling enrolment is returned.
     So the first child pays full, the second and later qualify, and the first child renewing
     does not become "second".

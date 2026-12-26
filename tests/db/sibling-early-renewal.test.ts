@@ -19,6 +19,8 @@ import { REAPPLY_0136, ROLLBACK_0136 } from "./rollback-0136";
 import { DOWN_0137, REAPPLY_0137, ROLLBACK_0137, UP_0137 } from "./rollback-0137";
 import { DOWN_0138, REAPPLY_0138, ROLLBACK_0138, UP_0138 } from "./rollback-0138";
 import { REAPPLY_0139, ROLLBACK_0139 } from "./rollback-0139";
+import { DOWN_0171, REAPPLY_0171, ROLLBACK_0171, UP_0171 } from "./rollback-0171";
+import { REAPPLY_0172, ROLLBACK_0172 } from "./rollback-0172";
 import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
@@ -34,23 +36,29 @@ const SESSIONS = A.records.courses.find((c) => c.billingUnit === "sessions" && c
 const MONTHS = A.records.courses.find((c) => c.billingUnit === "months")!;
 
 let app: { db: Db; close: () => Promise<void> };
+let owner: { db: Db; close: () => Promise<void> };
 beforeAll(() => {
   app = createDb(process.env.DATABASE_URL!, { max: 1 });
+  owner = createDb(process.env.DATABASE_OWNER_URL!, { max: 1 });
 });
 afterAll(async () => {
   await app?.close();
+  await owner?.close();
 });
 
 class Rollback extends Error {}
-async function inRollback<T>(c: RequestContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
+async function inRollback<T>(c: RequestContext, fn: (tx: Tx) => Promise<T>, via: "app" | "owner" = "app"): Promise<T> {
   let out: T | undefined;
   await withTenant(
     c,
     async (tx) => {
+      // Imported enrolments are written by the import job, not by the app role: as the owner with the
+      // enrolment guards off for this transaction (it is rolled back).
+      if (via === "owner") await tx.execute(sql`alter table enrolment disable trigger user`);
       out = await fn(tx);
       throw new Rollback();
     },
-    app.db,
+    via === "owner" ? owner.db : app.db,
   ).catch((e) => {
     if (!(e instanceof Rollback)) throw e;
   });
@@ -90,14 +98,14 @@ const link = (tx: Tx, studentId: string, guardianId: string) =>
   tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship) values (${A.id}, ${studentId}, ${guardianId}, 'mother')`);
 async function addEnrolment(
   tx: Tx,
-  o: { studentId: string; branchId: string; courseId?: string; start: string; end?: string | null; status?: string },
+  o: { studentId: string; branchId: string; courseId?: string; start: string; end?: string | null; status?: string; createdAt?: string; source?: "manual" | "import" },
 ): Promise<string> {
   const months = o.courseId === MONTHS.id;
   const [e] = await rows<{ id: string }>(
     tx,
-    sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date, sessions_purchased, status)
+    sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date, sessions_purchased, status, created_at, source)
         values (${A.id}, ${o.branchId}, ${o.studentId}, ${o.courseId ?? SESSIONS.id}, ${o.start}, ${o.end ?? null},
-                ${months ? null : 24}, ${o.status ?? "active"}) returning id`,
+                ${months ? null : 24}, ${o.status ?? "active"}, coalesce(${o.createdAt ?? null}::timestamptz, now()), ${o.source ?? "manual"}) returning id`,
   );
   return e.id;
 }
@@ -414,6 +422,137 @@ describe("reading the reason (AC5): tuition readers only", () => {
       return rows(tx, sql`select condition_enrolment_id, amount_vnd::int as amount_vnd from enrolment_discount where enrolment_id = ${e.id}`);
     });
     expect(r).toEqual([{ condition_enrolment_id: null, amount_vnd: 100_000 }]);
+  });
+});
+
+/** Two siblings: X (branch 1) and Y (branch 2) with a guardian in common, no enrolments yet. */
+async function pair(tx: Tx) {
+  const g = await addGuardian(tx);
+  const x = await addStudent(tx, B1);
+  const y = await addStudent(tx, B2);
+  await link(tx, x, g);
+  await link(tx, y, g);
+  return { x, y };
+}
+const siblingOf = async (tx: Tx, studentId: string) => (await conditions(tx, studentId))[0].sibling_enrolment_id;
+
+describe("sibling ranking by enrolment order (migration 0172, #112 AC1, row 335)", () => {
+  // X enrolled first (May 1) for a course starting late (Sep 1); Y enrolled later (May 10) for a course starting sooner (Jun 1).
+  const xFirst = async (tx: Tx) => {
+    const f = await pair(tx);
+    const ex = await addEnrolment(tx, { studentId: f.x, branchId: B1, start: "2026-09-01", createdAt: "2026-05-01T03:00:00Z" });
+    const ey = await addEnrolment(tx, { studentId: f.y, branchId: B2, start: "2026-06-01", createdAt: "2026-05-10T03:00:00Z" });
+    return { ...f, ex, ey };
+  };
+
+  it("the family member who enrolled first pays full price even if the course starts later, across branches; the discount guard agrees", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await xFirst(tx);
+      const x = await siblingOf(tx, f.x);
+      const y = await siblingOf(tx, f.y);
+      const promo = await promotion(tx, "sibling");
+      const newX = await priced(tx, f.x, B1, SESSIONS.feeVnd - 100_000);
+      const newY = await priced(tx, f.y, B2, SESSIONS.feeVnd - 100_000);
+      const refused = await fails(tx, line(B1, newX.id, promo, 100_000, f.ey));
+      await tx.execute(line(B2, newY.id, promo, 100_000, f.ex));
+      await commitChecks(tx);
+      return { f, x, y, refused };
+    });
+    expect(r.x).toBeNull();
+    expect(r.y).toBe(r.f.ex);
+    expect(r.refused).toMatchObject({ code: "23514", constraint: "enrolment_discount_condition_not_met" });
+  });
+
+  it("the same moment of enrolment: the earlier course start ranks first", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await pair(tx);
+      const ex = await addEnrolment(tx, { studentId: f.x, branchId: B1, start: "2026-09-01", createdAt: "2026-05-01T03:00:00Z" });
+      const ey = await addEnrolment(tx, { studentId: f.y, branchId: B2, start: "2026-06-01", createdAt: "2026-05-01T03:00:00Z" });
+      return { x: await siblingOf(tx, f.x), y: await siblingOf(tx, f.y), ex, ey };
+    });
+    expect(r.y).toBeNull();
+    expect(r.x).toBe(r.ey);
+  });
+
+  it("X's enrolment finished or cancelled: Y has no sibling and X enrolling again qualifies through Y (this part of defaults row 335 is still open)", async () => {
+    for (const status of ["finished", "cancelled"] as const) {
+      const r = await inRollback(staff("owner"), async (tx) => {
+        const f = await xFirst(tx);
+        await tx.execute(endEnrolment(f.ex, status));
+        return { f, x: await siblingOf(tx, f.x), y: await siblingOf(tx, f.y) };
+      });
+      expect(r.y, status).toBeNull();
+      expect(r.x, status).toBe(r.f.ey);
+    }
+  });
+
+  it("X's enrolment paused: today it still counts and ranks first (a pause leaves the status 'active'); whether it should is an open question in defaults row 335", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await xFirst(tx);
+      const t = await today(tx);
+      await tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason)
+        values (${A.id}, ${B1}, ${f.ex}, ${plusDays(t, -1)}, ${plusDays(t, 20)}, 'Việc gia đình (mẫu)')`);
+      return { f, x: await siblingOf(tx, f.x), y: await siblingOf(tx, f.y) };
+    });
+    // Asserts today's behaviour only; not a decision that a paused enrolment counts.
+    expect(r.x).toBeNull();
+    expect(r.y).toBe(r.f.ex);
+  });
+
+  it("imports: X older but uploaded later than Y's file: X still ranks first (the course start caps the enrolment moment)", async () => {
+    const r = await inRollback(
+      staff("owner"),
+      async (tx) => {
+        const f = await pair(tx);
+        // Y's file was uploaded first (May 1), X's file later (May 10); X's course started in January, Y's in March.
+        const ey = await addEnrolment(tx, { studentId: f.y, branchId: B2, start: "2026-03-01", createdAt: "2026-05-01T03:00:00Z", source: "import" });
+        const ex = await addEnrolment(tx, { studentId: f.x, branchId: B1, start: "2026-01-10", createdAt: "2026-05-10T03:00:00Z", source: "import" });
+        return { x: await siblingOf(tx, f.x), y: await siblingOf(tx, f.y), ex, ey };
+      },
+      "owner",
+    );
+    expect(r.x).toBeNull();
+    expect(r.y).toBe(r.ex);
+  });
+
+  it("an imported enrolment with an old start against one entered by hand before the upload: the imported one ranks first", async () => {
+    const r = await inRollback(
+      staff("owner"),
+      async (tx) => {
+        const f = await pair(tx);
+        const ey = await addEnrolment(tx, { studentId: f.y, branchId: B2, start: "2026-04-01", createdAt: "2026-05-01T03:00:00Z" });
+        const ex = await addEnrolment(tx, { studentId: f.x, branchId: B1, start: "2026-01-10", createdAt: "2026-05-10T03:00:00Z", source: "import" });
+        return { x: await siblingOf(tx, f.x), y: await siblingOf(tx, f.y), ex, ey };
+      },
+      "owner",
+    );
+    expect(r.x).toBeNull();
+    expect(r.y).toBe(r.ex);
+  });
+
+  it("rolling back 0172 restores the course-start ranking; re-applying it restores the enrolment order", async () => {
+    const r = await inRollback(
+      staff("owner"),
+      async (tx) => {
+        const f = await xFirst(tx);
+        const now = { x: await siblingOf(tx, f.x), y: await siblingOf(tx, f.y) };
+        await tx.execute(sql.raw(ROLLBACK_0172));
+        const old = { x: await siblingOf(tx, f.x), y: await siblingOf(tx, f.y) };
+        await tx.execute(sql.raw(REAPPLY_0172));
+        const back = { x: await siblingOf(tx, f.x), y: await siblingOf(tx, f.y) };
+        return { f, now, old, back };
+      },
+      "owner",
+    );
+    expect(r.now).toEqual({ x: null, y: r.f.ex });
+    // Old rule: Y's course starts first, so Y ranks first and X is the second child.
+    expect(r.old).toEqual({ x: r.f.ey, y: null });
+    expect(r.back).toEqual(r.now);
+  });
+
+  it("rollback chain: 0172 is the newest migration, 0171's chain runs it first and re-applies it last", () => {
+    expect(ROLLBACK_0171).toBe(`${ROLLBACK_0172}\n${DOWN_0171}`);
+    expect(REAPPLY_0171).toBe(`${UP_0171}\n${REAPPLY_0172}`);
   });
 });
 

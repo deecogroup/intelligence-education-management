@@ -4016,11 +4016,11 @@ export async function deleteBareStudent(t: SeedCenter, studentId: string | undef
 }
 
 /** An active enrolment of an existing student (no price), optionally with an end date; removed with deleteBareStudent. */
-export async function addEnrolmentTo(t: SeedCenter, input: { studentId: string; branchId: string; courseId: string; startDate: string; endDate?: string | null }): Promise<string> {
+export async function addEnrolmentTo(t: SeedCenter, input: { studentId: string; branchId: string; courseId: string; startDate: string; endDate?: string | null; createdAt?: string }): Promise<string> {
   return asOwner(t, async (tx) => {
     const [e] = (await tx.execute(
-      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date, source)
-          values (${t.id}, ${input.branchId}, ${input.studentId}, ${input.courseId}, ${input.startDate}::date, ${input.endDate ?? null}::date, 'manual') returning id`,
+      sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, end_date, source, created_at)
+          values (${t.id}, ${input.branchId}, ${input.studentId}, ${input.courseId}, ${input.startDate}::date, ${input.endDate ?? null}::date, 'manual', coalesce(${input.createdAt ?? null}::timestamptz, now())) returning id`,
     )) as unknown as { id: string }[];
     return e.id;
   });
