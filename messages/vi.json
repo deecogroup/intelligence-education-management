@@ -3900,7 +3900,7 @@
     "reports": {
       "teaching_margin_roles": {
         "label": "Ai xem chi phí và lãi gộp giảng dạy",
-        "help": "Trang Chi phí và lãi gộp cho thấy lương giáo viên, hoa hồng, giảm giá, thưởng giới thiệu, chi phí tin nhắn và lãi gộp giảng dạy. Chủ trung tâm luôn xem được. Chọn thêm những vai trò được xem trang này ở chi nhánh của mình. Nhân sự, tư vấn viên và giáo viên không bao giờ xem được."
+        "help": "Chủ trung tâm luôn xem được trang Chi phí và lãi gộp, nơi có lương giáo viên, hoa hồng, chi phí tin nhắn và lãi gộp giảng dạy. Chọn thêm vai trò được xem trang này ở chi nhánh của mình. Vai trò không được chọn sẽ không vào được trang, dù đã xem được lương hoặc hoa hồng ở nơi khác, vì các số đó cộng lại thành lãi gộp. Nhân sự, tư vấn viên và giáo viên không bao giờ xem được."
       }
     },
     "attendance": {

@@ -172,6 +172,16 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 161, path: "/design/161/overview-manager", role: "owner", viewport: "phone" },
   { issue: 161, path: "/design/161/overview-none", role: "owner", viewport: "desktop" },
   { issue: 161, path: "/design/161/bell", role: "owner", viewport: "phone" },
+  // #159 costs and teaching margin ("Chi phí và lãi gộp", ADR 0024): every page is responsive and meant to be looked at at 375 px and at 1280 px.
+  { issue: 159, path: "/design/159/owner", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/provisional", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/branch", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/negative", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/notes", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/empty", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/manager", role: "owner", viewport: "phone" },
+  { issue: 159, path: "/design/159/refused", role: "owner", viewport: "phone" },
+  { issue: 159, path: "/design/159/settings", role: "owner", viewport: "desktop" },
   // #414 pay and commission report, per-person panels: before, owner, owner with the table open, HR (pay only), branch manager.
   { issue: 414, path: "/design/414/before", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/owner", role: "owner", viewport: "desktop" },
