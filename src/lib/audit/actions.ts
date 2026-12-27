@@ -42,6 +42,12 @@ export const AUDIT_ACTIONS = [
    */
   "import.student_enrolled",
   /**
+   * A teacher import (#177) matched a row to an existing teacher and linked them to the job's
+   * branch. Entity = the teacher. Which branch, whether it and the login's access are new, and the
+   * names of the contact fields filled; never their values.
+   */
+  "import.teacher_linked",
+  /**
    * A committed import was undone as a whole (issue #31, defaults row 18): the records it
    * created were removed, filled fields cleared and changed statuses restored, in one
    * transaction with the job set to `undone`. Entity = the import job. Counts only.
@@ -1142,6 +1148,9 @@ export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
  * values; `phone` is the student's own phone.
  */
 export const IMPORT_FILLABLE_FIELDS = ["dateOfBirth", "school", "grade", "level", "learningGoal", "phone"] as const;
+
+/** Contact fields a teacher import may fill when empty (`import.teacher_linked` metadata.fields, #177). */
+export const IMPORT_TEACHER_FILLABLE_FIELDS = ["phone", "email"] as const;
 
 export type ImportFillableField = (typeof IMPORT_FILLABLE_FIELDS)[number];
 

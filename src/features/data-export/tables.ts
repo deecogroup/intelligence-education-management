@@ -157,6 +157,7 @@ export const DATA_EXPORT_TABLES = {
   teacher_availability: exportAll,
   teacher_branch: exportAll,
   teacher_busy_slot: { kind: "exclude", reason: "derived" },
+  teacher_contact: exportAll,
   tenant: exportAll,
   tenant_domain: { kind: "exclude", reason: "platform" },
   tenant_setting: exportAll,

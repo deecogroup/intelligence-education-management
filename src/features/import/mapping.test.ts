@@ -100,3 +100,34 @@ describe("field catalogue", () => {
     }
   });
 });
+
+describe("teachers, rooms and classes (#177)", () => {
+  it("suggests fields for a teacher file", () => {
+    expect(suggestMapping(["Họ và tên giáo viên", "SĐT", "Email", "Tên hiển thị", "Hình thức làm việc"], "teachers")).toEqual([
+      "teacherFullName",
+      "teacherPhone",
+      "teacherEmail",
+      "teacherDisplayName",
+      "employmentType",
+    ]);
+  });
+  it("suggests fields for a room file and needs name and capacity", () => {
+    const headers = ["Tên phòng", "Sức chứa", "Thiết bị"];
+    expect(suggestMapping(headers, "rooms")).toEqual(["roomName", "roomCapacity", "equipmentNote"]);
+    expect(checkMapping(headers, ["roomName", null, null], "rooms")).toEqual({ code: "missingRequired", fields: ["roomCapacity"] });
+    expect(checkMapping(headers, ["roomName", "roomCapacity", null], "rooms")).toBeNull();
+  });
+  it("suggests fields for a class file and needs code, course, start date and schedule", () => {
+    const headers = ["Mã lớp", "Tên lớp", "Khóa học", "Giáo viên", "Phòng", "Ngày khai giảng", "Lịch học", "Mã HV", "Họ và tên"];
+    const mapping = suggestMapping(headers, "classes");
+    expect(mapping).toEqual(["classCode", "className", "courseName", "teacherFullName", "roomName", "startDate", "scheduleText", "studentCode", "studentFullName"]);
+    expect(checkMapping(headers, mapping, "classes")).toBeNull();
+    expect(checkMapping(headers, ["classCode", null, null, null, null, null, null, null, null], "classes")).toEqual({
+      code: "missingRequired",
+      fields: ["courseName", "startDate", "scheduleText"],
+    });
+  });
+  it("refuses a student field in a room file", () => {
+    expect(checkMapping(["A"], ["studentCode"], "rooms")).toEqual({ code: "unknownField" });
+  });
+});

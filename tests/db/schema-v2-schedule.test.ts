@@ -868,13 +868,16 @@ describe("teacher busy slots (ADR 0006 §3)", () => {
 });
 
 describe("#51 review follow-up: 64-bit 'written by this transaction' stamp", () => {
-  it("guardian, course, import_job, enrolment_price (and since 0019 enrolment, student, student_guardian; since 0025 syllabus, syllabus_lesson; since 0032 payment; since 0051 promotion) carry last_write_xact xid8; the xmin variant is gone", async () => {
+  it("guardian, course, import_job, enrolment_price (and since 0019 enrolment, student, student_guardian; since 0025 syllabus, syllabus_lesson; since 0032 payment; since 0051 promotion; since 0175 class, class_enrolment, room, teacher, teacher_contact) carry last_write_xact xid8; the xmin variant is gone", async () => {
     const r = await read<{ table_name: string; udt_name: string }>(
       ctx("owner"),
       sql`select table_name, udt_name from information_schema.columns
           where column_name = 'last_write_xact' order by table_name`,
     );
     expect(r).toEqual([
+      // class, class_enrolment, room, teacher, teacher_contact: undo of a schedule import (0175, #177).
+      { table_name: "class", udt_name: "xid8" },
+      { table_name: "class_enrolment", udt_name: "xid8" },
       { table_name: "course", udt_name: "xid8" },
       // enrolment, student, student_guardian: import undo (0019) reads them as "edited since".
       { table_name: "enrolment", udt_name: "xid8" },
@@ -886,11 +889,14 @@ describe("#51 review follow-up: 64-bit 'written by this transaction' stamp", () 
       { table_name: "payment", udt_name: "xid8" },
       // promotion: a branch manager's new draft before its branches (0051, #75).
       { table_name: "promotion", udt_name: "xid8" },
+      { table_name: "room", udt_name: "xid8" },
       { table_name: "student", udt_name: "xid8" },
       { table_name: "student_guardian", udt_name: "xid8" },
       // syllabus, syllabus_lesson: syllabus import undo (0025) reads them as "edited since".
       { table_name: "syllabus", udt_name: "xid8" },
       { table_name: "syllabus_lesson", udt_name: "xid8" },
+      { table_name: "teacher", udt_name: "xid8" },
+      { table_name: "teacher_contact", udt_name: "xid8" },
     ]);
     const f = await read<{ args: string }>(
       ctx("owner"),

@@ -113,7 +113,10 @@ describe("import jobs and mappings in the database", () => {
     for (const role of ["teacher", "hr"] as const) {
       const c = ctx(role);
       expect(await run(c, (d) => d.repo.getJob(A.id, up.jobId))).toBeNull();
-      await expect(run(c, (d) => saveImportMapping(d, c, { jobId: up.jobId, mapping }))).rejects.toBeInstanceOf(ForbiddenError);
+      // HR imports teacher files (#177, ADR 0022): a students job is hidden from it (404); teachers never import (403).
+      const attempt = () => run(c, (d) => saveImportMapping(d, c, { jobId: up.jobId, mapping }));
+      if (role === "hr") expect(await attempt()).toEqual({ ok: false, status: 404 });
+      else await expect(attempt()).rejects.toBeInstanceOf(ForbiddenError);
     }
     const accountant = ctx("accountant");
     await expect(

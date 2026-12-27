@@ -54,6 +54,8 @@ export type ActiveCourse = {
   name: string;
   billingUnit: "sessions" | "months";
   sessionCount: number | null;
+  /** Months of a course sold by months (class imports, #177); its sessionCount is null. */
+  monthCount?: number | null;
   /** Offered at the job's branch. */
   offeredHere: boolean;
   /** The course's fee at the job's branch, when the user may read it (list price of the import). */

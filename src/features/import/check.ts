@@ -68,7 +68,36 @@ export type ProblemCode =
   | "lessonNumberMissing"
   | "tooLong"
   | "linkIgnored"
-  | "tooManyItems";
+  | "tooManyItems"
+  // Room and teacher imports (#177, place-check.ts)
+  | "invalidCapacity"
+  | "roomExists"
+  | "unknownEmploymentType"
+  | "teacherNoContact"
+  | "possibleTeacher"
+  // Class imports (#177, class-check.ts)
+  | "scheduleUnreadable"
+  | "courseUnknown"
+  | "teacherUnknown"
+  | "teacherAmbiguous"
+  | "roomUnknown"
+  | "classFieldsDiffer"
+  | "classFinished"
+  | "classExists"
+  | "invalidNumber"
+  | "roomClash"
+  | "studentUnknown"
+  | "noActiveEnrolment"
+  | "onWaitingList"
+  | "overRoomCapacity"
+  | "teacherClash"
+  | "studentClash"
+  | "overClassMax"
+  | "classNotCreated"
+  | "invalidSchedule"
+  | "classClosed"
+  | "teacherUnavailable"
+  | "closedDay";
 
 export type Problem = {
   code: ProblemCode;
@@ -82,12 +111,26 @@ export type Problem = {
   branchId?: string;
   /** The value as written in the file, when staff need it to fix the problem (an unknown course name). */
   value?: string;
+  /** `scheduleUnreadable` (#177): why the schedule text could not be read (ScheduleTextProblem). */
+  reason?: string;
 };
 
 export type RowResult = "ready" | "warning" | "error";
 
 /** What the row can do at commit. "fill" = update the existing student's empty fields. */
-export type RowAction = "create" | "fill" | "skip";
+export type RowAction = "create" | "fill" | "skip" | "link";
+
+/**
+ * A teacher a teacher-file row (or a class row) may mean (#177, ADR 0022 section 3): the name, the branches
+ * and why it matched; never its stored phone or email.
+ */
+export type TeacherCandidate = {
+  teacherId: string;
+  fullName: string;
+  branchNames: string[];
+  isActive: boolean;
+  matchedOn: ("phone" | "email" | "name")[];
+};
 
 export type StudentStatusValue = "lead" | "enrolled" | "left";
 
@@ -125,6 +168,45 @@ export type RowData = Partial<Record<ImportFieldKey, string>> & {
   enrolmentStatus?: EnrolmentStatusValue;
   match?: EnrolmentMatch;
   payment?: PaymentMatch;
+  /** Teacher files: the teachers the row may mean, computed at the check (the server validates a chosen id against them). */
+  teacherCandidates?: TeacherCandidate[];
+  /** Class files (#177), on the first row of a class that is new: what the save creates. */
+  classPlan?: ClassPlan;
+  /** Class files, on a row with a student: who is placed in which class. */
+  roster?: RosterMatch;
+};
+
+/** A weekly slot (ISO weekday 1..7, local `HH:mm`). */
+export type ImportSlot = { weekday: number; startTime: string; endTime: string };
+
+/** What the save creates for a new class of a class file (#177, ADR 0022), as the check worked it out. */
+export type ClassPlan = {
+  code: string;
+  name: string;
+  courseId: string;
+  teacherId: string | null;
+  roomId: string | null;
+  startDate: string;
+  slots: ImportSlot[];
+  maxStudents: number;
+  minStudents: number | null;
+  /** Lessons held before the save (from the file, else counted from the pattern); sessions start after them. */
+  priorSessionCount: number;
+  /** Class and pattern only; no sessions (an unknown teacher or room, a clash, or staff's choice). */
+  scheduleLater: boolean;
+  /** The rows of the class, first row first. */
+  rowNumbers: number[];
+};
+
+/** The student a class-file row places in its class (the check's match, compared again at the save). */
+export type RosterMatch = {
+  studentId: string;
+  studentCode: string;
+  studentFullName: string;
+  enrolmentId: string;
+  /** The class code (as in the file) the student joins; an existing class at the branch when `classId` is set. */
+  classCode: string;
+  classId: string | null;
 };
 
 export type CheckedRow = {
@@ -137,6 +219,8 @@ export type CheckedRow = {
   action: RowAction | null;
   /** Existing student this row may fill (likely duplicate in the user's branches). */
   fillStudentId: string | null;
+  /** Teacher files (#177): the teacher a "link" row names (the sole exact match, or the one staff chose). */
+  teacherId?: string | null;
 };
 
 /** An existing student linked to a guardian with one of the file's phones (any branch). */
@@ -485,6 +569,10 @@ export type CheckSummary = {
   syllabus?: SyllabusSummary;
   /** Payment imports only (#87). Held on the job, which only tuition roles can read. */
   payments?: PaymentSummary;
+  /** Room and teacher imports only (#177): records the save would create, and teachers it would link. */
+  places?: { toCreate: number; toLink: number };
+  /** Class imports only (#177). */
+  classes?: { toCreate: number; existing: number; placements: number; scheduleLater: number };
 };
 
 /** What a payment import would save (#87). */

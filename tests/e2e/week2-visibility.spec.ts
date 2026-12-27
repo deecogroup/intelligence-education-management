@@ -126,7 +126,7 @@ for (const role of ["hr", "teacher"]) {
     expect(read, `${role} opened`).toContain(`/staff/classes/${TN1A.id}`);
   });
 
-  test(`${role}: the import JSON routes answer 403 with only an error code`, async ({ page, baseURL }) => {
+  test(`${role}: the import JSON routes refuse with only an error code`, async ({ page, baseURL }) => {
     const owner = await page.context().newPage();
     await signIn(owner, baseURL, CENTER_A.label, "owner");
     const origin = new URL(centerUrl(baseURL, CENTER_A.label)).origin;
@@ -145,8 +145,9 @@ for (const role of ["hr", "teacher"]) {
     const headers = { host: new URL(origin).host, cookie, origin };
     for (const route of [`/api/import/jobs/${jobId}/rows?filter=all`, `/api/import/jobs/${jobId}/result`]) {
       const res = await page.request.get(new URL(route, baseURL).toString(), { headers, maxRedirects: 0 });
-      expect(res.status(), route).toBe(403);
-      expect(await res.json()).toEqual({ error: { code: "auth.forbidden" } });
+      // HR imports teacher files (#177): the database hides the enrolment job from it, so it answers 404.
+      expect(res.status(), route).toBe(role === "hr" ? 404 : 403);
+      expect(await res.json()).toEqual({ error: { code: role === "hr" ? "not_found" : "auth.forbidden" } });
     }
   });
 }
