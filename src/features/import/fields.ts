@@ -201,6 +201,12 @@ export const paymentFields: readonly ImportField[] = [
   { key: "note", required: false, synonyms: ["ghi chu", "noi dung", "dien giai", "note", "notes"] },
 ];
 
+/**
+ * Kinds the upload accepts. `teachers`, `rooms` and `classes` exist in the database (0173, ADR 0022)
+ * and join this list with their check and commit steps (#177).
+ */
+export const UPLOADABLE_IMPORT_KINDS = ["students", "enrolments", "syllabus", "payments"] as const satisfies readonly ImportKind[];
+
 /** The fields offered for an import kind, in the order the mapping step lists them. */
 export function fieldsFor(kind: ImportKind): readonly ImportField[] {
   if (kind === "syllabus") return syllabusFields;

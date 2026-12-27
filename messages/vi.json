@@ -8596,6 +8596,7 @@
       "import_committed": "Lưu dữ liệu nhập từ file",
       "import_student_filled": "Bổ sung thông tin học viên từ file nhập",
       "import_student_enrolled": "Chuyển học viên sang đang học từ file nhập",
+      "import_teacher_linked": "Gắn giáo viên đã có vào chi nhánh từ file nhập",
       "import_undone": "Hoàn tác lần nhập",
       "course_created": "Thêm khóa học",
       "course_updated": "Sửa khóa học",

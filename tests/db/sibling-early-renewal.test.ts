@@ -550,7 +550,7 @@ describe("sibling ranking by enrolment order (migration 0172, #112 AC1, row 335)
     expect(r.back).toEqual(r.now);
   });
 
-  it("rollback chain: 0172 is the newest migration, 0171's chain runs it first and re-applies it last", () => {
+  it("rollback chain: 0171's chain runs 0172 first and re-applies it last", () => {
     expect(ROLLBACK_0171).toBe(`${ROLLBACK_0172}\n${DOWN_0171}`);
     expect(REAPPLY_0171).toBe(`${UP_0171}\n${REAPPLY_0172}`);
   });
