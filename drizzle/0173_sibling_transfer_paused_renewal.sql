@@ -71,11 +71,14 @@ BEGIN
   -- 0172: ranked by when the family enrolled (enrolled_at), then by 0138's key.
   -- 0173: the key is read from f, the enrolment the active one e descends from by transfers (e itself
   -- without a transfer), so a class, course or branch transfer keeps the student's place.
+  -- OFFSET 0 (here and in the sibling query) stops the planner inlining r: under row-level security the
+  -- call would otherwise be a filter no index can serve, and every enrolment of the tenant is read.
   -- The student's own rank: its first active enrolment, the one being priced excluded unless a
   -- transfer created it (0173: it then already has a place).
   SELECT k.enrolled_at, f.start_date, f.created_at, f.id INTO v_x_enrolled, v_x_start, v_x_created, v_x_id
     FROM public.enrolment e
-    JOIN public.enrolment f ON f.tenant_id = e.tenant_id AND f.id = public.app_enrolment_first_of_transfers(e.id)
+   CROSS JOIN LATERAL (SELECT public.app_enrolment_first_of_transfers(e.id) AS id OFFSET 0) r
+    JOIN public.enrolment f ON f.tenant_id = v_tenant AND f.id = r.id
    CROSS JOIN LATERAL (SELECT CASE WHEN f.source = 'import'
                                    THEN least(f.created_at, f.start_date::timestamp AT TIME ZONE v_zone)
                                    ELSE f.created_at END AS enrolled_at) k
@@ -86,7 +89,8 @@ BEGIN
 
   SELECT e.id, e.student_id INTO sibling_enrolment_id, sibling_student_id
     FROM public.enrolment e
-    JOIN public.enrolment f ON f.tenant_id = e.tenant_id AND f.id = public.app_enrolment_first_of_transfers(e.id)
+   CROSS JOIN LATERAL (SELECT public.app_enrolment_first_of_transfers(e.id) AS id OFFSET 0) r
+    JOIN public.enrolment f ON f.tenant_id = v_tenant AND f.id = r.id
    CROSS JOIN LATERAL (SELECT CASE WHEN f.source = 'import'
                                    THEN least(f.created_at, f.start_date::timestamp AT TIME ZONE v_zone)
                                    ELSE f.created_at END AS enrolled_at) k
