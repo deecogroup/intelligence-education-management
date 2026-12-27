@@ -20,7 +20,7 @@ const FULL: OwnerWeeklySummary = {
     { kind: "class_under_minimum", count: 2 },
   ],
   approvals: { total: 4, byType: { discount: 2, refund: 1, commission_statement: 0, pay_statement: 1, promotion_draft: 0 } },
-  overviewUrl: "https://mau-a.example.com/staff/overview",
+  overviewUrl: "https://mau-a.example/staff/overview",
 };
 
 describe("weekly summary design pages (#162)", () => {
@@ -49,7 +49,7 @@ describe("weekly summary design pages (#162)", () => {
 
   it("uses only fake data: reserved example domains, no phone numbers, no personal names", () => {
     for (const html of Object.values(pages)) {
-      for (const m of html.matchAll(/@([a-z0-9.-]+\.[a-z]{2,})/gi)) expect(m[1]).toBe("example.com");
+      for (const m of html.matchAll(/@([a-z0-9.-]+\.[a-z]{2,})/gi)) expect(m[1]).toBe("mau-a.example");
       expect(html).not.toMatch(/(?<![\d.])0\d{2,3}[ .]?\d{3}[ .]?\d{3,4}\b/);
       expect(html).not.toMatch(/Nguyễn|Trần Thị|Lê Hoàng|Phạm Minh/);
     }
