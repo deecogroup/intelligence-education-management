@@ -967,6 +967,13 @@
       "when": 1798640000000,
       "tag": "0172_sibling_enrolment_order",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1798720000000,
+      "tag": "0173_sibling_transfer_paused_renewal",
+      "breakpoints": true
     }
   ]
 }

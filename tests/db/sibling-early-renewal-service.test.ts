@@ -153,6 +153,23 @@ describe("quotePrice with conditional promotions (AC1-AC3, AC5)", () => {
     });
   });
 
+  it("early renewal: not offered while the current course is paused (row 337), offered again after the pause is cancelled", async () => {
+    await inRollback("owner", async (tx) => {
+      const today = await todayOf(tx);
+      const s = await student(tx, HOME, "Học viên bảo lưu mẫu (FAKE)");
+      const cur = await activeEnrolment(tx, s, HOME, plusDays(today, -60), plusDays(today, 10));
+      const early = await promotion(tx, "early_renewal", { window: 14 });
+      await tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason)
+        values (${A.id}, ${HOME}, ${cur}, ${plusDays(today, -1)}, ${plusDays(today, 3)}, 'Việc gia đình (mẫu)')`);
+      const paused = await quotePrice({ tx }, ctx("owner"), { studentId: s, courseId: COURSE.id });
+      expect(paused.ok && paused.data.autoSelectedIds).toEqual([]);
+      expect(paused.ok && paused.data.quote!.options.find((o) => o.promotionId === early)?.disabledReason).toBe("conditions_not_met");
+      await tx.execute(sql`update pause set status = 'cancelled' where enrolment_id = ${cur}`);
+      const back = await quotePrice({ tx }, ctx("owner"), { studentId: s, courseId: COURSE.id });
+      expect(back.ok && back.data.autoSelectedIds).toEqual([early]);
+    });
+  });
+
   it("non-combinable sibling and early renewal: the larger one is ticked", async () => {
     await inRollback("owner", async (tx) => {
       const today = await todayOf(tx);

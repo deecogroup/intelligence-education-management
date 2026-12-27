@@ -8355,6 +8355,32 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: transfers in the sibling ranking, paused early renewal (issue #629, `drizzle/0173_sibling_transfer_paused_renewal.sql`)
+
+Journal idx 138, tag `0173_sibling_transfer_paused_renewal` (`when` 1798720000000, after
+`0172_sibling_enrolment_order`, idx 137; snapshot `0173_snapshot.json` chained after `0172_snapshot.json`,
+no table change). Defaults rows 335 and 337, answered by the owner on 2026-12-27.
+
+- **`app_enrolment_first_of_transfers(enrolment) → uuid`** (new, internal: no EXECUTE for `iem_app`): walks
+  `transfer` back from an enrolment to the one the family first made. Read on demand, not stored on
+  `enrolment`: `transfer` is append-only and complete, so earlier transfers count without a backfill and
+  nothing can drift; each step is one lookup in `transfer_tenant_to_enrolment_key`.
+- **`app_promotion_conditions_core`** (same signature and grants, callers unchanged): the rank of an active
+  enrolment is `0172`'s key read from that first enrolment, for the student and for every sibling.
+  `sibling_enrolment_id` is still the sibling's **active** enrolment. The enrolment being priced is
+  excluded unless a transfer created it: it then already has a place.
+- **Ended after a transfer:** a transfer cannot be cancelled. When the enrolment it created ends (finished
+  or cancelled), the place is gone and the next sibling is the first, as for any ended enrolment.
+- **Early renewal:** the current enrolment is skipped while an active `pause` row of it covers `as_of`
+  (both days included), the rule renewal reminders use (row 138). Sibling ranking ignores pauses.
+- Recorded prices and discount lines are untouched: no data is written, and a line copied to a later price
+  revision is only compared with the previous revision.
+
+No decision record: the business rules are in the defaults register and no pattern changes. Rollback
+restores `0172`'s function, drops the helper and never refuses. In tests `ROLLBACK_0173` / `REAPPLY_0173`
+are in `tests/db/rollback-0173.ts`; `ROLLBACK_0172` runs `ROLLBACK_0173` first and `REAPPLY_0172` re-applies
+it last. Tests: `tests/db/sibling-early-renewal.test.ts`, `tests/db/sibling-early-renewal-service.test.ts`.
+
 ### Migrated: sibling ranking by enrolment order (issue #112, `drizzle/0172_sibling_enrolment_order.sql`)
 
 Journal idx 137, tag `0172_sibling_enrolment_order` (`when` 1798640000000, after
@@ -8368,8 +8394,8 @@ family **to enrol** pays full price. `0138` ranked by course start date first.
   is the upload time) the earlier of `created_at` and the start of `start_date` in the center's zone.
 - **Callers follow without a change:** `app_promotion_conditions` (`quotePrice`, `createEnrolment`), the
   renewal reminder offer (`0139`) and `enrolment_discount_guard` (`0151`), so quote and guard agree.
-- **Unchanged:** only enrolments with status `active` count (ended ones do not; what an ended course means
-  is still open in row 335). A pause (`pause` row) leaves the status `active`, so a paused enrolment
+- **Unchanged:** only enrolments with status `active` count (ended ones do not; confirmed
+  by the owner on 2026-12-27, row 335). A pause (`pause` row) leaves the status `active`, so a paused enrolment
   counts, as under `0138`; the owner confirmed on 2026-12-26 that a paused enrolment counts (row 335).
   Siblings at every branch count (row 336), the enrolment being priced is excluded, early renewal. Recorded prices and discount lines are never re-ranked: `0172` writes no data
   and a line copied to a later price revision is only compared with the previous revision.
@@ -12788,12 +12814,14 @@ the service, the two forms and the price-section reason.
   - **Sibling** (row 335): a student sharing at least one guardian with this one, with an
     `active` enrolment at any branch, that ranks before this student. Rank = the first active
     enrolment's `(enrolled_at, start_date, created_at, id)` (since `0172`, enrolment order; `0138` had
-    `(start_date, created_at, id)`), the enrolment being priced excluded; a student
+    `(start_date, created_at, id)`; since `0173` read from the first enrolment of its transfers), the
+    enrolment being priced excluded; a student
     with no other active enrolment ranks last. The earliest such sibling enrolment is returned.
     So the first child pays full, the second and later qualify, and the first child renewing
     does not become "second".
   - **Current enrolment** (row 337): an `active` enrolment of the student at the branch (the
-    student's; renewals are per branch), not the one being priced, whose end date is known and
+    student's; renewals are per branch), not the one being priced, not paused on `as_of` (since
+    `0173`), whose end date is known and
     `>= as_of`; the one ending first. End date = `coalesce(end_date, start_date + month_count
     months - 1 day for month courses)`, exactly `app_renewal_sync`'s rule (`RENEWAL_END_DATE_SQL`).
     A session course without `end_date` never qualifies.
