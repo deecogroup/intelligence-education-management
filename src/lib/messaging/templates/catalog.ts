@@ -92,7 +92,7 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     type: "lesson_report_ready",
     i18nKey: "lessonReportReady",
     name: "Thông báo báo cáo buổi học",
-    trigger: "A lesson report is saved and visible to the family.",
+    trigger: "A lesson report is saved and visible to the family. Not sent for a trial place (defaults row 420).",
     relatedType: "lesson_report",
     audience: "guardian_or_student",
     params: ["loi_chao", "ten_lop", "ngay", "ten_hoc_vien", "lien_ket", "ten_trung_tam"],
@@ -328,6 +328,7 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     sms: "{ten_trung_tam}: Đã đặt lịch học thử cho học viên {ten_hoc_vien}: lớp {ten_lop}, {gio} ngày {ngay}, tại {ten_chi_nhanh}. Nếu cần đổi lịch, vui lòng liên hệ trung tâm.",
     notes: [
       "No portal link: a lead's family usually has no portal account yet (defaults row 43). Wording by the architect for #154, reviewed by ux-content (#313 item 9): lịch học thử and Đã đặt lịch học thử follow the glossary's trial terms (Đặt lịch học thử), not the make-up wording xếp lịch.",
+      "One per booking: a trial cancelled and booked again sends a new confirmation, also for the same session (defaults row 231, 0174).",
       "Not sent when the trial is cancelled before the worker picks it up (the place is gone: related_mismatch), nor once the session is cancelled or has started (cancelled, 0094).",
     ],
   },

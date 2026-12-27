@@ -254,7 +254,9 @@ staff request carries no `params`: the worker, as `system`, derives every templa
 (student name, session date, amount due, link) from the related record when it renders. So no
 staff context can place a URL or any other text in a message, not even inside a parameter such
 as the amount. System jobs (reminders) may fill `params` with values they computed. A staff
-request also has `occasion = ''`, so staff get one message per related record, type and
+request also has `occasion = ''` (one exception: a `trial_confirmation` names its booking, the trial
+place's id as 32 hex digits, which `message_insert` checks against the place, `0174`, #313; a trial
+booked again after a cancel so gets a new confirmation), so staff get one message per related record, type and
 recipient (the idempotency key); repeated reminders with occasions (`d14`, `d7`) come from
 system jobs. A legitimate second notice about the same subject needs its own related record
 (e.g. the schedule change itself, not the class). #80 adds a per-recipient rate check in the
@@ -411,7 +413,8 @@ the portal (#94 AC1, AC2, AC5).
 **Enqueue: no new path.** The lesson report save (the session's teacher, or an owner or branch
 manager correcting it) calls `enqueueMessage` in its own transaction, once per student of
 `app_session_roster(session)` (the roster on the session's local day: absent students included,
-students whose roster entry ended before the day or began after it excluded), as a student
+students whose roster entry ended before the day or began after it excluded; trial places left out
+since #313, defaults row 420), as a student
 request (§3a) with related record the report. The existing `message_insert` admits it for every
 role that may save a report: the teacher's type table has `lesson_report_ready`;
 `app_message_related_belongs` accepts the teacher's own report (the owner-role read of

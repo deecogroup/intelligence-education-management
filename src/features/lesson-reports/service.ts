@@ -650,11 +650,11 @@ export async function saveLessonReport(
         request: deps.request,
       });
       // Lesson report message (#94, ADR 0011 §3d): one request per student of the session's
-      // roster (absent students included), on every save. The unique key (report, student, type,
+      // roster (absent students included; trial places left out, defaults row 420), on every save. The unique key (report, student, type,
       // recipient) makes a repeat or a correction a no-op; a message already cancelled or sent
       // stays as it is. The worker re-checks the roster, consent and quiet hours.
       const roster = (await sp.execute(
-        sql`select student_id from app_session_roster(${s.id}::uuid)`,
+        sql`select student_id from app_session_roster(${s.id}::uuid) where tag <> 'trial'`,
       )) as unknown as { student_id: string }[];
       for (const { student_id: studentId } of roster) {
         try {

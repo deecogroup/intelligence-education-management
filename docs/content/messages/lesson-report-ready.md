@@ -6,7 +6,7 @@
 |---|---|
 | Message type | `lesson_report_ready` |
 | i18n name | `messageTemplates.types.lessonReportReady` |
-| Sent when | A lesson report is saved and visible to the family. |
+| Sent when | A lesson report is saved and visible to the family. Not sent for a trial place (defaults row 420). |
 | Related record | `lesson_report` |
 | Audience | Guardian (default) or the student, per the student's message recipient choice. Zalo text opens with `{loi_chao}`; SMS uses no form of address. |
 | Stored as | `message_template_default` rows for `zalo` and `sms`, synced by `pnpm db:migrate` |

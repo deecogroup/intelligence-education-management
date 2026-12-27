@@ -67,4 +67,5 @@ Trung tâm Mẫu A: Đã đặt lịch học thử cho học viên Lê Thu Hà (
 ## Open points
 
 - No portal link: a lead's family usually has no portal account yet (defaults row 43). Wording by the architect for #154, reviewed by ux-content (#313 item 9): lịch học thử and Đã đặt lịch học thử follow the glossary's trial terms (Đặt lịch học thử), not the make-up wording xếp lịch.
+- One per booking: a trial cancelled and booked again sends a new confirmation, also for the same session (defaults row 231, 0174).
 - Not sent when the trial is cancelled before the worker picks it up (the place is gone: related_mismatch), nor once the session is cancelled or has started (cancelled, 0094).

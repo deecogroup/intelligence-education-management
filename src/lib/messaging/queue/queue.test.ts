@@ -462,6 +462,9 @@ describe("enqueueMessage refuses what the actor may not file (ADR 0011 §3)", ()
     ["hr", input, "type_not_allowed"],
     ["teacher", { ...input, recipient: { kind: "guardian" as const, guardianId: M } }, "guardian_recipient_not_allowed"],
     ["owner", { ...input, occasion: "d7" }, "system_only_fields"],
+    // #313: only a trial confirmation names its booking, and only as the place's id.
+    ["owner", { ...input, occasion: "0".repeat(32) }, "system_only_fields"],
+    ["owner", { ...input, type: "trial_confirmation", occasion: "d7" }, "system_only_fields"],
     ["owner", { ...input, params: { so_tien: "1" } }, "system_only_fields"],
   ] as const)("%s: %o → %s", async (role, i, reason) => {
     await expect(enqueueMessage(tx, user(role), i, jobs)).rejects.toMatchObject({ reason });
