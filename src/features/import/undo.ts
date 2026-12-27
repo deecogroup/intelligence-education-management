@@ -105,6 +105,15 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
     counts.profilesRemoved = done.removed;
     if (done.removed !== rows.filter((r) => r.undoData?.createdTeacher === true).length) throw new UndoConflict();
     if (done.matchesUndone !== rows.filter((r) => r.undoData?.linked === true).length) throw new UndoConflict();
+  } else if (job.kind === "classes") {
+    // The places the rows made first, then the classes the job created (patterns and sessions go with them).
+    // Every count is compared with the rows: a refused delete is skipped silently.
+    const done = await deps.repo.undoClasses(job, rows.flatMap((r) => (r.classEnrolmentId ? [r.classEnrolmentId] : [])));
+    if (done.placesRemoved !== rows.filter((r) => r.undoData?.placed === true).length) throw new UndoConflict();
+    if (done.classesRemoved !== rows.filter((r) => r.undoData?.createdClass === true).length) throw new UndoConflict();
+    counts.placesRemoved = done.placesRemoved;
+    counts.classesRemoved = done.classesRemoved;
+    counts.lessonsRemoved = done.lessonsRemoved;
   } else if (job.kind === "syllabus") {
     const expected = rows.filter((r) => r.undoData?.createdLesson === true).length;
     const done = await deps.repo.undoSyllabus(job);
@@ -152,8 +161,9 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
 
   if ((await deps.repo.markRowsUndone(ctx.tenantId, job.id)) !== rows.length) throw new UndoConflict();
   if (job.summary) await deps.repo.setUndoSummary(ctx.tenantId, job.id, { ...job.summary, undone: counts });
-  const { leadsRestored, leadsKept, profilesRemoved, matchesUndone, roomsRemoved, ...auditCounts } = counts;
+  const { leadsRestored, leadsKept, profilesRemoved, matchesUndone, roomsRemoved, classesRemoved, placesRemoved, ...auditCounts } = counts;
   const placeCounts = {
+    ...(classesRemoved !== undefined ? { classesCreated: classesRemoved, placedCount: placesRemoved ?? 0 } : {}),
     ...(profilesRemoved !== undefined ? { profilesCreated: profilesRemoved, matchedCount: matchesUndone ?? 0 } : {}),
     ...(roomsRemoved !== undefined ? { roomsCreated: roomsRemoved } : {}),
   };

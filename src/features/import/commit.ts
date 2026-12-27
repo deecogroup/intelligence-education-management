@@ -17,6 +17,7 @@ import type { ImportFillableField } from "@/lib/audit/actions";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { authorizeImportAnywhere, authorizeImportKind } from "./rights";
 import { checkRows, checkValues, type ExistingMatch, type Problem } from "./check";
+import { commitClassImport, type ClassOverride } from "./class-import";
 import { commitEnrolmentImport } from "./enrolment-import";
 import { commitPaymentImport } from "./payment-import";
 import { commitPlaceImport } from "./place-import";
@@ -47,7 +48,7 @@ const FILL_FIELDS: readonly [ImportFieldKey, ImportFillableField][] = [
 export type CommitFailure =
   | CheckFailure
   | { ok: false; status: 409; reason: "checkChanged" | "lessonsTaught" }
-  | { ok: false; status: 422; reason: "blocking" | "nothingToImport" | "modeRequired" | "tooManyLessons" };
+  | { ok: false; status: 422; reason: "blocking" | "nothingToImport" | "modeRequired" | "tooManyLessons" | "reasonRequired" };
 
 export type CommitResult = { ok: true; counts: CommitCounts } | CommitFailure;
 
@@ -72,7 +73,7 @@ function signature(problems: readonly Problem[]): string {
 export async function commitImport(
   deps: ImportDeps,
   ctx: PermissionContext,
-  input: { jobId: string; syllabusMode?: SyllabusImportMode },
+  input: { jobId: string; syllabusMode?: SyllabusImportMode; classOverride?: ClassOverride },
   labels: CommitLabels,
 ): Promise<CommitResult> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: true });
@@ -84,6 +85,7 @@ export async function commitImport(
   if (job.kind === "enrolments") return commitEnrolmentImport(deps, ctx, { ...job, summary: job.summary }, () => new CommitConflict());
   if (job.kind === "payments") return commitPaymentImport(deps, ctx, { ...job, summary: job.summary });
   if (job.kind === "teachers" || job.kind === "rooms") return commitPlaceImport(deps, ctx, { ...job, summary: job.summary }, () => new CommitConflict());
+  if (job.kind === "classes") return commitClassImport(deps, ctx, { ...job, summary: job.summary }, input.classOverride, () => new CommitConflict());
   if (job.kind === "syllabus") {
     return commitSyllabusImport(deps, ctx, { ...job, summary: job.summary }, input.syllabusMode, () => new CommitConflict());
   }

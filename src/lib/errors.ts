@@ -273,6 +273,7 @@ export const ERROR_CODES = [
   "import.lessons_taught",
   "import.mode_required",
   "import.too_many_lessons",
+  "import.reason_required",
   "import.teacher_not_candidate",
   "import.corrections_invalid",
   // Center rules (#78, ADR 0013): field errors of a setting value
@@ -716,6 +717,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "import.lessons_taught": 409,
   "import.mode_required": 422,
   "import.too_many_lessons": 422,
+  "import.reason_required": 422,
   "import.teacher_not_candidate": 422,
   "import.corrections_invalid": 422,
   "settings.unknown_setting": 422,

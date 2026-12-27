@@ -29,7 +29,7 @@ async function checkAgainstRecords(deps: ImportDeps, ctx: PermissionContext, job
   for (let i = 0; i < Math.max(Math.ceil(phones.length / 1000), Math.ceil(emails.length / 1000)); i++) {
     matches.push(...(await deps.repo.matchTeachers(job.branchId, phones.slice(i * 1000, (i + 1) * 1000), emails.slice(i * 1000, (i + 1) * 1000))));
   }
-  const directory = new Map((await deps.repo.teacherDirectory(ctx.tenantId)).map((t) => [t.teacherId, t]));
+  const directory = new Map((await deps.repo.teacherDirectory(ctx.tenantId, job.branchId)).map((t) => [t.teacherId, t]));
   const checked = checkTeacherRows(rows, job.mapping!, { matches, directory });
   return { rows: checked, lookups: phones.length + emails.length, withCandidates: checked.filter((r) => (r.data.teacherCandidates?.length ?? 0) > 0).length };
 }

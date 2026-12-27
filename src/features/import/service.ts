@@ -8,6 +8,7 @@ import {
   summarize,
   type CheckedRow,
   type CheckSummary,
+  type ClassPlan,
   type ExistingMatch,
   type Problem,
   type RowAction,
@@ -20,6 +21,8 @@ import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type
 import { parseAllRows, parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
 import { runEnrolmentCheck } from "./enrolment-import";
 import { runPaymentCheck } from "./payment-import";
+import { chooseClassRow, runClassCheck } from "./class-import";
+import { classRowActions, summarizeClasses } from "./class-check";
 import { runPlaceCheck } from "./place-import";
 import { summarizePlaces } from "./place-check";
 import { summarizePayments } from "./payment-check";
@@ -72,6 +75,10 @@ export type ImportAuditEntry =
         profilesCreated?: number;
         matchedCount?: number;
         roomsCreated?: number;
+        /** Class imports (#177): counts. */
+        classesCreated?: number;
+        lessonsPlanned?: number;
+        placedCount?: number;
       };
     }
   | {
@@ -96,6 +103,9 @@ export type ImportAuditEntry =
         profilesCreated?: number;
         matchedCount?: number;
         roomsCreated?: number;
+        classesCreated?: number;
+        lessonsPlanned?: number;
+        placedCount?: number;
       };
     }
   | {
@@ -317,6 +327,7 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
   if (job.kind === "syllabus") return runSyllabusCheck(deps, ctx, job, file.rows);
   if (job.kind === "payments") return runPaymentCheck(deps, ctx, job, file.rows);
   if (job.kind === "teachers" || job.kind === "rooms") return runPlaceCheck(deps, ctx, job, file.rows);
+  if (job.kind === "classes") return runClassCheck(deps, ctx, job, file.rows);
 
   // Values first, to know which phones and codes to look up.
   const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
@@ -386,6 +397,16 @@ export type RowView = {
   roomCapacity?: number | null;
   /** The teacher a "link" row names. */
   teacherId?: string | null;
+  /** Class imports (#177): the class's code, name and schedule text as written, the teacher as written, and the plan the save follows. */
+  classCode?: string | null;
+  className?: string | null;
+  scheduleText?: string | null;
+  startDate?: string | null;
+  classPlan?: ClassPlan | null;
+  /** The student a row places in its class. */
+  roster?: { studentCode: string; studentFullName: string; classCode: string } | null;
+  /** Staff's fixes kept on the row (first row of a class). */
+  corrections?: Record<string, unknown> | null;
   problems: Problem[];
   actions: RowAction[];
   action: RowAction | null;
@@ -404,6 +425,29 @@ export function rowView(r: StoredRow, viewerBranchIds: readonly string[], kind: 
       lessonTitle: r.data.lessonTitle ?? null,
       problems: r.problems,
       actions: result === "error" ? ["skip"] : ["create", "skip"],
+      action: r.action,
+    };
+  }
+  if (kind === "classes") {
+    return {
+      rowNumber: r.rowNumber,
+      result,
+      studentFullName: r.data.roster?.studentFullName ?? r.data.studentFullName ?? null,
+      parentPhone: r.data.parentPhone ?? null,
+      studentCode: r.data.roster?.studentCode ?? r.data.studentCode ?? null,
+      courseName: r.data.courseName ?? null,
+      teacherFullName: r.data.teacherFullName ?? null,
+      candidates: r.data.teacherCandidates ?? [],
+      roomName: r.data.roomName ?? null,
+      classCode: r.data.classCode ?? null,
+      className: r.data.className ?? null,
+      scheduleText: r.data.scheduleText ?? null,
+      startDate: r.data.startDate ?? null,
+      classPlan: r.data.classPlan ?? null,
+      roster: r.data.roster ? { studentCode: r.data.roster.studentCode, studentFullName: r.data.roster.studentFullName, classCode: r.data.roster.classCode } : null,
+      corrections: r.corrections ?? null,
+      problems: r.problems,
+      actions: classRowActions(result, r.data, r.problems),
       action: r.action,
     };
   }
@@ -531,8 +575,12 @@ export async function chooseRowAction(
   if (found.job.status !== "validated") return { ok: false, status: 409, reason: "checkFirst" };
   const row = await deps.repo.getRow(ctx.tenantId, input.jobId, input.rowNumber);
   if (!row) return { ok: false, status: 404 };
-  if (!rowView(row, ctx.branchIds, found.job.kind).actions.includes(input.action)) return { ok: false, status: 422, reason: "actionNotAllowed" };
-  if (found.job.kind === "teachers") {
+  if (found.job.kind === "classes") {
+    // Staff's fixes may change what the row can do, so the class check decides the action (class-import.ts).
+    const done = await chooseClassRow(deps, ctx, found.job, row, input);
+    if (!done.ok) return done;
+  } else if (!rowView(row, ctx.branchIds, found.job.kind).actions.includes(input.action)) return { ok: false, status: 422, reason: "actionNotAllowed" };
+  else if (found.job.kind === "teachers") {
     // The teacher must be one of the candidates the server computed for the row (never a client-chosen id), and active.
     if (input.action === "link") {
       const chosen = row.data.teacherCandidates?.find((c) => c.teacherId === input.teacherId);
@@ -571,6 +619,10 @@ async function recomputeSummary(deps: ImportDeps, ctx: PermissionContext, job: I
       job,
       rows.map((r) => ({ result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })),
     );
+    return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
+  }
+  if (job.kind === "classes") {
+    const summary = summarizeClasses(rows.map((r) => ({ data: r.data, result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })));
     return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
   }
   if (job.kind === "rooms" || job.kind === "teachers") {

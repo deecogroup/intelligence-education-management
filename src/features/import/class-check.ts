@@ -27,9 +27,24 @@ import { teacherCandidates, type TeacherContactMatch, type TeacherDirectoryEntry
 
 export const MAX_CLASSES_PER_FILE = 200;
 const MAX_CLASS_SIZE = 500;
+/** class_prior_session_count_check (0173). */
+const MAX_PRIOR_SESSIONS = 1000;
 const CLASS_FIELDS = ["className", "courseName", "teacherFullName", "teacherPhone", "teacherEmail", "roomName", "startDate", "scheduleText", "maxStudents", "minStudents", "sessionsHeld"] as const;
 const STUDENT_FIELDS = ["studentCode", "studentFullName", "parentPhone"] as const;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** A class of the branch as the check knows it (the file's code names it). Sizes and status are optional for the unit tests. */
+export type ExistingClass = {
+  id: string;
+  courseId: string;
+  /** Only a planned or open class takes students (the roster service refuses the rest). */
+  status?: string;
+  startDate?: string;
+  maxStudents?: number;
+  roomCapacity?: number | null;
+  studentIds: ReadonlySet<string>;
+  waitingStudentIds: ReadonlySet<string>;
+};
 
 export type ClassCheckContext = {
   today: string;
@@ -40,7 +55,7 @@ export type ClassCheckContext = {
   directory: ReadonlyMap<string, TeacherDirectoryEntry & { atBranch: boolean }>;
   matches: readonly TeacherContactMatch[];
   /** Classes of the branch by lower-case code. `studentIds`: in the class now; `waitingStudentIds`: on its waiting list. */
-  classes: ReadonlyMap<string, { id: string; courseId: string; studentIds: ReadonlySet<string>; waitingStudentIds: ReadonlySet<string> }>;
+  classes: ReadonlyMap<string, ExistingClass>;
   students: readonly BranchStudent[];
   /** Active enrolments of the matched students: course id by student id (a list: more than one means ambiguous). */
   activeEnrolments: ReadonlyMap<string, readonly { enrolmentId: string; courseId: string }[]>;
@@ -104,7 +119,7 @@ function readLine(row: SheetRow, mapping: ColumnMapping, today: string): Omit<Li
     } else problem("startDate", "invalidDate", "error");
   }
   if (raw.scheduleText) data.scheduleText = raw.scheduleText.normalize("NFC").trim();
-  for (const [field, min, max] of [["maxStudents", 1, MAX_CLASS_SIZE], ["minStudents", 1, MAX_CLASS_SIZE], ["sessionsHeld", 0, 2000]] as const) {
+  for (const [field, min, max] of [["maxStudents", 1, MAX_CLASS_SIZE], ["minStudents", 1, MAX_CLASS_SIZE], ["sessionsHeld", 0, MAX_PRIOR_SESSIONS]] as const) {
     const v = raw[field]?.replace(/\.0+$/, "");
     if (v === undefined) continue;
     if (/^\d+$/.test(v) && Number(v) >= min && Number(v) <= max) data[field] = String(Number(v));
@@ -168,6 +183,7 @@ export function checkClassRows(rows: readonly SheetRow[], mapping: ColumnMapping
 
   // 3. Roster rows.
   const placed = new Map<string, Set<string>>();
+  const roomCapacity = new Map<string, number>([...ctx.rooms.values()].map((r) => [r.id, r.capacity]));
   const out: CheckedRow[] = lines.map((l) => {
     const group = l.group ? groups.get(l.group)! : null;
     const plan = l.group ? plans.get(l.group) : null;
@@ -176,30 +192,83 @@ export function checkClassRows(rows: readonly SheetRow[], mapping: ColumnMapping
     if (hasStudent(l.raw) && l.group) {
       if (!existing && classErrors.get(l.group)) {
         l.problems.push({ code: "classNotCreated", level: "error" });
+      } else if (existing?.status !== undefined && existing.status !== "planned" && existing.status !== "open") {
+        l.problems.push({ field: "classCode", code: "classClosed", level: "error", value: l.data.classCode ?? group![0].data.classCode });
       } else {
         const courseId = existing ? existing.courseId : plan!.courseId;
-        matchStudent(l, ctx, courseId, existing ?? null, l.data.classCode ?? group![0].data.classCode!, placed.get(l.group) ?? new Set());
+        const here = placed.get(l.group) ?? new Set<string>();
+        matchStudent(l, ctx, courseId, existing ?? null, l.data.classCode ?? group![0].data.classCode!, here);
         const m = l.data.roster;
-        if (m) placed.set(l.group, (placed.get(l.group) ?? new Set()).add(m.studentId));
+        if (m) {
+          placed.set(l.group, here.add(m.studentId));
+          // Nobody passes the room capacity; past the class maximum is a question for the owner or a branch manager.
+          const room = existing ? (existing.roomCapacity ?? null) : plan!.roomId ? (roomCapacity.get(plan!.roomId) ?? null) : null;
+          const max = existing ? (existing.maxStudents ?? null) : plan!.maxStudents;
+          const total = (existing?.studentIds.size ?? 0) + here.size;
+          if (room !== null && total > room) l.problems.push({ field: "studentCode", code: "overRoomCapacity", level: "error", studentCode: m.studentCode });
+          else if (max !== null && total > max) l.problems.push({ field: "studentCode", code: "overClassMax", level: "warning", studentCode: m.studentCode });
+        }
       }
     }
-    const result = l.problems.some((p) => p.level === "error") ? ("error" as const) : l.problems.some((p) => p.level === "warning") ? ("warning" as const) : ("ready" as const);
-    // A row with nothing to do (an existing class and no student) is skipped; a duplicate roster row too.
-    const nothing = result !== "error" && !l.data.classPlan && !l.data.roster;
-    const duplicate = l.problems.some((p) => p.code === "likelyDuplicateRow");
-    const actions: RowAction[] = result === "error" ? ["skip"] : nothing || duplicate ? ["skip"] : ["create", "skip"];
-    return {
-      rowNumber: l.row.rowNumber,
-      data: l.data,
-      result,
-      problems: l.problems,
-      actions,
-      action: result === "error" ? null : actions[0],
-      fillStudentId: null,
-    } satisfies CheckedRow;
+    return finishRow(l.row.rowNumber, l.data, l.problems);
   });
   return out;
 }
+
+/** Problems that need staff's answer before the save (action null until they choose). */
+export const CLASS_QUESTION_CODES: ReadonlySet<ProblemCode> = new Set<ProblemCode>(["teacherClash", "studentClash", "overClassMax"]);
+
+const resultOf = (problems: readonly Problem[]) =>
+  problems.some((p) => p.level === "error") ? ("error" as const) : problems.some((p) => p.level === "warning") ? ("warning" as const) : ("ready" as const);
+
+/** What staff may choose for a row of a class file. A row with nothing to do (an existing class and no student) or a duplicate roster row is skipped. */
+export function classRowActions(result: "ready" | "warning" | "error", data: RowData, problems: readonly Pick<Problem, "code">[]): RowAction[] {
+  if (result === "error") return ["skip"];
+  const nothing = !data.classPlan && !data.roster;
+  if (nothing || problems.some((p) => p.code === "likelyDuplicateRow")) return ["skip"];
+  return ["create", "skip"];
+}
+
+/** The action a row starts with: none for an error and for a question, else the first allowed one. */
+export function classRowDefaultAction(result: "ready" | "warning" | "error", data: RowData, problems: readonly Problem[]): RowAction | null {
+  if (result === "error" || problems.some((p) => CLASS_QUESTION_CODES.has(p.code))) return null;
+  return classRowActions(result, data, problems)[0];
+}
+
+/** A checked row from its values and problems (also used again when the clash findings add problems). */
+export function finishRow(rowNumber: number, data: RowData, problems: Problem[]): CheckedRow {
+  const result = resultOf(problems);
+  return {
+    rowNumber,
+    data,
+    result,
+    problems,
+    actions: classRowActions(result, data, problems),
+    action: classRowDefaultAction(result, data, problems),
+    fillStudentId: null,
+  };
+}
+
+/** First row of the class each row belongs to (null: no class, an error row); rows of one class are grouped as in checkClassRows. */
+export function classGroups(rows: readonly SheetRow[], mapping: ColumnMapping, today: string): Map<number, number | null> {
+  const out = new Map<number, number | null>();
+  const first = new Map<string, number>();
+  let current: string | null = null;
+  for (const r of rows) {
+    const l = readLine(r, mapping, today);
+    let group: string | null = null;
+    if (l.data.classCode) {
+      current = l.data.classCode.toLowerCase();
+      group = current;
+    } else if (!hasClassFields(l.raw) && hasStudent(l.raw) && current) group = current;
+    if (group && !first.has(group)) first.set(group, r.rowNumber);
+    out.set(r.rowNumber, group ? first.get(group)! : null);
+  }
+  return out;
+}
+
+/** The first day the system plans a class: the save day for a class that already runs, else its start date (null). */
+export const sessionsFromFor = (startDate: string, today: string): string | null => (startDate <= today ? today : null);
 
 function checkNewClass(group: Line[], ctx: ClassCheckContext): { plan: ClassPlan | null } {
   const first = group[0];
@@ -268,6 +337,8 @@ function checkNewClass(group: Line[], ctx: ClassCheckContext): { plan: ClassPlan
     for (const t of ctx.directory.values()) byName.set(normalizeName(t.fullName), [...(byName.get(normalizeName(t.fullName)) ?? []), t.teacherId]);
     // Only active teachers of the job's branch can take a class.
     const candidates: TeacherCandidate[] = teacherCandidates(data, ctx.matches, ctx.directory, byName).filter((c) => ctx.directory.get(c.teacherId)!.atBranch && c.isActive);
+    // Kept on the first row even when one is chosen: the server checks a chosen id against this list.
+    if (candidates.length > 0) first.data.teacherCandidates = candidates;
     const chosen = corrections.teacherId ? candidates.find((c) => c.teacherId === corrections.teacherId) : undefined;
     if (chosen) teacherId = chosen.teacherId;
     else if (candidates.length === 0) soft("teacherFullName", "teacherUnknown", { value: value.teacherFullName });
@@ -275,10 +346,7 @@ function checkNewClass(group: Line[], ctx: ClassCheckContext): { plan: ClassPlan
       // Contact and name together with one candidate: that teacher. Anything else: staff choose.
       const exact = candidates.filter((c) => c.matchedOn.includes("name") && (c.matchedOn.includes("phone") || c.matchedOn.includes("email") || !(value.teacherPhone || value.teacherEmail)));
       if (exact.length === 1 && candidates.length === 1) teacherId = exact[0].teacherId;
-      else {
-        first.data.teacherCandidates = candidates;
-        fail("teacherFullName", "teacherAmbiguous", { value: value.teacherFullName });
-      }
+      else fail("teacherFullName", "teacherAmbiguous", { value: value.teacherFullName });
     }
   } else soft("teacherFullName", "teacherUnknown");
   // Sizes.

@@ -306,11 +306,8 @@ export const classFields: readonly ImportField[] = [
   studentKey("parentPhone"),
 ];
 
-/**
- * Kinds the upload accepts. `teachers` and `rooms` are complete (#177); `classes` exists in the database (0173, ADR 0022)
- * and join this list with their check and commit steps (#177).
- */
-export const UPLOADABLE_IMPORT_KINDS = ["students", "enrolments", "syllabus", "payments", "teachers", "rooms"] as const satisfies readonly ImportKind[];
+/** Kinds the upload accepts: every kind has its check, commit and undo steps now (#177, ADR 0022). */
+export const UPLOADABLE_IMPORT_KINDS = ["students", "enrolments", "syllabus", "payments", "teachers", "rooms", "classes"] as const satisfies readonly ImportKind[];
 
 /** The fields offered for an import kind, in the order the mapping step lists them. */
 export function fieldsFor(kind: ImportKind): readonly ImportField[] {

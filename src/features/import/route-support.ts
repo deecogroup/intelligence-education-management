@@ -37,6 +37,7 @@ const REASON_CODES = {
   lessonsTaught: "import.lessons_taught",
   modeRequired: "import.mode_required",
   tooManyLessons: "import.too_many_lessons",
+  reasonRequired: "import.reason_required",
 } as const satisfies Record<string, ErrorCode>;
 
 export type ImportFailureReason = keyof typeof REASON_CODES;

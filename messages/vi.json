@@ -777,6 +777,7 @@
       "action_not_allowed": "Cách xử lý này không dùng được cho dòng đã chọn. Vui lòng tải lại trang rồi chọn lại.",
       "teacher_not_candidate": "Giáo viên này không nằm trong các giáo viên có thể trùng với dòng đã chọn. Vui lòng tải lại trang rồi chọn lại.",
       "corrections_invalid": "Lịch học đã sửa chưa hợp lệ. Vui lòng kiểm tra lại các buổi trong tuần.",
+      "reason_required": "Có lớp trùng lịch hoặc vượt sĩ số. Vui lòng chọn lý do trước khi nhập.",
       "commit_failed": "Chưa nhập được dữ liệu và chưa có gì được lưu. Vui lòng tải file lên lại để thử lần nữa.",
       "length_required": "File chưa được tải lên đầy đủ. Vui lòng kiểm tra mạng rồi tải file lên lại.",
       "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh.",

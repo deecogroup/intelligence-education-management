@@ -8418,19 +8418,36 @@ type TeacherCandidate = { teacherId: string; fullName: string; branchNames: stri
   `buildPlan` (so preview, creation and every later re-plan) treats the prior count as sessions `1..n` held and
   starts at `max(start_date, sessions_from)`. A change of the pattern keeps the count. Status `open` when the
   start date is today or earlier.
-- **Check**: `planClassSessions` and `checkClashesMany` per class, plus the classes of the file against each
-  other (`teacherConflict`, room overlap). Corrections survive a re-check while the mapping is unchanged, and
-  are part of the "nothing changed" comparison of the commit. At most 200 classes per file.
-- **Commit**: lock and re-check, set the job `committed`, take the teacher locks in id order, then the records.
-  Rows get `undo_data` `{createdTeacher: true}`, `{createdRoom: true}` or `{createdClass, placed}`. Services
-  write their usual audit entries.
+- **Check** (`class-import.ts`, built): `planClassSessions` per class that gets sessions, one `checkClashesMany` for
+  all of them (students in drafts of 50; existing classes through `previewRosterClashes`), plus the classes of
+  the file against each other (same teacher, room or student at the same time; `class-clash.ts`). Room clash:
+  error. Teacher clash, student clash, class past its maximum: questions (action `null` until staff choose).
+  Closed day, teacher's day off or hours: warnings. Corrections are kept on the **first row of a class**, survive
+  a re-check while the mapping is unchanged (a new mapping deletes the rows) and are part of the "nothing changed"
+  comparison of the commit. `PUT .../rows/[n]` with `corrections` or `teacherId` works on that row only (422
+  `corrections` otherwise), re-checks the whole file against the records and keeps the choices of other classes.
+  At most 200 new classes per file. Max students absent: the room's capacity, else an error (defaults row 426).
+- **Save reasons**: `POST .../commit` body `classOverride: { clashReason?, capacityReason? }`. Needed when a
+  chosen row has a teacher or student clash (role in `schedule.clash_override_roles`, else 403) or is past a class
+  maximum (owner or branch manager, else 403); missing: 422 `import.reason_required`. One reason for the file.
+- **Commit**: lock and re-check, set the job `committed`, take the teacher locks in id order, then the records:
+  `createClass` per new class (internal `importJobId`, `sessionsFrom` = the save day for a class that already
+  runs, `priorSessionCount`), then `addStudentsToClass` per class (joined from the first planned lesson; the
+  class's row for the room, teacher and student checks as on the screens). Rows get `undo_data`
+  `{createdTeacher: true}`, `{createdRoom: true}` or `{createdClass: true, placed: true}` (either key alone is
+  possible) with `import_row.class_id` and `class_enrolment_id`. Services write their usual audit entries. A
+  class or place refused by a service (a race) rolls everything back and answers `import.check_changed`.
 - **Undo**, one transaction: used records (409 with the list), job `undone`, then
   *teachers*: `app_import_undo_teacher_links`, `teacher_branch` of created teachers, `teacher` by
   `import_job_id`; *rooms*: `room` by `import_job_id`; *classes*: `class_enrolment` named by the rows, then
   `class` by `import_job_id` (patterns and sessions go with it). Compare every count with the rows; a
   foreign-key error means it was used meanwhile (409).
-- **Audit counts** of `import.committed` / `import.undone` for these kinds: `profilesCreated`, `linkedCount`,
-  `roomsCreated`, `classesCreated`, `sessionsCreated`, `placedCount` (add to the TypeScript schema).
+- **Audit counts** of `import.committed` / `import.undone` for these kinds: `profilesCreated`, `matchedCount`,
+  `roomsCreated`, `classesCreated`, `lessonsPlanned`, `placedCount` (in the TypeScript schema,
+  `src/lib/audit/metadata.ts`). The contract's `linkedCount` and `sessionsCreated` are not used: the audit
+  sanitizer (`sanitize.ts`) drops every key containing `link` or `session`, so they would never be stored.
+  `import.undone` for classes writes `classesCreated`, `placedCount` and `lessonsRemoved` (the lessons that
+  went with the classes).
 - **Teacher form**: show and edit phone and email (`teacher_contact`) where the reader has the right, so staff
   can correct what the import stored. Phone and email never go into logs, errors or audit metadata.
 

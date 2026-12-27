@@ -94,7 +94,10 @@ export type ProblemCode =
   | "studentClash"
   | "overClassMax"
   | "classNotCreated"
-  | "invalidSchedule";
+  | "invalidSchedule"
+  | "classClosed"
+  | "teacherUnavailable"
+  | "closedDay";
 
 export type Problem = {
   code: ProblemCode;

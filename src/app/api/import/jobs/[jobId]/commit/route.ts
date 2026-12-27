@@ -6,6 +6,7 @@ import { CommitConflict, commitImport, markImportFailed } from "@/features/impor
 import { failure, importJobRoute } from "@/features/import/route-support";
 import { analyzeAfterLargeImport } from "@/features/import/analyze";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
+import { CLASH_OVERRIDE_REASON_CODES, OVERRIDE_REASON_CODES } from "@/lib/audit/actions";
 import { requireStaffRoute } from "@/lib/auth";
 import { PAYMENT_IMPORT_DB_ERRORS } from "@/modules/records";
 import { errorResponse } from "@/lib/errors";
@@ -28,7 +29,7 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
     try {
       const response = await importJobRoute(request, session, jobId, { mutating: true, limited: true }, async (deps, ctx) => {
         if (!body.success) return errorResponse("validation.invalid");
-        const result = await commitImport(deps, ctx, { jobId, syllabusMode: body.data.syllabusMode }, labels);
+        const result = await commitImport(deps, ctx, { jobId, syllabusMode: body.data.syllabusMode, classOverride: body.data.classOverride }, labels);
         if (result.ok) created = result.counts.created;
         return result.ok ? Response.json({ counts: result.counts }) : failure(result);
       });
@@ -69,8 +70,19 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
   });
 }
 
-/** Optional JSON body: `{ syllabusMode: "append" | "replace" }` for a syllabus import (#91). */
-const CommitBody = z.object({ syllabusMode: z.enum(SYLLABUS_IMPORT_MODES).optional() }).strict();
+/**
+ * Optional JSON body: `{ syllabusMode: "append" | "replace" }` for a syllabus import (#91);
+ * `{ classOverride: { clashReason?, capacityReason? } }` for a classes import (#177): the reason for the file's
+ * teacher and student clashes (roles of schedule.clash_override_roles) and for classes past their maximum.
+ */
+const CommitBody = z
+  .object({
+    syllabusMode: z.enum(SYLLABUS_IMPORT_MODES).optional(),
+    classOverride: z
+      .strictObject({ clashReason: z.enum(CLASH_OVERRIDE_REASON_CODES).optional(), capacityReason: z.enum(OVERRIDE_REASON_CODES).optional() })
+      .optional(),
+  })
+  .strict();
 
 async function readBody(request: Request) {
   // A tiny body: refuse a large one before reading it.

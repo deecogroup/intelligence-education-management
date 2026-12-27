@@ -1,7 +1,12 @@
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, min, sql } from "drizzle-orm";
 import {
   branch,
+  classEnrolment,
+  classSession,
+  holiday,
   room,
+  schoolClass,
+  waitingListEntry,
   teacher,
   teacherBranch,
   course,
@@ -32,11 +37,21 @@ import { markLeadEnrolled, undoLeadEnrolled } from "@/features/leads/service";
 import type { AuditRequest } from "@/lib/audit";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { createRoom } from "@/features/rooms/service";
+import { createClass, lockTeacherAssignment, tenantTimeZone } from "@/features/classes/service";
+import { toLocal, type Closure } from "@/features/classes/plan";
+import { planClassSessions } from "@/features/classes/sessions";
+import { addStudentsToClass, previewRosterClashes } from "@/features/classes/roster";
+import { MAX_STUDENTS_PER_ADD } from "@/features/classes/roster-rules";
+import { checkClashesMany } from "@/features/clashes/service";
+import { MAX_PROPOSED_SESSIONS, type ClashDraft, type ClashReport, type ProposedSession } from "@/features/clashes/types";
+import type { ClashOverrideReasonCode, OverrideReasonCode } from "@/lib/audit/actions";
+import { getTenantSettings } from "@/lib/settings";
 import { createTeacher } from "@/features/teachers/service";
 import type { TeacherContactMatch, TeacherDirectoryEntry } from "./place-check";
+import { findingFromReports, type ClassFinding } from "./class-clash";
 import { type ImportKind, type LeadLostReason, type LeadStage, type LeavingReason, type PaymentMethod, type SyllabusImportMode } from "@/db/schema";
 import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
-import type { CheckSummary, EnrolmentStatusValue, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
+import type { CheckSummary, ClassPlan, EnrolmentStatusValue, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
 import type { ActiveCourse, BranchStudent } from "./enrolment-check";
 import type { PaymentEnrolment, RecordedPayment } from "./payment-check";
 import type { ColumnMapping } from "./mapping";
@@ -97,6 +112,10 @@ export type CommitCounts = {
   matchedCount?: number;
   /** Room imports (#177): rooms created (also in `created`). */
   roomsCreated?: number;
+  /** Class imports (#177): classes created (also in `created`), lessons planned for them, and students placed. */
+  classesCreated?: number;
+  lessonsPlanned?: number;
+  placedCount?: number;
 };
 
 /** A room to create from an import row (#177). */
@@ -179,6 +198,9 @@ export type UndoRow = {
   /** Teacher and room imports (#177): the record the row created or linked. */
   teacherId?: string | null;
   roomId?: string | null;
+  /** Class imports (#177): the class of the row and the roster place it created. */
+  classId?: string | null;
+  classEnrolmentId?: string | null;
   undoData: Record<string, unknown> | null;
 };
 
@@ -217,6 +239,9 @@ export type UndoCounts = {
   profilesRemoved?: number;
   matchesUndone?: number;
   roomsRemoved?: number;
+  /** Class imports (#177): classes and roster places removed (the lessons that went with the classes are `lessonsRemoved`). */
+  classesRemoved?: number;
+  placesRemoved?: number;
 };
 
 export type JobSummary = CheckSummary & { committed?: CommitCounts; undone?: UndoCounts };
@@ -252,6 +277,9 @@ export type RowOutcome = {
   /** Teacher and room imports (#177): the record created. (A linked row is written by app_import_link_teacher.) */
   teacherId?: string | null;
   roomId?: string | null;
+  /** Class imports (#177): the class of the row (created by the job or already there) and the roster place created. */
+  classId?: string | null;
+  classEnrolmentId?: string | null;
   undoData: Record<string, unknown> | null;
 };
 
@@ -311,6 +339,52 @@ export type StoredRow = {
   teacherId?: string | null;
   /** Staff's fixes in the check step (#177, classes). */
   corrections?: Record<string, unknown> | null;
+};
+
+/** A room of the job's branch as the class check needs it (#177). */
+export type BranchRoom = { id: string; name: string; capacity: number };
+
+/** A class of the job's branch, found by the code a class file names (#177). */
+export type BranchClass = {
+  id: string;
+  code: string;
+  courseId: string;
+  status: string;
+  startDate: string;
+  maxStudents: number;
+  roomCapacity: number | null;
+  /** Students on its roster now, and students waiting for it. */
+  studentIds: string[];
+  waitingStudentIds: string[];
+};
+
+/** A class to create from a class file (#177), as the check planned it. */
+export type NewImportedClass = {
+  rowNumber: number;
+  plan: ClassPlan;
+  /** The first day planned for a class that already runs; null otherwise. */
+  sessionsFrom: string | null;
+  /** The reason for the file's teacher clashes, when this class has one. */
+  clashReason: ClashOverrideReasonCode | null;
+};
+
+export type ImportedClass = { rowNumber: number; id: string; lessonsPlanned: number; firstDate: string | null };
+
+/** Students to place in one class: all from one joined date, with the reasons the commit gave. */
+export type ClassPlacement = {
+  classId: string;
+  joinedOn: string;
+  enrolmentIds: string[];
+  capacityReason: OverrideReasonCode | null;
+  clashReason: ClashOverrideReasonCode | null;
+};
+
+/** What the clash check of a class file asks for. */
+export type ClassClashQuery = {
+  /** New classes with sessions, and their students (placed from the first session). */
+  planned: { code: string; plan: ClassPlan; sessionsFrom: string | null; studentIds: string[] }[];
+  /** Existing classes that get students from `joinedOn`. */
+  existing: { code: string; classId: string; joinedOn: string; enrolmentIds: string[] }[];
 };
 
 export interface ImportRepository {
@@ -462,8 +536,8 @@ export interface ImportRepository {
   branchRoomNames(tenantId: string, branchId: string): Promise<string[]>;
   /** Teachers of the whole center that carry one of these phones or emails (at most 1000 each; app_import_match_teachers). */
   matchTeachers(branchId: string, phones: string[], emails: string[]): Promise<TeacherContactMatch[]>;
-  /** Every teacher of the center with the names of their branches (staff read teacher and teacher_branch center-wide). */
-  teacherDirectory(tenantId: string): Promise<TeacherDirectoryEntry[]>;
+  /** Every teacher of the center with the names of their branches (staff read teacher and teacher_branch center-wide), and whether they teach at `branchId`. */
+  teacherDirectory(tenantId: string, branchId: string): Promise<(TeacherDirectoryEntry & { atBranch: boolean })[]>;
   /** Stores what staff chose for a row: the action, the teacher it names (link rows) and corrections. */
   setRowChoice(tenantId: string, jobId: string, rowNumber: number, choice: { action: RowAction; teacherId: string | null; corrections?: Record<string, unknown> | null }): Promise<void>;
   /** Creates the rooms of a committed rooms job (the job must be set committed first), labelled with it; `ctx` for the room service's own checks and audit. */
@@ -476,6 +550,26 @@ export interface ImportRepository {
   undoTeachers(job: Pick<ImportJob, "id" | "tenantId">): Promise<{ matchesUndone: number; removed: number }>;
   /** Undo of a rooms job, after it is set undone: removes the created rooms; returns how many. */
   undoRooms(job: Pick<ImportJob, "id" | "tenantId">): Promise<number>;
+
+  // Class imports (#177), under the caller's row-level security.
+  /** Active rooms of the branch. */
+  branchRooms(tenantId: string, branchId: string): Promise<BranchRoom[]>;
+  /** Classes of the branch whose code is one of `codes` (case ignored); the roster is as of `today`. */
+  branchClasses(tenantId: string, branchId: string, codes: string[], today: string): Promise<BranchClass[]>;
+  /** Active enrolments at the branch of these students. */
+  activeEnrolmentsOf(tenantId: string, branchId: string, studentIds: string[]): Promise<{ studentId: string; enrolmentId: string; courseId: string }[]>;
+  /** Closed days of the center and of the branch. */
+  branchClosures(tenantId: string, branchId: string): Promise<Closure[]>;
+  /** The roles that may go on despite a teacher or student clash (`schedule.clash_override_roles`). */
+  clashOverrideRoles(): Promise<readonly string[]>;
+  /** The #100 clash checks for the classes of the file: sessions planned, teacher, room, student, closed day. Writes nothing. */
+  classClashes(ctx: PermissionContext, job: Pick<ImportJob, "branchId">, query: ClassClashQuery): Promise<ClassFinding[]>;
+  /** Creates the classes of a committed classes job, in order, with their patterns and sessions (createClass, labelled with the job). `ok: false`: one was refused (the check no longer holds). */
+  insertClasses(ctx: PermissionContext, job: Pick<ImportJob, "id" | "tenantId" | "branchId">, classes: NewImportedClass[]): Promise<{ ok: true; classes: ImportedClass[] } | { ok: false }>;
+  /** Places students in classes (the roster service, as the roster screen does); returns each place created. */
+  placeStudents(ctx: PermissionContext, job: Pick<ImportJob, "id" | "tenantId" | "branchId">, groups: ClassPlacement[]): Promise<{ ok: true; places: { enrolmentId: string; classEnrolmentId: string }[] } | { ok: false }>;
+  /** Undo of a classes job, after it is set undone: removes the places the rows made, then the classes the job created. */
+  undoClasses(job: Pick<ImportJob, "id" | "tenantId">, placeIds: string[]): Promise<{ placesRemoved: number; classesRemoved: number; lessonsRemoved: number }>;
 }
 
 const EDITABLE: readonly ImportJob["status"][] = ["mapping", "validated"];
@@ -530,7 +624,7 @@ export class MemoryImportRepository implements ImportRepository {
   // Teacher and room import test doubles (#177): set by the test.
   roomNames: string[] = [];
   teacherMatches: TeacherContactMatch[] = [];
-  directory: TeacherDirectoryEntry[] = [];
+  directory: (TeacherDirectoryEntry & { atBranch?: boolean })[] = [];
   rooms: (NewImportedRoom & { id: string; importJobId: string })[] = [];
   teachers: (NewImportedTeacher & { id: string; importJobId: string })[] = [];
   linked: { jobId: string; rowNumber: number; teacherId: string }[] = [];
@@ -542,7 +636,7 @@ export class MemoryImportRepository implements ImportRepository {
     return this.teacherMatches.filter((m) => (m.matchedPhone && phones.includes(m.matchedPhone)) || (m.matchedEmail && emails.includes(m.matchedEmail)));
   }
   async teacherDirectory() {
-    return this.directory;
+    return this.directory.map((t) => ({ ...t, atBranch: t.atBranch ?? true }));
   }
   async setRowChoice(_t: string, jobId: string, rowNumber: number, choice: { action: RowAction; teacherId: string | null; corrections?: Record<string, unknown> | null }) {
     const r = this.rows.get(jobId)?.find((x) => x.rowNumber === rowNumber);
@@ -588,6 +682,70 @@ export class MemoryImportRepository implements ImportRepository {
     const before = this.rooms.length;
     this.rooms = this.rooms.filter((r) => r.importJobId !== job.id);
     return before - this.rooms.length;
+  }
+
+
+  // Class import test doubles (#177): set by the test.
+  roomList: BranchRoom[] = [];
+  classList: BranchClass[] = [];
+  activeEnrolmentList: { studentId: string; enrolmentId: string; courseId: string }[] = [];
+  closures: Closure[] = [];
+  overrideRoles: readonly string[] = ["owner", "branch_manager"];
+  clashFindings: ClassFinding[] = [];
+  lastClashQuery: ClassClashQuery | null = null;
+  createdClasses: (NewImportedClass & { id: string; importJobId: string })[] = [];
+  /** Lessons each created class gets, and the day of its first one. */
+  lessonsPerClass = 10;
+  firstLessonDate: string | null = null;
+  places: { id: string; classId: string; enrolmentId: string; joinedOn: string; capacityReason: OverrideReasonCode | null; clashReason: ClashOverrideReasonCode | null; importJobId: string }[] = [];
+  async branchRooms() {
+    return this.roomList;
+  }
+  async branchClasses(_t: string, _b: string, codes: string[]) {
+    const wanted = new Set(codes.map((c) => c.toLowerCase()));
+    return this.classList.filter((c) => wanted.has(c.code.toLowerCase()));
+  }
+  async activeEnrolmentsOf(_t: string, _b: string, studentIds: string[]) {
+    return this.activeEnrolmentList.filter((e) => studentIds.includes(e.studentId));
+  }
+  async branchClosures() {
+    return this.closures;
+  }
+  async clashOverrideRoles() {
+    return this.overrideRoles;
+  }
+  async classClashes(_ctx: PermissionContext, _job: unknown, query: ClassClashQuery) {
+    this.lastClashQuery = query;
+    return this.clashFindings;
+  }
+  async insertClasses(_ctx: PermissionContext, job: Pick<ImportJob, "id">, classes: NewImportedClass[]) {
+    if (this.failInsert) throw new Error("insert failed");
+    return {
+      ok: true as const,
+      classes: classes.map((c): ImportedClass => {
+        const id = crypto.randomUUID();
+        this.createdClasses.push({ ...c, id, importJobId: job.id });
+        return { rowNumber: c.rowNumber, id, lessonsPlanned: c.plan.scheduleLater ? 0 : this.lessonsPerClass, firstDate: c.plan.scheduleLater ? null : this.firstLessonDate };
+      }),
+    };
+  }
+  async placeStudents(_ctx: PermissionContext, job: Pick<ImportJob, "id">, groups: ClassPlacement[]) {
+    if (this.failInsert) throw new Error("insert failed");
+    const places = groups.flatMap((g) =>
+      g.enrolmentIds.map((enrolmentId) => {
+        const id = crypto.randomUUID();
+        this.places.push({ id, classId: g.classId, enrolmentId, joinedOn: g.joinedOn, capacityReason: g.capacityReason, clashReason: g.clashReason, importJobId: job.id });
+        return { enrolmentId, classEnrolmentId: id };
+      }),
+    );
+    return { ok: true as const, places };
+  }
+  async undoClasses(job: Pick<ImportJob, "id">, placeIds: string[]) {
+    const placesBefore = this.places.length;
+    this.places = this.places.filter((p) => !placeIds.includes(p.id));
+    const mine = this.createdClasses.filter((c) => c.importJobId === job.id);
+    this.createdClasses = this.createdClasses.filter((c) => c.importJobId !== job.id);
+    return { placesRemoved: placesBefore - this.places.length, classesRemoved: mine.length, lessonsRemoved: mine.reduce((n, c) => n + (c.plan.scheduleLater ? 0 : this.lessonsPerClass), 0) };
   }
 
   private jobs = new Map<string, ImportJob>();
@@ -812,7 +970,7 @@ export class MemoryImportRepository implements ImportRepository {
   async undoRows(_t: string, jobId: string): Promise<UndoRow[]> {
     return (this.outcomes.get(jobId) ?? [])
       .filter((o) => o.status === "imported")
-      .map((o) => ({ rowNumber: o.rowNumber, studentId: o.studentId, guardianId: o.guardianId, enrolmentId: o.enrolmentId ?? null, teacherId: o.teacherId ?? null, roomId: o.roomId ?? null, undoData: o.undoData }));
+      .map((o) => ({ rowNumber: o.rowNumber, studentId: o.studentId, guardianId: o.guardianId, enrolmentId: o.enrolmentId ?? null, teacherId: o.teacherId ?? null, roomId: o.roomId ?? null, classId: o.classId ?? null, classEnrolmentId: o.classEnrolmentId ?? null, undoData: o.undoData }));
   }
   async deleteJobEnrolments(_t: string, jobId: string) {
     const ids = [...this.enrolments.values()].filter((e) => e.importJobId === jobId).map((e) => e.id);
@@ -1042,6 +1200,7 @@ export class DbImportRepository implements ImportRepository {
           errors: r.problems,
           studentId: r.fillStudentId,
           teacherId: r.teacherId ?? null,
+          corrections: r.corrections ?? null,
         })),
       );
     }
@@ -1205,16 +1364,19 @@ export class DbImportRepository implements ImportRepository {
         syllabus_lesson_id: o.syllabusLessonId ?? null,
         teacher_id: o.teacherId ?? null,
         room_id: o.roomId ?? null,
+        class_id: o.classId ?? null,
+        class_enrolment_id: o.classEnrolmentId ?? null,
         undo_data: o.undoData,
       }));
       await this.tx.execute(sql`
         update import_row r
            set status = x.status, student_id = x.student_id, guardian_id = x.guardian_id,
                enrolment_id = x.enrolment_id, syllabus_lesson_id = x.syllabus_lesson_id,
-               teacher_id = x.teacher_id, room_id = x.room_id, undo_data = x.undo_data
+               teacher_id = x.teacher_id, room_id = x.room_id, class_id = x.class_id, class_enrolment_id = x.class_enrolment_id,
+               undo_data = x.undo_data
           from jsonb_to_recordset(${JSON.stringify(batch)}::jsonb)
                as x(row_number int, status text, student_id uuid, guardian_id uuid, enrolment_id uuid, syllabus_lesson_id uuid,
-                    teacher_id uuid, room_id uuid, undo_data jsonb)
+                    teacher_id uuid, room_id uuid, class_id uuid, class_enrolment_id uuid, undo_data jsonb)
          where r.tenant_id = ${tenantId} and r.import_job_id = ${jobId} and r.row_number = x.row_number`);
     }
   }
@@ -1439,6 +1601,8 @@ export class DbImportRepository implements ImportRepository {
         enrolmentId: importRow.enrolmentId,
         teacherId: importRow.teacherId,
         roomId: importRow.roomId,
+        classId: importRow.classId,
+        classEnrolmentId: importRow.classEnrolmentId,
         undoData: importRow.undoData,
       })
       .from(importRow)
@@ -1835,7 +1999,7 @@ export class DbImportRepository implements ImportRepository {
     return rows.map((r) => ({ teacherId: r.teacher_id, matchedPhone: r.matched_phone, matchedEmail: r.matched_email }));
   }
 
-  async teacherDirectory(tenantId: string): Promise<TeacherDirectoryEntry[]> {
+  async teacherDirectory(tenantId: string, branchId: string): Promise<(TeacherDirectoryEntry & { atBranch: boolean })[]> {
     const [teachers, links, branches] = await Promise.all([
       this.tx.select({ id: teacher.id, fullName: teacher.fullName, isActive: teacher.isActive }).from(teacher).where(eq(teacher.tenantId, tenantId)),
       this.tx.select({ teacherId: teacherBranch.teacherId, branchId: teacherBranch.branchId }).from(teacherBranch).where(eq(teacherBranch.tenantId, tenantId)),
@@ -1843,12 +2007,17 @@ export class DbImportRepository implements ImportRepository {
     ]);
     const names = new Map(branches.map((b) => [b.id, b.name]));
     const byTeacher = new Map<string, string[]>();
-    for (const l of links) byTeacher.set(l.teacherId, [...(byTeacher.get(l.teacherId) ?? []), names.get(l.branchId) ?? ""]);
+    const here = new Set<string>();
+    for (const l of links) {
+      byTeacher.set(l.teacherId, [...(byTeacher.get(l.teacherId) ?? []), names.get(l.branchId) ?? ""]);
+      if (l.branchId === branchId) here.add(l.teacherId);
+    }
     return teachers.map((t) => ({
       teacherId: t.id,
       fullName: t.fullName,
       isActive: t.isActive,
       branchNames: (byTeacher.get(t.id) ?? []).filter((n) => n !== "").sort(),
+      atBranch: here.has(t.id),
     }));
   }
 
@@ -1922,6 +2091,226 @@ export class DbImportRepository implements ImportRepository {
       .where(and(eq(room.tenantId, job.tenantId), eq(room.importJobId, job.id)))
       .returning({ id: room.id });
     return gone.length;
+  }
+
+  // Class imports (#177)
+  async branchRooms(tenantId: string, branchId: string): Promise<BranchRoom[]> {
+    return this.tx
+      .select({ id: room.id, name: room.name, capacity: room.capacity })
+      .from(room)
+      .where(and(eq(room.tenantId, tenantId), eq(room.branchId, branchId), eq(room.isActive, true)));
+  }
+
+  async branchClasses(tenantId: string, branchId: string, codes: string[], today: string): Promise<BranchClass[]> {
+    if (codes.length === 0) return [];
+    const lower = [...new Set(codes.map((c) => c.toLowerCase()))];
+    const classes = await this.tx
+      .select({
+        id: schoolClass.id,
+        code: schoolClass.code,
+        courseId: schoolClass.courseId,
+        status: schoolClass.status,
+        startDate: schoolClass.startDate,
+        maxStudents: schoolClass.maxStudents,
+        roomId: schoolClass.roomId,
+      })
+      .from(schoolClass)
+      .where(and(eq(schoolClass.tenantId, tenantId), eq(schoolClass.branchId, branchId), sql`lower(${schoolClass.code}) = any(${textArray(lower)}::text[])`));
+    if (classes.length === 0) return [];
+    const ids = classes.map((c) => c.id);
+    const roomIds = [...new Set(classes.flatMap((c) => (c.roomId ? [c.roomId] : [])))];
+    const [rooms, roster, waiting] = await Promise.all([
+      roomIds.length ? this.tx.select({ id: room.id, capacity: room.capacity }).from(room).where(and(eq(room.tenantId, tenantId), inArray(room.id, roomIds))) : [],
+      this.tx
+        .select({ classId: classEnrolment.classId, studentId: classEnrolment.studentId })
+        .from(classEnrolment)
+        .where(and(eq(classEnrolment.tenantId, tenantId), inArray(classEnrolment.classId, ids), sql`(${classEnrolment.leftOn} is null or ${classEnrolment.leftOn} >= ${today}::date)`)),
+      this.tx
+        .select({ classId: waitingListEntry.classId, studentId: waitingListEntry.studentId })
+        .from(waitingListEntry)
+        .where(and(eq(waitingListEntry.tenantId, tenantId), inArray(waitingListEntry.classId, ids), eq(waitingListEntry.status, "waiting"))),
+    ]);
+    const capacity = new Map(rooms.map((r) => [r.id, r.capacity]));
+    const group = (rows: { classId: string; studentId: string }[], id: string) => rows.filter((r) => r.classId === id).map((r) => r.studentId);
+    return classes.map((c) => ({
+      id: c.id,
+      code: c.code,
+      courseId: c.courseId,
+      status: c.status,
+      startDate: c.startDate,
+      maxStudents: c.maxStudents,
+      roomCapacity: c.roomId ? (capacity.get(c.roomId) ?? null) : null,
+      studentIds: group(roster, c.id),
+      waitingStudentIds: group(waiting, c.id),
+    }));
+  }
+
+  async activeEnrolmentsOf(tenantId: string, branchId: string, studentIds: string[]) {
+    const out: { studentId: string; enrolmentId: string; courseId: string }[] = [];
+    for (let i = 0; i < studentIds.length; i += 1000) {
+      out.push(
+        ...(await this.tx
+          .select({ studentId: enrolment.studentId, enrolmentId: enrolment.id, courseId: enrolment.courseId })
+          .from(enrolment)
+          .where(and(eq(enrolment.tenantId, tenantId), eq(enrolment.branchId, branchId), eq(enrolment.status, "active"), inArray(enrolment.studentId, studentIds.slice(i, i + 1000))))),
+      );
+    }
+    return out;
+  }
+
+  async branchClosures(tenantId: string, branchId: string): Promise<Closure[]> {
+    return this.tx
+      .select({ branchId: holiday.branchId, startDate: holiday.startDate, endDate: holiday.endDate })
+      .from(holiday)
+      .where(and(eq(holiday.tenantId, tenantId), sql`(${holiday.branchId} is null or ${holiday.branchId} = ${branchId})`));
+  }
+
+  async clashOverrideRoles() {
+    const s = await getTenantSettings(this.tx, ["schedule.clash_override_roles"]);
+    return s["schedule.clash_override_roles"] as readonly string[];
+  }
+
+  async classClashes(ctx: PermissionContext, job: Pick<ImportJob, "branchId">, query: ClassClashQuery): Promise<ClassFinding[]> {
+    const drafts: ClashDraft[] = [];
+    const findings: ClassFinding[] = [];
+    const draftsOf = new Map<string, number[]>();
+    const tooMany = new Set<string>();
+    const empty = new Set<string>();
+    const sessionsOf = new Map<string, { startsAt: Date; endsAt: Date }[]>();
+    for (const p of query.planned) {
+      const code = p.code.toLowerCase();
+      const planned = await planClassSessions(this.tx, ctx, {
+        branchId: job.branchId,
+        courseId: p.plan.courseId,
+        startDate: p.plan.startDate,
+        slots: p.plan.slots,
+        teacherId: p.plan.teacherId,
+        roomId: p.plan.roomId,
+        priorSessionCount: p.plan.priorSessionCount,
+        sessionsFrom: p.sessionsFrom,
+      });
+      const sessions: ProposedSession[] = planned.sessions;
+      sessionsOf.set(code, sessions.map((x) => ({ startsAt: x.startsAt, endsAt: x.endsAt })));
+      if (sessions.length === 0) {
+        empty.add(code);
+        continue;
+      }
+      if (sessions.length > MAX_PROPOSED_SESSIONS) {
+        tooMany.add(code);
+        continue;
+      }
+      // At most 50 students go into one draft; the others are checked for their own clashes only.
+      const chunks: string[][] = [];
+      for (let i = 0; i < p.studentIds.length; i += 50) chunks.push(p.studentIds.slice(i, i + 50));
+      if (chunks.length === 0) chunks.push([]);
+      chunks.forEach((ids, i) => {
+        draftsOf.set(code, [...(draftsOf.get(code) ?? []), drafts.length]);
+        drafts.push({
+          branchId: job.branchId,
+          sessions,
+          maxStudents: p.plan.maxStudents,
+          ...(ids.length > 0 ? { studentIds: ids } : {}),
+          // Capacity is counted by the check itself (the room's and the class's limits, row by row).
+          kinds: i === 0 ? ["teacher", "teacher_unavailable", "room", "student", "closed_day"] : ["student"],
+        });
+      });
+    }
+    const reports: ClashReport[] = await checkClashesMany(this.tx, ctx, drafts);
+    for (const p of query.planned) {
+      const code = p.code.toLowerCase();
+      const f = findingFromReports(code, sessionsOf.get(code) ?? [], (draftsOf.get(code) ?? []).map((i) => reports[i]));
+      findings.push({ ...f, tooMany: tooMany.has(code), empty: empty.has(code) });
+    }
+    // Existing classes: the roster service's own preview (their sessions, the students' other classes).
+    for (const e of query.existing) {
+      const merged: ClashReport[] = [];
+      for (let i = 0; i < e.enrolmentIds.length; i += MAX_STUDENTS_PER_ADD) {
+        const r = await previewRosterClashes(this.tx, ctx, { classId: e.classId, enrolmentIds: e.enrolmentIds.slice(i, i + MAX_STUDENTS_PER_ADD), joinedOn: e.joinedOn });
+        if (r.ok) merged.push(r.data);
+      }
+      findings.push(findingFromReports(e.code.toLowerCase(), [], merged));
+    }
+    return findings;
+  }
+
+  async insertClasses(ctx: PermissionContext, job: Pick<ImportJob, "id" | "tenantId" | "branchId">, classes: NewImportedClass[]) {
+    const timeZone = await tenantTimeZone(this.tx, job.tenantId);
+    // One teacher's assignments are serialised; the locks are taken in teacher id order (ADR 0022 section 8).
+    const teachers = [...new Set(classes.flatMap((c) => (c.plan.teacherId && !c.plan.scheduleLater ? [c.plan.teacherId] : [])))].sort();
+    for (const t of teachers) await lockTeacherAssignment(this.tx, job.tenantId, t);
+    const out: ImportedClass[] = [];
+    for (const c of classes) {
+      const p = c.plan;
+      const res = await createClass(
+        { tx: this.tx, request: this.request },
+        ctx,
+        {
+          branchId: job.branchId,
+          courseId: p.courseId,
+          code: p.code,
+          name: p.name,
+          startDate: p.startDate,
+          slots: p.slots,
+          teacherId: p.teacherId,
+          roomId: p.roomId,
+          maxStudents: p.maxStudents,
+          minStudents: p.minStudents,
+          scheduleLater: p.scheduleLater,
+          clashOverride: c.clashReason ? { reasonCode: c.clashReason } : null,
+        },
+        { importJobId: job.id, ...(c.sessionsFrom ? { sessionsFrom: c.sessionsFrom } : {}), priorSessionCount: p.priorSessionCount },
+      );
+      if (!res.ok) return { ok: false as const };
+      const [n] = await this.tx
+        .select({ n: count(), first: min(classSession.startsAt) })
+        .from(classSession)
+        .where(and(eq(classSession.tenantId, job.tenantId), eq(classSession.classId, res.data.id)));
+      out.push({ rowNumber: c.rowNumber, id: res.data.id, lessonsPlanned: n.n, firstDate: n.first ? toLocal(new Date(n.first), timeZone).date : null });
+    }
+    return { ok: true as const, classes: out };
+  }
+
+  async placeStudents(ctx: PermissionContext, job: Pick<ImportJob, "id" | "tenantId" | "branchId">, groups: ClassPlacement[]) {
+    const places: { enrolmentId: string; classEnrolmentId: string }[] = [];
+    for (const g of groups) {
+      for (let i = 0; i < g.enrolmentIds.length; i += MAX_STUDENTS_PER_ADD) {
+        const res = await addStudentsToClass({ tx: this.tx, request: this.request }, ctx, {
+          classId: g.classId,
+          enrolmentIds: g.enrolmentIds.slice(i, i + MAX_STUDENTS_PER_ADD),
+          joinedOn: g.joinedOn,
+          reasonCode: g.capacityReason,
+          clashOverride: g.clashReason ? { reasonCode: g.clashReason } : null,
+        });
+        if (!res.ok) return { ok: false as const };
+      }
+      const rows = await this.tx
+        .select({ id: classEnrolment.id, enrolmentId: classEnrolment.enrolmentId })
+        .from(classEnrolment)
+        .where(and(eq(classEnrolment.tenantId, job.tenantId), eq(classEnrolment.classId, g.classId), inArray(classEnrolment.enrolmentId, g.enrolmentIds)));
+      for (const r of rows) if (r.enrolmentId) places.push({ enrolmentId: r.enrolmentId, classEnrolmentId: r.id });
+    }
+    return { ok: true as const, places };
+  }
+
+  async undoClasses(job: Pick<ImportJob, "id" | "tenantId">, placeIds: string[]) {
+    let placesRemoved = 0;
+    for (let i = 0; i < placeIds.length; i += 1000) {
+      const gone = await this.tx
+        .delete(classEnrolment)
+        .where(and(eq(classEnrolment.tenantId, job.tenantId), inArray(classEnrolment.id, placeIds.slice(i, i + 1000))))
+        .returning({ id: classEnrolment.id });
+      placesRemoved += gone.length;
+    }
+    const [lessons] = await this.tx
+      .select({ n: count() })
+      .from(classSession)
+      .where(and(eq(classSession.tenantId, job.tenantId), sql`${classSession.classId} in (select id from class where tenant_id = ${job.tenantId} and import_job_id = ${job.id})`));
+    // Patterns and sessions go with the class.
+    const gone = await this.tx
+      .delete(schoolClass)
+      .where(and(eq(schoolClass.tenantId, job.tenantId), eq(schoolClass.importJobId, job.id)))
+      .returning({ id: schoolClass.id });
+    return { placesRemoved, classesRemoved: gone.length, lessonsRemoved: lessons.n };
   }
 }
 
