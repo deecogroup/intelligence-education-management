@@ -16,6 +16,8 @@ import { saveAttendance } from "@/features/attendance/service";
 import { listTrialSessions, placeTrial } from "@/features/classes/trial-places";
 import { bookTrial, cancelTrial, listLeadTrials } from "@/features/trials/service";
 import type { StaffContext } from "@/lib/auth/session";
+import { createFakeQueueChannel } from "@/lib/messaging/queue/channels";
+import { deliverMessage } from "@/lib/messaging/queue/deliver";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
 import type { DeliverPayload } from "@/lib/messaging/queue/queues";
 import { ForbiddenError } from "@/lib/permissions/map";
@@ -328,6 +330,85 @@ describe("the family's confirmation (AC3, defaults row 231)", () => {
     });
     expect(out.result).toMatchObject({ ok: true, data: { confirmation: "queued" } });
     expect(out.msgs).toHaveLength(1);
+  });
+});
+
+describe("booking again after a cancel (#313, defaults row 231)", () => {
+  /** 10:00 local tomorrow: outside quiet hours, before the session (3 days ahead). */
+  const at = new Date(`${new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}T03:00:00Z`);
+  const deliverAll = async (tx: Tx, ids: string[]) => {
+    const out: string[] = [];
+    for (const messageId of ids) {
+      out.push(
+        await deliverMessage(
+          { tenantId: A.id, messageId },
+          { channels: [createFakeQueueChannel("zalo"), createFakeQueueChannel("sms")], jobs: recordingJobs(), now: () => at, db: tx as unknown as Db },
+        ),
+      );
+    }
+    return out;
+  };
+  type Row = { id: string; occasion: string; status: string };
+  const requests = async (tx: Tx, studentId: string) => {
+    await as(tx, owner());
+    return rows<Row>(
+      tx,
+      sql`select id::text, occasion, status from message
+           where student_id = ${studentId} and message_type = 'trial_confirmation' and recipient_kind = 'student'`,
+    );
+  };
+  async function booked(tx: Tx, studentId: string, sessionId: string, jobs: JobSender) {
+    const r = await book(tx, manager(), studentId, sessionId, {}, jobs);
+    if (!r.ok) throw new Error(r.error.code);
+    return r.data.placeId;
+  }
+  const cancel = async (tx: Tx, placeId: string) => {
+    await as(tx, manager());
+    const r = await cancelTrial({ tx }, manager(), { placeId });
+    expect(r.ok).toBe(true);
+  };
+
+  it("files a new confirmation for the new booking of the same session; a second click is refused and files nothing", async () => {
+    const out = await rolledBack(async (tx) => {
+      const jobs = recordingJobs();
+      const s = await newSession(tx, { branchId: B1, startsIn: "3 days" });
+      const lead = await newLead(tx, B1);
+      await grantMessages(tx, lead);
+      const first = await booked(tx, lead, s.sessionId, jobs);
+      const again = await book(tx, manager(), lead, s.sessionId, {}, jobs);
+      const afterDouble = await requests(tx, lead);
+      const firstOutcome = await deliverAll(tx, afterDouble.map((m) => m.id));
+      await cancel(tx, first);
+      const second = await booked(tx, lead, s.sessionId, jobs);
+      const all = await requests(tx, lead);
+      const secondOutcome = await deliverAll(tx, all.filter((m) => m.id !== afterDouble[0].id).map((m) => m.id));
+      return { first, second, again, afterDouble, firstOutcome, secondOutcome, all, jobs: jobs.sent.length };
+    });
+    const hex = (id: string) => id.replaceAll("-", "");
+    expect(out.again).toMatchObject({ ok: false, error: { code: "trials.already_booked" } });
+    expect(out.afterDouble.map((m) => m.occasion)).toEqual([hex(out.first)]);
+    expect(out.all.map((m) => m.occasion).sort()).toEqual([hex(out.first), hex(out.second)].sort());
+    expect(out.jobs).toBe(2);
+    // Both requests are taken up by the worker (forwarded to the family's guardians, or none linked), neither dropped.
+    expect(out.secondOutcome).toEqual(out.firstOutcome);
+    expect(out.secondOutcome).not.toContain("cancelled");
+  });
+
+  it("a first confirmation still pending is cancelled by the worker once the trial is booked again: one message, not two", async () => {
+    const out = await rolledBack(async (tx) => {
+      const s = await newSession(tx, { branchId: B1, startsIn: "3 days" });
+      const lead = await newLead(tx, B1);
+      await grantMessages(tx, lead);
+      // The student receives the messages: no fan-out, the request itself is sent.
+      await tx.execute(sql`update student set message_recipient = 'student', phone = '0100999313' where id = ${lead}`);
+      const first = await booked(tx, lead, s.sessionId, recordingJobs());
+      await cancel(tx, first);
+      const second = await booked(tx, lead, s.sessionId, recordingJobs());
+      const msgs = await requests(tx, lead);
+      const of = (placeId: string) => msgs.find((m) => m.occasion === placeId.replaceAll("-", ""))!.id;
+      return deliverAll(tx, [of(first), of(second)]);
+    });
+    expect(out).toEqual(["cancelled", "sent"]);
   });
 });
 

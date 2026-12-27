@@ -226,6 +226,31 @@ describe("the save files one request per roster student (AC1, AC5)", () => {
     }
   });
 
+  it("a student on a trial place gets none, the others on the roster still do (#313, defaults row 420)", async () => {
+    const r = await rolledBack(async (tx) => {
+      const f = await fixture(tx);
+      await as(tx, ctx("owner"));
+      const [s] = await rows<{ id: string }>(
+        tx,
+        sql`insert into student (tenant_id, branch_id, student_code, full_name, status)
+            values (${A.id}, ${B1}, ${`LRT-${seq}-${Date.now().toString(36)}`}, 'Học Viên Học Thử (Mẫu)', 'lead') returning id`,
+      );
+      await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on, left_on, tag)
+          select cs.tenant_id, cs.branch_id, cs.class_id, null, ${s.id}, d.day, d.day, 'trial'
+            from class_session cs, lateral (select (cs.starts_at at time zone 'Asia/Ho_Chi_Minh')::date as day) d
+           where cs.id = ${f.sessionId}`);
+      await as(tx, ctx("teacher"));
+      const roster = await rows<{ student_id: string; tag: string }>(tx, sql`select student_id::text, tag from app_session_roster(${f.sessionId}::uuid)`);
+      const jobs = recordingJobs();
+      const res = await save(tx, f, jobs);
+      return { f, trial: s.id, roster, ok: res.ok, msgs: await messagesOf(tx, f), jobs: jobs.sent.length };
+    });
+    expect(r.ok).toBe(true);
+    expect(r.roster).toContainEqual({ student_id: r.trial, tag: "trial" }); // still on the attendance sheet
+    expect(r.msgs.map((m) => m.student_id).sort()).toEqual([...r.f.roster].sort());
+    expect(r.jobs).toBe(2);
+  });
+
   it("a refused save files nothing", async () => {
     const r = await rolledBack(async (tx) => {
       const f = await fixture(tx);

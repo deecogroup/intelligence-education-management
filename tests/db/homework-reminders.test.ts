@@ -501,7 +501,11 @@ describe("rollback of 0144 (drizzle/down/0144_homework_reminders.sql)", () => {
     });
     if (out instanceof Error) throw out;
     const previous = body("0139_renewal_reminders.sql", "app_message_render_values");
-    expect(out.before.src).toBe(body("0144_homework_reminders.sql", "app_message_render_values"));
+    // 0174 (#313) replaces the function again; its down script restores 0144's.
+    expect(out.before.src).toBe(body("0174_trial_confirmation_per_booking.sql", "app_message_render_values"));
+    expect(body("down/0174_trial_confirmation_per_booking.sql", "app_message_render_values")).toBe(
+      body("0144_homework_reminders.sql", "app_message_render_values"),
+    );
     expect(out.before.result).toContain("exercise_count integer, exercise_titles text[]");
     expect(out.down.src).toBe(previous);
     expect(out.down.result).not.toContain("exercise_count");
