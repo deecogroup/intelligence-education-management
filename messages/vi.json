@@ -1265,7 +1265,7 @@
       "weeklySummary": {
         "subject": "Báo cáo tuần {range} của {centerName}",
         "greeting": "Xin chào,",
-        "intro": "Dưới đây là báo cáo tuần {range} của {centerName}, tính cho toàn bộ các chi nhánh đang hoạt động.",
+        "intro": "Dưới đây là báo cáo tuần {range} của {centerName}, gồm tất cả chi nhánh đang hoạt động.",
         "figuresTitle": "Tuần vừa qua",
         "collected": "- Tiền đã thu: {value} {before}",
         "newEnrolments": "- Ghi danh mới: {value} {before}",
@@ -1290,7 +1290,7 @@
         },
         "approvalsTitle": "Việc đang chờ bạn duyệt",
         "approvalsNone": "Không có việc nào đang chờ duyệt.",
-        "approvalsTotal": "{count, number} việc đang chờ bạn:",
+        "approvalsTotal": "{count, number} việc cần bạn duyệt:",
         "approvalLine": "- {type}: {count, number}",
         "approvalType": {
           "discount": "Giảm giá",
@@ -4200,7 +4200,7 @@
       "weekly": {
         "enabled": {
           "label": "Gửi báo cáo tuần",
-          "help": "Mỗi tuần hệ thống gửi email cho chủ trung tâm các số liệu của tuần vừa qua. Khi tắt, trung tâm không gửi báo cáo tuần."
+          "help": "Mỗi tuần hệ thống gửi email tóm tắt tuần vừa qua cho chủ trung tâm. Khi tắt, hệ thống không gửi báo cáo tuần."
         },
         "weekday": {
           "label": "Ngày gửi",
@@ -4221,7 +4221,7 @@
         },
         "channel": {
           "label": "Kênh gửi",
-          "help": "Hiện chỉ gửi qua email. Zalo sẽ có sau khi trung tâm kết nối Zalo.",
+          "help": "Hiện chỉ gửi qua email. Kênh Zalo sẽ được thêm sau khi trung tâm kết nối Zalo.",
           "options": {
             "email": "Email"
           }
@@ -10474,7 +10474,7 @@
   },
   "weeklySummary": {
     "title": "Báo cáo tuần",
-    "intro": "Mỗi tuần hệ thống gửi email cho chủ trung tâm các số liệu của tuần vừa qua: tiền đã thu, ghi danh mới, ngừng học, chuyên cần, học phí quá hạn, cảnh báo và việc chờ duyệt. Email không nêu tên học viên, phụ huynh hay nhân viên.",
-    "hint": "Thay đổi có hiệu lực ngay. Báo cáo của một tuần chỉ gửi một lần, kể cả khi bạn đổi ngày gửi."
+    "intro": "Mỗi tuần hệ thống gửi cho chủ trung tâm một email tóm tắt tuần vừa qua: tiền đã thu, ghi danh mới, ngừng học, tỷ lệ chuyên cần, học phí quá hạn, cảnh báo và việc chờ duyệt. Email không nêu tên học viên, phụ huynh hay nhân viên.",
+    "hint": "Thay đổi có hiệu lực ngay. Mỗi tuần chỉ gửi một báo cáo, kể cả khi bạn đổi ngày gửi."
   }
 }

@@ -54,7 +54,7 @@ describe("renderOwnerWeeklySummary (#162, ADR 0023 §5)", () => {
     expect(text).toContain("Cảnh báo đang mở");
     expect(text).toContain("- Học phí quá hạn cao: 1");
     expect(text).toContain("- Lớp chưa đủ sĩ số tối thiểu: 2");
-    expect(text).toContain("4 việc đang chờ bạn:");
+    expect(text).toContain("4 việc cần bạn duyệt:");
     expect(text).toContain("- Giảm giá: 2");
     expect(text).toContain("- Hoàn học phí: 1");
     expect(text).toContain("- Phiếu lương: 1");
@@ -116,7 +116,7 @@ describe("renderOwnerWeeklySummary (#162, ADR 0023 §5)", () => {
       expect(text).not.toContain(name);
     }
     // Every line is a heading, a figure line, the link, the greeting or the closing.
-    const known = /^(Xin chào,|Dưới đây là .+|Tuần vừa qua|Tính đến lúc gửi|Cảnh báo đang mở|Việc đang chờ bạn duyệt|- [^:]+: .+|\d+ việc đang chờ bạn:|Xem tổng quan .+|Trân trọng,|Trung tâm Mẫu A|)$/u;
+    const known = /^(Xin chào,|Dưới đây là .+|Tuần vừa qua|Tính đến lúc gửi|Cảnh báo đang mở|Việc đang chờ bạn duyệt|- [^:]+: .+|\d+ việc cần bạn duyệt:|Xem tổng quan .+|Trân trọng,|Trung tâm Mẫu A|)$/u;
     for (const line of text.split("\n")) expect(line, line).toMatch(known);
     // No address or phone number either.
     expect(text).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
