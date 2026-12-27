@@ -22,7 +22,7 @@ export type RenewalOfferPromotion = {
   renewalWindowDays: number | null;
 };
 
-/** A row of app_renewal_offer_inputs (0139), typed. Ids and dates only: never a sibling's name. */
+/** A row of app_renewal_offer_inputs (0139, 0176), typed. Ids and dates only: never a sibling's name. */
 export type RenewalOfferInputs = {
   renewalId: string;
   renewalStatus: string;
@@ -44,6 +44,8 @@ export type RenewalOfferInputs = {
   siblingStudentId: string | null;
   conditionEnrolmentId: string | null;
   conditionEndsOn: string | null;
+  /** Early renewal open since this day by the lessons left (#638); null = by the promotion's days. */
+  conditionOpenFrom: string | null;
   promotions: RenewalOfferPromotion[];
 };
 
@@ -90,7 +92,7 @@ export function renewalOffer(inputs: RenewalOfferInputs, rounding: VndRoundingRu
       inputs.siblingEnrolmentId && inputs.siblingStudentId
         ? { enrolmentId: inputs.siblingEnrolmentId, studentId: inputs.siblingStudentId, studentName: null }
         : null,
-    current: inputs.conditionEnrolmentId && endsOn ? { enrolmentId: inputs.conditionEnrolmentId, endsOn } : null,
+    current: inputs.conditionEnrolmentId && endsOn ? { enrolmentId: inputs.conditionEnrolmentId, endsOn, openFrom: inputs.conditionOpenFrom } : null,
   };
   const selectedIds = autoSelection({ listPriceVnd, promotions, conditions, rounding });
   let result = computeQuote({ listPriceVnd, promotions, selectedIds, conditions, rounding });

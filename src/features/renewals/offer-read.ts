@@ -54,6 +54,7 @@ export async function readRenewalOfferInputs(tx: Tx, enrolmentId: string, asOf?:
     siblingStudentId: (r.sibling_student_id as string | null) ?? null,
     conditionEnrolmentId: (r.condition_enrolment_id as string | null) ?? null,
     conditionEndsOn: day(r.condition_ends_on),
+    conditionOpenFrom: day(r.condition_open_from),
     promotions: raw.map(promotion),
   };
 }
