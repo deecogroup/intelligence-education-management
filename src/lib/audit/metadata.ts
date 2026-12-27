@@ -452,6 +452,9 @@ export const AUDIT_METADATA_SCHEMAS = {
       "employmentType",
       "isActive",
       "appUserId",
+      // Contact (#177): the names of the fields only, never the values.
+      "phone",
+      "email",
     ] as const),
     homeBranchId: z.uuid(),
     branchIds: z.array(z.uuid()).min(1).max(20),
