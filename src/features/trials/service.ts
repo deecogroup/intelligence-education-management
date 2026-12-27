@@ -12,7 +12,8 @@
 // - Stage (AC3, defaults rows 6, 229): booking moves enquiry, placement_test and trial_done leads
 //   to `trial` through app_lead_move when the center uses the trial stages.
 // - Confirmation (AC3, defaults row 231): a `trial_confirmation` request only when the student's
-//   latest `messages` consent is granted; otherwise nothing is filed (`no_consent`).
+//   latest `messages` consent is granted; otherwise nothing is filed (`no_consent`). One per
+//   booking (its occasion is the place), so booking again after a cancel sends a new one (#313).
 // - Cancel (defaults row 233): deletes the place, refused once attendance exists; no stage change.
 // - Lock order: class (placeTrial), then lead (app_lead_move). The student is never locked.
 // - Audit entries carry ids, the local day, stages and outcomes only; no names, phones or text.
@@ -26,7 +27,7 @@ import type { ClassClashesDetails } from "@/features/clashes/types";
 import { placeTrial, removeTrialPlace } from "@/features/classes/trial-places";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { fail, ok, type Result } from "@/lib/errors";
-import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
+import { enqueueMessage, trialBookingOccasion } from "@/lib/messaging/queue/enqueue";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { authorize, can, type PermissionContext } from "@/lib/permissions/map";
 import { getTenantSetting } from "@/lib/settings/read";
@@ -153,7 +154,14 @@ export async function bookTrial(deps: TrialDeps, ctx: PermissionContext, raw: un
     await enqueueMessage(
       tx,
       { ...ctx, branchIds: [...ctx.branchIds] },
-      { type: "trial_confirmation", branchId: place.branchId, studentId, recipient: { kind: "student" }, relatedId: session.id },
+      {
+        type: "trial_confirmation",
+        branchId: place.branchId,
+        studentId,
+        recipient: { kind: "student" },
+        relatedId: session.id,
+        occasion: trialBookingOccasion(place.placeId),
+      },
       deps.jobs,
     );
     confirmation = "queued";

@@ -17,7 +17,8 @@
 // - The row and its delivery job commit or roll back with the caller's work.
 // - Idempotent (#80 AC6): the same related record, type, recipient and occasion give one
 //   message, so saving attendance twice sends one notice.
-// - Staff (signed-in users) only file a request: no params, no occasion, no text; the worker
+// - Staff (signed-in users) only file a request: no params, no text, and no occasion except a
+//   trial_confirmation's booking (trialBookingOccasion, #313, checked by the database); the worker
 //   derives every value from the related record. Which roles may trigger which type:
 //   MESSAGE_TYPES_BY_ROLE (also enforced by the database). Staff cannot read the row back.
 // - Recipient `{ kind: "student" }` means "this student's family, as the student chose"
@@ -51,13 +52,19 @@ export type EnqueueMessageInput = {
   recipient: EnqueueRecipient;
   /** Id of the record the message is about; its kind is MESSAGE_RELATED_TYPE_OF[type]. */
   relatedId: string;
-  /** System jobs only: tells repeated messages about one record apart (`d14`, `d7`). */
+  /** Tells repeated messages about one record apart (`d14`, `d7`). System jobs only, except trialBookingOccasion(). */
   occasion?: string;
   /** System jobs only: template values the job computed (strings, named as in params.ts). */
   params?: Record<string, string>;
   /** Earliest send time (scheduling a message later). */
   sendAfter?: Date;
 };
+
+/**
+ * The occasion of a `trial_confirmation`: the trial place it confirms (its id as 32 hex digits). A
+ * trial booked again after a cancel is a new place, so the family gets a new confirmation (#313).
+ */
+export const trialBookingOccasion = (placeId: string): string => placeId.toLowerCase().replaceAll("-", "");
 
 export class EnqueueRefusedError extends Error {
   constructor(
@@ -90,7 +97,9 @@ export async function enqueueMessage(
     if (input.recipient.kind === "guardian" && staff.role === "teacher") {
       throw new EnqueueRefusedError("guardian_recipient_not_allowed");
     }
-    if ((input.occasion ?? "") !== "" || Object.keys(input.params ?? {}).length > 0) {
+    const occasion = input.occasion ?? "";
+    const occasionAllowed = occasion === "" || (input.type === "trial_confirmation" && /^[0-9a-f]{32}$/.test(occasion));
+    if (!occasionAllowed || Object.keys(input.params ?? {}).length > 0) {
       throw new EnqueueRefusedError("system_only_fields");
     }
   }

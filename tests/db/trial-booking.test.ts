@@ -23,6 +23,8 @@ import { CLEAR_0092, DOWN_0092, REAPPLY_0092, ROLLBACK_0092, UP_0092 } from "./r
 import { CLEAR_0093, DOWN_0093, REAPPLY_0093, ROLLBACK_0093, UP_0093 } from "./rollback-0093";
 import { CLEAR_0094, DOWN_0094, REAPPLY_0094, ROLLBACK_0094, UP_0094 } from "./rollback-0094";
 import { DOWN_0096, REAPPLY_0096, ROLLBACK_0096 } from "./rollback-0096";
+import { DOWN_0173, REAPPLY_0173, ROLLBACK_0173, UP_0173 } from "./rollback-0173";
+import { REAPPLY_0174, ROLLBACK_0174 } from "./rollback-0174";
 import { SEED_TAUGHT_BEFORE } from "../../scripts/db/seed-data.mts";
 import { moveSessionToNow, scheduledSessionAhead } from "./session-time";
 
@@ -377,6 +379,65 @@ describe("trial_confirmation (#154 AC3)", () => {
     expect(r.branch_manager).toBe("ok");
     for (const role of ["teacher", "accountant", "hr"]) expect(r[role], role).toBe("42501");
     expect(r.count).toBe("1");
+  });
+
+  it("staff may name only the student's own trial place of that session as the occasion (0174)", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      const s = await futureSession(tx, C2.id);
+      const [place] = await rows<{ id: string }>(tx, trialPlace(B2, C2.id, LEAD2.id, s.day));
+      const [other] = await rows<{ id: string }>(
+        tx,
+        sql`select id::text from class_enrolment where tenant_id = ${A.id} and class_id = ${C2.id} and tag = 'regular' limit 1`,
+      );
+      const hex = (id: string) => id.replaceAll("-", "");
+      const file = (occasion: string, type = "trial_confirmation") =>
+        sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, related_type, related_id, requested_by, occasion)
+            values (${A.id}, ${B2}, ${type}, 'student', ${LEAD2.id}, 'class_session', ${s.id}, ${user("sales").id}, ${occasion})`;
+      await as(tx, ctx("sales", [B2]));
+      return {
+        free: failed(await attempt(tx, file("d7"))),
+        unknown: failed(await attempt(tx, file("0".repeat(32)))),
+        regular: failed(await attempt(tx, file(hex(other.id)))),
+        otherType: failed(await attempt(tx, file(hex(place.id), "makeup_confirmation"))),
+        own: failed(await attempt(tx, file(hex(place.id)))),
+        repeat: failed(await attempt(tx, file(hex(place.id)))),
+      };
+    });
+    expect(r).toEqual({ free: "42501", unknown: "42501", regular: "42501", otherType: "42501", own: "ok", repeat: "message_idempotency_key" });
+  });
+
+  it("0174 rolls back to one confirmation per session and re-applies; 0173's chain runs it first", async () => {
+    expect(ROLLBACK_0173).toBe(`${ROLLBACK_0174}\n${DOWN_0173}`);
+    expect(REAPPLY_0173).toBe(`${UP_0173}\n${REAPPLY_0174}`);
+    const sqlOwner = postgres(process.env.DATABASE_OWNER_URL!, { max: 1 });
+    type State = { check: string; helper: boolean; render: string };
+    const seen: State[] = [];
+    try {
+      await sqlOwner.begin(async (tx) => {
+        const read = async () => {
+          const [s] = await tx<State[]>`
+            select (select pg_get_expr(polwithcheck, polrelid) from pg_policy where polname = 'message_insert') as "check",
+                   exists (select 1 from pg_proc where proname = 'app_message_trial_booking') as helper,
+                   (select prosrc from pg_proc where proname = 'app_message_render_values') as render`;
+          seen.push(s);
+        };
+        await read();
+        await tx.unsafe(ROLLBACK_0174);
+        await read();
+        await tx.unsafe(REAPPLY_0174);
+        await read();
+        throw new Error("rollback");
+      }).catch((e: Error) => {
+        if (e.message !== "rollback") throw e;
+      });
+    } finally {
+      await sqlOwner.end();
+    }
+    expect(seen[0].helper).toBe(true);
+    expect(seen[1].helper).toBe(false);
+    expect(seen[1].check).not.toContain("trial_confirmation");
+    expect(seen[1].render).not.toContain("0174");
+    expect(seen[2]).toEqual(seen[0]);
   });
 
   it("the worker renders the student, class, branch and start; a removed place fails it; a cancelled or past session is obsolete", async () => {

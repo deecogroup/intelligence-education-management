@@ -7688,7 +7688,7 @@ bookTrial(deps, ctx, raw): Promise<Result<TrialBooked>>
   //    lostReason: null, automatic: true, memoSet: false, followUpChanged: false, trialPlaceId }.
   // 8. confirmation: !sendConfirmation -> "not_sent"; latest consent_record (scope messages) of the
   //    student is granted -> enqueueMessage(tx, ctx, { type: "trial_confirmation", branchId, studentId,
-  //    recipient: { kind: "student" }, relatedId: sessionId }, deps.jobs) -> "queued"; else "no_consent".
+  //    recipient: { kind: "student" }, relatedId: sessionId, occasion: trialBookingOccasion(placeId) }, deps.jobs) -> "queued"; else "no_consent".
   // 9. audit trial.booked (entity class_enrolment = placeId, branch = the class's) and, when an override
   //    was used, class.clash_overridden (entity class, via "trial_booked", kinds ["student"]).
   // Lock order: class (placeTrial), then lead (app_lead_move). Never the student.
@@ -8355,6 +8355,28 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: trial confirmation per booking (issue #313, `drizzle/0174_trial_confirmation_per_booking.sql`)
+
+Journal idx 139, tag `0174_trial_confirmation_per_booking` (`when` 1798800000000, after
+`0173_sibling_transfer_paused_renewal`, idx 138; snapshot `0174_snapshot.json` chained after `0173_snapshot.json`,
+no table change). Defaults rows 231 and 420, decided by the owner on 2026-12-27.
+
+- **The occasion of a `trial_confirmation` is its booking:** the trial place's id as 32 hex digits
+  (`trialBookingOccasion(placeId)`, `src/lib/messaging/queue/enqueue.ts`). A cancel deletes the place and a
+  new booking makes another, so it gets its own message; a repeat for one place stays a duplicate.
+- **`app_message_trial_booking(occasion, student, session) → boolean`** (new, invoker): true for `''` (rows
+  from before) or the id of a trial place the student holds in the session's class on its local day.
+- **`message_insert`** admits that occasion from staff, for this type only. `message_owner_insert` unchanged.
+- **`app_message_render_values`:** a pending confirmation whose booking is gone while the student holds a new
+  one is `cancelled`. Without a new booking it still fails `related_mismatch`.
+- **Lesson report messages (no migration):** `saveLessonReport` leaves `trial` places of `app_session_roster`
+  out. The roster function is unchanged: the attendance sheet still lists them.
+
+Rollback restores `0144`'s function and `0030`'s check, drops the helper and never refuses; the app goes back
+with it. In tests `ROLLBACK_0174` / `REAPPLY_0174` are in `tests/db/rollback-0174.ts`; `ROLLBACK_0173` runs
+`ROLLBACK_0174` first and `REAPPLY_0173` re-applies it last. Tests: `tests/db/trial-service.test.ts`,
+`tests/db/trial-booking.test.ts`, `tests/db/lesson-report-service-message.test.ts`.
+
 ### Migrated: transfers in the sibling ranking, paused early renewal (issue #629, `drizzle/0173_sibling_transfer_paused_renewal.sql`)
 
 Journal idx 138, tag `0173_sibling_transfer_paused_renewal` (`when` 1798720000000, after
@@ -8378,7 +8400,7 @@ no table change). Defaults rows 335 and 337, answered by the owner on 2026-12-27
 
 No decision record: the business rules are in the defaults register and no pattern changes. Rollback
 restores `0172`'s function, drops the helper and never refuses. In tests `ROLLBACK_0173` / `REAPPLY_0173`
-are in `tests/db/rollback-0173.ts`; `ROLLBACK_0172` runs `ROLLBACK_0173` first and `REAPPLY_0172` re-applies
+are in `tests/db/rollback-0173.ts` (`ROLLBACK_0174`, #313, first); `ROLLBACK_0172` runs `ROLLBACK_0173` first and `REAPPLY_0172` re-applies
 it last. Tests: `tests/db/sibling-early-renewal.test.ts`, `tests/db/sibling-early-renewal-service.test.ts`.
 
 ### Migrated: sibling ranking by enrolment order (issue #112, `drizzle/0172_sibling_enrolment_order.sql`)
