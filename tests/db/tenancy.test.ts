@@ -358,7 +358,7 @@ describe("cross-tenant isolation", () => {
   // deterministic seed first, as the suite's global setup does (same owner connection, tenant context).
   beforeAll(async () => {
     await seedTenants(owner.db);
-    // teacher_contact (0174) has no seed rows: its rollback refuses while contacts exist, and older
+    // teacher_contact (0175) has no seed rows: its rollback refuses while contacts exist, and older
     // rollback chains run on the seed. One made-up contact per tenant, removed again below.
     for (const t of [A, B]) {
       await withTenant(

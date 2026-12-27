@@ -132,7 +132,7 @@ export type NewImportedTeacher = {
   email: string | null;
 };
 
-/** What linking a row to an existing teacher did (app_import_link_teacher, 0174). */
+/** What linking a row to an existing teacher did (app_import_link_teacher, 0175). */
 export type TeacherLinkResult = { teacherId: string; branchAdded: boolean; loginBranchAdded: boolean; filled: ("phone" | "email")[] };
 
 /** A payment to create from an import row (#87). */
@@ -531,7 +531,7 @@ export interface ImportRepository {
   /** Removes an undone syllabus job's lessons and restores the ones it replaced. */
   undoSyllabus(job: Pick<ImportJob, "id" | "tenantId" | "courseId">): Promise<{ removed: number; restored: number; relinked: number }>;
 
-  // Teacher and room imports (#177, migration 0174), under the caller's row-level security.
+  // Teacher and room imports (#177, migration 0175), under the caller's row-level security.
   /** The branch's room names, lower case. */
   branchRoomNames(tenantId: string, branchId: string): Promise<string[]>;
   /** Teachers of the whole center that carry one of these phones or emails (at most 1000 each; app_import_match_teachers). */
@@ -1993,7 +1993,7 @@ export class DbImportRepository implements ImportRepository {
 
   async matchTeachers(branchId: string, phones: string[], emails: string[]): Promise<TeacherContactMatch[]> {
     if (phones.length === 0 && emails.length === 0) return [];
-    // Its own statement: the function widens the branch list for its one query (0174).
+    // Its own statement: the function widens the branch list for its one query (0175).
     const rows = (await this.tx.execute(
       sql`select * from app_import_match_teachers(${branchId}::uuid, ${textArray(phones)}, ${textArray(emails)})`,
     )) as unknown as { teacher_id: string; matched_phone: string | null; matched_email: string | null }[];

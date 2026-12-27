@@ -27,7 +27,7 @@ import { teacherCandidates, type TeacherContactMatch, type TeacherDirectoryEntry
 
 export const MAX_CLASSES_PER_FILE = 200;
 const MAX_CLASS_SIZE = 500;
-/** class_prior_session_count_check (0174). */
+/** class_prior_session_count_check (0175). */
 const MAX_PRIOR_SESSIONS = 1000;
 const CLASS_FIELDS = ["className", "courseName", "teacherFullName", "teacherPhone", "teacherEmail", "roomName", "startDate", "scheduleText", "maxStudents", "minStudents", "sessionsHeld"] as const;
 const STUDENT_FIELDS = ["studentCode", "studentFullName", "parentPhone"] as const;

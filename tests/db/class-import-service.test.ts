@@ -259,7 +259,7 @@ describe("classes import in the database", () => {
     expect(r.left[0].n).toBe(1);
   });
 
-  it("sales check a file with a teacher phone: no contact lookup (0174 refuses it to sales), staff pick the teacher by name", async () => {
+  it("sales check a file with a teacher phone: no contact lookup (0175 refuses it to sales), staff pick the teacher by name", async () => {
     const sales = ctx("sales", [B1]);
     const mapping = MAPPING.map((k) => (k === "sessionsHeld" ? "teacherPhone" : k));
     const row = await rolledBack(sales, async (d) => {

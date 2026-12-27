@@ -378,7 +378,7 @@ describe("who (AC6, roles allowed)", () => {
     expect(r.jobRows).toEqual([]);
     expect(r.mappings).toEqual([]);
     expect(r.write).toMatchObject({ code: "42501", constraint: "payment_import_role" });
-    // HR may undo teacher files (0174), so it is told what it sees: no such job.
+    // HR may undo teacher files (0175), so it is told what it sees: no such job.
     expect(r.used.code).toBe(role === "hr" ? "P0002" : "42501");
     expect(r.undo).toMatchObject({ code: "42501", constraint: "payment_import_role" });
     expect(r.payments).toEqual([]);

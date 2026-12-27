@@ -29,7 +29,7 @@ of lessons already held.
 
 ## Decision
 
-Option 3 with (b). Schema: `drizzle/0174_import_teachers_rooms_classes.sql`; the builder contract and the
+Option 3 with (b). Schema: `drizzle/0175_import_teachers_rooms_classes.sql`; the builder contract and the
 functions are in `docs/specs/architecture.md`, "Migrated: import of teachers, rooms and classes".
 
 **1. Kinds.** `teachers`, `rooms`, `classes`. One job imports into one branch, as today. `classes` holds one
@@ -128,7 +128,7 @@ other kinds (accountant, HR, sales) gets 404 for the id of a job it may not see.
 ## Consequences
 
 - The order for a new center is students, enrolments, rooms, teachers, classes. The upload screen should say so.
-- Imported enrolments still do not know how many lessons a student already used (`defaults.md` row 425).
+- Imported enrolments still do not know how many lessons a student already used (`defaults.md` row 426).
 - A teacher file with many same-name teachers asks staff many questions; that is intended.
 - Reading an import row now depends on its job's kind, so a job must be inserted before its rows, in its own
   statement.
