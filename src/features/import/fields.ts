@@ -307,10 +307,10 @@ export const classFields: readonly ImportField[] = [
 ];
 
 /**
- * Kinds the upload accepts. `teachers`, `rooms` and `classes` exist in the database (0173, ADR 0022)
+ * Kinds the upload accepts. `teachers` and `rooms` are complete (#177); `classes` exists in the database (0173, ADR 0022)
  * and join this list with their check and commit steps (#177).
  */
-export const UPLOADABLE_IMPORT_KINDS = ["students", "enrolments", "syllabus", "payments"] as const satisfies readonly ImportKind[];
+export const UPLOADABLE_IMPORT_KINDS = ["students", "enrolments", "syllabus", "payments", "teachers", "rooms"] as const satisfies readonly ImportKind[];
 
 /** The fields offered for an import kind, in the order the mapping step lists them. */
 export function fieldsFor(kind: ImportKind): readonly ImportField[] {

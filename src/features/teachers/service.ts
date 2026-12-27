@@ -30,7 +30,7 @@
 import { canOpenPayRates } from "@/features/pay-rates/access";
 import { and, asc, eq, exists, gt, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { appUser, branch, classSession, EMPLOYMENT_TYPES, schoolClass, teacher, teacherBranch, userBranch, type EmploymentType, type Tx } from "@/db";
+import { appUser, branch, classSession, EMPLOYMENT_TYPES, schoolClass, teacher, teacherBranch, teacherContact, userBranch, type EmploymentType, type Tx } from "@/db";
 import type { AuditRequest } from "@/lib/audit";
 import { writeAudit } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
@@ -310,9 +310,19 @@ const linkNeedsAllBranches = () => fail("teachers.link_needs_all_branches", { fi
 export type TeacherDeps = { tx: Tx; request?: AuditRequest };
 
 /** Adds a teacher profile with its branches (owner, or HR / branch manager of every branch named). */
-export async function createTeacher(deps: TeacherDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ id: string }>> {
+export async function createTeacher(
+  deps: TeacherDeps,
+  ctx: PermissionContext,
+  raw: unknown,
+  /**
+   * Internal, never from a client: the teachers import that creates this row (#177, teacher.import_job_id; INSERT
+   * only, labelled by the job's own commit), with the contact it read (normalised phone and email). An imported
+   * teacher may have no employment type (an unknown word in the file is stored as empty).
+   */
+  internal: { importJobId?: string; contact?: { phone: string | null; email: string | null } } = {},
+): Promise<Result<{ id: string }>> {
   authorize(ctx, "write", "teachers", null, entity());
-  const parsed = teacherInputSchema.safeParse(raw);
+  const parsed = (internal.importJobId ? teacherInputSchema.extend({ employmentType: z.enum(EMPLOYMENT_TYPES).nullable() }) : teacherInputSchema).safeParse(raw);
   if (!parsed.success) return fail("validation.invalid", { fields: fieldErrors(parsed.error) });
   const input = parsed.data;
   const branchIds = allBranchesOf(input);
@@ -343,9 +353,13 @@ export async function createTeacher(deps: TeacherDeps, ctx: PermissionContext, r
           homeBranchId: input.homeBranchId,
           levels: input.levels,
           employmentType: input.employmentType,
+          ...(internal.importJobId ? { importJobId: internal.importJobId } : {}),
         })
         .returning({ id: teacher.id });
       await sp.insert(teacherBranch).values(branchIds.map((b) => ({ tenantId: ctx.tenantId, teacherId: row.id, branchId: b })));
+      if (internal.contact && (internal.contact.phone || internal.contact.email)) {
+        await sp.insert(teacherContact).values({ tenantId: ctx.tenantId, teacherId: row.id, phone: internal.contact.phone, email: internal.contact.email });
+      }
       // Every branch was authorised above, so the login gets only branches the editor manages.
       if (input.appUserId) loginBranchesAdded = await addLoginBranches(sp, ctx.tenantId, input.appUserId, branchIds);
       return row.id;

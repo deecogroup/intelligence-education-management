@@ -314,6 +314,17 @@ export const AUDIT_METADATA_SCHEMAS = {
     upcomingUpdatedCount: COUNT,
     /** Payment imports (#87): payments created (also in `created`). A count, never an amount. */
     paymentsCreated: COUNT,
+    /**
+     * Teacher, room and class imports (#177, ADR 0022). Counts only. The architect's contract names
+     * `linkedCount` and `sessionsCreated`, but "link" and "session" are forbidden key parts
+     * (sanitize.ts): `matchedCount` and `lessonsPlanned` stand for them.
+     */
+    profilesCreated: COUNT,
+    matchedCount: COUNT,
+    roomsCreated: COUNT,
+    classesCreated: COUNT,
+    lessonsPlanned: COUNT,
+    placedCount: COUNT,
   },
   "import.student_filled": {
     importJobId: z.uuid(),
@@ -363,6 +374,13 @@ export const AUDIT_METADATA_SCHEMAS = {
     upcomingUpdatedCount: COUNT,
     /** Payment imports (#87): imported payments that were deleted. A count, never an amount. */
     paymentsRemoved: COUNT,
+    /** Teacher, room and class imports (#177): what the job created and what the undo took back. Counts only. */
+    profilesCreated: COUNT,
+    matchedCount: COUNT,
+    roomsCreated: COUNT,
+    classesCreated: COUNT,
+    lessonsPlanned: COUNT,
+    placedCount: COUNT,
   },
   "course.created": { branchCount: COUNT },
   "course.updated": {

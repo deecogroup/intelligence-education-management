@@ -68,7 +68,31 @@ export type ProblemCode =
   | "lessonNumberMissing"
   | "tooLong"
   | "linkIgnored"
-  | "tooManyItems";
+  | "tooManyItems"
+  // Room and teacher imports (#177, place-check.ts)
+  | "invalidCapacity"
+  | "roomExists"
+  | "unknownEmploymentType"
+  | "teacherNoContact"
+  | "possibleTeacher"
+  // Class imports (#177, class-check.ts)
+  | "scheduleUnreadable"
+  | "courseUnknown"
+  | "teacherUnknown"
+  | "teacherAmbiguous"
+  | "roomUnknown"
+  | "classFieldsDiffer"
+  | "classFinished"
+  | "classExists"
+  | "invalidNumber"
+  | "roomClash"
+  | "studentUnknown"
+  | "noActiveEnrolment"
+  | "onWaitingList"
+  | "overRoomCapacity"
+  | "teacherClash"
+  | "studentClash"
+  | "overClassMax";
 
 export type Problem = {
   code: ProblemCode;
@@ -82,12 +106,26 @@ export type Problem = {
   branchId?: string;
   /** The value as written in the file, when staff need it to fix the problem (an unknown course name). */
   value?: string;
+  /** `scheduleUnreadable` (#177): why the schedule text could not be read (ScheduleTextProblem). */
+  reason?: string;
 };
 
 export type RowResult = "ready" | "warning" | "error";
 
 /** What the row can do at commit. "fill" = update the existing student's empty fields. */
-export type RowAction = "create" | "fill" | "skip";
+export type RowAction = "create" | "fill" | "skip" | "link";
+
+/**
+ * A teacher a teacher-file row (or a class row) may mean (#177, ADR 0022 section 3): the name, the branches
+ * and why it matched; never its stored phone or email.
+ */
+export type TeacherCandidate = {
+  teacherId: string;
+  fullName: string;
+  branchNames: string[];
+  isActive: boolean;
+  matchedOn: ("phone" | "email" | "name")[];
+};
 
 export type StudentStatusValue = "lead" | "enrolled" | "left";
 
@@ -125,6 +163,8 @@ export type RowData = Partial<Record<ImportFieldKey, string>> & {
   enrolmentStatus?: EnrolmentStatusValue;
   match?: EnrolmentMatch;
   payment?: PaymentMatch;
+  /** Teacher files: the teachers the row may mean, computed at the check (the server validates a chosen id against them). */
+  teacherCandidates?: TeacherCandidate[];
 };
 
 export type CheckedRow = {
@@ -137,6 +177,8 @@ export type CheckedRow = {
   action: RowAction | null;
   /** Existing student this row may fill (likely duplicate in the user's branches). */
   fillStudentId: string | null;
+  /** Teacher files (#177): the teacher a "link" row names (the sole exact match, or the one staff chose). */
+  teacherId?: string | null;
 };
 
 /** An existing student linked to a guardian with one of the file's phones (any branch). */
@@ -485,6 +527,8 @@ export type CheckSummary = {
   syllabus?: SyllabusSummary;
   /** Payment imports only (#87). Held on the job, which only tuition roles can read. */
   payments?: PaymentSummary;
+  /** Room and teacher imports only (#177): records the save would create, and teachers it would link. */
+  places?: { toCreate: number; toLink: number };
 };
 
 /** What a payment import would save (#87). */

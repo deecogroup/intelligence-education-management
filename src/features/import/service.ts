@@ -12,6 +12,7 @@ import {
   type Problem,
   type RowAction,
   type RowResult,
+  type TeacherCandidate,
 } from "./check";
 import { summarizeEnrolments } from "./enrolment-check";
 import { NOT_SAVED_FIELDS, type ImportFieldKey } from "./fields";
@@ -19,6 +20,8 @@ import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type
 import { parseAllRows, parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
 import { runEnrolmentCheck } from "./enrolment-import";
 import { runPaymentCheck } from "./payment-import";
+import { runPlaceCheck } from "./place-import";
+import { summarizePlaces } from "./place-check";
 import { summarizePayments } from "./payment-check";
 import { authorizeImportAnywhere, authorizeImportKind } from "./rights";
 import { authorizeSyllabusCourse, runSyllabusCheck, syllabusSummary } from "./syllabus-import";
@@ -65,6 +68,10 @@ export type ImportAuditEntry =
         upcomingUpdatedCount?: number;
         /** Payment imports (#87): a count, never an amount. */
         paymentsCreated?: number;
+        /** Teacher and room imports (#177): counts. */
+        profilesCreated?: number;
+        matchedCount?: number;
+        roomsCreated?: number;
       };
     }
   | {
@@ -86,7 +93,18 @@ export type ImportAuditEntry =
         courseId?: string;
         upcomingUpdatedCount?: number;
         paymentsRemoved?: number;
+        profilesCreated?: number;
+        matchedCount?: number;
+        roomsCreated?: number;
       };
+    }
+  | {
+      /** Entity: the existing teacher a teachers import linked to the job's branch (#177). */
+      action: "import.teacher_linked";
+      jobId: string;
+      teacherId: string;
+      branchId: string;
+      metadata: { importJobId: string; branchAdded: boolean; loginBranchAdded: boolean; fields: ("phone" | "email")[] };
     }
   | {
       /** Entity: the existing student set to enrolled by an enrolment import (#30). */
@@ -298,6 +316,7 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
   if (job.kind === "enrolments") return runEnrolmentCheck(deps, ctx, job, file.rows);
   if (job.kind === "syllabus") return runSyllabusCheck(deps, ctx, job, file.rows);
   if (job.kind === "payments") return runPaymentCheck(deps, ctx, job, file.rows);
+  if (job.kind === "teachers" || job.kind === "rooms") return runPlaceCheck(deps, ctx, job, file.rows);
 
   // Values first, to know which phones and codes to look up.
   const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
@@ -337,6 +356,7 @@ export function toStoredRow(r: CheckedRow): StoredRow {
     problems: r.problems,
     action: r.action,
     fillStudentId: r.fillStudentId,
+    teacherId: r.teacherId ?? null,
   };
 }
 
@@ -358,6 +378,14 @@ export type RowView = {
   /** Payment imports (#87): the day and amount (VND) of the payment; only for tuition roles (the job is theirs). */
   paidOn?: string | null;
   amountVnd?: number | null;
+  /** Teacher imports (#177): the name as written, and the teachers the row may mean (never their phone or email). */
+  teacherFullName?: string | null;
+  candidates?: TeacherCandidate[];
+  /** Room imports (#177). */
+  roomName?: string | null;
+  roomCapacity?: number | null;
+  /** The teacher a "link" row names. */
+  teacherId?: string | null;
   problems: Problem[];
   actions: RowAction[];
   action: RowAction | null;
@@ -376,6 +404,30 @@ export function rowView(r: StoredRow, viewerBranchIds: readonly string[], kind: 
       lessonTitle: r.data.lessonTitle ?? null,
       problems: r.problems,
       actions: result === "error" ? ["skip"] : ["create", "skip"],
+      action: r.action,
+    };
+  }
+  if (kind === "rooms" || kind === "teachers") {
+    const codes = new Set(r.problems.map((p) => p.code));
+    const candidates = r.data.teacherCandidates ?? [];
+    const actions: RowAction[] =
+      result === "error" || codes.has("roomExists")
+        ? ["skip"]
+        : codes.has("likelyDuplicateRow")
+          ? ["skip", "create"]
+          : kind === "teachers" && candidates.some((c) => c.isActive)
+            ? ["link", "create", "skip"]
+            : ["create", "skip"];
+    return {
+      rowNumber: r.rowNumber,
+      result,
+      studentFullName: null,
+      parentPhone: null,
+      ...(kind === "teachers"
+        ? { teacherFullName: r.data.teacherFullName ?? null, candidates, teacherId: r.teacherId ?? null }
+        : { roomName: r.data.roomName ?? null, roomCapacity: r.data.roomCapacity ? Number(r.data.roomCapacity) : null }),
+      problems: r.problems,
+      actions,
       action: r.action,
     };
   }
@@ -466,13 +518,13 @@ export async function listImportRows(
 export type RowActionResult =
   | { ok: true; summary: CheckSummary }
   | CheckFailure
-  | { ok: false; status: 422; reason: "actionNotAllowed" };
+  | { ok: false; status: 422; reason: "actionNotAllowed" | "teacherNotCandidate" | "corrections" };
 
 /** Chooses what happens to one row at commit (skip, create, or fill an existing student's empty fields). */
 export async function chooseRowAction(
   deps: ImportDeps,
   ctx: PermissionContext,
-  input: { jobId: string; rowNumber: number; action: RowAction },
+  input: { jobId: string; rowNumber: number; action: RowAction; teacherId?: string; corrections?: Record<string, unknown> },
 ): Promise<RowActionResult> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: true });
   if (!found.ok) return found;
@@ -480,7 +532,20 @@ export async function chooseRowAction(
   const row = await deps.repo.getRow(ctx.tenantId, input.jobId, input.rowNumber);
   if (!row) return { ok: false, status: 404 };
   if (!rowView(row, ctx.branchIds, found.job.kind).actions.includes(input.action)) return { ok: false, status: 422, reason: "actionNotAllowed" };
-  await deps.repo.setRowAction(ctx.tenantId, input.jobId, input.rowNumber, input.action);
+  if (found.job.kind === "teachers") {
+    // The teacher must be one of the candidates the server computed for the row (never a client-chosen id), and active.
+    if (input.action === "link") {
+      const chosen = row.data.teacherCandidates?.find((c) => c.teacherId === input.teacherId);
+      if (!chosen || !chosen.isActive) return { ok: false, status: 422, reason: "teacherNotCandidate" };
+    } else if (input.teacherId !== undefined && !row.data.teacherCandidates?.some((c) => c.teacherId === input.teacherId)) {
+      return { ok: false, status: 422, reason: "teacherNotCandidate" };
+    }
+    await deps.repo.setRowChoice(ctx.tenantId, input.jobId, input.rowNumber, { action: input.action, teacherId: input.action === "link" ? input.teacherId! : null });
+  } else {
+    if (input.action === "link" || input.teacherId !== undefined) return { ok: false, status: 422, reason: "actionNotAllowed" };
+    if (input.corrections !== undefined) return { ok: false, status: 422, reason: "corrections" };
+    await deps.repo.setRowAction(ctx.tenantId, input.jobId, input.rowNumber, input.action);
+  }
   const summary = await recomputeSummary(deps, ctx, found.job);
   if (!summary) return { ok: false, status: 409, reason: "notEditable" };
   return { ok: true, summary };
@@ -506,6 +571,10 @@ async function recomputeSummary(deps: ImportDeps, ctx: PermissionContext, job: I
       job,
       rows.map((r) => ({ result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })),
     );
+    return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
+  }
+  if (job.kind === "rooms" || job.kind === "teachers") {
+    const summary = summarizePlaces(rows.map((r) => ({ result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })));
     return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
   }
   if (job.kind === "payments") {

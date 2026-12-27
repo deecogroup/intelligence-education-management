@@ -1,5 +1,9 @@
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import {
+  branch,
+  room,
+  teacher,
+  teacherBranch,
   course,
   courseBranch,
   courseFee,
@@ -26,6 +30,10 @@ import { getTuitionStatus, importPayment, listEnrolmentPayments, undoImportedPay
 import { todayIn } from "@/lib/format/date";
 import { markLeadEnrolled, undoLeadEnrolled } from "@/features/leads/service";
 import type { AuditRequest } from "@/lib/audit";
+import type { PermissionContext } from "@/lib/permissions/map";
+import { createRoom } from "@/features/rooms/service";
+import { createTeacher } from "@/features/teachers/service";
+import type { TeacherContactMatch, TeacherDirectoryEntry } from "./place-check";
 import { type ImportKind, type LeadLostReason, type LeadStage, type LeavingReason, type PaymentMethod, type SyllabusImportMode } from "@/db/schema";
 import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
 import type { CheckSummary, EnrolmentStatusValue, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
@@ -84,7 +92,29 @@ export type CommitCounts = {
   syllabusMode?: SyllabusImportMode;
   /** Payment imports (#87): payments created (also in `created`). Counts only, never amounts. */
   paymentsCreated?: number;
+  /** Teacher imports (#177): teacher profiles created (also in `created`) and existing teachers linked to the branch. */
+  profilesCreated?: number;
+  matchedCount?: number;
+  /** Room imports (#177): rooms created (also in `created`). */
+  roomsCreated?: number;
 };
+
+/** A room to create from an import row (#177). */
+export type NewImportedRoom = { rowNumber: number; name: string; capacity: number; equipmentNote: string | null };
+
+/** A teacher to create from an import row (#177): home branch is the job's. */
+export type NewImportedTeacher = {
+  rowNumber: number;
+  fullName: string;
+  displayName: string | null;
+  levels: string[];
+  employmentType: "full_time" | "part_time" | null;
+  phone: string | null;
+  email: string | null;
+};
+
+/** What linking a row to an existing teacher did (app_import_link_teacher, 0173). */
+export type TeacherLinkResult = { teacherId: string; branchAdded: boolean; loginBranchAdded: boolean; filled: ("phone" | "email")[] };
 
 /** A payment to create from an import row (#87). */
 export type NewImportedPayment = {
@@ -126,13 +156,13 @@ export type LeadRestoreResult = { restored: true; eventId: string } | { restored
 export type PreviousStudentStatus = { status: StudentStatusValue; leavingReason: LeavingReason | null; leavingNote: string | null };
 
 /** Why a record created or changed by a job blocks its undo (app_import_used_records, 0019). */
-export const UNDO_BLOCK_REASONS = ["class", "attendance", "consent", "portal_account", "enrolment", "lead", "price_changed", "edited", "taught", "lesson_report", "payment", "voided", "renewal", "waiting_list"] as const;
+export const UNDO_BLOCK_REASONS = ["class", "attendance", "consent", "portal_account", "enrolment", "lead", "price_changed", "edited", "taught", "lesson_report", "payment", "voided", "renewal", "waiting_list", "other_branch", "booking", "availability", "pay", "leave", "schedule_changed", "absence", "student_added", "assessment", "next_level"] as const;
 export type UndoBlockReason = (typeof UNDO_BLOCK_REASONS)[number];
 
 /** A used record that blocks an undo (#31), with the student it belongs to when there is one. */
 export type UsedRecord = {
   /** Syllabus imports (#91, 0025): the syllabus, a lesson, or the course that lost its syllabus. */
-  recordKind: "student" | "guardian" | "enrolment" | "syllabus" | "syllabus_lesson" | "course" | "payment";
+  recordKind: "student" | "guardian" | "enrolment" | "syllabus" | "syllabus_lesson" | "course" | "payment" | "teacher" | "room" | "class" | "class_enrolment" | "import_job";
   recordId: string;
   studentId: string | null;
   studentCode: string | null;
@@ -146,6 +176,9 @@ export type UndoRow = {
   studentId: string | null;
   guardianId: string | null;
   enrolmentId: string | null;
+  /** Teacher and room imports (#177): the record the row created or linked. */
+  teacherId?: string | null;
+  roomId?: string | null;
   undoData: Record<string, unknown> | null;
 };
 
@@ -180,6 +213,10 @@ export type UndoCounts = {
   upcomingUpdatedCount?: number;
   /** Payment imports (#87): payments the job wrote that were deleted. Count only. */
   paymentsRemoved?: number;
+  /** Teacher and room imports (#177): records the job created that were deleted, and links taken back. */
+  profilesRemoved?: number;
+  matchesUndone?: number;
+  roomsRemoved?: number;
 };
 
 export type JobSummary = CheckSummary & { committed?: CommitCounts; undone?: UndoCounts };
@@ -212,6 +249,9 @@ export type RowOutcome = {
   enrolmentId?: string | null;
   /** Syllabus imports (#91): the lesson created. */
   syllabusLessonId?: string | null;
+  /** Teacher and room imports (#177): the record created. (A linked row is written by app_import_link_teacher.) */
+  teacherId?: string | null;
+  roomId?: string | null;
   undoData: Record<string, unknown> | null;
 };
 
@@ -267,6 +307,10 @@ export type StoredRow = {
   action: RowAction | null;
   /** Existing student a "fill" would update (a likely duplicate in the user's branches). */
   fillStudentId: string | null;
+  /** Teacher files (#177): the teacher a "link" row names. */
+  teacherId?: string | null;
+  /** Staff's fixes in the check step (#177, classes). */
+  corrections?: Record<string, unknown> | null;
 };
 
 export interface ImportRepository {
@@ -412,6 +456,26 @@ export interface ImportRepository {
   ): Promise<{ created: { rowNumber: number; id: string }[]; removed: number; relinked: number }>;
   /** Removes an undone syllabus job's lessons and restores the ones it replaced. */
   undoSyllabus(job: Pick<ImportJob, "id" | "tenantId" | "courseId">): Promise<{ removed: number; restored: number; relinked: number }>;
+
+  // Teacher and room imports (#177, migration 0173), under the caller's row-level security.
+  /** The branch's room names, lower case. */
+  branchRoomNames(tenantId: string, branchId: string): Promise<string[]>;
+  /** Teachers of the whole center that carry one of these phones or emails (at most 1000 each; app_import_match_teachers). */
+  matchTeachers(branchId: string, phones: string[], emails: string[]): Promise<TeacherContactMatch[]>;
+  /** Every teacher of the center with the names of their branches (staff read teacher and teacher_branch center-wide). */
+  teacherDirectory(tenantId: string): Promise<TeacherDirectoryEntry[]>;
+  /** Stores what staff chose for a row: the action, the teacher it names (link rows) and corrections. */
+  setRowChoice(tenantId: string, jobId: string, rowNumber: number, choice: { action: RowAction; teacherId: string | null; corrections?: Record<string, unknown> | null }): Promise<void>;
+  /** Creates the rooms of a committed rooms job (the job must be set committed first), labelled with it; `ctx` for the room service's own checks and audit. */
+  insertRooms(ctx: PermissionContext, job: Pick<ImportJob, "id" | "tenantId" | "branchId">, rooms: NewImportedRoom[]): Promise<{ id: string }[]>;
+  /** Creates the teachers of a committed teachers job at the job's branch, with their contact, labelled with the job. */
+  insertTeachers(ctx: PermissionContext, job: Pick<ImportJob, "id" | "tenantId" | "branchId">, teachers: NewImportedTeacher[]): Promise<{ id: string }[]>;
+  /** Links a row staff set to "link" (app_import_link_teacher): adds the branch, fills empty contact fields, writes the row's result. */
+  linkTeacher(jobId: string, rowNumber: number, contact: { phone: string | null; email: string | null }): Promise<TeacherLinkResult>;
+  /** Undo of a teachers job, after it is set undone: takes back the links, then removes the created teachers. */
+  undoTeachers(job: Pick<ImportJob, "id" | "tenantId">): Promise<{ matchesUndone: number; removed: number }>;
+  /** Undo of a rooms job, after it is set undone: removes the created rooms; returns how many. */
+  undoRooms(job: Pick<ImportJob, "id" | "tenantId">): Promise<number>;
 }
 
 const EDITABLE: readonly ImportJob["status"][] = ["mapping", "validated"];
@@ -461,6 +525,69 @@ export class MemoryImportRepository implements ImportRepository {
   }
   async undoSyllabus(): Promise<{ removed: number; restored: number; relinked: number }> {
     throw new Error("syllabus imports need the database");
+  }
+
+  // Teacher and room import test doubles (#177): set by the test.
+  roomNames: string[] = [];
+  teacherMatches: TeacherContactMatch[] = [];
+  directory: TeacherDirectoryEntry[] = [];
+  rooms: (NewImportedRoom & { id: string; importJobId: string })[] = [];
+  teachers: (NewImportedTeacher & { id: string; importJobId: string })[] = [];
+  linked: { jobId: string; rowNumber: number; teacherId: string }[] = [];
+  async branchRoomNames() {
+    return this.roomNames;
+  }
+  async matchTeachers(_b: string, phones: string[], emails: string[]) {
+    if (phones.length > 1000 || emails.length > 1000) throw new Error("too many values");
+    return this.teacherMatches.filter((m) => (m.matchedPhone && phones.includes(m.matchedPhone)) || (m.matchedEmail && emails.includes(m.matchedEmail)));
+  }
+  async teacherDirectory() {
+    return this.directory;
+  }
+  async setRowChoice(_t: string, jobId: string, rowNumber: number, choice: { action: RowAction; teacherId: string | null; corrections?: Record<string, unknown> | null }) {
+    const r = this.rows.get(jobId)?.find((x) => x.rowNumber === rowNumber);
+    if (!r) return;
+    r.action = choice.action;
+    r.teacherId = choice.teacherId;
+    if (choice.corrections !== undefined) r.corrections = choice.corrections;
+  }
+  async insertRooms(_ctx: PermissionContext, job: Pick<ImportJob, "id">, rooms: NewImportedRoom[]) {
+    if (this.failInsert) throw new Error("insert failed");
+    return rooms.map((r) => {
+      const id = crypto.randomUUID();
+      this.rooms.push({ ...r, id, importJobId: job.id });
+      return { id };
+    });
+  }
+  async insertTeachers(_ctx: PermissionContext, job: Pick<ImportJob, "id">, teachers: NewImportedTeacher[]) {
+    if (this.failInsert) throw new Error("insert failed");
+    return teachers.map((t) => {
+      const id = crypto.randomUUID();
+      this.teachers.push({ ...t, id, importJobId: job.id });
+      return { id };
+    });
+  }
+  async linkTeacher(jobId: string, rowNumber: number, contact: { phone: string | null; email: string | null }): Promise<TeacherLinkResult> {
+    const row = this.rows.get(jobId)?.find((x) => x.rowNumber === rowNumber);
+    if (!row?.teacherId) throw new Error("not a link row");
+    this.linked.push({ jobId, rowNumber, teacherId: row.teacherId });
+    this.outcomes.set(jobId, [
+      ...(this.outcomes.get(jobId) ?? []),
+      { rowNumber, status: "imported", studentId: null, guardianId: null, teacherId: row.teacherId, undoData: { linked: true, branchAdded: true, loginBranchAdded: false, filled: [] } },
+    ]);
+    return { teacherId: row.teacherId, branchAdded: true, loginBranchAdded: false, filled: [contact.phone ? "phone" : null, contact.email ? "email" : null].filter((x): x is "phone" | "email" => x !== null) };
+  }
+  async undoTeachers(job: Pick<ImportJob, "id">) {
+    const matchesUndone = this.linked.filter((l) => l.jobId === job.id).length;
+    this.linked = this.linked.filter((l) => l.jobId !== job.id);
+    const before = this.teachers.length;
+    this.teachers = this.teachers.filter((t) => t.importJobId !== job.id);
+    return { matchesUndone, removed: before - this.teachers.length };
+  }
+  async undoRooms(job: Pick<ImportJob, "id">) {
+    const before = this.rooms.length;
+    this.rooms = this.rooms.filter((r) => r.importJobId !== job.id);
+    return before - this.rooms.length;
   }
 
   private jobs = new Map<string, ImportJob>();
@@ -685,7 +812,7 @@ export class MemoryImportRepository implements ImportRepository {
   async undoRows(_t: string, jobId: string): Promise<UndoRow[]> {
     return (this.outcomes.get(jobId) ?? [])
       .filter((o) => o.status === "imported")
-      .map((o) => ({ rowNumber: o.rowNumber, studentId: o.studentId, guardianId: o.guardianId, enrolmentId: o.enrolmentId ?? null, undoData: o.undoData }));
+      .map((o) => ({ rowNumber: o.rowNumber, studentId: o.studentId, guardianId: o.guardianId, enrolmentId: o.enrolmentId ?? null, teacherId: o.teacherId ?? null, roomId: o.roomId ?? null, undoData: o.undoData }));
   }
   async deleteJobEnrolments(_t: string, jobId: string) {
     const ids = [...this.enrolments.values()].filter((e) => e.importJobId === jobId).map((e) => e.id);
@@ -914,6 +1041,7 @@ export class DbImportRepository implements ImportRepository {
           action: r.action,
           errors: r.problems,
           studentId: r.fillStudentId,
+          teacherId: r.teacherId ?? null,
         })),
       );
     }
@@ -1075,14 +1203,18 @@ export class DbImportRepository implements ImportRepository {
         guardian_id: o.guardianId,
         enrolment_id: o.enrolmentId ?? null,
         syllabus_lesson_id: o.syllabusLessonId ?? null,
+        teacher_id: o.teacherId ?? null,
+        room_id: o.roomId ?? null,
         undo_data: o.undoData,
       }));
       await this.tx.execute(sql`
         update import_row r
            set status = x.status, student_id = x.student_id, guardian_id = x.guardian_id,
-               enrolment_id = x.enrolment_id, syllabus_lesson_id = x.syllabus_lesson_id, undo_data = x.undo_data
+               enrolment_id = x.enrolment_id, syllabus_lesson_id = x.syllabus_lesson_id,
+               teacher_id = x.teacher_id, room_id = x.room_id, undo_data = x.undo_data
           from jsonb_to_recordset(${JSON.stringify(batch)}::jsonb)
-               as x(row_number int, status text, student_id uuid, guardian_id uuid, enrolment_id uuid, syllabus_lesson_id uuid, undo_data jsonb)
+               as x(row_number int, status text, student_id uuid, guardian_id uuid, enrolment_id uuid, syllabus_lesson_id uuid,
+                    teacher_id uuid, room_id uuid, undo_data jsonb)
          where r.tenant_id = ${tenantId} and r.import_job_id = ${jobId} and r.row_number = x.row_number`);
     }
   }
@@ -1305,6 +1437,8 @@ export class DbImportRepository implements ImportRepository {
         studentId: importRow.studentId,
         guardianId: importRow.guardianId,
         enrolmentId: importRow.enrolmentId,
+        teacherId: importRow.teacherId,
+        roomId: importRow.roomId,
         undoData: importRow.undoData,
       })
       .from(importRow)
@@ -1685,6 +1819,110 @@ export class DbImportRepository implements ImportRepository {
       : [];
     return { removed: gone.length, restored: removed.length, relinked };
   }
+
+  // Teacher and room imports (#177)
+  async branchRoomNames(tenantId: string, branchId: string) {
+    const rows = await this.tx.select({ name: room.name }).from(room).where(and(eq(room.tenantId, tenantId), eq(room.branchId, branchId)));
+    return rows.map((r) => r.name.toLowerCase());
+  }
+
+  async matchTeachers(branchId: string, phones: string[], emails: string[]): Promise<TeacherContactMatch[]> {
+    if (phones.length === 0 && emails.length === 0) return [];
+    // Its own statement: the function widens the branch list for its one query (0173).
+    const rows = (await this.tx.execute(
+      sql`select * from app_import_match_teachers(${branchId}::uuid, ${textArray(phones)}, ${textArray(emails)})`,
+    )) as unknown as { teacher_id: string; matched_phone: string | null; matched_email: string | null }[];
+    return rows.map((r) => ({ teacherId: r.teacher_id, matchedPhone: r.matched_phone, matchedEmail: r.matched_email }));
+  }
+
+  async teacherDirectory(tenantId: string): Promise<TeacherDirectoryEntry[]> {
+    const [teachers, links, branches] = await Promise.all([
+      this.tx.select({ id: teacher.id, fullName: teacher.fullName, isActive: teacher.isActive }).from(teacher).where(eq(teacher.tenantId, tenantId)),
+      this.tx.select({ teacherId: teacherBranch.teacherId, branchId: teacherBranch.branchId }).from(teacherBranch).where(eq(teacherBranch.tenantId, tenantId)),
+      this.tx.select({ id: branch.id, name: branch.name }).from(branch).where(eq(branch.tenantId, tenantId)),
+    ]);
+    const names = new Map(branches.map((b) => [b.id, b.name]));
+    const byTeacher = new Map<string, string[]>();
+    for (const l of links) byTeacher.set(l.teacherId, [...(byTeacher.get(l.teacherId) ?? []), names.get(l.branchId) ?? ""]);
+    return teachers.map((t) => ({
+      teacherId: t.id,
+      fullName: t.fullName,
+      isActive: t.isActive,
+      branchNames: (byTeacher.get(t.id) ?? []).filter((n) => n !== "").sort(),
+    }));
+  }
+
+  async setRowChoice(tenantId: string, jobId: string, rowNumber: number, choice: { action: RowAction; teacherId: string | null; corrections?: Record<string, unknown> | null }) {
+    await this.tx
+      .update(importRow)
+      .set({ action: choice.action, teacherId: choice.teacherId, ...(choice.corrections !== undefined ? { corrections: choice.corrections } : {}) })
+      .where(and(eq(importRow.tenantId, tenantId), eq(importRow.importJobId, jobId), eq(importRow.rowNumber, rowNumber)));
+  }
+
+  async insertRooms(ctx: PermissionContext, job: Pick<ImportJob, "id" | "tenantId" | "branchId">, rooms: NewImportedRoom[]) {
+    const out: { id: string }[] = [];
+    for (const r of rooms) {
+      const res = await createRoom(
+        { tx: this.tx, request: this.request },
+        ctx,
+        { branchId: job.branchId, name: r.name, capacity: r.capacity, equipmentNote: r.equipmentNote },
+        { importJobId: job.id },
+      );
+      // A name taken since the check, or anything else the room screen would refuse: the whole commit rolls back.
+      if (!res.ok) throw new Error(`import: room row ${r.rowNumber} was refused (${res.error})`);
+      out.push({ id: res.data.id });
+    }
+    return out;
+  }
+
+  async insertTeachers(ctx: PermissionContext, job: Pick<ImportJob, "id" | "tenantId" | "branchId">, teachers: NewImportedTeacher[]) {
+    const out: { id: string }[] = [];
+    for (const t of teachers) {
+      const res = await createTeacher(
+        { tx: this.tx, request: this.request },
+        ctx,
+        {
+          fullName: t.fullName,
+          displayName: t.displayName,
+          homeBranchId: job.branchId,
+          branchIds: [job.branchId],
+          levels: t.levels,
+          employmentType: t.employmentType,
+          appUserId: null,
+        },
+        { importJobId: job.id, contact: { phone: t.phone, email: t.email } },
+      );
+      if (!res.ok) throw new Error(`import: teacher row ${t.rowNumber} was refused (${res.error})`);
+      out.push({ id: res.data.id });
+    }
+    return out;
+  }
+
+  async linkTeacher(jobId: string, rowNumber: number, contact: { phone: string | null; email: string | null }): Promise<TeacherLinkResult> {
+    const [r] = (await this.tx.execute(
+      sql`select * from app_import_link_teacher(${jobId}::uuid, ${rowNumber}, ${contact.phone}, ${contact.email})`,
+    )) as unknown as { teacher_id: string; branch_added: boolean; login_branch_added: boolean; filled: ("phone" | "email")[] }[];
+    return { teacherId: r.teacher_id, branchAdded: r.branch_added, loginBranchAdded: r.login_branch_added, filled: r.filled ?? [] };
+  }
+
+  async undoTeachers(job: Pick<ImportJob, "id" | "tenantId">) {
+    const [m] = (await this.tx.execute(sql`select app_import_undo_teacher_links(${job.id}::uuid) as n`)) as unknown as { n: number }[];
+    // Created teachers: their branch links first (no cascade from teacher), then the profile (contact goes with it).
+    await this.tx.execute(sql`delete from teacher_branch where tenant_id = ${job.tenantId} and teacher_id in (select id from teacher where tenant_id = ${job.tenantId} and import_job_id = ${job.id})`);
+    const gone = await this.tx
+      .delete(teacher)
+      .where(and(eq(teacher.tenantId, job.tenantId), eq(teacher.importJobId, job.id)))
+      .returning({ id: teacher.id });
+    return { matchesUndone: m?.n ?? 0, removed: gone.length };
+  }
+
+  async undoRooms(job: Pick<ImportJob, "id" | "tenantId">) {
+    const gone = await this.tx
+      .delete(room)
+      .where(and(eq(room.tenantId, job.tenantId), eq(room.importJobId, job.id)))
+      .returning({ id: room.id });
+    return gone.length;
+  }
 }
 
 /** text[] as one bound value (drizzle expands a JS array into a parameter list). */
@@ -1698,6 +1936,8 @@ const toStored = (r: typeof importRow.$inferSelect): StoredRow => ({
   problems: r.errors as Problem[],
   action: (r.action as RowAction | null) ?? null,
   fillStudentId: r.studentId,
+  teacherId: r.teacherId,
+  corrections: (r.corrections as Record<string, unknown> | null) ?? null,
 });
 
 function inEditable() {

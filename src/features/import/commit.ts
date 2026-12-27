@@ -15,10 +15,11 @@
 import type { SyllabusImportMode } from "@/db/schema";
 import type { ImportFillableField } from "@/lib/audit/actions";
 import type { PermissionContext } from "@/lib/permissions/map";
-import { authorizeImportAnywhere } from "./rights";
+import { authorizeImportAnywhere, authorizeImportKind } from "./rights";
 import { checkRows, checkValues, type ExistingMatch, type Problem } from "./check";
 import { commitEnrolmentImport } from "./enrolment-import";
 import { commitPaymentImport } from "./payment-import";
+import { commitPlaceImport } from "./place-import";
 import { commitSyllabusImport } from "./syllabus-import";
 import type { ImportFieldKey } from "./fields";
 import type { CommitCounts, CommittedRow, FillValues, ImportJob, JobSummary, NewImportedStudent, RowOutcome, StoredRow } from "./repository";
@@ -82,6 +83,7 @@ export async function commitImport(
   if (job.status !== "validated" || !job.mapping || !job.summary) return { ok: false, status: 409, reason: "checkFirst" };
   if (job.kind === "enrolments") return commitEnrolmentImport(deps, ctx, { ...job, summary: job.summary }, () => new CommitConflict());
   if (job.kind === "payments") return commitPaymentImport(deps, ctx, { ...job, summary: job.summary });
+  if (job.kind === "teachers" || job.kind === "rooms") return commitPlaceImport(deps, ctx, { ...job, summary: job.summary }, () => new CommitConflict());
   if (job.kind === "syllabus") {
     return commitSyllabusImport(deps, ctx, { ...job, summary: job.summary }, input.syllabusMode, () => new CommitConflict());
   }
@@ -253,6 +255,9 @@ async function recheck(deps: ImportDeps, ctx: PermissionContext, job: ImportJob)
 /** After a failed commit, in a new transaction: the job shows the failure (AC5). */
 export async function markImportFailed(deps: ImportDeps, ctx: PermissionContext, input: { jobId: string }): Promise<void> {
   authorizeImportAnywhere(ctx, "write", { type: "import_job", id: input.jobId });
+  // HR is admitted for teacher files only (#177): the job's kind decides, as in every other step.
+  const job = await deps.repo.getJob(ctx.tenantId, input.jobId);
+  if (job) await authorizeImportKind(deps.repo, ctx, "write", job.kind, job.branchId, { type: "import_job", id: job.id });
   await deps.repo.setJobFailed(ctx.tenantId, input.jobId);
 }
 
