@@ -471,7 +471,7 @@ export async function createProposal(
   tx: Tx,
   ctx: PermissionContext,
   // `classId`: the opening of an unscheduled class (#145), whose roster is checked too (#395).
-  input: { classId?: string; branchId: string; courseId: string; startDate: string; slots: Slot[]; teacherId: string; roomId: string; maxStudents: number | null },
+  input: { classId?: string; branchId: string; courseId: string; startDate: string; slots: Slot[]; teacherId: string; roomId: string; maxStudents: number | null; priorSessionCount?: number; sessionsFrom?: string | null },
 ): Promise<Proposal> {
   const plan = await planClassSessions(tx, ctx, input);
   if (plan.sessions.length === 0) return null;
@@ -640,7 +640,14 @@ export async function createClass(
   ctx: PermissionContext,
   raw: unknown,
   /** Internal, never from a client: the class this one continues as its next level (#146, class.preceding_class_id; set on insert only). */
-  internal: { precedingClassId?: string } = {},
+  internal: {
+    precedingClassId?: string;
+    /** The classes import that creates this row (#177, class.import_job_id; INSERT only, labelled by the job's own commit). */
+    importJobId?: string;
+    /** A class imported while running: the first day the system plans, and the lessons held before it (#177, ADR 0022 section 5). */
+    sessionsFrom?: string;
+    priorSessionCount?: number;
+  } = {},
 ): Promise<Result<ClassSaved>> {
   authorize(ctx, "write", "classes", null, entity());
   const parsed = classInputSchema.safeParse(raw);
@@ -668,9 +675,18 @@ export async function createClass(
   const proposal =
     input.scheduleLater || input.teacherId === null || input.roomId === null
       ? null
-      : await createProposal(tx, ctx, { ...input, teacherId: input.teacherId, roomId: input.roomId });
+      : await createProposal(tx, ctx, {
+          ...input,
+          teacherId: input.teacherId,
+          roomId: input.roomId,
+          priorSessionCount: internal.priorSessionCount ?? 0,
+          sessionsFrom: internal.sessionsFrom ?? null,
+        });
   const gate = await gateClashes(tx, ctx, proposal, input.clashOverride);
   if (gate.failure) return gate.failure;
+  // A class that already runs (imported with its start date today or earlier) is open at once (#177).
+  const status: ClassStatus =
+    internal.importJobId && !input.scheduleLater && input.startDate <= toLocal((deps.now ?? (() => new Date()))(), timeZone).date ? "open" : "planned";
 
   let id: string;
   try {
@@ -690,6 +706,10 @@ export async function createClass(
           maxStudents: input.maxStudents,
           minStudents: input.minStudents,
           precedingClassId: internal.precedingClassId ?? null,
+          status,
+          ...(internal.importJobId
+            ? { importJobId: internal.importJobId, sessionsFrom: internal.sessionsFrom ?? null, priorSessionCount: internal.priorSessionCount ?? 0 }
+            : {}),
         })
         .returning({ id: schoolClass.id });
       await sp.insert(classPattern).values(patternRows(ctx, { id: row.id, branchId: input.branchId }, input.slots, timeZone));
