@@ -20,7 +20,8 @@ import { DOWN_0137, REAPPLY_0137, ROLLBACK_0137, UP_0137 } from "./rollback-0137
 import { DOWN_0138, REAPPLY_0138, ROLLBACK_0138, UP_0138 } from "./rollback-0138";
 import { REAPPLY_0139, ROLLBACK_0139 } from "./rollback-0139";
 import { DOWN_0171, REAPPLY_0171, ROLLBACK_0171, UP_0171 } from "./rollback-0171";
-import { REAPPLY_0172, ROLLBACK_0172 } from "./rollback-0172";
+import { DOWN_0172, REAPPLY_0172, ROLLBACK_0172, UP_0172 } from "./rollback-0172";
+import { REAPPLY_0173, ROLLBACK_0173 } from "./rollback-0173";
 import { endEnrolment } from "./end-enrolment";
 
 const [A, B] = SEED_TENANTS;
@@ -432,7 +433,7 @@ async function pair(tx: Tx) {
   const y = await addStudent(tx, B2);
   await link(tx, x, g);
   await link(tx, y, g);
-  return { x, y };
+  return { g, x, y };
 }
 const siblingOf = async (tx: Tx, studentId: string) => (await conditions(tx, studentId))[0].sibling_enrolment_id;
 
@@ -474,7 +475,7 @@ describe("sibling ranking by enrolment order (migration 0172, #112 AC1, row 335)
     expect(r.x).toBe(r.ey);
   });
 
-  it("X's enrolment finished or cancelled: Y has no sibling and X enrolling again qualifies through Y (this part of defaults row 335 is still open)", async () => {
+  it("X's enrolment finished or cancelled: Y counts as the first and X enrolling again qualifies through Y (row 335, confirmed 2026-12-27)", async () => {
     for (const status of ["finished", "cancelled"] as const) {
       const r = await inRollback(staff("owner"), async (tx) => {
         const f = await xFirst(tx);
@@ -486,7 +487,7 @@ describe("sibling ranking by enrolment order (migration 0172, #112 AC1, row 335)
     }
   });
 
-  it("X's enrolment paused: today it still counts and ranks first (a pause leaves the status 'active'); whether it should is an open question in defaults row 335", async () => {
+  it("X's enrolment paused: it still counts and ranks first (row 335, confirmed 2026-12-26)", async () => {
     const r = await inRollback(staff("owner"), async (tx) => {
       const f = await xFirst(tx);
       const t = await today(tx);
@@ -494,7 +495,6 @@ describe("sibling ranking by enrolment order (migration 0172, #112 AC1, row 335)
         values (${A.id}, ${B1}, ${f.ex}, ${plusDays(t, -1)}, ${plusDays(t, 20)}, 'Việc gia đình (mẫu)')`);
       return { f, x: await siblingOf(tx, f.x), y: await siblingOf(tx, f.y) };
     });
-    // Asserts today's behaviour only; not a decision that a paused enrolment counts.
     expect(r.x).toBeNull();
     expect(r.y).toBe(r.f.ex);
   });
@@ -550,9 +550,216 @@ describe("sibling ranking by enrolment order (migration 0172, #112 AC1, row 335)
     expect(r.back).toEqual(r.now);
   });
 
-  it("rollback chain: 0172 is the newest migration, 0171's chain runs it first and re-applies it last", () => {
+  it("rollback chain: 0173 is the newest migration, 0172's chain runs it first and re-applies it last, 0171's chain runs 0172's", () => {
+    expect(ROLLBACK_0172).toBe(`${ROLLBACK_0173}\n${DOWN_0172}`);
+    expect(REAPPLY_0172).toBe(`${UP_0172}\n${REAPPLY_0173}`);
     expect(ROLLBACK_0171).toBe(`${ROLLBACK_0172}\n${DOWN_0171}`);
     expect(REAPPLY_0171).toBe(`${UP_0171}\n${REAPPLY_0172}`);
+  });
+});
+
+/** A second sessions course offered at both branches, or any other course at branch 1: the target of a class change. */
+const OTHER_COURSE = A.records.courses.find((c) => c.id !== SESSIONS.id && c.branchIds.includes(B1))!;
+/** Moves an active enrolment as the product does (app_transfer_enrolment, today, no money); returns the new enrolment. */
+async function transfer(tx: Tx, enrolmentId: string, courseId: string, branchId: string): Promise<string> {
+  const t = await today(tx);
+  const [r] = await rows<{ id: string }>(
+    tx,
+    sql`select to_enrolment_id as id from app_transfer_enrolment(${enrolmentId}::uuid, ${courseId}::uuid, ${branchId}::uuid, ${t}::date,
+          ${t}::date, null::integer, 1000000::bigint, null::uuid, 0::bigint, 0::bigint, null::integer, null::text, ${randomUUID()}::uuid)`,
+  );
+  return r.id;
+}
+const statusOf = async (tx: Tx, id: string) => (await rows<{ status: string }>(tx, sql`select status from enrolment where id = ${id}`))[0].status;
+
+describe("a transfer keeps the student's place in the family (migration 0173, #629, row 335)", () => {
+  // X enrolled on May 1, Y on May 10; every transfer is made today, later than both.
+  const xThenY = async (tx: Tx) => {
+    const f = await pair(tx);
+    const ex = await addEnrolment(tx, { studentId: f.x, branchId: B1, start: "2026-05-01", createdAt: "2026-05-01T03:00:00Z" });
+    const ey = await addEnrolment(tx, { studentId: f.y, branchId: B2, start: "2026-05-10", createdAt: "2026-05-10T03:00:00Z" });
+    return { ...f, ex, ey };
+  };
+  const both = async (tx: Tx, f: { x: string; y: string }) => ({ x: await siblingOf(tx, f.x), y: await siblingOf(tx, f.y) });
+
+  it("the first sibling changes course, then branch: still the first; Y's condition names X's active enrolment", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await xThenY(tx);
+      const second = await transfer(tx, f.ex, OTHER_COURSE.id, B1);
+      const once = await both(tx, f);
+      const third = await transfer(tx, second, SESSIONS.id, B2);
+      const twice = await both(tx, f);
+      return { second, once, third, twice, old: [await statusOf(tx, f.ex), await statusOf(tx, second)] };
+    });
+    expect(r.old).not.toContain("active");
+    expect(r.once).toEqual({ x: null, y: r.second });
+    expect(r.twice).toEqual({ x: null, y: r.third });
+  });
+
+  it("the later sibling's transfer does not move it either: X still ranks first", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await xThenY(tx);
+      const z = await addStudent(tx, B1);
+      await link(tx, z, f.g);
+      const ez = await addEnrolment(tx, { studentId: z, branchId: B1, start: "2026-06-01", createdAt: "2026-06-01T03:00:00Z" });
+      const ey2 = await transfer(tx, f.ey, SESSIONS.id, B1);
+      const ofZ = await siblingOf(tx, z);
+      await tx.execute(endEnrolment(f.ex, "finished"));
+      return { f, ez, ey2, ofZ, y: await siblingOf(tx, f.y), z: await siblingOf(tx, z) };
+    });
+    expect(r.ofZ).toBe(r.f.ex);
+    // X's course ended: Y (enrolled in May, transferred today) is the first, before Z (enrolled in June).
+    expect(r.y).toBeNull();
+    expect(r.z).toBe(r.ey2);
+  });
+
+  it("an imported first enrolment keeps its capped moment through a transfer", async () => {
+    const r = await inRollback(
+      staff("owner"),
+      async (tx) => {
+        const f = await pair(tx);
+        const ey = await addEnrolment(tx, { studentId: f.y, branchId: B2, start: "2026-04-01", createdAt: "2026-05-01T03:00:00Z" });
+        const ex = await addEnrolment(tx, { studentId: f.x, branchId: B1, start: "2026-01-10", createdAt: "2026-05-10T03:00:00Z", source: "import" });
+        const moved = await transfer(tx, ex, OTHER_COURSE.id, B1);
+        return { ey, moved, ...(await both(tx, f)) };
+      },
+      "owner",
+    );
+    expect(r.x).toBeNull();
+    expect(r.y).toBe(r.moved);
+  });
+
+  it("the enrolment made by the transfer ends (finished or cancelled): the place is gone, Y is the first; X enrolling again is second", async () => {
+    for (const status of ["finished", "cancelled"] as const) {
+      const r = await inRollback(staff("owner"), async (tx) => {
+        const f = await xThenY(tx);
+        const moved = await transfer(tx, f.ex, OTHER_COURSE.id, B1);
+        await tx.execute(endEnrolment(moved, status));
+        await addEnrolment(tx, { studentId: f.x, branchId: B1, start: "2027-03-01" });
+        return { f, ...(await both(tx, f)) };
+      });
+      expect(r.y, status).toBeNull();
+      expect(r.x, status).toBe(r.f.ey);
+    }
+  });
+
+  it("the discount guard: Y's line names X's transferred enrolment; the transferred enrolment itself gets no sibling line", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const f = await xThenY(tx);
+      const promo = await promotion(tx, "sibling");
+      const moved = await transfer(tx, f.ex, OTHER_COURSE.id, B1);
+      const refused = await fails(tx, line(B1, moved, promo, 100_000, f.ey));
+      const newY = await priced(tx, f.y, B2, SESSIONS.feeVnd - 100_000);
+      const oldCondition = await fails(tx, line(B2, newY.id, promo, 100_000, f.ex));
+      await setRequestContext(tx, staff("sales"));
+      await tx.execute(line(B2, newY.id, promo, 100_000, moved));
+      return { refused, oldCondition };
+    });
+    for (const k of ["refused", "oldCondition"] as const) {
+      expect(r[k], k).toMatchObject({ code: "23514", constraint: "enrolment_discount_condition_not_met" });
+    }
+  });
+
+  it("the chain helper is not callable by the app role", async () => {
+    const r = await inRollback(staff("owner"), (tx) => fails(tx, sql`select app_enrolment_first_of_transfers(${randomUUID()}::uuid)`));
+    expect(r.code).toBe("42501");
+  });
+
+  it("recorded prices and lines stay; rolling back 0173 ranks a transfer as new again, re-applying it restores the place", async () => {
+    const r = await inRollback(
+      staff("owner"),
+      async (tx) => {
+        const f = await xThenY(tx);
+        const promo = await promotion(tx, "sibling");
+        const newY = await priced(tx, f.y, B2, SESSIONS.feeVnd - 100_000);
+        await tx.execute(line(B2, newY.id, promo, 100_000, f.ex));
+        const recorded = () =>
+          rows(tx, sql`select p.agreed_price_vnd::text as agreed, d.amount_vnd::text as amount, d.condition_enrolment_id as cond
+                         from enrolment_price p join enrolment_discount d on d.enrolment_id = p.enrolment_id where p.enrolment_id = ${newY.id}`);
+        const before = await recorded();
+        const moved = await transfer(tx, f.ex, OTHER_COURSE.id, B1);
+        const now = await both(tx, f);
+        await tx.execute(sql.raw(ROLLBACK_0173));
+        const old = await both(tx, f);
+        await tx.execute(sql.raw(REAPPLY_0173));
+        return { f, moved, now, old, back: await both(tx, f), before, after: await recorded() };
+      },
+      "owner",
+    );
+    expect(r.now).toEqual({ x: null, y: r.moved });
+    expect(r.old).toEqual({ x: r.f.ey, y: null });
+    expect(r.back).toEqual(r.now);
+    expect(r.before).toHaveLength(1);
+    expect(r.after).toEqual(r.before);
+  });
+});
+
+describe("a paused enrolment gives no early renewal (migration 0173, #629, row 337)", () => {
+  const pause = (tx: Tx, enrolmentId: string, from: string, to: string, status: "active" | "cancelled" = "active") =>
+    rows<{ id: string }>(
+      tx,
+      sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason)
+          values (${A.id}, ${B2}, ${enrolmentId}, ${from}, ${to}, 'Việc gia đình (mẫu)') returning id`,
+    ).then(async ([p]) => {
+      if (status === "cancelled") await tx.execute(sql`update pause set status = 'cancelled' where id = ${p.id}`);
+    });
+  const currentOf = async (tx: Tx, studentId: string, asOf: string | null = null) => (await conditions(tx, studentId, asOf))[0].current_enrolment_id;
+
+  it("only an active pause covering the day counts, first and last day included", async () => {
+    // [first day, last day, status, still qualifies today], in days from today; the course ends in 20 days.
+    for (const [from, to, status, qualifies] of [
+      [-3, 5, "active", false],
+      [0, 5, "active", false],
+      [-3, 0, "active", false],
+      [-5, -1, "active", true],
+      [1, 5, "active", true],
+      [-3, 5, "cancelled", true],
+    ] as const) {
+      const r = await inRollback(staff("owner"), async (tx) => {
+        const t = await today(tx);
+        const s = await addStudent(tx, B2);
+        const e = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05", end: plusDays(t, 20) });
+        const before = await currentOf(tx, s);
+        await pause(tx, e, plusDays(t, from), plusDays(t, to), status);
+        return { e, before, now: await currentOf(tx, s), after: await currentOf(tx, s, plusDays(t, 6)) };
+      });
+      const label = `${from}..${to} ${status}`;
+      expect(r.before, label).toBe(r.e);
+      expect(r.now, label).toBe(qualifies ? r.e : null);
+      expect(r.after, label).toBe(r.e); // as of a day after the pause
+    }
+  });
+
+  it("another running course of the student at the branch still qualifies", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const t = await today(tx);
+      const s = await addStudent(tx, B2);
+      const paused = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05", end: plusDays(t, 4) });
+      const running = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05", end: plusDays(t, 6) });
+      const before = await currentOf(tx, s);
+      await pause(tx, paused, plusDays(t, -1), plusDays(t, 2));
+      return { paused, running, before, now: await currentOf(tx, s) };
+    });
+    expect(r.before).toBe(r.paused);
+    expect(r.now).toBe(r.running);
+  });
+
+  it("the discount guard refuses the line for sales while paused; a line recorded before the pause stays", async () => {
+    const r = await inRollback(staff("owner"), async (tx) => {
+      const t = await today(tx);
+      const s = await addStudent(tx, B2);
+      const current = await addEnrolment(tx, { studentId: s, branchId: B2, start: "2026-01-05", end: plusDays(t, 5) });
+      const promo = await promotion(tx, "early_renewal", { window: 7 });
+      const first = await priced(tx, s, B2, SESSIONS.feeVnd - 100_000);
+      await tx.execute(line(B2, first.id, promo, 100_000, current, plusDays(t, 5)));
+      await pause(tx, current, t, plusDays(t, 2));
+      await setRequestContext(tx, staff("sales"));
+      const second = await priced(tx, s, B2, SESSIONS.feeVnd - 100_000);
+      const refused = await fails(tx, line(B2, second.id, promo, 100_000, current, plusDays(t, 5)));
+      return { refused, current, kept: await rows(tx, sql`select condition_enrolment_id, amount_vnd::int as amount_vnd from enrolment_discount where enrolment_id = ${first.id}`) };
+    });
+    expect(r.refused).toMatchObject({ code: "23514", constraint: "enrolment_discount_condition_not_met" });
+    expect(r.kept).toEqual([{ condition_enrolment_id: r.current, amount_vnd: 100_000 }]);
   });
 });
 
