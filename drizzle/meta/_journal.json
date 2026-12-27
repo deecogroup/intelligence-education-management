@@ -988,6 +988,13 @@
       "when": 1798880000000,
       "tag": "0175_import_teachers_rooms_classes",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1798960000000,
+      "tag": "0176_early_renewal_pause_lessons_left",
+      "breakpoints": true
     }
   ]
 }
