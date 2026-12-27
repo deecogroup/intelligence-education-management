@@ -61,6 +61,9 @@ row per class, or one row per class and student; there is no separate roster kin
 - Linking adds the branch to the teacher (and to their login), fills only an empty phone or email, and never
   overwrites. An inactive teacher cannot be linked; staff reactivate first.
 
+Only roles that import teachers look up by phone or email. When sales check a **class** file, the teacher is
+matched by name only, and a phone or email in the file makes it a question for staff.
+
 Phone and email are personal data that teachers' readers did not see before, so they live in
 `teacher_contact`, readable only by owner, HR and branch managers of one of the teacher's branches.
 
@@ -76,6 +79,8 @@ type ScheduleTextProblem = "empty" | "noDay" | "noTime" | "noEndTime" | "dayRang
 - **`T2-T4 18:00-19:30` is a list: Monday and Wednesday**, not Monday to Wednesday. `T2 đến T6` and `T2 -> T6`
   are flagged (`dayRange`).
 - Times: `18:00`, `18h`, `18h30`, `18.30`; start and end are both required.
+- The start and end time stand together, joined by `-` or `đến`, with the days on one side of them. `T2 18:00, T4 19:30`
+  is two start times and is flagged, not read as one lesson time.
 - Several groups, separated by `;` or a new line: `T2 18:00-19:30; T7 8:00-10:00`.
 - Anything left over, or slots that `slotProblems` refuses, or more than 14 slots: not readable.
 

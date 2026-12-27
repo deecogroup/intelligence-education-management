@@ -16,7 +16,7 @@
 import { defaultJoinDate } from "@/features/classes/roster-rules";
 import { canOverrideMaximum } from "@/features/classes/roster-rules";
 import type { ClashOverrideReasonCode, OverrideReasonCode } from "@/lib/audit/actions";
-import { ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
+import { can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import type { CheckedRow, CheckSummary, ClassPlan, Problem } from "./check";
 import { applyClassFindings } from "./class-clash";
 import { checkClassRows, classGroups, MAX_CLASSES_PER_FILE, sessionsFromFor, summarizeClasses, type ClassCheckContext, type ExistingClass } from "./class-check";
@@ -74,8 +74,11 @@ async function checkClasses(deps: ImportDeps, ctx: PermissionContext, job: Impor
   const rooms = new Map((await deps.repo.branchRooms(ctx.tenantId, job.branchId)).map((r) => [r.name.toLowerCase(), { id: r.id, capacity: r.capacity }]));
   const closures = await deps.repo.branchClosures(ctx.tenantId, job.branchId);
   const directory = new Map((await deps.repo.teacherDirectory(ctx.tenantId, job.branchId)).map((t) => [t.teacherId, t]));
+  // Finding a teacher by phone or email is for the roles that import teachers (app_import_match_teachers refuses the
+  // rest). For sales the teacher is matched by name, and a phone or email in the file makes it a question for staff.
   const matches = [];
-  for (let i = 0; i < Math.max(Math.ceil(phones.length / 1000), Math.ceil(emails.length / 1000)); i++) {
+  const byContact = can(ctx, "write", "teachers", job.branchId);
+  for (let i = 0; byContact && i < Math.max(Math.ceil(phones.length / 1000), Math.ceil(emails.length / 1000)); i++) {
     matches.push(...(await deps.repo.matchTeachers(job.branchId, phones.slice(i * 1000, (i + 1) * 1000), emails.slice(i * 1000, (i + 1) * 1000))));
   }
   const existing = new Map<string, BranchClass>();

@@ -358,12 +358,12 @@ function checkNewClass(group: Line[], ctx: ClassCheckContext): { plan: ClassPlan
 
   // Running class: lessons already held, and whether any lesson is left.
   const prior = value.sessionsHeld !== undefined ? Number(value.sessionsHeld) : defaultPriorSessions(startDate, slots, ctx.today, ctx.closures);
-  const total = totalSessions(startDate, slots, course.billingUnit === "months" ? { unit: "months", months: course.sessionCount ?? 0 } : { unit: "sessions", count: course.sessionCount ?? 0 });
-  if (course.billingUnit === "sessions" && prior >= total && total > 0) {
+  const total = totalSessions(startDate, slots, course.billingUnit === "months" ? { unit: "months", months: course.monthCount ?? 0 } : { unit: "sessions", count: course.sessionCount ?? 0 });
+  if (total > 0 && prior >= total) {
     fail("sessionsHeld", "classFinished");
     return { plan: null };
   }
-  if (course.billingUnit === "months" && total === 0) {
+  if (total === 0) {
     fail("courseName", "courseUnknown", { value: value.courseName });
     return { plan: null };
   }

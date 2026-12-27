@@ -6,6 +6,7 @@
 // - Days: T2..T7, Thứ 2..Thứ 7, Thứ hai..Thứ bảy, CN, Chủ nhật (T2 = Monday = 1, CN = 7).
 // - A run of days is a LIST: "T2-T4" is Monday and Wednesday. "T2 đến T6" and "T2 -> T6" are refused.
 // - Times: 18:00, 18h, 18h30, 18.30; start and end are both required.
+// - The two times stand together, joined by "-" or "đến"; days on one side of them only.
 // - Groups separated by ";" or a new line, each with its own days and times.
 import { MAX_SLOTS, slotProblems, sortSlots, type Slot } from "./pattern";
 
@@ -13,7 +14,7 @@ export type ScheduleTextProblem = "empty" | "noDay" | "noTime" | "noEndTime" | "
 
 export type ScheduleTextResult = { ok: true; slots: Slot[] } | { ok: false; reason: ScheduleTextProblem };
 
-type Token = { kind: "day"; weekday: number } | { kind: "time"; value: string } | { kind: "range" } | { kind: "sep" };
+type Token = { kind: "day"; weekday: number } | { kind: "time"; value: string } | { kind: "range" } | { kind: "sep"; dash: boolean };
 
 const WORD_DAYS: Record<string, number> = { hai: 2, ba: 3, tu: 4, nam: 5, sau: 6, bay: 7 };
 
@@ -60,7 +61,7 @@ function tokenise(group: string): Token[] | null {
     } else if ((m = /^(?:->|den(?![a-z])|toi(?![a-z]))/.exec(rest))) {
       tokens.push({ kind: "range" });
     } else if ((m = /^(?:[,/&+\s]|-(?!>))+/.exec(rest))) {
-      tokens.push({ kind: "sep" });
+      tokens.push({ kind: "sep", dash: m[0].trim() === "-" });
       // "T2 - T4" and "18:00 - 19:30" are separators; a lone "-" is the only dash form.
     } else if (afterDay() && last() && (m = /^([2-7])(?![0-9:.]|h)/.exec(rest))) {
       tokens.push({ kind: "day", weekday: Number(m[1]) - 1 });
@@ -90,6 +91,14 @@ function parseGroup(group: string): { ok: true; slots: Slot[] } | { ok: false; r
   if (times.length === 0) return { ok: false, reason: "noTime" };
   if (times.length === 1) return { ok: false, reason: "noEndTime" };
   if (times.length > 2) return { ok: false, reason: "leftover" };
+  // One run of days, then (or after) one start and end time joined by "-" or a range word. "T2 18:00, T4 19:30" is two
+  // start times, not one lesson from 18:00 to 19:30 on both days: refused, not guessed.
+  const first = tokens.findIndex((t) => t.kind === "time");
+  const second = tokens.findIndex((t, i) => i > first && t.kind === "time");
+  const between = tokens.slice(first + 1, second);
+  const joined = between.every((t) => t.kind !== "day") && between.some((t) => t.kind === "range" || (t.kind === "sep" && t.dash));
+  const split = tokens.slice(0, first).some((t) => t.kind === "day") && tokens.slice(second + 1).some((t) => t.kind === "day");
+  if (!joined || split) return { ok: false, reason: "leftover" };
   return { ok: true, slots: days.map((weekday) => ({ weekday, startTime: times[0], endTime: times[1] })) };
 }
 

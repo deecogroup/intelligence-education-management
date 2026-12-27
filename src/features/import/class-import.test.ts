@@ -65,6 +65,30 @@ describe("class import: check", () => {
     expect(repo.lastClashQuery?.planned).toMatchObject([{ code: "MN-01", sessionsFrom: "2026-12-07", studentIds: ["s1", "s2"] }]);
   });
 
+  it("plans a class of a course sold by months, and flags one whose months have passed", async () => {
+    repo.courses = [{ id: "c1", name: "Tiếng Anh Mầm Non 1", billingUnit: "months", sessionCount: null, monthCount: 3, offeredHere: true, feeVnd: null }];
+    const { jobId } = await upload(ctx(), [NEW, "CU-01,Lớp cũ,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,05/01/2026,T7 08:00-09:00,,"]);
+    const rows = await rowsOf(jobId);
+    expect(rows[2]).toMatchObject({ result: "ready", classPlan: { code: "MN-01", priorSessionCount: 0 } });
+    expect(rows[3].problems).toContainEqual(expect.objectContaining({ code: "classFinished" }));
+  });
+
+  it("matches the teacher by phone for managers only; for sales the phone makes it a question", async () => {
+    const mapping: ColumnMapping = MAPPING.map((k) => (k === "maxStudents" ? "teacherPhone" : k));
+    const line = NEW.replace(",,HV1", ",0900000001,HV1");
+    repo.teacherMatches = [{ teacherId: "t4", matchedPhone: "0900000001", matchedEmail: null }];
+    const asked: string[][] = [];
+    const match = repo.matchTeachers.bind(repo);
+    repo.matchTeachers = async (b, phones, emails) => (asked.push(phones), match(b, phones, emails));
+    const m = await upload(ctx(), [line], mapping);
+    expect((await rowsOf(m.jobId))[2]).toMatchObject({ result: "ready", classPlan: { teacherId: "t4" } });
+    expect(asked).toEqual([["0900000001"]]);
+    const s = await upload(ctx("sales"), [line], mapping);
+    expect(asked).toHaveLength(1);
+    expect((await rowsOf(s.jobId, ctx("sales")))[2].problems).toContainEqual(expect.objectContaining({ code: "teacherAmbiguous" }));
+    expect(await chooseRowAction(deps, ctx("sales"), { jobId: s.jobId, rowNumber: 2, action: "create", teacherId: "t4" })).toMatchObject({ ok: true });
+  });
+
   it("keeps staff's corrections across a new check, and only the first row of a class takes them", async () => {
     const { jobId } = await upload(ctx(), [NEW, ",,,,,,,,HV2", "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T2 đến T6 17:00,,"]);
     const slots = [{ weekday: 2, startTime: "17:00", endTime: "18:30" }];

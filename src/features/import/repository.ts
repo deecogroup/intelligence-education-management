@@ -1452,6 +1452,7 @@ export class DbImportRepository implements ImportRepository {
         name: course.name,
         billingUnit: course.billingUnit,
         sessionCount: course.sessionCount,
+        monthCount: course.monthCount,
         offeredHere: sql<boolean>`${courseBranch.courseId} is not null`,
         // course_fee rows are hidden from roles that may not read tuition: null then.
         feeVnd: courseFee.feeVnd,

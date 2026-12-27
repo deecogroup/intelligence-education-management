@@ -48,6 +48,14 @@ describe("parseScheduleText", () => {
     expect(reason("T8 18:00-19:30")).toBe("leftover");
     expect(reason("T2 18:00-19:30; T3 bất kỳ")).toBe("leftover");
   });
+  it("never pairs times that are not one start and one end", () => {
+    expect(reason("T2 18:00, T4 19:30")).toBe("leftover");
+    expect(reason("T2 18:00 - T4 19:30")).toBe("leftover");
+    expect(reason("T2 18:00, 19:30")).toBe("leftover");
+    expect(reason("T2 18:00-19:30 T4")).toBe("leftover");
+    expect(slots("18:00 - 19:30 T2, T4")).toEqual(["1 18:00-19:30", "3 18:00-19:30"]);
+    expect(slots("T2 18:00->19:30")).toEqual(["1 18:00-19:30"]);
+  });
   it("flags more than 14 slots", () => {
     const text = Array.from({ length: 8 }, (_, i) => `T${(i % 6) + 2} ${8 + i}:00-${8 + i}:30; CN ${8 + i}:00-${8 + i}:30`).join("; ");
     expect(reason(text)).toBe("tooMany");

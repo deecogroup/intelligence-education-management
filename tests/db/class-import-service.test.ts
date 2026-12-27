@@ -72,8 +72,8 @@ const COURSE_B1 = "Giao tiếp B1 (Mẫu A)"; // students HVA0005, HVA0003 and H
 const COURSE_KIDS = "Tiếng Anh Thiếu nhi 1 (Mẫu A)"; // HVA0016 likewise; the seeded class TN1-A runs this course at branch 1
 const TN1_A = classes.find((c) => c.code === "TN1-A")!;
 
-async function checked(d: ImportDeps, c: StaffContext, lines: string[], mapping: (string | null)[] = MAPPING) {
-  const up = await uploadImportFile(d, c, { branchId: B1, kind: "classes", fileName: "u.csv", contentType: "text/csv", bytes: strToU8([HEADER, ...lines].join("\n")) });
+async function checked(d: ImportDeps, c: StaffContext, lines: string[], mapping: (string | null)[] = MAPPING, branchId = B1) {
+  const up = await uploadImportFile(d, c, { branchId, kind: "classes", fileName: "u.csv", contentType: "text/csv", bytes: strToU8([HEADER, ...lines].join("\n")) });
   if (!up.ok) throw new Error("upload failed");
   expect(await saveImportMapping(d, c, { jobId: up.jobId, mapping })).toEqual({ ok: true });
   const r = await runImportCheck(d, c, { jobId: up.jobId });
@@ -257,6 +257,32 @@ describe("classes import in the database", () => {
     });
     expect(r.blocked).toMatchObject({ ok: false, status: 409, reason: "undoBlocked", used: expect.arrayContaining([expect.objectContaining({ recordKind: "class", reason: "schedule_changed" })]) });
     expect(r.left[0].n).toBe(1);
+  });
+
+  it("sales check a file with a teacher phone: no contact lookup (0174 refuses it to sales), staff pick the teacher by name", async () => {
+    const sales = ctx("sales", [B1]);
+    const mapping = MAPPING.map((k) => (k === "sessionsHeld" ? "teacherPhone" : k));
+    const row = await rolledBack(sales, async (d) => {
+      const { jobId } = await checked(d, sales, [`NHAP-S,Lớp nhập S,${COURSE_B1},${T_B1.fullName},Phòng 101,01/01/2030,T7 06:00-07:30,0900000001,`], mapping);
+      return (await rowsOf(d, sales, jobId))[2];
+    });
+    expect(row.problems.map((p) => p.code)).toContain("teacherAmbiguous");
+    expect(row.candidates?.map((c) => c.teacherId)).toContain(T_B1.id);
+  });
+
+  it("creates a running class of a course sold by months, up to the end of its months", async () => {
+    const owner = ctx("owner");
+    const out = await rolledBack(owner, async (d, q) => {
+      const { jobId } = await checked(d, owner, [`NHAP-M,Lớp nhập M,Luyện thi theo tháng (Mẫu A),${T_FIRST.fullName},Phòng 201,${await dmy(q, -28)},T7 06:00-07:30,,`], MAPPING, B2);
+      const rows = await rowsOf(d, owner, jobId);
+      const done = await commitImport(d, owner, { jobId }, labels);
+      const [c] = await q<{ prior: number; n: number }>(sql`select prior_session_count as prior, (select count(*)::int from class_session s where s.class_id = c.id) as n from class c where import_job_id = ${jobId}`);
+      return { rows, done, c };
+    });
+    expect(out.done, JSON.stringify(out.rows[2])).toMatchObject({ ok: true, counts: { classesCreated: 1 } });
+    expect(out.c.prior).toBe(4);
+    expect(out.c.n).toBeGreaterThan(6); // three months of Saturdays, four of them held
+    expect(out.c.n).toBeLessThan(11);
   });
 
   it("HR, the accountant and teachers get 403 at upload; sales may import classes", async () => {
