@@ -145,6 +145,9 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   the bell items on /staff/notifications are captured too); these pages are the reviewed design.
  *   #317 `scripts/design/demo-pay-correction.mts`: the control that names the earlier approved line a pay correction fixes (dialog
  *   "Thêm thưởng / khấu trừ") and the "Lương của tôi" empty state for accountants and HR (link to Bảng lương). Demo only.
+ *   #177 `scripts/design/demo-import-schedule.mts`: the import wizard with the kinds teachers, rooms and classes (upload with the
+ *   order hint and HR's one kind, the teacher match choices, the unreadable schedule text fixed by hand, clash and "Xếp lịch sau", the
+ *   confirm step of running classes, an undo refused with the records named). Not in the app yet: Di approves these first. Demo only.
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
@@ -190,6 +193,15 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 188, path: "/design/188/", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-after", role: "owner", viewport: "phone" },
+  // #177 import of teachers, rooms and classes (ADR 0022): the wizard with the new kinds, for Di to approve before the real screens are built.
+  { issue: 177, path: "/design/177/upload", role: "owner", viewport: "desktop" },
+  { issue: 177, path: "/design/177/upload-hr", role: "owner", viewport: "phone" },
+  { issue: 177, path: "/design/177/teachers-check", role: "owner", viewport: "desktop" },
+  { issue: 177, path: "/design/177/classes-schedule-fix", role: "owner", viewport: "phone" },
+  { issue: 177, path: "/design/177/classes-clash-owner", role: "owner", viewport: "desktop" },
+  { issue: 177, path: "/design/177/classes-clash-sales", role: "owner", viewport: "phone" },
+  { issue: 177, path: "/design/177/classes-confirm", role: "owner", viewport: "desktop" },
+  { issue: 177, path: "/design/177/undo-blocked", role: "owner", viewport: "phone" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
