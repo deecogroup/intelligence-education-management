@@ -150,6 +150,14 @@ export const PERMISSION_RESOURCES = [
    */
   "commission_report",
   /**
+   * Business performance > Costs and margin (issue #159, migration 0177, ADR 0024): known costs
+   * and the teaching margin. This entry is the widest it can be: a branch manager or accountant
+   * also needs their role in the tenant setting `reports.teaching_margin_roles` (owner decision:
+   * nobody by default), checked by the page's service and by the database (teaching_margin_role).
+   * HR, sales and teachers: none.
+   */
+  "teaching_margin",
+  /**
    * Transfers of an enrolment to another course or branch (issue #122). Writes: the owner, and a
    * branch manager holding the branch of the old enrolment and, for a branch transfer, the new
    * one: the caller checks every branch named (can() takes one). Reads: also the accountant
@@ -534,6 +542,12 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     write: {},
   },
   commission_report: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch" },
+    write: {},
+  },
+  // Issue #159: the most each role can get; branch managers and accountants only while the center's
+  // setting names them. tests/db/teaching-margin-costs.test.ts keeps this and 0177 in agreement.
+  teaching_margin: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch" },
     write: {},
   },

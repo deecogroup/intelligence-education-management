@@ -802,6 +802,25 @@ export const TENANT_SETTINGS = {
     default: ["branch_manager", "accountant", "hr"],
   },
 
+  /**
+   * Owner decision of 2026-12-27 (#159, defaults row 71): besides the owner (always), who sees the
+   * known costs and the teaching margin (Business performance → Costs and margin), at their own
+   * branches. Nobody by default. Read by app_teaching_cost_months and app_message_cost_months (0177),
+   * which refuse the others (42501 teaching_margin_role); an invalid stored value reads as the
+   * default. HR, sales and teachers are never options.
+   */
+  "reports.teaching_margin_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 71,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [159],
+    db: "sql",
+    options: ["branch_manager", "accountant"],
+    default: [],
+  },
+
   // ----- Student care ---------------------------------------------------------------------------
   /** Defaults row 22: a teacher opens attendance this many minutes before the start. */
   "attendance.opens_minutes_before": {

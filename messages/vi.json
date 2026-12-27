@@ -3897,6 +3897,12 @@
         "help": "Báo cáo Lương và hoa hồng có phần Theo giáo viên, cho thấy lương của từng giáo viên. Chủ trung tâm luôn xem được. Chọn thêm những vai trò được xem phần này ở chi nhánh của mình. Mỗi lần xem được ghi vào nhật ký thao tác."
       }
     },
+    "reports": {
+      "teaching_margin_roles": {
+        "label": "Ai xem chi phí và lãi gộp giảng dạy",
+        "help": "Trang Chi phí và lãi gộp cho thấy lương giáo viên, hoa hồng, giảm giá, thưởng giới thiệu, chi phí tin nhắn và lãi gộp giảng dạy. Chủ trung tâm luôn xem được. Chọn thêm những vai trò được xem trang này ở chi nhánh của mình. Nhân sự, tư vấn viên và giáo viên không bao giờ xem được."
+      }
+    },
     "attendance": {
       "opens_minutes_before": {
         "label": "Mở điểm danh trước giờ học",

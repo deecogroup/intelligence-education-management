@@ -981,6 +981,13 @@
       "when": 1798800000000,
       "tag": "0174_trial_confirmation_per_booking",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1799040000000,
+      "tag": "0177_teaching_margin_costs",
+      "breakpoints": true
     }
   ]
 }
