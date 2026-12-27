@@ -86,7 +86,7 @@ The recipient is checked at send time: an active login that is still an owner.
 
 ## Consequences
 
-- **Nothing reaches a real inbox until an email provider is chosen** (row 79). Until then production records
+- **Nothing reaches a real inbox until the email provider is set up** (row 79, ADR `0026`). Until then production records
   `channel_not_configured` and staging uses the fake driver.
 - An email leaves our access control once sent: anyone who can read the owner's mailbox sees the totals.
 - The counting rules exist in SQL and in the reports. `tests/db/weekly-summary.test.ts` compares them, so a
