@@ -1,10 +1,10 @@
 /**
- * Rolling back an older migration inside a test: 0172 (siblings ranked by enrolment order, #112) is
- * journal idx 137, after 0171_portal_request_limit (#591). 0173 (import of teachers, rooms and classes,
- * #177; tests/db/rollback-0173.ts) is newer: ROLLBACK_0172 runs ROLLBACK_0173 first and REAPPLY_0172
- * (= UP_0172 + REAPPLY_0173) re-applies it last. Every older chain rolls 0172 back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0171 (tests/db/rollback-0171.ts)
- * runs ROLLBACK_0172 first and REAPPLY_0171 (= UP_0171 + REAPPLY_0172) re-applies it last. Nothing to
- * clear: it replaces one function and never refuses.
+ * Rolling back an older migration inside a test: 0172 (siblings ranked by enrolment order, #112) is journal
+ * idx 137, after 0171_portal_request_limit (#591). 0173 (#629; tests/db/rollback-0173.ts) is newer:
+ * ROLLBACK_0172 runs ROLLBACK_0173 first and REAPPLY_0172 (= UP_0172 + REAPPLY_0173) re-applies it last.
+ * Every older chain rolls 0172 back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0171
+ * (tests/db/rollback-0171.ts) runs ROLLBACK_0172 first and REAPPLY_0171 (= UP_0171 + REAPPLY_0172)
+ * re-applies it last. Nothing to clear: it replaces one function and never refuses.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

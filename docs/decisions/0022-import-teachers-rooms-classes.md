@@ -29,7 +29,7 @@ of lessons already held.
 
 ## Decision
 
-Option 3 with (b). Schema: `drizzle/0173_import_teachers_rooms_classes.sql`; the builder contract and the
+Option 3 with (b). Schema: `drizzle/0174_import_teachers_rooms_classes.sql`; the builder contract and the
 functions are in `docs/specs/architecture.md`, "Migrated: import of teachers, rooms and classes".
 
 **1. Kinds.** `teachers`, `rooms`, `classes`. One job imports into one branch, as today. `classes` holds one

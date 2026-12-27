@@ -549,7 +549,7 @@ export async function updateTeacher(deps: TeacherDeps, ctx: PermissionContext, r
       // 0 rows: someone else saved first (RLS also answers a refused UPDATE with 0 rows).
       if (updated.length !== 1) throw new Refused();
       if (changed.includes("phone") || changed.includes("email")) {
-        // The app role may not delete a contact row (0173): clearing both values keeps an empty row.
+        // The app role may not delete a contact row (0174): clearing both values keeps an empty row.
         await sp
           .insert(teacherContact)
           .values({ tenantId: ctx.tenantId, teacherId: current.id, phone: nextContact.phone, email: nextContact.email })

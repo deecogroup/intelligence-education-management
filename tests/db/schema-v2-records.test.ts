@@ -191,7 +191,7 @@ describe("branch-scoped tables (criterion 2): a branch-1 user and branch 2", () 
   });
 
   const s1 = () => studentIn(B1);
-  /** Saved in its own statement: since 0173 a row's policy looks up the kind of its job. */
+  /** Saved in its own statement: since 0174 a row's policy looks up the kind of its job. */
   const FRESH_JOB = "00000000-0000-4000-8000-0000000f0173";
   const before = async (tx: Tx) =>
     tx.execute(sql`insert into import_job (id, tenant_id, branch_id, created_by, file_key, file_name, headers)

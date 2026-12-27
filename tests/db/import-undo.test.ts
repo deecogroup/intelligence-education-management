@@ -647,7 +647,7 @@ describe("who may undo", () => {
   it("teacher, HR and accountant are refused", async () => {
     for (const role of ["teacher", "hr", "accountant"] as const) {
       const e = await failsIn(ctx(role), sql`select * from app_import_used_records(${s1.jobId})`);
-      // HR may undo teacher files (0173), so it is told what it sees: no such job.
+      // HR may undo teacher files (0174), so it is told what it sees: no such job.
       expect(e.code, role).toBe(role === "hr" ? "P0002" : "42501");
     }
     // The accountant sees the job (student records) but may not undo it; teacher and HR do not see it.

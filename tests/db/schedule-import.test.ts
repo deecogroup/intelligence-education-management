@@ -1,5 +1,5 @@
 // Import of teachers, rooms and classes, the database part (issue #177, ADR 0022,
-// drizzle/0173_import_teachers_rooms_classes.sql). Runs as the APP role against the seed: tenant A,
+// drizzle/0174_import_teachers_rooms_classes.sql). Runs as the APP role against the seed: tenant A,
 // the branch manager works at branch 1, sales at branch 2, accountant, HR and teacher at both.
 // Every case rolls back, except one job per kind committed for real in beforeAll (an undo runs in
 // another transaction than its commit); afterAll undoes them and removes the jobs as the owner.
@@ -12,8 +12,8 @@ import type { RequestContext } from "@/db/context";
 import type { StaffRole } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { REAPPLY_0173, ROLLBACK_0173 } from "./rollback-0173";
-import { DOWN_0172, REAPPLY_0172, ROLLBACK_0172, UP_0172 } from "./rollback-0172";
+import { REAPPLY_0174, ROLLBACK_0174 } from "./rollback-0174";
+import { DOWN_0173, REAPPLY_0173, ROLLBACK_0173, UP_0173 } from "./rollback-0173";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -473,18 +473,18 @@ describe("lessons of a class that was already running", () => {
   });
 });
 
-describe("rollback of 0173", () => {
+describe("rollback of 0174", () => {
   const owner = () => postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
   it("refuses while jobs of the new kinds exist", async () => {
     const pg = owner();
     try {
-      await expect(pg.begin((tx) => tx.unsafe(ROLLBACK_0173))).rejects.toThrow(/before rolling back 0173/);
+      await expect(pg.begin((tx) => tx.unsafe(ROLLBACK_0174))).rejects.toThrow(/before rolling back 0174/);
     } finally {
       await pg.end();
     }
   });
-  it("chain: 0173 is the newest migration, 0172's chain runs it first and re-applies it last", () => {
-    expect(ROLLBACK_0172).toBe(`${ROLLBACK_0173}\n${DOWN_0172}`);
-    expect(REAPPLY_0172).toBe(`${UP_0172}\n${REAPPLY_0173}`);
+  it("chain: 0174 is the newest migration, 0173's chain runs it first and re-applies it last", () => {
+    expect(ROLLBACK_0173).toBe(`${ROLLBACK_0174}\n${DOWN_0173}`);
+    expect(REAPPLY_0173).toBe(`${UP_0173}\n${REAPPLY_0174}`);
   });
 });

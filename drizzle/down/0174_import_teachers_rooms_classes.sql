@@ -1,10 +1,10 @@
--- Rollback of 0173_import_teachers_rooms_classes (#177). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0174_import_teachers_rooms_classes (#177). Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while an import job or saved mapping of kind teachers, rooms or classes, a teacher contact,
 -- or an import.teacher_linked audit entry exists: contact details, the undo trail and audit history are
 -- never cut down by a rollback (remove them by hand, an owner decision, first). Then restores 0026's
 -- app_relink_class_lessons, 0048's import_row_result_guard and app_import_job_saver, 0122's
 -- app_import_used_records, 0004's policies on the import tables and 0172's audit action list, and
--- drops what 0173 added. Deploy the previous app first.
+-- drops what 0174 added. Deploy the previous app first.
 -- FORCE RLS applies to the owner too; lifted for the check only (same transaction).
 ALTER TABLE "import_job" NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE "import_mapping" NO FORCE ROW LEVEL SECURITY;
@@ -14,13 +14,13 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "import_job" WHERE "kind" IN ('teachers', 'rooms', 'classes'))
      OR EXISTS (SELECT 1 FROM "import_mapping" WHERE "kind" IN ('teachers', 'rooms', 'classes')) THEN
-    RAISE EXCEPTION 'teacher, room or class import jobs or saved mappings exist; remove them by hand before rolling back 0173';
+    RAISE EXCEPTION 'teacher, room or class import jobs or saved mappings exist; remove them by hand before rolling back 0174';
   END IF;
   IF EXISTS (SELECT 1 FROM "teacher_contact") THEN
-    RAISE EXCEPTION 'teacher contacts exist; remove them by hand before rolling back 0173';
+    RAISE EXCEPTION 'teacher contacts exist; remove them by hand before rolling back 0174';
   END IF;
   IF EXISTS (SELECT 1 FROM "audit_log" WHERE "action" = 'import.teacher_linked') THEN
-    RAISE EXCEPTION 'audit_log has import.teacher_linked entries; remove them by hand before rolling back 0173';
+    RAISE EXCEPTION 'audit_log has import.teacher_linked entries; remove them by hand before rolling back 0174';
   END IF;
 END $$;
 ALTER TABLE "import_job" FORCE ROW LEVEL SECURITY;

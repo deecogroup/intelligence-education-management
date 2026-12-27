@@ -1301,22 +1301,22 @@ describe("SECURITY DEFINER inventory", () => {
       // 0144 (#129 AC1, AC2): the homework reminders to file now (system actor only); ids, the due
       // date, the occasion and a count only, never exercise text or another student's data.
       "app_homework_reminders_due(p_at timestamp with time zone)",
-      // 0173 (#177): links a teacher of any branch to the import's branch inside the job's own commit
+      // 0174 (#177): links a teacher of any branch to the import's branch inside the job's own commit
       // (role and branch checked first; the row must say so); fills only empty contact fields; returns
       // the teacher id, two flags and field names, never a contact value.
       "app_import_link_teacher(p_job_id uuid, p_row_number integer, p_phone text, p_email text)",
       "app_import_match_students(p_phones text[])",
-      // 0173 (#177): which teachers of the center have one of the caller's own phones or emails, for who
+      // 0174 (#177): which teachers of the center have one of the caller's own phones or emails, for who
       // may import teachers at the branch; echoes only the values the caller sent.
       "app_import_match_teachers(p_branch_id uuid, p_phones text[], p_emails text[])",
       // 0048_payment_import (#87): the writer of a payment-history import and its undo (the app has
       // no INSERT or DELETE on payment); bound by the tables' policies in the caller's context.
       "app_import_payment(p_import_row_id uuid, p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_external_receipt_number text)",
       "app_import_undo_payments(p_job_id uuid)",
-      // 0173 (#177): takes back exactly what app_import_link_teacher recorded, in the job's own undo.
+      // 0174 (#177): takes back exactly what app_import_link_teacher recorded, in the job's own undo.
       "app_import_undo_teacher_links(p_job_id uuid)",
       "app_import_used_records(p_job_id uuid)",
-      // 0173 (#177): the teacher, room and class part of the function above; not callable by the app.
+      // 0174 (#177): the teacher, room and class part of the function above; not callable by the app.
       "app_import_used_schedule_records(p_tenant uuid, p_job_id uuid, p_kind text, p_branch uuid, p_xact xid8)",
       // 0051_leads_promotions (#75): the only writers of a lead's stage, salesperson, history and
       // round-robin pointer (the app has no UPDATE on those columns, no INSERT on the history or
