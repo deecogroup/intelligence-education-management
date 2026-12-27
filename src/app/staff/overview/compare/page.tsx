@@ -96,7 +96,7 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
 
   return (
     <div className={PAGE}>
-      <DashboardHeader title={t("title")} subtitle={by === "branch" ? tm("subtitle") : tm(`group.${by}.subtitle`)} asOf={tm("asOf", { date: formatDate(todayIso) })} testId="compare-header" />
+      <DashboardHeader title={t("title")} subtitle={by === "branch" ? tm("subtitle") : tm(`group.${by}.subtitle`)} asOf={by === "branch" ? tm("asOf", { date: formatDate(todayIso) }) : undefined} testId="compare-header" />
       <OverviewTabs session={session} current="compare" query={compareQuery({ branchId: params.branchId, month: params.month === currentMonth ? null : params.month })} />
       <FilterBar
         action={COMPARE_PAGE}

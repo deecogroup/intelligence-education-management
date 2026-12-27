@@ -134,4 +134,35 @@ describe("CompareView by course and level", () => {
     expect(renderG("course", { rows: [] })).toContain("Chưa có khóa học nào có số liệu trong tháng này");
     expect(renderG("level", { rows: [] })).toContain("Chưa có trình độ nào có số liệu trong tháng này");
   });
+
+  describe("course view with many rows", () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ id: `k${i}`, name: `Khóa ${i}`, values: { earned: 1000 * (i + 1), active: i, new: 0, left: 0 } }) as unknown as CompareRow);
+    const gfigures = [...GROUP_FIGURES] as unknown as typeof figures;
+    const html = (rs: CompareRow[]) =>
+      renderToStaticMarkup(
+        <NextIntlClientProvider locale="vi" messages={vi}>
+          <CompareView rows={rs} extremes={{}} drills={{}} figures={gfigures} view={{ ...state, by: "course", figure: gfigures[0].key, sort: gfigures[0].key }} currentMonth="2026-12" exportHref={null} />
+        </NextIntlClientProvider>,
+      );
+    it("shows 6 bars, then Xem tất cả to the table, which keeps every row", () => {
+      const out = html(many);
+      expect(out.match(/data-testid="compare-bar-/g)).toHaveLength(6);
+      expect(out).toContain('data-testid="compare-view-all"');
+      expect(out).toContain("Xem tất cả");
+      expect(out.match(/data-testid="compare-row-/g)).toHaveLength(9);
+    });
+    it("shows no Xem tất cả with 6 rows or fewer", () => {
+      const out = html(many.slice(0, 6));
+      expect(out.match(/data-testid="compare-bar-/g)).toHaveLength(6);
+      expect(out).not.toContain("compare-view-all");
+    });
+    it("level view: the subtitle does not promise the best first", () => {
+      const out = renderToStaticMarkup(
+        <NextIntlClientProvider locale="vi" messages={vi}>
+          <CompareView rows={many.slice(0, 2)} extremes={{}} drills={{}} figures={gfigures} view={{ ...state, by: "level", figure: gfigures[0].key, sort: gfigures[0].key }} currentMonth="2026-12" exportHref={null} />
+        </NextIntlClientProvider>,
+      );
+      expect(out).not.toContain("tốt nhất ở đầu danh sách");
+    });
+  });
 });

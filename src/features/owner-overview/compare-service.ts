@@ -99,7 +99,7 @@ export async function getGroupComparisonFlows(tx: Tx, ctx: StaffContext, q: Q & 
   return { earnedLines: month?.lines ?? [], courses, students };
 }
 
-/** The group flows turned into rows (one per course or level with a figure above 0), extremes and drills. */
+/** The group flows turned into rows (one per course or level with a figure that is not 0), extremes and drills. */
 export function groupComparisonOf(flows: GroupComparisonFlows, q: { by: "course" | "level"; month: string; branchId: string | null; noLevelLabel: string }) {
   return buildGroupComparison({ by: q.by, month: q.month, branchId: q.branchId, courses: flows.courses, earnedLines: flows.earnedLines, cells: flows.students.cells, noLevelLabel: q.noLevelLabel });
 }

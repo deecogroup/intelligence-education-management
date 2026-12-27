@@ -1,7 +1,7 @@
 // Owner course and level comparison (issue #505): rows from the earned lines, the student cells and the courses. Pure. A row is a
 // course, or a level (the courses with the same `course.level` text, without regard to case and spaces, defaults row 452). The
-// level "no level set" is listed but never marked best or worst. A course or level is listed only with at least one of the four
-// figures above 0. Best and worst use `extremesOf`, so ties and direction follow rows 384 and 385.
+// level "no level set" is listed but never marked best or worst. A course or level is listed when any of the four
+// figures is not 0 (earned revenue can be negative after a refund, and the rows must still add up to the branch total). Best and worst use `extremesOf`, so ties and direction follow rows 384 and 385.
 import type { EarnedTuitionLine } from "@/modules/records";
 import { levelKeyOf, NO_LEVEL_KEY } from "@/features/student-reports/level-key";
 import type { CompareBy, GroupFigures } from "./compare-group-figures";
@@ -58,7 +58,7 @@ export function buildGroupComparison(input: {
   const drills: CompareDrills = {};
   const rows: CompareRow[] = [];
   for (const [key, f] of figures) {
-    if (GROUP_FIGURES.every((g) => g.value(f) <= 0)) continue;
+    if (GROUP_FIGURES.every((g) => g.value(f) === 0)) continue;
     const name = names.get(key);
     if (name === undefined) continue;
     const values = Object.fromEntries(GROUP_FIGURES.map((g) => [g.key, g.value(f)]));

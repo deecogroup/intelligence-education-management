@@ -52,7 +52,7 @@ describe("buildGroupComparison, by course", () => {
     { courseId: "gone", earnedInPeriodVnd: 9 },
   ];
   const out = buildGroupComparison({ ...base, by: "course", earnedLines: lines, cells });
-  it("lists the courses with a figure above 0 only, by name", () => {
+  it("lists the courses with a figure that is not 0 only, by name", () => {
     expect(out.rows.map((r) => r.id)).toEqual(["c1", "c2", "c3"]);
     expect(out.rows[0].values).toEqual({ earnedVnd: 1_500_000, active: 5, new: 2, left: 1 });
     expect(out.rows[1].values).toEqual({ earnedVnd: 700_000, active: 0, new: 0, left: 0 });
@@ -98,9 +98,32 @@ describe("buildGroupComparison, by level", () => {
     expect(out.drills.a1.active).toContain("level=a1");
     expect(out.drills[NO_LEVEL_KEY].active).toContain(`level=${NO_LEVEL_KEY}`);
   });
-  it("is empty when no figure is above 0", () => {
+  it("is empty when every figure is 0", () => {
     const none = buildGroupComparison({ ...base, by: "level", earnedLines: [{ courseId: "c1", earnedInPeriodVnd: 0 }], cells: [cell("a1", 0, 0, 0)] });
     expect(none.rows).toEqual([]);
+  });
+});
+
+describe("buildGroupComparison, negative earned revenue", () => {
+  const lines = [
+    { courseId: "c1", earnedInPeriodVnd: 10_000_000 },
+    { courseId: "c3", earnedInPeriodVnd: -3_000_000 }, // a refund that reverses earlier revenue; no students this month
+  ];
+  const sum = (rows: { values: Record<string, number | null> }[]) => rows.reduce((t, r) => t + (r.values.earnedVnd ?? 0), 0);
+  it("keeps a course with a negative figure, so the rows add up to the branch total and the worst mark is right", () => {
+    const out = buildGroupComparison({ ...base, by: "course", earnedLines: lines, cells: [cell("c1", 2, 0, 0)] });
+    expect(out.rows.map((r) => r.id).sort()).toEqual(["c1", "c3"]);
+    expect(sum(out.rows)).toBe(7_000_000);
+    expect(out.extremes.earnedVnd).toEqual({ best: ["c1"], worst: ["c3"] });
+  });
+  it("does the same by level", () => {
+    const out = buildGroupComparison({ ...base, by: "level", earnedLines: lines, cells: [cell("a1", 2, 0, 0)] });
+    expect(sum(out.rows)).toBe(7_000_000);
+    expect(out.rows.map((r) => r.id).sort()).toEqual(["a1", "b1"]);
+  });
+  it("still leaves out a row whose four figures are all 0", () => {
+    const out = buildGroupComparison({ ...base, by: "course", earnedLines: [{ courseId: "c1", earnedInPeriodVnd: 0 }], cells: [cell("c1", 0, 0, 0)] });
+    expect(out.rows).toEqual([]);
   });
 });
 

@@ -11,7 +11,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { StaffRole } from "@/db/schema";
-import { withTenant } from "@/db/tenant";
+import { setRequestContext, withTenant } from "@/db/tenant";
 import { buildComparisonFile, getComparisonFlows, getGroupComparisonFlows, groupComparisonOf } from "@/features/owner-overview/compare-service";
 import { makeCompareExportLabels } from "@/features/owner-overview/compare-labels";
 import { groupsOf } from "@/features/owner-overview/compare-group-model";
@@ -270,11 +270,16 @@ describe("who may read the course and level comparison", () => {
         // The owner sees it at the other branch.
         const ownerView = groupComparisonOf(await getGroupComparisonFlows(tx, OWNER, { branchIds: [other], month: M, by: "course" }), { by: "course", month: M, branchId: null, noLevelLabel: "x" });
         expect(ownerView.rows.some((r) => r.id === only)).toBe(true);
+        // From here on every read runs under the branch manager's own context (same transaction, so the rows above are visible).
+        await setRequestContext(tx, bm);
+        const managerOther = await getGroupComparisonFlows(tx, bm, { branchIds: [mine], month: M, by: "level" }).catch((e) => e);
+        expect(managerOther).not.toBeInstanceOf(Error);
         // The manager's own branch has no figure for it: no row, whatever the level.
-        const flows = await getGroupComparisonFlows(tx, OWNER, { branchIds: [mine], month: M, by: "level" });
-        const view = groupComparisonOf(flows, { by: "level", month: M, branchId: null, noLevelLabel: "x" });
+        const view = groupComparisonOf(managerOther, { by: "level", month: M, branchId: null, noLevelLabel: "x" });
         expect(view.rows.some((r) => r.id === "z9")).toBe(false);
-        const byCourse = groupComparisonOf(await getGroupComparisonFlows(tx, OWNER, { branchIds: [mine], month: M, by: "course" }), { by: "course", month: M, branchId: null, noLevelLabel: "x" });
+        // Another branch is refused for the manager, and the row security of the context hides the other branch's course.
+        await forbidden(getGroupComparisonFlows(tx, bm, { branchIds: [other], month: M, by: "course" }));
+        const byCourse = groupComparisonOf(await getGroupComparisonFlows(tx, bm, { branchIds: [mine], month: M, by: "course" }), { by: "course", month: M, branchId: null, noLevelLabel: "x" });
         expect(byCourse.rows.some((r) => r.id === only)).toBe(false);
         expect(JSON.stringify(byCourse)).not.toContain(only);
       },

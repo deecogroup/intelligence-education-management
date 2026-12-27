@@ -21,6 +21,8 @@ import { formatVnd } from "@/lib/format/money";
 type T = (key: string, values?: Record<string, string | number>) => string;
 const int = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 const one = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** Course and level views list at most this many bars, then "Xem tất cả" opens the table (report-dashboards.md section 6). */
+export const COMPARE_BAR_LIMIT = 6;
 const flex = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
 export type CompareViewState = { by: CompareBy; /** The view when `by` is not in the address (kept out of the links). */ defaultBy: CompareBy; branchId: string | null; month: string; figure: string; sort: string; dir: CompareDir; /** The table stays open after the user sorted it. */ sorted?: boolean };
@@ -72,7 +74,8 @@ function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, ex
 
   // ---- ranked bars -------------------------------------------------------------------------
   const ranked = sortRows(rows, chosen.key, bestFirstDir(chosen.key, by));
-  const items: BarListItem[] = ranked.map((r) => {
+  const limited = by !== "branch" && ranked.length > COMPARE_BAR_LIMIT;
+  const items: BarListItem[] = (limited ? ranked.slice(0, COMPARE_BAR_LIMIT) : ranked).map((r) => {
     const v = r.values[chosen.key] ?? null;
     const k = mark(chosen.key, r.id);
     const href = drills[r.id]?.[chosen.key] ?? null;
@@ -99,7 +102,7 @@ function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, ex
       <DashboardPanel
         testId="compare-ranking"
         title={w("chart.title", "chartTitle", { figure: label(chosen) })}
-        subtitle={t("chart.subtitle", m)}
+        subtitle={t(by === "level" ? "chart.subtitleLevel" : "chart.subtitle", m)}
         helpLabel={t("chart.helpLabel")}
         help={w("chart.help", "chartHelp")}
         actions={
@@ -110,6 +113,16 @@ function CompareCharts({ rows, extremes, drills, figures, view, currentMonth, ex
         }
       >
         <BarList framed={false} items={items} caption={w("chart.caption", "chartCaption", { figure: label(chosen), ...m })} testId="compare-chart" />
+        {limited ? (
+          <Link
+            href={`${COMPARE_PAGE}${compareQuery({ by: view.by, defaultBy: view.defaultBy, branchId: view.branchId, month: view.month, figure: view.figure, sort: view.sort, dir: view.dir })}#compare-data`}
+            aria-label={t("chart.viewAllLabel", { count: ranked.length })}
+            data-testid="compare-view-all"
+            className="inline-flex min-h-touch items-center self-start rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-8"
+          >
+            {t("chart.viewAll")}
+          </Link>
+        ) : null}
       </DashboardPanel>
 
       <details id="compare-data" open={view.sorted ? true : undefined} className="group rounded-xl border bg-card p-3 shadow-sm lg:p-5" data-testid="compare-data">

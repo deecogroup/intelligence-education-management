@@ -9463,6 +9463,9 @@
         "title": "Xếp hạng chi nhánh: {figure}",
         "subtitle": "Tháng {month}/{year}, tốt nhất ở đầu danh sách",
         "caption": "Các chi nhánh xếp theo {figure}, tháng {month}/{year}",
+        "subtitleLevel": "Tháng {month}/{year}, xếp theo chỉ số đã chọn; dòng “Chưa đặt trình độ” không được đánh dấu",
+        "viewAll": "Xem tất cả",
+        "viewAllLabel": "Xem tất cả {count} dòng trong bảng so sánh",
         "help": "Mỗi thanh là một chi nhánh: thanh đặc “Tốt nhất”, thanh gạch chéo “Kém nhất”, thanh chấm là các chi nhánh còn lại. Tốt nhất là giá trị cao nhất, trừ học viên ngừng học, hoàn học phí, giảm giá đã cho, công nợ và quá hạn (thấp nhất là tốt nhất). Chỉ số không tính được hiện “–”, không đánh dấu. Bấm vào thanh để mở danh sách.",
         "helpLabel": "Cách đọc biểu đồ",
         "bar": "{branch}: {value}",
@@ -9520,7 +9523,7 @@
           "first": "Khóa học",
           "exportLabel": "Tải bảng so sánh khóa học về Excel",
           "emptyTitle": "Chưa có khóa học nào có số liệu trong tháng này",
-          "emptyDescription": "Chỉ hiện khóa học hoặc trình độ có ít nhất một trong bốn chỉ số lớn hơn 0 ở các chi nhánh bạn xem."
+          "emptyDescription": "Chỉ hiện khóa học hoặc trình độ có ít nhất một trong bốn chỉ số khác 0 ở các chi nhánh bạn xem."
         },
         "level": {
           "subtitle": "Xếp hạng các trình độ theo một chỉ số trong một tháng, kèm trình độ tốt nhất và kém nhất",
@@ -9531,7 +9534,7 @@
           "first": "Trình độ",
           "exportLabel": "Tải bảng so sánh trình độ về Excel",
           "emptyTitle": "Chưa có trình độ nào có số liệu trong tháng này",
-          "emptyDescription": "Chỉ hiện khóa học hoặc trình độ có ít nhất một trong bốn chỉ số lớn hơn 0 ở các chi nhánh bạn xem."
+          "emptyDescription": "Chỉ hiện khóa học hoặc trình độ có ít nhất một trong bốn chỉ số khác 0 ở các chi nhánh bạn xem."
         }
       },
       "notes": {
