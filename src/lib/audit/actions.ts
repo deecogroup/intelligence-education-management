@@ -1161,6 +1161,13 @@ export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
  */
 export const IMPORT_FILLABLE_FIELDS = ["dateOfBirth", "school", "grade", "level", "learningGoal", "phone"] as const;
 
+/**
+ * What `import.student_filled` metadata.fields may name: the columns above, and `customFields` for any of the center's
+ * own student fields (#172; which ones is in the import's undo data). Not part of IMPORT_FILLABLE_FIELDS: that list is
+ * the student columns an import sets and an undo sets back to null.
+ */
+export const IMPORT_FILLED_AUDIT_FIELDS = [...IMPORT_FILLABLE_FIELDS, "customFields"] as const;
+
 /** Contact fields a teacher import may fill when empty (`import.teacher_linked` metadata.fields, #177). */
 export const IMPORT_TEACHER_FILLABLE_FIELDS = ["phone", "email"] as const;
 

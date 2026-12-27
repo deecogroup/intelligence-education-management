@@ -17,7 +17,8 @@ import {
 } from "./check";
 import { summarizeEnrolments } from "./enrolment-check";
 import { NOT_SAVED_FIELDS, type ImportFieldKey } from "./fields";
-import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
+import { checkMapping, customKeyOf, headerSignature, isCustomTarget, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
+import type { StudentFormField } from "@/features/student-fields/types";
 import { parseAllRows, parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
 import { runEnrolmentCheck } from "./enrolment-import";
 import { runPaymentCheck } from "./payment-import";
@@ -130,10 +131,12 @@ export type ImportAuditEntry =
       jobId: string;
       studentId: string;
       branchId: string;
-      metadata: { importJobId: string; fields: ImportFillableField[] };
+      metadata: { importJobId: string; fields: (ImportFillableField | "customFields")[] };
     };
 
 export type ImportDeps = {
+  /** FEATURE_STUDENT_FIELDS (#172): students files offer and check the center's own fields. Off or missing: they do not. */
+  studentFields?: boolean;
   storage: FileStorage;
   repo: ImportRepository;
   newId: () => string;
@@ -144,8 +147,25 @@ export type ImportDeps = {
 // Permission checks (issue #6): authorize() throws ForbiddenError when the role may not import
 // or the branch is not one of the user's; the Route Handler answers 403 and audits it.
 
+/**
+ * The center's own student fields a students file can map columns to (#172, `custom:<key>`); [] for other kinds and
+ * while FEATURE_STUDENT_FIELDS is off. The row's role is already checked by the caller (import write).
+ */
+export async function importCustomFields(deps: ImportDeps, kind: ImportKind): Promise<StudentFormField[]> {
+  return deps.studentFields === true && kind === "students" ? deps.repo.studentFormFields() : [];
+}
+
 export type UploadResult =
-  | { ok: true; jobId: string; kind: ImportKind; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" }
+  | {
+      ok: true;
+      jobId: string;
+      kind: ImportKind;
+      preview: Preview;
+      mapping: ColumnMapping;
+      mappingSource: "saved" | "suggested";
+      /** The fields a column can also be mapped to as `custom:<key>`, after the built-in ones. */
+      customFields: StudentFormField[];
+    }
   | { ok: false; status: 400; error: ParseErrorCode }
   /** Syllabus imports (#91): the course is missing or not visible. */
   | { ok: false; status: 404 };
@@ -198,9 +218,13 @@ export async function uploadImportFile(
     byteLength: input.bytes.byteLength,
   });
   await deps.audit({ action: "import.uploaded", jobId, branchId: input.branchId, metadata: { totalRows: preview.totalRows } });
-  return saved
-    ? { ok: true, jobId, kind, preview, mapping: saved.mapping, mappingSource: "saved" }
-    : { ok: true, jobId, kind, preview, mapping: suggestMapping(preview.headers, kind), mappingSource: "suggested" };
+  const customFields = await importCustomFields(deps, kind);
+  // A saved mapping may name a field removed since: that column is ignored.
+  const inUse = new Set(customFields.map((f) => f.key));
+  const savedMapping = saved?.mapping.map((m) => (isCustomTarget(m) && !inUse.has(customKeyOf(m)) ? null : m));
+  return savedMapping
+    ? { ok: true, jobId, kind, preview, mapping: savedMapping, mappingSource: "saved", customFields }
+    : { ok: true, jobId, kind, preview, mapping: suggestMapping(preview.headers, kind, customFields), mappingSource: "suggested", customFields };
 }
 
 export type SaveMappingResult =
@@ -228,7 +252,8 @@ export async function saveImportMapping(
   if (job.kind === "syllabus" && !(await authorizeSyllabusCourse(deps, ctx, job.courseId!))) return { ok: false, status: 404 };
   if (job.status !== "mapping" && job.status !== "validated") return { ok: false, status: 409 };
 
-  const problem = checkMapping(job.headers, input.mapping, job.kind);
+  const customKeys = new Set((await importCustomFields(deps, job.kind)).map((f) => f.key));
+  const problem = checkMapping(job.headers, input.mapping, job.kind, customKeys);
   if (problem) return { ok: false, status: 422, problem };
 
   // The job keeps the mapping it will be checked with (#27); a later file with the same
@@ -331,7 +356,8 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
 
   // Values first, to know which phones and codes to look up.
   const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
-  const values = file.rows.map((r) => checkValues(r, job.mapping!, today).data);
+  const customFields = await importCustomFields(deps, job.kind);
+  const values = file.rows.map((r) => checkValues(r, job.mapping!, today, customFields).data);
   const phones = [...new Set(values.flatMap((d) => (d.parentPhone ? [d.parentPhone] : [])))];
   const codes = [...new Set(values.flatMap((d) => (d.studentCode ? [d.studentCode] : [])))];
   const existing: ExistingMatch[] = [];
@@ -339,7 +365,7 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
   const taken = new Set<string>();
   for (const batch of chunks(codes, 1000)) for (const c of await deps.repo.codesTaken(batch)) taken.add(c);
 
-  const checked = checkRows(file.rows, job.mapping, { today, userBranchIds: ctx.branchIds, existing, takenCodes: taken });
+  const checked = checkRows(file.rows, job.mapping, { today, userBranchIds: ctx.branchIds, existing, takenCodes: taken, customFields });
   await deps.repo.replaceRows(job, checked.map(toStoredRow));
   const summary = summarize(checked, { userBranchIds: ctx.branchIds, existingGuardianPhones: existingGuardianPhones(existing) });
   if (!(await deps.repo.setJobChecked(ctx.tenantId, job.id, summary))) return { ok: false, status: 409, reason: "notEditable" };

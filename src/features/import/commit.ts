@@ -13,7 +13,9 @@
 //   (no leaving reason or leaving date column yet); otherwise "lead", because "enrolled" needs
 //   a current course and enrolments are imported by a later story.
 import type { SyllabusImportMode } from "@/db/schema";
+import type { CustomFieldValue } from "@/db/schema";
 import type { ImportFillableField } from "@/lib/audit/actions";
+import { isCustomTarget } from "./mapping";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { authorizeImportAnywhere, authorizeImportKind } from "./rights";
 import { checkRows, checkValues, type ExistingMatch, type Problem } from "./check";
@@ -28,6 +30,7 @@ import {
   allRows,
   chunks,
   dateIn,
+  importCustomFields,
   jobForCheck,
   readJobFile,
   rowView,
@@ -59,7 +62,9 @@ export type CommitLabels = {
 
 /** What a row's problems mean for the commit, without ids that depend on who is looking. */
 function signature(problems: readonly Problem[]): string {
+  // A field of the center's own removed between the check and the save drops its values; it never fails the file (#172).
   return problems
+    .filter((p) => p.customField === undefined)
     .map((p) => [p.code, p.level, p.field ?? "", p.otherRow ?? "", p.studentCode ?? "", p.branchId ?? ""].join(":"))
     .sort()
     .join("|");
@@ -128,7 +133,7 @@ export async function commitImport(
   for (const r of fills) {
     const values: FillValues = {};
     for (const [from, to] of FILL_FIELDS) if (r.data[from]) values[to] = r.data[from];
-    const filled = await deps.repo.fillStudent(ctx.tenantId, r.fillStudentId!, values);
+    const filled = await deps.repo.fillStudent(ctx.tenantId, r.fillStudentId!, values, freshByRow.get(r.rowNumber)?.data.customFields);
     // Not visible any more (moved branch, deleted) since the check: refuse the whole commit.
     if (filled === null) throw new CommitConflict();
     if (filled.length > 0) {
@@ -138,10 +143,11 @@ export async function commitImport(
         jobId: job.id,
         studentId: r.fillStudentId!,
         branchId: job.branchId,
-        metadata: { importJobId: job.id, fields: filled },
+        // Names only: every one of the center's own fields is "customFields" (once); which ones stays in the undo data.
+        metadata: { importJobId: job.id, fields: [...new Set(filled.map((f) => (isCustomTarget(f) ? ("customFields" as const) : f)))] },
       });
     }
-    // Undo clears exactly these fields again (they were empty before).
+    // Undo clears exactly these fields again (they were empty before); `custom:<key>` for the center's own fields.
     outcomes.push({ rowNumber: r.rowNumber, status: "imported", studentId: r.fillStudentId, guardianId: null, undoData: { filled } });
   }
 
@@ -149,6 +155,8 @@ export async function commitImport(
   // transaction has already saved, so a generated code never repeats one kept from the file.
   const toNewStudent = (r: StoredRow, code: string): NewImportedStudent => {
     const d = r.data;
+    // The values are the ones of the check just made against the fields in use now (a removed field has none).
+    const customFields: Record<string, CustomFieldValue> | undefined = freshByRow.get(r.rowNumber)?.data.customFields;
     // Defaults row 44: "left" from the file is kept; every other student starts as a lead until
     // an enrolment exists (enrolled = has a current course, AC2; enrolments are imported by a later story).
     const status = d.studentStatus === "left" ? "left" : "lead";
@@ -164,6 +172,7 @@ export async function commitImport(
       level: d.level ?? null,
       learningGoal: d.learningGoal ?? null,
       phone: d.studentPhone ?? null,
+      ...(customFields ? { customFields } : {}),
     };
   };
   const withCode = creates.filter((r) => r.data.studentCode);
@@ -243,14 +252,15 @@ async function recheck(deps: ImportDeps, ctx: PermissionContext, job: ImportJob)
   const file = await readJobFile(deps, job);
   if (!file.ok) return { ok: false as const, status: 409 as const, reason: file.reason };
   const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
-  const values = file.rows.map((r) => checkValues(r, job.mapping!, today).data);
+  const customFields = await importCustomFields(deps, job.kind);
+  const values = file.rows.map((r) => checkValues(r, job.mapping!, today, customFields).data);
   const phones = [...new Set(values.flatMap((d) => (d.parentPhone ? [d.parentPhone] : [])))];
   const codes = [...new Set(values.flatMap((d) => (d.studentCode ? [d.studentCode] : [])))];
   const existing: ExistingMatch[] = [];
   for (const batch of chunks(phones, 1000)) existing.push(...(await deps.repo.matchStudents(batch)));
   const taken = new Set<string>();
   for (const batch of chunks(codes, 1000)) for (const c of await deps.repo.codesTaken(batch)) taken.add(c);
-  const rows = checkRows(file.rows, job.mapping!, { today, userBranchIds: ctx.branchIds, existing, takenCodes: taken });
+  const rows = checkRows(file.rows, job.mapping!, { today, userBranchIds: ctx.branchIds, existing, takenCodes: taken, customFields });
   return { ok: true as const, rows, existing, lookups: phones.length };
 }
 

@@ -546,6 +546,8 @@
         "required": "Thiếu {field}.",
         "invalidDate": "{field} không đọc được, sẽ để trống.",
         "futureDate": "{field} là ngày trong tương lai, sẽ để trống.",
+        "customFieldInvalid": "{field} có giá trị không hợp lệ, sẽ để trống.",
+        "customFieldRequired": "{field} là trường bắt buộc nhưng ô này để trống. Học viên vẫn được nhập, trường này để trống.",
         "dateMonthFirst": "{field} có vẻ được ghi theo thứ tự tháng/ngày/năm. Vui lòng kiểm tra lại.",
         "invalidPhone": "{field} không phải số điện thoại Việt Nam hợp lệ.",
         "invalidEmail": "{field} không hợp lệ, sẽ để trống.",
@@ -800,6 +802,14 @@
       "in_progress": "Đang có một bản xuất dữ liệu được tạo. Vui lòng chờ bản này hoàn tất rồi yêu cầu lại.",
       "not_ready": "Bản xuất dữ liệu này chưa sẵn sàng để tải về. Vui lòng thử lại sau.",
       "expired": "Bản xuất dữ liệu này đã hết hạn tải về. Vui lòng yêu cầu xuất dữ liệu mới."
+    },
+    "student_fields": {
+      "label_taken": "Đã có trường đang dùng với tên này. Vui lòng chọn tên khác.",
+      "limit_reached": "Mỗi trung tâm chỉ có tối đa 20 trường tùy chỉnh đang dùng. Vui lòng gỡ một trường trước khi thêm trường mới.",
+      "options_required": "Trường dạng danh sách cần ít nhất một lựa chọn.",
+      "option_duplicate": "Hai lựa chọn không được trùng tên. Vui lòng sửa lại.",
+      "invalid_number": "Vui lòng nhập một số hợp lệ (tối đa 12 chữ số, 4 chữ số thập phân).",
+      "invalid_option": "Lựa chọn này không còn dùng được. Vui lòng chọn lại."
     },
     "rooms": {
       "name_taken": "Chi nhánh đã có phòng học với tên này. Vui lòng chọn tên khác.",

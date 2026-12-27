@@ -45,6 +45,13 @@ export const ERROR_CODES = [
   // Rooms and holiday calendar (#35)
   "rooms.name_taken",
   "rooms.in_use",
+  // The center's own student fields (#172)
+  "student_fields.label_taken",
+  "student_fields.limit_reached",
+  "student_fields.options_required",
+  "student_fields.option_duplicate",
+  "student_fields.invalid_number",
+  "student_fields.invalid_option",
   // Staff users (#77)
   "users.email_taken",
   "users.invalid_email",
@@ -516,6 +523,12 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "courses.offer_has_fee": 422,
   "rooms.name_taken": 409,
   "rooms.in_use": 409,
+  "student_fields.label_taken": 409,
+  "student_fields.limit_reached": 409,
+  "student_fields.options_required": 422,
+  "student_fields.option_duplicate": 422,
+  "student_fields.invalid_number": 422,
+  "student_fields.invalid_option": 422,
   "users.email_taken": 409,
   "users.invalid_email": 422,
   "users.branch_required": 422,

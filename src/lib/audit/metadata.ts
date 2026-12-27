@@ -67,7 +67,7 @@ import {
   USER_AUDIT_FIELDS,
   STUDENT_AUDIT_FIELDS,
   STUDENT_FIELD_AUDIT_FIELDS,
-  IMPORT_FILLABLE_FIELDS,
+  IMPORT_FILLED_AUDIT_FIELDS,
   IMPORT_TEACHER_FILLABLE_FIELDS,
   LESSON_REPORT_AUDIT_FIELDS,
   MESSAGE_SEND_RESOLVED_OUTCOMES,
@@ -343,9 +343,9 @@ export const AUDIT_METADATA_SCHEMAS = {
     importJobId: z.uuid(),
     /** Names of the filled fields, each at most once; never their values. */
     fields: z
-      .array(z.enum(IMPORT_FILLABLE_FIELDS))
+      .array(z.enum(IMPORT_FILLED_AUDIT_FIELDS))
       .min(1)
-      .max(IMPORT_FILLABLE_FIELDS.length)
+      .max(IMPORT_FILLED_AUDIT_FIELDS.length)
       .refine((xs) => new Set(xs).size === xs.length, "duplicate field"),
   },
   "import.student_enrolled": {
