@@ -107,7 +107,17 @@ export type RegenerateResult = {
 async function buildPlan(
   tx: Tx,
   ctx: PermissionContext,
-  input: { branchId: string; courseId: string; startDate: string; slots: PlanSlot[]; kept: KeptSessions | null },
+  input: {
+    branchId: string;
+    courseId: string;
+    startDate: string;
+    slots: PlanSlot[];
+    kept: KeptSessions | null;
+    /** Lessons held before the class was imported (#177): sessions 1..n are taken as held. */
+    priorSessionCount?: number;
+    /** First day planned for such a class; the walk starts at max(start date, this). */
+    sessionsFrom?: string | null;
+  },
 ): Promise<SessionPlan> {
   const [crs] = await tx
     .select({ billingUnit: course.billingUnit, sessionCount: course.sessionCount, monthCount: course.monthCount })
@@ -126,7 +136,18 @@ async function buildPlan(
         gte(holiday.endDate, input.startDate),
       ),
     );
-  return planSessions({ startDate: input.startDate, slots: input.slots, length, branchId: input.branchId, closures, kept: input.kept });
+  // Prior lessons count as kept sessions 1..n (taught before the import), so numbering and the number
+  // of sessions still missing continue after them; real kept sessions follow in their own numbers.
+  const prior = input.priorSessionCount ?? 0;
+  const kept: KeptSessions | null =
+    prior > 0
+      ? {
+          count: prior + (input.kept?.count ?? 0),
+          lastStartsAt: input.kept?.lastStartsAt ?? new Date(0),
+          sequenceNos: [...Array.from({ length: prior }, (_, i) => i + 1), ...(input.kept ? (input.kept.sequenceNos ?? Array.from({ length: input.kept.count }, (_, i) => i + 1)) : [])],
+        }
+      : input.kept;
+  return planSessions({ startDate: input.startDate, slots: input.slots, length, branchId: input.branchId, closures, kept, from: input.sessionsFrom ?? null });
 }
 
 /**
@@ -138,13 +159,34 @@ async function buildPlan(
 export async function planClassSessions(
   tx: Tx,
   ctx: PermissionContext,
-  input: { classId?: string; branchId: string; courseId: string; startDate: string; slots: Slot[]; teacherId: string | null; roomId: string | null },
+  input: {
+    classId?: string;
+    branchId: string;
+    courseId: string;
+    startDate: string;
+    slots: Slot[];
+    teacherId: string | null;
+    roomId: string | null;
+    /** A class being imported while running (#177); an existing class keeps its own values. */
+    priorSessionCount?: number;
+    sessionsFrom?: string | null;
+  },
 ): Promise<{ sessions: ProposedSession[]; plannedEndDate: string | null }> {
   const [t] = await tx.select({ tz: tenant.timeZone }).from(tenant).where(eq(tenant.id, ctx.tenantId));
   const timeZone = t?.tz ?? "Asia/Ho_Chi_Minh";
   let kept: KeptSessions | null = null;
   let lastKeptStartsAt: Date | null = null;
+  let priorSessionCount = input.priorSessionCount ?? 0;
+  let sessionsFrom = input.sessionsFrom ?? null;
   if (input.classId) {
+    const [own] = await tx
+      .select({ prior: schoolClass.priorSessionCount, from: schoolClass.sessionsFrom })
+      .from(schoolClass)
+      .where(and(eq(schoolClass.tenantId, ctx.tenantId), eq(schoolClass.id, input.classId)));
+    if (own) {
+      priorSessionCount = own.prior;
+      sessionsFrom = own.from;
+    }
     const existing = await tx
       .select({
         id: classSession.id,
@@ -169,6 +211,8 @@ export async function planClassSessions(
     startDate: input.startDate,
     slots: sortSlots(input.slots).map((s) => ({ ...s, timeZone })),
     kept,
+    priorSessionCount,
+    sessionsFrom,
   });
   const lastPlanned = plan.sessions.at(-1)?.date ?? null;
   return {
@@ -189,6 +233,8 @@ export const classSessionHooks: ClassSessionHooks = {
         teacherId: schoolClass.teacherId,
         roomId: schoolClass.roomId,
         startDate: schoolClass.startDate,
+        priorSessionCount: schoolClass.priorSessionCount,
+        sessionsFrom: schoolClass.sessionsFrom,
       })
       .from(schoolClass)
       .where(and(eq(schoolClass.tenantId, ctx.tenantId), eq(schoolClass.id, classId)))
@@ -237,6 +283,8 @@ export const classSessionHooks: ClassSessionHooks = {
       startDate: c.startDate,
       slots,
       kept: lastKept ? { count: kept.length, lastStartsAt: lastKept.startsAt, sequenceNos: kept.map((s) => s.sequenceNo) } : null,
+      priorSessionCount: c.priorSessionCount,
+      sessionsFrom: c.sessionsFrom,
     });
 
     let removed = 0;

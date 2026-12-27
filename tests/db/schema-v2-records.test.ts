@@ -191,6 +191,11 @@ describe("branch-scoped tables (criterion 2): a branch-1 user and branch 2", () 
   });
 
   const s1 = () => studentIn(B1);
+  /** Saved in its own statement: since 0175 a row's policy looks up the kind of its job. */
+  const FRESH_JOB = "00000000-0000-4000-8000-0000000f0173";
+  const before = async (tx: Tx) =>
+    tx.execute(sql`insert into import_job (id, tenant_id, branch_id, created_by, file_key, file_name, headers)
+                   values (${FRESH_JOB}, ${A.id}, ${B1}, ${user("branch_manager").id}, 'k', 'f.xlsx', array['A'])`);
   const inserts: Record<(typeof tables)[number], (branch: string) => ReturnType<typeof sql>> = {
     student: (b) =>
       sql`insert into student (tenant_id, branch_id, student_code, full_name)
@@ -201,12 +206,10 @@ describe("branch-scoped tables (criterion 2): a branch-1 user and branch 2", () 
     import_job: (b) =>
       sql`insert into import_job (tenant_id, branch_id, created_by, file_key, file_name, headers)
           values (${A.id}, ${b}, ${user("branch_manager").id}, 'k', 'f.xlsx', array['A'])`,
-    // Under a fresh branch-1 job: the seed job is committed, so its rows are frozen (0012).
+    // Under the fresh branch-1 job of `before`: the seed job is committed, so its rows are frozen (0012).
     import_row: (b) =>
-      sql`with j as (insert into import_job (tenant_id, branch_id, created_by, file_key, file_name, headers)
-                     values (${A.id}, ${B1}, ${user("branch_manager").id}, 'k', 'f.xlsx', array['A']) returning id)
-          insert into import_row (tenant_id, branch_id, import_job_id, row_number, data)
-          select ${A.id}, ${b}, j.id, 999, '{}'::jsonb from j`,
+      sql`insert into import_row (tenant_id, branch_id, import_job_id, row_number, data)
+          values (${A.id}, ${b}, ${FRESH_JOB}, 999, '{}'::jsonb)`,
     import_mapping: (b) =>
       sql`insert into import_mapping (tenant_id, branch_id, header_signature, headers, mapping, updated_by)
           values (${A.id}, ${b}, 'sig-test', array['A'], '[null]'::jsonb, ${user("branch_manager").id})`,
@@ -214,9 +217,13 @@ describe("branch-scoped tables (criterion 2): a branch-1 user and branch 2", () 
 
   for (const t of tables) {
     it(`${t}: insert into the allowed branch works, into another branch fails`, async () => {
-      const ok = await inRolledBack(branchOneOnly(), (tx) => tx.execute(inserts[t](B1)));
-      expect(ok).toBeDefined();
-      expect(await failsIn(branchOneOnly(), inserts[t](B2))).toMatch(/row-level security/);
+      const save = (b: string) =>
+        inRolledBack(branchOneOnly(), async (tx) => {
+          if (t === "import_row") await before(tx);
+          return tx.execute(inserts[t](b));
+        });
+      expect(await save(B1)).toBeDefined();
+      expect(await pgError(save(B2))).toMatch(/row-level security/);
     });
 
     it(`${t}: cannot move a row to another branch or touch the other branch's rows`, async () => {

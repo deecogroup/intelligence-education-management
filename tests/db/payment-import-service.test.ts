@@ -246,9 +246,20 @@ describe("payment import in the database", () => {
     const { jobId } = await checkedJob(ctx("accountant"));
     for (const role of ["hr", "teacher"] as const) {
       const c = ctx(role);
-      await expect(run(c, (d) => listImportRows(d, c, { jobId, afterRow: 0, limit: 10, problemsOnly: false }))).rejects.toBeInstanceOf(ForbiddenError);
-      await expect(run(c, (d) => errorFileRows(d, c, { jobId }))).rejects.toBeInstanceOf(ForbiddenError);
-      await expect(run(c, (d) => importHistory(d, c))).rejects.toBeInstanceOf(ForbiddenError);
+      // HR may import teacher files (#177): it passes the first check, then the payments job is hidden from it (404)
+      // and its history lists teacher imports only. Teachers get 403 everywhere.
+      const listed = () => run(c, (d) => listImportRows(d, c, { jobId, afterRow: 0, limit: 10, problemsOnly: false }));
+      const errors = () => run(c, (d) => errorFileRows(d, c, { jobId }));
+      const history = () => run(c, (d) => importHistory(d, c));
+      if (role === "hr") {
+        expect(await listed()).toEqual({ ok: false, status: 404 });
+        expect(await errors()).toEqual({ ok: false, status: 404 });
+        expect(await history()).toEqual([]);
+      } else {
+        await expect(listed()).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(errors()).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(history()).rejects.toBeInstanceOf(ForbiddenError);
+      }
       await expect(run(c, (d) => uploadImportFile(d, c, { branchId: B2, kind: "payments", fileName: "p.csv", contentType: "text/csv", bytes: csv() }))).rejects.toBeInstanceOf(ForbiddenError);
     }
     // And no row of the job reaches them below the service either (row-level security).

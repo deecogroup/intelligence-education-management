@@ -111,9 +111,9 @@ export function importDeps(tx: Tx, headers: Pick<Headers, "get">): ImportDeps {
     audit: (e) =>
       writeAudit(tx, {
         action: e.action,
-        entityType: e.action === "import.student_filled" || e.action === "import.student_enrolled" ? "student" : "import_job",
+        entityType: e.action === "import.student_filled" || e.action === "import.student_enrolled" ? "student" : e.action === "import.teacher_linked" ? "teacher" : "import_job",
         // import.undone: entity is the job (jobId), like the other job-level entries.
-        entityId: e.action === "import.student_filled" || e.action === "import.student_enrolled" ? e.studentId : e.jobId,
+        entityId: e.action === "import.student_filled" || e.action === "import.student_enrolled" ? e.studentId : e.action === "import.teacher_linked" ? e.teacherId : e.jobId,
         branchId: e.branchId,
         metadata: e.metadata,
         request,

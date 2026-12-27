@@ -28,9 +28,10 @@
 //   or accepted (owner: every teacher login of the center).
 // - No pay data here (AC7): pay rates are `pay_rate`, week 4.
 import { canOpenPayRates } from "@/features/pay-rates/access";
+import { normalizeVnPhone } from "@/lib/phone";
 import { and, asc, eq, exists, gt, inArray, isNotNull, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { appUser, branch, classSession, EMPLOYMENT_TYPES, schoolClass, teacher, teacherBranch, userBranch, type EmploymentType, type Tx } from "@/db";
+import { appUser, branch, classSession, EMPLOYMENT_TYPES, schoolClass, teacher, teacherBranch, teacherContact, userBranch, type EmploymentType, type Tx } from "@/db";
 import type { AuditRequest } from "@/lib/audit";
 import { writeAudit } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
@@ -62,6 +63,11 @@ export type TeacherView = {
   canEdit: boolean;
   /** Whether this user reads the teacher's pay at one of the teacher's branches (the pay-rates button; issue #306). */
   canViewPayRates: boolean;
+  /**
+   * The teacher's own phone and email (#177, teacher_contact): only for the owner, HR and branch managers of one of the
+   * teacher's branches (row-level security); null for every other reader. Never in logs, errors or audit metadata.
+   */
+  contact: { phone: string | null; email: string | null } | null;
 };
 
 const text = (max: number) =>
@@ -83,6 +89,19 @@ const levels = z
     return xs.filter((x) => x !== "" && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
   })
   .pipe(z.array(z.string()).max(MAX_TEACHER_LEVELS));
+// Contact (#177): absent = leave as it is; empty or null = clear; otherwise a Vietnamese phone (normalised) or an email (lower case).
+const contactPhone = z
+  .string()
+  .transform((v) => v.trim())
+  .pipe(z.union([z.literal(""), z.string().refine((v) => normalizeVnPhone(v) !== null)]))
+  .transform((v) => (v === "" ? null : normalizeVnPhone(v)))
+  .nullish();
+const contactEmail = z
+  .string()
+  .transform((v) => v.trim().toLowerCase())
+  .pipe(z.union([z.literal(""), z.string().min(3).max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)]))
+  .transform((v) => (v === "" ? null : v))
+  .nullish();
 const appUserId = z
   .union([z.uuid(), z.literal("")])
   .nullish()
@@ -97,6 +116,8 @@ export const teacherInputSchema = z.strictObject({
   levels,
   employmentType: z.enum(EMPLOYMENT_TYPES),
   appUserId,
+  phone: contactPhone,
+  email: contactEmail,
 });
 export type TeacherInput = z.input<typeof teacherInputSchema>;
 
@@ -171,7 +192,21 @@ export async function listTeachers(tx: Tx, ctx: PermissionContext, branchIds: re
     ctx.tenantId,
     rows.map((r) => r.t.id),
   );
-  return rows.map(({ t, user }) => toView(ctx, t, links.get(t.id) ?? [], user));
+  // Row-level security returns contact rows only to the owner, HR and managers of one of the teacher's branches.
+  const contacts = new Map(
+    (
+      await tx
+        .select({ teacherId: teacherContact.teacherId, phone: teacherContact.phone, email: teacherContact.email })
+        .from(teacherContact)
+        .where(and(eq(teacherContact.tenantId, ctx.tenantId), inArray(teacherContact.teacherId, rows.map((r) => r.t.id))))
+    ).map((c) => [c.teacherId, { phone: c.phone, email: c.email }]),
+  );
+  return rows.map(({ t, user }) => ({ ...toView(ctx, t, links.get(t.id) ?? [], user), contact: mayReadContact(ctx, [t.homeBranchId, ...(links.get(t.id) ?? [])]) ? (contacts.get(t.id) ?? { phone: null, email: null }) : null }));
+}
+
+/** Owner, HR and branch managers of one of the teacher's branches (the teacher_contact read policy). */
+function mayReadContact(ctx: PermissionContext, branchIds: readonly string[]): boolean {
+  return branchIds.some((b) => can(ctx, "write", "teachers", b));
 }
 
 function toView(ctx: PermissionContext, t: typeof teacher.$inferSelect, branchIds: string[], user: LinkedUser | null): TeacherView {
@@ -192,6 +227,7 @@ function toView(ctx: PermissionContext, t: typeof teacher.$inferSelect, branchId
     canEdit: mayEdit(ctx, t.homeBranchId),
     // Decided on all of the teacher's branches, also those the `teachers` permission hides from this user.
     canViewPayRates: canOpenPayRates(ctx, all),
+    contact: null,
   };
 }
 
@@ -310,9 +346,19 @@ const linkNeedsAllBranches = () => fail("teachers.link_needs_all_branches", { fi
 export type TeacherDeps = { tx: Tx; request?: AuditRequest };
 
 /** Adds a teacher profile with its branches (owner, or HR / branch manager of every branch named). */
-export async function createTeacher(deps: TeacherDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ id: string }>> {
+export async function createTeacher(
+  deps: TeacherDeps,
+  ctx: PermissionContext,
+  raw: unknown,
+  /**
+   * Internal, never from a client: the teachers import that creates this row (#177, teacher.import_job_id; INSERT
+   * only, labelled by the job's own commit), with the contact it read (normalised phone and email). An imported
+   * teacher may have no employment type (an unknown word in the file is stored as empty).
+   */
+  internal: { importJobId?: string; contact?: { phone: string | null; email: string | null } } = {},
+): Promise<Result<{ id: string }>> {
   authorize(ctx, "write", "teachers", null, entity());
-  const parsed = teacherInputSchema.safeParse(raw);
+  const parsed = (internal.importJobId ? teacherInputSchema.extend({ employmentType: z.enum(EMPLOYMENT_TYPES).nullable() }) : teacherInputSchema).safeParse(raw);
   if (!parsed.success) return fail("validation.invalid", { fields: fieldErrors(parsed.error) });
   const input = parsed.data;
   const branchIds = allBranchesOf(input);
@@ -343,9 +389,14 @@ export async function createTeacher(deps: TeacherDeps, ctx: PermissionContext, r
           homeBranchId: input.homeBranchId,
           levels: input.levels,
           employmentType: input.employmentType,
+          ...(internal.importJobId ? { importJobId: internal.importJobId } : {}),
         })
         .returning({ id: teacher.id });
       await sp.insert(teacherBranch).values(branchIds.map((b) => ({ tenantId: ctx.tenantId, teacherId: row.id, branchId: b })));
+      const contact = internal.contact ?? { phone: input.phone ?? null, email: input.email ?? null };
+      if (contact.phone || contact.email) {
+        await sp.insert(teacherContact).values({ tenantId: ctx.tenantId, teacherId: row.id, phone: contact.phone, email: contact.email });
+      }
       // Every branch was authorised above, so the login gets only branches the editor manages.
       if (input.appUserId) loginBranchesAdded = await addLoginBranches(sp, ctx.tenantId, input.appUserId, branchIds);
       return row.id;
@@ -462,12 +513,23 @@ export async function updateTeacher(deps: TeacherDeps, ctx: PermissionContext, r
     isActive: input.isActive,
     appUserId: input.appUserId,
   };
-  type Field = "fullName" | "displayName" | "homeBranchId" | "branchIds" | "levels" | "employmentType" | "isActive" | "appUserId";
+  type Field = "fullName" | "displayName" | "homeBranchId" | "branchIds" | "levels" | "employmentType" | "isActive" | "appUserId" | "phone" | "email";
   const changed: Field[] = [];
   for (const k of ["fullName", "displayName", "homeBranchId", "employmentType", "isActive", "appUserId"] as const) {
     if (next[k] !== current[k]) changed.push(k);
   }
   if (next.levels.join("\u0000") !== current.levels.join("\u0000")) changed.push("levels");
+  // Contact (#177): only what the input names; compared with what is stored (the editor may read it: same writers as the profile).
+  const [storedContact] = await tx
+    .select({ phone: teacherContact.phone, email: teacherContact.email })
+    .from(teacherContact)
+    .where(and(eq(teacherContact.tenantId, ctx.tenantId), eq(teacherContact.teacherId, current.id)));
+  const nextContact = {
+    phone: input.phone === undefined ? (storedContact?.phone ?? null) : input.phone,
+    email: input.email === undefined ? (storedContact?.email ?? null) : input.email,
+  };
+  if (nextContact.phone !== (storedContact?.phone ?? null)) changed.push("phone");
+  if (nextContact.email !== (storedContact?.email ?? null)) changed.push("email");
   if (added.length || removed.length) changed.push("branchIds");
 
   let loginBranchesAdded: string[] = [];
@@ -486,6 +548,13 @@ export async function updateTeacher(deps: TeacherDeps, ctx: PermissionContext, r
         .returning({ id: teacher.id });
       // 0 rows: someone else saved first (RLS also answers a refused UPDATE with 0 rows).
       if (updated.length !== 1) throw new Refused();
+      if (changed.includes("phone") || changed.includes("email")) {
+        // The app role may not delete a contact row (0175): clearing both values keeps an empty row.
+        await sp
+          .insert(teacherContact)
+          .values({ tenantId: ctx.tenantId, teacherId: current.id, phone: nextContact.phone, email: nextContact.email })
+          .onConflictDoUpdate({ target: [teacherContact.tenantId, teacherContact.teacherId], set: { phone: nextContact.phone, email: nextContact.email } });
+      }
       if (removed.length) {
         const gone = await sp
           .delete(teacherBranch)

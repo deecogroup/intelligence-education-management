@@ -381,7 +381,7 @@ function jobCalls(c: Api, jobId: string) {
   ] as const;
 }
 
-test("AC6: HR and teachers get 403 on the payments wizard page, upload and every job route; refusals are audited", async ({ browser, baseURL }, info) => {
+test("AC6: HR and teachers get 403 on the payments wizard page and upload; job routes answer teachers 403 (audited), HR 404", async ({ browser, baseURL }, info) => {
   test.skip(!isDesktop(info), "API checks run once (desktop project)");
   const accountant = await api(browser, baseURL, "accountant");
   const jobId = await paymentsJob(accountant, B1.id);
@@ -399,14 +399,17 @@ test("AC6: HR and teachers get 403 on the payments wizard page, upload and every
     });
     expect(up.status(), `${role} upload`).toBe(403);
     expect(await up.json()).toEqual({ error: { code: "auth.forbidden" } });
+    // HR imports teacher files (#177), so it passes the first gate; the database hides the payments job from it,
+    // as it hides another center's (404, nothing to audit). ADR 0022 section 9.
+    const hidden = role === "hr";
     for (const [label, run] of jobCalls(c, jobId)) {
       const before = await deniedEntriesTagged(A, user.id, c.ua);
       const res = await run();
       const body = await res.text();
-      expect(res.status(), `${role} ${label}: ${body}`).toBe(403);
-      expect(JSON.parse(body), `${role} ${label}`).toEqual({ error: { code: "auth.forbidden" } });
+      expect(res.status(), `${role} ${label}: ${body}`).toBe(hidden ? 404 : 403);
+      expect(JSON.parse(body), `${role} ${label}`).toEqual({ error: { code: hidden ? "not_found" : "auth.forbidden" } });
       expect(body).not.toContain("E2E-KHONG-CO");
-      expect(newEntries(before, await deniedEntriesTagged(A, user.id, c.ua)).length, `${role} ${label} audited`).toBe(1);
+      expect(newEntries(before, await deniedEntriesTagged(A, user.id, c.ua)).length, `${role} ${label} audited`).toBe(hidden ? 0 : 1);
     }
     // The page itself shows the refusal, not the wizard.
     const p = await c.context.newPage();

@@ -296,7 +296,9 @@ describe("payment import service", () => {
       await expect(commitImport(deps, c, { jobId }, labels)).rejects.toBeInstanceOf(ForbiddenError);
       await expect(previewUndo(deps, c, { jobId })).rejects.toBeInstanceOf(ForbiddenError);
       await expect(undoImport(deps, c, { jobId })).rejects.toBeInstanceOf(ForbiddenError);
-      await expect(importHistory(deps, c)).rejects.toBeInstanceOf(ForbiddenError);
+      // HR lists teacher imports (#177), so the history is open to it but holds no payment imports; teachers get 403.
+      if (role === "teacher") await expect(importHistory(deps, c)).rejects.toBeInstanceOf(ForbiddenError);
+      else expect(await importHistory(deps, c)).toEqual([]);
       await expect(markImportFailed(deps, c, { jobId })).rejects.toBeInstanceOf(ForbiddenError);
     }
     expect(audits.filter((a) => a.action === "import.error_file_downloaded")).toEqual([]);

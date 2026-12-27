@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { withTenant } from "@/db";
-import { IMPORT_KINDS } from "@/db/schema";
+import { UPLOADABLE_IMPORT_KINDS } from "@/features/import/fields";
 import { MAX_FILE_BYTES } from "@/features/import/parse";
 import { parseErrorResponse } from "@/features/import/route-support";
 import { importDeps, importWizardEnabled } from "@/features/import/runtime";
@@ -44,7 +44,7 @@ export function POST(request: Request) {
     }
     const file = form.get("file");
     const branchId = z.uuid().safeParse(form.get("branchId"));
-    const kind = z.enum(IMPORT_KINDS).default("students").safeParse(form.get("kind") ?? undefined);
+    const kind = z.enum(UPLOADABLE_IMPORT_KINDS).default("students").safeParse(form.get("kind") ?? undefined);
     if (!(file instanceof File) || !branchId.success || !kind.success) {
       return errorResponse("validation.invalid");
     }

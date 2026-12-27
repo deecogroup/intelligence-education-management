@@ -169,6 +169,8 @@ export function planSessions(input: {
   branchId: string;
   closures: readonly Closure[];
   kept?: KeptSessions | null;
+  /** First local date the walk looks at (a class imported while running, #177); the course length still counts from startDate. */
+  from?: string | null;
 }): SessionPlan {
   const size = input.length.unit === "months" ? input.length.months : input.length.count;
   // Never "plan" a class with no sessions silently: the course lacks its length.
@@ -191,7 +193,7 @@ export function planSessions(input: {
     while (used.has(free));
     return free;
   };
-  let day = input.startDate;
+  let day = input.from && input.from > input.startDate ? input.from : input.startDate;
   for (let walked = 0; sessions.length < missing; walked++, day = addDays(day, 1)) {
     if (walked > MAX_PLAN_DAYS) throw new Error("session plan does not end: the pattern has no open day");
     const weekday = isoWeekday(day);

@@ -65,6 +65,7 @@ import {
   USER_AUDIT_FIELDS,
   STUDENT_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
+  IMPORT_TEACHER_FILLABLE_FIELDS,
   LESSON_REPORT_AUDIT_FIELDS,
   MESSAGE_SEND_RESOLVED_OUTCOMES,
   MESSAGE_VIEW_SOURCES,
@@ -313,6 +314,17 @@ export const AUDIT_METADATA_SCHEMAS = {
     upcomingUpdatedCount: COUNT,
     /** Payment imports (#87): payments created (also in `created`). A count, never an amount. */
     paymentsCreated: COUNT,
+    /**
+     * Teacher, room and class imports (#177, ADR 0022). Counts only. The architect's contract names
+     * `linkedCount` and `sessionsCreated`, but "link" and "session" are forbidden key parts
+     * (sanitize.ts): `matchedCount` and `lessonsPlanned` stand for them.
+     */
+    profilesCreated: COUNT,
+    matchedCount: COUNT,
+    roomsCreated: COUNT,
+    classesCreated: COUNT,
+    lessonsPlanned: COUNT,
+    placedCount: COUNT,
   },
   "import.student_filled": {
     importJobId: z.uuid(),
@@ -327,6 +339,15 @@ export const AUDIT_METADATA_SCHEMAS = {
     importJobId: z.uuid(),
     /** Status before the import; `enrolled` students are not changed and not logged. */
     previousStatus: z.enum(["lead", "left"]),
+  },
+  "import.teacher_linked": {
+    importJobId: z.uuid(),
+    /** The teacher was not at the job's branch before. */
+    branchAdded: z.boolean(),
+    /** The teacher's login got access to the job's branch with it. */
+    loginBranchAdded: z.boolean(),
+    /** Contact fields filled because they were empty; names only. */
+    fields: z.array(z.enum(IMPORT_TEACHER_FILLABLE_FIELDS)).max(IMPORT_TEACHER_FILLABLE_FIELDS.length),
   },
   "import.undone": {
     /** What the job imported. */
@@ -353,6 +374,13 @@ export const AUDIT_METADATA_SCHEMAS = {
     upcomingUpdatedCount: COUNT,
     /** Payment imports (#87): imported payments that were deleted. A count, never an amount. */
     paymentsRemoved: COUNT,
+    /** Teacher, room and class imports (#177): what the job created and what the undo took back. Counts only. */
+    profilesCreated: COUNT,
+    matchedCount: COUNT,
+    roomsCreated: COUNT,
+    classesCreated: COUNT,
+    lessonsPlanned: COUNT,
+    placedCount: COUNT,
   },
   "course.created": { branchCount: COUNT },
   "course.updated": {
@@ -424,6 +452,9 @@ export const AUDIT_METADATA_SCHEMAS = {
       "employmentType",
       "isActive",
       "appUserId",
+      // Contact (#177): the names of the fields only, never the values.
+      "phone",
+      "email",
     ] as const),
     homeBranchId: z.uuid(),
     branchIds: z.array(z.uuid()).min(1).max(20),
