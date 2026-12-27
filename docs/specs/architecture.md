@@ -11204,14 +11204,13 @@ SQL**: every figure already exists per branch in the #156 and #157 reads (`Money
 **Scope.** Branches only. Teaching and parent figures (#158) join as new registry entries plus one
 extra read in the comparison service; #158 carries that acceptance criterion, so #160 closes on merge.
 Teacher pay and margin (#159) join the same way, each entry with its own permission resource (below).
-Course and level comparison is #505 (slice D, depends on #160): only earned tuition lines
-carry `courseId`; the other figures are grouped by branch only and would need new grouped reads in
-slices A and B (some are SQL functions, so an architect migration).
+Course and level comparison is #505 (slice D, depends on #160, built: see "Owner course and level
+comparison" at the end of this file); it carries four figures only.
 
 **Route and tab.** `/staff/overview/compare` (static segment, so the isolation page suite finds it).
 `overview-tabs.tsx` gains `{ key: "compare", path: "/staff/overview/compare", action: "read",
-resource: "finance_reports" }`, shown only when the user holds 2 or more finance branches (the page
-passes a flag). No feature flag: the page is complete for the figures it lists.
+resource: "finance_reports" }`, shown to everyone who reads the finance figures (since #505 also to someone
+with one branch, defaults row 453, which changes row 386). No feature flag: the page is complete for the figures it lists.
 
 **Permission.** The existing resource `finance_reports`; `roles.md` unchanged. Owner every branch;
 branch managers and accountants their finance branches only (`financeBranchIds` +
@@ -15131,3 +15130,46 @@ decision on the demo: option C, defaults row 419 (see rows 24, 222, 224, 259).
 - **Tests.** `tests/db/class-roster-clash.test.ts`, `tests/e2e/class-roster-clash.spec.ts`,
   `src/app/staff/classes/[classId]/roster-clash-notice.test.tsx`,
   `src/app/staff/classes/clash-panel.test.tsx`.
+
+### Owner course and level comparison (issue #505, built, no migration)
+
+The "Chi nhánh / Khóa học / Trình độ" switch of `/staff/overview/compare`. The owner decided on 2026-12-27 that
+only four figures are compared per course and level: revenue earned, students studying, new students and students
+who left. Other figures can be added later. **No migration, no new permission, no flag.** Defaults rows 450-453
+(rows 127, 181-183, 379, 381, 384, 385 unchanged).
+
+- **Reads.** `getGroupComparisonFlows` (`compare-service.ts`) runs the same `authorizeOverview` first, then
+  `getEarnedTuitionMonths(months: 1)` (every line has `courseId`; revenue is summed per course or level in TypeScript),
+  one query on `course` (tenant-level, readable by staff) and
+  `getStudentGroupMonth(tx, ctx, { branchIds, month, groups })` in `student-reports/service.ts`, which authorizes
+  `student_reports` first and runs three grouped queries whatever the number of courses. It uses the same fragments as
+  the branch figures (`activeEnrolments`, `enrolmentKinds` with `kind = 'new'`, `leaversOfRange`); `groups` is passed as two
+  arrays through `unnest` and joined on `course_id`, so a student in two courses of one level counts once in that level.
+  Students studying: `count(distinct student_id)`; new: `count(*)` of enrolments; left: `count(distinct leaving id)`.
+- **Course of a leaver** (row 450; `student_leaving` has no course): `leaverCourses()` takes the student's non-cancelled
+  enrolments at that branch that started on or before the leaving day and after any earlier leaving there; last day = the
+  earlier of the leaving day and the end date (no end date: the leaving day while `active`, else the start date); the
+  enrolment(s) with the latest last day win, a tie counts in each course. None: in no row, counted in
+  `leftWithoutCourse` and shown in a note. A refund ends an enrolment the day before, which is why the leaving day itself
+  is not used.
+- **Level** (row 452): `course.level` text through `normalizeLevel()` (`student-reports/level-key.ts`, key `__none__` for
+  no level). The row "Chưa đặt trình độ" is listed and never marked best or worst (`extremesOf(..., unmarkedIds)`).
+  A course or level is listed with at least one figure above 0.
+- **Code.** `compare-group-figures.ts` (`CompareBy`, `GROUP_FIGURES`, `figuresFor(by)`, drills),
+  `compare-group-model.ts` (pure rows, extremes, drills), `compare-figures.ts` gains `CompareColumn`,
+  `compare-model.ts`: `CompareRow.branchId` is now `id` and `extremesOf` is exported; `compare-params.ts` gains `by`
+  (`compareDefaultBy(financeBranchCount)`: someone with one branch opens on courses, row 453; `figure` and `sort` are
+  checked against the figures of the view, so a branch-only figure falls back to `earnedVnd`); `compare-export.ts`
+  takes `by` (files `so-sanh-khoa-hoc-...`, `so-sanh-trinh-do-...`). The switch is the filter bar's preset links.
+  `overview-tabs.tsx` no longer hides the tab for one branch.
+- **Drill-down.** Studying, new and left open `/staff/reports/students/list` with `course=<uuid>` or `level=<key>` (kinds
+  `active`, `new`, `left` only; the level is resolved to course ids on the server by `resolveCourseFilter`, and the list
+  uses the same fragments as the counts, `courseIds` in `listStudentReportItems`). Revenue opens the month's earned and
+  outstanding report (no course filter yet).
+- **Audit.** `finance_report.exported` gains optional `by` (`course` | `level`) with `rows` = the file's row count;
+  `student_report.list_viewed` gains optional `narrowedBy` and `courseId` (never the level text).
+- **Totals.** Revenue earned and new students add up to the branch figures. Students studying and left may not (one student
+  can be in two courses); a note under the table says so.
+- **Tests.** `tests/db/owner-compare-groups.test.ts` (counts, lists equal counts, sums, permissions, tenant isolation, file
+  and audit), `compare-group-model.test.ts`, `compare-params.test.ts`, `compare-export.test.ts`, `compare-view.test.tsx`,
+  `tests/e2e/owner-compare-overview.spec.ts`.

@@ -1,6 +1,6 @@
 import "server-only";
 import { inArray } from "drizzle-orm";
-import { branch, type Tx } from "@/db";
+import { branch, course, type Tx } from "@/db";
 import type { StaffContext } from "@/lib/auth/session";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { todayIn } from "@/lib/format/date";
@@ -12,12 +12,14 @@ import { getLeadSourceMonths } from "@/features/leads/source-months";
 import { getRenewalOutcomeMonths } from "@/features/renewals/outcomes";
 import { monthlyFigures } from "@/features/sales-dashboard/trend";
 import { getSalesTrend } from "@/features/sales-dashboard/trend-service";
-import { getStudentActivityMonths, getStudentReport } from "@/features/student-reports/service";
+import { getStudentActivityMonths, getStudentGroupMonth, getStudentReport, type StudentGroupMonth } from "@/features/student-reports/service";
 import { monthOf } from "@/features/finance-reports/params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { getDiscountMonths, getEarnedTuitionMonths, listOverdueFigures, type EarnedTuitionReport } from "@/modules/records";
 import { comparisonFileName, comparisonSheets, type CompareExportLabels } from "./compare-export";
-import { COMPARE_FIGURES, type CompareFigure } from "./compare-figures";
+import { COMPARE_FIGURES, type CompareColumn, type CompareFigure } from "./compare-figures";
+import { GROUP_FIGURES, type CompareBy } from "./compare-group-figures";
+import { buildGroupComparison, groupsOf, type GroupCourse } from "./compare-group-model";
 import { buildComparison, sortRows, type CompareDrills, type CompareExtremes, type CompareRow } from "./compare-model";
 import { buildMoneyOverview, type MoneyFlows } from "./money-model";
 import { buildStudentsOverview, type GrowthFlows, type StudentFlows } from "./students-model";
@@ -79,6 +81,29 @@ export async function getComparisonFlows(tx: Tx, ctx: StaffContext, q: Q): Promi
   };
 }
 
+export type GroupComparisonFlows = { earnedLines: { courseId: string; earnedInPeriodVnd: number | null }[]; courses: GroupCourse[]; students: StudentGroupMonth };
+
+/**
+ * The four figures of the course and level views for `month` (issue #505): revenue earned from the earned-tuition read (every line
+ * has its course), the courses (tenant-level, readable by staff), and the students studying, new and left per course or level. Only
+ * these three reads run (not the branch flows); the same authorization first, before any read.
+ */
+export async function getGroupComparisonFlows(tx: Tx, ctx: StaffContext, q: Q & { by: "course" | "level" }): Promise<GroupComparisonFlows> {
+  authorizeOverview(ctx, q.branchIds);
+  const [earned, courses] = await Promise.all([
+    getEarnedTuitionMonths(tx, ctx, { branchIds: q.branchIds, month: q.month, months: 1 }),
+    tx.select({ id: course.id, name: course.name, level: course.level }).from(course),
+  ]);
+  const month = earned.find((m) => m.month === q.month) ?? earned[earned.length - 1];
+  const students = await getStudentGroupMonth(tx, ctx, { branchIds: q.branchIds, month: q.month, groups: groupsOf(q.by, courses) });
+  return { earnedLines: month?.lines ?? [], courses, students };
+}
+
+/** The group flows turned into rows (one per course or level with a figure above 0), extremes and drills. */
+export function groupComparisonOf(flows: GroupComparisonFlows, q: { by: "course" | "level"; month: string; branchId: string | null; noLevelLabel: string }) {
+  return buildGroupComparison({ by: q.by, month: q.month, branchId: q.branchId, courses: flows.courses, earnedLines: flows.earnedLines, cells: flows.students.cells, noLevelLabel: q.noLevelLabel });
+}
+
 export type Comparison = { rows: CompareRow[]; extremes: CompareExtremes; drills: CompareDrills; currentMonth: string };
 
 /** The flows turned into rows (one per branch, in the order of `branches`) and extremes, for the figures given. */
@@ -93,23 +118,38 @@ export function comparisonOf(flows: ComparisonFlows, q: { month: string; current
 export type ComparisonFile = { bytes: Uint8Array; fileName: string };
 
 /**
- * Builds the Excel file (the branches in the table's order, the figures the user may see) and writes one
- * `finance_report.exported` per branch (`report: owner_comparison`, month, 1 row, branch count; never amounts) in the same
- * transaction: no file without its entry.
+ * Builds the Excel file (the rows in the table's order, the figures the user may see) and writes one `finance_report.exported`
+ * per branch (`report: owner_comparison`, month, rows, branch count; never amounts) in the same transaction: no file without its
+ * entry. `by` (issue #505): branches (default), courses or levels; for the last two `rows` is the file's row count.
  */
 export async function buildComparisonFile(
   tx: Tx,
   ctx: StaffContext,
-  q: Q & { sort: string; dir: CompareDir },
+  q: Q & { sort: string; dir: CompareDir; by?: CompareBy; branchId?: string | null },
   labels: CompareExportLabels,
   request?: AuditRequest,
   now: Date = new Date(),
 ): Promise<ComparisonFile> {
-  const flows = await getComparisonFlows(tx, ctx, q);
+  const by = q.by ?? "branch";
+  // The role and the branches first, before the time zone or any figure is read.
+  authorizeOverview(ctx, q.branchIds);
   const zone = await tenantTimeZone(tx, ctx.tenantId);
-  const figures = COMPARE_FIGURES.filter((f) => can(ctx, "read", f.resource));
-  const c = comparisonOf(flows, { month: q.month, currentMonth: monthOf(todayIn(zone, now)), figures });
-  const rows = sortRows(c.rows, q.sort, q.dir);
+  let rows: CompareRow[];
+  let figures: readonly CompareColumn[];
+  let extremes: CompareExtremes;
+  if (by === "branch") {
+    const flows = await getComparisonFlows(tx, ctx, q);
+    figures = COMPARE_FIGURES.filter((f) => can(ctx, "read", f.resource));
+    const c = comparisonOf(flows, { month: q.month, currentMonth: monthOf(todayIn(zone, now)), figures: figures as CompareFigure[] });
+    rows = sortRows(c.rows, q.sort, q.dir);
+    extremes = c.extremes;
+  } else {
+    const flows = await getGroupComparisonFlows(tx, ctx, { ...q, by });
+    figures = GROUP_FIGURES.filter((f) => can(ctx, "read", f.resource));
+    const c = groupComparisonOf(flows, { by, month: q.month, branchId: q.branchId ?? null, noLevelLabel: labels.noLevel });
+    rows = sortRows(c.rows, q.sort, q.dir);
+    extremes = c.extremes;
+  }
   const branchIds = [...new Set(q.branchIds)];
   for (const branchId of branchIds) {
     await writeAudit(tx, {
@@ -117,9 +157,9 @@ export async function buildComparisonFile(
       entityType: "branch",
       entityId: branchId,
       branchId,
-      metadata: { report: "owner_comparison", month: q.month, rows: 1, truncated: false, branchCount: branchIds.length },
+      metadata: { report: "owner_comparison", month: q.month, ...(by === "branch" ? { rows: 1 } : { by, rows: rows.length }), truncated: false, branchCount: branchIds.length },
       request,
     });
   }
-  return { bytes: writeXlsx(comparisonSheets({ month: q.month, rows, figures, extremes: c.extremes }, labels)), fileName: comparisonFileName(q.month, todayIn(zone, now)) };
+  return { bytes: writeXlsx(comparisonSheets({ month: q.month, by, rows, figures, extremes }, labels)), fileName: comparisonFileName(q.month, todayIn(zone, now), by) };
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { allowedBranchIdsFor, can } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import type { PermissionContext } from "@/lib/permissions/map";
 import { cn } from "@/lib/utils";
 
@@ -11,14 +11,14 @@ export const OVERVIEW_SECTIONS = [
   { key: "students", path: "/staff/overview/students", action: "read", resource: "finance_reports" },
   // Teaching and parents (issue #158): the same roles as the money figures.
   { key: "teaching", path: "/staff/overview/teaching", action: "read", resource: "finance_reports" },
-  // Branch comparison (issue #160): only for someone who holds the finance figures of two or more branches (defaults row 386).
-  { key: "compare", path: "/staff/overview/compare", action: "read", resource: "finance_reports", minBranches: 2 },
+  // Branch, course and level comparison (issues #160, #505): everyone who reads the finance figures. Someone with one branch sees it
+  // for courses and levels only (defaults row 453, which changes row 386).
+  { key: "compare", path: "/staff/overview/compare", action: "read", resource: "finance_reports" },
 ] as const;
 
 export async function OverviewTabs({ session, current, query }: { session: PermissionContext; current: (typeof OVERVIEW_SECTIONS)[number]["key"]; query?: string }) {
   const t = await getTranslations("ownerOverview.sections");
-  const financeBranches = allowedBranchIdsFor(session, "read", "finance_reports").length;
-  const sections = OVERVIEW_SECTIONS.filter((s) => can(session, s.action, s.resource) && financeBranches >= (("minBranches" in s ? s.minBranches : 0) as number));
+  const sections = OVERVIEW_SECTIONS.filter((s) => can(session, s.action, s.resource));
   if (sections.length < 2) return null;
   return (
     <nav aria-label={t("label")} className="flex gap-1 overflow-x-auto border-b" data-testid="overview-tabs">

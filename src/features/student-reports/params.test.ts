@@ -74,3 +74,22 @@ describe("queries", () => {
     expect(studentReportListQuery({ kind: "new", leavingReason: "price", from: "2026-01", to: "2026-03" })).toBe("?kind=new&from=2026-01&to=2026-03");
   });
 });
+
+describe("the course and level filter of the list (#505)", () => {
+  it("reads course (a uuid) and level for active, new and left only", () => {
+    expect(parseStudentReportListParams({ kind: "left", month: "2026-05", course: UUID.toUpperCase() }, NOW)).toMatchObject({ courseId: UUID, level: null, problem: false });
+    expect(parseStudentReportListParams({ kind: "active", level: "a1" }, NOW)).toMatchObject({ courseId: null, level: "a1", problem: false });
+    expect(parseStudentReportListParams({ kind: "new", course: UUID, level: "a1" }, NOW)).toMatchObject({ courseId: UUID, level: null });
+  });
+  it("is a problem for a kind without the filter, a bad course or an over-long level", () => {
+    expect(parseStudentReportListParams({ kind: "renewal", course: UUID }, NOW).problem).toBe(true);
+    expect(parseStudentReportListParams({ kind: "left", course: "not-a-uuid" }, NOW).problem).toBe(true);
+    expect(parseStudentReportListParams({ kind: "left", level: "x".repeat(81) }, NOW).problem).toBe(true);
+    expect(parseStudentReportListParams({ kind: "left" }, NOW)).toMatchObject({ courseId: null, level: null, problem: false });
+  });
+  it("writes the filter into the list link for those kinds only", () => {
+    expect(studentReportListQuery({ kind: "left", month: "2026-02", courseId: UUID, from: "2026-02", to: "2026-02" })).toBe(`?kind=left&month=2026-02&course=${UUID}&from=2026-02&to=2026-02`);
+    expect(studentReportListQuery({ kind: "active", level: "a1", from: "2026-02", to: "2026-02" })).toBe("?kind=active&level=a1&from=2026-02&to=2026-02");
+    expect(studentReportListQuery({ kind: "renewal", courseId: UUID, from: "2026-02", to: "2026-02" })).toBe("?kind=renewal&from=2026-02&to=2026-02");
+  });
+});
