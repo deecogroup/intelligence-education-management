@@ -281,6 +281,11 @@ describe("other resources", () => {
     expect(can(ctx("owner"), "write", "rooms", Y)).toBe(true);
   });
 
+  it("student_fields (#172): the student-records roles read which fields exist, only the owner changes them", () => {
+    expect(allowed("student_fields", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("student_fields", "write")).toEqual(["owner"]);
+  });
+
   it("holidays (#35, defaults row 20): all staff read; center-wide closures owner only, branch closures also their branch manager", () => {
     expect(allowed("holidays", "read")).toEqual([...STAFF_ROLES]);
     expect(allowed("center_holidays", "read")).toEqual([...STAFF_ROLES]);

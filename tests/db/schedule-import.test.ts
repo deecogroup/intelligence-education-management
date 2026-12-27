@@ -483,7 +483,7 @@ describe("rollback of 0175", () => {
       await pg.end();
     }
   });
-  it("chain: 0175 is the newest migration, 0174's chain runs it first and re-applies it last", () => {
+  it("chain: 0174's chain runs it first and re-applies it last", () => {
     expect(ROLLBACK_0174).toBe(`${ROLLBACK_0175}\n${DOWN_0174}`);
     expect(REAPPLY_0174).toBe(`${UP_0174}\n${REAPPLY_0175}`);
   });

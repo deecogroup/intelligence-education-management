@@ -795,6 +795,77 @@ export const importMapping = pgTable(
   ],
 );
 
+/** What a custom field holds (#172). The type never changes: archive the field and add a new one. */
+export const CUSTOM_FIELD_TYPES = ["text", "number", "date", "list"] as const;
+export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
+/** Records that can have custom fields. Students only for now (#172 out of scope: other records). */
+export const CUSTOM_FIELD_ENTITIES = ["student"] as const;
+export type CustomFieldEntity = (typeof CUSTOM_FIELD_ENTITIES)[number];
+export const CUSTOM_FIELD_STATUSES = ["active", "archived"] as const;
+export type CustomFieldStatus = (typeof CUSTOM_FIELD_STATUSES)[number];
+/** Limits, the same in the CHECKs and guards of migration 0178. */
+export const CUSTOM_FIELD_LIMITS = {
+  activeFields: 20,
+  labelLength: 60,
+  options: 50,
+  textLength: 500,
+  numberAbs: 999_999_999_999,
+  numberDecimals: 4,
+  minYear: 1900,
+  maxYear: 2100,
+} as const;
+/** A choice of a `list` field. Values store `id`, so a label can be reworded. Never removed, only archived. */
+export type CustomFieldOption = { id: string; label: string; archived: boolean };
+/** Stored form: text; JSON number; `YYYY-MM-DD`; option id. */
+export type CustomFieldValue = string | number;
+export type CustomFieldValues = Record<string, CustomFieldValue>;
+
+/**
+ * The fields a center adds to its records (#172, ADR 0025). Tenant-level; written by the owner only,
+ * never deleted. Read: the owner all, the other student-records roles the active ones, teachers and
+ * HR only active ones marked visible to them.
+ */
+export const customFieldDefinition = pgTable(
+  "custom_field_definition",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    entityType: text("entity_type").$type<CustomFieldEntity>().notNull().default("student"),
+    /** Key in student.custom_fields. Generated here, not writable by the app. */
+    key: text("key")
+      .notNull()
+      .default(sql`'f_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)`),
+    label: text("label").notNull(),
+    fieldType: text("field_type").$type<CustomFieldType>().notNull(),
+    options: jsonb("options").$type<CustomFieldOption[]>().notNull().default(sql`'[]'::jsonb`),
+    required: boolean("required").notNull().default(false),
+    visibleToTeachers: boolean("visible_to_teachers").notNull().default(false),
+    visibleToHr: boolean("visible_to_hr").notNull().default(false),
+    sortOrder: smallint("sort_order").notNull().default(0),
+    status: text("status").$type<CustomFieldStatus>().notNull().default("active"),
+    /** Set and cleared by the guard with the status. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("custom_field_definition_tenant_entity_key_key").on(t.tenantId, t.entityType, t.key),
+    uniqueIndex("custom_field_definition_tenant_active_label_key")
+      .on(t.tenantId, t.entityType, sql`lower(${t.label})`)
+      .where(sql`${t.status} = 'active'`),
+    check("custom_field_definition_entity_type_check", sql`${t.entityType} in (${inList(CUSTOM_FIELD_ENTITIES)})`),
+    check("custom_field_definition_key_check", sql`${t.key} ~ '^f_[0-9a-f]{16}$'`),
+    check("custom_field_definition_label_check", sql`${t.label} = btrim(${t.label}) and char_length(${t.label}) between 1 and 60`),
+    check("custom_field_definition_field_type_check", sql`${t.fieldType} in (${inList(CUSTOM_FIELD_TYPES)})`),
+    check("custom_field_definition_sort_order_check", sql`${t.sortOrder} >= 0`),
+    check("custom_field_definition_status_check", sql`${t.status} in (${inList(CUSTOM_FIELD_STATUSES)})`),
+    check("custom_field_definition_archived_check", sql`(${t.status} = 'archived') = (${t.archivedAt} is not null)`),
+  ],
+);
+
 /**
  * A student, from first enquiry (status `lead`) to leaving. The hub of the records slice.
  * Branch-scoped: the branch is where the student is managed; enrolments carry their own branch.
@@ -824,8 +895,12 @@ export const student = pgTable(
     phone: text("phone"),
     portalAccess: boolean("portal_access").notNull().default(false),
     messageRecipient: text("message_recipient").$type<MessageRecipient>().notNull().default("parent"),
-    /** Tenant-defined fields (0005 "custom fields"), validated by slice A on every write. */
-    customFields: jsonb("custom_fields").notNull().default(sql`'{}'::jsonb`),
+    /**
+     * Values of the center's own fields (#172, 0178, ADR 0025): custom_field_definition.key -> value, a
+     * missing key = empty. Changed keys are checked by the trigger student_custom_fields_guard. Holds
+     * archived fields' values too: never send the raw column to a screen, export view or log.
+     */
+    customFields: jsonb("custom_fields").$type<CustomFieldValues>().notNull().default(sql`'{}'::jsonb`),
     importJobId: uuid("import_job_id"),
     /**
      * The student this duplicate was merged into (#171, 0153); set with status `merged` by

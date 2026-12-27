@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  CUSTOM_FIELD_LIMITS,
+  CUSTOM_FIELD_TYPES,
   DATA_EXPORT_ERRORS,
   ABSENCE_REPORT_SOURCES,
   ATTENDANCE_STATUSES,
@@ -64,6 +66,7 @@ import {
   STUDENT_MERGE_FIELDS,
   USER_AUDIT_FIELDS,
   STUDENT_AUDIT_FIELDS,
+  STUDENT_FIELD_AUDIT_FIELDS,
   IMPORT_FILLABLE_FIELDS,
   IMPORT_TEACHER_FILLABLE_FIELDS,
   LESSON_REPORT_AUDIT_FIELDS,
@@ -172,6 +175,16 @@ const fieldList = <T extends readonly [string, ...string[]]>(fields: T) =>
     .min(1)
     .max(fields.length)
     .refine((xs) => new Set(xs).size === xs.length, "duplicate field");
+/**
+ * A custom student field as saved (#172). `visibleTo` lists the extra roles that see it: a key naming
+ * teachers would be dropped by the sanitiser.
+ */
+const STUDENT_FIELD_STATE = {
+  fieldType: z.enum(CUSTOM_FIELD_TYPES),
+  required: z.boolean(),
+  visibleTo: z.array(z.enum(["teacher", "hr"])).max(2),
+  optionCount: COUNT,
+};
 /** Whether a closure applies to the whole center or to one branch (the branch is the entry's branch_id). */
 const HOLIDAY_SCOPE = z.enum(["center", "branch"]);
 
@@ -566,6 +579,8 @@ export const AUDIT_METADATA_SCHEMAS = {
   "student.parent_looked_up": { matched: z.boolean(), matchCount: COUNT, hiddenCount: COUNT },
   "student.updated": {
     fields: fieldList(STUDENT_AUDIT_FIELDS),
+    /** The center's own fields that changed (#172): definition ids, never labels or values. */
+    customFieldIds: z.array(z.uuid()).min(1).max(CUSTOM_FIELD_LIMITS.activeFields),
     previousMasked: z.string().regex(MASKED_PHONE).nullable(),
     currentMasked: z.string().regex(MASKED_PHONE).nullable(),
     statusFrom: z.enum(STUDENT_STATUSES),
@@ -573,6 +588,10 @@ export const AUDIT_METADATA_SCHEMAS = {
     recipientFrom: z.enum(MESSAGE_RECIPIENTS),
     recipientTo: z.enum(MESSAGE_RECIPIENTS),
   },
+  "student_field.created": STUDENT_FIELD_STATE,
+  "student_field.updated": { ...STUDENT_FIELD_STATE, fields: fieldList(STUDENT_FIELD_AUDIT_FIELDS) },
+  "student_field.archived": {},
+  "student_field.restored": {},
   "student.guardian_linked": {
     guardianId: z.uuid(),
     relationship: z.enum(GUARDIAN_RELATIONSHIPS),

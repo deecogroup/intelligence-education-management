@@ -8814,7 +8814,11 @@
       "data_export_requested": "Yêu cầu xuất dữ liệu",
       "data_export_completed": "Hoàn tất xuất dữ liệu",
       "data_export_failed": "Xuất dữ liệu không thành công",
-      "data_export_downloaded": "Tải về dữ liệu đã xuất"
+      "data_export_downloaded": "Tải về dữ liệu đã xuất",
+      "student_field_created": "Thêm trường tùy chỉnh của học viên",
+      "student_field_updated": "Sửa trường tùy chỉnh của học viên",
+      "student_field_archived": "Gỡ trường tùy chỉnh của học viên",
+      "student_field_restored": "Khôi phục trường tùy chỉnh của học viên"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -8868,7 +8872,8 @@
       "voucher": "Mã ưu đãi",
       "enrolment_gift": "Quà tặng",
       "referral": "Giới thiệu",
-      "discount_request": "Đề xuất giảm giá"
+      "discount_request": "Đề xuất giảm giá",
+      "custom_field_definition": "Trường tùy chỉnh"
     }
   },
   "assessments": {
