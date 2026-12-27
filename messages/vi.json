@@ -453,7 +453,22 @@
       "amountVnd": "Số tiền đã đóng",
       "method": "Hình thức thanh toán",
       "receiptNumber": "Số phiếu thu trong file",
-      "note": "Ghi chú"
+      "note": "Ghi chú",
+      "teacherFullName": "Họ và tên giáo viên",
+      "teacherPhone": "Số điện thoại giáo viên",
+      "teacherEmail": "Email giáo viên",
+      "teacherDisplayName": "Tên hiển thị",
+      "teacherLevels": "Trình độ giảng dạy",
+      "employmentType": "Toàn thời gian / bán thời gian",
+      "roomName": "Tên phòng học",
+      "roomCapacity": "Sức chứa phòng",
+      "equipmentNote": "Thiết bị trong phòng",
+      "classCode": "Mã lớp",
+      "className": "Tên lớp",
+      "scheduleText": "Lịch học hàng tuần",
+      "maxStudents": "Sĩ số tối đa",
+      "minStudents": "Sĩ số tối thiểu",
+      "sessionsHeld": "Số buổi đã học"
     },
     "check": {
       "intro": "Hệ thống đã kiểm tra từng dòng trước khi nhập. Chưa có dữ liệu nào được lưu.",

@@ -58,8 +58,28 @@ export const paymentOnlyFieldKeys = [
   "note",
 ] as const;
 
+/** Fields of a teacher import (issue #177): one row per teacher. */
+export const teacherFieldKeys = ["teacherFullName", "teacherPhone", "teacherEmail", "teacherDisplayName", "teacherLevels", "employmentType"] as const;
+
+/** Fields of a room import (issue #177): one row per room. */
+export const roomFieldKeys = ["roomName", "roomCapacity", "equipmentNote"] as const;
+
+/**
+ * Fields only a class import has (issue #177); it also uses courseName, startDate, studentCode,
+ * studentFullName, parentPhone and the teacher's name, phone and email.
+ */
+export const classOnlyFieldKeys = ["classCode", "className", "roomName", "scheduleText", "maxStudents", "minStudents", "sessionsHeld"] as const;
+
 /** Every field of every import kind. */
-export const importFieldKeys = [...studentFieldKeys, ...enrolmentOnlyFieldKeys, ...syllabusFieldKeys, ...paymentOnlyFieldKeys] as const;
+export const importFieldKeys = [
+  ...studentFieldKeys,
+  ...enrolmentOnlyFieldKeys,
+  ...syllabusFieldKeys,
+  ...paymentOnlyFieldKeys,
+  ...teacherFieldKeys,
+  ...roomFieldKeys,
+  ...classOnlyFieldKeys,
+] as const;
 
 export type ImportFieldKey = (typeof importFieldKeys)[number];
 
@@ -201,6 +221,91 @@ export const paymentFields: readonly ImportField[] = [
   { key: "note", required: false, synonyms: ["ghi chu", "noi dung", "dien giai", "note", "notes"] },
 ];
 
+// Teacher files (issue #177, ADR 0022). GUESS (no sample files yet): one row per teacher. A teacher
+// without phone and email is allowed with a warning (matched by name only).
+export const teacherFields: readonly ImportField[] = [
+  {
+    key: "teacherFullName",
+    required: true,
+    synonyms: ["ho va ten", "ho ten", "ho ten giao vien", "ten giao vien", "giao vien", "ho va ten giao vien", "ten gv", "ho ten gv", "teacher", "teacher name", "full name"],
+    fallbackSynonyms: ["name", "ten"],
+  },
+  {
+    key: "teacherPhone",
+    required: false,
+    synonyms: ["sdt giao vien", "so dien thoai giao vien", "dien thoai giao vien", "sdt gv", "teacher phone"],
+    fallbackSynonyms: ["sdt", "so dien thoai", "dien thoai", "dt", "zalo", "phone"],
+  },
+  {
+    key: "teacherEmail",
+    required: false,
+    synonyms: ["email giao vien", "email gv", "teacher email"],
+    fallbackSynonyms: ["email", "e mail", "mail"],
+  },
+  { key: "teacherDisplayName", required: false, synonyms: ["ten hien thi", "ten goi", "ten thuong goi", "biet danh", "display name", "nickname"] },
+  { key: "teacherLevels", required: false, synonyms: ["trinh do day", "cap do day", "trinh do giang day", "cac trinh do", "levels", "teaching levels"], fallbackSynonyms: ["trinh do", "level"] },
+  {
+    key: "employmentType",
+    required: false,
+    synonyms: ["toan thoi gian ban thoi gian", "hinh thuc lam viec", "loai hop dong", "loai giao vien", "full time part time", "employment", "employment type"],
+    fallbackSynonyms: ["hinh thuc", "loai"],
+  },
+];
+
+// Room files (issue #177). GUESS: one row per room; name and capacity are required.
+export const roomFields: readonly ImportField[] = [
+  {
+    key: "roomName",
+    required: true,
+    synonyms: ["ten phong", "phong hoc", "ten phong hoc", "so phong", "ma phong", "phong", "room", "room name"],
+    fallbackSynonyms: ["ten"],
+  },
+  {
+    key: "roomCapacity",
+    required: true,
+    synonyms: ["suc chua", "suc chua phong", "so cho", "so cho ngoi", "toi da", "si so toi da", "capacity", "seats"],
+    fallbackSynonyms: ["si so"],
+  },
+  { key: "equipmentNote", required: false, synonyms: ["thiet bi", "trang thiet bi", "co so vat chat", "ghi chu thiet bi", "ghi chu", "equipment", "note", "notes"] },
+];
+
+// Class files (issue #177). GUESS: one row per class, or one row per class and student (rows of a
+// class are grouped by class code). Class code, course, start date and schedule text are required.
+// "Lớp" alone is left out again (it could be the school grade); "Mã lớp" and "Tên lớp" are specific.
+export const classFields: readonly ImportField[] = [
+  { key: "classCode", required: true, synonyms: ["ma lop", "ma lop hoc", "lop ma", "class code", "class id"] },
+  { key: "className", required: false, synonyms: ["ten lop", "ten lop hoc", "lop hoc", "lop", "class", "class name"] },
+  { ...courseNameField },
+  {
+    key: "teacherFullName",
+    required: false,
+    synonyms: ["giao vien", "ten giao vien", "giao vien phu trach", "giao vien chu nhiem", "gv", "gvcn", "ho ten giao vien", "teacher", "teacher name"],
+  },
+  { key: "teacherPhone", required: false, synonyms: ["sdt giao vien", "so dien thoai giao vien", "dien thoai giao vien", "sdt gv", "teacher phone"] },
+  { key: "teacherEmail", required: false, synonyms: ["email giao vien", "email gv", "teacher email"] },
+  { key: "roomName", required: false, synonyms: ["phong", "phong hoc", "ten phong", "phong hoc co dinh", "room", "room name"] },
+  {
+    key: "startDate",
+    required: true,
+    synonyms: ["ngay khai giang", "khai giang", "ngay bat dau", "ngay bat dau lop", "ngay mo lop", "bat dau", "tu ngay", "start date"],
+  },
+  {
+    key: "scheduleText",
+    required: true,
+    synonyms: ["lich hoc", "lich", "thoi gian hoc", "thoi khoa bieu", "tkb", "gio hoc", "ngay hoc", "ca hoc", "schedule", "timetable"],
+  },
+  { key: "maxStudents", required: false, synonyms: ["si so toi da", "toi da", "si so", "so hv toi da", "max students", "capacity"] },
+  { key: "minStudents", required: false, synonyms: ["si so toi thieu", "toi thieu", "so hv toi thieu", "min students"] },
+  {
+    key: "sessionsHeld",
+    required: false,
+    synonyms: ["so buoi da hoc", "da hoc", "so buoi da day", "da day", "buoi da hoc", "sessions held", "lessons held"],
+  },
+  studentKey("studentCode"),
+  studentKey("studentFullName"),
+  studentKey("parentPhone"),
+];
+
 /**
  * Kinds the upload accepts. `teachers`, `rooms` and `classes` exist in the database (0173, ADR 0022)
  * and join this list with their check and commit steps (#177).
@@ -209,6 +314,9 @@ export const UPLOADABLE_IMPORT_KINDS = ["students", "enrolments", "syllabus", "p
 
 /** The fields offered for an import kind, in the order the mapping step lists them. */
 export function fieldsFor(kind: ImportKind): readonly ImportField[] {
+  if (kind === "teachers") return teacherFields;
+  if (kind === "rooms") return roomFields;
+  if (kind === "classes") return classFields;
   if (kind === "syllabus") return syllabusFields;
   if (kind === "payments") return paymentFields;
   return kind === "enrolments" ? enrolmentFields : importFields;
