@@ -48,8 +48,8 @@ const COPY = {
     from: "Từ",
     to: "Đến",
     subject: "Tiêu đề",
-    fromValue: "Trung tâm Mẫu A <khong-tra-loi@example.com>",
-    toValue: "chu-trung-tam@example.com",
+    fromValue: "Trung tâm Mẫu A <khong-tra-loi@mau-a.example>",
+    toValue: "chu-trung-tam@mau-a.example",
     notice: "Email văn bản thuần, không có tên học viên, phụ huynh hay nhân viên. Đường dẫn cần đăng nhập mới mở được.",
   },
 } as const;
@@ -59,7 +59,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 // ---------------------------------------------------------------- the email (fake figures)
 
 const NBSP = "\u00a0";
-const URL = "https://mau-a.example.com/staff/overview";
+const URL = "https://mau-a.example/staff/overview";
 
 /** The email as the owner reads it; `full` false is the version with the alerts and approvals sections left out. */
 export function weeklySummaryEmail(full: boolean): { subject: string; text: string } {
