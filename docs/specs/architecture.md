@@ -15256,7 +15256,7 @@ who left. Other figures can be added later. **No migration, no new permission, n
   is not used.
 - **Level** (row 452): `course.level` text through `normalizeLevel()` (`student-reports/level-key.ts`, key `__none__` for
   no level). The row "Chưa đặt trình độ" is listed and never marked best or worst (`extremesOf(..., unmarkedIds)`).
-  A course or level is listed with at least one figure above 0.
+  A course or level is listed with at least one figure not 0.
 - **Code.** `compare-group-figures.ts` (`CompareBy`, `GROUP_FIGURES`, `figuresFor(by)`, drills),
   `compare-group-model.ts` (pure rows, extremes, drills), `compare-figures.ts` gains `CompareColumn`,
   `compare-model.ts`: `CompareRow.branchId` is now `id` and `extremesOf` is exported; `compare-params.ts` gains `by`
