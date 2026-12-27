@@ -143,6 +143,9 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   (owner, branch manager, none open) and the alert item in the bell list. The real screens exist behind the flag and the
  *   demo workflow turns it on (the seed has open alerts, so /staff/settings/alerts, the panel on /staff/overview/money and
  *   the bell items on /staff/notifications are captured too); these pages are the reviewed design.
+ *   #162 "Báo cáo tuần" (FEATURE_WEEKLY_SUMMARY, stays off until the owner approves), `scripts/design/demo-weekly-summary.mts`:
+ *   Settings → Báo cáo tuần (on, off) and the weekly email (every section; without the alerts and approvals sections). Fake data.
+ *   The real settings page /staff/settings/weekly-summary is not captured while the flag is off.
  *   #317 `scripts/design/demo-pay-correction.mts`: the control that names the earlier approved line a pay correction fixes (dialog
  *   "Thêm thưởng / khấu trừ") and the "Lương của tôi" empty state for accountants and HR (link to Bảng lương). Demo only.
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
@@ -172,6 +175,11 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 161, path: "/design/161/overview-manager", role: "owner", viewport: "phone" },
   { issue: 161, path: "/design/161/overview-none", role: "owner", viewport: "desktop" },
   { issue: 161, path: "/design/161/bell", role: "owner", viewport: "phone" },
+  // #162 weekly owner summary by email (design only, FEATURE_WEEKLY_SUMMARY stays off): settings and the email, 375 px and 1280 px.
+  { issue: 162, path: "/design/162/settings", role: "owner", viewport: "desktop" },
+  { issue: 162, path: "/design/162/settings-off", role: "owner", viewport: "phone" },
+  { issue: 162, path: "/design/162/email", role: "owner", viewport: "phone" },
+  { issue: 162, path: "/design/162/email-short", role: "owner", viewport: "desktop" },
   // #414 pay and commission report, per-person panels: before, owner, owner with the table open, HR (pay only), branch manager.
   { issue: 414, path: "/design/414/before", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/owner", role: "owner", viewport: "desktop" },

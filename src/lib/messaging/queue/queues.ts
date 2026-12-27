@@ -98,6 +98,15 @@ export const OWNER_ALERTS_CRON = "30 6 * * *";
 export const OWNER_ALERTS_TZ = "Asia/Ho_Chi_Minh";
 
 /**
+ * Scheduled every five minutes (issue #162, ADR 0023, architecture.md "Migrated: weekly owner summary"), only while
+ * FEATURE_WEEKLY_SUMMARY is on: per active tenant, as the system actor, asks whether the center's weekly owner summary is
+ * due now (its weekday and time are tenant settings, read in the center's time zone) and files one email per active owner
+ * for the week that has ended (once per owner and week). No job data.
+ */
+export const OWNER_WEEKLY_SUMMARY_QUEUE = "owner.weekly_summary";
+export const OWNER_WEEKLY_SUMMARY_CRON = "*/5 * * * *";
+
+/**
  * Scheduled every five minutes (issue #183, ADR 0016): raises an alert when a center has too many
  * failed messages in the last hour or the oldest due delivery job has waited too long. No job
  * data; it reads counts and ages only and sends nothing to families.
@@ -286,6 +295,14 @@ export const QUEUES = {
     retryDelay: 300,
     expireInSeconds: 1800,
     deleteAfterSeconds: 7 * 24 * 3600,
+  },
+  [OWNER_WEEKLY_SUMMARY_QUEUE]: {
+    policy: "singleton",
+    // No pg-boss retry: the next run five minutes later asks again (a late worker catches up the same day; the unique key
+    // on the message row makes a repeat harmless).
+    retryLimit: 0,
+    expireInSeconds: 600,
+    deleteAfterSeconds: 24 * 3600,
   },
   [SCHEDULE_NOTICES_QUEUE]: {
     policy: "singleton",

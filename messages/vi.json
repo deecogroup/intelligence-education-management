@@ -117,6 +117,7 @@
         "usage": "Học viên hoạt động",
         "dataExport": "Xuất dữ liệu",
         "ownerAlerts": "Cảnh báo",
+        "weeklySummary": "Báo cáo tuần",
         "messageApproval": "Chờ duyệt",
         "messageSettings": "Mẫu tin nhắn",
         "reportsPromotions": "Ưu đãi và giới thiệu",
@@ -1260,6 +1261,46 @@
       "dataExportReady": {
         "subject": "Dữ liệu của {centerName} đã sẵn sàng để tải về",
         "body": "Xin chào,\n\nBản xuất toàn bộ dữ liệu của {centerName} mà bạn yêu cầu đã sẵn sàng. Vui lòng đăng nhập và mở liên kết dưới đây để tải về. Tệp có thể tải về trong {validity}, sau đó sẽ bị xóa:\n\n{link}\n\nNếu bạn không yêu cầu xuất dữ liệu, vui lòng liên hệ bộ phận hỗ trợ ngay.\n\nTrân trọng,\n{centerName}"
+      },
+      "weeklySummary": {
+        "subject": "Báo cáo tuần {range} của {centerName}",
+        "greeting": "Xin chào,",
+        "intro": "Dưới đây là báo cáo tuần {range} của {centerName}, tính cho toàn bộ các chi nhánh đang hoạt động.",
+        "figuresTitle": "Tuần vừa qua",
+        "collected": "- Tiền đã thu: {value} {before}",
+        "newEnrolments": "- Ghi danh mới: {value} {before}",
+        "leavers": "- Ngừng học: {value} {before}",
+        "attendance": "- Tỷ lệ chuyên cần: {value} {before}",
+        "before": "(tuần trước: {value})",
+        "percent": "{value}%",
+        "attendanceNone": "chưa có điểm danh",
+        "nowTitle": "Tính đến lúc gửi",
+        "overdue": "- Học phí quá hạn: {amount} ({count, number} ghi danh)",
+        "renewals": "- Học viên cần gia hạn: {count, number}",
+        "alertsTitle": "Cảnh báo đang mở",
+        "alertsNone": "Không có cảnh báo nào đang mở.",
+        "alertLine": "- {kind}: {count, number}",
+        "alertKind": {
+          "behind_target": "Chậm chỉ tiêu doanh số",
+          "renewals_drop": "Tỷ lệ gia hạn giảm",
+          "overdue_high": "Học phí quá hạn cao",
+          "class_under_minimum": "Lớp chưa đủ sĩ số tối thiểu",
+          "leavers_spike": "Học viên ngừng học tăng",
+          "approvals_waiting": "Việc chờ duyệt lâu"
+        },
+        "approvalsTitle": "Việc đang chờ bạn duyệt",
+        "approvalsNone": "Không có việc nào đang chờ duyệt.",
+        "approvalsTotal": "{count, number} việc đang chờ bạn:",
+        "approvalLine": "- {type}: {count, number}",
+        "approvalType": {
+          "discount": "Giảm giá",
+          "refund": "Hoàn học phí",
+          "commission_statement": "Bảng hoa hồng",
+          "pay_statement": "Phiếu lương",
+          "promotion_draft": "Ưu đãi"
+        },
+        "link": "Xem tổng quan (cần đăng nhập): {url}",
+        "closing": "Trân trọng,\n{centerName}"
       }
     },
     "greeting": {
@@ -3685,7 +3726,8 @@
       "student_care": "Chăm sóc học viên",
       "sales": "Tư vấn và bán hàng",
       "portal": "Cổng thông tin",
-      "owner_alerts": "Cảnh báo"
+      "owner_alerts": "Cảnh báo",
+      "weekly_summary": "Báo cáo tuần"
     },
     "tuitionReminders": {
       "label": "Nhắc học phí",
@@ -4152,6 +4194,38 @@
       "accountant_access": {
         "label": "Kế toán xem được cảnh báo",
         "help": "Khi bật, kế toán thấy và nhận thông báo các cảnh báo của chi nhánh mình (không gồm cảnh báo việc chờ duyệt). Mặc định tắt: chỉ chủ trung tâm và quản lý chi nhánh."
+      }
+    },
+    "summary": {
+      "weekly": {
+        "enabled": {
+          "label": "Gửi báo cáo tuần",
+          "help": "Mỗi tuần hệ thống gửi email cho chủ trung tâm các số liệu của tuần vừa qua. Khi tắt, trung tâm không gửi báo cáo tuần."
+        },
+        "weekday": {
+          "label": "Ngày gửi",
+          "help": "Báo cáo luôn tính cho tuần đầy đủ từ thứ Hai đến Chủ nhật ngay trước ngày gửi.",
+          "options": {
+            "monday": "Thứ Hai",
+            "tuesday": "Thứ Ba",
+            "wednesday": "Thứ Tư",
+            "thursday": "Thứ Năm",
+            "friday": "Thứ Sáu",
+            "saturday": "Thứ Bảy",
+            "sunday": "Chủ nhật"
+          }
+        },
+        "minute": {
+          "label": "Giờ gửi",
+          "help": "Giờ theo múi giờ của trung tâm. Nếu hệ thống bị gián đoạn, báo cáo được gửi bù trong cùng ngày."
+        },
+        "channel": {
+          "label": "Kênh gửi",
+          "help": "Hiện chỉ gửi qua email. Zalo sẽ có sau khi trung tâm kết nối Zalo.",
+          "options": {
+            "email": "Email"
+          }
+        }
       }
     }
   },
@@ -10397,5 +10471,10 @@
     "scheduleMakeup": "Xếp lịch học bù",
     "bookTrial": "Đặt lịch học thử",
     "actionLabel": "{action} cho {name}"
+  },
+  "weeklySummary": {
+    "title": "Báo cáo tuần",
+    "intro": "Mỗi tuần hệ thống gửi email cho chủ trung tâm các số liệu của tuần vừa qua: tiền đã thu, ghi danh mới, ngừng học, chuyên cần, học phí quá hạn, cảnh báo và việc chờ duyệt. Email không nêu tên học viên, phụ huynh hay nhân viên.",
+    "hint": "Thay đổi có hiệu lực ngay. Báo cáo của một tuần chỉ gửi một lần, kể cả khi bạn đổi ngày gửi."
   }
 }

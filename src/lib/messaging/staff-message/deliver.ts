@@ -6,8 +6,10 @@
 //   2. the recipient (app_staff_message_recipient): no row stops; a login whose status no longer
 //      admits the type -> `failed` / recipient_not_allowed;
 //   3. no email channel configured -> `failed` / channel_not_configured (final);
-//   4. `sending` committed together with the minted link (the consumer's token row), then the
-//      email is rendered and sent outside any transaction;
+//   4. `sending` committed together with the minted link (the consumer's token row), or with the
+//      figures of a type that has a registered renderer (the weekly summary, ADR 0023 §5: a renderer
+//      answering null means the message is no longer wanted -> `cancelled`), then the email is
+//      sent outside any transaction;
 //   5. `sent`; a permanent driver error -> `failed`; a transient one -> back to `queued` 1, 5, 30
 //      minutes later (../queue/backoff.ts) with a new job, `failed` after the last attempt. An
 //      unexpected error is recorded as an attempt with `internal_error`, same schedule. A row the
@@ -23,12 +25,13 @@ import {
   type Tx,
 } from "@/db";
 import { getEmailChannel } from "@/lib/messaging/email/channels";
-import { renderStaffEmail } from "@/lib/messaging/email/template";
+import { renderStaffEmail, type StaffEmailType } from "@/lib/messaging/email/template";
 import { isPermanentEmailError, type EmailChannel, type EmailChannelResult } from "@/lib/messaging/email/types";
 import { MAX_DELIVERY_ATTEMPTS, nextRetryAt } from "../queue/backoff";
 import { staffMessagePayload, type StaffMessagePayload } from "../queue/queues";
 import type { StaffJobSender } from "./jobs";
 import { mintStaffLink, type StaffLinkMinters } from "./minters";
+import { staffEmailRendererFor, type StaffEmailRenderers } from "./renderers";
 
 type Db = NonNullable<Parameters<typeof withSystemActor>[2]>;
 
@@ -39,6 +42,8 @@ export type StaffDeliverDeps = {
   getChannel?: () => EmailChannel | null;
   /** Tests only: the minters to use instead of the registered ones. */
   minters?: StaffLinkMinters;
+  /** Tests only: the renderers to use instead of the registered ones. */
+  renderers?: StaffEmailRenderers;
   /** Told the class name of an unexpected error (never its message), after it was recorded as an attempt. */
   onUnexpectedError?: (errorName: string, error: unknown) => void;
   /** Tests only: the database (defaults to the app pool). */
@@ -50,6 +55,7 @@ export type StaffDeliverOutcome =
   | "not_found"
   | "not_due"
   | "not_pending"
+  | "cancelled"
   | "retry_scheduled"
   | "sent"
   | "failed";
@@ -60,6 +66,7 @@ type Row = {
   status: string;
   send_after: Date | string;
   attempts: number;
+  period_start: string | null;
   last_error_code: StaffMessageError | null;
 };
 
@@ -72,7 +79,7 @@ const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
 async function lockRow(tx: Tx, id: string): Promise<Row | undefined> {
   const [r] = await rows<Row>(
     tx,
-    sql`select id, message_type, status, send_after, attempts, last_error_code from staff_message where id = ${id} for update`,
+    sql`select id, message_type, status, send_after, attempts, period_start::text as period_start, last_error_code from staff_message where id = ${id} for update`,
   );
   return r;
 }
@@ -121,19 +128,33 @@ export async function deliverStaffMessage(job: StaffMessagePayload, deps: StaffD
           await setFailed(tx, id, "channel_not_configured");
           return "failed";
         }
-        // TODO(#162): replaced by the summary's own renderer (ADR 0023 §5). Nothing files this type yet.
-        if (row.message_type === "owner_weekly_summary") throw new NoMinterError();
-
-        // The link is minted in this transaction: committed with `sending`, rolled back with any error.
-        const minted = await mintStaffLink(row.message_type, id, tx, deps.minters);
-        if (!minted) throw new NoMinterError();
-        const { subject, text } = renderStaffEmail({
-          locale: "vi",
-          type: row.message_type,
-          centerName: recipient.center_name,
-          link: minted.link,
-          validity: minted.validity,
-        });
+        // A type with a renderer builds its text from figures read now; otherwise a link is minted. Either way it
+        // happens in this transaction: committed with `sending`, rolled back with any error.
+        const renderer = staffEmailRendererFor(row.message_type, deps.renderers);
+        let email: { subject: string; text: string };
+        if (renderer) {
+          const rendered = await renderer(
+            { id, tenantId, centerName: recipient.center_name, periodStart: row.period_start },
+            tx,
+          );
+          if (!rendered) {
+            // No longer wanted (switched off, or a newer week has ended): never sent.
+            await tx.execute(sql`update staff_message set status = 'cancelled' where id = ${id}`);
+            return "cancelled";
+          }
+          email = rendered;
+        } else {
+          const minted = await mintStaffLink(row.message_type, id, tx, deps.minters);
+          if (!minted) throw new NoMinterError();
+          email = renderStaffEmail({
+            locale: "vi",
+            type: row.message_type as StaffEmailType,
+            centerName: recipient.center_name,
+            link: minted.link,
+            validity: minted.validity,
+          });
+        }
+        const { subject, text } = email;
         const attemptNo = row.attempts + 1;
         const channelName: StaffMessageChannel = channel.name === "fake" ? "fake" : "email";
         await tx.execute(

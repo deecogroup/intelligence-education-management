@@ -19,6 +19,7 @@ export const SETTING_GROUPS = [
   "sales",
   "portal",
   "owner_alerts",
+  "weekly_summary",
 ] as const;
 export type SettingGroup = (typeof SETTING_GROUPS)[number];
 /**
@@ -53,6 +54,10 @@ export const DISCOUNT_REQUEST_ROLES = [
   "branch_manager",
   "sales",
 ] as const satisfies readonly StaffRole[];
+
+/** Days of the week as stored in `summary.weekly.weekday`, Monday first. */
+export const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
 
 /** What reads the setting in the database, if anything (ADR 0013 "Agreement with the database"). */
 export type SettingDbReader =
@@ -1408,6 +1413,53 @@ export const TENANT_SETTINGS = {
     usedBy: [161],
     db: null,
     default: false,
+  },
+
+  // ----- Weekly owner summary (#162, ADR 0023; Settings → Báo cáo tuần, not on Center rules) ------
+  // Defaults rows 72 and 430-432. Read by TypeScript only (src/features/weekly-summary/schedule.ts).
+  "summary.weekly.enabled": {
+    kind: "boolean",
+    group: "weekly_summary",
+    defaultsRow: 72,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [162],
+    db: null,
+    default: true,
+  },
+  "summary.weekly.weekday": {
+    kind: "enum",
+    group: "weekly_summary",
+    defaultsRow: 72,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [162],
+    db: null,
+    options: WEEKDAYS,
+    default: "monday",
+  },
+  /** Minutes after local midnight; 07:30. */
+  "summary.weekly.minute": {
+    kind: "minute_of_day",
+    group: "weekly_summary",
+    defaultsRow: 72,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [162],
+    db: null,
+    default: 450,
+  },
+  /** `zalo` is not offered until a verified Zalo adapter exists (ADR 0023 §1). */
+  "summary.weekly.channel": {
+    kind: "enum",
+    group: "weekly_summary",
+    defaultsRow: 72,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [162],
+    db: null,
+    options: ["email"],
+    default: "email",
   },
 
   // ----- Portal ---------------------------------------------------------------------------------
