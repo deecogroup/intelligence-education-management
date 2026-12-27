@@ -18,6 +18,7 @@ import { writeOwnerAlertsDemo } from "./demo-owner-alerts.mts";
 import { writePayPeopleDemo } from "./demo-pay-people.mts";
 import { writePayCorrectionDemo } from "./demo-pay-correction.mts";
 import { writeImportScheduleDemo } from "./demo-import-schedule.mts";
+import { writeStudentFieldsDemo } from "./demo-student-fields.mts";
 import { writeCopyReviewDemo } from "./demo-copy-review.mts";
 import { writeConsentDemo } from "./demo-consent.mts";
 import { DEMO_FORMAT, FORMAT_FILE } from "./demo-site.mts";
@@ -270,6 +271,7 @@ function assemble(manifest: Manifest) {
   writePayPeopleDemo(OUT, BASE_PATH); // #414
   writePayCorrectionDemo(OUT, BASE_PATH); // #317
   writeImportScheduleDemo(OUT, BASE_PATH); // #177
+  writeStudentFieldsDemo(OUT, BASE_PATH); // #172
   writeCopyReviewDemo(OUT, BASE_PATH); // #188 (static before/after table, the real app text is unchanged)
   // #163 "Cần duyệt": the real screens (/staff/approvals/m) now show every kind, so the design-only pages are gone;
   // one redirect keeps old links working.

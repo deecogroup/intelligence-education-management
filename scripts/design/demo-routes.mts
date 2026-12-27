@@ -148,6 +148,10 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   #177 `scripts/design/demo-import-schedule.mts`: the import wizard with the kinds teachers, rooms and classes (upload with the
  *   order hint and HR's one kind, the teacher match choices, the unreadable schedule text fixed by hand, clash and "Xếp lịch sau", the
  *   confirm step of running classes, an undo refused with the records named). Not in the app yet: the owner approves these first. Demo only.
+ *   #172 `scripts/design/demo-student-fields.mts`: Settings → Trường tùy chỉnh (list with reorder, add and edit dialogs, "Gỡ trường" with the
+ *   keeps-values explanation, "Trường đã gỡ" with "Dùng lại trường"), "Thông tin thêm" on the student form and profile, the import mapping and
+ *   check with custom fields, the teacher's roster (phone) and the HR attendance list showing only the fields marked visible to them. The
+ *   backend is built; the real screens are not: the owner approves these pages first. Demo only.
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
@@ -202,6 +206,21 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 177, path: "/design/177/classes-clash-sales", role: "owner", viewport: "phone" },
   { issue: 177, path: "/design/177/classes-confirm", role: "owner", viewport: "desktop" },
   { issue: 177, path: "/design/177/undo-blocked", role: "owner", viewport: "phone" },
+  // #172 custom student fields: every page is responsive; the teacher roster is phone first, the rest desktop first.
+  { issue: 172, path: "/design/172/settings", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-add", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-add-error", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-edit", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-remove", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-removed", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-restored", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/student-profile", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/student-form", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/student-form-error", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/import-mapping", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/import-check", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/teacher-roster", role: "owner", viewport: "phone" },
+  { issue: 172, path: "/design/172/hr-attendance", role: "owner", viewport: "desktop" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
