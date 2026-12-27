@@ -121,6 +121,9 @@ export async function deliverStaffMessage(job: StaffMessagePayload, deps: StaffD
           await setFailed(tx, id, "channel_not_configured");
           return "failed";
         }
+        // TODO(#162): replaced by the summary's own renderer (ADR 0023 §5). Nothing files this type yet.
+        if (row.message_type === "owner_weekly_summary") throw new NoMinterError();
+
         // The link is minted in this transaction: committed with `sending`, rolled back with any error.
         const minted = await mintStaffLink(row.message_type, id, tx, deps.minters);
         if (!minted) throw new NoMinterError();

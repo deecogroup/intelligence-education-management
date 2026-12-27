@@ -981,6 +981,13 @@
       "when": 1798800000000,
       "tag": "0174_trial_confirmation_per_booking",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1798960000000,
+      "tag": "0176_owner_weekly_summary",
+      "breakpoints": true
     }
   ]
 }

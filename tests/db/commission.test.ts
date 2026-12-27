@@ -1258,7 +1258,7 @@ describe("commission lines (AC6): sales own only, managers their branches, HR an
 // ===== Definers reading commission_line (architecture.md §5) =======================================
 
 describe("definers that read commission tables", () => {
-  it("are exactly the accrual job, the leaderboard and the owner alerts measures", async () => {
+  it("are exactly the accrual job, the leaderboard, the owner alerts measures and the weekly summary", async () => {
     const r = await inRollback(ctx("owner"), (tx) =>
       rows<{ proname: string }>(
         tx,
@@ -1269,7 +1269,8 @@ describe("definers that read commission tables", () => {
       ),
     );
     // 0155 (#161): app_owner_alert_measures (system actor only) sums credited sales and reads targets per branch.
-    expect(r.map((x) => x.proname)).toEqual(["app_commission_accrue_pending", "app_owner_alert_measures", "app_sales_leaderboard"]);
+    // 0176 (#162): app_owner_weekly_summary_measures (system actor only) counts draft statements waiting for approval.
+    expect(r.map((x) => x.proname)).toEqual(["app_commission_accrue_pending", "app_owner_alert_measures", "app_owner_weekly_summary_measures", "app_sales_leaderboard"]);
   });
 });
 
