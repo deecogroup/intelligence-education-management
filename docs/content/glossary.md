@@ -148,7 +148,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `refundAmount` | Số tiền hoàn | Số tiền trả lại | Money paid back in a refund. |
 | `refundMethod` | Hình thức hoàn học phí | Hình thức hoàn tiền | |
 | `refundPaidOn` | Ngày hoàn học phí | Ngày hoàn tiền | Date the money went back. |
-| `customField` | Trường tùy chỉnh | | |
+| `customField` | Thông tin thêm của học viên | Trường tùy chỉnh | Menu entry and page title of the center's own student fields (#172). "Trường" alone also means school, so the name says "thông tin" and never "trường". Short form in lists and import: "Thông tin thêm". A single item is still "trường" in running text ("Gỡ trường"). |
+| `customFieldRemove` | Gỡ trường | Xóa trường, Ngừng dùng | Owner removes one of the center's own student fields (#172). Values stay on the students, hidden everywhere. Never "xóa". Error texts say "gỡ một trường". Needs the ux-content check. |
+| `customFieldRestore` | Dùng lại trường | Khôi phục, Hoàn tác | Puts a removed field back with its values (#172). Needs the ux-content check. |
+| `customFieldVisibleTeachers` / `customFieldVisibleHr` | Giáo viên xem được / Nhân sự xem được | Hiện cho giáo viên | The two switches per field (#172, both off by default). Needs the ux-content check. |
 | `consent` | Xác nhận đồng ý | Chấp thuận | Parental consent. |
 | `consentNotRecorded` | Chưa có xác nhận đồng ý | | |
 | `consentWithdraw` | Rút lại đồng ý | Hủy đồng ý, Thu hồi, Từ chối (after the first answer) | Taking back a consent that was given (issue #175). Button and decision label. Never "xóa" (the record stays). |
@@ -408,7 +411,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `amountOff` | Giảm số tiền | | |
 | `siblingDiscount` | Ưu đãi anh chị em | | |
 | `earlyRenewalDiscount` | Ưu đãi gia hạn sớm | | |
-| `earlyRenewalSessionsLeft` | Khi còn từ số buổi này trở xuống | | Proposed (#638, demo only). Center rule in "Tư vấn và bán hàng": a course sold by sessions counts as ending for the early-renewal offer when this many lessons or fewer are left (1 to 50, empty = not set, so no early renewal by lessons left). Say "khóa học theo buổi" (not "khóa buổi"); "số buổi còn lại" is `sessionsLeft`. A change only affects prices calculated afterwards ("chỉ ảnh hưởng đến giá tính sau đó"). |
+| `earlyRenewalSessionsLeft` | Khi còn từ số buổi này trở xuống | | In use (#638, Settings → Center rules). Center rule in "Tư vấn và bán hàng": a course sold by sessions counts as ending for the early-renewal offer when this many lessons or fewer are left (1 to 50, empty = not set, so no early renewal by lessons left). Say "khóa học theo buổi" (not "khóa buổi"); "số buổi còn lại" is `sessionsLeft`. A change only affects prices calculated afterwards ("chỉ ảnh hưởng đến giá tính sau đó"). |
 | `combinable` | Được cộng dồn | Kết hợp, dùng chung | An offer that cannot stack reads "không cộng dồn với ưu đãi khác" (promotions screen, enrol form #111). Not the same as `cumulative` (lũy kế) in reports. |
 | `manualDiscount` | Giảm giá ngoài chính sách | Giảm tay | Proposed by a branch manager, decided by the owner. |
 | `discountRequest` | Đề xuất giảm giá | | A manual discount proposed on an enrolment (#147). Menu item for the list of requests: "Duyệt giảm giá". Statuses: Chờ duyệt / Đã duyệt / Đã từ chối / Đã rút / Hết hiệu lực (`closed`: closed by the app because the enrolment ended, #489; not "Đã đóng", which in tuition wording means paid). |

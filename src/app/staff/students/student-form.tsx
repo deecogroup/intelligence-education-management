@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CustomFieldInputs, customFieldInputName } from "./custom-field-inputs";
+import type { StudentFormField } from "@/features/student-fields/types";
 import { GUARDIAN_RELATIONSHIPS, MESSAGE_RECIPIENTS, STUDENT_STATUSES } from "@/db/schema";
 import type { AppError, Result } from "@/lib/errors";
 import { normalizeVnPhone } from "@/lib/phone";
@@ -53,7 +55,7 @@ export function useFieldErrors(error: AppError | null) {
     ids,
     message: (c: string) => te(c as never),
     invalid: (field: string) => (code(field) ? { "aria-invalid": true, "aria-describedby": `${ids}-${field}-error` } : {}),
-    field: (name: string, label: string, input: ReactNode, hint?: string) => (
+    field: (name: string, label: ReactNode, input: ReactNode, hint?: string) => (
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${ids}-${name}`}>{label}</Label>
         {input}
@@ -77,8 +79,14 @@ export function StudentForm({
   branches,
   defaultBranchId,
   branchNames = {},
+  customFields = [],
+  customValues = {},
 }: {
   values?: StudentFormValues;
+  /** The center's own fields in use (#172, behind FEATURE_STUDENT_FIELDS); none = no section. */
+  customFields?: StudentFormField[];
+  /** The student's values by field id, for an edit. */
+  customValues?: Record<string, string>;
   /** Branches where the user may add students (create only). */
   branches?: { id: string; name: string }[];
   defaultBranchId?: string;
@@ -126,14 +134,23 @@ export function StudentForm({
       messageRecipient: text("messageRecipient"),
       phone: text("phone"),
     };
+    // The center's own fields (#172). On an edit, a field empty before and still empty is not sent, so a required
+    // field an older student never had does not block saving other changes.
+    const custom: Record<string, string> = {};
+    for (const f of customFields) {
+      const v = text(customFieldInputName(f.id));
+      if (!editing || v !== "" || (customValues[f.id] ?? "") !== "") custom[f.id] = v;
+    }
+    const withCustom = customFields.length > 0 ? { customFields: custom } : {};
     setError(null);
     startTransition(async () => {
       let result: Result<{ id: string }>;
       try {
         result = editing
-          ? await updateStudentAction({ ...base, id: values!.id, version: values!.version, status: text("status") })
+          ? await updateStudentAction({ ...base, ...withCustom, id: values!.id, version: values!.version, status: text("status") })
           : await createStudentAction({
               ...base,
+              ...withCustom,
               branchId: text("branchId"),
               guardian: { fullName: text("parentName"), phone: text("parentPhone"), relationship: text("relationship") },
               overrideDuplicate,
@@ -220,6 +237,16 @@ export function StudentForm({
             </select>,
           )}
       </fieldset>
+
+      {customFields.length > 0 && (
+        <fieldset className="flex flex-col gap-4 rounded-lg border p-4" data-testid="custom-fields-section">
+          <legend className="px-1 text-base font-semibold">{t("form.extraSection")}</legend>
+          <p className="text-sm text-muted-foreground">{t("form.extraHint")}</p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <CustomFieldInputs fields={customFields} values={customValues} inputId={(name) => `${ids}-${name}`} invalid={invalid} field={field} />
+          </div>
+        </fieldset>
+      )}
 
       {!editing && (
         <fieldset className="grid gap-4 rounded-lg border p-4 lg:grid-cols-2">

@@ -1,8 +1,8 @@
 /**
  * Rolling back an older migration inside a test: 0177 (known costs and teaching margin, #159) is the newest
- * migration (journal idx 142, after 0176_early_renewal_pause_lessons_left), so every older chain rolls it back
- * first, as `pnpm db:rollback` would (newest first): ROLLBACK_0176 (tests/db/rollback-0176.ts) runs
- * ROLLBACK_0177 first and REAPPLY_0176 re-applies it last. Nothing to clear: it adds three functions, splits
+ * migration (journal idx 143, after 0178_student_custom_fields, which merged first), so every older chain rolls
+ * it back first, as `pnpm db:rollback` would (newest first): ROLLBACK_0178 (tests/db/rollback-0178.ts) runs
+ * ROLLBACK_0177 first and REAPPLY_0178 re-applies it last. Nothing to clear: it adds three functions, splits
  * one policy and never refuses.
  */
 import { readFileSync } from "node:fs";

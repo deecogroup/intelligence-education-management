@@ -10,6 +10,7 @@ import { listCourses } from "@/features/courses/service";
 import { fileStorage } from "@/lib/storage";
 import type { ImportKind } from "@/db/schema";
 import { formatDateTime } from "@/lib/format/date";
+import { studentFieldsEnabled } from "@/features/student-fields/flag";
 import { DbImportRepository } from "./repository";
 import { importHistory } from "./undo";
 import type { ImportDeps } from "./service";
@@ -104,6 +105,7 @@ export async function importHistoryRows(session: StaffSession, headers: Pick<Hea
 export function importDeps(tx: Tx, headers: Pick<Headers, "get">): ImportDeps {
   const request = auditRequestFromHeaders(headers);
   return {
+    studentFields: studentFieldsEnabled(),
     storage: fileStorage(),
     repo: new DbImportRepository(tx, request),
     newId: randomUUID,

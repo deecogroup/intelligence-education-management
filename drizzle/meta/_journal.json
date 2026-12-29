@@ -999,7 +999,14 @@
     {
       "idx": 142,
       "version": "7",
-      "when": 1799040000000,
+      "when": 1799120000000,
+      "tag": "0178_student_custom_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1799200000000,
       "tag": "0177_teaching_margin_costs",
       "breakpoints": true
     }

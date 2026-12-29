@@ -200,6 +200,14 @@ export const PERMISSION_RESOURCES = [
    * `classes` write (planners), checked again by #101's service and the database.
    */
   "schedule_calendar",
+  /**
+   * The center's own student fields (issue #172): which extra fields exist. Read by the
+   * student-records roles; added, changed, removed and put back by the owner only. The values
+   * themselves are `students`. Teachers and HR have none here: they get the fields marked visible to
+   * them through app_session_student_custom_fields() / app_class_student_custom_fields() only.
+   * Same as the custom_field_definition policies (migration 0178).
+   */
+  "student_fields",
   /** Closures of one branch in the holiday calendar (issue #35, defaults row 20). */
   "holidays",
   /** Center-wide closures in the holiday calendar (no branch): the owner's (defaults row 20). */
@@ -616,6 +624,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { ...OFFICE, hr: "branch" },
     write: {},
   },
+  student_fields: { read: OFFICE, write: OWNER_ONLY },
   holidays: {
     read: { ...OFFICE, hr: "branch", teacher: "branch" },
     write: { owner: "all", branch_manager: "branch" },

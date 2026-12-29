@@ -926,6 +926,40 @@ describe("saveCenterRules (AC3, AC4, AC6)", () => {
     ]);
   });
 
+  it("lessons left N (#638, criterion 9): each change of N writes one setting.changed entry; empty goes back to not set; a branch manager is refused", async () => {
+    const key = "promotions.early_renewal_sessions_left";
+    const r = await rolledBack(o, async (tx) => {
+      const set3 = await saveCenterRules({ tx }, o, { changes: [{ key, version: null, value: 3 }] });
+      const set5 = await saveCenterRules({ tx }, o, { changes: [{ key, version: 1, value: 5 }] });
+      const same = await saveCenterRules({ tx }, o, { changes: [{ key, version: 2, value: 5 }] });
+      const refused = [] as unknown[];
+      for (const value of [60, 0, 2.5, "3"])
+        refused.push(await saveCenterRules({ tx }, o, { changes: [{ key, version: 2, value }] }));
+      const cleared = await saveCenterRules({ tx }, o, { changes: [{ key, version: 2, value: null }] });
+      const left = await rows(tx, sql`select 1 from tenant_setting where key = ${key}`);
+      const audits = (await settingAudits(tx)).filter((a) => a.entity_id === key);
+      return { set3, set5, same, refused, cleared, left, audits };
+    });
+    expect(r.set3.ok && r.set5.ok && r.same.ok && r.cleared.ok).toBe(true);
+    for (const x of r.refused as { ok: boolean; error?: { fields?: Record<string, string> } }[]) {
+      expect(x.ok).toBe(false);
+      expect(Object.keys(x.error?.fields ?? {})).toEqual([key]);
+    }
+    expect(r.left).toEqual([]);
+    // 3 changes (null to 3, 3 to 5, 5 to not set); the unchanged save and the refused ones write nothing.
+    expect(r.audits).toHaveLength(3);
+    expect(r.audits.map((a) => [a.data.oldValue, a.data.newValue])).toEqual([[null, 3], [3, 5], [5, null]]);
+    expect(r.audits.every((a) => a.actor_user_id === o.userId)).toBe(true);
+    const m = ctx("branch_manager");
+    await expect(
+      rolledBack(m, (tx) => saveCenterRules({ tx }, m, { changes: [{ key, version: null, value: 3 }] })),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    // The manager sees it read-only; the screen lists it in the sales group.
+    const view = await rolledBack(m, (tx) => listCenterRules(tx, m));
+    const sales = view.groups.find((g) => g.group === "sales")!;
+    expect(sales.rules.map((x) => x.key)).toContain(key);
+  });
+
   it("saves a group at once: lists, booleans, nullables; an unchanged value is neither written nor audited", async () => {
     const r = await rolledBack(o, async (tx) => {
       const saved = await saveCenterRules({ tx }, o, {

@@ -54,6 +54,18 @@ describe("costs and teaching margin design pages (#159)", () => {
     expect(pages[`${COSTS_MARGIN_DEMO_DIR}/negative.html`]).toContain("Âm");
   });
 
+  it("bar names have no stray separators; a negative row keeps the revenue but no share", () => {
+    const names = Object.values(pages).flatMap((html) => [...html.matchAll(/class="bl-row" role="img" aria-label="([^"]*)"/g)].map((m) => m[1]));
+    const negative = names.filter((n) => n.includes(", âm"));
+    expect(negative.length).toBeGreaterThan(0);
+    for (const n of names) expect(n).not.toMatch(/,\s*,|\s{2,}/);
+    for (const n of negative) {
+      expect(n).toMatch(/, doanh thu [\d.]+\s₫, âm/);
+      expect(n).not.toContain("% doanh thu");
+    }
+    for (const n of names.filter((x) => !x.includes(", âm"))) expect(n).toMatch(/₫, \d+% doanh thu/);
+  });
+
   it("says 'lãi gộp giảng dạy', never profit or loss, and keeps the glossary terms", () => {
     for (const html of Object.values(pages)) {
       expect(html).not.toMatch(/lợi nhuận|lỗ\b|profit/i);

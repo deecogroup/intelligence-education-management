@@ -4829,3 +4829,68 @@ export async function deleteStudentsTagged(t: SeedCenter, tag: string): Promise<
     for (const g of orphans) await tx.execute(sql`delete from guardian where id = ${g.id}`);
   });
 }
+
+// ---- Custom student fields (#172) ----
+
+/**
+ * One exclusive session lock around a test that adds, changes or removes the center's own student fields: phone and desktop
+ * run in parallel, and the fields are tenant-wide, so the two projects must not see each other's.
+ */
+export async function withStudentFieldsLock<T>(fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await s`select pg_advisory_lock(${172172})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}
+
+export type StudentFieldFixture = { id: string; key: string; label: string; options: { id: string; label: string; archived: boolean }[] };
+
+/** A student field of the center as the owner would add it (the database makes the key). Remove with deleteStudentFields. */
+export async function insertStudentField(
+  t: SeedCenter,
+  input: { label: string; type: "text" | "number" | "date" | "list"; options?: string[]; required?: boolean; teachers?: boolean; hr?: boolean },
+): Promise<StudentFieldFixture> {
+  const options = (input.options ?? []).map((label) => ({ id: randomUUID(), label, archived: false }));
+  return asOwner(t, async (tx) => {
+    const [{ next }] = (await tx.execute(
+      sql`select coalesce(max(sort_order) + 1, 0)::int as next from custom_field_definition where tenant_id = ${t.id}::uuid and entity_type = 'student'`,
+    )) as unknown as { next: number }[];
+    const [row] = (await tx.execute(sql`insert into custom_field_definition (tenant_id, label, field_type, options, required, visible_to_teachers, visible_to_hr, sort_order)
+      values (${t.id}::uuid, ${input.label}, ${input.type}, ${JSON.stringify(options)}::jsonb, ${input.required ?? false}, ${input.teachers ?? false}, ${input.hr ?? false}, ${next})
+      returning id::text as id, key`)) as unknown as { id: string; key: string }[];
+    return { id: row.id, key: row.key, label: input.label, options };
+  });
+}
+
+/** Sets a student's values by field key (a list: the option id), as the app role. */
+export async function setStudentFieldValues(t: SeedCenter, studentId: string, values: Record<string, string | number>): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update student set custom_fields = custom_fields || ${JSON.stringify(values)}::jsonb, version = version + 1 where id = ${studentId}::uuid`);
+  });
+}
+
+/** A student's stored custom values by key, as the owner reads them. */
+export async function studentFieldValuesOf(t: SeedCenter, studentId: string): Promise<Record<string, unknown>> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(sql`select custom_fields from student where id = ${studentId}::uuid`)) as unknown as { custom_fields: Record<string, unknown> }[];
+    return row?.custom_fields ?? {};
+  });
+}
+
+/**
+ * Removes every student field of the center and the student_field.* audit entries (the migration rollback test refuses
+ * while either exists). Delete the students that hold values first. Only tests under withStudentFieldsLock call it.
+ */
+export async function deleteStudentFields(t: SeedCenter): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove student fields (see .env.example)");
+  await withRlsLifted(ownerUrl, ["custom_field_definition", "audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and action like 'student_field.%'`;
+    await q`delete from custom_field_definition where tenant_id = ${t.id}`;
+  });
+}

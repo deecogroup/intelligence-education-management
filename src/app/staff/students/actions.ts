@@ -19,6 +19,7 @@ import {
   updateStudent,
   type StudentDeps,
 } from "@/features/students/service";
+import { studentFieldsEnabled } from "@/features/student-fields/flag";
 import { grantMakeupException } from "@/features/makeup-credits/service";
 import { createEnrolment } from "@/features/enrolments/service";
 import { quotePrice } from "@/features/pricing/service";
@@ -59,11 +60,13 @@ export async function refreshStudentPagesAction(): Promise<void> {
 
 type Command<T> = (deps: StudentDeps, ctx: PermissionContext, raw: unknown) => Promise<Result<T>>;
 
-async function run<T>(command: Command<T>, input: unknown, revalidate = false): Promise<Result<T>> {
+async function run<T>(command: Command<T>, input: unknown, revalidate = false, studentForm = false): Promise<Result<T>> {
   const result = await handleStaffAction(async () => {
     const session = await requireStaff();
     const request = auditRequestFromHeaders(await headers());
-    return withTenant(session.ctx, (tx) => command({ tx, request }, session, input));
+    // The student form's own fields (#172) are read only once the session is checked.
+    const given = studentForm ? withFlaggedFields(input) : input;
+    return withTenant(session.ctx, (tx) => command({ tx, request }, session, given));
   });
   if (revalidate && result.ok) revalidateStudents();
   return result;
@@ -102,17 +105,28 @@ async function runPayment<T>(command: Command<T>, input: unknown, enrolmentIds: 
  * acceptable, and the 30-minute de-duplication does not apply to this path. A refusal is still
  * returned as a result and keeps the form on screen.
  */
-async function saveAndOpen<T>(command: Command<T>, input: unknown, studentId: (value: T) => string): Promise<Result<T>> {
-  const result = await run(command, input, true);
+async function saveAndOpen<T>(command: Command<T>, input: unknown, studentId: (value: T) => string, studentForm = false): Promise<Result<T>> {
+  const result = await run(command, input, true, studentForm);
   if (result.ok) redirect(`/staff/students/${studentId(result.data)}`);
   return result;
 }
 
+/**
+ * The center's own fields (#172) are behind FEATURE_STUDENT_FIELDS: while it is off the form's `customFields` is
+ * dropped, so nothing about them is read, checked or saved.
+ */
+function withFlaggedFields(input: unknown): unknown {
+  if (studentFieldsEnabled() || typeof input !== "object" || input === null || !("customFields" in input)) return input;
+  const rest: Record<string, unknown> = { ...(input as Record<string, unknown>) };
+  delete rest.customFields;
+  return rest;
+}
+
 export async function createStudentAction(input: unknown) {
-  return saveAndOpen(createStudent, input, (d) => d.id);
+  return saveAndOpen(createStudent, input, (d) => d.id, true);
 }
 export async function updateStudentAction(input: unknown) {
-  return saveAndOpen(updateStudent, input, (d) => d.id);
+  return saveAndOpen(updateStudent, input, (d) => d.id, true);
 }
 export async function addGuardianAction(input: unknown) {
   return run(addGuardian, input, true);

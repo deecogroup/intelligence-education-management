@@ -810,7 +810,7 @@ function branchPanel(w: View): string {
   const max = Math.max(...rows.map((r) => Math.abs(r.m)), 1);
   const li = rows
     .map((r) => {
-      const aria = `${r.name}: lãi gộp giảng dạy ${full(r.m)}, ${r.m < 0 ? "" : `, ${pct(r.m, r.l.rev)}% doanh thu`}${r.m < 0 ? ", âm" : ""}${r.prov ? `. ${COPY.provisional}, ${fmt(COPY.notDeducted, { amount: full(pendingOf(r.l)) }).toLowerCase()}` : ""}.`;
+      const aria = `${r.name}: lãi gộp giảng dạy ${full(r.m)}${r.m < 0 ? `, doanh thu ${full(r.l.rev)}` : `, ${pct(r.m, r.l.rev)}% doanh thu`}${r.m < 0 ? ", âm" : ""}${r.prov ? `. ${COPY.provisional}, ${fmt(COPY.notDeducted, { amount: full(pendingOf(r.l)) }).toLowerCase()}` : ""}.`;
       return `<li class="bl-row" role="img" aria-label="${esc(aria)}"><span class="bl-lbl">${esc(r.name)} ${r.prov ? provChip() : ""}${r.m < 0 ? negChip() : ""}</span><span class="bl-val">${esc(compact(r.m))} ${r.m < 0 ? "" : `<span class="pct">· ${esc(fmt(COPY.ofRevenue, { pct: spct(Math.round((r.m / r.l.rev) * 100)) }))}</span>`}</span>
 <span class="bl-track" aria-hidden="true"><span class="bl-bar${r.m < 0 ? " neg" : ""}${r.prov ? " prov" : ""}" style="width:${Math.max(2, Math.round((Math.abs(r.m) / max) * 100))}%"></span></span>
 ${r.prov ? `<span class="bl-prov" aria-hidden="true"><i class="hatch"></i>${esc(fmt(COPY.notDeducted, { amount: compact(pendingOf(r.l)) }))}</span>` : ""}</li>`;
@@ -833,7 +833,7 @@ function coursePanel(w: View): string {
     `<span class="bl-track" aria-hidden="true"><span class="bl-bar${v < 0 ? " neg" : ""}${prov ? " prov" : ""} ${cls}" style="width:${Math.max(2, Math.round((Math.abs(v) / max) * 100))}%"></span></span>`;
   const li = sorted
     .map((r) => {
-      const aria = `${r.name}: lãi gộp giảng dạy ${full(r.margin)}, ${r.margin < 0 ? "" : `, ${pct(r.margin, r.rev)}% doanh thu`} ${full(r.rev)}${r.margin < 0 ? ", âm" : ""}.`;
+      const aria = `${r.name}: lãi gộp giảng dạy ${full(r.margin)}${r.margin < 0 ? `, doanh thu ${full(r.rev)}` : `, ${pct(r.margin, r.rev)}% doanh thu ${full(r.rev)}`}${r.margin < 0 ? ", âm" : ""}.`;
       return `<li class="bl-row" role="img" aria-label="${esc(aria)}"><span class="bl-lbl">${esc(r.name)} ${r.margin < 0 ? negChip() : ""}</span><span class="bl-val">${esc(compact(r.margin))} ${r.margin < 0 ? "" : `<span class="pct">· ${esc(fmt(COPY.ofRevenue, { pct: spct(Math.round((r.margin / r.rev) * 100)) }))}</span>`}</span>${bar(r.margin)}</li>`;
     })
     .join("");
