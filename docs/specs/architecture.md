@@ -8378,8 +8378,7 @@ no table change). Defaults row 337, answered by the owner on 2026-12-27.
   draws its field from the registry. The owner approved the field in the demo: the key is in the `sales`
   group and on the Center rules screen (owner edits, branch managers read-only; label, help, placeholder and error
   texts under `centerRules.promotions.early_renewal_sessions_left`); saves are audited as `setting.changed`. Empty
-  means not set; unreadable text such as `3-5` is refused, never read as empty. A recorded end date on a session
-  course takes precedence over the lessons-left rule.
+  means not set; unreadable text such as `3-5` is refused, never read as empty. A recorded end date on a session course stays its last day: the lessons-left rule still opens early renewal before it, and after it nothing applies.
 - **Not the same as `renewal_rule.sessions_left_threshold`:** that starts the renewal task per course and
   branch; reusing it would switch the discount on wherever a renewal rule by lessons exists.
 - **Unchanged:** renewal tasks and reminder days still count from the end without pauses
