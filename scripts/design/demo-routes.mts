@@ -218,6 +218,13 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 177, path: "/design/177/classes-clash-sales", role: "owner", viewport: "phone" },
   { issue: 177, path: "/design/177/classes-confirm", role: "owner", viewport: "desktop" },
   { issue: 177, path: "/design/177/undo-blocked", role: "owner", viewport: "phone" },
+  // #646 where staff find the import wizard (proposal; the real menu is unchanged until the owner OKs).
+  { issue: 646, path: "/design/646/menu-owner", role: "owner", viewport: "desktop" },
+  { issue: 646, path: "/design/646/menu-hr", role: "owner", viewport: "phone" },
+  { issue: 646, path: "/design/646/menu-sales", role: "owner", viewport: "phone" },
+  { issue: 646, path: "/design/646/menu-accountant", role: "owner", viewport: "phone" },
+  { issue: 646, path: "/design/646/teachers-hr", role: "owner", viewport: "desktop" },
+  { issue: 646, path: "/design/646/classes-sales", role: "owner", viewport: "phone" },
   // #172 custom student fields: every page is responsive; the teacher roster is phone first, the rest desktop first.
   { issue: 172, path: "/design/172/settings", role: "owner", viewport: "desktop" },
   { issue: 172, path: "/design/172/settings-add", role: "owner", viewport: "desktop" },
