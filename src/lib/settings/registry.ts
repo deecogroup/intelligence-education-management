@@ -84,11 +84,16 @@ type Common = {
 export type IntegerSetting = Common & {
   kind: "integer";
   /** `vnd`: a whole-đồng amount entered freely within min..max (ADR 0005: integers, never floats). */
-  unit: "minutes" | "hours" | "days" | "count" | "day_of_month" | "vnd" | "percent";
+  unit: "minutes" | "hours" | "days" | "count" | "lessons" | "day_of_month" | "vnd" | "percent";
   min: number;
   max: number;
   /** null allowed: "no limit" (shown as a checkbox next to the field). */
   nullable: boolean;
+  /**
+   * Only with `nullable`: null means "not set" and is entered by leaving the field empty (no checkbox,
+   * placeholder and error text in the key's own messages), as in the #638 demo.
+   */
+  blankIsUnset?: true;
   default: number | null;
 };
 /** Minutes after local midnight, 0 to 1439; shown and entered as HH:mm in the tenant's time zone. */
@@ -1124,25 +1129,26 @@ export const TENANT_SETTINGS = {
     default: 180,
   },
 
-  // ----- Early renewal by lessons left (#638; on no screen yet) --------------------------------------
+  // ----- Early renewal by lessons left (#638) --------------------------------------------------------
   /**
    * Defaults row 337: a course sold by sessions gives early renewal once this many lessons or fewer are
-   * left (app_early_renewal_sessions_left, 0176); null = no early renewal by lessons left. In the support
-   * group, so on no screen, until the owner has seen the field in the demo: then it moves to the `sales`
-   * group with its label and help, and the owner sets it in Center rules (audited by saveCenterRules).
+   * left (app_early_renewal_sessions_left, 0176); null (empty field) = no early renewal by lessons left.
+   * In the `sales` group: the owner sets it in Center rules (audited by saveCenterRules, setting.changed),
+   * branch managers see it read-only.
    */
   "promotions.early_renewal_sessions_left": {
     kind: "integer",
-    unit: "count",
-    group: "support",
+    unit: "lessons",
+    group: "sales",
     defaultsRow: 337,
     scope: "center",
-    managerVisible: false,
+    managerVisible: true,
     usedBy: [638],
     db: "sql",
     min: 1,
     max: 50,
     nullable: true,
+    blankIsUnset: true,
     default: null,
   },
 

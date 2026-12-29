@@ -429,6 +429,11 @@ function RuleField({
                 step={1}
                 className={`max-w-32 ${FOCUS_MARGIN}`}
                 disabled={disabled || draft === null}
+                placeholder={
+                  def.blankIsUnset
+                    ? t(`${rule.key}.placeholder` as never)
+                    : undefined
+                }
                 value={typeof draft === "string" ? draft : ""}
                 onChange={(e) => onChange(e.target.value)}
                 aria-describedby={described}
@@ -440,7 +445,7 @@ function RuleField({
                 </span>
               )}
             </div>
-            {def.nullable && (
+            {def.nullable && !def.blankIsUnset && (
               <label className="flex min-h-touch items-center gap-2 text-sm md:min-h-0">
                 <input
                   type="checkbox"
@@ -455,7 +460,9 @@ function RuleField({
               </label>
             )}
             <p className="text-xs text-muted-foreground">
-              {unitText
+              {def.blankIsUnset
+                ? t("rangeWhole", { min: def.min, max: def.max })
+                : unitText
                 ? t("rangeUnit", { min: formatIntegerValue(def, def.min), max: formatIntegerValue(def, def.max), unit: unitText })
                 : t("range", { min: def.min, max: def.max })}
             </p>
@@ -733,7 +740,14 @@ function RuleField({
         )}
         {editable && error && (
           <p id={errorId} role="alert" className="text-sm text-destructive">
-            {error === "conflict.stale" ? t("staleHint") : te(error as never)}
+            {error === "conflict.stale"
+              ? t("staleHint")
+              : def.kind === "integer" &&
+                  def.blankIsUnset &&
+                  (error === "settings.invalid_value" ||
+                    error === "settings.out_of_range")
+                ? t(`${rule.key}.error` as never)
+                : te(error as never)}
           </p>
         )}
         {(!rule.isDefault || rule.version !== null) && (
