@@ -9106,7 +9106,7 @@
       },
       "provNotice": {
         "title": "Tạm tính.",
-        "body": "Lãi gộp chỉ trừ lương và hoa hồng đã duyệt. Chưa trừ {amount}: {parts}. Khi các khoản này được duyệt, lãi gộp giảng dạy giảm theo.",
+        "body": "Lãi gộp chỉ trừ lương và hoa hồng đã duyệt. Chưa trừ {amount}: {parts}. Khi các khoản này được duyệt, lãi gộp giảng dạy thay đổi theo.",
         "bodyNone": "Lãi gộp chỉ trừ lương và hoa hồng đã duyệt. {reasons}.",
         "pay": "lương bản nháp {amount}",
         "commission": "hoa hồng chưa duyệt {amount}",

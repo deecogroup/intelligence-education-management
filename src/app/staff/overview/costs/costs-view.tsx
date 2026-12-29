@@ -118,7 +118,7 @@ function CostsCharts({ overview, extras, scopeName, view }: Props) {
       note: (
         <span className="flex flex-col gap-0.5">
           {here.marginVnd < 0 ? neg : null}
-          {share !== null && here.marginVnd !== 0 ? <span>{t("ofRevenue", { percent: `${share < 0 ? MINUS : ""}${Math.abs(share)}` })}</span> : null}
+          {share !== null && here.marginVnd !== 0 ? <span>{t("ofRevenue", { percent: share })}</span> : null}
           {here.provisional && pending !== 0 ? costNote(pending, true) : null}
           <span>{t("excludes")}</span>
         </span>
@@ -215,7 +215,7 @@ function CostsCharts({ overview, extras, scopeName, view }: Props) {
   const barItems = (rows: { key: string; name: string; marginVnd: number; earnedVnd: number; pendingVnd: number; provisional: boolean; only?: boolean }[]): BarListItem[] =>
     rows.map((row) => {
       const pct = shareOfRevenue(row.marginVnd, row.earnedVnd);
-      const pctText = pct === null ? null : `${pct < 0 ? MINUS : ""}${Math.abs(pct)}`;
+      const pctText = pct === null ? null : String(pct);
       const valueText = pctText === null ? signed(row.marginVnd) : t("bars.ofRevenue", { amount: short(row.marginVnd), percent: pctText });
       const aria = `${t("bars.label", { name: row.name, amount: signed(row.marginVnd) })}${pct === null ? "" : t("bars.ariaShare", { percent: pctText as string })}${row.earnedVnd > 0 ? t("bars.ariaRevenue", { amount: formatVnd(row.earnedVnd) }) : ""}${row.marginVnd < 0 ? t("bars.ariaNegative") : ""}${row.provisional && row.pendingVnd !== 0 ? t("bars.ariaProvisional", { amount: signed(row.pendingVnd) }) : row.provisional ? `. ${t("provisional")}` : ""}.`;
       const labelWords = [row.name, row.only ? t("panels.courses.notSplitOnly") : "", row.marginVnd < 0 ? t("negative") : "", row.provisional ? t("provisional") : ""].filter(Boolean);

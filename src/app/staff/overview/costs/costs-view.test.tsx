@@ -107,6 +107,8 @@ describe("CostsView", () => {
     expect(html).toContain("Lãi gộp giảng dạy: −40.000.000");
     expect(html).toContain("−40 triệu");
     expect(html).toContain("(âm)");
+    const margin = html.slice(html.indexOf('data-testid="costs-kpi-margin"'), html.indexOf('data-testid="costs-kpi-pay"'));
+    expect(margin).not.toContain("% doanh thu");
   });
 
   it("the change chip is a percentage, 'Tháng trước: 0', or a signed amount when last month was negative", () => {
@@ -193,6 +195,10 @@ describe("CostsView: review fixes (issue #159)", () => {
     expect(row).toContain("−40.000.000");
     const posRow = li(B);
     expect(posRow).not.toContain("--bar:0%");
+    // A negative margin has no share of revenue anywhere (bar text, accessible name); a positive row still has one.
+    expect(row).not.toContain("% doanh thu");
+    expect(row).not.toMatch(/aria-label="[^"]*%/);
+    expect(posRow).toContain("% doanh thu");
     expect(html).toMatch(/data-testid="costs-course-margin-none"|data-testid="costs-course-margin-/);
   });
   it("a draft with a net deduction is provisional and its negative amount is shown", () => {
@@ -222,5 +228,8 @@ describe("CostsView: review fixes (issue #159)", () => {
   it("rising costs carry a grey chip, a rising margin the good colour", () => {
     const html = render(flows({ earned: () => ({ [A]: 100_000_000, [B]: 0 }), pay: (m) => [m === "2026-11" ? 40_000_000 : 20_000_000] }));
     expect(html).toMatch(/data-testid="costs-kpi-pay-delta"[^>]*data-direction="up"/);
+    const chip = html.match(/<span class="([^"]*)"[^>]*data-testid="costs-kpi-pay-delta"/);
+    expect(chip?.[1]).toContain("bg-muted text-muted-foreground");
+    expect(chip?.[1]).not.toContain("text-destructive");
   });
 });

@@ -27,9 +27,10 @@ describe("marginChange", () => {
   });
 });
 
-it("shareOfRevenue is null without revenue and keeps the sign", () => {
+it("shareOfRevenue is null without revenue or with a negative margin", () => {
   expect(shareOfRevenue(10, 0)).toBeNull();
-  expect(shareOfRevenue(-25, 100)).toBe(-25);
+  expect(shareOfRevenue(-25, 100)).toBeNull();
+  expect(shareOfRevenue(0, 100)).toBe(0);
   expect(shareOfRevenue(33, 100)).toBe(33);
 });
 it("drawn never goes below zero", () => {

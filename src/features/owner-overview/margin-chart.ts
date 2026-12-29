@@ -59,8 +59,8 @@ export function marginChange(current: number, previous: number): MarginChange {
   return percent === 0 ? { kind: "flat" } : { kind: "percent", direction, percent, change };
 }
 
-/** Margin as a rounded share of revenue; null without revenue. Negative when the margin is. */
-export const shareOfRevenue = (marginVnd: number, earnedVnd: number): number | null => (earnedVnd > 0 ? Math.round((marginVnd * 100) / earnedVnd) : null);
+/** Margin as a rounded share of revenue; null without revenue and when the margin is negative (a share of revenue below zero is not shown; the signed amount is). */
+export const shareOfRevenue = (marginVnd: number, earnedVnd: number): number | null => (earnedVnd > 0 && marginVnd >= 0 ? Math.round((marginVnd * 100) / earnedVnd) : null);
 
 export type CostsSpark = (f: MarginFigures) => number;
 /** Sparkline of a tile: the last `count` closed months up to the chosen month, the open month left out (it is not final). */

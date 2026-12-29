@@ -72,7 +72,7 @@ const COPY = {
   // provisional notice
   provTitle: "Tạm tính.",
   provBody:
-    "Lãi gộp chỉ trừ lương và hoa hồng đã duyệt. Chưa trừ {amount}: {parts}. Khi các khoản này được duyệt, lãi gộp giảm theo.",
+    "Lãi gộp chỉ trừ lương và hoa hồng đã duyệt. Chưa trừ {amount}: {parts}. Khi các khoản này được duyệt, lãi gộp thay đổi theo.",
   provPay: "lương bản nháp {amount}",
   provCommission: "hoa hồng bản nháp {amount}",
   provUnfiled: "hoa hồng chưa vào bảng {amount}",
@@ -662,7 +662,7 @@ function tiles(w: View): string {
   const pend = pendingOf(cur);
   const note = (s: string) => esc(s);
   const marginNote = [
-    m !== 0 && cur.rev > 0
+    m > 0 && cur.rev > 0
       ? `<span>${esc(fmt(COPY.ofRevenue, { pct: spct(Math.round((m / cur.rev) * 100)) }))}</span>`
       : "",
     prov
@@ -810,8 +810,8 @@ function branchPanel(w: View): string {
   const max = Math.max(...rows.map((r) => Math.abs(r.m)), 1);
   const li = rows
     .map((r) => {
-      const aria = `${r.name}: lãi gộp giảng dạy ${full(r.m)}, ${pct(Math.abs(r.m), r.l.rev)}% doanh thu${r.m < 0 ? ", âm" : ""}${r.prov ? `. ${COPY.provisional}, ${fmt(COPY.notDeducted, { amount: full(pendingOf(r.l)) }).toLowerCase()}` : ""}.`;
-      return `<li class="bl-row" role="img" aria-label="${esc(aria)}"><span class="bl-lbl">${esc(r.name)} ${r.prov ? provChip() : ""}${r.m < 0 ? negChip() : ""}</span><span class="bl-val">${esc(compact(r.m))} <span class="pct">· ${esc(fmt(COPY.ofRevenue, { pct: spct(Math.round((r.m / r.l.rev) * 100)) }))}</span></span>
+      const aria = `${r.name}: lãi gộp giảng dạy ${full(r.m)}, ${r.m < 0 ? "" : `, ${pct(r.m, r.l.rev)}% doanh thu`}${r.m < 0 ? ", âm" : ""}${r.prov ? `. ${COPY.provisional}, ${fmt(COPY.notDeducted, { amount: full(pendingOf(r.l)) }).toLowerCase()}` : ""}.`;
+      return `<li class="bl-row" role="img" aria-label="${esc(aria)}"><span class="bl-lbl">${esc(r.name)} ${r.prov ? provChip() : ""}${r.m < 0 ? negChip() : ""}</span><span class="bl-val">${esc(compact(r.m))} ${r.m < 0 ? "" : `<span class="pct">· ${esc(fmt(COPY.ofRevenue, { pct: spct(Math.round((r.m / r.l.rev) * 100)) }))}</span>`}</span>
 <span class="bl-track" aria-hidden="true"><span class="bl-bar${r.m < 0 ? " neg" : ""}${r.prov ? " prov" : ""}" style="width:${Math.max(2, Math.round((Math.abs(r.m) / max) * 100))}%"></span></span>
 ${r.prov ? `<span class="bl-prov" aria-hidden="true"><i class="hatch"></i>${esc(fmt(COPY.notDeducted, { amount: compact(pendingOf(r.l)) }))}</span>` : ""}</li>`;
     })
@@ -833,8 +833,8 @@ function coursePanel(w: View): string {
     `<span class="bl-track" aria-hidden="true"><span class="bl-bar${v < 0 ? " neg" : ""}${prov ? " prov" : ""} ${cls}" style="width:${Math.max(2, Math.round((Math.abs(v) / max) * 100))}%"></span></span>`;
   const li = sorted
     .map((r) => {
-      const aria = `${r.name}: lãi gộp giảng dạy ${full(r.margin)}, ${pct(Math.abs(r.margin), r.rev)}% doanh thu ${full(r.rev)}${r.margin < 0 ? ", âm" : ""}.`;
-      return `<li class="bl-row" role="img" aria-label="${esc(aria)}"><span class="bl-lbl">${esc(r.name)} ${r.margin < 0 ? negChip() : ""}</span><span class="bl-val">${esc(compact(r.margin))} <span class="pct">· ${esc(fmt(COPY.ofRevenue, { pct: spct(Math.round((r.margin / r.rev) * 100)) }))}</span></span>${bar(r.margin)}</li>`;
+      const aria = `${r.name}: lãi gộp giảng dạy ${full(r.margin)}, ${r.margin < 0 ? "" : `, ${pct(r.margin, r.rev)}% doanh thu`} ${full(r.rev)}${r.margin < 0 ? ", âm" : ""}.`;
+      return `<li class="bl-row" role="img" aria-label="${esc(aria)}"><span class="bl-lbl">${esc(r.name)} ${r.margin < 0 ? negChip() : ""}</span><span class="bl-val">${esc(compact(r.margin))} ${r.margin < 0 ? "" : `<span class="pct">· ${esc(fmt(COPY.ofRevenue, { pct: spct(Math.round((r.margin / r.rev) * 100)) }))}</span>`}</span>${bar(r.margin)}</li>`;
     })
     .join("");
   const noneRow = `<li class="bl-row bl-rest" role="img" aria-label="${esc(`${COPY.notSplit}: ${full(none.margin)}. ${COPY.notSplitOnly}.`)}"><span class="bl-lbl">${esc(COPY.notSplit)} <span class="cm-only">${esc(COPY.notSplitOnly)}</span></span><span class="bl-val">${esc(compact(none.margin))}</span>${bar(none.margin, "none")}</li>`;

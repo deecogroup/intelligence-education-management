@@ -15359,16 +15359,15 @@ buildMarginOverview(input: { month; currentMonth; branches; flows: MarginFlows; 
 - **Look** (`report-dashboards.md` wins over the issue's "one chart with five series"; a chart holds at most
   three series of similar size):
   1. KPI tiles with change against last month and a sparkline: Lãi gộp giảng dạy, Doanh thu đã ghi nhận,
-     Lương giáo viên, Hoa hồng, Giảm giá; then thưởng giới thiệu and chi phí tin nhắn as tiles too (two
-     rows on desktop). `Tạm tính` on a provisional tile, with the amount not yet deducted.
+     Lương giáo viên, Hoa hồng, Chi phí tin nhắn (no discount or reward tiles: discounts are already out of
+     revenue and rewards are not deducted; both stay in the folded table). `Tạm tính` on a provisional tile, with the amount not yet deducted.
      Rising costs carry no judgement colour (grey chip); a rising margin is good.
   2. Trend panel: `TrendLine` of revenue earned and margin, 12 months. The primitive draws a
      negative margin on the zero line: its signed value must be in the month's accessible name and the table.
-  3. Costs panel: `TrendLine` of teacher pay, commission and discounts; a series whose largest month is
-     below a fifth of the largest series leaves the chart and stays a tile with its sparkline. Referral
-     rewards and message costs are always tiles. All five are separate columns of the folded table.
+  3. Costs panel: `TrendLine` of teacher pay and commission only; message costs are too small to draw and
+     stay a tile with its sparkline. All figures are separate columns of the folded table.
   4. `BarList` "Theo chi nhánh" (more than one branch only) and "Theo khóa học" (top 6, then the table;
-     the "not split by course" line last, marked, without a share). No shares when a margin is negative.
+     the "not split by course" line last, marked, without a share). No share of revenue when a margin is negative: the full signed amount is printed.
   5. Folded table: month by branch, all figures, pending amounts in their own columns.
 - **Drill-down** (only where the reader may open it): revenue = earned report; pay and commission =
   `/staff/reports/pay-commission` for that month and branch; discounts and rewards =
