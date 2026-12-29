@@ -58,7 +58,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts", "/staff/settings/student-fields"],
+    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts", "/staff/settings/student-fields", "/staff/students/import"],
     prefixes: ["/staff"],
   },
   // Office roles on /teacher/pay and /teacher/pay/[periodId] (#317, no flag): the not-a-teacher state links to /staff/payroll;
@@ -97,7 +97,7 @@ export const EXCLUDE: RegExp[] = [
   /\/(security|account|password|sessions-and-devices)(\/|$)/,
   /\/(sign-out|logout|signout)(\/|$)/,
   /\/(export|download|pdf)(\/|$)/,
-  /\/import(\/|$)/, // the import wizard uploads files: out of scope for a picture
+  /\/import\/./, // import API and job routes; only the wizard's own page /staff/students/import is captured (#177)
 ];
 
 /** The demo month (YYYY-MM, tenant time zone): the month the demo seed and scripts/design/demo-owner-overview.mts fill with students, leads and ended courses. */
@@ -147,7 +147,9 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   "Thêm thưởng / khấu trừ") and the "Lương của tôi" empty state for accountants and HR (link to Bảng lương). Demo only.
  *   #177 `scripts/design/demo-import-schedule.mts`: the import wizard with the kinds teachers, rooms and classes (upload with the
  *   order hint and HR's one kind, the teacher match choices, the unreadable schedule text fixed by hand, clash and "Xếp lịch sau", the
- *   confirm step of running classes, an undo refused with the records named). Not in the app yet: the owner approves these first. Demo only.
+ *   confirm step of running classes, an undo refused with the records named). The owner approved these pages and the real screens now
+ *   follow them (FEATURE_IMPORT_WIZARD; the real first step with its history is captured at /staff/students/import). A static crawl cannot
+ *   upload a file, so the later steps stay as these pages, which now say they are illustrations. Demo only.
  *   #172 `scripts/design/demo-student-fields.mts`: Settings → Thông tin thêm của học viên (list with reorder, add and edit dialogs, "Gỡ trường" with the
  *   keeps-values explanation, "Trường đã gỡ" with "Dùng lại trường"), "Thông tin thêm" on the student form and profile, the import mapping and
  *   check with custom fields, the teacher's roster (phone) and the HR attendance list showing only the fields marked visible to them. The
@@ -207,7 +209,7 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 188, path: "/design/188/", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-after", role: "owner", viewport: "phone" },
-  // #177 import of teachers, rooms and classes (ADR 0022): the wizard with the new kinds, for the owner to approve before the real screens are built.
+  // #177 import of teachers, rooms and classes (ADR 0022): the steps of the wizard a crawl cannot reach (the real screens follow these pages).
   { issue: 177, path: "/design/177/upload", role: "owner", viewport: "desktop" },
   { issue: 177, path: "/design/177/upload-hr", role: "owner", viewport: "phone" },
   { issue: 177, path: "/design/177/teachers-check", role: "owner", viewport: "desktop" },

@@ -30,7 +30,7 @@ export function GET(request: Request, { params }: RouteContext<"/api/import/jobs
       // Labels of the center's own fields (#172) for the problems that name one; empty while the feature is off.
       const labels = new Map((await importCustomFields(deps, "students")).map((f) => [f.key, f.label]));
       const text = (p: Parameters<typeof describeProblem>[1]) =>
-        describeProblem((k, v) => t(k as never, v as never), p, (id) => names.get(id) ?? "—", (key) => labels.get(key) ?? null);
+        describeProblem((k, v) => t(k as never, v as never), p, (id) => names.get(id) ?? "—", result.kind, (key) => labels.get(key) ?? null);
       const bytes = writeXlsx([
         {
           name: t("check.errorFile.sheet"),

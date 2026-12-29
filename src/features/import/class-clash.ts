@@ -79,9 +79,10 @@ function overlapping(items: readonly { order: number; time: SessionTimes }[]): M
 /**
  * Adds the findings to the checked rows: problems on the class's first row (room, teacher, closed day) and on
  * the student's row (student clash), then the result and action of every row it touched are worked out again.
- * Also compares the new classes of the file with each other (same teacher, room or student at the same time).
+ * Also compares the new classes of the file with each other (same teacher, room or student at the same time);
+ * `skipped` rows (not saved) are left out.
  */
-export function applyClassFindings(rows: readonly CheckedRow[], findings: readonly ClassFinding[]): CheckedRow[] {
+export function applyClassFindings(rows: readonly CheckedRow[], findings: readonly ClassFinding[], skipped: ReadonlySet<number> = new Set()): CheckedRow[] {
   const extra = new Map<number, Problem[]>();
   const add = (rowNumber: number, code: ProblemCode, level: ProblemLevel, more: Partial<Problem> = {}) => {
     const list = extra.get(rowNumber) ?? [];
@@ -120,7 +121,7 @@ export function applyClassFindings(rows: readonly CheckedRow[], findings: readon
   }
 
   // The new classes against each other: a class that is not scheduled later, in file order.
-  const planned = [...classRow.values()].filter((r) => !r.data.classPlan!.scheduleLater && r.result !== "error");
+  const planned = [...classRow.values()].filter((r) => !skipped.has(r.rowNumber) && !r.data.classPlan!.scheduleLater && r.result !== "error");
   const sessionsOf = new Map(findings.map((f) => [f.code, f.sessions]));
   const order = new Map(planned.map((r, i) => [r.data.classPlan!.code.toLowerCase(), i]));
   const codeAt = [...order.keys()];
@@ -148,6 +149,7 @@ export function applyClassFindings(rows: readonly CheckedRow[], findings: readon
   const studentItems = new Map<string, { order: number; time: SessionTimes }[]>();
   for (const [code, ords] of order) {
     for (const r of rosterRows.get(code) ?? []) {
+      if (skipped.has(r.rowNumber)) continue;
       for (const time of sessionsOf.get(code) ?? []) {
         const k = r.data.roster!.studentId;
         studentItems.set(k, [...(studentItems.get(k) ?? []), { order: ords, time }]);
@@ -166,5 +168,12 @@ export function applyClassFindings(rows: readonly CheckedRow[], findings: readon
     }
   }
 
-  return rows.map((r) => (extra.has(r.rowNumber) ? finishRow(r.rowNumber, r.data, [...r.problems, ...extra.get(r.rowNumber)!]) : r));
+  // The lessons the save plans, for the confirm step (a class scheduled later has none).
+  const lessons = new Map(findings.map((f) => [f.code, f.sessions.length]));
+  const counted = rows.map((r) => {
+    const plan = r.data.classPlan;
+    const n = plan && !plan.scheduleLater ? lessons.get(plan.code.toLowerCase()) : undefined;
+    return n === undefined ? r : { ...r, data: { ...r.data, classPlan: { ...plan!, lessonCount: n } } };
+  });
+  return counted.map((r) => (extra.has(r.rowNumber) ? finishRow(r.rowNumber, r.data, [...r.problems, ...extra.get(r.rowNumber)!]) : r));
 }

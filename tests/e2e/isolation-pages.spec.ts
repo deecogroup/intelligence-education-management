@@ -413,11 +413,11 @@ for (const role of STAFF_ROLES) {
       await signIn(page, baseURL, CENTER_A.label, role);
       const denied: string[] = [];
       for (const p of [...STAFF.pages, ...TEACHER.pages]) {
-        // The import page also opens for tuition writers (payment history import, #87).
+        // The import page also opens for tuition writers (payment history import, #87) and for HR (teacher files, #177).
         const allowed =
           p.permission === null ||
           (can(ctx, p.permission.action, p.permission.resource) && !(role === "sales" && SALES_REFUSED.has(p.path)) && !(role === "teacher" && TEACHER_REFUSED(p.path))) ||
-          (p.path === "/staff/students/import" && can(ctx, "write", "tuition"));
+          (p.path === "/staff/students/import" && (can(ctx, "write", "tuition") || can(ctx, "write", "teachers")));
         await page.goto(centerUrl(baseURL, CENTER_A.label, p.path));
         await settled(page);
         await expect(page.getByText(FORBIDDEN_TEXT), `${role} ${p.path}`).toHaveCount(allowed ? 0 : 1);

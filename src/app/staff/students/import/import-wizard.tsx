@@ -52,6 +52,7 @@ function InlineError({ message }: { message: string | null }) {
 export function ImportWizard({
   branches,
   paymentBranches = [],
+  scheduleBranches = { rooms: [], teachers: [], classes: [] },
   defaultBranchId,
   branchNames,
   courses = [],
@@ -59,6 +60,8 @@ export function ImportWizard({
   branches: Branch[];
   /** Branches where the user may import payment history (#87: tuition rights and payments.record_roles). */
   paymentBranches?: Branch[];
+  /** Branches where the user may import rooms, teachers and classes (#177; HR: teachers only; sales: classes only). */
+  scheduleBranches?: { rooms: Branch[]; teachers: Branch[]; classes: Branch[] };
   defaultBranchId?: string;
   branchNames: Record<string, string>;
   /** Courses whose syllabus the user may import (#91); empty hides the syllabus kind. */
@@ -71,11 +74,23 @@ export function ImportWizard({
   const kinds: readonly ImportKind[] = [
     ...(branches.length > 0 ? (courses.length > 0 ? (["students", "enrolments", "syllabus"] as const) : (["students", "enrolments"] as const)) : []),
     ...(paymentBranches.length > 0 ? (["payments"] as const) : []),
+    // Rooms, then teachers, then classes: the order a new center imports them in (ADR 0022).
+    ...(scheduleBranches.rooms.length > 0 ? (["rooms"] as const) : []),
+    ...(scheduleBranches.teachers.length > 0 ? (["teachers"] as const) : []),
+    ...(scheduleBranches.classes.length > 0 ? (["classes"] as const) : []),
   ];
   const [chosenBranchId, setBranchId] = useState(defaultBranchId ?? "");
   const [chosenKind, setKind] = useState<ImportKind>(kinds[0] ?? "students");
   const kind = kinds.includes(chosenKind) ? chosenKind : (kinds[0] ?? "students");
-  const kindBranches = kind === "payments" ? paymentBranches : branches;
+  const kindBranches =
+    kind === "payments"
+      ? paymentBranches
+      : kind === "rooms" || kind === "teachers" || kind === "classes"
+        ? scheduleBranches[kind]
+        : branches;
+  const scheduleKind = kind === "rooms" || kind === "teachers" || kind === "classes";
+  // HR imports teacher files only: say so instead of leaving a one-item list unexplained.
+  const teachersOnly = kinds.length === 1 && kinds[0] === "teachers";
   // Each kind offers its own branches; the choice falls back to the first one offered.
   const branchId = kindBranches.some((b) => b.id === chosenBranchId) ? chosenBranchId : (kindBranches[0]?.id ?? "");
   const [courseId, setCourseId] = useState(courses[0]?.id ?? "");
@@ -160,7 +175,7 @@ export function ImportWizard({
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${ids}-kind`}>{t("upload.kind")}</Label>
             <Select value={kind} onValueChange={(v) => setKind(v as ImportKind)}>
-              <SelectTrigger id={`${ids}-kind`} aria-describedby={kind === "enrolments" || kind === "payments" ? `${ids}-kind-hint` : undefined}>
+              <SelectTrigger id={`${ids}-kind`} aria-describedby={kind === "enrolments" || kind === "payments" || scheduleKind ? `${ids}-kind-hint` : undefined}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -171,6 +186,15 @@ export function ImportWizard({
             </Select>
             {(kind === "enrolments" || kind === "payments") && (
               <p id={`${ids}-kind-hint`} className="text-sm text-muted-foreground">{t(kind === "payments" ? "upload.paymentsHint" : "upload.kindHint")}</p>
+            )}
+            {scheduleKind && (
+              <div id={`${ids}-kind-hint`} className="flex flex-col gap-1 text-sm text-muted-foreground">
+                <p>{t(kind === "rooms" ? "upload.roomsHint" : kind === "teachers" ? "upload.teachersHint" : "upload.classesHint")}</p>
+                <p>{t("upload.scheduleHint")}</p>
+              </div>
+            )}
+            {teachersOnly && (
+              <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm" data-teachers-only>{t("upload.teachersOnlyNote")}</p>
             )}
           </div>
           {kind === "syllabus" && (
@@ -253,6 +277,8 @@ export function ImportWizard({
       {customFields.length > 0 && <p className="text-sm text-muted-foreground">{t("map.customIntro")}</p>}
       {(uploaded.kind === "enrolments" || uploaded.kind === "payments") && <p className="text-sm text-muted-foreground">{t("map.studentKeyHint")}</p>}
       {uploaded.kind === "payments" && <p className="text-sm text-muted-foreground">{t("map.paymentHint")}</p>}
+      {uploaded.kind === "teachers" && <p className="text-sm text-muted-foreground">{t("map.teacherHint")}</p>}
+      {uploaded.kind === "classes" && <p className="text-sm text-muted-foreground">{t("map.classHint")}</p>}
 
       <ul className="flex flex-col divide-y rounded-md border">
         {preview.headers.map((header, i) => (

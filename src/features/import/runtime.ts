@@ -37,6 +37,26 @@ export async function importBranches(session: StaffSession): Promise<{ id: strin
 }
 
 /**
+ * Active branches where the user may import teachers, rooms or classes (#177, ADR 0022 section 9): the `teachers`
+ * (owner, branch manager, HR), `rooms` (owner, branch manager) and `classes` (owner, branch manager, sales) rights.
+ * Names only; empty for a role without the right.
+ */
+export async function scheduleImportBranches(
+  session: StaffSession,
+  resource: "teachers" | "rooms" | "classes",
+): Promise<{ id: string; name: string }[]> {
+  const allowed = allowedBranchIdsFor(session, "write", resource);
+  if (allowed.length === 0) return [];
+  return withTenant(session.ctx, (tx) =>
+    tx
+      .select({ id: branch.id, name: branch.name })
+      .from(branch)
+      .where(and(inArray(branch.id, allowed), eq(branch.status, "active")))
+      .orderBy(asc(branch.name)),
+  );
+}
+
+/**
  * Active branches where the user may import payment history (#87): tuition write there and a role in
  * payments.record_roles (the accountant is in both; HR and teachers in neither). Names only.
  */
