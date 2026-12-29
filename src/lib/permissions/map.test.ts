@@ -671,6 +671,19 @@ describe("other resources", () => {
     expect(can(ctx("owner"), "read", "commission_report", Y)).toBe(true);
   });
 
+  it("teaching margin (issue #159): at most the owner, branch managers and accountants, who all read its parts; HR, sales and teachers 403", () => {
+    expect(allowed("teaching_margin", "read")).toEqual(["owner", "branch_manager", "accountant"]);
+    expect(allowed("teaching_margin", "write")).toEqual([]);
+    for (const role of STAFF_ROLES) {
+      for (const branch of [X, Y]) {
+        if (!can(ctx(role), "read", "teaching_margin", branch)) continue;
+        for (const part of ["finance_reports", "pay_report", "commission_report"] as const) expect(can(ctx(role), "read", part, branch)).toBe(true);
+      }
+    }
+    for (const role of ["hr", "sales", "teacher"] as const) expect(() => authorize(ctx(role), "read", "teaching_margin", X)).toThrow(ForbiddenError);
+    for (const role of ["branch_manager", "accountant"] as const) expect(can(ctx(role), "read", "teaching_margin", Y)).toBe(false);
+  });
+
   it("branches: every role in its own branches only", () => {
     expect(allowed("branches", "read")).toEqual([...STAFF_ROLES]);
     for (const role of STAFF_ROLES.filter((r) => r !== "owner")) {

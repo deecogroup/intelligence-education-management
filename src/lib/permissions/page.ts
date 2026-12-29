@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { headers } from "next/headers";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { auditForbidden } from "./deny";
-import { authorize, isForbiddenError, type PermissionAction, type PermissionContext, type PermissionResource, type PermissionTarget } from "./map";
+import { authorize, isForbiddenError, type ForbiddenError, type PermissionAction, type PermissionContext, type PermissionResource, type PermissionTarget } from "./map";
 
 /**
  * For pages (Server Components): runs authorize() and, on a denial, writes the
@@ -31,8 +31,16 @@ export async function checkPageAccess(
     return true;
   } catch (e) {
     if (!isForbiddenError(e)) throw e;
-    await connection();
-    await auditForbidden(e, auditRequestFromHeaders(await headers()));
+    await auditPageRefusal(e);
     return false;
   }
+}
+
+/**
+ * Audits a refusal the page itself decided (a tenant setting that leaves the role out, after the permission map said yes):
+ * the same single `permission.denied` entry per real visit as checkPageAccess() writes.
+ */
+export async function auditPageRefusal(err: ForbiddenError): Promise<void> {
+  await connection();
+  await auditForbidden(err, auditRequestFromHeaders(await headers()));
 }

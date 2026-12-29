@@ -1370,6 +1370,9 @@ describe("SECURITY DEFINER inventory", () => {
       // role owner; context put back) and returns only a boolean, never an id, count or branch.
       "app_merge_rows_elsewhere(p_kind text, p_id uuid)",
       "app_merge_students(p_keep_id uuid, p_merge_id uuid, p_keep_version integer, p_merge_version integer, p_choices jsonb)",
+      // 0177 (#159): message costs per branch, course and month for the owner and the roles in
+      // reports.teaching_margin_roles (42501 otherwise); sums and counts only; read-only.
+      "app_message_cost_months(p_branch_ids uuid[], p_from date, p_to date)",
       // 0033_message_render: the worker's fan-out targets and render values (system actor only).
       "app_message_family_guardians(p_message_id uuid)",
       // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).

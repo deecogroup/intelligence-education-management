@@ -106,6 +106,9 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/overview/teaching/list": { action: "read", resource: "finance_reports" },
   // Branch comparison (issue #160): the same roles; sales, HR and teachers are refused and it is audited once.
   "/staff/overview/compare": { action: "read", resource: "finance_reports" },
+  // Costs and teaching margin (issue #159, ADR 0024): the owner; a branch manager or accountant only when the tenant setting
+  // reports.teaching_margin_roles names the role (empty in the seed, so they are refused here too: see MARGIN_REFUSED below); HR, sales and teachers are refused.
+  "/staff/overview/costs": { action: "read", resource: "teaching_margin" },
   // Earned and outstanding report (issue #168): owner, branch managers and accountants; sales, HR and teachers are refused (AC4).
   "/staff/reports/earned-outstanding": { action: "read", resource: "finance_reports" },
   // Cash collected, refunds, transfers and pauses report (issue #167): the same roles; sales, HR and teachers are refused (AC5).
@@ -339,6 +342,9 @@ const desktopOnly = (info: TestInfo) => test.skip(info.project.name !== "desktop
 /** Pages the map lets sales open but a tenant setting closes (off in the seed): sales are refused and it is audited. */
 const SALES_REFUSED = new Set(["/staff/settings/commission-rules"]);
 
+/** The costs page (#159): the map lets a branch manager and an accountant in, the tenant setting (empty in the seed) closes it: refused and audited. */
+const MARGIN_REFUSED = new Set(["/staff/overview/costs"]);
+
 /**
  * Payroll pages (issue #142): the map gives a teacher `own` pay, but these staff screens have no "own" rows (a
  * teacher's view of their pay is #143's), so a teacher is refused here and it is audited. The availability grid (#103)
@@ -416,7 +422,7 @@ for (const role of STAFF_ROLES) {
         // The import page also opens for tuition writers (payment history import, #87) and for HR (teacher files, #177).
         const allowed =
           p.permission === null ||
-          (can(ctx, p.permission.action, p.permission.resource) && !(role === "sales" && SALES_REFUSED.has(p.path)) && !(role === "teacher" && TEACHER_REFUSED(p.path))) ||
+          (can(ctx, p.permission.action, p.permission.resource) && !(role === "sales" && SALES_REFUSED.has(p.path)) && !((role === "branch_manager" || role === "accountant") && MARGIN_REFUSED.has(p.path)) && !(role === "teacher" && TEACHER_REFUSED(p.path))) ||
           (p.path === "/staff/students/import" && (can(ctx, "write", "tuition") || can(ctx, "write", "teachers")));
         await page.goto(centerUrl(baseURL, CENTER_A.label, p.path));
         await settled(page);
