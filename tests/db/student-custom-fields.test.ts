@@ -1,6 +1,9 @@
 // The center's own student fields, the database part (issue #172, ADR 0025,
 // drizzle/0178_student_custom_fields.sql). Runs as the APP role against the seed; every case rolls back.
 // Tenant A: the branch manager works at branch 1, sales at branch 2, accountant, HR and teacher at both.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -10,8 +13,9 @@ import { CUSTOM_FIELD_LIMITS, type StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { DOWN_0176, REAPPLY_0176, ROLLBACK_0176, UP_0176 } from "./rollback-0176";
-import { REAPPLY_0177, ROLLBACK_0177 } from "./rollback-0177";
+import { DOWN_0177, REAPPLY_0177, ROLLBACK_0177, UP_0177 } from "./rollback-0177";
 import { DOWN_0178, REAPPLY_0178, ROLLBACK_0178, UP_0178 } from "./rollback-0178";
+import { REAPPLY_0179, ROLLBACK_0179 } from "./rollback-0179";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -282,16 +286,56 @@ describe("student.custom_fields: values", () => {
     });
   });
 
-  it("merging duplicates moves the values, also of a removed field", async () => {
-    await rolledBack(async (tx) => {
-      const f = await field(tx, { label: "T" });
-      const make = async (code: string, v: string) =>
-        (await rows<{ id: string }>(tx, sql`insert into student (tenant_id, branch_id, student_code, full_name, custom_fields)
-          values (${A.id}, ${B1}, ${code}, 'Học viên (FAKE)', ${JSON.stringify({ [f.key]: v })}::jsonb) returning id`))[0].id;
-      const [keep, merge] = [await make("CF-K", "k"), await make("CF-M", "m")];
-      await tx.execute(archive(f.id));
-      await tx.execute(sql`select * from app_merge_students(${keep}::uuid, ${merge}::uuid, 1, 1, '{"custom_fields":"merged"}'::jsonb)`);
-      expect(await rows(tx, sql`select custom_fields as v from student where id = ${keep}`)).toEqual([{ v: { [f.key]: "m" } }]);
+  describe("merging duplicates combines the values key by key (#645)", () => {
+    const make = async (tx: Tx, code: string, v: Record<string, unknown>, branch = B1) =>
+      (await rows<{ id: string }>(tx, sql`insert into student (tenant_id, branch_id, student_code, full_name, custom_fields)
+        values (${A.id}, ${branch}, ${code}, 'Học viên (FAKE)', ${JSON.stringify(v)}::jsonb) returning id`))[0].id;
+    const merge = (keep: string, gone: string, choices: { custom_fields?: string }) =>
+      sql`select * from app_merge_students(${keep}::uuid, ${gone}::uuid, 1, 1, ${JSON.stringify(choices)}::jsonb)`;
+    const valuesOf = async (tx: Tx, id: string) => (await rows<{ v: unknown }>(tx, sql`select custom_fields as v from student where id = ${id}`))[0].v;
+
+    it.each([
+      { pick: "merged", choices: { custom_fields: "merged" }, both: "m", taken: ["custom_fields"] },
+      { pick: "kept", choices: { custom_fields: "kept" }, both: "k", taken: [] },
+      { pick: "nothing", choices: {}, both: "k", taken: [] },
+    ])("picking $pick: a value only one record has stays, also of a removed field; a value both have follows the pick", async ({ choices, both, taken }) => {
+      await rolledBack(async (tx) => {
+        const f = {} as Record<"live" | "liveK" | "liveM" | "old" | "oldK" | "oldM", { id: string; key: string }>;
+        for (const name of ["live", "liveK", "liveM", "old", "oldK", "oldM"] as const) f[name] = await field(tx, { label: name });
+        const keep = await make(tx, "CF-K", { [f.live.key]: "k", [f.liveK.key]: "k", [f.old.key]: "k", [f.oldK.key]: "k" });
+        const goneValues = { [f.live.key]: "m", [f.liveM.key]: "m", [f.old.key]: "m", [f.oldM.key]: "m" };
+        const gone = await make(tx, "CF-M", goneValues);
+        for (const x of [f.old, f.oldK, f.oldM]) await tx.execute(archive(x.id));
+        // The branch manager cannot see the removed fields; their values survive all the same.
+        await as(tx, ctx("branch_manager"));
+        expect((await rows<{ t: string[] }>(tx, sql`select fields_from_merged as t from (${merge(keep, gone, choices)}) x`))[0].t).toEqual(taken);
+        expect(await valuesOf(tx, keep)).toEqual({
+          [f.live.key]: both,
+          [f.liveK.key]: "k",
+          [f.liveM.key]: "m",
+          [f.old.key]: both,
+          [f.oldK.key]: "k",
+          [f.oldM.key]: "m",
+        });
+        // The merged record is archived with its own values.
+        expect(await valuesOf(tx, gone)).toEqual(goneValues);
+      });
+    });
+
+    it("another center's or another branch's student is still refused, and no value moves", async () => {
+      await rolledBack(async (tx) => {
+        const f = await field(tx, { label: "T" });
+        const keep = await make(tx, "CF-K", { [f.key]: "k" });
+        const gone = await make(tx, "CF-M", { [f.key]: "m" });
+        const far = await make(tx, "CF-F", { [f.key]: "f" }, B2);
+        const other = B.users.find((u) => u.role === "owner")!;
+        await as(tx, { tenantId: B.id, userId: other.id, role: "owner", branchIds: B.branches.map((b) => b.id) });
+        expect(await outcome(tx, merge(keep, gone, { custom_fields: "merged" }))).toBe("record_merge_forbidden");
+        await as(tx, ctx("branch_manager"));
+        expect(await outcome(tx, merge(keep, far, { custom_fields: "merged" }))).toBe("record_merge_forbidden");
+        await as(tx, OWNER);
+        expect([await valuesOf(tx, keep), await valuesOf(tx, gone), await valuesOf(tx, far)]).toEqual([{ [f.key]: "k" }, { [f.key]: "m" }, { [f.key]: "f" }]);
+      });
     });
   });
 });
@@ -367,5 +411,41 @@ describe("rollback of 0178", () => {
     expect(REAPPLY_0178).toBe(`${UP_0178}\n${REAPPLY_0177}`);
     expect(ROLLBACK_0176).toBe(`${ROLLBACK_0178}\n${DOWN_0176}`);
     expect(REAPPLY_0176).toBe(`${UP_0176}\n${REAPPLY_0178}`);
+  });
+
+  it("0179 (#645) down puts back 0153's app_merge_students and its grants; up restores the combining one; 0177's chain goes through it", async () => {
+    const owner = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+    const seen: Record<string, unknown>[] = [];
+    class Done extends Error {}
+    try {
+      await owner.begin(async (tx) => {
+        const state = async () =>
+          seen.push({
+            ...(await tx.unsafe(`select md5(prosrc) as body, prosrc like '%s.custom_fields || m.custom_fields%' as combines, prosecdef as definer,
+                                        proconfig::text as config, proacl::text as acl
+                                   from pg_proc where oid = 'public.app_merge_students(uuid, uuid, integer, integer, jsonb)'::regprocedure`))[0],
+          });
+        await state();
+        for (const step of [ROLLBACK_0179, REAPPLY_0179, ROLLBACK_0177, REAPPLY_0177]) {
+          await tx.unsafe(step);
+          await state();
+        }
+        throw new Done();
+      });
+    } catch (err) {
+      if (!(err instanceof Done)) throw err;
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+    const [now, down, up, chainDown, chainUp] = seen;
+    expect(now).toMatchObject({ combines: true, definer: true });
+    expect(down).toEqual({ ...now, combines: false, body: down.body });
+    const src0153 = readFileSync(path.resolve(import.meta.dirname, "../../drizzle/0153_record_merge.sql"), "utf8");
+    const from = src0153.indexOf("AS $$", src0153.indexOf("CREATE FUNCTION app_merge_students(")) + "AS $$".length;
+    expect(down.body).toBe(createHash("md5").update(src0153.slice(from, src0153.indexOf("$$;", from))).digest("hex"));
+    expect([up, chainUp]).toEqual([now, now]);
+    expect(chainDown).toEqual(down);
+    expect(ROLLBACK_0177).toBe(`${ROLLBACK_0179}\n${DOWN_0177}`);
+    expect(REAPPLY_0177).toBe(`${UP_0177}\n${REAPPLY_0179}`);
   });
 });

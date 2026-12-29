@@ -8362,7 +8362,7 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -8445,6 +8445,27 @@ Types: `src/features/student-fields/types.ts`; limits: `CUSTOM_FIELD_LIMITS` (`s
 Rollback `drizzle/down/0178_student_custom_fields.sql` refuses while a field or a `student_field.*` audit entry
 exists; `student.custom_fields` stays. The seed has no fields. In tests: `tests/db/rollback-0178.ts`.
 Tests: `tests/db/student-custom-fields.test.ts`.
+
+### Migrated: merging keeps custom field values (issue #645, `drizzle/0179_merge_keeps_custom_field_values.sql`)
+
+Journal idx 144 (`when` 1799280000000), after `0177_teaching_margin_costs`; snapshot `0179_snapshot.json` equals
+0177's. It replaces one function, `app_merge_students` (0153's body, only the `custom_fields` assignment differs).
+A later replacement must carry the "0179" lines.
+
+`student.custom_fields` of the kept student after a merge, key by key:
+
+| The value is on | Result |
+|---|---|
+| one of the two records | kept, whatever was picked |
+| both records | the value of the picked record; the kept record's when nothing was picked |
+
+- Removed fields follow the same rule, so no field that held a value ends up empty. The side-by-side view lists
+  only fields in use; a removed field that both records filled follows the pick without being shown.
+- The merged record keeps its own values. Its row is final.
+- `fields_from_merged` still names `custom_fields` only when the merged record was picked.
+
+Signature, rights, locks, versions and conflicts are unchanged. Rollback restores 0153's body and never refuses.
+Tests: `tests/db/student-custom-fields.test.ts`; chain: `tests/db/rollback-0179.ts`.
 
 ### Migrated: early renewal by the real end (issue #638, `drizzle/0176_early_renewal_pause_lessons_left.sql`)
 
@@ -14002,7 +14023,7 @@ branch leaves it). The conflict readers report it as the block `other_branch_row
 owner the two counts are always equal. The rule for parents ("every child in your branches") still
 applies first (42501). Defaults row 377.
 
-**What moves.** Student merge: parent links (a parent of both keeps the kept link; the kept student's
+**What moves.** Student merge: custom field values key by key (`0179`, #645), parent links (a parent of both keeps the kept link; the kept student's
 primary parent stays primary), consent records, enrolments (payments, receipts, `enrolment_price`,
 `enrolment_discount`, overdue state, refunds, transfers and pauses hang off the enrolment ids and are
 not touched; restricted tables are not read), class places, attendance, make-up credits and withheld
