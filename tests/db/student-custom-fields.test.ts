@@ -298,7 +298,7 @@ describe("student.custom_fields: values", () => {
       { pick: "merged", choices: { custom_fields: "merged" }, both: "m", taken: ["custom_fields"] },
       { pick: "kept", choices: { custom_fields: "kept" }, both: "k", taken: [] },
       { pick: "nothing", choices: {}, both: "k", taken: [] },
-    ])("picking $pick: a value only one record has stays, also of a removed field; a value both have follows the pick", async ({ choices, both, taken }) => {
+    ])("picking $pick: a value only one record has stays, also of a removed field; a value both have follows the pick, but never in a removed field", async ({ choices, both, taken }) => {
       await rolledBack(async (tx) => {
         const f = {} as Record<"live" | "liveK" | "liveM" | "old" | "oldK" | "oldM", { id: string; key: string }>;
         for (const name of ["live", "liveK", "liveM", "old", "oldK", "oldM"] as const) f[name] = await field(tx, { label: name });
@@ -313,7 +313,7 @@ describe("student.custom_fields: values", () => {
           [f.live.key]: both,
           [f.liveK.key]: "k",
           [f.liveM.key]: "m",
-          [f.old.key]: both,
+          [f.old.key]: "k", // not shown before the merge, so the kept record's value is never replaced
           [f.oldK.key]: "k",
           [f.oldM.key]: "m",
         });
@@ -421,7 +421,7 @@ describe("rollback of 0178", () => {
       await owner.begin(async (tx) => {
         const state = async () =>
           seen.push({
-            ...(await tx.unsafe(`select md5(prosrc) as body, prosrc like '%s.custom_fields || m.custom_fields%' as combines, prosecdef as definer,
+            ...(await tx.unsafe(`select md5(prosrc) as body, prosrc like '%m.custom_fields || s.custom_fields%' as combines, prosecdef as definer,
                                         proconfig::text as config, proacl::text as acl
                                    from pg_proc where oid = 'public.app_merge_students(uuid, uuid, integer, integer, jsonb)'::regprocedure`))[0],
           });

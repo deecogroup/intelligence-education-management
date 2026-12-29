@@ -8457,10 +8457,11 @@ A later replacement must carry the "0179" lines.
 | The value is on | Result |
 |---|---|
 | one of the two records | kept, whatever was picked |
-| both records | the value of the picked record; the kept record's when nothing was picked |
+| both records, field in use | the value of the picked record; the kept record's when nothing was picked |
+| both records, removed field | the kept record's, whatever was picked |
 
-- Removed fields follow the same rule, so no field that held a value ends up empty. The side-by-side view lists
-  only fields in use; a removed field that both records filled follows the pick without being shown.
+- The side-by-side view lists only fields in use and a merge cannot be undone, so the pick never replaces a value
+  of a removed field. No field that held a value ends up empty.
 - The merged record keeps its own values. Its row is final.
 - `fields_from_merged` still names `custom_fields` only when the merged record was picked.
 

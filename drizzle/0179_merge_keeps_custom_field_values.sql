@@ -3,8 +3,9 @@
 --
 -- app_merge_students (0153) took the whole student.custom_fields object of the chosen record. The value
 -- of a field only the other record had was lost, including one in a removed field, which no screen shows.
--- Now a key only one record has is kept, and a key both have takes the chosen record's value (the kept
--- record's when nothing is chosen).
+-- Now a key only one record has is kept. A key both have takes the chosen record's value (the kept
+-- record's when nothing is chosen) while the field is in use; for a removed field the kept record's value
+-- always stays, because the side-by-side view does not show it and a merge cannot be undone.
 --
 -- The function is 0153's body with only the custom_fields assignment changed ("0179" comment); a later
 -- replacement must carry it. CREATE OR REPLACE keeps the owner and the grants (iem_app only). No table,
@@ -225,10 +226,16 @@ BEGIN
          phone = CASE WHEN 'phone' = ANY (v_fields) THEN m.phone ELSE s.phone END,
          message_recipient = CASE WHEN 'message_recipient' = ANY (v_fields) THEN m.message_recipient ELSE s.message_recipient END,
          portal_access = CASE WHEN 'portal_access' = ANY (v_fields) THEN m.portal_access ELSE s.portal_access END,
-         -- 0179: key by key, never the whole object. A key only one record has is kept; a key both have
-         -- takes the chosen record's value. Values of removed fields survive this way (ADR 0025).
-         custom_fields = CASE WHEN 'custom_fields' = ANY (v_fields) THEN s.custom_fields || m.custom_fields
-                              ELSE m.custom_fields || s.custom_fields END,
+         -- 0179: key by key, never the whole object. A key only one record has is kept. Where both have one
+         -- the kept record's stays, unless the merged record was chosen and the field is in use: a removed
+         -- field is not shown before the merge, so its value is never replaced (ADR 0025).
+         custom_fields = m.custom_fields || s.custom_fields
+           || CASE WHEN 'custom_fields' = ANY (v_fields)
+                   THEN (SELECT coalesce(jsonb_object_agg(d.key, m.custom_fields -> d.key), '{}'::jsonb)
+                           FROM public.custom_field_definition d
+                          WHERE d.tenant_id = v_tenant AND d.entity_type = 'student' AND d.status = 'active'
+                            AND m.custom_fields ? d.key)
+                   ELSE '{}'::jsonb END,
          status = v_status,
          leaving_reason = CASE WHEN v_status = 'left' THEN CASE WHEN v_status_from_merged THEN m.leaving_reason ELSE k.leaving_reason END END,
          leaving_note = CASE WHEN v_status = 'left' THEN CASE WHEN v_status_from_merged THEN m.leaving_note ELSE k.leaving_note END ELSE s.leaving_note END,
