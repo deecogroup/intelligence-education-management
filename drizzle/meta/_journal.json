@@ -992,6 +992,13 @@
     {
       "idx": 141,
       "version": "7",
+      "when": 1798960000000,
+      "tag": "0176_early_renewal_pause_lessons_left",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
       "when": 1799120000000,
       "tag": "0178_student_custom_fields",
       "breakpoints": true

@@ -9,7 +9,7 @@ import type { RequestContext } from "@/db/context";
 import { CUSTOM_FIELD_LIMITS, type StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { DOWN_0175, REAPPLY_0175, ROLLBACK_0175, UP_0175 } from "./rollback-0175";
+import { DOWN_0176, REAPPLY_0176, ROLLBACK_0176, UP_0176 } from "./rollback-0176";
 import { REAPPLY_0178, ROLLBACK_0178 } from "./rollback-0178";
 
 const [A, B] = SEED_TENANTS;
@@ -361,8 +361,8 @@ describe("rollback of 0178", () => {
     }
   });
 
-  it("chain: 0175's chain runs 0178 first and re-applies it last", () => {
-    expect(ROLLBACK_0175).toBe(`${ROLLBACK_0178}\n${DOWN_0175}`);
-    expect(REAPPLY_0175).toBe(`${UP_0175}\n${REAPPLY_0178}`);
+  it("chain: 0176's chain runs 0178 first and re-applies it last", () => {
+    expect(ROLLBACK_0176).toBe(`${ROLLBACK_0178}\n${DOWN_0176}`);
+    expect(REAPPLY_0176).toBe(`${UP_0176}\n${REAPPLY_0178}`);
   });
 });

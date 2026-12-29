@@ -3868,7 +3868,7 @@ during or after the pause exists but no such session is left. `no_class`: no suc
 42501 `pause_returns_role` (not a signed-in owner, branch manager or accountant), 22023
 `pause_returns_filter` (NULL date, from > to, window > 367 days, NULL branch id, > 1000 branches).
 
-**Month courses (AC2), TypeScript only.** Setting `pauses.extend_month_courses` (boolean, true,
+**Month courses (AC2), TypeScript** (since `0176` also SQL, for early renewal). Setting `pauses.extend_month_courses` (boolean, true,
 defaults row 137). Planned end of a month course = `start_date + month_count months - 1 day`, plus
 the paused days of active pauses when the setting is on. `enrolment.end_date` is not written by a
 pause (a stored end date from an import or a staff edit is shifted the same way for display).
@@ -8359,10 +8359,9 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 
 ### Migrated: custom student fields (issue #172, `drizzle/0178_student_custom_fields.sql`)
 
-Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 141 (`when` 1799120000000, after
-`0175_import_teachers_rooms_classes`), snapshot `0178_snapshot.json` chained after `0175_snapshot.json`. 0176 (#162)
-and 0177 (#159) are on other branches: whichever merges later is re-chained (idx, `prevId`, rollback chain in
-`tests/db`).
+Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
+`0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
+is on another branch: whichever merges later is re-chained (idx, `prevId`, rollback chain in `tests/db`).
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -8445,6 +8444,38 @@ Types: `src/features/student-fields/types.ts`; limits: `CUSTOM_FIELD_LIMITS` (`s
 Rollback `drizzle/down/0178_student_custom_fields.sql` refuses while a field or a `student_field.*` audit entry
 exists; `student.custom_fields` stays. The seed has no fields. In tests: `tests/db/rollback-0178.ts`.
 Tests: `tests/db/student-custom-fields.test.ts`.
+
+### Migrated: early renewal by the real end (issue #638, `drizzle/0176_early_renewal_pause_lessons_left.sql`)
+
+Journal idx 141, tag `0176_early_renewal_pause_lessons_left` (`when` 1798960000000, after
+`0175_import_teachers_rooms_classes`, idx 140; snapshot `0176_snapshot.json` chained after `0175_snapshot.json`,
+no table change). Defaults row 337, answered by the owner on 2026-12-27.
+
+- **Months:** `current_ends_on` = the stored end date, else start + months - 1 day, **plus the days of the
+  active pauses** when `pauses.extend_month_courses` is on: the rule of `plannedEndDate`, so the pause card and
+  the price agree. SQL reads the setting through `app_pause_extend_month_courses()` (internal).
+- **Sessions:** new tenant setting `promotions.early_renewal_sessions_left` (N, 1-50, no default), read by
+  `app_early_renewal_sessions_left()` (internal). With 1 to N lessons left (`app_enrolment_sessions_left`, the
+  number staff see) the course is open and `current_open_from` = `as_of`. `current_ends_on` (the pay-by day) is
+  the stored end date, else the day of the last of those lessons still to come (not cancelled, not marked, not
+  in a pause); fewer planned than left: the last planned one; none planned: `as_of`. N not set: as before.
+- **`current_open_from`** (new last column of `app_promotion_conditions` and its core; `condition_open_from` in
+  `app_renewal_offer_inputs`): NULL = open from `current_ends_on` minus the promotion's days; a day = open since
+  then, whatever those days are. `enrolment_discount_guard`, `quote.ts` and `renewals/offer.ts` apply the same
+  `coalesce`. A course open by its lessons is returned before one judged by days.
+- **Why a tenant setting, not a promotion field:** one number per center, no table change, and Center rules
+  draws its field from the registry. Until the owner has seen that field in the demo the key is in the `support`
+  group (on no screen, refused by `saveCenterRules`). Then: move it to `sales`, add
+  `centerRules.promotions.early_renewal_sessions_left.label` / `.help`; saves are audited as `setting.changed`.
+- **Not the same as `renewal_rule.sessions_left_threshold`:** that starts the renewal task per course and
+  branch; reusing it would switch the discount on wherever a renewal rule by lessons exists.
+- **Unchanged:** renewal tasks and reminder days still count from the end without pauses
+  (`RENEWAL_END_DATE_SQL`, `app_renewal_reminder_ends_on`). Recorded prices and lines are not written.
+
+No decision record: the business rule is in the defaults register and no pattern changes. Rollback restores the
+four functions, drops the two readers and never refuses. In tests `ROLLBACK_0176` / `REAPPLY_0176` are in
+`tests/db/rollback-0176.ts`; `ROLLBACK_0175` runs `ROLLBACK_0176` first and `REAPPLY_0175` re-applies it last.
+Tests: `tests/db/early-renewal-real-end.test.ts`.
 
 ### Migrated: import of teachers, rooms and classes (issue #177, `drizzle/0175_import_teachers_rooms_classes.sql`)
 
@@ -13017,7 +13048,7 @@ the service, the two forms and the price-section reason.
   the other kinds): no backfill.
 - `app_promotion_conditions(p_student_id uuid, p_as_of date DEFAULT NULL)` →
   `(branch_id, as_of, sibling_enrolment_id, sibling_student_id, current_enrolment_id,
-  current_ends_on)`, one row, `SECURITY DEFINER`. Owner, branch manager and sales (the roles that
+  current_ends_on, current_open_from)` (the last since `0176`), one row, `SECURITY DEFINER`. Owner, branch manager and sales (the roles that
   enrol), or the `system` actor (#128's job); anyone else 42501 `promotion_conditions_role`. A
   student the caller cannot see (another branch, another center): no row. `as_of` NULL = today in
   the tenant zone. Ids and a date only, never a name or an amount.
@@ -13197,7 +13228,8 @@ app_renewal_offer_inputs(p_enrolment_id uuid, p_as_of date DEFAULT NULL)    -- S
      offer_course_id, offer_course_name, list_price_vnd (NULL = cannot be priced),
      sibling_enrolment_id, sibling_student_id, condition_enrolment_id, condition_ends_on,
      promotions jsonb [{promotion_id, name, kind, discount_type, percent_bp, amount_vnd, combinable,
-                        valid_from, valid_to, usage_limit, times_used, renewal_window_days}]
+                        valid_from, valid_to, usage_limit, times_used, renewal_window_days}],
+     condition_open_from (0176)
 -- internal (no app EXECUTE):
 app_renewal_reminder_offsets() -> integer[]                    -- the setting, largest first; 22023 if invalid
 app_renewal_reminder_ends_on(p_enrolment_ids uuid[]) -> (enrolment_id, ends_on, estimated, sessions_left)

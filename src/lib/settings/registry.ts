@@ -921,8 +921,9 @@ export const TENANT_SETTINGS = {
    * Defaults row 137 (#123 AC2, rows 11, 117): a pause of a course sold by months moves its end
    * by the pause's length (paused days are not counted). Off: the course runs on its calendar
    * dates and paused days count as used. Courses sold by sessions are not affected (nothing is
-   * used while paused). Read by TypeScript only: the planned end date and the earned-tuition and
-   * refund rules (#124, #121), which must agree.
+   * used while paused). Read by TypeScript (the planned end date and the earned-tuition and refund
+   * rules, #124, #121) and by SQL (the early-renewal end date, app_pause_extend_month_courses, 0176,
+   * #638), which must agree.
    */
   "pauses.extend_month_courses": {
     kind: "boolean",
@@ -930,8 +931,8 @@ export const TENANT_SETTINGS = {
     defaultsRow: 137,
     scope: "center",
     managerVisible: true,
-    usedBy: [123],
-    db: null,
+    usedBy: [123, 638],
+    db: "sql",
     default: true,
   },
 
@@ -1121,6 +1122,28 @@ export const TENANT_SETTINGS = {
     max: 730,
     nullable: false,
     default: 180,
+  },
+
+  // ----- Early renewal by lessons left (#638; on no screen yet) --------------------------------------
+  /**
+   * Defaults row 337: a course sold by sessions gives early renewal once this many lessons or fewer are
+   * left (app_early_renewal_sessions_left, 0176); null = no early renewal by lessons left. In the support
+   * group, so on no screen, until the owner has seen the field in the demo: then it moves to the `sales`
+   * group with its label and help, and the owner sets it in Center rules (audited by saveCenterRules).
+   */
+  "promotions.early_renewal_sessions_left": {
+    kind: "integer",
+    unit: "count",
+    group: "support",
+    defaultsRow: 337,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [638],
+    db: "sql",
+    min: 1,
+    max: 50,
+    nullable: true,
+    default: null,
   },
 
   // ----- Heavy requests per signed-in user (#575, ADR 0021; support only, on no screen) ------------

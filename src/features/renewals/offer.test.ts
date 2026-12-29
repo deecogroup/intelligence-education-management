@@ -38,6 +38,7 @@ const inputs = (over: Partial<RenewalOfferInputs> = {}): RenewalOfferInputs => (
   siblingStudentId: null,
   conditionEnrolmentId: "e1",
   conditionEndsOn: "2026-12-26",
+  conditionOpenFrom: null,
   promotions: [early()],
   ...over,
 });
@@ -58,6 +59,11 @@ describe("renewalOffer (#128; defaults rows 340-341)", () => {
       offerTo: null,
       opensLater: false,
     });
+  });
+
+  it("open by the lessons left (#638): valid from today, although the promotion's days start later", () => {
+    const i = inputs({ asOf: "2026-12-01", conditionOpenFrom: "2026-12-01" });
+    expect(offer(i)).toMatchObject({ amountVnd: 4_850_000, offerFrom: "2026-12-01", offerTo: "2026-12-26", opensLater: false });
   });
 
   it("applies the early price inside the window: valid from today to the last day", () => {
