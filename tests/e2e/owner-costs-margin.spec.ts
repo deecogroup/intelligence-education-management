@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { CENTER_A, centerUrl } from "./center-url";
+import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
 import { auditMarker, clearSettings, deniedEntriesTagged, newEntries, putSetting, SEED, seedUser, withTeachingMarginLock } from "./db";
 import { signIn } from "./sign-in";
 import { contentLoaded } from "./loaded";
@@ -197,3 +197,54 @@ for (const role of ["hr", "sales", "teacher"] as const) {
     });
   });
 }
+
+// A refused role gets no series at all: the HTML holds no tile, chart, series name or table, so nothing can be shown as zero.
+for (const [role, listed] of [["hr", ["hr", "sales", "teacher"]], ["sales", ["hr", "sales", "teacher"]], ["teacher", ["teacher"]], ["accountant", []]] as const) {
+  test(`${role}: refused page holds no series, tile, chart or figure (setting ${JSON.stringify(listed)})`, async ({ page, baseURL }) => {
+    await withTeachingMarginLock(async () => {
+      await putSetting(A, KEY, [...listed]);
+      try {
+        await signIn(page, baseURL, CENTER_A.label, role);
+        await page.goto(url(baseURL));
+        await contentLoaded(page);
+        await expect(page.getByText(FORBIDDEN)).toHaveCount(1);
+        const html = await page.locator("main").innerHTML();
+        for (const w of ["costs-kpi-", "costs-chart-", "costs-cell-", "costs-courses", "costs-data", "Lãi gộp giảng dạy", "Hoa hồng", "Chi phí tin nhắn"]) expect(html, w).not.toContain(w);
+        await expect(page.getByTestId("overview-tab-costs")).toHaveCount(0);
+        await noOverflow(page);
+      } finally {
+        await clearSettings(A, [KEY]);
+      }
+    });
+  });
+}
+
+test("an admitted accountant: no overflow, only assigned branches", async ({ page, baseURL }) => {
+  await withTeachingMarginLock(async () => {
+    await putSetting(A, KEY, ["accountant"]);
+    try {
+      await signIn(page, baseURL, CENTER_A.label, "accountant");
+      await page.goto(url(baseURL));
+      await contentLoaded(page);
+      await expect(page.getByText(FORBIDDEN)).toHaveCount(0);
+      await noOverflow(page);
+      const user = seedUser(A, "accountant");
+      const others = A.branches.filter((b) => !user.branchIds.includes(b.id));
+      const html = await page.locator("main").innerHTML();
+      for (const b of others) expect(html).not.toContain(b.name);
+    } finally {
+      await clearSettings(A, [KEY]);
+    }
+  });
+});
+
+test("center B's owner opens their own costs page and sees nothing of center A", async ({ page, baseURL }) => {
+  await signIn(page, baseURL, CENTER_B.label, "owner");
+  await page.goto(centerUrl(baseURL, CENTER_B.label, "/staff/overview/costs"));
+  await contentLoaded(page);
+  await expect(page.getByText(FORBIDDEN)).toHaveCount(0);
+  await noOverflow(page);
+  const html = await page.locator("main").innerHTML();
+  for (const b of A.branches) expect(html).not.toContain(b.name);
+  expect(html).not.toContain(CENTER_A.name);
+});

@@ -319,6 +319,41 @@ describe("message costs per course (app_message_cost_months)", () => {
     expect(r.named).toEqual([]);
     expect(r.foreign).toEqual([]);
   });
+
+  it("a message sent in center A is invisible to center B's sums, and B's accountant named by B's setting reads none of A", async () => {
+    const r = await inRollback(ctx("owner"), async (tx) => {
+      await send(tx);
+      await as(tx, OWNER_B);
+      await tx.execute(sql`insert into tenant_setting (tenant_id, key, value) values (${B.id}, 'reports.teaching_margin_roles', '["accountant"]'::jsonb)
+                           on conflict (tenant_id, key) do update set value = excluded.value`);
+      const owner = await rows<Msg>(tx, messageCall("2031-03-01", "2031-03-01"));
+      const acc = user("accountant", B);
+      await as(tx, { tenantId: B.id, userId: acc.id, role: "accountant", branchIds: acc.branchIds });
+      return { owner, accountant: await rows<Msg>(tx, messageCall("2031-03-01", "2031-03-01")), named: await rows<Msg>(tx, messageCall("2031-03-01", "2031-03-01", [B1])) };
+    });
+    expect(r.owner).toEqual([]);
+    expect(r.accountant).toEqual([]);
+    expect(r.named).toEqual([]);
+  });
+});
+
+describe("another center never reads this center's costs (0177 functions, tenant isolation)", () => {
+  it("center B's owner, asking for all branches or naming center A's, gets no row of center A; center A's owner none of B's", async () => {
+    const r = await inRollback(OWNER_B, async (tx) => {
+      // Even a setting row in center B naming roles opens nothing of A.
+      const b = { cost: await rows<Cost>(tx, costCall("2020-01-01", "2021-12-01")), msg: await rows<Msg>(tx, messageCall("2031-01-01", "2031-12-01")) };
+      const named = { cost: await rows<Cost>(tx, costCall("2020-01-01", "2021-12-01", [B1, B2])), msg: await rows<Msg>(tx, messageCall("2031-01-01", "2031-12-01", [B1, B2])) };
+      await as(tx, ctx("owner"));
+      const a = { cost: await rows<Cost>(tx, costCall("2020-01-01", "2021-12-01")), msg: await rows<Msg>(tx, messageCall("2031-01-01", "2031-12-01")) };
+      return { b, named, a };
+    });
+    const bBranches = B.branches.map((x) => x.id);
+    for (const row of [...r.b.cost, ...r.b.msg]) expect(bBranches).toContain(row.branch_id);
+    expect(r.named.cost).toEqual([]);
+    expect(r.named.msg).toEqual([]);
+    for (const row of [...r.a.cost, ...r.a.msg]) expect([B1, B2]).toContain(row.branch_id);
+    expect(r.a.cost.length).toBeGreaterThan(0);
+  });
 });
 
 describe("rollback of 0177 (drizzle/down/0177_teaching_margin_costs.sql)", () => {

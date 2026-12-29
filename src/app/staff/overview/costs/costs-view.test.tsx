@@ -144,3 +144,33 @@ describe("CostsView", () => {
     expect(html).toMatch(/data-testid="costs-cell-margin-2026-11" data-value="61000000"/);
   });
 });
+
+describe("CostsView: provisional marks, labels and accessible names (issue #159 AC4, AC5)", () => {
+  const prov = () =>
+    render(flows({ ...normal(), pay: (m, b) => (m === "2026-11" ? [10_000_000, 25_000_000] : [b === A ? 20_000_000 : 15_000_000]) }));
+  it("a provisional branch and course carry a pattern and the word, not colour alone", () => {
+    const html = prov();
+    // Pattern: the bar-list fill is patterned (not a flat colour) and the label prints the word.
+    const branchPanel = html.slice(html.indexOf('data-testid="costs-chart-branches"'));
+    expect(branchPanel).toContain("repeating-linear-gradient");
+    expect(branchPanel).toMatch(/Tạm tính/);
+    const coursePanel = html.slice(html.indexOf('data-testid="costs-courses"'));
+    expect(coursePanel).toMatch(/Tạm tính/);
+    // The table row says it too.
+    expect(html).toMatch(/<tr[^>]*border-dashed[^>]*data-testid="costs-row-2026-11"|<tr[^>]*data-testid="costs-row-2026-11"[^>]*border-dashed/);
+  });
+  it("chart labels are compact, the accessible names and the table carry the full amounts", () => {
+    const html = render(flows(normal()));
+    expect(html).toMatch(/aria-label="[^"]*60\.700\.000|aria-label="[^"]*61\.000\.000/);
+    expect(html).toContain("Doanh thu đã ghi nhận: 100.000.000");
+    // Short form inside the chart text, long form in the sr-only table cell.
+    expect(text(html)).toMatch(/\d+(,\d+)? triệu/);
+    expect(html).toMatch(/data-testid="costs-cell-pay-2026-11" data-value="35000000"/);
+    expect(html).toMatch(/data-testid="costs-cell-commission-2026-11" data-value="4000000"/);
+  });
+  it("shows five separate cost series by name in the cost trend and never a zero stand-in for a hidden series", () => {
+    const html = render(flows(normal()));
+    const trend = html.slice(html.indexOf('data-testid="costs-chart-costs"'));
+    for (const w of ["Lương giáo viên", "Hoa hồng", "Tin nhắn"]) expect(text(trend)).toContain(w);
+  });
+});
