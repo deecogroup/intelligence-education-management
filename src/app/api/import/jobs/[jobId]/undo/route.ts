@@ -7,7 +7,9 @@ import { handleStaffRoute, isForbiddenError } from "@/lib/permissions";
 
 // Import undo (#31): GET says whether the job can be undone now and lists the records that block
 // it (used since the commit); POST undoes the whole job in one transaction, all or nothing.
-// Owner, branch manager and sales of the job's branch; others 403 (audited), hidden jobs 404.
+// Who may: the roles that may import the job's kind at its branch (ADR 0022 section 9): owner and branch
+// manager for every kind (payments: payments.record_roles too); sales for student, enrolment, syllabus and class files; HR for teacher files
+// only; the accountant for payment files. Any other role gets 403 (audited); a job of a kind the role may not use is hidden: 404.
 
 export function GET(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/undo">) {
   return handleStaffRoute(request, async () => {

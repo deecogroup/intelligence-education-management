@@ -31,6 +31,8 @@ const FIX_IN_CHECK: ReadonlySet<ErrorCode> = new Set([
   "import.mode_required",
   // Syllabus imports: skip rows or choose replace, then commit again.
   "import.too_many_lessons",
+  // Class imports (#177): choose the reason for the file's clashes or past-maximum classes, then commit again.
+  "import.reason_required",
 ]);
 /** Codes that may pass when simply tried again. */
 const RETRY: ReadonlySet<ErrorCode> = new Set([

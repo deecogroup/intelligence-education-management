@@ -320,7 +320,7 @@ test("AC5: undoing an enrolments import is refused once its enrolment has a paym
 test("AC6: the accountant sees the payments type only and the history of payment imports", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "accountant");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nhập học viên từ Excel");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nhập dữ liệu từ file");
   const step = page.getByRole("region", { name: "Bước 1: Tải file lên" });
   await step.getByLabel("Loại dữ liệu").click();
   await expect(page.getByRole("option")).toHaveText(["Lịch sử thanh toán (các khoản đã đóng)"]);
@@ -414,8 +414,13 @@ test("AC6: HR and teachers get 403 on the payments wizard page and upload; job r
     // The page itself shows the refusal, not the wizard.
     const p = await c.context.newPage();
     await p.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
-    await expect(p.getByText("Bạn không có quyền xem trang này")).toBeVisible();
-    await expect(p.getByLabel("File Excel hoặc CSV")).toHaveCount(0);
+    // HR opens the wizard for teacher files only (#177): it offers no payments kind.
+    if (role === "hr") {
+      await expect(p.getByLabel("Loại dữ liệu")).toHaveText("Giáo viên");
+    } else {
+      await expect(p.getByText("Bạn không có quyền xem trang này")).toBeVisible();
+      await expect(p.getByLabel("File Excel hoặc CSV")).toHaveCount(0);
+    }
     await c.context.close();
   }
   await accountant.context.close();

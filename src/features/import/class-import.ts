@@ -56,8 +56,11 @@ export function correctionsOf(rows: readonly Pick<StoredRow, "rowNumber" | "corr
   return out;
 }
 
-/** Runs every check against the records as they are now. Writes nothing. */
-async function checkClasses(deps: ImportDeps, ctx: PermissionContext, job: ImportJob, rows: readonly SheetRow[], corrections: ReadonlyMap<number, ImportCorrections>): Promise<ClassRun> {
+/** Rows staff (or the check) skipped: nothing is saved for them. */
+const skippedOf = (rows: readonly Pick<StoredRow, "rowNumber" | "action">[]): Set<number> => new Set(rows.filter((r) => r.action === "skip").map((r) => r.rowNumber));
+
+/** Runs every check against the records as they are now. Writes nothing. `skipped` rows take no room, teacher or student time, so nothing clashes with them. */
+async function checkClasses(deps: ImportDeps, ctx: PermissionContext, job: ImportJob, rows: readonly SheetRow[], corrections: ReadonlyMap<number, ImportCorrections>, skipped: ReadonlySet<number>): Promise<ClassRun> {
   const mapping = job.mapping!;
   const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
   // Values first, to know what to look up.
@@ -103,12 +106,12 @@ async function checkClasses(deps: ImportDeps, ctx: PermissionContext, job: Impor
   const checked = checkClassRows(rows, mapping, checkCtx);
 
   // The #100 clash checks: new classes with sessions (and their students), and students added to existing classes.
-  const planned = checked.flatMap((r) => (r.data.classPlan && !r.data.classPlan.scheduleLater ? [r.data.classPlan] : []));
-  const rosterOf = (code: string) => checked.flatMap((r) => (r.data.roster && r.data.roster.classCode.toLowerCase() === code.toLowerCase() && !r.data.roster.classId ? [r.data.roster] : []));
+  const planned = checked.flatMap((r) => (!skipped.has(r.rowNumber) && r.data.classPlan && !r.data.classPlan.scheduleLater ? [r.data.classPlan] : []));
+  const rosterOf = (code: string) => checked.flatMap((r) => (!skipped.has(r.rowNumber) && r.data.roster && r.data.roster.classCode.toLowerCase() === code.toLowerCase() && !r.data.roster.classId ? [r.data.roster] : []));
   const addTo = new Map<string, { code: string; classId: string; joinedOn: string; enrolmentIds: string[] }>();
   for (const r of checked) {
     const m = r.data.roster;
-    if (!m?.classId) continue;
+    if (!m?.classId || skipped.has(r.rowNumber)) continue;
     const cls = existing.get(m.classCode.toLowerCase())!;
     const e = addTo.get(cls.id) ?? { code: m.classCode, classId: cls.id, joinedOn: defaultJoinDate(today, cls.startDate), enrolmentIds: [] };
     e.enrolmentIds.push(m.enrolmentId);
@@ -120,7 +123,7 @@ async function checkClasses(deps: ImportDeps, ctx: PermissionContext, job: Impor
       planned: planned.map((plan) => ({ code: plan.code, plan, sessionsFrom: sessionsFromFor(plan.startDate, today), studentIds: rosterOf(plan.code).map((m) => m.studentId) })),
       existing: [...addTo.values()],
     });
-    rowsOut = applyClassFindings(checked, findings);
+    rowsOut = applyClassFindings(checked, findings, skipped);
   }
   return {
     rows: rowsOut,
@@ -138,10 +141,19 @@ export async function runClassCheck(
   job: ImportJob,
   rows: readonly SheetRow[],
 ): Promise<{ ok: true; summary: CheckSummary; notSaved: [] } | CheckFailure> {
-  const corrections = correctionsOf(await allRows(deps, ctx, job.id));
-  const run = await checkClasses(deps, ctx, job, rows, corrections);
-  await deps.repo.replaceRows(job, run.rows.map((r) => ({ ...toStoredRow(r), corrections: corrections.get(r.rowNumber) ?? null })));
-  const summary = summarizeClasses(run.rows);
+  const before = await allRows(deps, ctx, job.id);
+  const corrections = correctionsOf(before);
+  const run = await checkClasses(deps, ctx, job, rows, corrections, skippedOf(before));
+  // A new check keeps what staff chose: a row they skipped stays skipped (the check is run again after a class is skipped, to
+  // refresh the clashes between the file's classes), and a clash question they answered "import" stays answered while it is asked.
+  const old = new Map(before.map((r) => [r.rowNumber, r.action]));
+  const kept = run.rows.map((r) => {
+    const was = old.get(r.rowNumber);
+    const action = was === "skip" ? "skip" : r.action === null && was === "create" && r.actions.includes("create") ? "create" : r.action;
+    return action === r.action ? r : { ...r, action };
+  });
+  await deps.repo.replaceRows(job, kept.map((r) => ({ ...toStoredRow(r), corrections: corrections.get(r.rowNumber) ?? null })));
+  const summary = summarizeClasses(kept);
   if (!(await deps.repo.setJobChecked(ctx.tenantId, job.id, summary))) return { ok: false, status: 409, reason: "notEditable" };
   await deps.audit({
     action: "import.checked",
@@ -172,19 +184,38 @@ export async function chooseClassRow(
   row: StoredRow,
   input: { action: StoredRow["action"] & string; teacherId?: string; corrections?: Record<string, unknown> },
 ): Promise<RowActionResult | { ok: true; summary?: undefined }> {
-  if (input.corrections === undefined && input.teacherId === undefined) {
+  // Taking a skipped new class back: checked again with the fixes it had, because its clashes were left out while it was
+  // skipped, and its students (skipped with it) come back with it.
+  const takeBack = input.action === "create" && row.action === "skip" && row.data.classPlan !== undefined && input.corrections === undefined && input.teacherId === undefined;
+  if (takeBack && !rowView(row, ctx.branchIds, job.kind).actions.includes("create")) return { ok: false, status: 422, reason: "actionNotAllowed" };
+  if (!takeBack && input.corrections === undefined && input.teacherId === undefined) {
     if (!rowView(row, ctx.branchIds, job.kind).actions.includes(input.action as never)) return { ok: false, status: 422, reason: "actionNotAllowed" };
     await deps.repo.setRowAction(ctx.tenantId, job.id, row.rowNumber, input.action as never);
+    // Skipping a new class skips its students too (they have no class to join, and the save would refuse the file).
+    // A class that already exists only gets students: skipping its row skips that row alone.
+    if (input.action === "skip" && row.data.scheduleText !== undefined && !row.problems.some((p) => p.code === "classExists")) {
+      const file = await readJobFile(deps, job);
+      if (!file.ok) return { ok: false, status: 409, reason: file.reason };
+      const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
+      const groups = classGroups(file.rows, job.mapping!, today);
+      if (groups.get(row.rowNumber) === row.rowNumber) {
+        for (const other of await allRows(deps, ctx, job.id)) {
+          if (other.rowNumber !== row.rowNumber && groups.get(other.rowNumber) === row.rowNumber && other.action !== "skip") {
+            await deps.repo.setRowAction(ctx.tenantId, job.id, other.rowNumber, "skip");
+          }
+        }
+      }
+    }
     return { ok: true };
   }
   if (input.action === "link" || input.action === "fill") return { ok: false, status: 422, reason: "actionNotAllowed" };
-  const fixes: ImportCorrections = { ...(input.corrections as ImportCorrections | undefined) };
+  const fixes: ImportCorrections = { ...((takeBack ? (row.corrections ?? undefined) : input.corrections) as ImportCorrections | undefined) };
   if (input.teacherId !== undefined) {
     if (fixes.teacherId !== undefined && fixes.teacherId !== input.teacherId) return { ok: false, status: 422, reason: "corrections" };
     fixes.teacherId = input.teacherId;
   }
   // The teacher must be one of the candidates the server computed for the class (never a client-chosen id), and active.
-  if (fixes.teacherId !== undefined && !row.data.teacherCandidates?.some((c) => c.teacherId === fixes.teacherId && c.isActive)) {
+  if (!takeBack && fixes.teacherId !== undefined && !row.data.teacherCandidates?.some((c) => c.teacherId === fixes.teacherId && c.isActive)) {
     return { ok: false, status: 422, reason: "teacherNotCandidate" };
   }
   const file = await readJobFile(deps, job);
@@ -197,15 +228,18 @@ export async function chooseClassRow(
   const corrections = correctionsOf(prev);
   if (Object.keys(fixes).length > 0) corrections.set(row.rowNumber, fixes);
   else corrections.delete(row.rowNumber);
-  const run = await checkClasses(deps, ctx, job, file.rows, corrections);
+  // The class being chosen counts again in full; the other skipped rows stay out of the clash checks.
+  const skipped = new Set([...skippedOf(prev)].filter((n) => groups.get(n) !== row.rowNumber));
+  const run = await checkClasses(deps, ctx, job, file.rows, corrections, skipped);
   const fresh = run.rows.find((r) => r.rowNumber === row.rowNumber);
-  if (!fresh || !fresh.actions.includes(input.action as never)) return { ok: false, status: 422, reason: "actionNotAllowed" };
+  if (!fresh || (!takeBack && !fresh.actions.includes(input.action as never))) return { ok: false, status: 422, reason: "actionNotAllowed" };
   const before = new Map(prev.map((r) => [r.rowNumber, r]));
   const stored = run.rows.map((r) => {
     const old = before.get(r.rowNumber);
     const sameClass = groups.get(r.rowNumber) === row.rowNumber;
     let action = r.action;
-    if (r.rowNumber === row.rowNumber) action = input.action as never;
+    // A class taken back that now clashes keeps its open question (or error): staff have not seen it yet.
+    if (r.rowNumber === row.rowNumber) action = takeBack ? r.action : (input.action as never);
     else if (!sameClass && old?.action != null && r.actions.includes(old.action)) action = old.action;
     return { ...toStoredRow({ ...r, action }), corrections: corrections.get(r.rowNumber) ?? null };
   });
@@ -269,10 +303,11 @@ export async function commitClassImport(
   await deps.repo.lockTenantImports(ctx.tenantId);
   const file = await readJobFile(deps, job);
   if (!file.ok) return { ok: false, status: 409, reason: file.reason };
-  const fresh = await checkClasses(deps, ctx, job, file.rows, correctionsOf(stored));
+  const fresh = await checkClasses(deps, ctx, job, file.rows, correctionsOf(stored), skippedOf(stored));
   const freshByRow = new Map(fresh.rows.map((r) => [r.rowNumber, r]));
   if (freshByRow.size !== stored.length) return { ok: false, status: 409, reason: "checkChanged" };
-  for (const r of stored) {
+  // Skipped rows save nothing, so only the rows to import must read the same as in the check.
+  for (const r of toImport) {
     const now = freshByRow.get(r.rowNumber);
     if (!now || signature(now) !== signature(r)) return { ok: false, status: 409, reason: "checkChanged" };
   }
