@@ -103,6 +103,15 @@ describe("field management: owner only", () => {
         studentForm({ fullName: "Học Viên Đếm Giá Trị (Mẫu)", guardian: { fullName: "Phụ Huynh Đếm (Mẫu)", phone: "0100 999 078", relationship: "mother" }, customFields: { [form.find((f) => f.label === "Ghi chú riêng")!.id]: "xin chào" } }),
       );
       expect(created).toMatchObject({ ok: true });
+      // A duplicate with a value counts until it is merged into another record.
+      const twin = await createStudent(
+        { tx },
+        ctx("owner"),
+        studentForm({ fullName: "Học Viên Đếm Trùng (Mẫu)", guardian: { fullName: "Phụ Huynh Đếm Hai (Mẫu)", phone: "0100 999 079", relationship: "mother" }, customFields: { [form.find((f) => f.label === "Ghi chú riêng")!.id]: "trùng" } }),
+      );
+      if (!created.ok || !twin.ok) throw new Error("not created");
+      expect((await defOf(tx, note)).valueCount).toBe(2);
+      await tx.execute(sql`select * from app_merge_students(${created.data.id}::uuid, ${twin.data.id}::uuid, 1, 1, '{}'::jsonb)`);
       let def = await defOf(tx, note);
       expect(def).toMatchObject({ valueCount: 1, archivedAt: null, status: "active" });
       expect(await archiveStudentField(ownerDeps(tx), OWNER, { id: note, version: def.version })).toMatchObject({ ok: true });

@@ -143,7 +143,7 @@ export async function listStudentFields(deps: StudentFieldDeps, ctx: PermissionC
       asc(customFieldDefinition.createdAt),
       asc(customFieldDefinition.id),
     );
-  // How many students hold a value per field (the owner reads every student of the center).
+  // How many students hold a value per field, at every branch (the owner reads them all); a record merged into another is not a student.
   const counts = await valueCounts(deps.tx, ctx.tenantId);
   return rows.map((r) => toDefinition(r, counts.get(r.id) ?? 0));
 }
@@ -151,7 +151,7 @@ export async function listStudentFields(deps: StudentFieldDeps, ctx: PermissionC
 async function valueCounts(tx: Tx, tenantId: string): Promise<Map<string, number>> {
   const rows = (await tx.execute(sql`select d.id::text as id, count(s.id)::int as n
     from custom_field_definition d
-    left join student s on s.tenant_id = d.tenant_id and s.custom_fields ? d.key
+    left join student s on s.tenant_id = d.tenant_id and s.status <> 'merged' and s.custom_fields ? d.key
     where d.tenant_id = ${tenantId}::uuid and d.entity_type = 'student'
     group by d.id`)) as unknown as { id: string; n: number }[];
   return new Map(rows.map((r) => [r.id, r.n]));

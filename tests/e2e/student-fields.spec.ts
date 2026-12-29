@@ -180,6 +180,8 @@ test("sales fills the fields on the student form; the profile and the edit form 
     await signIn(page, baseURL, CENTER_B.label, "sales");
     await page.goto(url(baseURL, CENTER_B.label, "/staff/students/new"));
     const section = page.getByTestId("custom-fields-section");
+    // Visible, not only streamed into the page: the screenshot below would be blank.
+    await expect(section).toBeVisible();
     await expect(section.locator("legend")).toHaveText("Thông tin thêm");
     await expect(section.locator("label")).toHaveText(["Ca học ở trường* (bắt buộc)", "Tên gọi ở nhà", "Số anh chị em", "Ngày nhập học ở trường"]);
     await noOverflow(page);
