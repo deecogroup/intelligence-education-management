@@ -271,3 +271,40 @@ describe("replacement slot (#101)", () => {
     expect(next({ slots: [] })).toBeNull();
   });
 });
+
+describe("planSessions of a class imported while running (#177)", () => {
+  const slots = [{ weekday: 1, startTime: "18:00", endTime: "19:30", timeZone: "Asia/Ho_Chi_Minh" }];
+  it("walks from the save day and numbers after the lessons already held", () => {
+    // 2026-01-05 is a Monday; 3 lessons were held, the walk starts on 2026-01-19.
+    const plan = planSessions({
+      startDate: "2026-01-05",
+      from: "2026-01-19",
+      slots,
+      length: { unit: "sessions", count: 5 },
+      branchId: "b",
+      closures: [],
+      kept: { count: 3, lastStartsAt: new Date(0) },
+    });
+    expect(plan.sessions.map((s) => [s.sequenceNo, s.date])).toEqual([
+      [4, "2026-01-19"],
+      [5, "2026-01-26"],
+    ]);
+    expect(plan.total).toBe(5);
+  });
+  it("plans nothing when no lesson is left", () => {
+    const plan = planSessions({
+      startDate: "2026-01-05",
+      from: "2026-03-02",
+      slots,
+      length: { unit: "sessions", count: 3 },
+      branchId: "b",
+      closures: [],
+      kept: { count: 3, lastStartsAt: new Date(0) },
+    });
+    expect(plan.sessions).toEqual([]);
+  });
+  it("ignores a from date before the start date", () => {
+    const plan = planSessions({ startDate: "2026-01-05", from: "2025-12-01", slots, length: { unit: "sessions", count: 1 }, branchId: "b", closures: [] });
+    expect(plan.sessions[0].date).toBe("2026-01-05");
+  });
+});

@@ -174,7 +174,7 @@ describe("computeQuote", () => {
 
   describe("conditional kinds (#112)", () => {
     const SIB = { enrolmentId: "e-sib", studentId: "s-sib", studentName: "Em (mẫu)" };
-    const CUR = { enrolmentId: "e-cur", endsOn: "2030-06-30" };
+    const CUR = { enrolmentId: "e-cur", endsOn: "2030-06-30", openFrom: null };
     const cond = (over: Partial<QuoteConditions> = {}): QuoteConditions => ({ today: "2030-06-15", sibling: null, current: null, ...over });
     const q = (promotions: QuotePromotion[], selectedIds: string[], conditions: QuoteConditions) =>
       computeQuote({ listPriceVnd: 1_000_000, promotions, selectedIds, conditions, rounding: NEAREST });
@@ -223,9 +223,17 @@ describe("computeQuote", () => {
       expect(q([noWindow], [noWindow.promotionId], cond({ current: CUR })).ok).toBe(false);
     });
 
+    it("open by the lessons left (#638): met before the promotion's days, up to the last day", () => {
+      const e = promo({ kind: "early_renewal", renewalWindowDays: 10 });
+      const open = ok(q([e], [e.promotionId], cond({ today: "2030-06-01", current: { ...CUR, openFrom: "2030-06-01" } })));
+      expect(open.options[0].condition).toMatchObject({ endsOn: "2030-06-30", windowOpensOn: "2030-06-01" });
+      expect(open.lines[0].payBy).toBe("2030-06-30");
+      expect(q([e], [e.promotionId], cond({ today: "2030-07-01", current: { ...CUR, openFrom: "2030-06-01" } })).ok).toBe(false);
+    });
+
     it("window arithmetic crosses month and year ends", () => {
       const e = promo({ kind: "early_renewal", renewalWindowDays: 30 });
-      const r = ok(q([e], [e.promotionId], cond({ today: "2030-12-15", current: { enrolmentId: "e", endsOn: "2031-01-10" } })));
+      const r = ok(q([e], [e.promotionId], cond({ today: "2030-12-15", current: { enrolmentId: "e", endsOn: "2031-01-10", openFrom: null } })));
       expect(r.options[0].condition).toMatchObject({ windowOpensOn: "2030-12-11" });
     });
 

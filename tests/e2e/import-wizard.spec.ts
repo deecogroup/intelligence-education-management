@@ -385,7 +385,7 @@ test("the upload API answers 401 without a session", async ({ request, baseURL }
   expect(await res.json()).toEqual({ error: { code: "auth.unauthenticated" } });
 });
 
-test("roles that do not import cannot save a mapping or commit (403); another center cannot see the job (404)", async ({ browser, baseURL }) => {
+test("roles that do not import students cannot save a mapping or commit (403; HR 404); another center cannot see the job (404)", async ({ browser, baseURL }) => {
   const as = async (role: string, center: string = CENTER_A.label) => {
     const context = await browser.newContext();
     const headers = await apiHeaders(await context.newPage(), baseURL, role, center);
@@ -408,8 +408,10 @@ test("roles that do not import cannot save a mapping or commit (403); another ce
 
   for (const role of ["teacher", "hr", "accountant"]) {
     const other = await as(role);
-    expect((await put(other.headers)).status()).toBe(403);
-    expect((await commit(other.headers)).status()).toBe(403);
+    // HR imports teacher files (#177), so it passes the first gate; the database hides every other job from it.
+    const refused = role === "hr" ? 404 : 403;
+    expect((await put(other.headers)).status(), role).toBe(refused);
+    expect((await commit(other.headers)).status(), role).toBe(refused);
     await other.context.close();
   }
   const otherCenter = await as("owner", CENTER_B.label);

@@ -136,7 +136,13 @@ async function usedRoomIds(tx: Tx, tenantId: string, ids: string[]): Promise<Set
 export type RoomDeps = { tx: Tx; request?: AuditRequest };
 
 /** Adds a room at one of the user's branches (owner, or a branch manager of that branch). */
-export async function createRoom(deps: RoomDeps, ctx: PermissionContext, raw: unknown): Promise<Result<{ id: string }>> {
+export async function createRoom(
+  deps: RoomDeps,
+  ctx: PermissionContext,
+  raw: unknown,
+  /** Internal, never from a client: the rooms import that creates this row (#177, room.import_job_id; INSERT only, labelled by the job's own commit). */
+  internal: { importJobId?: string } = {},
+): Promise<Result<{ id: string }>> {
   authorize(ctx, "write", "rooms", null, entity());
   const parsed = roomInputSchema.safeParse(raw);
   if (!parsed.success) return fail("validation.invalid", { fields: fieldErrors(parsed.error) });
@@ -162,6 +168,7 @@ export async function createRoom(deps: RoomDeps, ctx: PermissionContext, raw: un
           name: input.name,
           capacity: input.capacity,
           equipmentNote: input.equipmentNote,
+          ...(internal.importJobId ? { importJobId: internal.importJobId } : {}),
         })
         .returning({ id: room.id });
       return row.id;

@@ -351,6 +351,11 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
+  it("pauses.extend_month_courses and promotions.early_renewal_sessions_left (0176)", async () => {
+    agree(await probe("pauses.extend_month_courses", [true, false, "true", 1, 0, null, [], {}], sql`select app_pause_extend_month_courses()`));
+    agree(await probe("promotions.early_renewal_sessions_left", [null, 1, 3, 50, 0, 51, -1, 2.5, "3", true, []], sql`select app_early_renewal_sessions_left()`));
+  });
+
   it("makeup.credit_for_excused, makeup.credit_valid_days and makeup.max_credits_held (0082)", async () => {
     agree(
       await probe(

@@ -161,11 +161,14 @@ describe("import check in the database", () => {
 
   it("refuses other roles and hides the job from other centers and branches", async () => {
     const { jobId } = await checkedJob(ctx("sales"));
-    for (const role of ["teacher", "hr", "accountant"] as const) {
+    for (const role of ["teacher", "accountant"] as const) {
       const c = ctx(role);
       // Refused by the permission map before the lookup (ForbiddenError: 403, audited by the route).
       await expect(run(c, (d) => runImportCheck(d, c, { jobId }))).rejects.toBeInstanceOf(ForbiddenError);
     }
+    // HR imports teacher files (#177): it passes the first check and the job of another kind is hidden from it (404).
+    const hr = ctx("hr");
+    expect(await run(hr, (d) => runImportCheck(d, hr, { jobId }))).toEqual({ ok: false, status: 404 });
     const branchOne = ctx("branch_manager");
     expect(await run(branchOne, (d) => runImportCheck(d, branchOne, { jobId }))).toEqual({ ok: false, status: 404 });
     const other = ctx("owner", B);
