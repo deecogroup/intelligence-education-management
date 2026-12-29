@@ -1,5 +1,5 @@
 // Reads the weekly schedule text of a class file (issue #177, ADR 0022 section 4), e.g.
-// "T2-T4 18:00-19:30" or "T2 18:00-19:30; T7 8:00-10:00". Pure, and strict: anything it cannot read
+// "T2, T4 18:00-19:30" or "T2 18:00-19:30; T7 8:00-10:00". Pure, and strict: anything it cannot read
 // with certainty is refused with a reason, never guessed. GUESS (no sample files yet): the formats
 // below come from common Vietnamese spreadsheets; revisit with real samples.
 //

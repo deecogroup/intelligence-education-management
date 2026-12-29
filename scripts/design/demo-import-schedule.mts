@@ -46,7 +46,7 @@ const COPY = {
   cTitle: "Kiểm tra file lớp học",
   unreadable: "Không đọc được lịch học",
   inFile: "Trong file",
-  unreadableWhy: "ngày học viết dạng khoảng hoặc có dấu gạch như “T2-T4” hay “T2 đến T6” nên hệ thống không tự đoán, hãy nhập các ngày học trong tuần. Hãy nhập các buổi trong tuần, hoặc bỏ qua lớp này, hoặc sửa file rồi tải lại.",
+  unreadableWhy: "Cách ghi như “T2-T4” hay “T2 đến T6” chưa rõ là từng ngày hay cả khoảng ngày, nên hệ thống không tự đoán. Hãy nhập các buổi trong tuần, hoặc bỏ qua lớp này, hoặc sửa file rồi tải lại.",
   typeSlots: "Nhập các buổi trong tuần",
   weekday: "Thứ",
   start: "Bắt đầu",
