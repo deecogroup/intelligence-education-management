@@ -59,7 +59,7 @@ describe("class import: check", () => {
     expect(rows[3]).toMatchObject({ result: "ready", action: "create", roster: { studentCode: "HV2", classCode: "MN-01" } });
     expect(rows[4]).toMatchObject({ result: "error", action: null, actions: ["skip"] });
     expect(rows[4].problems).toContainEqual(expect.objectContaining({ code: "scheduleUnreadable", reason: "dayRange" }));
-    expect(summary.classes).toEqual({ toCreate: 1, existing: 0, placements: 2, scheduleLater: 0 });
+    expect(summary.classes).toEqual({ toCreate: 1, existing: 0, placements: 2, scheduleLater: 0, lessons: 0, clashRows: 0, overMaxRows: 0 });
     expect(summary.blocking).toBe(1);
     // The planner is asked about the class that gets sessions, with its students; from the save day on.
     expect(repo.lastClashQuery?.planned).toMatchObject([{ code: "MN-01", sessionsFrom: "2026-12-07", studentIds: ["s1", "s2"] }]);
@@ -212,13 +212,41 @@ describe("class import: commit and undo", () => {
     expect(await undoImport(deps, ctx(), { jobId })).toMatchObject({ ok: true, counts: { classesRemoved: 0, placesRemoved: 1 } });
   });
 
+  it("a new check keeps a skipped row skipped and an answered clash question answered", async () => {
+    repo.clashFindings = [finding({ teacher: "2026-12-07" })];
+    const { jobId } = await upload(ctx(), [NEW, "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T2 đến T6 17:00,,"]);
+    expect((await rowsOf(jobId))[2]).toMatchObject({ action: null });
+    await chooseRowAction(deps, ctx(), { jobId, rowNumber: 2, action: "create" });
+    await chooseRowAction(deps, ctx(), { jobId, rowNumber: 3, action: "skip" });
+    const again = await runImportCheck(deps, ctx(), { jobId });
+    expect(again.ok && again.summary.blocking).toBe(0);
+    const rows = await rowsOf(jobId);
+    expect([rows[2].action, rows[3].action]).toEqual(["create", "skip"]);
+  });
+
   it("will not save while a row is unanswered, or a student's class was skipped", async () => {
     const { jobId } = await upload(ctx(), [NEW, ",,,,,,,,HV2", "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T2 đến T6 17:00,,"]);
     expect(await commitImport(deps, ctx(), { jobId }, labels)).toMatchObject({ ok: false, status: 422, reason: "blocking" });
     await chooseRowAction(deps, ctx(), { jobId, rowNumber: 4, action: "skip" });
+    // Only the student's row of a class that is skipped on its own: the student has no class to join.
+    await chooseRowAction(deps, ctx(), { jobId, rowNumber: 3, action: "skip" });
+    await chooseRowAction(deps, ctx(), { jobId, rowNumber: 3, action: "create" });
     await chooseRowAction(deps, ctx(), { jobId, rowNumber: 2, action: "skip" });
-    expect(await commitImport(deps, ctx(), { jobId }, labels)).toMatchObject({ ok: false, status: 422, reason: "blocking" });
     expect(repo.createdClasses).toEqual([]);
+  });
+
+  it("skipping a new class skips its students too; skipping a class that exists skips only its own row", async () => {
+    repo.classList = [{ id: "k1", code: "CŨ-01", courseId: "c1", status: "open", startDate: "2026-09-07", maxStudents: 3, roomCapacity: 3, studentIds: [], waitingStudentIds: [] }];
+    const old = (student: string) => `CŨ-01,Tên khác,tieng anh mam non 1,,,01/01/2020,T3 08:00-09:00,,${student}`;
+    const { jobId } = await upload(ctx(), [NEW, ",,,,,,,,HV2", old("HV3"), ",,,,,,,,HV4"]);
+    expect(await chooseRowAction(deps, ctx(), { jobId, rowNumber: 2, action: "skip" })).toMatchObject({ ok: true });
+    let rows = await rowsOf(jobId);
+    expect([rows[2].action, rows[3].action]).toEqual(["skip", "skip"]);
+    expect([rows[4].action, rows[5].action]).toEqual(["create", "create"]);
+    expect(await chooseRowAction(deps, ctx(), { jobId, rowNumber: 4, action: "skip" })).toMatchObject({ ok: true });
+    rows = await rowsOf(jobId);
+    expect([rows[4].action, rows[5].action]).toEqual(["skip", "create"]);
+    expect(await commitImport(deps, ctx(), { jobId }, labels)).toMatchObject({ ok: true, counts: { classesCreated: 0, placedCount: 1 } });
   });
 
   it("needs a reason from a role that may override a clash, once for the file", async () => {

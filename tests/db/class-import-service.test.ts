@@ -137,7 +137,7 @@ describe("classes import in the database", () => {
                (select count(*)::int from import_row where import_job_id = ${jobId} and status = 'undone') as rows`);
       return { jobId, summary, rows, done, cls, places, resultRows, audits, committed, preview, undone, after, length };
     });
-    expect(out.summary.classes).toEqual({ toCreate: 2, existing: 0, placements: 3, scheduleLater: 0 });
+    expect(out.summary.classes).toEqual({ toCreate: 2, existing: 0, placements: 3, scheduleLater: 0, lessons: expect.any(Number), clashRows: 0, overMaxRows: 0 });
     // A teacher's hours outside their availability are a warning, never a block.
     expect(out.rows[2]).toMatchObject({ result: "warning", action: "create", classPlan: { code: "NHAP-A", maxStudents: 12, scheduleLater: false } });
     expect(out.rows[2].problems.map((p) => p.code)).toEqual(["teacherUnavailable"]);

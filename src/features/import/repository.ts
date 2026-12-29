@@ -186,6 +186,8 @@ export type UsedRecord = {
   studentId: string | null;
   studentCode: string | null;
   studentFullName: string | null;
+  /** Teacher, room and class records (#177): the name to show (the teacher's name, the room's name, the class's code). */
+  recordName?: string | null;
   reason: UndoBlockReason;
 };
 
@@ -1573,12 +1575,22 @@ export class DbImportRepository implements ImportRepository {
           .where(and(eq(student.tenantId, tenantId), inArray(student.id, ids)))
       : [];
     const byId = new Map(names.map((n) => [n.id, n]));
+    // Teachers, rooms and classes (#177) are named so staff can find them; row-level security shows only what the caller may read.
+    const of = (kind: UsedRecord["recordKind"]) => [...new Set(rows.filter((r) => r.record_kind === kind).map((r) => r.record_id))];
+    const teacherIds = of("teacher");
+    const roomIds = of("room");
+    const classIds = of("class");
+    const recordNames = new Map<string, string>();
+    if (teacherIds.length) for (const t of await this.tx.select({ id: teacher.id, name: teacher.fullName }).from(teacher).where(and(eq(teacher.tenantId, tenantId), inArray(teacher.id, teacherIds)))) recordNames.set(t.id, t.name);
+    if (roomIds.length) for (const t of await this.tx.select({ id: room.id, name: room.name }).from(room).where(and(eq(room.tenantId, tenantId), inArray(room.id, roomIds)))) recordNames.set(t.id, t.name);
+    if (classIds.length) for (const t of await this.tx.select({ id: schoolClass.id, name: schoolClass.code }).from(schoolClass).where(and(eq(schoolClass.tenantId, tenantId), inArray(schoolClass.id, classIds)))) recordNames.set(t.id, t.name);
     return rows.map((r) => ({
       recordKind: r.record_kind,
       recordId: r.record_id,
       studentId: r.student_id,
       studentCode: r.student_id ? (byId.get(r.student_id)?.code ?? null) : null,
       studentFullName: r.student_id ? (byId.get(r.student_id)?.fullName ?? null) : null,
+      ...(r.record_kind === "teacher" || r.record_kind === "room" || r.record_kind === "class" ? { recordName: recordNames.get(r.record_id) ?? null } : {}),
       reason: r.reason,
     }));
   }

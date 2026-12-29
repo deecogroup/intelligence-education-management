@@ -138,10 +138,19 @@ export async function runClassCheck(
   job: ImportJob,
   rows: readonly SheetRow[],
 ): Promise<{ ok: true; summary: CheckSummary; notSaved: [] } | CheckFailure> {
-  const corrections = correctionsOf(await allRows(deps, ctx, job.id));
+  const before = await allRows(deps, ctx, job.id);
+  const corrections = correctionsOf(before);
   const run = await checkClasses(deps, ctx, job, rows, corrections);
-  await deps.repo.replaceRows(job, run.rows.map((r) => ({ ...toStoredRow(r), corrections: corrections.get(r.rowNumber) ?? null })));
-  const summary = summarizeClasses(run.rows);
+  // A new check keeps what staff chose: a row they skipped stays skipped (the check is run again after a class is skipped, to
+  // refresh the clashes between the file's classes), and a clash question they answered "import" stays answered while it is asked.
+  const old = new Map(before.map((r) => [r.rowNumber, r.action]));
+  const kept = run.rows.map((r) => {
+    const was = old.get(r.rowNumber);
+    const action = was === "skip" ? "skip" : r.action === null && was === "create" && r.actions.includes("create") ? "create" : r.action;
+    return action === r.action ? r : { ...r, action };
+  });
+  await deps.repo.replaceRows(job, kept.map((r) => ({ ...toStoredRow(r), corrections: corrections.get(r.rowNumber) ?? null })));
+  const summary = summarizeClasses(kept);
   if (!(await deps.repo.setJobChecked(ctx.tenantId, job.id, summary))) return { ok: false, status: 409, reason: "notEditable" };
   await deps.audit({
     action: "import.checked",
@@ -175,6 +184,21 @@ export async function chooseClassRow(
   if (input.corrections === undefined && input.teacherId === undefined) {
     if (!rowView(row, ctx.branchIds, job.kind).actions.includes(input.action as never)) return { ok: false, status: 422, reason: "actionNotAllowed" };
     await deps.repo.setRowAction(ctx.tenantId, job.id, row.rowNumber, input.action as never);
+    // Skipping a new class skips its students too (they have no class to join, and the save would refuse the file).
+    // A class that already exists only gets students: skipping its row skips that row alone.
+    if (input.action === "skip" && row.data.scheduleText !== undefined && !row.problems.some((p) => p.code === "classExists")) {
+      const file = await readJobFile(deps, job);
+      if (!file.ok) return { ok: false, status: 409, reason: file.reason };
+      const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
+      const groups = classGroups(file.rows, job.mapping!, today);
+      if (groups.get(row.rowNumber) === row.rowNumber) {
+        for (const other of await allRows(deps, ctx, job.id)) {
+          if (other.rowNumber !== row.rowNumber && groups.get(other.rowNumber) === row.rowNumber && other.action !== "skip") {
+            await deps.repo.setRowAction(ctx.tenantId, job.id, other.rowNumber, "skip");
+          }
+        }
+      }
+    }
     return { ok: true };
   }
   if (input.action === "link" || input.action === "fill") return { ok: false, status: 422, reason: "actionNotAllowed" };

@@ -28,7 +28,7 @@ export function GET(request: Request, { params }: RouteContext<"/api/import/jobs
         ),
       );
       const text = (p: Parameters<typeof describeProblem>[1]) =>
-        describeProblem((k, v) => t(k as never, v as never), p, (id) => names.get(id) ?? "—");
+        describeProblem((k, v) => t(k as never, v as never), p, (id) => names.get(id) ?? "—", result.kind);
       const bytes = writeXlsx([
         {
           name: t("check.errorFile.sheet"),

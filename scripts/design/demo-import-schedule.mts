@@ -1,5 +1,6 @@
-// Design-only pages for #177, in the clickable demo (ADR 0015): the import wizard with the new kinds "Giáo viên", "Phòng học" and
-// "Lớp học" (teachers, rooms, classes; ADR 0022). The real screens are NOT built yet: the owner approves these pages first. Static pages written
+// Illustration pages for #177, in the clickable demo (ADR 0015): the steps of the import wizard with the new kinds "Giáo viên", "Phòng học" and
+// "Lớp học" (teachers, rooms, classes; ADR 0022). The owner approved these pages and the real screens follow them (the app's first step
+// is captured at /staff/students/import); a static crawl cannot upload a file, so these pages show the later steps. Static pages written
 // under /design/177/ by build-demo.mts: no app code, no database, only generated, obviously fake sample data. The Vietnamese text is in
 // COPY and moves to messages/vi.json (`import.*`) when the owner approves. Look at every page at 375 px and at 1280 px.
 //
@@ -11,7 +12,7 @@ import { pathToFileURL } from "node:url";
 export const IMPORT_SCHEDULE_DEMO_DIR = "design/177";
 
 const COPY = {
-  strip: "Bản thiết kế đề xuất (#177), chưa có trong ứng dụng. Dữ liệu mẫu, không lưu.",
+  strip: "Minh họa các bước của màn hình nhập dữ liệu (#177). Dữ liệu mẫu, không lưu.",
   stripMenu: "Xem các màn hình khác",
   stripBack: "Về trang chọn vai trò",
   title: "Nhập dữ liệu từ file",

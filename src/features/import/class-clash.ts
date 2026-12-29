@@ -166,5 +166,12 @@ export function applyClassFindings(rows: readonly CheckedRow[], findings: readon
     }
   }
 
-  return rows.map((r) => (extra.has(r.rowNumber) ? finishRow(r.rowNumber, r.data, [...r.problems, ...extra.get(r.rowNumber)!]) : r));
+  // The lessons the save plans, for the confirm step (a class scheduled later has none).
+  const lessons = new Map(findings.map((f) => [f.code, f.sessions.length]));
+  const counted = rows.map((r) => {
+    const plan = r.data.classPlan;
+    const n = plan && !plan.scheduleLater ? lessons.get(plan.code.toLowerCase()) : undefined;
+    return n === undefined ? r : { ...r, data: { ...r.data, classPlan: { ...plan!, lessonCount: n } } };
+  });
+  return counted.map((r) => (extra.has(r.rowNumber) ? finishRow(r.rowNumber, r.data, [...r.problems, ...extra.get(r.rowNumber)!]) : r));
 }

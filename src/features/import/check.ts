@@ -194,6 +194,8 @@ export type ClassPlan = {
   priorSessionCount: number;
   /** Class and pattern only; no sessions (an unknown teacher or room, a clash, or staff's choice). */
   scheduleLater: boolean;
+  /** The lessons the save plans (set by the clash step from the same plan the save follows; absent for a class scheduled later). */
+  lessonCount?: number;
   /** The rows of the class, first row first. */
   rowNumbers: number[];
 };
@@ -572,7 +574,18 @@ export type CheckSummary = {
   /** Room and teacher imports only (#177): records the save would create, and teachers it would link. */
   places?: { toCreate: number; toLink: number };
   /** Class imports only (#177). */
-  classes?: { toCreate: number; existing: number; placements: number; scheduleLater: number };
+  classes?: {
+    toCreate: number;
+    existing: number;
+    placements: number;
+    scheduleLater: number;
+    /** Lessons the save would plan for the classes it creates (estimate: the save plans them again). */
+    lessons: number;
+    /** Rows the save would import that have a teacher or student clash: the save then needs one clash reason. */
+    clashRows: number;
+    /** Rows the save would import that are past a class maximum: the save then needs a capacity reason. */
+    overMaxRows: number;
+  };
 };
 
 /** What a payment import would save (#87). */

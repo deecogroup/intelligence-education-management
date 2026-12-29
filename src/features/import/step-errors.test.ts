@@ -19,7 +19,7 @@ describe("commit step errors (#70)", () => {
     expect(commitErrorView(409, body("import.check_changed"))).toEqual({ text: { code: "import.check_changed" }, recheck: true, final: false });
   });
 
-  it.each(["import.blocking", "import.nothing_to_import"] as const)("%s is fixed in step 3 without a new check", (code) => {
+  it.each(["import.blocking", "import.nothing_to_import", "import.reason_required"] as const)("%s is fixed in step 3 without a new check", (code) => {
     expect(commitErrorView(422, body(code))).toEqual({ text: { code }, recheck: false, final: false });
   });
 
@@ -92,5 +92,11 @@ describe("a malformed overdue setting (issue #267)", () => {
     expect(v.text).toMatchObject({ code: "import.overdue_setting_invalid" });
     expect(v.final).toBe(false);
     expect(v.recheck).toBe(false);
+  });
+});
+
+describe("class import reasons (#177)", () => {
+  it("a missing reason is chosen in the confirm step and the commit may be sent again", () => {
+    expect(commitErrorView(422, body("import.reason_required"))).toEqual({ text: { code: "import.reason_required" }, recheck: false, final: false });
   });
 });

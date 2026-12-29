@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -17,6 +17,7 @@ import { formatDate } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkErrorText, type StepErrorText } from "@/features/import/step-errors";
 import { ConfirmStep, ResultStep } from "./commit-step";
+import { ClassRow, RoomRow, TeacherRow, type ChooseBody } from "./schedule-rows";
 import { useImportErrorText } from "./use-error-text";
 
 type Filter = "problems" | "all";
@@ -69,7 +70,13 @@ export function CheckStep({
   const [notSaved, setNotSaved] = useState<ImportFieldKey[]>([]);
   const [phase, setPhase] = useState<"check" | "confirm" | "result">("check");
   const [counts, setCounts] = useState<CommitCounts | null>(null);
-  const [filter, setFilter] = useState<Filter>("problems");
+  // Teacher and room files are short and every row says what will happen, so they start on all rows (#177).
+  const [filter, setFilter] = useState<Filter>(kind === "teachers" || kind === "rooms" ? "all" : "problems");
+  // Classes (#177): after a class is skipped the clashes between the classes of the file are stale until the check runs again.
+  const [skippedClass, setSkippedClass] = useState(false);
+  // The filter a new check keeps (run() is created once, so it reads the current one from here).
+  const filterRef = useRef<Filter>(kind === "teachers" || kind === "rooms" ? "all" : "problems");
+  const [rowBusy, setRowBusy] = useState(false);
   const [rows, setRows] = useState<RowView[]>([]);
   const [nextAfter, setNextAfter] = useState<number | null>(null);
   const base = `/api/import/jobs/${encodeURIComponent(jobId)}`;
@@ -93,14 +100,12 @@ export function CheckStep({
       const body = (await res.json()) as { summary: CheckSummary; notSaved: ImportFieldKey[] };
       setSummary(body.summary);
       setNotSaved(body.notSaved);
-      await loadRows(filter, 0, false);
+      await loadRows(filterRef.current, 0, false);
     } catch (e) {
       fail(e);
     } finally {
       setRunning(false);
     }
-    // The filter is applied by its own handler; a re-run keeps the current one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, loadRows]);
 
   useEffect(() => {
@@ -111,11 +116,13 @@ export function CheckStep({
   function rerun() {
     setRunning(true);
     setFailed(null);
+    setSkippedClass(false);
     void run();
   }
 
   async function changeFilter(f: Filter) {
     setFilter(f);
+    filterRef.current = f;
     try {
       await loadRows(f, 0, false);
     } catch (e) {
@@ -123,16 +130,29 @@ export function CheckStep({
     }
   }
 
-  async function choose(rowNumber: number, action: RowAction) {
-    const res = await fetch(`${base}/rows/${rowNumber}`, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-    if (!res.ok) return fail(await failureOf(res));
-    setFailed(null);
-    setSummary(((await res.json()) as { summary: CheckSummary }).summary);
-    setRows((prev) => prev.map((r) => (r.rowNumber === rowNumber ? { ...r, action } : r)));
+  async function choose(rowNumber: number, body: ChooseBody) {
+    setRowBusy(true);
+    try {
+      const res = await fetch(`${base}/rows/${rowNumber}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) return fail(await failureOf(res));
+      setFailed(null);
+      setSummary(((await res.json()) as { summary: CheckSummary }).summary);
+      // Fixes to a class (slots, teacher, schedule later) check the whole file again, and a skipped class skips its students:
+      // read the rows again. A plain choice changes only its own row.
+      if (kind === "classes" || body.teacherId !== undefined) await loadRows(filter, 0, false);
+      else {
+        const teacherId = body.action === "link" ? (body.teacherId ?? null) : null;
+        setRows((prev) => prev.map((r) => (r.rowNumber === rowNumber ? { ...r, action: body.action, teacherId } : r)));
+      }
+    } catch (e) {
+      fail(e);
+    } finally {
+      setRowBusy(false);
+    }
   }
 
   const nameOfBranch = (id: string) => branchNames[id] ?? "—";
@@ -165,10 +185,19 @@ export function CheckStep({
   const enrolments = kind === "enrolments";
   const payments = kind === "payments";
   const syllabus = kind === "syllabus";
+  const teachers = kind === "teachers";
+  const rooms = kind === "rooms";
+  const classes = kind === "classes";
+  // Teacher, room and class files (#177) show cards with their own choices instead of the table.
+  const schedule = teachers || rooms || classes;
   const toImport =
     summary === null
       ? 0
-      : syllabus
+      : teachers || rooms
+        ? (summary.places?.toCreate ?? 0) + (summary.places?.toLink ?? 0)
+        : classes
+          ? (summary.classes?.toCreate ?? 0) + (summary.classes?.placements ?? 0)
+          : syllabus
         ? (summary.syllabus?.lessonsToCreate ?? 0)
         : payments
           ? (summary.payments?.toCreate ?? 0)
@@ -178,6 +207,29 @@ export function CheckStep({
   const nothingToImport = summary !== null && toImport === 0;
   const summaryItems: readonly (readonly [string, number | string])[] = !summary
     ? []
+    : teachers
+      ? [
+          ["teachersToCreate", summary.places?.toCreate ?? 0],
+          ["teachersToLink", summary.places?.toLink ?? 0],
+          ["skipped", summary.skipped],
+          ["errors", summary.blocking],
+        ]
+      : rooms
+        ? [
+            ["roomsToCreate", summary.places?.toCreate ?? 0],
+            ["skipped", summary.skipped],
+            ["errors", summary.blocking],
+          ]
+        : classes
+          ? [
+              ["classesToCreate", summary.classes?.toCreate ?? 0],
+              ["classesExisting", summary.classes?.existing ?? 0],
+              ["classesPlacements", summary.classes?.placements ?? 0],
+              ["classesLater", summary.classes?.scheduleLater ?? 0],
+              ["classesLessons", summary.classes?.lessons ?? 0],
+              ["skipped", summary.skipped],
+              ["errors", summary.blocking],
+            ]
     : syllabus
       ? [
           ["lessonsToCreate", summary.syllabus?.lessonsToCreate ?? 0],
@@ -249,7 +301,7 @@ export function CheckStep({
           <p className="text-sm">{t("check.counts", { ready: summary.ready, warning: summary.warning, error: summary.error, duplicate: summary.duplicate })}</p>
           <dl
             aria-label={t("check.summary.title")}
-            className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${payments ? "lg:grid-cols-4" : enrolments ? "lg:grid-cols-7" : syllabus ? "lg:grid-cols-5" : "lg:grid-cols-6"}`}
+            className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${payments || rooms ? "lg:grid-cols-4" : enrolments || classes ? "lg:grid-cols-7" : syllabus ? "lg:grid-cols-5" : teachers ? "lg:grid-cols-4" : "lg:grid-cols-6"}`}
           >
             {summaryItems.map(([key, value]) => (
               <div key={key} className="rounded-md border p-3" data-summary={key}>
@@ -275,6 +327,21 @@ export function CheckStep({
             </section>
           )}
 
+          {schedule && summary.blocking > 0 && (
+            <p role="alert" className="rounded-md border border-warning/40 p-3 text-sm" data-pending>
+              {t(teachers ? "check.teachers.pending" : "check.classes.pending", { count: summary.blocking })}
+            </p>
+          )}
+          {classes && skippedClass && (
+            <div role="status" className="flex flex-col gap-2 rounded-md border border-warning/40 p-3 text-sm" data-recheck>
+              <p className="font-medium">{t("check.classes.recheckTitle")}</p>
+              <p className="text-muted-foreground">{t("check.classes.recheckHint")}</p>
+              <Button type="button" variant="outline" className="self-start" onClick={rerun}>
+                {t("check.classes.recheck")}
+              </Button>
+            </div>
+          )}
+
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex flex-col gap-2 sm:w-64">
               <Label htmlFor={`${ids}-filter`}>{t("check.filter.label")}</Label>
@@ -295,84 +362,99 @@ export function CheckStep({
             </Button>
           </div>
 
+          {schedule ? (
+            <div role="table" aria-label={t("check.table.caption")} className="flex flex-col gap-2">
+              {rows.length === 0 && <p className="p-3 text-sm text-muted-foreground">{t("check.table.empty")}</p>}
+              {rows.map((r) =>
+                teachers ? (
+                  <TeacherRow key={r.rowNumber} row={r} kind="teachers" choose={choose} busy={rowBusy} branchName={nameOfBranch} />
+                ) : rooms ? (
+                  <RoomRow key={r.rowNumber} row={r} kind="rooms" choose={choose} busy={rowBusy} branchName={nameOfBranch} />
+                ) : (
+                  <ClassRow key={`${r.rowNumber}-${JSON.stringify(r.corrections ?? null)}`} row={r} kind="classes" choose={choose} busy={rowBusy} branchName={nameOfBranch} onSkippedClass={() => setSkippedClass(true)} />
+                ),
+              )}
+            </div>
+          ) : (
           <div role="table" aria-label={t("check.table.caption")} className="flex flex-col divide-y rounded-md border">
-            <div role="row" className={`hidden gap-3 bg-muted/50 p-3 text-xs font-medium sm:grid ${grid}`}>
-              {columns.map((h) => (
-                <span key={h} role="columnheader">{t(`check.table.${h}`)}</span>
+              <div role="row" className={`hidden gap-3 bg-muted/50 p-3 text-xs font-medium sm:grid ${grid}`}>
+                {columns.map((h) => (
+                  <span key={h} role="columnheader">{t(`check.table.${h}`)}</span>
+                ))}
+              </div>
+              {rows.length === 0 && <p className="p-3 text-sm text-muted-foreground">{t("check.table.empty")}</p>}
+              {rows.map((r) => (
+                <div
+                  key={r.rowNumber}
+                  role="row"
+                  data-row={r.rowNumber}
+                  className={`grid grid-cols-1 gap-2 p-3 text-sm sm:items-start sm:gap-3 ${grid}`}
+                >
+                  <span role="cell" className="font-medium tabular-nums">
+                    <span className="sm:hidden">{t("check.table.row")} </span>
+                    {r.rowNumber}
+                  </span>
+                  {syllabus ? (
+                    <span role="cell" className="tabular-nums">
+                      <span className="text-xs text-muted-foreground sm:hidden">{t("check.table.lessonNumber")} </span>
+                      {r.lessonNumber ?? "—"}
+                    </span>
+                  ) : (
+                    <span role="cell" className="break-words">
+                      {r.studentFullName ?? "—"}
+                      {(enrolments || payments) && r.studentCode ? <span className="block text-xs text-muted-foreground tabular-nums">{r.studentCode}</span> : null}
+                    </span>
+                  )}
+                  {syllabus ? (
+                    <span role="cell" className="break-words">{r.lessonTitle ?? "—"}</span>
+                  ) : payments ? (
+                    <span role="cell" className="break-words">
+                      {r.courseName ?? "—"}
+                      {r.paidOn || r.amountVnd ? (
+                        <span className="block text-xs text-muted-foreground tabular-nums">
+                          {[r.paidOn ? formatDate(r.paidOn) : null, r.amountVnd ? formatVnd(r.amountVnd) : null].filter(Boolean).join(" · ")}
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : enrolments ? (
+                    <span role="cell" className="break-words">{r.courseName ?? "—"}</span>
+                  ) : (
+                    <span role="cell" className="tabular-nums">{r.parentPhone ?? "—"}</span>
+                  )}
+                  <span role="cell">
+                    <Badge variant={RESULT_BADGE[r.result]}>{t(`check.result.${r.result}`)}</Badge>
+                  </span>
+                  <ul role="cell" className="flex list-disc flex-col gap-1 pl-4 break-words">
+                    {r.problems.map((p, i) => (
+                      <li key={i}>{describeProblem(text, p, nameOfBranch)}</li>
+                    ))}
+                  </ul>
+                  <span role="cell">
+                    <Select
+                      value={r.action ?? NO_ACTION}
+                      onValueChange={(v) => v !== NO_ACTION && void choose(r.rowNumber, { action: v as RowAction })}
+                    >
+                      <SelectTrigger aria-label={t("check.action.label", { row: r.rowNumber })}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {r.action === null && (
+                          <SelectItem value={NO_ACTION} disabled>
+                            {t("check.action.none")}
+                          </SelectItem>
+                        )}
+                        {r.actions.map((a) => (
+                          <SelectItem key={a} value={a}>
+                            {t(`check.action.${a}`)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </span>
+                </div>
               ))}
             </div>
-            {rows.length === 0 && <p className="p-3 text-sm text-muted-foreground">{t("check.table.empty")}</p>}
-            {rows.map((r) => (
-              <div
-                key={r.rowNumber}
-                role="row"
-                data-row={r.rowNumber}
-                className={`grid grid-cols-1 gap-2 p-3 text-sm sm:items-start sm:gap-3 ${grid}`}
-              >
-                <span role="cell" className="font-medium tabular-nums">
-                  <span className="sm:hidden">{t("check.table.row")} </span>
-                  {r.rowNumber}
-                </span>
-                {syllabus ? (
-                  <span role="cell" className="tabular-nums">
-                    <span className="text-xs text-muted-foreground sm:hidden">{t("check.table.lessonNumber")} </span>
-                    {r.lessonNumber ?? "—"}
-                  </span>
-                ) : (
-                  <span role="cell" className="break-words">
-                    {r.studentFullName ?? "—"}
-                    {(enrolments || payments) && r.studentCode ? <span className="block text-xs text-muted-foreground tabular-nums">{r.studentCode}</span> : null}
-                  </span>
-                )}
-                {syllabus ? (
-                  <span role="cell" className="break-words">{r.lessonTitle ?? "—"}</span>
-                ) : payments ? (
-                  <span role="cell" className="break-words">
-                    {r.courseName ?? "—"}
-                    {r.paidOn || r.amountVnd ? (
-                      <span className="block text-xs text-muted-foreground tabular-nums">
-                        {[r.paidOn ? formatDate(r.paidOn) : null, r.amountVnd ? formatVnd(r.amountVnd) : null].filter(Boolean).join(" · ")}
-                      </span>
-                    ) : null}
-                  </span>
-                ) : enrolments ? (
-                  <span role="cell" className="break-words">{r.courseName ?? "—"}</span>
-                ) : (
-                  <span role="cell" className="tabular-nums">{r.parentPhone ?? "—"}</span>
-                )}
-                <span role="cell">
-                  <Badge variant={RESULT_BADGE[r.result]}>{t(`check.result.${r.result}`)}</Badge>
-                </span>
-                <ul role="cell" className="flex list-disc flex-col gap-1 pl-4 break-words">
-                  {r.problems.map((p, i) => (
-                    <li key={i}>{describeProblem(text, p, nameOfBranch)}</li>
-                  ))}
-                </ul>
-                <span role="cell">
-                  <Select
-                    value={r.action ?? NO_ACTION}
-                    onValueChange={(v) => v !== NO_ACTION && void choose(r.rowNumber, v as RowAction)}
-                  >
-                    <SelectTrigger aria-label={t("check.action.label", { row: r.rowNumber })}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {r.action === null && (
-                        <SelectItem value={NO_ACTION} disabled>
-                          {t("check.action.none")}
-                        </SelectItem>
-                      )}
-                      {r.actions.map((a) => (
-                        <SelectItem key={a} value={a}>
-                          {t(`check.action.${a}`)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </span>
-              </div>
-            ))}
-          </div>
+          )}
           {nextAfter !== null && (
             <Button type="button" variant="outline" className="self-center" onClick={() => void loadRows(filter, nextAfter, true).catch(fail)}>
               {t("check.table.more")}

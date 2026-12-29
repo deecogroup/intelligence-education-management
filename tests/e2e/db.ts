@@ -324,6 +324,57 @@ export async function deleteTeachersNamed(t: SeedCenter, names: string[]): Promi
   });
 }
 
+/** Sets the phone and email of a teacher profile made by insertTeacher (#177; teacher_contact, removed with the profile). */
+export async function insertTeacherContact(t: SeedCenter, fullName: string, contact: { phone?: string | null; email?: string | null }): Promise<void> {
+  await asOwner(t, (tx) =>
+    tx.execute(sql`insert into teacher_contact (tenant_id, teacher_id, phone, email)
+      select ${t.id}, id, ${contact.phone ?? null}, ${contact.email ?? null} from teacher where tenant_id = ${t.id} and full_name = ${fullName}`),
+  );
+}
+
+/** What is stored for a teacher by name: the contact and the names of the branches they teach at (#177). */
+export async function teacherRecordOf(t: SeedCenter, fullName: string): Promise<{ phone: string | null; email: string | null; branches: string[]; count: number }> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(
+      sql`select tc.phone, tc.email, coalesce(array_agg(b.name order by b.name) filter (where b.name is not null), '{}') as branches
+          from teacher te
+          left join teacher_contact tc on tc.tenant_id = te.tenant_id and tc.teacher_id = te.id
+          left join teacher_branch tb on tb.tenant_id = te.tenant_id and tb.teacher_id = te.id
+          left join branch b on b.tenant_id = tb.tenant_id and b.id = tb.branch_id
+          where te.tenant_id = ${t.id} and te.full_name = ${fullName}
+          group by te.id, tc.phone, tc.email`,
+    )) as unknown as { phone: string | null; email: string | null; branches: string[] }[];
+    return { phone: rows[0]?.phone ?? null, email: rows[0]?.email ?? null, branches: rows[0]?.branches ?? [], count: rows.length };
+  });
+}
+
+/** The id of the room with this exact name (fixture lookup). */
+export async function roomIdNamed(t: SeedCenter, name: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(sql`select id::text from room where tenant_id = ${t.id} and name = ${name}`)) as unknown as { id: string }[];
+    if (rows.length !== 1) throw new Error(`expected one room named ${name}, found ${rows.length}`);
+    return rows[0].id;
+  });
+}
+
+/** Books a room for an hour on the given day (fixture: "something used the room since the import"; remove with deleteRoomBookings). */
+export async function insertRoomBooking(t: SeedCenter, input: { roomId: string; branchId: string; startsAt: string }): Promise<void> {
+  await asOwner(t, (tx) =>
+    tx.execute(sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, people_count, status)
+      values (${t.id}, ${input.branchId}, ${input.roomId}, ${input.startsAt}::timestamptz, ${input.startsAt}::timestamptz + interval '1 hour', 'meeting', 1, 'booked')`),
+  );
+}
+
+/** Removes the bookings of rooms with these exact names (fixture clean-up). */
+export async function deleteRoomBookings(t: SeedCenter, roomNames: string[]): Promise<void> {
+  if (roomNames.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove room bookings (see .env.example)");
+  await withRlsLifted(ownerUrl, ["room", "room_booking"], async (q) => {
+    for (const name of roomNames) await q`delete from room_booking where tenant_id = ${t.id} and room_id in (select id from room where tenant_id = ${t.id} and name = ${name})`;
+  });
+}
+
 /** Removes classes an end-to-end test created (exact codes; their patterns go with them). */
 export async function deleteClassesCoded(t: SeedCenter, codes: string[]): Promise<void> {
   if (codes.length === 0) return;

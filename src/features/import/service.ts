@@ -667,7 +667,7 @@ export async function getImportSummary(
   return { ok: true, summary: found.job.summary, notSaved: notSavedFields(found.job.mapping, found.job.kind) };
 }
 
-export type ErrorFileResult = { ok: true; headers: string[]; rows: { cells: string[]; problems: Problem[] }[] } | CheckFailure;
+export type ErrorFileResult = { ok: true; kind: ImportKind; headers: string[]; rows: { cells: string[]; problems: Problem[] }[] } | CheckFailure;
 
 /**
  * Rows for the error file (AC8): the original columns of every error and warning row, with
@@ -687,5 +687,5 @@ export async function errorFileRows(deps: ImportDeps, ctx: PermissionContext, in
     return problems.length ? [{ cells: [String(r.rowNumber), ...r.cells], problems }] : [];
   });
   await deps.audit({ action: "import.error_file_downloaded", jobId: job.id, branchId: job.branchId, metadata: { rows: rows.length } });
-  return { ok: true, headers: job.headers, rows };
+  return { ok: true, kind: job.kind, headers: job.headers, rows };
 }
