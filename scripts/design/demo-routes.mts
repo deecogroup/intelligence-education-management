@@ -193,7 +193,7 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 317, path: "/design/317/adjust-error", role: "owner", viewport: "desktop" },
   { issue: 317, path: "/design/317/pay-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-after", role: "owner", viewport: "phone" },
-  // #638 lessons-left field on Center rules (responsive; look at 375 px and 1280 px).
+  // #638 lessons-left field on Center rules (responsive; look at 375 px and 1280 px). The real field is built: /staff/settings/rules (in `seeds`, owner edits, branch manager read-only) shows it in "Tư vấn và bán hàng"; the design pages below stay as the before/after reference.
   { issue: 638, path: "/design/638/before", role: "owner", viewport: "desktop" },
   { issue: 638, path: "/design/638/after", role: "owner", viewport: "desktop" },
   { issue: 638, path: "/design/638/after-set", role: "owner", viewport: "desktop" },

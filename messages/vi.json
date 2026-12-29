@@ -3962,6 +3962,8 @@
     "storedInvalid": "Giá trị đã lưu không dùng được nên hệ thống đang dùng giá trị mặc định. Vui lòng nhập lại.",
     "currentDefault": "Mặc định: {value}",
     "noLimit": "Không giới hạn",
+    "notSet": "Chưa đặt",
+    "rangeWhole": "Số nguyên từ {min} đến {max}",
     "on": "Bật",
     "off": "Tắt",
     "useDefault": "Dùng mặc định",
@@ -3981,7 +3983,8 @@
       "hours": "giờ",
       "day_of_month": "ngày",
       "vnd": "₫",
-      "percent": "%"
+      "percent": "%",
+      "lessons": "buổi"
     },
     "days": {
       "limit": "Tối đa {maxItems} mốc, mỗi mốc từ {min} đến {max} ngày.",
@@ -4315,6 +4318,14 @@
       "report_people_roles": {
         "label": "Ai xem hoa hồng theo từng tư vấn viên trong báo cáo",
         "help": "Báo cáo Lương và hoa hồng có phần Theo tư vấn viên, cho thấy hoa hồng của từng tư vấn viên. Chủ trung tâm luôn xem được. Chọn thêm những vai trò được xem phần này ở chi nhánh của mình. Nhân sự, tư vấn viên và giáo viên không bao giờ xem được. Mỗi lần xem được ghi vào nhật ký thao tác."
+      }
+    },
+    "promotions": {
+      "early_renewal_sessions_left": {
+        "label": "Ưu đãi gia hạn sớm cho khóa học theo buổi: khi còn từ số buổi này trở xuống",
+        "help": "Ví dụ 3: học viên còn 3 buổi hoặc ít hơn (và còn ít nhất 1 buổi) được ưu đãi gia hạn sớm. Để trống thì khóa học theo buổi không có ưu đãi gia hạn sớm theo số buổi còn lại. Thay đổi chỉ ảnh hưởng đến giá tính sau đó.",
+        "placeholder": "Chưa đặt",
+        "error": "Giá trị phải là số nguyên từ 1 đến 50, hoặc để trống."
       }
     },
     "referrals": {

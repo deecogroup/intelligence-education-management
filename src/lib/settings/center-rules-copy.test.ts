@@ -29,6 +29,16 @@ describe("center rules copy", () => {
     expect(at(`${key}.help`)).toEqual(expect.stringMatching(/\S/));
   });
 
+  it.each(
+    SETTING_KEYS.filter((k) => {
+      const def = TENANT_SETTINGS[k];
+      return def.kind === "integer" && "blankIsUnset" in def && def.blankIsUnset === true;
+    }),
+  )("%s (blank is unset) has placeholder and error texts", (key) => {
+    expect(at(`${key}.placeholder`)).toEqual(expect.stringMatching(/\S/));
+    expect(at(`${key}.error`)).toEqual(expect.stringMatching(/\S/));
+  });
+
   it.each(SETTING_KEYS)("%s has option labels where it has options", (key) => {
     const def = TENANT_SETTINGS[key];
     if (def.kind !== "enum") return;

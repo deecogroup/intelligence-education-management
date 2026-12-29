@@ -424,11 +424,19 @@ function RuleField({
             <div className="flex items-center gap-2">
               <Input
                 id={inputId}
-                type="number"
+                // A number input reports "" for unreadable text such as "3-5", which would pass for
+                // "empty" (= not set) and clear the stored rule. A text input keeps what was typed,
+                // so the server refuses it and the approved error shows (#638).
+                type={def.blankIsUnset ? "text" : "number"}
                 inputMode="numeric"
-                step={1}
+                step={def.blankIsUnset ? undefined : 1}
                 className={`max-w-32 ${FOCUS_MARGIN}`}
                 disabled={disabled || draft === null}
+                placeholder={
+                  def.blankIsUnset
+                    ? t(`${rule.key}.placeholder` as never)
+                    : undefined
+                }
                 value={typeof draft === "string" ? draft : ""}
                 onChange={(e) => onChange(e.target.value)}
                 aria-describedby={described}
@@ -440,7 +448,7 @@ function RuleField({
                 </span>
               )}
             </div>
-            {def.nullable && (
+            {def.nullable && !def.blankIsUnset && (
               <label className="flex min-h-touch items-center gap-2 text-sm md:min-h-0">
                 <input
                   type="checkbox"
@@ -455,7 +463,9 @@ function RuleField({
               </label>
             )}
             <p className="text-xs text-muted-foreground">
-              {unitText
+              {def.blankIsUnset
+                ? t("rangeWhole", { min: def.min, max: def.max })
+                : unitText
                 ? t("rangeUnit", { min: formatIntegerValue(def, def.min), max: formatIntegerValue(def, def.max), unit: unitText })
                 : t("range", { min: def.min, max: def.max })}
             </p>
@@ -693,9 +703,11 @@ function RuleField({
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           {multi || !editable ? (
-            <span className="text-sm font-medium">{name}</span>
+            <span className="text-sm font-medium leading-relaxed">{name}</span>
           ) : (
-            <Label htmlFor={inputId}>{name}</Label>
+            <Label htmlFor={inputId} className="leading-relaxed">
+              {name}
+            </Label>
           )}
           {!rule.isDefault && (
             <Badge variant="outline">{t("badge.changed")}</Badge>
@@ -733,7 +745,14 @@ function RuleField({
         )}
         {editable && error && (
           <p id={errorId} role="alert" className="text-sm text-destructive">
-            {error === "conflict.stale" ? t("staleHint") : te(error as never)}
+            {error === "conflict.stale"
+              ? t("staleHint")
+              : def.kind === "integer" &&
+                  def.blankIsUnset &&
+                  (error === "settings.invalid_value" ||
+                    error === "settings.out_of_range")
+                ? t(`${rule.key}.error` as never)
+                : te(error as never)}
           </p>
         )}
         {(!rule.isDefault || rule.version !== null) && (

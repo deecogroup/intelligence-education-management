@@ -41,7 +41,8 @@ export function draftOf(rule: CenterRule): Draft {
   const v = rule.value;
   switch (def.kind) {
     case "integer":
-      return v === null ? null : String(v);
+      if (v === null) return def.blankIsUnset ? "" : null;
+      return String(v);
     case "minute_of_day":
       return minuteToTime(v as number);
     case "vnd":
@@ -65,6 +66,7 @@ export function wireOf(rule: CenterRule, draft: Draft): unknown {
     case "integer": {
       if (draft === null) return null;
       const text = String(draft).trim();
+      if (text === "" && def.blankIsUnset) return null;
       const n = Number(text);
       return text !== "" && Number.isFinite(n) ? n : text;
     }
@@ -102,7 +104,7 @@ export function formatValue(
 ): string {
   switch (def.kind) {
     case "integer": {
-      if (value === null) return t("noLimit");
+      if (value === null) return t(def.blankIsUnset ? "notSet" : "noLimit");
       const unit = def.unit === "count" ? "" : t(`units.${def.unit}`);
       const text = formatIntegerValue(def, value as number);
       return unit ? `${text} ${unit}` : text;
