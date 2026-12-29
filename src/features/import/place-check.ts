@@ -11,7 +11,7 @@
 import { normalizeVnPhone } from "@/lib/phone";
 import { cleanName, normalizeName, type CheckedRow, type CheckSummary, type Problem, type ProblemCode, type ProblemLevel, type RowAction, type RowData, type TeacherCandidate } from "./check";
 import type { ImportFieldKey } from "./fields";
-import type { ColumnMapping } from "./mapping";
+import { isCustomTarget, type ColumnMapping } from "./mapping";
 import type { SheetRow } from "./parse";
 
 export const MAX_ROOM_CAPACITY = 500;
@@ -23,7 +23,7 @@ function rawValues(row: SheetRow, mapping: ColumnMapping): Partial<Record<Import
   const raw: Partial<Record<ImportFieldKey, string>> = {};
   mapping.forEach((field, i) => {
     const v = row.cells[i]?.trim();
-    if (field && v) raw[field] = v;
+    if (field && !isCustomTarget(field) && v) raw[field] = v;
   });
   return raw;
 }

@@ -2,6 +2,8 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { branch, withTenant } from "@/db";
+import { studentFieldsEnabled } from "@/features/student-fields/flag";
+import { studentFormFields } from "@/features/student-fields/service";
 import { requireStaff } from "@/lib/auth";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope, listAllowedBranches } from "@/lib/permissions";
 import { StudentForm } from "../student-form";
@@ -29,18 +31,20 @@ async function NewStudent() {
     );
   }
   const writable = new Set(allowedBranchIdsFor(session, "write", "students"));
-  const [allowed, scope, names] = await Promise.all([
+  const [allowed, scope, names, customFields] = await Promise.all([
     listAllowedBranches(session),
     getBranchScope(),
     // Branch names are not restricted: used to name another branch's sibling or duplicate.
     withTenant(session.ctx, (tx) => tx.select({ id: branch.id, name: branch.name }).from(branch)),
+    // The center's own fields (#172), behind FEATURE_STUDENT_FIELDS.
+    studentFieldsEnabled() ? withTenant(session.ctx, (tx) => studentFormFields(tx)) : Promise.resolve([]),
   ]);
   const branches = allowed.filter((b) => writable.has(b.id));
   const defaultBranchId = scope.selected && writable.has(scope.selected) ? scope.selected : branches[0]?.id;
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       {heading}
-      <StudentForm branches={branches} defaultBranchId={defaultBranchId} branchNames={Object.fromEntries(names.map((b) => [b.id, b.name]))} />
+      <StudentForm branches={branches} defaultBranchId={defaultBranchId} branchNames={Object.fromEntries(names.map((b) => [b.id, b.name]))} customFields={customFields} />
     </div>
   );
 }

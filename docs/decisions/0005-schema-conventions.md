@@ -181,7 +181,8 @@ which conflicts with "roles are a tenant setting" in `CLAUDE.md`; see Consequenc
   `sort_order`), created with the first story that needs it (student details, slice A).
 - **Values** live in a `custom_fields jsonb NOT NULL DEFAULT '{}'` column on the entity
   (`student` first), keyed by definition `key`. The owning slice validates values with a zod
-  schema built from the definitions on every write. Retired fields keep their data.
+  schema built from the definitions on every write. Retired fields keep their data. Built for
+  students in `0025` (#172), where the database checks changed values too.
 - Custom fields are for display, filtering and export only. Anything that drives money,
   permissions, scheduling or messaging gets a real column.
 

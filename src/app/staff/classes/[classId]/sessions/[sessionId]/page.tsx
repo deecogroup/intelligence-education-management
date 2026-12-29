@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { withTenant } from "@/db";
 import { getAttendanceSheet } from "@/features/attendance/service";
+import { loadSheetExtras } from "@/features/student-fields/sheet-extras";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, formatTimeRange } from "@/lib/format/date";
 import { checkPageAccess } from "@/lib/permissions";
@@ -44,7 +45,12 @@ async function SessionAttendance({ params }: Pick<PageProps<"/staff/classes/[cla
   const classId = z.uuid().safeParse(p.classId);
   const sessionId = z.uuid().safeParse(p.sessionId);
   if (!classId.success || !sessionId.success) notFound();
-  const sheet = await withTenant(session.ctx, (tx) => getAttendanceSheet(tx, session, sessionId.data.toLowerCase()));
+  const data = await withTenant(session.ctx, async (tx) => {
+    const sheet = await getAttendanceSheet(tx, session, sessionId.data.toLowerCase());
+    // The center's own student fields this role may see (#172): office all, HR those marked for HR, a teacher those marked for teachers.
+    return { sheet, extras: sheet && sheet.session.classId === classId.data.toLowerCase() ? await loadSheetExtras(tx, sheet.session.id) : null };
+  });
+  const sheet = data.sheet;
   if (!sheet || sheet.session.classId !== classId.data.toLowerCase()) notFound();
   const s = sheet.session;
   return (
@@ -74,7 +80,7 @@ async function SessionAttendance({ params }: Pick<PageProps<"/staff/classes/[cla
           </Link>
         </Button>
       )}
-      <AttendanceSheetView sheet={sheet} />
+      <AttendanceSheetView sheet={sheet} extras={data.extras} />
     </div>
   );
 }

@@ -41,6 +41,7 @@ export function CheckStep({
   jobId,
   kind,
   course,
+  customFieldLabels = {},
   totalRows,
   branchNames,
   branchName,
@@ -51,6 +52,8 @@ export function CheckStep({
   kind: ImportKind;
   /** Syllabus imports (#91): the course whose syllabus the lessons go to. */
   course?: { id: string; name: string };
+  /** The center's own student fields by key, to name a problem of one (#172). */
+  customFieldLabels?: Record<string, string>;
   totalRows: number;
   branchNames: Record<string, string>;
   /** The job's branch, where the students will be saved. */
@@ -345,7 +348,7 @@ export function CheckStep({
                 </span>
                 <ul role="cell" className="flex list-disc flex-col gap-1 pl-4 break-words">
                   {r.problems.map((p, i) => (
-                    <li key={i}>{describeProblem(text, p, nameOfBranch)}</li>
+                    <li key={i}>{describeProblem(text, p, nameOfBranch, (key) => customFieldLabels[key] ?? null)}</li>
                   ))}
                 </ul>
                 <span role="cell">

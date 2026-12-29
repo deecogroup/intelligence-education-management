@@ -5,12 +5,14 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toaster";
 import type { ImportKind } from "@/db/schema";
 import { fieldsFor, type ImportFieldKey } from "@/features/import/fields";
-import type { ColumnMapping } from "@/features/import/mapping";
+import { customKeyOf, isCustomTarget, type ColumnMapping, type CustomTarget } from "@/features/import/mapping";
+import type { StudentFormField } from "@/features/student-fields/types";
 import type { Preview } from "@/features/import/parse";
 import { appErrorOf } from "@/lib/errors";
 import { CheckStep } from "./check-step";
@@ -24,6 +26,8 @@ type Uploaded = {
   preview: Preview;
   mapping: ColumnMapping;
   mappingSource: "saved" | "suggested";
+  /** The center's own student fields a column can be mapped to as `custom:<key>` (#172); [] for other kinds or flag off. */
+  customFields?: StudentFormField[];
   /** Syllabus imports (#91): the course chosen at upload (kept on the client for the texts). */
   course?: Course;
 };
@@ -212,6 +216,7 @@ export function ImportWizard({
         jobId={uploaded.jobId}
         kind={uploaded.kind}
         course={uploaded.course}
+        customFieldLabels={Object.fromEntries((uploaded.customFields ?? []).map((f) => [f.key, f.label]))}
         totalRows={uploaded.preview.totalRows}
         branchNames={branchNames}
         branchName={kindBranches.find((b) => b.id === branchId)?.name ?? branchNames[branchId] ?? "—"}
@@ -227,6 +232,13 @@ export function ImportWizard({
 
   const { preview } = uploaded;
   const shown = preview.rows.length;
+  const customFields = uploaded.customFields ?? [];
+  const customOf = (m: ColumnMapping[number]) => (isCustomTarget(m) ? customFields.find((f) => f.key === customKeyOf(m)) : undefined);
+  const builtin = fieldsFor(uploaded.kind).map((f) => (
+    <SelectItem key={f.key} value={f.key}>
+      {t(`fields.${f.key}`)}{f.required ? ` (${t("map.required")})` : ""}
+    </SelectItem>
+  ));
   return (
     <section aria-labelledby={`${ids}-map`} className="flex flex-col gap-4">
       <h2 id={`${ids}-map`} className="text-lg font-medium">{t("steps.map")}</h2>
@@ -238,6 +250,7 @@ export function ImportWizard({
       <p className="text-sm text-muted-foreground">
         {t("map.intro")} {uploaded.mappingSource === "saved" ? t("map.saved") : t("map.suggested")}
       </p>
+      {customFields.length > 0 && <p className="text-sm text-muted-foreground">{t("map.customIntro")}</p>}
       {(uploaded.kind === "enrolments" || uploaded.kind === "payments") && <p className="text-sm text-muted-foreground">{t("map.studentKeyHint")}</p>}
       {uploaded.kind === "payments" && <p className="text-sm text-muted-foreground">{t("map.paymentHint")}</p>}
 
@@ -252,11 +265,12 @@ export function ImportWizard({
               <span className="text-xs">{t("map.sample")}: </span>
               {preview.rows.find((r) => r[i])?.[i] ?? "—"}
             </div>
+            <div className="flex flex-col gap-1.5">
             <Select
               value={mapping[i] ?? IGNORE}
               onValueChange={(value) => {
                 const next = [...mapping];
-                next[i] = value === IGNORE ? null : (value as ImportFieldKey);
+                next[i] = value === IGNORE ? null : (value as ImportFieldKey | CustomTarget);
                 setMapping(next);
               }}
             >
@@ -265,13 +279,33 @@ export function ImportWizard({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={IGNORE}>{t("map.ignore")}</SelectItem>
-                {fieldsFor(uploaded.kind).map((f) => (
-                  <SelectItem key={f.key} value={f.key}>
-                    {t(`fields.${f.key}`)}{f.required ? ` (${t("map.required")})` : ""}
-                  </SelectItem>
-                ))}
+                {customFields.length > 0 ? (
+                  <SelectGroup>
+                    <SelectLabel>{t("map.groupBuiltin")}</SelectLabel>
+                    {builtin}
+                  </SelectGroup>
+                ) : (
+                  builtin
+                )}
+                {customFields.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>{t("map.groupCustom")}</SelectLabel>
+                    {customFields.map((f) => (
+                      <SelectItem key={f.key} value={`custom:${f.key}`}>
+                        {f.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
               </SelectContent>
             </Select>
+            {customOf(mapping[i] ?? null) && (
+              <div className="flex flex-wrap items-center gap-2" data-testid="custom-target-note">
+                <Badge variant="success">{t("map.customTag")}</Badge>
+                {customOf(mapping[i] ?? null)?.type === "list" && <span className="text-xs text-muted-foreground">{t("map.listMatchHint")}</span>}
+              </div>
+            )}
+            </div>
           </li>
         ))}
       </ul>

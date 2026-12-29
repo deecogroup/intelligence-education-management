@@ -148,7 +148,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `refundAmount` | Số tiền hoàn | Số tiền trả lại | Money paid back in a refund. |
 | `refundMethod` | Hình thức hoàn học phí | Hình thức hoàn tiền | |
 | `refundPaidOn` | Ngày hoàn học phí | Ngày hoàn tiền | Date the money went back. |
-| `customField` | Trường tùy chỉnh | | |
+| `customField` | Thông tin thêm của học viên | Trường tùy chỉnh | Menu entry and page title of the center's own student fields (#172). "Trường" alone also means school, so the name says "thông tin" and never "trường". Short form in lists and import: "Thông tin thêm". A single item is still "trường" in running text ("Gỡ trường"). |
+| `customFieldRemove` | Gỡ trường | Xóa trường, Ngừng dùng | Owner removes one of the center's own student fields (#172). Values stay on the students, hidden everywhere. Never "xóa". Error texts say "gỡ một trường". Needs the ux-content check. |
+| `customFieldRestore` | Dùng lại trường | Khôi phục, Hoàn tác | Puts a removed field back with its values (#172). Needs the ux-content check. |
+| `customFieldVisibleTeachers` / `customFieldVisibleHr` | Giáo viên xem được / Nhân sự xem được | Hiện cho giáo viên | The two switches per field (#172, both off by default). Needs the ux-content check. |
 | `consent` | Xác nhận đồng ý | Chấp thuận | Parental consent. |
 | `consentNotRecorded` | Chưa có xác nhận đồng ý | | |
 | `consentWithdraw` | Rút lại đồng ý | Hủy đồng ý, Thu hồi, Từ chối (after the first answer) | Taking back a consent that was given (issue #175). Button and decision label. Never "xóa" (the record stays). |

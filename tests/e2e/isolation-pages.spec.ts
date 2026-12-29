@@ -129,6 +129,8 @@ const PAGE_PERMISSIONS: Record<string, SectionPermission | "per-section"> = {
   "/staff/settings/users": { action: "read", resource: "users" },
   // Alerts (issue #161, behind FEATURE_OWNER_ALERTS): the owner only (write owner_alerts, also for the accountant who may see alerts); everyone else is refused and it is audited.
   "/staff/settings/alerts": { action: "write", resource: "owner_alerts" },
+  // Thông tin thêm của học viên (issue #172, behind FEATURE_STUDENT_FIELDS): the owner only (write student_fields).
+  "/staff/settings/student-fields": { action: "write", resource: "student_fields" },
   // Commission rules (issue #151): owner, branch managers and accountants; sales only when the center allows it
   // (off in the seed, so they are refused here too: see SALES_REFUSED below); HR and teachers are refused.
   "/staff/settings/commission-rules": { action: "read", resource: "commission_rules" },

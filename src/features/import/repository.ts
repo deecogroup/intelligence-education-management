@@ -49,12 +49,14 @@ import { getTenantSettings } from "@/lib/settings";
 import { createTeacher } from "@/features/teachers/service";
 import type { TeacherContactMatch, TeacherDirectoryEntry } from "./place-check";
 import { findingFromReports, type ClassFinding } from "./class-clash";
-import { type ImportKind, type LeadLostReason, type LeadStage, type LeavingReason, type PaymentMethod, type SyllabusImportMode } from "@/db/schema";
+import { type CustomFieldValue, type CustomFieldValues, type ImportKind, type LeadLostReason, type LeadStage, type LeavingReason, type PaymentMethod, type SyllabusImportMode } from "@/db/schema";
 import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
 import type { CheckSummary, ClassPlan, EnrolmentStatusValue, ExistingMatch, Problem, RowAction, RowData, StudentStatusValue } from "./check";
 import type { ActiveCourse, BranchStudent } from "./enrolment-check";
 import type { PaymentEnrolment, RecordedPayment } from "./payment-check";
-import type { ColumnMapping } from "./mapping";
+import { customKeyOf, customTarget, isCustomTarget, type ColumnMapping, type CustomTarget } from "./mapping";
+import { customFieldsPatch, studentFormFields } from "@/features/student-fields/service";
+import type { StudentFormField } from "@/features/student-fields/types";
 
 // Persistence for import jobs and saved column mappings (tables import_job and
 // import_mapping, schema v2 #25). The database repository is built per request from a
@@ -260,9 +262,14 @@ export type NewImportedStudent = {
   level: string | null;
   learningGoal: string | null;
   phone: string | null;
+  /** The center's own fields by key, checked at the commit against the fields in use (#172). */
+  customFields?: Record<string, CustomFieldValue>;
 };
 
 export type FillValues = Partial<Record<ImportFillableField, string>>;
+
+/** What a fill or an undo names: a student column, or `custom:<key>` for one of the center's own fields (#172). */
+export type FilledField = ImportFillableField | CustomTarget;
 
 /** One row's outcome, written to import_row after the commit (the undo trail, #31). */
 export type RowOutcome = {
@@ -428,9 +435,12 @@ export interface ImportRepository {
   linkGuardians(tenantId: string, links: { studentId: string; guardianId: string }[]): Promise<void>;
   /**
    * Fills the existing student's empty fields with these values (never overwrites). Returns the
-   * fields filled, or null when the student is not visible to the caller.
+   * fields filled, or null when the student is not visible to the caller. `customFields` (by key) fills the center's
+   * own fields the student has no value for; they come back as `custom:<key>` (#172).
    */
-  fillStudent(tenantId: string, studentId: string, values: FillValues): Promise<ImportFillableField[] | null>;
+  fillStudent(tenantId: string, studentId: string, values: FillValues, customFields?: Record<string, CustomFieldValue>): Promise<FilledField[] | null>;
+  /** The center's own student fields in use (#172), read as the caller. */
+  studentFormFields(): Promise<StudentFormField[]>;
   writeRowOutcomes(tenantId: string, jobId: string, outcomes: RowOutcome[]): Promise<void>;
   /** Stores the summary with the commit counts (the job stays committed). */
   setCommitSummary(tenantId: string, jobId: string, summary: JobSummary): Promise<void>;
@@ -484,7 +494,7 @@ export interface ImportRepository {
   deleteJobStudents(tenantId: string, jobId: string): Promise<number>;
   /** Guardians the job created that no student links to any more. */
   deleteJobGuardians(tenantId: string, jobId: string): Promise<number>;
-  clearStudentFields(tenantId: string, studentId: string, fields: ImportFillableField[]): Promise<boolean>;
+  clearStudentFields(tenantId: string, studentId: string, fields: FilledField[]): Promise<boolean>;
   markRowsUndone(tenantId: string, jobId: string): Promise<number>;
   setUndoSummary(tenantId: string, jobId: string, summary: JobSummary): Promise<void>;
 
@@ -821,6 +831,11 @@ export class MemoryImportRepository implements ImportRepository {
 
   // Commit test double: created records are kept here for the test to read.
   students = new Map<string, NewImportedStudent & { id: string; branchId: string; importJobId: string | null }>();
+  /** The center's own student fields in use (#172). */
+  customFields: StudentFormField[] = [];
+  async studentFormFields() {
+    return this.customFields;
+  }
   guardians = new Map<string, { id: string; fullName: string; phone: string; email: string | null; importJobId?: string }>();
   links: { studentId: string; guardianId: string }[] = [];
   outcomes = new Map<string, RowOutcome[]>();
@@ -867,12 +882,15 @@ export class MemoryImportRepository implements ImportRepository {
   async linkGuardians(_t: string, links: { studentId: string; guardianId: string }[]) {
     this.links.push(...links);
   }
-  async fillStudent(_t: string, studentId: string, values: FillValues) {
+  async fillStudent(_t: string, studentId: string, values: FillValues, customFields: Record<string, CustomFieldValue> = {}) {
     const st = this.students.get(studentId);
     if (!st || !this.visibleStudents.has(studentId)) return null;
-    const filled = (Object.keys(values) as ImportFillableField[]).filter((f) => st[f] == null && values[f]);
-    for (const f of filled) st[f] = values[f]!;
-    return filled;
+    const filled: FilledField[] = (Object.keys(values) as ImportFillableField[]).filter((f) => st[f] == null && values[f]);
+    for (const f of filled as ImportFillableField[]) st[f] = values[f]!;
+    const have = st.customFields ?? {};
+    const keys = Object.keys(customFields).filter((k) => !(k in have));
+    if (keys.length > 0) st.customFields = { ...have, ...Object.fromEntries(keys.map((k) => [k, customFields[k]])) };
+    return [...filled, ...keys.map((k) => customTarget(k))];
   }
   async writeRowOutcomes(_t: string, jobId: string, outcomes: RowOutcome[]) {
     this.outcomes.set(jobId, [...(this.outcomes.get(jobId) ?? []), ...outcomes]);
@@ -996,10 +1014,16 @@ export class MemoryImportRepository implements ImportRepository {
     for (const id of ids) this.guardians.delete(id);
     return ids.length;
   }
-  async clearStudentFields(_t: string, studentId: string, fields: ImportFillableField[]) {
+  async clearStudentFields(_t: string, studentId: string, fields: FilledField[]) {
     const st = this.students.get(studentId);
     if (!st) return false;
-    for (const f of fields) st[f] = null;
+    for (const f of fields) {
+      if (isCustomTarget(f)) {
+        const rest = { ...(st.customFields ?? {}) };
+        delete rest[customKeyOf(f)];
+        st.customFields = rest;
+      } else st[f] = null;
+    }
     return true;
   }
   async markRowsUndone(_t: string, jobId: string) {
@@ -1312,6 +1336,7 @@ export class DbImportRepository implements ImportRepository {
               level: st.level,
               learningGoal: st.learningGoal,
               phone: st.phone,
+              ...(st.customFields && Object.keys(st.customFields).length > 0 ? { customFields: st.customFields as CustomFieldValues } : {}),
               importJobId: job.id,
             })),
           )
@@ -1330,7 +1355,11 @@ export class DbImportRepository implements ImportRepository {
     }
   }
 
-  async fillStudent(tenantId: string, studentId: string, values: FillValues) {
+  async studentFormFields() {
+    return studentFormFields(this.tx);
+  }
+
+  async fillStudent(tenantId: string, studentId: string, values: FillValues, customFields: Record<string, CustomFieldValue> = {}) {
     const [current] = await this.tx
       .select({
         dateOfBirth: student.dateOfBirth,
@@ -1339,18 +1368,27 @@ export class DbImportRepository implements ImportRepository {
         level: student.level,
         learningGoal: student.learningGoal,
         phone: student.phone,
+        customFields: student.customFields,
       })
       .from(student)
       .where(and(eq(student.tenantId, tenantId), eq(student.id, studentId)))
       .for("update");
     if (!current) return null;
     const filled = (Object.keys(values) as ImportFillableField[]).filter((f) => current[f] === null && values[f]);
-    if (filled.length === 0) return [];
+    // Only the keys the student has no value for (a removed field's value counts: it is kept, not replaced).
+    const have = current.customFields ?? {};
+    const keys = Object.keys(customFields).filter((k) => !(k in have));
+    if (filled.length === 0 && keys.length === 0) return [];
     await this.tx
       .update(student)
-      .set({ ...Object.fromEntries(filled.map((f) => [f, values[f]])), version: sql`${student.version} + 1` })
+      .set({
+        ...Object.fromEntries(filled.map((f) => [f, values[f]])),
+        ...(keys.length > 0 ? { customFields: customFieldsPatch({ set: Object.fromEntries(keys.map((k) => [k, customFields[k]])), remove: [] }) } : {}),
+        version: sql`${student.version} + 1`,
+      })
       .where(and(eq(student.tenantId, tenantId), eq(student.id, studentId)));
-    return filled;
+    const out: FilledField[] = [...filled, ...keys.map((k) => customTarget(k))];
+    return out;
   }
 
   async writeRowOutcomes(tenantId: string, jobId: string, outcomes: RowOutcome[]) {
@@ -1660,12 +1698,18 @@ export class DbImportRepository implements ImportRepository {
     return deleted.length;
   }
 
-  async clearStudentFields(tenantId: string, studentId: string, fields: ImportFillableField[]) {
-    const known = fields.filter((f) => (IMPORT_FILLABLE_FIELDS as readonly string[]).includes(f));
-    if (known.length === 0) return true;
+  async clearStudentFields(tenantId: string, studentId: string, fields: FilledField[]) {
+    const known = fields.filter((f): f is ImportFillableField => !isCustomTarget(f) && (IMPORT_FILLABLE_FIELDS as readonly string[]).includes(f));
+    const keys = fields.filter(isCustomTarget).map(customKeyOf);
+    if (known.length === 0 && keys.length === 0) return true;
     const updated = await this.tx
       .update(student)
-      .set({ ...Object.fromEntries(known.map((f) => [f, null])), version: sql`${student.version} + 1` })
+      .set({
+        ...Object.fromEntries(known.map((f) => [f, null])),
+        // The database lets the undo of a student import empty these, even if the field is required or removed since.
+        ...(keys.length > 0 ? { customFields: customFieldsPatch({ set: {}, remove: keys }) } : {}),
+        version: sql`${student.version} + 1`,
+      })
       .where(and(eq(student.tenantId, tenantId), eq(student.id, studentId)))
       .returning({ id: student.id });
     return updated.length === 1;
