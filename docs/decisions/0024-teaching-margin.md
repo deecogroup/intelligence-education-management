@@ -1,8 +1,18 @@
 # 0024 – Known costs and teaching margin
 
-**Status:** Proposed (architect, issue #159). Only the owner can change this to Accepted. Who sees the
-margin is already the owner's decision (2026-12-27, recorded on #159): the owner only by default, with a
-setting to show it to accountants and branch managers.
+**Status:** Accepted by the architect on 2026-12-29, under the owner's delegation of technical
+decisions (issue #159; built as written in PR #635). Accepted here: the sources and months of each
+figure, direct attribution with a separate "not split by course" line, the provisional state, reading at
+request time, and the enforcement in the database. Who sees the margin was decided by the owner
+(2026-12-27, recorded on #159): the owner only by default, with a setting to show it to accountants and
+branch managers.
+
+**Still open with the owner** (business rules; the page uses the defaults until they are answered):
+spreading costs that belong to no course (`defaults.md` row 440), deducting draft pay and commission
+(row 441), deducting gift rewards and their value (row 442), the price of a Zalo message (row 443).
+Another answer to row 440 or 441 changes the calculation and the page's texts, not stored data. Row 442
+also needs a value for gifts: the reward job stores none today and a given reward is final (migration
+`0149`). Row 443 needs a place to enter the price, used from the day it is entered.
 
 ## Context
 
