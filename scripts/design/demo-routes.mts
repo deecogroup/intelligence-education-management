@@ -158,6 +158,7 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   "Thông tin thêm của học viên" /staff/settings/student-fields (listed as a seed; the seed has no fields, so it shows the empty state and the
  *   add dialog), and the fields on the student form and profile, the import mapping and the attendance sheets once the owner adds a field. The
  *   pages stay as the reference. Demo only.
+ *   #651 `scripts/design/demo-merge-hint.mts`: the hint on the merge preview ("Gộp hồ sơ") saying that extra-field values only one record has are kept and the pick decides only where both have one: shown when the extra fields differ (/design/651/differ), absent when identical (/design/651/same). Not in the app yet. Demo only.
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
  *   #638 `scripts/design/demo-lessons-left.mts`: the new field "Ưu đãi gia hạn sớm cho khóa học theo buổi" on Settings → Quy định của trung tâm, group "Tư vấn và bán hàng" (before, after empty, after with 3, out-of-range error, branch manager read-only). Not in the app yet. Demo only.
@@ -229,6 +230,9 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 177, path: "/design/177/classes-clash-sales", role: "owner", viewport: "phone" },
   { issue: 177, path: "/design/177/classes-confirm", role: "owner", viewport: "desktop" },
   { issue: 177, path: "/design/177/undo-blocked", role: "owner", viewport: "phone" },
+  // #651 merge preview hint for combined extra fields (proposal; the real merge screen is unchanged until the owner OKs).
+  { issue: 651, path: "/design/651/differ", role: "owner", viewport: "desktop" },
+  { issue: 651, path: "/design/651/same", role: "owner", viewport: "phone" },
   // #646 where staff find the import wizard (proposal; the real menu is unchanged until the owner OKs).
   { issue: 646, path: "/design/646/menu-owner", role: "owner", viewport: "desktop" },
   { issue: 646, path: "/design/646/menu-hr", role: "owner", viewport: "phone" },

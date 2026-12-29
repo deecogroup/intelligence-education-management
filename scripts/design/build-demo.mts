@@ -21,6 +21,7 @@ import { writePayPeopleDemo } from "./demo-pay-people.mts";
 import { writePayCorrectionDemo } from "./demo-pay-correction.mts";
 import { writeImportScheduleDemo } from "./demo-import-schedule.mts";
 import { writeImportLinkDemo } from "./demo-import-link.mts";
+import { writeMergeHintDemo } from "./demo-merge-hint.mts";
 import { writeStudentFieldsDemo } from "./demo-student-fields.mts";
 import { writeCopyReviewDemo } from "./demo-copy-review.mts";
 import { writeConsentDemo } from "./demo-consent.mts";
@@ -278,6 +279,7 @@ function assemble(manifest: Manifest) {
   writeImportScheduleDemo(OUT, BASE_PATH); // #177
   writeImportLinkDemo(OUT, BASE_PATH); // #646
   writeStudentFieldsDemo(OUT, BASE_PATH); // #172
+  writeMergeHintDemo(OUT, BASE_PATH); // #651
   writeCopyReviewDemo(OUT, BASE_PATH); // #188 (static before/after table, the real app text is unchanged)
   // #163 "Cần duyệt": the real screens (/staff/approvals/m) now show every kind, so the design-only pages are gone;
   // one redirect keeps old links working.

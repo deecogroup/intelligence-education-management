@@ -1,0 +1,27 @@
+/* Design-only pages for #651: the merge preview hint for combined extra fields. Extends consent.css, alerts-shell.css and owner-alerts.css; not part of the app. */
+.mh-recs { display: grid; grid-template-columns: 1fr; gap: .75rem; }
+@media (min-width: 861px) { .mh-recs { grid-template-columns: 1fr 1fr; } }
+.mh-rec { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); padding: .75rem; min-width: 0; }
+.mh-rec p { margin: .25rem 0 0; font-weight: 500; overflow-wrap: anywhere; }
+.mh-rows { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); overflow: hidden; }
+.mh-head { display: none; background: var(--muted); font-size: .875rem; font-weight: 500; padding: .5rem .75rem; }
+.mh-row { display: flex; flex-direction: column; gap: .5rem; padding: .75rem; border-top: 1px solid var(--border); min-width: 0; }
+.mh-row:first-of-type { border-top: 0; }
+.mh-label { font-size: .875rem; font-weight: 500; }
+.mh-opt { display: flex; align-items: center; gap: .75rem; min-height: var(--touch); padding: .5rem .75rem; border: 1px solid var(--border); border-radius: var(--radius); font-size: .875rem; min-width: 0; }
+.mh-opt span { min-width: 0; overflow-wrap: anywhere; }
+.mh-opt input { width: 1rem; height: 1rem; flex: none; accent-color: var(--primary); }
+.mh-opt.on { border-color: var(--primary); background: #eff4ff; }
+.mh-hint { display: flex; gap: .5rem; align-items: flex-start; font-size: .8125rem; line-height: 1.35; color: #1e3a8a; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius); padding: .5rem .75rem; }
+.mh-hint svg { flex: none; margin-top: .1rem; }
+.mh-same { border: 1px solid var(--border); border-radius: var(--radius); padding: .5rem .75rem; font-size: .875rem; }
+.mh-same summary { min-height: var(--touch); display: flex; align-items: center; cursor: pointer; }
+.mh-same dl { display: grid; grid-template-columns: 1fr; gap: .25rem 1rem; margin: 0 0 .5rem; }
+.mh-same dt { color: var(--muted-fg); }
+.mh-same dd { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+@media (min-width: 861px) {
+  .mh-head, .mh-row { display: grid; grid-template-columns: 12rem 1fr 1fr; gap: 1rem; align-items: start; }
+  .mh-hint { grid-column: 2 / 4; }
+  .mh-same dl { grid-template-columns: 12rem 1fr; }
+  .mh-same dd { margin: 0; }
+}
