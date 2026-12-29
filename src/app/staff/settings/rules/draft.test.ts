@@ -54,6 +54,18 @@ describe("center rules drafts", () => {
     expect(wireOf(rule("makeup.credit_valid_days"), null)).toBeNull();
   });
 
+  it("a blank-is-unset number is null only when empty; unreadable text is kept so it is refused", () => {
+    const r = rule("promotions.early_renewal_sessions_left");
+    expect(wireOf(r, "")).toBeNull();
+    expect(wireOf(r, "  ")).toBeNull();
+    expect(wireOf(r, "3")).toBe(3);
+    for (const text of ["3-5", "3-", "3e", "abc"]) {
+      const wire = wireOf(r, text);
+      expect(wire, text).toBe(text);
+      expect(parseSettingValue(r.key, wire).ok, text).toBe(false);
+    }
+  });
+
   it("lessons left (#638): empty means not set, a number is kept, bad values go to the server", () => {
     const key = "promotions.early_renewal_sessions_left";
     expect(draftOf(rule(key))).toBe("");

@@ -85,6 +85,26 @@ for (const bad of ["60", "0", "2.5"]) {
   });
 }
 
+test("unreadable text such as 3-5 is refused and the stored 3 stays", async ({ page, baseURL }) => {
+  await putSetting(A, KEY, 3);
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL));
+  await contentLoaded(page);
+  const input = row(page).getByLabel(LABEL, { exact: true });
+  await expect(input).toHaveValue("3");
+  for (const bad of ["3-5", "3-"]) {
+    await input.fill(bad);
+    await expect(input).toHaveValue(bad);
+    await form(page).getByRole("button", { name: "Lưu" }).click();
+    await expect(page.getByText("Chưa lưu được. Vui lòng kiểm tra các ô báo lỗi.")).toBeVisible();
+    await expect(row(page).getByRole("alert")).toHaveText(ERROR);
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toHaveValue(bad);
+    expect(await settingRowsOf(A, [KEY])).toEqual([{ key: KEY, value: 3, version: 1 }]);
+  }
+  await noOverflow(page);
+});
+
 test("a branch manager sees the stored value read-only and cannot change it", async ({ page, baseURL }) => {
   // Not set: shows "Chưa đặt".
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");

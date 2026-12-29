@@ -424,9 +424,12 @@ function RuleField({
             <div className="flex items-center gap-2">
               <Input
                 id={inputId}
-                type="number"
+                // A number input reports "" for unreadable text such as "3-5", which would pass for
+                // "empty" (= not set) and clear the stored rule. A text input keeps what was typed,
+                // so the server refuses it and the approved error shows (#638).
+                type={def.blankIsUnset ? "text" : "number"}
                 inputMode="numeric"
-                step={1}
+                step={def.blankIsUnset ? undefined : 1}
                 className={`max-w-32 ${FOCUS_MARGIN}`}
                 disabled={disabled || draft === null}
                 placeholder={
@@ -700,9 +703,11 @@ function RuleField({
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           {multi || !editable ? (
-            <span className="text-sm font-medium">{name}</span>
+            <span className="text-sm font-medium leading-relaxed">{name}</span>
           ) : (
-            <Label htmlFor={inputId}>{name}</Label>
+            <Label htmlFor={inputId} className="leading-relaxed">
+              {name}
+            </Label>
           )}
           {!rule.isDefault && (
             <Badge variant="outline">{t("badge.changed")}</Badge>
