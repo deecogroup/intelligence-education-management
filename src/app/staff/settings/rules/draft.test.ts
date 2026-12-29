@@ -54,6 +54,36 @@ describe("center rules drafts", () => {
     expect(wireOf(rule("makeup.credit_valid_days"), null)).toBeNull();
   });
 
+  it("a blank-is-unset number is null only when empty; unreadable text is kept so it is refused", () => {
+    const r = rule("promotions.early_renewal_sessions_left");
+    expect(wireOf(r, "")).toBeNull();
+    expect(wireOf(r, "  ")).toBeNull();
+    expect(wireOf(r, "3")).toBe(3);
+    for (const text of ["3-5", "3-", "3e", "abc"]) {
+      const wire = wireOf(r, text);
+      expect(wire, text).toBe(text);
+      expect(parseSettingValue(r.key, wire).ok, text).toBe(false);
+    }
+  });
+
+  it("lessons left (#638): empty means not set, a number is kept, bad values go to the server", () => {
+    const key = "promotions.early_renewal_sessions_left";
+    expect(draftOf(rule(key))).toBe("");
+    expect(draftOf(rule(key, 3))).toBe("3");
+    expect(wireOf(rule(key), "")).toBeNull();
+    expect(wireOf(rule(key), "  ")).toBeNull();
+    expect(wireOf(rule(key), "3")).toBe(3);
+    expect(wireOf(rule(key), "60")).toBe(60);
+    expect(parseSettingValue(key, 60).ok).toBe(false);
+    expect(parseSettingValue(key, 0).ok).toBe(false);
+    expect(parseSettingValue(key, 2.5).ok).toBe(false);
+    expect(parseSettingValue(key, 1).ok).toBe(true);
+    expect(parseSettingValue(key, 50).ok).toBe(true);
+    expect(parseSettingValue(key, null).ok).toBe(true);
+    // Other nullable integers keep the checkbox form: an empty text is not "no limit".
+    expect(wireOf(rule("makeup.credit_valid_days"), "")).toBe("");
+  });
+
   it("puts lists in stored order", () => {
     expect(
       wireOf(rule("messaging.payment_reminder_days_before"), [3, 14, 7]),
