@@ -309,7 +309,7 @@ function ReferenceRow({ testId, label, note, value, full, extra }: { testId: str
         <span className="text-xs text-muted-foreground">{note}</span>
         {extra ? <span className="text-xs font-medium">{extra}</span> : null}
       </div>
-      <span className="text-lg font-semibold tabular-nums" data-testid={`${testId}-value`}>
+      <span className="shrink-0 whitespace-nowrap text-lg font-semibold tabular-nums" data-testid={`${testId}-value`}>
         <span aria-hidden>{value}</span>
         <span className="sr-only">{full}</span>
       </span>
