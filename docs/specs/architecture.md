@@ -8458,6 +8458,9 @@ type TeacherCandidate = { teacherId: string; fullName: string; branchNames: stri
   a re-check while the mapping is unchanged (a new mapping deletes the rows) and are part of the "nothing changed"
   comparison of the commit. `PUT .../rows/[n]` with `corrections` or `teacherId` works on that row only (422
   `corrections` otherwise), re-checks the whole file against the records and keeps the choices of other classes.
+  Skipping the first row of a new class skips its students; choosing `create` on it again re-checks the file and
+  takes the students back. Skipped rows stay skipped in a new check, take part in no clash check, and are not
+  compared at the commit.
   At most 200 new classes per file. Max students absent: the room's capacity, else an error (defaults row 427).
 - **Save reasons**: `POST .../commit` body `classOverride: { clashReason?, capacityReason? }`. Needed when a
   chosen row has a teacher or student clash (role in `schedule.clash_override_roles`, else 403) or is past a class

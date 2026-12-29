@@ -718,7 +718,9 @@ export class MemoryImportRepository implements ImportRepository {
   }
   async classClashes(_ctx: PermissionContext, _job: unknown, query: ClassClashQuery) {
     this.lastClashQuery = query;
-    return this.clashFindings;
+    // As the database does: findings only for the classes it is asked about.
+    const asked = new Set([...query.planned, ...query.existing].map((c) => c.code.toLowerCase()));
+    return this.clashFindings.filter((f) => asked.has(f.code));
   }
   async insertClasses(_ctx: PermissionContext, job: Pick<ImportJob, "id">, classes: NewImportedClass[]) {
     if (this.failInsert) throw new Error("insert failed");

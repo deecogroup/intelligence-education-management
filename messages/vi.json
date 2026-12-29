@@ -690,7 +690,6 @@
         "applySlots": "Dùng lịch này",
         "slotInvalid": "Nhập giờ dạng 18:00 và giờ bắt đầu phải trước giờ kết thúc.",
         "skipClass": "Bỏ qua lớp này",
-        "useClass": "Nhập lớp này",
         "later": "Xếp lịch sau",
         "notLater": "Không xếp lịch sau",
         "teacherPick": "Chọn giáo viên của lớp",
@@ -698,8 +697,6 @@
         "teacherChoose": "Chọn giáo viên",
         "student": "Học viên {code} {name}",
         "studentIn": "Xếp vào lớp {code}",
-        "fileClass": "Lớp {code}",
-        "reasonFile": "Lý do vẫn nhập các lớp đã chọn",
         "recheckTitle": "Bạn vừa bỏ qua một lớp. Cảnh báo trùng lịch giữa các lớp trong file chưa được tính lại.",
         "recheckHint": "Bấm “Kiểm tra lại” để cập nhật trước khi nhập.",
         "recheck": "Kiểm tra lại",
@@ -928,8 +925,7 @@
         "usedRoom": "Phòng học {name}: {reason}",
         "usedClass": "Lớp {name}: {reason}",
         "usedJob": "Lần nhập này: {reason}",
-        "usedPlace": "Học viên đã xếp lớp do lần nhập tạo: {reason}",
-        "blockedWhy": "Vì sao chưa hoàn tác được"
+        "usedPlace": "Học viên đã xếp lớp do lần nhập tạo: {reason}"
       },
       "reasons": {
         "class": "đã được xếp lớp",

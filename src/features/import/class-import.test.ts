@@ -249,6 +249,32 @@ describe("class import: commit and undo", () => {
     expect(await commitImport(deps, ctx(), { jobId }, labels)).toMatchObject({ ok: true, counts: { classesCreated: 0, placedCount: 1 } });
   });
 
+  it("a skipped class clashes with nothing after a new check; taking it back brings its students and its clash back", async () => {
+    const at = { startsAt: new Date(Date.UTC(2026, 11, 7, 10)), endsAt: new Date(Date.UTC(2026, 11, 7, 11)) };
+    repo.clashFindings = [finding({ code: "a", sessions: [at] }), finding({ code: "b", sessions: [at] })];
+    const line = (code: string, student: string) => `${code},,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,07/12/2026,T2 18:00-19:00,,${student}`;
+    const { jobId } = await upload(ctx(), [line("A", "HV1"), ",,,,,,,,HV2", line("B", "HV3")]);
+    expect((await rowsOf(jobId))[4]).toMatchObject({ result: "error", action: null });
+
+    // Skip A (the earlier one) and check again: the room and the teacher are free for B.
+    await chooseRowAction(deps, ctx(), { jobId, rowNumber: 2, action: "skip" });
+    const again = await runImportCheck(deps, ctx(), { jobId });
+    expect(again.ok && again.summary.blocking).toBe(0);
+    let rows = await rowsOf(jobId);
+    expect([rows[2].action, rows[3].action, rows[4].action]).toEqual(["skip", "skip", "create"]);
+    expect(rows[4].problems).toEqual([]);
+
+    // Take A back: its student comes with it, and B clashes again.
+    expect(await chooseRowAction(deps, ctx(), { jobId, rowNumber: 2, action: "create" })).toMatchObject({ ok: true, summary: { blocking: 1 } });
+    rows = await rowsOf(jobId);
+    expect([rows[2].action, rows[3].action, rows[4].action]).toEqual(["create", "create", null]);
+    expect(rows[4].problems).toContainEqual(expect.objectContaining({ code: "roomClash", otherRow: 2 }));
+
+    // B is skipped instead: A is saved with its two students.
+    await chooseRowAction(deps, ctx(), { jobId, rowNumber: 4, action: "skip" });
+    expect(await commitImport(deps, ctx(), { jobId }, labels)).toMatchObject({ ok: true, counts: { classesCreated: 1, placedCount: 2 } });
+  });
+
   it("needs a reason from a role that may override a clash, once for the file", async () => {
     repo.clashFindings = [finding({ teacher: "2026-12-07", students: [{ studentId: "s2", date: "2026-12-14" }] })];
     const { jobId } = await upload(ctx(), [NEW, ",,,,,,,,HV2"]);
