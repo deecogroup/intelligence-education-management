@@ -457,6 +457,25 @@ describe("registry and SQL readers agree (AC1)", () => {
     expect(def("commission.report_people_roles").default).toEqual(["branch_manager", "accountant"]);
   });
 
+  // 0177 (#159): who besides the owner sees the costs and the teaching margin; anything invalid closes it.
+  it("reports.teaching_margin_roles (0177): nobody by default; invalid reads as the default", async () => {
+    const key = "reports.teaching_margin_roles";
+    const values = [[], ["accountant"], ["accountant", "branch_manager"], ["hr"], ["owner"], ["accountant", "sales"], ["accountant", "accountant"], "accountant", null, [1], {}];
+    const r = await rolledBack(ownerCtx, async (tx) => {
+      const out: { value: unknown; got: string[]; want: string[] }[] = [];
+      for (const value of values) {
+        await put(tx, A.id, key, value);
+        const [row] = await rows<{ v: string[] }>(tx, sql`select app_teaching_margin_roles() as v`);
+        const parsed = parseSettingValue(key, value);
+        out.push({ value, got: [...row.v].sort(), want: [...((parsed.ok ? parsed.value : def(key).default) as readonly string[])].sort() });
+      }
+      return out;
+    });
+    expect(r.length).toBe(11);
+    for (const x of r) expect(x.got, JSON.stringify(x.value)).toEqual(x.want);
+    expect(def(key).default).toEqual([]);
+  });
+
   // 0149 (#149): the reward job's readers, definer-internal like refund_reversal (read as the owner
   // role). A value the registry accepts reads as itself; anything else reads as the registry default.
   it("referrals.reward_kind, reward_discount_vnd and reward_valid_days (0149): invalid reads as the default", async () => {

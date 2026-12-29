@@ -35,5 +35,5 @@ export {
   type BranchSelection,
 } from "./branch-scope";
 export { getBranchScope, listAllowedBranches, type AllowedBranch } from "./branches";
-export { checkPageAccess } from "./page";
+export { auditPageRefusal, checkPageAccess } from "./page";
 export { STAFF_SECTION_PERMISSIONS, staffSectionPermission, type SectionPermission } from "./sections";

@@ -14,6 +14,7 @@ Decision records:
 - `docs/decisions/0019-owner-alerts.md` – owner alerts: measures in a system-only definer, thresholds and rules in TypeScript, one open row per condition, notifications by trigger
 - `docs/decisions/0025-custom-student-fields.md` (Proposed) – the center's own student fields: definitions, values in `student.custom_fields`, visibility for teachers and HR
 - `docs/decisions/0021-user-request-limits.md` (Proposed) – limits on heavy requests per signed-in user: counters, classes, support-only settings
+- `docs/decisions/0024-teaching-margin.md` (Proposed) – known costs and teaching margin: formula, costs per course by direct attribution only, provisional months, who sees it
 - `docs/decisions/0020-zalo-oa-adapter.md` (Proposed) – Zalo channel: environment variables, one encrypted provider login per center, refresh lease, error codes to retry or fallback
 
 ## 1. Tenancy model
@@ -8361,7 +8362,7 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-is on another branch: whichever merges later is re-chained (idx, `prevId`, rollback chain in `tests/db`).
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -15359,3 +15360,117 @@ decision on the demo: option C, defaults row 419 (see rows 24, 222, 224, 259).
 - **Tests.** `tests/db/class-roster-clash.test.ts`, `tests/e2e/class-roster-clash.spec.ts`,
   `src/app/staff/classes/[classId]/roster-clash-notice.test.tsx`,
   `src/app/staff/classes/clash-panel.test.tsx`.
+
+### Migrated: known costs and teaching margin (issue #159, `drizzle/0177_teaching_margin_costs.sql`, ADR `0024`)
+
+Journal idx 143, `when` 1799200000000, after `0178` (#172, merged first); snapshot `0177_snapshot.json` equals
+0178's (nothing drizzle-visible). The chain runs 0175, 0176, 0178, 0177 (the `tests/db/rollback-*.ts` chain
+too). #162 also splits `restricted_pay_select`; the two do not overlap.
+
+```sql
+app_teaching_margin_roles() RETURNS text[]            -- setting reports.teaching_margin_roles; invalid = {}
+app_teaching_cost_months(p_branch_ids uuid[], p_from date, p_to date)          -- SECURITY INVOKER
+  RETURNS TABLE (branch_id uuid, course_id uuid, month date,                    -- course_id NULL = no course
+                 pay_approved_vnd bigint, pay_draft_vnd bigint,
+                 commission_approved_vnd bigint, commission_draft_vnd bigint, commission_unfiled_vnd bigint)
+app_message_cost_months(p_branch_ids uuid[], p_from date, p_to date)           -- SECURITY DEFINER, sums only
+  RETURNS TABLE (branch_id uuid, course_id uuid, month date,
+                 cost_vnd bigint, message_count integer, zero_cost_count integer)
+```
+
+- **Who:** the owner, and a branch manager or accountant named by the setting; everyone else, jobs and the
+  portal 42501 `teaching_margin_role`. Branches: row security.
+- **Arguments:** first days of months, `p_from <= p_to`, at most 24 months; NULL branches = all the caller
+  reads; else 22023 `teaching_margin_filter`.
+- **Agreement:** per branch and month, the sum over courses (NULL included) equals
+  `app_pay_report_months` and `app_commission_report_months` (0099).
+- **Indexes** (existing): those of 0099, `message_tenant_sent_at_idx`, primary keys for the course lookups.
+- **`message` policies:** `message_select` (0030) is now `TO iem_app`, unchanged; `message_owner_select`
+  (`TO iem_owner`) is the same rule plus an accountant named by the setting. A new definer that reads
+  `message` must therefore check the caller's role itself.
+- **Done in this change:** the setting in `src/lib/settings/registry.ts` with its texts, the permission
+  resource `teaching_margin` in `map.ts`, tests (`tests/db/teaching-margin-costs.test.ts`,
+  `tenant-settings.test.ts`, `map.test.ts`).
+
+**Contract for the builder (#159, slice D, `src/features/owner-overview/`).** No SQL in slice D except the
+two calls above and the referral read below.
+
+- **Route** `/staff/overview/costs`, tab key `costs` in `OVERVIEW_SECTIONS` after `teaching`, before
+  `compare`. URL state = `parseOverviewParams` (`branch`, `month`, `hide`), 13 months, as the money page.
+- **Access.** `teachingMarginAccess(tx, ctx): Promise<boolean>` = `can(ctx, "read", "teaching_margin")` and
+  (owner, or the role is in the setting). The page: `checkPageAccess(session, "read", "teaching_margin",
+  params.branchId)`, then the setting; false = `ForbiddenState` and an audited `permission.denied`, before
+  any figure is read. The tab, and any link to the page, is rendered only when it is true. The service
+  checks again and maps 42501 `teaching_margin_role` to `ForbiddenError`.
+- **Branches:** as `financeBranchIds`, limited to `allowedBranchIdsFor(ctx, "read", "teaching_margin")`.
+- **No export, no view audit** (totals only, as the money section). Nothing is added to the branch
+  comparison or its Excel file. No feature flag: the page ships complete.
+
+```ts
+// margin-service.ts (server-only)
+teachingMarginAccess(tx: Tx, ctx: StaffContext): Promise<boolean>
+getOverviewMargin(tx: Tx, ctx: StaffContext, q: { branchIds: string[]; month: string }): Promise<MarginFlows>
+// authorizes (role, then each branch, then the setting), then reads one after the other in one
+// withTenantSnapshot: getEarnedTuitionMonths (13 months), getPayCommissionReport (range: amounts and
+// statement counts per branch and month), app_message_cost_months (range), getDiscountMonths (range),
+// getReferralRewardMonths (range), app_teaching_cost_months (chosen month only: the course split).
+
+// src/features/referrals/reward-months.ts (slice D): one grouped query as the caller, authorize
+// finance_reports first; status 'rewarded', by the local month of rewarded_at, not of the recording.
+getReferralRewardMonths(tx, ctx, q: { branchIds: string[]; from: string; to: string }): Promise<{
+  from: string; to: string;
+  cells: { month: string; branchId: string; rewardCount: number; rewardVnd: number;
+           unvaluedCount: number /* gifts without a value: counted, 0 in rewardVnd */ }[] }>
+
+// margin-model.ts (pure, unit-tested)
+type ProvisionalReason = "month_open" | "pay_draft" | "pay_missing" | "commission_draft" | "commission_unfiled";
+type MarginFigures = {
+  earnedVnd: number; payVnd: number; commissionVnd: number; messageVnd: number;   // approved; messages sent
+  discountVnd: number; referralRewardVnd: number;                                 // shown, never deducted
+  marginVnd: number;                    // earned - pay - commission - message; may be negative
+  pendingPayVnd: number;                // drafts
+  pendingCommissionVnd: number;         // drafts + lines on no statement
+  provisional: boolean; reasons: ProvisionalReason[];                             // provisional = reasons.length > 0
+  zeroCostMessageCount: number; unvaluedRewardCount: number };
+type MarginMonth = { month: string; total: MarginFigures; byBranch: Record<string, MarginFigures> };
+type CourseMargin = { courseId: string | null /* null = not split by course */; courseName: string | null;
+  earnedVnd: number; payVnd: number; commissionVnd: number; messageVnd: number; marginVnd: number;
+  pendingVnd: number; provisional: boolean };
+type OwnerMarginOverview = { month: string; currentMonth: string; branches: { id: string; name: string }[];
+  months: MarginMonth[];                // 13, oldest first, as MoneyMonth
+  courses: CourseMargin[];              // chosen month, chosen branches together; largest margin first, null last
+  noPriceCount: number };
+buildMarginOverview(input: { month; currentMonth; branches; flows: MarginFlows; courseNames }): OwnerMarginOverview
+```
+  Reasons per branch and month: `month_open` = the current local month; `pay_draft` = a draft statement or
+  an unpriced line; `pay_missing` = revenue earned is not 0 and there is no pay statement, approved or
+  draft; `commission_draft`, `commission_unfiled` = from the counts, not the amounts. A combined month has
+  the union. A course is provisional when a branch in which it has a figure is.
+- **Invariants (unit and DB tests):** the courses' sums, null row included, equal the chosen month's
+  `total` for all four parts and the margin; `earnedVnd` equals the money overview's; pay and commission
+  equal the pay and commission report's approved amounts.
+- **Look** (`report-dashboards.md` wins over the issue's "one chart with five series"; a chart holds at most
+  three series of similar size):
+  1. KPI tiles with change against last month and a sparkline: Lãi gộp giảng dạy, Doanh thu đã ghi nhận,
+     Lương giáo viên, Hoa hồng, Chi phí tin nhắn (no discount or reward tiles: discounts are already out of
+     revenue and rewards are not deducted; both stay in the folded table). `Tạm tính` on a provisional tile, with the amount not yet deducted.
+     Rising costs carry no judgement colour (grey chip); a rising margin is good.
+  2. Trend panel: `TrendLine` of revenue earned and margin, 12 months. The primitive draws a
+     negative margin on the zero line: its signed value must be in the month's accessible name and the table.
+  3. Costs panel: `TrendLine` of teacher pay and commission only; message costs are too small to draw and
+     stay a tile with its sparkline. All figures are separate columns of the folded table.
+  4. `BarList` "Theo chi nhánh" (more than one branch only) and "Theo khóa học" (top 6, then the table;
+     the "not split by course" line last, marked, without a share). No share of revenue when a margin is negative: the full signed amount is printed.
+  5. Folded table: month by branch, all figures, pending amounts in their own columns.
+- **Drill-down** (only where the reader may open it): revenue = earned report; pay and commission =
+  `/staff/reports/pay-commission` for that month and branch; discounts and rewards =
+  `/staff/reports/promotions` when `FEATURE_PROMOTION_REPORTS` is on (rewards there are counted by the
+  month of recording, so link without promising the same sum); messages = `/staff/messages` for the
+  owner and branch managers only. The margin itself is plain text.
+- **Words:** `teachingMargin` from the glossary; new terms through `ux-content` ("not split by course", "not
+  yet deducted", "messages without a cost"). Never lợi nhuận.
+- **Tests:** model unit tests (each reason, negative margin, null course, one branch); service DB tests
+  (setting off, each role on, a manager with one branch, HR, sales and teacher refused before any read);
+  Playwright at 375 px and 1280 px as owner, as manager with the setting off (403, no tab, no margin
+  figure in the HTML of the other overview pages) and on; `isolation-pages.spec.ts`; load time under 2 s
+  at pilot size (`docs/runbooks/overview-load-time.md`).

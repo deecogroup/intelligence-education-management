@@ -15,6 +15,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { writeOwnerAlertsDemo } from "./demo-owner-alerts.mts";
+import { writeCostsMarginDemo } from "./demo-costs-margin.mts";
 import { writeLessonsLeftDemo } from "./demo-lessons-left.mts";
 import { writePayPeopleDemo } from "./demo-pay-people.mts";
 import { writePayCorrectionDemo } from "./demo-pay-correction.mts";
@@ -270,6 +271,7 @@ function assemble(manifest: Manifest) {
   // Design-only screens that are not in the app yet (#175, see DESIGN_ONLY_PAGES in demo-routes.mts).
   writeConsentDemo(OUT, BASE_PATH);
   writeOwnerAlertsDemo(OUT, BASE_PATH); // #161
+  writeCostsMarginDemo(OUT, BASE_PATH); // #159
   writeLessonsLeftDemo(OUT, BASE_PATH); // #638
   writePayPeopleDemo(OUT, BASE_PATH); // #414
   writePayCorrectionDemo(OUT, BASE_PATH); // #317
