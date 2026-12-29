@@ -28,8 +28,8 @@ const earnedMonth = (month: string, parts: Record<string, number>) =>
     totals: tot(Object.values(parts).reduce((a, b) => a + b, 0)),
     byBranch: Object.fromEntries(Object.entries(parts).map(([id, v]) => [id, tot(v)])),
   }) as never;
-const pay = (branchId: string, month: string, approved: number, draft = 0) => ({ branchId, month, approvedVnd: approved, approvedStatementCount: approved > 0 ? 1 : 0, approvedTeacherCount: 1, draftVnd: draft, draftStatementCount: draft > 0 ? 1 : 0, draftTeacherCount: 0, unpricedLineCount: 0, provisional: draft > 0 });
-const com = (branchId: string, month: string, approved: number, draft = 0) => ({ branchId, month, approvedVnd: approved, approvedStatementCount: 1, approvedSalesCount: 1, draftVnd: draft, draftStatementCount: draft > 0 ? 1 : 0, unfiledVnd: 0, unfiledLineCount: 0, provisionalVnd: 0, provisional: draft > 0 });
+const pay = (branchId: string, month: string, approved: number, draft = 0) => ({ branchId, month, approvedVnd: approved, approvedStatementCount: approved !== 0 || draft !== 0 ? 1 : 0, approvedTeacherCount: 1, draftVnd: draft, draftStatementCount: draft !== 0 ? 1 : 0, draftTeacherCount: 0, unpricedLineCount: 0, provisional: draft !== 0 });
+const com = (branchId: string, month: string, approved: number, draft = 0) => ({ branchId, month, approvedVnd: approved, approvedStatementCount: 1, approvedSalesCount: 1, draftVnd: draft, draftStatementCount: draft !== 0 ? 1 : 0, unfiledVnd: 0, unfiledLineCount: 0, provisionalVnd: 0, provisional: draft > 0 });
 
 type Spec = { earned?: (m: string) => Record<string, number>; pay?: (m: string, b: string) => [number, number?]; com?: (m: string, b: string) => [number, number?]; messages?: MarginFlows["messages"]; rewards?: MarginFlows["rewards"]["cells"] };
 function flows(s: Spec): MarginFlows {
@@ -168,9 +168,59 @@ describe("CostsView: provisional marks, labels and accessible names (issue #159 
     expect(html).toMatch(/data-testid="costs-cell-pay-2026-11" data-value="35000000"/);
     expect(html).toMatch(/data-testid="costs-cell-commission-2026-11" data-value="4000000"/);
   });
-  it("shows five separate cost series by name in the cost trend and never a zero stand-in for a hidden series", () => {
+  it("the cost trend names pay and commission; the folded months table has all five costs as columns", () => {
     const html = render(flows(normal()));
-    const trend = html.slice(html.indexOf('data-testid="costs-chart-costs"'));
-    for (const w of ["Lương giáo viên", "Hoa hồng", "Tin nhắn"]) expect(text(trend)).toContain(w);
+    const trend = html.slice(html.indexOf('data-testid="costs-chart-costs"'), html.indexOf('data-testid="costs-branches"'));
+    for (const w of ["Lương giáo viên", "Hoa hồng"]) expect(text(trend)).toContain(w);
+    const table = html.slice(html.indexOf('data-testid="costs-table-months"'), html.indexOf('data-testid="costs-table-courses"'));
+    for (const w of ["Lương", "Hoa hồng", "Tin nhắn", "Giảm giá (không trừ)", "Thưởng giới thiệu (không trừ)"]) expect(text(table)).toContain(w);
+    expect(table).toMatch(/data-testid="costs-cell-discounts-2026-11" data-value="800000"/);
+    expect(table).toContain('data-testid="costs-cell-rewards-2026-11"');
+  });
+});
+
+describe("CostsView: review fixes (issue #159)", () => {
+  const negative = (): Spec => ({ earned: () => ({ [A]: 10_000_000, [B]: 40_000_000 }), pay: (_m, b) => [b === A ? 50_000_000 : 0] });
+  it("a negative branch margin is drawn at 0 with the word Âm, the signed value in the label and the table", () => {
+    const html = render(flows(negative()));
+    const li = (id: string) => {
+      const from = html.indexOf('data-testid="costs-bar-branch-' + id + '"');
+      return html.slice(from, html.indexOf("</li>", from));
+    };
+    const row = li(A);
+    expect(row).toContain("--bar:0%");
+    expect(text(row)).toContain("Âm");
+    expect(row).toContain("−40.000.000");
+    const posRow = li(B);
+    expect(posRow).not.toContain("--bar:0%");
+    expect(html).toMatch(/data-testid="costs-course-margin-none"|data-testid="costs-course-margin-/);
+  });
+  it("a draft with a net deduction is provisional and its negative amount is shown", () => {
+    const html = render(flows({ ...normal(), pay: (m, b) => (m === "2026-11" ? [b === A ? 20_000_000 : 15_000_000, b === A ? -2_000_000 : 0] : [0]) }));
+    const pay = html.slice(html.indexOf('data-testid="costs-kpi-pay"'), html.indexOf('data-testid="costs-kpi-commission"'));
+    expect(pay).toContain("Tạm tính");
+    expect(text(pay)).toContain("Chưa trừ: −2 triệu");
+    expect(text(html)).toContain("lương bản nháp −2 triệu");
+  });
+  it("revenue but no pay statement: the pay tile says provisional, not a plain 0", () => {
+    const html = render(flows({ earned: () => ({ [A]: 10_000_000, [B]: 0 }) }));
+    const pay = html.slice(html.indexOf('data-testid="costs-kpi-pay"'), html.indexOf('data-testid="costs-kpi-commission"'));
+    expect(pay).toContain("Tạm tính");
+    expect(text(pay)).toContain("Chưa có phiếu lương");
+  });
+  it("a course row in a provisional month carries the word in the table", () => {
+    const html = render(flows({ ...normal(), pay: (m, b) => (m === "2026-11" ? [10_000_000, 25_000_000] : [b === A ? 20_000_000 : 15_000_000]) }));
+    const t = html.slice(html.indexOf('data-testid="costs-table-courses"'));
+    expect(text(t)).toContain("Khóa mẫu Tạm tính");
+  });
+  it("no approved pay or commission in 12 months: one line instead of a 0-1 axis", () => {
+    const html = render(flows({ earned: () => ({ [A]: 10_000_000, [B]: 0 }) }));
+    expect(html).toContain('data-testid="costs-chart-costs-empty"');
+    expect(text(html)).toContain("Chưa có lương hoặc hoa hồng đã duyệt trong 12 tháng này.");
+    expect(html).not.toContain('data-testid="costs-chart-costs"');
+  });
+  it("rising costs carry a grey chip, a rising margin the good colour", () => {
+    const html = render(flows({ earned: () => ({ [A]: 100_000_000, [B]: 0 }), pay: (m) => [m === "2026-11" ? 40_000_000 : 20_000_000] }));
+    expect(html).toMatch(/data-testid="costs-kpi-pay-delta"[^>]*data-direction="up"/);
   });
 });

@@ -47,19 +47,18 @@ test("owner: five tiles, both trends, the course panel, the reference figures, n
     await expect(page.getByRole("heading", { level: 1, name: "Hiệu quả kinh doanh" })).toBeVisible();
     await expect(page.getByTestId("overview-tab-costs")).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("costs-filters")).toBeVisible();
-    // The seed may have no cost history; the page is then the empty state and still has its header, tabs and filter.
-    const empty = await page.locator('[data-slot="empty-state"]').count();
-    if (!empty) {
-      for (const k of ["margin", "revenue", "pay", "commission", "messages"]) await expect(page.getByTestId(`costs-kpi-${k}`)).toBeVisible();
-      await expect(page.getByTestId("costs-chart-trend")).toBeVisible();
-      await expect(page.getByTestId("costs-chart-costs")).toBeVisible();
-      await expect(page.getByTestId("costs-courses")).toBeVisible();
-      await expect(page.getByTestId("costs-reference")).toContainText("Chỉ để xem, không trừ vào lãi gộp");
-      await expect(page.getByTestId("costs-kpi-margin")).toContainText("Không gồm thuê mặt bằng, lương văn phòng và quảng cáo.");
-      // Two branches: the branch ranking is there.
-      await expect(page.getByTestId("costs-chart-branches")).toBeVisible();
-      await expect(page.getByTestId("costs-data")).not.toHaveAttribute("open", "");
-    }
+    // The seed has revenue and pay history: the page must show the dashboard, not the empty state.
+    await expect(page.locator('[data-slot="empty-state"]')).toHaveCount(0);
+    for (const k of ["margin", "revenue", "pay", "commission", "messages"]) await expect(page.getByTestId(`costs-kpi-${k}`)).toBeVisible();
+    await expect(page.getByTestId("costs-chart-trend")).toBeVisible();
+    // The seed has no approved pay or commission: the panel holds the one empty line instead of a chart (a chart when it has).
+    await expect(page.getByTestId("costs-chart-costs").or(page.getByTestId("costs-chart-costs-empty"))).toBeVisible();
+    await expect(page.getByTestId("costs-courses")).toBeVisible();
+    await expect(page.getByTestId("costs-reference")).toContainText("Chỉ để xem, không trừ vào lãi gộp");
+    await expect(page.getByTestId("costs-kpi-margin")).toContainText("Không gồm thuê mặt bằng, lương văn phòng và quảng cáo.");
+    // Two branches: the branch ranking is there.
+    await expect(page.getByTestId("costs-chart-branches")).toBeVisible();
+    await expect(page.getByTestId("costs-data")).not.toHaveAttribute("open", "");
     const body = (await page.locator("main").innerText()).toLowerCase();
     for (const word of ["lợi nhuận", "tổng chi phí"]) expect(body).not.toContain(word);
     await noOverflow(page);
@@ -71,7 +70,7 @@ test("owner: the folded table equals the tiles, and the courses add up to the ma
   await withTeachingMarginLock(async () => {
     await signIn(page, baseURL, CENTER_A.label, "owner");
     await page.goto(url(baseURL));
-    if (await page.locator('[data-slot="empty-state"]').count()) return;
+    await expect(page.locator('[data-slot="empty-state"]')).toHaveCount(0);
     await page.getByTestId("costs-data").locator("summary").click();
     await shot(page, info, "owner-costs-margin-table");
     for (const [tile, col] of [["margin", "margin"], ["revenue", "revenue"], ["pay", "pay"], ["commission", "commission"], ["messages", "messages"]] as const) expect(await cell(page, col, CURRENT), tile).toBe(await tileAmount(page, tile));
@@ -90,7 +89,8 @@ test("owner: the open month is provisional (word on the tile) and the section ta
     await page.getByTestId("overview-tab-costs").first().click();
     await expect(page).toHaveURL(/\/staff\/overview\/costs/);
     await expect(page.locator('[data-testid="overview-tab-costs"][aria-current="page"]')).toHaveCount(1);
-    if (!(await page.locator('[data-slot="empty-state"]').count())) await expect(page.getByTestId("costs-kpi-margin")).toContainText("Tạm tính");
+    await expect(page.locator('[data-slot="empty-state"]')).toHaveCount(0);
+    await expect(page.getByTestId("costs-kpi-margin")).toContainText("Tạm tính");
   });
 });
 

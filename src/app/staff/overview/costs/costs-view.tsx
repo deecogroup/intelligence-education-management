@@ -8,7 +8,7 @@ import { deltaTone, KpiRow, KpiTile, type KpiDelta } from "@/components/charts/k
 import { TrendLine, type TrendLineGroup, type TrendLineSeries } from "@/components/charts/trend-line";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { branchRanking, COSTS_PAGE, COSTS_SERIES, COSTS_TREND_CHARTS, costsIsEmpty, costsSpark, costsTrendGroups, marginChange, marginFigures, previousMonth, shareOfRevenue, type CostsExtras, type CostsSeriesKey, type MarginChange } from "@/features/owner-overview/margin-chart";
+import { branchRanking, drawn, COSTS_PAGE, COSTS_SERIES, COSTS_TREND_CHARTS, costsIsEmpty, costsSpark, costsTrendGroups, marginChange, marginFigures, previousMonth, shareOfRevenue, type CostsExtras, type CostsSeriesKey, type MarginChange } from "@/features/owner-overview/margin-chart";
 import type { MarginFigures, OwnerMarginOverview } from "@/features/owner-overview/margin-model";
 import { overviewQuery } from "@/features/owner-overview/params";
 import { formatVnd } from "@/lib/format/money";
@@ -81,21 +81,29 @@ function CostsCharts({ overview, extras, scopeName, view }: Props) {
           direction: c.direction,
           text: t("delta.percent", { sign: c.direction === "up" ? "+" : MINUS, percent: number.format(c.percent) }),
           srText: t(c.direction === "up" ? "delta.srUp" : "delta.srDown", { amount: formatVnd(c.change), percent: number.format(c.percent) }),
-          tone: deltaTone(c.direction, moreIsBetter),
+          tone: moreIsBetter ? deltaTone(c.direction, moreIsBetter) : "neutral",
         };
       case "amount":
         return {
           direction: c.direction,
           text: t("delta.amount", { sign: c.direction === "up" ? "+" : MINUS, amount: short(c.change) }),
           srText: t(c.direction === "up" ? "delta.srUpAmount" : "delta.srDownAmount", { amount: formatVnd(c.change) }),
-          tone: deltaTone(c.direction, moreIsBetter),
+          tone: moreIsBetter ? deltaTone(c.direction, moreIsBetter) : "neutral",
         };
     }
   };
 
   const pending = here.pendingPayVnd + here.pendingCommissionVnd;
+  // Provisional marks come from the state (reasons), never from the amount: a draft with a net deduction, or lines with no rate yet, is provisional too.
+  const payProvisional = here.reasons.includes("pay_draft") || here.reasons.includes("pay_missing");
+  const commissionProvisional = here.reasons.includes("commission_draft") || here.reasons.includes("commission_unfiled");
   const neg = <span className="rounded-sm border border-foreground px-1.5 text-xs font-medium text-foreground">{t("negative")}</span>;
-  const costNote = (vnd: number): ReactNode => (vnd > 0 ? <strong className="font-semibold text-foreground">{t("notDeducted", { amount: short(vnd) })}</strong> : undefined);
+  const costNote = (vnd: number, provisional: boolean, missing = false): ReactNode =>
+    vnd !== 0 ? (
+      <strong className="font-semibold text-foreground">{t("notDeducted", { amount: short(vnd) })}</strong>
+    ) : provisional && missing ? (
+      <strong className="font-semibold text-foreground">{t("provNotice.payMissingNote")}</strong>
+    ) : undefined;
 
   type TileDef = { key: "margin" | "revenue" | "pay" | "commission" | "messages"; value: number; prev: number | undefined; spark: (f: MarginFigures) => number; moreIsBetter: boolean; provisional: boolean; note?: ReactNode };
   const share = shareOfRevenue(here.marginVnd, here.earnedVnd);
@@ -111,14 +119,14 @@ function CostsCharts({ overview, extras, scopeName, view }: Props) {
         <span className="flex flex-col gap-0.5">
           {here.marginVnd < 0 ? neg : null}
           {share !== null && here.marginVnd !== 0 ? <span>{t("ofRevenue", { percent: `${share < 0 ? MINUS : ""}${Math.abs(share)}` })}</span> : null}
-          {here.provisional && pending > 0 ? costNote(pending) : null}
+          {here.provisional && pending !== 0 ? costNote(pending, true) : null}
           <span>{t("excludes")}</span>
         </span>
       ),
     },
     { key: "revenue", value: here.earnedVnd, prev: prevFig?.earnedVnd, spark: (f) => f.earnedVnd, moreIsBetter: true, provisional: false, note: open ? t("monthOpen") : undefined },
-    { key: "pay", value: here.payVnd, prev: prevFig?.payVnd, spark: (f) => f.payVnd, moreIsBetter: false, provisional: here.pendingPayVnd > 0, note: costNote(here.pendingPayVnd) },
-    { key: "commission", value: here.commissionVnd, prev: prevFig?.commissionVnd, spark: (f) => f.commissionVnd, moreIsBetter: false, provisional: here.pendingCommissionVnd > 0, note: costNote(here.pendingCommissionVnd) },
+    { key: "pay", value: here.payVnd, prev: prevFig?.payVnd, spark: (f) => f.payVnd, moreIsBetter: false, provisional: payProvisional, note: costNote(here.pendingPayVnd, payProvisional, here.reasons.includes("pay_missing")) },
+    { key: "commission", value: here.commissionVnd, prev: prevFig?.commissionVnd, spark: (f) => f.commissionVnd, moreIsBetter: false, provisional: commissionProvisional, note: costNote(here.pendingCommissionVnd, commissionProvisional) },
     {
       key: "messages",
       value: here.messageVnd,
@@ -162,14 +170,14 @@ function CostsCharts({ overview, extras, scopeName, view }: Props) {
   const notice = (() => {
     if (!here.provisional) return null;
     const parts = [
-      here.pendingPayVnd > 0 ? t("provNotice.pay", { amount: short(here.pendingPayVnd) }) : "",
-      here.pendingCommissionVnd > 0 ? t("provNotice.commission", { amount: short(here.pendingCommissionVnd) }) : "",
+      here.pendingPayVnd !== 0 ? t("provNotice.pay", { amount: short(here.pendingPayVnd) }) : here.reasons.includes("pay_draft") ? t("provNotice.payNoAmount") : "",
+      here.pendingCommissionVnd !== 0 ? t("provNotice.commission", { amount: short(here.pendingCommissionVnd) }) : commissionProvisional ? t("provNotice.commissionNoAmount") : "",
       here.reasons.includes("pay_missing") ? t("provNotice.payMissing") : "",
     ].filter(Boolean);
     const body =
-      pending > 0
+      pending !== 0
         ? t("provNotice.body", { amount: short(pending), parts: parts.join("; ") })
-        : t("provNotice.bodyNone", { reasons: [here.reasons.includes("month_open") ? t("provNotice.monthOpen") : "", here.reasons.includes("pay_missing") ? t("provNotice.payMissing") : ""].filter(Boolean).join("; ") });
+        : t("provNotice.bodyNone", { reasons: [here.reasons.includes("month_open") ? t("provNotice.monthOpen") : "", ...parts].filter(Boolean).join("; ") });
     return (
       <p role="note" className="rounded-lg border border-dashed border-foreground bg-card p-3 text-sm" data-testid="costs-provisional-note">
         <strong>{t("provNotice.title")}</strong> {body}
@@ -200,6 +208,7 @@ function CostsCharts({ overview, extras, scopeName, view }: Props) {
   };
   const main = trend("main", "trend");
   const costs = trend("costs", "costtrend");
+  const costsDrawnEmpty = costs.groups.every((g) => g.points.every((p) => p.value === 0));
 
   // Branch ranking (only when the request covers more than one branch): value bar is the size of the margin; a negative margin carries its word.
   const ranking = branchRanking(overview);
@@ -208,15 +217,15 @@ function CostsCharts({ overview, extras, scopeName, view }: Props) {
       const pct = shareOfRevenue(row.marginVnd, row.earnedVnd);
       const pctText = pct === null ? null : `${pct < 0 ? MINUS : ""}${Math.abs(pct)}`;
       const valueText = pctText === null ? signed(row.marginVnd) : t("bars.ofRevenue", { amount: short(row.marginVnd), percent: pctText });
-      const aria = `${t("bars.label", { name: row.name, amount: signed(row.marginVnd) })}${pct === null ? "" : t("bars.ariaShare", { percent: pctText as string })}${row.earnedVnd > 0 ? t("bars.ariaRevenue", { amount: formatVnd(row.earnedVnd) }) : ""}${row.marginVnd < 0 ? t("bars.ariaNegative") : ""}${row.provisional && row.pendingVnd > 0 ? t("bars.ariaProvisional", { amount: formatVnd(row.pendingVnd) }) : row.provisional ? `. ${t("provisional")}` : ""}.`;
+      const aria = `${t("bars.label", { name: row.name, amount: signed(row.marginVnd) })}${pct === null ? "" : t("bars.ariaShare", { percent: pctText as string })}${row.earnedVnd > 0 ? t("bars.ariaRevenue", { amount: formatVnd(row.earnedVnd) }) : ""}${row.marginVnd < 0 ? t("bars.ariaNegative") : ""}${row.provisional && row.pendingVnd !== 0 ? t("bars.ariaProvisional", { amount: signed(row.pendingVnd) }) : row.provisional ? `. ${t("provisional")}` : ""}.`;
       const labelWords = [row.name, row.only ? t("panels.courses.notSplitOnly") : "", row.marginVnd < 0 ? t("negative") : "", row.provisional ? t("provisional") : ""].filter(Boolean);
       return {
         key: row.key,
         label: labelWords.join(" · "),
-        value: Math.abs(row.marginVnd),
+        value: drawn(row.marginVnd),
         valueText,
         pattern: row.provisional ? "light" : undefined,
-        note: row.provisional && row.pendingVnd > 0 ? t("notDeducted", { amount: short(row.pendingVnd) }) : undefined,
+        note: row.provisional && row.pendingVnd !== 0 ? t("notDeducted", { amount: short(row.pendingVnd) }) : undefined,
         href: null,
         ariaLabel: aria,
         testId: `costs-bar-${row.key}`,
@@ -253,7 +262,13 @@ function CostsCharts({ overview, extras, scopeName, view }: Props) {
 
       <PanelGrid>
         <DashboardPanel testId="costs-costtrend" title={t("panels.costs.title")} subtitle={t("panels.costs.subtitle")}>
-          <TrendLine series={costs.series} groups={costs.groups} axisText={short} caption={t("panels.costs.caption")} testId="costs-chart-costs" />
+          {costsDrawnEmpty ? (
+            <p className="text-sm text-muted-foreground" data-testid="costs-chart-costs-empty">
+              {t("panels.costs.empty")}
+            </p>
+          ) : (
+            <TrendLine series={costs.series} groups={costs.groups} axisText={short} caption={t("panels.costs.caption")} testId="costs-chart-costs" />
+          )}
         </DashboardPanel>
 
         {ranking.length > 1 ? (
@@ -329,7 +344,7 @@ function MonthsTable({ overview, branchId }: { overview: OwnerMarginOverview; br
           <TableHeader>
             <TableRow>
               <TableHead>{t("table.month")}</TableHead>
-              {(["revenue", "pay", "commission", "messages", "margin", "pending"] as const).map((k) => (
+              {(["revenue", "pay", "commission", "messages", "margin", "pending", "discounts", "rewards"] as const).map((k) => (
                 <TableHead key={k} className="text-right">
                   {t(`table.${k}`)}
                 </TableHead>
@@ -356,6 +371,8 @@ function MonthsTable({ overview, branchId }: { overview: OwnerMarginOverview; br
                   {cell("messages", f.messageVnd)}
                   {cell("margin", f.marginVnd, true)}
                   {cell("pending", pend)}
+                  {cell("discounts", f.discountVnd)}
+                  {cell("rewards", f.referralRewardVnd)}
                 </TableRow>
               );
             })}
@@ -388,7 +405,10 @@ function CoursesTable({ overview, scope }: { overview: OwnerMarginOverview; scop
           <TableBody>
             {overview.courses.map((c) => (
               <TableRow key={c.courseId ?? "none"} data-testid={`costs-course-row-${c.courseId ?? "none"}`}>
-                <TableCell>{c.courseId === null ? t("panels.courses.notSplit") : (c.courseName ?? "—")}</TableCell>
+                <TableCell>
+                  {c.courseId === null ? t("panels.courses.notSplit") : (c.courseName ?? "—")}
+                  {c.provisional ? <span className="ml-1 rounded-sm border border-dashed border-foreground px-1.5 text-xs">{t("provisional")}</span> : null}
+                </TableCell>
                 <TableCell className="text-right tabular-nums">{c.earnedVnd === 0 && c.courseId === null ? "–" : signedFull(c.earnedVnd)}</TableCell>
                 <TableCell className="text-right tabular-nums">{signedFull(c.payVnd)}</TableCell>
                 <TableCell className="text-right tabular-nums">{signedFull(c.commissionVnd)}</TableCell>

@@ -9111,7 +9111,10 @@
         "pay": "lương bản nháp {amount}",
         "commission": "hoa hồng chưa duyệt {amount}",
         "monthOpen": "Tháng này chưa kết thúc",
-        "payMissing": "chưa có phiếu lương nào của tháng này"
+        "payMissing": "chưa có phiếu lương nào của tháng này",
+        "payMissingNote": "Chưa có phiếu lương",
+        "payNoAmount": "phiếu lương bản nháp chưa có số tiền",
+        "commissionNoAmount": "hoa hồng chưa duyệt chưa có số tiền"
       },
       "compact": {
         "billion": "{value} tỷ",
@@ -9131,7 +9134,8 @@
         "costs": {
           "title": "Chi phí theo tháng",
           "subtitle": "Lương giáo viên và hoa hồng đã duyệt. Chi phí tin nhắn quá nhỏ để vẽ chung, xem ở ô riêng.",
-          "caption": "Lương giáo viên và hoa hồng đã duyệt của 12 tháng gần nhất. Điểm tròn rỗng là tháng chưa kết thúc, số tạm tính."
+          "caption": "Lương giáo viên và hoa hồng đã duyệt của 12 tháng gần nhất. Điểm tròn rỗng là tháng chưa kết thúc, số tạm tính.",
+          "empty": "Chưa có lương hoặc hoa hồng đã duyệt trong 12 tháng này."
         },
         "branches": {
           "title": "Lãi gộp theo chi nhánh",
@@ -9202,7 +9206,9 @@
         "messages": "Tin nhắn",
         "margin": "Lãi gộp",
         "pending": "Chưa trừ",
-        "total": "Cộng"
+        "total": "Cộng",
+        "discounts": "Giảm giá (không trừ)",
+        "rewards": "Thưởng giới thiệu (không trừ)"
       }
     },
     "money": {

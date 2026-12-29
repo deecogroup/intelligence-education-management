@@ -15270,9 +15270,8 @@ decision on the demo: option C, defaults row 419 (see rows 24, 222, 224, 259).
 
 ### Migrated: known costs and teaching margin (issue #159, `drizzle/0177_teaching_margin_costs.sql`, ADR `0024`)
 
-Journal idx 140, `when` 1799040000000, after `0174_trial_confirmation_per_booking`; snapshot
-`0177_snapshot.json` equals 0174's (nothing drizzle-visible). 0175 is left for #177 and 0176 is used by
-#162 (`when` 1798960000000): the one that merges later is rechained ("Renumbering a migration"; the
+Journal idx 142, `when` 1799040000000, after `0176`; snapshot `0177_snapshot.json` equals 0176's (nothing
+drizzle-visible). 0175 (#177) and 0176 (#162) are merged; the chain runs 0174, 0175, 0176, 0177 (the
 `tests/db/rollback-*.ts` chain too). #162 also splits `restricted_pay_select`; the two do not overlap.
 
 ```sql

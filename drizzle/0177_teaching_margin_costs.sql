@@ -23,9 +23,8 @@
 -- course_id NULL = a cost that belongs to the branch but to no single course; nothing is spread by a
 -- key (ADR 0024 section 3).
 --
--- Numbering: journal idx 140 (`when` 1799040000000) after 0174_trial_confirmation_per_booking. 0175 is
--- left for #177 and 0176 is taken by #162 (`when` 1798960000000); whichever merges later is rechained
--- (architecture.md "Renumbering a migration").
+-- Numbering: journal idx 142 (`when` 1799040000000) after 0176; the snapshot equals 0176's. 0175 (#177) and
+-- 0176 (#162) are merged and the chain runs 0174, 0175, 0176, 0177.
 -- Rollback: drizzle/down/0177_teaching_margin_costs.sql (never refuses, no data involved).
 
 -- ===== 1. Setting reader =======================================================================
