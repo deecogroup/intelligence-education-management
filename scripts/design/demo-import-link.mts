@@ -35,13 +35,13 @@ const COPY = {
   nav: {
     owner: ["Tổng quan", "Hiệu quả kinh doanh", "Học viên", "Nhập từ Excel", "Ghi danh", "Khóa học", "Lớp học", "Giáo viên", "Học phí", "Báo cáo", "Cài đặt"],
     hr: ["Tổng quan", "Giáo viên", "Nhập từ Excel", "Lịch nghỉ", "Bảng lương"],
-    sales: ["Tổng quan", "Học viên", "Ghi danh", "Lớp học", "Nhập từ Excel", "Phòng học", "Hoa hồng"],
+    sales: ["Tổng quan", "Học viên", "Nhập từ Excel", "Ghi danh", "Lớp học", "Phòng học", "Hoa hồng"],
     accountant: ["Tổng quan", "Học viên", "Học phí", "Nhập từ Excel", "Bảng lương", "Báo cáo"],
   },
   why: {
     owner: "Chủ trung tâm và quản lý chi nhánh thấy mục này ngay dưới “Học viên”, và nhập được mọi loại dữ liệu trong chi nhánh của mình.",
     hr: "Nhân sự không có mục “Học viên”, nên mục này nằm ngay dưới “Giáo viên” và chỉ có loại “Giáo viên”.",
-    sales: "Tư vấn viên chỉ nhập được file lớp học, nên mục này nằm cạnh “Lớp học”.",
+    sales: "Tư vấn viên nhập được học viên, ghi danh, lịch sử thanh toán và lớp học, nên mục này nằm ngay dưới “Học viên”.",
     accountant: "Kế toán chỉ nhập được lịch sử thanh toán, nên mục này nằm cạnh “Học phí”.",
   },
   // Second way in: a button on the list the file is about (opens the wizard with the kind already chosen).
@@ -54,7 +54,6 @@ const COPY = {
   teacherRows: [["Giáo viên A (Mẫu)", "Chi nhánh 1", "Đang dạy"], ["Giáo viên B (Mẫu)", "Chi nhánh 1", "Đang dạy"], ["Giáo viên C (Mẫu)", "Chi nhánh 2", "Đang dạy"]],
   classCols: ["Lớp", "Chi nhánh", "Học viên"],
   classRows: [["MN-01 · Lớp Mầm non 1 (Mẫu)", "Chi nhánh 1", "12"], ["MN-02 · Lớp Mầm non 2 (Mẫu)", "Chi nhánh 1", "9"], ["TN1-A · Lớp Thiếu nhi A (Mẫu)", "Chi nhánh 2", "14"]],
-  noAccess: "Người không có quyền nhập (giáo viên, nhân sự ở mục học viên…) không thấy mục này.",
 };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -138,7 +137,7 @@ function listPage(ctx: Ctx, role: Role, title: string, add: string, cols: string
 export const PAGES: PageDef[] = [
   { id: "menu-owner", label: "Menu chủ trung tâm và quản lý chi nhánh", html: (c) => menuPage(c, "owner", ["students", "enrolments", "syllabus", "payments", "rooms", "teachers", "classes"]) },
   { id: "menu-hr", label: "Menu nhân sự", html: (c) => menuPage(c, "hr", ["teachers"]) },
-  { id: "menu-sales", label: "Menu tư vấn viên", html: (c) => menuPage(c, "sales", ["classes"]) },
+  { id: "menu-sales", label: "Menu tư vấn viên", html: (c) => menuPage(c, "sales", ["students", "enrolments", "payments", "classes"]) },
   { id: "menu-accountant", label: "Menu kế toán", html: (c) => menuPage(c, "accountant", ["payments"]) },
   { id: "teachers-hr", label: "Danh sách giáo viên của nhân sự: nút Nhập từ Excel", html: (c) => listPage(c, "hr", COPY.teachersTitle, COPY.addTeacher, COPY.teacherCols, COPY.teacherRows, COPY.kinds.teachers, "menu-hr") },
   { id: "classes-sales", label: "Danh sách lớp của tư vấn viên: nút Nhập từ Excel", html: (c) => listPage(c, "sales", COPY.classesTitle, COPY.addClass, COPY.classCols, COPY.classRows, COPY.kinds.classes, "menu-sales") },

@@ -33,7 +33,10 @@ describe("import link design pages (#646)", () => {
     expect(hr).toContain("<li>Giáo viên</li>");
     expect(hr).not.toContain("<li>Phòng học</li>");
     expect(hr).not.toContain(">Học viên</a>");
-    expect(pages[`${IMPORT_LINK_DEMO_DIR}/menu-sales.html`]).not.toContain("<li>Giáo viên</li>");
+    // Sales: the `import`, tuition and classes rights, but not teachers, rooms or the syllabus.
+    const sales = pages[`${IMPORT_LINK_DEMO_DIR}/menu-sales.html`];
+    for (const k of ["Học viên và phụ huynh", "Ghi danh (", "Lịch sử thanh toán", "Lớp học và danh sách lớp"]) expect(sales).toContain(`<li>${k}`);
+    for (const k of ["Giáo viên", "Phòng học", "Chương trình học"]) expect(sales).not.toContain(`<li>${k}`);
     expect(pages[`${IMPORT_LINK_DEMO_DIR}/menu-accountant.html`]).toContain("<li>Lịch sử thanh toán");
   });
 });
