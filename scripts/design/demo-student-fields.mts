@@ -1,6 +1,8 @@
-// Design-only pages for #172 "Thông tin thêm của học viên" in the clickable demo (ADR 0015, decision record 0025). The real screens are
-// NOT built yet: the owner approves these pages first. Static pages written under /design/172/ by build-demo.mts: no app code, no
-// database, only generated, obviously fake sample data. The Vietnamese text is in COPY and moves to messages/vi.json when approved.
+// Design pages for #172 "Thông tin thêm của học viên" in the clickable demo (ADR 0015, decision record 0025). The owner approved these
+// pages (the menu entry and page title read "Thông tin thêm của học viên"); the real screens are built from them behind FEATURE_STUDENT_FIELDS
+// (/staff/settings/student-fields, the student form and profile, the import mapping, the attendance sheets) and are kept to this look. The pages stay
+// as the reference. Static pages written under /design/172/ by build-demo.mts: no app code, no database, only generated, obviously fake sample
+// data. The Vietnamese text is in COPY; the real screens read the same words from messages/vi.json.
 // Look at every page at 375 px and at 1280 px.
 //
 //   node scripts/design/demo-student-fields.mts --out=<dir> [--base=/repo-name]
@@ -11,7 +13,7 @@ import { pathToFileURL } from "node:url";
 export const STUDENT_FIELDS_DEMO_DIR = "design/172";
 
 const COPY = {
-  strip: "Bản thiết kế đề xuất (#172), chưa có trong ứng dụng. Dữ liệu mẫu, không lưu.",
+  strip: "Bản thiết kế đã được duyệt (#172). Dữ liệu mẫu, không lưu.",
   stripMenu: "Xem các màn hình khác",
   stripBack: "Về trang chọn vai trò",
   groupOwner: "Chủ trung tâm: cài đặt (máy tính và điện thoại)",

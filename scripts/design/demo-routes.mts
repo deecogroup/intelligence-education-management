@@ -58,7 +58,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts"],
+    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts", "/staff/settings/student-fields"],
     prefixes: ["/staff"],
   },
   // Office roles on /teacher/pay and /teacher/pay/[periodId] (#317, no flag): the not-a-teacher state links to /staff/payroll;
@@ -151,7 +151,10 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   #172 `scripts/design/demo-student-fields.mts`: Settings → Thông tin thêm của học viên (list with reorder, add and edit dialogs, "Gỡ trường" with the
  *   keeps-values explanation, "Trường đã gỡ" with "Dùng lại trường"), "Thông tin thêm" on the student form and profile, the import mapping and
  *   check with custom fields, the teacher's roster (phone) and the HR attendance list showing only the fields marked visible to them. The
- *   backend is built; the real screens are not: the owner approves these pages first. Demo only.
+ *   owner approved these pages; the real screens exist behind FEATURE_STUDENT_FIELDS (the demo workflow turns it on): Settings →
+ *   "Thông tin thêm của học viên" /staff/settings/student-fields (listed as a seed; the seed has no fields, so it shows the empty state and the
+ *   add dialog), and the fields on the student form and profile, the import mapping and the attendance sheets once the owner adds a field. The
+ *   pages stay as the reference. Demo only.
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;

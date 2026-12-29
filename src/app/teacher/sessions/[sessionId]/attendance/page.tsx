@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { withTenant } from "@/db";
 import { getAttendanceSheet } from "@/features/attendance/service";
 import { getOwnTeacher } from "@/features/teachers/timetable";
+import { loadSheetExtras } from "@/features/student-fields/sheet-extras";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, formatTimeRange } from "@/lib/format/date";
 import { checkPageAccess } from "@/lib/permissions";
@@ -46,8 +47,10 @@ async function TeacherAttendance({ params }: Pick<PageProps<"/teacher/sessions/[
   if (!id.success) notFound();
   const data = await withTenant(session.ctx, async (tx) => {
     const own = await getOwnTeacher(tx, session);
-    if (own.status !== "ok") return { own, sheet: null };
-    return { own, sheet: await getAttendanceSheet(tx, session, id.data.toLowerCase()) };
+    if (own.status !== "ok") return { own, sheet: null, extras: null };
+    const sheet = await getAttendanceSheet(tx, session, id.data.toLowerCase());
+    // The center's own student fields the teacher may see (#172).
+    return { own, sheet, extras: sheet ? await loadSheetExtras(tx, sheet.session.id) : null };
   });
   if (data.own.status !== "ok") {
     return (
@@ -91,7 +94,7 @@ async function TeacherAttendance({ params }: Pick<PageProps<"/teacher/sessions/[
           className="text-balance"
         />
       ) : (
-        <AttendanceSheetView sheet={sheet} aboveBottomNav />
+        <AttendanceSheetView sheet={sheet} aboveBottomNav extras={data.extras} />
       )}
       {s.status === "taught" && s.kind !== "replaced" && (
         <Button asChild variant="outline" size="lg" className="self-start" data-testid="attendance-report-link">

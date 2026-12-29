@@ -23,10 +23,27 @@ export type ColumnMapping = (ImportFieldKey | CustomTarget | null)[];
 export function suggestMapping(headers: readonly string[], kind: ImportKind = "students", customFields: readonly StudentFormField[] = []): ColumnMapping {
   type Candidate = { column: number; field: ImportFieldKey; score: number };
   const candidates: Candidate[] = [];
+  const mapping: ColumnMapping = headers.map(() => null);
+
+  // The center's own fields (#172, students files): a header that is exactly a field's label (accents and case do not
+  // matter) is that field, unless the header is also exactly a built-in synonym. "Ca học ở trường" is the center's
+  // field, not the school: a built-in synonym merely contained in the header ("trường") must not take it.
+  if (kind === "students") {
+    const exactBuiltin = new Set(fieldsFor(kind).flatMap((f) => [...f.synonyms, ...(f.fallbackSynonyms ?? [])]));
+    const usedCustom = new Set<string>();
+    headers.forEach((header, column) => {
+      const normalized = normalizeHeader(header);
+      if (!normalized || exactBuiltin.has(normalized)) return;
+      const hit = customFields.find((f) => !usedCustom.has(f.key) && foldLabel(f.label) === foldLabel(header));
+      if (!hit) return;
+      usedCustom.add(hit.key);
+      mapping[column] = customTarget(hit.key);
+    });
+  }
 
   headers.forEach((header, column) => {
     const normalized = normalizeHeader(header);
-    if (!normalized) return;
+    if (!normalized || mapping[column] !== null) return;
     const padded = ` ${normalized} `;
     for (const field of fieldsFor(kind)) {
       const lists = [
@@ -46,24 +63,11 @@ export function suggestMapping(headers: readonly string[], kind: ImportKind = "s
   });
 
   candidates.sort((a, b) => b.score - a.score || a.column - b.column);
-  const mapping: ColumnMapping = headers.map(() => null);
   const used = new Set<ImportFieldKey>();
   for (const c of candidates) {
     if (mapping[c.column] !== null || used.has(c.field)) continue;
     mapping[c.column] = c.field;
     used.add(c.field);
-  }
-  // The center's own fields come after the built-in ones: a column still free whose header is a field's label
-  // (accents and case do not matter). Students files only (#172).
-  if (kind === "students") {
-    const usedCustom = new Set<string>();
-    headers.forEach((header, column) => {
-      if (mapping[column] !== null || !normalizeHeader(header)) return;
-      const hit = customFields.find((f) => !usedCustom.has(f.key) && foldLabel(f.label) === foldLabel(header));
-      if (!hit) return;
-      usedCustom.add(hit.key);
-      mapping[column] = customTarget(hit.key);
-    });
   }
   return mapping;
 }

@@ -15,6 +15,10 @@ export type StudentFieldDefinition = {
   sortOrder: number;
   status: CustomFieldStatus;
   version: number;
+  /** When it was removed (ISO instant); null while in use. */
+  archivedAt: string | null;
+  /** How many students (any branch of the center) have a value for it; kept after a removal. */
+  valueCount: number;
 };
 
 /** A field in use as a form or the import mapping needs it. `key` is the key in student.custom_fields. */
@@ -56,3 +60,9 @@ export type UpdateStudentFieldInput = {
  * stay as they are. Field errors come back as `customFields.<field id>`.
  */
 export type StudentFieldsFormInput = Record<string, string>;
+
+/** The fields on an attendance sheet (#172): the columns the reader may see, and each student's values as text by field id ("" = none). */
+export type SheetExtras = {
+  columns: { id: string; label: string }[];
+  values: Record<string, Record<string, string>>;
+};

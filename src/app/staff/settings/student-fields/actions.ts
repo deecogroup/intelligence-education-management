@@ -1,6 +1,6 @@
 "use server";
 
-// Settings > student fields (issue #172, ADR 0025, behind FEATURE_STUDENT_FIELDS; the screen comes later): the owner adds,
+// Settings > student fields (issue #172, ADR 0025, behind FEATURE_STUDENT_FIELDS; the screen is student-fields-view.tsx): the owner adds,
 // changes, orders, removes and restores the center's own student fields. 0007 order: handleStaffAction, requireStaff,
 // audit request, withTenant, service (which authorizes first: owner only, zod, audit). A refusal is `auth.forbidden`
 // with a permission.denied audit entry. While the flag is off every action answers `not_found`.

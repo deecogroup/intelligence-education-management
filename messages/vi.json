@@ -117,6 +117,7 @@
         "usage": "Học viên hoạt động",
         "dataExport": "Xuất dữ liệu",
         "ownerAlerts": "Cảnh báo",
+        "studentFields": "Thông tin thêm của học viên",
         "messageApproval": "Chờ duyệt",
         "messageSettings": "Mẫu tin nhắn",
         "reportsPromotions": "Ưu đãi và giới thiệu",
@@ -417,7 +418,12 @@
       "startOver": "Tải file khác",
       "saveAndCheck": "Lưu và kiểm tra dữ liệu",
       "studentKeyHint": "Để tìm học viên, cần ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh.",
-      "paymentHint": "Mỗi khoản thanh toán được gắn với ghi danh theo học viên và khóa học. Nếu một học viên có hai ghi danh cùng khóa học, hãy ghép thêm cột Ngày bắt đầu khóa học (ghi danh)."
+      "paymentHint": "Mỗi khoản thanh toán được gắn với ghi danh theo học viên và khóa học. Nếu một học viên có hai ghi danh cùng khóa học, hãy ghép thêm cột Ngày bắt đầu khóa học (ghi danh).",
+      "groupBuiltin": "Thông tin học viên",
+      "groupCustom": "Thông tin thêm",
+      "customTag": "Thông tin thêm",
+      "listMatchHint": "Giá trị trong cột phải trùng tên một lựa chọn của danh sách. Giá trị khác sẽ để trống.",
+      "customIntro": "Thông tin thêm của trung tâm nằm trong nhóm riêng của danh sách."
     },
     "fields": {
       "studentCode": "Mã học viên",
@@ -1857,7 +1863,9 @@
       "comingSoon": "Phần này sẽ có trong các bản cập nhật tới.",
       "edit": "Sửa hồ sơ",
       "enrol": "Ghi danh",
-      "paused": "Bảo lưu {range}"
+      "paused": "Bảo lưu {range}",
+      "extra": "Thông tin thêm",
+      "extraEdit": "Sửa"
     },
     "add": "Thêm học viên",
     "form": {
@@ -1891,7 +1899,11 @@
       "save": "Lưu",
       "saving": "Đang lưu…",
       "cancel": "Hủy",
-      "saved": "Đã lưu."
+      "saved": "Đã lưu.",
+      "extraSection": "Thông tin thêm",
+      "extraHint": "Các trường riêng của trung tâm. Trường có dấu * là bắt buộc.",
+      "extraChoose": "Chọn một lựa chọn",
+      "requiredMark": "bắt buộc"
     },
     "guardians": {
       "title": "Phụ huynh",
@@ -3055,7 +3067,11 @@
       "manager_decision": "Quản lý quyết định",
       "other": "Lý do khác"
     },
-    "reportLink": "Báo cáo buổi học"
+    "reportLink": "Báo cáo buổi học",
+    "extra": {
+      "label": "Thông tin thêm",
+      "none": "Chưa có"
+    }
   },
   "lessonReport": {
     "title": "Báo cáo buổi học",
@@ -10431,5 +10447,70 @@
     "scheduleMakeup": "Xếp lịch học bù",
     "bookTrial": "Đặt lịch học thử",
     "actionLabel": "{action} cho {name}"
+  },
+  "studentFields": {
+    "title": "Thông tin thêm của học viên",
+    "intro": "Thêm thông tin riêng của trung tâm vào hồ sơ học viên, ví dụ ca học ở trường. Chủ trung tâm là người thêm và sửa trường.",
+    "inUse": "{n} / 20 trường đang dùng",
+    "noFields": "Chưa có trường nào",
+    "noFieldsHint": "Chọn “Thêm trường” để thêm thông tin riêng của trung tâm vào hồ sơ học viên.",
+    "add": "Thêm trường",
+    "required": "Bắt buộc",
+    "teachersSee": "Giáo viên xem được",
+    "hrSee": "Nhân sự xem được",
+    "officeOnly": "Chỉ văn phòng xem",
+    "edit": "Sửa",
+    "remove": "Gỡ trường",
+    "moveUp": "Chuyển lên",
+    "moveDown": "Chuyển xuống",
+    "types": {
+      "text": "Văn bản",
+      "number": "Số",
+      "date": "Ngày",
+      "list": "Danh sách lựa chọn",
+      "listShort": "Danh sách"
+    },
+    "removedTitle": "Trường đã gỡ",
+    "removedHint": "Trường đã gỡ bị ẩn ở mọi nơi: form, hồ sơ, danh sách lớp, file nhập. Giá trị đã nhập vẫn được giữ.",
+    "removedOn": "Gỡ ngày {date} · còn giá trị của {n} học viên",
+    "restore": "Dùng lại trường",
+    "dialog": {
+      "addTitle": "Thêm trường",
+      "editTitle": "Sửa trường",
+      "label": "Tên trường",
+      "labelHint": "Tối đa 60 ký tự. Ví dụ: Ca học ở trường.",
+      "type": "Loại",
+      "typeHint": "Không đổi được loại sau khi tạo. Muốn đổi, hãy gỡ trường rồi thêm trường mới.",
+      "options": "Các lựa chọn",
+      "optionsHint": "Tối đa 50 lựa chọn. Đổi tên một lựa chọn thì mọi học viên đã chọn sẽ thấy tên mới.",
+      "optionN": "Lựa chọn {n}",
+      "addOption": "Thêm lựa chọn",
+      "removeOption": "Gỡ lựa chọn",
+      "optionRemovedNote": "Học viên đã chọn lựa chọn này vẫn giữ giá trị. Lựa chọn không còn hiện khi nhập cho học viên khác.",
+      "optionRestore": "Dùng lại",
+      "optionRemovedChip": "Đã gỡ",
+      "requiredHint": "Form học viên sẽ yêu cầu nhập. Học viên đã có và file nhập vẫn được lưu khi để trống.",
+      "teachersHint": "Giáo viên thấy trường này trên danh sách lớp của mình.",
+      "hrHint": "Nhân sự thấy trường này trên danh sách điểm danh của chi nhánh.",
+      "visibleTitle": "Ai xem được",
+      "visibleHint": "Giáo viên và nhân sự chỉ thấy trường được bật ở đây. Văn phòng (chủ trung tâm, quản lý chi nhánh, kế toán, tư vấn viên) luôn thấy.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu trường."
+    },
+    "removeDialog": {
+      "title": "Gỡ trường “{label}”?",
+      "items": [
+        "Trường ẩn khỏi form học viên, hồ sơ, danh sách lớp, file nhập và báo cáo.",
+        "Giá trị đã nhập ở {n} học viên được giữ lại, chỉ bị ẩn.",
+        "Giáo viên và nhân sự không còn thấy trường này.",
+        "Có thể dùng lại trường bất cứ lúc nào ở mục “Trường đã gỡ”, giá trị cũ hiện lại."
+      ],
+      "keep": "Giữ trường"
+    },
+    "removedToast": "Đã gỡ trường “{label}”. Giá trị của {n} học viên được giữ lại.",
+    "restoredToast": "Đã dùng lại trường “{label}” cùng giá trị cũ.",
+    "reordered": "Đã đổi thứ tự trường."
   }
 }

@@ -106,7 +106,7 @@ export function studentFieldWriteError(e: unknown, idByKey: ReadonlyMap<string, 
 
 type Row = typeof customFieldDefinition.$inferSelect;
 
-const toDefinition = (r: Row): StudentFieldDefinition => ({
+const toDefinition = (r: Row, valueCount = 0): StudentFieldDefinition => ({
   id: r.id,
   label: r.label,
   type: r.fieldType,
@@ -117,6 +117,8 @@ const toDefinition = (r: Row): StudentFieldDefinition => ({
   sortOrder: r.sortOrder,
   status: r.status,
   version: r.version,
+  archivedAt: r.archivedAt ? r.archivedAt.toISOString() : null,
+  valueCount,
 });
 
 const visibleTo = (r: { visibleToTeachers: boolean; visibleToHr: boolean }) => [...(r.visibleToTeachers ? (["teacher"] as const) : []), ...(r.visibleToHr ? (["hr"] as const) : [])];
@@ -141,7 +143,18 @@ export async function listStudentFields(deps: StudentFieldDeps, ctx: PermissionC
       asc(customFieldDefinition.createdAt),
       asc(customFieldDefinition.id),
     );
-  return rows.map(toDefinition);
+  // How many students hold a value per field (the owner reads every student of the center).
+  const counts = await valueCounts(deps.tx, ctx.tenantId);
+  return rows.map((r) => toDefinition(r, counts.get(r.id) ?? 0));
+}
+
+async function valueCounts(tx: Tx, tenantId: string): Promise<Map<string, number>> {
+  const rows = (await tx.execute(sql`select d.id::text as id, count(s.id)::int as n
+    from custom_field_definition d
+    left join student s on s.tenant_id = d.tenant_id and s.custom_fields ? d.key
+    where d.tenant_id = ${tenantId}::uuid and d.entity_type = 'student'
+    group by d.id`)) as unknown as { id: string; n: number }[];
+  return new Map(rows.map((r) => [r.id, r.n]));
 }
 
 async function readField(tx: Tx, ctx: PermissionContext, id: string): Promise<Row | null> {
@@ -171,20 +184,23 @@ export async function createStudentField(deps: StudentFieldDeps, ctx: Permission
     sql`select coalesce(max(sort_order) + 1, 0)::int as next from custom_field_definition where tenant_id = ${ctx.tenantId}::uuid and entity_type = 'student'`,
   )) as unknown as { next: number }[];
   try {
-    // Raw SQL: the app role may insert only some columns (0178), and a Drizzle insert names every column (as DEFAULT).
-    const [row] = (await tx.execute(sql`insert into custom_field_definition
-        (tenant_id, label, field_type, options, required, visible_to_teachers, visible_to_hr, sort_order)
-      values (${ctx.tenantId}::uuid, ${input.label}, ${input.type}, ${JSON.stringify(options)}::jsonb, ${input.required},
-              ${input.visibleToTeachers}, ${input.visibleToHr}, ${Math.min(next, 32_000)})
-      returning id::text as id`)) as unknown as { id: string }[];
-    await writeAudit(tx, {
-      action: "student_field.created",
-      entityType: "custom_field_definition",
-      entityId: row.id,
-      metadata: stateMetadata({ fieldType: input.type, required: input.required, visibleToTeachers: input.visibleToTeachers, visibleToHr: input.visibleToHr, options }),
-      request: deps.request,
+    // A savepoint: a refused write (a taken name, the limit) answers a result and the request still commits.
+    return await tx.transaction(async (sp) => {
+      // Raw SQL: the app role may insert only some columns (0178), and a Drizzle insert names every column (as DEFAULT).
+      const [row] = (await sp.execute(sql`insert into custom_field_definition
+          (tenant_id, label, field_type, options, required, visible_to_teachers, visible_to_hr, sort_order)
+        values (${ctx.tenantId}::uuid, ${input.label}, ${input.type}, ${JSON.stringify(options)}::jsonb, ${input.required},
+                ${input.visibleToTeachers}, ${input.visibleToHr}, ${Math.min(next, 32_000)})
+        returning id::text as id`)) as unknown as { id: string }[];
+      await writeAudit(sp, {
+        action: "student_field.created",
+        entityType: "custom_field_definition",
+        entityId: row.id,
+        metadata: stateMetadata({ fieldType: input.type, required: input.required, visibleToTeachers: input.visibleToTeachers, visibleToHr: input.visibleToHr, options }),
+        request: deps.request,
+      });
+      return ok({ id: row.id });
     });
-    return ok({ id: row.id });
   } catch (e) {
     const mapped = fieldWriteError(e);
     if (mapped) return mapped;
@@ -233,30 +249,33 @@ export async function updateStudentField(deps: StudentFieldDeps, ctx: Permission
   if (current.visibleToHr !== input.visibleToHr) changed.push("visibleToHr");
   if (changed.length === 0) return ok({ id: current.id });
   try {
-    const updated = await tx
-      .update(customFieldDefinition)
-      .set({
-        label: input.label,
-        options,
-        required: input.required,
-        visibleToTeachers: input.visibleToTeachers,
-        visibleToHr: input.visibleToHr,
-        version: sql`${customFieldDefinition.version} + 1`,
-      })
-      .where(and(eq(customFieldDefinition.id, current.id), eq(customFieldDefinition.version, input.version), eq(customFieldDefinition.status, "active")))
-      .returning({ id: customFieldDefinition.id });
-    if (updated.length === 0) return fail("conflict.stale");
-    await writeAudit(tx, {
-      action: "student_field.updated",
-      entityType: "custom_field_definition",
-      entityId: current.id,
-      metadata: {
-        ...stateMetadata({ fieldType: current.fieldType, required: input.required, visibleToTeachers: input.visibleToTeachers, visibleToHr: input.visibleToHr, options }),
-        fields: changed,
-      },
-      request: deps.request,
+    // A savepoint: a refused write (a taken name, the limit) answers a result and the request still commits.
+    return await tx.transaction(async (sp) => {
+      const updated = await sp
+        .update(customFieldDefinition)
+        .set({
+          label: input.label,
+          options,
+          required: input.required,
+          visibleToTeachers: input.visibleToTeachers,
+          visibleToHr: input.visibleToHr,
+          version: sql`${customFieldDefinition.version} + 1`,
+        })
+        .where(and(eq(customFieldDefinition.id, current.id), eq(customFieldDefinition.version, input.version), eq(customFieldDefinition.status, "active")))
+        .returning({ id: customFieldDefinition.id });
+      if (updated.length === 0) return fail("conflict.stale");
+      await writeAudit(sp, {
+        action: "student_field.updated",
+        entityType: "custom_field_definition",
+        entityId: current.id,
+        metadata: {
+          ...stateMetadata({ fieldType: current.fieldType, required: input.required, visibleToTeachers: input.visibleToTeachers, visibleToHr: input.visibleToHr, options }),
+          fields: changed,
+        },
+        request: deps.request,
+      });
+      return ok({ id: current.id });
     });
-    return ok({ id: current.id });
   } catch (e) {
     const mapped = fieldWriteError(e);
     if (mapped) return mapped;
@@ -308,29 +327,32 @@ async function setStatus(deps: StudentFieldDeps, ctx: PermissionContext, raw: un
   if (!current) return fail("not_found");
   if (current.version !== version || current.status === to) return fail("conflict.stale");
   try {
-    // Put back at the end of the fields in use; removing keeps its place (it shows last anyway).
-    const sortOrder =
-      to === "active"
-        ? (
-            (await tx.execute(
-              sql`select coalesce(max(sort_order) + 1, 0)::int as next from custom_field_definition where tenant_id = ${ctx.tenantId}::uuid and entity_type = 'student' and status = 'active'`,
-            )) as unknown as { next: number }[]
-          )[0].next
-        : current.sortOrder;
-    const updated = await tx
-      .update(customFieldDefinition)
-      .set({ status: to, sortOrder: Math.min(sortOrder, 32_000), version: sql`${customFieldDefinition.version} + 1` })
-      .where(and(eq(customFieldDefinition.id, id), eq(customFieldDefinition.version, version)))
-      .returning({ id: customFieldDefinition.id });
-    if (updated.length === 0) return fail("conflict.stale");
-    await writeAudit(tx, {
-      action: to === "archived" ? "student_field.archived" : "student_field.restored",
-      entityType: "custom_field_definition",
-      entityId: id,
-      metadata: {},
-      request: deps.request,
+    // A savepoint: a refused write (a taken name, the limit) answers a result and the request still commits.
+    return await tx.transaction(async (sp) => {
+      // Put back at the end of the fields in use; removing keeps its place (it shows last anyway).
+      const sortOrder =
+        to === "active"
+          ? (
+              (await sp.execute(
+                sql`select coalesce(max(sort_order) + 1, 0)::int as next from custom_field_definition where tenant_id = ${ctx.tenantId}::uuid and entity_type = 'student' and status = 'active'`,
+              )) as unknown as { next: number }[]
+            )[0].next
+          : current.sortOrder;
+      const updated = await sp
+        .update(customFieldDefinition)
+        .set({ status: to, sortOrder: Math.min(sortOrder, 32_000), version: sql`${customFieldDefinition.version} + 1` })
+        .where(and(eq(customFieldDefinition.id, id), eq(customFieldDefinition.version, version)))
+        .returning({ id: customFieldDefinition.id });
+      if (updated.length === 0) return fail("conflict.stale");
+      await writeAudit(sp, {
+        action: to === "archived" ? "student_field.archived" : "student_field.restored",
+        entityType: "custom_field_definition",
+        entityId: id,
+        metadata: {},
+        request: deps.request,
+      });
+      return ok({ id });
     });
-    return ok({ id });
   } catch (e) {
     // Putting a field back can clash with a field in use that took its label, or pass the limit of 20.
     const mapped = fieldWriteError(e);

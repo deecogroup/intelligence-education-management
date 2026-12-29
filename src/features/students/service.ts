@@ -173,12 +173,10 @@ export async function createStudent(deps: StudentDeps, ctx: PermissionContext, r
   }
 
   try {
-    return await insertStudentWithParent(
-      deps,
-      ctx,
-      { ...input, ...(custom && Object.keys(custom.set).length > 0 ? { customFields: custom.set } : {}) },
-      { duplicateLevel: duplicate ? "same" : null, existingGuardianId: matches[0]?.guardianId ?? null },
-    );
+    const values = { ...input, ...(custom && Object.keys(custom.set).length > 0 ? { customFields: custom.set } : {}) };
+    const link = { duplicateLevel: duplicate ? ("same" as const) : null, existingGuardianId: matches[0]?.guardianId ?? null };
+    // With the center's own fields the write is in a savepoint: a value the database refuses answers a result and the request still commits.
+    return custom ? await tx.transaction((sp) => insertStudentWithParent({ ...deps, tx: sp }, ctx, values, link)) : await insertStudentWithParent(deps, ctx, values, link);
   } catch (e) {
     // The database refused a value (a field removed or an option archived since the fields were read): reload.
     const mapped = custom ? studentFieldWriteError(e, new Map(custom.fields.map((f) => [f.key, f.id]))) : null;
@@ -373,17 +371,20 @@ export async function updateStudent(deps: StudentDeps, ctx: PermissionContext, r
   const leaving = input.status === "left" ? {} : { leavingReason: null, leavingNote: null };
   let updated: { id: string }[];
   try {
-    updated = await tx
-      .update(student)
-      .set({
-        ...next,
-        ...leaving,
-        // (custom_fields - remove) || set, in the same statement and under the same version check.
-        ...(custom ? { customFields: customFieldsPatch(custom.patch) } : {}),
-        version: sql`${student.version} + 1`,
-      })
-      .where(and(eq(student.id, current.id), eq(student.version, input.version)))
-      .returning({ id: student.id });
+    const write = (t: Tx) =>
+      t
+        .update(student)
+        .set({
+          ...next,
+          ...leaving,
+          // (custom_fields - remove) || set, in the same statement and under the same version check.
+          ...(custom ? { customFields: customFieldsPatch(custom.patch) } : {}),
+          version: sql`${student.version} + 1`,
+        })
+        .where(and(eq(student.id, current.id), eq(student.version, input.version)))
+        .returning({ id: student.id });
+    // With the center's own fields the write is in a savepoint: a value the database refuses answers a result and the request still commits.
+    updated = custom ? await tx.transaction((sp) => write(sp)) : await write(tx);
   } catch (e) {
     const mapped = custom ? studentFieldWriteError(e, new Map(custom.fields.map((f) => [f.key, f.id]))) : null;
     if (mapped) return mapped;

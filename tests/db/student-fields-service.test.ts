@@ -93,6 +93,26 @@ const studentForm = (over: Record<string, unknown> = {}) => ({
 });
 
 describe("field management: owner only", () => {
+  it("the settings list says how many students hold a value and when a field was removed; the value stays after the removal", async () => {
+    await rolledBack(async (tx) => {
+      const note = await add(tx, { label: "Ghi chú riêng", type: "text" });
+      const form = await studentFormFields(tx);
+      const created = await createStudent(
+        { tx },
+        ctx("owner"),
+        studentForm({ fullName: "Học Viên Đếm Giá Trị (Mẫu)", guardian: { fullName: "Phụ Huynh Đếm (Mẫu)", phone: "0100 999 078", relationship: "mother" }, customFields: { [form.find((f) => f.label === "Ghi chú riêng")!.id]: "xin chào" } }),
+      );
+      expect(created).toMatchObject({ ok: true });
+      let def = await defOf(tx, note);
+      expect(def).toMatchObject({ valueCount: 1, archivedAt: null, status: "active" });
+      expect(await archiveStudentField(ownerDeps(tx), OWNER, { id: note, version: def.version })).toMatchObject({ ok: true });
+      def = await defOf(tx, note);
+      expect(def.status).toBe("archived");
+      expect(def.valueCount).toBe(1);
+      expect(typeof def.archivedAt).toBe("string");
+    });
+  });
+
   it("the owner adds, changes, orders, removes and restores; the audit holds types and counts, never a label", async () => {
     await rolledBack(async (tx) => {
       const shift = await add(tx, { label: "  Ca   học ", type: "list", options: ["Sáng", "Chiều"], visibleToTeachers: true });

@@ -86,10 +86,17 @@ async function checkedJob(mapping: unknown[] = MAPPING) {
 describe("mapping", () => {
   const headers = ["Họ và tên", "SĐT phụ huynh", "  ca  HOC ", "Ngày vào lớp", "Không biết"];
 
-  it("suggests a field whose label equals the header, after the built-in fields, accents and case ignored", () => {
+  it("suggests a field whose label equals the header, accents and case ignored", () => {
     expect(suggestMapping(headers, "students", FIELDS)).toEqual(["studentFullName", "parentPhone", customTarget(SHIFT.key), customTarget(BORN.key), null]);
     expect(suggestMapping(headers, "students")).toEqual(["studentFullName", "parentPhone", null, null, null]);
     expect(suggestMapping(headers, "enrolments", FIELDS).some((m) => m?.startsWith("custom:"))).toBe(false);
+  });
+
+  it("a header that is exactly a field's label is that field even when it contains a built-in word (\"trường\"); a header that is exactly a built-in synonym stays the built-in field", () => {
+    const shift = { ...SHIFT, label: "Ca học ở trường" };
+    expect(suggestMapping(["Họ và tên", "SĐT phụ huynh", "Ca học ở trường", "Trường"], "students", [shift])).toEqual(["studentFullName", "parentPhone", customTarget(shift.key), "school"]);
+    // The field named like the built-in synonym does not take the school column.
+    expect(suggestMapping(["Họ và tên", "SĐT phụ huynh", "Trường"], "students", [{ ...SHIFT, label: "Trường" }])).toEqual(["studentFullName", "parentPhone", "school"]);
   });
 
   it("accepts a target only for a field in use, once, in a students file", () => {
