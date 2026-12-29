@@ -7,6 +7,7 @@ import { StaffShell } from "@/components/shells/staff-shell";
 import { withTenant } from "@/db";
 import { teacherAvailabilityEnabled } from "@/features/availability/flag";
 import { leaveRequestsEnabled } from "@/features/leave/flag";
+import { studentFieldsEnabled } from "@/features/student-fields/flag";
 import { ownerAlertsEnabled } from "@/features/owner-alerts/flag";
 import { ownerApprovalsEnabled } from "@/features/owner-approvals/flag";
 import { manualDiscountsEnabled } from "@/features/manual-discounts/flag";
@@ -62,6 +63,8 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   if (!ownerApprovalsEnabled() && !hiddenSegments.includes("approvals/m")) hiddenSegments.push("approvals/m");
   // Settings → Cảnh báo (issue #161): behind FEATURE_OWNER_ALERTS.
   if (!ownerAlertsEnabled() && !hiddenSegments.includes("settings/alerts")) hiddenSegments.push("settings/alerts");
+  // Settings → Thông tin thêm của học viên (issue #172): behind FEATURE_STUDENT_FIELDS.
+  if (!studentFieldsEnabled() && !hiddenSegments.includes("settings/student-fields")) hiddenSegments.push("settings/student-fields");
   // Commission rules (issue #151, defaults row 36): sales see the entry only when the center allows it.
   if (session.role === "sales" && !hiddenSegments.includes("settings/commission-rules") && !(await withTenant(session.ctx, (tx) => salesMaySeeRules(tx)))) {
     hiddenSegments.push("settings/commission-rules");

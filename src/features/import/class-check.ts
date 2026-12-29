@@ -21,7 +21,7 @@ import { cleanName, normalizeName, parseDate, type CheckedRow, type CheckSummary
 import type { ImportCorrections } from "./corrections";
 import type { ActiveCourse, BranchStudent } from "./enrolment-check";
 import type { ImportFieldKey } from "./fields";
-import type { ColumnMapping } from "./mapping";
+import { isCustomTarget, type ColumnMapping } from "./mapping";
 import type { SheetRow } from "./parse";
 import { teacherCandidates, type TeacherContactMatch, type TeacherDirectoryEntry } from "./place-check";
 
@@ -87,7 +87,7 @@ function readLine(row: SheetRow, mapping: ColumnMapping, today: string): Omit<Li
   const raw: Raw = {};
   mapping.forEach((field, i) => {
     const v = row.cells[i]?.trim();
-    if (field && v) raw[field] = v;
+    if (field && !isCustomTarget(field) && v) raw[field] = v;
   });
   const data: RowData = {};
   const problems: Problem[] = [];

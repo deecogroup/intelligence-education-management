@@ -13,7 +13,7 @@
 //   the audit rules of issue #12).
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { appUser, consentRecord, guardian, student, studentGuardian, type Tx } from "@/db";
-import type { ConsentScope, GuardianRelationship } from "@/db/schema";
+import type { ConsentScope, CustomFieldValue, CustomFieldValues, GuardianRelationship } from "@/db/schema";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import type { GuardianAuditField, StudentAuditField } from "@/lib/audit/actions";
 import { fail, ok, type ErrorCode, type Result } from "@/lib/errors";
@@ -21,6 +21,9 @@ import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { maskPhone } from "@/lib/phone";
 import { tenantToday } from "@/lib/tenancy/today";
 import { compareNames, normalizeName } from "@/features/import/check";
+import { customFieldsPatch, studentFieldWriteError, studentFormFields } from "@/features/student-fields/service";
+import { parseStudentFieldValues, type StudentFieldPatch } from "@/features/student-fields/values";
+import type { StudentFormField } from "@/features/student-fields/types";
 import {
   addGuardianSchema,
   consentInstant,
@@ -144,6 +147,14 @@ export async function createStudent(deps: StudentDeps, ctx: PermissionContext, r
   const { tx } = deps;
   const { today } = await tenantToday(deps, ctx.tenantId);
   if (input.dateOfBirth && input.dateOfBirth > today) return invalid({ dateOfBirth: "students.date_in_future" });
+  // The center's own fields (#172): every required one filled; nothing is saved on an error.
+  let custom: { fields: StudentFormField[]; set: Record<string, CustomFieldValue> } | null = null;
+  if (input.customFields !== undefined) {
+    const fields = await studentFormFields(tx);
+    const parsedValues = parseStudentFieldValues(fields, input.customFields, { requireAll: true });
+    if (!parsedValues.ok) return customFieldsError(parsedValues.errors);
+    custom = { fields, set: parsedValues.set };
+  }
 
   // Defaults row 16: same name (accent- and case-insensitive) + same parent phone = likely
   // duplicate, at any branch. Staff see it (with a link when the student is theirs) and confirm.
@@ -161,10 +172,22 @@ export async function createStudent(deps: StudentDeps, ctx: PermissionContext, r
     });
   }
 
-  return insertStudentWithParent(deps, ctx, input, {
-    duplicateLevel: duplicate ? "same" : null,
-    existingGuardianId: matches[0]?.guardianId ?? null,
-  });
+  try {
+    const values = { ...input, ...(custom && Object.keys(custom.set).length > 0 ? { customFields: custom.set } : {}) };
+    const link = { duplicateLevel: duplicate ? ("same" as const) : null, existingGuardianId: matches[0]?.guardianId ?? null };
+    // With the center's own fields the write is in a savepoint: a value the database refuses answers a result and the request still commits.
+    return custom ? await tx.transaction((sp) => insertStudentWithParent({ ...deps, tx: sp }, ctx, values, link)) : await insertStudentWithParent(deps, ctx, values, link);
+  } catch (e) {
+    // The database refused a value (a field removed or an option archived since the fields were read): reload.
+    const mapped = custom ? studentFieldWriteError(e, new Map(custom.fields.map((f) => [f.key, f.id]))) : null;
+    if (mapped) return mapped;
+    throw e;
+  }
+}
+
+/** Field errors of the center's own fields: a field removed since the form opened is `conflict.stale`. */
+function customFieldsError(errors: Record<string, ErrorCode>): Result<never> {
+  return Object.values(errors).includes("conflict.stale") ? fail("conflict.stale") : invalid(errors);
 }
 
 /** The student and parent fields both entry points (student form, lead form) save. */
@@ -179,6 +202,8 @@ export type NewStudentWithParent = {
   leadSource?: string | null;
   messageRecipient?: "parent" | "student" | "both";
   phone?: string | null;
+  /** The center's own fields, by key, already checked against the fields in use (#172). */
+  customFields?: Record<string, CustomFieldValue>;
   guardian: { fullName: string; phone: string; relationship: GuardianRelationship };
 };
 
@@ -223,6 +248,7 @@ export async function insertStudentWithParent(
         leadSource: input.leadSource ?? null,
         ...(input.messageRecipient ? { messageRecipient: input.messageRecipient } : {}),
         phone: input.phone ?? null,
+        ...(input.customFields ? { customFields: input.customFields as CustomFieldValues } : {}),
       })
       .returning({ id: student.id });
     await tx.insert(studentGuardian).values({
@@ -317,15 +343,53 @@ export async function updateStudent(deps: StudentDeps, ctx: PermissionContext, r
     messageRecipient: input.messageRecipient,
     status: input.status,
   };
-  const changed = STUDENT_FIELDS.filter((f) => (current[f] ?? null) !== (next[f] ?? null));
+  const changed: StudentAuditField[] = STUDENT_FIELDS.filter((f) => (current[f] ?? null) !== (next[f] ?? null));
+  // The center's own fields (#172): a patch of the keys that really change; the rest of the object is not touched.
+  let custom: { fields: StudentFormField[]; patch: StudentFieldPatch; ids: string[] } | null = null;
+  if (input.customFields !== undefined) {
+    const fields = await studentFormFields(tx);
+    const stored = (current.customFields ?? {}) as CustomFieldValues;
+    // A list value the student already has stays as it is, even when its option was archived since.
+    const sent = Object.fromEntries(
+      Object.entries(input.customFields).filter(([id, v]) => {
+        const f = fields.find((x) => x.id === id);
+        return !(f?.type === "list" && v !== "" && stored[f.key] === v);
+      }),
+    );
+    const parsedValues = parseStudentFieldValues(fields, sent, { requireAll: false });
+    if (!parsedValues.ok) return customFieldsError(parsedValues.errors);
+    const set = Object.fromEntries(Object.entries(parsedValues.set).filter(([k, v]) => stored[k] !== v));
+    const remove = parsedValues.remove.filter((k) => k in stored);
+    const ids = fields.filter((f) => f.key in set || remove.includes(f.key)).map((f) => f.id);
+    if (ids.length > 0) {
+      custom = { fields, patch: { set, remove }, ids };
+      changed.push("customFields");
+    }
+  }
   if (changed.length === 0) return ok({ id: current.id });
   // Leaving reason belongs to the leaving flow (out of scope); a student coming back loses it.
   const leaving = input.status === "left" ? {} : { leavingReason: null, leavingNote: null };
-  const updated = await tx
-    .update(student)
-    .set({ ...next, ...leaving, version: sql`${student.version} + 1` })
-    .where(and(eq(student.id, current.id), eq(student.version, input.version)))
-    .returning({ id: student.id });
+  let updated: { id: string }[];
+  try {
+    const write = (t: Tx) =>
+      t
+        .update(student)
+        .set({
+          ...next,
+          ...leaving,
+          // (custom_fields - remove) || set, in the same statement and under the same version check.
+          ...(custom ? { customFields: customFieldsPatch(custom.patch) } : {}),
+          version: sql`${student.version} + 1`,
+        })
+        .where(and(eq(student.id, current.id), eq(student.version, input.version)))
+        .returning({ id: student.id });
+    // With the center's own fields the write is in a savepoint: a value the database refuses answers a result and the request still commits.
+    updated = custom ? await tx.transaction((sp) => write(sp)) : await write(tx);
+  } catch (e) {
+    const mapped = custom ? studentFieldWriteError(e, new Map(custom.fields.map((f) => [f.key, f.id]))) : null;
+    if (mapped) return mapped;
+    throw e;
+  }
   if (updated.length === 0) return fail("conflict.stale");
   const phoneChanged = changed.includes("phone");
   await writeAudit(tx, {
@@ -340,11 +404,14 @@ export async function updateStudent(deps: StudentDeps, ctx: PermissionContext, r
       // Codes, not personal data, so their old and new values are kept (AC6).
       ...(changed.includes("status") ? { statusFrom: current.status, statusTo: next.status } : {}),
       ...(changed.includes("messageRecipient") ? { recipientFrom: current.messageRecipient, recipientTo: next.messageRecipient } : {}),
+      // Which of the center's own fields changed: ids only, never a label or a value (#172).
+      ...(custom ? { customFieldIds: custom.ids } : {}),
     },
     request: deps.request,
   });
   return ok({ id: current.id });
 }
+
 
 async function linksOf(tx: Tx, studentId: string) {
   return tx

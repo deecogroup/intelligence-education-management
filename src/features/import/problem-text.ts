@@ -15,10 +15,14 @@ const KIND_TEXTS: Partial<Record<ImportKind, ReadonlySet<string>>> = {
   classes: new Set(["likelyDuplicateRow", "enrolmentAmbiguous"]),
 };
 
-export function describeProblem(t: Translate, p: Problem, branchName: (id: string) => string, kind?: ImportKind): string {
+/**
+ * `customFieldLabel` names a problem of one of the center's own fields (#172) by its key; a field removed since has no
+ * label and shows as "—".
+ */
+export function describeProblem(t: Translate, p: Problem, branchName: (id: string) => string, kind?: ImportKind, customFieldLabel: (key: string) => string | null = () => null): string {
   const own = kind !== undefined && KIND_TEXTS[kind]?.has(p.code);
   return t(own ? `check.problemsByKind.${kind}.${p.code}` : `check.problems.${p.code}`, {
-    field: p.field ? t(`fields.${p.field}`) : "",
+    field: p.customField !== undefined ? (customFieldLabel(p.customField) ?? "—") : p.field ? t(`fields.${p.field}`) : "",
     row: p.otherRow ?? 0,
     code: p.studentCode ?? "—",
     branch: p.branchId ? branchName(p.branchId) : "—",

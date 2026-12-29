@@ -366,14 +366,19 @@ describe("cross-tenant isolation", () => {
         (tx) => tx.execute(sql`insert into teacher_contact (tenant_id, teacher_id, phone) values (${t.id}, ${t.records.schedule.teachers[1].id}, '0900000000')`),
         app.db,
       );
+      // custom_field_definition (0178, #172): the same (no field exists until an owner adds one).
+      await withTenant(ctxFor(t), (tx) => tx.execute(sql`insert into custom_field_definition (tenant_id, label, field_type) values (${t.id}, 'Thử', 'text')`), app.db);
     }
   }, 60_000);
   afterAll(async () => {
-    // The app has no DELETE on teacher_contact.
+    // The app has no DELETE on either table.
     await owner.db.transaction(async (tx) => {
       await tx.execute(sql`alter table teacher_contact no force row level security`);
       await tx.execute(sql`delete from teacher_contact`);
       await tx.execute(sql`alter table teacher_contact force row level security`);
+      await tx.execute(sql`alter table custom_field_definition no force row level security`);
+      await tx.execute(sql`delete from custom_field_definition`);
+      await tx.execute(sql`alter table custom_field_definition force row level security`);
     });
   });
 

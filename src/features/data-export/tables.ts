@@ -78,6 +78,7 @@ export const DATA_EXPORT_TABLES = {
   course: exportAll,
   course_branch: exportAll,
   course_fee: exportAll,
+  custom_field_definition: exportAll,
   data_export: { kind: "exclude", reason: "internal" },
   discount_request: exportAll,
   enrolment: exportAll,

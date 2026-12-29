@@ -4,7 +4,7 @@ import { branch } from "@/db";
 import { describeProblem } from "@/features/import/problem-text";
 import { failure, importJobRoute } from "@/features/import/route-support";
 import { importWizardEnabled } from "@/features/import/runtime";
-import { errorFileRows } from "@/features/import/service";
+import { errorFileRows, importCustomFields } from "@/features/import/service";
 import { requireStaffRoute } from "@/lib/auth";
 import { errorResponse } from "@/lib/errors";
 import { handleStaffRoute } from "@/lib/permissions";
@@ -27,8 +27,10 @@ export function GET(request: Request, { params }: RouteContext<"/api/import/jobs
           (b) => [b.id, b.name],
         ),
       );
+      // Labels of the center's own fields (#172) for the problems that name one; empty while the feature is off.
+      const labels = new Map((await importCustomFields(deps, "students")).map((f) => [f.key, f.label]));
       const text = (p: Parameters<typeof describeProblem>[1]) =>
-        describeProblem((k, v) => t(k as never, v as never), p, (id) => names.get(id) ?? "—", result.kind);
+        describeProblem((k, v) => t(k as never, v as never), p, (id) => names.get(id) ?? "—", result.kind, (key) => labels.get(key) ?? null);
       const bytes = writeXlsx([
         {
           name: t("check.errorFile.sheet"),
