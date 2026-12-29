@@ -4726,6 +4726,19 @@ export async function setOpenAlertsAccountantVisible(t: SeedCenter, visible: boo
   });
 }
 
+/** One exclusive session lock around a test that reads or changes reports.teaching_margin_roles (#159): phone and desktop run in parallel. */
+export async function withTeachingMarginLock<T>(fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await s`select pg_advisory_lock(${159159})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}
+
 /** One exclusive session lock around a test that changes tenant-wide alert state (accountant access, an alert switch): phone and desktop run in parallel. */
 export async function withOwnerAlertsLock<T>(fn: () => Promise<T>): Promise<T> {
   const url = process.env.DATABASE_URL;

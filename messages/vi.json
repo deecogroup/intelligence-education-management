@@ -9069,6 +9069,142 @@
   },
   "ownerOverview": {
     "title": "Hiệu quả kinh doanh",
+    "costs": {
+      "subtitle": "Lãi gộp giảng dạy theo tháng, chi nhánh và khóa học",
+      "scope": "Chi nhánh bạn quản lý: {branch}",
+      "filters": {
+        "month": "Tháng",
+        "monthOption": "Tháng {month}/{year}",
+        "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+      },
+      "forbiddenHint": "Liên hệ chủ trung tâm.",
+      "tiles": {
+        "margin": "Lãi gộp giảng dạy",
+        "revenue": "Doanh thu đã ghi nhận",
+        "pay": "Lương giáo viên",
+        "commission": "Hoa hồng",
+        "messages": "Chi phí tin nhắn"
+      },
+      "tileName": "{long}: {amount}",
+      "provisional": "Tạm tính",
+      "negative": "Âm",
+      "notDeducted": "Chưa trừ: {amount}",
+      "ofRevenue": "{percent}% doanh thu",
+      "excludes": "Không gồm thuê mặt bằng, lương văn phòng và quảng cáo.",
+      "monthOpen": "Tháng này chưa kết thúc",
+      "messageCount": "{count, number} tin nhắn",
+      "delta": {
+        "percent": "{sign}{percent}%",
+        "amount": "{sign}{amount}",
+        "previousZero": "Tháng trước: 0",
+        "srUp": "Tăng {amount} ({percent}%) so với tháng trước",
+        "srDown": "Giảm {amount} ({percent}%) so với tháng trước",
+        "srUpAmount": "Tăng {amount} so với tháng trước",
+        "srDownAmount": "Giảm {amount} so với tháng trước",
+        "srFlat": "Không đổi so với tháng trước",
+        "srPreviousZero": "Tháng trước: 0"
+      },
+      "provNotice": {
+        "title": "Tạm tính.",
+        "body": "Lãi gộp chỉ trừ lương và hoa hồng đã duyệt. Chưa trừ {amount}: {parts}. Khi các khoản này được duyệt, lãi gộp giảng dạy giảm theo.",
+        "bodyNone": "Lãi gộp chỉ trừ lương và hoa hồng đã duyệt. {reasons}.",
+        "pay": "lương bản nháp {amount}",
+        "commission": "hoa hồng chưa duyệt {amount}",
+        "monthOpen": "Tháng này chưa kết thúc",
+        "payMissing": "chưa có phiếu lương nào của tháng này"
+      },
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value} ₫"
+      },
+      "monthLabel": "Tháng {month}/{year}",
+      "monthTiny": "T{month}",
+      "panels": {
+        "trend": {
+          "title": "Diễn biến theo tháng",
+          "subtitle": "Doanh thu đã ghi nhận và lãi gộp giảng dạy, 12 tháng gần nhất",
+          "help": "Lãi gộp giảng dạy = doanh thu đã ghi nhận trừ lương giáo viên đã duyệt, hoa hồng đã duyệt và chi phí tin nhắn. Không gồm thuê mặt bằng, lương văn phòng và quảng cáo, nên đây chưa phải kết quả kinh doanh của cả trung tâm. Tháng có lãi gộp âm được vẽ ở mức 0; số thật nằm ở tên của tháng và trong bảng số liệu.",
+          "caption": "Doanh thu đã ghi nhận và lãi gộp giảng dạy của 12 tháng gần nhất. Điểm tròn rỗng là tháng chưa kết thúc, số tạm tính."
+        },
+        "costs": {
+          "title": "Chi phí theo tháng",
+          "subtitle": "Lương giáo viên và hoa hồng đã duyệt. Chi phí tin nhắn quá nhỏ để vẽ chung, xem ở ô riêng.",
+          "caption": "Lương giáo viên và hoa hồng đã duyệt của 12 tháng gần nhất. Điểm tròn rỗng là tháng chưa kết thúc, số tạm tính."
+        },
+        "branches": {
+          "title": "Lãi gộp theo chi nhánh",
+          "subtitle": "Xếp từ cao xuống thấp, kèm tỷ lệ trên doanh thu.",
+          "caption": "Lãi gộp giảng dạy của từng chi nhánh trong {month}/{year}."
+        },
+        "courses": {
+          "title": "Lãi gộp theo khóa học",
+          "subtitle": "Chi phí được tính cho khóa học khi biết khoản đó thuộc khóa nào.",
+          "caption": "Lãi gộp giảng dạy của từng khóa học trong {month}/{year}.",
+          "notSplit": "Chưa tách theo khóa học",
+          "notSplitOnly": "Chỉ có chi phí",
+          "helpLabel": "“Chưa tách theo khóa học” là gì?",
+          "help": "Khoản thuộc chi nhánh nhưng không thuộc khóa học nào: thưởng thêm trên phiếu lương, thưởng bậc hoa hồng, tin xin đồng ý. Hệ thống không chia các khoản này theo tỷ lệ.",
+          "sum": "Cộng các khóa học và dòng “Chưa tách theo khóa học” bằng lãi gộp của {scope}: {amount}.",
+          "sumNegative": "Cộng các khóa học và dòng “Chưa tách theo khóa học” bằng lãi gộp của {scope}: −{amount}."
+        },
+        "reference": {
+          "title": "Chỉ để xem, không trừ vào lãi gộp",
+          "subtitle": "Hai khoản này không cộng với nhau và không cộng vào chi phí.",
+          "discounts": "Giảm giá đã áp dụng",
+          "discountsNote": "{count, number} khoản. Đã được trừ khi tính doanh thu, nên không trừ thêm.",
+          "rewards": "Quà giới thiệu",
+          "rewardsNote": "{count, number} quà đã trao. Quà dạng mã giảm giá sẽ làm giảm doanh thu khi mã được dùng."
+        },
+        "notes": {
+          "title": "Cần biết khi đọc số liệu",
+          "badge": "{count, number} lưu ý",
+          "messages": "Tin nhắn chưa có chi phí: {count, number}",
+          "messagesBody": "Zalo chưa báo giá cho các tin này nên chi phí tin nhắn có thể thấp hơn thực tế. Số sẽ đúng khi trung tâm ghi giá mẫu tin.",
+          "gifts": "Quà tặng chưa ghi giá trị: {count, number}",
+          "giftsBody": "Các quà này được đếm nhưng chưa có số tiền trong quà giới thiệu.",
+          "noPrice": "Ghi danh chưa có học phí: {count, number}",
+          "noPriceBody": "Các ghi danh này chưa có doanh thu, nên chưa nằm trong lãi gộp."
+        }
+      },
+      "pointLabel": "{series}: {amount}",
+      "negativeWord": "âm",
+      "series": {
+        "earned": "Doanh thu đã ghi nhận",
+        "margin": "Lãi gộp giảng dạy",
+        "pay": "Lương giáo viên",
+        "commission": "Hoa hồng"
+      },
+      "bars": {
+        "label": "{name}: lãi gộp giảng dạy {amount}",
+        "ofRevenue": "{amount} · {percent}% doanh thu",
+        "ariaShare": ", {percent}% doanh thu",
+        "ariaRevenue": ", doanh thu {amount}",
+        "ariaNegative": ", âm",
+        "ariaProvisional": ". Tạm tính, chưa trừ {amount}"
+      },
+      "empty": {
+        "title": "Chưa có dữ liệu trong khoảng này",
+        "description": "Doanh thu, lương và hoa hồng hiện ở đây khi trung tâm đã có ghi danh và phiếu lương được duyệt.",
+        "action": "Xem {month}/{year}"
+      },
+      "table": {
+        "months": "Theo tháng",
+        "courses": "Theo khóa học, {month}/{year} · {scope}",
+        "scopeAll": "Tất cả chi nhánh",
+        "provisionalRow": "{month} ({provisional})",
+        "month": "Tháng",
+        "course": "Khóa học",
+        "revenue": "Doanh thu",
+        "pay": "Lương",
+        "commission": "Hoa hồng",
+        "messages": "Tin nhắn",
+        "margin": "Lãi gộp",
+        "pending": "Chưa trừ",
+        "total": "Cộng"
+      }
+    },
     "money": {
       "subtitle": "Tiền và doanh thu theo tháng, so với tháng trước và cùng kỳ năm trước",
       "asOf": "Quá hạn tính đến hôm nay, {date}",
@@ -9184,7 +9320,8 @@
       "money": "Tiền và doanh thu",
       "students": "Học viên và tăng trưởng",
       "compare": "So sánh chi nhánh",
-      "teaching": "Giảng dạy và phụ huynh"
+      "teaching": "Giảng dạy và phụ huynh",
+      "costs": "Chi phí và lãi gộp"
     },
     "students": {
       "subtitle": "Học viên và tăng trưởng theo tháng, so với tháng trước và cùng kỳ năm trước",
