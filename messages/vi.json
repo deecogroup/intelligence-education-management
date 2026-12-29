@@ -625,7 +625,7 @@
         "unknownEmploymentType": "Không nhận ra {field}, sẽ để trống.",
         "teacherNoContact": "Dòng này không có số điện thoại và email, nên chỉ so khớp theo họ và tên.",
         "possibleTeacher": "Có thể là giáo viên đã có trong trung tâm. Hãy chọn giáo viên đó, tạo giáo viên mới hoặc bỏ qua dòng.",
-        "scheduleUnreadable": "Không đọc được lịch học: {reason, select, empty {ô lịch học trống} noDay {không thấy ngày học (ví dụ T2, T4)} noTime {không thấy giờ học (ví dụ 18:00-19:30)} noEndTime {thiếu giờ kết thúc} dayRange {“T2 đến T6” là một khoảng ngày, hệ thống không tự đoán} leftover {còn chữ không hiểu được trong ô lịch} invalidSlots {giờ học không hợp lệ hoặc hai buổi trùng giờ nhau} tooMany {có quá 14 buổi trong tuần} other {không hiểu được cách ghi}}.",
+        "scheduleUnreadable": "Không đọc được lịch học: {reason, select, empty {ô lịch học trống} noDay {không thấy ngày học (ví dụ T2, T4)} noTime {không thấy giờ học (ví dụ 18:00-19:30)} noEndTime {thiếu giờ kết thúc} dayRange {ngày học viết dạng khoảng hoặc có dấu gạch như “T2-T4” hay “T2 đến T6” nên hệ thống không tự đoán, hãy nhập các ngày học trong tuần} leftover {còn chữ không hiểu được trong ô lịch} invalidSlots {giờ học không hợp lệ hoặc hai buổi trùng giờ nhau} tooMany {có quá 14 buổi trong tuần} other {không hiểu được cách ghi}}.",
         "courseUnknown": "Khóa học “{value}” không dùng được: chưa có trong danh mục, đã ngừng mở, hoặc chưa khai báo số buổi hay số tháng.",
         "teacherUnknown": "Không tìm thấy giáo viên của lớp (“{value}”) đang dạy ở chi nhánh này. Nhập giáo viên trước, hoặc chọn “Xếp lịch sau”.",
         "teacherAmbiguous": "Có nhiều giáo viên có thể khớp với “{value}”, hoặc chưa chắc là cùng một người. Hãy chọn giáo viên của lớp.",

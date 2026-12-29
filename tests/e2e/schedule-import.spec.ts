@@ -280,7 +280,7 @@ test("class file: type the weekly slots of an unreadable schedule, skip a room c
     // C2: the schedule cannot be read: the file's text, why, and a way to type the slots.
     await expect(row(page, 3)).toContainText("Không đọc được lịch học");
     await expect(row(page, 3).locator("[data-schedule-text]")).toHaveText("T2 đến T6 17:00-18:00");
-    await expect(row(page, 3)).toContainText("“T2 đến T6” là một khoảng ngày, hệ thống không tự đoán");
+    await expect(row(page, 3)).toContainText("ngày học viết dạng khoảng hoặc có dấu gạch như “T2-T4” hay “T2 đến T6” nên hệ thống không tự đoán, hãy nhập các ngày học trong tuần");
     await shot(page, info, "classes-schedule-fix");
     // C3: the teacher is booked in the same hour by the file's other class: a question. C4: the room is: an error.
     await expect(row(page, 4)).toContainText("Giáo viên trùng lịch với một lớp khác");
