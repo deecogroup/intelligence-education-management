@@ -82,7 +82,7 @@ const flows: Flow[] = [
   },
   {
     name: "owner",
-    names: ["staff-leads", "staff-students", "staff-student-profile", "staff-classes", "staff-class-detail", "staff-tuition-ledger", "report-earned-outstanding", "owner-overview-money", "owner-overview-students", "settings-usage"],
+    names: ["staff-leads", "staff-students", "staff-student-profile", "staff-classes", "staff-class-detail", "staff-tuition-ledger", "report-earned-outstanding", "owner-overview-money", "owner-overview-students", "owner-overview-costs", "settings-usage"],
     async run({ page, shot }) {
       await staffSignIn(page, "owner");
       await page.goto(url("/staff/leads"));
@@ -111,6 +111,10 @@ const flows: Flow[] = [
       await page.goto(url("/staff/overview/teaching"));
       await page.getByTestId("teaching-cards").waitFor();
       await shot("owner-overview-teaching");
+      // Hiệu quả kinh doanh > Chi phí và lãi gộp (#159): needs the demo pay statements (scripts/design/demo-costs-margin-data.mts) to show costs.
+      await page.goto(url("/staff/overview/costs"));
+      await page.getByTestId("costs-filters").waitFor();
+      await shot("owner-overview-costs");
       // Settings → Học viên hoạt động theo tháng (#182); needs the usage job to have run (`pnpm usage:recalculate`, see the README).
       await page.goto(url("/staff/settings/usage"));
       await page.getByTestId("usage-chart").waitFor();
