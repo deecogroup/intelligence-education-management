@@ -805,7 +805,7 @@
     },
     "student_fields": {
       "label_taken": "Đã có trường đang dùng với tên này. Vui lòng chọn tên khác.",
-      "limit_reached": "Mỗi trung tâm chỉ có tối đa 20 trường tùy chỉnh đang dùng. Vui lòng gỡ một trường trước khi thêm trường mới.",
+      "limit_reached": "Mỗi trung tâm chỉ có tối đa 20 trường thông tin thêm đang dùng. Vui lòng gỡ một trường trước khi thêm trường mới.",
       "options_required": "Trường dạng danh sách cần ít nhất một lựa chọn.",
       "option_duplicate": "Hai lựa chọn không được trùng tên. Vui lòng sửa lại.",
       "invalid_number": "Vui lòng nhập một số hợp lệ (tối đa 12 chữ số, 4 chữ số thập phân).",
@@ -8825,10 +8825,10 @@
       "data_export_completed": "Hoàn tất xuất dữ liệu",
       "data_export_failed": "Xuất dữ liệu không thành công",
       "data_export_downloaded": "Tải về dữ liệu đã xuất",
-      "student_field_created": "Thêm trường tùy chỉnh của học viên",
-      "student_field_updated": "Sửa trường tùy chỉnh của học viên",
-      "student_field_archived": "Gỡ trường tùy chỉnh của học viên",
-      "student_field_restored": "Khôi phục trường tùy chỉnh của học viên"
+      "student_field_created": "Thêm trường thông tin thêm của học viên",
+      "student_field_updated": "Sửa trường thông tin thêm của học viên",
+      "student_field_archived": "Gỡ trường thông tin thêm của học viên",
+      "student_field_restored": "Khôi phục trường thông tin thêm của học viên"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -8883,7 +8883,7 @@
       "enrolment_gift": "Quà tặng",
       "referral": "Giới thiệu",
       "discount_request": "Đề xuất giảm giá",
-      "custom_field_definition": "Trường tùy chỉnh"
+      "custom_field_definition": "Thông tin thêm của học viên"
     }
   },
   "assessments": {
@@ -10141,7 +10141,7 @@
       "phone": "Số điện thoại",
       "message_recipient": "Người nhận tin nhắn",
       "portal_access": "Cổng thông tin",
-      "custom_fields": "Trường tùy chỉnh",
+      "custom_fields": "Thông tin thêm",
       "status": "Trạng thái",
       "email": "Email"
     },

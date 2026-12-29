@@ -148,7 +148,7 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   #177 `scripts/design/demo-import-schedule.mts`: the import wizard with the kinds teachers, rooms and classes (upload with the
  *   order hint and HR's one kind, the teacher match choices, the unreadable schedule text fixed by hand, clash and "Xếp lịch sau", the
  *   confirm step of running classes, an undo refused with the records named). Not in the app yet: the owner approves these first. Demo only.
- *   #172 `scripts/design/demo-student-fields.mts`: Settings → Trường tùy chỉnh (list with reorder, add and edit dialogs, "Gỡ trường" with the
+ *   #172 `scripts/design/demo-student-fields.mts`: Settings → Thông tin thêm của học viên (list with reorder, add and edit dialogs, "Gỡ trường" with the
  *   keeps-values explanation, "Trường đã gỡ" with "Dùng lại trường"), "Thông tin thêm" on the student form and profile, the import mapping and
  *   check with custom fields, the teacher's roster (phone) and the HR attendance list showing only the fields marked visible to them. The
  *   backend is built; the real screens are not: the owner approves these pages first. Demo only.

@@ -1,4 +1,4 @@
-// Design-only pages for #172 "Trường tùy chỉnh của học viên" in the clickable demo (ADR 0015, decision record 0025). The real screens are
+// Design-only pages for #172 "Thông tin thêm của học viên" in the clickable demo (ADR 0015, decision record 0025). The real screens are
 // NOT built yet: the owner approves these pages first. Static pages written under /design/172/ by build-demo.mts: no app code, no
 // database, only generated, obviously fake sample data. The Vietnamese text is in COPY and moves to messages/vi.json when approved.
 // Look at every page at 375 px and at 1280 px.
@@ -19,11 +19,11 @@ const COPY = {
   groupTeacher: "Giáo viên và nhân sự: chỉ thấy trường được cho phép",
   center: "Trung tâm Mẫu A",
   nav: ["Tổng quan", "Học viên tiềm năng", "Học viên", "Ghi danh", "Lớp học", "Giáo viên", "Học phí", "Báo cáo", "Cài đặt"],
-  subnav: ["Quy định của trung tâm", "Tin nhắn", "Cảnh báo", "Trường tùy chỉnh"],
+  subnav: ["Quy định của trung tâm", "Tin nhắn", "Cảnh báo", "Thông tin thêm của học viên"],
   menu: "Menu",
   roles: { owner: "Chủ trung tâm (Mẫu)", manager: "Quản lý chi nhánh (Mẫu)", hr: "Nhân sự (Mẫu)" },
   // settings
-  title: "Trường tùy chỉnh của học viên",
+  title: "Thông tin thêm của học viên",
   intro: "Thêm thông tin riêng của trung tâm vào hồ sơ học viên, ví dụ ca học ở trường. Chủ trung tâm là người thêm và sửa trường.",
   inUse: "{n} / 20 trường đang dùng",
   add: "Thêm trường",
@@ -96,14 +96,14 @@ const COPY = {
   importTitle: "Nhập dữ liệu từ file",
   steps: ["Bước 1: Tải file", "Bước 2: Ghép cột", "Bước 3: Kiểm tra dữ liệu", "Bước 4: Xác nhận nhập", "Bước 5: Kết quả"],
   mapTitle: "Ghép cột trong file với thông tin học viên",
-  mapIntro: "Mỗi cột trong file được nhập vào một thông tin của học viên. Trường tùy chỉnh của trung tâm nằm trong nhóm riêng của danh sách.",
+  mapIntro: "Mỗi cột trong file được nhập vào một thông tin của học viên. Thông tin thêm của trung tâm nằm trong nhóm riêng của danh sách.",
   colInFile: "Cột trong file",
   colSample: "Ví dụ trong file",
   colInto: "Nhập vào",
   groupBuiltin: "Thông tin học viên",
-  groupCustom: "Trường tùy chỉnh",
+  groupCustom: "Thông tin thêm",
   skipCol: "Không nhập cột này",
-  customTag: "Trường tùy chỉnh",
+  customTag: "Thông tin thêm",
   listMatchHint: "Giá trị trong cột phải trùng tên một lựa chọn của danh sách. Giá trị khác sẽ để trống.",
   mapNext: "Kiểm tra dữ liệu",
   back: "Quay lại",
@@ -186,12 +186,12 @@ function staffShell(ctx: Ctx, title: string, who: string, active: "students" | "
   const side = COPY.nav
     .map((n) => {
       const cur = (active === "students" && n === "Học viên") || (active === "settings-fields" && n === "Cài đặt");
-      const subs = n === "Cài đặt" && active === "settings-fields" ? COPY.subnav.map((s) => `<a class="sub" href="${ctx.href("settings")}"${s === "Trường tùy chỉnh" ? ' aria-current="page"' : ""}>${esc(s)}</a>`).join("") : "";
+      const subs = n === "Cài đặt" && active === "settings-fields" ? COPY.subnav.map((s) => `<a class="sub" href="${ctx.href("settings")}"${s === "Thông tin thêm của học viên" ? ' aria-current="page"' : ""}>${esc(s)}</a>`).join("") : "";
       return `<a href="${ctx.href(n === "Cài đặt" ? "settings" : "student-profile")}"${cur && !subs ? ' aria-current="page"' : ""}>${esc(n)}</a>${subs}`;
     })
     .join("");
   const drawer = `<details class="sf-drawer"><summary>${esc(COPY.menu)}</summary><nav aria-label="Điều hướng chính">${COPY.nav
-    .map((n) => `<a href="${ctx.href(n === "Cài đặt" ? "settings" : "student-profile")}"${(n === "Học viên" && active === "students") || (n === "Cài đặt" && active === "settings-fields") ? ' aria-current="page"' : ""}>${esc(n === "Cài đặt" && active === "settings-fields" ? "Cài đặt: Trường tùy chỉnh" : n)}</a>`)
+    .map((n) => `<a href="${ctx.href(n === "Cài đặt" ? "settings" : "student-profile")}"${(n === "Học viên" && active === "students") || (n === "Cài đặt" && active === "settings-fields") ? ' aria-current="page"' : ""}>${esc(n === "Cài đặt" && active === "settings-fields" ? "Cài đặt: Thông tin thêm của học viên" : n)}</a>`)
     .join("")}</nav></details>`;
   return `${head(ctx, title)}${strip(ctx)}
 <header class="sf-bar"><span class="p-logo" aria-hidden="true">A</span><strong>${esc(COPY.center)}</strong><span class="small">${esc(who)}</span><span class="sf-avatar" aria-hidden="true">${esc(who[0])}</span></header>
@@ -404,7 +404,7 @@ function hrAttendance(ctx: Ctx): string {
 // ---------------------------------------------------------------- page list
 
 export const PAGES: PageDef[] = [
-  { id: "settings", group: "owner", label: "Cài đặt, Trường tùy chỉnh: danh sách", html: (c) => settingsPage(c) },
+  { id: "settings", group: "owner", label: "Cài đặt, Thông tin thêm của học viên: danh sách", html: (c) => settingsPage(c) },
   { id: "settings-add", group: "owner", label: "Thêm trường", html: (c) => settingsPage(c, {}, fieldDialog(c, { mode: "add" })) },
   { id: "settings-add-error", group: "owner", label: "Thêm trường: tên bị trùng, loại danh sách", html: (c) => settingsPage(c, {}, fieldDialog(c, { mode: "add", error: true })) },
   { id: "settings-edit", group: "owner", label: "Sửa trường dạng danh sách (đổi tên, sắp xếp, gỡ lựa chọn)", html: (c) => settingsPage(c, {}, fieldDialog(c, { mode: "edit" })) },
@@ -414,8 +414,8 @@ export const PAGES: PageDef[] = [
   { id: "student-profile", group: "staff", label: "Hồ sơ học viên: mục Thông tin thêm", html: studentProfile },
   { id: "student-form", group: "staff", label: "Form học viên: mục Thông tin thêm", html: (c) => studentForm(c, false) },
   { id: "student-form-error", group: "staff", label: "Form học viên: thiếu trường bắt buộc", html: (c) => studentForm(c, true) },
-  { id: "import-mapping", group: "staff", label: "Nhập file: ghép cột có trường tùy chỉnh", html: importMapping },
-  { id: "import-check", group: "staff", label: "Nhập file: kiểm tra giá trị trường tùy chỉnh", html: importCheck },
+  { id: "import-mapping", group: "staff", label: "Nhập file: ghép cột có thông tin thêm", html: importMapping },
+  { id: "import-check", group: "staff", label: "Nhập file: kiểm tra giá trị thông tin thêm", html: importCheck },
   { id: "teacher-roster", group: "teacher", label: "Giáo viên (điện thoại): danh sách lớp chỉ có trường được cho phép", html: teacherRoster },
   { id: "hr-attendance", group: "teacher", label: "Nhân sự: điểm danh chi nhánh, chỉ xem", html: hrAttendance },
 ];
