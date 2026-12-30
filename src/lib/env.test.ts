@@ -30,6 +30,42 @@ describe("parseEnv", () => {
     expect(parseEnv({ FEATURE_SCHEDULE_MESSAGES: "on" }).FEATURE_SCHEDULE_MESSAGES).toBe("on");
     expect(() => parseEnv({ FEATURE_SCHEDULE_MESSAGES: "yes" })).toThrow();
   });
+  it("Zalo linking (#137) is off unless FEATURE_ZALO_LINKING=on", () => {
+    expect(parseEnv({}).FEATURE_ZALO_LINKING).toBe("off");
+    expect(parseEnv({ FEATURE_ZALO_LINKING: "on" }).FEATURE_ZALO_LINKING).toBe("on");
+    expect(() => parseEnv({ FEATURE_ZALO_LINKING: "yes" })).toThrow();
+  });
+
+  it("takes a shared phone number as proven only with ZALO_SHARED_PHONE_PROVEN=on", () => {
+    expect(parseEnv({}).ZALO_SHARED_PHONE_PROVEN).toBe("off");
+    expect(parseEnv({ ZALO_SHARED_PHONE_PROVEN: "on" }).ZALO_SHARED_PHONE_PROVEN).toBe("on");
+    expect(() => parseEnv({ ZALO_SHARED_PHONE_PROVEN: "yes" })).toThrow();
+  });
+
+  describe("absence messages and the AI provider (#136)", () => {
+    const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: "x".repeat(32) };
+
+    it("keeps the feature off by default", () => {
+      expect(parseEnv({}).FEATURE_ABSENCE_MESSAGES).toBe("off");
+      expect(parseEnv({ FEATURE_ABSENCE_MESSAGES: "on" }).FEATURE_ABSENCE_MESSAGES).toBe("on");
+      expect(() => parseEnv({ FEATURE_ABSENCE_MESSAGES: "yes" })).toThrow(/FEATURE_ABSENCE_MESSAGES/);
+    });
+
+    it.each(["development", "test"])("uses the fake provider when unset in %s", (DEPLOY_ENV) => {
+      expect(parseEnv({ DEPLOY_ENV }).AI_PROVIDER).toBe("fake");
+    });
+
+    it("uses the fake on staging and no provider in production", () => {
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "staging" }).AI_PROVIDER).toBe("fake");
+      expect(parseEnv({ ...prod, DEPLOY_ENV: "production" }).AI_PROVIDER).toBeNull();
+      expect(parseEnv(prod).AI_PROVIDER).toBeNull();
+    });
+
+    it("refuses to start production with the fake, and knows no other provider", () => {
+      expect(() => parseEnv({ ...prod, AI_PROVIDER: "fake" })).toThrow(/AI_PROVIDER/);
+      expect(() => parseEnv({ AI_PROVIDER: "someone-else" })).toThrow(/AI_PROVIDER/);
+    });
+  });
 
   it("switches the student fields (#172) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_STUDENT_FIELDS).toBe("off");
@@ -250,6 +286,20 @@ describe("parseEnv", () => {
     it.each(["sms", "zalo"])("refuses OTP_CHANNEL=%s until it is implemented", (OTP_CHANNEL) => {
       expect(() => parseEnv({ OTP_CHANNEL })).toThrow(/not implemented/);
       expect(() => parseEnv({ ...prod, OTP_CHANNEL })).toThrow(/not implemented/);
+    });
+  });
+
+  describe("ZALO_WEBHOOK_SECRET (#135, ADR 0028 §2)", () => {
+    const secret = "fake-webhook-secret-0001";
+
+    it("needs ZALO_APP_ID and nothing else of the Zalo group", () => {
+      expect(parseEnv({ ZALO_APP_ID: "fake-app", ZALO_WEBHOOK_SECRET: secret }).ZALO_WEBHOOK_SECRET).toBe(secret);
+      expect(parseEnv({ ZALO_APP_ID: "fake-app" }).ZALO_WEBHOOK_SECRET).toBeUndefined();
+      expect(() => parseEnv({ ZALO_WEBHOOK_SECRET: secret })).toThrow(/ZALO_APP_ID/);
+    });
+
+    it("must have at least 16 characters", () => {
+      expect(() => parseEnv({ ZALO_APP_ID: "fake-app", ZALO_WEBHOOK_SECRET: "x".repeat(15) })).toThrow(/ZALO_WEBHOOK_SECRET/);
     });
   });
 

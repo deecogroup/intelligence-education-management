@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  CREDENTIAL_CHANNELS,
   CUSTOM_FIELD_LIMITS,
   CUSTOM_FIELD_TYPES,
   DATA_EXPORT_ERRORS,
@@ -28,6 +29,8 @@ import {
   LESSON_COVERAGES,
   CLASS_ASSESSMENT_KINDS,
   MESSAGE_CHANNELS,
+  GUARDIAN_LINK_SOURCES,
+  INBOUND_MESSAGE_STATUSES,
   MESSAGE_RETRYABLE_ERRORS,
   MESSAGE_SENDING_MODES,
   MESSAGE_TEMPLATE_CHANNELS,
@@ -677,6 +680,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     source: z.enum(ABSENCE_REPORT_SOURCES),
     /** The portal account that sent a `portal` report (#97); the actor is anonymous. */
     portalAccountId: z.uuid(),
+    /** The conversation staff completed from the review queue (#134). */
+    conversationId: z.uuid(),
   },
   "absence.deleted": { studentId: z.uuid(), fromDate: DATE, toDate: DATE },
   "syllabus.changed": {
@@ -2004,6 +2009,41 @@ export const AUDIT_METADATA_SCHEMAS = {
     mergeId: z.uuid(),
     mergedGuardianId: z.uuid(),
     fieldsFromMerged: z.array(z.enum(GUARDIAN_MERGE_FIELDS)).max(GUARDIAN_MERGE_FIELDS.length),
+  },
+  // Incoming messages (0186, #135): counts and codes only.
+  "inbound_message.list_viewed": {
+    /** Messages shown on the page. */
+    rows: COUNT,
+  },
+  "inbound_message.reviewed": {
+    status: z.enum(INBOUND_MESSAGE_STATUSES),
+  },
+  "guardian.channel_linked": {
+    channel: z.enum(CREDENTIAL_CHANNELS),
+    /** What tied the Zalo user to the parent (0187). Entries before 0187 have none. */
+    via: z.enum(GUARDIAN_LINK_SOURCES),
+  },
+  // Linking families to Zalo (0187, #137): codes only.
+  "guardian.channel_unlinked": {
+    channel: z.enum(CREDENTIAL_CHANNELS),
+    /** `account_changed`: the operator connected another Official Account (`pnpm zalo:connect`). */
+    reason: z.enum(["staff", "account_changed"]),
+  },
+  "guardian.link_code_created": {
+    channel: z.enum(CREDENTIAL_CHANNELS),
+  },
+  // The review queue of parents' messages (0191, #134): counts and codes only.
+  "absence_review.list_viewed": {
+    /** Items shown on the page. */
+    rows: COUNT,
+  },
+  "absence_review.viewed": {
+    /** Messages shown, later replies included. */
+    shownCount: COUNT,
+  },
+  "absence_review.dismissed": {
+    /** Later replies closed with it. */
+    laterCount: COUNT,
   },
 } as const satisfies Record<AuditAction, MetadataShape>;
 

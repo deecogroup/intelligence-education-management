@@ -48,8 +48,8 @@ describe("parseTenantHost", () => {
     });
   });
 
-  it("covers exactly www, app, admin and api", () => {
-    expect([...RESERVED_SUBDOMAINS].sort()).toEqual(["admin", "api", "app", "www"]);
+  it("covers exactly www, app, admin, api and mail", () => {
+    expect([...RESERVED_SUBDOMAINS].sort()).toEqual(["admin", "api", "app", "mail", "www"]);
   });
 
   it("rejects more than one label in front of the root domain", () => {

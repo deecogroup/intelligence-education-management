@@ -127,4 +127,17 @@ describe("TrendLine at phone width (12 months)", () => {
     expect(tops.every(Boolean)).toBe(true);
     expect(Math.abs(Number(tops[0]) - Number(tops[1]))).toBeGreaterThanOrEqual(VALUE_GAP);
   });
+  it("below zero: round ticks under 0, a zero line, the point at its real value and the area down to the zero line", () => {
+    const out = html([group("1", 10, 2), group("2", -10, 4), group("3", 20, 4)]);
+    expect(out).toContain('data-zero-line="true"');
+    expect(out).toContain("-10");
+    // axis -10..20: zero is at 66.7% from the top, the -10 point on the bottom edge
+    expect(out).toContain("top:100%");
+    expect(out).toMatch(/<polygon points="[\d.]+,66\.7 /);
+  });
+  it("with only values from 0 up there is no zero line and the axis is the classic one", () => {
+    const out = html([group("1", 10, 2), group("2", 20, 4)]);
+    expect(out).not.toContain("data-zero-line");
+    expect(out).toMatch(/<polygon points="[\d.]+,100 /);
+  });
 });

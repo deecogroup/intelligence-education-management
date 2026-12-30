@@ -7,11 +7,25 @@ import { sql } from "drizzle-orm";
 import { PgBoss, fromDrizzle } from "pg-boss";
 import type { Tx } from "@/db";
 import { env } from "@/lib/env";
-import { DELIVER_QUEUE, PGBOSS_SCHEMA, type DeliverPayload, deliverPayload } from "./queues";
+import {
+  DELIVER_QUEUE,
+  INBOUND_PROCESS_QUEUE,
+  PGBOSS_SCHEMA,
+  type DeliverPayload,
+  deliverPayload,
+  type InboundProcessPayload,
+  inboundProcessPayloadSchema,
+} from "./queues";
 
 export interface JobSender {
   /** Queues a delivery job for the message inside `tx`; `startAfter` delays it. */
   sendDeliver(tx: Tx, payload: DeliverPayload, startAfter?: Date): Promise<void>;
+}
+
+/** Apart from JobSender, so the senders of family messages need not know it. */
+export interface InboundJobSender {
+  /** Queues the reading of a parent's Zalo messages inside `tx` (#136); at most one waiting job per parent. */
+  sendInboundProcess(tx: Tx, payload: InboundProcessPayload, startAfter?: Date): Promise<void>;
 }
 
 /** pg-boss options every process of the app uses (never the migrate step). */
@@ -30,12 +44,20 @@ export function appBossOptions(connectionString: string) {
 }
 
 /** A JobSender over a started pg-boss instance. Payloads are rebuilt, so no extra key slips in. */
-export function bossJobSender(getBoss: () => Promise<PgBoss> | PgBoss): JobSender {
+export function bossJobSender(getBoss: () => Promise<PgBoss> | PgBoss): JobSender & InboundJobSender {
   return {
     async sendDeliver(tx, payload, startAfter) {
       const clean = deliverPayload(payload.tenantId, payload.messageId);
       await (await getBoss()).send(DELIVER_QUEUE, clean, {
         singletonKey: clean.messageId,
+        ...(startAfter ? { startAfter } : {}),
+        db: fromDrizzle(tx, sql),
+      });
+    },
+    async sendInboundProcess(tx, payload, startAfter) {
+      const clean = inboundProcessPayloadSchema.parse({ tenantId: payload.tenantId, guardianId: payload.guardianId });
+      await (await getBoss()).send(INBOUND_PROCESS_QUEUE, clean, {
+        singletonKey: clean.guardianId,
         ...(startAfter ? { startAfter } : {}),
         db: fromDrizzle(tx, sql),
       });
@@ -67,6 +89,6 @@ export function getAppBoss(): Promise<PgBoss> {
 }
 
 /** The web app's job sender (enqueueMessage's default). */
-export function appJobSender(): JobSender {
+export function appJobSender(): JobSender & InboundJobSender {
   return bossJobSender(getAppBoss);
 }

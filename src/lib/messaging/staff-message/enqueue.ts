@@ -11,6 +11,7 @@
 // (requested_by = themselves). The id is generated here and returned for both; the owner could
 // read the row (staff_message_select) but does not need to.
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { actorTypeOf, staffMessage, type RequestContext, type StaffMessageType, type Tx } from "@/db";
 import { staffMessagePayload } from "../queue/queues";
 import { appStaffJobSender, type StaffJobSender } from "./jobs";
@@ -54,4 +55,35 @@ export async function enqueueStaffMessage(
   });
   await sender.sendStaffDeliver(tx, staffMessagePayload(ctx.tenantId, id), input.sendAfter);
   return id;
+}
+
+/**
+ * Files the weekly summary of `weekStart` (a Monday) for every active owner that has none for it yet, with one delivery job
+ * each (issue #162, ADR 0023 §3). The system actor only (staff_message_insert). `ON CONFLICT DO NOTHING` on
+ * `staff_message_tenant_user_period_key` makes a second run, two workers, or a changed sending day file nothing twice, and a
+ * job is sent only for a row really inserted. Returns how many rows were new. Row and jobs share `tx`.
+ */
+export async function enqueueOwnerWeeklySummaries(
+  tx: Tx,
+  p: { tenantId: string; weekStart: string },
+  jobs?: StaffJobSender,
+): Promise<number> {
+  const sender = jobs ?? appStaffJobSender();
+  const owners = (await tx.execute(
+    sql`select id::text as id from app_user
+         where tenant_id = ${p.tenantId}::uuid and role = 'owner' and status = 'active' order by id`,
+  )) as unknown as { id: string }[];
+  let filed = 0;
+  for (const owner of owners) {
+    const id = randomUUID();
+    const inserted = await tx
+      .insert(staffMessage)
+      .values({ id, tenantId: p.tenantId, messageType: "owner_weekly_summary", userId: owner.id, periodStart: p.weekStart })
+      .onConflictDoNothing()
+      .returning({ id: staffMessage.id });
+    if (inserted.length === 0) continue;
+    await sender.sendStaffDeliver(tx, staffMessagePayload(p.tenantId, id));
+    filed += 1;
+  }
+  return filed;
 }

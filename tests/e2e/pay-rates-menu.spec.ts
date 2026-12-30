@@ -65,5 +65,11 @@ for (const role of ["sales", "teacher"] as const) {
     await expect(page.getByText(FORBIDDEN_TEXT)).toBeVisible();
     // A teacher has their own "Đơn giá dạy" entry (own rates, /teacher/pay-rates); the office entry is for the pay roles.
     if (role === "sales" && isDesktop(info)) await expect(page.getByTestId("staff-sidebar").getByRole("link", { name: "Đơn giá dạy", exact: true })).toHaveCount(0);
+    // Issue #663: the teacher's staff menu has no office "Đơn giá dạy" entry either (their own page is under /teacher).
+    if (role === "teacher") {
+      if (!isDesktop(info)) await page.getByRole("button", { name: "Mở menu" }).click();
+      const menu = isDesktop(info) ? page.getByTestId("staff-sidebar") : page.getByRole("dialog");
+      await expect(menu.getByRole("link", { name: "Đơn giá dạy", exact: true })).toHaveCount(0);
+    }
   });
 }

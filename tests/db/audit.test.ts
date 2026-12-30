@@ -248,9 +248,11 @@ describe("actor, action and user agent constraints", () => {
 
   it("the database requires a user id for `user` and refuses one for every other actor type", async () => {
     expect(await rawInsert("user", null)).toMatch(/audit_log_actor_user_check/);
-    for (const type of ["anonymous", "system", "platform"]) {
+    for (const type of ["anonymous", "system"]) {
       expect(await rawInsert(type, ownerA.id)).toMatch(/audit_log_actor_user_check/);
     }
+    // `platform` is refused earlier, with or without a user id (0185; platform-actor.test.ts).
+    expect(await rawInsert("platform", ownerA.id)).toMatch(/audit_log_no_platform_insert/);
     expect(await rawInsert("robot", null)).toMatch(/audit_log_actor_type_check/);
   });
 

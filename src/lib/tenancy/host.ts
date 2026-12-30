@@ -4,7 +4,7 @@
  * Names that never resolve to a center. The database enforces the same list
  * (tenant_domain CHECK and resolve_tenant()); this copy rejects them before any query.
  */
-export const RESERVED_SUBDOMAINS: ReadonlySet<string> = new Set(["www", "app", "admin", "api"]);
+export const RESERVED_SUBDOMAINS: ReadonlySet<string> = new Set(["www", "app", "admin", "api", "mail"]);
 
 /** A single DNS label: [a-z0-9], inner hyphens, at most 63 characters. */
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;

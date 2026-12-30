@@ -250,6 +250,13 @@ describe("other resources", () => {
     expect(can(ctx("branch_manager"), "write", "class_opening", Y)).toBe(false);
   });
 
+  it("zalo_links: the student-records roles see the state; the accountant cannot make a code or remove a link; HR and teachers get nothing (#137)", () => {
+    expect(allowed("zalo_links", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("zalo_links", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    for (const role of ["branch_manager", "accountant", "sales"] as const) expect(can(ctx(role), "read", "zalo_links", Y)).toBe(false);
+    for (const role of ["branch_manager", "sales"] as const) expect(can(ctx(role), "write", "zalo_links", Y)).toBe(false);
+  });
+
   it("next_level: owner, branch managers and sales read; only the owner and branch managers confirm (#146)", () => {
     expect(allowed("next_level", "read")).toEqual(["owner", "branch_manager", "sales"]);
     expect(allowed("next_level", "write")).toEqual(["owner", "branch_manager"]);
@@ -580,6 +587,16 @@ describe("other resources", () => {
       expect(() => authorize(ctx(role), "write", "owner_approvals", X)).toThrow(ForbiddenError);
     }
     expect(STAFF_SECTION_PERMISSIONS["approvals/m"]).toEqual({ action: "read", resource: "owner_approvals" });
+  });
+
+  it("weekly summary (issue #162): the owner alone reads and writes; every other role is refused", () => {
+    expect(allowed("weekly_summary", "read")).toEqual(["owner"]);
+    expect(allowed("weekly_summary", "write")).toEqual(["owner"]);
+    for (const role of ["branch_manager", "accountant", "sales", "hr", "teacher"] as const) {
+      expect(() => authorize(ctx(role), "read", "weekly_summary", X)).toThrow(ForbiddenError);
+      expect(() => authorize(ctx(role), "write", "weekly_summary", X)).toThrow(ForbiddenError);
+    }
+    expect(STAFF_SECTION_PERMISSIONS["settings/weekly-summary"]).toEqual({ action: "write", resource: "weekly_summary" });
   });
 
   it("owner alerts (issue #161): owner, branch managers and (setting permitting) accountants read; the owner alone writes; HR, sales and teachers are refused", () => {

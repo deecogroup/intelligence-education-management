@@ -13,7 +13,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant, type Tx } from "@/db";
-import { MESSAGE_SENDING_MODES, MESSAGE_TEMPLATE_CHANNELS, MESSAGE_TYPES, type MessageSendingMode, type MessageTemplateChannel, type MessageType } from "@/db/schema";
+import { AUTOMATIC_ONLY_MESSAGE_TYPES, MESSAGE_SENDING_MODES, MESSAGE_TEMPLATE_CHANNELS, MESSAGE_TYPES, type MessageSendingMode, type MessageTemplateChannel, type MessageType } from "@/db/schema";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
 import { MESSAGE_TEMPLATE_SOURCES, isSeededType } from "@/lib/messaging/templates/catalog";
@@ -22,6 +22,7 @@ import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { lockMessageSettings } from "@/lib/settings/tuition-reminders";
 import type { ChannelText, MessageTypeSettings, SavedSetting, SavedTemplate, TemplateRevision } from "./types";
 import { checkTemplateBody, measureTemplate, normalizeTemplateBody, previewTemplate, ZALO_TEMPLATE_ID_PATTERN } from "./validate";
+import { offeredMessageTypes } from "@/lib/messaging/absence-messages-flag";
 
 export type MessageTemplatesDeps = { tx?: Tx; request?: AuditRequest };
 
@@ -78,7 +79,8 @@ export async function listMessageTypeSettings(ctx: PermissionContext, deps: Mess
         length: measureTemplate(channel, body),
       };
     };
-    return CATALOG_TYPES.map((s): MessageTypeSettings => {
+    const offered = new Set<string>(offeredMessageTypes(CATALOG_TYPES.map((s) => s.type)));
+    return CATALOG_TYPES.filter((s) => offered.has(s.type)).map((s): MessageTypeSettings => {
       const type = s.type as MessageType;
       const row = setting.get(type);
       return {
@@ -271,6 +273,8 @@ export async function saveMessageSetting(
   if (!parsed.success) return fail("validation.invalid");
   const { type, sendingMode, enabled, expectedVersion } = parsed.data;
   if (!isSeededType(type)) return fail("validation.invalid");
+  // 0191 (#678): an approved question would reach the parent too late (CHECK message_setting_automatic_only_check).
+  if (sendingMode !== "automatic" && (AUTOMATIC_ONLY_MESSAGE_TYPES as readonly MessageType[]).includes(type)) return fail("validation.invalid");
   const { tx } = deps;
   await lockMessageSettings(tx, ctx.tenantId);
   const [row] = await rows<{ sending_mode: MessageSendingMode; enabled: boolean; version: number }>(

@@ -10,12 +10,22 @@
 // Wording rules: docs/content/copy-guidelines.md and glossary.md. Parameters: params.ts.
 // Changing a text here and deploying adds a new revision for every center that has not
 // overridden that type and channel: the owner reviews wording changes (issue #82).
-import { MESSAGE_TEMPLATE_CHANNELS, type MessageRelatedType, type MessageTemplateChannel, type MessageType } from "@/db/schema";
+import { MESSAGE_TEMPLATE_CHANNELS, MESSAGE_TYPES, type MessageRelatedType, type MessageTemplateChannel, type MessageType } from "@/db/schema";
 import type { TemplateParamName } from "./params";
 
 /** Types written as content only, not yet in the message_type CHECK list of 0030. */
 export const DRAFT_MESSAGE_TYPES = ["weekly_owner_summary"] as const;
 export type DraftMessageType = (typeof DRAFT_MESSAGE_TYPES)[number];
+
+/**
+ * Types in the message_type CHECK list whose text is not written yet, so they are not in the catalog, the
+ * settings or the sync: zalo_follow_invite (0187, ADR 0029 §7) gets a Zalo text without an SMS text.
+ */
+export const MESSAGE_TYPES_WITHOUT_TEXT = ["zalo_follow_invite"] as const satisfies readonly MessageType[];
+/** The types that have built-in texts. */
+export const TEXT_MESSAGE_TYPES = MESSAGE_TYPES.filter(
+  (t): t is Exclude<MessageType, (typeof MESSAGE_TYPES_WITHOUT_TEXT)[number]> => !(MESSAGE_TYPES_WITHOUT_TEXT as readonly MessageType[]).includes(t),
+);
 
 export type TemplateAudience = "guardian_or_student" | "guardian" | "owner";
 
@@ -86,6 +96,27 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     notes: [
       "One confirmation per absence report, whatever the number of sessions it covers: the text names the report's date range (`absence_report.from_date`/`to_date`), not a class or time, so a report for several days or classes is confirmed once. A report for one session or one day sends the same date twice (\"từ ngày 10/12/2026 đến ngày 10/12/2026\"). Whether a single-day variant naming the class and time is wanted is an open question (defaults row 96).",
       "The text confirms receipt only. It does not promise a make-up session or say whether the absence counts as excused: those depend on the center's rules and come in the make-up confirmation.",
+    ],
+  },
+  {
+    type: "absence_follow_up",
+    i18nKey: "absenceFollowUp",
+    name: "Hỏi thêm về báo vắng",
+    trigger: "A parent's Zalo message about an absence does not say which student, which days or why (#136, ADR 0030); at most two per conversation.",
+    relatedType: "absence_conversation",
+    audience: "guardian",
+    params: ["thong_tin_thieu", "ten_trung_tam"],
+    zalo: [
+      "Kính gửi Quý phụ huynh,",
+      "Trung tâm đã nhận được tin nhắn báo vắng. Để ghi nhận, trung tâm cần biết thêm: {thong_tin_thieu}.",
+      "Vui lòng chọn một nút bên dưới hoặc trả lời tin nhắn này.",
+      CLOSING,
+    ].join("\n"),
+    sms: "{ten_trung_tam}: Tin nhắn báo vắng còn thiếu {thong_tin_thieu}. Vui lòng trả lời tin nhắn Zalo của trung tâm.",
+    notes: [
+      "Sent only as a Zalo answer to the parent who wrote, never by SMS: an SMS has no buttons and cannot be answered. The SMS text exists because every type has one.",
+      "Never names a student: the message may be asking which one. The buttons are added by the worker and are not part of the text.",
+      "The missing fields use the absence words (\"ngày vắng\"), not \"ngày nghỉ\", which is a center holiday (glossary).",
     ],
   },
   {
@@ -360,6 +391,7 @@ export const MESSAGE_TEMPLATE_SOURCES = [
 export type TemplateChannel = MessageTemplateChannel;
 export const TEMPLATE_CHANNELS: readonly TemplateChannel[] = MESSAGE_TEMPLATE_CHANNELS;
 
-export function isSeededType(type: MessageTemplateSource["type"]): type is MessageType {
-  return !(DRAFT_MESSAGE_TYPES as readonly string[]).includes(type);
+/** Whether the type has built-in texts, and so settings: not a draft, not one of MESSAGE_TYPES_WITHOUT_TEXT. */
+export function isSeededType(type: MessageTemplateSource["type"]): type is (typeof TEXT_MESSAGE_TYPES)[number] {
+  return (TEXT_MESSAGE_TYPES as readonly string[]).includes(type);
 }

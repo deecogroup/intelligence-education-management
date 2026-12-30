@@ -68,7 +68,7 @@ const flows = (): MarginFlows =>
 const overview = () => buildMarginOverview({ month: "2026-11", currentMonth: "2026-12", branches: [{ id: A, name: "Chi nhánh A" }, { id: B, name: "Chi nhánh B" }], flows: flows(), courseNames: {} });
 
 describe("overview helpers", () => {
-  it("the trend has 12 months, a negative margin is drawn as 0 but kept real", () => {
+  it("the trend has 12 months, a negative margin keeps its real value in the line data", () => {
     const g = costsTrendGroups(overview(), ["earned", "margin"]);
     expect(g).toHaveLength(12);
     expect(g[0].key).toBe(MONTHS[1]);

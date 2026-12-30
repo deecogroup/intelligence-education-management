@@ -90,6 +90,8 @@ jobs:
       FEATURE_SUBSTITUTES: "on"
       FEATURE_CLOSURE_REPLAN: "on"
       FEATURE_SCHEDULE_MESSAGES: "on"
+      FEATURE_ZALO_LINKING: "on"
+      FEATURE_ABSENCE_MESSAGES: "on"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -115,7 +117,8 @@ jobs:
           PGPASSWORD: postgres
         run: >-
           psql -h localhost -U postgres -d postgres
-          -v owner_password=ci_owner_pw -v app_password=ci_app_pw -v db_name=iem
+          -v owner_password=ci_owner_pw -v app_password=ci_app_pw -v support_password=ci_support_pw
+          -v db_name=iem
           -f scripts/db/bootstrap.sql
       - run: pnpm db:migrate
       - run: pnpm db:seed # generated sample data only

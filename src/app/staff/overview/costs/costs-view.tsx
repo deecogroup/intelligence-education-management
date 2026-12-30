@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 // (revenue and margin; pay and commission); branch ranking (only when the request covers more than one branch); margin by course with
 // the one extra line "Chưa tách theo khóa học"; the reference figures that are never deducted; the notes; the numbers folded away.
 // The month still open is provisional: hollow points, the word, the amount not yet deducted. A negative margin carries the word "Âm" and a
-// real minus sign; charts start at zero, so it is drawn as 0 and its real value is in the printed text and the accessible names.
+// real minus sign; the trend lines draw it at its real value, the bars at length 0.
 // No "profit", no "total costs". Synchronous server components, no client state.
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 const MINUS = "−";
@@ -185,7 +185,7 @@ function CostsCharts({ overview, extras, scopeName, view }: Props) {
     );
   })();
 
-  // Trend panels: the open month is provisional (hollow point, word under it); a negative margin is drawn at 0.
+  // Trend panels: the open month is provisional (hollow point, word under it); a negative margin is drawn at its real value below the zero line.
   const trend = (chart: keyof typeof COSTS_TREND_CHARTS, id: string) => {
     const keys: readonly CostsSeriesKey[] = COSTS_TREND_CHARTS[chart];
     const series: TrendLineSeries[] = keys.map((k, i) => ({ key: k, label: t(`series.${k}`), color: COSTS_SERIES[k].color, line: COSTS_SERIES[k].line, marker: COSTS_SERIES[k].marker, area: i === 0 }));

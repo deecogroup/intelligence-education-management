@@ -57,14 +57,19 @@ export function filedRules(
  *    (defaults rows 53, 348: the mode filed with the message). The worker reaches this verdict
  *    only after the channel check and the rendering succeeded, so a message that would be skipped
  *    or fail anyway never reaches the queue and a waiting row stores its text;
- * 6. inside quiet hours (defaults row 2, tenant time zone) → held until they end. Replies to a
- *    parent's own message are exempt, but they arrive with inbound messages (week 4): until then
- *    every queued message is subject to quiet hours (ADR 0011 §4);
+ * 6. inside quiet hours (defaults row 2, tenant time zone) → held until they end, unless `fresh`:
+ *    an answer to a parent who wrote within the last hour (defaults row 483, ADR 0030 §6) goes now;
  * 7. otherwise deliver.
  * `approved`: the owner or a branch manager approved this message (`approval_decision`), so step 5
  * does not hold it again; every other step runs again.
  */
-export function decideRules(type: MessageType, rules: MessageRules, recipient: MessageRecipientFacts, approved = false): RulesDecision {
+export function decideRules(
+  type: MessageType,
+  rules: MessageRules,
+  recipient: MessageRecipientFacts,
+  approved = false,
+  fresh = false,
+): RulesDecision {
   if (!rules.enabled) return { kind: "skip", status: "skipped_disabled" };
   if (!recipient.linked || !recipient.inBranch) return { kind: "fail", error: "not_linked" };
   if (!recipient.recipientAllowed) return { kind: "fail", error: "recipient_not_allowed" };
@@ -76,7 +81,7 @@ export function decideRules(type: MessageType, rules: MessageRules, recipient: M
   }
   if (!recipient.phone) return { kind: "fail", error: "no_address" };
   if (rules.sendingMode === "staff_approval" && !approved) return { kind: "approval" };
-  if (rules.quietUntil) return { kind: "hold", until: rules.quietUntil };
+  if (rules.quietUntil && !fresh) return { kind: "hold", until: rules.quietUntil };
   return { kind: "deliver" };
 }
 

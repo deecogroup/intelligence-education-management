@@ -24,7 +24,7 @@ Client-neutral product spec. "(assumption)" marks rules not yet confirmed with t
 
 ## Tenants, branches and access
 
-- **Subdomain = center.** The subdomain identifies the center before sign-in; a session is tied to that center and cannot open another center's data. Unknown subdomains show "not found"; `www`, `app`, `admin`, `api` are reserved.
+- **Subdomain = center.** The subdomain identifies the center before sign-in; a session is tied to that center and cannot open another center's data. Unknown subdomains show "not found"; `www`, `app`, `admin`, `api`, `mail` are reserved.
 - **Database safeguard:** every record carries the center ID, protected by row-level security as a second layer.
 - **Branches belong to the center.** Students, enrolments, classes, rooms, payments and sales figures belong to a branch. Teachers belong to the center with a list of branches they teach at and one home branch.
 - **Reports** per branch and combined for the owner, all chart-first (`reports.md`). Teacher clash checks run across the whole center.

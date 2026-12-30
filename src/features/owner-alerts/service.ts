@@ -163,7 +163,7 @@ export function ownerAlertHref(kind: OwnerAlertKind): string {
   }
 }
 
-const ENABLED_KEY: Record<OwnerAlertKind, (typeof OWNER_ALERT_SETTING_KEYS)[number]> = {
+export const ENABLED_KEY: Record<OwnerAlertKind, (typeof OWNER_ALERT_SETTING_KEYS)[number]> = {
   behind_target: "alerts.behind_target.enabled",
   renewals_drop: "alerts.renewals_drop.enabled",
   overdue_high: "alerts.overdue_high.enabled",

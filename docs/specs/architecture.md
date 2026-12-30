@@ -15,8 +15,11 @@ Decision records:
 - `docs/decisions/0025-custom-student-fields.md` (Proposed) – the center's own student fields: definitions, values in `student.custom_fields`, visibility for teachers and HR
 - `docs/decisions/0021-user-request-limits.md` (Proposed) – limits on heavy requests per signed-in user: counters, classes, support-only settings
 - `docs/decisions/0022-import-teachers-rooms-classes.md` (Accepted in part; business defaults open) – import of teachers, rooms and classes: three wizard kinds, teacher matching, schedule text, running classes, who may import
-- `docs/decisions/0024-teaching-margin.md` (Proposed) – known costs and teaching margin: formula, costs per course by direct attribution only, provisional months, who sees it
+- `docs/decisions/0024-teaching-margin.md` (Accepted) – known costs and teaching margin: formula, costs per course by direct attribution only, provisional months, who sees it
 - `docs/decisions/0020-zalo-oa-adapter.md` (Proposed) – Zalo channel: environment variables, one encrypted provider login per center, refresh lease, error codes to retry or fallback
+- `docs/decisions/0028-incoming-zalo-messages.md` (Proposed) – incoming Zalo messages: one signed address for all centers, center found from the OA id, stored once, matched by link only, quick-reply format, simulator
+- `docs/decisions/0029-linking-families-to-zalo.md` (Proposed) – linking families to Zalo: one-time code by QR or invitation, proven shared phone, when links end, state without ids for staff
+- `docs/decisions/0030-absence-messages-ai.md` (Proposed) – parents' absence messages read by AI: three switches, no provider yet, what is sent, at most two questions, when staff take over
 
 ## 1. Tenancy model
 
@@ -48,6 +51,7 @@ Decision records:
 |---|---|---|
 | `iem_owner` | `pnpm db:migrate`, `db:rollback`, `db:seed`, platform provisioning | Owns the schema and all objects. **Not** superuser, **no** `BYPASSRLS`. Because RLS is *forced*, it also sees no tenant rows without context. |
 | `iem_app` | The web app, workers, `pnpm test:db` | Only the DML grants listed in each migration. No DDL, no `BYPASSRLS`, cannot `SET ROLE iem_owner`. |
+| `iem_support` | Nothing yet (platform support access, ADR `0027`) | No table, column or sequence rights; no memberships; `USAGE` on `public` only. Cannot log in unless the bootstrap got a password. |
 
 On `tenant` the app has `SELECT` and a column-level `UPDATE` on the center's profile and
 branding only (`name`, `time_zone`, `locale`, `logo_url`, `primary_color`, `updated_at`).
@@ -80,7 +84,7 @@ exported from `@/db`). It opens a transaction and sets, with `set_config(name, v
 | Setting | SQL helper | Value |
 |---|---|---|
 | `app.tenant_id` | `app_current_tenant_id()` | Tenant uuid, from the subdomain. Required. |
-| `app.actor_type` | `app_current_actor_type()` | `user`, `anonymous`, `system` or `platform` (`0006` §4, issue #50). The helper returns NULL when the value is missing or does not fit `app.user_id`/`app.role` (a `user` has both, every other actor neither) or, for `anonymous`, when `app.branch_ids` is not empty. |
+| `app.actor_type` | `app_current_actor_type()` | `user`, `anonymous` or `system` (`0006` §4, issue #50). The helper returns NULL when the value is missing, is `platform` (no actor for any login, `0185`) or does not fit `app.user_id`/`app.role` (a `user` has both, every other actor neither) or, for `anonymous`, when `app.branch_ids` is not empty. |
 | `app.user_id` | `app_current_user_id()` | Signed-in staff user, `''` before sign-in. |
 | `app.role` | `app_current_role()` | Staff role, `''` before sign-in. |
 | `app.branch_ids` | `app_current_branch_ids()`, `app_branch_allowed(uuid)` | Comma-separated uuids of branches the user may access. Since `0008`, `app_branch_allowed` is also false when `app_current_actor_type()` is NULL, so an inconsistent context reads no branch-scoped row. |
@@ -99,7 +103,7 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
 | `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, §4; `portal_link_token` only through `app_portal_link_redeem` and the cleanup delete since `0040`; `password_reset_token` and `password_reset_request` only through the `app_password_reset_*` definers of `0114`, `tenant_id` readable for counts) and tenant-level rows except `teacher` and `course` (none) and `tenant_setting` (the portal's keys only, `app_setting_portal_readable()`, `0129`; the portal's definers run as the owner role and still read them); a queued `password_reset` `staff_message` only through `app_password_reset_request` (`0114`); no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
 | `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (portal links only through `app_portal_link_create`, `0040`), no student records, tuition or schedule writes (no role); reads, inserts (fan-out to guardians, ADR `0011` §3a) and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`), `app_message_render_values` and `app_message_family_guardians` (`0033`), `app_portal_link_create` and `app_tenant_subdomain` (`0040`); reads, inserts and updates `staff_message` and calls `app_staff_message_recipient` (`0112`, the staff email worker) and `app_password_reset_mint` (`0114`, the reset link minter); reads, updates or deletes no `portal_link_token` row itself (only `app_portal_link_create`, as the owner role, ends a message's earlier links); commission and other helpers that name `system` (§5) |
-| `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
+| `platform` | null | – | not yet: `withTenant` throws and the database resolves it to no actor (`0185`, ADR `0027`) | nothing |
 
 - A context with `userId: null` **must** say `anonymous` or `system`; there is no implicit
   "no user" shape, so a job can never run as a sign-in lookup.
@@ -189,7 +193,7 @@ const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
 |---|---|
 | Subdomain of an **active** center (after trimming whitespace and lowercasing) | One row, `is_active = true` |
 | Subdomain of a **suspended** center | One row, `is_active = false`: show a branded "temporarily unavailable" page; do not build a request context or allow sign-in |
-| **Closed** center, **unknown** label, **reserved** name (`www`, `app`, `admin`, `api`), anything that is not a single DNS label (`[a-z0-9]`, inner `-`, at most 63 characters), `NULL` | No row (`null`). All of these look the same to a visitor; respond as "not found" |
+| **Closed** center, **unknown** label, **reserved** name (`www`, `app`, `admin`, `api`, `mail`), anything that is not a single DNS label (`[a-z0-9]`, inner `-`, at most 63 characters), `NULL` | No row (`null`). All of these look the same to a visitor; respond as "not found" |
 
 - It returns only what the center's public login page already shows (name, logo, primary
   color). Time zone, locale, settings and anything else are read after the context is built.
@@ -199,7 +203,8 @@ const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
   change the caller's context.
 - Reserved names are also rejected by the `tenant_domain` CHECK constraint; the function
   checks them again so the list is enforced at the read path too. Adding a reserved name
-  means changing both, in one migration.
+  means changing both, in one migration, and `RESERVED_SUBDOMAINS` in `src/lib/tenancy/host.ts`
+  (last: `mail`, `drizzle/0184_reserve_mail_subdomain.sql`, for the sending domain of ADR `0026`).
 - The root domain is stripped by the caller (platform, issue #4/#5); the function takes the
   single label only.
 - **Where it is called** (issue #4): `src/proxy.ts` resolves the host on every request to
@@ -251,7 +256,8 @@ const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
 foreign key to `branch` and is set to NULL if the branch is deleted (branches are normally
 closed, not deleted). `actor_type` distinguishes
 `user`, `anonymous` (no one signed in: failed sign-in on an unknown account, pre-sign-in
-context), `system` and `platform` (support staff acting inside a center). Deleting audit rows
+context), `system` and `platform` (support staff acting inside a center; no login can insert it
+until the support feature is built, `audit_log_no_platform_insert`, `0185`). Deleting audit rows
 (retention, offboarding) is an owner-role operation.
 
 Constraints (migration `0003_audit_log_actor_action_user_agent`):
@@ -384,7 +390,7 @@ names below are the plan, not yet migrated, unless marked (v1).
 
 | Owner | Tables | Cross-slice read functions (planned) |
 |---|---|---|
-| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_channel_credential` (#81, `0162`, ADR `0020`; provider logins, `system` actor only), `message_setting`, `inbound_message`, `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`), `signed_out_ip_hit` (#361, `0124`, ADR `0017`; platform-wide, no `tenant_id`: signed-out requests per client IP key across all centers, written only by `app_signed_out_ip_hit()` (anonymous actor of a center) and cleaned only by `app_signed_out_ip_cleanup()` (system, no tenant); called only from `src/lib/auth/`), `user_request_hit` (#575, `0170`, ADR `0021`; heavy requests per staff login or portal account (#591, `0171`), class and window, written only by `app_user_request_hit()` (the signed-in user) and `app_portal_request_hit()` (anonymous actor) and cleaned only by `app_user_request_cleanup()` (system, no tenant); called only from `src/lib/auth/user-request-limit.ts` and the worker), `data_export` (#181, `0149`, ADR `0018`; the owner's export requests, written by the owner (request) and the export and cleanup jobs as `system`; which tables an export holds is `src/features/data-export/tables.ts`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
+| **Platform** (architect + platform-engineer) | `tenant` (v1), `tenant_domain` (v1), `branch` (v1), `app_user` (v1), `user_branch` (v1), `tenant_setting` (v1), `audit_log` (v1), `user_credential`, `session`, `one_time_code` (auth, `0004`, `0008`), `login_attempt` (#5, `0006`), `code_check_failure` (#64, `0010`; sign-in tables written only by `src/lib/auth/`), `message_send_log` (#42, `0007`, ADR `0009`; one-time codes only, ADR `0011`), `message`, `message_template`, `message_template_default` (platform data), `message_channel_credential` (#81, `0162`, ADR `0020`; provider logins, `system` actor only), `message_setting`, `inbound_message`, `guardian_channel_link` (#135, `0186`, ADR `0028`; which parent a Zalo user is, `system` actor only), `guardian_link_code` (#137, `0187`, ADR `0029`; one-time Zalo link codes, hash only, through functions), `notification` (in-app notices to one staff login, ids only, no text; #104, `0106`; rows written only by `SECURITY DEFINER` functions and triggers of the slice whose event it is, read and marked read only by the recipient), `absence_conversation` (#115, `0063`; written by the inbound webhook and the AI worker as the `system` actor, resolved by staff; slice B reads them for absences), `portal_link_token` (#74, `0030`, ADR `0011`; written by the message queue and portal-link code of integrations, settings and overrides by the owner's settings screens), `staff_message` (#178, `0112`, ADR `0011` §9; emails to staff logins, written by the staff email worker of integrations as `system`, invitation requests by the owner (#77); the address is read at send time with `app_staff_message_recipient`), `password_reset_token`, `password_reset_request` (#179, `0114`, ADR `0004` §9; written only by the `app_password_reset_*` definers, called from `src/lib/auth/`), `staff_invitation_token` (#77, `0118`, ADR `0004` §10; written only by the `app_staff_invitation_*` definers and the resend and deactivation triggers), `active_student_count` (#182, `0121`; active students per branch and month for billing, written only by `app_usage_recalculate_month()` as the `system` actor; read by the owner and `system`), `signed_out_ip_hit` (#361, `0124`, ADR `0017`; platform-wide, no `tenant_id`: signed-out requests per client IP key across all centers, written only by `app_signed_out_ip_hit()` (anonymous actor of a center) and cleaned only by `app_signed_out_ip_cleanup()` (system, no tenant); called only from `src/lib/auth/`), `user_request_hit` (#575, `0170`, ADR `0021`; heavy requests per staff login or portal account (#591, `0171`), class and window, written only by `app_user_request_hit()` (the signed-in user) and `app_portal_request_hit()` (anonymous actor) and cleaned only by `app_user_request_cleanup()` (system, no tenant); called only from `src/lib/auth/user-request-limit.ts` and the worker), `data_export` (#181, `0149`, ADR `0018`; the owner's export requests, written by the owner (request) and the export and cleanup jobs as `system`; which tables an export holds is `src/features/data-export/tables.ts`) | `getTenantSettings` (`src/lib/settings`, ADR `0013`), `listBranches`, `getAllowedBranchIds`, `writeAudit`, `enqueueMessage` (#80; slices queue messages only through it), `listMyNotifications` / `countUnreadNotifications` / `markNotificationsRead` (`src/features/notifications`, #104; in-app notices are written only by database definers, never by slice code), `getUsageSummary` / `listPlatformUsage` (`src/features/usage`, #182) |
 | **A – Records & money** | `student`, `custom_field_definition` (the center's own student fields, written by the owner only; `0178`, #172), `student_code_counter` (written by `app_next_student_codes()` only, `0012`), `family`/`guardian`, `student_guardian`, `consent_record`, `import_job`, `import_mapping`, `course`, `course_fee` (list prices; see `defaults.md` #36), `enrolment`, `enrolment_price` (restricted), `enrolment_discount` (restricted), `payment_schedule`, `payment`, `receipt`, `receipt_counter` (restricted, migrated `0032`, #72; payments, receipts and counters written only by `app_record_payment()` / `app_void_payment()` / `app_correct_payment()` (#86, `0041`)), `enrolment_overdue_state` (restricted; the oldest unpaid due date per enrolment, written only by the money-table triggers and the overdue job, `0073`, #257), `record_merge` (the merge log of duplicate students and parents, written only by `app_merge_students()` / `app_merge_parents()`, which also re-point other slices' rows through the merge marker, `0153`, #171), `student_former_branch` (code and name at a branch the student left, finance roles of that branch only; written only by the `student_former_branch_track` trigger, `0060`, #167 QA), `student_leaving` (when, where and why a student left; student-records roles of the branch; written only by the `student_leaving_track` triggers, `0077`, #169; the students report also reads B's `renewal` (status and `renewed_enrolment_id` only) under row security), `refund`, `transfer_amount` (restricted), `transfer`, `pause`, `follow_up_task` (migrated `0050`, #114; refunds and transfers written only by `app_request_refund()` / `app_decide_refund()` / `app_transfer_enrolment()`, overdue tasks created and closed by `app_follow_up_overdue_sync()` (daily, full reconciler) and `app_follow_up_overdue_sync_enrolments()` (the enrolments a payment command changed; `0073`, #257); renewal tasks name a `renewal` (B) and are created by `app_renewal_sync()` and closed by `app_renewal_close_tasks()`, `0063`, #115) | `getStudent`, `listActiveEnrolments` (no prices; usable by teachers and HR), `previewStudentMerge` / `mergeStudents` / `previewGuardianMerge` / `mergeGuardians` (owner and branch managers; `app_student_merge_conflicts`, `app_guardian_merge_conflicts`, #171, `0153`), `getTuitionStatus` (`app_tuition_status`, restricted), `recordPayment`, `voidPayment` (#72, `0032`), `correctPayment`, `listEnrolmentPayments` (`app_enrolment_payments`, restricted; #86, `0041`), `getReceipt` (`app_receipt_detail`, restricted), `recordReceiptDownload` (#85, `0039`), `listTuitionLedger`, `tuitionLedgerTotals`, `exportTuitionLedger`, `recordLedgerExport` (`app_tuition_ledger`, `app_tuition_ledger_totals`, restricted; #89, `0044`), `getTuitionBreakdown` (`app_tuition_breakdown`), `listOverdue` (`app_tuition_overdue_page`, `0073`; figures `app_tuition_overdue`), `isPausedOn` (`app_enrolment_paused_on`, no money; for C's rosters and #124) (restricted unless noted; `0050`), `getPausePeriods` (`app_enrolment_pause_periods`, dates without the reason, any signed-in staff role; the only way other slices learn that an enrolment is paused; #123, `0054`), `listPauseReturns` (`app_pause_returns`, owner, branch manager, accountant; #123, `0054`), `getEarnedTuition` (`app_earned_tuition_inputs`, finance roles only: owner, branch manager, accountant; #124, `0052`; the dashboard and finance reports read earned and received-not-earned tuition only through it), `getEarnedTuitionMonths` (`app_earned_tuition_inputs_months`, same roles, several month ends in one query; #323, `0103`; any trend over month ends uses it, never a loop of `getEarnedTuition`), `getCashMonths` (`src/features/finance-reports/cash-service.ts`, the cash report's own aggregate per month and branch; #156) and `getDiscountMonths` (`src/modules/records/discounts.ts`, promotion and voucher discount lines per month and branch, defaults row 282; #156, reused by #166; voucher lines since `0148`) (finance roles only); `getConsentCoverageMonths` (`src/features/student-reports/service.ts`: active students and those with a consent record before the month end per month and branch; read by the owner overview, #158; `listStudentReportItems` gains the `consent=missing` filter) (finance roles only) |
 | **B – Student care & portal** | `syllabus`, `syllabus_lesson`, `attendance`, `absence_report`, `lesson_report`, `exercise` (migrated `0022`, #73), `homework_submission`, `makeup_credit`, `makeup_credit_withheld` (`0082`, #125; written only by `app_makeup_credit_sync_marks`; make-up scheduling `0132`, #126: B's `src/features/makeup-credits/scheduling.ts` books credits through C's `src/features/classes/makeup-places.ts` and `src/features/room-bookings/` functions, never by writing `class_enrolment` or `room_booking` itself), `renewal_rule`, `renewal`, `assessment` (migrated `0063`, #115), `class_assessment` (class test sheets, `0116`, #173; its results are `assessment` rows that copy it by composite key) (`0063`: renewals created only by `app_renewal_sync()` and, for students confirmed for a next-level class, `app_renewal_open_next_level()` (#146, `0125`), marked renewed by the `enrolment_renewal_match` trigger), `portal_account`, `portal_account_student` | `getAttendanceForSessions`, `getSessionsTaught`, `listMakeupCredits` (#125, `src/features/makeup-credits`; credits, withheld decisions and held counts under row security; the attendance save calls `app_makeup_credit_sync_marks`), `getSessionAbsences` (`app_session_absences`, #73), `getNextSessionDay` (`app_next_session_day`, #93), `getSessionsLeft` (`app_enrolment_sessions_left`, student-records roles; #115, `0063`; the renewal list and reminders read sessions left only through it), `listRenewals` (#127, `src/features/renewals`; renewals with their task, under row security); portal definers `app_portal_student_lessons`, `app_portal_student_lesson`, `app_portal_student_syllabus_progress` (#95, `0031`), `app_portal_absence_sessions`, `app_portal_record_absence` (#97, `0037`; the latter also writes the report's `absence_confirmation` messages), `app_portal_student_attendance`, `app_portal_student_makeup_credits` (#133, `0085`), `app_portal_student_assessments` (#174, `0116`), `app_portal_student_homework` (the portal home's homework due, #377, `0146`); `app_portal_consent_settings`, `app_portal_change_consent` (consent withdrawal and granting again in the portal, #175, `0154`, ADR `0010` §5; they write slice A's `consent_record`, as #45's `app_portal_record_consent` does); portal tuition, owned by A, read by B's portal page: `app_portal_student_tuition`, `app_portal_student_instalments`, `app_portal_student_payments` (#114, `0050`, extended `0119`), `app_portal_receipt_detail`, `app_portal_tuition_visible` (#132, `0119`); `app_class_assessment_sheet` (the score sheet, #173, `0116`); `getCareMonths` (`src/features/attendance/care-months.ts`: attendance marks, same-day lesson reports, make-up credits outstanding and expired per month and branch; reads slice C's `class_session` and `class_enrolment` for start, status and tag), `listMakeupCreditItems`, `getPortalSignInMonths` (`src/features/portal-home/sign-in-months.ts`: reads only the entity id and time of the two portal sign-in audit actions, with `audit_log_tenant_portal_sign_in_idx`, `0156`) (owner overview, #158) |
 | **C – Schedule & teachers** | `room`, `room_booking`, `holiday`, `class`, `class_pattern`, `class_enrolment`, `class_session`, `waiting_list_entry` (student records, per branch; migrated `0087`, #116; offer and minimum alert `0122`, #145), `teacher`, `teacher_branch`, `teacher_contact` (`0175`, #177), `teacher_availability`, `leave_request`, `leave_request_part`, `substitution` (log written only by the `class_session` trigger), `schedule_change` (append-only log of one-off moves, cancellations and added sessions, written by C's session-change service; #101, `0104`; also one `class_update` row without a session per class save that changes teacher, room, timetable or start date; #399, `0168`), `teacher_busy_slot` (projection; `teacher_availability`, `leave_request`, `leave_request_part`, `substitution`, `room_booking` migrated `0086`, #76; leave written only by `app_leave_request_submit()`), `payroll_period` (tenant-level, no figures), `pay_rate`, `pay_statement` and `pay_statement_line` (pay family, restricted, per branch; migrated `0087`, #116) | `listSessions`, `checkClashes` (center-wide; `src/features/clashes`, #100, `0092`), `moveSession` / `cancelSession` / `addSession` (#101, `0104`), `getNextLevelProposal` / `listNextLevelDue` / `confirmNextLevel` (#146, `0125`: the next-level proposal is computed on read; a confirmed one is a planned class with `class.preceding_class_id`, the only writer of that column, and its waiting list), `moveStudentToClass` / `previewStudentMove` / `listMoveTargets` (#144, `0120`: a student's place moves to another class of the same course; `class_enrolment.moved_from_id` links the two places; the only writer of that column), `listScheduleChanges` (the change log by branch and time; #139's parent messages read changes only through it); #139 (`0133`) gathers the log into `schedule_notice` / `schedule_notice_change` (Platform-written by the definer `app_schedule_notice_collect` for the `schedule.notices` job, branch-scoped) and marks the portal timetable through `app_portal_session_changes`, `getTeacherTimetable`, `getPayStatement` (restricted), `getMyPay` (`app_my_pay_statements`, `app_my_pay_statement_lines`: the signed-in teacher's own approved pay at every branch; #143, `0087`); `app_pay_rate_pick` (which rate applies to a session, invoker; #141 preview and #142 build, `0089`); `getLeaveParts` (`app_leave_request_parts`, #76: the whole request for the teacher, the owner and HR of the home branch); `previewLeaveSessions` (`app_leave_request_sessions`, #104, `0106`: the sessions a leave would cover, by branch), `leaveOverallStatus` (pure, `src/features/leave/rules.ts`; #105 reuses it); `listNeedsSubstitute` (`app_leave_needs_substitute`, #105, `0113`: sessions whose teacher is on approved leave and that have no substitute yet, derived; #106 and the owner dashboard read cover needs only through it) and `app_leave_part_sessions` (one leave part's sessions with the needs-substitute flag); `getAvailability`, `getAvailabilityGrid` (`src/features/availability`, #103; a teacher's ranges at other branches only through `app_teacher_availability_elsewhere`, `0105`); #170's finance report reads approved pay per month and branch from `pay_statement_line` under row security (pay family readers only), `app_pay_report_months` (teacher pay per month per branch, approved and draft; owner, branch manager, accountant, HR; the only way A's finance reports read pay, #170, `0099`); `getTeachingMonths`, `listTeachingSessions`, `listRoomUsage` (`src/features/classes/teaching-months.ts`: sessions, places, capacity, cancellations, substitutes, room minutes, rooms and open days per month and branch; #158, read by the owner overview) |
@@ -707,7 +713,8 @@ active `teacher` profile (NULL for any other role), and the policies compare it 
 - Triggers: `class_guard` (course offered at the branch, teacher teaches there),
   `class_session_guard` (teacher and substitute teach at the branch; teacher-only "taught"
   change; `taught_at` stamping), `class_enrolment_course_guard` (the enrolment's course is
-  the class's course), `attendance_guard` (stamps `recorded_by`/`recorded_at` on insert and
+  the class's course), `attendance_guard` (stamps `recorded_by`/`recorded_at` on insert, `counted_at` when an excused
+  mark is corrected (`0190`) and
   `updated_by` on every write; on insert the session is not cancelled and the roster row
   covers the session's local date), `teacher_app_user_guard` and
   `app_user_teacher_role_guard` (a linked login keeps the role `teacher`),
@@ -798,8 +805,8 @@ Rollback refuses while `audit_log` holds any of its actions; teacher display nam
   `teacher_branch` writes need the caller to manage both the link's branch and the teacher's
   home branch (#36 AC3).
 - **Tenant settings:** `tenant_setting` is written by the app role only as the owner (a
-  signed-in user with role `owner`) or a system or platform actor (restrictive
-  `tenant_setting_owner_insert|update|delete`); every staff, `system` and `platform` actor of the tenant reads it, the anonymous actor (portal, sign-in pages) only the keys of `app_setting_portal_readable()` (`PORTAL_READABLE_SETTING_KEYS`, `0129`, `0171`, #196); outside production (`DEPLOY_ENV`), `readStoredSettings` / `getTenantSetting(s)` throw `SettingNotReadableError` when that context asks for any other key instead of silently returning its default (#417; production keeps the default).
+  signed-in user with role `owner`) or the system actor (restrictive
+  `tenant_setting_owner_insert|update|delete`; they also name `platform`, which is no actor since `0185`); every staff and `system` actor of the tenant reads it, the anonymous actor (portal, sign-in pages) only the keys of `app_setting_portal_readable()` (`PORTAL_READABLE_SETTING_KEYS`, `0129`, `0171`, #196); outside production (`DEPLOY_ENV`), `readStoredSettings` / `getTenantSetting(s)` throw `SettingNotReadableError` when that context asks for any other key instead of silently returning its default (#417; production keeps the default).
 - **Attendance window** (defaults row 22), enforced for teachers in the database: tenant
   settings `attendance.opens_minutes_before` (default 30) and
   `attendance.teacher_edit_days_after` (default 1), JSON integers, constants in
@@ -2881,7 +2888,7 @@ restores the 0045 action list and refuses while `setting.changed` entries exist.
   per-key `version` check (`conflict.stale`), a value equal to the default deletes the row, one
   `setting.changed` audit entry per changed key (metadata `setting`, `oldValue`, `newValue`,
   `wasDefault`, `isDefault`, or `valuesOmitted`); not a restricted action. RLS unchanged
-  (`0015`: owner user, `system` or `platform` writes; every actor reads, the anonymous actor only the portal's keys since `0129`).
+  (`0015`: owner user or `system` writes; every actor reads, the anonymous actor only the portal's keys since `0129`).
 - **Agreement**: the DB test compares the registry with the live function sources
   (`app_setting_int` calls, keys read by SQL, range messages, role defaults) and probes each SQL
   reader with valid and invalid values.
@@ -4632,7 +4639,7 @@ deleted by a rollback) and restores verbatim `follow_up_task_guard` (0050),
 | `assessment` | branch (the student's at entry) | owner, branch manager, sales, accountant; teachers for students of their classes; from `0147` the teacher of a booked placement test for its result | INSERT: class teacher (class tests only), sales (placement only), owner, branch manager, the placement test's teacher (that test's result, `app_teacher_placement_writer`, `0147`); UPDATE/DELETE: owner, branch manager any, a teacher or salesperson only what they entered (`app_can_change_assessment`; the placement test's teacher while still on the booking) |
 | `placement_test` (`0147`, #165) | branch (the booking's = the lead's) | owner, branch manager, sales, accountant; the booking's teacher | INSERT: owner, branch manager, sales (`app_can_write_student_records`); never UPDATE/DELETE (cancel the booking) |
 | `inbound_message` | tenant (branch unknown before matching) | `app_can_see_family_message` | INSERT `system` only; UPDATE (match, status) by readers |
-| `absence_conversation` | tenant | same | INSERT `system` only; staff resolve (state, student, report) |
+| `absence_conversation` | tenant | same | INSERT `system` only, naming only the parent's own child (`0188`), and staff through `app_absence_review_record()` (`0191`); staff resolve (state, student, report, note) |
 
 HR and teachers read no renewal, rule or credit (defaults rows 23, 42).
 
@@ -4761,7 +4768,7 @@ accountant and the system write none. `assessment_stamp` sets `entered_by`;
 `assessment_student` refuses a student of another branch.
 
 **Inbound messages and absence conversations (#135, #136).** Stored by the webhook / AI worker as
-`system` only; `(tenant_id, channel, provider_message_id)` is unique. Read and resolved by the owner
+`system` only; `(tenant_id, channel, external_id)` is unique. Read and resolved by the owner
 (unmatched messages too) and by branch managers and sales who can see the student or one of the
 guardian's children (`app_can_see_family_message`). Staff set state, student and the resulting
 `absence_report`; the AI's fields are not writable by staff (`absence_conversation_guard`);
@@ -8357,11 +8364,361 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: absence review queue (issue #134, `drizzle/0191_absence_review.sql`, ADR `0030` §8)
+
+Journal idx 155, tag `0191_absence_review` (`when` 1800240000000, after `0190_correction_day_counts`, idx 154); snapshot
+`0191_snapshot.json` chained after `0190_snapshot.json`. Number 0189 stays unused. Defaults rows 496-501. Owner: slice B.
+
+**Database (done).**
+- `review_note` (1 to 500 characters, trimmed) on `absence_conversation` and `inbound_message`. Staff cancel a conversation only with a
+  note (23514 `absence_conversation_dismiss_note`) and complete it only with a report (`absence_conversation_complete_report`). A note is
+  kept only from the staff write that closes the row; reopening a conversation clears it.
+- `app_absence_review_record(p_conversation_id, p_version, p_guardian_id, p_message_ids, p_student_id, p_from, p_to, p_reason)`
+  (definer; owner, branch manager, sales, else 42501): one row `ReviewRecordRow`. It writes the report, completes the conversation and closes the
+  messages. **It does not file the confirmation.** Takes the job's lock of the parent.
+- `app_session_absence_flags(p_class_session_id) -> student_id` (definer): owner, branch manager, sales, and the teacher of the session.
+- `inbound_message_tenant_review_idx` (parent, time; waiting, without a conversation). Review reason `questions_off`. Audit actions
+  `absence_review.list_viewed` (`rows`), `absence_review.viewed` (`shownCount`), `absence_review.dismissed` (`laterCount`); `absence.recorded` takes `conversationId`.
+- Policies: `absence_conversation_select` and `_insert` are now `TO iem_app`, unchanged; `iem_owner` gets twins that also admit a teacher's
+  read of waiting conversations and a staff insert. `student_guardian_owner_select` admits a teacher's own students. The app role reads nothing new.
+- #678: `absence_follow_up` is in `SYSTEM_ONLY_MESSAGE_TYPES` and `AUTOMATIC_ONLY_MESSAGE_TYPES`
+  (CHECK `message_setting_automatic_only_check`, and `saveMessageSetting` refuses it).
+
+**Contract (done):** `src/features/absence-review/types.ts`.
+
+**Builder (`fullstack-builder`, slice B, #134).** Everything behind `FEATURE_ABSENCE_MESSAGES` (`absenceMessagesEnabled()`): off = page not found,
+no menu item, no flag, actions answer `not_found`. Do not switch it on in any deployment file.
+
+1. **Permission** `absence_reviews`, read and write: owner `all`, branch manager and sales `branch`; accountant, HR, teacher none (403, audited).
+   `map.ts`, `map.test.ts`, `sections.ts` (`absences/review`), `nav-config.ts` (after Students), `roles.md`. A database test keeps map and policies in step.
+2. **Service** `src/features/absence-review/service.ts`:
+   - `ListReviewItems`: one statement, both kinds, oldest first, keyset. A `messages` item only where no `needs_review` conversation of that parent is
+     visible to the user (`not exists`, under the caller's row security). Audit `absence_review.list_viewed`.
+   - `GetReviewItem`: `replies` = the parent's messages in `needs_review` without a conversation, whether older or newer. `missing` from `extracted` and
+     `student_id`, parsed with suspicion (as `storedDraft` in `absence-messages/service.ts`; share it). Children through `student_guardian` as the caller. Never
+     select `sender_zalo_user_id`, and do not resolve a quick reply's child id. Over `ABSENCE_REVIEW_MAX_MESSAGES`: the oldest, and the screen says there are more.
+   - `RecordFromReview`: authorise, zod, reason by `composeReason`, call the function, then in the same transaction for both recorded outcomes
+     `enqueueMessage({ type: "absence_confirmation", branchId, studentId, recipient: { kind: "guardian", guardianId: guardian_id }, relatedId: absence_report_id })`
+     (a second call files nothing) and, for `recorded`, the audit `absence.recorded` (`source: "zalo"`, `conversationId`, `mergedCount: 0`).
+     `stale` -> `conflict.stale`; `not_found` -> `not_found`; the others are field errors on the dates.
+   - `DismissReviewItem`: take the parent's lock as the job does (export `lockParent`), then as the caller: the conversation to `cancelled` with the note (`where version`
+     and `needs_review`; 0 rows = `conflict.stale`), its messages and `messageIds` to `dismissed`. An ordinary item: `messageIds` only, each with
+     `inbound_message.reviewed`. Fewer rows than ids = `conflict.stale`, nothing kept.
+3. **Screens**, both with their two server actions in `src/app/staff/absences/review/actions.ts`:
+   - `/staff/absences/review`: parent, child, why it is here, first line of the newest message, waiting since. Phone: cards. Empty state.
+   - `/staff/absences/review/[kind]/[id]` (`conversation` or `messages`): the messages; "other messages from this parent" apart from them; what was read and what is missing; form (child, from, to,
+     reason, note) filled in; the child's classes in the chosen range; "Ghi nhận" and "Bỏ qua" (dialog with the note). Say so when there is no
+     consent for messages (no confirmation will go out), when attendance is already marked (`markedCount`, with a link to the sheet for managers), and for
+     `several_absences` link the student's absence page.
+4. **Roster flag:** `AttendanceRow.unclearAbsence: boolean` from `app_session_absence_flags()`, called after `loadSession`/`kindFor` as `announcedAbsentIds` is, also on a
+   read-only sheet. It marks nothing in advance. `attendance-sheet.tsx` shows a badge with text (not color alone). Owner, managers and sales get a link to the queue; teachers do not.
+5. **Text:** i18n namespace `absenceReview`, one label per `ABSENCE_REVIEW_REASONS` code; ask `ux-content` for the glossary terms (queue, unclear report, "Bỏ qua"). "Báo vắng", never "báo nghỉ".
+6. **Demo:** seeds `/staff/absences/review` for owner, branch manager and sales in `scripts/design/demo-routes.mts`; a script
+   `scripts/design/demo-absence-review.mts` (demo database only) that makes with the real storing function and the fake AI: one `follow_ups_used` with a later reply beside it, one
+   `no_answer`, one ordinary message, and one unclear report for today's class. `demo.yml` already sets the flag on.
+7. **Tests.** DB: the list for each kind; a reply beside its conversation and not as its own item; a branch manager who does not see the child gets the reply as an item; both
+   centers; HR, accountant, teacher refused by service and page; two people recording at once: one record, one `stale`; one confirmation; no consent: `skipped_no_consent`. Unit: missing
+   fields, malformed `extracted`. Playwright (both widths): simulator message -> flag on the teacher's sheet without a reason -> sales records it -> flag gone, "announced" shown, one confirmation
+   in the log -> dismiss another with a note; teacher, HR and accountant get 403; isolation pages list extended.
+
+**Not the same as PR 673** (`/staff/messages/unmatched`, #135): that page has only `matched_guardian_id is null`, this one only messages with a parent. Neither needs the other.
+Both turn a stored message into something to show; the second to merge moves that function to `src/lib/messaging/inbound/` and both use it. When a sender is linked later (#137),
+their earlier messages move from that page to this queue by themselves.
+
+**#678 (done, `integrations-ai`, with 0191; no further schema change).** In `absence-messages/service.ts`, `ask()` reads `app_message_rules('absence_follow_up')` and hands over with
+`questions_off` when the type is off. The sweep does the same, before its `no_answer` step, for a conversation in `awaiting_reply` whose newest question was skipped as
+switched off, or is still unsent while the type is off (the question is then cancelled). A question already sent keeps waiting. `setting-form.tsx` hides "needs
+approval" for `AUTOMATIC_ONLY_MESSAGE_TYPES`. `redact.ts` also removes digits separated by commas, asterisks, `:` `;` `|`, and single digits read out in a list.
+Linking the reply is not needed: the queue shows it beside the conversation.
+
+Rollback refuses while a note, a conversation with `questions_off` or one of the new audit entries exists. In tests `ROLLBACK_0191` / `REAPPLY_0191` are in
+`tests/db/rollback-0191.ts`; `ROLLBACK_0190` runs `ROLLBACK_0191` first and `REAPPLY_0190` re-applies it last. Tests: `tests/db/absence-review.test.ts`.
+
+### Migrated: a corrected mark counts from the correction (issue #653, `drizzle/0190_correction_day_counts.sql`)
+
+Journal idx 154 (`when` 1800160000000), after `0188_absence_conversations`; snapshot `0190_snapshot.json` chained after
+`0188_snapshot.json` (one column). Number 0189 is unused. Defaults row 337, decided by the
+owner on 2026-12-30.
+
+- **`attendance.counted_at`** (new, nullable): when a mark saved as excused was corrected to present, late or absent,
+  so when it began to use up a lesson. NULL: since `recorded_at`. The moment a mark was used is
+  `coalesce(counted_at, recorded_at)`, only for marks that are not excused.
+- **Only `attendance_guard` writes it** (0153's body, "0190" lines): cleared on insert, stamped on that correction, else
+  kept (a change between present, late and absent, a note, a merge). The app has no UPDATE right on it.
+- **Reader:** `app_promotion_conditions_core` (0180's body, "0190" line), for the day the last lesson was used up.
+  `jit = off` is in the header. Lessons left, earned tuition and reminders do not read it.
+
+Marks corrected before the migration keep counting from the first marking: `updated_at` also moves on a note, and only the
+day of the correction is affected. Recorded prices are not touched. Rollback restores both bodies, drops the column and
+never refuses; chain: `tests/db/rollback-0190.ts`, run first by `ROLLBACK_0188`; it runs `ROLLBACK_0191` first. Tests: `tests/db/last-lesson-day.test.ts`.
+
+### Migrated: absence conversations (issue #136, `drizzle/0188_absence_conversations.sql`, ADR `0030`)
+
+Journal idx 153, tag `0188_absence_conversations` (`when` 1800000000000, after `0187_zalo_linking`, idx 152); snapshot
+`0188_snapshot.json` chained after `0187_snapshot.json`. Defaults rows 63, 480-485.
+
+Written at the same time as `0187_zalo_linking` (#137) and renumbered after it: its lists of message types also hold
+`zalo_follow_invite`, and the down script restores `0187`'s `app_message_rules` and `app_message_related_holds`.
+`app_message_type_allowed` stays as `0187` left it.
+
+**Database (done).**
+- `absence_conversation.review_due_at` (required in `awaiting_reply`; partial index); `review_reason` is one of
+  `ABSENCE_REVIEW_REASONS` and required in `needs_review`. Staff cannot set `review_due_at`.
+- `inbound_message.process_attempts` (limit `INBOUND_MESSAGE_MAX_ATTEMPTS`, checked by the job).
+- `absence_conversation_system_links` (trigger): the system actor names only a child of the conversation's parent and a
+  report of that child (23514 `absence_conversation_student`, `absence_conversation_report`).
+- `app_absence_candidates(p_guardian_id uuid, p_days integer default 31)` (definer, `system` only, else 42501): the children
+  who are leads or enrolled: `student_id, branch_id, full_name, messages_consent, data_use_consent, session_starts[]`.
+- `app_absence_conversation_record(p_conversation_id, p_student_id, p_from, p_to, p_reason)` (definer, `system` only): one row
+  `outcome, absence_report_id, branch_id, class_session_ids, message_id`. Writes the `zalo` report, closes the conversation and
+  files the confirmation. Outcomes: `AbsenceRecordRow` in `types.ts`.
+- `absence_report_owner_insert` lets that function write; the app role as `system` still gets 42501.
+- Message type `absence_follow_up` (related `absence_conversation`, guardian, occasion `q1`..`q9`). `app_message_recipient`
+  allows it, and the confirmation of a `zalo` report, only for the parent who wrote, whatever `student.message_recipient` says.
+  `cancelled` when the conversation no longer waits for an answer.
+
+**Contracts (done).** `src/lib/ai/absence/types.ts` (adapter, input, strict output schema, limits),
+`src/features/absence-messages/types.ts` (draft, steps, job and delivery signatures, limits), `queues.ts`
+(`INBOUND_PROCESS_QUEUE`, `ABSENCE_SWEEP_QUEUE`, payload parser), template `absence_follow_up` and parameter `thong_tin_thieu`.
+
+```
+decideNextStep(draft: AbsenceDraft & { studentId?: string }, facts: { candidates; followUpsAsked; maxFollowUps; today; maxDaysAhead; now })
+    -> NextStep                                                                // absence-messages/decide.ts, pure
+processInboundMessages: ProcessInboundMessages; sweepAbsenceConversations: SweepAbsenceConversations   // service.ts
+readZaloReply: ReadZaloReply; replyButtons(...) -> ReplyButton[] (at most 5)   // reply.ts
+createAbsenceAi({ AI_PROVIDER, DEPLOY_ENV }) -> AbsenceAiProvider | null       // ai/absence/provider.ts, the only selector
+readAbsenceText: ReadAbsenceText; redactForAi(text) -> string                  // ai/absence/read.ts, redact.ts
+InboundJobSender.sendInboundProcess(tx, { tenantId, guardianId }, startAfter)  // queue/jobs.ts, apart from JobSender
+```
+
+**Builder (`integrations-ai`), in this order; may be two PRs, 1-5 and 6-8.** Everything behind `FEATURE_ABSENCE_MESSAGES`.
+
+1. `env.ts`, `.env.example`: `FEATURE_ABSENCE_MESSAGES` (`off`) and `AI_PROVIDER` (only `fake`; unset = `fake` outside production,
+   `null` in production; `fake` in production = startup error naming the variable). Deployment files set neither for production.
+2. Settings `absence.ai_enabled` (boolean, false) and `absence.max_follow_ups` (integer 0-2, 2), group `support`. If that group has no
+   boolean setting yet, check that `saveCenterRules()` refuses it too. Seed: on for center A, off for B, and `data_use` and
+   `messages` consent for the linked parent's children.
+3. `src/lib/ai/absence/`: `provider.ts`, `fake.ts` (fixed phrases, no network), `read.ts` (race against the timeout **and** abort the signal; strict
+   parse; unknown `childRef` = `ai_error`), `redact.ts`. Given name = last word of the full name; two children with the same one get
+   an empty `givenName` (the AI cannot tell them apart, so we ask).
+4. `decide.ts`, `service.ts`: ADR §2-§5. Take the parent's advisory transaction lock first, then messages oldest first `FOR UPDATE`.
+   Transaction 3 re-checks message status and conversation `version`; if they changed, write nothing and send the job again.
+   - A quick reply's `studentId` must be among the candidates; if not, ignore that field. Dates and reason are taken as certain.
+   - Every handled message gets `absence_conversation_id` (when there is one) and its final status in the same transaction.
+   - Asking: `follow_ups_asked + 1`, `extracted.asked`, `review_due_at`, unsent earlier questions `cancelled`, then `message`
+     with `occasion q<n>`, `params { thong_tin_thieu }`. `student_id` is the known child, else the first candidate with `messages`
+     consent; `branch_id` is that child's.
+   - Recording: reason with `composeReason(choice, "", text)`; `other` is stored as its label. `absence.recorded` audit only for `recorded`.
+     `no_sessions`: drop the dates and decide again. Map `not_found` to `no_child`, `invalid_range` to missing dates. `not_open`: write nothing.
+   - The AI limit per parent (20 in 24 h) counts `inbound_message` rows with `process_attempts > 0` and a text body.
+   - Queue alerts and logs carry ids and codes only. Never the text, names, draft or AI answer.
+5. `store.ts`: after a matched `received` row is really inserted and the flag is on, send the job in a savepoint with `startAfter` 10 s. A
+   failure is counted, not thrown. `/dev/zalo-inbound` uses the same function. `message-worker.ts`: work both queues, schedule the sweep,
+   unschedule it while the flag is off. The sweep moves `received` messages older than
+   24 hours to `needs_review` without reading them, so nobody gets an answer to an old message when the flag is switched on.
+6. `deliver.ts`, `rules.ts`: call `readZaloReply` in transaction 1. `decideRules` gets `fresh`: true skips the quiet-hours hold only.
+   `absence_follow_up` uses the `zalo` route only and fails `channel_not_configured` without a Zalo user; it never falls back to SMS.
+   Buttons are rebuilt from the conversation at sending, not stored. Pass `zaloUserId` instead of the fixed `null`.
+7. `channels.ts` (`QueueChannelMessage.buttons`), `zalo/client.ts` and `channel.ts`: `sendFollowerText` with buttons becomes a button template
+   message. A follower message stays refused outside production. `/dev/outbox` shows the buttons of an open question, rebuilt as at sending (nothing is stored).
+8. `vi.json`: titles of the reason and date buttons and of the form link. Hide the new type in message settings and the log filter
+   while the flag is off. Ask `ux-content` to review the wording of the question and the buttons.
+
+Not in #136: any screen for staff, the roster mark, a real provider.
+
+**Tests to add.** Unit: the env matrix (production with `fake` refuses to start; unset gives no provider); every row of the ADR §4 table; the
+phrases of the fake; redaction (phones with dots and spaces, +84, links, emails); timeout with fake timers; an answer with extra keys, an unknown
+child or `to` before `from`; an instruction in the parent's text changes nothing but fields. DB (both centers): each acceptance criterion;
+two jobs at once record once; the provider receives exactly the keys of `AbsenceAiInput` and none of the seeded phones, ids or family names; no
+call when AI is off or one child lacks `data_use`; another family's child id in a button is ignored; two questions, then staff; no answer, then
+the sweep; quiet hours at 59 and 61 minutes; a question never reaches the SMS route; the job lost, then the sweep. Playwright (simulator):
+"which child?", press a button, one confirmation in the log, the absence on the student page; an ordinary message records nothing.
+
+Rollback refuses while a message, template or setting of the new type, or a conversation in `awaiting_reply`, exists. In tests `ROLLBACK_0188` /
+`REAPPLY_0188` are in `tests/db/rollback-0188.ts` (`0190` first); `ROLLBACK_0187` runs `ROLLBACK_0188` first and `REAPPLY_0187` re-applies it last.
+Tests: `tests/db/absence-conversations.test.ts`.
+
+### Migrated: incoming Zalo messages (issue #135, `drizzle/0186_inbound_zalo.sql`, ADR `0028`)
+
+Journal idx 151, tag `0186_inbound_zalo` (`when` 1799840000000, after `0185_platform_actor_closed`, idx 150);
+snapshot `0186_snapshot.json` chained after `0185_snapshot.json`.
+Defaults rows 52, 470-472. `inbound_message` and its policies (`0063`) are unchanged.
+
+- `guardian_channel_link` (platform, integrations; tenant-level, key `(tenant_id, channel, external_user_id)`): which
+  parent a Zalo user is. RLS: the `system` actor only, no staff role. SELECT, INSERT, DELETE; no UPDATE
+  (`0187` allows the two follow columns).
+  `guardian_channel_link_merged_target` refuses a merged parent (`0159`'s rule); `guardian_channel_link_follow_merge`
+  moves the links to the kept parent in the merge's transaction. Not exported (`internal`).
+- `app_tenant_for_channel_account(p_channel text, p_account_id text) -> uuid` (definer, `system` with **no** tenant
+  context, else 42501): the active center of an Official Account, else NULL. The policy
+  `message_channel_credential_account_lookup` is `TO iem_owner`, so the app role still reads no login across centers.
+- Audit: `inbound_message.list_viewed` (`rows`), `inbound_message.reviewed` (`status`; entity `inbound_message`),
+  `guardian.channel_linked` (`channel`; entity `guardian`).
+- Seed: the sender of the first seeded message is linked; the second is unknown.
+
+**Contract for the builder (#135).** Application code imports the first from `@/db`; the rest is in
+`src/lib/messaging/inbound/`.
+
+```
+resolveTenantByChannelAccount(channel, accountId, db?) -> tenantId | null            // done, src/db/resolve-tenant.ts
+verifyZaloSignature({ appId, secret, rawBody, timestamp, header }) -> boolean        // zalo-signature.ts
+parseZaloEvent(raw: unknown) -> { kind: "message", accountId, message: IncomingMessage }
+                              | { kind: "ignored", event } | { kind: "invalid" }     // zalo-event.ts
+buildAbsenceQuickReply(fields) -> string; parseQuickReply(text)
+    -> { kind: "none" } | { kind: "invalid" } | { kind: "absence", payload }         // quick-reply.ts
+storeInboundMessage(tenantId, message: IncomingMessage, db?)
+    -> { outcome: "stored" | "duplicate", matched: boolean }                         // store.ts
+```
+
+Rollback refuses while an audit entry carries one of the new actions; the links go with the table. In tests
+`ROLLBACK_0186` / `REAPPLY_0186` are in `tests/db/rollback-0186.ts`; `ROLLBACK_0185` runs `ROLLBACK_0186` first and
+`REAPPLY_0185` re-applies it last. `ROLLBACK_0186` runs `ROLLBACK_0187` first. Tests: `tests/db/inbound-zalo.test.ts`.
+
+### Migrated: linking families to Zalo (issue #137, `drizzle/0187_zalo_linking.sql`, ADR `0029`)
+
+Journal idx 152, tag `0187_zalo_linking` (`when` 1799920000000, after `0186_inbound_zalo`, idx 151); snapshot
+`0187_snapshot.json` chained after `0186_snapshot.json`. Defaults rows 52, 473-479. Behind `FEATURE_ZALO_LINKING` (off).
+
+- `guardian_link_code` (platform, integrations; tenant-level): SHA-256 of a one-time code, `source`
+  (`staff_code`, `invitation`), `expires_at`, `used_at`, `used_by` (Zalo id), `outcome` (`linked`, `already_linked`).
+  The app role has no write grant and may select `tenant_id` only; everything goes through the functions. Not
+  exported (`secret`). `guardian_link_code_merged_target` refuses a merged parent.
+- `guardian_channel_link` gains `source` (`staff_code`, `invitation`, `shared_phone`, `simulator`; rows from before
+  0187 are `simulator`), `unfollowed_at` and `follow_event_at` (UPDATE granted on the last two, `system` policy).
+- Triggers: `guardian_phone_ends_channel_links` (a changed phone ends `shared_phone` and `invitation` links and expires
+  unused invitation codes; not in a merge), `message_channel_account_changed` / `_removed` (another Official Account:
+  all Zalo links and codes of the center go), `guardian_channel_link_follow_merge` (now moves codes too).
+- Message type `zalo_follow_invite` (consent required, guardian only, related record `student`). No staff role may
+  file it. A CHECK on `message` refuses a stored text that contains a code.
+- Audit: `guardian.channel_unlinked` (`channel`, `reason`), `guardian.link_code_created` (`channel`);
+  `guardian.channel_linked` gains `via`.
+- Permission resource `zalo_links`: read owner, branch manager, accountant, sales; write owner, branch manager, sales.
+
+Definer functions (staff ones check role and branch again; a child of another branch or center is "not found"):
+
+| Function | Actor |
+|---|---|
+| `app_guardian_zalo_status(student)`, `app_guardian_link_code_create(student, guardian, hash)`, `app_guardian_link_code_state(code id)`, `app_guardian_zalo_unlink(student, guardian)` | staff |
+| `app_guardian_link_code_use(hash, zalo id)`, `app_zalo_link_shared_phone(phone, zalo id, proven)`, `app_zalo_invites_due()`, `app_zalo_invite_code_create(message, phone, hash)` | `system` |
+| `app_zalo_link_make(...)`, `app_zalo_parent_shared(guardian)` | internal, not granted |
+
+Only the owner makes a code or removes links for a parent who also has a child outside the caller's branches (defaults
+row 83): 42501 with constraint `zalo_link_shared_parent`, which the wrappers answer as an error code. Removing links
+also ends the parent's unused codes.
+
+**Contract for the builders (#137).** Call only these, never the functions. Each takes the caller's transaction and
+writes its own audit entry. They do not check `zalo_links` or the flag: the page, action or route does that first.
+
+```
+// src/lib/messaging/zalo-link/links.ts, staff, inside withTenant
+getGuardianZaloStatus(tx, studentId) -> { guardianId, state: "linked" | "unfollowed" | "none", since }[]
+createStaffLinkCode(tx, { studentId, guardianId }, request?) -> Result<{ codeId, code, expiresAt }>
+    // fails: not_found | zalo_links.guardian_shared_other_branch (only the owner may; show errors.<code>)
+getLinkCodeState(tx, codeId) -> "waiting" | "linked" | "already_linked" | "expired" | null   // own codes; null = expired
+removeZaloLinks(tx, { studentId, guardianId }, request?) -> Result<{ removed }>          // fails the same way
+// webhook, simulator and job, inside withSystemActor
+redeemLinkCode(tx, { code, zaloUserId }) -> { outcome: "linked", guardianId, isNew }
+                                          | { outcome: "already_linked" | "expired" | "used" | "unknown" }
+linkSharedPhone(tx, { phone, zaloUserId, proven }) -> { outcome: "linked", guardianId, isNew }
+                                          | { outcome: "no_match" | "ambiguous" | "already_linked" | "unproven" }
+recordFollowEvent(tx, { zaloUserId, kind, at }) -> boolean          // false: not linked, or an older event
+listZaloInvitesDue(tx) -> { branchId, studentId, guardianId }[]
+isZaloInviteObsolete(tx, messageId) -> boolean                      // linked meanwhile: cancel at pickup
+createInviteLinkCode(tx, { messageId, phone }) -> { code, expiresAt } | null   // phone: the one the message goes to
+// page /zalo
+getZaloAccountId(tenantId, db?) -> string | null
+// src/lib/messaging/zalo-link/code.ts, pure
+parseLinkCode(text), zaloLinkUrl(origin, code), redactLinkCodes(text), ZALO_LINK_PATH
+```
+
+Webhook and simulator (PR 3): `parseZaloEvent` also answers `{ kind: "follow" }` (follow, unfollow) and
+`{ kind: "contact" }` (`user_submit_info`, the phone number only). `src/lib/messaging/inbound/store.ts` has
+`storeInboundMessage(tenantId, message, db?, { linking })`, `storeSharedPhone(tenantId, contact, { proven })` and
+`applyFollowEvent(tenantId, follow)`; the caller passes `FEATURE_ZALO_LINKING` and `ZALO_SHARED_PHONE_PROVEN`.
+Every stored body or caption passes through `redactLinkCodes`. With `FEATURE_ABSENCE_MESSAGES` on, `storeInboundMessage`
+also queues the reading of a matched text (#136); never for a link code, a shared phone or a follow event.
+
+A phone change or merge that races with linking raises an error (`serialization_failure`, `guardian_merged_target`):
+let the webhook answer 500, Zalo delivers again. `createInviteLinkCode` raises `serialization_failure` too when `phone` is no
+longer the parent's: the worker rolls back and starts again from reading the parent.
+
+Rollback refuses while an audit entry has a new action or a message, template or setting has the new type; codes go
+with the table. In tests `ROLLBACK_0187` / `REAPPLY_0187` are in `tests/db/rollback-0187.ts`; `ROLLBACK_0186` runs
+`ROLLBACK_0187` first and `REAPPLY_0186` re-applies it last. `ROLLBACK_0187` runs `ROLLBACK_0188` first. Tests: `tests/db/zalo-linking.test.ts`.
+
+### Migrated: weekly owner summary (issue #162, `drizzle/0183_owner_weekly_summary.sql`, ADR `0023`)
+
+Journal idx 148, tag `0183_owner_weekly_summary` (`when` 1799600000000, after `0182_promotion_conditions_jit_off`,
+idx 147); snapshot `0183_snapshot.json` chained after `0182_snapshot.json`. Defaults rows 72, 430-432.
+
+**Database (done).**
+- `staff_message`: type `owner_weekly_summary`; `period_start date` (the Monday of the week; that type only); unique
+  `(tenant_id, user_id, message_type, period_start)`. Filed by the `system` actor only.
+- `app_staff_message_recipient`: 0152's plus the new type, for a login that is `active` and `owner`.
+- `app_owner_weekly_summary_measures(p_week_start date)` (definer, `system` only, else 42501; 22023 unless a Monday whose
+  week has ended): one row, bigint đồng and integer counts. `*_before` = the week before. `overdue_*`, `renewals_open` and
+  `approvals_*` are as of now.
+- `pay_statement`: `restricted_pay_select` is now the app role's; `restricted_pay_owner_select` lets definers read drafts in
+  a system context. The system actor still reads none directly.
+
+**Builder (slice D, one PR, behind `FEATURE_WEEKLY_SUMMARY`, default off).**
+
+```ts
+// src/features/weekly-summary/types.ts (exists): OwnerWeeklySummary
+// src/features/weekly-summary/schedule.ts (pure)
+weeklySummaryDue(s: { enabled: boolean; weekday: Weekday; minute: number }, now: Date, zone: string): { weekStart: string } | null
+// src/features/weekly-summary/service.ts (no "server-only": the worker imports it; system transaction)
+buildOwnerWeeklySummary(tx: Tx, p: { tenantId: string; centerName: string; weekStart: string }): Promise<OwnerWeeklySummary>
+renderOwnerWeeklySummary(summary: OwnerWeeklySummary, locale: Locale): { subject: string; text: string }        // pure
+// src/lib/messaging/staff-message/enqueue.ts: one row and job per active owner that has none yet; returns how many were new
+enqueueOwnerWeeklySummaries(tx: Tx, p: { tenantId: string; weekStart: string }, jobs?: StaffJobSender): Promise<number>
+// src/lib/messaging/staff-message/renderers.ts: registry like minters.ts; null = no longer wanted -> `cancelled`
+type StaffEmailRenderer = (m: { id: string; tenantId: string; centerName: string; periodStart: string | null }, tx: Tx) => Promise<RenderedEmail | null>
+registerStaffEmailRenderer(type: StaffMessageType, renderer: StaffEmailRenderer): void
+// src/jobs/weekly-summary.ts: weeklySummaryTenants(tenantIds, onError), as src/jobs/owner-alerts.ts
+```
+
+1. Queue `owner.weekly_summary`, cron `*/5 * * * *`, in `queues.ts` (`QUEUES`) and the worker; unschedule while the flag is off.
+2. `deliver.ts`: read `period_start` with the row; use the registered renderer when there is one, else mint a link as today.
+   Remove the `TODO(#162)` line. Build and render inside the transaction, send outside it.
+3. Send a job only for rows really inserted (`ON CONFLICT ... DO NOTHING RETURNING id`; the system actor may read them).
+4. Settings of ADR `0023` §1 in a new group `weekly_summary`, kept off Center rules like `owner_alerts` (`service.ts`).
+   Screen `/staff/settings/weekly-summary`, permission resource `weekly_summary` (read and write `OWNER_ONLY`), nav item,
+   `sections.ts`, `roles.md`, `isolation-pages.spec.ts`. Channel is shown as "Email" with a note that Zalo comes later.
+5. Text from ux-content: `docs/content/messages/weekly-owner-summary.md` holds a Zalo/SMS draft only; the email needs a
+   subject and body under `messageTemplates.staffEmail.weeklySummary`. Leave a section out when its payload is null.
+6. Link: `readPortalOrigin` (as `mintDataExportLink`) plus `/staff/overview`. Never log the text, address or figures.
+
+**Tests to add.** Unit: due in the center's zone (07:29 / 07:30 / 23:59, Sunday evening UTC is Monday local, another weekday,
+off); the rendered text with every section, with null sections, with zero marks. DB: two runs file one row per owner; a disabled
+owner, a branch manager and an accountant get none; switched off before delivery gives `cancelled`; the rendered email of the
+seed contains no student, guardian or staff name of either center. Playwright: the owner saves day, time and off; every other
+role gets 403; `/dev/outbox` shows the email.
+
+Rollback deletes the summary rows and restores 0152's function and 0087's policy. In tests `ROLLBACK_0183` / `REAPPLY_0183`
+are in `tests/db/rollback-0183.ts`; `ROLLBACK_0182` runs `ROLLBACK_0183` first, which runs `ROLLBACK_0184`
+(`tests/db/rollback-0184.ts`) first. Tests: `tests/db/weekly-summary.test.ts`.
+
+### Migrated: no login acts as platform support (issue #185, `drizzle/0185_platform_actor_closed.sql`, ADR `0027`)
+
+Journal idx 150 (`when` 1799760000000), after `0184_reserve_mail_subdomain`; snapshot `0185_snapshot.json` equals 0184's
+(one function, one policy).
+
+- `app_current_actor_type()` no longer returns `platform`: a context that names it is no actor, like any unknown value.
+- `audit_log_no_platform_insert` (restrictive, every role, so definer functions too) refuses new entries with
+  `actor_type = 'platform'`. Existing entries stay readable.
+
+A later migration that replaces the function must keep both closed for `iem_app`; the support feature opens them for its own
+login only. Tests that need a `platform` entry insert it as the owner role with forced row security lifted.
+
+Rollback restores 0044's function and drops the policy; it never refuses, and it removes the protection. Chain:
+`tests/db/rollback-0185.ts` (runs `ROLLBACK_0186` first), run first by `ROLLBACK_0184`. Tests: `tests/db/platform-actor.test.ts`.
+
 ### Migrated: custom student fields (issue #172, `drizzle/0178_student_custom_fields.sql`)
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0191, 0190, 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -8445,6 +8802,37 @@ Rollback `drizzle/down/0178_student_custom_fields.sql` refuses while a field or 
 exists; `student.custom_fields` stays. The seed has no fields. In tests: `tests/db/rollback-0178.ts`.
 Tests: `tests/db/student-custom-fields.test.ts`.
 
+### Migrated: the promotion check runs without JIT (issue #653, `drizzle/0182_promotion_conditions_jit_off.sql`)
+
+Journal idx 147 (`when` 1799520000000), after `0181_owner_alert_renewal_end`; snapshot `0182_snapshot.json` equals
+0181's (one function setting).
+
+`app_promotion_conditions_core` has `SET jit = off`. Since `0180` the estimated cost of its query is above
+PostgreSQL's JIT thresholds, so every call compiled it first, which took far longer than the query. Result,
+signature and grants stay.
+
+**`CREATE OR REPLACE FUNCTION` drops the setting silently.** A later migration replacing this function carries the
+"0180" and "0190" lines and also sets `jit = off` (next to `SET search_path`, or with the `ALTER FUNCTION` of `0182`).
+Pinned by `tests/db/promotion-conditions-jit.test.ts` and the definer inventory in `tests/db/portal-sign-in.test.ts`.
+
+Rollback resets the setting and never refuses; chain: `tests/db/rollback-0182.ts` (`0183` first), run first by `ROLLBACK_0181`.
+
+### Migrated: the month a course ended follows pauses (issue #653, `drizzle/0181_owner_alert_renewal_end.sql`)
+
+Journal idx 146 (`when` 1799440000000), after `0180_last_lesson_day_renewal_end`; snapshot `0181_snapshot.json`
+equals 0180's (one function replaced). Defaults rows 137 and 380.
+
+- **One rule for "ended in month":** `coalesce(app_renewal_end_dates.ends_on, renewal.due_on)`, the end date the
+  renewal list shows. Three readers, changed only together: the list's `ended=` filter (`listRenewals`),
+  `getRenewalOutcomeMonths` and `app_owner_alert_measures` (0155's body, "0181" lines; a later replacement must
+  carry them). Before, all three read the stored `enrolment.end_date`, so a paused course was counted in the month
+  of its original end, and a month course without a stored end date in the month its renewal opened.
+- Each calls `app_renewal_end_dates` once per query, for the renewals in scope that are not closed.
+
+Past months can change where a course was paused. No data is written. Rollback restores 0155's body and never
+refuses; chain: `tests/db/rollback-0181.ts` (`0182` first), run first by `ROLLBACK_0180`. Tests:
+`tests/db/renewal-ended-month.test.ts`.
+
 ### Migrated: last lesson day and renewal dates after a pause (issue #653, `drizzle/0180_last_lesson_day_renewal_end.sql`)
 
 Journal idx 145 (`when` 1799360000000), after `0179_merge_keeps_custom_field_values`; snapshot
@@ -8468,11 +8856,11 @@ Journal idx 145 (`when` 1799360000000), after `0179_merge_keeps_custom_field_val
   n = lessons bought, over the marks (`recorded_at`) and make-up credits (`used_at`, `expired_at`) that
   `app_enrolment_sessions_left` counts. That day is `current_ends_on` (the pay-by day), or a stored end date before
   it; a later stored date no longer keeps a finished course open. A mark beyond the lessons bought moves nothing.
-  Correcting an excused mark keeps its first `recorded_at`. N not set: the stored end date alone, as before.
+  Since `0190` a mark corrected from excused counts from the correction (`counted_at`, above). N not set: the stored end date alone, as before.
 
 Recorded prices and lines are not written. No decision record: the rules are in the defaults register and no
 pattern changes. Rollback restores the three bodies (0176, 0139, 0063), drops the new function and never refuses;
-chain: `tests/db/rollback-0180.ts`, run first by `ROLLBACK_0179`. Tests: `tests/db/last-lesson-day.test.ts`.
+chain: `tests/db/rollback-0180.ts` (`0181` first), run first by `ROLLBACK_0179`. Tests: `tests/db/last-lesson-day.test.ts`.
 
 ### Migrated: merging keeps custom field values (issue #645, `drizzle/0179_merge_keeps_custom_field_values.sql`)
 
@@ -11406,7 +11794,7 @@ getRenewalOutcomeMonths(tx, ctx, q: { branchIds: string[]; from: string; to: str
   cells: { month: string; branchId: string; ended: number; renewed: number; lost: number; open: number }[];
 }>
 // renewal r join enrolment e (same tenant, branch); r.status <> 'closed';
-// month = to_char(coalesce(e.end_date, r.due_on), 'YYYY-MM'); one row per student, branch and month:
+// month = to_char(coalesce(x.ends_on, r.due_on), 'YYYY-MM'), x = app_renewal_end_dates (0180, after pauses); one row per student, branch and month:
 // renewed if any renewal of that set is renewed, else open if any is due/reminded, else lost.
 // Renewal list (#127) gains `ended=YYYY-MM` (parseRenewalListParams, renewalListQuery, listRenewals: same month rule).
 
@@ -13123,7 +13511,9 @@ the service, the two forms and the price-section reason.
     `0173`), whose end date is known and
     `>= as_of`; the one ending first. End date = `coalesce(end_date, start_date + month_count
     months - 1 day for month courses)`, moved by pauses since `0176`; the renewal sync agrees since `0180`.
-    A session course without `end_date` never qualifies.
+    A session course without `end_date` qualifies since `0176` when the center set N
+    (`promotions.early_renewal_sessions_left`) and 1 to N lessons are left, and since `0180` through the day its
+    last lesson was used up; with N not set it does not qualify.
 - `enrolment_discount_guard` (0084's body): the "standard only" refusal is replaced by a
   condition check, for every role (23514 `enrolment_discount_condition_not_met`, DETAIL
   `kind=<kind>`): standard → both columns NULL; sibling → `condition_enrolment_id` = the core's
@@ -14168,7 +14558,8 @@ refuses). `ROLLBACK_0158` runs `ROLLBACK_0159` first and `REAPPLY_0158` re-appli
 - On insert: `enrolment`, `student_guardian`, `class_enrolment`, `waiting_list_entry`,
   `absence_report`, `message`, `consent_record`, `lead`, `assessment`, `portal_account_student`. On
   insert and when the student or parent column changes: `portal_account`, `referral`,
-  `absence_conversation`, `inbound_message`. **A new table with its own foreign key to `student` or
+  `absence_conversation`, `inbound_message`. Later: `guardian_channel_link` (`0186`), `guardian_link_code`
+  (`0187`). **A new table with its own foreign key to `student` or
   `guardian` gets this trigger** (or a stated exemption in `tests/db/merged-record-targets.test.ts`,
   which reads the catalog).
 - Not attached: `record_merge`, `import_row`, `student_former_branch`, `student_leaving` (history of
@@ -14262,8 +14653,10 @@ refuses). `ROLLBACK_0158` runs `ROLLBACK_0159` first and `REAPPLY_0158` re-appli
   phone, the student holding the account) are for staff to see there; the conflict needs a
   staff decision (correct a phone, or remove the student's account).
 - **Platform support context** (`0006` §5): `actorType: "platform"` exists as a placeholder
-  (`platformAdminId`); `withTenant` refuses it until the platform-admin issue designs its id
-  column in `audit_log`, read-only grants and time box.
+  (`platformAdminId`); `withTenant` refuses it, and the database resolves it to no actor and refuses
+  `platform` audit entries from every login (`0185`).
+  Proposed design: ADR `0027` (a separate database role `iem_support` without table rights); not
+  built, waiting for the owner.
 - **Portal context** (with the portal story, slice B; `0006` §2): parents and students are not
   staff. They need a context with `portal_account_id` and allowed student ids, and portal
   variants of the tuition read helper ("own children only"; students "own, unless the center
@@ -15457,7 +15850,7 @@ who left. Other figures can be added later. **No migration, no new permission, n
 
 Journal idx 143, `when` 1799200000000, after `0178` (#172, merged first); snapshot `0177_snapshot.json` equals
 0178's (nothing drizzle-visible). The chain runs 0175, 0176, 0178, 0177 (the `tests/db/rollback-*.ts` chain
-too). #162 also splits `restricted_pay_select`; the two do not overlap.
+too). #162 (`0183`) also splits `restricted_pay_select`; the two do not overlap.
 
 ```sql
 app_teaching_margin_roles() RETURNS text[]            -- setting reports.teaching_margin_roles; invalid = {}

@@ -33,7 +33,7 @@ const STAFF_AREAS = ["staff", "teacher"];
 const PORTAL_PUBLIC = /^portal\/sign-in\//;
 
 /** Route Handlers that are public on purpose (api/metrics is guarded by a bearer token instead of a session). Adding one needs a reviewer's agreement. */
-const PUBLIC_ROUTES = new Set(["api/health/route.ts", "api/health/ready/route.ts", "api/health/worker/route.ts", "api/metrics/route.ts"]);
+const PUBLIC_ROUTES = new Set(["api/health/route.ts", "api/health/ready/route.ts", "api/health/worker/route.ts", "api/metrics/route.ts", "api/webhooks/zalo/route.ts"]);
 
 /**
  * Route Handlers whose mutating methods (POST, PUT, PATCH, DELETE) are called by something other
@@ -42,7 +42,9 @@ const PUBLIC_ROUTES = new Set(["api/health/route.ts", "api/health/ready/route.ts
  * provider signature for a webhook, a bearer token). Adding one needs a reviewer's agreement.
  * Every other mutating Route Handler refuses a request without a same-origin `Origin`.
  */
-const NON_BROWSER_MUTATING_ROUTES: Record<string, string> = {};
+const NON_BROWSER_MUTATING_ROUTES: Record<string, string> = {
+  "api/webhooks/zalo/route.ts": "called by Zalo, not a browser: the event signature protects it (ADR 0028 §2)",
+};
 const MUTATING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
@@ -99,8 +101,10 @@ const PUBLIC_PAGES: Record<string, string> = {
   "login/reset/[token]/page.tsx": "staff password reset landing: the token is the credential; GET only reads the link's state (ADR 0004 §9)",
   "login/invite/[token]/page.tsx": "staff invitation landing: the token is the credential; GET only reads the link's state (ADR 0004 §10)",
   "portal/sign-in/page.tsx": "portal sign-in page (ADR 0010)",
+  "zalo/page.tsx": "page of a Zalo link code (ADR 0029): the code is behind `#` and never reaches the server; it names no parent or child",
   "design-system/page.tsx": "static component gallery, no data",
   "dev/outbox/page.tsx": "development and test only: notFound() unless isDevLike()",
+  "dev/zalo-inbound/page.tsx": "owner session, not in production: the page calls requireStaff() (ADR 0028 §7)",
   "l/[token]/page.tsx": "signed portal link landing: the token is the credential, no database call (ADR 0010 §4)",
 };
 
@@ -335,6 +339,19 @@ describe("signed portal link route (issue #79)", () => {
   });
 });
 
+describe("Zalo simulator (issue #135, ADR 0028 §7)", () => {
+  const dir = path.join(APP, "dev", "zalo-inbound");
+
+  it("checks the staff session, the owner and the deployment in the page and in the actions", () => {
+    for (const f of ["page.tsx", "actions.ts"]) {
+      const file = path.join(dir, f);
+      expect(fileCallsCheck(read(file), STAFF_CHECKS), f).toBe(true);
+      expect(code(file), f).toMatch(/simulatorOpen\(\)/);
+      expect(code(file), f).toMatch(/"write", "settings"/);
+    }
+  });
+});
+
 const resetFiles = walk(path.join(APP, "login")).filter(isSource);
 
 describe("password reset pages (issue #179, ADR 0004 §9)", () => {
@@ -497,9 +514,9 @@ describe("Route Handlers check the session themselves", () => {
     }
   });
 
-  it("public routes are only the health checks and the token-protected metrics", () => {
+  it("public routes are only the health checks, the token-protected metrics and the signed Zalo webhook", () => {
     for (const f of PUBLIC_ROUTES) expect(routeFiles.map(relApp)).toContain(f);
-    expect(PUBLIC_ROUTES.size).toBe(4);
+    expect(PUBLIC_ROUTES.size).toBe(5);
   });
 });
 

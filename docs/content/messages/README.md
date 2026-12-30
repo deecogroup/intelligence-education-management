@@ -10,6 +10,7 @@ message type. The owner reviews wording; a center can override a type and channe
 |---|---|---|
 | [Thông báo vắng mặt](absent-notice.md) | `absent_notice` | Yes |
 | [Xác nhận báo vắng](absence-confirmation.md) | `absence_confirmation` | Yes |
+| [Hỏi thêm về báo vắng](absence-follow-up.md) | `absence_follow_up` | Yes |
 | [Thông báo báo cáo buổi học](lesson-report-ready.md) | `lesson_report_ready` | Yes |
 | [Nhắc bài tập về nhà](homework-reminder.md) | `homework_reminder` | Yes |
 | [Nhắc đóng học phí](payment-reminder.md) | `payment_reminder` | Yes |

@@ -16,9 +16,10 @@ vi.mock("./lib/tenancy/site", () => ({ resolveSite: vi.fn() }));
 
 // DEPLOY_ENV for the dev-only path checks (ADR 0009 §4); the rest of the env is real.
 const deployEnv = vi.hoisted(() => ({ value: "development" as string }));
+const zaloLinking = vi.hoisted(() => ({ value: "off" as "on" | "off" }));
 vi.mock("./lib/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/env")>();
-  return { ...actual, env: () => ({ ...actual.env(), DEPLOY_ENV: deployEnv.value }) };
+  return { ...actual, env: () => ({ ...actual.env(), DEPLOY_ENV: deployEnv.value, FEATURE_ZALO_LINKING: zaloLinking.value }) };
 });
 
 const mockSite = (site: Site) => vi.mocked(resolveSite).mockResolvedValue(site);
@@ -95,6 +96,17 @@ describe("proxy()", () => {
   });
 });
 
+describe("proxy(): the page of a Zalo link code (#137)", () => {
+  it("is public on a center with the switch on, and not found with it off", async () => {
+    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+    zaloLinking.value = "on";
+    expect((await proxy(request("mau-a.localhost:3000", "/zalo"))).headers.get("x-middleware-next")).toBe("1");
+    zaloLinking.value = "off";
+    const off = await proxy(request("mau-a.localhost:3000", "/zalo"));
+    expect(new URL(off.headers.get("x-middleware-rewrite")!).pathname).toBe(NOT_FOUND_PATH);
+  });
+});
+
 describe("proxy(): signed portal links (#79)", () => {
   const LINK = "Ab_-".repeat(10) + "xyz";
   beforeEach(() => {
@@ -127,6 +139,17 @@ describe("proxy(): password reset links (#179)", () => {
     const res = await proxy(request("mau-a.localhost:3000", "/login/forgot"));
     expect(res.headers.get("x-middleware-next")).toBe("1");
     expect(res.headers.get("Referrer-Policy")).toBeNull();
+  });
+});
+
+describe("proxy(): the page of a Zalo link code (#137)", () => {
+  it("is public on a center with the switch on, and not found with it off", async () => {
+    mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+    zaloLinking.value = "on";
+    expect((await proxy(request("mau-a.localhost:3000", "/zalo"))).headers.get("x-middleware-next")).toBe("1");
+    zaloLinking.value = "off";
+    const off = await proxy(request("mau-a.localhost:3000", "/zalo"));
+    expect(new URL(off.headers.get("x-middleware-rewrite")!).pathname).toBe(NOT_FOUND_PATH);
   });
 });
 
@@ -301,6 +324,43 @@ describe("config.matcher", () => {
       // Look-alikes are ordinary paths.
       const other = await proxy(request("mau-a.localhost:3000", "/developer"));
       expect(other.headers.get("x-middleware-next")).toBe("1");
+      deployEnv.value = "development";
+    });
+  });
+
+  describe("the Zalo webhook and simulator (ADR 0028)", () => {
+    const TOKEN = "a".repeat(43);
+    const tenantSite = () => mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+    const rewritten = (res: Response) => new URL(res.headers.get("x-middleware-rewrite")!).pathname;
+
+    it("serves the webhook on the root domain only", async () => {
+      mockSite({ kind: "apex" });
+      expect((await proxy(request("localhost:3000", "/api/webhooks/zalo"))).headers.get("x-middleware-next")).toBe("1");
+      tenantSite();
+      expect(rewritten(await proxy(request("mau-a.localhost:3000", "/api/webhooks/zalo")))).toBe(NOT_FOUND_PATH);
+    });
+
+    it.each(["development", "test", "staging"])("opens the simulator to a staff session when DEPLOY_ENV=%s", async (value) => {
+      deployEnv.value = value;
+      tenantSite();
+      const res = await proxy(request("mau-a.localhost:3000", "/dev/zalo-inbound", `__Host-iem_session=${TOKEN}`));
+      expect(res.headers.get("x-middleware-next")).toBe("1");
+      const anonymous = await proxy(request("mau-a.localhost:3000", "/dev/zalo-inbound"));
+      expect(anonymous.status).toBe(307);
+      expect(new URL(anonymous.headers.get("location")!).pathname).toBe("/login");
+      const parent = await proxy(request("mau-a.localhost:3000", "/dev/zalo-inbound", `__Host-iem_portal_session=${TOKEN}`));
+      expect(parent.status).toBe(403);
+      deployEnv.value = "development";
+    });
+
+    it("is not found in production, and the outbox stays closed on staging", async () => {
+      tenantSite();
+      deployEnv.value = "production";
+      expect(rewritten(await proxy(request("mau-a.localhost:3000", "/dev/zalo-inbound", `__Host-iem_session=${TOKEN}`)))).toBe(NOT_FOUND_PATH);
+      deployEnv.value = "staging";
+      for (const path of ["/dev/outbox", "/dev/zalo-inbound-x"]) {
+        expect(rewritten(await proxy(request("mau-a.localhost:3000", path, `__Host-iem_session=${TOKEN}`))), path).toBe(NOT_FOUND_PATH);
+      }
       deployEnv.value = "development";
     });
   });

@@ -129,7 +129,7 @@ export const tenantDomain = pgTable(
     index("tenant_domain_tenant_idx").on(t.tenantId),
     check(
       "tenant_domain_subdomain_check",
-      sql`${t.subdomain} ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' and ${t.subdomain} not in ('www', 'app', 'admin', 'api')`,
+      sql`${t.subdomain} ~ '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$' and ${t.subdomain} not in ('www', 'app', 'admin', 'api', 'mail')`,
     ),
   ],
 );
@@ -521,6 +521,35 @@ export type InboundMessageStatus = (typeof INBOUND_MESSAGE_STATUSES)[number];
  */
 export const ABSENCE_CONVERSATION_STATES = ["collecting", "awaiting_reply", "completed", "needs_review", "cancelled"] as const;
 export type AbsenceConversationState = (typeof ABSENCE_CONVERSATION_STATES)[number];
+/** Why a conversation went to the staff queue (0188, #136, ADR 0030 §5). Codes, never the parent's words. */
+export const ABSENCE_REVIEW_REASONS = [
+  /** No answer by `review_due_at`. */
+  "no_answer",
+  /** Still incomplete after the last question allowed. */
+  "follow_ups_used",
+  /** A child without `messages` consent: no question may be sent. */
+  "no_consent",
+  /** The parent has no enrolled child or lead. */
+  "no_child",
+  /** Several children or separate dates in one message. */
+  "several_absences",
+  /** The refusals of app_absence_conversation_record. */
+  "in_past",
+  "session_started",
+  "session_marked",
+  "no_sessions",
+  "too_far_ahead",
+  /** The AI did not answer within 10 seconds, failed, or answered nonsense. */
+  "ai_timeout",
+  "ai_error",
+  /** The job failed three times on the message. */
+  "internal_error",
+  /** 0191 (#678): the center switched the follow-up question off, so nothing more can be asked. */
+  "questions_off",
+] as const;
+export type AbsenceReviewReason = (typeof ABSENCE_REVIEW_REASONS)[number];
+/** Tries to process one inbound message before it goes to staff (`inbound_message.process_attempts`). */
+export const INBOUND_MESSAGE_MAX_ATTEMPTS = 3;
 /**
  * Follow-up tasks (#118 overdue, renewal tasks of a `renewal` since 0063, referral reward tasks of a
  * `referral` since 0149, #149: give the referring family its reward).
@@ -1234,6 +1263,10 @@ export const consentRecord = pgTable(
       t.scope,
       t.occurredAt.desc(),
     ),
+    // 0187 (#137): recent `messages` grants, read every few minutes by app_zalo_invites_due.
+    index("consent_record_tenant_messages_granted_idx")
+      .on(t.tenantId, t.occurredAt)
+      .where(sql`${t.scope} = 'messages' and ${t.decision} = 'granted'`),
     index("consent_record_tenant_guardian_idx")
       .on(t.tenantId, t.guardianId)
       .where(sql`${t.guardianId} is not null`),
@@ -3786,6 +3819,8 @@ export const attendance = pgTable(
     note: text("note"),
     recordedBy: uuid("recorded_by"),
     recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When an excused mark was corrected to one that uses up a lesson; null: since `recordedAt`. Database-stamped (0190). */
+    countedAt: timestamp("counted_at", { withTimezone: true }),
     updatedBy: uuid("updated_by"),
     version: version(),
     updatedAt: updatedAt(),
@@ -4902,10 +4937,31 @@ export const MESSAGE_TYPES = [
    * new class and the first session of the new class still to come.
    */
   "class_change",
+  /**
+   * Invites a parent to follow the center's Zalo account (#137, migration 0187, ADR 0029 §7): about the
+   * student whose consent was recorded, always to a guardian, filed by the system job only.
+   */
+  "zalo_follow_invite",
+  /**
+   * A question back to a parent whose Zalo message about an absence is incomplete (#136, migration 0188,
+   * ADR 0030): about the absence_conversation, occasion `q1`, `q2`. Filed by the system job only.
+   */
+  "absence_follow_up",
 ] as const;
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 /** Types sent without recorded `messages` consent (defaults row 27). One-time codes never queue. */
 export const CONSENT_EXEMPT_MESSAGE_TYPES = ["consent_request"] as const satisfies readonly MessageType[];
+/** Types only a system job files: refused to every staff role by app_message_type_allowed (0187, 0191). */
+export const SYSTEM_ONLY_MESSAGE_TYPES = ["zalo_follow_invite", "absence_follow_up"] as const satisfies readonly MessageType[];
+export type StaffFiledMessageType = Exclude<MessageType, (typeof SYSTEM_ONLY_MESSAGE_TYPES)[number]>;
+const STAFF_FILED_MESSAGE_TYPES = MESSAGE_TYPES.filter(
+  (t): t is StaffFiledMessageType => !(SYSTEM_ONLY_MESSAGE_TYPES as readonly MessageType[]).includes(t),
+);
+/**
+ * Types that are never held for staff approval (0191, #678; CHECK message_setting_automatic_only_check): an approved
+ * question would reach the parent after it is outdated, or after the conversation ended. They can be switched off.
+ */
+export const AUTOMATIC_ONLY_MESSAGE_TYPES = ["absence_follow_up"] as const satisfies readonly MessageType[];
 /** message_setting.sending_mode (defaults row 53: every type `automatic` until the owner says). */
 export const MESSAGE_SENDING_MODES = ["automatic", "staff_approval"] as const;
 export type MessageSendingMode = (typeof MESSAGE_SENDING_MODES)[number];
@@ -4931,6 +4987,7 @@ export type MessageRecipientKind = (typeof MESSAGE_RECIPIENT_KINDS)[number];
  * `schedule_notice` (0133, #139: the schedule changes one staff member made within the combining
  * window; only the system job files messages about it). `class_enrolment` (0135, #378: a roster
  * place made by a move, i.e. with moved_from_id, of the student in the message's branch).
+ * `absence_conversation` (0188, #136): the message's student is a child of the conversation's parent.
  */
 export const MESSAGE_RELATED_TYPES = [
   "student",
@@ -4941,6 +4998,7 @@ export const MESSAGE_RELATED_TYPES = [
   "absence_report",
   "schedule_notice",
   "class_enrolment",
+  "absence_conversation",
 ] as const;
 export type MessageRelatedType = (typeof MESSAGE_RELATED_TYPES)[number];
 /**
@@ -4964,6 +5022,10 @@ export const MESSAGE_RELATED_TYPE_OF = {
   trial_confirmation: "class_session",
   /** 0135 (#378): the new place of a move; the old class through its moved_from_id. */
   class_change: "class_enrolment",
+  /** 0187 (#137): the student whose `messages` consent made the job invite the parent. */
+  zalo_follow_invite: "student",
+  /** 0188 (#136). */
+  absence_follow_up: "absence_conversation",
 } as const satisfies Record<MessageType, MessageRelatedType>;
 /**
  * Which message types a signed-in staff role may enqueue (message_insert through
@@ -4973,8 +5035,8 @@ export const MESSAGE_RELATED_TYPE_OF = {
  * app_message_type_allowed (tests/db/message-queue.test.ts compares them).
  */
 export const MESSAGE_TYPES_BY_ROLE = {
-  owner: MESSAGE_TYPES,
-  branch_manager: MESSAGE_TYPES,
+  owner: STAFF_FILED_MESSAGE_TYPES,
+  branch_manager: STAFF_FILED_MESSAGE_TYPES,
   accountant: ["payment_reminder", "overdue_reminder"],
   sales: [
     "absence_confirmation",
@@ -5249,6 +5311,10 @@ export const messageSetting = pgTable(
       "message_setting_sending_mode_check",
       sql`${t.sendingMode} in (${inList(MESSAGE_SENDING_MODES)})`,
     ),
+    check(
+      "message_setting_automatic_only_check",
+      sql`${t.messageType} not in (${inList(AUTOMATIC_ONLY_MESSAGE_TYPES)}) or ${t.sendingMode} = 'automatic'`,
+    ),
   ],
 );
 
@@ -5267,6 +5333,11 @@ export const PORTAL_LINK_TARGET_PATH_MAX = 500;
  * message texts must not match (message_no_link_token_check, 0040).
  */
 export const PORTAL_LINK_TOKEN_IN_TEXT_PATTERN = "/l/[A-Za-z0-9_-]{16}";
+/**
+ * A Zalo link code as the app writes it (0187, ADR 0029 §2): 12 characters without 0, O, 1 and I. Stored
+ * message texts must not match (message_no_zalo_link_code_check).
+ */
+export const ZALO_LINK_CODE_PATTERN = "LK-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}";
 
 /**
  * One outgoing message to one recipient (#74 AC3, #80). Branch-scoped. Read by the owner and
@@ -5464,6 +5535,21 @@ export const message = pgTable(
     check(
       "message_consent_request_check",
       sql`${t.messageType} <> 'consent_request' or ${t.recipientKind} = 'guardian'`,
+    ),
+    // The invitation goes to a guardian: the parent follows the center (0187, #137).
+    check(
+      "message_zalo_follow_invite_check",
+      sql`${t.messageType} <> 'zalo_follow_invite' or ${t.recipientKind} = 'guardian'`,
+    ),
+    // Only the channel gets a link code; the stored text keeps `/zalo#***` (0187).
+    check(
+      "message_no_zalo_link_code_check",
+      sql`(${t.renderedText} is null or ${t.renderedText} !~ '${sql.raw(ZALO_LINK_CODE_PATTERN)}') and ${t.params}::text !~ '${sql.raw(ZALO_LINK_CODE_PATTERN)}'`,
+    ),
+    // 0188 (#136): a question goes to the parent who wrote, numbered by its occasion.
+    check(
+      "message_absence_follow_up_check",
+      sql`${t.messageType} <> 'absence_follow_up' or (${t.recipientKind} = 'guardian' and ${t.occasion} ~ '^q[1-9]$')`,
     ),
     check("message_related_type_check", sql`${t.relatedType} in (${inList(MESSAGE_RELATED_TYPES)})`),
     // Each type names its own kind of record (MESSAGE_RELATED_TYPE_OF): a payment or overdue
@@ -5676,6 +5762,110 @@ export const messageChannelCredential = pgTable(
   ],
 );
 
+/** What ties a Zalo user to a parent (0187, ADR 0029 §1). `simulator`: made on the simulator page. */
+export const GUARDIAN_LINK_SOURCES = ["staff_code", "invitation", "shared_phone", "simulator"] as const;
+export type GuardianLinkSource = (typeof GUARDIAN_LINK_SOURCES)[number];
+/** Who gave a link code out: staff (QR code) or the invitation message. */
+export const GUARDIAN_LINK_CODE_SOURCES = ["staff_code", "invitation"] as const satisfies readonly GuardianLinkSource[];
+export type GuardianLinkCodeSource = (typeof GUARDIAN_LINK_CODE_SOURCES)[number];
+/** What using a code did: made or confirmed the link, or found the Zalo user linked to another parent. */
+export const GUARDIAN_LINK_CODE_OUTCOMES = ["linked", "already_linked"] as const;
+export type GuardianLinkCodeOutcome = (typeof GUARDIAN_LINK_CODE_OUTCOMES)[number];
+
+/**
+ * Which parent a provider's user is (issue #135, drizzle/0186_inbound_zalo.sql, ADR 0028): the Zalo
+ * user id Zalo gives a person for the center's Official Account. One user is one parent; a parent
+ * may have several. Found by the webhook to match an incoming message; written by the linking flow
+ * (#137) and the staging simulator. Read and written by the `system` actor only: staff learn
+ * whether a family is linked (#137), never the id. A merge of two parents moves the links to the
+ * kept one (trigger guardian_channel_link_follow_merge). Since 0187 (ADR 0029 §5) a new phone number ends
+ * the `invitation` and `shared_phone` links of a parent, and another Official Account ends all of them.
+ */
+export const guardianChannelLink = pgTable(
+  "guardian_channel_link",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<CredentialChannel>().notNull(),
+    /** The provider's id of the person, as `inbound_message.sender_zalo_user_id`. */
+    externalUserId: text("external_user_id").notNull(),
+    guardianId: uuid("guardian_id").notNull(),
+    source: text("source").$type<GuardianLinkSource>().notNull(),
+    /** Set while the person does not follow the account; the link stays (ADR 0029 §4). */
+    unfollowedAt: timestamp("unfollowed_at", { withTimezone: true }),
+    /** The provider's time of the last follow or unfollow event applied; an older one changes nothing. */
+    followEventAt: timestamp("follow_event_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "guardian_channel_link_pkey", columns: [t.tenantId, t.channel, t.externalUserId] }),
+    foreignKey({
+      name: "guardian_channel_link_guardian_fk",
+      columns: [t.tenantId, t.guardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }).onDelete("cascade"),
+    index("guardian_channel_link_tenant_guardian_idx").on(t.tenantId, t.guardianId),
+    check("guardian_channel_link_channel_check", sql`${t.channel} in (${inList(CREDENTIAL_CHANNELS)})`),
+    check("guardian_channel_link_external_user_id_check", sql`${t.externalUserId} ~ '^[A-Za-z0-9_-]{1,100}$'`),
+    check("guardian_channel_link_source_check", sql`${t.source} in (${inList(GUARDIAN_LINK_SOURCES)})`),
+    check("guardian_channel_link_unfollowed_check", sql`${t.unfollowedAt} is null or ${t.followEventAt} is not null`),
+  ],
+);
+
+/**
+ * Single-use codes that link a parent's Zalo user (issue #137, drizzle/0187_zalo_linking.sql, ADR 0029 §2).
+ * Only the SHA-256 of a code is stored. Read and written through the app_guardian_link_code_* and
+ * app_zalo_invite_code_create definers only (src/lib/messaging/zalo-link); the app role has no grant but
+ * SELECT of tenant_id. Codes older than 30 days go when the parent gets a new one.
+ */
+export const guardianLinkCode = pgTable(
+  "guardian_link_code",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<CredentialChannel>().notNull(),
+    guardianId: uuid("guardian_id").notNull(),
+    source: text("source").$type<GuardianLinkCodeSource>().notNull(),
+    codeHash: text("code_hash").notNull(),
+    /** The staff user who showed it; NULL for an invitation. */
+    createdBy: uuid("created_by"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    /** The provider's id of the person who sent it. */
+    usedBy: text("used_by"),
+    outcome: text("outcome").$type<GuardianLinkCodeOutcome>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("guardian_link_code_tenant_hash_key").on(t.tenantId, t.codeHash),
+    foreignKey({
+      name: "guardian_link_code_guardian_fk",
+      columns: [t.tenantId, t.guardianId],
+      foreignColumns: [guardian.tenantId, guardian.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "guardian_link_code_created_by_fk",
+      columns: [t.tenantId, t.createdBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    index("guardian_link_code_tenant_guardian_idx").on(t.tenantId, t.guardianId),
+    index("guardian_link_code_tenant_created_by_idx")
+      .on(t.tenantId, t.createdBy)
+      .where(sql`${t.createdBy} is not null`),
+    check("guardian_link_code_channel_check", sql`${t.channel} in (${inList(CREDENTIAL_CHANNELS)})`),
+    check("guardian_link_code_source_check", sql`${t.source} in (${inList(GUARDIAN_LINK_CODE_SOURCES)})`),
+    check("guardian_link_code_hash_check", sql`${t.codeHash} ~ '^[0-9a-f]{64}$'`),
+    check("guardian_link_code_created_by_check", sql`(${t.source} = 'staff_code') = (${t.createdBy} is not null)`),
+    check(
+      "guardian_link_code_used_check",
+      sql`(${t.usedAt} is null) = (${t.usedBy} is null) and (${t.usedAt} is null) = (${t.outcome} is null) and (${t.outcome} is null or ${t.outcome} in (${inList(GUARDIAN_LINK_CODE_OUTCOMES)}))`,
+    ),
+  ],
+);
+
 // ---------------------------------------------------------------------------------------------
 // Staff messages (issue #178, drizzle/0112_staff_message.sql, ADR 0011 §9)
 // ---------------------------------------------------------------------------------------------
@@ -5683,13 +5873,13 @@ export const messageChannelCredential = pgTable(
 /**
  * Emails to a staff login (ADR 0011 §9): the set-password link of an invitation (#77) and the
  * password reset link (#179); the data export link to the owner who asked for it (#181, 0152:
- * not a single-use link, the download still needs the signed-in owner). The weekly owner summary
- * (#162) adds its type in its own migration.
+ * not a single-use link, the download still needs the signed-in owner); the weekly owner summary
+ * (#162, 0183, ADR 0023: figures of one week, `period_start`, no link token).
  * Not family messages: no student, guardian, branch, consent, quiet hours or fan-out, so they
  * live in `staff_message`, not `message`. Texts are in `messages/vi.json`
  * (`messageTemplates.staffEmail`), not in `message_template`.
  */
-export const STAFF_MESSAGE_TYPES = ["staff_invitation", "password_reset", "data_export_ready"] as const;
+export const STAFF_MESSAGE_TYPES = ["staff_invitation", "password_reset", "data_export_ready", "owner_weekly_summary"] as const;
 export type StaffMessageType = (typeof STAFF_MESSAGE_TYPES)[number];
 /**
  * Channel used for a staff message: `fake` (EMAIL_DRIVER=fake, never leaves the process; shown
@@ -5728,12 +5918,14 @@ export type StaffMessageError = (typeof STAFF_MESSAGE_ERRORS)[number];
 /**
  * Which login status may receive which type (app_staff_message_recipient.recipient_allowed): an
  * invitation only while the login is `invited`, a password reset only while it is `active`, a
- * data export link only while it is `active` and still an `owner` (0152).
+ * data export link only while it is `active` and still an `owner` (0152), the weekly summary
+ * likewise (0183).
  */
 export const STAFF_MESSAGE_RECIPIENT_STATUS = {
   staff_invitation: "invited",
   password_reset: "active",
   data_export_ready: "active",
+  owner_weekly_summary: "active",
 } as const satisfies Record<StaffMessageType, (typeof USER_STATUSES)[number]>;
 
 /**
@@ -5756,6 +5948,11 @@ export const staffMessage = pgTable(
     messageType: text("message_type").$type<StaffMessageType>().notNull(),
     /** The recipient login. Its address is read at send time, never copied here. */
     userId: uuid("user_id").notNull(),
+    /**
+     * `owner_weekly_summary` only: the Monday the summarised week starts on (tenant calendar). One
+     * summary per login and week (staff_message_tenant_user_period_key), so the job can run again.
+     */
+    periodStart: date("period_start"),
     status: text("status").$type<StaffMessageStatus>().notNull().default("queued"),
     /** Earliest send time (UTC); a retry moves it 1, 5 or 30 minutes on. No quiet hours. */
     sendAfter: timestamp("send_after", { withTimezone: true }).notNull().defaultNow(),
@@ -5795,6 +5992,13 @@ export const staffMessage = pgTable(
     index("staff_message_tenant_requested_by_idx")
       .on(t.tenantId, t.requestedBy)
       .where(sql`${t.requestedBy} is not null`),
+    check(
+      "staff_message_period_check",
+      sql`(${t.messageType} = 'owner_weekly_summary') = (${t.periodStart} is not null) and (${t.periodStart} is null or extract(isodow from ${t.periodStart}) = 1)`,
+    ),
+    uniqueIndex("staff_message_tenant_user_period_key")
+      .on(t.tenantId, t.userId, t.messageType, t.periodStart)
+      .where(sql`${t.periodStart} is not null`),
     check("staff_message_message_type_check", sql`${t.messageType} in (${inList(STAFF_MESSAGE_TYPES)})`),
     check("staff_message_status_check", sql`${t.status} in (${inList(STAFF_MESSAGE_STATUSES)})`),
     check(
@@ -8135,6 +8339,11 @@ export const assessment = pgTable(
   ],
 );
 
+/** A staff note of the review queue (0191): null, or trimmed text of 1 to ABSENCE_REVIEW_NOTE_MAX characters. */
+export const ABSENCE_REVIEW_NOTE_MAX = 500;
+const reviewNoteRule = (col: AnyColumn) =>
+  sql`${col} is null or (${col} = btrim(${col}) and char_length(${col}) between 1 and ${sql.raw(String(ABSENCE_REVIEW_NOTE_MAX))})`;
+
 /**
  * An automatic absence report in progress (migration 0063, issue #115 for #136; spec 01
  * "AI follow-up"): one guardian's messages about an absence, the fields read from them, the
@@ -8155,19 +8364,23 @@ export const absenceConversation = pgTable(
     state: text("state").$type<AbsenceConversationState>().notNull().default("collecting"),
     /** The child, once known (must be linked to the guardian). */
     studentId: uuid("student_id"),
-    /** Fields read from the messages (student, dates or sessions, reason, confidence): a JSON object. */
+    /** Fields read from the messages: AbsenceDraft (src/features/absence-messages/types.ts), a JSON object. */
     extracted: jsonb("extracted").notNull().default(sql`'{}'::jsonb`),
     /** Follow-up questions sent so far (the limit is a setting, defaults row 63). */
     followUpsAsked: smallint("follow_ups_asked").notNull().default(0),
     /** The absence report recorded from it. */
     absenceReportId: uuid("absence_report_id"),
-    /** Why it went to the review queue (trimmed, 1-500 characters). */
-    reviewReason: text("review_reason"),
+    /** Why it went to the review queue: a code. */
+    reviewReason: text("review_reason").$type<AbsenceReviewReason>(),
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    /** 0188 (#136): an unanswered question goes to staff at this time (next class or 24 hours, whichever is first). */
+    reviewDueAt: timestamp("review_due_at", { withTimezone: true }),
     /** Set by the database when the state becomes completed or cancelled. */
     closedAt: timestamp("closed_at", { withTimezone: true }),
     /** Staff user who completed or cancelled it from the review queue, stamped. */
     resolvedBy: uuid("resolved_by"),
+    /** 0191 (#134): why staff dismissed it, in their words; required then, and fixed once it is closed. */
+    reviewNote: text("review_note"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -8214,8 +8427,15 @@ export const absenceConversation = pgTable(
     check("absence_conversation_follow_ups_check", sql`${t.followUpsAsked} between 0 and 20`),
     check(
       "absence_conversation_review_reason_check",
-      sql`${t.reviewReason} is null or (${t.reviewReason} = btrim(${t.reviewReason}) and char_length(${t.reviewReason}) between 1 and 500)`,
+      sql`(${t.reviewReason} is null or ${t.reviewReason} in (${inList(ABSENCE_REVIEW_REASONS)}))
+          and (${t.state} <> 'needs_review' or ${t.reviewReason} is not null)`,
     ),
+    // A question always has an end: no conversation waits for ever.
+    check("absence_conversation_review_due_check", sql`${t.state} <> 'awaiting_reply' or ${t.reviewDueAt} is not null`),
+    index("absence_conversation_tenant_review_due_idx")
+      .on(t.tenantId, t.reviewDueAt)
+      .where(sql`${t.state} = 'awaiting_reply'`),
+    check("absence_conversation_review_note_check", reviewNoteRule(t.reviewNote)),
     check(
       "absence_conversation_closed_check",
       sql`(${t.state} in ('completed', 'cancelled')) = (${t.closedAt} is not null)`,
@@ -8252,9 +8472,13 @@ export const inboundMessage = pgTable(
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
     status: text("status").$type<InboundMessageStatus>().notNull().default("received"),
     absenceConversationId: uuid("absence_conversation_id"),
+    /** 0188 (#136): how often the job started on this message (INBOUND_MESSAGE_MAX_ATTEMPTS). */
+    processAttempts: smallint("process_attempts").notNull().default(0),
     /** Staff user who last set the status, stamped (NULL when set by the system). */
     reviewedBy: uuid("reviewed_by"),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    /** 0191 (#134): a note staff wrote when they set the status; optional, kept only with a status change by staff. */
+    reviewNote: text("review_note"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -8292,6 +8516,11 @@ export const inboundMessage = pgTable(
     index("inbound_message_tenant_zalo_sender_idx")
       .on(t.tenantId, t.senderZaloUserId)
       .where(sql`${t.senderZaloUserId} is not null`),
+    // 0191 (#134): a parent's messages waiting for staff without a conversation (the review queue).
+    index("inbound_message_tenant_review_idx")
+      .on(t.tenantId, t.matchedGuardianId, t.receivedAt)
+      .where(sql`${t.status} = 'needs_review' and ${t.absenceConversationId} is null and ${t.matchedGuardianId} is not null`),
+    check("inbound_message_review_note_check", reviewNoteRule(t.reviewNote)),
     check("inbound_message_channel_check", sql`${t.channel} in (${inList(INBOUND_MESSAGE_CHANNELS)})`),
     check("inbound_message_status_check", sql`${t.status} in (${inList(INBOUND_MESSAGE_STATUSES)})`),
     check(
@@ -8310,6 +8539,7 @@ export const inboundMessage = pgTable(
           and (${t.body} is null or char_length(${t.body}) between 1 and 5000)
           and (${t.payload} is null or jsonb_typeof(${t.payload}) = 'object')`,
     ),
+    check("inbound_message_process_attempts_check", sql`${t.processAttempts} between 0 and 20`),
     check("inbound_message_reviewed_check", sql`(${t.reviewedBy} is null) or (${t.reviewedAt} is not null)`),
   ],
 );

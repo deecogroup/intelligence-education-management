@@ -1,0 +1,55 @@
+/* Design-only pages for #642 and #643 (trend chart below zero, overview tabs). Extends consent.css; not part of the app. */
+.tt-main { max-width: 72rem; margin: 0 auto; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
+.tt-pair { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.tt-frame { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); padding: .75rem; display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+.tt-frame > header { display: flex; flex-direction: column; gap: .25rem; align-items: flex-start; }
+.tt-tag { display: inline-flex; border-radius: 999px; padding: 0 .6rem; font-size: .75rem; font-weight: 700; border: 1px solid var(--border); }
+.tt-tag.after { background: var(--primary); border-color: var(--primary); color: #fff; }
+.tt-tag.before { background: var(--muted); color: var(--muted-fg); }
+.tt-panel h2 { font-size: 1rem; margin: 0; }
+.tt-legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .8125rem; margin: .5rem 0 .75rem; }
+.tt-lg { display: inline-flex; align-items: center; gap: .4rem; }
+.tt-chart { padding-left: 2.25rem; }
+.tt-plot { position: relative; height: 12rem; }
+.tt-plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tt-plot line.g { stroke: #e2e8f0; stroke-width: 1; }
+.tt-plot line.zero { stroke: #475569; stroke-width: 1.5; }
+.tt-y { position: absolute; left: -2.25rem; width: 2rem; transform: translateY(50%); text-align: right; font-size: .6875rem; color: var(--muted-fg); font-variant-numeric: tabular-nums; line-height: 1; }
+.tt-y.zero { color: var(--foreground); font-weight: 700; }
+.tt-band { position: absolute; top: 0; bottom: 0; background: #1d4ed814; border-radius: .25rem; }
+.tt-dot { position: absolute; width: .625rem; height: .625rem; margin: 0 0 -.3125rem -.3125rem; background: var(--c); border: 2px solid #fff; box-sizing: border-box; }
+.tt-dot.circle { border-radius: 50%; }
+.tt-dot.square { border-radius: 1px; }
+.tt-months { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; }
+.tt-months li { flex: 1 1 0; min-width: 0; text-align: center; }
+.tt-months li > span { display: flex; align-items: center; justify-content: center; min-height: var(--touch); font-size: .6875rem; color: var(--muted-fg); border-radius: .25rem; }
+.tt-months li > .cur { color: var(--foreground); font-weight: 700; }
+.tt-months .full { display: none; }
+/* Tabs (#643): the real strip is underline tabs in a scrolling nav. */
+.tt-phone { border: 1px dashed var(--border); border-radius: var(--radius); padding: .75rem 1rem 1rem; display: flex; flex-direction: column; gap: .5rem; overflow: hidden; max-width: 100%; }
+.tt-h { font-size: 1.125rem; margin: 0; }
+.tt-tabs { position: relative; display: flex; gap: .25rem; overflow-x: auto; border-bottom: 1px solid var(--border); scrollbar-width: none; margin: 0 -1rem; padding: 0 1rem;
+  /* Scroll shadows: a soft shade appears only on the side that still has tabs behind it (shape, not colour). */
+  background:
+    linear-gradient(to right, var(--card) 30%, transparent) left center / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--card) 30%, transparent) right center / 2rem 100% no-repeat local,
+    linear-gradient(to right, rgb(15 23 42 / .22), transparent) left center / .75rem 100% no-repeat scroll,
+    linear-gradient(to left, rgb(15 23 42 / .22), transparent) right center / .75rem 100% no-repeat scroll; }
+.tt-tabs::-webkit-scrollbar { display: none; }
+.tt-tab { flex: none; display: inline-flex; align-items: center; min-height: var(--touch); padding: 0 .75rem; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: .875rem; font-weight: 500; white-space: nowrap; color: var(--muted-fg) !important; text-decoration: none; }
+.tt-tab[aria-current] { border-bottom-color: var(--primary); color: var(--primary) !important; }
+.tt-body { margin: .25rem 0 0; }
+@media (min-width: 861px) {
+  .tt-main { padding: 1.5rem; }
+  .tt-pair { grid-template-columns: 1fr 1fr; }
+  .tt-pair.one { grid-template-columns: minmax(0, 1fr); }
+  .tt-frame { padding: 1rem; }
+  .tt-plot { height: 16rem; }
+  .tt-months .short { display: none; } .tt-months .full { display: inline; } .tt-months li > span { font-size: .75rem; }
+  .tt-tabs { margin: 0; padding: 0; }
+  .tt-tab { min-height: 2.5rem; }
+}
+/* A scrolling strip must never widen its parents (the page itself must not scroll sideways). */
+.tt-main, .tt-pair, .tt-phone { min-width: 0; max-width: 100%; }
+.tt-tabs { min-width: 0; max-width: calc(100% + 2rem); }
+@media (min-width: 861px) { .tt-tabs { max-width: 100%; } }

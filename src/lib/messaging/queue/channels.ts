@@ -6,6 +6,7 @@
 // to SMS once.
 import { randomUUID } from "node:crypto";
 import type { MessageTemplateChannel } from "@/db/schema";
+import type { ReplyButton } from "@/features/absence-messages/types";
 import type { Env } from "@/lib/env";
 import type { MessageChannelName } from "@/lib/messaging/one-time-code/types";
 import { createCredentialCipher } from "@/lib/messaging/credentials/cipher";
@@ -62,8 +63,10 @@ export type QueueChannelMessage = {
    * message is filled from. Never contains more than the template uses.
    */
   params: Readonly<Record<string, string>>;
-  /** The Zalo user id of a linked follower (#137); null until linking exists. */
+  /** The Zalo user id of a follower who wrote to the center (#136); null: the message goes to the phone. */
   zaloUserId: string | null;
+  /** Buttons under a follower message (#136); only the Zalo route shows them. */
+  buttons?: readonly ReplyButton[];
 };
 
 export interface QueueChannel {

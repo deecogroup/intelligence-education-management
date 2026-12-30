@@ -175,7 +175,10 @@ describe("staff_message: insert", () => {
       await as(system());
       for (const type of STAFF_MESSAGE_TYPES) {
         res[`system:${type}`] = await attempt(tx, (sp) =>
-          sp.execute(sql`insert into staff_message (tenant_id, message_type, user_id) values (${A.id}, ${type}, ${target})`),
+          sp.execute(
+            // 0183 (#162): only the weekly summary names a week, and it must.
+            sql`insert into staff_message (tenant_id, message_type, user_id, period_start) values (${A.id}, ${type}, ${target}, ${type === "owner_weekly_summary" ? "2026-12-07" : null}::date)`,
+          ),
         );
       }
       for (const role of STAFF_ROLES) {
@@ -218,6 +221,7 @@ describe("staff_message: insert", () => {
       "system:staff_invitation": null,
       "system:password_reset": null,
       "system:data_export_ready": null,
+      "system:owner_weekly_summary": null,
       "owner:invitation": null,
       "branch_manager:invitation": "42501",
       "accountant:invitation": "42501",
@@ -407,7 +411,7 @@ describe("app_staff_message_recipient", () => {
       otherTenant: null,
       final: null,
     });
-    expect(STAFF_MESSAGE_RECIPIENT_STATUS).toEqual({ staff_invitation: "invited", password_reset: "active", data_export_ready: "active" });
+    expect(STAFF_MESSAGE_RECIPIENT_STATUS).toEqual({ staff_invitation: "invited", password_reset: "active", data_export_ready: "active", owner_weekly_summary: "active" });
   });
 });
 

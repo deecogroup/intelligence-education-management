@@ -21,10 +21,11 @@ type Catalogue = typeof import("../../messages/vi.json");
 export const CLIENT_NAMESPACES = {
   "": ["ui"],
   "design-system": ["designSystem"],
-  "dev": ["devOutbox"],
+  "dev": ["devOutbox", "devZaloInbound"],
   "l": ["portalLink", "portalSignIn"],
   "login": ["login", "passwordReset", "staffInvitation"],
   "portal": ["errors", "portalAbsence", "portalConsent", "portalConsentSettings", "portalHome", "portalSignIn", "shell", "timetable"],
+  "zalo": ["zaloPage"],
   "teacher": ["assessments", "attendance", "availability", "errors", "leave", "lessonReport", "makeupScheduling", "notifications", "payRates", "placementTests", "shell", "timetable", "trials"],
   "staff": ["shell"],
   "staff/approvals": ["errors", "manualDiscounts", "ownerApprovals"],
@@ -42,7 +43,7 @@ export const CLIENT_NAMESPACES = {
   "staff/rooms": ["errors", "roomCalendar", "rooms", "timetable"],
   "staff/schedule": ["classes", "errors", "roomCalendar", "sessionGuests", "timetable", "weeklyCalendar"],
   "staff/settings": ["centerRules", "commissionRules", "dataExport", "errors", "messageSettings", "studentFields", "users"],
-  "staff/students": ["classes", "errors", "import", "leads", "makeupCredits", "makeupScheduling", "manualDiscounts", "pauses", "paymentSchedule", "payments", "placementTests", "recordMerge", "referrals", "refunds", "roomCalendar", "students", "transfers", "trials"],
+  "staff/students": ["classes", "errors", "import", "leads", "makeupCredits", "makeupScheduling", "manualDiscounts", "pauses", "paymentSchedule", "payments", "placementTests", "recordMerge", "referrals", "refunds", "roomCalendar", "students", "transfers", "trials", "zaloLinking"],
   "staff/teachers": ["availability", "errors", "payRates", "teachers", "timetable"],
   "staff/tuition": ["errors", "followUpTasks", "tuitionLedger"],
 } satisfies Record<string, readonly (keyof Catalogue)[]>;

@@ -940,6 +940,27 @@ export const AUDIT_ACTIONS = [
   "student_field.archived",
   /** A removed field was put back, with its values. */
   "student_field.restored",
+  // Messages parents send to the center's Zalo account (#135, migration 0186, ADR 0028). Never the
+  // text, the sender's Zalo id or a name. Receiving a message is not audited: the row is the record.
+  /** The owner opened the list of unmatched incoming messages (no entity). */
+  "inbound_message.list_viewed",
+  /** Staff set the status of an incoming message. Entity = the `inbound_message`. */
+  "inbound_message.reviewed",
+  /** A parent's Zalo user was linked (#137; the staging simulator). Entity = the `guardian`. */
+  "guardian.channel_linked",
+  // Linking families to Zalo (#137, migration 0187, ADR 0029 §9). Never a code, a phone or a Zalo id.
+  /** Staff removed a parent's Zalo links. Entity = the `guardian`. */
+  "guardian.channel_unlinked",
+  /** Staff made a link code (QR code) for a parent. Entity = the `guardian`. */
+  "guardian.link_code_created",
+  // The review queue of parents' messages (#134, migration 0191, ADR 0030 §8). Never the text, the note, the reason or a name.
+  // Recording is `absence.recorded`; a handled ordinary message is `inbound_message.reviewed`.
+  /** Staff opened the queue (no entity). */
+  "absence_review.list_viewed",
+  /** Staff opened an item with a parent's messages. Entity = the `absence_conversation`, or the `guardian` for ordinary messages. */
+  "absence_review.viewed",
+  /** Staff closed a conversation without an absence. Entity = the `absence_conversation`. */
+  "absence_review.dismissed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -1150,6 +1171,8 @@ export const AUDIT_ENTITY_TYPES = [
   "referral",
   "discount_request",
   "custom_field_definition",
+  "inbound_message",
+  "absence_conversation",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

@@ -1,0 +1,16 @@
+-- The early-renewal and sibling check runs without JIT compilation (issue #653, follow-up to 0180;
+-- architecture.md "Migrated: the promotion check runs without JIT").
+--
+-- The lessons-left query of app_promotion_conditions_core (0180) has an estimated cost above PostgreSQL's JIT
+-- thresholds, so with the default server settings every call compiled it first, which can take about a second for
+-- a query that itself takes milliseconds. jit = off on this function only; it also holds for the
+-- functions it calls. The body, signature, grants and result stay, and no data is written.
+--
+-- WARNING: CREATE OR REPLACE FUNCTION drops this setting without a message. A later migration replacing
+-- app_promotion_conditions_core must carry the "0180" lines and either write SET jit = off next to
+-- SET search_path in the function's header or repeat the statement below. The SECURITY DEFINER inventory in
+-- tests/db/portal-sign-in.test.ts and tests/db/promotion-conditions-jit.test.ts fail when it is missing.
+--
+-- Tag 0182_promotion_conditions_jit_off, journal idx 147, after 0181_owner_alert_renewal_end. No table change: the
+-- snapshot equals 0181's. Rollback: drizzle/down/0182_promotion_conditions_jit_off.sql.
+ALTER FUNCTION app_promotion_conditions_core(uuid, uuid, uuid, date) SET jit = off;

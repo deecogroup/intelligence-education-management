@@ -19,11 +19,11 @@ pnpm dev                # http://localhost:3000
 ### Database (PostgreSQL 16)
 
 The app connects as `iem_app` (row-level security always applies); migrations and the seed run
-as `iem_owner`. Create both roles and the `iem` database once, as a Postgres superuser:
+as `iem_owner`. Create the roles and the `iem` database once, as a Postgres superuser:
 
 ```bash
 sudo -u postgres psql -v owner_password=dev_owner_pw -v app_password=dev_app_pw \
-  -v db_name=iem -f scripts/db/bootstrap.sql
+  -v support_password=dev_support_pw -v db_name=iem -f scripts/db/bootstrap.sql
 pnpm db:migrate         # apply migrations, sync message templates, install pg-boss (DATABASE_OWNER_URL)
 pnpm worker             # message queue worker (DATABASE_URL); fake channel, texts on /dev/outbox
 pnpm seed               # two fake centers (mau-a, mau-b), 2 branches each, one user per role
@@ -31,6 +31,10 @@ pnpm seed               # two fake centers (mau-a, mau-b), 2 branches each, one 
 pnpm db:rollback        # undo the last migration (--all to undo everything)
 pnpm db:generate --name <change>   # architect only: generate SQL from src/db/schema.ts
 ```
+
+`iem_support` is the database role for platform support access (ADR 0027). It has no table rights
+and nothing connects as it yet. `support_password` is optional: without it a new role cannot log in.
+If your database was set up before this role existed, run the bootstrap command again.
 
 ### Fake data
 
@@ -68,7 +72,7 @@ page's status is fixed at 200 once its shell is sent):
 | Root domain, any other path | 404 |
 | Active center | Request continues; server components call `getCurrentTenant()` (`src/lib/tenancy/current.ts`) |
 | Suspended center, any path | 503, branded "temporarily unavailable" page rendered by the proxy; no sign-in |
-| Unknown, closed, reserved (`www`, `app`, `admin`, `api`), invalid, multi-level (`a.b.<root>`), IP address, other domain or wrong port | 404, Vietnamese "not found" page (`src/app/not-found.tsx`), the same for every case |
+| Unknown, closed, reserved (`www`, `app`, `admin`, `api`, `mail`), invalid, multi-level (`a.b.<root>`), IP address, other domain or wrong port | 404, Vietnamese "not found" page (`src/app/not-found.tsx`), the same for every case |
 | `/api/health` on any host | 200 (excluded from the proxy) |
 
 The host is read from the `Host` header only (`X-Forwarded-Host` is not trusted), so a front
@@ -92,7 +96,7 @@ docker compose run --rm migrate   # re-apply pending migrations and re-seed with
 
 What happens on `up`:
 
-1. `db` (Postgres 16) creates the `iem_owner` and `iem_app` roles and the `iem` database on first
+1. `db` (Postgres 16) creates the `iem_owner`, `iem_app` and `iem_support` roles and the `iem` database on first
    start of a fresh volume (`scripts/db/docker-init.sh`). It listens on `127.0.0.1:5432` only.
 2. `migrate` is a one-shot container (Dockerfile stage `tools`) that runs as `iem_owner`: it
    applies pending migrations and replaces the two fake seed centers `mau-a` and `mau-b`, then
@@ -108,7 +112,7 @@ What happens on `up`:
 
 The passwords in `docker-compose.yml` are local-only and match `.env.example`, so host commands
 such as `pnpm test:db` work against the compose database too. If you have a volume from before
-the roles existed, reset it with `docker compose down -v`.
+one of the roles existed, reset it with `docker compose down -v`.
 
 Center subdomains: browsers resolve `*.localhost` to your machine, so the seed centers are at
 `http://mau-a.localhost:3000` and `http://mau-b.localhost:3000` without editing `/etc/hosts`

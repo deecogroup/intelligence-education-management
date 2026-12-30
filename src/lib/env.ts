@@ -23,6 +23,12 @@ const IMPLEMENTED_OTP_CHANNELS: ReadonlySet<string> = new Set(["fake"]);
  */
 export const MESSAGE_CHANNEL_VALUES = ["fake", "zalo"] as const;
 
+/**
+ * Values of AI_PROVIDER (#136, ADR 0030 §1): who reads parents' absence messages. Only `fake` exists
+ * (fixed phrases, no network); no real provider is chosen (defaults row 63).
+ */
+export const AI_PROVIDER_VALUES = ["fake"] as const;
+
 /** Values of EMAIL_DRIVER (issue #178): how staff emails are delivered. The provider is not decided. */
 export const EMAIL_DRIVER_VALUES = ["fake", "smtp"] as const;
 
@@ -217,6 +223,14 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_OWNER_ALERTS must be on or off" })),
+    // Weekly owner summary by email (#162, ADR 0023): "on" schedules the five-minute check (queue owner.weekly_summary)
+    // and shows Settings → Báo cáo tuần. Off by default; the database part (migration 0183) is always in place.
+    FEATURE_WEEKLY_SUMMARY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_WEEKLY_SUMMARY must be on or off" })),
     // The center's own student fields (#172): "on" shows Settings > Trường học viên, the fields on the student form and
     // profile, the import mapping targets and the fields for teachers and HR. Off by default; the database part
     // (migration 0178) is always in place.
@@ -285,6 +299,36 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_SCHEDULE_MESSAGES must be on or off" })),
+    // Linking families to the center's Zalo account (#137, ADR 0029): "on" shows the badge, the QR dialog and
+    // the page /zalo, sends the invitation, and lets the webhook read codes, follow events and shared phones.
+    // Off by default; the database objects are always in place.
+    FEATURE_ZALO_LINKING: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_ZALO_LINKING must be on or off" })),
+    // A phone number shared with the Official Account links a parent only when Zalo proves it is the sender's own
+    // (#137, ADR 0029 §3). Off by default: a match then goes to review. Set it "on" in tests and staging;
+    // production only after that fact about Zalo is checked (ADR 0029 §10).
+    ZALO_SHARED_PHONE_PROVEN: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "ZALO_SHARED_PHONE_PROVEN must be on or off" })),
+    // Absence reports read from parents' Zalo messages (#136, ADR 0030): "on" lets the webhook queue the reading
+    // job and the worker answer the parent. Off by default, and off in production until staff have the list of
+    // unclear messages (#134); the database part (migration 0188) is always in place.
+    FEATURE_ABSENCE_MESSAGES: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_ABSENCE_MESSAGES must be on or off" })),
+    // Who reads the free text of those messages (ADR 0030 §1): only `fake` exists. Unset means fake outside
+    // production and no provider in production. fake is refused in production.
+    AI_PROVIDER: z.enum(AI_PROVIDER_VALUES, { error: "AI_PROVIDER must be fake or unset" }).optional(),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),
@@ -321,6 +365,9 @@ const schema = z
     // secrets (secret store) and never logged; the key goes to the worker and `pnpm zalo:connect` only.
     ZALO_APP_ID: z.string().trim().min(1).optional(),
     ZALO_APP_SECRET: z.string().trim().min(1).optional(),
+    // Incoming Zalo events (#135, ADR 0028): the key Zalo signs them with (web app only, secret store). Unset =
+    // the webhook answers 404. With it, ZALO_APP_ID is required too; never give the web app the two below.
+    ZALO_WEBHOOK_SECRET: z.string().trim().min(16, "ZALO_WEBHOOK_SECRET must be at least 16 characters").optional(),
     // 32 random bytes, base64: encrypts the stored provider tokens. _PREVIOUS only decrypts, during a key change.
     CHANNEL_CREDENTIAL_KEY: z.string().trim().min(1).optional(),
     CHANNEL_CREDENTIAL_KEY_PREVIOUS: z.string().trim().min(1).optional(),
@@ -459,6 +506,8 @@ const schema = z
       AUTH_INSECURE_DEV_COOKIE: value.AUTH_INSECURE_DEV_COOKIE === "1",
       /** null = no delivery channel (production until Zalo/SMS exist): messages fail `channel_not_configured`. */
       MESSAGE_CHANNEL: value.MESSAGE_CHANNEL ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
+      /** null = no AI provider (production): free text of absence messages goes to staff unread. */
+      AI_PROVIDER: value.AI_PROVIDER ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
       /** null = email not configured (production without a driver). */
       EMAIL_DRIVER: value.EMAIL_DRIVER ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
       EMAIL_SMTP_PORT: value.EMAIL_SMTP_PORT ?? (value.EMAIL_SMTP_SECURE === "on" ? 465 : 587),
@@ -529,6 +578,15 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     );
   }
   if (parsed.MESSAGE_CHANNEL === "zalo") validateZaloEnv(parsed);
+  if (parsed.AI_PROVIDER === "fake" && parsed.DEPLOY_ENV === "production") {
+    throw new Error(
+      "AI_PROVIDER=fake is not allowed when DEPLOY_ENV=production: parents' messages would be read by a test double. " +
+        "Leave it unset: no real provider exists yet.",
+    );
+  }
+  if (parsed.ZALO_WEBHOOK_SECRET !== undefined && parsed.ZALO_APP_ID === undefined) {
+    throw new Error("ZALO_APP_ID is required when ZALO_WEBHOOK_SECRET is set");
+  }
   if (parsed.EMAIL_DRIVER === "fake" && parsed.DEPLOY_ENV === "production") {
     throw new Error(
       "EMAIL_DRIVER=fake is not allowed when DEPLOY_ENV=production: staff emails would never reach anyone. " +

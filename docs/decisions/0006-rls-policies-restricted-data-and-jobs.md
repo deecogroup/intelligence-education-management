@@ -11,8 +11,8 @@ example are dropped). §4: the actor type exists (`app.actor_type`,
 by the `anonymous` actor only, not by "no user in context" (`message_send_log`: `anonymous` and
 `system` only); fan-out uses
 `app_active_tenant_ids()` (system actor, no tenant context, ids only). §5: `platform` is a
-placeholder that `withTenant` refuses. Commission helpers (§2) still name `system` when they
-are created.
+placeholder that `withTenant` refuses, and the database too since `0185` (ADR `0027`).
+Commission helpers (§2) still name `system` when they are created.
 
 2026-12-08, `drizzle/0050_refunds_transfers_pauses.sql` (issue #114; details in `architecture.md`
 §4 "Migrated: refunds, transfers, pauses and follow-up tasks"). §2: the portal tuition read is
