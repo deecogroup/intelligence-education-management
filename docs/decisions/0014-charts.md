@@ -106,8 +106,10 @@ still hold, and nothing new is loaded on the client. Constraints that make it ac
 - **Greyscale-safe series.** Each line differs by colour **and** line style (solid, dashed, dotted)
   **and** marker shape (circle, square, diamond); the legend draws all three. At most 3 series
   (`MAX_TREND_SERIES`), one unit, similar magnitude (see reports.md section 2).
-- **Honest scale.** The y-axis starts at zero with round ticks (`niceMax`); negative values are
-  clamped to the zero line and keep their signed value in the accessible name and table. A month
+- **Honest scale.** The y-axis starts at zero with round ticks (`niceMax`) and goes below zero only
+  when a value is negative (round ticks below, a visible zero line); a chart whose values are all
+  non-negative is unchanged. Negative values keep their signed value in the accessible name and table.
+  Bar lists keep a bar of length 0 with the word "Âm". A month
   without a value for a series breaks that line (no point drawn at zero).
 - **Sparkline** is a summary, not a chart: min-to-max scaled (it shows shape, not size), never a
   link, `role="img"` with a one-sentence summary, or `aria-hidden` when the tile has none. The

@@ -76,6 +76,7 @@
         "businessOverview": "Hiệu quả kinh doanh",
         "leads": "Học viên tiềm năng",
         "students": "Học viên",
+        "import": "Nhập từ Excel",
         "enrolments": "Ghi danh",
         "courses": "Khóa học",
         "classes": "Lớp học",
@@ -366,6 +367,7 @@
   },
   "import": {
     "title": "Nhập dữ liệu từ file",
+    "open": "Nhập từ Excel",
     "steps": {
       "upload": "Bước 1: Tải file lên",
       "map": "Bước 2: Ghép cột",
@@ -9414,7 +9416,7 @@
         "trend": {
           "title": "Diễn biến theo tháng",
           "subtitle": "Doanh thu đã ghi nhận và lãi gộp giảng dạy, 12 tháng gần nhất",
-          "help": "Lãi gộp giảng dạy = doanh thu đã ghi nhận trừ lương giáo viên đã duyệt, hoa hồng đã duyệt và chi phí tin nhắn. Không gồm thuê mặt bằng, lương văn phòng và quảng cáo, nên đây chưa phải kết quả kinh doanh của cả trung tâm. Tháng có lãi gộp âm được vẽ ở mức 0; số thật nằm ở tên của tháng và trong bảng số liệu.",
+          "help": "Lãi gộp giảng dạy = doanh thu đã ghi nhận trừ lương giáo viên đã duyệt, hoa hồng đã duyệt và chi phí tin nhắn. Không gồm thuê mặt bằng, lương văn phòng và quảng cáo, nên đây chưa phải kết quả kinh doanh của cả trung tâm.",
           "caption": "Doanh thu đã ghi nhận và lãi gộp giảng dạy của 12 tháng gần nhất. Điểm tròn rỗng là tháng chưa kết thúc, số tạm tính."
         },
         "costs": {
@@ -10600,7 +10602,8 @@
       "same": "Giống nhau ({count})",
       "sameHeading": "Thông tin giống nhau",
       "differences": "Thông tin khác nhau",
-      "noDifferences": "Hai hồ sơ có thông tin giống nhau."
+      "noDifferences": "Hai hồ sơ có thông tin giống nhau.",
+      "customHint": "Giá trị chỉ một hồ sơ có sẽ được giữ lại. Lựa chọn của bạn chỉ quyết định ở những mục cả hai hồ sơ đều có giá trị."
     },
     "fields": {
       "full_name": "Họ tên",

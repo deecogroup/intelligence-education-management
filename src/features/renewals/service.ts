@@ -215,7 +215,12 @@ async function queryRenewals(
   if (p.courseId) where.push(sql`e.course_id = ${p.courseId}::uuid`);
   if (p.dueFrom) where.push(sql`r.due_on >= ${p.dueFrom}::date`);
   if (p.dueTo) where.push(sql`r.due_on <= ${p.dueTo}::date`);
-  if (p.ended) where.push(sql`r.status <> 'closed' and to_char(coalesce(e.end_date, r.due_on), 'YYYY-MM') = ${p.ended}`);
+  // The end date the list shows (app_renewal_end_dates, after pauses), looked up before paging only when filtered on.
+  const endDates = p.ended
+    ? sql`left join app_renewal_end_dates(array(select o.enrolment_id from renewal o
+                                           where o.tenant_id = app_current_tenant_id() and o.branch_id = any (${uuidArray(branchIds)}) and o.status <> 'closed')) x on x.enrolment_id = e.id`
+    : sql``;
+  if (p.ended) where.push(sql`r.status <> 'closed' and to_char(coalesce(x.ends_on, r.due_on), 'YYYY-MM') = ${p.ended}`);
   if (cursor) where.push(sql`(r.due_on, r.id) > (${cursor.dueOn}::date, ${cursor.id}::uuid)`);
   return (await tx.execute(sql`
     select r.id, r.version, r.branch_id, r.enrolment_id, r.student_id, s.student_code, s.full_name as student_name,
@@ -231,6 +236,7 @@ async function queryRenewals(
       from renewal r
       join enrolment e on e.tenant_id = r.tenant_id and e.id = r.enrolment_id
       join course c on c.tenant_id = e.tenant_id and c.id = e.course_id
+      ${endDates}
       left join student s on s.tenant_id = r.tenant_id and s.id = r.student_id
       left join course nc on nc.tenant_id = r.tenant_id and nc.id = r.next_course_id
       left join app_user sp on sp.tenant_id = r.tenant_id and sp.id = r.salesperson_user_id

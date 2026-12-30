@@ -6,6 +6,7 @@ import { branch, withTenant } from "@/db";
 import { listRooms } from "@/features/rooms/service";
 import { requireStaff } from "@/lib/auth";
 import { allowedBranchIdsFor, checkPageAccess, getBranchScope } from "@/lib/permissions";
+import { ImportLinkButton } from "../students/import/import-link-button";
 import { RoomsView } from "./rooms-view";
 
 // Rooms (issue #35). Office staff screen, desktop-first, usable at 375 px. Every staff role
@@ -48,7 +49,10 @@ async function RoomsPageContent() {
   const addTo = branches.filter((b) => scope.branchIds.includes(b.id) && writable.has(b.id) && b.status === "active");
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      {heading}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {heading}
+        <ImportLinkButton session={session} kind="rooms" />
+      </div>
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       <RoomsView
         rooms={rooms}
