@@ -13805,7 +13805,8 @@ which calls `authorize`, runs one `withTenant` transaction, audits and returns `
    `ZNS_MAX_BODY_CHARS`; `smsSegments(renderAtMaxLength(body))` vs `SMS_MAX_SEGMENTS`). Owner only.
 2. `saveMessageTemplate(deps, ctx, { type, channel, body, zaloTemplateId?, expectedRevision })`:
    body NFC-normalised and trimmed, at most `MESSAGE_TEXT_MAX`; refuse with field errors:
-   `template.unknown_param` (placeholders not in the type's params, list the names),
+   `template.unknown_param` (placeholders not in the type's params, list the names), `template.missing_param` (a
+   parameter the type cannot do without, `REQUIRED_PARAMS`: `{lien_ket_zalo}` of `zalo_follow_invite`, #137),
    `template.stray_brace`, `template.too_long` (at maximum length, row 351), `template.link_in_sms`;
    `zaloTemplateId` only for `zalo`, pattern `^[A-Za-z0-9_-]{1,64}$`; when the Zalo body changes and
    no new id is given, the new revision has no id (row 352). In the transaction: advisory lock

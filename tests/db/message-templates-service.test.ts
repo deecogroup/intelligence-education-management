@@ -326,6 +326,21 @@ describe("saving a template (AC2)", () => {
     });
   });
 
+  it("refuses the invitation to follow on Zalo without {lien_ket_zalo}: nothing is stored; with it the text is saved (#137)", async () => {
+    await scenario(async (tx, as) => {
+      await as(staff("owner"));
+      const save = (body: string) => saveMessageTemplate({ tx }, staff("owner"), { type: "zalo_follow_invite", channel: "zalo", body, expectedRevision: null });
+      expect(await save("Mời Phụ huynh theo dõi Zalo của {ten_trung_tam}")).toMatchObject({
+        ok: false,
+        error: { code: "template.missing_param", fields: { body: "template.missing_param" }, meta: { names: "{lien_ket_zalo}" } },
+      });
+      const stored = () => rows<{ parameters: string[] }>(tx, sql`select parameters from message_template where message_type = 'zalo_follow_invite'`);
+      expect(await stored()).toEqual([]);
+      expect(await save("Mời Phụ huynh theo dõi Zalo.\nLiên kết Zalo: {lien_ket_zalo}")).toMatchObject({ ok: true, data: { changed: true, revision: 1 } });
+      expect(await stored()).toEqual([{ parameters: ["lien_ket_zalo"] }]);
+    });
+  });
+
   it("the Zalo template id: set by the owner, cleared when the text changes unless a new one comes with it, SMS has none", async () => {
     await scenario(async (tx, as) => {
       await as(staff("owner"));

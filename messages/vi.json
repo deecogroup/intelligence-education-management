@@ -1482,6 +1482,7 @@
     },
     "template": {
       "unknown_param": "Có thông tin không dùng được cho loại tin này: {names}. Vui lòng xóa hoặc chọn thông tin trong danh sách.",
+      "missing_param": "Nội dung phải có {names}, nếu không tin gửi đi sẽ không dùng được. Vui lòng chèn lại từ danh sách thông tin.",
       "stray_brace": "Có dấu ngoặc nhọn chưa đúng. Mỗi thông tin phải nằm trọn trong một cặp dấu ngoặc nhọn.",
       "too_long": "Nội dung quá dài khi mọi thông tin ở độ dài lớn nhất ({used, number}/{limit, number}). Vui lòng rút ngắn.",
       "link_in_sms": "SMS không chèn được liên kết đăng nhập. Vui lòng bỏ phần liên kết khỏi nội dung SMS.",

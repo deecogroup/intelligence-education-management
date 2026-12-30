@@ -26,6 +26,16 @@ describe("template text checks (#130 AC2)", () => {
     expect(measureTemplate("zalo", "A\nLiên kết Zalo: {lien_ket_zalo}").used).toBe(1);
   });
 
+  it("refuses an invitation to follow on Zalo without its link, the only one a parent gets (#137)", () => {
+    const missing = { code: "template.missing_param", meta: { names: "{lien_ket_zalo}" } };
+    expect(checkTemplateBody("zalo_follow_invite", "zalo", "Mời Phụ huynh theo dõi Zalo của {ten_trung_tam}")).toEqual(missing);
+    // Naming it without the braces is not the link.
+    expect(checkTemplateBody("zalo_follow_invite", "zalo", "Liên kết Zalo: lien_ket_zalo")).toEqual(missing);
+    // No other type needs one.
+    expect(checkTemplateBody("makeup_reminder", "zalo", "Mẫu")).toBeNull();
+    expect(viMessages.errors.template.missing_param).toContain("{names}");
+  });
+
   it("names every unknown parameter, in order, without repeating", () => {
     expect(checkTemplateBody("makeup_reminder", "sms", "{x_y} {so_tien} {x_y} {ten_hoc_vien}")).toEqual({
       code: "template.unknown_param",

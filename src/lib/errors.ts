@@ -472,6 +472,7 @@ export const ERROR_CODES = [
   "assessments.student_branch",
   // Message templates (#130): the owner's text is refused with the field it is about
   "template.unknown_param",
+  "template.missing_param",
   "template.stray_brace",
   "template.too_long",
   "template.link_in_sms",
@@ -902,6 +903,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "assessments.has_results": 409,
   "assessments.student_branch": 409,
   "template.unknown_param": 422,
+  "template.missing_param": 422,
   "template.stray_brace": 422,
   "template.too_long": 422,
   "template.link_in_sms": 422,
