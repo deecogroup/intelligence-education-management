@@ -24,7 +24,7 @@ const IMPLEMENTED_OTP_CHANNELS: ReadonlySet<string> = new Set(["fake"]);
 export const MESSAGE_CHANNEL_VALUES = ["fake", "zalo"] as const;
 
 /**
- * Values of AI_PROVIDER (#136, ADR 0030 §1): who reads parents' absence messages. Only `fake` exists
+ * Values of AI_PROVIDER (#136, ADR 0030 §1): who reads parents' absence messages and writes lesson summaries (ADR 0031). Only `fake` exists
  * (fixed phrases, no network); no real provider is chosen (defaults row 63).
  */
 export const AI_PROVIDER_VALUES = ["fake"] as const;
@@ -326,8 +326,16 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_ABSENCE_MESSAGES must be on or off" })),
-    // Who reads the free text of those messages (ADR 0030 §1): only `fake` exists. Unset means fake outside
-    // production and no provider in production. fake is refused in production.
+    // AI lesson summary for parents on the teacher's lesson report (#138, ADR 0031): "on" lets the route answer and the
+    // report view offer the button (also needs the center's setting `lesson_summary.ai_enabled` and a provider).
+    FEATURE_LESSON_SUMMARY: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_LESSON_SUMMARY must be on or off" })),
+    // The AI provider of both AI features (absence messages, ADR 0030 §1; lesson summaries, ADR 0031 §1): only `fake`
+    // exists. Unset means fake outside production and no provider in production. fake is refused in production.
     AI_PROVIDER: z.enum(AI_PROVIDER_VALUES, { error: "AI_PROVIDER must be fake or unset" }).optional(),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
@@ -506,7 +514,7 @@ const schema = z
       AUTH_INSECURE_DEV_COOKIE: value.AUTH_INSECURE_DEV_COOKIE === "1",
       /** null = no delivery channel (production until Zalo/SMS exist): messages fail `channel_not_configured`. */
       MESSAGE_CHANNEL: value.MESSAGE_CHANNEL ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
-      /** null = no AI provider (production): free text of absence messages goes to staff unread. */
+      /** null = no AI provider (production): absence messages go to staff unread and no lesson summary is offered. */
       AI_PROVIDER: value.AI_PROVIDER ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
       /** null = email not configured (production without a driver). */
       EMAIL_DRIVER: value.EMAIL_DRIVER ?? (DEPLOY_ENV === "production" ? null : ("fake" as const)),
@@ -580,7 +588,7 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   if (parsed.MESSAGE_CHANNEL === "zalo") validateZaloEnv(parsed);
   if (parsed.AI_PROVIDER === "fake" && parsed.DEPLOY_ENV === "production") {
     throw new Error(
-      "AI_PROVIDER=fake is not allowed when DEPLOY_ENV=production: parents' messages would be read by a test double. " +
+      "AI_PROVIDER=fake is not allowed when DEPLOY_ENV=production: parents' messages would be read, and lesson summaries written, by a test double. " +
         "Leave it unset: no real provider exists yet.",
     );
   }

@@ -51,6 +51,12 @@ describe("parseEnv", () => {
       expect(() => parseEnv({ FEATURE_ABSENCE_MESSAGES: "yes" })).toThrow(/FEATURE_ABSENCE_MESSAGES/);
     });
 
+    it("keeps the AI lesson summary (#138) off by default", () => {
+      expect(parseEnv({}).FEATURE_LESSON_SUMMARY).toBe("off");
+      expect(parseEnv({ FEATURE_LESSON_SUMMARY: "on" }).FEATURE_LESSON_SUMMARY).toBe("on");
+      expect(() => parseEnv({ FEATURE_LESSON_SUMMARY: "yes" })).toThrow(/FEATURE_LESSON_SUMMARY/);
+    });
+
     it.each(["development", "test"])("uses the fake provider when unset in %s", (DEPLOY_ENV) => {
       expect(parseEnv({ DEPLOY_ENV }).AI_PROVIDER).toBe("fake");
     });

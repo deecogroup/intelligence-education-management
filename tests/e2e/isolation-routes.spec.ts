@@ -66,7 +66,7 @@ function discoverApiRoutes(dir = API_DIR, segments: string[] = ["api"]): ApiRout
 }
 
 /** Ids a request is aimed at: another center's, or another branch's, or the caller's own. */
-type Target = { branchId: string; jobId: string; rowNumber: number; receiptId: string; statementId: string; periodId: string; teacherId: string; exportId: string };
+type Target = { branchId: string; jobId: string; rowNumber: number; receiptId: string; statementId: string; periodId: string; teacherId: string; exportId: string; sessionId: string };
 
 /**
  * How each dynamic segment is filled from a target. A new route with a new segment fails the
@@ -84,6 +84,8 @@ const PARAMS: Record<string, (t: Target) => string> = {
   teacherId: (t) => t.teacherId,
   // Data exports (issue #181): the seeded (failed) export of the target center (seedDataExportId).
   exportId: (t) => t.exportId,
+  // Lesson report summary draft (issue #138): a seeded session of the target branch (see sessionTarget).
+  sessionId: (t) => t.sessionId,
 };
 
 type RequestBody = { data?: unknown; multipart?: Record<string, string | { name: string; mimeType: string; buffer: Buffer }> };
@@ -99,6 +101,8 @@ const BODIES: Record<string, (t: Target) => RequestBody> = {
   }),
   "PUT /api/import/jobs/[jobId]/mapping": () => ({ data: { mapping: ["studentFullName", "parentPhone"] } }),
   "PUT /api/import/jobs/[jobId]/rows/[rowNumber]": () => ({ data: { action: "skip" } }),
+  // AI draft of a lesson report summary (issue #138, ADR 0031): a valid body, so a request gets past input validation.
+  "POST /api/lesson-reports/[sessionId]/summary": () => ({ data: { topic: "Bài mẫu", content: { vocabulary: "", grammar: "", skills: "" }, coverage: "full", notCovered: [], teacherNote: "" } }),
 };
 
 /**
@@ -125,6 +129,15 @@ const OWNER_ONLY_ROUTES: Record<string, string> = {
   "/api/data-exports/[exportId]/download": "download of the owner's data export (issue #181, ADR 0018): resource data_export",
 };
 
+/**
+ * Routes only the class teacher of a covered session may use (owner and branch manager: 403 by design; 404 while the
+ * feature flag is off, which is the e2e default). The owner and branch-manager positive controls and rejection checks
+ * skip them; the 401, cookie-replay, Origin and cross-tenant 404 loops still cover them. Own test below.
+ */
+const TEACHER_ONLY_ROUTES: Record<string, string> = {
+  "/api/lesson-reports/[sessionId]/summary": "AI draft of a lesson report's parent summary (issue #138, ADR 0031 section 4)",
+};
+
 const ROUTES = discoverApiRoutes();
 const SCOPED = ROUTES.filter((r) => !Object.hasOwn(PUBLIC_ROUTES, r.pattern));
 // Reads first, so the positive controls see each route's normal answer before writes change the job.
@@ -133,7 +146,10 @@ const CALLS = SCOPED.flatMap((r) => r.methods.map((method) => ({ route: r, metho
 );
 
 /** Calls a branch manager may make: everything but the owner-only routes. */
-const BRANCH_CALLS = CALLS.filter((c) => !Object.hasOwn(OWNER_ONLY_ROUTES, c.route.pattern));
+const BRANCH_CALLS = CALLS.filter((c) => !Object.hasOwn(OWNER_ONLY_ROUTES, c.route.pattern) && !Object.hasOwn(TEACHER_ONLY_ROUTES, c.route.pattern));
+
+/** Calls the owner's positive control makes: everything but the teacher-only routes. */
+const OWNER_CALLS = CALLS.filter((c) => !Object.hasOwn(TEACHER_ONLY_ROUTES, c.route.pattern));
 
 /** The id-based calls: everything except the listing routes. */
 const ID_CALLS = CALLS.filter((c) => !Object.hasOwn(LISTING_ROUTES, c.route.pattern));
@@ -207,7 +223,7 @@ async function call(
 /** Uploads, maps and checks a fresh job in `branchId` as the caller; returns it as a target. */
 async function preparedJob(c: Caller, branchId: string): Promise<Target> {
   const headers = { host: c.host, cookie: c.cookie, origin: originOf(c.host) };
-  const up = await c.api.post("/api/import/files", { headers, multipart: BODIES["POST /api/import/files"]({ branchId, jobId: "", rowNumber: 0, receiptId: "", statementId: "", periodId: "", teacherId: "", exportId: "" }).multipart });
+  const up = await c.api.post("/api/import/files", { headers, multipart: BODIES["POST /api/import/files"]({ branchId, jobId: "", rowNumber: 0, receiptId: "", statementId: "", periodId: "", teacherId: "", exportId: "", sessionId: "" }).multipart });
   expect(up.status(), await up.text()).toBe(201);
   const { jobId } = (await up.json()) as { jobId: string };
   const map = await c.api.put(`/api/import/jobs/${jobId}/mapping`, {
@@ -221,13 +237,13 @@ async function preparedJob(c: Caller, branchId: string): Promise<Target> {
   expect(rows.status(), await rows.text()).toBe(200);
   const { items } = (await rows.json()) as { items: { rowNumber: number }[] };
   expect(items.length).toBeGreaterThan(0);
-  return { branchId, jobId, rowNumber: items[0].rowNumber, receiptId: await seedReceiptId(branchId), statementId: await ensureStatementFixture(statementCenter(branchId), branchId), exportId: await seedDataExportId(statementCenter(branchId)), ...payTarget(statementCenter(branchId), branchId) };
+  return { branchId, jobId, rowNumber: items[0].rowNumber, receiptId: await seedReceiptId(branchId), statementId: await ensureStatementFixture(statementCenter(branchId), branchId), exportId: await seedDataExportId(statementCenter(branchId)), ...sessionTarget(statementCenter(branchId), branchId), ...payTarget(statementCenter(branchId), branchId) };
 }
 
 /** Whether the request names a branch itself (a body field), found by tracing a sentinel id. */
 function namesBranch(route: ApiRoute, method: Method): boolean {
   const sentinel = "00000000-0000-4000-8000-5e9714e10000";
-  const body = BODIES[`${method} ${route.pattern}`]?.({ branchId: sentinel, jobId: "", rowNumber: 0, receiptId: "", statementId: "", periodId: "", teacherId: "", exportId: "" });
+  const body = BODIES[`${method} ${route.pattern}`]?.({ branchId: sentinel, jobId: "", rowNumber: 0, receiptId: "", statementId: "", periodId: "", teacherId: "", exportId: "", sessionId: "" });
   return body !== undefined && JSON.stringify(body).includes(sentinel);
 }
 
@@ -299,6 +315,11 @@ const payTarget = (center: SeedCenter, branchId: string) => ({
   teacherId: center.records.pay.statements.find((st) => st.periodId === center.records.pay.periods[1].id && st.branchId === branchId)!.teacherId,
 });
 
+/** A seeded class session of `branchId` in the center. */
+const sessionTarget = (center: SeedCenter, branchId: string) => ({
+  sessionId: center.records.schedule.sessions.find((x) => x.branchId === branchId)!.id,
+});
+
 const B_SEEDED: Target = {
   branchId: SEED.B.branches[0].id,
   jobId: SEED.B.records.importJob.job.id,
@@ -306,6 +327,7 @@ const B_SEEDED: Target = {
   receiptId: "00000000-0000-4000-8000-000000000000",
   statementId: "00000000-0000-4000-8000-000000000000",
   exportId: "00000000-0000-4000-8000-000000000000",
+  ...sessionTarget(SEED.B, SEED.B.branches[0].id),
   ...payTarget(SEED.B, SEED.B.branches[0].id),
 };
 // Receipt ids come from the database: resolved once per worker before the tests run.
@@ -325,6 +347,7 @@ test.describe("API route discovery", () => {
     for (const pattern of Object.keys(PUBLIC_ROUTES)) expect(ROUTES.map((r) => r.pattern), `stale PUBLIC_ROUTES entry`).toContain(pattern);
     for (const pattern of Object.keys(LISTING_ROUTES)) expect(ROUTES.map((r) => r.pattern), `stale LISTING_ROUTES entry`).toContain(pattern);
     for (const pattern of Object.keys(OWNER_ONLY_ROUTES)) expect(ROUTES.map((r) => r.pattern), `stale OWNER_ONLY_ROUTES entry`).toContain(pattern);
+    for (const pattern of Object.keys(TEACHER_ONLY_ROUTES)) expect(ROUTES.map((r) => r.pattern), `stale TEACHER_ONLY_ROUTES entry`).toContain(pattern);
     for (const r of SCOPED) expect(() => urlFor(r, B_SEEDED)).not.toThrow();
     for (const key of Object.keys(BODIES)) {
       expect(CALLS.map((c) => `${c.method} ${c.route.pattern}`), `stale BODIES entry`).toContain(key);
@@ -367,7 +390,7 @@ test.describe("tenant isolation: center A's session against center B's ids", () 
       // Positive control: the same calls with A's own ids reach the handler, so the refusals
       // below come from the tenant check, not from a malformed request.
       const own = await preparedJob(ownerA, CENTER_A.branch1);
-      for (const { route, method } of CALLS) {
+      for (const { route, method } of OWNER_CALLS) {
         const res = await call(ownerA, route, method, own);
         expect(ownTargetRefused(res.status), `${method} ${route.pattern} with A's own ids: ${res.status} ${res.text}`).toBe(false);
       }
@@ -464,6 +487,34 @@ test.describe("owner-only routes: every other role is refused (issue #181 AC4)",
   }
 });
 
+// Teacher-only routes (TEACHER_ONLY_ROUTES): the e2e server runs with FEATURE_LESSON_SUMMARY off (the default), so the
+// route answers 404 not_found to everyone, unaudited, before it looks at the session. The rest (class teacher reaches
+// the handler; owner and manager 403 audited; other teacher, branch and center 404; names removed; no text logged) is
+// covered against the database in tests/db/lesson-summary.test.ts.
+test.describe("teacher-only routes: feature flag off answers 404 (issue #138)", () => {
+  for (const role of ["owner", "branch_manager", "teacher"] as const) {
+    test(`${role}: 404 not_found, nothing audited`, async ({ browser, baseURL }, info) => {
+      apiOnly(info);
+      const caller = await callerFor(browser, baseURL, CENTER_A.label, role);
+      const user = seedUser(SEED.A, role);
+      const target: Target = { ...B_SEEDED, ...sessionTarget(SEED.A, CENTER_A.branch1) };
+      try {
+        for (const { route, method } of CALLS.filter((c) => Object.hasOwn(TEACHER_ONLY_ROUTES, c.route.pattern))) {
+          const ua = auditMarker();
+          const before = await deniedEntriesTagged(SEED.A, user.id, ua);
+          const res = await call(caller, route, method, target, ua);
+          const label = `${role}: ${method} ${route.pattern} -> ${res.status} ${res.text}`;
+          expect(res.status, label).toBe(404);
+          expect(JSON.parse(res.text), label).toEqual({ error: { code: "not_found" } });
+          expect(newEntries(before, await deniedEntriesTagged(SEED.A, user.id, ua)), `${label}: not audited`).toEqual([]);
+        }
+      } finally {
+        await caller.close();
+      }
+    });
+  }
+});
+
 test.describe("branch restriction: a user of branch 1 against branch 2", () => {
   test.describe.configure({ mode: "serial" });
 
@@ -488,7 +539,7 @@ test.describe("branch restriction: a user of branch 1 against branch 2", () => {
         const res = await call(bm, route, method, inBranch1);
         expect(ownTargetRefused(res.status), `${method} ${route.pattern} in branch 1: ${res.status} ${res.text}`).toBe(false);
       }
-      for (const { route, method } of ID_CALLS.filter((c) => !BRANCH_TRIMMED_ROUTES.has(c.route.pattern) && !Object.hasOwn(OWNER_ONLY_ROUTES, c.route.pattern))) {
+      for (const { route, method } of ID_CALLS.filter((c) => !BRANCH_TRIMMED_ROUTES.has(c.route.pattern) && !Object.hasOwn(OWNER_ONLY_ROUTES, c.route.pattern) && !Object.hasOwn(TEACHER_ONLY_ROUTES, c.route.pattern))) {
         await expectRefused(bm, SEED.A, BM, route, method, inBranch2, CENTER_A.branch2);
       }
     } finally {
