@@ -585,6 +585,6 @@ writes no entry. Center staff who are not the owner get an audited 403 on the se
   approve, decline, cancel the approval, **End now** and history; the notifications; support code and screen in the audit
   log viewer). No schema change.
 - 2026-12-30: PR 8 of §13 done: the support person's screens on the admin host (find, request, my requests, open, the three
-  views, end, and the states after). No schema change. Two routes beyond §11's table: `/admin/request/[subdomain]` (the
+  views, end, and the states after). No schema change. Three routes beyond §11's table: `/admin/request/[subdomain]` (the
   form) and `/admin/requests/[id]` (where a request stands; it opens no screen of the center and writes nothing), and
   `/admin/visits/[id]/open` for the fresh code. The admin host shows times in `Asia/Ho_Chi_Minh`.

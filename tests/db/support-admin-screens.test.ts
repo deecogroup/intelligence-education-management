@@ -11,7 +11,7 @@ import {
 } from "../../src/features/support-access/admin/visits";
 import { base32Decode, base32Encode, generateTotpSecret, totpCode, totpStep } from "../../src/lib/auth/admin/totp";
 import { hashSessionToken } from "../../src/lib/auth/token";
-import { A, age, cleanUp, connect, createAdmin, decide, maintenance, NO_SUPPORT_LOGIN, ownerEnd, signIn } from "./support-access-helpers";
+import { A, age, cleanUp, connect, createAdmin, decide, entries, maintenance, NO_SUPPORT_LOGIN, ownerEnd, signIn } from "./support-access-helpers";
 import { dbTestEnv } from "./load-env";
 
 const env = dbTestEnv();
@@ -102,11 +102,13 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support: the admin screens' service 
       // Nothing of a person in anything that was returned.
       for (const u of A.users) expect(inspect(result, { depth: 6 })).not.toContain(u.email);
     }
-    const viewed = await owner.begin(async (q) => {
-      await q`select set_config('app.tenant_id', ${A.id}, true), set_config('app.actor_type', 'system', true)`;
-      return q<{ n: number }[]>`select count(*)::int as n from support_view where support_access_id = ${r.id}`;
-    });
-    expect(viewed[0]!.n).toBeLessThanOrEqual(3);
+    // One entry per screen, in the center's own records. Row security hides both tables from a plain query.
+    const views = await maintenance(owner, async (q) => (await q<{ tenant_id: string; view_code: string }[]>`
+      select tenant_id, view_code from support_view where support_access_id = ${r.id} order by view_code`).map((v) => ({ ...v })));
+    expect(views).toEqual(["delivery", "imports", "overview"].map((view_code) => ({ tenant_id: A.id, view_code })));
+    const viewed = (await entries(owner, r.id)).filter((e) => e.action === "support.viewed");
+    expect(viewed.map((e) => e.data?.view)).toEqual(["overview", "delivery", "imports"]);
+    for (const e of viewed) expect(e).toMatchObject({ tenant_id: A.id, actor_type: "platform", platform_admin_id: session.adminId });
 
     expect(await ownerEnd(app, r.id)).toBe("ok");
     const after = await readView(session, r.id, "overview", options());
