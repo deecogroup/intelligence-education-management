@@ -7,8 +7,8 @@
 //   root domain, any other path        -> 404 (center pages like /login exist only on a center)
 //   active center, APEX_ONLY_PATHS     -> 404 (product pages are not center pages)
 //   any host, /dev/*, not dev or test  -> 404 (dev-only pages, ADR 0009 §4); /dev/zalo-inbound also opens on
-//                                         staging and asks for a staff session like /staff (ADR 0027 §7)
-//   active center, /api/webhooks/zalo  -> 404 (root domain only, signature-protected, ADR 0027 §1)
+//                                         staging and asks for a staff session like /staff (ADR 0028 §7)
+//   active center, /api/webhooks/zalo  -> 404 (root domain only, signature-protected, ADR 0028 §1)
 //   active center, /staff /teacher
 //     without a staff session cookie    -> 307 to /login, or 403 if only a portal cookie is set
 //                                         (cookie presence only, no DB lookup; requireStaff()
@@ -90,7 +90,7 @@ async function proxyRequest(request: NextRequest, forward: Headers | null) {
     case "tenant": {
       const path = request.nextUrl.pathname;
       if (APEX_ONLY_PATHS.has(path)) return notFound(request);
-      // The Zalo simulator also opens on staging (ADR 0027 §7); it then needs a staff session like /staff.
+      // The Zalo simulator also opens on staging (ADR 0028 §7); it then needs a staff session like /staff.
       const simulator = isZaloSimulatorPath(path);
       if (isDevOnlyPath(path) && !isDevLike(env()) && !(simulator && env().DEPLOY_ENV === "staging")) return notFound(request);
       // A portal link (#79) whose token cannot be one of ours: 404 before anything renders, so the

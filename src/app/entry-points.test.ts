@@ -43,7 +43,7 @@ const PUBLIC_ROUTES = new Set(["api/health/route.ts", "api/health/ready/route.ts
  * Every other mutating Route Handler refuses a request without a same-origin `Origin`.
  */
 const NON_BROWSER_MUTATING_ROUTES: Record<string, string> = {
-  "api/webhooks/zalo/route.ts": "called by Zalo, not a browser: the event signature protects it (ADR 0027 §2)",
+  "api/webhooks/zalo/route.ts": "called by Zalo, not a browser: the event signature protects it (ADR 0028 §2)",
 };
 const MUTATING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -103,7 +103,7 @@ const PUBLIC_PAGES: Record<string, string> = {
   "portal/sign-in/page.tsx": "portal sign-in page (ADR 0010)",
   "design-system/page.tsx": "static component gallery, no data",
   "dev/outbox/page.tsx": "development and test only: notFound() unless isDevLike()",
-  "dev/zalo-inbound/page.tsx": "owner session, not in production: the page calls requireStaff() (ADR 0027 §7)",
+  "dev/zalo-inbound/page.tsx": "owner session, not in production: the page calls requireStaff() (ADR 0028 §7)",
   "l/[token]/page.tsx": "signed portal link landing: the token is the credential, no database call (ADR 0010 §4)",
 };
 
@@ -338,7 +338,7 @@ describe("signed portal link route (issue #79)", () => {
   });
 });
 
-describe("Zalo simulator (issue #135, ADR 0027 §7)", () => {
+describe("Zalo simulator (issue #135, ADR 0028 §7)", () => {
   const dir = path.join(APP, "dev", "zalo-inbound");
 
   it("checks the staff session, the owner and the deployment in the page and in the actions", () => {

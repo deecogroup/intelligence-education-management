@@ -22,7 +22,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   "/api/health/ready": "readiness check for an uptime monitor; returns { status } only (200 when the database answers)",
   "/api/health/worker": "worker heartbeat check; returns { status, lastHeartbeatSecondsAgo } only (503 when stale)",
   "/api/metrics": "Prometheus metrics; 404 unless METRICS_TOKEN is set, then bearer token; counters only, no tenant labels",
-  "/api/webhooks/zalo": "incoming Zalo events (issue #135, ADR 0027): signature-protected, root domain only; not found on a center",
+  "/api/webhooks/zalo": "incoming Zalo events (issue #135, ADR 0028): signature-protected, root domain only; not found on a center",
 };
 
 /** Statuses a public route may answer to an anonymous request in the e2e environment (METRICS_TOKEN unset). */

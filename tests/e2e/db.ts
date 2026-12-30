@@ -3326,13 +3326,15 @@ export async function messageStateOf(t: SeedCenter, id: string): Promise<{ statu
 /**
  * Audit log viewer fixture (issue #180): fake entries of a staff login, platform support and the system,
  * with old and new values, inserted as the APP role in the owner's context (audit_log takes inserts from
- * it). Every entry carries `entityId` (a fixed fake uuid per test project) so deleteAuditFixture can find it.
+ * it), except the platform one: no login may insert it (0185), so the owner role does, RLS lifted. Every entry carries `entityId` (a fixed fake uuid per test project) so deleteAuditFixture can find it.
  * Returns the owner and branch manager ids used.
  */
 export async function insertAuditFixture(t: SeedCenter, entityId: string, branchId: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to insert the audit log fixture (see .env.example)");
   const bm = seedUser(t, "branch_manager");
   await asOwner(t, async (tx) => {
-    const put = (o: { actor: "user" | "platform" | "system"; userId: string | null; action: string; entityType: string; branch: string | null; data: object | null; daysAgo?: number }) =>
+    const put = (o: { actor: "user" | "system"; userId: string | null; action: string; entityType: string; branch: string | null; data: object | null; daysAgo?: number }) =>
       tx.execute(sql`insert into audit_log (tenant_id, branch_id, actor_type, actor_user_id, action, entity_type, entity_id, data, occurred_at)
         values (app_current_tenant_id(), ${o.branch}, ${o.actor}, ${o.userId}, ${o.action}, ${o.entityType}, ${entityId},
                 ${o.data === null ? null : JSON.stringify(o.data)}::jsonb, now() - make_interval(days => ${o.daysAgo ?? 0}))`);
@@ -3341,8 +3343,11 @@ export async function insertAuditFixture(t: SeedCenter, entityId: string, branch
     await put({ actor: "user", userId: bm.id, action: "class_session.moved", entityType: "class_session", branch: branchId, daysAgo: 1,
       data: { previousStartsAt: "2026-12-08T03:00:00.000Z", startsAt: "2026-12-09T05:30:00.000Z", previousEndsAt: "2026-12-08T04:30:00.000Z", endsAt: "2026-12-09T07:00:00.000Z",
               previousRoomId: "a1801803-0000-4000-8000-0000000000aa", roomId: "a1801803-0000-4000-8000-0000000000bb" } });
-    await put({ actor: "platform", userId: null, action: "room.updated", entityType: "room", branch: branchId, data: null });
     await put({ actor: "system", userId: null, action: "renewal.created", entityType: "renewal", branch: branchId, data: null });
+  });
+  await withRlsLifted(ownerUrl, ["audit_log"], async (q) => {
+    await q`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id)
+            values (${t.id}, ${branchId}, 'platform', 'room.updated', 'room', ${entityId})`;
   });
 }
 
@@ -4948,7 +4953,7 @@ export async function deleteStudentFields(t: SeedCenter): Promise<void> {
 
 /**
  * Removes what the Zalo simulator spec (#135) made: its messages (no role may delete them), the parent's test link,
- * and the audit entry of linking (the 0185 rollback refuses while one exists).
+ * and the audit entry of linking (the 0186 rollback refuses while one exists).
  */
 export async function deleteSimulatorData(t: SeedCenter, input: { guardianId?: string; marker: string }): Promise<void> {
   const ownerUrl = process.env.DATABASE_OWNER_URL;

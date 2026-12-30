@@ -1,6 +1,6 @@
 "use server";
 
-// The Zalo simulator's actions (ADR 0027 §7): a signed-in owner of this center, never in production. 0007 order:
+// The Zalo simulator's actions (ADR 0028 §7): a signed-in owner of this center, never in production. 0007 order:
 // handleStaffAction, requireStaff, then the deployment, authorize and zod. A parent is read through the owner's own
 // access before anything is written for it as `system`.
 import { and, eq, isNull } from "drizzle-orm";

@@ -1,4 +1,4 @@
-# 0027 – Incoming Zalo messages
+# 0028 – Incoming Zalo messages
 
 **Status:** Proposed (architect, 2026-12-30, issue #135). Builds on ADR `0009` and `0020`. Business
 questions: `defaults.md` rows 52, 470, 471 and 472.
@@ -68,7 +68,7 @@ session and no Origin check: the signature protects it.
 ### 3. Finding the center
 
 `resolveTenantByChannelAccount(channel, accountId)` (`src/db`) calls the definer
-`app_tenant_for_channel_account` (`drizzle/0185_inbound_zalo.sql`): the active center whose
+`app_tenant_for_channel_account` (`drizzle/0186_inbound_zalo.sql`): the active center whose
 `message_channel_credential` has that OA id, whatever the login's status. The database refuses it inside a
 center's context and to every actor but `system`. Everything after runs in `withSystemActor(tenantId)`.
 

@@ -1,4 +1,4 @@
-// The signature of a Zalo webhook event (ADR 0027 §2 and §8). The rule is from memory and *unverified*: check it
+// The signature of a Zalo webhook event (ADR 0028 §2 and §8). The rule is from memory and *unverified*: check it
 // against developers.zalo.me before the webhook is switched on in production. A wrong rule fails closed (401).
 import { createHash, timingSafeEqual } from "node:crypto";
 

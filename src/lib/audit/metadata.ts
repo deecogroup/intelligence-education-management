@@ -2007,7 +2007,7 @@ export const AUDIT_METADATA_SCHEMAS = {
     mergedGuardianId: z.uuid(),
     fieldsFromMerged: z.array(z.enum(GUARDIAN_MERGE_FIELDS)).max(GUARDIAN_MERGE_FIELDS.length),
   },
-  // Incoming messages (0185, #135): counts and codes only.
+  // Incoming messages (0186, #135): counts and codes only.
   "inbound_message.list_viewed": {
     /** Messages shown on the page. */
     rows: COUNT,

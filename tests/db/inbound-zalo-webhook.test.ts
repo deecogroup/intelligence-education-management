@@ -1,4 +1,4 @@
-// The incoming Zalo webhook and storeInboundMessage (issue #135, ADR 0027) against the real database, as the APP
+// The incoming Zalo webhook and storeInboundMessage (issue #135, ADR 0028) against the real database, as the APP
 // role: signature, storing once, matching by link only, two centers kept apart, the answers and the logs. These
 // cases COMMIT rows (the route opens its own transactions). No role may delete inbound messages, so the owner lifts
 // forced row security inside the clean-up transaction, in each center's context.

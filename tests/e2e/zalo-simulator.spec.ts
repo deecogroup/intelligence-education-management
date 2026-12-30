@@ -5,7 +5,7 @@ import { deleteSimulatorData, SEED } from "./db";
 import { expectHydrated } from "./hydrated";
 import { signIn } from "./sign-in";
 
-// Issue #135, ADR 0027: the simulator of incoming Zalo messages (owner only) and the signed webhook through the
+// Issue #135, ADR 0028: the simulator of incoming Zalo messages (owner only) and the signed webhook through the
 // real server. The phone and desktop projects run at the same time on one database, so each uses its own seeded
 // parent and its own marker in the texts, and removes what it made.
 

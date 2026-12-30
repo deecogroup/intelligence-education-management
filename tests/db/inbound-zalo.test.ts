@@ -1,4 +1,4 @@
-// Incoming Zalo messages (issue #135, migration 0185, ADR 0027) as the APP role: who may read and write
+// Incoming Zalo messages (issue #135, migration 0186, ADR 0028) as the APP role: who may read and write
 // guardian_channel_link, tenant isolation, a merge moves the links, the center of an Official Account
 // id, and the rollback. Every case is rolled back.
 import { randomInt, randomUUID } from "node:crypto";
@@ -10,7 +10,7 @@ import { resolveTenantByChannelAccount } from "@/db/resolve-tenant";
 import { STAFF_ROLES } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
-import { REAPPLY_0185, ROLLBACK_0185 } from "./rollback-0185";
+import { REAPPLY_0186, ROLLBACK_0186 } from "./rollback-0186";
 
 const [A, B] = SEED_TENANTS;
 type SeedTenant = (typeof SEED_TENANTS)[number];
@@ -63,7 +63,7 @@ const links = sql`select tenant_id, external_user_id, guardian_id from guardian_
 const insert = (tenantId: string, user: string, guardianId: string) =>
   sql`insert into guardian_channel_link (tenant_id, channel, external_user_id, guardian_id) values (${tenantId}, 'zalo', ${user}, ${guardianId})`;
 
-describe("guardian_channel_link (0185)", () => {
+describe("guardian_channel_link (0186)", () => {
   it("is closed to every staff role and to signed-out contexts", () =>
     scenario(async (tx) => {
       const contexts = [...STAFF_ROLES.filter((r) => A.users.some((u) => u.role === r)).map(staff), anonymous];
@@ -123,7 +123,7 @@ describe("guardian_channel_link (0185)", () => {
     }));
 });
 
-describe("app_tenant_for_channel_account (0185)", () => {
+describe("app_tenant_for_channel_account (0186)", () => {
   it("finds the center of an Official Account, and nothing for an unknown one", async () => {
     expect(await resolveTenantByChannelAccount("zalo", oa(A), app.db)).toBe(A.id);
     expect(await resolveTenantByChannelAccount("zalo", oa(B), app.db)).toBe(B.id);
@@ -154,20 +154,20 @@ describe("app_tenant_for_channel_account (0185)", () => {
     }));
 });
 
-describe("rollback of 0185", () => {
+describe("rollback of 0186", () => {
   it("rolls back and re-applies, and refuses while an audit entry carries a new action", () =>
     scenario(async (tx) => {
       const exists = async () => (await rows<{ t: string | null; f: string | null }>(tx, sql`select to_regclass('public.guardian_channel_link')::text as t, to_regprocedure('app_tenant_for_channel_account(text, text)')::text as f`))[0];
       const before = await exists();
       expect(before.t).toBe("guardian_channel_link");
-      await tx.execute(sql.raw(ROLLBACK_0185));
+      await tx.execute(sql.raw(ROLLBACK_0186));
       expect(await exists()).toEqual({ t: null, f: null });
-      await tx.execute(sql.raw(REAPPLY_0185));
+      await tx.execute(sql.raw(REAPPLY_0186));
       expect(await exists()).toEqual(before);
       await setRequestContext(tx, system());
       await tx.execute(sql`insert into audit_log (tenant_id, actor_type, action, entity_type) values (${A.id}, 'system', 'inbound_message.reviewed', 'inbound_message')`);
-      await expect(tx.transaction((sp) => sp.execute(sql.raw(ROLLBACK_0185)))).rejects.toMatchObject({
-        cause: { message: expect.stringMatching(/before rolling back 0185/) },
+      await expect(tx.transaction((sp) => sp.execute(sql.raw(ROLLBACK_0186)))).rejects.toMatchObject({
+        cause: { message: expect.stringMatching(/before rolling back 0186/) },
       });
     }, owner.db));
 });

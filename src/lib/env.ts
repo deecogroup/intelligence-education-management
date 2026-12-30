@@ -329,7 +329,7 @@ const schema = z
     // secrets (secret store) and never logged; the key goes to the worker and `pnpm zalo:connect` only.
     ZALO_APP_ID: z.string().trim().min(1).optional(),
     ZALO_APP_SECRET: z.string().trim().min(1).optional(),
-    // Incoming Zalo events (#135, ADR 0027): the key Zalo signs them with (web app only, secret store). Unset =
+    // Incoming Zalo events (#135, ADR 0028): the key Zalo signs them with (web app only, secret store). Unset =
     // the webhook answers 404. With it, ZALO_APP_ID is required too; never give the web app the two below.
     ZALO_WEBHOOK_SECRET: z.string().trim().min(16, "ZALO_WEBHOOK_SECRET must be at least 16 characters").optional(),
     // 32 random bytes, base64: encrypts the stored provider tokens. _PREVIOUS only decrypts, during a key change.

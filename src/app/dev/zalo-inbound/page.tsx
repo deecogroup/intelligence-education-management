@@ -29,7 +29,7 @@ const MAX_MESSAGES = 10;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Simulator of incoming Zalo messages (issue #135, ADR 0027 §7): development, test and staging, for a signed-in
+ * Simulator of incoming Zalo messages (issue #135, ADR 0028 §7): development, test and staging, for a signed-in
  * owner of this center. proxy.ts answers 404 in production; this page and every action check again.
  */
 export default function ZaloSimulatorPage({ searchParams }: { searchParams: Promise<{ guardian?: string | string[] }> }) {

@@ -163,7 +163,7 @@ Unknown codes are retried rather than given up on; the worker logs the number on
 
 ## Consequences
 
-- Incoming messages are ADR `0027`; the web app then needs `ZALO_APP_ID`, but still neither the app secret nor the key.
+- Incoming messages are ADR `0028`; the web app then needs `ZALO_APP_ID`, but still neither the app secret nor the key.
 - One more secret (`CHANNEL_CREDENTIAL_KEY`) to back up apart from the database. Losing it means
   every center connects again.
 - The web app uses the same database role and could reach a row through a system context. It has no

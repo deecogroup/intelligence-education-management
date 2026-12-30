@@ -1,4 +1,4 @@
-// Incoming Zalo events (issue #135, ADR 0027): one address for every center, on the root domain only (proxy.ts).
+// Incoming Zalo events (issue #135, ADR 0028): one address for every center, on the root domain only (proxy.ts).
 // No session and no Origin check: the signature protects it. Without ZALO_WEBHOOK_SECRET the address does not exist.
 // Logs hold the event name and outcome only: never the text, the sender or the Official Account id. A database
 // error is reported without its message or stack, which can carry the query's values.

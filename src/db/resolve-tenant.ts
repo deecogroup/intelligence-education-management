@@ -51,7 +51,7 @@ export async function resolveTenantBySubdomain(
 
 /**
  * The ACTIVE center that connected this provider account (Zalo: the Official Account id), WITHOUT
- * tenant context (drizzle/0185, ADR 0027 §3): the webhook serves every center on one address. Call
+ * tenant context (drizzle/0186, ADR 0028 §3): the webhook serves every center on one address. Call
  * it only for a request whose signature was checked. Null for an unknown account and for a center
  * that is suspended or closed; callers treat them alike. Runs its own transaction as the `system`
  * actor with no tenant; the database refuses the lookup in any other context.

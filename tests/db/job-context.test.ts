@@ -1,4 +1,4 @@
-// Job and platform request context (issue #50, ADR 0006 §4, drizzle/0008): the `system` actor,
+// Job request context (issue #50, ADR 0006 §4, drizzle/0008): the `system` actor,
 // app.actor_type / app_current_actor_type(), sign-in tables closed to jobs, tenant fan-out
 // without tenant_domain, and tenant isolation for a job running in one tenant. Runs as the
 // APP role, except where a test needs the owner connection to suspend a tenant.
@@ -102,6 +102,7 @@ describe("app.actor_type and app_current_actor_type()", () => {
         ["system", owner().id, "owner"],
         ["user", "", ""],
         ["admin", "", ""],
+        ["platform", "", ""], // support is no actor (0185; platform-actor.test.ts)
       ]) {
         await tx.execute(sql`select set_config('app.actor_type', ${type}, true),
           set_config('app.user_id', ${userId}, true), set_config('app.role', ${role}, true)`);
@@ -109,7 +110,7 @@ describe("app.actor_type and app_current_actor_type()", () => {
       }
       return out;
     });
-    expect(r).toEqual([null, null, null]);
+    expect(r).toEqual([null, null, null, null]);
   });
 
   it("an anonymous actor with hand-set branch ids resolves to no actor and reads no branch rows", async () => {

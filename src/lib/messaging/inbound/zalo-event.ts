@@ -1,4 +1,4 @@
-// Reads a Zalo webhook event into the message we store (ADR 0027 §5 and §8; the event shapes are *unverified*).
+// Reads a Zalo webhook event into the message we store (ADR 0028 §5 and §8; the event shapes are *unverified*).
 // Pure: the webhook and the simulator use the same function. Only what is kept is read: no attachment or its
 // address, no profile name or picture, and the raw event is never passed on.
 

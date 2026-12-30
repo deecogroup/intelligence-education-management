@@ -5677,7 +5677,7 @@ export const messageChannelCredential = pgTable(
 );
 
 /**
- * Which parent a provider's user is (issue #135, drizzle/0185_inbound_zalo.sql, ADR 0027): the Zalo
+ * Which parent a provider's user is (issue #135, drizzle/0186_inbound_zalo.sql, ADR 0028): the Zalo
  * user id Zalo gives a person for the center's Official Account. One user is one parent; a parent
  * may have several. Found by the webhook to match an incoming message; written by the linking flow
  * (#137) and the staging simulator. Read and written by the `system` actor only: staff learn

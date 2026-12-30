@@ -305,7 +305,7 @@ describe("config.matcher", () => {
     });
   });
 
-  describe("the Zalo webhook and simulator (ADR 0027)", () => {
+  describe("the Zalo webhook and simulator (ADR 0028)", () => {
     const TOKEN = "a".repeat(43);
     const tenantSite = () => mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
     const rewritten = (res: Response) => new URL(res.headers.get("x-middleware-rewrite")!).pathname;

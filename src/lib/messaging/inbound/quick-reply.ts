@@ -1,4 +1,4 @@
-// The text a quick-reply button sends (ADR 0027 §6), read without AI:
+// The text a quick-reply button sends (ADR 0028 §6), read without AI:
 //   #iem/absence/1?student=<uuid>&from=YYYY-MM-DD&to=YYYY-MM-DD&reason=sick|family|travel|other
 // UNTRUSTED input: anyone can type it. Parsing records nothing; the reader (#136) must check the child.
 import { z } from "zod";

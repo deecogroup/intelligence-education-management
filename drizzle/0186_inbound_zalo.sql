@@ -1,5 +1,5 @@
--- Incoming Zalo messages: who a Zalo user is, and which center an Official Account is (issue #135; ADR 0027).
--- Journal idx 150 (`when` 1799760000000), tag 0185_inbound_zalo, after 0184_reserve_mail_subdomain.
+-- Incoming Zalo messages: who a Zalo user is, and which center an Official Account is (issue #135; ADR 0028).
+-- Journal idx 151 (`when` 1799840000000), tag 0186_inbound_zalo, after 0185_platform_actor_closed.
 -- inbound_message itself is 0063's, unchanged.
 --
 -- Generated part (drizzle-kit, from src/db/schema.ts):
@@ -12,7 +12,7 @@
 --   * guardian_channel_link_merged_target (0159's rule: no row may name a merged parent) and
 --     guardian_channel_link_follow_merge: a merge moves the links to the kept parent;
 --   * app_tenant_for_channel_account(): the center of an Official Account id, before any tenant context.
--- Rollback: drizzle/down/0185_inbound_zalo.sql (refuses while an audit entry carries a new action).
+-- Rollback: drizzle/down/0186_inbound_zalo.sql (refuses while an audit entry carries a new action).
 
 CREATE TABLE "guardian_channel_link" (
 	"tenant_id" uuid NOT NULL,

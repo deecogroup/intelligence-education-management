@@ -9,7 +9,7 @@ export const NOT_FOUND_PATH = "/__not-found";
 /**
  * Pages that belong to the product, not to a center: served only on the root domain and
  * "not found" on every center subdomain. `/design-system` is the internal component showcase
- * (generated sample data only, `noindex`); it never shows tenant data. `/api/webhooks/zalo` (ADR 0027) is the one
+ * (generated sample data only, `noindex`); it never shows tenant data. `/api/webhooks/zalo` (ADR 0028) is the one
  * address Zalo calls for every center.
  */
 export const APEX_ONLY_PATHS: ReadonlySet<string> = new Set(["/design-system", "/api/webhooks/zalo"]);
@@ -41,7 +41,7 @@ export function isDevOnlyPath(pathname: string): boolean {
 }
 
 /**
- * The one dev page that also opens on staging (ADR 0027 §7): the simulator of incoming Zalo messages, for a
+ * The one dev page that also opens on staging (ADR 0028 §7): the simulator of incoming Zalo messages, for a
  * signed-in owner. Not found in production.
  */
 export const ZALO_SIMULATOR_PATH = `${DEV_ONLY_PATH_PREFIX}/zalo-inbound`;

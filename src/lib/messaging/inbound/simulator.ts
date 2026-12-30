@@ -1,4 +1,4 @@
-// The simulator of incoming Zalo messages (ADR 0027 §7, /dev/zalo-inbound): Zalo-shaped events from `sim-` senders,
+// The simulator of incoming Zalo messages (ADR 0028 §7, /dev/zalo-inbound): Zalo-shaped events from `sim-` senders,
 // read by the same parser as the webhook. Server only. Not found in production.
 import { randomUUID } from "node:crypto";
 import { env } from "@/lib/env";

@@ -1,4 +1,4 @@
-// Stores an incoming message once and matches it to a parent (ADR 0027 §4 and §5): one short transaction as the
+// Stores an incoming message once and matches it to a parent (ADR 0028 §4 and §5): one short transaction as the
 // `system` actor of the center, no network call and no job. Not audited: the row is the record. No "server-only":
 // database tests import it.
 import { and, eq } from "drizzle-orm";
@@ -10,7 +10,7 @@ type Db = Parameters<typeof withSystemActor>[2];
 
 export type StoredMessage = { outcome: "stored" | "duplicate"; matched: boolean };
 
-/** What is kept of a message (ADR 0027 §5). */
+/** What is kept of a message (ADR 0028 §5). */
 export function storedFields(
   content: IncomingContent,
   matched: boolean,

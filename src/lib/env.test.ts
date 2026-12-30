@@ -253,7 +253,7 @@ describe("parseEnv", () => {
     });
   });
 
-  describe("ZALO_WEBHOOK_SECRET (#135, ADR 0027 §2)", () => {
+  describe("ZALO_WEBHOOK_SECRET (#135, ADR 0028 §2)", () => {
     const secret = "fake-webhook-secret-0001";
 
     it("needs ZALO_APP_ID and nothing else of the Zalo group", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { storedFields } from "./store";
 
-describe("storedFields (ADR 0027 §5)", () => {
+describe("storedFields (ADR 0028 §5)", () => {
   it("text: received when matched, to review when not", () => {
     expect(storedFields({ type: "text", text: "a" }, true)).toEqual({ body: "a", payload: null, status: "received" });
     expect(storedFields({ type: "text", text: "a" }, false)).toEqual({ body: "a", payload: null, status: "needs_review" });
