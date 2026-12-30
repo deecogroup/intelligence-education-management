@@ -13,6 +13,7 @@ import { staffMessagePayload } from "@/lib/messaging/queue/queues";
 import { deliverStaffMessage } from "@/lib/messaging/staff-message/deliver";
 import { enqueueOwnerWeeklySummaries } from "@/lib/messaging/staff-message/enqueue";
 import type { StaffJobSender } from "@/lib/messaging/staff-message/jobs";
+import { buildOwnerWeeklySummary } from "@/features/weekly-summary/service";
 import { weeklySummaryInTx, renderWeeklySummaryEmail } from "../../src/jobs/weekly-summary";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -221,6 +222,9 @@ describe("delivery of the weekly summary", () => {
     ]);
     expect(names.length).toBeGreaterThan(10);
     for (const t of [A, B]) {
+      // One email per owner of the center: an empty outbox (delivery failed) must not pass.
+      const owners = t.users.filter((u) => u.role === "owner").length;
+      expect(readEmailOutbox(t.id)).toHaveLength(owners);
       for (const mail of readEmailOutbox(t.id)) {
         for (const name of names) {
           expect(mail.text.includes(name), `a name is in the email of ${t.name}`).toBe(false);
@@ -228,5 +232,20 @@ describe("delivery of the weekly summary", () => {
         }
       }
     }
+  });
+});
+
+describe("discount approvals in the email follow FEATURE_MANUAL_DISCOUNTS (ADR 0023 section 4)", () => {
+  it("counts discounts as 0 while the flag is off, and as the database says while it is on", async () => {
+    const out = await scenario(async (tx) => {
+      const p = { tenantId: A.id, centerName: A.name, weekStart: lastMonday() };
+      const on = await buildOwnerWeeklySummary(tx, p, { discountsEnabled: true });
+      const off = await buildOwnerWeeklySummary(tx, p, { discountsEnabled: false });
+      return { on: on.approvals!, off: off.approvals! };
+    });
+    expect(out.on.byType.discount).toBeGreaterThan(0);
+    expect(out.off.byType.discount).toBe(0);
+    expect(out.off.total).toBe(out.on.total - out.on.byType.discount);
+    expect({ ...out.off.byType, discount: out.on.byType.discount }).toEqual(out.on.byType);
   });
 });

@@ -220,9 +220,9 @@ describe("app_owner_weekly_summary_measures", () => {
     expect(Object.entries(seen).filter(([, n]) => n === 0)).toEqual([]);
   });
 
-  it("approvals equal the owner's inbox by type; overdue equals the alert measures; the other center is not counted", async () => {
+  it("approvals equal the owner's inbox by type, with manual discounts on and off; overdue equals the alert measures; the other center is not counted", async () => {
     for (const t of [A, B]) {
-      const { got, inbox, overdue } = await scenario(async (tx, as) => {
+      const { got, inbox, inboxOff, overdue } = await scenario(async (tx, as) => {
         await as(system(t));
         const [w] = await weeks(tx, 1);
         const got = await measure(tx, w);
@@ -230,9 +230,13 @@ describe("app_owner_weekly_summary_measures", () => {
         const o = staff("owner", t);
         await as(o);
         const list = await listOwnerApprovals({ tx, discountsEnabled: true }, o, {});
-        if (!list.ok) throw new Error("inbox refused");
-        return { got, inbox: list.data.counts, overdue: od };
+        const listOff = await listOwnerApprovals({ tx, discountsEnabled: false }, o, {});
+        if (!list.ok || !listOff.ok) throw new Error("inbox refused");
+        return { got, inbox: list.data.counts, inboxOff: listOff.data.counts, overdue: od };
       });
+      // Flag off: the inbox shows no discount; the email service zeroes that figure (see weekly-summary-job.test.ts).
+      expect(inboxOff.discount).toBe(0);
+      expect({ ...inboxOff, discount: got.approvals_discount }).toEqual(inbox);
       expect({
         discount: got.approvals_discount,
         refund: got.approvals_refund,

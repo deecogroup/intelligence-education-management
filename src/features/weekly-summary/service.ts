@@ -68,6 +68,8 @@ function addDays(date: string, days: number): string {
 export async function buildOwnerWeeklySummary(
   tx: Tx,
   p: { tenantId: string; centerName: string; weekStart: string },
+  /** Whether discount requests are in (FEATURE_MANUAL_DISCOUNTS); read from the environment when omitted. */
+  deps: { discountsEnabled?: boolean } = {},
 ): Promise<OwnerWeeklySummary> {
   const origin = await readPortalOrigin(tx, env().APP_ROOT_DOMAIN);
   // No subdomain: nothing to link to (an unexpected state; the delivery records an attempt and retries).
@@ -96,7 +98,8 @@ export async function buildOwnerWeeklySummary(
   let approvals: OwnerWeeklySummary["approvals"] = null;
   if (env().FEATURE_OWNER_APPROVALS === "on") {
     const byType: Record<OwnerApprovalType, number> = {
-      discount: m.approvals_discount,
+      // The owner's inbox leaves discount requests out while FEATURE_MANUAL_DISCOUNTS is off; the email matches it (ADR 0023 §4).
+      discount: (deps.discountsEnabled ?? env().FEATURE_MANUAL_DISCOUNTS === "on") ? m.approvals_discount : 0,
       refund: m.approvals_refund,
       commission_statement: m.approvals_commission_statement,
       pay_statement: m.approvals_pay_statement,

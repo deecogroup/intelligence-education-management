@@ -10,9 +10,10 @@ import { contentLoaded } from "./loaded";
 // (both projects run every test). FEATURE_WEEKLY_SUMMARY is on in playwright.config.ts for the e2e server only; the default
 // everywhere else stays off.
 // - Owner: changes the day and time, turns the summary off and on, saves; the values survive a reload.
-// - Branch manager, accountant, HR, sales, teacher: 403 (and audited), no controls.
+// - Branch manager, accountant, sales, teacher: 403 (and audited), no controls.
 // - Flag off: the screen is not found. That needs a server started without the flag, so it runs only when
-//   E2E_WEEKLY_SUMMARY_OFF_URL points at one (CI starts a second server for it); otherwise it is skipped.
+//   E2E_WEEKLY_SUMMARY_OFF_URL points at one (CI does not start it, so it is skipped there; run it by hand). The flag-off
+//   behaviour of the renderer is covered by src/jobs/weekly-summary.test.ts.
 // The email itself (no student names, one per owner per week) is covered by tests/db and src/features/weekly-summary unit tests:
 // the fake email outbox lives in the web server's memory and the job runs in the worker, so a browser test cannot read it.
 // The settings are tenant-wide and the phone and desktop projects run in parallel, so tests that change them take an
