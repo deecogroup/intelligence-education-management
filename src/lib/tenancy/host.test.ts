@@ -89,3 +89,19 @@ describe("parseTenantHost", () => {
     expect(parseTenantHost(host, PROD)).toEqual({ kind: "none", reason: "missing" });
   });
 });
+
+describe("the admin host (ADR 0027 §4)", () => {
+  it("is not found unless the instance serves it", () => {
+    expect(parseTenantHost("admin.example.com", "example.com")).toEqual({ kind: "none", reason: "reserved" });
+    expect(parseTenantHost("admin.example.com", "example.com", { admin: true })).toEqual({ kind: "admin" });
+    expect(parseTenantHost("ADMIN.localhost:3000.", "localhost:3000", { admin: true })).toEqual({ kind: "none", reason: "foreign" });
+    expect(parseTenantHost("Admin.localhost:3000", "localhost:3000", { admin: true })).toEqual({ kind: "admin" });
+  });
+
+  it("changes nothing for the other names", () => {
+    for (const host of ["www.example.com", "api.example.com", "a.admin.example.com", "admin.other.com"]) {
+      expect(parseTenantHost(host, "example.com", { admin: true }).kind, host).toBe("none");
+    }
+    expect(parseTenantHost("mau-a.example.com", "example.com", { admin: true })).toEqual({ kind: "tenant", subdomain: "mau-a" });
+  });
+});

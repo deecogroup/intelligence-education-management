@@ -35,4 +35,15 @@ describe("request-context lint guard", () => {
     expect(await ruleIds(code, "src/lib/probe.ts")).toContain("no-restricted-imports");
     expect(await ruleIds(code, "src/jobs/probe.ts")).not.toContain("no-restricted-imports");
   });
+
+  it("keeps @/db/support for the admin side of support access", async () => {
+    for (const source of ["@/db/support", "@/db/support-pool"]) {
+      const code = `import * as s from "${source}";\nexport const f = s;\n`;
+      for (const file of ["src/lib/probe.ts", "src/jobs/probe.ts", "src/app/admin/probe.ts", "src/features/support-access/center/probe.ts"]) {
+        expect(await ruleIds(code, file), `${source} ${file}`).toContain("no-restricted-imports");
+      }
+    }
+    const code = 'import { adminSignInBegin } from "@/db/support";\nexport const f = adminSignInBegin;\n';
+    expect(await ruleIds(code, "src/features/support-access/admin/probe.ts")).not.toContain("no-restricted-imports");
+  });
 }, 60_000);

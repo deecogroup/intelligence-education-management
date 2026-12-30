@@ -3,6 +3,10 @@
 // reaches it from a seed page (or add its path to `seeds`) and that it is not in `EXCLUDE`.
 // Everything captured is generated, obviously fake seed data.
 
+// Not captured: the platform support host admin.<domain>/admin/** (#185, ADR 0027). It is not a center's screen, has
+// its own login with a second factor, and no account exists outside development and test. The approved design pages
+// are /design/185/*; screenshots of the built screens are on the PRs.
+//
 export type Role = "owner" | "teacher" | "parent";
 
 export type RoleRoutes = {

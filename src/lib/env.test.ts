@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEV_EMAIL_HMAC_KEY, DEV_OTP_HMAC_KEY, DEV_ROOT_DOMAIN, parseEnv } from "./env";
+import { DEV_ADMIN_HMAC_KEY, DEV_EMAIL_HMAC_KEY, DEV_OTP_HMAC_KEY, DEV_ROOT_DOMAIN, parseEnv } from "./env";
 
 const HMAC_KEY = "test-only-hmac-key-0123456789abcdef";
 
@@ -425,5 +425,40 @@ describe("parseEnv", () => {
       expect(() => parseEnv({ METRICS_TOKEN: "short" })).toThrow(/32/);
       expect(parseEnv({ METRICS_TOKEN: "x".repeat(32) }).METRICS_TOKEN).toHaveLength(32);
     });
+  });
+});
+
+describe("platform support access settings (#185, ADR 0027 §9)", () => {
+  const TOTP = Buffer.alloc(32, 7).toString("base64");
+  const admin = {
+    FEATURE_SUPPORT_ACCESS: "on",
+    ADMIN_HOST: "on",
+    DATABASE_SUPPORT_URL: "postgres://iem_support:x@localhost:5432/iem",
+    ADMIN_TOTP_KEY: TOTP,
+    DEPLOY_ENV: "test",
+  };
+
+  it("is off by default, and development and test have a built-in HMAC key", () => {
+    const e = parseEnv({ DEPLOY_ENV: "test" });
+    expect([e.FEATURE_SUPPORT_ACCESS, e.ADMIN_HOST]).toEqual(["off", "off"]);
+    expect(parseEnv(admin).ADMIN_HMAC_KEY).toHaveLength(DEV_ADMIN_HMAC_KEY.length);
+  });
+
+  it("refuses ADMIN_HOST=on without the flag or a secret", () => {
+    expect(() => parseEnv({ ...admin, FEATURE_SUPPORT_ACCESS: "off" })).toThrow(/FEATURE_SUPPORT_ACCESS/);
+    for (const name of ["DATABASE_SUPPORT_URL", "ADMIN_TOTP_KEY"]) expect(() => parseEnv({ ...admin, [name]: undefined }), name).toThrow(name);
+    expect(() => parseEnv({ ...admin, ADMIN_TOTP_KEY: "short" })).toThrow(/ADMIN_TOTP_KEY/);
+    expect(() => parseEnv({ ...admin, ADMIN_HMAC_KEY: "short" })).toThrow(/ADMIN_HMAC_KEY/);
+  });
+
+  it("on staging and production needs the HMAC key and the client's address", () => {
+    const real = { ...admin, DEPLOY_ENV: "staging", APP_ROOT_DOMAIN: "example.com", ADMIN_HMAC_KEY: "a".repeat(32), TRUSTED_PROXY_HOPS: "1" };
+    expect(parseEnv(real).ADMIN_HOST).toBe("on");
+    for (const DEPLOY_ENV of ["staging", "production"]) {
+      expect(() => parseEnv({ ...real, DEPLOY_ENV, ADMIN_HMAC_KEY: undefined })).toThrow(/ADMIN_HMAC_KEY/);
+      expect(() => parseEnv({ ...real, DEPLOY_ENV, TRUSTED_PROXY_HOPS: "0" })).toThrow(/TRUSTED_PROXY_HOPS/);
+      expect(() => parseEnv({ ...real, DEPLOY_ENV, ADMIN_HMAC_KEY: DEV_ADMIN_HMAC_KEY })).toThrow(/ADMIN_HMAC_KEY/);
+      expect(() => parseEnv({ ...real, DEPLOY_ENV, AUTH_EMAIL_HMAC_KEY: real.ADMIN_HMAC_KEY })).toThrow(/ADMIN_HMAC_KEY/);
+    }
   });
 });

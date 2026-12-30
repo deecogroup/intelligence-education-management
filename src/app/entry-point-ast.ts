@@ -29,11 +29,14 @@ export function parse(source: string, fileName = "file.tsx"): ts.SourceFile {
 /** Where each check may be imported from (alias paths, without extension or /index). */
 const AUTH = ["@/lib/auth", "@/lib/auth/current"];
 const PORTAL = ["@/lib/auth/portal", "@/lib/auth/portal/current"];
+const ADMIN = ["@/lib/auth/admin/require"];
 const PERMISSIONS = ["@/lib/permissions", "@/lib/permissions/entry"];
 export const CHECK_MODULES: Record<string, readonly string[]> = {
   requireStaff: AUTH,
   requireStaffRoute: AUTH,
   requirePortal: PORTAL,
+  requireAdmin: ADMIN,
+  requireAdminHost: ADMIN,
 };
 /** Wrappers whose callback body counts as the handler body. */
 export const WRAPPER_MODULES: Record<string, readonly string[]> = {

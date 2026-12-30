@@ -2,6 +2,8 @@ import { eq, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "./client";
 import { contextSettings, type RequestContext, type SystemContext } from "./context";
 import { branch, tenant } from "./schema";
+import { isDatabaseError, supportDbError } from "./support-error";
+import { SUPPORT_STATEMENT_TIMEOUT_MS, getSupportDb } from "./support-pool";
 
 /**
  * Set the request context (app.tenant_id, app.actor_type, app.user_id, app.role,
@@ -11,6 +13,19 @@ import { branch, tenant } from "./schema";
  */
 export async function setRequestContext(tx: Tx, ctx: RequestContext): Promise<void> {
   const s = contextSettings(ctx);
+  if (ctx.actorType === "platform") {
+    await tx.execute(sql`select
+        set_config('app.tenant_id', ${s["app.tenant_id"]}, true),
+        set_config('app.actor_type', ${s["app.actor_type"]}, true),
+        set_config('app.user_id', '', true),
+        set_config('app.role', '', true),
+        set_config('app.branch_ids', '', true),
+        set_config('app.platform_admin_id', ${s["app.platform_admin_id"]}, true),
+        set_config('app.support_access_id', ${s["app.support_access_id"]}, true),
+        set_config('app.support_view_id', ${s["app.support_view_id"]}, true),
+        set_config('app.admin_session_hash', ${s["app.admin_session_hash"]}, true)`);
+    return;
+  }
   await tx.execute(sql`select
       set_config('app.tenant_id', ${s["app.tenant_id"]}, true),
       set_config('app.actor_type', ${s["app.actor_type"]}, true),
@@ -29,14 +44,35 @@ export async function setRequestContext(tx: Tx, ctx: RequestContext): Promise<vo
 export async function withTenant<T>(
   ctx: RequestContext,
   fn: (tx: Tx) => Promise<T>,
-  db: Db = getDb(),
+  db?: Db,
 ): Promise<T> {
   // Validate before opening a transaction: a malformed context never reaches the database.
   contextSettings(ctx);
-  return db.transaction(async (tx) => {
+  // Support staff (ADR 0027 §6): always the support login, READ ONLY, with a statement timeout.
+  // A database error is rethrown without its parameters (support-error.ts); `fn`'s own errors pass.
+  if (ctx.actorType === "platform") {
+    try {
+      return await (db ?? getSupportDb()).transaction(
+        async (tx) => {
+          await tx.execute(sql.raw(`set local statement_timeout = ${SUPPORT_STATEMENT_TIMEOUT_MS}`));
+          await setRequestContext(tx, ctx);
+          return fn(tx);
+        },
+        { isolationLevel: "read committed", accessMode: "read only" },
+      );
+    } catch (error) {
+      throw isDatabaseError(error) ? supportDbError("withTenant", error) : error;
+    }
+  }
+  return (db ?? getDb()).transaction(async (tx) => {
     await setRequestContext(tx, ctx);
     return fn(tx);
   });
+}
+
+/** A snapshot is older than the owner's "End now" and would keep reading (ADR 0027 §6). */
+function refusePlatform(ctx: RequestContext): void {
+  if (ctx.actorType === "platform") throw new Error("a platform support context only runs in withTenant()");
 }
 
 /**
@@ -50,6 +86,7 @@ export async function withTenantSnapshot<T>(
   fn: (tx: Tx) => Promise<T>,
   db: Db = getDb(),
 ): Promise<T> {
+  refusePlatform(ctx);
   contextSettings(ctx);
   return db.transaction(
     async (tx) => {
@@ -72,6 +109,7 @@ export async function withTenantSnapshotWrite<T>(
   fn: (tx: Tx) => Promise<T>,
   db: Db = getDb(),
 ): Promise<T> {
+  refusePlatform(ctx);
   contextSettings(ctx);
   return db.transaction(
     async (tx) => {

@@ -17,6 +17,9 @@ import { callsAny, exportedValues, fileCallsCheck, hasUseServerDirective, inline
 // - Every exported action of every "use server" file under src calls requireStaff(); under
 //   src/app/portal it calls requirePortal(). The exceptions are listed in PUBLIC_ACTIONS, each
 //   with its reason (sign-in, sign-out, a dev-only tool, the signed portal link).
+// - Under src/app/admin (the platform support host, ADR 0027) every action and page calls
+//   requireAdmin(), which checks the host and the admin session; the public ones (sign-in, setup)
+//   are listed and call requireAdminHost(), so they are "not found" on every other host.
 // - Every exported handler of every route.ts anywhere under src/app calls requireStaffRoute() (401
 //   instead of a redirect), except the public endpoints listed in PUBLIC_ROUTES.
 // - Every page.tsx anywhere under src/app is either listed in PUBLIC_PAGES with a reason, or calls
@@ -54,6 +57,8 @@ const MUTATING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "
  */
 const PUBLIC_ACTIONS: Record<string, string> = {
   "lib/auth/actions.ts#signIn": "staff sign-in: password check, per-IP and per-email throttle (ADR 0004)",
+  "app/admin/sign-in/actions.ts#adminSignIn": "support sign-in: admin host only, password and code, attempts counted per email and IP (ADR 0027 §3)",
+  "app/admin/setup/[token]/actions.ts#completeAdminSetup": "support account setup: admin host only, the one-time link's token is the credential (ADR 0027 §2)",
   "lib/auth/actions.ts#signOut": "ends the caller's own session, whatever it is",
   "app/login/forgot/actions.ts#requestPasswordResetAction": "staff password reset request: same answer for every email, throttled (ADR 0004 §9, #179)",
   "app/login/reset/[token]/actions.ts#resetPasswordAction": "sets the password with a reset link: the token is the credential, single use (ADR 0004 §9, #179)",
@@ -81,6 +86,8 @@ const isSource = (f: string) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) &&
 const STAFF_CHECKS: ReadonlySet<string> = new Set(["requireStaff"]);
 const PORTAL_CHECKS: ReadonlySet<string> = new Set(["requirePortal"]);
 const ROUTE_CHECKS: ReadonlySet<string> = new Set(["requireStaffRoute"]);
+const ADMIN_CHECKS: ReadonlySet<string> = new Set(["requireAdmin"]);
+const ADMIN_HOST_CHECKS: ReadonlySet<string> = new Set(["requireAdminHost"]);
 
 const actionFiles = walk(SRC).filter((f) => isSource(f) && hasUseServerDirective(read(f)));
 const actions = actionFiles.flatMap((file) =>
@@ -101,6 +108,8 @@ const PUBLIC_PAGES: Record<string, string> = {
   "login/reset/[token]/page.tsx": "staff password reset landing: the token is the credential; GET only reads the link's state (ADR 0004 §9)",
   "login/invite/[token]/page.tsx": "staff invitation landing: the token is the credential; GET only reads the link's state (ADR 0004 §10)",
   "portal/sign-in/page.tsx": "portal sign-in page (ADR 0010)",
+  "admin/sign-in/page.tsx": "support sign-in page: admin host only (requireAdminHost())",
+  "admin/setup/[token]/page.tsx": "support account setup: admin host only, the link's token is the credential; GET changes nothing",
   "zalo/page.tsx": "page of a Zalo link code (ADR 0029): the code is behind `#` and never reaches the server; it names no parent or child",
   "design-system/page.tsx": "static component gallery, no data",
   "dev/outbox/page.tsx": "development and test only: notFound() unless isDevLike()",
@@ -114,7 +123,8 @@ const allPages = walk(APP)
 const area = (p: string) => p.split("/")[0];
 const staffPages = allPages.filter((p) => !(p in PUBLIC_PAGES) && STAFF_AREAS.includes(area(p)));
 const portalPages = allPages.filter((p) => !(p in PUBLIC_PAGES) && area(p) === "portal" && !PORTAL_PUBLIC.test(p));
-const unclassifiedPages = allPages.filter((p) => !(p in PUBLIC_PAGES) && !STAFF_AREAS.includes(area(p)) && area(p) !== "portal");
+const adminPages = allPages.filter((p) => !(p in PUBLIC_PAGES) && area(p) === "admin");
+const unclassifiedPages = allPages.filter((p) => !(p in PUBLIC_PAGES) && !STAFF_AREAS.includes(area(p)) && !["portal", "admin"].includes(area(p)));
 
 const linkFiles = walk(path.join(APP, "l"));
 
@@ -435,7 +445,8 @@ describe("Server Actions check the session themselves", () => {
     const sf = read(a.file);
     const entry = exportedValues(sf).find((e) => e.name === a.name);
     expect(entry?.fn, `${a.id} must be a function declared in this file`).toBeTruthy();
-    const checks = relApp(a.file).startsWith("portal/") ? PORTAL_CHECKS : STAFF_CHECKS;
+    const rel = relApp(a.file);
+    const checks = rel.startsWith("portal/") ? PORTAL_CHECKS : rel.startsWith("admin/") ? ADMIN_CHECKS : STAFF_CHECKS;
     expect(callsAny(sf, entry?.fn as NonNullable<typeof entry>["fn"] & object, checks), `${a.id} must call ${[...checks].join("/")}()`).toBe(true);
   });
 
@@ -458,6 +469,45 @@ describe("Server Actions check the session themselves", () => {
 
   it("public actions are only the ones listed with a reason", () => {
     for (const id of publicActionIds) expect(PUBLIC_ACTIONS[id].length, id).toBeGreaterThan(10);
+  });
+});
+
+describe("platform support host (issue #185, ADR 0027)", () => {
+  const dir = path.join(APP, "admin");
+  const files = walk(dir).filter(isSource);
+  const publicActions = ["sign-in/actions.ts", "setup/[token]/actions.ts"];
+
+  it("finds the pages and actions", () => {
+    expect(files.map(relApp)).toEqual(expect.arrayContaining(["admin/page.tsx", "admin/actions.ts", ...publicActions.map((f) => `admin/${f}`)]));
+    expect(adminPages).toContain("admin/page.tsx");
+  });
+
+  it("public actions check the host first and the Origin", () => {
+    for (const f of publicActions) {
+      const sf = read(path.join(dir, f));
+      for (const e of exportedValues(sf)) expect(callsAny(sf, e.fn as ts.Node, ADMIN_HOST_CHECKS), `${f}#${e.name}`).toBe(true);
+      expect(code(path.join(dir, f)), f).toMatch(/isSameOriginRequest\(/);
+    }
+  });
+
+  it("public pages check the host", () => {
+    for (const p of ["sign-in/page.tsx", "setup/[token]/page.tsx"]) expect(fileCallsCheck(read(path.join(dir, p)), ADMIN_HOST_CHECKS), p).toBe(true);
+  });
+
+  it("never touches center sessions, and center code never reads the admin cookie", () => {
+    for (const f of files) expect(code(f), relApp(f)).not.toMatch(/\b(requireStaff|requirePortal|requireStaffRoute|getSession)\b/);
+    const adminOnly = /^(app\/admin|lib\/auth\/admin|features\/support-access\/admin)\/|^proxy\.ts$/;
+    const readers = walk(SRC)
+      .filter((f) => isSource(f) && !adminOnly.test(relSrc(f)))
+      .filter((f) => /readAdminCookie|adminCookieOptions|iem_admin_session/.test(code(f)));
+    expect(readers.map(relSrc)).toEqual([]);
+  });
+
+  it("uses no cache and logs nothing it was given", () => {
+    for (const f of [...files, ...walk(path.join(SRC, "features", "support-access", "admin")).filter(isSource)]) {
+      expect(code(f), relSrc(f)).not.toMatch(/use cache/);
+      for (const c of code(f).match(/console\.\w+\([^)]*\)/g) ?? []) expect(c, relSrc(f)).toMatch(/^console\.\w+\("[^"$]*"\)$/);
+    }
   });
 });
 
@@ -527,6 +577,10 @@ describe("pages check the session themselves", () => {
   it("finds the pages", () => {
     expect(staffPages.length).toBeGreaterThanOrEqual(5);
     expect(portalPages.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it.each(adminPages)("%s calls requireAdmin()", (file) => {
+    expect(fileCallsCheck(read(path.join(APP, file)), ADMIN_CHECKS)).toBe(true);
   });
 
   it("every page outside staff/, teacher/ and portal/ is listed as public with a reason", () => {

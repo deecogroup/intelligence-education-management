@@ -1,5 +1,5 @@
 // Second factor of the platform admin login (ADR 0027 §3): TOTP, RFC 6238 with HMAC-SHA-1,
-// 6 digits, 30-second steps, at most one step of clock drift either way. Nothing calls this yet.
+// 6 digits, 30-second steps, at most one step of clock drift either way.
 // Secrets and codes are never logged.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 

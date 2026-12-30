@@ -38,7 +38,8 @@ test("unknown subdomain shows the Vietnamese not-found page with 404", async ({ 
 
 for (const reserved of ["www", "app", "admin", "api", "mail"]) {
   test(`reserved subdomain ${reserved} is not found`, async ({ page, baseURL }) => {
-    await expectNotFound(page, centerUrl(baseURL, reserved));
+    // `admin` is the platform support host where an instance serves it (ADR 0027): center pages do not exist there.
+    await expectNotFound(page, centerUrl(baseURL, reserved, reserved === "admin" ? "/login" : "/"));
   });
 }
 

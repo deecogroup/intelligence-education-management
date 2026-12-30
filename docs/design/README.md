@@ -109,6 +109,73 @@ Colors per center, buttons, forms, status badges, table, dialog, toast, empty an
 </tr>
 </table>
 
+## Platform support host (#185)
+
+`admin.<domain>`, for platform support staff only, behind `FEATURE_SUPPORT_ACCESS`. Not part of the clickable demo or `capture-screens.mts`: these are copies of captures from a local end-to-end run with fake accounts (the setup keys shown belong to throwaway test accounts).
+
+**Sign-in: email, password and code in one form.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-sign-in-desktop.png" width="640" alt="Support sign-in at 1280 px"></td>
+<td valign="top"><img src="screens/support-sign-in-phone.png" width="240" alt="Support sign-in at 375 px"></td>
+</tr>
+</table>
+
+**One answer for every failed sign-in.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-sign-in-error-desktop.png" width="640" alt="Support sign-in error at 1280 px"></td>
+<td valign="top"><img src="screens/support-sign-in-error-phone.png" width="240" alt="Support sign-in error at 375 px"></td>
+</tr>
+</table>
+
+**Too many attempts.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-sign-in-locked-desktop.png" width="640" alt="Support sign-in, too many attempts at 1280 px"></td>
+<td valign="top"><img src="screens/support-sign-in-locked-phone.png" width="240" alt="Support sign-in, too many attempts at 375 px"></td>
+</tr>
+</table>
+
+**First-time setup from the one-time link.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-setup-desktop.png" width="640" alt="Support account setup at 1280 px"></td>
+<td valign="top"><img src="screens/support-setup-phone.png" width="240" alt="Support account setup at 375 px"></td>
+</tr>
+</table>
+
+**Setup with a wrong code: the same key stays.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-setup-code-error-desktop.png" width="640" alt="Support setup, wrong code at 1280 px"></td>
+<td valign="top"><img src="screens/support-setup-code-error-phone.png" width="240" alt="Support setup, wrong code at 375 px"></td>
+</tr>
+</table>
+
+**A used or expired setup link.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-setup-expired-desktop.png" width="640" alt="Support setup, expired link at 1280 px"></td>
+<td valign="top"><img src="screens/support-setup-expired-phone.png" width="240" alt="Support setup, expired link at 375 px"></td>
+</tr>
+</table>
+
+**Home page after sign-in.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/support-home-desktop.png" width="640" alt="Support home page at 1280 px"></td>
+<td valign="top"><img src="screens/support-home-phone.png" width="240" alt="Support home page at 375 px"></td>
+</tr>
+</table>
+
 ## Staff (office), desktop first
 
 Sidebar navigation, branch switcher with "All branches", user menu. On a phone the sidebar becomes a menu.

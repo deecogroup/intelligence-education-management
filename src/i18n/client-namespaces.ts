@@ -20,6 +20,7 @@ type Catalogue = typeof import("../../messages/vi.json");
 // `satisfies`: a namespace that is not in the catalogue is a type error, and the keys stay literal.
 export const CLIENT_NAMESPACES = {
   "": ["ui"],
+  "admin": ["supportAdmin"],
   "design-system": ["designSystem"],
   "dev": ["devOutbox", "devZaloInbound"],
   "l": ["portalLink", "portalSignIn"],
