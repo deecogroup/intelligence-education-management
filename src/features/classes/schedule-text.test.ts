@@ -12,10 +12,26 @@ const reason = (text: string) => {
 };
 
 describe("parseScheduleText", () => {
-  it("refuses a dash between days (list or range is unknown), keeping unambiguous forms", () => {
-    for (const t of ["T2-T4 18:00-19:30", "T2 - T6 18:00-19:30", "T2-T4-T6 18:00-19:30", "T2-4 18:00-19:30", "Thứ hai - Thứ tư 18.30-20.00", "18:00-19:30 T2-T4"]) expect(reason(t)).toBe("dayRange");
+  it("reads a dash between days as a range, first to last inclusive", () => {
+    const mf = ["1 18:00-19:30", "2 18:00-19:30", "3 18:00-19:30", "4 18:00-19:30", "5 18:00-19:30"];
+    for (const t of ["T2-T6 18:00-19:30", "T2 - T6 18:00-19:30", "Thứ hai - Thứ sáu 18:00-19:30", "T2 đến T6 18:00-19:30", "T2 -> T6 18:00-19:30", "T2→T6 18:00-19:30", "18:00-19:30 T2-T6", "T2–T6 18h-19h30"]) {
+      expect(slots(t)).toEqual(mf);
+    }
+    expect(slots("T2-T4 18:00-19:30")).toEqual(["1 18:00-19:30", "2 18:00-19:30", "3 18:00-19:30"]);
+    expect(slots("T2-4 18:00-19:30")).toEqual(["1 18:00-19:30", "2 18:00-19:30", "3 18:00-19:30"]);
+  });
+  it("reads ranges mixed with lists", () => {
+    const want = ["1 18:00-19:30", "2 18:00-19:30", "3 18:00-19:30", "6 18:00-19:30"];
+    expect(slots("T2-T4, T7 18:00-19:30")).toEqual(want);
+    expect(slots("T2-T4 18:00-19:30;T7 18:00-19:30")).toEqual(want);
+    expect(slots("T7, T2-T4 18:00-19:30")).toEqual(want);
+  });
+  it("keeps lists as lists and refuses unclear ranges", () => {
     expect(slots("T2, T4 18:00-19:30")).toEqual(["1 18:00-19:30", "3 18:00-19:30"]);
     expect(slots("T2 18:00-19:30; T4 18:00-19:30")).toEqual(["1 18:00-19:30", "3 18:00-19:30"]);
+    for (const t of ["T6-T2 18:00-19:30", "T7-T2 18:00-19:30", "CN-T2 18:00-19:30", "T4-T4 18:00-19:30", "T2-T4-T6 18:00-19:30", "T2 đến T4 đến T6 18:00-19:30", "T246-T7 18:00-19:30", "T2, - T4 18:00-19:30"]) {
+      expect(reason(t)).toBe("dayRange");
+    }
   });
   it("reads day forms", () => {
     expect(slots("Thứ 3, Thứ 5 17h30-19h")).toEqual(["2 17:30-19:00", "4 17:30-19:00"]);
@@ -41,8 +57,6 @@ describe("parseScheduleText", () => {
     expect(reason("18:00-19:30")).toBe("noDay");
     expect(reason("T2")).toBe("noTime");
     expect(reason("T2 18:00")).toBe("noEndTime");
-    expect(reason("T2 đến T6 18:00-19:30")).toBe("dayRange");
-    expect(reason("T2 -> T6 18:00-19:30")).toBe("dayRange");
     expect(reason("T2 18:00-19:30 phòng A")).toBe("leftover");
     expect(reason("T2 25:00-26:00")).toBe("leftover");
     expect(reason("T2 19:30-18:00")).toBe("invalidSlots");

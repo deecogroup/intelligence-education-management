@@ -46,7 +46,7 @@ const COPY = {
   cTitle: "Kiểm tra file lớp học",
   unreadable: "Không đọc được lịch học",
   inFile: "Trong file",
-  unreadableWhy: "Cách ghi như “T2-T4” hay “T2 đến T6” chưa rõ là từng ngày hay cả khoảng ngày, nên hệ thống không tự đoán. Hãy nhập các buổi trong tuần, hoặc bỏ qua lớp này, hoặc sửa file rồi tải lại.",
+  unreadableWhy: "Khoảng ngày viết ngược hoặc chưa rõ (ví dụ “T6-T2” hay “T2-T4-T6”) nên hệ thống không tự đoán. Khoảng ngày cần đi từ ngày đầu đến ngày cuối, như “T2-T6” (thứ hai đến thứ sáu). Hãy nhập các buổi trong tuần, hoặc bỏ qua lớp này, hoặc sửa file rồi tải lại.",
   typeSlots: "Nhập các buổi trong tuần",
   weekday: "Thứ",
   start: "Bắt đầu",
@@ -179,7 +179,7 @@ function classesFix(ctx: Ctx): string {
     COPY.roles.sales,
     2,
     `<div class="is-row err"><div class="head"><strong>MN-03 · Lớp Mầm non 3 (Mẫu)</strong><span class="chip chip-none">${esc(COPY.unreadable)}</span></div>
-<p>${esc(COPY.inFile)}: <span class="is-quote">T2 đến T6 18:00-19:30</span></p>
+<p>${esc(COPY.inFile)}: <span class="is-quote">T6-T2 18:00-19:30</span></p>
 <p class="small muted">${esc(COPY.unreadableWhy)}</p>
 <div class="stack"><strong>${esc(COPY.typeSlots)}</strong>${slot("1")}${slot("3")}<div class="is-actions"><button class="btn" type="button">${esc(COPY.addSlot)}</button><button class="btn btn-primary" type="button">${esc(COPY.applySlots)}</button></div></div>
 <div class="is-actions"><button class="btn" type="button">${esc(COPY.skipClass)}</button></div></div>`,

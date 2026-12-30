@@ -2,14 +2,16 @@ import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
-import { DashboardHeader, FilterBar } from "@/components/charts/filter-bar";
+import { DashboardHeader, FilterBar, type Preset } from "@/components/charts/filter-bar";
 import { DashboardSkeleton } from "@/components/charts/dashboard-panel";
 import { withTenant, withTenantSnapshot } from "@/db";
 import { monthOf } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { visibleFigures } from "@/features/owner-overview/compare-figures";
-import { compareQuery, COMPARE_PAGE, parseCompareParams } from "@/features/owner-overview/compare-params";
-import { comparisonOf, getComparisonFlows } from "@/features/owner-overview/compare-service";
+import type { CompareDrills, CompareExtremes, CompareRow } from "@/features/owner-overview/compare-model";
+import { COMPARE_BY, GROUP_FIGURES, type CompareBy } from "@/features/owner-overview/compare-group-figures";
+import { compareDefaultBy, compareQuery, COMPARE_PAGE, parseCompareParams } from "@/features/owner-overview/compare-params";
+import { comparisonOf, getComparisonFlows, getGroupComparisonFlows, groupComparisonOf } from "@/features/owner-overview/compare-service";
 import { overviewPickerMonths } from "@/features/owner-overview/params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
@@ -50,7 +52,10 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
   const zone = await withTenant(session.ctx, (tx) => tenantTimeZone(tx, session.ctx.tenantId));
   const todayIso = todayIn(zone);
   const currentMonth = monthOf(todayIso);
-  const params = parseCompareParams(raw, currentMonth);
+  // Someone with one branch compares courses by default (defaults row 463); `by=branch` typed in the address keeps the note of row 386.
+  const defaultBy = compareDefaultBy(allowedBranchIdsFor(session, "read", "finance_reports").length);
+  const params = parseCompareParams(raw, currentMonth, defaultBy);
+  const by = params.by;
   // Only the time zone is read before this check: sales, HR and teachers, and a branch named in the URL that is not the user's, are refused and audited.
   if (!(await checkPageAccess(session, "read", "finance_reports", params.branchId))) {
     return (
@@ -63,25 +68,41 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
   const scope = await getBranchScope();
   const branchIds = financeBranchIds(session, params.branchId, scope.branchIds);
   const financeAllowed = new Set(allowedBranchIdsFor(session, "read", "finance_reports"));
-  const [allBranches, flows] = await Promise.all([listAllowedBranches(session), withTenantSnapshot(session.ctx, (tx) => getComparisonFlows(tx, session.ctx, { branchIds, month: params.month }))]);
+  const tm = await getTranslations("ownerOverview.compare");
+  const r = await getTranslations("reportDashboard");
+  const allBranches = await listAllowedBranches(session);
   // The picker, the rows and the file follow the branches this user may read finance figures for.
   const pickable = allBranches.filter((b) => financeAllowed.has(b.id));
   const covered = pickable.filter((b) => branchIds.includes(b.id)).map((b) => ({ id: b.id, name: b.name }));
-  const figures = visibleFigures((resource) => can(session, "read", resource));
-  const comparison = comparisonOf(flows, { month: params.month, currentMonth, branches: covered, figures });
-  const tm = await getTranslations("ownerOverview.compare");
-  const r = await getTranslations("reportDashboard");
-  const exportQuery = compareQuery({ branchId: params.branchId, month: params.month, figure: params.figure, sort: params.sort, dir: params.dir });
+  // One snapshot for every figure of the view; the course and level views read only their four figures (issue #505).
+  let figures: { key: string; unit: "vnd" | "count" | "percent" | "months"; better: "higher" | "lower"; labelKey: string }[];
+  let comparison: { rows: CompareRow[]; extremes: CompareExtremes; drills: CompareDrills };
+  let leftWithoutCourse = 0;
+  if (by === "branch") {
+    const flows = await withTenantSnapshot(session.ctx, (tx) => getComparisonFlows(tx, session.ctx, { branchIds, month: params.month }));
+    const visible = visibleFigures((resource) => can(session, "read", resource));
+    figures = visible;
+    comparison = comparisonOf(flows, { month: params.month, currentMonth, branches: covered, figures: visible });
+  } else {
+    const flows = await withTenantSnapshot(session.ctx, (tx) => getGroupComparisonFlows(tx, session.ctx, { branchIds, month: params.month, by }));
+    figures = GROUP_FIGURES.filter((f) => can(session, "read", f.resource));
+    comparison = groupComparisonOf(flows, { by, month: params.month, branchId: params.branchId, noLevelLabel: tm("noLevel") });
+    leftWithoutCourse = flows.students.leftWithoutCourse;
+  }
+  const exportQuery = compareQuery({ by, defaultBy, branchId: params.branchId, month: params.month, figure: params.figure, sort: params.sort, dir: params.dir });
+  // The switch: links (a plain GET, no script). Someone with one branch gets no "branches" choice unless they asked for it.
+  const switchable: CompareBy[] = COMPARE_BY.filter((b) => b !== "branch" || pickable.length > 1 || by === "branch");
+  const switchPresets: Preset[] = switchable.map((b) => ({ key: b, label: tm(`by.${b}`), href: `${COMPARE_PAGE}${compareQuery({ by: b, defaultBy, branchId: params.branchId, month: params.month })}`, active: b === by }));
 
   return (
     <div className={PAGE}>
-      <DashboardHeader title={t("title")} subtitle={tm("subtitle")} asOf={tm("asOf", { date: formatDate(todayIso) })} testId="compare-header" />
+      <DashboardHeader title={t("title")} subtitle={by === "branch" ? tm("subtitle") : tm(`group.${by}.subtitle`)} asOf={by === "branch" ? tm("asOf", { date: formatDate(todayIso) }) : undefined} testId="compare-header" />
       <OverviewTabs session={session} current="compare" query={compareQuery({ branchId: params.branchId, month: params.month === currentMonth ? null : params.month })} />
       <FilterBar
         action={COMPARE_PAGE}
         label={r("filterLabel")}
-        presets={[]}
-        presetsLabel={r("presetsLabel")}
+        presets={switchPresets}
+        presetsLabel={tm("by.label")}
         period={{
           label: tm("filters.month"),
           name: "month",
@@ -90,11 +111,11 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
         }}
         extra={{ label: tm("filters.figure"), name: "figure", value: params.figure, options: figures.map((f) => ({ value: f.key, label: tm(`figures.${f.labelKey}` as never) })) }}
         branch={pickable.length > 1 ? { label: r("branch"), allLabel: r("allBranches"), value: params.branchId, options: pickable.map((b) => ({ id: b.id, name: b.name })) } : undefined}
-        hidden={{ sort: params.sort === params.figure ? "" : params.sort }}
+        hidden={{ by: by === defaultBy ? "" : by, sort: params.sort === params.figure ? "" : params.sort }}
         applyLabel={r("apply")}
         testId="compare-filters"
       />
-      {pickable.length === 1 ? (
+      {pickable.length === 1 && by === "branch" ? (
         <p className="text-sm text-muted-foreground" role="note" data-testid="compare-need-two">
           {tm("needTwo", { branch: pickable[0].name })}
         </p>
@@ -109,7 +130,8 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
         extremes={comparison.extremes}
         drills={comparison.drills}
         figures={figures}
-        view={{ branchId: params.branchId, month: params.month, figure: params.figure, sort: params.sort, dir: params.dir, sorted: params.sorted }}
+        leftWithoutCourse={leftWithoutCourse}
+        view={{ by, defaultBy, branchId: params.branchId, month: params.month, figure: params.figure, sort: params.sort, dir: params.dir, sorted: params.sorted }}
         currentMonth={currentMonth}
         exportHref={comparison.rows.length ? `/api/overview/compare/export${exportQuery}` : null}
       />

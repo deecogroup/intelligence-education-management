@@ -625,7 +625,7 @@
         "unknownEmploymentType": "Không nhận ra {field}, sẽ để trống.",
         "teacherNoContact": "Dòng này không có số điện thoại và email, nên chỉ so khớp theo họ và tên.",
         "possibleTeacher": "Có thể là giáo viên đã có trong trung tâm. Hãy chọn giáo viên đó, tạo giáo viên mới hoặc bỏ qua dòng.",
-        "scheduleUnreadable": "Không đọc được lịch học: {reason, select, empty {ô lịch học trống} noDay {không thấy ngày học (ví dụ T2, T4)} noTime {không thấy giờ học (ví dụ 18:00-19:30)} noEndTime {thiếu giờ kết thúc} dayRange {cách ghi như “T2-T4” hay “T2 đến T6” chưa rõ là từng ngày hay cả khoảng ngày} leftover {còn chữ không hiểu được trong ô lịch} invalidSlots {giờ học không hợp lệ hoặc hai buổi trùng giờ nhau} tooMany {có quá 14 buổi trong tuần} other {không hiểu được cách ghi}}.",
+        "scheduleUnreadable": "Không đọc được lịch học: {reason, select, empty {ô lịch học trống} noDay {không thấy ngày học (ví dụ T2, T4)} noTime {không thấy giờ học (ví dụ 18:00-19:30)} noEndTime {thiếu giờ kết thúc} dayRange {khoảng ngày viết ngược hoặc chưa rõ (ví dụ “T6-T2” hay “T2-T4-T6”); khoảng ngày cần đi từ ngày đầu đến ngày cuối, như “T2-T6”} leftover {còn chữ không hiểu được trong ô lịch} invalidSlots {giờ học không hợp lệ hoặc hai buổi trùng giờ nhau} tooMany {có quá 14 buổi trong tuần} other {không hiểu được cách ghi}}.",
         "courseUnknown": "Khóa học “{value}” không dùng được: chưa có trong danh mục, đã ngừng mở, hoặc chưa khai báo số buổi hay số tháng.",
         "teacherUnknown": "Không tìm thấy giáo viên của lớp (“{value}”) đang dạy ở chi nhánh này. Nhập giáo viên trước, hoặc chọn “Xếp lịch sau”.",
         "teacherAmbiguous": "Có nhiều giáo viên có thể khớp với “{value}”, hoặc chưa chắc là cùng một người. Hãy chọn giáo viên của lớp.",
@@ -6619,7 +6619,10 @@
       "problem": "Bộ lọc danh sách không hợp lệ.",
       "stayMonths": "{value} tháng",
       "stayUnknown": "–",
-      "activeNote": "Học viên đang bảo lưu vẫn được tính là đang học."
+      "activeNote": "Học viên đang bảo lưu vẫn được tính là đang học.",
+      "scopeCourse": "Khóa học: {course}",
+      "scopeLevel": "Trình độ: {level}",
+      "scopeNoLevel": "Chưa đặt trình độ"
     },
     "export": {
       "summarySheet": "Tổng hợp",
@@ -9608,7 +9611,7 @@
       "label": "Các phần của hiệu quả kinh doanh",
       "money": "Tiền và doanh thu",
       "students": "Học viên và tăng trưởng",
-      "compare": "So sánh chi nhánh",
+      "compare": "So sánh",
       "teaching": "Giảng dạy và phụ huynh",
       "costs": "Chi phí và lãi gộp"
     },
@@ -9892,6 +9895,9 @@
         "title": "Xếp hạng chi nhánh: {figure}",
         "subtitle": "Tháng {month}/{year}, tốt nhất ở đầu danh sách",
         "caption": "Các chi nhánh xếp theo {figure}, tháng {month}/{year}",
+        "subtitleLevel": "Tháng {month}/{year}, xếp theo chỉ số đã chọn; dòng “Chưa đặt trình độ” không được đánh dấu",
+        "viewAll": "Xem tất cả",
+        "viewAllLabel": "Xem tất cả {count} dòng trong bảng so sánh",
         "help": "Mỗi thanh là một chi nhánh: thanh đặc “Tốt nhất”, thanh gạch chéo “Kém nhất”, thanh chấm là các chi nhánh còn lại. Tốt nhất là giá trị cao nhất, trừ học viên ngừng học, hoàn học phí, giảm giá đã cho, công nợ và quá hạn (thấp nhất là tốt nhất). Chỉ số không tính được hiện “–”, không đánh dấu. Bấm vào thanh để mở danh sách.",
         "helpLabel": "Cách đọc biểu đồ",
         "bar": "{branch}: {value}",
@@ -9914,11 +9920,60 @@
         "description": "Bạn chưa được xem số liệu của chi nhánh nào."
       },
       "export": {
-        "sheet": "So sánh chi nhánh",
-        "title": "So sánh chi nhánh, tháng {month}/{year}",
-        "branch": "Chi nhánh",
+        "sheet": {
+          "branch": "So sánh chi nhánh",
+          "course": "So sánh khóa học",
+          "level": "So sánh trình độ"
+        },
+        "title": {
+          "branch": "So sánh chi nhánh, tháng {month}/{year}",
+          "course": "So sánh khóa học, tháng {month}/{year}",
+          "level": "So sánh trình độ, tháng {month}/{year}"
+        },
+        "first": {
+          "branch": "Chi nhánh",
+          "course": "Khóa học",
+          "level": "Trình độ"
+        },
         "best": "Tốt nhất ở",
         "worst": "Kém nhất ở"
+      },
+      "noLevel": "Chưa đặt trình độ",
+      "by": {
+        "label": "Xem theo",
+        "branch": "Chi nhánh",
+        "course": "Khóa học",
+        "level": "Trình độ"
+      },
+      "group": {
+        "course": {
+          "subtitle": "Xếp hạng các khóa học theo một chỉ số trong một tháng, kèm khóa học tốt nhất và kém nhất",
+          "chartTitle": "Xếp hạng khóa học: {figure}",
+          "chartCaption": "Các khóa học xếp theo {figure}, tháng {month}/{year}",
+          "chartHelp": "Mỗi thanh là một khóa học: thanh đặc “Tốt nhất”, thanh gạch chéo “Kém nhất”, thanh chấm là các khóa học còn lại. Tốt nhất là giá trị cao nhất, trừ học viên ngừng học (thấp nhất là tốt nhất). Chỉ có bốn chỉ số: doanh thu đã ghi nhận, học viên đang học, ghi danh mới và học viên ngừng học; các chỉ số khác chỉ tính được theo chi nhánh. Bấm vào thanh để mở danh sách.",
+          "tableCaption": "So sánh khóa học, tháng {month}/{year}",
+          "first": "Khóa học",
+          "exportLabel": "Tải bảng so sánh khóa học về Excel",
+          "emptyTitle": "Chưa có khóa học nào có số liệu trong tháng này",
+          "emptyDescription": "Chỉ hiện khóa học hoặc trình độ có ít nhất một trong bốn chỉ số khác 0 ở các chi nhánh bạn xem."
+        },
+        "level": {
+          "subtitle": "Xếp hạng các trình độ theo một chỉ số trong một tháng, kèm trình độ tốt nhất và kém nhất",
+          "chartTitle": "Xếp hạng trình độ: {figure}",
+          "chartCaption": "Các trình độ xếp theo {figure}, tháng {month}/{year}",
+          "chartHelp": "Mỗi thanh là một trình độ: thanh đặc “Tốt nhất”, thanh gạch chéo “Kém nhất”, thanh chấm là các trình độ còn lại. Tốt nhất là giá trị cao nhất, trừ học viên ngừng học (thấp nhất là tốt nhất). Chỉ có bốn chỉ số: doanh thu đã ghi nhận, học viên đang học, ghi danh mới và học viên ngừng học; các chỉ số khác chỉ tính được theo chi nhánh. Bấm vào thanh để mở danh sách.",
+          "tableCaption": "So sánh trình độ, tháng {month}/{year}",
+          "first": "Trình độ",
+          "exportLabel": "Tải bảng so sánh trình độ về Excel",
+          "emptyTitle": "Chưa có trình độ nào có số liệu trong tháng này",
+          "emptyDescription": "Chỉ hiện khóa học hoặc trình độ có ít nhất một trong bốn chỉ số khác 0 ở các chi nhánh bạn xem."
+        }
+      },
+      "notes": {
+        "totals": "Doanh thu đã ghi nhận và ghi danh mới cộng lại bằng số của chi nhánh. Học viên đang học và ngừng học có thể không cộng lại bằng số của chi nhánh, vì một học viên có thể học nhiều khóa học.",
+        "leftWithoutCourse": "{count, number} học viên ngừng học chưa tìm được khóa học nên không nằm trong dòng nào.",
+        "levelSource": "Trình độ lấy từ ô Trình độ của khóa học, không phân biệt chữ hoa, chữ thường. Sửa trình độ của khóa học cũng đổi số liệu các tháng trước. Dòng “Chưa đặt trình độ” không được đánh dấu tốt nhất hay kém nhất.",
+        "earnedOpens": "Bấm thanh doanh thu để mở báo cáo doanh thu và công nợ của tháng, nơi doanh thu được chia theo khóa học."
       }
     },
     "teaching": {
