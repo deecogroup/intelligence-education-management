@@ -11158,14 +11158,14 @@
       "creating": "Đang tạo mã…",
       "qrAlt": "Mã QR liên kết Zalo",
       "codeLabel": "Mã liên kết",
-      "validUntil": "Dùng một lần, hết hạn lúc {time}",
+      "validUntil": "Dùng một lần. Hết hạn: {time}",
       "link": "Liên kết gửi cho phụ huynh",
       "copyLink": "Sao chép liên kết",
       "copied": "Đã sao chép",
       "copyFailed": "Không sao chép được. Hãy chọn liên kết ở ô trên rồi sao chép.",
       "waiting": "Đang chờ phụ huynh gửi mã…",
       "linked": "Đã liên kết Zalo.",
-      "alreadyLinked": "Zalo vừa gửi mã đã liên kết với một phụ huynh khác nên liên kết không thay đổi. Mã này không dùng được nữa.",
+      "alreadyLinked": "Tài khoản Zalo vừa gửi mã đã liên kết với một phụ huynh khác nên liên kết không thay đổi. Mã này không dùng được nữa.",
       "expired": "Mã đã hết hạn.",
       "newCode": "Tạo mã mới",
       "checkFailed": "Chưa kiểm tra được trạng thái. Hệ thống sẽ thử lại.",
@@ -11177,7 +11177,7 @@
     "remove": {
       "action": "Gỡ liên kết",
       "title": "Gỡ liên kết Zalo?",
-      "body": "Trung tâm sẽ không còn nhận ra Zalo của {name}, áp dụng cho mọi con của phụ huynh này. Các mã chưa dùng cũng bị hủy. Tin nhắn đã nhận vẫn được giữ.",
+      "body": "Trung tâm sẽ không còn nhận ra Zalo của {name}, áp dụng cho tất cả các con của phụ huynh này. Các mã chưa dùng cũng bị hủy. Tin nhắn đã nhận vẫn được giữ.",
       "cancel": "Hủy",
       "confirm": "Gỡ liên kết",
       "done": "Đã gỡ liên kết Zalo."
@@ -11186,7 +11186,7 @@
   "zaloPage": {
     "metaTitle": "Liên kết Zalo",
     "title": "Liên kết Zalo với {center}",
-    "intro": "Làm 3 bước dưới đây để trung tâm nhận ra Zalo của bạn.",
+    "intro": "Làm 3 bước dưới đây để trung tâm nhận ra Zalo của Phụ huynh.",
     "loading": "Đang tải…",
     "codeLabel": "Mã liên kết",
     "step1": "Sao chép mã liên kết",
@@ -11197,7 +11197,7 @@
     "open": "Mở Zalo",
     "testMode": "Chế độ thử: trang này không mở Zalo.",
     "step3": "Dán mã vào ô tin nhắn rồi gửi",
-    "done": "Gửi xong là hoàn tất, bạn không cần làm gì thêm.",
+    "done": "Gửi xong là hoàn tất, Phụ huynh không cần làm gì thêm.",
     "privacy": "Mã chỉ dùng được một lần. Vui lòng không chia sẻ mã cho người khác.",
     "noCode": {
       "title": "Chưa có mã liên kết",
