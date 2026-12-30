@@ -49,7 +49,7 @@ const rowsOf = async (jobId: string, c = ctx()) => {
   if (!r.ok) throw new Error("rows");
   return Object.fromEntries(r.items.map((i) => [i.rowNumber, i]));
 };
-const NEW = "MN-01,Mầm non 1,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,07/12/2026,T2-T4 18:00-19:30,,HV1";
+const NEW = "MN-01,Mầm non 1,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,07/12/2026,T2/4 18:00-19:30,,HV1";
 
 describe("class import: check", () => {
   it("plans a class with its students, flags an unreadable schedule, and counts", async () => {

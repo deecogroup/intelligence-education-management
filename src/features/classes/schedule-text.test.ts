@@ -12,12 +12,14 @@ const reason = (text: string) => {
 };
 
 describe("parseScheduleText", () => {
-  it("reads T2-T4 as a list: Monday and Wednesday", () => {
-    expect(slots("T2-T4 18:00-19:30")).toEqual(["1 18:00-19:30", "3 18:00-19:30"]);
+  it("refuses a dash between days (list or range is unknown), keeping unambiguous forms", () => {
+    for (const t of ["T2-T4 18:00-19:30", "T2 - T6 18:00-19:30", "T2-T4-T6 18:00-19:30", "T2-4 18:00-19:30", "Thứ hai - Thứ tư 18.30-20.00", "18:00-19:30 T2-T4"]) expect(reason(t)).toBe("dayRange");
+    expect(slots("T2, T4 18:00-19:30")).toEqual(["1 18:00-19:30", "3 18:00-19:30"]);
+    expect(slots("T2 18:00-19:30; T4 18:00-19:30")).toEqual(["1 18:00-19:30", "3 18:00-19:30"]);
   });
   it("reads day forms", () => {
     expect(slots("Thứ 3, Thứ 5 17h30-19h")).toEqual(["2 17:30-19:00", "4 17:30-19:00"]);
-    expect(slots("Thứ hai - Thứ tư 18.30-20.00")).toEqual(["1 18:30-20:00", "3 18:30-20:00"]);
+    expect(slots("Thứ hai, Thứ tư 18.30-20.00")).toEqual(["1 18:30-20:00", "3 18:30-20:00"]);
     expect(slots("Chủ nhật 8:00-10:00")).toEqual(["7 08:00-10:00"]);
     expect(slots("T7 + CN 9h-11h")).toEqual(["6 09:00-11:00", "7 09:00-11:00"]);
   });

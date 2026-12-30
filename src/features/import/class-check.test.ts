@@ -41,7 +41,7 @@ const ctx = (over: Partial<ClassCheckContext> = {}): ClassCheckContext => ({
   corrections: new Map(),
   ...over,
 });
-const base = { classCode: "MN-01", className: "Mầm non 1 - tối", courseName: "tieng anh mam non 1", teacherFullName: "Giáo viên Bốn", roomName: "Phòng A1", startDate: "07/12/2026", scheduleText: "T2-T4 18:00-19:30" };
+const base = { classCode: "MN-01", className: "Mầm non 1 - tối", courseName: "tieng anh mam non 1", teacherFullName: "Giáo viên Bốn", roomName: "Phòng A1", startDate: "07/12/2026", scheduleText: "T2,4 18:00-19:30" };
 const codes = (r: { problems: { code: string }[] }) => r.problems.map((p) => p.code);
 
 describe("checkClassRows", () => {
