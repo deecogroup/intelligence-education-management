@@ -2024,7 +2024,8 @@ export const AUDIT_METADATA_SCHEMAS = {
   // Linking families to Zalo (0187, #137): codes only.
   "guardian.channel_unlinked": {
     channel: z.enum(CREDENTIAL_CHANNELS),
-    reason: z.enum(["staff"]),
+    /** `account_changed`: the operator connected another Official Account (`pnpm zalo:connect`). */
+    reason: z.enum(["staff", "account_changed"]),
   },
   "guardian.link_code_created": {
     channel: z.enum(CREDENTIAL_CHANNELS),

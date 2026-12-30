@@ -308,6 +308,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_ZALO_LINKING must be on or off" })),
+    // A phone number shared with the Official Account links a parent only when Zalo proves it is the sender's own
+    // (#137, ADR 0029 §3). Off by default: a match then goes to review. Set it "on" in tests and staging;
+    // production only after that fact about Zalo is checked (ADR 0029 §10).
+    ZALO_SHARED_PHONE_PROVEN: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "ZALO_SHARED_PHONE_PROVEN must be on or off" })),
     // Absence reports read from parents' Zalo messages (#136, ADR 0030): "on" lets the webhook queue the reading
     // job and the worker answer the parent. Off by default, and off in production until staff have the list of
     // unclear messages (#134); the database part (migration 0188) is always in place.

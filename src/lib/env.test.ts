@@ -36,6 +36,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_ZALO_LINKING: "yes" })).toThrow();
   });
 
+  it("takes a shared phone number as proven only with ZALO_SHARED_PHONE_PROVEN=on", () => {
+    expect(parseEnv({}).ZALO_SHARED_PHONE_PROVEN).toBe("off");
+    expect(parseEnv({ ZALO_SHARED_PHONE_PROVEN: "on" }).ZALO_SHARED_PHONE_PROVEN).toBe("on");
+    expect(() => parseEnv({ ZALO_SHARED_PHONE_PROVEN: "yes" })).toThrow();
+  });
+
   describe("absence messages and the AI provider (#136)", () => {
     const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: "x".repeat(32) };
 

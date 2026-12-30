@@ -5011,6 +5011,23 @@ export async function deleteStudentFields(t: SeedCenter): Promise<void> {
 }
 
 /**
+ * A link code of a parent for the Zalo simulator spec (#137), as the invitation makes them (no staff login). Returns
+ * the parent's phone number too, to share it. deleteSimulatorData removes the code.
+ */
+export async function createSimulatorLinkCode(t: SeedCenter, input: { guardianId: string; codeHash: string }): Promise<{ phone: string }> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to make the simulator's link code (see .env.example)");
+  let phone = "";
+  await withRlsLifted(ownerUrl, ["guardian", "guardian_link_code"], async (q) => {
+    await q`insert into guardian_link_code (tenant_id, channel, guardian_id, source, code_hash, expires_at)
+      values (${t.id}, 'zalo', ${input.guardianId}, 'invitation', ${input.codeHash}, now() + interval '1 day')`;
+    const [g] = await q`select phone from guardian where tenant_id = ${t.id} and id = ${input.guardianId}`;
+    phone = String(g.phone);
+  });
+  return { phone };
+}
+
+/**
  * Removes what the Zalo simulator spec (#135) made: its messages (no role may delete them), the parent's test link,
  * and the audit entry of linking (the 0186 rollback refuses while one exists).
  */
@@ -5018,9 +5035,10 @@ export async function deleteSimulatorData(t: SeedCenter, input: { guardianId?: s
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the simulator's rows (see .env.example)");
   const sender = input.guardianId ? `sim-${input.guardianId}` : "";
-  await withRlsLifted(ownerUrl, ["audit_log", "guardian_channel_link", "inbound_message"], async (q) => {
+  await withRlsLifted(ownerUrl, ["audit_log", "guardian_channel_link", "guardian_link_code", "inbound_message"], async (q) => {
     await q`delete from inbound_message where tenant_id = ${t.id} and (sender_zalo_user_id = ${sender} or body like ${`%${input.marker}%`})`;
     await q`delete from guardian_channel_link where tenant_id = ${t.id} and external_user_id = ${sender}`;
+    await q`delete from guardian_link_code where tenant_id = ${t.id} and guardian_id::text = ${input.guardianId ?? ""}`;
     await q`delete from audit_log where tenant_id = ${t.id} and action = 'guardian.channel_linked' and entity_id = ${input.guardianId ?? ""}`;
   });
 }

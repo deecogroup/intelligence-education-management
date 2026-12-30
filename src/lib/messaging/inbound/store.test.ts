@@ -27,4 +27,11 @@ describe("storedFields (ADR 0028 §5)", () => {
       status: "needs_review",
     });
   });
+
+  it("keeps no link code in a body or a caption", () => {
+    const text = "Mã của tôi là lk 7k3m 9qwt 4hxp";
+    expect(storedFields({ type: "text", text }, true)).toMatchObject({ body: "Mã của tôi là ***" });
+    expect(storedFields({ type: "text", text: "#iem/x LK7K3M9QWT4HXP" }, true)).toMatchObject({ body: "#iem/x ***" });
+    expect(storedFields({ type: "unsupported", event: "user_send_image", caption: "LK-7K3M-9QWT-4HXP" }, true)).toMatchObject({ body: "***" });
+  });
 });

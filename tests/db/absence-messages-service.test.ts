@@ -14,7 +14,7 @@ import { buildAbsenceQuickReply } from "@/lib/messaging/inbound/quick-reply";
 import { storeInboundMessage } from "@/lib/messaging/inbound/store";
 import type { QueueChannel, QueueChannelMessage, QueueChannelResult } from "@/lib/messaging/queue/channels";
 import { deliverMessage } from "@/lib/messaging/queue/deliver";
-import { createStaffLinkCode, redeemLinkCode, removeZaloLinks } from "@/lib/messaging/zalo-link/links";
+import { createStaffLinkCode, removeZaloLinks } from "@/lib/messaging/zalo-link/links";
 import { A, B, addDays, family, rows, staff, system, type Family, type SeedTenant } from "./absence-family";
 
 let app: { db: Db; close: () => Promise<void> };
@@ -551,12 +551,19 @@ describe("sending the answers (ADR 0030 §6)", () => {
       await setRequestContext(tx, staff("owner"));
       const made = await createStaffLinkCode(tx, target);
       if (!made.ok) throw new Error(made.error.code);
-      await setRequestContext(tx, system());
-      expect(await redeemLinkCode(tx, { code: made.data.code, zaloUserId: "fake-zalo-test" })).toMatchObject({ outcome: "linked", guardianId: f.guardian });
       const queued: string[] = [];
       const jobs = { sendInboundProcess: async (_tx: Tx, p: { guardianId: string }) => void queued.push(p.guardianId) };
-      const message = { accountId: "fake-oa", externalId: "test136-code", senderId: "fake-zalo-test", sentAt: null, content: { type: "text" as const, text: "Cho con xin nghỉ ạ" } };
-      expect(await storeInboundMessage(A.id, message, tx as unknown as Db, { enabled: true, jobs })).toEqual({ outcome: "stored", matched: true });
+      const write = (externalId: string, text: string) =>
+        storeInboundMessage(
+          A.id,
+          { externalId, senderId: "fake-zalo-test", sentAt: null, content: { type: "text", text } },
+          tx as unknown as Db,
+          { linking: true, enabled: true, jobs },
+        );
+      // The code links and is never read as an absence; the next message is.
+      expect(await write("test136-code", made.data.code)).toEqual({ outcome: "linked", matched: true });
+      expect(queued).toEqual([]);
+      expect(await write("test136-text", "Cho con xin nghỉ ạ")).toEqual({ outcome: "stored", matched: true });
       expect(queued).toEqual([f.guardian]);
       expect(await run(f, deps(tx))).toBe("asked");
       const [m] = await messages(tx, f);

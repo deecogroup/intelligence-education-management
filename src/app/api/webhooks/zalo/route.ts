@@ -1,12 +1,13 @@
 // Incoming Zalo events (issue #135, ADR 0028): one address for every center, on the root domain only (proxy.ts).
 // No session and no Origin check: the signature protects it. Without ZALO_WEBHOOK_SECRET the address does not exist.
+// With FEATURE_ZALO_LINKING on it also reads link codes, follow events and shared phone numbers (ADR 0029).
 // Logs hold the event name and outcome only: never the text, the sender or the Official Account id. A database
 // error is reported without its message or stack, which can carry the query's values.
 import { createHash } from "node:crypto";
 import { resolveTenantByChannelAccount, TenantNotActiveError } from "@/db";
 import { env } from "@/lib/env";
-import { storeInboundMessage } from "@/lib/messaging/inbound/store";
-import { parseZaloEvent } from "@/lib/messaging/inbound/zalo-event";
+import { applyFollowEvent, storeInboundMessage, storeSharedPhone } from "@/lib/messaging/inbound/store";
+import { CONTACT_EVENT, parseZaloEvent } from "@/lib/messaging/inbound/zalo-event";
 import { verifyZaloSignature, ZALO_SIGNATURE_HEADER } from "@/lib/messaging/inbound/zalo-signature";
 import { reportError } from "@/lib/observability/error-reporter";
 import { metrics } from "@/lib/observability/metrics";
@@ -81,9 +82,18 @@ export async function POST(request: Request): Promise<Response> {
     return answer(200);
   }
 
-  const { message } = parsed;
-  const event = message.content.type === "text" ? "user_send_text" : message.content.event;
+  const linking = config.FEATURE_ZALO_LINKING === "on";
+  let event: string;
+  if (parsed.kind === "message") event = parsed.message.content.type === "text" ? "user_send_text" : parsed.message.content.event;
+  else event = parsed.kind === "follow" ? parsed.follow.type : CONTACT_EVENT;
   const log = (outcome: string) => console.info(`zalo webhook: event=${event} outcome=${outcome}`);
+  // Off, only messages are handled (ADR 0028).
+  if (parsed.kind !== "message" && !linking) {
+    log("ignored");
+    return answer(200);
+  }
+  /** Zalo's message id, or for an event without one the hash of its body (ADR 0028 §4). */
+  const externalId = (id: string | null) => id ?? `sha256:${createHash("sha256").update(rawBody).digest("hex")}`;
   let tenantId: string | null = null;
   try {
     tenantId = await resolveTenantByChannelAccount("zalo", parsed.accountId);
@@ -91,8 +101,16 @@ export async function POST(request: Request): Promise<Response> {
       log("no_center");
       return answer(200);
     }
-    const externalId = message.externalId ?? `sha256:${createHash("sha256").update(rawBody).digest("hex")}`;
-    const result = await storeInboundMessage(tenantId, { ...message, externalId });
+    let result: { outcome: string };
+    if (parsed.kind === "follow") {
+      result = await applyFollowEvent(tenantId, parsed.follow);
+    } else if (parsed.kind === "contact") {
+      const contact = { ...parsed.contact, externalId: externalId(parsed.contact.externalId) };
+      result = await storeSharedPhone(tenantId, contact, { proven: config.ZALO_SHARED_PHONE_PROVEN === "on" });
+    } else {
+      const message = { ...parsed.message, externalId: externalId(parsed.message.externalId) };
+      result = await storeInboundMessage(tenantId, message, undefined, { linking });
+    }
     log(result.outcome);
     return answer(200);
   } catch (error) {

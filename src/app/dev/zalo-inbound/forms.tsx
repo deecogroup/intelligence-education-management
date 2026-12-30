@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { nativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,15 +17,15 @@ const submitKeeping = (dispatch: (form: FormData) => void) => (e: FormEvent<HTML
   startTransition(() => dispatch(form));
 };
 
-export function LinkForm({ guardianId, linked }: { guardianId: string; linked: boolean }) {
+export function LinkForm({ guardianId, linked, unfollowed }: { guardianId: string; linked: boolean; unfollowed: boolean }) {
   const t = useTranslations("devZaloInbound");
   const [state, dispatch, pending] = useActionState<LinkState, FormData>(changeSimulatorLinkAction, null);
   return (
     <form action={dispatch} onSubmit={submitKeeping(dispatch)} className="flex flex-col gap-2">
       <input type="hidden" name="guardianId" value={guardianId} />
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm" data-testid="sim-link-state" data-linked={linked}>
-          {linked ? t("linked") : t("notLinked")}
+        <p className="text-sm" data-testid="sim-link-state" data-linked={linked} data-unfollowed={unfollowed}>
+          {linked ? (unfollowed ? t("linkedUnfollowed") : t("linked")) : t("notLinked")}
         </p>
         <Button type="submit" name="intent" value={linked ? "unlink" : "link"} variant="outline" disabled={pending}>
           {linked ? t("unlink") : t("link")}
@@ -43,7 +44,9 @@ export function SendForm({
   guardianId,
   students,
   reasons,
+  linking,
 }: {
+  linking: boolean;
   guardianId: string;
   students: { id: string; name: string }[];
   reasons: { value: string; label: string }[];
@@ -123,6 +126,22 @@ export function SendForm({
         </div>
       </fieldset>
 
+      {linking && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 font-medium">{t("linkingTitle")}</legend>
+          <Label htmlFor="sim-code">{t("code")}</Label>
+          <Input id="sim-code" name="code" maxLength={100} autoComplete="off" />
+          {button("code", t("sendCode"))}
+          <Label htmlFor="sim-phone">{t("phone")}</Label>
+          <Input id="sim-phone" name="phone" type="tel" maxLength={32} autoComplete="off" />
+          {button("phone", t("sharePhone"))}
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {button("follow", t("follow"))}
+            {button("unfollow", t("unfollow"))}
+          </div>
+        </fieldset>
+      )}
+
       {state && (
         <p
           role="status"
@@ -131,7 +150,14 @@ export function SendForm({
           data-outcome={state.ok ? state.data.outcome : "failed"}
           data-matched={state.ok ? state.data.matched : undefined}
         >
-          {state.ok ? `${t(`outcome.${state.data.outcome}`)} ${t(state.data.matched ? "outcome.matched" : "outcome.unmatched")}` : t("failed")}
+          {state.ok
+            ? [
+                t(`outcome.${state.data.outcome}`),
+                (state.data.outcome === "stored" || state.data.outcome === "duplicate") && t(state.data.matched ? "outcome.matched" : "outcome.unmatched"),
+              ]
+                .filter(Boolean)
+                .join(" ")
+            : t("failed")}
         </p>
       )}
     </form>

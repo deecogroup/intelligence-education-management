@@ -243,11 +243,11 @@ Add these to the checks before go-live (#671).
 10. **Races:** a phone change or a merge at the same moment as a link makes the transaction fail. The webhook answers
     500 and Zalo delivers again.
 
-From the review of PR 674, not built with the migration:
+From the review of PR 674, not built with the migration (the two "PR 3" rows are built with PR 3):
 
 | Point | Where |
 |---|---|
-| Changing the OA id ends every link of the center, also by a typing mistake. The connect command shows the number of links before it changes the id, asks for confirmation, prints the number ended (§9) and writes an audit entry | PR 3, linking |
+| Changing the OA id ends every link of the center, also by a typing mistake. The connect command shows the number of links before it changes the id, asks for confirmation, prints the number ended (§9) and writes an audit entry. Built: without `--change-account` the command shows the number and changes nothing; with it, one `guardian.channel_unlinked` entry per parent, `reason: account_changed`, actor `system` | PR 3, linking |
 | `guardian_link_code.used_by` keeps Zalo ids: point 9 deletes old codes only when staff make a new one. A periodic job deletes codes 30 days after they were made, for all parents | PR 5, invitation (it adds the job `zalo.invites`); the delete function comes from the architect in a small migration first |
 | "My code is LK-…" is an ordinary message, so its body would be stored with a working code. Pass every stored body through `redactLinkCodes`, and extend it to all forms the parser accepts (lower case, no separators) | PR 3, linking |
 

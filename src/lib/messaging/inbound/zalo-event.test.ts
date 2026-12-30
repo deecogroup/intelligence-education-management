@@ -53,6 +53,40 @@ describe("parseZaloEvent", () => {
     }
   });
 
+  it("reads follow and unfollow", () => {
+    for (const type of ["follow", "unfollow"] as const) {
+      expect(parseZaloEvent({ event_name: type, oa_id: "fake-oa", follower: { id: "sim-user" }, timestamp: "1700000000000" })).toEqual({
+        kind: "follow",
+        accountId: "fake-oa",
+        follow: { senderId: "sim-user", type, at: new Date(1_700_000_000_000) },
+      });
+    }
+  });
+
+  it("reads a shared phone number and nothing else of what the person filled in", () => {
+    const raw = event({ event_name: "user_submit_info", info: { phone: 84100000001, name: "Tên (FAKE)", address: "Địa chỉ (FAKE)" }, message: undefined });
+    const parsed = parseZaloEvent(raw);
+    expect(parsed).toEqual({
+      kind: "contact",
+      accountId: "fake-oa",
+      contact: { externalId: null, senderId: "sim-user", sentAt: new Date(1_700_000_000_000), phone: "84100000001" },
+    });
+    expect(JSON.stringify(parsed)).not.toContain("FAKE");
+  });
+
+  it("ignores a follow or shared phone it cannot read", () => {
+    for (const raw of [
+      { event_name: "follow", oa_id: "fake-oa" },
+      { event_name: "follow", follower: { id: "sim-user" } },
+      { event_name: "unfollow", oa_id: "fake-oa", follower: { id: "a b" } },
+      event({ event_name: "user_submit_info" }),
+      event({ event_name: "user_submit_info", info: { phone: " " } }),
+      event({ event_name: "user_submit_info", info: { phone: "0100000001" }, sender: {} }),
+    ]) {
+      expect(parseZaloEvent(raw), JSON.stringify(raw)).toEqual({ kind: "ignored", event: (raw as { event_name: string }).event_name });
+    }
+  });
+
   it("refuses what cannot be read", () => {
     for (const raw of [null, 1, "x", [], {}, { event_name: "BAD NAME" }, event({ sender: {} }), event({ recipient: undefined }), event({ sender: { id: "a b" } }), event({ sender: { id: "x".repeat(101) } }), event({ message: "x" })]) {
       expect(parseZaloEvent(raw), JSON.stringify(raw)).toEqual({ kind: "invalid" });
