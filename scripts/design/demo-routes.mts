@@ -167,6 +167,7 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
  *   #638 `scripts/design/demo-lessons-left.mts`: the new field "Ưu đãi gia hạn sớm cho khóa học theo buổi" on Settings → Quy định của trung tâm, group "Tư vấn và bán hàng" (before, after empty, after with 3, out-of-range error, branch manager read-only). Not in the app yet. Demo only.
+ *   #185 `scripts/design/demo-support-access.mts`: platform support access (ADR 0027 §12, screens 1-11): admin sign-in, setup, request and visit, the three read-only views, and the center owner's notification, approve/decline, Settings → Truy cập hỗ trợ and audit log. Nothing is built; the pages have no form and no script. Answers to the open questions (§10) are in `POLICY` there.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
  *   build-demo.mts leaves one redirect page at /design/163/inbox for old links.)
  */
@@ -185,6 +186,38 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 175, path: "/design/175/staff-student", role: "owner", viewport: "desktop" },
   { issue: 175, path: "/design/175/staff-consent-form", role: "owner", viewport: "desktop" },
   { issue: 175, path: "/design/175/staff-consent-form-error", role: "owner", viewport: "desktop" },
+  // #185 platform support access (ADR 0027 §12, design only, nothing is built): support screens on the admin host and the center owner's screens. Responsive: look at 375 px and 1280 px.
+  { issue: 185, path: "/design/185/sign-in", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/sign-in-error", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/sign-in-locked", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/setup", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/setup-code-error", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/setup-expired", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/home", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/home-found", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/home-not-found", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/request", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/request-error", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/open-visit", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/open-visit-error", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/overview", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/delivery", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/imports", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/ended", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/ended-by-owner", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/expired", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/declined", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/lapsed", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-notifications", role: "owner", viewport: "phone" },
+  { issue: 185, path: "/design/185/owner-request", role: "owner", viewport: "phone" },
+  { issue: 185, path: "/design/185/owner-request-approved", role: "owner", viewport: "phone" },
+  { issue: 185, path: "/design/185/owner-request-declined", role: "owner", viewport: "phone" },
+  { issue: 185, path: "/design/185/owner-access-open", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-access-end", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-access-ended", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-access-empty", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-access-refused", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-audit-log", role: "owner", viewport: "desktop" },
   // #161 owner alerts: every page is responsive and meant to be looked at at 375 px and at 1280 px.
   { issue: 161, path: "/design/161/settings", role: "owner", viewport: "desktop" },
   { issue: 161, path: "/design/161/settings-error", role: "owner", viewport: "desktop" },
