@@ -24,7 +24,7 @@ describe("staff menu visibility by permission (#658)", () => {
   });
 
   for (const role of STAFF_ROLES) {
-    it(`${role}: no visible item leads to a section the role cannot read`, () => {
+    it(`${role}: no visible item needs a permission the role lacks (own-scoped items are excluded in the layout)`, () => {
       const c = ctx(role);
       for (const seg of visible(role)) {
         const item = NAV.staff.find((i) => i.segment === seg)!;
