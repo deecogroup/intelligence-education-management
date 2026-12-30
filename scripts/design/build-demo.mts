@@ -16,7 +16,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import path from "node:path";
 import { writeOwnerAlertsDemo } from "./demo-owner-alerts.mts";
 import { writeCostsMarginDemo } from "./demo-costs-margin.mts";
-import { writeLessonsLeftDemo } from "./demo-lessons-left.mts";
+import { writeLessonsLeftHelpDemo } from "./demo-lessons-left-help.mts";
 import { writePayPeopleDemo } from "./demo-pay-people.mts";
 import { writePayCorrectionDemo } from "./demo-pay-correction.mts";
 import { writeImportScheduleDemo } from "./demo-import-schedule.mts";
@@ -272,7 +272,7 @@ function assemble(manifest: Manifest) {
   writeConsentDemo(OUT, BASE_PATH);
   writeOwnerAlertsDemo(OUT, BASE_PATH); // #161
   writeCostsMarginDemo(OUT, BASE_PATH); // #159
-  writeLessonsLeftDemo(OUT, BASE_PATH); // #638
+  writeLessonsLeftHelpDemo(OUT, BASE_PATH); // #638 and #653 (help text)
   writePayPeopleDemo(OUT, BASE_PATH); // #414
   writePayCorrectionDemo(OUT, BASE_PATH); // #317
   writeImportScheduleDemo(OUT, BASE_PATH); // #177

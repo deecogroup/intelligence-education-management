@@ -163,6 +163,7 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
  *   #638 `scripts/design/demo-lessons-left.mts`: the new field "Ưu đãi gia hạn sớm cho khóa học theo buổi" on Settings → Quy định của trung tâm, group "Tư vấn và bán hàng" (before, after empty, after with 3, out-of-range error, branch manager read-only). Not in the app yet. Demo only.
+ *   #653 `scripts/design/demo-lessons-left-help.mts`: only the help text of that field, before ("và còn ít nhất 1 buổi") and after (the whole day of the last marked lesson still counts, nothing the day after), at /design/653/. Demo only.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
  *   build-demo.mts leaves one redirect page at /design/163/inbox for old links.)
  */
@@ -219,6 +220,10 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 638, path: "/design/638/after-set", role: "owner", viewport: "desktop" },
   { issue: 638, path: "/design/638/after-error", role: "owner", viewport: "desktop" },
   { issue: 638, path: "/design/638/after-manager", role: "owner", viewport: "phone" },
+  // #653 help text of the lessons-left field (before/after; responsive; look at 375 px and 1280 px). Demo only: messages/vi.json is not changed.
+  { issue: 653, path: "/design/653/before", role: "owner", viewport: "desktop" },
+  { issue: 653, path: "/design/653/after", role: "owner", viewport: "desktop" },
+  { issue: 653, path: "/design/653/after-manager", role: "owner", viewport: "phone" },
   { issue: 188, path: "/design/188/", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-after", role: "owner", viewport: "phone" },
