@@ -213,6 +213,21 @@ export function parseInboundProcessPayload(data: unknown): InboundProcessPayload
 }
 
 /**
+ * Scheduled every ten minutes (issue #137, ADR 0029 §7), only while FEATURE_ZALO_LINKING is on: per active tenant, as
+ * the system actor, files the one invitation to follow the center on Zalo for each parent who is due. No job data.
+ */
+export const ZALO_INVITES_QUEUE = "zalo.invites";
+export const ZALO_INVITES_CRON = "*/10 * * * *";
+
+/**
+ * Scheduled daily, also with FEATURE_ZALO_LINKING off (issue #137, ADR 0029): per active tenant, as the system actor,
+ * deletes link codes made over 30 days ago, with the Zalo ids they hold. No job data.
+ */
+export const ZALO_CODE_CLEANUP_QUEUE = "zalo.code_cleanup";
+export const ZALO_CODE_CLEANUP_CRON = "50 0 * * *";
+export const ZALO_CODE_CLEANUP_TZ = "Asia/Ho_Chi_Minh";
+
+/**
  * Queue options. Retries of a channel failure (1, 5, 30 minutes, #80 AC5) are NOT pg-boss
  * retries: the worker records the attempt on the message row and sends a new job with
  * `startAfter` (./backoff.ts), so the row stays the record. pg-boss's own retry only covers an
@@ -387,6 +402,21 @@ export const QUEUES = {
     retryLimit: 0,
     expireInSeconds: 300,
     deleteAfterSeconds: 24 * 3600,
+  },
+  [ZALO_INVITES_QUEUE]: {
+    policy: "singleton",
+    // No pg-boss retry: the next run ten minutes later asks again, and a parent is listed only until one is filed.
+    retryLimit: 0,
+    expireInSeconds: 600,
+    deleteAfterSeconds: 24 * 3600,
+  },
+  [ZALO_CODE_CLEANUP_QUEUE]: {
+    policy: "singleton",
+    // Like the renewal sync: one retry after 5 minutes; the delete is idempotent.
+    retryLimit: 1,
+    retryDelay: 300,
+    expireInSeconds: 600,
+    deleteAfterSeconds: 7 * 24 * 3600,
   },
   [QUEUE_ALERTS_QUEUE]: {
     policy: "singleton",

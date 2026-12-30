@@ -1082,7 +1082,8 @@
       "consent_note_required": "Vui lòng nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."
     },
     "zalo_links": {
-      "guardian_shared_other_branch": "Phụ huynh này có học viên học ở chi nhánh khác. Chỉ chủ trung tâm được tạo mã hoặc gỡ liên kết Zalo của phụ huynh này."
+      "guardian_shared_other_branch": "Phụ huynh này có học viên học ở chi nhánh khác. Chỉ chủ trung tâm được tạo mã hoặc gỡ liên kết Zalo của phụ huynh này.",
+      "account_not_connected": "Trung tâm chưa kết nối Zalo OA nên chưa tạo được mã liên kết."
     },
     "consent": {
       "confirmation_required": "Vui lòng xác nhận trước khi rút lại đồng ý dùng cổng thông tin."
@@ -1482,6 +1483,7 @@
     },
     "template": {
       "unknown_param": "Có thông tin không dùng được cho loại tin này: {names}. Vui lòng xóa hoặc chọn thông tin trong danh sách.",
+      "missing_param": "Nội dung phải có {names}, nếu không tin gửi đi sẽ không dùng được. Vui lòng chèn lại từ danh sách thông tin.",
       "stray_brace": "Có dấu ngoặc nhọn chưa đúng. Mỗi thông tin phải nằm trọn trong một cặp dấu ngoặc nhọn.",
       "too_long": "Nội dung quá dài khi mọi thông tin ở độ dài lớn nhất ({used, number}/{limit, number}). Vui lòng rút ngắn.",
       "link_in_sms": "SMS không chèn được liên kết đăng nhập. Vui lòng bỏ phần liên kết khỏi nội dung SMS.",
@@ -1599,6 +1601,7 @@
       "classChange": "Chuyển lớp",
       "consentRequest": "Đề nghị xác nhận đồng ý",
       "trialConfirmation": "Xác nhận buổi học thử",
+      "zaloFollowInvite": "Mời theo dõi Zalo",
       "weeklyOwnerSummary": "Báo cáo tuần"
     }
   },
@@ -8091,7 +8094,9 @@
       "resetConfirm": "Quay về mẫu có sẵn? Bản của trung tâm vẫn được giữ trong lịch sử phiên bản.",
       "resetNo": "Không đổi",
       "resetDone": "Đã quay về mẫu có sẵn.",
-      "discard": "Bỏ thay đổi"
+      "discard": "Bỏ thay đổi",
+      "zaloOnlyNote": "Loại tin này chỉ gửi qua Zalo, không gửi SMS.",
+      "zaloIdHintZaloOnly": "Mã của mẫu đã đăng ký với Zalo. Chỉ chủ trung tâm nhập được. Chưa có mã thì tin này không được gửi."
     },
     "history": {
       "title": "Lịch sử phiên bản",
@@ -8132,8 +8137,11 @@
       "tien_da_thu": "Tiền đã thu trong tuần",
       "so_tien_qua_han": "Học phí quá hạn cuối tuần",
       "ty_le_chuyen_can": "Tỷ lệ chuyên cần của tuần",
-      "so_hoc_vien_can_gia_han": "Số học viên cần gia hạn"
-    }
+      "so_hoc_vien_can_gia_han": "Số học viên cần gia hạn",
+      "lien_ket_zalo": "Liên kết Zalo của phụ huynh, dùng một lần (chỉ dùng cho Zalo)"
+    },
+    "zaloOnly": "Chỉ gửi qua Zalo",
+    "inviteNote": "Gửi một lần cho mỗi phụ huynh, sau khi trung tâm ghi nhận đồng ý nhận tin cho học viên. Phụ huynh đã liên kết Zalo sẽ không nhận tin này. Tin chỉ nêu tên trung tâm."
   },
   "unmatchedMessages": {
     "title": "Tin nhắn chưa khớp phụ huynh",
@@ -9329,7 +9337,8 @@
       "guardian_link_code_created": "Tạo mã liên kết Zalo cho phụ huynh",
       "absence_review_list_viewed": "Xem danh sách báo vắng cần xử lý",
       "absence_review_viewed": "Xem tin nhắn báo vắng cần xử lý",
-      "absence_review_dismissed": "Bỏ qua báo vắng cần xử lý"
+      "absence_review_dismissed": "Bỏ qua báo vắng cần xử lý",
+      "message_channel_account_changed": "Đổi Zalo OA của trung tâm"
     },
     "entity": {
       "tenant": "Trung tâm",

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { MESSAGE_RELATED_TYPE_OF, type MessageType, type RequestContext, type Tx } from "@/db";
-import { MESSAGE_TEMPLATE_SOURCES, TEXT_MESSAGE_TYPES } from "@/lib/messaging/templates/catalog";
+import { MESSAGE_RELATED_TYPE_OF, MESSAGE_TYPES, type MessageType, type RequestContext, type Tx } from "@/db";
+import { MESSAGE_TEMPLATE_SOURCES } from "@/lib/messaging/templates/catalog";
 import { GREETINGS } from "@/lib/messaging/templates/params";
 import { MAX_DELIVERY_ATTEMPTS, RETRY_DELAYS_MINUTES, nextRetryAt } from "./backoff";
 import { PERMANENT_CHANNEL_ERRORS, TERMINAL_CHANNEL_ERRORS, buildChannelSet, createFakeQueueChannel, getQueueChannels } from "./channels";
@@ -214,13 +214,17 @@ describe("template values from the render read (#80 AC7)", () => {
     class_change: { zalo: "lien_ket", sms: null },
     // Filled from message.params by the job (#136).
     absence_follow_up: { zalo: "thong_tin_thieu", sms: "thong_tin_thieu" },
+    // Made by the worker right before sending (#137).
+    zalo_follow_invite: { zalo: "lien_ket_zalo", sms: null },
   };
-  it.each(TEXT_MESSAGE_TYPES)("%s renders as expected from its values", (type) => {
+  it.each(MESSAGE_TYPES)("%s renders as expected from its values", (type) => {
     const src = MESSAGE_TEMPLATE_SOURCES.find((s) => s.type === type)!;
     expect(src.relatedType).toBe(MESSAGE_RELATED_TYPE_OF[type]);
     const values = templateValues(renderValuesFor(type), ctx);
     for (const channel of ["zalo", "sms"] as const) {
-      const r = renderMessage(src[channel], values);
+      const body = src[channel];
+      if (body === null) continue;
+      const r = renderMessage(body, values);
       const missing = NOT_RENDERED[type]?.[channel] ?? null;
       if (missing) {
         expect(r, `${type} ${channel}`).toEqual({ ok: false, error: "value_missing", param: missing });
@@ -239,7 +243,7 @@ describe("template values from the render read (#80 AC7)", () => {
     const base = renderValuesFor("schedule_change");
     const link = "https://mau-a.example.com/l/Xy7mau";
     const text = (v: Partial<RenderValues>, channel: "zalo" | "sms" = "zalo") => {
-      const r = renderMessage(zalo[channel], templateValues({ ...base, ...v }, { ...ctx, link }));
+      const r = renderMessage(zalo[channel]!, templateValues({ ...base, ...v }, { ...ctx, link }));
       if (!r.ok) throw new Error(`${r.error} ${r.param}`);
       return r.text;
     };
@@ -292,7 +296,7 @@ describe("template values from the render read (#80 AC7)", () => {
       expect(other.ngay).toBe("10/12/2026");
     });
     it("an unknown kind has no phrase: value_missing, never a guess", () => {
-      const r = renderMessage(zalo.sms, templateValues({ ...base, changeKind: "other" }, ctx));
+      const r = renderMessage(zalo.sms!, templateValues({ ...base, changeKind: "other" }, ctx));
       expect(r).toEqual({ ok: false, error: "value_missing", param: "thay_doi" });
     });
   });
@@ -311,7 +315,7 @@ describe("template values from the render read (#80 AC7)", () => {
       const z = renderMessage(src.zalo, v);
       expect(z.ok && z.text).toContain("Xem chi tiết học phí: https://mau-a.example.com/portal");
       expect(z.ok && z.text).toContain("1.500.000");
-      const sms = renderMessage(src.sms, v);
+      const sms = renderMessage(src.sms!, v);
       expect(sms.ok && sms.text).not.toContain("http");
     }
   });
@@ -320,7 +324,7 @@ describe("template values from the render read (#80 AC7)", () => {
     const src = MESSAGE_TEMPLATE_SOURCES.find((s) => s.type === "renewal_reminder")!;
     const link = "https://mau-a.example.com/portal";
     const text = (over: Partial<RenderValues>, channel: "zalo" | "sms" = "zalo") => {
-      const r = renderMessage(src[channel], templateValues({ ...renderValuesFor("renewal_reminder"), ...over }, { ...ctx, link }));
+      const r = renderMessage(src[channel]!, templateValues({ ...renderValuesFor("renewal_reminder"), ...over }, { ...ctx, link }));
       return r.ok ? r.text : r;
     };
 

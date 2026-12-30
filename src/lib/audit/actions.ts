@@ -961,6 +961,12 @@ export const AUDIT_ACTIONS = [
   "absence_review.viewed",
   /** Staff closed a conversation without an absence. Entity = the `absence_conversation`. */
   "absence_review.dismissed",
+  /**
+   * The operator connected another Official Account for the center (`pnpm zalo:connect --change-account`,
+   * migration 0192): written on every change, also when no parent was linked. Entity = `tenant`, no branch.
+   * Next to it, each parent whose link ended has a `guardian.channel_unlinked` entry.
+   */
+  "message_channel.account_changed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

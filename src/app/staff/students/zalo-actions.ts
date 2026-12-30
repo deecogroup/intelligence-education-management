@@ -17,7 +17,7 @@ import { fail, ok, type Result } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format/date";
 import { readPortalOrigin } from "@/lib/messaging/queue/portal-link";
 import { zaloLinkUrl } from "@/lib/messaging/zalo-link/code";
-import { createStaffLinkCode, getLinkCodeState, removeZaloLinks, type LinkCodeState } from "@/lib/messaging/zalo-link/links";
+import { createStaffLinkCode, getLinkCodeState, getZaloAccountId, removeZaloLinks, type LinkCodeState } from "@/lib/messaging/zalo-link/links";
 import { authorize, handleStaffAction } from "@/lib/permissions";
 import { tenantToday } from "@/lib/tenancy/today";
 
@@ -58,9 +58,14 @@ export type ZaloCodeView = { codeId: string; code: string; url: string; qr: QrPa
 
 /** A new code for the QR dialog. It is returned to this screen only and cannot be read again. */
 export async function createZaloLinkCodeAction(raw: unknown): Promise<Result<ZaloCodeView>> {
-  let tenantId = "";
-  const made = await run(parentInput, raw, async (tx, input, session) => {
-    tenantId = session.ctx.tenantId;
+  // Permission first (who may not link a parent is told so), in its own short transaction: the account id is the
+  // system actor's to read, outside the staff's.
+  const allowed = await run(parentInput, raw, async (_tx, _input, session) => ok(session.ctx.tenantId));
+  if (!allowed.ok) return allowed;
+  const tenantId = allowed.data;
+  // In production a code without a connected Official Account is of no use: refused before one is made.
+  if (env().DEPLOY_ENV === "production" && (await getZaloAccountId(tenantId)) === null) return fail("zalo_links.account_not_connected");
+  const made = await run(parentInput, raw, async (tx, input) => {
     const code = await createStaffLinkCode(tx, input, auditRequestFromHeaders(await headers()));
     if (!code.ok) return code;
     const { timeZone } = await tenantToday({ tx }, tenantId);
@@ -82,11 +87,12 @@ export async function getZaloLinkCodeStateAction(raw: unknown): Promise<Result<{
   return result;
 }
 
-/** Ends every Zalo link and unused code of the parent. */
-export async function removeZaloLinkAction(raw: unknown): Promise<Result<{ removed: number }>> {
+/** Ends every Zalo link and unused code of the parent. The number of links stays on the server (ADR 0029 §6). */
+export async function removeZaloLinkAction(raw: unknown): Promise<Result<null>> {
   const result = await run(parentInput, raw, async (tx, input) =>
     removeZaloLinks(tx, input, auditRequestFromHeaders(await headers())),
   );
-  if (result.ok) revalidatePath("/staff/students", "layout");
-  return result;
+  if (!result.ok) return result;
+  revalidatePath("/staff/students", "layout");
+  return ok(null);
 }

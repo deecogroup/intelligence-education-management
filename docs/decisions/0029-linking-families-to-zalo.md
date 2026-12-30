@@ -248,8 +248,9 @@ From the review of PR 674, not built with the migration (the two "PR 3" rows are
 | Point | Where |
 |---|---|
 | Changing the OA id ends every link of the center, also by a typing mistake. The connect command shows the number of links before it changes the id, asks for confirmation, prints the number ended (§9) and writes an audit entry. Built: without `--change-account` the command shows the number and changes nothing; with it, one `guardian.channel_unlinked` entry per parent, `reason: account_changed`, actor `system` | PR 3, linking |
-| `guardian_link_code.used_by` keeps Zalo ids: point 9 deletes old codes only when staff make a new one. A periodic job deletes codes 30 days after they were made, for all parents | PR 5, invitation (it adds the job `zalo.invites`); the delete function comes from the architect in a small migration first |
+| `guardian_link_code.used_by` keeps Zalo ids: point 9 deletes old codes only when staff make a new one. A periodic job deletes codes 30 days after they were made, for all parents | PR 5, invitation (it adds the job `zalo.invites`); the delete function is in migration `0192` (`deleteOldLinkCodes`). It runs daily for every center, also with the switch off |
 | "My code is LK-…" is an ordinary message, so its body would be stored with a working code. Pass every stored body through `redactLinkCodes`, and extend it to all forms the parser accepts (lower case, no separators) | PR 3, linking |
+| From the review of PR 675: an account change with no linked parent leaves no audit entry. New action `message_channel.account_changed` (`0192`), one entry per change with the old and new account id (public, and the center's own) and the number of parents unlinked, next to the entries per parent | PR 5 writes it in the connect command |
 
 The PR numbers are those of "Order of work".
 

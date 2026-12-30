@@ -4,13 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({
   flag: "on" as "on" | "off",
+  deploy: "test",
+  account: "fake-oa" as string | null,
   role: "owner",
   branch: "b1" as string | null,
   calls: [] as string[],
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/env", () => ({ env: () => ({ FEATURE_ZALO_LINKING: m.flag, APP_ROOT_DOMAIN: "example.com" }) }));
+vi.mock("@/lib/env", () => ({ env: () => ({ FEATURE_ZALO_LINKING: m.flag, DEPLOY_ENV: m.deploy, APP_ROOT_DOMAIN: "example.com" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/audit", () => ({ auditRequestFromHeaders: () => ({ ip: null, userAgent: null }) }));
@@ -43,6 +45,7 @@ vi.mock("@/lib/messaging/zalo-link/links", () => ({
     m.calls.push("create");
     return { ok: true, data: { codeId: "c1", code: "LK-DEMA-DEMA-DEMA", expiresAt: new Date("2026-12-31T03:00:00Z") } };
   },
+  getZaloAccountId: async () => m.account,
   getLinkCodeState: async () => {
     m.calls.push("state");
     return null;
@@ -65,7 +68,7 @@ const all = () =>
   ]);
 
 beforeEach(() => {
-  Object.assign(m, { flag: "on", role: "owner", branch: "b1", calls: [] });
+  Object.assign(m, { flag: "on", deploy: "test", account: "fake-oa", role: "owner", branch: "b1", calls: [] });
 });
 
 describe("Zalo linking actions", () => {
@@ -98,7 +101,19 @@ describe("Zalo linking actions", () => {
       data: { codeId: "c1", url: "https://mau.example.com/zalo#LK-DEMA-DEMA-DEMA", validUntil: "31/12/2026 10:00" },
     });
     expect(state).toEqual({ ok: true, data: { state: "expired" } });
-    expect(removed).toEqual({ ok: true, data: { removed: 1 } });
+    // No number of links leaves the server.
+    expect(removed).toEqual({ ok: true, data: null });
+  });
+
+  it("make no code in production while no Official Account is connected", async () => {
+    Object.assign(m, { deploy: "production", account: null });
+    expect(await createZaloLinkCodeAction({ studentId, guardianId: id })).toEqual({ ok: false, error: { code: "zalo_links.account_not_connected" } });
+    expect(m.calls).toEqual([]);
+    // Who may not link a parent is told so, not whether the center is connected.
+    m.role = "teacher";
+    expect(await createZaloLinkCodeAction({ studentId, guardianId: id })).toEqual({ ok: false, error: { code: "auth.forbidden" } });
+    Object.assign(m, { role: "owner", account: "fake-oa" });
+    expect(await createZaloLinkCodeAction({ studentId, guardianId: id })).toMatchObject({ ok: true });
   });
 
   it("answer not_found for a child the caller cannot see, and refuse bad input", async () => {
