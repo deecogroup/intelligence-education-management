@@ -4490,7 +4490,7 @@
     "promotions": {
       "early_renewal_sessions_left": {
         "label": "Ưu đãi gia hạn sớm cho khóa học theo buổi: khi còn từ số buổi này trở xuống",
-        "help": "Ví dụ 3: học viên còn 3 buổi hoặc ít hơn (và còn ít nhất 1 buổi) được ưu đãi gia hạn sớm. Để trống thì khóa học theo buổi không có ưu đãi gia hạn sớm theo số buổi còn lại. Thay đổi chỉ ảnh hưởng đến giá tính sau đó.",
+        "help": "Ví dụ 3: học viên còn 3 buổi hoặc ít hơn được ưu đãi gia hạn sớm. Ưu đãi vẫn áp dụng suốt ngày buổi học cuối được điểm danh (lúc đó còn 0 buổi) và hết từ ngày hôm sau. Để trống thì khóa học theo buổi không có ưu đãi gia hạn sớm theo số buổi còn lại. Thay đổi chỉ ảnh hưởng đến giá tính sau đó.",
         "placeholder": "Chưa đặt",
         "error": "Giá trị phải là số nguyên từ 1 đến 50, hoặc để trống."
       }
