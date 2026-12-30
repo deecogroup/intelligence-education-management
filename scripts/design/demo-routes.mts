@@ -329,8 +329,8 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */
 export const PER_PATTERN_CAP = 3;
-/** Hard cap on captured pages overall. */
-export const PAGE_CAP = 220;
+/** Hard cap on captured pages overall (owner, teacher and parent share it). The build fails when it cuts a crawl short. */
+export const PAGE_CAP = 300;
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 

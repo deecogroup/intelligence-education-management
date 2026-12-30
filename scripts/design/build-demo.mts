@@ -179,6 +179,8 @@ async function crawl(manifest: Manifest) {
           enqueue(normalise(stripBase(h)));
         }
       }
+      // Stopped by the cap with pages left: the later roles would lose screens without any error here.
+      if (queue.length) manifest.problems.push(`PAGE_CAP (${PAGE_CAP}) reached in the ${role} crawl with ${queue.length} page(s) not captured: raise it in demo-routes.mts`);
       await noteCookies(context);
       await context.close();
     };
