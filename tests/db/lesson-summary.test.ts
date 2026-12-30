@@ -131,6 +131,18 @@ describe("names on the roster", () => {
       );
       await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
         values (${A.id}, ${B1}, ${cls.class_id}, ${e.id}, ${st.id}, (now() - interval '10 days')::date)`);
+      const [st2] = await rows<{ id: string }>(
+        tx,
+        sql`insert into student (tenant_id, branch_id, student_code, full_name)
+            values (${A.id}, ${B1}, ${`LSM-${Date.now().toString(36)}`}, 'Lớp 3A - Lê Văn Nam') returning id`,
+      );
+      const [e2] = await rows<{ id: string }>(
+        tx,
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+            values (${A.id}, ${B1}, ${st2.id}, ${COURSE.id}, (now() - interval '10 days')::date) returning id`,
+      );
+      await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+        values (${A.id}, ${B1}, ${cls.class_id}, ${e2.id}, ${st2.id}, (now() - interval '10 days')::date)`);
       const seen: unknown[] = [];
       const provider = {
         async summarize(input: unknown) {
@@ -138,13 +150,14 @@ describe("names on the roster", () => {
           return { summary: "Bản tóm tắt (mẫu)." };
         },
       } as unknown as LessonSummaryDeps["provider"];
-      const r = await draft(tx, ctx("teacher"), sessionId, { provider }, body({ teacherNote: "Hôm nay Trần Thị Mai đọc to, bé Mai làm tốt, Mai nhớ làm bài." }));
+      const r = await draft(tx, ctx("teacher"), sessionId, { provider }, body({ teacherNote: "Hôm nay Trần Thị Mai đọc to, bé Mai làm tốt, Mai nhớ làm bài. Lê Văn Nam và Nam cũng nhớ." }));
       expect(r).toMatchObject({ ok: true, data: { namesRemoved: true } });
       expect(seen).toHaveLength(1);
       const sent = JSON.stringify(seen[0]);
       expect(sent).not.toContain("Mai");
       expect(sent).not.toContain("Mẫu");
-      expect((seen[0] as { note: string }).note).toBe("Hôm nay học viên đọc to, học viên làm tốt, học viên nhớ làm bài.");
+      expect(sent).not.toContain("Nam");
+      expect((seen[0] as { note: string }).note).toBe("Hôm nay học viên đọc to, học viên làm tốt, học viên nhớ làm bài. học viên và học viên cũng nhớ.");
     });
   });
 });

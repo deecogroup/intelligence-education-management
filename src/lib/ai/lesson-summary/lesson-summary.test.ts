@@ -143,6 +143,18 @@ describe("removeNames", () => {
     expect(run("Lan dặn").text).toBe("học viên dặn");
   });
 
+  it.each(["Trần Thị Mai lớp 3A","Trần Thị Mai Lớp: 3A","Tran Thi Mai lop 3A","Trần Thị Mai lớp Mầm","Trần Thị Mai class 3A","Lớp 3A - Trần Thị Mai","Lớp 3A Trần Thị Mai","Lớp 3A: Trần Thị Mai","Lớp: 3A - Trần Thị Mai","Lớp Mầm - Trần Thị Mai","Lớp Tiếng Anh 1 - Trần Thị Mai","Trần Thị Mai-A3","Trần Thị Mai -A3","Trần Thị Mai – KET3","3A-Trần Thị Mai","A3-Trần Thị Mai","A3 - Trần Thị Mai","Lớp 3A-Trần Thị Mai","KET 3A - Trần Thị Mai","Lớp 3 A - Trần Thị Mai","Trần Thị Mai lớp 3A (Mẫu)","LỚP 3A - TRẦN THỊ MAI"])("%s", (n) => {
+    expect(removeNames("Hôm nay Trần Thị Mai và Thị Mai làm tốt, Mai nhớ. Lớp học Tiếng Anh", [n]).text).toBe("Hôm nay học viên và học viên làm tốt, học viên nhớ. Lớp học Tiếng Anh");
+  });
+  it("others", () => {
+    expect(removeNames("Lợp nhớ", ["Nguyễn Văn Lợp 3A"]).text).toBe("học viên nhớ");
+    expect(removeNames("Lop nho", ["Nguyen Van Lop"]).text).toBe("học viên nho");
+    expect(removeNames("Anne-Marie nhớ", ["Anne-Marie"]).text).toBe("học viên nhớ");
+    expect(removeNames("Mai nhớ, Lan nhớ", ["Lớp 3A Trần Thị Mai - Lan"]).text).toBe("học viên nhớ, học viên nhớ");
+    expect(removeNames("Lớp nhớ", ["Lớp 3A"]).removed).toBe(false);
+    expect(removeNames("Lớp nhớ", ["Lớp"]).text).toBe("học viên nhớ");
+  });
+
   it("copes with no names and with blank names", () => {
     expect(run("Mai nhớ", [])).toEqual({ text: "Mai nhớ", removed: false });
     expect(run("Mai nhớ", ["", "  "])).toEqual({ text: "Mai nhớ", removed: false });
