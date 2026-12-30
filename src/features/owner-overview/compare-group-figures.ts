@@ -1,4 +1,4 @@
-// Owner course and level comparison (issue #505, defaults rows 450 to 453): the figures that can be worked out per course and
+// Owner course and level comparison (issue #505, defaults rows 460 to 463): the figures that can be worked out per course and
 // level. Four only (the owner's decision of 2026-12-27): revenue earned, students studying, new students, students who left.
 // Everything else is per branch only and is left out of these views, never shown as 0. Pure. Unit, direction and label come from
 // the branch registry entry of the same key, so a figure reads and is marked the same way in every view.

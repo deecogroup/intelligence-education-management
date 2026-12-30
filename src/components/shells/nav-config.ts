@@ -2,6 +2,7 @@ import {
   AlarmClockIcon,
   BadgeCheckIcon,
   BellRingIcon,
+  ListPlusIcon,
   InboxIcon,
   MailCheckIcon,
   MessageSquareMoreIcon,
@@ -61,7 +62,7 @@ export type NavItem = {
   /** Other sections of the shell whose pages light this item up too (portal "Thêm" holds absence and attendance). */
   alsoActiveFor?: string[];
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read" | "write"; resource: "owner_alerts" | "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "owner_approvals" | "sales_targets" | "promotions" | "discount_requests" | "sales_dashboard" | "teacher_pay" | "message_log" | "message_approval" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" | "data_export" };
+  requires?: { action: "read" | "write"; resource: "owner_alerts" | "student_fields" | "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "owner_approvals" | "sales_targets" | "promotions" | "discount_requests" | "sales_dashboard" | "teacher_pay" | "message_log" | "message_approval" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" | "data_export" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -151,6 +152,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "settings/usage", labelKey: "usage", icon: ChartColumnIcon, requires: { action: "read", resource: "usage" } },
     // Alerts (issue #161): the owner only (write owner_alerts); behind FEATURE_OWNER_ALERTS (the layout hides it while off).
     { segment: "settings/alerts", labelKey: "ownerAlerts", icon: BellRingIcon, requires: { action: "write", resource: "owner_alerts" } },
+    // The center's own student fields (issue #172): the owner only (write student_fields); behind FEATURE_STUDENT_FIELDS (the layout hides it while off).
+    { segment: "settings/student-fields", labelKey: "studentFields", icon: ListPlusIcon, requires: { action: "write", resource: "student_fields" } },
     // Data export (issue #181): the owner only.
     { segment: "settings/data-export", labelKey: "dataExport", icon: DownloadIcon, requires: { action: "read", resource: "data_export" } },
   ],

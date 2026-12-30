@@ -165,7 +165,7 @@ test("branch manager: one branch sees the tab and opens on courses; the branch v
   const mine = A.branches.find((b) => bm.branchIds.includes(b.id))!;
   const other = A.branches.find((b) => !bm.branchIds.includes(b.id))!;
   await signIn(page, baseURL, CENTER_A.label, "branch_manager");
-  // Defaults row 453 (changes row 386): the tab is there for someone with one branch.
+  // Defaults row 463 (changes row 386): the tab is there for someone with one branch.
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/overview/money"));
   await contentLoaded(page);
   await expect(page.getByTestId("overview-tab-compare")).toBeVisible();

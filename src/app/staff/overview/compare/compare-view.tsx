@@ -35,7 +35,7 @@ type Props = {
   currentMonth: string;
   /** Link of the Excel file for the current view; null when there is nothing to export. */
   exportHref: string | null;
-  /** Course and level views: leavers of the month in no row (defaults row 450). */
+  /** Course and level views: leavers of the month in no row (defaults row 460). */
   leftWithoutCourse?: number;
 };
 

@@ -34,7 +34,7 @@ import {
 } from "./check";
 import { findStudent, type BranchStudent } from "./enrolment-check";
 import type { ImportFieldKey } from "./fields";
-import type { ColumnMapping } from "./mapping";
+import { isCustomTarget, type ColumnMapping } from "./mapping";
 import type { SheetRow } from "./parse";
 
 /** An enrolment of a matched student at the job's branch. */
@@ -116,7 +116,7 @@ export function paymentValues(row: SheetRow, mapping: ColumnMapping, today: stri
   const raw: Partial<Record<ImportFieldKey, string>> = {};
   mapping.forEach((field, i) => {
     const v = row.cells[i]?.trim();
-    if (field && v) raw[field] = v;
+    if (field && !isCustomTarget(field) && v) raw[field] = v;
   });
   const data: RowData = {};
   const problems: Problem[] = [];

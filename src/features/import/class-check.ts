@@ -21,7 +21,7 @@ import { cleanName, normalizeName, parseDate, type CheckedRow, type CheckSummary
 import type { ImportCorrections } from "./corrections";
 import type { ActiveCourse, BranchStudent } from "./enrolment-check";
 import type { ImportFieldKey } from "./fields";
-import type { ColumnMapping } from "./mapping";
+import { isCustomTarget, type ColumnMapping } from "./mapping";
 import type { SheetRow } from "./parse";
 import { teacherCandidates, type TeacherContactMatch, type TeacherDirectoryEntry } from "./place-check";
 
@@ -87,7 +87,7 @@ function readLine(row: SheetRow, mapping: ColumnMapping, today: string): Omit<Li
   const raw: Raw = {};
   mapping.forEach((field, i) => {
     const v = row.cells[i]?.trim();
-    if (field && v) raw[field] = v;
+    if (field && !isCustomTarget(field) && v) raw[field] = v;
   });
   const data: RowData = {};
   const problems: Problem[] = [];
@@ -443,7 +443,7 @@ export function summarizeClasses(rows: readonly Pick<CheckedRow, "result" | "pro
     blocking: 0,
     crossBranchMatches: 0,
   };
-  const c = { toCreate: 0, existing: 0, placements: 0, scheduleLater: 0 };
+  const c = { toCreate: 0, existing: 0, placements: 0, scheduleLater: 0, lessons: 0, clashRows: 0, overMaxRows: 0 };
   for (const r of rows) {
     s[r.result]++;
     if (r.problems.some((p) => p.code === "likelyDuplicateRow")) s.duplicate++;
@@ -454,8 +454,13 @@ export function summarizeClasses(rows: readonly Pick<CheckedRow, "result" | "pro
       if (r.data.classPlan) {
         c.toCreate++;
         if (r.data.classPlan.scheduleLater) c.scheduleLater++;
+        else c.lessons += r.data.classPlan.lessonCount ?? 0;
       }
       if (r.data.roster) c.placements++;
+      if (r.action === "create") {
+        if (r.problems.some((p) => p.code === "teacherClash" || p.code === "studentClash")) c.clashRows++;
+        if (r.problems.some((p) => p.code === "overClassMax")) c.overMaxRows++;
+      }
     }
   }
   return { ...s, classes: c };

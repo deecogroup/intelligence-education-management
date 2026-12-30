@@ -1,4 +1,4 @@
-// The level of a course as a grouping key (issue #505, defaults row 452). `course.level` is free text, so "A1" and " a1 " are one
+// The level of a course as a grouping key (issue #505, defaults row 462). `course.level` is free text, so "A1" and " a1 " are one
 // level (`normalizeLevel`); a course without a level has the reserved key below. Pure; shared by the owner's course and level
 // comparison and by the student list it opens.
 import { normalizeLevel } from "@/features/placement-tests/level";

@@ -1,10 +1,12 @@
 // Reads the weekly schedule text of a class file (issue #177, ADR 0022 section 4), e.g.
-// "T2-T4 18:00-19:30" or "T2 18:00-19:30; T7 8:00-10:00". Pure, and strict: anything it cannot read
+// "T2, T4 18:00-19:30" or "T2 18:00-19:30; T7 8:00-10:00". Pure, and strict: anything it cannot read
 // with certainty is refused with a reason, never guessed. GUESS (no sample files yet): the formats
 // below come from common Vietnamese spreadsheets; revisit with real samples.
 //
 // - Days: T2..T7, Thứ 2..Thứ 7, Thứ hai..Thứ bảy, CN, Chủ nhật (T2 = Monday = 1, CN = 7).
-// - A run of days is a LIST: "T2-T4" is Monday and Wednesday. "T2 đến T6" and "T2 -> T6" are refused.
+// - Days are listed with commas, "/", "+", "&", spaces or compactly: "T2,4,6", "T246", "T2, T4". A dash between two
+//   days ("T2-T4", "T2 - T6", "T2-T4-T6") and "T2 đến T6" / "T2 -> T6" could mean a list or a range and we do not know
+//   which (defaults row 421, still open): all are refused with `dayRange` so staff type the slots. Never guessed.
 // - Times: 18:00, 18h, 18h30, 18.30; start and end are both required.
 // - The two times stand together, joined by "-" or "đến"; days on one side of them only.
 // - Groups separated by ";" or a new line, each with its own days and times.
@@ -14,7 +16,7 @@ export type ScheduleTextProblem = "empty" | "noDay" | "noTime" | "noEndTime" | "
 
 export type ScheduleTextResult = { ok: true; slots: Slot[] } | { ok: false; reason: ScheduleTextProblem };
 
-type Token = { kind: "day"; weekday: number } | { kind: "time"; value: string } | { kind: "range" } | { kind: "sep"; dash: boolean };
+type Token = { kind: "day"; weekday: number } | { kind: "time"; value: string } | { kind: "range" } | { kind: "sep"; dash: boolean; anyDash: boolean };
 
 const WORD_DAYS: Record<string, number> = { hai: 2, ba: 3, tu: 4, nam: 5, sau: 6, bay: 7 };
 
@@ -61,8 +63,8 @@ function tokenise(group: string): Token[] | null {
     } else if ((m = /^(?:->|den(?![a-z])|toi(?![a-z]))/.exec(rest))) {
       tokens.push({ kind: "range" });
     } else if ((m = /^(?:[,/&+\s]|-(?!>))+/.exec(rest))) {
-      tokens.push({ kind: "sep", dash: m[0].trim() === "-" });
-      // "T2 - T4" and "18:00 - 19:30" are separators; a lone "-" is the only dash form.
+      tokens.push({ kind: "sep", dash: m[0].trim() === "-", anyDash: m[0].includes("-") });
+      // "18:00 - 19:30" joins the two times; a dash between two days is a day range (refused below).
     } else if (afterDay() && last() && (m = /^([2-7])(?![0-9:.]|h)/.exec(rest))) {
       tokens.push({ kind: "day", weekday: Number(m[1]) - 1 });
     } else {
@@ -77,6 +79,11 @@ function parseGroup(group: string): { ok: true; slots: Slot[] } | { ok: false; r
   const tokens = tokenise(group);
   if (tokens === null) return { ok: false, reason: "leftover" };
   const real = tokens.filter((t) => t.kind !== "sep");
+  // A dash directly between two days ("T2-T4"): list or range is unknown, so refused, not guessed.
+  for (let i = 1; i < tokens.length - 1; i++) {
+    const t = tokens[i];
+    if (t.kind === "sep" && t.anyDash && tokens[i - 1].kind === "day" && tokens[i + 1].kind === "day") return { ok: false, reason: "dayRange" };
+  }
   // A range word between two days is "Monday to Friday": refused, not guessed.
   for (let i = 0; i < real.length; i++) {
     if (real[i].kind !== "range") continue;

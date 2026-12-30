@@ -52,7 +52,7 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
   const zone = await withTenant(session.ctx, (tx) => tenantTimeZone(tx, session.ctx.tenantId));
   const todayIso = todayIn(zone);
   const currentMonth = monthOf(todayIso);
-  // Someone with one branch compares courses by default (defaults row 453); `by=branch` typed in the address keeps the note of row 386.
+  // Someone with one branch compares courses by default (defaults row 463); `by=branch` typed in the address keeps the note of row 386.
   const defaultBy = compareDefaultBy(allowedBranchIdsFor(session, "read", "finance_reports").length);
   const params = parseCompareParams(raw, currentMonth, defaultBy);
   const by = params.by;

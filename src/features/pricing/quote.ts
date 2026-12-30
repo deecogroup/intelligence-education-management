@@ -25,7 +25,11 @@ export type QuoteConditions = {
   today: string;
   /** name null: the sibling is at a branch the caller cannot see. */
   sibling: { enrolmentId: string; studentId: string; studentName: string | null } | null;
-  current: { enrolmentId: string; endsOn: string } | null;
+  /**
+   * The current course and its last day (after pauses). `openFrom` (#638): a course sold by sessions with
+   * few enough lessons left is open since that day, whatever the promotion's days are; null = by days.
+   */
+  current: { enrolmentId: string; endsOn: string; openFrom: string | null } | null;
 };
 
 /** The reason a conditional promotion applies (staff only, defaults row 340). */
@@ -119,7 +123,7 @@ function conditionOf(p: QuotePromotion, c: QuoteConditions): Met {
   }
   if (p.kind === "early_renewal") {
     if (!c.current || p.renewalWindowDays === null) return { met: false, condition: null };
-    const windowOpensOn = addDays(c.current.endsOn, -p.renewalWindowDays);
+    const windowOpensOn = c.current.openFrom ?? addDays(c.current.endsOn, -p.renewalWindowDays);
     return {
       met: windowOpensOn <= c.today && c.today <= c.current.endsOn,
       condition: { kind: "early_renewal", enrolmentId: c.current.enrolmentId, endsOn: c.current.endsOn, windowOpensOn },

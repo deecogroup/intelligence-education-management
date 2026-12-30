@@ -1260,6 +1260,9 @@ describe("SECURITY DEFINER inventory", () => {
       // who entered a result (a flag for the caller only).
       "app_class_assessment_sheet(p_class_assessment_id uuid)",
       "app_class_roster(p_class_id uuid, p_on date)",
+      // 0178 (#172): the center's own student fields marked visible to teachers or HR, for exactly the
+      // students of app_class_roster (custom_field_definition's policy decides the fields).
+      "app_class_student_custom_fields(p_class_id uuid, p_on date)",
       // 0055_commission_referrals (#117): the accrual job's entry point (system actor only); reads
       // payments, refunds and enrolment money through the tuition owner twins, writes commission
       // lines, returns ids and outcomes only.
@@ -1367,6 +1370,9 @@ describe("SECURITY DEFINER inventory", () => {
       // role owner; context put back) and returns only a boolean, never an id, count or branch.
       "app_merge_rows_elsewhere(p_kind text, p_id uuid)",
       "app_merge_students(p_keep_id uuid, p_merge_id uuid, p_keep_version integer, p_merge_version integer, p_choices jsonb)",
+      // 0177 (#159): message costs per branch, course and month for the owner and the roles in
+      // reports.teaching_margin_roles (42501 otherwise); sums and counts only; read-only.
+      "app_message_cost_months(p_branch_ids uuid[], p_from date, p_to date)",
       // 0033_message_render: the worker's fan-out targets and render values (system actor only).
       "app_message_family_guardians(p_message_id uuid)",
       // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).
@@ -1497,6 +1503,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_schedule_notice_message_items(p_message_id uuid)",
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
+      // 0178 (#172): the same for the students of app_session_roster.
+      "app_session_student_custom_fields(p_class_session_id uuid)",
       // 0124 (#361, ADR 0017): the only paths to the platform table signed_out_ip_hit. Anonymous
       // actor of a center: count one signed-out request of a client IP key across all centers.
       // System without a tenant: delete ended windows.

@@ -9,7 +9,7 @@ import { lastMonthOf, overviewPickerMonths, parseOverviewParams, type OverviewPa
 type Raw = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** The view when `by` is absent: someone with one branch cannot compare branches, so courses (defaults row 453). */
+/** The view when `by` is absent: someone with one branch cannot compare branches, so courses (defaults row 463). */
 export const compareDefaultBy = (financeBranchCount: number): CompareBy => (financeBranchCount === 1 ? "course" : "branch");
 
 export const COMPARE_PAGE = "/staff/overview/compare";
@@ -23,7 +23,7 @@ export type CompareParams = OverviewParams & { by: CompareBy; figure: string; so
 export const bestFirstDir = (figureKey: string, by: CompareBy = "branch"): CompareDir => (figuresFor(by).find((f) => f.key === figureKey)?.better === "lower" ? "asc" : "desc");
 
 /**
- * `defaultBy`: the view when `by` is absent (courses for someone with one branch, who cannot compare branches, defaults row 453).
+ * `defaultBy`: the view when `by` is absent (courses for someone with one branch, who cannot compare branches, defaults row 463).
  * An unknown `by` falls back to it too. `figure` and `sort` are checked against the figures of the view, so a figure that exists
  * only per branch falls back to the default figure in the course and level views.
  */

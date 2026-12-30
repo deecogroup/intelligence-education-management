@@ -90,12 +90,19 @@ export const guardianInputSchema = z.strictObject({
   relationship: z.enum(GUARDIAN_RELATIONSHIPS),
 });
 
+/**
+ * The center's own fields (#172): raw form values by field id. Only sent while FEATURE_STUDENT_FIELDS is on; the service
+ * parses them against the fields in use.
+ */
+const customFieldsInput = z.record(z.uuid(), z.string().max(2000)).optional();
+
 export const createStudentSchema = z.strictObject({
   ...studentFieldsSchema.shape,
   branchId: z.uuid(),
   guardian: guardianInputSchema,
   /** Staff saw the likely-duplicate warning and chose to save anyway (defaults row 16). */
   overrideDuplicate: z.boolean().default(false),
+  customFields: customFieldsInput,
 });
 export type CreateStudentInput = z.input<typeof createStudentSchema>;
 
@@ -105,6 +112,7 @@ export const updateStudentSchema = z.strictObject({
   version: z.coerce.number().int().min(1),
   /** Status change only (leaving flow with reasons is out of scope). */
   status: z.enum(STUDENT_STATUSES),
+  customFields: customFieldsInput,
 });
 export type UpdateStudentInput = z.input<typeof updateStudentSchema>;
 

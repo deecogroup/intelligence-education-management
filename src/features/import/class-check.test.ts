@@ -41,7 +41,7 @@ const ctx = (over: Partial<ClassCheckContext> = {}): ClassCheckContext => ({
   corrections: new Map(),
   ...over,
 });
-const base = { classCode: "MN-01", className: "Mầm non 1 - tối", courseName: "tieng anh mam non 1", teacherFullName: "Giáo viên Bốn", roomName: "Phòng A1", startDate: "07/12/2026", scheduleText: "T2-T4 18:00-19:30" };
+const base = { classCode: "MN-01", className: "Mầm non 1 - tối", courseName: "tieng anh mam non 1", teacherFullName: "Giáo viên Bốn", roomName: "Phòng A1", startDate: "07/12/2026", scheduleText: "T2,4 18:00-19:30" };
 const codes = (r: { problems: { code: string }[] }) => r.problems.map((p) => p.code);
 
 describe("checkClassRows", () => {
@@ -190,6 +190,20 @@ describe("checkClassRows", () => {
 
   it("summarises what the save would do", () => {
     const rows = checkClassRows(sheet(row({ ...base, studentCode: "HV1" }), row({ classCode: "CŨ-01", studentCode: "HV1" })), MAPPING, ctx());
-    expect(summarizeClasses(rows).classes).toEqual({ toCreate: 1, existing: 1, placements: 2, scheduleLater: 0 });
+    expect(summarizeClasses(rows).classes).toEqual({ toCreate: 1, existing: 1, placements: 2, scheduleLater: 0, lessons: 0, clashRows: 0, overMaxRows: 0 });
+  });
+
+  it("counts the chosen rows that need a clash or a capacity reason", () => {
+    const problem = (code: "teacherClash" | "studentClash" | "overClassMax") => [{ code, level: "info" as const }];
+    const row = (action: "create" | "skip" | null, problems: ReturnType<typeof problem>) => ({ result: "ready" as const, action, problems, data: {} });
+    const s = summarizeClasses([
+      row("create", problem("teacherClash")),
+      row("create", problem("studentClash")),
+      row("create", problem("overClassMax")),
+      row("skip", problem("teacherClash")),
+      row(null, problem("overClassMax")),
+    ]);
+    expect(s.classes).toMatchObject({ clashRows: 2, overMaxRows: 1 });
+    expect(s.blocking).toBe(1);
   });
 });

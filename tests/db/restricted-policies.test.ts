@@ -43,6 +43,8 @@ const RESTRICTED: Record<string, Record<string, Family>> = {
   pay_statement_line: { restricted_pay_select: f("app_can_read_pay", "SELECT"), restricted_pay_insert: f("app_can_write_pay", "INSERT"), restricted_pay_delete: f("app_can_write_pay", "DELETE") },
   // Teacher contact details (#177)
   teacher_contact: { restricted_teacher_contact_select: f("app_can_read_teacher_contact", "SELECT"), restricted_teacher_contact_insert: f("app_can_write_teacher_contact", "INSERT"), restricted_teacher_contact_update: f("app_can_write_teacher_contact", "UPDATE") },
+  // The center's own student fields (#172)
+  custom_field_definition: { restricted_custom_field_select: f("app_can_read_custom_field", "SELECT"), restricted_custom_field_insert: f("app_current_role", "INSERT"), restricted_custom_field_update: f("app_current_role", "UPDATE") },
   // Commission and sales figures
   commission_line: { restricted_commission_select: f("app_can_read_commission", "SELECT"), restricted_commission_insert: f("app_can_write_commission", "INSERT"), restricted_commission_update: f("app_can_write_commission", "UPDATE") },
   commission_rule: { restricted_commission_select: f("app_can_read_commission_rule", "SELECT") },

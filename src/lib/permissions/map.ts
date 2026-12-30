@@ -150,6 +150,14 @@ export const PERMISSION_RESOURCES = [
    */
   "commission_report",
   /**
+   * Business performance > Costs and margin (issue #159, migration 0177, ADR 0024): known costs
+   * and the teaching margin. This entry is the widest it can be: a branch manager or accountant
+   * also needs their role in the tenant setting `reports.teaching_margin_roles` (owner decision:
+   * nobody by default), checked by the page's service and by the database (teaching_margin_role).
+   * HR, sales and teachers: none.
+   */
+  "teaching_margin",
+  /**
    * Transfers of an enrolment to another course or branch (issue #122). Writes: the owner, and a
    * branch manager holding the branch of the old enrolment and, for a branch transfer, the new
    * one: the caller checks every branch named (can() takes one). Reads: also the accountant
@@ -192,6 +200,14 @@ export const PERMISSION_RESOURCES = [
    * `classes` write (planners), checked again by #101's service and the database.
    */
   "schedule_calendar",
+  /**
+   * The center's own student fields (issue #172): which extra fields exist. Read by the
+   * student-records roles; added, changed, removed and put back by the owner only. The values
+   * themselves are `students`. Teachers and HR have none here: they get the fields marked visible to
+   * them through app_session_student_custom_fields() / app_class_student_custom_fields() only.
+   * Same as the custom_field_definition policies (migration 0178).
+   */
+  "student_fields",
   /** Closures of one branch in the holiday calendar (issue #35, defaults row 20). */
   "holidays",
   /** Center-wide closures in the holiday calendar (no branch): the owner's (defaults row 20). */
@@ -537,6 +553,12 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { owner: "all", branch_manager: "branch", accountant: "branch" },
     write: {},
   },
+  // Issue #159: the most each role can get; branch managers and accountants only while the center's
+  // setting names them. tests/db/teaching-margin-costs.test.ts keeps this and 0177 in agreement.
+  teaching_margin: {
+    read: { owner: "all", branch_manager: "branch", accountant: "branch" },
+    write: {},
+  },
   // Issue #120: the overdue block on enrolments may be overridden by the owner and by a branch
   // manager of the student's branch (enrolment_overdue_guard, 0056). Sales are blocked.
   overdue_override: {
@@ -602,6 +624,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
     read: { ...OFFICE, hr: "branch" },
     write: {},
   },
+  student_fields: { read: OFFICE, write: OWNER_ONLY },
   holidays: {
     read: { ...OFFICE, hr: "branch", teacher: "branch" },
     write: { owner: "all", branch_manager: "branch" },

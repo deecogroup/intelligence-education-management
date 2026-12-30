@@ -10,6 +10,7 @@ No new data source: every figure comes from the other modules. Optional new data
 - **Money:** revenue earned, cash collected by method, received but not yet earned, outstanding and overdue by age, refunds, discounts.
 - **Known costs:** teacher pay, commission, discounts and referral rewards, message costs.
 - **Teaching margin:** revenue earned − teacher pay − commission − message costs, per branch and course. Labelled "teaching margin", not profit. Optional estimated profit if fixed costs are entered.
+  How each cost is counted, which month it belongs to and how it reaches a course: ADR `0024`. Shown to the owner only unless the owner names accountants or branch managers in the settings.
 - **Students:** active, new, renewals, leavers with reasons, renewal rate, average length of stay, revenue per active student.
 - **Growth:** leads by source, conversion, sales vs target, cost per new student (if marketing spend entered).
 - **Teaching:** class fill rate, room usage, attendance rate, sessions cancelled or substituted, lesson reports sent the same day, make-up credits outstanding and expired.

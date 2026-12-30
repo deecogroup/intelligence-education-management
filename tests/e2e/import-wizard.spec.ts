@@ -39,7 +39,7 @@ const csvFile = (text: string) => ({ name: "a.csv", mimeType: "text/csv", buffer
 test("upload a CSV, see the preview, fix the mapping and save it", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label);
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nhập học viên từ Excel");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nhập dữ liệu từ file");
   await page.getByLabel("File Excel hoặc CSV").setInputFiles(sample);
   await page.getByRole("button", { name: "Tải lên và xem trước" }).click();
 
@@ -147,9 +147,9 @@ for (const role of ["teacher", "hr", "accountant"]) {
     expect(entries[0]).toMatchObject({ entity_type: "import_job", data: { permission: "import.write", role } });
 
     // The page itself shows the refusal instead of the wizard, except for the accountant, who
-    // opens it for payment history only (#87; see payment-import.spec.ts).
+    // opens it for payment history only (#87; see payment-import.spec.ts), and HR, who opens it for teacher files only (#177; see schedule-import.spec.ts).
     await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/students/import"));
-    if (role === "accountant") {
+    if (role === "accountant" || role === "hr") {
       await expect(page.getByLabel("File Excel hoặc CSV")).toBeVisible();
       return;
     }

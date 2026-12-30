@@ -68,6 +68,8 @@ export function ImportHistory({ items, branchNames }: { items: HistoryRow[]; bra
   }
 
   const used = preview?.used ?? [];
+  // A reason may read differently for a teacher, a room or a class ("đã được xếp lớp" is for students).
+  const reasonText = (u: UsedRecord) => (t.has(`reasonsByKind.${u.recordKind}.${u.reason}`) ? t(`reasonsByKind.${u.recordKind}.${u.reason}` as never) : t(`reasons.${u.reason}`));
   return (
     <section aria-labelledby={`${ids}-history`} className="flex flex-col gap-3">
       <h2 id={`${ids}-history`} className="text-lg font-medium">{t("title")}</h2>
@@ -122,19 +124,32 @@ export function ImportHistory({ items, branchNames }: { items: HistoryRow[]; bra
             <div className="flex flex-col gap-2 text-sm" data-undo-blocked>
               <p>{t("dialog.blocked", { count: used.length })}</p>
               <ul className="flex max-h-64 list-disc flex-col gap-1 overflow-y-auto pl-5 break-words">
-                {used.map((u, i) => (
-                  <li key={`${u.recordId}-${u.reason}-${i}`}>
-                    {u.recordKind === "syllabus_lesson"
-                      ? t("dialog.usedLesson", { reason: t(`reasons.${u.reason}`) })
-                      : u.recordKind === "syllabus"
-                        ? t("dialog.usedSyllabus", { reason: t(`reasons.${u.reason}`) })
-                        : u.recordKind === "course"
-                          ? t("dialog.usedCourse", { reason: t(`reasons.${u.reason}`) })
-                          : u.studentCode || u.studentFullName
-                            ? t("dialog.usedStudent", { code: u.studentCode ?? "—", name: u.studentFullName ?? "—", reason: t(`reasons.${u.reason}`) })
-                            : t("dialog.usedFamily", { reason: t(`reasons.${u.reason}`) })}
-                  </li>
-                ))}
+                {used.map((u, i) => {
+                  const reason = reasonText(u);
+                  return (
+                    <li key={`${u.recordId}-${u.reason}-${i}`} data-used-kind={u.recordKind}>
+                      {u.recordKind === "syllabus_lesson"
+                        ? t("dialog.usedLesson", { reason })
+                        : u.recordKind === "syllabus"
+                          ? t("dialog.usedSyllabus", { reason })
+                          : u.recordKind === "course"
+                            ? t("dialog.usedCourse", { reason })
+                            : u.recordKind === "teacher"
+                              ? t("dialog.usedTeacher", { name: u.recordName ?? "—", reason })
+                              : u.recordKind === "room"
+                                ? t("dialog.usedRoom", { name: u.recordName ?? "—", reason })
+                                : u.recordKind === "class"
+                                  ? t("dialog.usedClass", { name: u.recordName ?? "—", reason })
+                                  : u.recordKind === "import_job"
+                                    ? t("dialog.usedJob", { reason })
+                                    : u.studentCode || u.studentFullName
+                                      ? t("dialog.usedStudent", { code: u.studentCode ?? "—", name: u.studentFullName ?? "—", reason })
+                                      : u.recordKind === "class_enrolment"
+                                        ? t("dialog.usedPlace", { reason })
+                                        : t("dialog.usedFamily", { reason })}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

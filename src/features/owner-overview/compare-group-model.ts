@@ -1,5 +1,5 @@
 // Owner course and level comparison (issue #505): rows from the earned lines, the student cells and the courses. Pure. A row is a
-// course, or a level (the courses with the same `course.level` text, without regard to case and spaces, defaults row 452). The
+// course, or a level (the courses with the same `course.level` text, without regard to case and spaces, defaults row 462). The
 // level "no level set" is listed but never marked best or worst. A course or level is listed when any of the four
 // figures is not 0 (earned revenue can be negative after a refund, and the rows must still add up to the branch total). Best and worst use `extremesOf`, so ties and direction follow rows 384 and 385.
 import type { EarnedTuitionLine } from "@/modules/records";

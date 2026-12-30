@@ -10,6 +10,7 @@ import { listCourses } from "@/features/courses/service";
 import { fileStorage } from "@/lib/storage";
 import type { ImportKind } from "@/db/schema";
 import { formatDateTime } from "@/lib/format/date";
+import { studentFieldsEnabled } from "@/features/student-fields/flag";
 import { DbImportRepository } from "./repository";
 import { importHistory } from "./undo";
 import type { ImportDeps } from "./service";
@@ -25,6 +26,26 @@ export function importWizardEnabled(): boolean {
 /** Active branches the user may import into, for the branch picker (names only). */
 export async function importBranches(session: StaffSession): Promise<{ id: string; name: string }[]> {
   const allowed = allowedBranchIdsFor(session, "write", "import");
+  if (allowed.length === 0) return [];
+  return withTenant(session.ctx, (tx) =>
+    tx
+      .select({ id: branch.id, name: branch.name })
+      .from(branch)
+      .where(and(inArray(branch.id, allowed), eq(branch.status, "active")))
+      .orderBy(asc(branch.name)),
+  );
+}
+
+/**
+ * Active branches where the user may import teachers, rooms or classes (#177, ADR 0022 section 9): the `teachers`
+ * (owner, branch manager, HR), `rooms` (owner, branch manager) and `classes` (owner, branch manager, sales) rights.
+ * Names only; empty for a role without the right.
+ */
+export async function scheduleImportBranches(
+  session: StaffSession,
+  resource: "teachers" | "rooms" | "classes",
+): Promise<{ id: string; name: string }[]> {
+  const allowed = allowedBranchIdsFor(session, "write", resource);
   if (allowed.length === 0) return [];
   return withTenant(session.ctx, (tx) =>
     tx
@@ -104,6 +125,7 @@ export async function importHistoryRows(session: StaffSession, headers: Pick<Hea
 export function importDeps(tx: Tx, headers: Pick<Headers, "get">): ImportDeps {
   const request = auditRequestFromHeaders(headers);
   return {
+    studentFields: studentFieldsEnabled(),
     storage: fileStorage(),
     repo: new DbImportRepository(tx, request),
     newId: randomUUID,

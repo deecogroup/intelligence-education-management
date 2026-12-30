@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { cache } from "react";
+import { withTenant } from "@/db";
+import { teachingMarginAccess } from "@/features/owner-overview/margin-service";
+import type { StaffSession } from "@/lib/auth/session";
 import { can } from "@/lib/permissions";
-import type { PermissionContext } from "@/lib/permissions/map";
 import { cn } from "@/lib/utils";
 
 // Owner > Business performance: the section tabs (issues #156, #157, #158, #160). One entry per section page; a section shows only
@@ -12,13 +15,20 @@ export const OVERVIEW_SECTIONS = [
   // Teaching and parents (issue #158): the same roles as the money figures.
   { key: "teaching", path: "/staff/overview/teaching", action: "read", resource: "finance_reports" },
   // Branch, course and level comparison (issues #160, #505): everyone who reads the finance figures. Someone with one branch sees it
-  // for courses and levels only (defaults row 453, which changes row 386).
+  // for courses and levels only (defaults row 463, which changes row 386).
   { key: "compare", path: "/staff/overview/compare", action: "read", resource: "finance_reports" },
+  // Costs and teaching margin (issue #159, ADR 0024), after Teaching and parents: the owner always; a branch manager or accountant only when the tenant
+  // setting reports.teaching_margin_roles names the role (`margin`), otherwise the tab is not drawn at all and the page refuses (403, audited).
+  { key: "costs", path: "/staff/overview/costs", action: "read", resource: "teaching_margin", margin: true },
 ] as const;
 
-export async function OverviewTabs({ session, current, query }: { session: PermissionContext; current: (typeof OVERVIEW_SECTIONS)[number]["key"]; query?: string }) {
+/** The costs tab's second check, read once per request: the permission map says yes, the tenant setting says whether this role is named. */
+const marginAccess = cache(async (session: StaffSession): Promise<boolean> => withTenant(session.ctx, (tx) => teachingMarginAccess(tx, session.ctx)));
+
+export async function OverviewTabs({ session, current, query }: { session: StaffSession; current: (typeof OVERVIEW_SECTIONS)[number]["key"]; query?: string }) {
   const t = await getTranslations("ownerOverview.sections");
-  const sections = OVERVIEW_SECTIONS.filter((s) => can(session, s.action, s.resource));
+  const marginAllowed = can(session, "read", "teaching_margin") && (session.role === "owner" || (await marginAccess(session)));
+  const sections = OVERVIEW_SECTIONS.filter((s) => ("margin" in s ? marginAllowed : can(session, s.action, s.resource)));
   if (sections.length < 2) return null;
   return (
     <nav aria-label={t("label")} className="flex gap-1 overflow-x-auto border-b" data-testid="overview-tabs">

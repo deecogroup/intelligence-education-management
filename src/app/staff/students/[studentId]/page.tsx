@@ -14,6 +14,10 @@ import { tenant, withTenant } from "@/db";
 import type { StaffRole } from "@/db/schema";
 import { requireStaff } from "@/lib/auth";
 import { auditPageView, beginPageView } from "@/lib/audit";
+import { studentFieldsEnabled } from "@/features/student-fields/flag";
+import { studentFieldValues } from "@/features/student-fields/service";
+import { displayFieldValue } from "@/features/student-fields/display";
+import type { StudentFieldValue } from "@/features/student-fields/types";
 import { formatDate, formatDateRange, formatDateTime, todayIn } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { can, checkPageAccess } from "@/lib/permissions";
@@ -161,7 +165,9 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
     // Merging duplicates (issue #171, behind FEATURE_RECORD_MERGE): owner and branch managers of the branch; the merges into this record.
     const canMerge = recordMergeEnabled() && can(session, "write", "record_merge", p.branchId);
     const mergeHistory = canMerge ? await listMergesInto({ tx }, session, { kind: "student", id: p.id }) : null;
-    return { canMerge, mergeHistory: mergeHistory?.ok ? mergeHistory.data : [], p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking, placement, referral };
+    // The center's own fields (#172), behind FEATURE_STUDENT_FIELDS: null = no section.
+    const extraFields = studentFieldsEnabled() ? await studentFieldValues(tx, p.id) : null;
+    return { extraFields, canMerge, mergeHistory: mergeHistory?.ok ? mergeHistory.data : [], p, timeZone, makeup, makeupScheduling, messages, assessments, schedules, payments, paymentItems, leadHistory, leadNote, leadAssignment, assignView, trials, trialBooking, placement, referral };
   });
   if (!profile) notFound();
   if ("mergedInto" in profile) {
@@ -170,6 +176,7 @@ async function StudentProfileContent({ params }: Pick<PageProps<"/staff/students
   }
   return (
     <Profile
+      extraFields={profile.extraFields}
       canMerge={profile.canMerge}
       mergeHistory={profile.mergeHistory}
       profile={profile.p}
@@ -226,6 +233,7 @@ type TP = Awaited<ReturnType<typeof getTranslations<"payments.list">>>;
 type TS = Awaited<ReturnType<typeof getTranslations<"paymentSchedule">>>;
 
 function Profile({
+  extraFields,
   canMerge,
   mergeHistory,
   profile: p,
@@ -260,6 +268,8 @@ function Profile({
   ta,
   tmg,
 }: {
+  /** The center's own fields with this student's values (issue #172); null while the flag is off. */
+  extraFields: StudentFieldValue[] | null;
   /** "Gộp hồ sơ" and "Gộp phụ huynh" are shown (issue #171): flag on, owner or branch manager of the branch. */
   canMerge: boolean;
   /** The records merged into this one, newest first (issue #171). */
@@ -364,6 +374,21 @@ function Profile({
             <Field label={t("profile.fields.branch")} value={p.branchName} t={t} />
           </dl>
         </Section>
+
+        {extraFields !== null && extraFields.length > 0 && (
+          <Section title={t("profile.extra")} testId="profile-extra-fields">
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-[auto_1fr]">
+              {extraFields.map((f) => (
+                <Field key={f.fieldId} label={f.label} value={displayFieldValue(f) || null} t={t} />
+              ))}
+            </dl>
+            {canEdit && (
+              <Button asChild variant="outline" size="sm" className="mt-4">
+                <Link href={`/staff/students/${p.id}/edit`}>{t("profile.extraEdit")}</Link>
+              </Button>
+            )}
+          </Section>
+        )}
 
         <Section title={t("profile.guardians")} testId="profile-guardians">
           {p.guardians.length === 0 ? (

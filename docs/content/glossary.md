@@ -148,7 +148,10 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `refundAmount` | Số tiền hoàn | Số tiền trả lại | Money paid back in a refund. |
 | `refundMethod` | Hình thức hoàn học phí | Hình thức hoàn tiền | |
 | `refundPaidOn` | Ngày hoàn học phí | Ngày hoàn tiền | Date the money went back. |
-| `customField` | Trường tùy chỉnh | | |
+| `customField` | Thông tin thêm của học viên | Trường tùy chỉnh | Menu entry and page title of the center's own student fields (#172). "Trường" alone also means school, so the name says "thông tin" and never "trường". Short form in lists and import: "Thông tin thêm". A single item is still "trường" in running text ("Gỡ trường"). |
+| `customFieldRemove` | Gỡ trường | Xóa trường, Ngừng dùng | Owner removes one of the center's own student fields (#172). Values stay on the students, hidden everywhere. Never "xóa". Error texts say "gỡ một trường". Needs the ux-content check. |
+| `customFieldRestore` | Dùng lại trường | Khôi phục, Hoàn tác | Puts a removed field back with its values (#172). Needs the ux-content check. |
+| `customFieldVisibleTeachers` / `customFieldVisibleHr` | Giáo viên xem được / Nhân sự xem được | Hiện cho giáo viên | The two switches per field (#172, both off by default). Needs the ux-content check. |
 | `consent` | Xác nhận đồng ý | Chấp thuận | Parental consent. |
 | `consentNotRecorded` | Chưa có xác nhận đồng ý | | |
 | `consentWithdraw` | Rút lại đồng ý | Hủy đồng ý, Thu hồi, Từ chối (after the first answer) | Taking back a consent that was given (issue #175). Button and decision label. Never "xóa" (the record stays). |
@@ -387,6 +390,13 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `sameMonthLastYear` | Cùng kỳ năm trước | Năm ngoái | Change line against the same month a year before; the other line is "Tháng trước". Format "Tháng trước: +1,2 triệu (+5%)", zero base "Tháng trước: 0". |
 | `moneyKpiShort` | Doanh thu đã ghi nhận · Tiền thu · Học phí thu trước · Công nợ · Quá hạn | Doanh thu (bare), Thu trước (bare) | Short tile labels of the owner money overview (report dashboard pattern). Short labels aim for 3 words or fewer, but may run to 4 when that is the glossary term itself ("Doanh thu đã ghi nhận", "Học phí thu trước"); never shorten a term in a way that changes its meaning (provisional decision, #616). The accessible name of a tile carries the full glossary term ("Doanh thu đã ghi nhận: 12.500.000 ₫"). The same month last year reads "Cùng kỳ: +8%" beside the change chip against last month. |
 | `teachingMargin` | Lãi gộp giảng dạy ⚠️ | Lợi nhuận | Must not read as profit. Q9. |
+| `costsAndMargin` | Chi phí và lãi gộp | Lãi lỗ, Báo cáo lợi nhuận | Page and tab under Hiệu quả kinh doanh (#159, ADR 0024), after "Giảng dạy và phụ huynh". Owner always; branch manager and accountant only when the setting "Ai xem chi phí và lãi gộp giảng dạy" names the role. Margin = Doanh thu đã ghi nhận − Lương giáo viên − Hoa hồng − Chi phí tin nhắn; the page says it excludes thuê mặt bằng, lương văn phòng and quảng cáo ("Không gồm ..."). Never "lợi nhuận", "lỗ" or a "tổng chi phí" figure. |
+| `marginNegative` | Âm | Lỗ | Chip next to a negative margin, with a real minus sign (−12,8 triệu); the reading is "lãi gộp âm", never "lỗ". |
+| `notSplitByCourse` | Chưa tách theo khóa học | Khác, Chung, Chi phí chung | The one extra line of the margin by course: costs of a branch that belong to no course (bonus on a pay statement, commission tier bonus, consent requests). Courses plus this line equal the branch; nothing is spread by a key. Help: "Khoản thuộc chi nhánh nhưng không thuộc khóa học nào ... Hệ thống không chia các khoản này theo tỷ lệ." |
+| `notYetDeducted` | Chưa trừ | Chưa khấu trừ, Còn nợ | Amount of pay and commission drafts and unfiled commission that the margin has not deducted ("Chưa trừ: 67 triệu"). Not "khấu trừ", which is the pay-statement `deduction`. Always next to "Tạm tính". |
+| `messageNoCost` | Tin nhắn chưa có chi phí | Tin nhắn miễn phí, Tin nhắn 0 đồng | Sent messages stored with cost 0 because Zalo reported no price (ADR 0020 section 7); the page counts them and says message costs may be lower than real. |
+| `giftNoValue` | Quà tặng chưa ghi giá trị | Quà tặng miễn phí | Referral gifts counted but with no amount in "Quà giới thiệu" (the issue says "gift" `gift`; the reward term stays `referralReward`). |
+| `referenceOnly` | Chỉ để xem, không trừ vào lãi gộp | Chi phí khác | Panel with Giảm giá đã áp dụng and Quà giới thiệu: shown, never added together and never deducted (discounts are already out of revenue). |
 
 **Tuition status** (`tuitionStatus`): `unpaid` Chưa đóng · `partly_paid` Đóng một phần · `paid` Đã đóng đủ · `overdue` Quá hạn · `no_price` Chưa có học phí áp dụng (enrolment imported without a price; issue #84). An instalment shows the same words for what was paid against it (`unpaid`, `partly_paid`, `paid`; issue #83). `unpaid` (nothing paid, not yet overdue) is not yet in `02-customers-courses-tuition.md`; the analyst adds it there.
 
@@ -401,6 +411,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `amountOff` | Giảm số tiền | | |
 | `siblingDiscount` | Ưu đãi anh chị em | | |
 | `earlyRenewalDiscount` | Ưu đãi gia hạn sớm | | |
+| `earlyRenewalSessionsLeft` | Khi còn từ số buổi này trở xuống | | In use (#638, Settings → Center rules). Center rule in "Tư vấn và bán hàng": a course sold by sessions counts as ending for the early-renewal offer when this many lessons or fewer are left (1 to 50, empty = not set, so no early renewal by lessons left). Say "khóa học theo buổi" (not "khóa buổi"); "số buổi còn lại" is `sessionsLeft`. A change only affects prices calculated afterwards ("chỉ ảnh hưởng đến giá tính sau đó"). |
 | `combinable` | Được cộng dồn | Kết hợp, dùng chung | An offer that cannot stack reads "không cộng dồn với ưu đãi khác" (promotions screen, enrol form #111). Not the same as `cumulative` (lũy kế) in reports. |
 | `manualDiscount` | Giảm giá ngoài chính sách | Giảm tay | Proposed by a branch manager, decided by the owner. |
 | `discountRequest` | Đề xuất giảm giá | | A manual discount proposed on an enrolment (#147). Menu item for the list of requests: "Duyệt giảm giá". Statuses: Chờ duyệt / Đã duyệt / Đã từ chối / Đã rút / Hết hiệu lực (`closed`: closed by the app because the enrolment ended, #489; not "Đã đóng", which in tuition wording means paid). |
@@ -513,9 +524,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `previousPeriod` | Kỳ trước | | Same number of months immediately before the selected range (cùng số tháng ngay trước khoảng đã chọn). |
 | `reportOverview` | Tổng quan | | Figure cards at the top of a report (chart-first pattern, `docs/specs/reports.md`). |
 | `reportTrend` | Diễn biến theo tháng | | Title of the monthly trend chart. |
-| `branchComparison` | So sánh chi nhánh | | Title of the branch comparison chart; the "So sánh" tab is shown to everyone who reads the finance figures, and someone with one branch sees it for courses and levels only (#505, defaults row 453). |
+| `branchComparison` | So sánh chi nhánh | | Title of the branch comparison chart; the "So sánh" tab is shown to everyone who reads the finance figures, and someone with one branch sees it for courses and levels only (#505, defaults row 463). |
 | `courseLevelComparison` | So sánh khóa học / So sánh trình độ | | The same page by course or by level (#505): switch "Chi nhánh / Khóa học / Trình độ", four figures only (revenue earned, students studying, new students, students who left). |
-| `noLevelSet` | Chưa đặt trình độ | | The row of courses without a level in the level comparison; never marked best or worst (#505, defaults row 452). |
+| `noLevelSet` | Chưa đặt trình độ | | The row of courses without a level in the level comparison; never marked best or worst (#505, defaults row 462). |
 | `provisional` | Tạm tính | | Label on figures that include drafts or an unfinished month, always with a pattern, never colour alone. Statements keep "Bản nháp". Confirmed by `ux-content`. |
 | `commissionUnfiled` | Chưa vào bảng | Chưa lập bảng, Chưa chốt | A commission line earned but not yet on any commission statement. Always provisional: legend and accessible name say "Tạm tính (chưa vào bảng)"; the short form appears only on chart labels with the dotted pattern. Counted in the month it arose, never added to approved totals. |
 | `payrollTotalPeriod` | Tổng lương kỳ | | Tile of the payroll dashboard (#390): approved plus draft pay of the period; "Tạm tính" while a draft or an unpriced session is in it. |

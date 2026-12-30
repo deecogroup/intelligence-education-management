@@ -1,0 +1,11 @@
+/* Design-only pages for #646: where the import wizard is linked from. Extends consent.css, alerts-shell.css and owner-alerts.css; not part of the app. */
+.il-new { font-weight: 700; }
+.il-drawer { display: flex; flex-direction: column; padding: .5rem 1rem; border-bottom: 1px solid var(--border); background: var(--card); }
+.il-drawer a { display: flex; align-items: center; min-height: var(--touch); padding: 0 .5rem; border-radius: var(--radius); text-decoration: none; color: var(--foreground); }
+.il-drawer a[aria-current] { background: var(--accent); }
+@media (min-width: 861px) { .il-drawer { display: none; } }
+.il-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: .75rem 1rem; }
+.il-card h2 { font-size: 1rem; margin: 0 0 .5rem; }
+.il-card ul { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: .25rem; }
+.il-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.il-actions { display: flex; flex-wrap: wrap; gap: .5rem; }

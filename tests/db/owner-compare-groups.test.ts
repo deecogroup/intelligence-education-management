@@ -1,4 +1,4 @@
-// Owner course and level comparison (issue #505, defaults rows 450 to 453), end to end with fake data. Every case runs in a
+// Owner course and level comparison (issue #505, defaults rows 460 to 463), end to end with fake data. Every case runs in a
 // rolled-back transaction; courses, students, enrolments and leavings are created inside it (the owner connection writes the
 // `left_at` the app role cannot). Nothing is committed.
 // * The counts: studying, new and left per course and per level; a student in two courses of one level counts once in the level;
@@ -128,7 +128,7 @@ async function fixture(tx: Tx) {
 }
 const cellOf = (r: Awaited<ReturnType<typeof getStudentGroupMonth>>, key: string) => r.cells.find((c) => c.groupKey === key) ?? { groupKey: key, active: 0, newCount: 0, leftCount: 0 };
 
-describe("students studying, new and left per course and level (defaults rows 450 to 452)", () => {
+describe("students studying, new and left per course and level (defaults rows 460 to 462)", () => {
   it("counts per course: refund, two courses, a tie, none", async () => {
     await inRollback(
       OWNER,

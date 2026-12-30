@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     // The role first, so a refusal never depends on the other parameters.
     authorize(session, "read", "finance_reports");
     const zone = await withTenant(session.ctx, (tx) => tenantTimeZone(tx, session.ctx.tenantId));
-    // Someone with one branch compares courses by default (defaults row 453), as the page does.
+    // Someone with one branch compares courses by default (defaults row 463), as the page does.
     const params = parseCompareParams(raw, monthOf(todayIn(zone)), compareDefaultBy(allowedBranchIdsFor(session, "read", "finance_reports").length));
     // A malformed branch is never read as "all my branches" (the file would hold more than asked).
     if (params.branchProblem) return errorResponse("validation.invalid");

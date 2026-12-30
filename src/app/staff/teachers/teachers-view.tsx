@@ -212,6 +212,8 @@ function TeacherForm({
   const otherCount = teacher ? teacher.otherBranchCount + teacher.branchIds.filter((id) => !branches.some((b) => b.id === id)).length : 0;
   const users = teacher?.linkedUser && !linkableUsers.some((u) => u.id === teacher.linkedUser!.id) ? [teacher.linkedUser, ...linkableUsers] : linkableUsers;
 
+  // The teacher's own phone and email are read and edited by the owner, HR and branch managers of the teacher's branches.
+  const showContact = teacher === null || teacher.contact !== null;
   const message = (code: string) => te(code as never);
   const fieldError = (field: string) => error?.fields?.[field];
 
@@ -235,6 +237,8 @@ function TeacherForm({
       levels: splitLevels(String(form.get("levels") ?? "")),
       employmentType,
       appUserId: appUserId === NO_USER ? null : appUserId,
+      // Contact (#177): sent only when the user may read it (a new profile, or contact is not null); absent keeps what is stored.
+      ...(showContact ? { phone: String(form.get("phone") ?? ""), email: String(form.get("email") ?? "") } : {}),
     };
     setError(null);
     startTransition(async () => {
@@ -279,6 +283,20 @@ function TeacherForm({
           <Input id={`${ids}-displayName`} name="displayName" maxLength={60} autoComplete="off" defaultValue={teacher?.displayName ?? ""} {...invalid("displayName")} />,
           t("form.displayNameHint"),
         )}
+        {showContact &&
+          field(
+            "phone",
+            t("form.phone"),
+            <Input id={`${ids}-phone`} name="phone" type="tel" inputMode="tel" maxLength={20} autoComplete="off" defaultValue={teacher?.contact?.phone ?? ""} {...invalid("phone")} />,
+            t("form.phoneHint"),
+          )}
+        {showContact &&
+          field(
+            "email",
+            t("form.email"),
+            <Input id={`${ids}-email`} name="email" type="email" inputMode="email" maxLength={254} autoComplete="off" defaultValue={teacher?.contact?.email ?? ""} {...invalid("email")} />,
+            t("form.emailHint"),
+          )}
         {field(
           "homeBranchId",
           t("form.homeBranch"),

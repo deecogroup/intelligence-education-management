@@ -41,7 +41,7 @@ export function buildComparison(input: {
 
 /**
  * The best and worst rows of each figure (defaults rows 384 and 385): ties are all marked, nothing is marked with fewer than two
- * values or when all are equal. `unmarkedIds` (the course comparison's "no level set" row, row 452) are left out of the
+ * values or when all are equal. `unmarkedIds` (the course comparison's "no level set" row, row 462) are left out of the
  * comparison and never marked.
  */
 export function extremesOf(rows: readonly CompareRow[], figures: readonly Pick<CompareColumn, "key" | "better">[], unmarkedIds: readonly string[] = []): CompareExtremes {

@@ -9,10 +9,11 @@
 // what it removed with what the job wrote and throws UndoConflict on a mismatch: the whole undo
 // rolls back instead of leaving half a job behind.
 import type { ImportKind } from "@/db/schema";
-import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
+import { IMPORT_FILLABLE_FIELDS } from "@/lib/audit/actions";
+import { isCustomTarget } from "./mapping";
 import { can, type PermissionContext } from "@/lib/permissions/map";
 import { authorizeImportAnywhere, authorizeImportKind, seesAllImportKinds } from "./rights";
-import type { ImportHistoryItem, LeadUndoData, PreviousStudentStatus, UndoCounts, UsedRecord } from "./repository";
+import type { FilledField, ImportHistoryItem, LeadUndoData, PreviousStudentStatus, UndoCounts, UsedRecord } from "./repository";
 import type { ImportDeps } from "./service";
 import { authorizeSyllabusCourse } from "./syllabus-import";
 
@@ -69,10 +70,11 @@ function leadUndo(undoData: Record<string, unknown> | null): LeadUndoData | null
   return l && typeof l.eventId === "string" && typeof l.fromStage === "string" ? { eventId: l.eventId, fromStage: l.fromStage, lostReason: l.lostReason ?? null } : null;
 }
 
-function filledFields(undoData: Record<string, unknown> | null): ImportFillableField[] {
+/** The columns and `custom:<key>` fields an import filled (undo_data.filled); anything else is ignored. */
+function filledFields(undoData: Record<string, unknown> | null): FilledField[] {
   const filled = undoData?.filled;
   if (!Array.isArray(filled)) return [];
-  return filled.filter((f): f is ImportFillableField => (IMPORT_FILLABLE_FIELDS as readonly string[]).includes(f as string));
+  return filled.filter((f): f is FilledField => isCustomTarget(f) || (IMPORT_FILLABLE_FIELDS as readonly string[]).includes(f as string));
 }
 
 /** Undoes a committed job (AC2, AC4, AC5). */

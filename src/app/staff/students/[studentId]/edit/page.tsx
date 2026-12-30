@@ -9,6 +9,8 @@ import { withTenant } from "@/db";
 import { loadStudentForEdit } from "@/features/students/service";
 import { tenantToday } from "@/lib/tenancy/today";
 import { auditPageView, beginPageView } from "@/lib/audit";
+import { studentFieldsEnabled } from "@/features/student-fields/flag";
+import { studentFieldFormValues, studentFormFields } from "@/features/student-fields/service";
 import { requireStaff } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format/date";
 import { authorize, checkPageAccess } from "@/lib/permissions";
@@ -56,10 +58,14 @@ async function EditStudent({ params }: Pick<PageProps<"/staff/students/[studentI
       metadata: { tuitionShown: false },
     });
     const { today, timeZone } = await tenantToday({ tx }, session.ctx.tenantId);
-    return { s, timeZone, today };
+    // The center's own fields (#172), behind FEATURE_STUDENT_FIELDS.
+    const on = studentFieldsEnabled();
+    const customFields = on ? await studentFormFields(tx) : [];
+    const customValues = on ? await studentFieldFormValues(tx, s.id) : {};
+    return { s, timeZone, today, customFields, customValues };
   });
   if (!data) notFound();
-  const { s, timeZone, today } = data;
+  const { s, timeZone, today, customFields, customValues } = data;
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -85,6 +91,8 @@ async function EditStudent({ params }: Pick<PageProps<"/staff/students/[studentI
           phone: s.phone ? formatVnPhone(s.phone) : "",
           status: s.status,
         }}
+        customFields={customFields}
+        customValues={customValues}
       />
       <GuardiansPanel studentId={s.id} guardians={s.guardians} />
       <ConsentPanel

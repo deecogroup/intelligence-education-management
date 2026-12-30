@@ -166,7 +166,7 @@ function leaversWithStay(tenantId: string, ids: SQL, zone: string, startDate: st
 }
 
 /**
- * The course(s) a leaver was last taking (defaults row 450, #505), as a subquery of correlated rows `course_id` for the leaving
+ * The course(s) a leaver was last taking (defaults row 460, #505), as a subquery of correlated rows `course_id` for the leaving
  * row `x` (a row of leaversOfRange): the student's non-cancelled enrolments at that branch that started on or before the leaving
  * day and after any earlier leaving there (the window of row 381). Last day = the earlier of the leaving day and the end date;
  * with no end date the leaving day while the enrolment is `active`, else its start date. The enrolment(s) with the latest last day
@@ -281,13 +281,13 @@ export async function resolveCourseFilter(tx: Tx, q: { courseId?: string | null;
 
 export type StudentGroupMonth = {
   cells: { groupKey: string; active: number; newCount: number; leftCount: number }[];
-  /** Leavers of the month in no row because no course could be found for them (defaults row 450). */
+  /** Leavers of the month in no row because no course could be found for them (defaults row 460). */
   leftWithoutCourse: number;
 };
 
 /**
  * Students studying, new students and students who left in ONE month, per group of courses (a course, or a level: the caller
- * says which group each course is in), for the owner's course and level comparison (issue #505, defaults rows 450 to 452). The
+ * says which group each course is in), for the owner's course and level comparison (issue #505, defaults rows 460 to 462). The
  * same fragments as the branch figures (`activeEnrolments`, `enrolmentKinds`, `leaversOfRange`), so a list opened from a figure
  * (`courseIds` of listStudentReportItems) agrees with its count. `groups` is passed as two arrays and joined on the course, so a
  * student in two courses of one level counts once in that level; the groups' counts are not meant to be added together.
