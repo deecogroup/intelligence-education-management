@@ -144,7 +144,7 @@ export const COMPARE_FIGURES: readonly CompareFigure[] = [
   teaching("makeupExpired", "teaching", "count", "lower", (f) => f.makeupExpired, "makeupExpired"),
   teaching("portalSignIns", "parents", "count", "higher", (f) => f.portalAccounts, "signIns"),
   teaching("consentRate", "parents", "percent", "higher", consentRate, "consent"),
-  // As of today like overdue, and no list behind it (#514, defaults rows 486-487).
+  // As of today like overdue, and no list behind it (#514, defaults rows 496-497).
   { key: "zaloLinked", section: "parents", unit: "percent", better: "higher", resource: "finance_reports", labelKey: "zaloLinked", value: (f) => zaloLinkRate(f.zalo), drill: () => null },
 ];
 

@@ -95,7 +95,7 @@ export type PortalSignInItem = {
 export type PortalSignInList = { items: PortalSignInItem[]; total: number; page: number; pageSize: number };
 
 /**
- * The logins behind the portal sign-ins figure of one month (issue #514, defaults row 488): one row per login, so `total` equals
+ * The logins behind the portal sign-ins figure of one month (issue #514, defaults row 498): one row per login, so `total` equals
  * `accounts` of the same month and branches (the branch's cell, or `combined`). Latest sign-in first, 50 a page; a page past the end
  * gives the last page. Never a phone, an address, a device or how they signed in. Names students: the caller writes one
  * `student.list_viewed` entry per load (`recordPortalSignInListView`). The page authorizes `finance_reports` first, as the figure's

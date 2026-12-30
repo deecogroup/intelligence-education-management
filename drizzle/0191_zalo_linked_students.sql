@@ -1,8 +1,8 @@
 -- Families linked to Zalo on the owner's overview (issue #514): one read function, no table, column, policy
 -- or stored data.
--- Journal idx 154 (`when` 1800080000000), tag 0189_zalo_linked_students, after 0188_absence_conversations.
--- Hand-written; the snapshot equals 0188's.
--- Rollback: drizzle/down/0189_zalo_linked_students.sql (drops the function; never refuses).
+-- Journal idx 155 (`when` 1800240000000), tag 0191_zalo_linked_students, after 0190_correction_day_counts.
+-- Hand-written; the snapshot equals 0190's.
+-- Rollback: drizzle/down/0191_zalo_linked_students.sql (drops the function; never refuses).
 
 -- The students with at least one parent who is linked to the center's Zalo account now and has not unfollowed
 -- it: the state `linked` of app_guardian_zalo_status (0187), for every student at once instead of one call each.

@@ -17,6 +17,7 @@ import path from "node:path";
 import { writeOwnerAlertsDemo } from "./demo-owner-alerts.mts";
 import { writeWeeklySummaryDemo } from "./demo-weekly-summary.mts";
 import { writeCostsMarginDemo } from "./demo-costs-margin.mts";
+import { writeLessonsLeftHelpDemo } from "./demo-lessons-left-help.mts";
 import { writeTrendTabsDemo } from "./demo-trend-tabs.mts";
 import { writeLessonsLeftDemo } from "./demo-lessons-left.mts";
 import { writePayPeopleDemo } from "./demo-pay-people.mts";
@@ -27,6 +28,7 @@ import { writeMergeHintDemo } from "./demo-merge-hint.mts";
 import { writeSupportAccessDemo } from "./demo-support-access.mts";
 import { writeStudentFieldsDemo } from "./demo-student-fields.mts";
 import { writeCopyReviewDemo } from "./demo-copy-review.mts";
+import { writeZaloLinkingDemo } from "./demo-zalo-linking.mts";
 import { writeConsentDemo } from "./demo-consent.mts";
 import { DEMO_FORMAT, FORMAT_FILE } from "./demo-site.mts";
 import type { BrowserContext, Page } from "@playwright/test";
@@ -274,9 +276,11 @@ function assemble(manifest: Manifest) {
 
   // Design-only screens that are not in the app yet (#175, see DESIGN_ONLY_PAGES in demo-routes.mts).
   writeConsentDemo(OUT, BASE_PATH);
+  writeZaloLinkingDemo(OUT, BASE_PATH); // #137
   writeOwnerAlertsDemo(OUT, BASE_PATH); // #161
   writeWeeklySummaryDemo(OUT, BASE_PATH); // #162
   writeCostsMarginDemo(OUT, BASE_PATH); // #159
+  writeLessonsLeftHelpDemo(OUT, BASE_PATH); // #638 and #653 (help text)
   writeTrendTabsDemo(OUT, BASE_PATH); // #642, #643
   writeLessonsLeftDemo(OUT, BASE_PATH); // #638
   writePayPeopleDemo(OUT, BASE_PATH); // #414

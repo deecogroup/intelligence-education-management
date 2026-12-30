@@ -14,6 +14,7 @@ export type RoleRoutes = {
 
 export const ROLES: Record<Role, RoleRoutes> = {
   // Screens behind a feature flag (the demo build turns the flags on, see .github/workflows/demo.yml):
+  //   FEATURE_ZALO_LINKING (#137): the "Zalo" card of an enrolment /staff/students/:id/enrolments/:id and the badge and menu of each parent on /staff/students/:id. The seed links one parent (student ...a0007, listed as an owner seed with its enrolment page), so "Đã liên kết Zalo" shows there and "Chưa liên kết Zalo" on ...a0008. The page /zalo is a public page below; with a fake code behind "#" it is linked from the landing page. The QR dialog needs a save, so its states are design pages under /design/137/ (demo-zalo-linking.mts).
   //   FEATURE_SESSION_CHANGES (#101): the session editor on /staff/classes/:id, reached from the class list.
   //   #399 (one-day guests of a changed session, "Thông báo cho phụ huynh/học viên" on the class form, "Đã thông báo" / "Chưa thông báo" in the class history): the move and cancel dialogs, the class form box and the result views are not routes, so the PR screenshots show them; the history is on /staff/classes/:id. The design-only pages under /design/399 are retired.
   //   FEATURE_STUDENT_MOVE (#144): the "Chuyển lớp" row action on the roster tab of /staff/classes/:id and its dialog (target list, move date, preview with the clash panel, the skipped or repeated lessons and, since #378, the tick box "Gửi tin báo cho phụ huynh"). The dialog is not a route of its own, so the crawl shows the page; the PR screenshots show the dialog.
@@ -60,7 +61,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/costs", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts", "/staff/settings/student-fields", "/staff/students/import"],
+    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/costs", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts", "/staff/settings/student-fields", "/staff/students/import", "/staff/students/00000000-0000-4000-8003-0000000a0007", "/staff/students/00000000-0000-4000-8003-0000000a0007/enrolments/00000000-0000-4000-8004-0000000a0006", "/staff/students/00000000-0000-4000-8003-0000000a0008/enrolments/00000000-0000-4000-8004-0000000a0007"],
     prefixes: ["/staff"],
   },
   // Office roles on /teacher/pay and /teacher/pay/[periodId] (#317, no flag): the not-a-teacher state links to /staff/payroll;
@@ -81,6 +82,7 @@ export const PUBLIC_PAGES: { path: string; center: boolean }[] = [
   { path: "/login", center: true },
   { path: "/login/forgot", center: true }, // "Quên mật khẩu" (#179): the form is blocked in the demo, no email is sent
   { path: "/portal/sign-in", center: true },
+  { path: "/zalo", center: true }, // #137: the page behind a staff QR code; the code is behind "#", read in the browser
   { path: "/design-system", center: false }, // root domain, no center
 ];
 
@@ -169,11 +171,21 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
  *   #638 `scripts/design/demo-lessons-left.mts`: the new field "Ưu đãi gia hạn sớm cho khóa học theo buổi" on Settings → Quy định của trung tâm, group "Tư vấn và bán hàng" (before, after empty, after with 3, out-of-range error, branch manager read-only). Not in the app yet. Demo only.
+ *   #653 `scripts/design/demo-lessons-left-help.mts`: only the help text of that field, before ("và còn ít nhất 1 buổi") and after (the whole day of the last marked lesson still counts, nothing the day after), at /design/653/. Demo only.
  *   #185 `scripts/design/demo-support-access.mts`: platform support access (ADR 0027 §12, screens 1-11): admin sign-in, setup, request and visit, the three read-only views, and the center owner's notification, approve/decline, Settings → Truy cập hỗ trợ and audit log. Nothing is built; the pages have no form and no script. Answers to the open questions (§10) are in `POLICY` there.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
  *   build-demo.mts leaves one redirect page at /design/163/inbox for old links.)
  */
 export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | "owner"; viewport: "phone" | "desktop" }[] = [
+  // #137 linking families to Zalo: the states of the QR dialog, which the static demo cannot reach (a code is made by a save).
+  { issue: 137, path: "/design/137/waiting", role: "owner", viewport: "desktop" },
+  { issue: 137, path: "/design/137/linked", role: "owner", viewport: "desktop" },
+  { issue: 137, path: "/design/137/already-linked", role: "owner", viewport: "desktop" },
+  { issue: 137, path: "/design/137/expired", role: "owner", viewport: "phone" },
+  { issue: 137, path: "/design/137/check-failed", role: "owner", viewport: "desktop" },
+  { issue: 137, path: "/design/137/stopped", role: "owner", viewport: "desktop" },
+  { issue: 137, path: "/design/137/remove", role: "owner", viewport: "desktop" },
+  { issue: 137, path: "/design/137/other-branch", role: "owner", viewport: "phone" },
   { issue: 175, path: "/design/175/portal-more", role: "parent", viewport: "phone" },
   { issue: 175, path: "/design/175/portal-consent", role: "parent", viewport: "phone" },
   { issue: 175, path: "/design/175/portal-consent-confirm", role: "parent", viewport: "phone" },
@@ -269,6 +281,10 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 638, path: "/design/638/after-set", role: "owner", viewport: "desktop" },
   { issue: 638, path: "/design/638/after-error", role: "owner", viewport: "desktop" },
   { issue: 638, path: "/design/638/after-manager", role: "owner", viewport: "phone" },
+  // #653 help text of the lessons-left field (before/after; responsive; look at 375 px and 1280 px). Demo only: messages/vi.json is not changed.
+  { issue: 653, path: "/design/653/before", role: "owner", viewport: "desktop" },
+  { issue: 653, path: "/design/653/after", role: "owner", viewport: "desktop" },
+  { issue: 653, path: "/design/653/after-manager", role: "owner", viewport: "phone" },
   { issue: 188, path: "/design/188/", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-after", role: "owner", viewport: "phone" },

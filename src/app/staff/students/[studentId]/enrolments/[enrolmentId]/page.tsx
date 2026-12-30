@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { InstalmentTable, ScheduleMismatchWarning } from "@/components/payment-schedules/instalment-table";
 import { TuitionSummary } from "@/components/payments/tuition-summary";
+import { ZaloCard, type ZaloCardParent } from "@/components/zalo-linking/zalo-card";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,9 +25,14 @@ import { getTransferScreen } from "@/features/transfers/service";
 import { vouchersEnabled } from "@/features/vouchers/flag";
 import { listEnrolmentGifts } from "@/features/vouchers/gifts";
 import { listEnrolmentPayments } from "@/modules/records";
+import { zaloLinkingEnabled } from "@/features/zalo-linking/flag";
+import { getStudentZalo } from "@/features/zalo-linking/service";
+import { simulatorOpen } from "@/lib/messaging/inbound/simulator";
+import { getZaloAccountId } from "@/lib/messaging/zalo-link/links";
+import { getStudentProfile } from "@/modules/records/students";
 import { auditPageView, beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
-import { formatDate } from "@/lib/format/date";
+import { formatDate, todayIn } from "@/lib/format/date";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess } from "@/lib/permissions";
 import { can } from "@/lib/permissions/map";
@@ -74,6 +80,8 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
   const enrolmentId = z.uuid().safeParse(p.enrolmentId);
   if (!studentId.success || !enrolmentId.success) notFound();
   const request = await beginPageView();
+  // Zalo (#137): the center's account, read in its own system transaction before the page's.
+  const zaloAccount = zaloLinkingEnabled() ? await getZaloAccountId(session.ctx.tenantId) : null;
   const view = await withTenant(session.ctx, async (tx) => {
     const v = await getEnrolmentSchedule(tx, session, studentId.data.toLowerCase(), enrolmentId.data.toLowerCase());
     if (!v) return null;
@@ -101,8 +109,23 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
     const manual = manualDiscountsEnabled();
     const pricePending = manual ? (await getPendingDiscounts(tx, [v.enrolment.id])).has(v.enrolment.id) : false;
     const discountScreen = manual && can(session, "read", "discount_requests", v.enrolment.branchId, { subjectUserId: undefined }) ? await getEnrolmentDiscountScreen(tx, session, v.enrolment) : null;
+    // Zalo linking (#137, behind FEATURE_ZALO_LINKING): the card of the child's parents, for the roles that see the state.
+    let zalo: { canWrite: boolean; parents: ZaloCardParent[] } | null = null;
+    const child = zaloLinkingEnabled() ? await getStudentProfile(tx, v.enrolment.studentId, () => false) : null;
+    const states = child ? await getStudentZalo(tx, session, child.id, child.branchId) : null;
+    if (child && states) {
+      const { timeZone } = payments;
+      zalo = {
+        canWrite: states.canWrite,
+        parents: child.guardians.flatMap((g) => {
+          const s = states.byGuardian.get(g.id);
+          return s ? [{ guardianId: g.id, guardianName: g.fullName, state: s.state, since: s.since ? formatDate(todayIn(timeZone, s.since)) : null }] : [];
+        }),
+      };
+    }
     return {
       ...v,
+      zalo,
       discounts,
       pricePending,
       discountScreen,
@@ -233,6 +256,16 @@ async function EnrolmentSchedule({ params }: Pick<PageProps<"/staff/students/[st
           </dl>
         </CardContent>
       </Card>
+
+      {view.zalo ? (
+        <ZaloCard
+          studentId={e.studentId}
+          parents={view.zalo.parents}
+          canWrite={view.zalo.canWrite}
+          connected={zaloAccount !== null}
+          testMode={simulatorOpen()}
+        />
+      ) : null}
 
       {view.discountScreen ? (
         <DiscountCard

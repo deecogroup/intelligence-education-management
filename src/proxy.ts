@@ -8,6 +8,7 @@
 //   active center, APEX_ONLY_PATHS     -> 404 (product pages are not center pages)
 //   any host, /dev/*, not dev or test  -> 404 (dev-only pages, ADR 0009 §4); /dev/zalo-inbound also opens on
 //                                         staging and asks for a staff session like /staff (ADR 0028 §7)
+//   active center, /zalo (public, ADR 0029) with FEATURE_ZALO_LINKING off -> 404
 //   active center, /api/webhooks/zalo  -> 404 (root domain only, signature-protected, ADR 0028 §1)
 //   active center, /staff /teacher
 //     without a staff session cookie    -> 307 to /login, or 403 if only a portal cookie is set
@@ -47,6 +48,7 @@ import { env, isDevLike } from "@/lib/env";
 import { APEX_ONLY_PATHS, isApexPath, isDevOnlyPath, isZaloSimulatorPath, NOT_FOUND_PATH } from "@/lib/tenancy/routes";
 import { resolveSite } from "@/lib/tenancy/site";
 import { FORBIDDEN_STATUS, renderPortalForbiddenPage, renderStaffOnPortalForbiddenPage } from "@/lib/tenancy/forbidden-page";
+import { ZALO_LINK_PATH } from "@/features/zalo-linking/paths";
 import { renderUnavailablePage, UNAVAILABLE_STATUS } from "@/lib/tenancy/unavailable-page";
 
 function notFound(request: NextRequest) {
@@ -90,6 +92,8 @@ async function proxyRequest(request: NextRequest, forward: Headers | null) {
     case "tenant": {
       const path = request.nextUrl.pathname;
       if (APEX_ONLY_PATHS.has(path)) return notFound(request);
+      // The public page of a Zalo link code (ADR 0029) exists only while the switch is on; answered here for a real 404.
+      if (path === ZALO_LINK_PATH && env().FEATURE_ZALO_LINKING !== "on") return notFound(request);
       // The Zalo simulator also opens on staging (ADR 0028 §7); it then needs a staff session like /staff.
       const simulator = isZaloSimulatorPath(path);
       if (isDevOnlyPath(path) && !isDevLike(env()) && !(simulator && env().DEPLOY_ENV === "staging")) return notFound(request);

@@ -101,6 +101,7 @@ const PUBLIC_PAGES: Record<string, string> = {
   "login/reset/[token]/page.tsx": "staff password reset landing: the token is the credential; GET only reads the link's state (ADR 0004 §9)",
   "login/invite/[token]/page.tsx": "staff invitation landing: the token is the credential; GET only reads the link's state (ADR 0004 §10)",
   "portal/sign-in/page.tsx": "portal sign-in page (ADR 0010)",
+  "zalo/page.tsx": "page of a Zalo link code (ADR 0029): the code is behind `#` and never reaches the server; it names no parent or child",
   "design-system/page.tsx": "static component gallery, no data",
   "dev/outbox/page.tsx": "development and test only: notFound() unless isDevLike()",
   "dev/zalo-inbound/page.tsx": "owner session, not in production: the page calls requireStaff() (ADR 0028 §7)",

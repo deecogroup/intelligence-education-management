@@ -6,7 +6,7 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      # Local-only superuser, used only by the init script to create iem_owner and iem_app.
+      # Local-only superuser, used only by the init script to create the iem_* roles.
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
