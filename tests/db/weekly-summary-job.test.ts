@@ -95,11 +95,18 @@ describe("enqueueOwnerWeeklySummaries", () => {
   });
 
   it("files nothing for a disabled owner, a branch manager, an accountant or any other role", async () => {
+    // A center keeps at least one active owner (app_user_last_owner_guard), so a second one stays active.
+    const second = "00000000-0000-4000-8000-0000000162a2";
     const out = await scenario(async (tx) => {
-      for (const o of A.users.filter((u) => u.role === "owner")) await setUserStatus(tx, A, o.id, "disabled");
-      return enqueueOwnerWeeklySummaries(tx, { tenantId: A.id, weekStart: lastMonday() }, jobs());
+      await setRequestContext(tx, { tenantId: A.id, userId: userOf("owner").id, role: "owner", branchIds: A.branches.map((b) => b.id) });
+      await tx.execute(sql`insert into app_user (id, tenant_id, email, full_name, role, status)
+        values (${second}, ${A.id}, 'owner2@example.test', 'Chủ Mẫu Hai', 'owner', 'active')`);
+      await setUserStatus(tx, A, userOf("owner").id, "disabled");
+      const filed = await enqueueOwnerWeeklySummaries(tx, { tenantId: A.id, weekStart: lastMonday() }, jobs());
+      const to = await rows<{ user_id: string }>(tx, sql`select user_id from staff_message where message_type = 'owner_weekly_summary'`);
+      return { filed, to: to.map((r) => r.user_id) };
     });
-    expect(out).toBe(0);
+    expect(out).toEqual({ filed: 1, to: [second] });
     const others = await scenario(async (tx) => {
       await enqueueOwnerWeeklySummaries(tx, { tenantId: A.id, weekStart: lastMonday() }, jobs());
       return rows<{ role: string }>(tx, sql`select u.role from staff_message m join app_user u on u.id = m.user_id where m.message_type = 'owner_weekly_summary'`);
