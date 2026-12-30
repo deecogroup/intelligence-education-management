@@ -51,6 +51,16 @@ describe("admin actions posted to another host", () => {
     for (const [name, call] of Object.entries(calls)) expect(call, name).not.toHaveBeenCalled();
   });
 
+  it("answers a payload that is not a form like any refusal", async () => {
+    site.kind = "admin";
+    request.origin = "http://admin.localhost:3000";
+    const payload = { email: "ho-tro@example.com" } as unknown as FormData;
+    expect(await adminSignIn(undefined, payload)).toEqual({ error: "refused", email: "" });
+    expect(await completeAdminSetup({ expired: true }, payload)).toEqual({ expired: true });
+    expect(calls.signIn).not.toHaveBeenCalled();
+    expect(calls.setup).not.toHaveBeenCalled();
+  });
+
   it("refuses a sibling subdomain's Origin on the admin host without checking anything", async () => {
     site.kind = "admin";
     request.origin = "http://mau-b.localhost:3000";

@@ -582,6 +582,10 @@ function validateAdminEnv(parsed: Env): void {
     const value = parsed[name];
     if (value !== undefined && !isCredentialKey(value)) throw new Error(`${name} must be 32 random bytes, base64 encoded`);
   }
+  // ADR 0027 §9: not the public development value, and not the centers' key.
+  if (!isDevLike(parsed) && (parsed.ADMIN_HMAC_KEY === DEV_ADMIN_HMAC_KEY || parsed.ADMIN_HMAC_KEY === parsed.AUTH_EMAIL_HMAC_KEY)) {
+    throw new Error("ADMIN_HMAC_KEY must be its own secret: not the development value and not AUTH_EMAIL_HMAC_KEY");
+  }
   if (!isDevLike(parsed) && parsed.TRUSTED_PROXY_HOPS < 1) {
     throw new Error("TRUSTED_PROXY_HOPS must be above 0 when ADMIN_HOST=on: the sign-in limits need the client address");
   }

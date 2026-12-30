@@ -18,7 +18,7 @@ const text = (form: FormData, name: string) => {
 /** Public on purpose: the link's token is the credential, once. The previous state is not trusted. */
 export async function completeAdminSetup(previous: AdminSetupState, form: FormData): Promise<AdminSetupState> {
   await requireAdminHost();
-  if (!isSameOriginRequest(await headers())) return { expired: true };
+  if (!(form instanceof FormData) || !isSameOriginRequest(await headers())) return { expired: true };
   const t = await getTranslations("supportAdmin");
   const result = await completeSetup(
     { token: text(form, "token"), sealed: text(form, "sealed"), password: text(form, "password"), code: text(form, "code").slice(0, 20) },

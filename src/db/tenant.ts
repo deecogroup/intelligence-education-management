@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "./client";
 import { contextSettings, type RequestContext, type SystemContext } from "./context";
 import { branch, tenant } from "./schema";
+import { isDatabaseError, supportDbError } from "./support-error";
 import { SUPPORT_STATEMENT_TIMEOUT_MS, getSupportDb } from "./support-pool";
 
 /**
@@ -48,15 +49,20 @@ export async function withTenant<T>(
   // Validate before opening a transaction: a malformed context never reaches the database.
   contextSettings(ctx);
   // Support staff (ADR 0027 §6): always the support login, READ ONLY, with a statement timeout.
+  // A database error is rethrown without its parameters (support-error.ts); `fn`'s own errors pass.
   if (ctx.actorType === "platform") {
-    return (db ?? getSupportDb()).transaction(
-      async (tx) => {
-        await tx.execute(sql.raw(`set local statement_timeout = ${SUPPORT_STATEMENT_TIMEOUT_MS}`));
-        await setRequestContext(tx, ctx);
-        return fn(tx);
-      },
-      { isolationLevel: "read committed", accessMode: "read only" },
-    );
+    try {
+      return await (db ?? getSupportDb()).transaction(
+        async (tx) => {
+          await tx.execute(sql.raw(`set local statement_timeout = ${SUPPORT_STATEMENT_TIMEOUT_MS}`));
+          await setRequestContext(tx, ctx);
+          return fn(tx);
+        },
+        { isolationLevel: "read committed", accessMode: "read only" },
+      );
+    } catch (error) {
+      throw isDatabaseError(error) ? supportDbError("withTenant", error) : error;
+    }
   }
   return (db ?? getDb()).transaction(async (tx) => {
     await setRequestContext(tx, ctx);

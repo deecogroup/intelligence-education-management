@@ -1,6 +1,8 @@
 // The app side of platform support access (ADR 0027 §13, PR 6) against the real iem_support login: setup, sign-in,
 // the fresh code, withTenant() for a support view, and the operator script. The database rules themselves are in
 // support-sign-in.test.ts and support-access.test.ts.
+import { inspect } from "node:util";
+import { adminSetupComplete } from "@/db/support";
 import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -270,6 +272,20 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support: sign-in, setup and views (A
     });
   });
 
+  describe("a failed database call", () => {
+    const everything = (e: Error) => `${e.stack}\n${inspect(e, { showHidden: true, depth: Infinity })}`;
+    const failure = (call: Promise<unknown>) => call.then(() => null, (e: Error) => e);
+
+    it("throws the function's name and SQLSTATE and none of the inputs", async () => {
+      const [tokenHash, passwordHash, secret] = ["c3".repeat(32), "$argon2id$test-only-password-hash", "v1.test-only-sealed-secret"];
+      // A step that is no number makes PostgreSQL refuse the parameters.
+      const error = await failure(adminSetupComplete({ tokenHash, passwordHash, totpSecretEncrypted: secret, step: "x" as never }, db));
+      expect(error).toMatchObject({ fn: "app_admin_setup_complete", code: "22P02" });
+      expect(error!.cause).toBeUndefined();
+      for (const value of [tokenHash, passwordHash, secret]) expect(everything(error!)).not.toContain(value);
+    });
+  });
+
   describe("the operator script", () => {
     it("creates, resets, unlocks and disables accounts, ending their sessions", async () => {
       const a = await activeAccount();
@@ -287,6 +303,10 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support: sign-in, setup and views (A
       const listed = await listAccounts(owner);
       expect(listed.map((r) => [r.email, r.status])).toEqual([[a.email, "disabled"]]);
       expect(listed[0]!.support_code).toBe("HT-01");
+    });
+
+    it("checks the databases only with the support role's own login", async () => {
+      await expect(checkOtherDatabases(env.DATABASE_OWNER_URL!)).rejects.toThrow(/iem_support/);
     });
 
     it("tries every other database of the server with the support login", async () => {

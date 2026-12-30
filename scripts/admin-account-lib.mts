@@ -131,6 +131,9 @@ export async function checkOtherDatabases(supportUrl: string): Promise<DatabaseC
   const own = postgres(supportUrl, options);
   let names: string[];
   try {
+    // An answer about another role says nothing about the support role.
+    const [login] = await own<{ role: string }[]>`select session_user as role`;
+    if (login!.role !== "iem_support") throw new AdminAccountError("DATABASE_SUPPORT_URL must log in as iem_support");
     const rows = await own<{ datname: string }[]>`select datname from pg_database where datallowconn and datname <> current_database() order by datname`;
     names = rows.map((r) => r.datname);
   } finally {

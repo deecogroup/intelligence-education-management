@@ -19,6 +19,7 @@ const text = (form: FormData, name: string) => {
 /** Email, password and code in one form; one answer for every failure (ADR 0027 §3). */
 export async function adminSignIn(_previous: AdminSignInState, form: FormData): Promise<AdminSignInState> {
   await requireAdminHost();
+  if (!(form instanceof FormData)) return { error: "refused", email: "" };
   const requestHeaders = await headers();
   const email = text(form, "email").slice(0, 254);
   if (!isSameOriginRequest(requestHeaders)) return { error: "refused", email };

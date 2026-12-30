@@ -451,6 +451,8 @@ describe("platform support access settings (#185, ADR 0027 §9)", () => {
     for (const DEPLOY_ENV of ["staging", "production"]) {
       expect(() => parseEnv({ ...real, DEPLOY_ENV, ADMIN_HMAC_KEY: undefined })).toThrow(/ADMIN_HMAC_KEY/);
       expect(() => parseEnv({ ...real, DEPLOY_ENV, TRUSTED_PROXY_HOPS: "0" })).toThrow(/TRUSTED_PROXY_HOPS/);
+      expect(() => parseEnv({ ...real, DEPLOY_ENV, ADMIN_HMAC_KEY: DEV_ADMIN_HMAC_KEY })).toThrow(/ADMIN_HMAC_KEY/);
+      expect(() => parseEnv({ ...real, DEPLOY_ENV, AUTH_EMAIL_HMAC_KEY: real.ADMIN_HMAC_KEY })).toThrow(/ADMIN_HMAC_KEY/);
     }
   });
 });
