@@ -89,6 +89,10 @@ letter alone would also hit every word starting a sentence), and any description
 student An, "An apple" becomes "học viên apple"; with a student Mai, "Các em Mai nhớ" becomes "Các em học viên nhớ" (a
 capital-letter name wins over the "các em" rule); with a student Ý, "em ý kiến" becomes "học viên kiến". The hint on the form stays, and the owner has to know this for row 63.
 
+**Known misses: some stored names that carry a class code.** With "Trần Thị Mai lớp 3A" or "Lớp 3A - Trần Thị Mai" neither
+the full name nor "Mai" is removed; with "Trần Thị Mai-A3" (hyphen before a letter) "Mai" stays. `namesRemoved` does not
+show this: it can be `true` because another word was replaced ("Lớp"). Harmless while only the fake exists; fix before a real provider.
+
 If the names cannot be read, nothing is sent (`lesson_summary.unavailable`).
 
 ### 4. The contract
@@ -164,7 +168,7 @@ this report: the substitute if there is one, else the class teacher, inside the 
 - Accepting replaces the teacher's own words in the form. Until saving, reloading brings back the saved note.
 - **Before a real provider is switched on:** the answer to row 63; a limit per teacher and a usage record per center
   (one migration: a new class in `user_request_hit` and an audit action with ids only); a class next to the fake; its key in the
-  secret store of the **web app**, which until now needs no AI key; and a check of the texts with made-up lessons. Without the limit, one login
+  secret store of the **web app**, which until now needs no AI key; the class-code misses in §3 fixed; and a check of the texts with made-up lessons. Without the limit, one login
   could cause unlimited cost.
 - `AI_PROVIDER` is one switch for both features. The flags and the settings keep them apart.
 - The fake says nothing about how good a real summary is.
