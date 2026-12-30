@@ -16,8 +16,8 @@ import { STAFF_ROLES, type StaffRole } from "./schema";
  *   every branch of the tenant. It does NOT reach credentials, sessions, codes or portal
  *   accounts. Build it with `withSystemActor()` (checks the tenant is active, loads branches).
  * - `platform`: support staff acting inside one center (ADR 0006 §5). Placeholder: the type
- *   exists so code can name it, but withTenant() refuses it until the platform-admin issue
- *   designs its id and grants.
+ *   exists so code can name it, but withTenant() refuses it and the database resolves it to no
+ *   actor (drizzle/0185) until the support feature is built (ADR 0027).
  *
  * There is no "no user" shape without an explicit actor type: a context with `userId: null`
  * must say whether it is `anonymous` or `system`, so a job can never run as a sign-in lookup.
@@ -87,7 +87,7 @@ export function anonymousContext(tenantId: string): AnonymousContext {
 }
 
 /**
- * Transaction-local Postgres settings read by the RLS helper functions (drizzle/0001, 0008).
+ * Transaction-local Postgres settings read by the RLS helper functions (drizzle/0001, 0185).
  * Throws for a malformed context and for the `platform` placeholder.
  */
 export function contextSettings(ctx: RequestContext): Record<string, string> {

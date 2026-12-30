@@ -35,7 +35,7 @@ function staff(role: StaffRole, t: SeedTenant = A, branchIds?: string[]): Reques
 }
 const system = (t: SeedTenant = A): RequestContext => ({ actorType: "system", tenantId: t.id, userId: null, role: null, branchIds: t.branches.map((b) => b.id) });
 const anonymous = (t: SeedTenant = A): RequestContext => ({ actorType: "anonymous", tenantId: t.id, userId: null, role: null, branchIds: [] });
-/** withTenant() refuses `platform` contexts (a placeholder, ADR 0006 §5); set the settings by hand. */
+/** withTenant() refuses `platform` contexts; set by hand, the database resolves them to no actor (0185, ADR 0027). */
 async function asPlatform(tx: Tx, t: SeedTenant = A): Promise<void> {
   await tx.execute(sql`select set_config('app.tenant_id', ${t.id}, true), set_config('app.actor_type', 'platform', true),
                               set_config('app.user_id', '', true), set_config('app.role', '', true),
@@ -183,7 +183,7 @@ describe("user_branch writes (#196 AC1; 0118's policies)", () => {
 
 // ===== AC2: the anonymous context ===============================================================
 describe("the anonymous context reads no teacher, course or non-portal setting (#196 AC2)", () => {
-  it("staff, system and platform actors read every row; the anonymous actor none, or the portal keys only", async () => {
+  it("staff and system actors read every row; the anonymous actor none, or the portal keys only", async () => {
     const out = await scenario(async (tx, as) => {
       await as(staff("owner"));
       // One stored portal key and one staff-only key (values inside the registry's ranges).
@@ -204,8 +204,6 @@ describe("the anonymous context reads no teacher, course or non-portal setting (
       }
       await as(system());
       r.system = await read();
-      await asPlatform(tx);
-      r.platform = await read();
       await as(anonymous());
       // Outside production a staff-only key read in the anonymous context throws (#417); the raw
       // rows show what the database lets through.
@@ -223,23 +221,25 @@ describe("the anonymous context reads no teacher, course or non-portal setting (
         teacher: (await rows<{ n: number }>(tx, sql`select count(*)::int as n from teacher where id = ${A.records.schedule.teachers[0].id}`))[0].n,
         course: (await rows<{ n: number }>(tx, sql`select count(*)::int as n from course where id = ${A.records.courses[0].id}`))[0].n,
       };
-      await asBroken(tx);
-      r.broken = {
-        teacher: await count(tx, "teacher"),
-        course: await count(tx, "course"),
-        keys: (await rows<{ key: string }>(tx, sql`select key from tenant_setting order by key`)).map((x) => x.key),
-        hiddenRead: await getTenantSetting(tx, "pauses.max_days").then(
-          () => "read",
-          (e: unknown) => (e instanceof SettingNotReadableError ? "refused" : String(e)),
-        ),
-      };
+      for (const [label, set] of [["broken", asBroken], ["platform", asPlatform]] as const) {
+        await set(tx);
+        r[label] = {
+          teacher: await count(tx, "teacher"),
+          course: await count(tx, "course"),
+          keys: (await rows<{ key: string }>(tx, sql`select key from tenant_setting order by key`)).map((x) => x.key),
+          hiddenRead: await getTenantSetting(tx, "pauses.max_days").then(
+            () => "read",
+            (e: unknown) => (e instanceof SettingNotReadableError ? "refused" : String(e)),
+          ),
+        };
+      }
       return r;
     });
     const staffView = out.owner as { teacher: number; course: number; keys: string[] };
     expect(staffView.teacher).toBeGreaterThan(0);
     expect(staffView.course).toBeGreaterThan(0);
     expect(staffView.keys).toEqual(expect.arrayContaining(["absence.portal_max_days_ahead", "pauses.max_days"]));
-    for (const label of ["branch_manager", "accountant", "hr", "sales", "teacher", "system", "platform"]) {
+    for (const label of ["branch_manager", "accountant", "hr", "sales", "teacher", "system"]) {
       expect(out[label], label).toEqual({ ...staffView, absenceDays: 30, pauseDays: 45 });
     }
     expect(out.owner).toEqual({ ...staffView, absenceDays: 30, pauseDays: 45 });
@@ -259,6 +259,8 @@ describe("the anonymous context reads no teacher, course or non-portal setting (
     expect(broken.keys.every((k) => (PORTAL_READABLE_SETTING_KEYS as readonly string[]).includes(k))).toBe(true);
     expect(broken.keys).not.toContain("pauses.max_days");
     expect(broken.hiddenRead).toBe("refused");
+    // `platform` is an unresolved actor too (0185).
+    expect(out.platform).toEqual(broken);
   });
 
   it("the anonymous context writes no setting, portal key or not (0015's owner-only writes stay)", async () => {

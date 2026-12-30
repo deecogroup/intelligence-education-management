@@ -79,7 +79,7 @@ exported from `@/db`). It opens a transaction and sets, with `set_config(name, v
 | Setting | SQL helper | Value |
 |---|---|---|
 | `app.tenant_id` | `app_current_tenant_id()` | Tenant uuid, from the subdomain. Required. |
-| `app.actor_type` | `app_current_actor_type()` | `user`, `anonymous`, `system` or `platform` (`0006` §4, issue #50). The helper returns NULL when the value is missing or does not fit `app.user_id`/`app.role` (a `user` has both, every other actor neither) or, for `anonymous`, when `app.branch_ids` is not empty. |
+| `app.actor_type` | `app_current_actor_type()` | `user`, `anonymous` or `system` (`0006` §4, issue #50). The helper returns NULL when the value is missing, is `platform` (no actor for any login, `0185`) or does not fit `app.user_id`/`app.role` (a `user` has both, every other actor neither) or, for `anonymous`, when `app.branch_ids` is not empty. |
 | `app.user_id` | `app_current_user_id()` | Signed-in staff user, `''` before sign-in. |
 | `app.role` | `app_current_role()` | Staff role, `''` before sign-in. |
 | `app.branch_ids` | `app_current_branch_ids()`, `app_branch_allowed(uuid)` | Comma-separated uuids of branches the user may access. Since `0008`, `app_branch_allowed` is also false when `app_current_actor_type()` is NULL, so an inconsistent context reads no branch-scoped row. |
@@ -98,7 +98,7 @@ const branches = await withTenant(ctx, (tx) => tx.select().from(branch));
 | `user` (may be omitted) | both set | the user's branches (all for owners) | auth layer (`requireStaff()`) | what the role allows |
 | `anonymous` | null | `[]` (enforced) | `anonymousContext(tenantId)`: login page, sign-in lookup, invite and reset flows, portal sign-in and the portal session check | sign-in tables (`user_credential`, `session`, `one_time_code`, `portal_account`, `portal_account_student`, `login_attempt`, `code_check_failure`, §4; `portal_link_token` only through `app_portal_link_redeem` and the cleanup delete since `0040`; `password_reset_token` and `password_reset_request` only through the `app_password_reset_*` definers of `0114`, `tenant_id` readable for counts) and tenant-level rows except `teacher` and `course` (none) and `tenant_setting` (the portal's keys only, `app_setting_portal_readable()`, `0129`; the portal's definers run as the owner role and still read them); a queued `password_reset` `staff_message` only through `app_password_reset_request` (`0114`); no branch-scoped rows and no student, guardian, link or consent rows; the portal sign-in functions (`app_portal_*`, below) |
 | `system` | null | every branch of the tenant | `withSystemActor(tenantId, fn)`: background jobs | tenant- and branch-level rows; **no** sign-in tables (portal links only through `app_portal_link_create`, `0040`), no student records, tuition or schedule writes (no role); reads, inserts (fan-out to guardians, ADR `0011` §3a) and updates `message` (the queue worker) and calls `app_message_recipient` (`0030`), `app_message_render_values` and `app_message_family_guardians` (`0033`), `app_portal_link_create` and `app_tenant_subdomain` (`0040`); reads, inserts and updates `staff_message` and calls `app_staff_message_recipient` (`0112`, the staff email worker) and `app_password_reset_mint` (`0114`, the reset link minter); reads, updates or deletes no `portal_link_token` row itself (only `app_portal_link_create`, as the owner role, ends a message's earlier links); commission and other helpers that name `system` (§5) |
-| `platform` | null | – | not yet: `withTenant` throws (placeholder, `0006` §5) | – |
+| `platform` | null | – | not yet: `withTenant` throws and the database resolves it to no actor (`0185`, ADR `0027`) | nothing |
 
 - A context with `userId: null` **must** say `anonymous` or `system`; there is no implicit
   "no user" shape, so a job can never run as a sign-in lookup.
@@ -251,7 +251,8 @@ const t = await resolveTenantBySubdomain(label); // ResolvedTenant | null
 foreign key to `branch` and is set to NULL if the branch is deleted (branches are normally
 closed, not deleted). `actor_type` distinguishes
 `user`, `anonymous` (no one signed in: failed sign-in on an unknown account, pre-sign-in
-context), `system` and `platform` (support staff acting inside a center). Deleting audit rows
+context), `system` and `platform` (support staff acting inside a center; no login can insert it
+until the support feature is built, `audit_log_no_platform_insert`, `0185`). Deleting audit rows
 (retention, offboarding) is an owner-role operation.
 
 Constraints (migration `0003_audit_log_actor_action_user_agent`):
@@ -798,8 +799,8 @@ Rollback refuses while `audit_log` holds any of its actions; teacher display nam
   `teacher_branch` writes need the caller to manage both the link's branch and the teacher's
   home branch (#36 AC3).
 - **Tenant settings:** `tenant_setting` is written by the app role only as the owner (a
-  signed-in user with role `owner`) or a system or platform actor (restrictive
-  `tenant_setting_owner_insert|update|delete`); every staff, `system` and `platform` actor of the tenant reads it, the anonymous actor (portal, sign-in pages) only the keys of `app_setting_portal_readable()` (`PORTAL_READABLE_SETTING_KEYS`, `0129`, `0171`, #196); outside production (`DEPLOY_ENV`), `readStoredSettings` / `getTenantSetting(s)` throw `SettingNotReadableError` when that context asks for any other key instead of silently returning its default (#417; production keeps the default).
+  signed-in user with role `owner`) or the system actor (restrictive
+  `tenant_setting_owner_insert|update|delete`; they also name `platform`, which is no actor since `0185`); every staff and `system` actor of the tenant reads it, the anonymous actor (portal, sign-in pages) only the keys of `app_setting_portal_readable()` (`PORTAL_READABLE_SETTING_KEYS`, `0129`, `0171`, #196); outside production (`DEPLOY_ENV`), `readStoredSettings` / `getTenantSetting(s)` throw `SettingNotReadableError` when that context asks for any other key instead of silently returning its default (#417; production keeps the default).
 - **Attendance window** (defaults row 22), enforced for teachers in the database: tenant
   settings `attendance.opens_minutes_before` (default 30) and
   `attendance.teacher_edit_days_after` (default 1), JSON integers, constants in
@@ -2881,7 +2882,7 @@ restores the 0045 action list and refuses while `setting.changed` entries exist.
   per-key `version` check (`conflict.stale`), a value equal to the default deletes the row, one
   `setting.changed` audit entry per changed key (metadata `setting`, `oldValue`, `newValue`,
   `wasDefault`, `isDefault`, or `valuesOmitted`); not a restricted action. RLS unchanged
-  (`0015`: owner user, `system` or `platform` writes; every actor reads, the anonymous actor only the portal's keys since `0129`).
+  (`0015`: owner user or `system` writes; every actor reads, the anonymous actor only the portal's keys since `0129`).
 - **Agreement**: the DB test compares the registry with the live function sources
   (`app_setting_int` calls, keys read by SQL, range messages, role defaults) and probes each SQL
   reader with valid and invalid values.
@@ -8410,11 +8411,26 @@ Rollback deletes the summary rows and restores 0152's function and 0087's policy
 are in `tests/db/rollback-0183.ts`; `ROLLBACK_0182` runs `ROLLBACK_0183` first, which runs `ROLLBACK_0184`
 (`tests/db/rollback-0184.ts`) first. Tests: `tests/db/weekly-summary.test.ts`.
 
+### Migrated: no login acts as platform support (issue #185, `drizzle/0185_platform_actor_closed.sql`, ADR `0027`)
+
+Journal idx 150 (`when` 1799760000000), after `0184_reserve_mail_subdomain`; snapshot `0185_snapshot.json` equals 0184's
+(one function, one policy).
+
+- `app_current_actor_type()` no longer returns `platform`: a context that names it is no actor, like any unknown value.
+- `audit_log_no_platform_insert` (restrictive, every role, so definer functions too) refuses new entries with
+  `actor_type = 'platform'`. Existing entries stay readable.
+
+A later migration that replaces the function must keep both closed for `iem_app`; the support feature opens them for its own
+login only. Tests that need a `platform` entry insert it as the owner role with forced row security lifted.
+
+Rollback restores 0044's function and drops the policy; it never refuses, and it removes the protection. Chain:
+`tests/db/rollback-0185.ts`, run first by `ROLLBACK_0184`. Tests: `tests/db/platform-actor.test.ts`.
+
 ### Migrated: custom student fields (issue #172, `drizzle/0178_student_custom_fields.sql`)
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -14348,8 +14364,10 @@ refuses). `ROLLBACK_0158` runs `ROLLBACK_0159` first and `REAPPLY_0158` re-appli
   phone, the student holding the account) are for staff to see there; the conflict needs a
   staff decision (correct a phone, or remove the student's account).
 - **Platform support context** (`0006` §5): `actorType: "platform"` exists as a placeholder
-  (`platformAdminId`); `withTenant` refuses it until the platform-admin issue designs its id
-  column in `audit_log`, read-only grants and time box.
+  (`platformAdminId`); `withTenant` refuses it, and the database resolves it to no actor and refuses
+  `platform` audit entries from every login (`0185`).
+  Proposed design: ADR `0027` (a separate database role `iem_support` without table rights); not
+  built, waiting for the owner.
 - **Portal context** (with the portal story, slice B; `0006` §2): parents and students are not
   staff. They need a context with `portal_account_id` and allowed student ids, and portal
   variants of the tuition read helper ("own children only"; students "own, unless the center

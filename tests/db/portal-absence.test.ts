@@ -977,7 +977,7 @@ describe("audit of a portal report", () => {
     await inRolledBack(async (tx) => {
       const f = await fixture(tx);
       const r = await record(tx, f.guardianAccount, f.an, addDays(f.today, 1), addDays(f.today, 1));
-      // As src/lib/audit writes it (audit_log_insert is tenant-only, 0001).
+      // As src/lib/audit writes it (audit_log_insert is tenant-only, 0001; 0185 refuses `platform` only).
       await tx.execute(sql`insert into audit_log (tenant_id, actor_type, action, entity_type, entity_id, branch_id, data)
                            values (${A.id}, 'anonymous', 'absence.recorded', 'absence_report', ${r.absence_report_id}, ${r.branch_id},
                                    ${JSON.stringify({ studentId: f.an, source: "portal", portalAccountId: f.guardianAccount })}::jsonb)`);
