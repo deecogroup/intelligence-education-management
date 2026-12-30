@@ -49,6 +49,6 @@ export const dismissReviewSchema = z
   .strictObject({ ...item, note: note(REVIEW_NOTE_MAX) })
   .refine(complete, { path: ["ref"] })
   .superRefine((v, c) => {
-    // Required for a conversation, optional for ordinary messages (defaults row 491).
+    // Required for a conversation, optional for ordinary messages (defaults row 497).
     if (v.ref.kind === "conversation" && v.note === "") c.addIssue({ code: "custom", path: ["note"], message: "validation.required" });
   });

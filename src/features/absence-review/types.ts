@@ -110,6 +110,11 @@ export type RecordFromReviewResult = {
   alreadyRecorded: boolean;
   lessonCount: number;
   markedCount: number;
+  /**
+   * `off`: the center switched this message type off; `already_filed`: the report had a confirmation to this parent
+   * before. Consent is apart (ReviewChild.messagesConsent).
+   */
+  confirmation: "filed" | "off" | "already_filed";
 };
 
 export type ReviewReadDeps = { tx?: Tx; request?: PageViewRequest };

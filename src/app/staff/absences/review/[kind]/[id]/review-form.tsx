@@ -98,6 +98,20 @@ export function ReviewForm({
     });
   }
 
+  // One absence is recorded here; the others, maybe of a sibling, are entered on the child's absence page.
+  const severalHint = several && childOptions.length > 0 && (
+    <div className="rounded-md border border-warning bg-warning/10 p-3 text-sm" data-testid="review-several">
+      <p>{t("form.several")}</p>
+      <div className="flex flex-col items-start">
+        {childOptions.map((c) => (
+          <Link key={c.studentId} href={`/staff/students/${c.studentId}/absences`} className="inline-flex min-h-touch items-center font-medium underline underline-offset-4 md:min-h-0">
+            {t("form.absencePage", { name: c.fullName })}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+
   const reload = (
     <Button type="button" variant="outline" className="h-touch self-start md:h-10" onClick={() => window.location.reload()}>
       {t("reload")}
@@ -109,7 +123,15 @@ export function ReviewForm({
       <Card data-testid="review-done">
         <CardContent className="flex flex-col gap-2 pt-6 text-sm" role="status">
           <p className="font-medium">{done.alreadyRecorded ? t("done.already") : t("done.recorded", { count: done.lessonCount })}</p>
-          <p>{done.consent ? t("done.confirmation") : t("done.noConfirmation")}</p>
+          <p>
+            {!done.consent
+              ? t("done.noConfirmation")
+              : done.confirmation === "off"
+                ? t("done.confirmationOff")
+                : done.confirmation === "already_filed"
+                  ? t("done.confirmationBefore")
+                  : t("done.confirmation")}
+          </p>
           {done.markedCount > 0 && <p>{t("done.marked", { count: done.markedCount })}</p>}
           {canOpenSheet &&
             done.marked.map((s) => (
@@ -117,6 +139,7 @@ export function ReviewForm({
                 {t("done.openSheet", { name: s.className, date: formatDate(s.day) })}
               </Link>
             ))}
+          {severalHint}
           <Button asChild variant="outline" className="h-touch self-start md:h-10">
             <Link href="/staff/absences/review">{t("detail.back")}</Link>
           </Button>
@@ -134,14 +157,7 @@ export function ReviewForm({
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {several && child && (
-            <div className="rounded-md border border-warning bg-warning/10 p-3 text-sm">
-              <p>{t("form.several")}</p>
-              <Link href={`/staff/students/${child.studentId}/absences`} className="inline-flex min-h-touch items-center font-medium underline underline-offset-4 md:min-h-0">
-                {t("form.absencePage", { name: child.fullName })}
-              </Link>
-            </div>
-          )}
+          {severalHint}
           {childOptions.length === 0 ? (
             <p className="text-sm">{t("form.noChildren")}</p>
           ) : (

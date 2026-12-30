@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import { STAFF_ROLES, type StaffRole } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
-import { dismissReviewItem, getReviewItem, listReviewItems, recordFromReview } from "@/features/absence-review/service";
+import { dismissReviewItem, getReviewItem, listReviewItems, recordFromReview, reviewSessions } from "@/features/absence-review/service";
 import { createFakeQueueChannel } from "@/lib/messaging/queue/channels";
 import { deliverMessage } from "@/lib/messaging/queue/deliver";
 import { can, type PermissionContext } from "@/lib/permissions/map";
@@ -175,6 +175,59 @@ describe("who is refused", () => {
     }));
 });
 
+describe("another branch and another center", () => {
+  const outsiders = [
+    ["sales of another branch", "sales", A],
+    ["a branch manager of another branch", "branch_manager", A],
+    ["the owner of another center", "owner", B],
+  ] as const;
+
+  it.each(outsiders)("%s cannot open, record or dismiss by id", (_name, role, t) =>
+    scenario(async (tx) => {
+      const f = await family(tx);
+      const c = await conversation(tx, f, { student: f.an });
+      const own = await message(tx, f, c.id);
+      const g = await family(tx);
+      const reply = await message(tx, g);
+      const branches = t === A ? [A.branches.map((b) => b.id).find((b) => b !== f.branch)!] : undefined;
+      const ctx = await as(tx, who(role, branches, t));
+      const refused = { ok: false, error: { code: expect.stringMatching(/^(not_found|conflict\.stale)$/) } };
+      for (const [ref, family_, conv, ids] of [
+        [refOf(c.id), f, c, []],
+        [messagesOf(g), g, null, [reply]],
+      ] as const) {
+        expect(await getReviewItem(ctx, ref, { tx })).toBeNull();
+        expect(await recordFromReview({ tx, jobs }, ctx, input(family_, conv, [...ids]))).toMatchObject(refused);
+        expect(await dismissReviewItem({ tx }, ctx, { ref, version: conv?.version ?? null, messageIds: [...ids], note: "x" })).toMatchObject(refused);
+      }
+      await setRequestContext(tx, system());
+      expect(await rows(tx, sql`select state from absence_conversation where id = ${c.id}`)).toEqual([{ state: "needs_review" }]);
+      expect(await rows(tx, sql`select status from inbound_message where id in (${own}, ${reply})`)).toEqual([{ status: "needs_review" }, { status: "needs_review" }]);
+      await setRequestContext(tx, staff("owner"));
+      expect(await rows(tx, sql`select 1 from absence_report where student_id in (${f.an}, ${g.an})`)).toEqual([]);
+    }));
+});
+
+describe("the classes on the form", () => {
+  it("leaves out paused days and shows a class far ahead, as recording does", () =>
+    scenario(async (tx) => {
+      const f = await family(tx);
+      await setRequestContext(tx, staff("owner"));
+      const [far] = await rows<{ id: string }>(
+        tx,
+        sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, status)
+            select ${A.id}, ${f.branch}, ${f.classId}, 4, x.at, x.at + interval '90 minutes', 'scheduled'
+              from (select now() + interval '200 days' as at) x returning id`,
+      );
+      await tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason)
+                           select tenant_id, branch_id, enrolment_id, ${addDays(f.today, 3)}::date, ${addDays(f.today, 3)}::date, 'Gia đình đi xa (mẫu)'
+                             from class_enrolment where id = ${f.roster}`);
+      const ctx = await as(tx, who("sales", [f.branch]));
+      const ids = (await reviewSessions(tx, ctx, [f.an])).sessions.map((s) => s.sessionId);
+      expect(ids).toEqual([f.sToday, f.s1, far.id]);
+    }));
+});
+
 describe("recording", () => {
   it("records once, files one confirmation and audits with the conversation", () =>
     scenario(async (tx) => {
@@ -188,13 +241,31 @@ describe("recording", () => {
       const children = (await getReviewItem(ctx, refOf(c.id), { tx }))!.children;
       expect(Object.fromEntries(children.map((x) => [x.studentId, x.messagesConsent]))).toEqual({ [f.an]: true, [f.left]: false });
       const r = await recordFromReview({ tx, jobs }, ctx, { ...input(f, c), note: "sốt nhẹ" });
-      expect(r).toMatchObject({ ok: true, data: { alreadyRecorded: false, lessonCount: 1, markedCount: 0 } });
+      expect(r).toMatchObject({ ok: true, data: { alreadyRecorded: false, lessonCount: 1, markedCount: 0, confirmation: "filed" } });
       // The second click: the conversation is closed.
       expect(await recordFromReview({ tx, jobs }, ctx, input(f, c))).toMatchObject({ ok: false, error: { code: "conflict.stale" } });
       expect(await confirmations(tx, f)).toEqual([{ status: "queued" }]);
       await setRequestContext(tx, staff("owner"));
       expect(await rows(tx, sql`select reason from absence_report where student_id = ${f.an}`)).toEqual([{ reason: "Ốm: sốt nhẹ" }]);
       expect(await rows(tx, sql`select data->>'conversationId' as c, data->>'source' as s from audit_log where action = 'absence.recorded' and data->>'studentId' = ${f.an}`)).toEqual([{ c: c.id, s: "zalo" }]);
+    }));
+
+  it("says when the confirmation was filed before, or the center switched it off", () =>
+    scenario(async (tx) => {
+      const f = await family(tx);
+      const first = await message(tx, f);
+      const ctx = await as(tx, who("owner"));
+      expect(await recordFromReview({ tx, jobs }, ctx, input(f, null, [first]))).toMatchObject({ ok: true, data: { confirmation: "filed" } });
+      const again = await message(tx, f);
+      await setRequestContext(tx, ctx);
+      expect(await recordFromReview({ tx, jobs }, ctx, input(f, null, [again]))).toMatchObject({ ok: true, data: { alreadyRecorded: true, confirmation: "already_filed" } });
+      await tx.execute(sql`insert into message_setting (tenant_id, message_type, enabled, updated_by)
+                           values (${A.id}, 'absence_confirmation', false, ${ctx.userId})
+                           on conflict (tenant_id, message_type) do update set enabled = false, updated_by = excluded.updated_by`);
+      const later = await message(tx, f);
+      await setRequestContext(tx, ctx);
+      const off = { ...input(f, null, [later]), fromDate: addDays(f.today, 3) };
+      expect(await recordFromReview({ tx, jobs }, ctx, off)).toMatchObject({ ok: true, data: { alreadyRecorded: false, confirmation: "off" } });
     }));
 
   it("without consent for messages the confirmation is skipped", () =>

@@ -80,20 +80,20 @@ export const PERMISSION_RESOURCES = [
    */
   "makeup_booking_marks",
   /**
-   * The message log (issue #131, migration 0096): every message sent, held, skipped or failed
-   * with its cost, its text and related record, and the one retry by hand of a failed message.
-   * Owner and branch managers of the branch (read and write); accountant, HR, sales and teachers:
-   * none (403, audited). Same as message_select / message_update (0030, 0096).
-   */
-  "message_log",
-  /**
-   * The review queue of parents' absence messages (issue #134, migration 0189): the items, the
+   * The review queue of parents' absence messages (issue #134, migration 0191): the items, the
    * parent's messages, recording the absence and dismissing. Owner all branches, branch managers and
    * sales their branches; accountant, HR and teachers: none (403, audited; a teacher only sees the
    * roster flag, app_session_absence_flags). Same as the absence_conversation and inbound_message
    * policies and app_absence_review_record().
    */
   "absence_reviews",
+  /**
+   * The message log (issue #131, migration 0096): every message sent, held, skipped or failed
+   * with its cost, its text and related record, and the one retry by hand of a failed message.
+   * Owner and branch managers of the branch (read and write); accountant, HR, sales and teachers:
+   * none (403, audited). Same as message_select / message_update (0030, 0096).
+   */
+  "message_log",
   /**
    * Settings > Messages (issue #130, migration 0143): the texts of each message type, the Zalo
    * template ids, the sending mode and the on/off switch. Owner only (all branches); everyone else

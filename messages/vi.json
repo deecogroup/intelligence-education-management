@@ -11247,6 +11247,8 @@
       "already": "Những ngày này đã được ghi nhận trước đó.",
       "confirmation": "Phụ huynh sẽ nhận một tin xác nhận.",
       "noConfirmation": "Không gửi tin xác nhận vì chưa có đồng ý nhận tin.",
+      "confirmationOff": "Không gửi tin xác nhận vì trung tâm đã tắt loại tin này.",
+      "confirmationBefore": "Không gửi thêm tin xác nhận vì báo vắng này đã có tin xác nhận trước đó.",
       "marked": "{count} buổi đã điểm danh vẫn giữ nguyên điểm danh.",
       "openSheet": "Bảng điểm danh {name} ngày {date}"
     },

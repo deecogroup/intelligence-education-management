@@ -1,5 +1,5 @@
 import "server-only";
-// The staff review queue of parents' absence messages (issue #134, ADR 0030 §8, migration 0189). Every function
+// The staff review queue of parents' absence messages (issue #134, ADR 0030 §8, migration 0191). Every function
 // authorises `absence_reviews` first (403, audited), then reads and writes as the caller under row security. The
 // sender's Zalo id is never selected. Nothing here logs.
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -11,6 +11,8 @@ import { fieldErrors } from "@/features/students/schemas";
 import { auditPageView, writeAudit, writeAuditMany } from "@/lib/audit";
 import { fail, ok, type ErrorCode } from "@/lib/errors";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
+import { appJobSender } from "@/lib/messaging/queue/jobs";
+import { messageTypeEnabled } from "@/lib/messaging/type-enabled";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { tenantToday } from "@/lib/tenancy/today";
 import { messageContent, missingFields, readExtracted } from "./content";
@@ -27,9 +29,6 @@ import {
   type ReviewMessage,
   type ReviewRecordRow,
 } from "./types";
-
-/** How far ahead the form shows a child's classes. */
-const SESSIONS_AHEAD_DAYS = 92;
 
 const invalid = (fields: Record<string, string>) => fail("validation.invalid", { fields: fields as Record<string, ErrorCode> });
 
@@ -218,8 +217,10 @@ export type ReviewSession = {
 };
 
 /**
- * The classes of the children around today, so the form can show which ones the chosen dates cover. Call with the
- * children of an item the caller may see (GetReviewItem).
+ * The classes of the children from the earliest day staff may record, so the form can show which ones the chosen
+ * dates cover. The same sessions as app_absence_sessions(), which the app role may not call: app_session_roster() gives
+ * the roster of the day without paused students (sales cannot read the pauses). No end date, as recording has none.
+ * Call with the children of an item the caller may see (GetReviewItem).
  */
 export async function reviewSessions(tx: Tx, ctx: PermissionContext, studentIds: readonly string[]): Promise<{ today: string; earliest: string; timeZone: string; sessions: ReviewSession[] }> {
   authorize(ctx, "read", "absence_reviews");
@@ -231,12 +232,11 @@ export async function reviewSessions(tx: Tx, ctx: PermissionContext, studentIds:
     const found = (await tx.execute(sql`
       select cs.id, cs.class_id, c.name as class_name, cs.starts_at, (cs.starts_at at time zone ${timeZone})::date::text as day
         from class_session cs
-        join class_enrolment ce on ce.tenant_id = cs.tenant_id and ce.class_id = cs.class_id and ce.student_id = ${studentId}
         join class c on c.tenant_id = cs.tenant_id and c.id = cs.class_id
        where cs.status <> 'cancelled'
-         and (cs.starts_at at time zone ${timeZone})::date between ${earliest}::date and ${shift(SESSIONS_AHEAD_DAYS)}::date
-         and ce.joined_on <= (cs.starts_at at time zone ${timeZone})::date
-         and (ce.left_on is null or ce.left_on >= (cs.starts_at at time zone ${timeZone})::date)
+         and (cs.starts_at at time zone ${timeZone})::date >= ${earliest}::date
+         and cs.class_id in (select ce.class_id from class_enrolment ce where ce.student_id = ${studentId})
+         and exists (select 1 from app_session_roster(cs.id) r where r.student_id = ${studentId})
        order by cs.starts_at, cs.id`)) as unknown as { id: string; class_id: string; class_name: string; starts_at: string | Date; day: string }[];
     const marked = found.length
       ? await tx
@@ -279,7 +279,10 @@ export const recordFromReview: RecordFromReview = async (deps, ctx, raw) => {
     case "no_sessions":
       return invalid({ fromDate: "absences.no_sessions" });
   }
-  // Both recorded outcomes: one confirmation to the parent who wrote (a second call files nothing).
+  // Both recorded outcomes: one confirmation to the parent who wrote (a second call files nothing). Staff cannot read
+  // messages back, so a delivery job is how a new row is told from one filed before.
+  const sender = deps.jobs ?? appJobSender();
+  let filed = false;
   await enqueueMessage(
     tx,
     { ...ctx, branchIds: [...ctx.branchIds] },
@@ -290,8 +293,14 @@ export const recordFromReview: RecordFromReview = async (deps, ctx, raw) => {
       recipient: { kind: "guardian", guardianId: row.guardian_id! },
       relatedId: row.absence_report_id!,
     },
-    deps.jobs,
+    {
+      sendDeliver: async (...job) => {
+        filed = true;
+        await sender.sendDeliver(...job);
+      },
+    },
   );
+  const enabled = await messageTypeEnabled(tx, ctx, "absence_confirmation");
   if (row.outcome === "recorded") {
     await writeAudit(tx, {
       action: "absence.recorded",
@@ -316,6 +325,7 @@ export const recordFromReview: RecordFromReview = async (deps, ctx, raw) => {
     alreadyRecorded: row.outcome === "already_recorded",
     lessonCount: row.class_session_ids.length,
     markedCount: row.marked_session_ids.length,
+    confirmation: !filed ? "already_filed" : enabled ? "filed" : "off",
   });
 };
 
