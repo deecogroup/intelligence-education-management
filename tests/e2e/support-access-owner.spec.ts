@@ -78,6 +78,8 @@ async function openVisit(id: string) {
 }
 
 async function check(page: Page, name: string, fullPage = true) {
+  // Measure and photograph only a rendered page. A CSS locator, so an open dialog does not hide the heading.
+  await expect(page.locator("h1:visible").first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/support-owner-${name}-${page.viewportSize()!.width === 375 ? "phone" : "desktop"}.png`, fullPage });
 }
