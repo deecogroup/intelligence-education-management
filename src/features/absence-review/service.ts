@@ -4,6 +4,7 @@ import "server-only";
 // sender's Zalo id is never selected. Nothing here logs.
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { absenceConversation, attendance, consentRecord, guardian, inboundMessage, student, studentGuardian, type AbsenceReviewReason, type Tx, withTenant } from "@/db";
+import { lockParent } from "@/features/absence-messages/lock";
 import { reasonText } from "@/features/absence-messages/texts";
 import { rangeError, composeReason } from "@/features/portal-absence/schema";
 import { fieldErrors } from "@/features/students/schemas";
@@ -250,10 +251,6 @@ export async function reviewSessions(tx: Tx, ctx: PermissionContext, studentIds:
   }
   return { today, earliest, timeZone, sessions };
 }
-
-/** One writer per parent, as the message job and app_absence_review_record() lock it. */
-const lockParent = (tx: Tx, tenantId: string, guardianId: string) =>
-  tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`absence:${tenantId}:${guardianId}`}, 0))`);
 
 export const recordFromReview: RecordFromReview = async (deps, ctx, raw) => {
   authorize(ctx, "write", "absence_reviews");

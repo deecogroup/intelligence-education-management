@@ -6,6 +6,7 @@
 //   PORT=3000 APP_ROOT_DOMAIN=localhost:3000 TRUSTED_PROXY_HOPS=1 DEPLOY_ENV=test OTP_CHANNEL=fake
 //   AUTH_EMAIL_HMAC_KEY=<any 32+ characters> FILE_STORAGE_DIR=<any directory>
 //   FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_STUDENT_MOVE=on FEATURE_WAITING_LISTS=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on FEATURE_CLOSURE_REPLAN=on FEATURE_WEEKLY_CALENDAR=on
+//   FEATURE_ABSENCE_MESSAGES=on (the absences group also needs scripts/design/demo-absence-review.mts run first)
 // Run: pnpm exec tsx --env-file-if-exists=.env.local scripts/design/capture-screens.mts [--only=<name>]
 // Optional: CAPTURE_BASE_URL (default http://localhost:3000), PLAYWRIGHT_CHROMIUM_PATH.
 import { mkdirSync } from "node:fs";
@@ -255,6 +256,18 @@ const flows: Flow[] = [
       await page.goto(url(`/staff/schedule?view=teacher&week=${nextWeek}`));
       await page.getByTestId("calendar-views").waitFor();
       await shot("staff-weekly-calendar");
+    },
+  },
+  {
+    // The review queue of parents' absence messages (#134, FEATURE_ABSENCE_MESSAGES=on). Its rows come from
+    // scripts/design/demo-absence-review.mts (local fake database only): run it after the seed.
+    name: "absences",
+    names: ["staff-absence-queue"],
+    async run({ page, width, shot }) {
+      await staffSignIn(page, "owner");
+      await page.goto(url("/staff/absences/review"));
+      await page.getByTestId(width === "phone" ? "review-card" : "review-row").first().waitFor();
+      await shot("staff-absence-queue");
     },
   },
   {

@@ -65,11 +65,12 @@ pnpm build
 set -a; . ./.env.local; set +a
 PORT=3000 APP_ROOT_DOMAIN=localhost:3000 TRUSTED_PROXY_HOPS=1 DEPLOY_ENV=test OTP_CHANNEL=fake \
   AUTH_EMAIL_HMAC_KEY=local-capture-only-email-hmac-key-not-secret FILE_STORAGE_DIR=/tmp/iem-capture-files \
-  FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_STUDENT_MOVE=on FEATURE_WAITING_LISTS=on FEATURE_NEXT_LEVEL=on FEATURE_MAKEUP_SCHEDULING=on FEATURE_PLACEMENT_TESTS=on FEATURE_VOUCHERS=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on FEATURE_CLOSURE_REPLAN=on FEATURE_WEEKLY_CALENDAR=on pnpm start &
+  FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_STUDENT_MOVE=on FEATURE_WAITING_LISTS=on FEATURE_NEXT_LEVEL=on FEATURE_MAKEUP_SCHEDULING=on FEATURE_PLACEMENT_TESTS=on FEATURE_VOUCHERS=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on FEATURE_CLOSURE_REPLAN=on FEATURE_WEEKLY_CALENDAR=on FEATURE_ABSENCE_MESSAGES=on pnpm start &
 # In another terminal (same .env.local):
+NODE_OPTIONS=--conditions=react-server pnpm exec tsx --env-file-if-exists=.env.local scripts/design/demo-absence-review.mts   # rows for the absence queue
 pnpm exec tsx --env-file-if-exists=.env.local scripts/design/capture-screens.mts   # all screens
 #   (the usage screen needs counts: seed, then run the usage job for the last 12 months)
-#   add --only=public | owner | sales-dashboard | teacher | leave | closure | calendar | portal for one group
+#   add --only=public | owner | sales-dashboard | teacher | leave | closure | calendar | absences | portal for one group
 python3 scripts/design/compress-png.py   # or: pngquant --force --ext .png docs/design/screens/*.png
 ```
 
@@ -215,6 +216,15 @@ Sidebar navigation, branch switcher with "All branches", user menu. On a phone t
 <tr>
 <td valign="top"><img src="screens/staff-leave-picker-desktop.png" width="640" alt="Substitute picker at 1280 px"></td>
 <td valign="top"><img src="screens/staff-leave-picker-phone.png" width="240" alt="Substitute picker at 375 px"></td>
+</tr>
+</table>
+
+**Absence review queue (#134, `/staff/absences/review`, behind `FEATURE_ABSENCE_MESSAGES`): parents' messages the system could not record, longest waiting first; table on desktop, cards on a phone.**
+
+<table>
+<tr>
+<td valign="top"><img src="screens/staff-absence-queue-desktop.png" width="640" alt="Absence review queue at 1280 px"></td>
+<td valign="top"><img src="screens/staff-absence-queue-phone.png" width="240" alt="Absence review queue at 375 px"></td>
 </tr>
 </table>
 

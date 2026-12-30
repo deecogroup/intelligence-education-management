@@ -1,6 +1,7 @@
 // Turns stored rows of the review queue into what staff see (issue #134). Pure. The stored payload and draft are
 // read with suspicion: only well-formed fields count.
 import { z } from "zod";
+import { readStored } from "@/features/absence-messages/draft";
 import { REASON_CHOICES } from "@/features/portal-absence/schema";
 import { ABSENCE_FIELDS, type AbsenceField } from "@/lib/ai/absence/types";
 import type { ReviewItem, ReviewItemRef, ReviewMessageContent } from "./types";
@@ -8,11 +9,8 @@ import type { ReviewItem, ReviewItemRef, ReviewMessageContent } from "./types";
 const day = z.iso.date().optional().catch(undefined);
 const reason = z.enum(REASON_CHOICES).optional().catch(undefined);
 
-/** `absence_conversation.extracted`. The same reading as the message job's (absence-messages/service.ts). */
-const storedDraft = z.object({ fromDate: day, toDate: day, reason }).catch({ fromDate: undefined, toDate: undefined, reason: undefined });
-
 export function readExtracted(value: unknown, studentId: string | null): ReviewItem["extracted"] {
-  const d = storedDraft.parse(value);
+  const d = readStored(value);
   return { studentId, fromDate: d.fromDate ?? null, toDate: d.toDate ?? d.fromDate ?? null, reason: d.reason ?? null };
 }
 
