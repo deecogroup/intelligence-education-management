@@ -483,6 +483,8 @@ describe("other resources", () => {
     expect(allowed("message_templates", "write")).toEqual(["owner"]);
     expect(allowed("message_approval", "read")).toEqual(["owner", "branch_manager"]);
     expect(allowed("message_approval", "write")).toEqual(["owner", "branch_manager"]);
+    expect(allowed("unmatched_messages", "read")).toEqual(["owner"]);
+    expect(allowed("unmatched_messages", "write")).toEqual(["owner"]);
     for (const role of STAFF_ROLES) {
       expect(can(ctx(role), "write", "message_templates", null), `${role} templates`).toBe(role === "owner");
       expect(can(ctx(role), "write", "message_approval", Y), `${role} approval Y`).toBe(role === "owner");

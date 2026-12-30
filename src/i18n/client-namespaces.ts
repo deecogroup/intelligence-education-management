@@ -35,7 +35,7 @@ export const CLIENT_NAMESPACES = {
   "staff/holidays": ["errors", "holidays", "sessionGuests"],
   "staff/leads": ["classes", "errors", "leads", "roomCalendar", "students", "trials"],
   "staff/leave": ["classes", "errors", "leave", "substitutes"],
-  "staff/messages": ["messageApproval", "messageLog"],
+  "staff/messages": ["messageApproval", "messageLog", "unmatchedMessages"],
   "staff/notifications": ["notifications"],
   "staff/payroll": ["errors", "payroll"],
   "staff/promotions": ["errors", "promotions", "vouchers"],
