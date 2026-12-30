@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheckIcon, TriangleAlertIcon } from "lucide-react";
+import { CircleCheckIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
@@ -199,6 +199,12 @@ export function MergeCompare(p: Props) {
                     </label>
                   );
                 })}
+                {r.field === "custom_fields" ? (
+                  <p className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm md:col-start-2 md:col-end-4" role="note" data-testid="merge-custom-hint">
+                    <InfoIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+                    <span>{t("compare.customHint")}</span>
+                  </p>
+                ) : null}
               </fieldset>
             ))}
           </div>
