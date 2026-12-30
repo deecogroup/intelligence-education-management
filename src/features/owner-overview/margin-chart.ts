@@ -1,7 +1,7 @@
 // Known costs and teaching margin (issue #159, ADR 0024): chart data for the costs page. Pure. Turns the margin
 // model into the tile figures, the change chips, the two trend charts, the branch ranking and the counts of the
-// notes panel. No money is formatted here. A negative margin is never drawn below zero (the charts start at zero):
-// it is drawn as 0 and its real, signed value stays in the printed text, the accessible names and the folded table.
+// notes panel. No money is formatted here. In the trend lines a negative margin is drawn at its real value (the axis
+// runs below zero, #642); in the bar lists it is drawn as a bar of length 0 (`drawn`) and its signed value stays in the text.
 import type { ChartColor } from "@/components/charts/chart-style";
 import type { LineStyle, MarkerShape } from "@/components/charts/trend-line";
 import type { MarginFigures, MarginFlows, OwnerMarginOverview } from "./margin-model";
@@ -34,7 +34,7 @@ export function costsTrendGroups(o: OwnerMarginOverview, keys: readonly CostsSer
   return o.months.slice(1).map((m) => ({
     key: m.month,
     provisional: m.total.provisional,
-    values: Object.fromEntries(keys.map((k) => [k, drawn(COSTS_SERIES[k].value(m.total))])),
+    values: Object.fromEntries(keys.map((k) => [k, COSTS_SERIES[k].value(m.total)])),
     real: Object.fromEntries(keys.map((k) => [k, COSTS_SERIES[k].value(m.total)])),
   }));
 }

@@ -196,7 +196,7 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 159, path: "/design/159/manager", role: "owner", viewport: "phone" },
   { issue: 159, path: "/design/159/refused", role: "owner", viewport: "phone" },
   { issue: 159, path: "/design/159/settings", role: "owner", viewport: "desktop" },
-  // #642 trend chart below zero and #643 overview tabs: design-only before/after pages (the real components are not changed yet); look at 375 px and 1280 px.
+  // #642 trend chart below zero and #643 overview tabs: design-only before/after pages (the real components now do this: trend-line.tsx, overview-tabs.tsx); look at 375 px and 1280 px.
   { issue: 642, path: "/design/642/negative", role: "owner", viewport: "desktop" },
   { issue: 642, path: "/design/642/positive", role: "owner", viewport: "desktop" },
   { issue: 643, path: "/design/643/last", role: "owner", viewport: "phone" },
