@@ -1,6 +1,7 @@
+import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesOf, deleteMergeFixtures, deniedEntriesOf, insertMergeFixture, mergeStateOf, SEED, seedUser, type MergeFixture } from "./db";
+import { auditEntriesOf, deleteMergeFixtures, deleteStudentFields, deniedEntriesOf, insertMergeFixture, insertStudentField, mergeStateOf, SEED, seedUser, setStudentFieldValues, withStudentFieldsLock, type MergeFixture } from "./db";
 import { uniqueFakePhone } from "./fake-phone";
 import { signIn } from "./sign-in";
 import { contentLoaded } from "./loaded";
@@ -254,3 +255,59 @@ for (const role of ["sales", "accountant", "hr", "teacher"] as const) {
     expect((await mergeStateOf(A, f)).students.every((s) => s.status === "enrolled")).toBe(true);
   });
 }
+
+// Issue #651: the note under "Thông tin thêm" says a value only one record has is kept. Shown when the two records' extra fields
+// differ, absent when they are identical. The fields are tenant-wide, so both stories hold the student-fields lock.
+const CUSTOM_HINT = "Giá trị chỉ một hồ sơ có sẽ được giữ lại. Lựa chọn của bạn chỉ quyết định ở những mục cả hai hồ sơ đều có giá trị.";
+
+async function shot(page: Page, info: TestInfo, name: string) {
+  const dir = process.env.SHOTS_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: `${dir}/${name}-${isDesktop(info) ? 1280 : 375}.png`, fullPage: true });
+}
+
+async function withCustomValues(info: TestInfo, kept: Record<string, string>, dup: Record<string, string>, check: (page: Page, f: MergeFixture) => Promise<void>, page: Page, baseURL: string | undefined) {
+  test.setTimeout(120_000);
+  await withStudentFieldsLock(async () => {
+    await deleteStudentFields(A);
+    try {
+      const shift = await insertStudentField(A, { label: "Ca học ở trường (Mẫu)", type: "text" });
+      const nick = await insertStudentField(A, { label: "Tên gọi ở nhà (Mẫu)", type: "text" });
+      const f = await fixture(info, BRANCH_1);
+      const byLabel: Record<string, string> = { shift: shift.key, nick: nick.key };
+      const map = (v: Record<string, string>) => Object.fromEntries(Object.entries(v).map(([k, val]) => [byLabel[k], val]));
+      await setStudentFieldValues(A, f.keptId, map(kept));
+      await setStudentFieldValues(A, f.dupId, map(dup));
+      await signIn(page, baseURL, CENTER_A.label, "owner");
+      await page.goto(url(baseURL, `/staff/students/${f.keptId}/merge?with=${f.dupId}`));
+      await expect(page.getByTestId("merge-compare")).toBeVisible();
+      await check(page, f);
+    } finally {
+      for (const tag of tags.splice(0)) await deleteMergeFixtures(A, tag);
+      await deleteStudentFields(A);
+    }
+  });
+}
+
+test("#651: the note under 'Thông tin thêm' shows when the two records' extra fields differ", async ({ page, baseURL }, info) => {
+  await withCustomValues(info, { shift: "Sáng", nick: "Bin" }, { shift: "Chiều" }, async (p) => {
+    const row = p.getByTestId("merge-row-custom_fields");
+    await expect(row).toBeVisible();
+    const hint = row.getByTestId("merge-custom-hint");
+    await expect(hint).toHaveText(CUSTOM_HINT);
+    await expect(p.getByTestId("merge-custom-hint")).toHaveCount(1);
+    await noOverflow(p);
+    await shot(p, info, "merge-hint-shown");
+  }, page, baseURL);
+});
+
+test("#651: no note when the two records' extra fields are identical", async ({ page, baseURL }, info) => {
+  await withCustomValues(info, { shift: "Sáng" }, { shift: "Sáng" }, async (p) => {
+    await expect(p.getByTestId("merge-row-custom_fields")).toHaveCount(0);
+    await expect(p.getByTestId("merge-custom-hint")).toHaveCount(0);
+    await expect(p.getByText(CUSTOM_HINT)).toHaveCount(0);
+    await noOverflow(p);
+    await shot(p, info, "merge-hint-absent");
+  }, page, baseURL);
+});

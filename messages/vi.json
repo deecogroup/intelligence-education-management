@@ -10602,7 +10602,8 @@
       "same": "Giống nhau ({count})",
       "sameHeading": "Thông tin giống nhau",
       "differences": "Thông tin khác nhau",
-      "noDifferences": "Hai hồ sơ có thông tin giống nhau."
+      "noDifferences": "Hai hồ sơ có thông tin giống nhau.",
+      "customHint": "Giá trị chỉ một hồ sơ có sẽ được giữ lại. Lựa chọn của bạn chỉ quyết định ở những mục cả hai hồ sơ đều có giá trị."
     },
     "fields": {
       "full_name": "Họ tên",
