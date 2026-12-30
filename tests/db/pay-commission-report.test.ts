@@ -311,8 +311,8 @@ async function directCommission(tx: Tx, branchId: string, month: string) {
     approvedN: r.approved_n,
   };
 }
-/** As the owner: a new student's enrolment at `branchId` credited to the sales user, paid `amount` an hour ago, then accrued. */
-async function paidEnrolment(tx: Tx, branchId: string, amount: number, paidAt: Date = new Date(Date.now() - 3600_000)): Promise<void> {
+/** As the owner: a new student's enrolment at `branchId` credited to the sales user, paid `amount` (now unless `paidAt`), then accrued. */
+async function paidEnrolment(tx: Tx, branchId: string, amount: number, paidAt: Date = new Date()): Promise<void> {
   const [s] = await rows<{ id: string }>(
     tx,
     sql`insert into student (tenant_id, branch_id, student_code, full_name)
@@ -331,7 +331,7 @@ async function paidEnrolment(tx: Tx, branchId: string, amount: number, paidAt: D
                         where en.id = ${e.id}`);
   await tx.execute(
     sql`select payment_id from app_record_payment(${e.id}::uuid, ${amount}::bigint, 'cash', ${paidAt.toISOString()}::timestamptz,
-          null::text, true, ${crypto.randomUUID()}::uuid)`,
+          'Thu muộn (mẫu)'::text, true, ${crypto.randomUUID()}::uuid)`,
   );
   await as(tx, SYSTEM);
   await tx.execute(sql`select * from app_commission_accrue_pending(100)`);
