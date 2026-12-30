@@ -711,7 +711,8 @@ active `teacher` profile (NULL for any other role), and the policies compare it 
 - Triggers: `class_guard` (course offered at the branch, teacher teaches there),
   `class_session_guard` (teacher and substitute teach at the branch; teacher-only "taught"
   change; `taught_at` stamping), `class_enrolment_course_guard` (the enrolment's course is
-  the class's course), `attendance_guard` (stamps `recorded_by`/`recorded_at` on insert and
+  the class's course), `attendance_guard` (stamps `recorded_by`/`recorded_at` on insert, `counted_at` when an excused
+  mark is corrected (`0190`) and
   `updated_by` on every write; on insert the session is not cancelled and the roster row
   covers the session's local date), `teacher_app_user_guard` and
   `app_user_teacher_role_guard` (a linked login keeps the role `teacher`),
@@ -8361,6 +8362,24 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: a corrected mark counts from the correction (issue #653, `drizzle/0190_correction_day_counts.sql`)
+
+Journal idx 154 (`when` 1800160000000), after `0188_absence_conversations`; snapshot `0190_snapshot.json` chained after
+`0188_snapshot.json` (one column). Number 0189 was held by another open pull request. Defaults row 337, decided by the
+owner on 2026-12-30.
+
+- **`attendance.counted_at`** (new, nullable): when a mark saved as excused was corrected to present, late or absent,
+  so when it began to use up a lesson. NULL: since `recorded_at`. The moment a mark was used is
+  `coalesce(counted_at, recorded_at)`, only for marks that are not excused.
+- **Only `attendance_guard` writes it** (0153's body, "0190" lines): cleared on insert, stamped on that correction, else
+  kept (a change between present, late and absent, a note, a merge). The app has no UPDATE right on it.
+- **Reader:** `app_promotion_conditions_core` (0180's body, "0190" line), for the day the last lesson was used up.
+  `jit = off` is in the header. Lessons left, earned tuition and reminders do not read it.
+
+Marks corrected before the migration keep counting from the first marking: `updated_at` also moves on a note, and only the
+day of the correction is affected. Recorded prices are not touched. Rollback restores both bodies, drops the column and
+never refuses; chain: `tests/db/rollback-0190.ts`, run first by `ROLLBACK_0188`. Tests: `tests/db/last-lesson-day.test.ts`.
+
 ### Migrated: absence conversations (issue #136, `drizzle/0188_absence_conversations.sql`, ADR `0030`)
 
 Journal idx 153, tag `0188_absence_conversations` (`when` 1800000000000, after `0187_zalo_linking`, idx 152); snapshot
@@ -8627,7 +8646,7 @@ Rollback restores 0044's function and drops the policy; it never refuses, and it
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0190, 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -8721,7 +8740,7 @@ PostgreSQL's JIT thresholds, so every call compiled it first, which took far lon
 signature and grants stay.
 
 **`CREATE OR REPLACE FUNCTION` drops the setting silently.** A later migration replacing this function carries the
-"0180" lines and also sets `jit = off` (next to `SET search_path`, or with the `ALTER FUNCTION` of `0182`).
+"0180" and "0190" lines and also sets `jit = off` (next to `SET search_path`, or with the `ALTER FUNCTION` of `0182`).
 Pinned by `tests/db/promotion-conditions-jit.test.ts` and the definer inventory in `tests/db/portal-sign-in.test.ts`.
 
 Rollback resets the setting and never refuses; chain: `tests/db/rollback-0182.ts` (`0183` first), run first by `ROLLBACK_0181`.
@@ -8765,7 +8784,7 @@ Journal idx 145 (`when` 1799360000000), after `0179_merge_keeps_custom_field_val
   n = lessons bought, over the marks (`recorded_at`) and make-up credits (`used_at`, `expired_at`) that
   `app_enrolment_sessions_left` counts. That day is `current_ends_on` (the pay-by day), or a stored end date before
   it; a later stored date no longer keeps a finished course open. A mark beyond the lessons bought moves nothing.
-  Correcting an excused mark keeps its first `recorded_at`. N not set: the stored end date alone, as before.
+  Since `0190` a mark corrected from excused counts from the correction (`counted_at`, above). N not set: the stored end date alone, as before.
 
 Recorded prices and lines are not written. No decision record: the rules are in the defaults register and no
 pattern changes. Rollback restores the three bodies (0176, 0139, 0063), drops the new function and never refuses;
