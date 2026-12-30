@@ -1,13 +1,15 @@
 # Where staff find "Nhập từ Excel" (#646)
 
-Status: proposal in the clickable demo (`/design/646/`), for the owner to OK. The real menu is not changed yet.
+Status: approved by the owner (2026-12-30) and built in the real app (#646): one nav entry placed by role (`src/features/import/link.ts`, `nav-config.ts`), a button on the Học viên, Lớp học, Phòng học and Giáo viên lists, and `?kind=` on the wizard. Real screens: `docs/design/previews/646-link/`. The demo pages (`/design/646/`) stay.
 
-Today nothing in the app links to the import wizard (`/staff/students/import`). Proposal:
+Difference from the demo: the demo menus are shortened. In the real app HR (and teachers) still see "Học viên", which opens a "no access" page, because that menu item has no permission gate. This was so before #646 and does not change where the import entry sits.
+
+Before #646 nothing in the app linked to the import wizard (`/staff/students/import`). The approved proposal:
 
 1. **One menu entry, "Nhập từ Excel"** (glossary term `import`; the page title stays "Nhập dữ liệu từ file"), shown to a role only when it may import at least one kind. It sits next to the list the file is about:
    - owner and branch manager: directly under "Học viên" (all kinds);
    - sales: directly under "Học viên" too (students, enrolments, payment history, classes; not teachers, rooms or the syllabus);
-   - HR: directly under "Giáo viên" (HR has no "Học viên"; teacher files only);
+   - HR: directly under "Giáo viên" (HR may not open the student list; teacher files only);
    - accountant: next to "Học phí" (payment history only).
 2. **A button "Nhập từ Excel" in the header of the list** it belongs to (Giáo viên, Lớp học, and the same for Học viên, Phòng học), opening the wizard with that kind already chosen. This is how HR finds it from the teacher list.
 3. The wizard itself already offers only the kinds the role may import, so the menu entry does not lead to a forbidden page.

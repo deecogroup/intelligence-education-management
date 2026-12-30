@@ -946,8 +946,8 @@ export const TENANT_SETTINGS = {
    * by the pause's length (paused days are not counted). Off: the course runs on its calendar
    * dates and paused days count as used. Courses sold by sessions are not affected (nothing is
    * used while paused). Read by TypeScript (the planned end date and the earned-tuition and refund
-   * rules, #124, #121) and by SQL (the early-renewal end date, app_pause_extend_month_courses, 0176,
-   * #638), which must agree.
+   * rules, #124, #121) and by SQL (the end date of early renewal, 0176, #638, and of renewal
+   * tasks and reminders, 0180, #653; app_pause_extend_month_courses), which must agree.
    */
   "pauses.extend_month_courses": {
     kind: "boolean",
@@ -955,7 +955,7 @@ export const TENANT_SETTINGS = {
     defaultsRow: 137,
     scope: "center",
     managerVisible: true,
-    usedBy: [123, 638],
+    usedBy: [123, 638, 653],
     db: "sql",
     default: true,
   },
@@ -1151,7 +1151,8 @@ export const TENANT_SETTINGS = {
   // ----- Early renewal by lessons left (#638) --------------------------------------------------------
   /**
    * Defaults row 337: a course sold by sessions gives early renewal once this many lessons or fewer are
-   * left (app_early_renewal_sessions_left, 0176); null (empty field) = no early renewal by lessons left.
+   * left (app_early_renewal_sessions_left, 0176), through the day the last one is marked (0180, #653); null (empty
+   * field) = no early renewal by lessons left.
    * In the `sales` group: the owner sets it in Center rules (audited by saveCenterRules, setting.changed),
    * branch managers see it read-only.
    */

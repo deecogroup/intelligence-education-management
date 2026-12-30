@@ -56,6 +56,7 @@ export function ImportWizard({
   defaultBranchId,
   branchNames,
   courses = [],
+  initialKind,
 }: {
   branches: Branch[];
   /** Branches where the user may import payment history (#87: tuition rights and payments.record_roles). */
@@ -66,6 +67,8 @@ export function ImportWizard({
   branchNames: Record<string, string>;
   /** Courses whose syllabus the user may import (#91); empty hides the syllabus kind. */
   courses?: Course[];
+  /** Kind chosen by `?kind=` (#646); used only when this user may import it. */
+  initialKind?: ImportKind;
 }) {
   const t = useTranslations("import");
   const errorText = useImportErrorText();
@@ -80,7 +83,7 @@ export function ImportWizard({
     ...(scheduleBranches.classes.length > 0 ? (["classes"] as const) : []),
   ];
   const [chosenBranchId, setBranchId] = useState(defaultBranchId ?? "");
-  const [chosenKind, setKind] = useState<ImportKind>(kinds[0] ?? "students");
+  const [chosenKind, setKind] = useState<ImportKind>(initialKind && kinds.includes(initialKind) ? initialKind : (kinds[0] ?? "students"));
   const kind = kinds.includes(chosenKind) ? chosenKind : (kinds[0] ?? "students");
   const kindBranches =
     kind === "payments"
