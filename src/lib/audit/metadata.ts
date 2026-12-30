@@ -570,8 +570,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     rows: COUNT,
     /** Whether a search term was given (the term itself is never stored). */
     searched: z.boolean(),
-    /** Another list that names students and reuses this action (#158): the make-up credits behind the owner's overview figure. Absent = the student list. */
-    list: z.enum(["makeup_credits"]),
+    /** Another list that names students and reuses this action: the make-up credits (#158) or the portal sign-ins (#514) behind the owner's overview figures. Absent = the student list. */
+    list: z.enum(["makeup_credits", "portal_sign_ins"]),
   },
   "student.created": {
     /** The parent was an existing one of the center (the student was linked as a sibling). */

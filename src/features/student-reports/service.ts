@@ -396,6 +396,48 @@ export async function getConsentCoverageMonths(tx: Tx, ctx: StaffContext, q: Stu
   return { cells: cells.sort((a, b) => a.month.localeCompare(b.month) || a.branchId.localeCompare(b.branchId)), combined: combined.sort((a, b) => a.month.localeCompare(b.month)) };
 }
 
+export type ZaloLinkCoverage = {
+  /** The running month in the center's time zone: whose active students are counted. */
+  month: string;
+  cells: { branchId: string; active: number; zaloLinked: number }[];
+  /** Distinct students across the branches asked for (a student at two branches once). */
+  combined: { active: number; zaloLinked: number };
+};
+
+/**
+ * "Families linked to Zalo" (issue #514, defaults row 486), always as of now: this month's active students (the same
+ * `activeEnrolments` as consent coverage, so `active` equals its figure for the running month) and how many of them have at least
+ * one parent linked to the center's Zalo account who has not unfollowed it. No earlier month: a link that ends is deleted, so the
+ * past cannot be worked out. Each branch asked for has a cell. Counts only; a Zalo id never leaves the database
+ * (`app_zalo_linked_students`, 0188). The caller checks FEATURE_ZALO_LINKING and does not call this while it is off.
+ */
+export async function getZaloLinkCoverage(tx: Tx, ctx: StaffContext, q: { branchIds: string[] }, now: Date = new Date()): Promise<ZaloLinkCoverage> {
+  authorizeReport(ctx, q.branchIds);
+  authorize(ctx, "read", "zalo_links");
+  for (const id of q.branchIds) authorize(ctx, "read", "zalo_links", id);
+  const zone = await tenantTimeZone(tx, ctx.tenantId);
+  const month = todayIn(zone, now).slice(0, 7);
+  const branches = await loadBranches(tx, q.branchIds);
+  if (branches.length === 0) return { month, cells: [], combined: { active: 0, zaloLinked: 0 } };
+  const ids = uuidArray(branches.map((b) => b.id));
+  const first = `${month}-01`;
+  const months = sql`select ${month}::text as month, ${first}::date as first_day, (${first}::date + interval '1 month')::date as next_first`;
+  const rows = await run<{ branch_id: string | null; active: number; linked: number }>(
+    tx,
+    sql`with linked as materialized (select z.student_id from app_zalo_linked_students() z)
+        select a.branch_id, count(distinct a.student_id)::int as active,
+               (count(distinct a.student_id) filter (where l.student_id is not null))::int as linked
+          from (${activeEnrolments(ctx.tenantId, ids, zone, months)}) a
+          left join linked l on l.student_id = a.student_id
+         group by grouping sets ((a.branch_id), ())`,
+  );
+  const of = (branchId: string | null) => {
+    const r = rows.find((x) => x.branch_id === branchId);
+    return { active: r?.active ?? 0, zaloLinked: r?.linked ?? 0 };
+  };
+  return { month, cells: branches.map((b) => ({ branchId: b.id, ...of(b.id) })), combined: of(null) };
+}
+
 export async function getStudentReport(tx: Tx, ctx: StaffContext, q: StudentReportQuery): Promise<StudentReport> {
   authorizeReport(ctx, q.branchIds);
   const zone = await tenantTimeZone(tx, ctx.tenantId);
