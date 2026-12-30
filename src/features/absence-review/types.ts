@@ -74,6 +74,8 @@ export type ReviewItem = {
   /** What was read with certainty; fills the form in. */
   extracted: { studentId: string | null; fromDate: string | null; toDate: string | null; reason: ReasonChoice | null };
   missing: AbsenceField[];
+  /** More than ABSENCE_REVIEW_MAX_MESSAGES: only the oldest are shown (and closed with the item). */
+  hasMore: boolean;
   /** The parent's children at the user's branches. Empty: the item can only be dismissed. */
   children: ReviewChild[];
 };

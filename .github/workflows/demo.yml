@@ -242,6 +242,10 @@ jobs:
         # second class of one course (TN1-C) to move into. Refuses a non-localhost database; needs FEATURE_STUDENT_MOVE=on
         # (set above). The shared seed is untouched.
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-class-change-message.mts
+      - name: Add parents' absence messages that wait for staff (demo database only)
+        # #134: the shared seed has no incoming message, so the review queue would be empty. This adds four fake
+        # families and reads their messages with the real job and the fake AI, in the throwaway database only.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-absence-review.mts
       - name: Add a year of students, renewals, leavers and leads (demo database only)
         # #157: the shared seed has no history, so the owner's "Học viên và tăng trưởng" screen (/staff/overview/students)
         # would show almost nothing in its 12-month trend, renewal rate, length of stay, leavers by reason, leads by source

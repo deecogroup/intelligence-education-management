@@ -6,6 +6,7 @@ import {
   ListPlusIcon,
   InboxIcon,
   MailCheckIcon,
+  MessageCircleQuestionIcon,
   MessageSquareMoreIcon,
   FileSpreadsheetIcon,
   FileUpIcon,
@@ -66,7 +67,7 @@ export type NavItem = {
   /** Other sections of the shell whose pages light this item up too (portal "Thêm" holds absence and attendance). */
   alsoActiveFor?: string[];
   /** Shown only to users with this permission in at least one branch (the page and API check it again). */
-  requires?: { action: "read" | "write"; resource: "owner_alerts" | "weekly_summary" | "student_fields" | "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "owner_approvals" | "sales_targets" | "promotions" | "discount_requests" | "sales_dashboard" | "teacher_pay" | "message_log" | "message_approval" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" | "data_export" };
+  requires?: { action: "read" | "write"; resource: "owner_alerts" | "weekly_summary" | "student_fields" | "tuition" | "leads" | "renewals" | "settings" | "center_rules" | "pauses" | "finance_reports" | "student_reports" | "commission_rules" | "commission" | "commission_unassigned" | "commission_statements" | "commission_statement_approval" | "owner_approvals" | "sales_targets" | "promotions" | "discount_requests" | "sales_dashboard" | "teacher_pay" | "message_log" | "absence_reviews" | "message_approval" | "message_templates" | "pay_report" | "teacher_availability" | "leave_requests" | "leave_decisions" | "users" | "usage" | "data_export" };
 };
 
 export type ShellKind = "staff" | "teacher" | "portal";
@@ -85,6 +86,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // Lead pipeline (issue #108): the student-records roles; HR and teachers never see it.
     { segment: "leads", labelKey: "leads", icon: UserPlusIcon, requires: { action: "read", resource: "leads" } },
     { segment: "students", labelKey: "students", icon: UsersIcon },
+    // Review queue of parents' absence messages (issue #134): behind FEATURE_ABSENCE_MESSAGES (the layout hides it while off).
+    { segment: "absences/review", labelKey: "absenceReview", icon: MessageCircleQuestionIcon, requires: { action: "read", resource: "absence_reviews" } },
     // Import wizard (issue #646): one entry, placed by role (under Students, under Teachers or next to Tuition); the layout shows only the one that applies, and none while FEATURE_IMPORT_WIZARD is off.
     { segment: "students/import", labelKey: "import", icon: FileUpIcon },
     { segment: "enrolments", labelKey: "enrolments", icon: ClipboardListIcon },

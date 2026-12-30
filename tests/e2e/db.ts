@@ -10,7 +10,7 @@ import { anonymousContext } from "../../src/db/context";
 import { generatePortalLinkToken, hashPortalLinkToken } from "../../src/lib/auth/portal/link-contract";
 import { withTenant } from "../../src/db/tenant";
 import { rewardReferralsTenant } from "../../src/jobs/referral-reward";
-import { processInboundMessages } from "../../src/features/absence-messages/service";
+import { processInboundMessages, sweepAbsenceConversations } from "../../src/features/absence-messages/service";
 import { createFakeAbsenceAi } from "../../src/lib/ai/absence/fake";
 import { createFakeQueueChannel } from "../../src/lib/messaging/queue/channels";
 import { deliverMessage } from "../../src/lib/messaging/queue/deliver";
@@ -3871,6 +3871,19 @@ export async function runAbsenceWorker(t: SeedCenter, guardianId: string, rootDo
       );
     }
     return { outcome, delivered };
+  } finally {
+    await close();
+  }
+}
+
+/** The minute sweep as it would run `minutesFromNow`: questions that are due go to staff (#134). */
+export async function runAbsenceSweep(t: SeedCenter, minutesFromNow: number): Promise<void> {
+  const appUrl = process.env.DATABASE_URL;
+  if (!appUrl) throw new Error("DATABASE_URL is needed to sweep (see .env.example)");
+  const { db, close } = createDb(appUrl, { max: 1 });
+  try {
+    const jobs = { sendDeliver: async () => {}, sendInboundProcess: async () => {} };
+    await sweepAbsenceConversations(t.id, { jobs, db, now: () => new Date(Date.now() + minutesFromNow * 60_000) });
   } finally {
     await close();
   }

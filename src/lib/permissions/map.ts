@@ -87,6 +87,14 @@ export const PERMISSION_RESOURCES = [
    */
   "message_log",
   /**
+   * The review queue of parents' absence messages (issue #134, migration 0189): the items, the
+   * parent's messages, recording the absence and dismissing. Owner all branches, branch managers and
+   * sales their branches; accountant, HR and teachers: none (403, audited; a teacher only sees the
+   * roster flag, app_session_absence_flags). Same as the absence_conversation and inbound_message
+   * policies and app_absence_review_record().
+   */
+  "absence_reviews",
+  /**
    * Settings > Messages (issue #130, migration 0143): the texts of each message type, the Zalo
    * template ids, the sending mode and the on/off switch. Owner only (all branches); everyone else
    * none (403, audited). Same as message_template_owner_* and message_setting_owner_* (0030).
@@ -508,6 +516,11 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   },
   // Issue #131: tests/db/message-log.test.ts keeps this entry and message_select / message_update
   // (0096) in agreement for all six roles.
+  // Issue #134: tests/db/absence-review-service.test.ts keeps this entry and the database in agreement.
+  absence_reviews: {
+    read: { owner: "all", branch_manager: "branch", sales: "branch" },
+    write: { owner: "all", branch_manager: "branch", sales: "branch" },
+  },
   message_log: {
     read: { owner: "all", branch_manager: "branch" },
     write: { owner: "all", branch_manager: "branch" },

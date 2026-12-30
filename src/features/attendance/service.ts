@@ -38,6 +38,7 @@ import { formatDateTime } from "@/lib/format/date";
 import { syncMakeupMarks, syncMakeupPlaces } from "@/features/makeup-credits/sync";
 import { syncTrialDone } from "@/features/trials/sync";
 import { getTenantSetting } from "@/lib/settings/read";
+import { absenceMessagesEnabled } from "@/lib/messaging/absence-messages-flag";
 import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
 import { authorize, can, ForbiddenError, type PermissionContext } from "@/lib/permissions/map";
@@ -79,6 +80,8 @@ export type AttendanceRow = {
   version: number | null;
   /** The family announced an absence for this session (a `recorded` report). With no saved mark the row starts as excused. */
   announced: boolean;
+  /** A parent's absence report that may concern this session still waits for staff (#134). Marks nothing. */
+  unclearAbsence: boolean;
 };
 
 export type AttendanceSheet = {
@@ -113,6 +116,8 @@ export type AttendanceSheet = {
   lastSavedAt: LocalMoment | null;
   canSave: boolean;
   readOnlyReason: ReadOnlyReason | null;
+  /** The owner, branch managers and sales may open the review queue of the flagged reports (#134). */
+  canReviewAbsences: boolean;
   /** The owner or a branch manager after the teacher's window: changing a saved mark needs a reason. */
   correctionNeedsReason: boolean;
 };
@@ -229,6 +234,16 @@ async function announcedAbsentIds(tx: Tx, sessionId: string): Promise<Set<string
 }
 
 /**
+ * Students of the session with an unclear absence report (#134): ids only. As announcedAbsentIds, call only after
+ * loadSession/kindFor; the function itself refuses roles without the right (no rows).
+ */
+async function unclearAbsenceIds(tx: Tx, sessionId: string): Promise<Set<string>> {
+  if (!absenceMessagesEnabled()) return new Set();
+  const rows = (await tx.execute(sql`select student_id from app_session_absence_flags(${sessionId}::uuid)`)) as unknown as { student_id: string }[];
+  return new Set(rows.map((r) => r.student_id));
+}
+
+/**
  * The attendance sheet of a session (AC1, AC6, AC7), or null when the caller may not see the
  * session (404). Roles without attendance (none today) are refused (403).
  */
@@ -270,7 +285,9 @@ export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, session
               ? "closed"
               : null;
   // Pre-mark only a sheet the caller can save: a read-only one shows what is stored.
-  const rows: AttendanceRow[] = withAnnouncedAbsences(base, readOnlyReason === null ? await announcedAbsentIds(tx, s.id) : new Set());
+  const announced = withAnnouncedAbsences(base, readOnlyReason === null ? await announcedAbsentIds(tx, s.id) : new Set());
+  const unclear = await unclearAbsenceIds(tx, s.id);
+  const rows: AttendanceRow[] = announced.map((r) => ({ ...r, unclearAbsence: unclear.has(r.studentId) }));
   const last = stored.reduce<Date | null>((acc, r) => (acc === null || r.updatedAt > acc ? r.updatedAt : acc), null);
   const start = toLocal(new Date(s.starts_ms), timeZone);
   return {
@@ -298,6 +315,7 @@ export async function getAttendanceSheet(tx: Tx, ctx: PermissionContext, session
     lastSavedAt: last ? localMoment(last.getTime(), timeZone) : null,
     canSave: readOnlyReason === null,
     readOnlyReason,
+    canReviewAbsences: absenceMessagesEnabled() && can(ctx, "read", "absence_reviews", s.branch_id),
     correctionNeedsReason: readOnlyReason === null && isManager(ctx) && state === "closed",
   };
 }
