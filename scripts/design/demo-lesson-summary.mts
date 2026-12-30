@@ -31,6 +31,8 @@ const LESSON = lr.lesson
   .replace("{number}", "5")
   .replace("{title}", "Đồ ăn và thức uống (Mẫu)");
 const TOPIC = "Từ vựng đồ ăn, thức uống và câu hỏi “Bạn thích ăn gì?”";
+const TEACHER_NOTE =
+  "Cả lớp học tốt phần từ vựng đồ ăn, thức uống. Luyện hỏi đáp theo cặp, nhóm làm việc tích cực. Bài về nhà: ôn từ vựng trang 24.";
 const DRAFT =
   "Hôm nay cả lớp học từ vựng về đồ ăn và thức uống, rồi luyện hỏi đáp theo cặp với câu “Bạn thích ăn gì?”. Cả lớp làm việc nhóm tích cực và đọc to rõ ràng. Về nhà, các em ôn lại từ vựng trang 24.";
 const DRAFT_NAMES =
@@ -60,30 +62,30 @@ export const PAGES: {
   {
     id: "button",
     label: "1. Nút “Viết tóm tắt”",
-    note: "Nút nằm cạnh ô nhận xét. Chưa viết gì, chưa lưu gì.",
-    body: report(noteField("", writeBtn())),
+    note: "Nút nằm cạnh ô nhận xét, ô đã có nhận xét của giáo viên (chữ mẫu). Chưa viết gì, chưa lưu gì.",
+    body: report(noteField(TEACHER_NOTE, writeBtn())),
   },
   {
     id: "writing",
     label: "2. Đang viết",
     note: "Nút tạm khóa để không bấm hai lần. Giáo viên vẫn gõ nhận xét và lưu báo cáo được.",
     body: report(
-      noteField("", writeBtn({ busy: true })) +
+      noteField(TEACHER_NOTE, writeBtn({ busy: true })) +
         `<p class="muted small" role="status">${esc(s.writing)}</p>`,
     ),
   },
   {
     id: "draft",
     label: "3. Bản gợi ý",
-    note: "“Dùng bản này” đưa chữ vào ô nhận xét; chưa lưu cho đến khi giáo viên bấm “Lưu báo cáo”. “Bỏ bản này” xóa bản gợi ý. Giáo viên sửa được ngay trong khung.",
-    body: report(noteField("", writeBtn()) + draftBox(DRAFT)),
+    note: "“Dùng bản này” thay toàn bộ nhận xét giáo viên đã nhập ở ô phía trên bằng bản gợi ý (nhận xét cũ không còn); chưa lưu cho đến khi giáo viên bấm “Lưu báo cáo”. “Bỏ bản này” xóa bản gợi ý. Giáo viên sửa được ngay trong khung.",
+    body: report(noteField(TEACHER_NOTE, writeBtn()) + draftBox(DRAFT)),
   },
   {
     id: "names-removed",
     label: "4. Đã thay tên học viên",
-    note: "Thông báo hiện cùng bản gợi ý khi tên học viên bị thay bằng “học viên”.",
+    note: "Thông báo hiện cùng bản gợi ý khi tên học viên bị thay bằng “học viên”. “Dùng bản này” thay toàn bộ nhận xét ở ô phía trên.",
     body: report(
-      noteField("", writeBtn()) + draftBox(DRAFT_NAMES, s.namesRemoved),
+      noteField(TEACHER_NOTE, writeBtn()) + draftBox(DRAFT_NAMES, s.namesRemoved),
     ),
   },
   {
@@ -91,7 +93,7 @@ export const PAGES: {
     label: "5. Không viết được",
     note: "Lỗi nằm ngay dưới nút; báo cáo vẫn lưu được.",
     body: report(
-      noteField("", writeBtn()) +
+      noteField(TEACHER_NOTE, writeBtn()) +
         `<p class="note err" role="alert">${esc(e.unavailable)}</p>`,
     ),
   },
@@ -100,7 +102,7 @@ export const PAGES: {
     label: "6. Chưa nhập chủ đề",
     note: "Chủ đề để trống thì chưa viết tóm tắt.",
     body: report(
-      noteField("", writeBtn()) +
+      noteField(TEACHER_NOTE, writeBtn()) +
         `<p class="note err" role="alert">${esc(s.topicRequired)}</p>`,
     ).replace(`value="${esc(TOPIC)}"`, 'value=""'),
   },
@@ -111,7 +113,7 @@ export const PAGES: {
       "Không có nút, màn hình như hiện nay. (Nếu vẫn gọi được, lỗi hiện: “" +
       e.off +
       "”.)",
-    body: report(noteField("")),
+    body: report(noteField(TEACHER_NOTE)),
   },
 ];
 

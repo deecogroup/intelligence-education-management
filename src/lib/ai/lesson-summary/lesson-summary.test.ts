@@ -109,6 +109,35 @@ describe("removeNames", () => {
     expect(run("an toàn", ["An"])).toEqual({ text: "an toàn", removed: false });
   });
 
+  it("ignores a suffix on a stored name: brackets, or a separator and what follows", () => {
+    for (const stored of ["Trần Thị Mai (Mẫu)", "Trần Thị Mai - 3A", "Trần Thị Mai, lớp 3A", "Trần Thị Mai / 3A", "Trần Thị Mai 3"]) {
+      const r = run("Hôm nay Trần Thị Mai và Thị Mai làm tốt, Mai nhớ", [stored]);
+      expect(r.text, stored).toBe("Hôm nay học viên và học viên làm tốt, học viên nhớ");
+    }
+    expect(run("Mẫu làm tốt", ["Trần Thị Mai (Mẫu)"]).removed).toBe(false);
+    expect(run("Trần Thị Mai (Mẫu)", ["Trần Thị Mai (Mẫu)"]).text).toBe("học viên (Mẫu)");
+  });
+
+  it("treats a bracketed name as a name of its own", () => {
+    const stored = ["Nguyễn Văn Minh (Tommy)"];
+    expect(run("Tommy đọc to", stored).text).toBe("học viên đọc to");
+    expect(run("Nguyễn Văn Minh đọc to", stored).text).toBe("học viên đọc to");
+    expect(run("bé Minh đọc to", stored).text).toBe("học viên đọc to");
+    expect(run("Anna (Mẫu)", ["Anna (Mẫu)"]).text).toBe("học viên (Mẫu)");
+  });
+
+  it("takes out a one-letter given name after bé, bạn, em or cháu, but not on its own", () => {
+    const stored = ["Lê Thị Ý"];
+    expect(run("bé Ý làm tốt", stored).text).toBe("học viên làm tốt");
+    expect(run("khen em ý nhé", stored).text).toBe("khen học viên nhé");
+    expect(run("Cháu Y đến sớm", stored).text).toBe("học viên đến sớm");
+    expect(run("Bạn Ý", ["Ý"]).text).toBe("học viên");
+    expect(run("các em ý kiến", stored).removed).toBe(false);
+    expect(run("Ý kiến hay, ý tưởng hay", stored)).toEqual({ text: "Ý kiến hay, ý tưởng hay", removed: false });
+    // Known over-removal (ADR 0031 §3): "em ý kiến" reads as "em Ý" followed by a word.
+    expect(run("em ý kiến", stored).text).toBe("học viên kiến");
+  });
+
   it("takes out the teacher's display name and given name", () => {
     expect(run("Cô Ngọc Lan dặn").text).toBe("học viên dặn");
     expect(run("Lan dặn").text).toBe("học viên dặn");

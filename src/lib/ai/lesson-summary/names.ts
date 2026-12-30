@@ -1,5 +1,5 @@
 // Takes the names of the session's students and of the teacher out of a text before it goes to an AI provider
-// (ADR 0031 §3). A filter, not a guarantee: it misses nicknames, a given name in lower case, parents, children who are
+// (ADR 0031 §3). A filter, not a guarantee: it misses nicknames, a given name in lower case, a one-letter given name on its own, parents, children who are
 // no longer on the roster and any description of a child; and it removes too much ("An apple" becomes "học viên apple"
 // when a student is called An). Pure: no I/O, no "server-only".
 
@@ -31,8 +31,27 @@ const AFTER = String.raw`(?![\p{L}\p{N}])`;
 
 type Span = { start: number; end: number };
 
-/** Words of a name, trimmed, in the text's NFC form. */
-const wordsOf = (name: string) => name.normalize("NFC").split(/\s+/).filter(Boolean);
+/**
+ * Word lists of one stored name, in the text's NFC form. A stored name may carry a suffix: "Trần Thị Mai (Mẫu)" and
+ * "Trần Thị Mai - 3A" are the name "Trần Thị Mai". The bracketed part is dropped, and so is anything after a separator
+ * (" - ", a comma, a slash, a bar, a semicolon, a colon); words without a letter are dropped. A bracketed name such as
+ * "(Tommy)" is a name of its own. A bracketed word without a letter or a marker such as "Mẫu" only costs a harmless
+ * removal of that word.
+ */
+function wordsOf(name: string): string[][] {
+  const nfc = name.normalize("NFC");
+  const bracketed = [...nfc.matchAll(/[(\[{]([^)\]}]*)[)\]}]/g)].map((m) => m[1]!);
+  const main = nfc.replace(/[(\[{][^)\]}]*[)\]}]?/g, " ").split(/\s+[-–—]+(?:\s+|$)|[,;|/:]/)[0] ?? "";
+  const words = (t: string) =>
+    t
+      .split(/\s+/)
+      .filter(Boolean)
+      .filter((w) => /\p{L}/u.test(w));
+  const lists = [words(main), ...bracketed.map((b) => words(b.split(/[,;|/:]/)[0] ?? ""))];
+  return lists.filter((w) => w.length > 0 && !(w.length === 1 && MARKERS.has(fold(w[0]!))));
+}
+/** Words in brackets that label a record rather than name a person. */
+const MARKERS = new Set(["mau"]);
 
 function replaceSpans(text: string, spans: Span[]): string {
   let out = text;
@@ -52,7 +71,7 @@ function find(folded: string, pattern: RegExp, keep: (m: RegExpExecArray) => Spa
 
 /** The text with every name replaced by "học viên", and whether anything was. */
 export function removeNames(text: string, names: readonly string[]): { text: string; removed: boolean } {
-  const all = names.map(wordsOf).filter((w) => w.length > 0);
+  const all = names.flatMap(wordsOf);
   // Full names and their last two words (any case, accents or none), longest first so a long name wins.
   const fulls = new Set<string>();
   for (const w of all) {
@@ -62,7 +81,7 @@ export function removeNames(text: string, names: readonly string[]): { text: str
   const givens = new Map<string, string>();
   for (const w of all) {
     const given = w[w.length - 1]!;
-    if (given.length >= 2) givens.set(fold(given), given);
+    givens.set(fold(given), given);
   }
 
   let current = text.normalize("NFC");
@@ -86,7 +105,9 @@ export function removeNames(text: string, names: readonly string[]): { text: str
     apply(
       find(folded, addressed, (m) => (GROUP_BEFORE.test(folded.slice(0, m.index)) ? null : { start: m.index, end: m.index + m[0].length })),
     );
-    // On its own, only with a capital letter ("Mai nhớ làm bài"; not "ngày mai").
+    // On its own, only with a capital letter ("Mai nhớ làm bài"; not "ngày mai"). Never a one-letter name ("Ý"): too
+    // many false hits, so it is removed only after an address word (known miss, ADR 0031 §3).
+    if (given.length < 2) continue;
     const alone = new RegExp(`${BEFORE}${word}${AFTER}`, "gu");
     const now = current;
     apply(

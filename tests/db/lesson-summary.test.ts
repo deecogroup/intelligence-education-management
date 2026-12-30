@@ -88,7 +88,7 @@ async function counts(tx: Tx) {
 
 const body = (over: Record<string, unknown> = {}) => ({
   topic: "Chủ đề (mẫu)",
-  content: { vocabulary: "từ mới (mẫu)", grammar: null, skills: null },
+  content: { vocabulary: "từ mới (mẫu)", grammar: "", skills: "" },
   coverage: "full",
   notCovered: [],
   teacherNote: "Cả lớp làm tốt (mẫu).",
@@ -111,6 +111,43 @@ const view = async (tx: Tx, c: UserContext, id: string, availability = { feature
   await setRequestContext(tx, c);
   return getLessonReport(tx, c, id, availability);
 };
+
+describe("names on the roster", () => {
+  it("a roster student stored with a suffix never reaches the provider, nor does the teacher's name", async () => {
+    await rolledBack(async (tx) => {
+      await setting(tx, true);
+      const sessionId = await makeSession(tx);
+      await setRequestContext(tx, ctx("owner"));
+      const [cls] = await rows<{ class_id: string }>(tx, sql`select class_id from class_session where id = ${sessionId}`);
+      const [st] = await rows<{ id: string }>(
+        tx,
+        sql`insert into student (tenant_id, branch_id, student_code, full_name)
+            values (${A.id}, ${B1}, ${`LSN-${Date.now().toString(36)}`}, 'Trần Thị Mai (Mẫu)') returning id`,
+      );
+      const [e] = await rows<{ id: string }>(
+        tx,
+        sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date)
+            values (${A.id}, ${B1}, ${st.id}, ${COURSE.id}, (now() - interval '10 days')::date) returning id`,
+      );
+      await tx.execute(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on)
+        values (${A.id}, ${B1}, ${cls.class_id}, ${e.id}, ${st.id}, (now() - interval '10 days')::date)`);
+      const seen: unknown[] = [];
+      const provider = {
+        async summarize(input: unknown) {
+          seen.push(input);
+          return { summary: "Bản tóm tắt (mẫu)." };
+        },
+      } as unknown as LessonSummaryDeps["provider"];
+      const r = await draft(tx, ctx("teacher"), sessionId, { provider }, body({ teacherNote: "Hôm nay Trần Thị Mai đọc to, bé Mai làm tốt, Mai nhớ làm bài." }));
+      expect(r).toMatchObject({ ok: true, data: { namesRemoved: true } });
+      expect(seen).toHaveLength(1);
+      const sent = JSON.stringify(seen[0]);
+      expect(sent).not.toContain("Mai");
+      expect(sent).not.toContain("Mẫu");
+      expect((seen[0] as { note: string }).note).toBe("Hôm nay học viên đọc to, học viên làm tốt, học viên nhớ làm bài.");
+    });
+  });
+});
 
 describe("a draft changes nothing", () => {
   it("leaves lesson_report, message and audit_log as they were, for the teacher and the substitute", async () => {

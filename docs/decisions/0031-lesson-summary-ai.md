@@ -75,12 +75,18 @@ every text goes through two filters, in this order:
    - Full name and its last two words: any case, with or without Vietnamese accents.
    - Given name alone: as a whole word with a capital letter, or in any case after "bé", "bạn", "em" or "cháu" unless
      "các" or "những" comes before ("các em mai nhớ…").
+   - A stored name may carry a suffix: the bracketed part and anything after a separator (" - ", comma, slash, bar,
+     semicolon, colon) is ignored, and words without a letter are dropped ("Trần Thị Mai (Mẫu)", "Trần Thị Mai - 3A"
+     are "Trần Thị Mai"). A bracketed name such as "(Tommy)" is a name of its own.
+   - A one-letter given name ("Ý") is removed only after "bé", "bạn", "em" or "cháu", never on its own.
    - Each becomes "học viên". The answer says `namesRemoved: true`, and the screen tells the teacher.
 2. **`redactForAi`:** phone numbers, web and email addresses.
 
 **This is a filter, not a guarantee.** It misses nicknames, a given name in lower case, parents, students who are no longer
-on the roster or paused, and any description of a child ("bạn bị ốm hôm qua"). It also removes too much: with a
-student An, "An apple" becomes "học viên apple". The hint on the form stays, and the owner has to know this for row 63.
+on the roster or paused, a one-letter given name on its own ("Ý làm tốt"; known miss, on purpose, because a capital
+letter alone would also hit every word starting a sentence), and any description of a child ("bạn bị ốm hôm qua"). It also removes too much: with a
+student An, "An apple" becomes "học viên apple"; with a student Mai, "Các em Mai nhớ" becomes "Các em học viên nhớ" (a
+capital-letter name wins over the "các em" rule); with a student Ý, "em ý kiến" becomes "học viên kiến". The hint on the form stays, and the owner has to know this for row 63.
 
 If the names cannot be read, nothing is sent (`lesson_summary.unavailable`).
 
