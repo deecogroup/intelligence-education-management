@@ -246,6 +246,7 @@ describe("app_renewal_reminders_due: reminder days (#128 AC1; defaults rows 3, 3
       await sync(tx, before(30));
       await tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason) values (${A.id}, ${B2}, ${paused.enrolmentId}, ${before(9)}, ${before(6)}, 'Nghỉ ốm (mẫu)')`);
       out.paused = occasionsOf(await due(tx, before(7)), paused.enrolmentId);
+      // 0180 (#653): the 4 paused days move the last day; 3 days before the original end is 7 before the new one.
       out.afterPause = occasionsOf(await due(tx, before(3)), paused.enrolmentId);
       // A new enrolment of another course than the next one, created since the renewal opened, with a payment.
       const paid = await enrol(tx, B2, MONTHS.id, { end: END });
@@ -261,7 +262,7 @@ describe("app_renewal_reminders_due: reminder days (#128 AC1; defaults rows 3, 3
       out.noFee = occasionsOf(await due(tx, before(7)), noFee.enrolmentId);
       return out;
     });
-    expect(r).toEqual({ lost: [], paused: [], afterPause: ["d3"], unpaidNew: ["d7"], paidNew: [], noFee: [] });
+    expect(r).toEqual({ lost: [], paused: [], afterPause: ["d7"], unpaidNew: ["d7"], paidNew: [], noFee: [] });
   });
 
   it("is the system's only: staff get 42501; another tenant's job lists none of this tenant's renewals", async () => {
