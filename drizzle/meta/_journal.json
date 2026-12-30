@@ -1100,6 +1100,13 @@
       "when": 1800320000000,
       "tag": "0192_zalo_link_code_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1800400000000,
+      "tag": "0193_zalo_linked_students",
+      "breakpoints": true
     }
   ]
 }

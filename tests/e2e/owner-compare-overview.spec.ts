@@ -169,6 +169,8 @@ test("branch manager: one branch sees the tab and opens on courses; the branch v
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/overview/money"));
   await contentLoaded(page);
   await expect(page.getByTestId("overview-tab-compare")).toBeVisible();
+  // Wait until the strip has stopped moving itself (#643), or the click can press one place and release on another.
+  await expect(page.getByTestId("overview-tabs")).toHaveAttribute("data-revealed", "true");
   await page.getByTestId("overview-tab-compare").click();
   await expect(page.getByTestId("compare-chart")).toBeVisible();
   // It opens on courses, without a "branches" choice and without the two-branches note.

@@ -3,10 +3,12 @@ import { useTranslations } from "next-intl";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { MakeupCreditItem } from "@/features/attendance/care-months";
 import type { RoomUsageItem, TeachingSessionItem } from "@/features/classes/teaching-months";
-import { formatDate } from "@/lib/format/date";
+import type { PortalSignInItem } from "@/features/portal-home/sign-in-months";
+import { formatDate, formatDateTime } from "@/lib/format/date";
 
 // The rows behind a teaching figure (issue #158): a table from lg up, one card per row below. Sessions name the class, the teacher and
-// the room, never a student; credits name the student (the page writes the audit entry).
+// the room, never a student; credits name the student, portal sign-ins the parent or student and the children (the page writes the
+// audit entry for both). Never a phone number.
 type T = (key: string, values?: Record<string, string | number>) => string;
 const int = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 const one = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -15,7 +17,7 @@ function useT(): T {
   return useTranslations("ownerOverview.teachingList") as unknown as T;
 }
 
-type Detail = { key: string; label: string; value: string };
+type Detail = { key: string; label: string; value: React.ReactNode };
 
 function Rows<I>({ items, heads, details, first, rowKey, testId, firstLabel }: { items: I[]; heads: Detail[]; details: (i: I) => Detail[]; first: (i: I) => React.ReactNode; rowKey: (i: I) => string; testId: string; firstLabel: string }) {
   return (
@@ -136,5 +138,65 @@ export function CreditList({ items, showBranch }: { items: MakeupCreditItem[]; s
         )
       }
     />
+  );
+}
+
+export function SignInList({ items, showBranch, timeZone }: { items: PortalSignInItem[]; showBranch: boolean; timeZone: string }) {
+  const t = useT();
+  const details = (i: PortalSignInItem): Detail[] => [
+    { key: "kind", label: t("cols.holderKind"), value: i.holder ? t(`holderKinds.${i.holder.kind}`) : t("noData") },
+    {
+      key: "children",
+      label: t("cols.children"),
+      value: (
+        <ul className="flex flex-col gap-1">
+          {i.students.map((s) => (
+            <li key={s.studentId}>
+              <Link href={`/staff/students/${s.studentId}`} className="underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none">
+                {s.fullName}
+              </Link>{" "}
+              <span className="text-muted-foreground">{[s.studentCode, showBranch ? s.branchName : null].filter(Boolean).join(" · ")}</span>
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+    { key: "signIns", label: t("cols.signIns"), value: int.format(i.signIns) },
+    { key: "last", label: t("cols.lastSignIn"), value: formatDateTime(new Date(i.lastSignInAt), timeZone) },
+  ];
+  return (
+    <Rows
+      items={items}
+      heads={details(items[0])}
+      details={details}
+      testId="teaching-list-signins"
+      firstLabel={t("cols.holder")}
+      rowKey={(i) => i.accountId}
+      first={(i) => (i.holder ? <span className="font-medium">{i.holder.fullName}</span> : <span className="text-muted-foreground">{t("holderHidden")}</span>)}
+    />
+  );
+}
+
+export function ListPager({ page, pages, previous, next }: { page: number; pages: number; previous: string | null; next: string | null }) {
+  const t = useT();
+  const link = "inline-flex min-h-touch items-center rounded-md border px-3 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none lg:min-h-9";
+  return (
+    <nav aria-label={t("pager.label")} className="flex flex-wrap items-center justify-between gap-2" data-testid="teaching-list-pager">
+      <p className="text-sm text-muted-foreground" data-testid="teaching-list-page">
+        {t("pager.summary", { page, pages })}
+      </p>
+      <span className="flex gap-2">
+        {previous ? (
+          <Link href={previous} className={link} data-testid="teaching-list-previous">
+            {t("pager.previous")}
+          </Link>
+        ) : null}
+        {next ? (
+          <Link href={next} className={link} data-testid="teaching-list-next">
+            {t("pager.next")}
+          </Link>
+        ) : null}
+      </span>
+    </nav>
   );
 }

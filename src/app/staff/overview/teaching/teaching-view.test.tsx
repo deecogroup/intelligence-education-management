@@ -7,13 +7,14 @@ import { buildTeachingOverview, type OwnerTeachingOverview } from "@/features/ow
 import { TeachingView } from "./teaching-view";
 
 // Issue #158: the empty state shows no charts; with figures the tiles, the rate bars with their counts printed, the two trends, the
-// branch comparison (more than one branch only), the parents section and the folded table are all there; every link goes to its list
-// (portal sign-ins to none); the provisional month is marked by a word and a dashed outline; no money is rendered.
+// branch comparison (more than one branch only), the parents section and the folded table are all there; every link goes to its list; the provisional month is marked by a word and a dashed outline; no money is rendered.
 const A = "a0000000-0000-4000-8000-00000000000a";
 const B = "b0000000-0000-4000-8000-00000000000b";
 const MONTHS = overviewMonths("2026-12");
 
-function build(branchIds: string[], withData: boolean): OwnerTeachingOverview {
+const zaloCoverage = (branchIds: string[], linked = 30) => ({ month: "2026-12", cells: branchIds.map((id) => ({ branchId: id, active: 50, zaloLinked: linked })), combined: { active: 90, zaloLinked: linked && 45 } });
+
+function build(branchIds: string[], withData: boolean, zalo: ReturnType<typeof zaloCoverage> | null = null): OwnerTeachingOverview {
   const branches = branchIds.map((id) => ({ id, name: id === A ? "Chi nhánh A" : "Chi nhánh B" }));
   const cells = withData ? MONTHS.flatMap((m, i) => branchIds.map((id) => ({ month: m, branchId: id, sessions: 20, placeSum: 150 + i, capacitySum: 200, cancelled: id === A ? 2 : 0, cancelledClosure: 1, substituted: 1, roomMinutesUsed: 6000, rooms: 2, openDays: 28 }))) : [];
   return buildTeachingOverview({
@@ -29,6 +30,7 @@ function build(branchIds: string[], withData: boolean): OwnerTeachingOverview {
     parents: {
       portal: { cells: withData ? MONTHS.flatMap((m) => branchIds.map((id) => ({ month: m, branchId: id, accounts: 30, signIns: 80 }))) : [], combined: withData ? MONTHS.map((m) => ({ month: m, accounts: 55, signIns: 160 })) : [] },
       consent: { cells: withData ? MONTHS.flatMap((m) => branchIds.map((id) => ({ month: m, branchId: id, active: 50, consentRecorded: 40 }))) : [], combined: withData ? MONTHS.map((m) => ({ month: m, active: 90, consentRecorded: 70 })) : [] },
+      zalo,
     },
   });
 }
@@ -95,14 +97,12 @@ describe("TeachingView", () => {
     expect(html).toContain("Tháng 12/2026 (Tạm tính)");
   });
 
-  it("tiles and bars link to the list with the same month; zero figures and portal sign-ins are plain text", () => {
+  it("tiles and bars link to the list with the same month; zero figures are plain text", () => {
     const html = render(build([A, B], true));
     expect(tag(html, "teaching-kpi-fillRate")).toContain('href="/staff/overview/teaching/list?kind=sessions&amp;month=2026-12"');
     expect(tag(html, "teaching-kpi-cancelled")).toContain("kind=cancelled&amp;month=2026-12");
     expect(tag(html, "teaching-kpi-consentRate")).toContain("/staff/reports/students/list?kind=active&amp;month=2026-12&amp;consent=missing");
     expect(tag(html, `teaching-row-fillRate-${A}`)).toContain(`kind=sessions&amp;month=2026-12&amp;branch=${A}`);
-    expect(tag(html, "teaching-kpi-portalSignIns")).toBe("");
-    expect(html).toContain('data-testid="teaching-kpi-portalSignIns"');
     const o = build([A, B], true);
     o.months[12].total.cancelled = 0;
     expect(tag(render(o), "teaching-kpi-cancelled")).toBe("");
@@ -136,5 +136,49 @@ describe("strings of the section", () => {
     expect(t.attendanceRate).toBe("Tỷ lệ chuyên cần");
     expect(t.makeupOutstanding).toContain("học bù");
     expect(JSON.stringify((vi as { ownerOverview: { teaching: unknown } }).ownerOverview.teaching).toLowerCase()).not.toContain("nghỉ học");
+  });
+});
+
+// Issue #514: the Zalo tile and bar block exist only when the figure was read (FEATURE_ZALO_LINKING on), are as of today and link
+// nowhere; portal sign-ins open the list of logins.
+describe("TeachingView, families linked to Zalo and portal sign-ins (#514)", () => {
+  it("shows nothing about Zalo while the figure does not exist (flag off)", () => {
+    const html = render(build([A, B], true));
+    expect(html).not.toContain("zaloLinked");
+    expect(html).not.toContain("Zalo");
+  });
+
+  it("one tile as of today with its counts, without chip, sparkline or link, and one bar row per branch plus the combined row", () => {
+    const html = render(build([A, B], true, zaloCoverage([A, B])));
+    expect(html).toContain("Gia đình đã liên kết Zalo");
+    expect(html).toContain("Tính đến hôm nay");
+    expect(html).toContain("45/90 học viên đang học");
+    expect(html).toContain('data-testid="teaching-kpi-zaloLinked"');
+    expect(tag(html, "teaching-kpi-zaloLinked")).toBe("");
+    for (const part of ["delta", "spark", "yoy"]) expect(html).not.toContain(`teaching-kpi-zaloLinked-${part}`);
+    expect(html).toMatch(/data-testid="teaching-bar-zaloLinked-all-value">45\/90 · 50,0 %</);
+    expect(html).toMatch(new RegExp(`data-testid="teaching-bar-zaloLinked-${A}-value">30/50 · 60,0 %<`));
+    expect(tag(html, "teaching-row-zaloLinked-all")).toBe("");
+    // No monthly column and no branch comparison series.
+    expect(html).not.toContain("teaching-cell-all-zalo");
+    expect(html).not.toContain("teaching-bar-branch-zalo");
+  });
+
+  it("with one branch chosen shows that branch's own count; nobody linked is 0 %, no active student is a dash", () => {
+    const one = render(build([A], true, zaloCoverage([A])), A);
+    expect(one).toContain("30/50 học viên đang học");
+    const none = render(build([A, B], true, zaloCoverage([A, B], 0)));
+    expect(none).toMatch(/data-testid="teaching-bar-zaloLinked-all-value">0\/90 · 0,0 %</);
+    const empty = render(build([A, B], true, { month: "2026-12", cells: [], combined: { active: 0, zaloLinked: 0 } }));
+    expect(empty).toMatch(/data-testid="teaching-bar-zaloLinked-all-value">–</);
+    expect(empty).not.toContain('data-testid="teaching-bar-zaloLinked-all"');
+  });
+
+  it("the portal sign-ins tile opens the list with the same month and branch, and is plain at 0", () => {
+    expect(tag(render(build([A, B], true)), "teaching-kpi-portalSignIns")).toContain('href="/staff/overview/teaching/list?kind=signins&amp;month=2026-12"');
+    expect(tag(render(build([A], true), A), "teaching-kpi-portalSignIns")).toContain(`kind=signins&amp;month=2026-12&amp;branch=${A}`);
+    const zero = build([A, B], true);
+    zero.months[12].total.portalAccounts = 0;
+    expect(tag(render(zero), "teaching-kpi-portalSignIns")).toBe("");
   });
 });

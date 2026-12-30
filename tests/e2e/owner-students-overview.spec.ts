@@ -71,6 +71,9 @@ test("section tabs: the money and the students section are linked and the curren
   await expect(page.getByTestId("overview-tab-money")).not.toHaveAttribute("aria-current", "page");
   // A tab clicked while React is still taking the page over can be lost: wait for the link to be hydrated.
   await expectHydrated(page.getByTestId("overview-tab-money"));
+  // On a phone the strip scrolls itself to the current tab when the page hydrates (#643). A click during that move presses one
+  // tab and releases on another place, so nothing opens: wait until the strip has settled.
+  await expect(page.getByTestId("overview-tabs")).toHaveAttribute("data-revealed", "true");
   await page.getByTestId("overview-tab-money").click();
   await expect(page).toHaveURL(/\/staff\/overview\/money/);
   await expect(page.locator('[data-testid="overview-tab-money"][aria-current="page"]')).toHaveCount(1);

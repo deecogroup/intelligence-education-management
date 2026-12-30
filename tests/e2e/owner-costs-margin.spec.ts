@@ -112,6 +112,8 @@ test("owner: the open month is provisional (word on the tile) and the section ta
   await withTeachingMarginLock(async () => {
     await signIn(page, baseURL, CENTER_A.label, "owner");
     await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/overview/money"));
+    // Wait until the strip has stopped moving itself (#643), or the click can press one place and release on another.
+    await expect(page.getByTestId("overview-tabs")).toHaveAttribute("data-revealed", "true");
     await page.getByTestId("overview-tab-costs").first().click();
     await expect(page).toHaveURL(/\/staff\/overview\/costs/);
     await expect(page.locator('[data-testid="overview-tab-costs"][aria-current="page"]')).toHaveCount(1);

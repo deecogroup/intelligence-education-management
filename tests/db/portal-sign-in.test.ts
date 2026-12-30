@@ -1618,6 +1618,9 @@ describe("SECURITY DEFINER inventory", () => {
       "app_zalo_invite_code_create(p_message_id uuid, p_phone text, p_code_hash text)",
       "app_zalo_invites_due()",
       "app_zalo_link_shared_phone(p_external_user_id text, p_phone text, p_proven boolean)",
+      // 0193 (#514): the caller's students with a parent linked to Zalo now, for the owner overview's figure;
+      // student ids only, for the roles that see student records (42501 otherwise); read-only.
+      "app_zalo_linked_students()",
       "attendance_guard()",
       // 0063 (#115 review), replaced by 0082 (#125): trigger on a status change or delete of an
       // attendance mark; refuses while a booked or used make-up credit stands on it (a delete also

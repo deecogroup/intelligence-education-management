@@ -17,7 +17,7 @@ import { monthOf } from "@/features/finance-reports/params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { getDiscountMonths, getEarnedTuitionMonths, listOverdueFigures, type EarnedTuitionReport } from "@/modules/records";
 import { comparisonFileName, comparisonSheets, type CompareExportLabels } from "./compare-export";
-import { COMPARE_FIGURES, type CompareColumn, type CompareFigure } from "./compare-figures";
+import { figuresOn, visibleFigures, type CompareColumn, type CompareFigure } from "./compare-figures";
 import { GROUP_FIGURES, type CompareBy } from "./compare-group-figures";
 import { buildGroupComparison, groupsOf, type GroupCourse } from "./compare-group-model";
 import { buildComparison, sortRows, type CompareDrills, type CompareExtremes, type CompareRow } from "./compare-model";
@@ -27,7 +27,8 @@ import { buildTeachingOverview, type ParentFlows, type TeachingFlows } from "./t
 import { getCareMonths } from "@/features/attendance/care-months";
 import { getTeachingMonths } from "@/features/classes/teaching-months";
 import { getPortalSignInMonths } from "@/features/portal-home/sign-in-months";
-import { getConsentCoverageMonths } from "@/features/student-reports/service";
+import { getConsentCoverageMonths, getZaloLinkCoverage } from "@/features/student-reports/service";
+import { zaloFigureEnabled } from "./flag";
 import type { CompareDir } from "./compare-params";
 
 // Owner branch comparison (issue #160; architecture.md "Planned: owner branch comparison"). No SQL of its own and no
@@ -52,7 +53,7 @@ export async function getComparisonFlows(tx: Tx, ctx: StaffContext, q: Q): Promi
   const range = { branchIds: q.branchIds, from: q.month, to: q.month };
   const trendRead = await getSalesTrend({ tx }, ctx, { month: q.month, span: 1, ...(q.branchIds.length === 1 ? { branchId: q.branchIds[0] } : {}) });
   if (!trendRead.ok) throw new Error(`sales trend refused: ${trendRead.error.code}`);
-  const [earned, cash, discounts, overdue, report, activity, renewals, leads, mode, branches, teachingMonths, careMonths, portal, consent, roomOpenHoursPerWeek] = await Promise.all([
+  const [earned, cash, discounts, overdue, report, activity, renewals, leads, mode, branches, teachingMonths, careMonths, portal, consent, roomOpenHoursPerWeek, zalo] = await Promise.all([
     getEarnedTuitionMonths(tx, ctx, { branchIds: q.branchIds, month: q.month, months: 1 }),
     getCashMonths(tx, ctx, range),
     getDiscountMonths(tx, ctx, range),
@@ -68,6 +69,8 @@ export async function getComparisonFlows(tx: Tx, ctx: StaffContext, q: Q): Promi
     getPortalSignInMonths(tx, ctx, range),
     getConsentCoverageMonths(tx, ctx, range),
     getTenantSetting(tx, "schedule.room_open_hours_per_week"),
+    // As of now, whatever the month; no query at all while FEATURE_ZALO_LINKING is off.
+    zaloFigureEnabled() ? getZaloLinkCoverage(tx, ctx, q) : null,
   ]);
   const sales = q.branchIds.map((branchId) => ({ branchId, months: monthlyFigures(trendRead.data, { branchId, salesUserId: null }, mode) }));
   return {
@@ -76,7 +79,7 @@ export async function getComparisonFlows(tx: Tx, ctx: StaffContext, q: Q): Promi
     students: { report, activity, renewals: renewals.cells },
     growth: { leads: leads.cells, sales },
     teaching: { teaching: teachingMonths, care: careMonths, roomOpenHoursPerWeek },
-    parents: { portal, consent },
+    parents: { portal, consent, zalo },
     branches: [...branches].sort((a, b) => a.name.localeCompare(b.name, "vi") || a.id.localeCompare(b.id)),
   };
 }
@@ -112,7 +115,7 @@ export function comparisonOf(flows: ComparisonFlows, q: { month: string; current
   const money = buildMoneyOverview({ month: q.month, currentMonth: q.currentMonth, branches, earned: flows.earned, flows: flows.money });
   const students = buildStudentsOverview({ month: q.month, currentMonth: q.currentMonth, months: [q.month], branches, students: flows.students, growth: flows.growth, earned: flows.earned });
   const teaching = buildTeachingOverview({ month: q.month, currentMonth: q.currentMonth, months: [q.month], branches, teaching: flows.teaching, parents: flows.parents });
-  return { ...buildComparison({ branches, money, students, teaching, figures: q.figures ?? COMPARE_FIGURES }), currentMonth: q.currentMonth };
+  return { ...buildComparison({ branches, money, students, teaching, figures: q.figures ?? figuresOn({ zaloLinking: flows.parents.zalo !== null }) }), currentMonth: q.currentMonth };
 }
 
 export type ComparisonFile = { bytes: Uint8Array; fileName: string };
@@ -139,7 +142,7 @@ export async function buildComparisonFile(
   let extremes: CompareExtremes;
   if (by === "branch") {
     const flows = await getComparisonFlows(tx, ctx, q);
-    figures = COMPARE_FIGURES.filter((f) => can(ctx, "read", f.resource));
+    figures = visibleFigures((resource) => can(ctx, "read", resource), { zaloLinking: flows.parents.zalo !== null });
     const c = comparisonOf(flows, { month: q.month, currentMonth: monthOf(todayIn(zone, now)), figures: figures as CompareFigure[] });
     rows = sortRows(c.rows, q.sort, q.dir);
     extremes = c.extremes;

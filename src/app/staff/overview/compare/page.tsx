@@ -12,6 +12,7 @@ import type { CompareDrills, CompareExtremes, CompareRow } from "@/features/owne
 import { COMPARE_BY, GROUP_FIGURES, type CompareBy } from "@/features/owner-overview/compare-group-figures";
 import { compareDefaultBy, compareQuery, COMPARE_PAGE, parseCompareParams } from "@/features/owner-overview/compare-params";
 import { comparisonOf, getComparisonFlows, getGroupComparisonFlows, groupComparisonOf } from "@/features/owner-overview/compare-service";
+import { zaloFigureEnabled } from "@/features/owner-overview/flag";
 import { overviewPickerMonths } from "@/features/owner-overview/params";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { requireStaff } from "@/lib/auth";
@@ -54,7 +55,8 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
   const currentMonth = monthOf(todayIso);
   // Someone with one branch compares courses by default (defaults row 463); `by=branch` typed in the address keeps the note of row 386.
   const defaultBy = compareDefaultBy(allowedBranchIdsFor(session, "read", "finance_reports").length);
-  const params = parseCompareParams(raw, currentMonth, defaultBy);
+  const flags = { zaloLinking: zaloFigureEnabled() };
+  const params = parseCompareParams(raw, currentMonth, defaultBy, flags);
   const by = params.by;
   // Only the time zone is read before this check: sales, HR and teachers, and a branch named in the URL that is not the user's, are refused and audited.
   if (!(await checkPageAccess(session, "read", "finance_reports", params.branchId))) {
@@ -80,7 +82,7 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
   let leftWithoutCourse = 0;
   if (by === "branch") {
     const flows = await withTenantSnapshot(session.ctx, (tx) => getComparisonFlows(tx, session.ctx, { branchIds, month: params.month }));
-    const visible = visibleFigures((resource) => can(session, "read", resource));
+    const visible = visibleFigures((resource) => can(session, "read", resource), flags);
     figures = visible;
     comparison = comparisonOf(flows, { month: params.month, currentMonth, branches: covered, figures: visible });
   } else {
@@ -96,7 +98,7 @@ async function OwnerCompareContent({ searchParams }: Pick<PageProps<"/staff/over
 
   return (
     <div className={PAGE}>
-      <DashboardHeader title={t("title")} subtitle={by === "branch" ? tm("subtitle") : tm(`group.${by}.subtitle`)} asOf={by === "branch" ? tm("asOf", { date: formatDate(todayIso) }) : undefined} testId="compare-header" />
+      <DashboardHeader title={t("title")} subtitle={by === "branch" ? tm("subtitle") : tm(`group.${by}.subtitle`)} asOf={by === "branch" ? tm(flags.zaloLinking ? "asOfWithZalo" : "asOf", { date: formatDate(todayIso) }) : undefined} testId="compare-header" />
       <OverviewTabs session={session} current="compare" query={compareQuery({ branchId: params.branchId, month: params.month === currentMonth ? null : params.month })} />
       <FilterBar
         action={COMPARE_PAGE}

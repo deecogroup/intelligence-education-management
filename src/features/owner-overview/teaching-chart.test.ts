@@ -23,7 +23,7 @@ function overview(values: Record<string, { cap: number; places: number; cancelle
       teaching: { cells: months.flatMap((m) => branches.map((b) => ({ month: m, branchId: b.id, sessions: 1, placeSum: values[`${m}|${b.id}`]?.places ?? 0, capacitySum: values[`${m}|${b.id}`]?.cap ?? 0, cancelled: values[`${m}|${b.id}`]?.cancelled ?? 0, cancelledClosure: 0, substituted: 0, roomMinutesUsed: 0, rooms: 0, openDays: 0 }))) },
       care: { cells: [] },
     },
-    parents: { portal: { cells: [], combined: [] }, consent: { cells: [], combined: [] } },
+    parents: { portal: { cells: [], combined: [] }, consent: { cells: [], combined: [] }, zalo: null },
   });
 }
 
@@ -88,7 +88,11 @@ describe("drill hrefs", () => {
       expect(teachingDrillHref(d, null, "2026-11", A)).toBeNull();
     }
     expect(teachingDrillHref(null, 5, "2026-11", A)).toBeNull();
-    expect(PARENTS_SERIES.find((s) => s.key === "portalSignIns")!.drill).toBeNull();
+    expect(PARENTS_SERIES.find((s) => s.key === "portalSignIns")!.drill).toBe("signIns");
+    expect(teachingDrillHref("signIns", 5, "2026-11", A)).toBe(`/staff/overview/teaching/list?kind=signins&month=2026-11&branch=${A}`);
+    expect(teachingDrillHref("signIns", 0, "2026-11", A)).toBeNull();
+    expect(teachingListQuery({ kind: "signins", month: "2026-11", branchId: null, page: 1 })).toBe("?kind=signins&month=2026-11");
+    expect(teachingListQuery({ kind: "signins", month: "2026-11", branchId: null, page: 2 })).toBe("?kind=signins&month=2026-11&page=2");
   });
   it("the list query carries report only for sessions and status only for make-up credits", () => {
     expect(teachingListQuery({ kind: "cancelled", month: "2026-11", branchId: null, report: "late", status: "expired" })).toBe("?kind=cancelled&month=2026-11");

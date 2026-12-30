@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { figureByKey } from "./compare-figures";
+import { figureByKey, visibleFigures } from "./compare-figures";
 import { comparisonFileName, comparisonSheets, type CompareExportLabels } from "./compare-export";
 import type { CompareRow } from "./compare-model";
 
@@ -37,6 +37,16 @@ describe("comparisonSheets", () => {
     expect(t.rows[1].slice(1, 5)).toEqual(["L:fillRate", "L:cancelled", "L:portalSignIns", "L:consentRate"]);
     expect(t.rows[2].slice(1, 5)).toEqual([66.7, 3, 12, null]);
     expect(t.rows[3].slice(1, 5)).toEqual([100, 0, 0, 79.2]);
+  });
+  it("has the Zalo column, with one decimal, only while FEATURE_ZALO_LINKING is on (#514)", () => {
+    const r: CompareRow[] = [{ id: "a", name: "A", values: { zaloLinked: 79.23 } }];
+    for (const zaloLinking of [true, false]) {
+      const f = visibleFigures(() => true, { zaloLinking });
+      const [t] = comparisonSheets({ month: "2026-11", rows: r, figures: f, extremes: {} }, labels);
+      const at = t.rows[1].indexOf("L:zaloLinked");
+      expect(at > -1).toBe(zaloLinking);
+      if (zaloLinking) expect(t.rows[2][at]).toBe(79.2);
+    }
   });
   it("names the file with month and date", () => {
     expect(comparisonFileName("2026-11", "2026-12-19")).toBe("so-sanh-chi-nhanh-2026-11-20261219.xlsx");

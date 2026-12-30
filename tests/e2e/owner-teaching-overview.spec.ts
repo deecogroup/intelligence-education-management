@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { CENTER_A, centerUrl } from "./center-url";
-import { auditEntriesTagged, auditMarker, deniedEntriesTagged, newEntries, SEED, seedUser } from "./db";
+import { CENTER_A, CENTER_B, centerUrl } from "./center-url";
+import { auditEntriesTagged, auditMarker, deletePortalSignInFixture, deniedEntriesTagged, insertPortalSignInFixture, newEntries, SEED, seedUser, type SignInListFixture } from "./db";
 import { signIn } from "./sign-in";
 import { contentLoaded } from "./loaded";
 import { todayIn } from "../../src/lib/format/date";
@@ -67,20 +67,40 @@ test("owner: ten tiles with chips and notes, the rate bars with their counts, bo
   await shot(page, info, "owner-teaching-overview");
 });
 
-test("the parents section shows portal sign-ins without a link and the consent rate with one", async ({ page, baseURL }) => {
+// The seed has no portal sign-in this month, so the tile would be no link: center B with one fake sign-in in a past month that no
+// other test uses (one month per project). A missing link then fails the test.
+test.describe("the links of the parents section", () => {
+  let fixture: SignInListFixture | undefined;
+  test.afterEach(async () => {
+    await deletePortalSignInFixture(SEED.B, fixture);
+    fixture = undefined;
+  });
+
+  test("the parents section links portal sign-ins to the list of logins", async ({ page, baseURL }, info) => {
+    const back = new Date(`${CURRENT}-01T00:00:00Z`);
+    back.setUTCMonth(back.getUTCMonth() - (isDesktop(info) ? 7 : 8));
+    const month = back.toISOString().slice(0, 7);
+    fixture = await insertPortalSignInFixture(SEED.B, { studentId: SEED.B.records.studentGuardians[0].studentId, month, count: 1 });
+    await signIn(page, baseURL, CENTER_B.label, "owner");
+    await page.goto(centerUrl(baseURL, CENTER_B.label, `/staff/overview/teaching?month=${month}`));
+    await expect(page.getByTestId("parents-section")).toBeVisible();
+    const signIns = page.getByTestId("teaching-kpi-portalSignIns");
+    await expect(signIns).toContainText("cổng thông tin");
+    await expect(signIns).toHaveAttribute("href", new RegExp(`/staff/overview/teaching/list\\?kind=signins&month=${month}$`));
+  });
+});
+
+test("the parents section links the consent rate to the students without a consent record", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
-  await expect(page.getByTestId("parents-section")).toBeVisible();
-  await expect(page.getByTestId("teaching-kpi-portalSignIns")).toContainText("cổng thông tin");
-  expect(await page.getByTestId("teaching-kpi-portalSignIns").evaluate((el) => el.tagName)).not.toBe("A");
-  const consent = page.getByTestId("teaching-kpi-consentRate");
-  await expect(consent).toBeVisible();
-  if ((await consent.evaluate((el) => el.tagName)) === "A") await expect(consent).toHaveAttribute("href", new RegExp(`/staff/reports/students/list\\?kind=active&month=${CURRENT}&consent=missing`));
+  await expect(page.getByTestId("teaching-kpi-consentRate")).toHaveAttribute("href", new RegExp(`/staff/reports/students/list\\?kind=active&month=${CURRENT}&consent=missing`));
 });
 
 test("section tabs: the teaching section is linked and the current one is marked", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/overview/money"));
+  // Wait until the strip has stopped moving itself (#643), or the click can press one place and release on another.
+  await expect(page.getByTestId("overview-tabs")).toHaveAttribute("data-revealed", "true");
   await page.getByTestId("overview-tab-teaching").first().click();
   await expect(page).toHaveURL(/\/staff\/overview\/teaching/);
   await expect(page.locator('[data-testid="overview-tab-teaching"][aria-current="page"]')).toHaveCount(1);
@@ -248,7 +268,7 @@ for (const role of ["hr", "sales", "teacher"] as const) {
       const p = await context.newPage();
       const user = seedUser(A, role);
       await signIn(p, baseURL, CENTER_A.label, role);
-      for (const [u, test_id] of [[url(baseURL), "teaching-cards"], [listUrl(baseURL, `?kind=sessions&month=${CURRENT}`), "teaching-list-sessions-table"]] as const) {
+      for (const [u, test_id] of [[url(baseURL), "teaching-cards"], [listUrl(baseURL, `?kind=sessions&month=${CURRENT}`), "teaching-list-sessions-table"], [listUrl(baseURL, `?kind=signins&month=${CURRENT}`), "teaching-list-signins-table"]] as const) {
         const before = await deniedEntriesTagged(A, user.id, ua);
         await p.goto(u);
         await expect(p.getByText(FORBIDDEN)).toBeVisible();
@@ -271,4 +291,83 @@ test("accountant reads the section (both branches) and its lists", async ({ page
   await shot(page, info, "accountant-teaching-overview");
   await page.goto(listUrl(baseURL, `?kind=sessions&month=${CURRENT}`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Buổi học trong tháng");
+});
+
+// Issue #514: families linked to Zalo (FEATURE_ZALO_LINKING is on for the tests) and the list behind the portal sign-ins.
+test("families linked to Zalo: one tile and one bar block as of today, the same in every month, and a comparison column", async ({ page, baseURL }, info) => {
+  await signIn(page, baseURL, CENTER_A.label, "owner");
+  await page.goto(url(baseURL));
+  const tile = page.getByTestId("teaching-kpi-zaloLinked");
+  await expect(tile).toContainText("Gia đình đã liên kết Zalo");
+  await expect(tile).toContainText("Tính đến hôm nay");
+  await expect(tile).toContainText("học viên đang học");
+  await expect(page.getByTestId("teaching-kpi-zaloLinked-delta")).toHaveCount(0);
+  expect(await tile.evaluate((el) => el.tagName)).not.toBe("A");
+  await expect(page.getByTestId("teaching-rate-zaloLinked")).toBeVisible();
+  for (const id of ["all", B1.id, B2.id]) await expect(page.getByTestId(`teaching-bar-zaloLinked-${id}-value`)).toHaveText(/^(\d[\d.]*\/\d[\d.]* · \d+,\d %|–)$/);
+  await noOverflow(page);
+  await shot(page, info, "owner-teaching-overview-zalo");
+  const last = new Date(`${CURRENT}-01T00:00:00Z`);
+  last.setUTCMonth(last.getUTCMonth() - 1);
+  // Other specs add, merge and link students of center A at the same time, which may change the counts between the two loads:
+  // both months are loaded again together. A figure that really follows the chosen month differs in every attempt.
+  await expect(async () => {
+    await page.goto(url(baseURL));
+    const sub = await page.getByTestId("teaching-kpi-zaloLinked-sub").innerText();
+    await page.goto(url(baseURL, `?month=${last.toISOString().slice(0, 7)}`));
+    await expect(page.getByTestId("teaching-kpi-zaloLinked-sub")).toHaveText(sub, { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/overview/compare?month=${CURRENT}&figure=zaloLinked`));
+  await expect(page.getByTestId("compare-ranking")).toContainText("Gia đình đã liên kết Zalo (đến hôm nay)");
+  await expect(page.locator('#compare-filters-extra option[value="zaloLinked"]')).toHaveCount(1);
+});
+
+// A past month of center B that no other test signs anyone in to; one month per project, which run at the same time.
+test.describe("the list behind the portal sign-ins", () => {
+  let fixture: SignInListFixture | undefined;
+  test.afterEach(async () => {
+    await deletePortalSignInFixture(SEED.B, fixture);
+    fixture = undefined;
+  });
+
+  test("tile to list with the same month and branch, one row per login, page 2, one audit entry per load, no phone", async ({ browser, baseURL }, info) => {
+    const back = new Date(`${CURRENT}-01T00:00:00Z`);
+    back.setUTCMonth(back.getUTCMonth() - (isDesktop(info) ? 9 : 10));
+    const month = back.toISOString().slice(0, 7);
+    const studentId = SEED.B.records.studentGuardians[0].studentId;
+    const branchId = SEED.B.records.students.find((x) => x.id === studentId)!.branchId;
+    fixture = await insertPortalSignInFixture(SEED.B, { studentId, month, count: 51 });
+    const ua = auditMarker();
+    const context = await browser.newContext({ userAgent: ua, viewport: info.project.use.viewport });
+    try {
+      const page = await context.newPage();
+      await signIn(page, baseURL, CENTER_B.label, "owner");
+      const since = new Date(Date.now() - 60_000);
+      const views = async () => (await auditEntriesTagged(SEED.B, "student.list_viewed", ua, since)).filter((e) => e.data?.list === "portal_sign_ins");
+      await page.goto(centerUrl(baseURL, CENTER_B.label, `/staff/overview/teaching?month=${month}&branch=${branchId}`));
+      const tile = page.getByTestId("teaching-kpi-portalSignIns");
+      await expect(tile.locator(".sr-only").first()).toContainText(": 51");
+      expect(await views()).toHaveLength(0);
+      await tile.click();
+      await expect(page).toHaveURL(new RegExp(`/staff/overview/teaching/list\\?kind=signins&month=${month}&branch=${branchId}`));
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Tài khoản đã đăng nhập cổng thông tin");
+      await expect(page.getByTestId("teaching-list-scope")).toContainText("51 tài khoản");
+      const rows = isDesktop(info) ? page.getByTestId("teaching-list-signins-row") : page.getByTestId("teaching-list-signins-cards").locator(":scope > li");
+      await expect(rows).toHaveCount(50);
+      await expect.poll(async () => (await views()).length).toBe(1);
+      await noOverflow(page);
+      await shot(page, info, "owner-portal-sign-ins-list");
+      await page.getByTestId("teaching-list-next").click();
+      await expect(page.getByTestId("teaching-list-page")).toHaveText("Trang 2 / 2");
+      await expect(rows).toHaveCount(1);
+      await expect.poll(async () => (await views()).length).toBe(2);
+      expect((await views()).map((e) => e.data?.rows).sort()).toEqual([1, 50]);
+      const html = await page.content();
+      for (const phone of fixture.phones) expect(html).not.toContain(phone);
+      expect(html).not.toMatch(/zalo_user|external_user_id|fake-zalo/i);
+      expect(JSON.stringify((await views()).map((e) => e.data))).not.toContain("Phụ huynh");
+    } finally {
+      await context.close();
+    }
+  });
 });
