@@ -953,6 +953,14 @@ export const AUDIT_ACTIONS = [
   "guardian.channel_unlinked",
   /** Staff made a link code (QR code) for a parent. Entity = the `guardian`. */
   "guardian.link_code_created",
+  // The review queue of parents' messages (#134, migration 0191, ADR 0030 §8). Never the text, the note, the reason or a name.
+  // Recording is `absence.recorded`; a handled ordinary message is `inbound_message.reviewed`.
+  /** Staff opened the queue (no entity). */
+  "absence_review.list_viewed",
+  /** Staff opened an item with a parent's messages. Entity = the `absence_conversation`, or the `guardian` for ordinary messages. */
+  "absence_review.viewed",
+  /** Staff closed a conversation without an absence. Entity = the `absence_conversation`. */
+  "absence_review.dismissed",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -1164,6 +1172,7 @@ export const AUDIT_ENTITY_TYPES = [
   "discount_request",
   "custom_field_definition",
   "inbound_message",
+  "absence_conversation",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

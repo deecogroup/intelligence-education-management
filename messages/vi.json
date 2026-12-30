@@ -9282,7 +9282,10 @@
       "inbound_message_reviewed": "Đổi trạng thái tin nhắn phụ huynh gửi đến",
       "guardian_channel_linked": "Liên kết Zalo với phụ huynh",
       "guardian_channel_unlinked": "Gỡ liên kết Zalo của phụ huynh",
-      "guardian_link_code_created": "Tạo mã liên kết Zalo cho phụ huynh"
+      "guardian_link_code_created": "Tạo mã liên kết Zalo cho phụ huynh",
+      "absence_review_list_viewed": "Xem danh sách báo vắng cần xử lý",
+      "absence_review_viewed": "Xem tin nhắn báo vắng cần xử lý",
+      "absence_review_dismissed": "Bỏ qua báo vắng cần xử lý"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -9338,7 +9341,8 @@
       "referral": "Giới thiệu",
       "discount_request": "Đề xuất giảm giá",
       "custom_field_definition": "Thông tin thêm của học viên",
-      "inbound_message": "Tin nhắn phụ huynh gửi đến"
+      "inbound_message": "Tin nhắn phụ huynh gửi đến",
+      "absence_conversation": "Trao đổi báo vắng với phụ huynh"
     }
   },
   "assessments": {

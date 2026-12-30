@@ -1,7 +1,7 @@
 # 0030 – Reading parents' absence messages with AI
 
-**Status:** Proposed (architect, 2026-12-30, issue #136). Builds on ADR `0011`, `0020` and `0028`. Number `0029` is
-taken by #137. Business questions: `defaults.md` rows 63 and 480 to 485.
+**Status:** Proposed (architect, 2026-12-30, issue #136; §8 for #134). Builds on ADR `0011`, `0020` and `0028`. Number `0029` is
+taken by #137. Business questions: `defaults.md` rows 63, 480 to 485 and 496 to 501.
 
 > **No AI provider is chosen and none is connected.** Only a fake exists, and it cannot start in production.
 > Whether messages about children may go to a provider is the owner's decision (row 63).
@@ -131,11 +131,49 @@ portal (`0037`): the child is the parent's, no past day, no begun or marked clas
 Nothing new: branch managers and sales of a branch where the parent has a child, and the owner (`0063`, row 484).
 `review_reason` is a code from a list, never text. Staff may close a conversation but not change what the job read or its deadline.
 
+### 8. The staff queue (#134, migration `0191`)
+
+**What is in it.** Two kinds of item, both only for the people of §7:
+
+| Item | When |
+|---|---|
+| A conversation | `needs_review`, whatever the reason; `no_answer` and "still unclear when class starts" are included |
+| A parent's messages | Known parent, `needs_review`, no conversation: not about an absence, or not read. One item per parent |
+
+- Later messages of the same parent that were not read as an absence are shown **beside** the conversation, and are no
+  second item. They are not linked by the job: it does not know what they are about. Staff close them with the item.
+- Messages of unknown senders are **not** here. They have their own page for the owner (#135, PR 673). The two lists
+  never share a row: one needs a known parent, the other an unknown one.
+
+**Recording** goes through one database function, `app_absence_review_record`. The alternatives were to let staff insert
+conversations directly (a role could then forge one), or to record without a conversation (the confirmation would not
+find the Zalo user who wrote, and might go out by SMS).
+
+- Staff may do what the job may not: past days (at most 31 days back, row 496), a class that began, a class with attendance.
+- **The teacher's saved mark is not changed** (row 498). The roster shows that the absence was announced; the teacher, or a
+  manager with the reason "Báo muộn", corrects it (row 92). Changing it here could create a make-up credit nobody decided on.
+- A notice "absent" that was not sent yet is withdrawn: the existing check of `0037` at sending time already does it.
+- One confirmation, to the parent who wrote. It is filed like any staff message, with the same consent check.
+- One absence per item. For several (`several_absences`), staff record the others on the student's page (row 499).
+- An item someone else handled, or that got a new message, is refused as `stale` and shown again.
+
+**Dismissing** a conversation needs a note; for ordinary messages it is optional (row 497), or staff would explain every
+"cảm ơn". Notes stay with the item. They are not in the audit log.
+
+**The flag on the roster** says only "there is an unclear absence report". It comes from
+`app_session_absence_flags`, which returns student ids and nothing else. If the message does not say which child, each of the
+parent's children in the class is flagged; without dates, for one week (row 500). Ordinary messages put no flag:
+with AI off that would be every message.
+
+**The question needs no approval** (#678): the database refuses `staff_approval` for `absence_follow_up`. When a center
+switches the question off, conversations go to staff at once with the reason `questions_off`.
+
 ## Consequences
 
 - The system actor gets two definer functions. Both check the actor and the center themselves.
-- **#134 must also list** matched messages in `needs_review` without a conversation. The list of #135 shows only
-  messages without a parent, so until then a parent's ordinary question is visible to nobody.
+- Matched messages without a conversation are listed by #134 (§8). Until its screens are live, a parent's ordinary question
+  is visible to nobody, so the feature stays off.
+- An absence recorded from the queue cannot be deleted on the student's page: `deleteAbsence` (#96) only removes `staff` reports.
 - Choosing a provider needs: an answer to row 63, a class next to the fake, its name in `AI_PROVIDER`, its key in the
   secret store of the worker only, and a test with made-up messages for the 0.7 limit.
 - The fake reads a small set of Vietnamese phrases. Passing tests say nothing about how well a real provider reads.
