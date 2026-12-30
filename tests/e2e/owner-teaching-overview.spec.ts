@@ -67,16 +67,33 @@ test("owner: ten tiles with chips and notes, the rate bars with their counts, bo
   await shot(page, info, "owner-teaching-overview");
 });
 
-test("the parents section links portal sign-ins to the list of logins and the consent rate to the students without one", async ({ page, baseURL }) => {
+// The seed has no portal sign-in this month, so the tile would be no link: center B with one fake sign-in in a past month that no
+// other test uses (one month per project). A missing link then fails the test.
+test.describe("the links of the parents section", () => {
+  let fixture: SignInListFixture | undefined;
+  test.afterEach(async () => {
+    await deletePortalSignInFixture(SEED.B, fixture);
+    fixture = undefined;
+  });
+
+  test("the parents section links portal sign-ins to the list of logins", async ({ page, baseURL }, info) => {
+    const back = new Date(`${CURRENT}-01T00:00:00Z`);
+    back.setUTCMonth(back.getUTCMonth() - (isDesktop(info) ? 7 : 8));
+    const month = back.toISOString().slice(0, 7);
+    fixture = await insertPortalSignInFixture(SEED.B, { studentId: SEED.B.records.studentGuardians[0].studentId, month, count: 1 });
+    await signIn(page, baseURL, CENTER_B.label, "owner");
+    await page.goto(centerUrl(baseURL, CENTER_B.label, `/staff/overview/teaching?month=${month}`));
+    await expect(page.getByTestId("parents-section")).toBeVisible();
+    const signIns = page.getByTestId("teaching-kpi-portalSignIns");
+    await expect(signIns).toContainText("cổng thông tin");
+    await expect(signIns).toHaveAttribute("href", new RegExp(`/staff/overview/teaching/list\\?kind=signins&month=${month}$`));
+  });
+});
+
+test("the parents section links the consent rate to the students without a consent record", async ({ page, baseURL }) => {
   await signIn(page, baseURL, CENTER_A.label, "owner");
   await page.goto(url(baseURL));
-  await expect(page.getByTestId("parents-section")).toBeVisible();
-  await expect(page.getByTestId("teaching-kpi-portalSignIns")).toContainText("cổng thông tin");
-  const signIns = page.getByTestId("teaching-kpi-portalSignIns");
-  if ((await signIns.evaluate((el) => el.tagName)) === "A") await expect(signIns).toHaveAttribute("href", new RegExp(`/staff/overview/teaching/list\\?kind=signins&month=${CURRENT}$`));
-  const consent = page.getByTestId("teaching-kpi-consentRate");
-  await expect(consent).toBeVisible();
-  if ((await consent.evaluate((el) => el.tagName)) === "A") await expect(consent).toHaveAttribute("href", new RegExp(`/staff/reports/students/list\\?kind=active&month=${CURRENT}&consent=missing`));
+  await expect(page.getByTestId("teaching-kpi-consentRate")).toHaveAttribute("href", new RegExp(`/staff/reports/students/list\\?kind=active&month=${CURRENT}&consent=missing`));
 });
 
 test("section tabs: the teaching section is linked and the current one is marked", async ({ page, baseURL }) => {
