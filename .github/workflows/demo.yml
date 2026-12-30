@@ -242,6 +242,10 @@ jobs:
         # second class of one course (TN1-C) to move into. Refuses a non-localhost database; needs FEATURE_STUDENT_MOVE=on
         # (set above). The shared seed is untouched.
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-class-change-message.mts
+      - name: Store a few incoming messages from unknown senders (demo database only)
+        # #135: the shared seed has only one unmatched incoming message. This
+        # stores three more fake ones with the webhook's own storing function and marks one handled. Refuses a non-localhost database.
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx scripts/design/demo-unmatched-messages.mts
       - name: Add a year of students, renewals, leavers and leads (demo database only)
         # #157: the shared seed has no history, so the owner's "Học viên và tăng trưởng" screen (/staff/overview/students)
         # would show almost nothing in its 12-month trend, renewal rate, length of stay, leavers by reason, leads by source

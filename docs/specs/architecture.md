@@ -14,6 +14,7 @@ Decision records:
 - `docs/decisions/0019-owner-alerts.md` – owner alerts: measures in a system-only definer, thresholds and rules in TypeScript, one open row per condition, notifications by trigger
 - `docs/decisions/0025-custom-student-fields.md` (Proposed) – the center's own student fields: definitions, values in `student.custom_fields`, visibility for teachers and HR
 - `docs/decisions/0021-user-request-limits.md` (Proposed) – limits on heavy requests per signed-in user: counters, classes, support-only settings
+- `docs/decisions/0022-import-teachers-rooms-classes.md` (Accepted in part; business defaults open) – import of teachers, rooms and classes: three wizard kinds, teacher matching, schedule text, running classes, who may import
 - `docs/decisions/0024-teaching-margin.md` (Accepted) – known costs and teaching margin: formula, costs per course by direct attribution only, provisional months, who sees it
 - `docs/decisions/0020-zalo-oa-adapter.md` (Proposed) – Zalo channel: environment variables, one encrypted provider login per center, refresh lease, error codes to retry or fallback
 - `docs/decisions/0028-incoming-zalo-messages.md` (Proposed) – incoming Zalo messages: one signed address for all centers, center found from the OA id, stored once, matched by link only, quick-reply format, simulator
@@ -8575,6 +8576,9 @@ Defaults rows 52, 470-472. `inbound_message` and its policies (`0063`) are uncha
 - Audit: `inbound_message.list_viewed` (`rows`), `inbound_message.reviewed` (`status`; entity `inbound_message`),
   `guardian.channel_linked` (`channel`; entity `guardian`).
 - Seed: the sender of the first seeded message is linked; the second is unknown.
+
+Staff screen: `/staff/messages/unmatched` (`src/features/unmatched-messages/`, resource `unmatched_messages`, owner
+only): messages with no matched parent, newest first, 50 a page; "Đã xử lý" sets `dismissed`. The sender id is never read.
 
 **Contract for the builder (#135).** Application code imports the first from `@/db`; the rest is in
 `src/lib/messaging/inbound/`.
