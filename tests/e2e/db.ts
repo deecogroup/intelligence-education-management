@@ -5129,3 +5129,23 @@ export async function deleteZaloLinkingData(t: SeedCenter, guardianId: string): 
       and action in ('guardian.channel_linked', 'guardian.channel_unlinked', 'guardian.link_code_created')`;
   });
 }
+
+/**
+ * Removes what one fake support account left at a center (#185): its requests, their audit entries and notifications,
+ * and the account. Only its own rows: the support sign-in spec keeps its accounts.
+ */
+export async function deleteSupportFixtures(t: SeedCenter, adminId: string): Promise<void> {
+  const tables = ["support_view", "support_access", "audit_log", "notification", "platform_admin_event", "platform_admin_attempt",
+    "platform_admin_session", "platform_admin_setup_token", "platform_admin_credential", "platform_admin"];
+  await withRlsLifted(process.env.DATABASE_OWNER_URL!, tables, async (q) => {
+    await q`select set_config('app.tenant_id', ${t.id}, true)`;
+    const ids = q`(select id::text from support_access where platform_admin_id = ${adminId})`;
+    await q`delete from notification where entity_type = 'support_access' and entity_id::text in ${ids}`;
+    await q`delete from audit_log where (entity_type = 'support_access' and entity_id in ${ids}) or platform_admin_id = ${adminId}`;
+    await q`delete from support_view where support_access_id in (select id from support_access where platform_admin_id = ${adminId})`;
+    for (const table of ["support_access", "platform_admin_event", "platform_admin_attempt", "platform_admin_session", "platform_admin_setup_token", "platform_admin_credential"]) {
+      await q.unsafe(`delete from ${table} where platform_admin_id = $1`, [adminId]);
+    }
+    await q`delete from platform_admin where id = ${adminId}`;
+  });
+}

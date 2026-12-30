@@ -304,6 +304,7 @@ entity `support_access`:
 - Settings → support access (owner only): who (a support code such as `HT-01`, question 6), the
   category and written reason, time asked for, state, end time, screens opened; **Approve**, **Decline**,
   **Cancel approval** (approved, not opened) and **End now** (opened).
+  In this version the history shows no end time, as in the approved demo.
 - The same entries in the audit log viewer. The owner's data export (`0018`) includes
   `support_access` and leaves out `support_view`.
 
@@ -580,4 +581,6 @@ writes no entry. Center staff who are not the owner get an audited 403 on the se
   the fresh-code check for PR 8 (`features/support-access/admin/step-up.ts`), the operator script and
   `docs/runbooks/support-access.md`. `/admin` shows only its title and the approval rule until PR 8. A change of
   `ADMIN_TOTP_KEY` does not re-encrypt stored secrets (the support login has no function for it): accounts are reset.
-
+- 2026-12-30: PR 7 of §13 done: the center owner's side behind `FEATURE_SUPPORT_ACCESS` (Settings → support access with
+  approve, decline, cancel the approval, **End now** and history; the notifications; support code and screen in the audit
+  log viewer). No schema change.

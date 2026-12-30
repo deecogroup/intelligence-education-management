@@ -511,6 +511,22 @@ describe("platform support host (issue #185, ADR 0027)", () => {
   });
 });
 
+describe("platform support access, the center owner's side (issue #185)", () => {
+  const actions = path.join(SRC, "features", "support-access", "center", "actions.ts");
+  const page = path.join(APP, "staff", "settings", "support-access", "page.tsx");
+
+  it("the page and every action check the staff session, the feature flag and the owner", () => {
+    expect(exportedValues(read(actions)).map((e) => e.name).sort()).toEqual(["cancelSupportApprovalAction", "decideSupportAccessAction", "endSupportAccessAction"]);
+    for (const e of exportedValues(read(actions))) expect(callsAny(read(actions), e.fn as ts.Node, STAFF_CHECKS), e.name).toBe(true);
+    expect(code(actions)).toMatch(/supportAccessEnabled\(\)[\s\S]*authorize\(session, "write", "settings"\)[\s\S]*withTenant/);
+    expect(code(page)).toMatch(/supportAccessEnabled\(\)\) notFound\(\)[\s\S]*checkPageAccess\(session, "read", "settings"\)[\s\S]*withTenant/);
+  });
+
+  it("never reaches the support login's side", () => {
+    for (const f of [actions, page, path.join(SRC, "features", "support-access", "center", "service.ts")]) expect(code(f), relSrc(f)).not.toMatch(/@\/db\/support|support-access\/admin|requireAdmin/);
+  });
+});
+
 describe("Route Handlers check the session themselves", () => {
   it("finds the routes", () => {
     expect(routeFiles.length).toBeGreaterThanOrEqual(10);

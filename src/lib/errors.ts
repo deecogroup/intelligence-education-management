@@ -484,6 +484,7 @@ export const ERROR_CODES = [
   "data_export.in_progress",
   "data_export.not_ready",
   "data_export.expired",
+  "support_access.not_possible",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -493,6 +494,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "data_export.in_progress": 409,
   "data_export.not_ready": 409,
   "data_export.expired": 409,
+  "support_access.not_possible": 409,
   "auth.unauthenticated": 401,
   "auth.forbidden": 403,
   not_found: 404,
