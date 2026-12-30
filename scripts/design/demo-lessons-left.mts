@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url";
 
 export const LESSONS_LEFT_DEMO_DIR = "design/638";
 
-const COPY = {
+export const COPY = {
   strip: "Bản thiết kế đề xuất (#638), chưa có trong ứng dụng. Dữ liệu mẫu, không lưu.",
   stripMenu: "Xem các màn hình khác",
   stripBack: "Về trang chọn vai trò",
@@ -66,9 +66,9 @@ const ICONS = {
   err: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>'),
 };
 
-type Variant = { owner: boolean; field: boolean; value: string; error?: boolean };
-type PageDef = { id: string; label: string; v: Variant };
-type Ctx = { base: string; href: (id: string) => string; current: string };
+export type Variant = { owner: boolean; field: boolean; value: string; error?: boolean };
+export type PageDef = { id: string; label: string; v: Variant };
+export type Ctx = { base: string; href: (id: string) => string; current: string; pages?: PageDef[]; strip?: string; help?: string };
 
 export const PAGES: PageDef[] = [
   { id: "before", label: "Trước: nhóm Tư vấn và bán hàng, chưa có ô mới (chủ trung tâm)", v: { owner: true, field: false, value: "" } },
@@ -79,8 +79,8 @@ export const PAGES: PageDef[] = [
 ];
 
 function strip(ctx: Ctx): string {
-  const li = PAGES.map((p) => `<li${p.id === ctx.current ? ' aria-current="page"' : ""}><a href="${ctx.href(p.id)}">${esc(p.label)}</a></li>`).join("");
-  return `<div class="cd-strip"><details><summary>${esc(COPY.strip)} ${esc(COPY.stripMenu)}</summary><ul>${li}<li class="grp"><a href="${ctx.base}/">${esc(COPY.stripBack)}</a></li></ul></details></div>`;
+  const li = (ctx.pages ?? PAGES).map((p) => `<li${p.id === ctx.current ? ' aria-current="page"' : ""}><a href="${ctx.href(p.id)}">${esc(p.label)}</a></li>`).join("");
+  return `<div class="cd-strip"><details><summary>${esc(ctx.strip ?? COPY.strip)} ${esc(COPY.stripMenu)}</summary><ul>${li}<li class="grp"><a href="${ctx.base}/">${esc(COPY.stripBack)}</a></li></ul></details></div>`;
 }
 
 function shell(ctx: Ctx, body: string, v: Variant): string {
@@ -114,7 +114,7 @@ function shell(ctx: Ctx, body: string, v: Variant): string {
 `;
 }
 
-function page(ctx: Ctx, v: Variant): string {
+export function page(ctx: Ctx, v: Variant): string {
   const L = COPY.lessonsLeft;
   const ro = !v.owner;
   const dis = ro ? " disabled" : "";
@@ -125,7 +125,7 @@ function page(ctx: Ctx, v: Variant): string {
   const field = v.field
     ? `<div class="oa-row ll-new"><div class="field"><label class="label" for="r3">${esc(L.label)}</label>
 <div class="oa-num"><input class="input" id="r3" inputmode="numeric" value="${esc(shown)}" placeholder="${esc(L.placeholder)}"${dis} aria-describedby="r3-h r3-r${v.error ? " r3-e" : ""}"${v.error ? ' aria-invalid="true"' : ""}>${ro ? "" : `<span class="u">${esc(L.unit)}</span>`}</div>
-<p class="hint" id="r3-h">${esc(L.help)}</p>
+<p class="hint" id="r3-h">${esc(ctx.help ?? L.help)}</p>
 <p class="hint" id="r3-r">${esc(L.range)} · ${esc(fmt(COPY.default, { value: L.defaultValue }))}</p>
 ${v.error ? `<p class="err" id="r3-e" role="alert">${ICONS.err}<span>${esc(L.error)}</span></p>` : ""}</div></div>`
     : "";
@@ -148,8 +148,8 @@ export function lessonsLeftDemoPages(base: string): Record<string, string> {
   return out;
 }
 
-export function writeLessonsLeftDemo(outDir: string, base: string) {
-  for (const [rel, html] of Object.entries(lessonsLeftDemoPages(base))) {
+export function writeLessonsLeftDemo(outDir: string, base: string, extra: Record<string, string> = {}) {
+  for (const [rel, html] of Object.entries({ ...lessonsLeftDemoPages(base), ...extra })) {
     const file = path.join(outDir, rel);
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, html);

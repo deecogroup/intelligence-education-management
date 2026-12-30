@@ -17,6 +17,7 @@ import path from "node:path";
 import { writeOwnerAlertsDemo } from "./demo-owner-alerts.mts";
 import { writeWeeklySummaryDemo } from "./demo-weekly-summary.mts";
 import { writeCostsMarginDemo } from "./demo-costs-margin.mts";
+import { writeLessonsLeftHelpDemo } from "./demo-lessons-left-help.mts";
 import { writeTrendTabsDemo } from "./demo-trend-tabs.mts";
 import { writeLessonsLeftDemo } from "./demo-lessons-left.mts";
 import { writePayPeopleDemo } from "./demo-pay-people.mts";
@@ -279,6 +280,7 @@ function assemble(manifest: Manifest) {
   writeOwnerAlertsDemo(OUT, BASE_PATH); // #161
   writeWeeklySummaryDemo(OUT, BASE_PATH); // #162
   writeCostsMarginDemo(OUT, BASE_PATH); // #159
+  writeLessonsLeftHelpDemo(OUT, BASE_PATH); // #638 and #653 (help text)
   writeTrendTabsDemo(OUT, BASE_PATH); // #642, #643
   writeLessonsLeftDemo(OUT, BASE_PATH); // #638
   writePayPeopleDemo(OUT, BASE_PATH); // #414
