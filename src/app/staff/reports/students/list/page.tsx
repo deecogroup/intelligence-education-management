@@ -5,8 +5,9 @@ import { Suspense } from "react";
 import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { withTenant } from "@/db";
+import { NO_LEVEL_KEY } from "@/features/student-reports/level-key";
 import { monthOf, parseStudentReportListParams, studentReportQuery } from "@/features/student-reports/params";
-import { listStudentReportItems, recordStudentReportListView, studentReportBranchIds, STUDENT_REPORT_LIST_PAGE_MAX } from "@/features/student-reports/service";
+import { listStudentReportItems, recordStudentReportListView, resolveCourseFilter, studentReportBranchIds, STUDENT_REPORT_LIST_PAGE_MAX } from "@/features/student-reports/service";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
@@ -60,18 +61,23 @@ async function StudentReportListContent({ searchParams }: Pick<PageProps<"/staff
   const kind = params.kind;
   const scope = await getBranchScope();
   const branchIds = studentReportBranchIds(session, params.branchId, scope.branchIds);
-  const query = { branchIds, from: params.from, to: params.to, kind, month: params.month ?? undefined, leavingReason: params.leavingReason ?? undefined, consent: params.consent ?? undefined };
   const audit = await beginPageView();
   const result = await withTenant(session.ctx, async (tx) => {
+    // The course comparison's drill-down (#505): the same course filter the figure was counted with.
+    const narrowing = await resolveCourseFilter(tx, { courseId: params.courseId, level: params.level });
+    const narrow = params.courseId ? ({ by: "course", courseId: params.courseId } as const) : params.level ? ({ by: "level" } as const) : undefined;
+    const query = { branchIds, from: params.from, to: params.to, kind, month: params.month ?? undefined, leavingReason: params.leavingReason ?? undefined, consent: params.consent ?? undefined, courseIds: narrowing?.ids, narrow };
     const r = await listStudentReportItems(tx, session.ctx, query);
     await recordStudentReportListView(tx, session.ctx, query, r.items, audit);
-    return r;
+    return { ...r, narrowLabel: narrowing?.label ?? null };
   });
   const showBranch = session.branchIds.length > 1;
   const scopeText = [
     params.month ? t("list.scopeMonth", { month: Number(params.month.slice(5)), year: params.month.slice(0, 4) }) : t("period", { from: t("monthShort", { month: params.from.slice(5), year: params.from.slice(0, 4) }), to: t("monthShort", { month: params.to.slice(5), year: params.to.slice(0, 4) }) }),
     params.leavingReason ? t("list.scopeReason", { reason: t(`reasons.${params.leavingReason}`) }) : null,
     params.consent ? t("list.scopeConsentMissing") : null,
+    params.courseId ? t("list.scopeCourse", { course: result.narrowLabel ?? "" }) : null,
+    params.level ? (params.level === NO_LEVEL_KEY ? t("list.scopeNoLevel") : t("list.scopeLevel", { level: result.narrowLabel ?? "" })) : null,
   ]
     .filter(Boolean)
     .join(" · ");

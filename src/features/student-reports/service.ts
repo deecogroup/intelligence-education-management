@@ -1,6 +1,6 @@
 import "server-only";
 import { inArray, sql, type SQL } from "drizzle-orm";
-import { branch, type LeavingReason, type StudentReportKind, type Tx } from "@/db";
+import { branch, course, type LeavingReason, type StudentReportKind, type Tx } from "@/db";
 import { auditPageView, writeAudit, type AuditRequest, type PageViewRequest } from "@/lib/audit";
 import type { StaffContext } from "@/lib/auth/session";
 import { todayIn } from "@/lib/format/date";
@@ -8,6 +8,7 @@ import { allowedBranchIdsFor, authorize, type PermissionContext } from "@/lib/pe
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { writeXlsx } from "@/lib/xlsx/write";
 import { studentReportFileName, studentReportSheets, type StudentReportExportLabels } from "./export";
+import { levelKeyOf } from "./level-key";
 import { buildStudentReport, type CourseCount, type EnrolmentGroup, type HeadcountPoint, type LeaverGroup, type StudentReport } from "./model";
 import { addMonths, monthBounds, monthsBetween, type LeavingReasonKey } from "./params";
 
@@ -32,6 +33,10 @@ export type StudentReportListQuery = StudentReportQuery & {
   leavingReason?: LeavingReasonKey;
   /** Active students only (#158, defaults row 398): those with no `consent_record` (any scope, granted or withdrawn) before the month end. */
   consent?: "missing";
+  /** Only the students of these courses (#505, kinds active, new and left): the figure of one course, or of the courses of one level. Same rules as getStudentGroupMonth. */
+  courseIds?: string[];
+  /** For the audit entry only (#505): how the list was narrowed; the course id for a course, never the level text. */
+  narrow?: { by: "course" | "level"; courseId?: string };
 };
 export type StudentReportEnrolmentItem = {
   kind: "new" | "renewal" | "returning";
@@ -161,6 +166,31 @@ function leaversWithStay(tenantId: string, ids: SQL, zone: string, startDate: st
 }
 
 /**
+ * The course(s) a leaver was last taking (defaults row 460, #505), as a subquery of correlated rows `course_id` for the leaving
+ * row `x` (a row of leaversOfRange): the student's non-cancelled enrolments at that branch that started on or before the leaving
+ * day and after any earlier leaving there (the window of row 381). Last day = the earlier of the leaving day and the end date;
+ * with no end date the leaving day while the enrolment is `active`, else its start date. The enrolment(s) with the latest last day
+ * win; a tie counts in each course. No row: the student has no such enrolment.
+ */
+function leaverCourses(zone: string): SQL {
+  return sql`select c.course_id
+               from (select e.course_id,
+                            case when e.end_date is not null then least(e.end_date, (x.left_at at time zone ${zone}::text)::date)
+                                 when e.status = 'active' then (x.left_at at time zone ${zone}::text)::date
+                                 else e.start_date end as last_day,
+                            max(case when e.end_date is not null then least(e.end_date, (x.left_at at time zone ${zone}::text)::date)
+                                     when e.status = 'active' then (x.left_at at time zone ${zone}::text)::date
+                                     else e.start_date end) over () as best_day
+                       from enrolment e
+                      where e.tenant_id = x.tenant_id and e.student_id = x.student_id and e.branch_id = x.branch_id and e.status <> 'cancelled'
+                        and e.start_date <= (x.left_at at time zone ${zone}::text)::date
+                        and e.start_date > coalesce((select (p.left_at at time zone ${zone}::text)::date from student_leaving p
+                                                      where p.tenant_id = x.tenant_id and p.student_id = x.student_id and p.branch_id = x.branch_id and p.left_at < x.left_at
+                                                      order by p.left_at desc limit 1), '-infinity'::date)) c
+              where c.last_day = c.best_day`;
+}
+
+/**
  * Active students (defaults row 379): one row per month of `months` (columns month, first_day, next_first), enrolment and
  * student: a non-cancelled enrolment at the branch that started before the next month and had not ended before the month began
  * (no end date: while it is `active`), unless the student left the branch before the month began and was still away at its end.
@@ -230,6 +260,97 @@ export async function getStudentActivityMonths(tx: Tx, ctx: StaffContext, q: Stu
     c.staySumDays = r.days;
   }
   return { cells: [...cells.values()].sort((a, b) => a.month.localeCompare(b.month) || a.branchId.localeCompare(b.branchId)), combined: combined.sort((a, b) => a.month.localeCompare(b.month)) };
+}
+
+/**
+ * The courses a list is narrowed to (#505): one course (`courseId`) or every course of a level (`level`, the key of levelKeyOf).
+ * Courses are tenant-wide and readable by all staff; the list's own branch filter keeps other branches' students out. Never throws
+ * for an unknown course: the list is then empty.
+ */
+export async function resolveCourseFilter(tx: Tx, q: { courseId?: string | null; level?: string | null }): Promise<{ ids: string[]; label: string } | undefined> {
+  if (!q.courseId && !q.level) return undefined;
+  const rows = await tx.select({ id: course.id, name: course.name, level: course.level }).from(course);
+  rows.sort((x, y) => x.name.localeCompare(y.name, "vi") || (x.id < y.id ? -1 : 1));
+  if (q.courseId) {
+    const c = rows.find((r) => r.id === q.courseId);
+    return { ids: [q.courseId], label: c?.name ?? "" };
+  }
+  const inLevel = rows.filter((c) => levelKeyOf(c.level) === q.level);
+  return { ids: inLevel.map((c) => c.id), label: inLevel[0]?.level?.trim() ?? "" };
+}
+
+export type StudentGroupMonth = {
+  cells: { groupKey: string; active: number; newCount: number; leftCount: number }[];
+  /** Leavers of the month in no row because no course could be found for them (defaults row 460). */
+  leftWithoutCourse: number;
+};
+
+/**
+ * Students studying, new students and students who left in ONE month, per group of courses (a course, or a level: the caller
+ * says which group each course is in), for the owner's course and level comparison (issue #505, defaults rows 460 to 462). The
+ * same fragments as the branch figures (`activeEnrolments`, `enrolmentKinds`, `leaversOfRange`), so a list opened from a figure
+ * (`courseIds` of listStudentReportItems) agrees with its count. `groups` is passed as two arrays and joined on the course, so a
+ * student in two courses of one level counts once in that level; the groups' counts are not meant to be added together.
+ * `active`: distinct students over the chosen branches; `newCount`: new enrolments (row 181); `leftCount`: distinct leavings.
+ * Three grouped queries whatever the number of courses. Nothing here is money.
+ */
+export async function getStudentGroupMonth(tx: Tx, ctx: StaffContext, q: { branchIds: string[]; month: string; groups: { courseId: string; groupKey: string }[] }): Promise<StudentGroupMonth> {
+  authorizeReport(ctx, q.branchIds);
+  const zone = await tenantTimeZone(tx, ctx.tenantId);
+  const branches = await loadBranches(tx, q.branchIds);
+  if (branches.length === 0 || q.groups.length === 0) return { cells: [], leftWithoutCourse: 0 };
+  const ids = uuidArray(branches.map((b) => b.id));
+  const courseArr = uuidArray(q.groups.map((g) => g.courseId));
+  const keyArr = sql`array[${sql.join(
+    q.groups.map((g) => sql`${g.groupKey}`),
+    sql`, `,
+  )}]::text[]`;
+  const groups = sql`select * from unnest(${courseArr}, ${keyArr}) as g(course_id, group_key)`;
+  const months = sql`select ${q.month}::text as month, ${`${q.month}-01`}::date as first_day, (${`${q.month}-01`}::date + interval '1 month')::date as next_first`;
+  const { startDate, endExclusiveDate } = monthBounds(q.month, q.month);
+  const [active, added, left] = await Promise.all([
+    run<{ group_key: string; n: number }>(
+      tx,
+      sql`select g.group_key, count(distinct a.student_id)::int as n
+            from (${activeEnrolments(ctx.tenantId, ids, zone, months)}) a
+            join (${groups}) g on g.course_id = a.course_id
+           group by 1`,
+    ),
+    run<{ group_key: string; n: number }>(
+      tx,
+      sql`select g.group_key, count(*)::int as n
+            from (${enrolmentKinds(ctx.tenantId, ids, startDate, endExclusiveDate)}) k
+            join (${groups}) g on g.course_id = k.course_id
+           where k.kind = 'new'
+           group by 1`,
+    ),
+    run<{ group_key: string | null; n: number }>(
+      tx,
+      sql`select g.group_key, count(distinct x.id)::int as n
+            from (${leaversOfRange(ctx.tenantId, ids, zone, startDate, endExclusiveDate)}) x
+            cross join lateral (${leaverCourses(zone)}) lc
+            join (${groups}) g on g.course_id = lc.course_id
+           group by 1
+          union all
+          select null, count(*)::int
+            from (${leaversOfRange(ctx.tenantId, ids, zone, startDate, endExclusiveDate)}) x
+           where not exists (select 1 from (${leaverCourses(zone)}) lc)`,
+    ),
+  ]);
+  const cells = new Map<string, StudentGroupMonth["cells"][number]>();
+  const cell = (groupKey: string) => {
+    let c = cells.get(groupKey);
+    if (!c) cells.set(groupKey, (c = { groupKey, active: 0, newCount: 0, leftCount: 0 }));
+    return c;
+  };
+  for (const r of active) cell(r.group_key).active = r.n;
+  for (const r of added) cell(r.group_key).newCount = r.n;
+  let leftWithoutCourse = 0;
+  for (const r of left) {
+    if (r.group_key === null) leftWithoutCourse = r.n;
+    else cell(r.group_key).leftCount = r.n;
+  }
+  return { cells: [...cells.values()].sort((a, b) => a.groupKey.localeCompare(b.groupKey)), leftWithoutCourse };
 }
 
 /** `exists`-able subquery: the student has at least one consent record (any scope, granted or withdrawn) that occurred before `before` (a timestamptz expression). */
@@ -372,19 +493,20 @@ export async function listStudentReportItems(tx: Tx, ctx: StaffContext, q: Stude
   const from = q.month && monthsBetween(q.from, q.to).includes(q.month) ? q.month : q.from;
   const to = q.month && monthsBetween(q.from, q.to).includes(q.month) ? q.month : q.to;
   const { startDate, endExclusiveDate } = monthBounds(from, to);
+  const courseFilter = (col: SQL): SQL => (q.courseIds ? sql`and ${col} = any(${uuidArray(q.courseIds)})` : sql``);
   if (q.kind === "active") {
     // One month: the one named, else the last of the range.
     const month = q.month && monthsBetween(q.from, q.to).includes(q.month) ? q.month : q.to;
     const months = sql`select ${month}::text as month, ${`${month}-01`}::date as first_day, (${`${month}-01`}::date + interval '1 month')::date as next_first`;
     // `consent=missing` (#158): no consent row of any scope or decision before the month end (the opposite of getConsentCoverageMonths' consentRecorded).
-    const consentFilter = q.consent === "missing" ? sql`where not exists (${consentRecordedBefore(ctx.tenantId, sql`a.student_id`, sql`(${`${month}-01`}::date + interval '1 month')::timestamp at time zone ${zone}::text`)})` : sql``;
+    const consentFilter = q.consent === "missing" ? sql`and not exists (${consentRecordedBefore(ctx.tenantId, sql`a.student_id`, sql`(${`${month}-01`}::date + interval '1 month')::timestamp at time zone ${zone}::text`)})` : sql``;
     const rows = await run<{ branch_id: string; student_id: string; student_code: string | null; student_name: string | null; courses: string[] }>(
       tx,
       sql`select a.branch_id, a.student_id, s.student_code, s.full_name as student_name, array_agg(distinct c.name order by c.name) as courses
             from (${activeEnrolments(ctx.tenantId, ids, zone, months)}) a
             left join student s on s.tenant_id = ${ctx.tenantId}::uuid and s.id = a.student_id
             join course c on c.tenant_id = ${ctx.tenantId}::uuid and c.id = a.course_id
-           ${consentFilter}
+           where true ${consentFilter} ${courseFilter(sql`a.course_id`)}
            group by a.branch_id, a.student_id, s.student_code, s.full_name
            order by (select b.name from branch b where b.id = a.branch_id), s.full_name, a.student_id
            limit ${max + 1}`,
@@ -403,7 +525,7 @@ export async function listStudentReportItems(tx: Tx, ctx: StaffContext, q: Stude
                  to_char(x.returned_at at time zone ${zone}::text, 'YYYY-MM-DD') as returned_on, x.stay_days::int as stay_days
             from (${leaversWithStay(ctx.tenantId, ids, zone, startDate, endExclusiveDate)}) x
             left join student s on s.tenant_id = x.tenant_id and s.id = x.student_id
-           where true ${reasonFilter}
+           where true ${reasonFilter} ${q.courseIds ? sql`and exists (select 1 from (${leaverCourses(zone)}) lc where lc.course_id = any(${uuidArray(q.courseIds)}))` : sql``}
            order by x.left_at, x.seq limit ${max + 1}`,
     );
     return {
@@ -418,7 +540,7 @@ export async function listStudentReportItems(tx: Tx, ctx: StaffContext, q: Stude
           left join student s on s.tenant_id = k.tenant_id and s.id = k.student_id
           join course c on c.tenant_id = k.tenant_id and c.id = k.course_id
           left join app_user u on u.tenant_id = k.tenant_id and u.id = k.salesperson_user_id
-         where k.kind = ${q.kind}
+         where k.kind = ${q.kind} ${courseFilter(sql`k.course_id`)}
          order by k.start_date, (select b.name from branch b where b.id = k.branch_id), s.full_name, k.id
          limit ${max + 1}`,
   );
@@ -439,7 +561,7 @@ export async function recordStudentReportListView(tx: Tx, ctx: StaffContext, q: 
       entityType: "branch",
       entityId: branchId,
       branchId,
-      metadata: { kind: q.kind, ...(q.month ? { month: q.month } : {}), ...(q.kind === "left" && q.leavingReason ? { leavingReason: q.leavingReason } : {}), ...(q.kind === "active" && q.consent ? { consent: q.consent } : {}), rows: items.filter((x) => x.branchId === branchId).length, branchCount: branchIds.length },
+      metadata: { kind: q.kind, ...(q.month ? { month: q.month } : {}), ...(q.kind === "left" && q.leavingReason ? { leavingReason: q.leavingReason } : {}), ...(q.kind === "active" && q.consent ? { consent: q.consent } : {}), ...(q.narrow ? { narrowedBy: q.narrow.by, ...(q.narrow.courseId ? { courseId: q.narrow.courseId } : {}) } : {}), rows: items.filter((x) => x.branchId === branchId).length, branchCount: branchIds.length },
     });
   }
 }

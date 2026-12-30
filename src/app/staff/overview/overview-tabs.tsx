@@ -4,7 +4,7 @@ import { cache } from "react";
 import { withTenant } from "@/db";
 import { teachingMarginAccess } from "@/features/owner-overview/margin-service";
 import type { StaffSession } from "@/lib/auth/session";
-import { allowedBranchIdsFor, can } from "@/lib/permissions";
+import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
 // Owner > Business performance: the section tabs (issues #156, #157, #158, #160). One entry per section page; a section shows only
@@ -14,8 +14,9 @@ export const OVERVIEW_SECTIONS = [
   { key: "students", path: "/staff/overview/students", action: "read", resource: "finance_reports" },
   // Teaching and parents (issue #158): the same roles as the money figures.
   { key: "teaching", path: "/staff/overview/teaching", action: "read", resource: "finance_reports" },
-  // Branch comparison (issue #160): only for someone who holds the finance figures of two or more branches (defaults row 386).
-  { key: "compare", path: "/staff/overview/compare", action: "read", resource: "finance_reports", minBranches: 2 },
+  // Branch, course and level comparison (issues #160, #505): everyone who reads the finance figures. Someone with one branch sees it
+  // for courses and levels only (defaults row 463, which changes row 386).
+  { key: "compare", path: "/staff/overview/compare", action: "read", resource: "finance_reports" },
   // Costs and teaching margin (issue #159, ADR 0024), after Teaching and parents: the owner always; a branch manager or accountant only when the tenant
   // setting reports.teaching_margin_roles names the role (`margin`), otherwise the tab is not drawn at all and the page refuses (403, audited).
   { key: "costs", path: "/staff/overview/costs", action: "read", resource: "teaching_margin", margin: true },
@@ -26,9 +27,8 @@ const marginAccess = cache(async (session: StaffSession): Promise<boolean> => wi
 
 export async function OverviewTabs({ session, current, query }: { session: StaffSession; current: (typeof OVERVIEW_SECTIONS)[number]["key"]; query?: string }) {
   const t = await getTranslations("ownerOverview.sections");
-  const financeBranches = allowedBranchIdsFor(session, "read", "finance_reports").length;
   const marginAllowed = can(session, "read", "teaching_margin") && (session.role === "owner" || (await marginAccess(session)));
-  const sections = OVERVIEW_SECTIONS.filter((s) => ("margin" in s ? marginAllowed : can(session, s.action, s.resource) && financeBranches >= (("minBranches" in s ? s.minBranches : 0) as number)));
+  const sections = OVERVIEW_SECTIONS.filter((s) => ("margin" in s ? marginAllowed : can(session, s.action, s.resource)));
   if (sections.length < 2) return null;
   return (
     <nav aria-label={t("label")} className="flex gap-1 overflow-x-auto border-b" data-testid="overview-tabs">

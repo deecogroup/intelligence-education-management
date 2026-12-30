@@ -80,7 +80,7 @@ async function enrolAt(tx: Tx, branchId: string, start: string) {
 }
 
 const q = (branchIds: string[], month = M) => ({ branchIds, month });
-const valuesOf = (c: ReturnType<typeof comparisonOf>, branchId: string) => c.rows.find((r) => r.branchId === branchId)!.values;
+const valuesOf = (c: ReturnType<typeof comparisonOf>, branchId: string) => c.rows.find((r) => r.id === branchId)!.values;
 
 describe("the comparison equals the tabs it links to", () => {
   it("every figure of every branch is the money tab's or the students tab's own figure for the same month", async () => {
@@ -156,7 +156,7 @@ describe("who may read the comparison and what stays inside the tenant", () => {
   it("owner reads both branches", async () => {
     await inRollback(OWNER, async (tx) => {
       const flows = await getComparisonFlows(tx, OWNER, q([B1, B2]));
-      expect(comparisonOf(flows, { month: M, currentMonth: CURRENT }).rows.map((r) => r.branchId).sort()).toEqual([B1, B2].sort());
+      expect(comparisonOf(flows, { month: M, currentMonth: CURRENT }).rows.map((r) => r.id).sort()).toEqual([B1, B2].sort());
     });
   });
 
@@ -168,7 +168,7 @@ describe("who may read the comparison and what stays inside the tenant", () => {
       await inRollback(c, async (tx) => {
         const flows = await getComparisonFlows(tx, c, q([mine]));
         const out = comparisonOf(flows, { month: M, currentMonth: CURRENT });
-        expect(out.rows.map((r) => r.branchId)).toEqual([mine]);
+        expect(out.rows.map((r) => r.id)).toEqual([mine]);
         expect(flows.branches.map((b) => b.id)).toEqual([mine]);
         if (other) {
           const text = JSON.stringify({ out, flows });
