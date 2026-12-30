@@ -16,6 +16,7 @@ import { promotionReportsEnabled } from "@/features/promotion-reports/flag";
 import { salesMaySeeRules } from "@/features/commission-rules/access";
 import { IMPORT_NAV_SEGMENTS, importNavPlacement } from "@/features/import/link";
 import { importLinkKindsFor } from "@/features/import/runtime";
+import { supportAccessEnabled } from "@/features/support-access/center/flag";
 import { requireStaff } from "@/lib/auth";
 import { NAV } from "@/components/shells/nav-config";
 import { permissionHiddenSegments } from "@/components/shells/staff-nav-visibility";
@@ -75,6 +76,8 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   if (!weeklySummaryEnabled() && !hiddenSegments.includes("settings/weekly-summary")) hiddenSegments.push("settings/weekly-summary");
   // Settings → Thông tin thêm của học viên (issue #172): behind FEATURE_STUDENT_FIELDS.
   if (!studentFieldsEnabled() && !hiddenSegments.includes("settings/student-fields")) hiddenSegments.push("settings/student-fields");
+  // Settings → support access (#185): behind FEATURE_SUPPORT_ACCESS.
+  if (!supportAccessEnabled() && !hiddenSegments.includes("settings/support-access")) hiddenSegments.push("settings/support-access");
   // Commission rules (issue #151, defaults row 36): sales see the entry only when the center allows it.
   if (session.role === "sales" && !hiddenSegments.includes("settings/commission-rules") && !(await withTenant(session.ctx, (tx) => salesMaySeeRules(tx)))) {
     hiddenSegments.push("settings/commission-rules");

@@ -6,6 +6,7 @@ import { NotificationList } from "@/components/notifications/notification-list";
 import { withTenant } from "@/db";
 import { listMyNotifications } from "@/features/notifications/service";
 import { notificationsEnabled } from "@/features/notifications/flag";
+import { supportAccessEnabled } from "@/features/support-access/center/flag";
 import { requireStaff } from "@/lib/auth";
 import { tenantToday } from "@/lib/tenancy/today";
 
@@ -39,7 +40,7 @@ async function Notifications({ searchParams }: Pick<PageProps<"/staff/notificati
       <h1 className="text-xl font-semibold lg:text-2xl">{t("title")}</h1>
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       {anyUnread && <MarkAllReadButton />}
-      <NotificationList items={items} role={session.role} timeZone={data.timeZone} moreHref={nextBefore ? `/staff/notifications?before=${encodeURIComponent(nextBefore)}` : null} />
+      <NotificationList supportAccess={supportAccessEnabled()} items={items} role={session.role} timeZone={data.timeZone} moreHref={nextBefore ? `/staff/notifications?before=${encodeURIComponent(nextBefore)}` : null} />
     </div>
   );
 }

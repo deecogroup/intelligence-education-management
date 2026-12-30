@@ -124,7 +124,8 @@
         "messageUnmatched": "Tin nhắn chưa khớp phụ huynh",
         "messageSettings": "Mẫu tin nhắn",
         "reportsPromotions": "Ưu đãi và giới thiệu",
-        "ownerApprovals": "Cần duyệt"
+        "ownerApprovals": "Cần duyệt",
+        "supportAccess": "Truy cập hỗ trợ"
       }
     },
     "teacher": {
@@ -1524,6 +1525,9 @@
       "other_branch_rows": "Hồ sơ này còn dữ liệu ở chi nhánh bạn không quản lý (ví dụ ghi danh, tin nhắn) nên chưa gộp được. Vui lòng nhờ chủ trung tâm gộp.",
       "phone_required": "Vui lòng chọn số điện thoại giữ lại.",
       "record_merged": "Hồ sơ này đã được gộp vào hồ sơ khác. Vui lòng mở hồ sơ còn lại."
+    },
+    "support_access": {
+      "not_possible": "Yêu cầu này đã thay đổi hoặc đã hết hạn nên không thực hiện được. Vui lòng xem lại trạng thái mới nhất."
     }
   },
   "messageTemplates": {
@@ -8957,7 +8961,10 @@
         "class_under_minimum": "{branch} có lớp chưa đủ sĩ số tối thiểu.",
         "leavers_spike": "Số học viên ngừng học tháng trước của {branch} tăng cao.",
         "approvals_waiting": "Có việc chờ bạn duyệt đã lâu, tính cho toàn trung tâm."
-      }
+      },
+      "supportRequested": "Bộ phận hỗ trợ ({code}) xin truy cập trung tâm trong {minutes} phút. Vui lòng duyệt hoặc từ chối.",
+      "supportOpened": "Bộ phận hỗ trợ ({code}) đã bắt đầu phiên hỗ trợ.",
+      "supportEnded": "Phiên hỗ trợ của {code} đã kết thúc."
     },
     "note": "Ghi chú: {note}",
     "openWaitingList": "Xem danh sách chờ",
@@ -8966,7 +8973,8 @@
     "openDiscountApprovals": "Xem đề xuất",
     "alertCleared": "Cảnh báo này đã hết.",
     "alertSince": "Từ {date}",
-    "openOwnerAlert": "Xem cảnh báo"
+    "openOwnerAlert": "Xem cảnh báo",
+    "openSupport": "Xem yêu cầu"
   },
   "dataExport": {
     "title": "Xuất dữ liệu",
@@ -9086,7 +9094,8 @@
       "platform": "Bộ phận hỗ trợ",
       "anonymous": "Người chưa đăng nhập",
       "portal": "Phụ huynh / học sinh",
-      "deletedUser": "Tài khoản đã xóa"
+      "deletedUser": "Tài khoản đã xóa",
+      "platformCode": "Bộ phận hỗ trợ ({code})"
     },
     "noBranch": "Toàn trung tâm",
     "changes": {
@@ -9420,6 +9429,12 @@
       "inbound_message": "Tin nhắn phụ huynh gửi đến",
       "absence_conversation": "Trao đổi báo vắng với phụ huynh",
       "support_access": "Truy cập hỗ trợ"
+    },
+    "supportScreen": "{action}: {screen}",
+    "supportView": {
+      "overview": "Tổng quan",
+      "delivery": "Gửi tin nhắn",
+      "imports": "Nhập từ Excel"
     }
   },
   "assessments": {
@@ -11376,5 +11391,78 @@
       "title": "Yêu cầu truy cập",
       "approvalRule": "Bộ phận hỗ trợ chỉ xem được dữ liệu sau khi chủ trung tâm duyệt. Mỗi phiên cần một yêu cầu riêng, không gia hạn được."
     }
+  },
+  "supportAccess": {
+    "title": "Truy cập hỗ trợ",
+    "intro": "Khi bạn cần trợ giúp, nhân viên hỗ trợ của nền tảng có thể xin xem một phần thông tin của trung tâm. Bộ phận hỗ trợ chỉ xem được dữ liệu sau khi chủ trung tâm duyệt. Mỗi phiên cần một yêu cầu riêng, không gia hạn được.",
+    "requestTitle": "Yêu cầu truy cập",
+    "who": "Người yêu cầu",
+    "whoValue": "Bộ phận hỗ trợ, mã {code}",
+    "reasonLabel": "Lý do",
+    "description": "Mô tả",
+    "asked": "Gửi lúc",
+    "length": "Thời lượng",
+    "minutes": "{n} phút",
+    "lapses": "Hết hạn lúc",
+    "codeHint": "Trung tâm thấy mã nhân viên hỗ trợ, không thấy họ tên. Khi cần, nền tảng cho biết đó là ai.",
+    "sees": "Bộ phận hỗ trợ sẽ xem được",
+    "notSees": "Không xem được",
+    "visible": {
+      "overview": "Tổng quan trung tâm: chi nhánh, số lớp theo trạng thái, số tài khoản nhân viên theo vai trò, số học viên hoạt động",
+      "delivery": "Gửi tin nhắn 7 ngày qua: số tin theo loại, trạng thái và mã lỗi",
+      "imports": "Nhập từ Excel 30 ngày qua: loại dữ liệu, chi nhánh, trạng thái, thời gian, số dòng"
+    },
+    "hidden": {
+      "people": "Họ tên, số điện thoại, email, địa chỉ của bất kỳ ai",
+      "records": "Hồ sơ học viên, phụ huynh, giáo viên, điểm danh, nhận xét buổi học",
+      "money": "Học phí, thanh toán, lương, hoa hồng và mọi số tiền",
+      "content": "Nội dung tin nhắn, ghi chú, tên file, xuất và tải dữ liệu"
+    },
+    "approve": "Duyệt",
+    "decline": "Từ chối",
+    "approveNote": "Đồng hồ chỉ bắt đầu khi nhân viên hỗ trợ mở phiên. Bạn có thể hủy duyệt trước khi phiên mở, hoặc kết thúc phiên đang mở bất cứ lúc nào.",
+    "approvedToast": "Đã duyệt yêu cầu truy cập.",
+    "declinedToast": "Đã từ chối yêu cầu truy cập.",
+    "approvedState": "Đã duyệt, chưa mở phiên",
+    "openNow": "Đang có phiên hỗ trợ",
+    "opened": "Mở lúc",
+    "ends": "Tự kết thúc lúc",
+    "screens": "Màn hình đã xem",
+    "noScreens": "Chưa xem màn hình nào",
+    "endNow": "Kết thúc ngay",
+    "endTitle": "Kết thúc phiên hỗ trợ ngay?",
+    "endBody": "Nhân viên hỗ trợ {code} sẽ không xem được thêm gì. Muốn xem lại phải xin bạn duyệt một yêu cầu mới.",
+    "endedToast": "Đã kết thúc phiên hỗ trợ.",
+    "cancelApproval": "Hủy duyệt",
+    "cancelledToast": "Đã hủy duyệt yêu cầu truy cập.",
+    "keep": "Hủy",
+    "history": "Lịch sử",
+    "code": "Mã hỗ trợ",
+    "stateLabel": "Trạng thái",
+    "state": {
+      "requestedByYou": "Chờ bạn duyệt",
+      "requested": "Chờ duyệt",
+      "approved": "Đã duyệt",
+      "declined": "Đã từ chối",
+      "lapsed": "Yêu cầu hết hạn",
+      "withdrawn": "Đã rút",
+      "approval_cancelled": "Đã hủy duyệt",
+      "open": "Đang có phiên hỗ trợ",
+      "ended": "Đã kết thúc",
+      "expired": "Đã kết thúc"
+    },
+    "reason": {
+      "delivery": "Kiểm tra gửi tin nhắn",
+      "import": "Kiểm tra nhập từ Excel",
+      "setup": "Hỗ trợ thiết lập trung tâm",
+      "other": "Việc khác"
+    },
+    "view": {
+      "overview": "Tổng quan",
+      "delivery": "Gửi tin nhắn",
+      "imports": "Nhập từ Excel"
+    },
+    "emptyTitle": "Chưa có yêu cầu truy cập nào",
+    "emptyBody": "Khi bộ phận hỗ trợ xin xem thông tin của trung tâm, yêu cầu sẽ hiện ở đây để bạn duyệt."
   }
 }

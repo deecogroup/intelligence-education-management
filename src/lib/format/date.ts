@@ -93,3 +93,8 @@ export function fromLocalInput(value: string, timeZone: string): Date | null {
   const result = new Date(instant);
   return Number.isNaN(result.getTime()) || toLocalInput(result, timeZone) !== value ? null : result;
 }
+
+/** A UTC instant as HH:mm (24-hour) in the given time zone. */
+export function formatTime(value: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(value);
+}

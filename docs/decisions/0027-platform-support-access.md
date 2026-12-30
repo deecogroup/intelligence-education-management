@@ -580,4 +580,6 @@ writes no entry. Center staff who are not the owner get an audited 403 on the se
   the fresh-code check for PR 8 (`features/support-access/admin/step-up.ts`), the operator script and
   `docs/runbooks/support-access.md`. `/admin` shows only its title and the approval rule until PR 8. A change of
   `ADMIN_TOTP_KEY` does not re-encrypt stored secrets (the support login has no function for it): accounts are reset.
-
+- 2026-12-30: PR 7 of §13 done: the center owner's side behind `FEATURE_SUPPORT_ACCESS` (Settings → support access with
+  approve, decline, cancel the approval, **End now** and history; the notifications; support code and screen in the audit
+  log viewer). No schema change.

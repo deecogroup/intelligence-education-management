@@ -1,5 +1,6 @@
 // Audit log viewer (issue #180, platform). Plain types and constants, no I/O: shared by the
 // service, the screen and the tests. The owner reads every entry of the center (RLS: audit_log).
+import type { SupportViewCode } from "@/db/schema";
 import type { AuditAction, AuditRestrictedCategory } from "@/lib/audit/actions";
 
 /** Entries per page (keyset on `(occurred_at, id)`). */
@@ -28,7 +29,8 @@ export type AuditLogCursor = { occurredAt: string; id: string };
 export type AuditActor =
   | { type: "user"; userId: string; name: string | null }
   | { type: "system" }
-  | { type: "platform" }
+  /** `supportCode`: the support person, for entries about a support request (ADR 0027 §8). */
+  | { type: "platform"; supportCode?: string }
   | { type: "portal" }
   | { type: "anonymous" };
 
@@ -59,6 +61,8 @@ export type AuditLogRow = {
   /** The entry has old/new values the caller may not read (restricted family). */
   masked: boolean;
   restricted: AuditRestrictedCategory | null;
+  /** The support screen of `support.viewed` and `support.refused`. */
+  supportView?: SupportViewCode;
 };
 
 export type AuditLogPage = { rows: AuditLogRow[]; nextCursor: AuditLogCursor | null };

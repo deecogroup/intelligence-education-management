@@ -11,6 +11,7 @@ import { sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db";
 import { addDays } from "@/features/message-log/params";
 import { localMidnightUtc } from "@/features/commission/form";
+import { isSupportViewCode } from "@/features/support-access/center/service";
 import { tenantTimeZone } from "@/features/teachers/timetable";
 import { auditPageView, type PageViewRequest } from "@/lib/audit";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
@@ -46,14 +47,17 @@ type RowDb = {
   branch_id: string | null;
   branch_name: string | null;
   data: Record<string, unknown> | null;
+  support_code: string | null;
 };
 
 function toRow(ctx: PermissionContext, r: RowDb): AuditLogRow {
   const shown = changesFor(ctx, r.action, r.data, r.branch_id);
+  const actor = auditActorOf(r);
   return {
     id: r.id,
     occurredAt: new Date(r.occurred_at),
-    actor: auditActorOf(r),
+    actor: actor.type === "platform" && r.support_code ? { ...actor, supportCode: r.support_code } : actor,
+    ...(r.action.startsWith("support.") && isSupportViewCode(r.data?.view) ? { supportView: r.data.view } : {}),
     action: r.action,
     entityType: r.entity_type,
     entityId: r.entity_id,
@@ -95,10 +99,11 @@ export async function listAuditLog(
              to_char(a.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as occurred_at,
              to_char(a.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as occurred_at_key,
              a.actor_type, a.actor_user_id, u.full_name as actor_name,
-             a.action, a.entity_type, a.entity_id, a.branch_id, b.name as branch_name, a.data
+             a.action, a.entity_type, a.entity_id, a.branch_id, b.name as branch_name, a.data, s.support_code
         from audit_log a
         left join app_user u on u.tenant_id = a.tenant_id and u.id = a.actor_user_id
         left join branch b on b.tenant_id = a.tenant_id and b.id = a.branch_id
+        left join support_access s on a.entity_type = 'support_access' and s.tenant_id = a.tenant_id and s.id::text = a.entity_id
        where ${sql.join(parts, sql` and `)}
        order by a.occurred_at desc, a.id desc
        limit ${limit + 1}`)) as unknown as RowDb[];

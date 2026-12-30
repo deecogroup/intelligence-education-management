@@ -89,4 +89,12 @@ export type NotificationItem = {
     openedOn: string;
     cleared: boolean;
   } | null;
+  /**
+   * `support.requested | opened | ended` (#185, ADR 0027 §9): the request, read under its own policies (the center's owner
+   * only); null when it is no longer readable. The support code and the minutes, never the written reason.
+   */
+  support: {
+    supportCode: string;
+    minutes: number;
+  } | null;
 };
