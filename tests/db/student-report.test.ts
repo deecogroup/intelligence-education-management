@@ -30,6 +30,7 @@ import type { StaffContext } from "@/lib/auth/session";
 import { ForbiddenError } from "@/lib/permissions/map";
 import vi from "../../messages/vi.json";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { centerMonth } from "./relative-dates";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -268,7 +269,7 @@ describe("enrolment definitions", () => {
 });
 
 describe("leavers", () => {
-  const monthNow = () => new Date().toISOString().slice(0, 7);
+  const monthNow = centerMonth;
 
   it("counts a leaver once per student, branch and month with the last reason; a returned student still counts; no reason is 'none'", async () => {
     const m = monthNow();
@@ -404,7 +405,7 @@ describe("dashboard extras (#384)", () => {
 
 describe("lists, audit and the file", () => {
   it("list loads write one student_report.list_viewed per branch with that branch's rows, never names", async () => {
-    const m = new Date().toISOString().slice(0, 7);
+    const m = centerMonth();
     await inRollback(ctx("owner"), async (tx) => {
       const q = { branchIds: [B1], from: m, to: m, kind: "left" as const, month: m, leavingReason: "price" as const };
       const item = (branchId: string) => ({ branchId });

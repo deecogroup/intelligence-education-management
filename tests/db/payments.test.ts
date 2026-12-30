@@ -20,6 +20,7 @@ import { setRequestContext, withSystemActor, withTenant } from "@/db/tenant";
 import { getTuitionStatus, recordPayment, voidPayment as voidPaymentService } from "@/modules/records/payments";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { centerYear } from "./relative-dates";
 import { DOWN_0056, ROLLBACK_0055 } from "./rollback-0055";
 
 const [A, B] = SEED_TENANTS;
@@ -35,7 +36,7 @@ const ctx = (role: StaffRole, branchIds = [B1, B2]): RequestContext => ({
 const PAY1 = A.records.payments.find((p) => p.branchId === B1)!;
 const PAY2 = A.records.payments.find((p) => p.branchId === B2)!;
 const RESTRICTED = ["payment_schedule", "payment", "receipt", "receipt_counter"] as const;
-const YEAR = new Date().getUTCFullYear();
+const YEAR = centerYear();
 
 let app: { db: Db; close: () => Promise<void> };
 let owner: { db: Db; close: () => Promise<void> };

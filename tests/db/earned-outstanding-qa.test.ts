@@ -19,6 +19,7 @@ import type { StaffContext } from "@/lib/auth/session";
 import { getEarnedTuition, tuitionLedgerTotals } from "@/modules/records";
 import vi from "../../messages/vi.json";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { centerMonth } from "./relative-dates";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -121,7 +122,7 @@ describe("reconciliation with the earned-tuition report (#124) and the ledger (#
     await inRollback(ctx("owner"), async (tx) => {
       const o = ctx("owner");
       await pay(tx, await enrol(tx), 4_000_000, "2026-01-03T00:00:00+07:00");
-      const month = new Date().toISOString().slice(0, 7);
+      const month = centerMonth();
       const r = await report(tx, o, [B1, B2], month);
       const ledger = await tuitionLedgerTotals(tx, { branchIds: [B1, B2] });
       // The report keeps enrolments active in or paid by the month end; the ledger lists every enrolment.
@@ -133,7 +134,7 @@ describe("reconciliation with the earned-tuition report (#124) and the ledger (#
   });
   it("outstanding never exceeds the ledger's outstanding for the same enrolments (earned-not-paid is a subset of what is owed)", async () => {
     await inRollback(ctx("owner"), async (tx) => {
-      const month = new Date().toISOString().slice(0, 7);
+      const month = centerMonth();
       const r = await report(tx, ctx("owner"), [B1, B2], month);
       const ledger = await tuitionLedgerTotals(tx, { branchIds: [B1, B2] });
       expect(r.total.outstandingVnd).toBeLessThanOrEqual(ledger.outstandingVnd);

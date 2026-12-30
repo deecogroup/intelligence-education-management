@@ -301,7 +301,7 @@ describe("endCommissionRule and deleteCommissionRule", () => {
       const [s] = await rows<{ id: string }>(tx, sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${A.id}, ${B2}, ${`HH-${crypto.randomUUID().slice(0, 8)}`}, 'Học Viên Cúc Tím (Mẫu)') returning id`);
       const sales = user("sales").id;
       const [e] = await rows<{ id: string }>(tx, sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, salesperson_user_id) values (${A.id}, ${B2}, ${s.id}, ${COURSE2.id}, current_date, ${COURSE2.sessionCount}, ${sales}) returning id`);
-      await tx.execute(sql`select payment_id from app_record_payment(${e.id}::uuid, 1000000::bigint, 'cash', now() - interval '1 hour', null::text, true, ${crypto.randomUUID()}::uuid)`);
+      await tx.execute(sql`select payment_id from app_record_payment(${e.id}::uuid, 1000000::bigint, 'cash', now(), null::text, true, ${crypto.randomUUID()}::uuid)`);
       await setRequestContext(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
       await tx.execute(sql`select * from app_commission_accrue_pending(100)`);
       await as(tx, OWNER);
@@ -507,7 +507,7 @@ describe("QA: AC3 a rule change from a month leaves commission already worked ou
     const r = await inRollback(OWNER, async (tx) => {
       const [s] = await rows<{ id: string }>(tx, sql`insert into student (tenant_id, branch_id, student_code, full_name) values (${A.id}, ${B2}, ${`HH-${crypto.randomUUID().slice(0, 8)}`}, 'Học Viên Lan Anh (Mẫu)') returning id`);
       const [e] = await rows<{ id: string }>(tx, sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date, sessions_purchased, salesperson_user_id) values (${A.id}, ${B2}, ${s.id}, ${COURSE2.id}, current_date, ${COURSE2.sessionCount}, ${user("sales").id}) returning id`);
-      await tx.execute(sql`select payment_id from app_record_payment(${e.id}::uuid, 2000000::bigint, 'cash', now() - interval '1 hour', null::text, true, ${crypto.randomUUID()}::uuid)`);
+      await tx.execute(sql`select payment_id from app_record_payment(${e.id}::uuid, 2000000::bigint, 'cash', now(), null::text, true, ${crypto.randomUUID()}::uuid)`);
       await setRequestContext(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] });
       await tx.execute(sql`select * from app_commission_accrue_pending(100)`);
       await as(tx, OWNER);
