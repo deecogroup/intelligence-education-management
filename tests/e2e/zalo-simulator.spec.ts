@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { CENTER_A, centerUrl } from "./center-url";
-import { deleteSimulatorData, SEED } from "./db";
+import { createSimulatorLinkCode, deleteSimulatorData, SEED } from "./db";
 import { expectHydrated } from "./hydrated";
+import { generateLinkCode, hashLinkCode } from "../../src/lib/messaging/zalo-link/code";
 import { signIn } from "./sign-in";
 
 // Issue #135, ADR 0028: the simulator of incoming Zalo messages (owner only) and the signed webhook through the
@@ -12,14 +13,18 @@ import { signIn } from "./sign-in";
 const PATH = "/dev/zalo-inbound";
 const parents = [...new Set(SEED.A.records.studentGuardians.map((l) => l.guardianId))];
 
-async function send(page: Page, button: string, outcome: "stored" | "duplicate", matched: boolean) {
+async function press(page: Page, button: string, outcome: string) {
   const result = page.getByTestId("sim-result");
   // The last result stays on screen until the next one: wait for this click's answer.
   const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes(PATH));
   await page.getByRole("button", { name: button, exact: true }).click();
   await answered;
   await expect(result).toHaveAttribute("data-outcome", outcome);
-  await expect(result).toHaveAttribute("data-matched", String(matched));
+}
+
+async function send(page: Page, button: string, outcome: "stored" | "duplicate", matched: boolean) {
+  await press(page, button, outcome);
+  await expect(page.getByTestId("sim-result")).toHaveAttribute("data-matched", String(matched));
 }
 
 test.describe("as the owner", () => {
@@ -72,6 +77,51 @@ test.describe("as the owner", () => {
 
     await page.getByRole("button", { name: "Bỏ liên kết" }).click();
     await expect(state).toHaveAttribute("data-linked", "false");
+  });
+
+  test("links a test sender with a code or a phone number, and follows and unfollows", async ({ page, baseURL }, info) => {
+    guardianId = parents[parents.length - (info.project.name === "phone" ? 1 : 2)];
+    await deleteSimulatorData(SEED.A, { guardianId, marker });
+    // A code as staff would show it, typed in lower case without dashes.
+    const code = generateLinkCode();
+    const { phone } = await createSimulatorLinkCode(SEED.A, { guardianId, codeHash: hashLinkCode(code) });
+    await signIn(page, baseURL, CENTER_A.label);
+    await page.goto(centerUrl(baseURL, CENTER_A.label, `${PATH}?guardian=${guardianId}`));
+
+    const state = page.getByTestId("sim-link-state");
+    await expect(state).toHaveAttribute("data-linked", "false");
+    await expectHydrated(page.getByRole("button", { name: "Gửi mã liên kết" }));
+
+    // Before the code: a message of an unmatched sender, which the link then names.
+    await page.getByLabel("Nội dung").fill(`Trước khi liên kết ${marker}`);
+    await send(page, "Gửi tin nhắn", "stored", false);
+
+    await page.getByLabel("Mã liên kết").fill(code.toLowerCase().replaceAll("-", ""));
+    await press(page, "Gửi mã liên kết", "linked");
+    await expect(state).toHaveAttribute("data-linked", "true");
+    const earlier = page.getByTestId("sim-message").filter({ hasText: `Trước khi liên kết ${marker}` });
+    await expect(earlier).toHaveAttribute("data-matched", "true");
+    await expect(earlier).toHaveAttribute("data-status", "needs_review");
+
+    // A code inside a sentence is an ordinary message, stored without it.
+    await page.getByLabel("Nội dung").fill(`Mã của tôi ${code} ${marker}`);
+    await send(page, "Gửi tin nhắn", "stored", true);
+    await expect(page.getByTestId("sim-message-content").filter({ hasText: `Mã của tôi *** ${marker}` })).toBeVisible();
+
+    await press(page, "Bỏ theo dõi", "updated");
+    await expect(state).toHaveAttribute("data-unfollowed", "true");
+    await press(page, "Theo dõi", "updated");
+    await expect(state).toHaveAttribute("data-unfollowed", "false");
+
+    await page.getByRole("button", { name: "Bỏ liên kết" }).click();
+    await expect(state).toHaveAttribute("data-linked", "false");
+
+    await page.getByLabel("Số điện thoại").fill(phone);
+    await press(page, "Chia sẻ số điện thoại", "linked");
+    await expect(state).toHaveAttribute("data-linked", "true");
+
+    // Nothing is wider than the screen (375 px on the phone project).
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
   test("its actions refuse a session that is no longer the owner's", async ({ page, browser, baseURL }) => {

@@ -30,6 +30,17 @@ describe("Zalo link codes (ADR 0029 §2)", () => {
     }
   });
 
+  it("redacts a code inside a longer text in every form the parser accepts, and leaves other text alone", () => {
+    for (const form of ["LK-7K3M-9QWT-4HXP", "lk-7k3m-9qwt-4hxp", "LK7K3M9QWT4HXP", "lk 7k3m 9qwt 4hxp", "Lk - 7K3M\n9QWT--4HXP"]) {
+      expect(parseLinkCode(form), form).toBe("LK-7K3M-9QWT-4HXP");
+      expect(redactLinkCodes(`Mã của tôi là ${form}, cảm ơn`), form).toBe("Mã của tôi là ***, cảm ơn");
+      expect(redactLinkCodes(form), form).toBe("***");
+    }
+    for (const t of ["Con xin nghỉ học hôm nay", "LK-7K3M-9QWT", "talk 7k3m 9qwt 4hxp", "lk7k3m9qwt4hxpabc", "https://example.invalid/lk"]) {
+      expect(redactLinkCodes(t), t).toBe(t);
+    }
+  });
+
   it("hashes the canonical form, and builds and redacts the address", () => {
     const code = generateLinkCode();
     expect(hashLinkCode(parseLinkCode(code.toLowerCase())!)).toBe(hashLinkCode(code));

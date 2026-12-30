@@ -36,6 +36,12 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ FEATURE_ZALO_LINKING: "yes" })).toThrow();
   });
 
+  it("takes a shared phone number as proven only with ZALO_SHARED_PHONE_PROVEN=on", () => {
+    expect(parseEnv({}).ZALO_SHARED_PHONE_PROVEN).toBe("off");
+    expect(parseEnv({ ZALO_SHARED_PHONE_PROVEN: "on" }).ZALO_SHARED_PHONE_PROVEN).toBe("on");
+    expect(() => parseEnv({ ZALO_SHARED_PHONE_PROVEN: "yes" })).toThrow();
+  });
+
   it("switches the student fields (#172) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_STUDENT_FIELDS).toBe("off");
     expect(parseEnv({ FEATURE_STUDENT_FIELDS: "on" }).FEATURE_STUDENT_FIELDS).toBe("on");
