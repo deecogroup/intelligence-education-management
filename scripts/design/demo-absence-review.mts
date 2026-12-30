@@ -62,7 +62,7 @@ try {
         );
         const [g] = await query<{ id: string }>(
           tx,
-          sql`insert into guardian (tenant_id, full_name, phone) values (${tenant.id}, ${`Phụ huynh bé ${name} (Mẫu)`}, ${`000013400${i + 1}`}) returning id`,
+          sql`insert into guardian (tenant_id, full_name, phone) values (${tenant.id}, ${`Phụ huynh bé ${name} (Mẫu)`}, ${`010013400${i + 1}`}) returning id`,
         );
         await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship) values (${tenant.id}, ${s.id}, ${g.id}, 'mother')`);
         const [e] = await query<{ id: string }>(

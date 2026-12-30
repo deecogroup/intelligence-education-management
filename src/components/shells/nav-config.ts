@@ -86,10 +86,10 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // Lead pipeline (issue #108): the student-records roles; HR and teachers never see it.
     { segment: "leads", labelKey: "leads", icon: UserPlusIcon, requires: { action: "read", resource: "leads" } },
     { segment: "students", labelKey: "students", icon: UsersIcon },
-    // Review queue of parents' absence messages (issue #134): behind FEATURE_ABSENCE_MESSAGES (the layout hides it while off).
-    { segment: "absences/review", labelKey: "absenceReview", icon: MessageCircleQuestionIcon, requires: { action: "read", resource: "absence_reviews" } },
     // Import wizard (issue #646): one entry, placed by role (under Students, under Teachers or next to Tuition); the layout shows only the one that applies, and none while FEATURE_IMPORT_WIZARD is off.
     { segment: "students/import", labelKey: "import", icon: FileUpIcon },
+    // Review queue of parents' absence messages (issue #134): behind FEATURE_ABSENCE_MESSAGES (the layout hides it while off).
+    { segment: "absences/review", labelKey: "absenceReview", icon: MessageCircleQuestionIcon, requires: { action: "read", resource: "absence_reviews" } },
     { segment: "enrolments", labelKey: "enrolments", icon: ClipboardListIcon },
     // Renewal list (issue #127): owner, branch managers, sales and the accountant; HR and teachers never see it.
     { segment: "renewals", labelKey: "renewals", icon: RefreshCwIcon, requires: { action: "read", resource: "renewals" } },

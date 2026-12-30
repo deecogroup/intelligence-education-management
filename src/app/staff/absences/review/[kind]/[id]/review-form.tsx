@@ -121,7 +121,7 @@ export function ReviewForm({
   if (done) {
     return (
       <Card data-testid="review-done">
-        <CardContent className="flex flex-col gap-2 pt-6 text-sm" role="status">
+        <CardContent className="flex flex-col gap-2 pt-4 text-sm md:pt-6" role="status">
           <p className="font-medium">{done.alreadyRecorded ? t("done.already") : t("done.recorded", { count: done.lessonCount })}</p>
           <p>
             {!done.consent
