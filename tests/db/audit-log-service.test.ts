@@ -2,8 +2,9 @@
 // reads it (403 from the service before any query for every other role), newest first, filters
 // (user, action, local-day range, branch), keyset paging, platform and system actors, and the
 // `audit_log.viewed` entry with the filters used. Every case runs in one transaction that is
-// rolled back, so no entry stays.
+// rolled back, so no entry stays; the one platform entry is a fixture, removed at the end.
 import { sql } from "drizzle-orm";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
 import type { RequestContext } from "@/db/context";
@@ -23,19 +24,35 @@ function staff(role: StaffRole): PermissionContext & RequestContext {
   const u = userOf(role);
   return { tenantId: A.id, userId: u.id, role, branchIds: role === "owner" ? [B1, B2] : u.branchIds };
 }
-// withTenant() refuses platform contexts until the platform-admin issue (ADR 0006 §5), so the platform
-// actor is simulated: a system context whose transaction-local actor type is switched to `platform`.
-const system: RequestContext = { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: [B1, B2] };
-async function asPlatform(tx: Tx, as: (c: RequestContext) => Promise<void>) {
-  await as(system);
-  await tx.execute(sql`select set_config('app.actor_type', 'platform', true)`);
+
+/**
+ * Replaces the platform support entry: no login may insert one (0185, ADR 0027), so the owner role writes it
+ * with forced row security lifted for that transaction. A minute ahead, so it is newer than the cases' entries.
+ */
+async function platformEntry(insert: boolean) {
+  const pg = postgres(process.env.DATABASE_OWNER_URL!, { max: 1, onnotice: () => {} });
+  try {
+    await pg.begin(async (q) => {
+      await q`alter table audit_log no force row level security`;
+      await q`delete from audit_log where tenant_id = ${A.id} and entity_id = 'c1800002'`;
+      if (insert) {
+        await q`insert into audit_log (tenant_id, branch_id, actor_type, action, entity_type, entity_id, occurred_at)
+                values (${A.id}, ${B1}, 'platform', 'room.updated', 'room', 'c1800002', now() + interval '1 minute')`;
+      }
+      await q`alter table audit_log force row level security`;
+    });
+  } finally {
+    await pg.end({ timeout: 5 });
+  }
 }
 
 let app: { db: Db; close: () => Promise<void> };
-beforeAll(() => {
+beforeAll(async () => {
   app = createDb(process.env.DATABASE_URL!, { max: 1 });
+  await platformEntry(true);
 });
 afterAll(async () => {
+  await platformEntry(false);
   await app?.close();
 });
 
@@ -63,13 +80,10 @@ const FILTERS = (over: Partial<AuditLogFilters> = {}): AuditLogFilters => ({
   ...over,
 });
 
-/** Fake entries: the owner changes a fee (tuition), then platform support edits a room at branch 1. */
+/** A fake entry: the owner changes a fee (tuition). platformEntry() is the newer one: a room at branch 1. */
 async function seedEntries(tx: Tx, as: (c: RequestContext) => Promise<void>) {
   await as(staff("owner"));
   await writeAudit(tx, { action: "course.fee_changed", entityType: "course", entityId: "c1800001", branchId: null, metadata: { oldFeeVnd: 1_000_000, newFeeVnd: 1_200_000 } });
-  await asPlatform(tx, as);
-  await writeAudit(tx, { action: "room.updated", entityType: "room", entityId: "c1800002", branchId: B1 });
-  await as(staff("owner"));
 }
 
 describe("audit log viewer service", () => {

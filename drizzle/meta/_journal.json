@@ -1051,6 +1051,13 @@
       "when": 1799680000000,
       "tag": "0184_reserve_mail_subdomain",
       "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1799760000000,
+      "tag": "0185_platform_actor_closed",
+      "breakpoints": true
     }
   ]
 }
