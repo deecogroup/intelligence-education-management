@@ -76,10 +76,12 @@ type ScheduleTextProblem = "empty" | "noDay" | "noTime" | "noEndTime" | "dayRang
 
 - Days: `T2`..`T7`, `Thứ 2`..`Thứ 7`, `Thứ hai`..`Thứ bảy`, `CN`, `Chủ nhật` (T2 = Monday = weekday 1, CN = 7).
   Separators `,` `/` `&` `+` or a space. Compact `T2,4,6` and `T246` are lists too.
-- **A dash between two days is refused (`dayRange`):** `T2-T4`, `T2 - T6`, `T2-T4-T6`, `T2 đến T6`, `T2 -> T6`. It could
-  be a list (Monday and Wednesday) or a range (Monday to Wednesday) and we do not know which (defaults row 421, open),
-  so staff type the weekly slots in the check step. Interim behaviour until the owner answers. Unambiguous forms work:
-  `T2,4,6`, `T246`, `T2, T4 18:00-19:30`, `T2 18:00-19:30; T4 18:00-19:30`. A time range `18:00-19:30` is unaffected.
+- **A dash between two days is a range** (owner decision 2026-12-30, defaults row 421): first to last day inclusive.
+  `T2-T6`, `T2 - T6`, `Thứ hai - Thứ sáu`, `T2 đến T6`, `T2 -> T6` = Monday to Friday; `T2-T4` and `T2-4` = Monday,
+  Tuesday, Wednesday. Ranges mix with lists: `T2-T4, T7`, `T2-T4 18:00-19:30; T7 18:00-19:30`. Refused as `dayRange`
+  (unclear, never guessed): descending or wrapping (`T6-T2`, `T7-T2`, `CN-T2`), single-day (`T4-T4`), chained
+  (`T2-T4-T6`) and a compact list at an end (`T246-T7`); staff type the weekly slots in the check step. Compact `T2,4,6`
+  and `T246` stay lists. A time range `18:00-19:30` is unaffected.
 - Times: `18:00`, `18h`, `18h30`, `18.30`; start and end are both required.
 - The start and end time stand together, joined by `-` or `đến`, with the days on one side of them. `T2 18:00, T4 19:30`
   is two start times and is flagged, not read as one lesson time.

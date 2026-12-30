@@ -524,7 +524,9 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `previousPeriod` | Kỳ trước | | Same number of months immediately before the selected range (cùng số tháng ngay trước khoảng đã chọn). |
 | `reportOverview` | Tổng quan | | Figure cards at the top of a report (chart-first pattern, `docs/specs/reports.md`). |
 | `reportTrend` | Diễn biến theo tháng | | Title of the monthly trend chart. |
-| `branchComparison` | So sánh chi nhánh | | Title of the branch comparison chart; shown only to users with more than one branch. |
+| `branchComparison` | So sánh chi nhánh | | Title of the branch comparison chart; the "So sánh" tab is shown to everyone who reads the finance figures, and someone with one branch sees it for courses and levels only (#505, defaults row 463). |
+| `courseLevelComparison` | So sánh khóa học / So sánh trình độ | | The same page by course or by level (#505): switch "Chi nhánh / Khóa học / Trình độ", four figures only (revenue earned, students studying, new students, students who left). |
+| `noLevelSet` | Chưa đặt trình độ | | The row of courses without a level in the level comparison; never marked best or worst (#505, defaults row 462). |
 | `provisional` | Tạm tính | | Label on figures that include drafts or an unfinished month, always with a pattern, never colour alone. Statements keep "Bản nháp". Confirmed by `ux-content`. |
 | `commissionUnfiled` | Chưa vào bảng | Chưa lập bảng, Chưa chốt | A commission line earned but not yet on any commission statement. Always provisional: legend and accessible name say "Tạm tính (chưa vào bảng)"; the short form appears only on chart labels with the dotted pattern. Counted in the month it arose, never added to approved totals. |
 | `payrollTotalPeriod` | Tổng lương kỳ | | Tile of the payroll dashboard (#390): approved plus draft pay of the period; "Tạm tính" while a draft or an unpriced session is in it. |

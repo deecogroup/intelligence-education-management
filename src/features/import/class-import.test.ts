@@ -53,7 +53,7 @@ const NEW = "MN-01,Mầm non 1,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,0
 
 describe("class import: check", () => {
   it("plans a class with its students, flags an unreadable schedule, and counts", async () => {
-    const { jobId, summary } = await upload(ctx(), [NEW, ",,,,,,,,HV2", "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T2 đến T6 17:00,,"]);
+    const { jobId, summary } = await upload(ctx(), [NEW, ",,,,,,,,HV2", "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T6-T2 17:00-18:00,,"]);
     const rows = await rowsOf(jobId);
     expect(rows[2]).toMatchObject({ result: "ready", action: "create", classCode: "MN-01", classPlan: { code: "MN-01", maxStudents: 3, priorSessionCount: 0, scheduleLater: false }, roster: { studentCode: "HV1" } });
     expect(rows[3]).toMatchObject({ result: "ready", action: "create", roster: { studentCode: "HV2", classCode: "MN-01" } });
@@ -90,7 +90,7 @@ describe("class import: check", () => {
   });
 
   it("keeps staff's corrections across a new check, and only the first row of a class takes them", async () => {
-    const { jobId } = await upload(ctx(), [NEW, ",,,,,,,,HV2", "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T2 đến T6 17:00,,"]);
+    const { jobId } = await upload(ctx(), [NEW, ",,,,,,,,HV2", "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T6-T2 17:00-18:00,,"]);
     const slots = [{ weekday: 2, startTime: "17:00", endTime: "18:30" }];
     // Not the first row of a class: refused. A candidate that is not one of the row's: refused.
     expect(await chooseRowAction(deps, ctx(), { jobId, rowNumber: 3, action: "create", corrections: { slots } })).toMatchObject({ ok: false, status: 422, reason: "corrections" });
@@ -214,7 +214,7 @@ describe("class import: commit and undo", () => {
 
   it("a new check keeps a skipped row skipped and an answered clash question answered", async () => {
     repo.clashFindings = [finding({ teacher: "2026-12-07" })];
-    const { jobId } = await upload(ctx(), [NEW, "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T2 đến T6 17:00,,"]);
+    const { jobId } = await upload(ctx(), [NEW, "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T6-T2 17:00-18:00,,"]);
     expect((await rowsOf(jobId))[2]).toMatchObject({ action: null });
     await chooseRowAction(deps, ctx(), { jobId, rowNumber: 2, action: "create" });
     await chooseRowAction(deps, ctx(), { jobId, rowNumber: 3, action: "skip" });
@@ -225,7 +225,7 @@ describe("class import: commit and undo", () => {
   });
 
   it("will not save while a row is unanswered, or a student's class was skipped", async () => {
-    const { jobId } = await upload(ctx(), [NEW, ",,,,,,,,HV2", "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T2 đến T6 17:00,,"]);
+    const { jobId } = await upload(ctx(), [NEW, ",,,,,,,,HV2", "NEW-02,Lớp hai,tieng anh mam non 1,Giáo viên Bốn,Phòng A1,14/12/2026,T6-T2 17:00-18:00,,"]);
     expect(await commitImport(deps, ctx(), { jobId }, labels)).toMatchObject({ ok: false, status: 422, reason: "blocking" });
     await chooseRowAction(deps, ctx(), { jobId, rowNumber: 4, action: "skip" });
     // Only the student's row of a class that is skipped on its own: the student has no class to join.
