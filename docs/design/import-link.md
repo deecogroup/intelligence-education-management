@@ -2,7 +2,7 @@
 
 Status: approved by the owner (2026-12-30) and built in the real app (#646): one nav entry placed by role (`src/features/import/link.ts`, `nav-config.ts`), a button on the Học viên, Lớp học, Phòng học and Giáo viên lists, and `?kind=` on the wizard. Real screens: `docs/design/previews/646-link/`. The demo pages (`/design/646/`) stay.
 
-Difference from the demo: the demo menus are shortened. In the real app HR (and teachers) still see "Học viên", which opens a "no access" page, because that menu item has no permission gate. This was so before #646 and does not change where the import entry sits.
+Difference from the demo: the demo menus are shortened. In the real app a menu item shows only to roles that may open its page (#658), so HR no longer sees "Học viên" (it opened a "no access" page before). This does not change where the import entry sits.
 
 Before #646 nothing in the app linked to the import wizard (`/staff/students/import`). The approved proposal:
 
