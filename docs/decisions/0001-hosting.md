@@ -35,3 +35,9 @@ Staging is built first on **Microsoft Azure, Malaysia West (Kuala Lumpur)**. Thi
 ## Log
 
 - Staging on Azure Malaysia West chosen as starting point by the owner.
+- 2026-12-30: `scripts/db/bootstrap.sql` must run as a PostgreSQL superuser. It already did: on a local
+  PostgreSQL 16 the earlier script stops for a non-superuser at its first `ALTER ROLE`. Since ADR 0027
+  (#185) it also takes large-object functions away from `PUBLIC`, which only a superuser can do.
+  Managed Postgres services, Azure Flexible Server among them, usually give no superuser (not verified
+  on any provider). Before staging, the script needs a way to run there, and ADR 0027 §6 needs an
+  amendment if the revoke is impossible.
