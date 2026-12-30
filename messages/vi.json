@@ -3652,6 +3652,17 @@
       "self": "Học phí, các đợt đóng và phiếu thu của bạn sẽ hiện ở đây sau khi trung tâm ghi danh. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
     }
   },
+  "absenceReply": {
+    "missing": {
+      "student": "học viên",
+      "dates": "ngày nghỉ",
+      "reason": "lý do"
+    },
+    "buttons": {
+      "date": "Nghỉ {date}",
+      "form": "Mở đơn báo vắng"
+    }
+  },
   "portalAbsence": {
     "metaTitle": "Báo vắng",
     "title": "Báo vắng",

@@ -1,25 +1,16 @@
 // Absence reports from Zalo messages (issue #136, migration 0187, ADR 0030) as the APP role: the parent's children,
 // recording a report with its confirmation, the refusals, tenant isolation, who a question and a confirmation go to,
 // when they are no longer due, and the rollback. Every case is rolled back.
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import { anonymousContext, type RequestContext } from "@/db/context";
-import { STAFF_ROLES, type StaffRole } from "@/db/schema";
+import { anonymousContext } from "@/db/context";
+import { STAFF_ROLES } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
-import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { A, B, addDays, family, rows, staff, system, type Family } from "./absence-family";
 import { REAPPLY_0187, ROLLBACK_0187 } from "./rollback-0187";
 
-const [A, B] = SEED_TENANTS;
-type SeedTenant = (typeof SEED_TENANTS)[number];
-const system = (t: SeedTenant = A): RequestContext => ({ actorType: "system", tenantId: t.id, userId: null, role: null, branchIds: t.branches.map((b) => b.id) });
-const staff = (role: StaffRole): RequestContext => ({
-  tenantId: A.id,
-  userId: A.users.find((u) => u.role === role)!.id,
-  role,
-  branchIds: A.branches.map((b) => b.id),
-});
 const MADE_UP = "00000000-0000-4000-8000-0000000f0187";
 
 let app: { db: Db; close: () => Promise<void> };
@@ -33,9 +24,6 @@ afterAll(async () => {
   await owner?.close();
 });
 
-async function rows<T>(tx: Tx, q: ReturnType<typeof sql>): Promise<T[]> {
-  return (await tx.execute(q)) as unknown as T[];
-}
 class Rollback extends Error {}
 async function scenario(fn: (tx: Tx) => Promise<void>, db: Db = app.db): Promise<void> {
   await db
@@ -56,60 +44,6 @@ async function attempt(tx: Tx, q: ReturnType<typeof sql>): Promise<[string, stri
     const c = (e as { cause?: { code?: string; constraint_name?: string } }).cause;
     return [String(c?.code), c?.constraint_name];
   }
-}
-
-type Family = {
-  /** The parent who writes, and the other parent of `an`. */
-  guardian: string;
-  other: string;
-  /** Enrolled, on the class roster; and a sibling who left the center. */
-  an: string;
-  left: string;
-  /** A classmate of another family. */
-  stranger: string;
-  branch: string;
-  classId: string;
-  today: string;
-  sToday: string;
-  s1: string;
-  s3: string;
-  roster: string;
-};
-const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-let no = 0;
-
-/** A family with sessions today (begun), in 1 and in 3 days. Leaves the system context. */
-async function family(tx: Tx): Promise<Family> {
-  await setRequestContext(tx, staff("owner"));
-  const id = async (q: ReturnType<typeof sql>) => (await rows<{ id: string }>(tx, q))[0].id;
-  const [{ today, tz }] = await rows<{ today: string; tz: string }>(tx, sql`select (now() at time zone time_zone)::date::text as today, time_zone as tz from tenant`);
-  const course = A.records.courses[0].id;
-  const [{ branch }] = await rows<{ branch: string }>(tx, sql`select branch_id as branch from course_branch where course_id = ${course} order by 1 limit 1`);
-  const tag = `AC-${++no}-${randomUUID().slice(0, 6)}`;
-  const classId = await id(sql`insert into class (tenant_id, branch_id, course_id, code, name, start_date, max_students, status)
-                               values (${A.id}, ${branch}, ${course}, ${tag}, ${`Lớp ${tag} (Mẫu)`}, '2020-01-01', 12, 'open') returning id`);
-  const student = (name: string, status: string) =>
-    id(sql`insert into student (tenant_id, branch_id, student_code, status, full_name, leaving_reason)
-           values (${A.id}, ${branch}, ${`AC-${randomUUID().slice(0, 8)}`}, ${status}, ${name}, ${status === "left" ? "other" : null}) returning id`);
-  const [an, left, stranger] = [await student("Nguyễn Văn An (Mẫu)", "enrolled"), await student("Nguyễn Thị Bình (Mẫu)", "left"), await student("Lê Văn Cường (Mẫu)", "enrolled")];
-  let roster = "";
-  for (const s of [stranger, an]) {
-    const e = await id(sql`insert into enrolment (tenant_id, branch_id, student_id, course_id, start_date) values (${A.id}, ${branch}, ${s}, ${course}, '2020-01-01') returning id`);
-    roster = await id(sql`insert into class_enrolment (tenant_id, branch_id, class_id, enrolment_id, student_id, joined_on) values (${A.id}, ${branch}, ${classId}, ${e}, ${s}, '2020-01-01') returning id`);
-  }
-  const parent = () => id(sql`insert into guardian (tenant_id, full_name, phone) values (${A.id}, 'Phụ huynh (Mẫu)', ${`0000${randomInt(100_000, 999_999)}`}) returning id`);
-  const [guardian, other] = [await parent(), await parent()];
-  for (const [s, g] of [[an, guardian], [an, other], [left, guardian]]) {
-    await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship) values (${A.id}, ${s}, ${g}, 'mother')`);
-  }
-  const session = (seq: number, starts: ReturnType<typeof sql>) =>
-    id(sql`insert into class_session (tenant_id, branch_id, class_id, sequence_no, starts_at, ends_at, status)
-           select ${A.id}, ${branch}, ${classId}, ${seq}, x.at, x.at + interval '90 minutes', 'scheduled' from (select ${starts} as at) x returning id`);
-  const at10 = (n: number) => sql`(${addDays(today, n)}::date + time '10:00') at time zone ${tz}`;
-  const sToday = await session(1, sql`greatest((${today}::date + time '00:00') at time zone ${tz}, now() - interval '1 minute')`);
-  const [s1, s3] = [await session(2, at10(1)), await session(3, at10(3))];
-  await setRequestContext(tx, system());
-  return { guardian, other, an, left, stranger, branch, classId, today, sToday, s1, s3, roster };
 }
 
 async function conversation(tx: Tx, guardian: string, state = "collecting", student: string | null = null): Promise<string> {
@@ -167,7 +101,7 @@ describe("app_absence_candidates (0187)", () => {
     scenario(async (tx) => {
       const f = await family(tx);
       const conv = await conversation(tx, f.guardian);
-      for (const c of [...STAFF_ROLES.map(staff), anonymousContext(A.id)]) {
+      for (const c of [...STAFF_ROLES.map((r) => staff(r)), anonymousContext(A.id)]) {
         await setRequestContext(tx, c);
         const who = c.role ?? "anonymous";
         expect((await attempt(tx, sql`select * from app_absence_candidates(${f.guardian})`))?.[0], who).toBe("42501");

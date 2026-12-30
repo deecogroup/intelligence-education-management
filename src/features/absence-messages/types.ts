@@ -3,7 +3,7 @@
 import type { AbsenceReviewReason, Tx } from "@/db";
 import type { AbsenceAiProvider, AbsenceField } from "@/lib/ai/absence/types";
 import type { ReasonChoice } from "@/features/portal-absence/schema";
-import type { JobSender } from "@/lib/messaging/queue/jobs";
+import type { InboundJobSender, JobSender } from "@/lib/messaging/queue/jobs";
 
 /** Questions a conversation may have at most, whatever the center's setting (AC3). */
 export const ABSENCE_MAX_FOLLOW_UPS = 2;
@@ -72,7 +72,7 @@ export type ProcessOutcome =
 export type ProcessDeps = {
   /** null: no provider configured (production today); free text goes to staff unread. */
   ai: AbsenceAiProvider | null;
-  jobs: JobSender;
+  jobs: JobSender & InboundJobSender;
   now?: () => Date;
   /** Tests only. */
   db?: Parameters<typeof import("@/db").withSystemActor>[2];
