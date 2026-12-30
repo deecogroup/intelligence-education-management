@@ -305,11 +305,16 @@ test("families linked to Zalo: one tile and one bar block as of today, the same 
   for (const id of ["all", B1.id, B2.id]) await expect(page.getByTestId(`teaching-bar-zaloLinked-${id}-value`)).toHaveText(/^(\d[\d.]*\/\d[\d.]* · \d+,\d %|–)$/);
   await noOverflow(page);
   await shot(page, info, "owner-teaching-overview-zalo");
-  const sub = await page.getByTestId("teaching-kpi-zaloLinked-sub").innerText();
   const last = new Date(`${CURRENT}-01T00:00:00Z`);
   last.setUTCMonth(last.getUTCMonth() - 1);
-  await page.goto(url(baseURL, `?month=${last.toISOString().slice(0, 7)}`));
-  await expect(page.getByTestId("teaching-kpi-zaloLinked-sub")).toHaveText(sub);
+  // Other specs add, merge and link students of center A at the same time, which may change the counts between the two loads:
+  // both months are loaded again together. A figure that really follows the chosen month differs in every attempt.
+  await expect(async () => {
+    await page.goto(url(baseURL));
+    const sub = await page.getByTestId("teaching-kpi-zaloLinked-sub").innerText();
+    await page.goto(url(baseURL, `?month=${last.toISOString().slice(0, 7)}`));
+    await expect(page.getByTestId("teaching-kpi-zaloLinked-sub")).toHaveText(sub, { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/overview/compare?month=${CURRENT}&figure=zaloLinked`));
   await expect(page.getByTestId("compare-ranking")).toContainText("Gia đình đã liên kết Zalo (đến hôm nay)");
   await expect(page.locator('#compare-filters-extra option[value="zaloLinked"]')).toHaveCount(1);
