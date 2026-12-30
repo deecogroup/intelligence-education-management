@@ -4965,3 +4965,35 @@ export async function deleteSimulatorData(t: SeedCenter, input: { guardianId?: s
     await q`delete from audit_log where tenant_id = ${t.id} and action = 'guardian.channel_linked' and entity_id = ${input.guardianId ?? ""}`;
   });
 }
+
+/** An incoming message linked to no parent (#135), with a made-up sender. Returns its id. */
+export async function addUnmatchedMessage(
+  t: SeedCenter,
+  input: { body: string | null; payload?: Record<string, string>; receivedAt: string },
+): Promise<string> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to add an incoming message (see .env.example)");
+  const external = `e2e-${randomUUID()}`;
+  let id = "";
+  await withRlsLifted(ownerUrl, ["inbound_message"], async (q) => {
+    const [row] = await q`insert into inbound_message (tenant_id, channel, external_id, sender_zalo_user_id, body, payload, received_at, status)
+      values (${t.id}, 'zalo', ${external}, ${`sim-${external}`}, ${input.body}, ${input.payload ? q.json(input.payload) : null}, ${input.receivedAt}, 'needs_review')
+      returning id`;
+    id = row.id as string;
+  });
+  return id;
+}
+
+/** Removes the messages of addUnmatchedMessage and the audit entries of the list screen (they block a rollback of 0186). */
+export async function deleteUnmatchedMessages(t: SeedCenter, input: { marker: string; ids: string[] }): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the incoming messages (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log", "inbound_message"], async (q) => {
+    for (const id of input.ids) {
+      await q`delete from audit_log where tenant_id = ${t.id} and action = 'inbound_message.reviewed' and entity_id = ${id}`;
+      await q`delete from inbound_message where tenant_id = ${t.id} and id = ${id}`;
+    }
+    await q`delete from inbound_message where tenant_id = ${t.id} and body like ${`%${input.marker}%`}`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action = 'inbound_message.list_viewed'`;
+  });
+}

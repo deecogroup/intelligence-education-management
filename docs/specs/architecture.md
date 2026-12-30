@@ -8376,6 +8376,9 @@ Defaults rows 52, 470-472. `inbound_message` and its policies (`0063`) are uncha
   `guardian.channel_linked` (`channel`; entity `guardian`).
 - Seed: the sender of the first seeded message is linked; the second is unknown.
 
+Staff screen: `/staff/messages/unmatched` (`src/features/unmatched-messages/`, resource `unmatched_messages`, owner
+only): messages with no matched parent, newest first, 50 a page; "Đã xử lý" sets `dismissed`. The sender id is never read.
+
 **Contract for the builder (#135).** Application code imports the first from `@/db`; the rest is in
 `src/lib/messaging/inbound/`.
 
