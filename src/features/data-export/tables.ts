@@ -156,6 +156,10 @@ export const DATA_EXPORT_TABLES = {
   student_guardian: exportAll,
   student_leaving: { kind: "export", omit: ["seq"] }, // seq: write-order counter for tie-breaks, not business data
   substitution: exportAll,
+  // #185 (0194): the owner's record of support visits. The admin session id is not granted to the app role.
+  support_access: exportAll,
+  // Machinery behind the `support.viewed` audit entries, which are exported.
+  support_view: { kind: "exclude", reason: "internal" },
   syllabus: exportAll,
   syllabus_lesson: exportAll,
   teacher: exportAll,

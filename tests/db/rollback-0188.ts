@@ -2,7 +2,7 @@
  * Rolling back an older migration inside a test: 0188 (absence conversations, #136) is journal idx 153, after
  * 0187_zalo_linking. 0190 (#653; tests/db/rollback-0190.ts) is newer: ROLLBACK_0188 runs ROLLBACK_0190 first and
  * REAPPLY_0188 re-applies it last. ROLLBACK_0187 (tests/db/rollback-0187.ts) runs ROLLBACK_0188 first.
- * Deferred constraint checks run first (in ROLLBACK_0193): the down script alters message, inbound_message and absence_conversation.
+ * Deferred constraint checks run first (in ROLLBACK_0194): the down script alters message, inbound_message and absence_conversation.
  * Nothing to clear: the seed writes no message of the new type and no conversation waiting for an answer.
  */
 import { readFileSync } from "node:fs";

@@ -93,7 +93,8 @@ async function fixture(tx: Tx) {
   await pay(tx, e1, 3_000_001, `${FROM}-20T09:00:00+07:00`);
   await pay(tx, e1, 2_000_002, `${MID}-10T09:00:00+07:00`);
   await pay(tx, e2, 4_000_004, `${MID}-12T09:00:00+07:00`);
-  await pay(tx, e2, 1_000_005, `${MONTH}-02T09:00:00+07:00`);
+  // The 2nd of this month, or now while that is still ahead: the database refuses a future payment.
+  await pay(tx, e2, 1_000_005, new Date(Math.min(Date.parse(`${MONTH}-02T09:00:00+07:00`), Date.now())).toISOString());
   await setSetting(tx, "refunds.approval_required", false);
   await tx.execute(sql`select * from app_request_refund(${e1}::uuid, 700001::bigint, 0::bigint, null::integer, false, ${MID + "-20"}::date, 'Gia đình đổi lịch (mẫu)', 'cash', ${MID + "-21T10:00:00+07:00"}::timestamptz, ${randomUUID()}::uuid)`);
   return { e1, e2 };

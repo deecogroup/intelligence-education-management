@@ -9338,7 +9338,16 @@
       "absence_review_list_viewed": "Xem danh sách báo vắng cần xử lý",
       "absence_review_viewed": "Xem tin nhắn báo vắng cần xử lý",
       "absence_review_dismissed": "Bỏ qua báo vắng cần xử lý",
-      "message_channel_account_changed": "Đổi Zalo OA của trung tâm"
+      "message_channel_account_changed": "Đổi Zalo OA của trung tâm",
+      "support_requested": "Gửi yêu cầu truy cập hỗ trợ",
+      "support_withdrawn": "Rút yêu cầu truy cập hỗ trợ",
+      "support_approved": "Duyệt yêu cầu truy cập hỗ trợ",
+      "support_declined": "Từ chối yêu cầu truy cập hỗ trợ",
+      "support_approval_cancelled": "Hủy duyệt yêu cầu truy cập hỗ trợ",
+      "support_opened": "Mở phiên hỗ trợ",
+      "support_viewed": "Xem màn hình trong phiên hỗ trợ",
+      "support_refused": "Bị từ chối khi xem trong phiên hỗ trợ",
+      "support_ended": "Kết thúc phiên hỗ trợ"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -9395,7 +9404,8 @@
       "discount_request": "Đề xuất giảm giá",
       "custom_field_definition": "Thông tin thêm của học viên",
       "inbound_message": "Tin nhắn phụ huynh gửi đến",
-      "absence_conversation": "Trao đổi báo vắng với phụ huynh"
+      "absence_conversation": "Trao đổi báo vắng với phụ huynh",
+      "support_access": "Truy cập hỗ trợ"
     }
   },
   "assessments": {

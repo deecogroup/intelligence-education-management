@@ -88,6 +88,8 @@ describe("the owner reads every entry of the tenant (no new policy needed)", () 
       if (!byFamily.has(family)) byFamily.set(family, action as AuditAction);
     }
     expect([...byFamily.keys()].sort()).toEqual([...AUDIT_RESTRICTED_CATEGORIES].sort());
+    // The app's login cannot write support entries (0194); who reads them: tests/db/support-access.test.ts.
+    byFamily.delete("support");
     const mark = crypto.randomUUID();
     const write = async (tx: Tx) => {
       for (const action of [...byFamily.values(), "audit_log.viewed" as const]) {
