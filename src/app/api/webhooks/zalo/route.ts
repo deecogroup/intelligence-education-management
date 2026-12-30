@@ -1,15 +1,28 @@
 // Incoming Zalo events (issue #135, ADR 0027): one address for every center, on the root domain only (proxy.ts).
 // No session and no Origin check: the signature protects it. Without ZALO_WEBHOOK_SECRET the address does not exist.
-// Logs hold the event name and outcome only: never the text, the sender, the Official Account id or an error
-// (a database error can carry the query's values).
+// Logs hold the event name and outcome only: never the text, the sender or the Official Account id. A database
+// error is reported without its message or stack, which can carry the query's values.
 import { createHash } from "node:crypto";
 import { resolveTenantByChannelAccount, TenantNotActiveError } from "@/db";
 import { env } from "@/lib/env";
 import { storeInboundMessage } from "@/lib/messaging/inbound/store";
 import { parseZaloEvent } from "@/lib/messaging/inbound/zalo-event";
 import { verifyZaloSignature, ZALO_SIGNATURE_HEADER } from "@/lib/messaging/inbound/zalo-signature";
+import { reportError } from "@/lib/observability/error-reporter";
+import { metrics } from "@/lib/observability/metrics";
 
 const MAX_BODY_BYTES = 64 * 1024;
+const ROUTE = "/api/webhooks/zalo";
+
+/**
+ * What the error reporter may see: the class, and through `cause` only the database code and names it allow-lists.
+ * The original stack is left out: it repeats the message, and a line of a parent's text can look like a frame.
+ */
+function withoutValues(error: unknown): Error {
+  const safe = new Error("zalo webhook failed", { cause: error });
+  if (error instanceof Error) safe.name = error.constructor.name;
+  return safe;
+}
 
 const answer = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -39,7 +52,8 @@ function signedParts(raw: unknown): { appId: unknown; timestamp: string | null }
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const { ZALO_WEBHOOK_SECRET: secret, ZALO_APP_ID: appId } = env();
+  const config = env();
+  const { ZALO_WEBHOOK_SECRET: secret, ZALO_APP_ID: appId } = config;
   if (!secret || !appId) return answer(404);
 
   const rawBody = await readBody(request);
@@ -70,8 +84,9 @@ export async function POST(request: Request): Promise<Response> {
   const { message } = parsed;
   const event = message.content.type === "text" ? "user_send_text" : message.content.event;
   const log = (outcome: string) => console.info(`zalo webhook: event=${event} outcome=${outcome}`);
+  let tenantId: string | null = null;
   try {
-    const tenantId = await resolveTenantByChannelAccount("zalo", parsed.accountId);
+    tenantId = await resolveTenantByChannelAccount("zalo", parsed.accountId);
     if (!tenantId) {
       log("no_center");
       return answer(200);
@@ -87,6 +102,9 @@ export async function POST(request: Request): Promise<Response> {
       return answer(200);
     }
     log("error");
+    metrics().countError(ROUTE, "route");
+    // Not awaited: a slow error sink must not delay the answer to Zalo.
+    void reportError(withoutValues(error), { source: "web", route: ROUTE, routeType: "route", method: "POST", tenantId: tenantId ?? undefined }, config);
     return answer(500);
   }
 }

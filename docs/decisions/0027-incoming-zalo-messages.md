@@ -86,7 +86,8 @@ A repeated delivery writes nothing. No network call and no job before the answer
 | Signed but not readable as an event | 400 |
 | Database error | 500, so Zalo sends it again |
 
-Logs hold the event name and outcome only: never the text, the sender or the OA id.
+Logs hold the event name and outcome only: never the text, the sender or the OA id. A database error also goes
+to the error reporter and the error counter, without its message or stack.
 
 A message without Zalo's message id gets `sha256:<hex of the raw body>` as its `external_id`.
 `received_at` is the event's own time, or now when that is missing or in the future.
@@ -109,7 +110,9 @@ or text. A message is never matched to a parent of another center. When #137 lin
 the parent on that sender's earlier unmatched messages.
 
 `guardian_channel_link` `(tenant_id, channel, external_user_id) -> guardian_id`: one Zalo user is one
-parent; a parent may have several. The `system` actor only: no staff role sees a Zalo id (#137 AC5).
+parent; a parent may have several. The table is for the `system` actor only (#137 AC5). That does not make
+Zalo ids invisible to staff: `inbound_message.sender_zalo_user_id` can be read at the database by the staff
+who may read the message (§9) and is in the owner's data export.
 Merging two parents moves the links to the kept one. #135 writes links only from the simulator. If a center
 connects a different OA, its links are useless because the ids belong to one OA (*unverified*): #137 must
 delete them then.
@@ -152,9 +155,19 @@ the page's own, never an OA id. Its sender ids start with `sim-`; real ones are 
 - A pressed button of type `oa.query.hide` or `oa.query.show` arrives as `user_send_text` with the
   button's payload as the text (at most 1000 characters).
 - `oa_send_*` events repeat what the OA itself sent. `follow` and `unfollow` belong to #137.
+- `app_id` arrives as a string. If Zalo sent a number, every event would currently answer 401 and nothing
+  would be stored. Check this before go-live.
 - Zalo expects 200 within about 2 seconds and repeats a delivery that failed.
 - Setting the address may need a proof of domain ownership and one test call that has to answer 200.
 - The OA may answer a person free of charge for a limited time after they wrote (ADR `0020` §6).
+
+**Also required before the webhook is switched on in production:**
+
+- The reverse proxy limits the body size and the request rate of this address. The app's 64 KiB limit is
+  the only one in the code.
+- A signed event has no maximum age, so an old one can be sent again. Today the repeat is not stored twice.
+  Once messages can be deleted (row 471), a replay would bring a deleted message back: decide a maximum age
+  before then.
 
 ### 9. Who sees messages, and audit
 

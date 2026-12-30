@@ -1,13 +1,14 @@
 -- Incoming Zalo messages: who a Zalo user is, and which center an Official Account is (issue #135; ADR 0027).
--- Journal idx 149 (`when` 1799760000000), tag 0185_inbound_zalo, after 0183_owner_weekly_summary (0184 is
--- taken by an open pull request; `when` 1799680000000 is left for it). inbound_message itself is 0063's, unchanged.
+-- Journal idx 150 (`when` 1799760000000), tag 0185_inbound_zalo, after 0184_reserve_mail_subdomain.
+-- inbound_message itself is 0063's, unchanged.
 --
 -- Generated part (drizzle-kit, from src/db/schema.ts):
 --   * guardian_channel_link: one row per person who uses the center's Zalo account and is a known
 --     parent. The webhook matches an incoming message with it; #137 writes it.
 --   * audit actions inbound_message.list_viewed, inbound_message.reviewed, guardian.channel_linked.
 -- Hand-written part:
---   * forced RLS and grants: the system actor only (no staff role sees a Zalo id, #137 AC5);
+--   * forced RLS and grants on guardian_channel_link: the system actor only (#137 AC5). This does not
+--     hide inbound_message.sender_zalo_user_id (0063's policies; also in the owner's export);
 --   * guardian_channel_link_merged_target (0159's rule: no row may name a merged parent) and
 --     guardian_channel_link_follow_merge: a merge moves the links to the kept parent;
 --   * app_tenant_for_channel_account(): the center of an Official Account id, before any tenant context.

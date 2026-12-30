@@ -9,6 +9,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import { setRequestContext } from "@/db/tenant";
 import { buildAbsenceQuickReply } from "@/lib/messaging/inbound/quick-reply";
 import { storeInboundMessage } from "@/lib/messaging/inbound/store";
+import { metrics } from "@/lib/observability/metrics";
 import { POST } from "@/app/api/webhooks/zalo/route";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 
@@ -22,7 +23,14 @@ vi.mock("@/db", async (importOriginal) => {
   return {
     ...actual,
     resolveTenantByChannelAccount: (...args: Parameters<typeof actual.resolveTenantByChannelAccount>) =>
-      config.databaseDown ? Promise.reject(new Error("fake outage with secret-looking values")) : actual.resolveTenantByChannelAccount(...args),
+      config.databaseDown
+        ? // Shaped like a driver error: the message holds the query's values, one of them looking like a stack frame.
+          Promise.reject(
+            new Error("Failed query: insert\nparams: fake-oa,secretive-text\n    at secretive-frame", {
+              cause: Object.assign(new Error("secretive-detail"), { code: "57P01" }),
+            }),
+          )
+        : actual.resolveTenantByChannelAccount(...args),
   };
 });
 
@@ -143,11 +151,17 @@ describe("POST /api/webhooks/zalo", () => {
     expect(await stored(B)).toEqual([]);
   });
 
-  it("answers 500 when the database fails, so Zalo sends it again", async () => {
+  it("answers 500 when the database fails, so Zalo sends it again, and reports the error without its values", async () => {
     config.databaseDown = true;
-    const error = vi.spyOn(console, "info").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const counted = vi.spyOn(metrics(), "countError");
     expect((await send(body())).status).toBe(500);
-    expect(error.mock.calls.flat().join(" ")).toBe("zalo webhook: event=user_send_text outcome=error");
+    expect(info.mock.calls.flat().join(" ")).toBe("zalo webhook: event=user_send_text outcome=error");
+    expect(counted).toHaveBeenCalledWith("/api/webhooks/zalo", "route");
+    const report = error.mock.calls.flat().join(" ");
+    expect(JSON.parse(report)).toMatchObject({ kind: "error", source: "web", route: "/api/webhooks/zalo", errorClass: "Error", code: "57P01" });
+    expect(report).not.toMatch(/secretive|fake-oa|params|Failed query|fake-zalo-user/);
   });
 
   it("never stores a center's message into, or matches it to, another center", async () => {
