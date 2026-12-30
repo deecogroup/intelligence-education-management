@@ -9,6 +9,7 @@ import { listNextLevelDue } from "@/features/next-level/service";
 import { waitingListsEnabled } from "@/features/waiting-list/flag";
 import { requireStaff } from "@/lib/auth";
 import { can, checkPageAccess, getBranchScope } from "@/lib/permissions";
+import { ImportLinkButton } from "../students/import/import-link-button";
 import { ClassesView } from "./classes-view";
 
 // Classes (issue #37). Office staff screen, desktop-first, usable at 375 px. Every staff role
@@ -55,7 +56,10 @@ async function ClassesPageContent({ searchParams }: Pick<PageProps<"/staff/class
   }));
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      {heading}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {heading}
+        <ImportLinkButton session={session} kind="classes" />
+      </div>
       <p className="text-sm text-muted-foreground">{t(session.role === "teacher" ? "introTeacher" : "intro")}</p>
       <ClassesView classes={classes} branches={branches} options={options} showBranch={scope.branchIds.length > 1} showReadOnly={session.role !== "teacher"} scheduleLaterEnabled={waitingListsEnabled()}
         nextLevel={

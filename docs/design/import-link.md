@@ -1,6 +1,6 @@
 # Where staff find "Nhập từ Excel" (#646)
 
-Status: proposal in the clickable demo (`/design/646/`), for the owner to OK. The real menu is not changed yet.
+Status: approved by the owner (2026-12-30) and built in the real app (#646): one nav entry placed by role (`src/features/import/link.ts`, `nav-config.ts`), a button on the Học viên, Lớp học, Phòng học and Giáo viên lists, and `?kind=` on the wizard. Real screens: `docs/design/previews/646-link/`. The demo pages (`/design/646/`) stay.
 
 Today nothing in the app links to the import wizard (`/staff/students/import`). Proposal:
 

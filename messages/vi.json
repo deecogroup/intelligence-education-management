@@ -76,6 +76,7 @@
         "businessOverview": "Hiệu quả kinh doanh",
         "leads": "Học viên tiềm năng",
         "students": "Học viên",
+        "import": "Nhập từ Excel",
         "enrolments": "Ghi danh",
         "courses": "Khóa học",
         "classes": "Lớp học",
@@ -366,6 +367,7 @@
   },
   "import": {
     "title": "Nhập dữ liệu từ file",
+    "open": "Nhập từ Excel",
     "steps": {
       "upload": "Bước 1: Tải file lên",
       "map": "Bước 2: Ghép cột",

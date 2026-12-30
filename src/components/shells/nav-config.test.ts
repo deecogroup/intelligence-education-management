@@ -16,6 +16,15 @@ describe("navigation config", () => {
     expect(NAV.portal.length).toBeLessThanOrEqual(BOTTOM_NAV_MAX);
   });
 
+  it("has the import entry at three places that open one page (#646)", () => {
+    const entries = NAV.staff.filter((i) => i.labelKey === "import");
+    expect(entries.map((i) => i.segment)).toEqual(["students/import", "teachers/import", "tuition/import"]);
+    for (const e of entries) expect(navHref("staff", e.target ?? e.segment)).toBe("/staff/students/import");
+    // The Students item does not light up on the wizard; the entry does.
+    expect(isActive("/staff/students/import", "staff", "students")).toBe(false);
+    expect(isActive("/staff/students/import", "staff", "students/import")).toBe(true);
+  });
+
   it("builds hrefs and active states", () => {
     expect(navHref("staff", "")).toBe("/staff");
     expect(navHref("teacher", "timetable")).toBe("/teacher/timetable");
