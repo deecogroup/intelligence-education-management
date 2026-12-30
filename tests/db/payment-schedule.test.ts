@@ -28,6 +28,7 @@ import {
 } from "@/modules/records/payments";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
+import { centerYear } from "./relative-dates";
 
 const [A, B] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -631,7 +632,7 @@ describe("concurrency (committed on an enrolment without a schedule, then remove
           await tx`delete from receipt where payment_id in ${tx(ids)}`;
           await tx`delete from payment where id in ${tx(ids)}`;
           await tx`update receipt_counter set next_number = next_number - ${ids.length}
-                   where tenant_id = ${A.id} and branch_id = ${B1} and year = ${new Date().getUTCFullYear()}`;
+                   where tenant_id = ${A.id} and branch_id = ${B1} and year = ${centerYear()}`;
         }
         await tx`delete from payment_schedule where enrolment_id = ${FREE.id}`;
         await tx.unsafe(`ALTER TABLE commission_accrual_job FORCE ROW LEVEL SECURITY;
