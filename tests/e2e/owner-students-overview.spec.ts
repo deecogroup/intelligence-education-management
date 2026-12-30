@@ -4,6 +4,7 @@ import { CENTER_A, centerUrl } from "./center-url";
 import { randomUUID } from "node:crypto";
 import { auditMarker, deleteStudentReportFixture, deniedEntriesTagged, insertStudentReportFixture, newEntries, SEED, seedUser } from "./db";
 import { signIn } from "./sign-in";
+import { expectHydrated } from "./hydrated";
 import { contentLoaded } from "./loaded";
 import { todayIn } from "../../src/lib/format/date";
 
@@ -68,12 +69,15 @@ test("section tabs: the money and the students section are linked and the curren
   await page.goto(url(baseURL));
   await expect(page.getByTestId("overview-tab-students")).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("overview-tab-money")).not.toHaveAttribute("aria-current", "page");
+  // A tab clicked while React is still taking the page over can be lost: wait for the link to be hydrated.
+  await expectHydrated(page.getByTestId("overview-tab-money"));
   // On a phone the strip scrolls itself to the current tab when the page hydrates (#643). A click during that move presses one
   // tab and releases on another place, so nothing opens: wait until the strip has settled.
   await expect(page.getByTestId("overview-tabs")).toHaveAttribute("data-revealed", "true");
   await page.getByTestId("overview-tab-money").click();
   await expect(page).toHaveURL(/\/staff\/overview\/money/);
   await expect(page.locator('[data-testid="overview-tab-money"][aria-current="page"]')).toHaveCount(1);
+  await expectHydrated(page.getByTestId("overview-tab-students").first());
   await page.getByTestId("overview-tab-students").first().click();
   await expect(page).toHaveURL(/\/staff\/overview\/students/);
 });

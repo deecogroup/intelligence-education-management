@@ -1292,7 +1292,7 @@ describe("inbound_message and absence_conversation (#115 AC4)", () => {
       out.extracted = f1 === "ok" ? "ok" : f1.constraint;
       const f2 = await attempt(tx, sql`update absence_conversation set student_id = ${stranger.id} where id = ${c.id}`);
       out.stranger = f2 === "ok" ? "ok" : f2.constraint;
-      await tx.execute(sql`update absence_conversation set student_id = ${child.student_id}, state = 'cancelled' where id = ${c.id}`);
+      await tx.execute(sql`update absence_conversation set student_id = ${child.student_id}, state = 'cancelled', review_note = 'Đã gọi điện (mẫu)' where id = ${c.id}`);
       out.after = await one(tx, sql`select state, resolved_by = ${userId("branch_manager")} as by_bm, closed_at is not null as closed from absence_conversation where id = ${c.id}`);
       await as(tx, ctx("accountant"));
       out.accountant = await changed(tx, sql`update absence_conversation set state = 'needs_review' returning 1`);

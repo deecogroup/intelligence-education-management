@@ -95,4 +95,9 @@ test("which child, a button, one confirmation and the absence on the student pag
   await expect(page.getByTestId("absence-item")).toHaveCount(1);
   await page.goto(centerUrl(baseURL, CENTER_A.label, `/staff/students/${sibling.id}/absences`));
   await expect(page.getByTestId("absence-item")).toHaveCount(0);
+
+  // The question can be switched off, not put on approval (#678).
+  await page.goto(centerUrl(baseURL, CENTER_A.label, "/staff/settings/messages/absence_follow_up"));
+  await expect(page.getByTestId("setting-enabled")).toBeVisible();
+  await expect(page.getByTestId("setting-mode")).toHaveCount(0);
 });

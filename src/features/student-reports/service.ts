@@ -405,11 +405,11 @@ export type ZaloLinkCoverage = {
 };
 
 /**
- * "Families linked to Zalo" (issue #514, defaults row 496), always as of now: this month's active students (the same
+ * "Families linked to Zalo" (issue #514, defaults row 502), always as of now: this month's active students (the same
  * `activeEnrolments` as consent coverage, so `active` equals its figure for the running month) and how many of them have at least
  * one parent linked to the center's Zalo account who has not unfollowed it. No earlier month: a link that ends is deleted, so the
  * past cannot be worked out. Each branch asked for has a cell. Counts only; a Zalo id never leaves the database
- * (`app_zalo_linked_students`, 0191). The caller checks FEATURE_ZALO_LINKING and does not call this while it is off.
+ * (`app_zalo_linked_students`, 0192). The caller checks FEATURE_ZALO_LINKING and does not call this while it is off.
  */
 export async function getZaloLinkCoverage(tx: Tx, ctx: StaffContext, q: { branchIds: string[] }, now: Date = new Date()): Promise<ZaloLinkCoverage> {
   authorizeReport(ctx, q.branchIds);

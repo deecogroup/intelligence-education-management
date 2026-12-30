@@ -53,7 +53,7 @@ export const consentRate = (f: TeachingFigures): number | null => rate(f.consent
 
 /** Active students of the running month, and how many of them have a parent linked to the center's Zalo account now (#514). */
 export type ZaloFigures = { active: number; zaloLinked: number };
-/** Linked ÷ active, percent with one decimal; null without the figure (flag off) or without an active student (row 496). */
+/** Linked ÷ active, percent with one decimal; null without the figure (flag off) or without an active student (row 502). */
 export const zaloLinkRate = (f: ZaloFigures | null): number | null => (f ? rate(f.zaloLinked, f.active) : null);
 
 /** Average students per session, one decimal; null with no session (table only). */

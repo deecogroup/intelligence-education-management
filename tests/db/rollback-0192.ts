@@ -1,0 +1,17 @@
+/**
+ * Rolling back an older migration inside a test: 0192 (families linked to Zalo on the overview, #514) is the newest
+ * migration (journal idx 156, after 0191_absence_review), so every older chain rolls it back first: ROLLBACK_0191
+ * (tests/db/rollback-0191.ts) runs ROLLBACK_0192 first and REAPPLY_0191 re-applies it last. One function, no data:
+ * nothing to clear.
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const DIR = path.resolve(import.meta.dirname, "../../drizzle");
+
+export const DOWN_0192 = readFileSync(path.join(DIR, "down", "0192_zalo_linked_students.sql"), "utf8");
+export const UP_0192 = readFileSync(path.join(DIR, "0192_zalo_linked_students.sql"), "utf8").replaceAll("--> statement-breakpoint", "");
+/** 0192 is the newest migration: its down script alone. */
+export const ROLLBACK_0192 = `SET CONSTRAINTS ALL IMMEDIATE;\n${DOWN_0192}`;
+/** Back after ROLLBACK_0192. */
+export const REAPPLY_0192 = UP_0192;
