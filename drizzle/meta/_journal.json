@@ -1037,6 +1037,13 @@
       "when": 1799520000000,
       "tag": "0182_promotion_conditions_jit_off",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1799600000000,
+      "tag": "0183_owner_weekly_summary",
+      "breakpoints": true
     }
   ]
 }

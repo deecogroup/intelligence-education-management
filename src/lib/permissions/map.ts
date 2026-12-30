@@ -363,6 +363,12 @@ export const PERMISSION_RESOURCES = [
    */
   "owner_alerts",
   /**
+   * Weekly owner summary by email (issue #162, ADR 0023; behind FEATURE_WEEKLY_SUMMARY): Settings → Báo cáo tuần
+   * (day, time, on or off). The owner only, for read and write; every other role is refused. The email itself goes to
+   * active owner logins by the worker and is not a screen.
+   */
+  "weekly_summary",
+  /**
    * Monthly sales targets (issue #150, defaults rows 34, 67, 141, 186-188). Read: owner all, branch
    * managers and accountants their branches (row 186), sales only their own (pass `subjectUserId`).
    * Write = set, change, clear: the owner; branch managers of the branch only when
@@ -747,6 +753,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   commission_statement_approval: { read: OWNER_ONLY, write: OWNER_ONLY },
   // Issue #163: see the resource's comment.
   owner_approvals: { read: OWNER_ONLY, write: OWNER_ONLY },
+  weekly_summary: { read: OWNER_ONLY, write: OWNER_ONLY },
   owner_alerts: { read: { owner: "all", branch_manager: "branch", accountant: "branch" }, write: OWNER_ONLY },
   sales_targets: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },

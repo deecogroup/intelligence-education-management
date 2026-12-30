@@ -1397,6 +1397,8 @@ describe("SECURITY DEFINER inventory", () => {
       // 0155 (#161): the owner alerts job's per-branch measures (system actor only, 42501 otherwise);
       // aggregates to the job, never to a signed-in user; read-only.
       "app_owner_alert_measures(p_today date, p_class_days_ahead integer)",
+      // 0183 (#162): the weekly summary's center-wide aggregates (system actor only, 42501 otherwise); read-only.
+      "app_owner_weekly_summary_measures(p_week_start date)",
       "app_password_reset_check(p_token_hash text)",
       "app_password_reset_cleanup()",
       "app_password_reset_mint(p_staff_message_id uuid, p_token_hash text)",

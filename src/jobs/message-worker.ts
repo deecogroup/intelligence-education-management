@@ -28,6 +28,8 @@
 //   - owner.alerts: daily at 06:30 Vietnam time, only while FEATURE_OWNER_ALERTS is on, per active tenant measures each
 //     branch, applies the center's alert thresholds and opens, refreshes or clears the owner alerts (owner-alerts.ts,
 //     issue #161);
+//   - owner.weekly_summary: every five minutes, only while FEATURE_WEEKLY_SUMMARY is on, per active tenant files the weekly
+//     summary email of each active owner when the center's day and time have come (weekly-summary.ts, issue #162);
 //   - schedule.notices: every minute, per active tenant, gathers closed windows of schedule changes
 //     into notices and files one schedule_change message per affected student (schedule-notices.ts,
 //     issue #139; off unless FEATURE_SCHEDULE_MESSAGES=on);
@@ -53,6 +55,8 @@ import {
   OWNER_ALERTS_CRON,
   OWNER_ALERTS_QUEUE,
   OWNER_ALERTS_TZ,
+  OWNER_WEEKLY_SUMMARY_CRON,
+  OWNER_WEEKLY_SUMMARY_QUEUE,
   REFERRAL_REWARD_CRON,
   REFERRAL_REWARD_QUEUE,
   DATA_EXPORT_BUILD_QUEUE,
@@ -110,6 +114,7 @@ import { renewalRemindersTenant, renewalRemindersTenants } from "./renewal-remin
 import { syncRenewalTenants } from "./renewal-sync";
 import { tuitionRemindersTenant, tuitionRemindersTenants } from "./tuition-reminders";
 import { ownerAlertsJobEnabled, ownerAlertsTenants } from "./owner-alerts";
+import { registerWeeklySummaryRenderer, weeklySummaryJobEnabled, weeklySummaryTenants } from "./weekly-summary";
 import { referralRewardJobEnabled, rewardReferralsTenants } from "./referral-reward";
 import { scheduleNoticesTenant, scheduleNoticesTenants } from "./schedule-notices";
 import { countUsageTenants, recalculateUsageTenants } from "./usage-count";
@@ -170,6 +175,7 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   const jobs = bossJobSender(() => boss);
   const staffJobs = bossStaffJobSender(() => boss);
   registerStaffLinkMinters();
+  registerWeeklySummaryRenderer();
 
   await boss.work(DELIVER_QUEUE, { localConcurrency: options.concurrency ?? 4 }, reported(DELIVER_QUEUE, async ([job]: Job[]) => {
     const payload = parseDeliverPayload(job.data);
@@ -362,6 +368,21 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   } else {
     // pg-boss keeps schedules in the database: drop one left by an earlier start with the flag on.
     await boss.unschedule(OWNER_ALERTS_QUEUE);
+  }
+
+  // Weekly owner summary (issue #162): every five minutes, files the email of each center whose day and time have come.
+  // Scheduled only while FEATURE_WEEKLY_SUMMARY is on; the queue itself always exists (created with the others).
+  if (weeklySummaryJobEnabled()) {
+    await boss.work(OWNER_WEEKLY_SUMMARY_QUEUE, reported(OWNER_WEEKLY_SUMMARY_QUEUE, async () => {
+      const total = await weeklySummaryTenants(await listActiveTenantIds(), (tenantId, name) =>
+        log(`owner.weekly_summary: tenant ${tenantId} failed (${name}), next tenant`),
+      );
+      if (total.filed > 0) log(`owner.weekly_summary: ${total.filed} summary email(s) filed`);
+    }));
+    await boss.schedule(OWNER_WEEKLY_SUMMARY_QUEUE, OWNER_WEEKLY_SUMMARY_CRON);
+  } else {
+    // pg-boss keeps schedules in the database: drop one left by an earlier start with the flag on.
+    await boss.unschedule(OWNER_WEEKLY_SUMMARY_QUEUE);
   }
 
   // Schedule change notices (issue #139): closed windows become one message per affected student.

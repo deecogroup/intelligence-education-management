@@ -5683,13 +5683,13 @@ export const messageChannelCredential = pgTable(
 /**
  * Emails to a staff login (ADR 0011 §9): the set-password link of an invitation (#77) and the
  * password reset link (#179); the data export link to the owner who asked for it (#181, 0152:
- * not a single-use link, the download still needs the signed-in owner). The weekly owner summary
- * (#162) adds its type in its own migration.
+ * not a single-use link, the download still needs the signed-in owner); the weekly owner summary
+ * (#162, 0183, ADR 0023: figures of one week, `period_start`, no link token).
  * Not family messages: no student, guardian, branch, consent, quiet hours or fan-out, so they
  * live in `staff_message`, not `message`. Texts are in `messages/vi.json`
  * (`messageTemplates.staffEmail`), not in `message_template`.
  */
-export const STAFF_MESSAGE_TYPES = ["staff_invitation", "password_reset", "data_export_ready"] as const;
+export const STAFF_MESSAGE_TYPES = ["staff_invitation", "password_reset", "data_export_ready", "owner_weekly_summary"] as const;
 export type StaffMessageType = (typeof STAFF_MESSAGE_TYPES)[number];
 /**
  * Channel used for a staff message: `fake` (EMAIL_DRIVER=fake, never leaves the process; shown
@@ -5728,12 +5728,14 @@ export type StaffMessageError = (typeof STAFF_MESSAGE_ERRORS)[number];
 /**
  * Which login status may receive which type (app_staff_message_recipient.recipient_allowed): an
  * invitation only while the login is `invited`, a password reset only while it is `active`, a
- * data export link only while it is `active` and still an `owner` (0152).
+ * data export link only while it is `active` and still an `owner` (0152), the weekly summary
+ * likewise (0183).
  */
 export const STAFF_MESSAGE_RECIPIENT_STATUS = {
   staff_invitation: "invited",
   password_reset: "active",
   data_export_ready: "active",
+  owner_weekly_summary: "active",
 } as const satisfies Record<StaffMessageType, (typeof USER_STATUSES)[number]>;
 
 /**
@@ -5756,6 +5758,11 @@ export const staffMessage = pgTable(
     messageType: text("message_type").$type<StaffMessageType>().notNull(),
     /** The recipient login. Its address is read at send time, never copied here. */
     userId: uuid("user_id").notNull(),
+    /**
+     * `owner_weekly_summary` only: the Monday the summarised week starts on (tenant calendar). One
+     * summary per login and week (staff_message_tenant_user_period_key), so the job can run again.
+     */
+    periodStart: date("period_start"),
     status: text("status").$type<StaffMessageStatus>().notNull().default("queued"),
     /** Earliest send time (UTC); a retry moves it 1, 5 or 30 minutes on. No quiet hours. */
     sendAfter: timestamp("send_after", { withTimezone: true }).notNull().defaultNow(),
@@ -5795,6 +5802,13 @@ export const staffMessage = pgTable(
     index("staff_message_tenant_requested_by_idx")
       .on(t.tenantId, t.requestedBy)
       .where(sql`${t.requestedBy} is not null`),
+    check(
+      "staff_message_period_check",
+      sql`(${t.messageType} = 'owner_weekly_summary') = (${t.periodStart} is not null) and (${t.periodStart} is null or extract(isodow from ${t.periodStart}) = 1)`,
+    ),
+    uniqueIndex("staff_message_tenant_user_period_key")
+      .on(t.tenantId, t.userId, t.messageType, t.periodStart)
+      .where(sql`${t.periodStart} is not null`),
     check("staff_message_message_type_check", sql`${t.messageType} in (${inList(STAFF_MESSAGE_TYPES)})`),
     check("staff_message_status_check", sql`${t.status} in (${inList(STAFF_MESSAGE_STATUSES)})`),
     check(

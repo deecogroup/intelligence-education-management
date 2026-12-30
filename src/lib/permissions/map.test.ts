@@ -582,6 +582,16 @@ describe("other resources", () => {
     expect(STAFF_SECTION_PERMISSIONS["approvals/m"]).toEqual({ action: "read", resource: "owner_approvals" });
   });
 
+  it("weekly summary (issue #162): the owner alone reads and writes; every other role is refused", () => {
+    expect(allowed("weekly_summary", "read")).toEqual(["owner"]);
+    expect(allowed("weekly_summary", "write")).toEqual(["owner"]);
+    for (const role of ["branch_manager", "accountant", "sales", "hr", "teacher"] as const) {
+      expect(() => authorize(ctx(role), "read", "weekly_summary", X)).toThrow(ForbiddenError);
+      expect(() => authorize(ctx(role), "write", "weekly_summary", X)).toThrow(ForbiddenError);
+    }
+    expect(STAFF_SECTION_PERMISSIONS["settings/weekly-summary"]).toEqual({ action: "write", resource: "weekly_summary" });
+  });
+
   it("owner alerts (issue #161): owner, branch managers and (setting permitting) accountants read; the owner alone writes; HR, sales and teachers are refused", () => {
     expect(allowed("owner_alerts", "read")).toEqual(["owner", "branch_manager", "accountant"]);
     expect(allowed("owner_alerts", "write")).toEqual(["owner"]);

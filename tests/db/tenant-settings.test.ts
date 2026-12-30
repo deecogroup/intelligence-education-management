@@ -733,8 +733,8 @@ describe("listCenterRules (AC2, AC6)", () => {
       "portal",
     ]);
     const all = view.groups.flatMap((g) => g.rules);
-    // The alert settings (#161) have their own screen, Settings → Cảnh báo.
-    expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].filter((k) => TENANT_SETTINGS[k].group !== "owner_alerts" && !isSupportSetting(k)).sort());
+    // The alert settings (#161) and the weekly summary (#162) have their own screens, Settings → Cảnh báo and Báo cáo tuần.
+    expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].filter((k) => !["owner_alerts", "weekly_summary"].includes(TENANT_SETTINGS[k].group) && !isSupportSetting(k)).sort());
     const byKey = new Map(all.map((r) => [r.key, r]));
     // Seeded: the travel buffer equals its default (stored row), make-up credits changed.
     // The clash check (#100) uses the travel buffer.

@@ -9,6 +9,7 @@ import { teacherAvailabilityEnabled } from "@/features/availability/flag";
 import { leaveRequestsEnabled } from "@/features/leave/flag";
 import { studentFieldsEnabled } from "@/features/student-fields/flag";
 import { ownerAlertsEnabled } from "@/features/owner-alerts/flag";
+import { weeklySummaryEnabled } from "@/features/weekly-summary/flag";
 import { ownerApprovalsEnabled } from "@/features/owner-approvals/flag";
 import { manualDiscountsEnabled } from "@/features/manual-discounts/flag";
 import { promotionReportsEnabled } from "@/features/promotion-reports/flag";
@@ -70,6 +71,8 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   if (!ownerApprovalsEnabled() && !hiddenSegments.includes("approvals/m")) hiddenSegments.push("approvals/m");
   // Settings → Cảnh báo (issue #161): behind FEATURE_OWNER_ALERTS.
   if (!ownerAlertsEnabled() && !hiddenSegments.includes("settings/alerts")) hiddenSegments.push("settings/alerts");
+  // Settings → Báo cáo tuần (issue #162): behind FEATURE_WEEKLY_SUMMARY.
+  if (!weeklySummaryEnabled() && !hiddenSegments.includes("settings/weekly-summary")) hiddenSegments.push("settings/weekly-summary");
   // Settings → Thông tin thêm của học viên (issue #172): behind FEATURE_STUDENT_FIELDS.
   if (!studentFieldsEnabled() && !hiddenSegments.includes("settings/student-fields")) hiddenSegments.push("settings/student-fields");
   // Commission rules (issue #151, defaults row 36): sales see the entry only when the center allows it.

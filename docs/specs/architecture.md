@@ -8356,11 +8356,63 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: weekly owner summary (issue #162, `drizzle/0183_owner_weekly_summary.sql`, ADR `0023`)
+
+Journal idx 148, tag `0183_owner_weekly_summary` (`when` 1799600000000, after `0182_promotion_conditions_jit_off`,
+idx 147); snapshot `0183_snapshot.json` chained after `0182_snapshot.json`. Defaults rows 72, 430-432.
+
+**Database (done).**
+- `staff_message`: type `owner_weekly_summary`; `period_start date` (the Monday of the week; that type only); unique
+  `(tenant_id, user_id, message_type, period_start)`. Filed by the `system` actor only.
+- `app_staff_message_recipient`: 0152's plus the new type, for a login that is `active` and `owner`.
+- `app_owner_weekly_summary_measures(p_week_start date)` (definer, `system` only, else 42501; 22023 unless a Monday whose
+  week has ended): one row, bigint đồng and integer counts. `*_before` = the week before. `overdue_*`, `renewals_open` and
+  `approvals_*` are as of now.
+- `pay_statement`: `restricted_pay_select` is now the app role's; `restricted_pay_owner_select` lets definers read drafts in
+  a system context. The system actor still reads none directly.
+
+**Builder (slice D, one PR, behind `FEATURE_WEEKLY_SUMMARY`, default off).**
+
+```ts
+// src/features/weekly-summary/types.ts (exists): OwnerWeeklySummary
+// src/features/weekly-summary/schedule.ts (pure)
+weeklySummaryDue(s: { enabled: boolean; weekday: Weekday; minute: number }, now: Date, zone: string): { weekStart: string } | null
+// src/features/weekly-summary/service.ts (no "server-only": the worker imports it; system transaction)
+buildOwnerWeeklySummary(tx: Tx, p: { tenantId: string; centerName: string; weekStart: string }): Promise<OwnerWeeklySummary>
+renderOwnerWeeklySummary(summary: OwnerWeeklySummary, locale: Locale): { subject: string; text: string }        // pure
+// src/lib/messaging/staff-message/enqueue.ts: one row and job per active owner that has none yet; returns how many were new
+enqueueOwnerWeeklySummaries(tx: Tx, p: { tenantId: string; weekStart: string }, jobs?: StaffJobSender): Promise<number>
+// src/lib/messaging/staff-message/renderers.ts: registry like minters.ts; null = no longer wanted -> `cancelled`
+type StaffEmailRenderer = (m: { id: string; tenantId: string; centerName: string; periodStart: string | null }, tx: Tx) => Promise<RenderedEmail | null>
+registerStaffEmailRenderer(type: StaffMessageType, renderer: StaffEmailRenderer): void
+// src/jobs/weekly-summary.ts: weeklySummaryTenants(tenantIds, onError), as src/jobs/owner-alerts.ts
+```
+
+1. Queue `owner.weekly_summary`, cron `*/5 * * * *`, in `queues.ts` (`QUEUES`) and the worker; unschedule while the flag is off.
+2. `deliver.ts`: read `period_start` with the row; use the registered renderer when there is one, else mint a link as today.
+   Remove the `TODO(#162)` line. Build and render inside the transaction, send outside it.
+3. Send a job only for rows really inserted (`ON CONFLICT ... DO NOTHING RETURNING id`; the system actor may read them).
+4. Settings of ADR `0023` §1 in a new group `weekly_summary`, kept off Center rules like `owner_alerts` (`service.ts`).
+   Screen `/staff/settings/weekly-summary`, permission resource `weekly_summary` (read and write `OWNER_ONLY`), nav item,
+   `sections.ts`, `roles.md`, `isolation-pages.spec.ts`. Channel is shown as "Email" with a note that Zalo comes later.
+5. Text from ux-content: `docs/content/messages/weekly-owner-summary.md` holds a Zalo/SMS draft only; the email needs a
+   subject and body under `messageTemplates.staffEmail.weeklySummary`. Leave a section out when its payload is null.
+6. Link: `readPortalOrigin` (as `mintDataExportLink`) plus `/staff/overview`. Never log the text, address or figures.
+
+**Tests to add.** Unit: due in the center's zone (07:29 / 07:30 / 23:59, Sunday evening UTC is Monday local, another weekday,
+off); the rendered text with every section, with null sections, with zero marks. DB: two runs file one row per owner; a disabled
+owner, a branch manager and an accountant get none; switched off before delivery gives `cancelled`; the rendered email of the
+seed contains no student, guardian or staff name of either center. Playwright: the owner saves day, time and off; every other
+role gets 403; `/dev/outbox` shows the email.
+
+Rollback deletes the summary rows and restores 0152's function and 0087's policy. In tests `ROLLBACK_0183` / `REAPPLY_0183`
+are in `tests/db/rollback-0183.ts`; `ROLLBACK_0182` runs `ROLLBACK_0183` first. Tests: `tests/db/weekly-summary.test.ts`.
+
 ### Migrated: custom student fields (issue #172, `drizzle/0178_student_custom_fields.sql`)
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -8457,7 +8509,7 @@ signature and grants stay.
 "0180" lines and also sets `jit = off` (next to `SET search_path`, or with the `ALTER FUNCTION` of `0182`).
 Pinned by `tests/db/promotion-conditions-jit.test.ts` and the definer inventory in `tests/db/portal-sign-in.test.ts`.
 
-Rollback resets the setting and never refuses; chain: `tests/db/rollback-0182.ts`, run first by `ROLLBACK_0181`.
+Rollback resets the setting and never refuses; chain: `tests/db/rollback-0182.ts` (`0183` first), run first by `ROLLBACK_0181`.
 
 ### Migrated: the month a course ended follows pauses (issue #653, `drizzle/0181_owner_alert_renewal_end.sql`)
 
@@ -15489,7 +15541,7 @@ who left. Other figures can be added later. **No migration, no new permission, n
 
 Journal idx 143, `when` 1799200000000, after `0178` (#172, merged first); snapshot `0177_snapshot.json` equals
 0178's (nothing drizzle-visible). The chain runs 0175, 0176, 0178, 0177 (the `tests/db/rollback-*.ts` chain
-too). #162 also splits `restricted_pay_select`; the two do not overlap.
+too). #162 (`0183`) also splits `restricted_pay_select`; the two do not overlap.
 
 ```sql
 app_teaching_margin_roles() RETURNS text[]            -- setting reports.teaching_margin_roles; invalid = {}
