@@ -254,6 +254,10 @@ describe("dismissing (0191)", () => {
       await tx.execute(set(sql`state = 'cancelled', review_note = 'Đã gọi điện (mẫu)'`));
       await tx.execute(set(sql`review_note = 'Sửa lại (mẫu)'`));
       expect(await conversationState(tx, c.id)).toMatchObject([{ state: "cancelled", review_note: "Đã gọi điện (mẫu)", resolved_by: at([], "sales").userId, closed: true }]);
+      // Reopened, it loses the note: dismissing again needs a new one.
+      await tx.execute(set(sql`state = 'needs_review'`));
+      expect(await conversationState(tx, c.id)).toMatchObject([{ state: "needs_review", review_note: null, closed: false }]);
+      expect(await attempt(tx, set(sql`state = 'cancelled'`))).toEqual(["23514", "absence_conversation_dismiss_note"]);
     }));
 
   it("an ordinary message may have a note, kept only with a status set by staff", () =>
@@ -321,6 +325,15 @@ describe("app_session_absence_flags (0191)", () => {
       await tx.execute(sql`insert into absence_report (tenant_id, branch_id, student_id, from_date, to_date, reason, source, status)
                            values (${A.id}, ${f.branch}, ${f.an}, ${addDays(f.today, 1)}, ${addDays(f.today, 1)}, 'Ốm (mẫu)', 'staff', 'recorded')`);
       expect([await flags(tx, f.s1), await flags(tx, f.sToday)]).toEqual([[], [f.an]]);
+    }));
+
+  it("is empty for a teacher asking about a session they do not teach", () =>
+    scenario(async (tx) => {
+      const f = await taught(tx);
+      // The third session stays with no teacher of ours, and the parent named its day.
+      await conversation(tx, f, { student: f.an, extracted: { fromDate: addDays(f.today, 1), toDate: addDays(f.today, 3) } });
+      expect([await flags(tx, f.s3, staff("owner")), await flags(tx, f.s3)]).toEqual([[f.an], []]);
+      expect(await flags(tx, f.s1)).toEqual([f.an]);
     }));
 
   it("is empty for HR, accountants, other branches and the other center", () =>

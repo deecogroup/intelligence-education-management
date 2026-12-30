@@ -8371,7 +8371,7 @@ Journal idx 155, tag `0191_absence_review` (`when` 1800240000000, after `0190_co
 **Database (done).**
 - `review_note` (1 to 500 characters, trimmed) on `absence_conversation` and `inbound_message`. Staff cancel a conversation only with a
   note (23514 `absence_conversation_dismiss_note`) and complete it only with a report (`absence_conversation_complete_report`). A note is
-  kept only from the staff write that closes the row.
+  kept only from the staff write that closes the row; reopening a conversation clears it.
 - `app_absence_review_record(p_conversation_id, p_version, p_guardian_id, p_message_ids, p_student_id, p_from, p_to, p_reason)`
   (definer; owner, branch manager, sales, else 42501): one row `ReviewRecordRow`. It writes the report, completes the conversation and closes the
   messages. **It does not file the confirmation.** Takes the job's lock of the parent.
@@ -8424,9 +8424,11 @@ no menu item, no flag, actions answer `not_found`. Do not switch it on in any de
 Both turn a stored message into something to show; the second to merge moves that function to `src/lib/messaging/inbound/` and both use it. When a sender is linked later (#137),
 their earlier messages move from that page to this queue by themselves.
 
-**Builder (`integrations-ai`, #678), separate PR, no schema change:** in `service.ts`, `ask()` reads `app_message_rules('absence_follow_up')` and hands over with `questions_off` when the type is off; the
-sweep does the same for conversations in `awaiting_reply` whose newest question was not sent. Hide "needs approval" for `AUTOMATIC_ONLY_MESSAGE_TYPES` in `setting-form.tsx`. `redact.ts`:
-digits separated by commas or asterisks. Linking the reply is not needed: the queue shows it beside the conversation.
+**#678 (done, `integrations-ai`, with 0191; no further schema change).** In `absence-messages/service.ts`, `ask()` reads `app_message_rules('absence_follow_up')` and hands over with
+`questions_off` when the type is off. The sweep does the same, before its `no_answer` step, for a conversation in `awaiting_reply` whose newest question was skipped as
+switched off, or is still unsent while the type is off (the question is then cancelled). A question already sent keeps waiting. `setting-form.tsx` hides "needs
+approval" for `AUTOMATIC_ONLY_MESSAGE_TYPES`. `redact.ts` also removes digits separated by commas, asterisks, `:` `;` `|`, and single digits read out in a list.
+Linking the reply is not needed: the queue shows it beside the conversation.
 
 Rollback refuses while a note, a conversation with `questions_off` or one of the new audit entries exists. In tests `ROLLBACK_0191` / `REAPPLY_0191` are in
 `tests/db/rollback-0191.ts`; `ROLLBACK_0190` runs `ROLLBACK_0191` first and `REAPPLY_0190` re-applies it last. Tests: `tests/db/absence-review.test.ts`.

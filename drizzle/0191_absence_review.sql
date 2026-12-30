@@ -40,7 +40,8 @@ GRANT UPDATE (review_note) ON inbound_message TO iem_app;
 --> statement-breakpoint
 -- 23514 absence_conversation_dismiss_note: staff dismiss (cancelled) only with a note.
 -- 23514 absence_conversation_complete_report: staff complete only with the absence report.
--- The note is kept only from the staff change that closes the conversation; any other write leaves it as it was.
+-- The note is kept only from the staff change that closes the conversation. Reopening clears it, so a second dismissal
+-- needs a note of its own; any other write leaves it as it was.
 CREATE OR REPLACE FUNCTION absence_conversation_guard()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -86,7 +87,7 @@ BEGIN
   ELSE
     NEW.closed_at := NULL;
     NEW.resolved_by := NULL;
-    NEW.review_note := OLD.review_note; -- 0191
+    NEW.review_note := CASE WHEN OLD.state NOT IN ('completed', 'cancelled') THEN OLD.review_note END; -- 0191
   END IF;
   RETURN NEW;
 END
