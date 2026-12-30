@@ -28,9 +28,15 @@
 //   - owner.alerts: daily at 06:30 Vietnam time, only while FEATURE_OWNER_ALERTS is on, per active tenant measures each
 //     branch, applies the center's alert thresholds and opens, refreshes or clears the owner alerts (owner-alerts.ts,
 //     issue #161);
+//   - owner.weekly_summary: every five minutes, only while FEATURE_WEEKLY_SUMMARY is on, per active tenant files the weekly
+//     summary email of each active owner when the center's day and time have come (weekly-summary.ts, issue #162);
 //   - schedule.notices: every minute, per active tenant, gathers closed windows of schedule changes
 //     into notices and files one schedule_change message per affected student (schedule-notices.ts,
 //     issue #139; off unless FEATURE_SCHEDULE_MESSAGES=on);
+//   - inbound.process: one job per parent, `{ tenantId, guardianId }` only: reads what the parent wrote on Zalo and
+//     records an absence, asks, or hands over (features/absence-messages, issue #136); absence.sweep: every minute, per
+//     active tenant, sends lost jobs again and hands unanswered questions to staff. Both only while
+//     FEATURE_ABSENCE_MESSAGES is on;
 //   - data_export.build: one job per owner's data export, `{ tenantId, exportId, requestedBy }` only
 //     (data-export.ts, issue #181); data_export.cleanup: hourly, per active tenant, deletes expired
 //     exports' files and fails exports stuck for over 6 hours;
@@ -44,15 +50,24 @@
 import { PgBoss, type Job, type JobWithMetadata } from "pg-boss";
 import { cleanSignedOutIpHits, cleanUserRequestHits, listActiveTenantIds } from "@/db/platform";
 import { env } from "@/lib/env";
+import { processInboundMessages, sweepAbsenceConversations } from "@/features/absence-messages/service";
+import { createAbsenceAi } from "@/lib/ai/absence/provider";
+import { absenceMessagesEnabled } from "@/lib/messaging/absence-messages-flag";
 import { buildChannelSet, type ChannelSet, type QueueChannel } from "@/lib/messaging/queue/channels";
 import { deliverMessage } from "@/lib/messaging/queue/deliver";
 import { appBossOptions, bossJobSender } from "@/lib/messaging/queue/jobs";
 import {
+  ABSENCE_SWEEP_CRON,
+  ABSENCE_SWEEP_QUEUE,
+  INBOUND_PROCESS_QUEUE,
+  parseInboundProcessPayload,
   COMMISSION_ACCRUAL_CRON,
   COMMISSION_ACCRUAL_QUEUE,
   OWNER_ALERTS_CRON,
   OWNER_ALERTS_QUEUE,
   OWNER_ALERTS_TZ,
+  OWNER_WEEKLY_SUMMARY_CRON,
+  OWNER_WEEKLY_SUMMARY_QUEUE,
   REFERRAL_REWARD_CRON,
   REFERRAL_REWARD_QUEUE,
   DATA_EXPORT_BUILD_QUEUE,
@@ -110,6 +125,7 @@ import { renewalRemindersTenant, renewalRemindersTenants } from "./renewal-remin
 import { syncRenewalTenants } from "./renewal-sync";
 import { tuitionRemindersTenant, tuitionRemindersTenants } from "./tuition-reminders";
 import { ownerAlertsJobEnabled, ownerAlertsTenants } from "./owner-alerts";
+import { registerWeeklySummaryRenderer, weeklySummaryJobEnabled, weeklySummaryTenants } from "./weekly-summary";
 import { referralRewardJobEnabled, rewardReferralsTenants } from "./referral-reward";
 import { scheduleNoticesTenant, scheduleNoticesTenants } from "./schedule-notices";
 import { countUsageTenants, recalculateUsageTenants } from "./usage-count";
@@ -170,6 +186,7 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   const jobs = bossJobSender(() => boss);
   const staffJobs = bossStaffJobSender(() => boss);
   registerStaffLinkMinters();
+  registerWeeklySummaryRenderer();
 
   await boss.work(DELIVER_QUEUE, { localConcurrency: options.concurrency ?? 4 }, reported(DELIVER_QUEUE, async ([job]: Job[]) => {
     const payload = parseDeliverPayload(job.data);
@@ -362,6 +379,57 @@ export async function startMessageWorker(options: MessageWorkerOptions = {}): Pr
   } else {
     // pg-boss keeps schedules in the database: drop one left by an earlier start with the flag on.
     await boss.unschedule(OWNER_ALERTS_QUEUE);
+  }
+
+  // Weekly owner summary (issue #162): every five minutes, files the email of each center whose day and time have come.
+  // Scheduled only while FEATURE_WEEKLY_SUMMARY is on; the queue itself always exists (created with the others).
+  if (weeklySummaryJobEnabled()) {
+    await boss.work(OWNER_WEEKLY_SUMMARY_QUEUE, reported(OWNER_WEEKLY_SUMMARY_QUEUE, async () => {
+      const total = await weeklySummaryTenants(await listActiveTenantIds(), (tenantId, name) =>
+        log(`owner.weekly_summary: tenant ${tenantId} failed (${name}), next tenant`),
+      );
+      if (total.filed > 0) log(`owner.weekly_summary: ${total.filed} summary email(s) filed`);
+    }));
+    await boss.schedule(OWNER_WEEKLY_SUMMARY_QUEUE, OWNER_WEEKLY_SUMMARY_CRON);
+  } else {
+    // pg-boss keeps schedules in the database: drop one left by an earlier start with the flag on.
+    await boss.unschedule(OWNER_WEEKLY_SUMMARY_QUEUE);
+  }
+
+  // Parents' absence messages (issue #136, ADR 0030). While the flag is off nothing is read: the queues stay
+  // empty and the sweep's schedule is dropped.
+  if (absenceMessagesEnabled(config)) {
+    const ai = createAbsenceAi(config);
+    await boss.work(INBOUND_PROCESS_QUEUE, { localConcurrency: 2 }, async ([job]: Job[]) => {
+      const payload = parseInboundProcessPayload(job.data);
+      if (!payload) {
+        log(`inbound.process: job ${job.id} refused (payload is not { tenantId, guardianId })`);
+        return;
+      }
+      try {
+        const outcome = await processInboundMessages(payload, { ai, jobs });
+        log(`inbound.process: job ${job.id} tenant ${payload.tenantId} ${outcome}`);
+      } catch (e) {
+        await reportError(e, { source: "worker", job: INBOUND_PROCESS_QUEUE }, config);
+        // pg-boss stores what is thrown, and a database error repeats the parent's words: a bare one instead.
+        throw new Error("inbound.process failed");
+      }
+    });
+    await boss.work(ABSENCE_SWEEP_QUEUE, reported(ABSENCE_SWEEP_QUEUE, async () => {
+      for (const tenantId of await listActiveTenantIds()) {
+        try {
+          const out = await sweepAbsenceConversations(tenantId, { jobs });
+          if (out.requeued > 0 || out.toReview > 0) {
+            log(`absence.sweep: tenant ${tenantId}: ${out.requeued} job(s) sent again, ${out.toReview} unanswered to staff`);
+          }
+        } catch (e) {
+          log(`absence.sweep: tenant ${tenantId} failed (${e instanceof Error ? e.constructor.name : typeof e}), next tenant`);
+        }
+      }
+    }));
+    await boss.schedule(ABSENCE_SWEEP_QUEUE, ABSENCE_SWEEP_CRON);
+  } else {
+    await boss.unschedule(ABSENCE_SWEEP_QUEUE);
   }
 
   // Schedule change notices (issue #139): closed windows become one message per affected student.

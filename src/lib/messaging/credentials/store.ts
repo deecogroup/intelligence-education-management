@@ -1,9 +1,11 @@
 // Reads and writes `message_channel_credential` (issue #81, migration 0162, ADR 0020 §2, §4). Only
 // the system actor of the center can see a row (RLS), so every call is a short withSystemActor
 // transaction; none is open during a network call. Values here are ciphertext: this module never
-// decrypts, logs or audits them.
+// decrypts, logs or audits them. A change of the Official Account id ends the center's links (ADR 0029 §5): it
+// needs a confirmation and each ended link is audited.
 import { sql } from "drizzle-orm";
 import { withSystemActor, type Tx } from "@/db";
+import { writeAuditMany } from "@/lib/audit/write";
 
 type Db = NonNullable<Parameters<typeof withSystemActor>[2]>;
 export type CredentialStoreDb = Db;
@@ -48,6 +50,17 @@ function toRow(r: Raw): CredentialRow {
 
 async function rows(tx: Tx, q: ReturnType<typeof sql>): Promise<Raw[]> {
   return (await tx.execute(q)) as unknown as Raw[];
+}
+
+/** The center is connected to another Official Account: changing it ends its links and needs `changeAccount`. */
+export class AccountChangeNotConfirmedError extends Error {
+  constructor(
+    readonly previousAccountId: string,
+    readonly links: number,
+  ) {
+    super("the center is connected to another Official Account");
+    this.name = "AccountChangeNotConfirmedError";
+  }
 }
 
 export type CredentialStore = ReturnType<typeof createCredentialStore>;
@@ -137,12 +150,25 @@ export function createCredentialStore(deps: { db?: Db } = {}) {
       });
     },
 
-    /** Connects (or reconnects) a center: stores the encrypted tokens and makes the login `active`. */
+    /**
+     * Connects (or reconnects) a center: stores the encrypted tokens and makes the login `active`. Another
+     * Official Account id than the stored one throws AccountChangeNotConfirmedError unless `changeAccount`;
+     * the database then ends every link and code of the center. Answers the number of links ended.
+     */
     async connect(
       tenantId: string,
       v: { accountId: string; refreshTokenEncrypted: string; accessTokenEncrypted: string | null; accessTokenExpiresAt: Date | null; now: Date },
-    ): Promise<void> {
-      await run(tenantId, async (tx) => {
+      { changeAccount = false }: { changeAccount?: boolean } = {},
+    ): Promise<{ linksEnded: number }> {
+      return run(tenantId, async (tx) => {
+        const [current] = await rows(tx, sql`select account_id from message_channel_credential where channel = ${CREDENTIAL_CHANNEL} for update`);
+        let ended: { guardian_id: string }[] = [];
+        if (current && current.account_id !== v.accountId) {
+          ended = (await tx.execute(
+            sql`select guardian_id from guardian_channel_link where channel = ${CREDENTIAL_CHANNEL}`,
+          )) as unknown as { guardian_id: string }[];
+          if (!changeAccount) throw new AccountChangeNotConfirmedError(current.account_id, ended.length);
+        }
         await tx.execute(
           sql`insert into message_channel_credential
                 (tenant_id, channel, account_id, status, refresh_token_encrypted, access_token_encrypted,
@@ -156,6 +182,17 @@ export function createCredentialStore(deps: { db?: Db } = {}) {
                     access_token_expires_at = excluded.access_token_expires_at,
                     refreshed_at = excluded.refreshed_at, refresh_lease_id = null, refresh_lease_until = null`,
         );
+        await writeAuditMany(
+          tx,
+          [...new Set(ended.map((l) => l.guardian_id))].map((guardianId) => ({
+            action: "guardian.channel_unlinked" as const,
+            entityType: "guardian" as const,
+            entityId: guardianId,
+            metadata: { channel: "zalo", reason: "account_changed" },
+            actor: { type: "system" as const },
+          })),
+        );
+        return { linksEnded: ended.length };
       });
     },
   };

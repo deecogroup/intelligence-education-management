@@ -1252,6 +1252,13 @@ describe("SECURITY DEFINER inventory", () => {
     const pinned = ["search_path=pg_catalog, public, pg_temp"];
     const legacy = ["search_path=public, pg_temp"]; // 0002/0004/0005 helpers, reviewed then
     expect(r.map((f) => f.name)).toEqual([
+      // 0188 (#136): trigger; a conversation written by the system actor names a child of its parent and that
+      // child's report. Returns nothing. Not executable by the app.
+      "absence_conversation_system_links()",
+      // 0188 (#136, ADR 0030): the job that reads parents' Zalo messages (system actor only): the children of the
+      // parent with name, consent and session times; and the only path that records their report and confirmation.
+      "app_absence_candidates(p_guardian_id uuid, p_days integer)",
+      "app_absence_conversation_record(p_conversation_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_active_tenant_ids()",
       "app_analyze_import_tables()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
@@ -1301,6 +1308,14 @@ describe("SECURITY DEFINER inventory", () => {
       // or a tuition writer of their branches); returns task ids and changes only.
       "app_follow_up_overdue_sync_enrolments(p_enrolment_ids uuid[])",
       "app_guardian_is_unlinked(p_guardian_id uuid)",
+      // 0187 (#137, ADR 0029): the only paths to guardian_link_code, and what staff may do with a parent's Zalo
+      // links. Staff (owner, branch manager, sales; the state also the accountant) for a child row security
+      // shows them; ids, a state and dates only, never a hash or a Zalo id. The use of a code: system only.
+      "app_guardian_link_code_create(p_student_id uuid, p_guardian_id uuid, p_code_hash text)",
+      "app_guardian_link_code_state(p_code_id uuid)",
+      "app_guardian_link_code_use(p_code_hash text, p_external_user_id text)",
+      "app_guardian_zalo_status(p_student_id uuid)",
+      "app_guardian_zalo_unlink(p_student_id uuid, p_guardian_id uuid)",
       // 0144 (#129 AC1, AC2): the homework reminders to file now (system actor only); ids, the due
       // date, the occasion and a count only, never exercise text or another student's data.
       "app_homework_reminders_due(p_at timestamp with time zone)",
@@ -1397,6 +1412,8 @@ describe("SECURITY DEFINER inventory", () => {
       // 0155 (#161): the owner alerts job's per-branch measures (system actor only, 42501 otherwise);
       // aggregates to the job, never to a signed-in user; read-only.
       "app_owner_alert_measures(p_today date, p_class_days_ahead integer)",
+      // 0183 (#162): the weekly summary's center-wide aggregates (system actor only, 42501 otherwise); read-only.
+      "app_owner_weekly_summary_measures(p_week_start date)",
       "app_password_reset_check(p_token_hash text)",
       "app_password_reset_cleanup()",
       "app_password_reset_mint(p_staff_message_id uuid, p_token_hash text)",
@@ -1560,6 +1577,9 @@ describe("SECURITY DEFINER inventory", () => {
       // app no longer may (defaults row 35); the class_session policies still decide the details.
       // Signed-in staff (`user` actor) only: the owner role passes class_session_portal_read.
       "app_teacher_timetable(p_teacher_id uuid, p_from timestamp with time zone, p_to timestamp with time zone)",
+      // 0186 (#135, ADR 0028): the active center of a Zalo Official Account; the system actor without a
+      // tenant only (the signed webhook); one id or NULL.
+      "app_tenant_for_channel_account(p_channel text, p_account_id text)",
       // 0040_portal_links (#230 item 3): the tenant's subdomain for the portal address (system actor only).
       "app_tenant_subdomain()",
       // 0050 (#122): the only writer of transfer and transfer_amount; creates the new enrolment.
@@ -1586,6 +1606,11 @@ describe("SECURITY DEFINER inventory", () => {
       "app_user_status_effects()",
       // 0032, replaced by 0038, 0041 and 0048 (#87: no payment_voided request for an imported payment).
       "app_void_payment(p_payment_id uuid, p_reason text)",
+      // 0187 (#137): the invitation's code, whom to invite, and matching a shared phone; system actor only
+      // (jobs and the webhook cannot read guardian). Ids, an outcome and a date only.
+      "app_zalo_invite_code_create(p_message_id uuid, p_phone text, p_code_hash text)",
+      "app_zalo_invites_due()",
+      "app_zalo_link_shared_phone(p_external_user_id text, p_phone text, p_proven boolean)",
       "attendance_guard()",
       // 0063 (#115 review), replaced by 0082 (#125): trigger on a status change or delete of an
       // attendance mark; refuses while a booked or used make-up credit stands on it (a delete also
@@ -1611,6 +1636,12 @@ describe("SECURITY DEFINER inventory", () => {
       // (no app grant on times_used), and its removal gives the use back.
       "enrolment_discount_guard()",
       "enrolment_discount_release()",
+      // 0186 (#135): trigger on a parent being merged; its Zalo links move to the kept parent (staff
+      // cannot read guardian_channel_link). Returns nothing. Not executable by the app.
+      "guardian_channel_link_follow_merge()",
+      // 0187 (#137): trigger on a parent's new phone number; ends the links and codes that rested on the
+      // old one (staff cannot read them). Returns nothing. Not executable by the app.
+      "guardian_phone_ends_channel_links()",
       // 0051_leads_promotions (#75): the `created` history row of a new lead.
       "lead_created_event()",
       // 0086 (#76): busy slots of approved leave parts (whole local days, branch of the part, no
@@ -1626,6 +1657,9 @@ describe("SECURITY DEFINER inventory", () => {
       // query, put back). Not executable by the app.
       "leave_request_withdraw_notify()",
       "lesson_report_relink()",
+      // 0187 (#137): trigger on another or removed Official Account; ends the center's links and codes (the
+      // app role cannot delete codes). Not executable by the app.
+      "message_channel_account_ends_links()",
       // 0155 (#161): trigger on a new owner alert; owner_alert.opened notifications (ids only) to the
       // owners, the branch managers of the alert's branch and, when allowed, its accountants. Not
       // executable by the app.

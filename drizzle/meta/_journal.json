@@ -1037,6 +1037,48 @@
       "when": 1799520000000,
       "tag": "0182_promotion_conditions_jit_off",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1799600000000,
+      "tag": "0183_owner_weekly_summary",
+      "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1799680000000,
+      "tag": "0184_reserve_mail_subdomain",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1799760000000,
+      "tag": "0185_platform_actor_closed",
+      "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1799840000000,
+      "tag": "0186_inbound_zalo",
+      "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1799920000000,
+      "tag": "0187_zalo_linking",
+      "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1800000000000,
+      "tag": "0188_absence_conversations",
+      "breakpoints": true
     }
   ]
 }

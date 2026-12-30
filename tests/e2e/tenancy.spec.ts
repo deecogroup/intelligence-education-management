@@ -36,7 +36,7 @@ test("unknown subdomain shows the Vietnamese not-found page with 404", async ({ 
   await expectNotFound(page, centerUrl(baseURL, "khong-ton-tai"));
 });
 
-for (const reserved of ["www", "app", "admin", "api"]) {
+for (const reserved of ["www", "app", "admin", "api", "mail"]) {
   test(`reserved subdomain ${reserved} is not found`, async ({ page, baseURL }) => {
     await expectNotFound(page, centerUrl(baseURL, reserved));
   });

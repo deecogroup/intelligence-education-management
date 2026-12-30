@@ -304,4 +304,41 @@ describe("config.matcher", () => {
       deployEnv.value = "development";
     });
   });
+
+  describe("the Zalo webhook and simulator (ADR 0028)", () => {
+    const TOKEN = "a".repeat(43);
+    const tenantSite = () => mockSite({ kind: "tenant", tenant: { ...tenant, isActive: true } });
+    const rewritten = (res: Response) => new URL(res.headers.get("x-middleware-rewrite")!).pathname;
+
+    it("serves the webhook on the root domain only", async () => {
+      mockSite({ kind: "apex" });
+      expect((await proxy(request("localhost:3000", "/api/webhooks/zalo"))).headers.get("x-middleware-next")).toBe("1");
+      tenantSite();
+      expect(rewritten(await proxy(request("mau-a.localhost:3000", "/api/webhooks/zalo")))).toBe(NOT_FOUND_PATH);
+    });
+
+    it.each(["development", "test", "staging"])("opens the simulator to a staff session when DEPLOY_ENV=%s", async (value) => {
+      deployEnv.value = value;
+      tenantSite();
+      const res = await proxy(request("mau-a.localhost:3000", "/dev/zalo-inbound", `__Host-iem_session=${TOKEN}`));
+      expect(res.headers.get("x-middleware-next")).toBe("1");
+      const anonymous = await proxy(request("mau-a.localhost:3000", "/dev/zalo-inbound"));
+      expect(anonymous.status).toBe(307);
+      expect(new URL(anonymous.headers.get("location")!).pathname).toBe("/login");
+      const parent = await proxy(request("mau-a.localhost:3000", "/dev/zalo-inbound", `__Host-iem_portal_session=${TOKEN}`));
+      expect(parent.status).toBe(403);
+      deployEnv.value = "development";
+    });
+
+    it("is not found in production, and the outbox stays closed on staging", async () => {
+      tenantSite();
+      deployEnv.value = "production";
+      expect(rewritten(await proxy(request("mau-a.localhost:3000", "/dev/zalo-inbound", `__Host-iem_session=${TOKEN}`)))).toBe(NOT_FOUND_PATH);
+      deployEnv.value = "staging";
+      for (const path of ["/dev/outbox", "/dev/zalo-inbound-x"]) {
+        expect(rewritten(await proxy(request("mau-a.localhost:3000", path, `__Host-iem_session=${TOKEN}`))), path).toBe(NOT_FOUND_PATH);
+      }
+      deployEnv.value = "development";
+    });
+  });
 });

@@ -210,6 +210,34 @@ describe("follower message", () => {
   });
 });
 
+describe("follower message with buttons (#136)", () => {
+  const buttons = [
+    { kind: "quick_reply" as const, title: "Nguyễn Văn An (Mẫu)", payload: "#iem/absence/1?reason=sick" },
+    { kind: "link" as const, title: "x".repeat(120), url: "https://mau-a.example.test/portal/absence" },
+  ];
+
+  it("becomes a button template, titles cut at 100 characters", async () => {
+    const t = setup({ script: { [ZALO_FOLLOWER_URL]: ["follower-success"] }, production: true });
+    await t.channel.send(message({ zaloUserId: "fake-user", buttons }));
+    const body = JSON.parse(t.ff.calls.find((c) => c.url === ZALO_FOLLOWER_URL)!.body);
+    expect(body.message.attachment).toEqual({
+      type: "template",
+      payload: {
+        buttons: [
+          { title: "Nguyễn Văn An (Mẫu)", type: "oa.query.hide", payload: "#iem/absence/1?reason=sick" },
+          { title: "x".repeat(100), type: "oa.open.url", payload: { url: "https://mau-a.example.test/portal/absence" } },
+        ],
+      },
+    });
+  });
+
+  it("is still refused outside production", async () => {
+    const t = setup({ script: {} });
+    expect(await t.channel.send(message({ zaloUserId: "fake-user", buttons }))).toEqual({ ok: false, error: "rejected" });
+    expect(t.ff.calls).toEqual([]);
+  });
+});
+
 describe("access token (AC3, ADR 0020 §4)", () => {
   it("refreshes a token with under 5 minutes left, stores both new tokens encrypted and sends with the new one", async () => {
     const t = setup({ row: "expiring", script: { [ZALO_TOKEN_URL]: ["token-ok"], [ZALO_TEMPLATE_URL]: ["template-success"] } });

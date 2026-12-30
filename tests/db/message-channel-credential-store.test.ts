@@ -5,9 +5,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
+import { setRequestContext } from "@/db/tenant";
 import { connectZaloCenter } from "@/lib/messaging/credentials/connect";
 import { createCredentialCipher, credentialAad } from "@/lib/messaging/credentials/cipher";
-import { createCredentialStore } from "@/lib/messaging/credentials/store";
+import { AccountChangeNotConfirmedError, createCredentialStore } from "@/lib/messaging/credentials/store";
 import { createZaloClient, ZALO_TOKEN_URL } from "@/lib/messaging/zalo/client";
 import { createTokenManager } from "@/lib/messaging/zalo/token";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
@@ -44,13 +45,13 @@ describe("connect, lease and refresh against the database", () => {
     const r = await scenario(async (db) => {
       const store = createCredentialStore({ db });
       const c = cipher();
-      await connectZaloCenter({ tenantId: A.id, accountId: "fake-oa-1", refreshToken: "fake-refresh-1" }, { cipher: c, store, now: () => NOW });
+      await connectZaloCenter({ tenantId: A.id, accountId: "fake-oa-1", refreshToken: "fake-refresh-1" }, { cipher: c, store, now: () => NOW }, { changeAccount: true });
       const first = await store.read(A.id);
       const lease = randomUUID();
       await store.claimLease(A.id, lease, NOW);
       await store.markAuthFailed(A.id, lease);
       const failed = await store.read(A.id);
-      await connectZaloCenter({ tenantId: A.id, accountId: "fake-oa-1", refreshToken: "fake-refresh-3" }, { cipher: c, store, now: () => NOW });
+      await connectZaloCenter({ tenantId: A.id, accountId: "fake-oa-1", refreshToken: "fake-refresh-3" }, { cipher: c, store, now: () => NOW }, { changeAccount: true });
       const again = await store.read(A.id);
       return { first, failed, again, other: await store.read(B.id), plain: c.decrypt(again!.refreshTokenEncrypted, credentialAad(A.id, "zalo", "refresh")) };
     });
@@ -63,10 +64,47 @@ describe("connect, lease and refresh against the database", () => {
     expect(r.other?.accountId).not.toBe("fake-oa-1");
   });
 
+  it("changes the Official Account only when confirmed, then ends the center's links and audits them (ADR 0029 §5)", async () => {
+    const r = await scenario(async (db) => {
+      const store = createCredentialStore({ db });
+      const deps = { cipher: cipher(), store, now: () => NOW };
+      const tx = db as unknown as Tx;
+      const system = () => setRequestContext(tx, { actorType: "system", tenantId: A.id, userId: null, role: null, branchIds: A.branches.map((b) => b.id) });
+      const linked = async () => {
+        await system();
+        return (await db.execute(sql`select guardian_id from guardian_channel_link where channel = 'zalo'`)) as unknown as { guardian_id: string }[];
+      };
+      const before = await linked();
+      const connected = await store.read(A.id);
+      // The same account: new tokens, the links stay.
+      const same = await connectZaloCenter({ tenantId: A.id, accountId: connected!.accountId, refreshToken: "fake-refresh-1" }, deps);
+      const typo = { tenantId: A.id, accountId: "fake-oa-typo", refreshToken: "fake-refresh-2" };
+      const refused = await connectZaloCenter(typo, deps).catch((e: unknown) => e);
+      const kept = { account: (await store.read(A.id))!.accountId, links: (await linked()).length };
+      const changed = await connectZaloCenter(typo, deps, { changeAccount: true });
+      const after = (await linked()).length;
+      await setRequestContext(tx, { tenantId: A.id, userId: A.users.find((u) => u.role === "owner")!.id, role: "owner", branchIds: A.branches.map((b) => b.id) });
+      const audits = (await db.execute(
+        sql`select entity_id as id, actor_type as actor, data from audit_log where action = 'guardian.channel_unlinked' order by entity_id`,
+      )) as unknown as unknown[];
+      return { before, was: connected!.accountId, same, refused, kept, changed, after, audits };
+    });
+    expect(r.before.length).toBeGreaterThan(0);
+    expect(r.same).toEqual({ linksEnded: 0 });
+    expect(r.refused).toBeInstanceOf(AccountChangeNotConfirmedError);
+    expect(r.refused).toMatchObject({ previousAccountId: r.was, links: r.before.length });
+    expect(r.kept).toEqual({ account: r.was, links: r.before.length });
+    expect(r.changed).toEqual({ linksEnded: r.before.length });
+    expect(r.after).toBe(0);
+    expect(r.audits).toEqual(
+      [...new Set(r.before.map((l) => l.guardian_id))].sort().map((id) => ({ id, actor: "system", data: { channel: "zalo", reason: "account_changed" } })),
+    );
+  });
+
   it("gives the lease to one claimer at a time, only while the login is active, and frees it after 60 seconds", async () => {
     const r = await scenario(async (db) => {
       const store = createCredentialStore({ db });
-      await connectZaloCenter({ tenantId: A.id, accountId: "fake-oa-2", refreshToken: "fake-refresh-1" }, { cipher: cipher(), store, now: () => NOW });
+      await connectZaloCenter({ tenantId: A.id, accountId: "fake-oa-2", refreshToken: "fake-refresh-1" }, { cipher: cipher(), store, now: () => NOW }, { changeAccount: true });
       const one = randomUUID();
       const two = randomUUID();
       const first = await store.claimLease(A.id, one, NOW);
@@ -88,7 +126,7 @@ describe("connect, lease and refresh against the database", () => {
     const r = await scenario(async (db) => {
       const store = createCredentialStore({ db });
       const c = cipher();
-      await connectZaloCenter({ tenantId: A.id, accountId: "fake-oa-3", refreshToken: "fake-refresh-1" }, { cipher: c, store, now: () => new Date(NOW.getTime() - 31 * 86_400_000) });
+      await connectZaloCenter({ tenantId: A.id, accountId: "fake-oa-3", refreshToken: "fake-refresh-1" }, { cipher: c, store, now: () => new Date(NOW.getTime() - 31 * 86_400_000) }, { changeAccount: true });
       const calls: string[] = [];
       const client = createZaloClient({
         appId: "fake-app",
@@ -117,7 +155,7 @@ describe("connect, lease and refresh against the database", () => {
   it("leaves no lease behind after a refresh and never writes the plain token to the table", async () => {
     const r = await scenario(async (db) => {
       const store = createCredentialStore({ db });
-      await connectZaloCenter({ tenantId: A.id, accountId: "fake-oa-4", refreshToken: "fake-plain-token" }, { cipher: cipher(), store, now: () => NOW });
+      await connectZaloCenter({ tenantId: A.id, accountId: "fake-oa-4", refreshToken: "fake-plain-token" }, { cipher: cipher(), store, now: () => NOW }, { changeAccount: true });
       const rows = (await db.execute(sql`select * from message_channel_credential where tenant_id = ${A.id}::uuid`)) as unknown as Record<string, unknown>[];
       return JSON.stringify(rows);
     });

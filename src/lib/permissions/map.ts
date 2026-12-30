@@ -319,6 +319,13 @@ export const PERMISSION_RESOURCES = [
    */
   "record_merge",
   /**
+   * Linking parents to the center's Zalo account (issue #137, ADR 0029 §6, defaults row 473). Read: whether a
+   * parent of a child is linked (never a Zalo id). Write: the QR code and removing the links. The
+   * accountant reads only; HR and teachers none (403). Same roles as app_guardian_zalo_status and
+   * app_guardian_link_code_create / _state / app_guardian_zalo_unlink (0187).
+   */
+  "zalo_links",
+  /**
    * Center rules (issue #78, ADR 0013): the tenant settings of the registry
    * (src/lib/settings/registry.ts), shown on Settings → Center rules. Branch managers read the
    * rules that affect their work; only the owner changes them.
@@ -362,6 +369,12 @@ export const PERMISSION_RESOURCES = [
    * 403) while it is off. HR, sales and teachers: none. Write (the settings screen): the owner only.
    */
   "owner_alerts",
+  /**
+   * Weekly owner summary by email (issue #162, ADR 0023; behind FEATURE_WEEKLY_SUMMARY): Settings → Báo cáo tuần
+   * (day, time, on or off). The owner only, for read and write; every other role is refused. The email itself goes to
+   * active owner logins by the worker and is not a screen.
+   */
+  "weekly_summary",
   /**
    * Monthly sales targets (issue #150, defaults rows 34, 67, 141, 186-188). Read: owner all, branch
    * managers and accountants their branches (row 186), sales only their own (pass `subjectUserId`).
@@ -726,6 +739,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   // Issue #181: the owner requests, lists and downloads the full export; everyone else: none.
   data_export: { read: OWNER_ONLY, write: OWNER_ONLY },
   // Issue #171: see the resource's comment.
+  zalo_links: { read: OFFICE, write: { owner: "all", branch_manager: "branch", sales: "branch" } },
   record_merge: { read: { owner: "all", branch_manager: "branch" }, write: { owner: "all", branch_manager: "branch" } },
   // Issue #78 AC6: the owner edits; branch managers read (the rules they work under, filtered
   // per setting by `managerVisible`); accountant, HR, sales and teachers have no screen. The
@@ -747,6 +761,7 @@ export const PERMISSIONS: Record<PermissionResource, Record<PermissionAction, Ro
   commission_statement_approval: { read: OWNER_ONLY, write: OWNER_ONLY },
   // Issue #163: see the resource's comment.
   owner_approvals: { read: OWNER_ONLY, write: OWNER_ONLY },
+  weekly_summary: { read: OWNER_ONLY, write: OWNER_ONLY },
   owner_alerts: { read: { owner: "all", branch_manager: "branch", accountant: "branch" }, write: OWNER_ONLY },
   sales_targets: {
     read: { owner: "all", branch_manager: "branch", accountant: "branch", sales: "own" },

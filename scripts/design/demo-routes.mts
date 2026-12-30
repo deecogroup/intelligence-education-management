@@ -41,6 +41,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   //   FEATURE_VOUCHERS (#148): Promotions > Vouchers /staff/promotions/vouchers (tab "Mã ưu đãi" next to "Ưu đãi" on /staff/promotions; listed as a seed), the voucher field "Nhập mã ưu đãi" on the enrol screen /staff/students/:id/enrol, and the card "Quà tặng" of an enrolment /staff/students/:id/enrolments/:id with the gifts on its registration form (.../registration-form). The form "Tạo mã" and the confirm dialogs are not routes, so the PR screenshots show them. The demo workflow runs scripts/design/demo-vouchers.mts first (demo database only): five fake codes at the first branch (one percent, two amount codes with three uses, one used up by an enrolment, one withdrawn), and that enrolment has a voucher line and two gifts (one handed over).
   //   FEATURE_REFERRALS (#149): Promotions > Referrals /staff/promotions/referrals (tab "Giới thiệu" next to "Ưu đãi"; listed as a seed; the shared seed gives every lead a recorded referral by a fake family, so the list has rows) and the card "Người giới thiệu" of a lead's profile /staff/students/:id (reached by links). The search and remove dialogs are not routes, so the PR screenshots show them; a rewarded referral, its task on /staff/tuition/tasks and its notification on /staff/notifications appear only after a first payment and the reward job, so the PR screenshots (Playwright, tests/e2e/referrals.spec.ts) show those.
   //   FEATURE_SCHEDULE_MESSAGES (#139): the parent messages about schedule changes ("Thay đổi lịch học"). Where to look: the staff message log /staff/messages (menu "Tin nhắn"; the filtered view `?type=schedule_change` is saved as `/staff/messages/type-schedule-change`, see QUERY_VARIANTS below) and, from its rows, the text of each message on /staff/messages/:id. The demo workflow runs scripts/design/demo-schedule-messages.mts after demo-schedule-marks.mts (demo database only): it runs the real `schedule.notices` job and the delivery job once with the fake channel, so the messages are the app's own, in the app's templates ("Đã gửi", or "Bỏ qua (chưa có đồng ý)" for a family without consent). The parent side of the same changes is /portal/schedule (change marks).
+  //   FEATURE_ABSENCE_MESSAGES (#136): no new route. The type "Hỏi thêm về báo vắng" appears on /staff/settings/messages (a seed; its editor is reached by "Sửa nội dung") and in the type filter of /staff/messages. The reply buttons are on the dev-only /dev/outbox, which the demo does not capture.
   //   #604: the "Thêm học viên" dialog on the roster tab of /staff/classes/:id (button "Thêm học viên") now shows the student's clash with another class (the shared clash panel, "Xếp lớp"); it is a dialog, not a route, so the crawl cannot show it; the PR screenshots do.
   //   FEATURE_STUDENT_MOVE (#144, #378): the move dialog (button "Chuyển lớp" on the "Danh sách lớp" tab of /staff/classes/:id) is not a route, so the crawl cannot show it; the PR screenshots do. The message it files is on the staff message log: /staff/messages (menu "Tin nhắn"; filtered view `?type=class_change`, saved as `/staff/messages/type-class-change`) and its text on /staff/messages/:id ("Chuyển lớp", "Đã gửi"; related record: the new class). The demo workflow runs scripts/design/demo-class-change-message.mts after the make-up step (demo database only): it adds a second class TN1-C, moves one demo student into it with the real move service and delivers the message once with the fake channel.
   //   FEATURE_CLOSURE_REPLAN (#102): the impact and restore dialogs of /staff/holidays and the "Cần xử lý" badges on /staff/classes and /staff/classes/:id.
@@ -146,6 +147,9 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   (owner, branch manager, none open) and the alert item in the bell list. The real screens exist behind the flag and the
  *   demo workflow turns it on (the seed has open alerts, so /staff/settings/alerts, the panel on /staff/overview/money and
  *   the bell items on /staff/notifications are captured too); these pages are the reviewed design.
+ *   #162 "Báo cáo tuần" (FEATURE_WEEKLY_SUMMARY, stays off until the owner approves), `scripts/design/demo-weekly-summary.mts`:
+ *   Settings → Báo cáo tuần (on, off) and the weekly email (every section; without the alerts and approvals sections). Fake data.
+ *   The real settings page /staff/settings/weekly-summary is not captured while the flag is off.
  *   #317 `scripts/design/demo-pay-correction.mts`: the control that names the earlier approved line a pay correction fixes (dialog
  *   "Thêm thưởng / khấu trừ") and the "Lương của tôi" empty state for accountants and HR (link to Bảng lương). Demo only.
  *   #177 `scripts/design/demo-import-schedule.mts`: the import wizard with the kinds teachers, rooms and classes (upload with the
@@ -165,6 +169,7 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
  *   #638 `scripts/design/demo-lessons-left.mts`: the new field "Ưu đãi gia hạn sớm cho khóa học theo buổi" on Settings → Quy định của trung tâm, group "Tư vấn và bán hàng" (before, after empty, after with 3, out-of-range error, branch manager read-only). Not in the app yet. Demo only.
  *   #653 `scripts/design/demo-lessons-left-help.mts`: only the help text of that field, before ("và còn ít nhất 1 buổi") and after (the whole day of the last marked lesson still counts, nothing the day after), at /design/653/. Demo only.
+ *   #185 `scripts/design/demo-support-access.mts`: platform support access (ADR 0027 §12, screens 1-11): admin sign-in, setup, request and visit, the three read-only views, and the center owner's notification, approve/decline, Settings → Truy cập hỗ trợ and audit log. Nothing is built; the pages have no form and no script. Answers to the open questions (§10) are in `POLICY` there.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
  *   build-demo.mts leaves one redirect page at /design/163/inbox for old links.)
  */
@@ -183,6 +188,39 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 175, path: "/design/175/staff-student", role: "owner", viewport: "desktop" },
   { issue: 175, path: "/design/175/staff-consent-form", role: "owner", viewport: "desktop" },
   { issue: 175, path: "/design/175/staff-consent-form-error", role: "owner", viewport: "desktop" },
+  // #185 platform support access (ADR 0027 §12, design only, nothing is built): support screens on the admin host and the center owner's screens. Responsive: look at 375 px and 1280 px.
+  { issue: 185, path: "/design/185/sign-in", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/sign-in-error", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/sign-in-locked", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/setup", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/setup-code-error", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/setup-expired", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/home", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/home-found", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/home-not-found", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/request", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/request-error", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/open-visit", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/open-visit-error", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/overview", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/delivery", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/imports", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/ended", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/ended-by-owner", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/expired", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/declined", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/lapsed", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-notifications", role: "owner", viewport: "phone" },
+  { issue: 185, path: "/design/185/owner-request", role: "owner", viewport: "phone" },
+  { issue: 185, path: "/design/185/owner-request-approved", role: "owner", viewport: "phone" },
+  { issue: 185, path: "/design/185/owner-access-cancelled", role: "owner", viewport: "phone" },
+  { issue: 185, path: "/design/185/owner-request-declined", role: "owner", viewport: "phone" },
+  { issue: 185, path: "/design/185/owner-access-open", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-access-end", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-access-ended", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-access-empty", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-access-refused", role: "owner", viewport: "desktop" },
+  { issue: 185, path: "/design/185/owner-audit-log", role: "owner", viewport: "desktop" },
   // #161 owner alerts: every page is responsive and meant to be looked at at 375 px and at 1280 px.
   { issue: 161, path: "/design/161/settings", role: "owner", viewport: "desktop" },
   { issue: 161, path: "/design/161/settings-error", role: "owner", viewport: "desktop" },
@@ -190,6 +228,11 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 161, path: "/design/161/overview-manager", role: "owner", viewport: "phone" },
   { issue: 161, path: "/design/161/overview-none", role: "owner", viewport: "desktop" },
   { issue: 161, path: "/design/161/bell", role: "owner", viewport: "phone" },
+  // #162 weekly owner summary by email (design only, FEATURE_WEEKLY_SUMMARY stays off): settings and the email, 375 px and 1280 px.
+  { issue: 162, path: "/design/162/settings", role: "owner", viewport: "desktop" },
+  { issue: 162, path: "/design/162/settings-off", role: "owner", viewport: "phone" },
+  { issue: 162, path: "/design/162/email", role: "owner", viewport: "phone" },
+  { issue: 162, path: "/design/162/email-short", role: "owner", viewport: "desktop" },
   // #159 costs and teaching margin ("Chi phí và lãi gộp", ADR 0024): every page is responsive and meant to be looked at at 375 px and at 1280 px.
   { issue: 159, path: "/design/159/owner", role: "owner", viewport: "desktop" },
   { issue: 159, path: "/design/159/provisional", role: "owner", viewport: "desktop" },

@@ -1,5 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
+import { readZaloReply } from "@/features/absence-messages/reply";
+import type { ReplyButton } from "@/features/absence-messages/types";
 import { withSystemActor, type MessageRecipientKind, type MessageTemplateChannel, type MessageType } from "@/db";
 import { env, isDevLike } from "@/lib/env";
 
@@ -18,6 +20,11 @@ export type QueueOutboxEntry = {
   phone: string | null;
   text: string;
   sentAt: Date;
+  /**
+   * The buttons of an open absence question (#136), rebuilt as they were for the fake channel: nothing is stored,
+   * so an answered question shows none.
+   */
+  buttons: ReplyButton[];
 };
 
 export const QUEUE_OUTBOX_LIMIT = 50;
@@ -48,6 +55,10 @@ export async function readQueueOutbox(tenantId: string): Promise<QueueOutboxEntr
       rendered_text: string;
       sent_at: Date | string;
     }[];
+    const buttons = new Map<string, ReplyButton[]>();
+    for (const r of rows.filter((x) => x.message_type === "absence_follow_up")) {
+      buttons.set(r.id, (await readZaloReply(tx, r.id))?.buttons ?? []);
+    }
     return rows.map((r) => ({
       id: r.id,
       messageType: r.message_type,
@@ -56,6 +67,7 @@ export async function readQueueOutbox(tenantId: string): Promise<QueueOutboxEntr
       phone: r.phone,
       text: r.rendered_text,
       sentAt: new Date(r.sent_at),
+      buttons: buttons.get(r.id) ?? [],
     }));
   });
 }

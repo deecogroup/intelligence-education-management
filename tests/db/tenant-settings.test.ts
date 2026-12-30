@@ -35,7 +35,7 @@ import {
   listOwnerAlertSettings,
   saveCenterRules as saveRules,
 } from "@/lib/settings/service";
-import { SEED_SETTINGS, SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { SEED_CENTER_SETTINGS, SEED_SETTINGS, SEED_TENANTS, seedSettingsOf } from "../../scripts/db/seed-data.mts";
 
 const [A, B] = SEED_TENANTS;
 const [B1] = A.branches.map((b) => b.id);
@@ -636,7 +636,7 @@ describe("registry and SQL readers agree (AC1)", () => {
   });
 
   it("the seed stores registered, valid settings only", () => {
-    for (const [key, value] of Object.entries(SEED_SETTINGS)) {
+    for (const [key, value] of [SEED_SETTINGS, ...Object.values(SEED_CENTER_SETTINGS)].flatMap((s) => Object.entries(s))) {
       expect(isSettingKey(key), key).toBe(true);
       expect(parseSettingValue(key as SettingKey, value).ok, key).toBe(true);
     }
@@ -733,8 +733,8 @@ describe("listCenterRules (AC2, AC6)", () => {
       "portal",
     ]);
     const all = view.groups.flatMap((g) => g.rules);
-    // The alert settings (#161) have their own screen, Settings → Cảnh báo.
-    expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].filter((k) => TENANT_SETTINGS[k].group !== "owner_alerts" && !isSupportSetting(k)).sort());
+    // The alert settings (#161) and the weekly summary (#162) have their own screens, Settings → Cảnh báo and Báo cáo tuần.
+    expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].filter((k) => !["owner_alerts", "weekly_summary"].includes(TENANT_SETTINGS[k].group) && !isSupportSetting(k)).sort());
     const byKey = new Map(all.map((r) => [r.key, r]));
     // Seeded: the travel buffer equals its default (stored row), make-up credits changed.
     // The clash check (#100) uses the travel buffer.
@@ -1091,7 +1091,7 @@ describe("saveCenterRules (AC3, AC4, AC6)", () => {
       { code: "validation.invalid" },
       { code: "validation.invalid" },
     ]);
-    expect(r.n).toBe(Object.keys(SEED_SETTINGS).length);
+    expect(r.n).toBe(Object.keys(seedSettingsOf(A)).length);
     expect(r.audits).toEqual([]);
   });
 
@@ -1145,6 +1145,13 @@ describe("saveCenterRules (AC3, AC4, AC6)", () => {
     expect(Object.getOwnPropertyDescriptor(fields, "__proto__")?.value).toBe(
       "settings.unknown_setting",
     );
+  });
+
+  it("the support settings of the AI (#136), the boolean one too, are refused like every support setting", async () => {
+    for (const [key, value] of [["absence.ai_enabled", true], ["absence.max_follow_ups", 1]] as const) {
+      const r = await rolledBack(o, (tx) => saveCenterRules({ tx }, o, { changes: [{ key, version: null, loadedValue: value, value }] }));
+      expect((r as { error: { fields: Record<string, string> } }).error.fields).toEqual({ [key]: "settings.unknown_setting" });
+    }
   });
 
   it("a stale key refuses the whole save: nothing else is written or audited", async () => {
@@ -1342,7 +1349,7 @@ describe("saveCenterRules (AC3, AC4, AC6)", () => {
       rows(tx, sql`select key from tenant_setting order by key`),
     );
     expect(n.map((x) => (x as { key: string }).key)).toEqual(
-      Object.keys(SEED_SETTINGS).sort(),
+      Object.keys(seedSettingsOf(A)).sort(),
     );
   });
 });

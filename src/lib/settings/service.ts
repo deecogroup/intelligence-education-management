@@ -81,6 +81,8 @@ function toRule(
  * settings marked `managerVisible`, read-only. Other roles: ForbiddenError (the section is
  * hidden for them; a direct request answers 403).
  */
+const OWN_SCREEN_GROUPS: ReadonlySet<string> = new Set(["owner_alerts", "weekly_summary"]);
+
 export async function listCenterRules(
   tx: Tx,
   ctx: PermissionContext,
@@ -93,9 +95,9 @@ export async function listCenterRules(
   const keys = SETTING_KEYS.filter(
     (k) => editable || TENANT_SETTINGS[k].managerVisible,
   );
-  // The owner_alerts group has its own screen (Settings → Cảnh báo, #161).
+  // The owner_alerts and weekly_summary groups have their own screens (Settings → Cảnh báo #161, Báo cáo tuần #162).
   const rules = keys
-    .filter((k) => TENANT_SETTINGS[k].group !== "owner_alerts" && !isSupportSetting(k))
+    .filter((k) => !OWN_SCREEN_GROUPS.has(TENANT_SETTINGS[k].group) && !isSupportSetting(k))
     .map((k) => toRule(k, stored.get(k)));
   return {
     editable,
@@ -123,6 +125,24 @@ export async function listOwnerAlertSettings(
     (k) => TENANT_SETTINGS[k].group === "owner_alerts",
   ).map((k) => toRule(k, stored.get(k)));
   return { editable: true, groups: [{ group: "owner_alerts", rules }] };
+}
+
+/**
+ * Settings → Báo cáo tuần (issue #162, ADR 0023, behind FEATURE_WEEKLY_SUMMARY): the `weekly_summary` group only,
+ * owner only (`authorize(write, weekly_summary)`). Saved with saveCenterRules like every setting.
+ */
+export async function listWeeklySummarySettings(
+  tx: Tx,
+  ctx: PermissionContext,
+): Promise<CenterRulesView> {
+  authorize(ctx, "write", "weekly_summary", null, {
+    entity: { type: "tenant", id: ctx.tenantId },
+  });
+  const stored = await readStoredSettings(tx);
+  const rules = SETTING_KEYS.filter(
+    (k) => TENANT_SETTINGS[k].group === "weekly_summary",
+  ).map((k) => toRule(k, stored.get(k)));
+  return { editable: true, groups: [{ group: "weekly_summary", rules }] };
 }
 
 /** Most settings in one save (the screen saves one group at a time). */

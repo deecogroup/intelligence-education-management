@@ -95,6 +95,8 @@ export const STAFF_SECTION_PERMISSIONS: Record<string, SectionPermission> = {
   "settings/data-export": { action: "read", resource: "data_export" },
   // Alerts (issue #161): the owner only (write owner_alerts); everyone else is refused (403).
   "settings/alerts": { action: "write", resource: "owner_alerts" },
+  // Weekly summary (issue #162): the owner only (resource `weekly_summary`); everyone else is refused (403).
+  "settings/weekly-summary": { action: "write", resource: "weekly_summary" },
   // The center's own student fields (issue #172): the owner only (write student_fields); everyone else is refused (403).
   "settings/student-fields": { action: "write", resource: "student_fields" },
 };

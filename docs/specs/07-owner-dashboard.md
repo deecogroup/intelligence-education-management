@@ -25,7 +25,7 @@ This month vs last month and same month last year, 12-month trend; branch compar
 ## Alerts and weekly summary
 
 - Alerts (thresholds are tenant settings): branch behind revenue target by a set day; renewal rate dropping; overdue above a set amount; class below minimum or low fill; more leavers than usual; approvals waiting too long.
-- Weekly summary to the owner by Zalo or email each Monday morning with key figures, alerts and waiting approvals.
+- Weekly summary to each owner by email, Monday 07:30 by default (day, time and on/off are settings; Zalo later), with key figures, alerts and the number of waiting approvals, never a student name (#162, ADR `0023`).
 
 ## Definitions
 

@@ -19,6 +19,7 @@ export const SETTING_GROUPS = [
   "sales",
   "portal",
   "owner_alerts",
+  "weekly_summary",
 ] as const;
 export type SettingGroup = (typeof SETTING_GROUPS)[number];
 /**
@@ -53,6 +54,10 @@ export const DISCOUNT_REQUEST_ROLES = [
   "branch_manager",
   "sales",
 ] as const satisfies readonly StaffRole[];
+
+/** Days of the week as stored in `summary.weekly.weekday`, Monday first. */
+export const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
 
 /** What reads the setting in the database, if anything (ADR 0013 "Agreement with the database"). */
 export type SettingDbReader =
@@ -1172,6 +1177,34 @@ export const TENANT_SETTINGS = {
     default: null,
   },
 
+  // ----- Absence messages read by AI (#136, ADR 0030; support only, on no screen until a provider is chosen) -----
+  /** Defaults row 63: the center agrees that parents' absence messages are read by AI. Without it free text goes to staff. */
+  "absence.ai_enabled": {
+    kind: "boolean",
+    group: "support",
+    defaultsRow: 63,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [136],
+    db: null,
+    default: false,
+  },
+  /** Defaults row 63: questions a parent may get about one absence message before it goes to staff. */
+  "absence.max_follow_ups": {
+    kind: "integer",
+    unit: "count",
+    group: "support",
+    defaultsRow: 63,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [136],
+    db: null,
+    min: 0,
+    max: 2,
+    nullable: false,
+    default: 2,
+  },
+
   // ----- Heavy requests per signed-in user (#575, ADR 0021; support only, on no screen) ------------
   // Defaults row 417. Requests of one class per user and window; read by src/lib/auth/user-request-limit.ts.
   "limits.window_minutes": {
@@ -1457,6 +1490,53 @@ export const TENANT_SETTINGS = {
     usedBy: [161],
     db: null,
     default: false,
+  },
+
+  // ----- Weekly owner summary (#162, ADR 0023; Settings → Báo cáo tuần, not on Center rules) ------
+  // Defaults rows 72 and 430-432. Read by TypeScript only (src/features/weekly-summary/schedule.ts).
+  "summary.weekly.enabled": {
+    kind: "boolean",
+    group: "weekly_summary",
+    defaultsRow: 72,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [162],
+    db: null,
+    default: true,
+  },
+  "summary.weekly.weekday": {
+    kind: "enum",
+    group: "weekly_summary",
+    defaultsRow: 72,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [162],
+    db: null,
+    options: WEEKDAYS,
+    default: "monday",
+  },
+  /** Minutes after local midnight; 07:30. */
+  "summary.weekly.minute": {
+    kind: "minute_of_day",
+    group: "weekly_summary",
+    defaultsRow: 72,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [162],
+    db: null,
+    default: 450,
+  },
+  /** `zalo` is not offered until a verified Zalo adapter exists (ADR 0023 §1). */
+  "summary.weekly.channel": {
+    kind: "enum",
+    group: "weekly_summary",
+    defaultsRow: 72,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [162],
+    db: null,
+    options: ["email"],
+    default: "email",
   },
 
   // ----- Portal ---------------------------------------------------------------------------------
