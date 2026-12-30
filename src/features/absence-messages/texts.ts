@@ -3,6 +3,7 @@
 import vi from "../../../messages/vi.json";
 import type { ReasonText } from "@/features/portal-absence/schema";
 import type { AbsenceField } from "@/lib/ai/absence/types";
+import { formatDayMonth } from "@/lib/format/date";
 
 /** The labels the portal form stores as the reason. */
 export const reasonText: ReasonText = {
@@ -10,14 +11,16 @@ export const reasonText: ReasonText = {
   withNote: (reason, note) => vi.portalAbsence.reasonWithNote.replace("{reason}", reason).replace("{note}", note),
 };
 
-/** `{thong_tin_thieu}` of the question: "học viên, ngày nghỉ và lý do". */
+/** `{thong_tin_thieu}` of the question: "học viên, ngày vắng và lý do". */
 export function missingFieldsText(fields: readonly AbsenceField[]): string {
   return new Intl.ListFormat("vi", { type: "conjunction" }).format(fields.map((f) => vi.absenceReply.missing[f]));
 }
 
-const DAY = new Intl.DateTimeFormat("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" });
-
-/** A button that picks one class day (`YYYY-MM-DD`): "Nghỉ Th 5, 07/01". */
-export const dateButtonTitle = (day: string): string => vi.absenceReply.buttons.date.replace("{date}", DAY.format(new Date(`${day}T00:00:00Z`)));
+/** A button that picks one class day (`YYYY-MM-DD`): "Nghỉ T5 07/01" (glossary, short date with weekday). */
+export function dateButtonTitle(day: string): string {
+  // getUTCDay: Sunday = 0; the i18n keys are 1 (Monday) to 7 (Sunday).
+  const weekday = String(new Date(`${day}T00:00:00Z`).getUTCDay() || 7) as keyof typeof vi.classes.weekdayShort;
+  return vi.absenceReply.buttons.date.replace("{date}", `${vi.classes.weekdayShort[weekday]} ${formatDayMonth(day)}`);
+}
 
 export const formButtonTitle = (): string => vi.absenceReply.buttons.form;

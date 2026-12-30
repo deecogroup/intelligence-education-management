@@ -114,7 +114,7 @@ portal (`0037`): the child is the parent's, no past day, no begun or marked clas
 
 ### 6. Questions and answers on Zalo
 
-- Text: "… trung tâm cần biết thêm: ngày nghỉ và lý do." It never names a child, because it may be asking which one.
+- Text: "… trung tâm cần biết thêm: ngày vắng và lý do." It never names a child, because it may be asking which one.
 - Buttons for **one** thing: the child first, else the next session dates (at most 4), else the four reasons.
   Each carries only its own field in the format of ADR `0028` §6. If there is room, a link to the portal form `https://<center>/portal/absence` (a plain address; the parent signs in).
 - At most 5 buttons (*unverified*). A parent with more than 5 children gets the first 4 and the form.

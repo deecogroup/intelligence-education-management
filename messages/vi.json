@@ -3683,7 +3683,7 @@
   "absenceReply": {
     "missing": {
       "student": "học viên",
-      "dates": "ngày nghỉ",
+      "dates": "ngày vắng",
       "reason": "lý do"
     },
     "buttons": {

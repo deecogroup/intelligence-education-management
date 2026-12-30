@@ -116,7 +116,7 @@ export const MESSAGE_TEMPLATE_SOURCES = [
     notes: [
       "Sent only as a Zalo answer to the parent who wrote, never by SMS: an SMS has no buttons and cannot be answered. The SMS text exists because every type has one.",
       "Never names a student: the message may be asking which one. The buttons are added by the worker and are not part of the text.",
-      "Wording by the architect for #136, to be reviewed by ux-content.",
+      "The missing fields use the absence words (\"ngày vắng\"), not \"ngày nghỉ\", which is a center holiday (glossary).",
     ],
   },
   {

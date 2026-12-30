@@ -31,21 +31,21 @@ Trân trọng,
 
 | Parameter | Kind | Max length | Used in | Meaning | Example (fake) |
 |---|---|---|---|---|---|
-| `{thong_tin_thieu}` | phrase | 30 | Zalo, SMS | What an absence message does not say yet, put together by the job (question about an absence): "học viên", "ngày nghỉ" and "lý do", in that order ("ngày nghỉ và lý do"). Read after "cần biết thêm:". | ngày nghỉ và lý do |
+| `{thong_tin_thieu}` | phrase | 30 | Zalo, SMS | What an absence message does not say yet, put together by the job (question about an absence): "học viên", "ngày vắng" and "lý do", in that order ("ngày vắng và lý do"). Read after "cần biết thêm:". | ngày vắng và lý do |
 | `{ten_trung_tam}` | name | 30 | Zalo, SMS | The center's name as entered in tenant settings. | Trung tâm Mẫu A |
 
 ## Example (fake data)
 
 ```text
 Kính gửi Quý phụ huynh,
-Trung tâm đã nhận được tin nhắn báo vắng. Để ghi nhận, trung tâm cần biết thêm: ngày nghỉ và lý do.
+Trung tâm đã nhận được tin nhắn báo vắng. Để ghi nhận, trung tâm cần biết thêm: ngày vắng và lý do.
 Vui lòng chọn một nút bên dưới hoặc trả lời tin nhắn này.
 Trân trọng,
 Trung tâm Mẫu A
 ```
 
 ```text
-Trung tâm Mẫu A: Tin nhắn báo vắng còn thiếu ngày nghỉ và lý do. Vui lòng trả lời tin nhắn Zalo của trung tâm.
+Trung tâm Mẫu A: Tin nhắn báo vắng còn thiếu ngày vắng và lý do. Vui lòng trả lời tin nhắn Zalo của trung tâm.
 ```
 
 ## Length
@@ -57,4 +57,4 @@ Trung tâm Mẫu A: Tin nhắn báo vắng còn thiếu ngày nghỉ và lý do.
 
 - Sent only as a Zalo answer to the parent who wrote, never by SMS: an SMS has no buttons and cannot be answered. The SMS text exists because every type has one.
 - Never names a student: the message may be asking which one. The buttons are added by the worker and are not part of the text.
-- Wording by the architect for #136, to be reviewed by ux-content.
+- The missing fields use the absence words ("ngày vắng"), not "ngày nghỉ", which is a center holiday (glossary).

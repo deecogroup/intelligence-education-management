@@ -207,8 +207,8 @@ describe("questions", () => {
       expect(d.asked[1].asked).toEqual(["dates", "reason"]);
       const sent = await messages(tx, f);
       expect(sent.map((m) => [m.occasion, m.params.thong_tin_thieu, m.status])).toEqual([
-        ["q1", "ngày nghỉ và lý do", "cancelled"],
-        ["q2", "ngày nghỉ", "queued"],
+        ["q1", "ngày vắng và lý do", "cancelled"],
+        ["q2", "ngày vắng", "queued"],
       ]);
       await incoming(tx, f, { text: "xin nghỉ ạ" });
       expect(await run(f, d)).toBe("review");

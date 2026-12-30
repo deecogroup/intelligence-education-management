@@ -165,9 +165,9 @@ export const TEMPLATE_PARAMS = {
   thong_tin_thieu: {
     kind: "phrase",
     description:
-      "What an absence message does not say yet, put together by the job (question about an absence): \"học viên\", \"ngày nghỉ\" and \"lý do\", in that order (\"ngày nghỉ và lý do\"). Read after \"cần biết thêm:\".",
+      "What an absence message does not say yet, put together by the job (question about an absence): \"học viên\", \"ngày vắng\" and \"lý do\", in that order (\"ngày vắng và lý do\"). Read after \"cần biết thêm:\".",
     maxLength: 30,
-    example: "ngày nghỉ và lý do",
+    example: "ngày vắng và lý do",
   },
   khoang_ngay: { kind: "date_range", description: "The week, Monday to Sunday.", maxLength: 18, example: "07/12 – 13/12/2026" },
   tien_da_thu: { kind: "money", description: "Cash collected in the week (Tiền đã thu).", maxLength: 20, example: `42.500.000${NBSP}₫` },
