@@ -83,8 +83,8 @@ Option 3, option 2 and TOTP.
   that page the person sets a password and registers the second factor; the account becomes active
   only when a first code is correct.
 - **Disabled is final:** `reset` refuses a disabled account. Someone who returns gets a new account.
-- `disable`, `reset` and a lock (§4) end the person's sessions, setup links, open requests and visits in
-  the same transaction, with the audit entries of §8. Accounts are never deleted, because audit
+- `disable`, `reset` and a lock (§4) end the person's sessions, setup links, started sign-in and code checks,
+  open requests and visits in the same transaction, with the audit entries of §8. Accounts are never deleted, because audit
   entries point at them.
 - Center staff cannot use this login: accounts are not `app_user` rows and no function reads both.
 
@@ -199,6 +199,7 @@ What the database guarantees, whatever the application does:
 
 - No write path: no table privilege; read functions are `STABLE`, in which PostgreSQL refuses
   `INSERT`, `UPDATE` and `DELETE`; they also refuse to run outside a `READ ONLY` transaction.
+  Their shared check, `app_support_read_begin`, is `VOLATILE` (see below); it only reads, and support cannot call it.
   PostgreSQL's own functions are covered below.
 - No read without a permanent audit entry. The "another transaction" check
   (`xact IS DISTINCT FROM pg_current_xact_id_if_assigned()`) is required: without it one can open the
@@ -207,8 +208,10 @@ What the database guarantees, whatever the application does:
 - No access after the time box, the end of the visit, sign-out or disabling. **All support functions
   refuse any isolation level but `READ COMMITTED`**: a `REPEATABLE READ` snapshot is older than an **End
   now** and would keep reading (reproduced, and stopped by this check). So every read that starts after
-  the end is committed is refused. A single statement already running can still finish; the age of the
-  view row limits that to 30 seconds. A page already on the support person's screen cannot be taken back.
+  the end is committed is refused, also through a cursor opened before the end: the checks are in a `VOLATILE`
+  function and take a new snapshot when the read really starts. What was read before the end stays readable:
+  a read already past its checks finishes, and a cursor already fetched from can return the rest of its rows
+  until its transaction closes. A page already on the support person's screen cannot be taken back.
 - The tenant and branches come from the visit row, not from the caller.
 
 The only writes the functions in §11 make for `iem_support` are:
@@ -284,7 +287,9 @@ entity `support_access`:
 - The written reason stays in `support_access`; the audit entry has its id only, because free text may
   contain personal data. The form asks not to name people. It is never logged.
 - `CHECK`: `platform_admin_id` only with `platform`; required for new rows by the insert policy, which
-  also lets only `iem_support` sessions write `platform` entries, and them nothing else (`0194`). Refusals are returned as an outcome,
+  also lets only `iem_support` sessions write `platform` entries, and them nothing else (`0194`). `support.*`
+  entries, whoever the actor is, can only be written by the functions of §11 (`current_user = 'iem_owner'`), so
+  the web app's login cannot forge an approval. Refusals are returned as an outcome,
   not raised, so that their audit entry is not rolled back.
 - New audit category `support`: read by the owner only, not by other staff.
 - Events without a center (sign-in, failure, lock, account changes, center lookup) go to the
@@ -321,7 +326,7 @@ entity `support_access`:
   run it as a separate instance of the same image, so the web app that serves centers never holds these
   secrets.
 - **`ADMIN_HMAC_KEY`** (at least 32 characters) makes `email_hmac` and `ip_key`:
-  `HMAC-SHA256(ADMIN_HMAC_KEY, "iem:admin-email:" + email)` and `"iem:admin-ip:" + ipRateLimitBucket(ip)`.
+  `HMAC-SHA256(ADMIN_HMAC_KEY, "iem:admin-email:" + lower(btrim(email)))` and `"iem:admin-ip:" + ipRateLimitBucket(ip)`.
   It is not `AUTH_EMAIL_HMAC_KEY`, so admin rows cannot be matched with sign-ins at centers. Changing it
   only restarts the 15-minute counts; locks stay. As with the other keys, only development and test have
   a built-in value.
@@ -528,6 +533,14 @@ writes no entry. Center staff who are not the owner get an audited 403 on the se
 | 8 | fullstack-builder | Admin side: request, visit, three views | No |
 | 9 | qa | Remaining isolation, leak and Playwright tests; flag on in staging only after they pass | No |
 
+**Notes for PR 6** (the database cannot check these two):
+
+- `email_hmac` is made from `lower(btrim(email))`, the form in which `app_admin_sign_in_begin` looks the account up.
+  From the text as typed, each spelling of one email would get its own five attempts.
+- `app_admin_sign_in_begin` is **committed before** the password and code are checked, and
+  `app_admin_sign_in_finish` runs in a second transaction. In one transaction, an aborted request would roll the
+  counted attempt back. The same holds for `app_admin_step_up_begin` and `app_support_visit_open`.
+
 ## Consequences
 
 - Support is closed by default: a new table or screen stays invisible to support without anyone
@@ -560,3 +573,6 @@ writes no entry. Center staff who are not the owner get an audited 403 on the se
 - 2026-12-30: The product owner approved the demo screens; the open questions are built with their defaults.
   PR 5 of §13 done: `0194_support_access`. Settled before it: a lock ends running visits, a successful sign-in resets
   the count of failures in a row (§4), and what must be limited on the server before the role gets a password (§6).
+- 2026-12-30: After the review of PR #686, `0194` changed before its merge: closing an account also uses up its started
+  checks, only the support functions can write `support.*` entries, a cursor opened before **End now** is refused (§6);
+  notes for PR 6 (§13).

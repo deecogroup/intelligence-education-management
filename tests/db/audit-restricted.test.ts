@@ -58,10 +58,12 @@ const MARK = `t227-${crypto.randomUUID()}`;
 /**
  * Writes, as the owner, one entry of every tuition action at B1, at B2 and without a branch
  * (as course.fee_changed is written), plus unrestricted entries: one at B1 and one by the
- * teacher (their own sign-in). All carry MARK.
+ * teacher (their own sign-in). All carry MARK. Not `support.*`: the app's login cannot write those (0194;
+ * who reads them: tests/db/support-access.test.ts).
  */
 async function writeEntries(tx: Tx): Promise<void> {
   for (const action of Object.keys(AUDIT_RESTRICTED_ACTIONS) as (keyof typeof AUDIT_RESTRICTED_ACTIONS)[]) {
+    if (AUDIT_RESTRICTED_ACTIONS[action] === "support") continue;
     for (const branchId of [B1, B2, null]) {
       await tx.execute(sql`insert into audit_log (tenant_id, branch_id, actor_type, actor_user_id, action, entity_type, entity_id, data)
         values (${A.id}, ${branchId}, 'user', ${user("owner").id}, ${action}, 'payment', ${MARK}, '{"amountVnd": 1500000}'::jsonb)`);

@@ -225,6 +225,41 @@ describe.skipIf(NO_SUPPORT_LOGIN)("support accounts and sign-in (0194)", () => {
     expect((await c.support`select outcome from app_admin_setup_check(${token})`)[0].outcome).toBe("ok");
   });
 
+  it("a check started before a reset, disable or lock cannot be finished after it, also when the account is active again", async () => {
+    const setUp = async (token: string) =>
+      expect((await c.support`select app_admin_setup_complete(${token}, ${HASH_PLACEHOLDER}, 'v1.test', ${step() - 1}) as r`)[0].r).toBe("ok");
+    const unused = async (a: Admin) => (await c.owner`select 1 from platform_admin_attempt where platform_admin_id = ${a.id} and used_at is null`).length;
+
+    const a = await createAdmin(c.owner, c.support);
+    const old = await begin(a.email, a.emailHmac);
+    const token = newHash();
+    await c.owner`select app_admin_account_reset(${a.id}, ${token})`;
+    expect(await unused(a)).toBe(0);
+    await setUp(token); // within the attempt's 60 seconds
+    const session = newHash();
+    expect(await finish(old.attempt_id, true, step(), session)).toBe("refused");
+    expect(await touch(session)).toBe(0);
+    expect((await events()).at(-1)).toBe("sign_in_failed:attempt_invalid");
+    await signIn(c.owner, c.support, a);
+
+    const b = await createAdmin(c.owner, c.support);
+    const pending = await begin(b.email, b.emailHmac);
+    await setFailed(b, 9);
+    expect(await finish((await begin(b.email, b.emailHmac)).attempt_id, false)).toBe("refused");
+    expect(await account(b)).toMatchObject({ status: "locked" });
+    expect(await unused(b)).toBe(0);
+    await c.owner`select app_admin_account_unlock(${b.id})`;
+    expect(await finish(pending.attempt_id)).toBe("refused");
+
+    // Another account's running check is not touched.
+    const other = await begin(a.email, a.emailHmac);
+    await begin(b.email, b.emailHmac);
+    await c.owner`select app_admin_account_disable(${b.id})`;
+    expect([await unused(b), await unused(a)]).toEqual([0, 1]);
+    await resetStep(a);
+    expect(await finish(other.attempt_id)).toBe("ok");
+  });
+
   it("the event log is append-only and accounts are never deleted, for the owner's login too", async () => {
     const a = await createAdmin(c.owner, c.support);
     expect((await c.owner`update platform_admin_event set event = 'sign_in'`).count).toBe(0);

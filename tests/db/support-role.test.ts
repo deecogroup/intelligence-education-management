@@ -88,10 +88,11 @@ describe("iem_support (ADR 0027)", () => {
     expect(callable.filter((f) => !f.definer || !f.pinned)).toEqual([]);
   });
 
-  it("its read functions are STABLE, so they cannot write", async () => {
-    const reads = await owner`select provolatile from pg_proc where proname like 'app_support_read_%'`;
-    expect(reads).toHaveLength(4);
-    expect(reads.every((r) => r.provolatile === "s")).toBe(true);
+  it("its read functions are STABLE, so they cannot write; their shared check is VOLATILE, so it sees an End now", async () => {
+    const reads = await owner`select proname as name, provolatile as v from pg_proc where proname like 'app_support_read_%' order by 1`;
+    expect(reads.map((r) => `${r.name}:${r.v}`)).toEqual([
+      "app_support_read_begin:v", "app_support_read_delivery:s", "app_support_read_imports:s", "app_support_read_overview:s",
+    ]);
   });
 
   it("iem_app has no right on the admin tables and executes only the center owner's functions", async () => {

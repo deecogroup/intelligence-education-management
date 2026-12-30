@@ -8379,7 +8379,8 @@ Rules, tables, functions and the order of work: ADR `0027`; row types and outcom
   left executable by `PUBLIC` (trigger functions included) fails there: add `REVOKE ALL ... FROM PUBLIC`.
 - **Policies split by role:** `active_student_count_select`, `staff_message_select` and `restricted_import_kind` (on `import_job`)
   are now `TO iem_app`, with a twin for `iem_owner` that also admits `platform`; `message_owner_select` gains it. Change both twins together.
-- **Audit.** Category `support` (owner only); the nine `support.*` actions are written by SQL, never by `writeAudit()`.
+- **Audit.** Category `support` (owner only); the nine `support.*` actions are written by SQL, never by `writeAudit()`:
+  the policy `audit_log_platform_insert` refuses them unless `current_user` is `iem_owner` (inside the functions).
 - **Locks,** in this order: `platform_admin` row, session, `support_access` row. The owner's functions take the last one only.
 - **Rollback** refuses while a `support.*` or `platform` audit entry exists. In tests `ROLLBACK_0194` / `REAPPLY_0194`
   (`tests/db/rollback-0194.ts`) run first and last in `ROLLBACK_0191` / `REAPPLY_0191`. Tests that commit a visit must call

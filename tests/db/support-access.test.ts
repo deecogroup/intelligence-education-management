@@ -259,6 +259,19 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support access (0194)", () => {
       expect((await entries(c.owner, id)).length).toBe(before);
     });
 
+    it("a cursor opened before the owner's End now is refused when it first runs after it", async () => {
+      const id = await openVisit(c, admin, session);
+      const { view_id: viewId } = await viewOpen(c.support, session, id);
+      const fetchAfter = (between: () => Promise<unknown>) => code(c.support.begin("read only", async (q) => {
+        await setReadContext(q, { session, id, viewId });
+        await q.unsafe("declare v cursor for select * from app_support_read_overview()");
+        await between();
+        expect(await q.unsafe("fetch all from v")).toHaveLength(1);
+      }));
+      expect(await fetchAfter(async () => {})).toBe("ok");
+      expect(await fetchAfter(async () => expect(await ownerEnd(c.app, id)).toBe("ok"))).toBe("42501");
+    });
+
     it("stops when the visit ends or runs out, also in the middle of a transaction", async () => {
       const over = async (end: (id: string) => Promise<unknown>, secondsLeft?: number) => {
         const id = await openVisit(c, admin, session);
@@ -419,7 +432,22 @@ describe.skipIf(NO_SUPPORT_LOGIN)("platform support access (0194)", () => {
       const id = crypto.randomUUID();
       expect(await code(asStaff(c.app, A, (q) => q`insert into notification (tenant_id, recipient_user_id, kind, entity_type, entity_id) values (${A.id}, ${ownerOf(A).id}, 'support.opened', 'support_access', ${id})`))).toBe("42501");
       expect(await code(asStaff(c.app, A, (q) => q`insert into audit_log (tenant_id, actor_type, platform_admin_id, action, entity_type, entity_id) values (${A.id}, 'platform', ${admin.id}, 'support.opened', 'support_access', ${id})`))).toBe("42501");
-      expect(await code(asStaff(c.app, A, (q) => q`insert into audit_log (tenant_id, actor_type, actor_user_id, platform_admin_id, action, entity_type, entity_id) values (${A.id}, 'user', ${ownerOf(A).id}, ${admin.id}, 'support.opened', 'support_access', ${id})`))).toBe("23514");
+      expect(await code(asStaff(c.app, A, (q) => q`insert into audit_log (tenant_id, actor_type, actor_user_id, platform_admin_id, action, entity_type, entity_id) values (${A.id}, 'user', ${ownerOf(A).id}, ${admin.id}, 'permission.denied', 'support_access', ${id})`))).toBe("23514");
+    });
+
+    it("no actor of the web app's login can forge a support entry; its other entries still work", async () => {
+      const id = crypto.randomUUID();
+      const forge = (actor: "user" | "system" | "anonymous", action: string) => code(asStaff(c.app, A, async (q) => {
+        if (actor !== "user") await q`select set_config('app.actor_type', ${actor}, true), set_config('app.user_id', '', true), set_config('app.role', '', true), set_config('app.branch_ids', '', true)`;
+        await q`insert into audit_log (tenant_id, actor_type, actor_user_id, action, entity_type, entity_id)
+                values (${A.id}, ${actor}, ${actor === "user" ? ownerOf(A).id : null}, ${action}, 'support_access', ${id})`;
+        if (!action.startsWith("support.")) throw new Error("allowed, rolled back");
+      }));
+      for (const actor of ["user", "system", "anonymous"] as const) {
+        for (const action of ["support.approved", "support.ended", "support.viewed"]) expect(await forge(actor, action), `${actor} ${action}`).toBe("42501");
+        expect(await forge(actor, "permission.denied"), actor).toBe("allowed, rolled back");
+      }
+      expect(await entries(c.owner, id)).toEqual([]);
     });
   });
 

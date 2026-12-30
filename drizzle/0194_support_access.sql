@@ -218,7 +218,9 @@ DROP POLICY audit_log_no_platform_insert ON audit_log;
 --> statement-breakpoint
 CREATE POLICY audit_log_platform_insert ON audit_log AS RESTRICTIVE FOR INSERT
   WITH CHECK ((actor_type = 'platform') = (session_user = 'iem_support')
-              AND (actor_type <> 'platform' OR platform_admin_id IS NOT NULL));
+              AND (actor_type <> 'platform' OR platform_admin_id IS NOT NULL)
+              -- Only the functions below write support.* entries (current_user is their owner): iem_app cannot forge one.
+              AND (action NOT LIKE 'support.%' OR current_user = 'iem_owner'));
 --> statement-breakpoint
 -- The live functions of 0157/0158 and 0151 with the family `support`: the owner only.
 CREATE OR REPLACE FUNCTION app_audit_action_category(p_action text)
@@ -551,7 +553,8 @@ BEGIN
 END
 $$;
 --> statement-breakpoint
--- Closes every way in for an account: session, setup link, requests and visits (lock, disable, reset).
+-- Closes every way in for an account: session, setup link, started checks, requests and visits (lock, disable, reset).
+-- A started check must not outlive a reset: the app may have verified it against the old password.
 CREATE FUNCTION app_admin_close_access(p_platform_admin_id uuid) RETURNS void
   LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, public, pg_temp
 AS $$
@@ -560,6 +563,8 @@ BEGIN
    WHERE platform_admin_id = p_platform_admin_id AND ended_at IS NULL;
   UPDATE public.platform_admin_setup_token SET ended_at = clock_timestamp()
    WHERE platform_admin_id = p_platform_admin_id AND ended_at IS NULL;
+  UPDATE public.platform_admin_attempt SET used_at = clock_timestamp()
+   WHERE platform_admin_id = p_platform_admin_id AND used_at IS NULL;
   PERFORM public.app_support_end_for_admin(p_platform_admin_id, 'account_closed', false);
 END
 $$;
@@ -1173,8 +1178,10 @@ $$;
 -- ===== 9. The three views (iem_support). Fixed columns; never a person, free text, an amount or a file name ==========
 -- Checks everything again and sets the context of the visit's center with all its branches; raises 42501 otherwise.
 -- Settings: app.admin_session_hash, app.support_access_id, app.support_view_id; app.tenant_id must be the visit's center.
+-- VOLATILE, unlike the read functions that call it: its checks then take a new snapshot, so a statement or cursor that
+-- was opened before "End now" and first runs after it is refused. It writes nothing (and runs in READ ONLY only).
 CREATE FUNCTION app_support_read_begin(p_view_code text) RETURNS uuid
-  LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp
+  LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
   v_asked uuid := public.app_current_tenant_id();
