@@ -948,6 +948,11 @@ export const AUDIT_ACTIONS = [
   "inbound_message.reviewed",
   /** A parent's Zalo user was linked (#137; the staging simulator). Entity = the `guardian`. */
   "guardian.channel_linked",
+  // Linking families to Zalo (#137, migration 0187, ADR 0029 §9). Never a code, a phone or a Zalo id.
+  /** Staff removed a parent's Zalo links. Entity = the `guardian`. */
+  "guardian.channel_unlinked",
+  /** Staff made a link code (QR code) for a parent. Entity = the `guardian`. */
+  "guardian.link_code_created",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { MESSAGE_RELATED_TYPE_OF, MESSAGE_TYPES, type MessageType, type RequestContext, type Tx } from "@/db";
-import { MESSAGE_TEMPLATE_SOURCES } from "@/lib/messaging/templates/catalog";
+import { MESSAGE_RELATED_TYPE_OF, type MessageType, type RequestContext, type Tx } from "@/db";
+import { MESSAGE_TEMPLATE_SOURCES, TEXT_MESSAGE_TYPES } from "@/lib/messaging/templates/catalog";
 import { GREETINGS } from "@/lib/messaging/templates/params";
 import { MAX_DELIVERY_ATTEMPTS, RETRY_DELAYS_MINUTES, nextRetryAt } from "./backoff";
 import { PERMANENT_CHANNEL_ERRORS, TERMINAL_CHANNEL_ERRORS, buildChannelSet, createFakeQueueChannel, getQueueChannels } from "./channels";
@@ -164,6 +164,7 @@ function renderValuesFor(type: MessageType): RenderValues {
     case "schedule_change":
       return { ...none, ...student, ...session, previousStartsAt: "2026-12-09T11:00:00Z", changeKind: "moved", changeCount: 1 };
     case "consent_request":
+    case "zalo_follow_invite":
       return { ...none, ...student };
     case "class_change":
       return { ...none, ...student, ...session, branchName: "Quận 1 (Mẫu)", previousClassName: "A0-02 (Mẫu)" };
@@ -203,7 +204,7 @@ describe("template values from the render read (#80 AC7)", () => {
     schedule_change: { zalo: "lien_ket", sms: null },
     class_change: { zalo: "lien_ket", sms: null },
   };
-  it.each(MESSAGE_TYPES)("%s renders as expected from its values", (type) => {
+  it.each(TEXT_MESSAGE_TYPES)("%s renders as expected from its values", (type) => {
     const src = MESSAGE_TEMPLATE_SOURCES.find((s) => s.type === type)!;
     expect(src.relatedType).toBe(MESSAGE_RELATED_TYPE_OF[type]);
     const values = templateValues(renderValuesFor(type), ctx);

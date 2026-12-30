@@ -293,6 +293,15 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_SCHEDULE_MESSAGES must be on or off" })),
+    // Linking families to the center's Zalo account (#137, ADR 0029): "on" shows the badge, the QR dialog and
+    // the page /zalo, sends the invitation, and lets the webhook read codes, follow events and shared phones.
+    // Off by default; the database objects are always in place.
+    FEATURE_ZALO_LINKING: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_ZALO_LINKING must be on or off" })),
     // Private file storage (src/lib/storage): absolute path of a directory (a mounted volume in
     // containers). Unset = in memory, lost on restart; refused in production.
     FILE_STORAGE_DIR: z.string().trim().min(1).optional(),

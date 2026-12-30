@@ -37,6 +37,7 @@ import {
   exercise,
   guardian,
   guardianChannelLink,
+  guardianLinkCode,
   holiday,
   followUpTask,
   importJob,
@@ -762,7 +763,20 @@ async function seedInbound(tx: Tx, t: SeedTenant): Promise<void> {
   // The first sender is a linked parent (0186); the second is unknown.
   await tx
     .insert(guardianChannelLink)
-    .values({ tenantId, channel: "zalo", externalUserId: `fake-zalo-user-${t.subdomain}-1`, guardianId: link.guardianId });
+    .values({ tenantId, channel: "zalo", externalUserId: `fake-zalo-user-${t.subdomain}-1`, guardianId: link.guardianId, source: "simulator" });
+  // A used invitation code (0187), so the table has data; the code itself was never kept.
+  await tx.insert(guardianLinkCode).values({
+    tenantId,
+    channel: "zalo",
+    guardianId: link.guardianId,
+    source: "invitation",
+    codeHash: createHash("sha256").update(`fake-link-code-${t.subdomain}`).digest("hex"),
+    expiresAt: new Date("2026-12-07T12:00:00Z"),
+    usedAt: new Date("2026-11-30T12:00:00Z"),
+    usedBy: `fake-zalo-user-${t.subdomain}-1`,
+    outcome: "linked",
+    createdAt: new Date("2026-11-30T11:00:00Z"),
+  });
 }
 
 /** Expired sign-in rows so every table has data; their secrets were never kept. */

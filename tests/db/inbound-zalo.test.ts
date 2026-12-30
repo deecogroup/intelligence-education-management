@@ -61,7 +61,7 @@ async function attempt(tx: Tx, q: ReturnType<typeof sql>): Promise<string | null
 }
 const links = sql`select tenant_id, external_user_id, guardian_id from guardian_channel_link`;
 const insert = (tenantId: string, user: string, guardianId: string) =>
-  sql`insert into guardian_channel_link (tenant_id, channel, external_user_id, guardian_id) values (${tenantId}, 'zalo', ${user}, ${guardianId})`;
+  sql`insert into guardian_channel_link (tenant_id, channel, external_user_id, guardian_id, source) values (${tenantId}, 'zalo', ${user}, ${guardianId}, 'simulator')`;
 
 describe("guardian_channel_link (0186)", () => {
   it("is closed to every staff role and to signed-out contexts", () =>
@@ -91,7 +91,7 @@ describe("guardian_channel_link (0186)", () => {
       expect(await rows(tx, sql`delete from guardian_channel_link where tenant_id = ${B.id} returning 1`)).toEqual([]);
     }));
 
-  it("links one Zalo user to one parent, lets a parent have several, and has no update", () =>
+  it("links one Zalo user to one parent, lets a parent have several, and never changes the person", () =>
     scenario(async (tx) => {
       await setRequestContext(tx, system());
       const [{ guardian_id }] = await rows<{ guardian_id: string }>(tx, links);

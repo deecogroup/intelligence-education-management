@@ -18,6 +18,8 @@ const ALLOWLIST = [
   "app_portal_consent_settings",
   "app_referral_reward_pending",
   "app_trial_sync_done",
+  // Reads `student.status` only, never the lead table; `system` actor, filters by the context tenant (0187).
+  "app_zalo_invites_due",
 ].sort();
 
 let pg: postgres.Sql;

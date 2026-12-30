@@ -53,7 +53,7 @@ export async function changeSimulatorLinkAction(_prev: LinkState, form: FormData
       }
       const added = await tx
         .insert(guardianChannelLink)
-        .values({ tenantId: session.ctx.tenantId, channel: "zalo", externalUserId: senderId, guardianId })
+        .values({ tenantId: session.ctx.tenantId, channel: "zalo", externalUserId: senderId, guardianId, source: "simulator" })
         .onConflictDoNothing()
         .returning({ guardianId: guardianChannelLink.guardianId });
       if (added.length === 0) return;
@@ -61,7 +61,7 @@ export async function changeSimulatorLinkAction(_prev: LinkState, form: FormData
         action: "guardian.channel_linked",
         entityType: "guardian",
         entityId: guardianId,
-        metadata: { channel: "zalo" },
+        metadata: { channel: "zalo", via: "simulator" },
         actor: { type: "user", userId: session.ctx.userId },
         request,
       });

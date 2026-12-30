@@ -462,7 +462,7 @@ describe("rollback of 0159", () => {
         if (!(e instanceof Rollback)) throw e;
       });
     expect(out.before.fn).toEqual({ prosecdef: true, locks: true });
-    expect(out.before.triggers).toHaveLength(15); // 14 of 0159, 1 of 0186
+    expect(out.before.triggers).toHaveLength(16); // 14 of 0159, 1 of 0186, 1 of 0187
     expect(out.down.fn).toEqual({ prosecdef: false, locks: false });
     expect(out.down.triggers).toEqual(
       ["enrolment", "student_guardian"].map(

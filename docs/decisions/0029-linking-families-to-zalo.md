@@ -1,7 +1,7 @@
 # 0029 – Linking families to the center's Zalo account
 
 **Status:** Proposed (architect, 2026-12-30, issue #137). Builds on ADR `0011`, `0020` and `0028` (PR 669,
-which must merge first). Business questions: `defaults.md` rows 52 and 473 to 479.
+merged). Amended with migration `0187`: see "Changes made with the migration". Business questions: `defaults.md` rows 52 and 473 to 479.
 
 > **The Zalo facts in §10 are from memory.** Zalo's documentation could not be opened while this was written.
 > Each is *unverified*. The design depends on only one of them: that a person can send a text to the Official
@@ -60,7 +60,7 @@ fills it, invites parents to follow the OA, and shows staff whether a family is 
   sign-in and shows the center's name, the code and three steps: copy, open Zalo and follow, send. It names no
   parent or child.
 - The page needs the OA id for `https://zalo.me/<oa id>`. That id is public, but it is stored with the login,
-  so a function returns the id alone.
+  so `getZaloAccountId` reads that one column as the `system` actor.
 
 **Reading it back.** A text that is, as a whole, a code (any case, with or without separators, `LK` required)
 is a link request. Anything else is an ordinary message.
@@ -217,6 +217,26 @@ It belongs with the first feature that answers a parent (#136). For the same rea
 
 Add these to the checks before go-live (#671).
 
+## Changes made with the migration
+
+`0187` and `src/lib/messaging/zalo-link/` follow the decision. These points were added or settled:
+
+1. **No role may file `zalo_follow_invite`**, not even the owner: only the job. Otherwise staff could use up or repeat
+   the one invitation.
+2. **The type has no text in the catalogue yet.** The invitation PR adds the Zalo-only text and `{lien_ket_zalo}`, and
+   removes the type from `MESSAGE_TYPES_WITHOUT_TEXT`. Until the switch is on, the message filter hides the type.
+3. **A stronger proof replaces a weaker one.** When someone already linked through an invitation or a shared phone
+   sends a staff code for the same parent, the link becomes `staff_code` and survives a phone change.
+4. **A code sent again** by the same person gives the first answer and changes nothing, also after staff removed the
+   link. It does not link again.
+5. **Follow events:** one older than the link is ignored; a time that is missing or in the future counts as now.
+6. **The state of a code** can be read only by the person who made it.
+7. **Invitations** are listed only for children who are leads or enrolled.
+8. **The check at pickup** is `isZaloInviteObsolete`, not a change of the function that fills in the text.
+9. **Old codes:** a new staff code deletes that parent's codes made more than 30 days ago.
+10. **Races:** a phone change or a merge at the same moment as a link makes the transaction fail. The webhook answers
+    500 and Zalo delivers again.
+
 ## Screens
 
 For the owner's approval in the clickable demo, at 375 px and 1280 px, before any screen is built:
@@ -238,7 +258,7 @@ The simulator page gets follow, unfollow, share phone and send code. It is not i
 ## Order of work
 
 1. This record, the defaults and the demo pages (screens above). Owner approves.
-2. PR 669 merges. **Migration and contract** (architect).
+2. PR 669 merges (done). **Migration and contract** (architect; `0187`).
 3. **Linking** (`integrations-ai`): parser, codes, rules of §2 to §5, simulator. No screen for staff.
 4. **Screens** (`fullstack-builder`): enrolment card, dialog, badge, removal, page `/zalo`.
 5. **Invitation** (`integrations-ai`): type, text without SMS, job, worker.

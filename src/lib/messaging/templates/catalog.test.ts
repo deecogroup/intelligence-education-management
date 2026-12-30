@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { MESSAGE_RELATED_TYPE_OF, MESSAGE_TYPES } from "@/db/schema";
 import { formatVnd, parseVnd } from "@/lib/format/money";
 import vi from "../../../../messages/vi.json";
-import { DRAFT_MESSAGE_TYPES, MESSAGE_TEMPLATE_SOURCES, TEMPLATE_CHANNELS, isSeededType } from "./catalog";
+import { DRAFT_MESSAGE_TYPES, MESSAGE_TEMPLATE_SOURCES, TEMPLATE_CHANNELS, TEXT_MESSAGE_TYPES, isSeededType } from "./catalog";
 import { MESSAGES_DOCS_DIR, generatedDocs, generatedI18n, unexpectedMessageDocs } from "./generate";
 import {
   SMS_MAX_CHARS,
@@ -29,9 +29,9 @@ const word = (w: string) => new RegExp(`(?<!\\p{L})(${w})(?!\\p{L})`, "iu");
 const label = (t: { s: { type: string }; channel: string }) => `${t.s.type}/${t.channel}`;
 
 describe("message template catalog", () => {
-  it("has one template per message type of the database, plus the drafts (AC1)", () => {
+  it("has one template per message type that has a text, plus the drafts (AC1)", () => {
     const seeded = sources.filter((s) => isSeededType(s.type)).map((s) => s.type);
-    expect([...seeded].sort()).toEqual([...MESSAGE_TYPES].sort());
+    expect([...seeded].sort()).toEqual([...TEXT_MESSAGE_TYPES].sort());
     expect(sources.filter((s) => !isSeededType(s.type)).map((s) => s.type)).toEqual([...DRAFT_MESSAGE_TYPES]);
     for (const d of DRAFT_MESSAGE_TYPES) expect(MESSAGE_TYPES as readonly string[]).not.toContain(d);
     expect(new Set(sources.map((s) => s.i18nKey)).size).toBe(sources.length);
@@ -60,7 +60,7 @@ describe("message template catalog", () => {
       for (const p of row.parameters) expect(p).toMatch(/^[a-z][a-z0-9_]{0,39}$/);
       expect(row.body.normalize("NFC")).toBe(row.body);
     }
-    expect(desiredDefaults()).toHaveLength(MESSAGE_TYPES.length * 2);
+    expect(desiredDefaults()).toHaveLength(TEXT_MESSAGE_TYPES.length * 2);
   });
 
   it("stays within the assumed Zalo ZNS limits with every parameter at its maximum", () => {

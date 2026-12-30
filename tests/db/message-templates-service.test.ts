@@ -8,13 +8,14 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import { MESSAGE_TYPES, STAFF_ROLES, type StaffRole } from "@/db/schema";
+import { STAFF_ROLES, type StaffRole } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
 import type { RequestContext } from "@/db/context";
 import { approveMessages, discardMessages, listWaitingMessages } from "@/features/message-approval/service";
 import { getMessageTypeSettings, listMessageTypeSettings, listTemplateRevisions, resetMessageTemplate, saveMessageSetting, saveMessageTemplate } from "@/features/message-templates/service";
 import { getMessage } from "@/features/message-log/service";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
+import { TEXT_MESSAGE_TYPES } from "@/lib/messaging/templates/catalog";
 import type { DeliverPayload } from "@/lib/messaging/queue/queues";
 import { can, isForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { setTuitionReminders } from "@/lib/settings/tuition-reminders";
@@ -210,7 +211,8 @@ describe("listing the types (AC1)", () => {
     await scenario(async (tx, as) => {
       await as(staff("owner"));
       const list = await listMessageTypeSettings(staff("owner"), { tx });
-      expect(list.map((t) => t.type).sort()).toEqual([...MESSAGE_TYPES].sort());
+      // A type without text yet (the Zalo invitation, #137) is not offered on the settings screen.
+      expect(list.map((t) => t.type).sort()).toEqual([...TEXT_MESSAGE_TYPES].sort());
       expect(list.map((t) => t.type)).not.toContain("weekly_owner_summary");
       const makeup = list.find((t) => t.type === "makeup_reminder")!;
       expect(makeup).toMatchObject({ sendingMode: "automatic", enabled: true, version: null });
