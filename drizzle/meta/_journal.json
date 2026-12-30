@@ -1058,6 +1058,13 @@
       "when": 1799760000000,
       "tag": "0185_platform_actor_closed",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1799840000000,
+      "tag": "0186_inbound_zalo",
+      "breakpoints": true
     }
   ]
 }

@@ -21,7 +21,7 @@ type Catalogue = typeof import("../../messages/vi.json");
 export const CLIENT_NAMESPACES = {
   "": ["ui"],
   "design-system": ["designSystem"],
-  "dev": ["devOutbox"],
+  "dev": ["devOutbox", "devZaloInbound"],
   "l": ["portalLink", "portalSignIn"],
   "login": ["login", "passwordReset", "staffInvitation"],
   "portal": ["errors", "portalAbsence", "portalConsent", "portalConsentSettings", "portalHome", "portalSignIn", "shell", "timetable"],
