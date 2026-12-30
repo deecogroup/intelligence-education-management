@@ -22,6 +22,7 @@ import type { StaffRole } from "@/db/schema";
 import { setRequestContext, withTenant } from "@/db/tenant";
 import { correctPayment, listEnrolmentPayments, paymentErrorFigures, voidPayment } from "@/modules/records/payments";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
+import { centerYear } from "./relative-dates";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -519,7 +520,7 @@ describe("concurrency (committed on an enrolment without payments, then removed)
           await tx`delete from receipt where payment_id in ${tx(ids)}`;
           await tx`delete from payment where id in ${tx(ids)}`;
           await tx`update receipt_counter set next_number = next_number - ${ids.length}
-                   where tenant_id = ${A.id} and branch_id = ${B1} and year = ${new Date().getUTCFullYear()}`;
+                   where tenant_id = ${A.id} and branch_id = ${B1} and year = ${centerYear()}`;
         }
         await tx.unsafe(`ALTER TABLE commission_accrual_job FORCE ROW LEVEL SECURITY;
                          ALTER TABLE receipt FORCE ROW LEVEL SECURITY;

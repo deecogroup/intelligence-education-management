@@ -15,3 +15,12 @@ export function dateFromToday(days: number): string {
 
 /** A usable enrolment start date: a few weeks from today (the tests formerly used a fixed 2027-01-04). */
 export const ENROLMENT_START = dateFromToday(30);
+
+/** `YYYY-MM-DD` of the center's today (Asia/Ho_Chi_Minh), not the UTC date: they differ from 17:00 to 24:00 UTC. */
+export const centerToday = (): string => todayIn(TZ);
+
+/** `YYYY-MM` of the center's current month. Between 17:00 and 24:00 UTC on a month's last day this is already the next month. */
+export const centerMonth = (): string => centerToday().slice(0, 7);
+
+/** The center's current calendar year (the year a receipt number is cut in). */
+export const centerYear = (): number => Number(centerToday().slice(0, 4));
