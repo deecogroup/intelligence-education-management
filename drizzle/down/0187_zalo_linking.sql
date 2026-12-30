@@ -27,7 +27,7 @@ ALTER TABLE "message_template" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "message" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "audit_log" FORCE ROW LEVEL SECURITY;
 
-DROP FUNCTION app_zalo_invite_code_create(uuid, text);
+DROP FUNCTION app_zalo_invite_code_create(uuid, text, text);
 DROP FUNCTION app_zalo_invites_due();
 DROP FUNCTION app_zalo_link_shared_phone(text, text, boolean);
 DROP FUNCTION app_guardian_link_code_use(text, text);
@@ -35,6 +35,7 @@ DROP FUNCTION app_zalo_link_make(text, uuid, text);
 DROP FUNCTION app_guardian_zalo_unlink(uuid, uuid);
 DROP FUNCTION app_guardian_link_code_state(uuid);
 DROP FUNCTION app_guardian_link_code_create(uuid, uuid, text);
+DROP FUNCTION app_zalo_parent_shared(uuid);
 DROP FUNCTION app_guardian_zalo_status(uuid);
 DROP TRIGGER message_channel_account_removed ON message_channel_credential;
 DROP TRIGGER message_channel_account_changed ON message_channel_credential;

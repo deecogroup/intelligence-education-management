@@ -113,7 +113,7 @@ become `processed`.
 
 | Event | Links |
 |---|---|
-| Staff press "remove link" | All Zalo links of that parent end. Messages already matched stay with the parent |
+| Staff press "remove link" | All Zalo links of that parent end, and all their unused codes. Messages already matched stay with the parent |
 | Phone corrected or changed | `shared_phone` and `invitation` links end, and unused invitation codes expire: the old number may have been a stranger's. `staff_code` links stay |
 | Two parents merged | Links and codes move to the kept parent. The phone change inside a merge ends nothing |
 | Another OA connected, or the login removed | All links and codes of the center end, because the ids belong to one OA (*unverified*) |
@@ -145,6 +145,11 @@ The issue names sales and branch managers only; the owner is added because the o
 (row 473). In code: permission resource `zalo_links`, read and write as above. The database functions check role
 and branch again. A child of another branch or center is "not found".
 
+**A parent shared across branches.** When the parent also has a child outside the caller's branches, only the owner makes
+a code or removes the link: whoever holds the link is that parent for every child. This is the rule for editing such a
+parent (row 83). Branch staff still see the state. They get their own error, `zalo_links.guardian_shared_other_branch`,
+which the dialog and the menu must explain. It says that a child elsewhere exists, as row 83 already does, never which.
+
 ### 7. The invitation
 
 **Message type `zalo_follow_invite`**, about the `student` whose consent was recorded, recipient always a
@@ -172,7 +177,8 @@ unique index on the parent would break merging two parents who were both invited
 one child and parent as before. Withdrawing and granting again sends no second invitation.
 
 **At pickup** the worker sets it `cancelled` if the parent has been linked meanwhile. The code is made in the
-transaction that sets `sending`, like a portal link, and only the channel receives it. `rendered_text` keeps
+transaction that sets `sending`, like a portal link, for the phone number the worker read: if the parent has another
+number by then, the transaction fails and the worker starts again. Only the channel receives the code. `rendered_text` keeps
 `/zalo#***`, and a CHECK refuses a stored text with a code. Quiet hours, the daily limit, approval and the log apply
 as to every message.
 
@@ -236,6 +242,16 @@ Add these to the checks before go-live (#671).
 9. **Old codes:** a new staff code deletes that parent's codes made more than 30 days ago.
 10. **Races:** a phone change or a merge at the same moment as a link makes the transaction fail. The webhook answers
     500 and Zalo delivers again.
+
+From the review of PR 674, not built with the migration:
+
+| Point | Where |
+|---|---|
+| Changing the OA id ends every link of the center, also by a typing mistake. The connect command shows the number of links before it changes the id, asks for confirmation, prints the number ended (§9) and writes an audit entry | PR 3, linking |
+| `guardian_link_code.used_by` keeps Zalo ids: point 9 deletes old codes only when staff make a new one. A periodic job deletes codes 30 days after they were made, for all parents | PR 5, invitation (it adds the job `zalo.invites`); the delete function comes from the architect in a small migration first |
+| "My code is LK-…" is an ordinary message, so its body would be stored with a working code. Pass every stored body through `redactLinkCodes`, and extend it to all forms the parser accepts (lower case, no separators) | PR 3, linking |
+
+The PR numbers are those of "Order of work".
 
 ## Screens
 

@@ -370,6 +370,7 @@ export const MESSAGE_TEMPLATE_SOURCES = [
 export type TemplateChannel = MessageTemplateChannel;
 export const TEMPLATE_CHANNELS: readonly TemplateChannel[] = MESSAGE_TEMPLATE_CHANNELS;
 
-export function isSeededType(type: MessageTemplateSource["type"]): type is MessageType {
-  return !(DRAFT_MESSAGE_TYPES as readonly string[]).includes(type);
+/** Whether the type has built-in texts, and so settings: not a draft, not one of MESSAGE_TYPES_WITHOUT_TEXT. */
+export function isSeededType(type: MessageTemplateSource["type"]): type is (typeof TEXT_MESSAGE_TYPES)[number] {
+  return (TEXT_MESSAGE_TYPES as readonly string[]).includes(type);
 }

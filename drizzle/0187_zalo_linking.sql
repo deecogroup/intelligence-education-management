@@ -187,8 +187,24 @@ BEGIN
 END
 $$;
 --> statement-breakpoint
+-- Internal: whether the parent also has a child outside the caller's branches. Who holds the link is that
+-- parent for every child, so only the owner may then change it (defaults row 83, as for the phone). Runs
+-- as iem_owner inside the two functions below: student_guardian shows every link of the center there,
+-- student only the caller's branches.
+CREATE FUNCTION app_zalo_parent_shared(p_guardian_id uuid) RETURNS boolean
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, public, pg_temp
+AS $$ SELECT public.app_current_role() IS DISTINCT FROM 'owner' AND EXISTS (
+        SELECT 1 FROM public.student_guardian sg
+         WHERE sg.tenant_id = public.app_current_tenant_id() AND sg.guardian_id = p_guardian_id
+           AND NOT EXISTS (SELECT 1 FROM public.student s
+                            WHERE s.tenant_id = sg.tenant_id AND s.id = sg.student_id)) $$;
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_zalo_parent_shared(uuid) FROM PUBLIC;
+--> statement-breakpoint
 -- A code for the QR dialog: 24 hours, ends the parent's earlier unused staff codes. No row when the
--- child or parent is not one the caller may see. The caller passes the hash; the code is never here.
+-- child or parent is not one the caller may see; 42501 zalo_link_shared_parent when only the owner may.
+-- The caller passes the hash; the code is never here.
 CREATE FUNCTION app_guardian_link_code_create(p_student_id uuid, p_guardian_id uuid, p_code_hash text)
   RETURNS TABLE (code_id uuid, expires_at timestamptz)
   LANGUAGE plpgsql SECURITY DEFINER
@@ -207,6 +223,10 @@ BEGIN
                    JOIN public.student_guardian sg ON sg.tenant_id = s.tenant_id AND sg.student_id = s.id
                   WHERE s.tenant_id = v_tenant AND s.id = p_student_id AND sg.guardian_id = p_guardian_id) THEN
     RETURN;
+  END IF;
+  IF public.app_zalo_parent_shared(p_guardian_id) THEN
+    RAISE EXCEPTION 'this parent also has a child outside the caller''s branches: only the owner may do this'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'zalo_link_shared_parent';
   END IF;
   DELETE FROM public.guardian_link_code c
    WHERE c.tenant_id = v_tenant AND c.guardian_id = p_guardian_id
@@ -242,7 +262,8 @@ BEGIN
 END
 $$;
 --> statement-breakpoint
--- Ends every Zalo link of the parent; the number ended, or NULL when the caller may not see them.
+-- Ends every Zalo link of the parent and every unused code, so none brings a link back. The number of
+-- links ended, or NULL when the caller may not see the parent; 42501 zalo_link_shared_parent as above.
 CREATE FUNCTION app_guardian_zalo_unlink(p_student_id uuid, p_guardian_id uuid) RETURNS integer
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
@@ -261,6 +282,14 @@ BEGIN
                   WHERE s.tenant_id = v_tenant AND s.id = p_student_id AND sg.guardian_id = p_guardian_id) THEN
     RETURN NULL;
   END IF;
+  IF public.app_zalo_parent_shared(p_guardian_id) THEN
+    RAISE EXCEPTION 'this parent also has a child outside the caller''s branches: only the owner may do this'
+      USING ERRCODE = 'insufficient_privilege', CONSTRAINT = 'zalo_link_shared_parent';
+  END IF;
+  -- Codes first: this waits for a code being used right now, and the DELETE then sees its link.
+  UPDATE public.guardian_link_code c SET expires_at = pg_catalog.now()
+   WHERE c.tenant_id = v_tenant AND c.guardian_id = p_guardian_id AND c.channel = 'zalo'
+     AND c.used_at IS NULL AND c.expires_at > pg_catalog.now();
   DELETE FROM public.guardian_channel_link l
    WHERE l.tenant_id = v_tenant AND l.guardian_id = p_guardian_id AND l.channel = 'zalo';
   GET DIAGNOSTICS v_n = ROW_COUNT;
@@ -450,8 +479,9 @@ $$;
 --> statement-breakpoint
 -- The code of one invitation, made in the transaction that sets `sending` (like a portal link): 7 days,
 -- ends the parent's earlier invitation codes. NULL when the message is not a waiting invitation or the
--- parent has been linked meanwhile.
-CREATE FUNCTION app_zalo_invite_code_create(p_message_id uuid, p_code_hash text) RETURNS timestamptz
+-- parent has been linked meanwhile. `p_phone` is the number the worker sends to: 40001 when it is not the
+-- parent's any more, so that the worker starts again and no live code goes to an old number.
+CREATE FUNCTION app_zalo_invite_code_create(p_message_id uuid, p_phone text, p_code_hash text) RETURNS timestamptz
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, public, pg_temp
 AS $$
@@ -477,18 +507,24 @@ BEGIN
      AND c.used_at IS NULL AND c.expires_at > pg_catalog.now();
   INSERT INTO public.guardian_link_code (tenant_id, channel, guardian_id, source, code_hash, expires_at)
   VALUES (v_tenant, 'zalo', v_guardian, 'invitation', p_code_hash, v_expires);
+  -- After the insert, which waited for a change of this parent that was under way. A later change waits
+  -- for us and ends the code (guardian_phone_ends_channel_links).
+  IF NOT EXISTS (SELECT 1 FROM public.guardian g
+                  WHERE g.tenant_id = v_tenant AND g.id = v_guardian AND g.phone = p_phone) THEN
+    RAISE EXCEPTION 'the parent changed meanwhile; try again' USING ERRCODE = 'serialization_failure';
+  END IF;
   RETURN v_expires;
 END
 $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION app_guardian_zalo_status(uuid), app_guardian_link_code_create(uuid, uuid, text),
   app_guardian_link_code_state(uuid), app_guardian_zalo_unlink(uuid, uuid), app_guardian_link_code_use(text, text),
-  app_zalo_link_shared_phone(text, text, boolean), app_zalo_invites_due(), app_zalo_invite_code_create(uuid, text)
+  app_zalo_link_shared_phone(text, text, boolean), app_zalo_invites_due(), app_zalo_invite_code_create(uuid, text, text)
   FROM PUBLIC;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION app_guardian_zalo_status(uuid), app_guardian_link_code_create(uuid, uuid, text),
   app_guardian_link_code_state(uuid), app_guardian_zalo_unlink(uuid, uuid), app_guardian_link_code_use(text, text),
-  app_zalo_link_shared_phone(text, text, boolean), app_zalo_invites_due(), app_zalo_invite_code_create(uuid, text)
+  app_zalo_link_shared_phone(text, text, boolean), app_zalo_invites_due(), app_zalo_invite_code_create(uuid, text, text)
   TO iem_app;
 --> statement-breakpoint
 

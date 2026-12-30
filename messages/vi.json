@@ -1080,6 +1080,9 @@
       "consent_scope_required": "Vui lòng chọn ít nhất một nội dung.",
       "consent_note_required": "Vui lòng nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."
     },
+    "zalo_links": {
+      "guardian_shared_other_branch": "Phụ huynh này có học viên học ở chi nhánh khác. Chỉ chủ trung tâm được tạo mã hoặc gỡ liên kết Zalo của phụ huynh này."
+    },
     "consent": {
       "confirmation_required": "Vui lòng xác nhận trước khi rút lại đồng ý dùng cổng thông tin."
     },

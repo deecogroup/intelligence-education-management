@@ -1601,7 +1601,7 @@ describe("SECURITY DEFINER inventory", () => {
       "app_void_payment(p_payment_id uuid, p_reason text)",
       // 0187 (#137): the invitation's code, whom to invite, and matching a shared phone; system actor only
       // (jobs and the webhook cannot read guardian). Ids, an outcome and a date only.
-      "app_zalo_invite_code_create(p_message_id uuid, p_code_hash text)",
+      "app_zalo_invite_code_create(p_message_id uuid, p_phone text, p_code_hash text)",
       "app_zalo_invites_due()",
       "app_zalo_link_shared_phone(p_external_user_id text, p_phone text, p_proven boolean)",
       "attendance_guard()",

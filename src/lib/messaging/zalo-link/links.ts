@@ -6,6 +6,7 @@
 import { sql } from "drizzle-orm";
 import { withSystemActor, type GuardianLinkCodeOutcome, type GuardianLinkCodeSource, type Tx } from "@/db";
 import { writeAudit, type AuditRequest } from "@/lib/audit/write";
+import { fail, ok, type Result } from "@/lib/errors";
 import { generateLinkCode, hashLinkCode } from "./code";
 
 async function rows<T>(tx: Tx, q: ReturnType<typeof sql>): Promise<T[]> {
@@ -27,24 +28,41 @@ export async function getGuardianZaloStatus(tx: Tx, studentId: string): Promise<
   return found.map((r) => ({ guardianId: r.guardian_id, state: r.state, since: r.since === null ? null : date(r.since) }));
 }
 
+/**
+ * Runs a staff change in a savepoint. A parent who also has a child outside the caller's branches is changed by
+ * the owner only (defaults row 83): that refusal becomes an answer; every other error is thrown.
+ */
+async function staffChange<T>(tx: Tx, q: ReturnType<typeof sql>): Promise<Result<T[]>> {
+  try {
+    return ok(await tx.transaction((sp) => rows<T>(sp as Tx, q)));
+  } catch (e) {
+    const cause = (e as { cause?: { constraint_name?: string } }).cause;
+    if (cause?.constraint_name === "zalo_link_shared_parent") return fail("zalo_links.guardian_shared_other_branch");
+    throw e;
+  }
+}
+
 export type StaffLinkCode = { codeId: string; code: string; expiresAt: Date };
 
 /**
  * A new code for the QR dialog; ends the parent's earlier unused staff codes. `code` goes to the screen and
- * nowhere else: it cannot be read again. Null = child or parent not found.
+ * nowhere else: it cannot be read again. Fails with `not_found` (child or parent) or
+ * `zalo_links.guardian_shared_other_branch` (only the owner may).
  */
 export async function createStaffLinkCode(
   tx: Tx,
   input: { studentId: string; guardianId: string },
   request?: AuditRequest,
-): Promise<StaffLinkCode | null> {
+): Promise<Result<StaffLinkCode>> {
   const code = generateLinkCode();
-  const [r] = await rows<{ code_id: string; expires_at: Date | string }>(
+  const made = await staffChange<{ code_id: string; expires_at: Date | string }>(
     tx,
     sql`select code_id, expires_at
           from app_guardian_link_code_create(${input.studentId}::uuid, ${input.guardianId}::uuid, ${hashLinkCode(code)})`,
   );
-  if (!r) return null;
+  if (!made.ok) return made;
+  const [r] = made.data;
+  if (!r) return fail("not_found");
   await writeAudit(tx, {
     action: "guardian.link_code_created",
     entityType: "guardian",
@@ -52,7 +70,7 @@ export async function createStaffLinkCode(
     metadata: { channel: "zalo" },
     request,
   });
-  return { codeId: r.code_id, code, expiresAt: date(r.expires_at) };
+  return ok({ codeId: r.code_id, code, expiresAt: date(r.expires_at) });
 }
 
 export type LinkCodeState = "waiting" | GuardianLinkCodeOutcome | "expired";
@@ -63,18 +81,23 @@ export async function getLinkCodeState(tx: Tx, codeId: string): Promise<LinkCode
   return r?.state ?? null;
 }
 
-/** Ends all Zalo links of the parent. Null = child or parent not found; `removed: 0` = there was none (not audited). */
+/**
+ * Ends all Zalo links and unused codes of the parent. `removed` counts the links; 0 = there was none (not
+ * audited). Fails like createStaffLinkCode.
+ */
 export async function removeZaloLinks(
   tx: Tx,
   input: { studentId: string; guardianId: string },
   request?: AuditRequest,
-): Promise<{ removed: number } | null> {
-  const [r] = await rows<{ n: number | null }>(
+): Promise<Result<{ removed: number }>> {
+  const done = await staffChange<{ n: number | null }>(
     tx,
     sql`select app_guardian_zalo_unlink(${input.studentId}::uuid, ${input.guardianId}::uuid) as n`,
   );
-  if (!r || r.n === null) return null;
-  if (r.n > 0) {
+  if (!done.ok) return done;
+  const n = done.data[0]?.n ?? null;
+  if (n === null) return fail("not_found");
+  if (n > 0) {
     await writeAudit(tx, {
       action: "guardian.channel_unlinked",
       entityType: "guardian",
@@ -83,7 +106,7 @@ export async function removeZaloLinks(
       request,
     });
   }
-  return { removed: r.n };
+  return ok({ removed: n });
 }
 
 // ----- Webhook and simulator (withSystemActor of the center) --------------------------------------
@@ -189,13 +212,18 @@ export async function isZaloInviteObsolete(tx: Tx, messageId: string): Promise<b
 
 /**
  * The code of an invitation, in the transaction that sets `sending`. Only the channel gets it; store the text
- * through redactLinkCodes. Null = not a waiting invitation, or the parent is linked: do not send.
+ * through redactLinkCodes. `phone`: the number the message goes to. When it is no longer the parent's this
+ * throws 40001: roll back and try again from reading the parent. Null = not a waiting invitation, or the parent
+ * is linked: do not send.
  */
-export async function createInviteLinkCode(tx: Tx, messageId: string): Promise<{ code: string; expiresAt: Date } | null> {
+export async function createInviteLinkCode(
+  tx: Tx,
+  input: { messageId: string; phone: string },
+): Promise<{ code: string; expiresAt: Date } | null> {
   const code = generateLinkCode();
   const [r] = await rows<{ expires_at: Date | string | null }>(
     tx,
-    sql`select app_zalo_invite_code_create(${messageId}::uuid, ${hashLinkCode(code)}) as expires_at`,
+    sql`select app_zalo_invite_code_create(${input.messageId}::uuid, ${input.phone}, ${hashLinkCode(code)}) as expires_at`,
   );
   return r?.expires_at ? { code, expiresAt: date(r.expires_at) } : null;
 }

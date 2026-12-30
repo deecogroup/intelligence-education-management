@@ -392,6 +392,9 @@ describe("sending mode and switch (AC3)", () => {
         { type: "absent_notice", oldEnabled: true, newEnabled: true, oldMode: "automatic", newMode: "staff_approval" },
         { type: "absent_notice", oldEnabled: true, newEnabled: false, oldMode: "staff_approval", newMode: "staff_approval" },
       ]);
+      // A type without a text yet (0187) has no settings: a stored row would also stop the rollback.
+      expect(await saveMessageSetting({ tx }, owner, { type: "zalo_follow_invite", sendingMode: "automatic", enabled: false, expectedVersion: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
+      expect(await saveMessageTemplate({ tx }, owner, { type: "zalo_follow_invite", channel: "zalo", body: "Lời mời (mẫu)", expectedRevision: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
       expect(await saveMessageSetting({ tx }, owner, { type: "nope", sendingMode: "automatic", enabled: true, expectedVersion: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
       expect(await saveMessageSetting({ tx }, owner, { ...key, sendingMode: "sometimes", enabled: true, expectedVersion: 2 })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
     });

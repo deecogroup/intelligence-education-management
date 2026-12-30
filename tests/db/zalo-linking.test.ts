@@ -8,6 +8,7 @@ import { createDb, type Db, type Tx } from "@/db/client";
 import { anonymousContext, type RequestContext } from "@/db/context";
 import { STAFF_ROLES, type StaffRole } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
+import type { Result } from "@/lib/errors";
 import { generateLinkCode } from "@/lib/messaging/zalo-link/code";
 import {
   createInviteLinkCode,
@@ -88,7 +89,14 @@ async function family(tx: Tx, o: { branchId?: string; recipient?: string; guardi
   await tx.execute(sql`insert into student_guardian (tenant_id, student_id, guardian_id, relationship) values (${A.id}, ${f.studentId}, ${f.guardianId}, 'mother')`);
   return f;
 }
-const staffCode = (tx: Tx, f: Family) => as(tx, staff("sales"), async () => (await createStaffLinkCode(tx, f))!);
+/** The data of an answer that must be ok. */
+async function made<T>(answer: Promise<Result<T>>): Promise<T> {
+  const r = await answer;
+  if (!r.ok) throw new Error(`refused: ${r.error.code}`);
+  return r.data;
+}
+const refused = (errorCode: string) => ({ ok: false, error: { code: errorCode } });
+const staffCode = (tx: Tx, f: Family) => as(tx, staff("sales"), () => made(createStaffLinkCode(tx, f)));
 const redeem = (tx: Tx, c: string, zaloUserId: string) => as(tx, system(), () => redeemLinkCode(tx, { code: c, zaloUserId }));
 const linksOf = (tx: Tx, guardianId: string) =>
   as(tx, system(), () => rows<{ u: string; source: string }>(tx, sql`select external_user_id as u, source from guardian_channel_link where guardian_id = ${guardianId} order by 1`));
@@ -109,7 +117,7 @@ async function invite(tx: Tx, f: Family): Promise<string> {
 }
 const inviteCode = async (tx: Tx, f: Family) => {
   const id = await invite(tx, f);
-  return (await createInviteLinkCode(tx, id))!.code;
+  return (await createInviteLinkCode(tx, { messageId: id, phone: f.phone }))!.code;
 };
 
 describe("a code from staff", () => {
@@ -314,13 +322,26 @@ describe("what ends or keeps a link", () => {
       const c = await staffCode(tx, f);
       await redeem(tx, c.code, "z1");
       await redeem(tx, (await staffCode(tx, f)).code, "z2");
-      expect(await as(tx, staff("sales"), () => removeZaloLinks(tx, f))).toEqual({ removed: 2 });
-      expect(await as(tx, staff("sales"), () => removeZaloLinks(tx, f))).toEqual({ removed: 0 });
+      expect(await as(tx, staff("sales"), () => made(removeZaloLinks(tx, f)))).toEqual({ removed: 2 });
+      expect(await as(tx, staff("sales"), () => made(removeZaloLinks(tx, f)))).toEqual({ removed: 0 });
       expect((await redeem(tx, c.code, "z1")) as { isNew: boolean }).toMatchObject({ isNew: false });
       expect(await linksOf(tx, f.guardianId)).toEqual([]);
       expect((await audits(tx, f.guardianId)).filter((a) => a.action === "guardian.channel_unlinked")).toEqual([
         { action: "guardian.channel_unlinked", actor: "user", data: { channel: "zalo", reason: "staff" } },
       ]);
+    }));
+
+  it("removing the links also ends the parent's unused codes, and nobody else's", () =>
+    scenario(async (tx) => {
+      const [f, g] = [await family(tx), await family(tx)];
+      const openInvite = await inviteCode(tx, f); // only for a parent who is not linked yet
+      await redeem(tx, (await staffCode(tx, f)).code, "z1");
+      const [openStaff, other] = [await staffCode(tx, f), await staffCode(tx, g)];
+      expect(await as(tx, staff("sales"), () => made(removeZaloLinks(tx, f)))).toEqual({ removed: 1 });
+      expect(await redeem(tx, openStaff.code, "z2")).toEqual({ outcome: "expired" });
+      expect(await redeem(tx, openInvite, "z3")).toEqual({ outcome: "expired" });
+      expect(await linksOf(tx, f.guardianId)).toEqual([]);
+      expect((await redeem(tx, other.code, "z4")).outcome).toBe("linked");
     }));
 });
 
@@ -348,7 +369,7 @@ describe("who may see and do what", () => {
         expect(await code(tx, (sp) => redeemLinkCode(sp, { code: generateLinkCode(), zaloUserId: "z" })), who).toBe(sys);
         expect(await code(tx, (sp) => linkSharedPhone(sp, { phone: f.phone, zaloUserId: "z", proven: true })), who).toBe(sys);
         expect(await code(tx, (sp) => listZaloInvitesDue(sp)), who).toBe(sys);
-        expect(await code(tx, (sp) => createInviteLinkCode(sp, randomUUID())), who).toBe(sys);
+        expect(await code(tx, (sp) => createInviteLinkCode(sp, { messageId: randomUUID(), phone: f.phone })), who).toBe(sys);
         // Codes are readable by nobody, and the internal link function is not callable.
         expect(await code(tx, (sp) => sp.execute(sql`select code_hash from guardian_link_code`)), who).toBe("42501");
         expect(await code(tx, (sp) => sp.execute(sql`delete from guardian_link_code`)), who).toBe("42501");
@@ -364,13 +385,40 @@ describe("who may see and do what", () => {
       for (const ctx of outside) {
         await setRequestContext(tx, ctx);
         expect(await getGuardianZaloStatus(tx, f.studentId)).toEqual([]);
-        expect(await createStaffLinkCode(tx, f)).toBeNull();
-        expect(await removeZaloLinks(tx, f)).toBeNull();
+        expect(await createStaffLinkCode(tx, f)).toEqual(refused("not_found"));
+        expect(await removeZaloLinks(tx, f)).toEqual(refused("not_found"));
       }
       await setRequestContext(tx, staff("branch_manager", [B1]));
-      expect(await createStaffLinkCode(tx, { studentId: g.studentId, guardianId: f.guardianId })).toBeNull();
-      expect(await removeZaloLinks(tx, { studentId: g.studentId, guardianId: f.guardianId })).toBeNull();
+      expect(await createStaffLinkCode(tx, { studentId: g.studentId, guardianId: f.guardianId })).toEqual(refused("not_found"));
+      expect(await removeZaloLinks(tx, { studentId: g.studentId, guardianId: f.guardianId })).toEqual(refused("not_found"));
       expect(await linksOf(tx, f.guardianId)).toHaveLength(1);
+    }));
+
+  it("only the owner changes the link of a parent who also has a child outside the caller's branches (defaults row 83)", () =>
+    scenario(async (tx) => {
+      const f = await family(tx, { branchId: B1 });
+      const sibling = await family(tx, { branchId: B2, guardianId: f.guardianId });
+      const open = await as(tx, staff("owner"), () => made(createStaffLinkCode(tx, f)));
+      await redeem(tx, await inviteCode(tx, f), "z1");
+      for (const role of ["branch_manager", "sales"] as const) {
+        for (const [branch, child] of [[B1, f], [B2, sibling]] as const) {
+          await setRequestContext(tx, staff(role, [branch]));
+          expect(await createStaffLinkCode(tx, child), role).toEqual(refused("zalo_links.guardian_shared_other_branch"));
+          expect(await removeZaloLinks(tx, child), role).toEqual(refused("zalo_links.guardian_shared_other_branch"));
+          expect((await getGuardianZaloStatus(tx, child.studentId))[0].state, role).toBe("linked");
+        }
+      }
+      // Nothing changed, and nothing was logged as done.
+      expect(await linksOf(tx, f.guardianId)).toEqual([{ u: "z1", source: "invitation" }]);
+      expect((await redeem(tx, open.code, "z2")).outcome).toBe("linked");
+      expect((await audits(tx, f.guardianId)).filter((a) => a.actor === "user")).toHaveLength(1);
+      // Staff who hold both branches, and the owner whatever branches the context names.
+      expect(await as(tx, staff("sales", [B1, B2]), () => made(removeZaloLinks(tx, f)))).toEqual({ removed: 2 });
+      expect((await as(tx, staff("owner", [B1]), () => createStaffLinkCode(tx, f))).ok).toBe(true);
+      expect(await code(tx, (sp) => sp.execute(sql`select app_zalo_parent_shared(${f.guardianId})`))).toBe("42501");
+      // Without the other child the rule no longer applies.
+      await as(tx, staff("owner"), () => tx.execute(sql`delete from student_guardian where student_id = ${sibling.studentId}`));
+      expect((await as(tx, staff("sales", [B1]), () => createStaffLinkCode(tx, f))).ok).toBe(true);
     }));
 
   it("a code works in its own center only, and its state is for the person who made it", () =>
@@ -438,14 +486,22 @@ describe("the invitation", () => {
     scenario(async (tx) => {
       const f = await family(tx);
       const id = await invite(tx, f);
-      const first = (await createInviteLinkCode(tx, id))!;
-      const second = (await createInviteLinkCode(tx, id))!;
+      const first = (await createInviteLinkCode(tx, { messageId: id, phone: f.phone }))!;
+      const second = (await createInviteLinkCode(tx, { messageId: id, phone: f.phone }))!;
       expect(second.expiresAt.getTime() - Date.now()).toBeGreaterThan(6.9 * 86_400_000);
       expect(await redeem(tx, first.code, "z1")).toEqual({ outcome: "expired" });
       expect((await redeem(tx, second.code, "z1")).outcome).toBe("linked");
-      expect(await createInviteLinkCode(tx, id)).toBeNull();
+      expect(await createInviteLinkCode(tx, { messageId: id, phone: f.phone })).toBeNull();
       expect(await isZaloInviteObsolete(tx, id)).toBe(true);
       expect((await audits(tx, f.guardianId)).map((a) => a.data)).toEqual([{ channel: "zalo", via: "invitation" }]);
+    }));
+
+  it("gets no code for a number that is no longer the parent's", () =>
+    scenario(async (tx) => {
+      const f = await family(tx);
+      const id = await invite(tx, f);
+      expect(await code(tx, (sp) => createInviteLinkCode(sp, { messageId: id, phone: phone() }))).toBe("40001");
+      expect(await createInviteLinkCode(tx, { messageId: id, phone: f.phone })).not.toBeNull();
     }));
 
   it("goes to a guardian only, is filed by the system only, and never stores a code", () =>

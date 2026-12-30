@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { MESSAGE_RELATED_TYPE_OF, MESSAGE_TYPES } from "@/db/schema";
 import { formatVnd, parseVnd } from "@/lib/format/money";
 import vi from "../../../../messages/vi.json";
-import { DRAFT_MESSAGE_TYPES, MESSAGE_TEMPLATE_SOURCES, TEMPLATE_CHANNELS, TEXT_MESSAGE_TYPES, isSeededType } from "./catalog";
+import { DRAFT_MESSAGE_TYPES, MESSAGE_TEMPLATE_SOURCES, MESSAGE_TYPES_WITHOUT_TEXT, TEMPLATE_CHANNELS, TEXT_MESSAGE_TYPES, isSeededType } from "./catalog";
 import { MESSAGES_DOCS_DIR, generatedDocs, generatedI18n, unexpectedMessageDocs } from "./generate";
 import {
   SMS_MAX_CHARS,
@@ -34,6 +34,7 @@ describe("message template catalog", () => {
     expect([...seeded].sort()).toEqual([...TEXT_MESSAGE_TYPES].sort());
     expect(sources.filter((s) => !isSeededType(s.type)).map((s) => s.type)).toEqual([...DRAFT_MESSAGE_TYPES]);
     for (const d of DRAFT_MESSAGE_TYPES) expect(MESSAGE_TYPES as readonly string[]).not.toContain(d);
+    for (const t of MESSAGE_TYPES_WITHOUT_TEXT) expect(isSeededType(t), t).toBe(false);
     expect(new Set(sources.map((s) => s.i18nKey)).size).toBe(sources.length);
   });
 

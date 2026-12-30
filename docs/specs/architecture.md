@@ -8421,8 +8421,12 @@ Definer functions (staff ones check role and branch again; a child of another br
 | Function | Actor |
 |---|---|
 | `app_guardian_zalo_status(student)`, `app_guardian_link_code_create(student, guardian, hash)`, `app_guardian_link_code_state(code id)`, `app_guardian_zalo_unlink(student, guardian)` | staff |
-| `app_guardian_link_code_use(hash, zalo id)`, `app_zalo_link_shared_phone(phone, zalo id, proven)`, `app_zalo_invites_due()`, `app_zalo_invite_code_create(message, hash)` | `system` |
-| `app_zalo_link_make(...)` | internal, not granted |
+| `app_guardian_link_code_use(hash, zalo id)`, `app_zalo_link_shared_phone(phone, zalo id, proven)`, `app_zalo_invites_due()`, `app_zalo_invite_code_create(message, phone, hash)` | `system` |
+| `app_zalo_link_make(...)`, `app_zalo_parent_shared(guardian)` | internal, not granted |
+
+Only the owner makes a code or removes links for a parent who also has a child outside the caller's branches (defaults
+row 83): 42501 with constraint `zalo_link_shared_parent`, which the wrappers answer as an error code. Removing links
+also ends the parent's unused codes.
 
 **Contract for the builders (#137).** Call only these, never the functions. Each takes the caller's transaction and
 writes its own audit entry. They do not check `zalo_links` or the flag: the page, action or route does that first.
@@ -8430,9 +8434,10 @@ writes its own audit entry. They do not check `zalo_links` or the flag: the page
 ```
 // src/lib/messaging/zalo-link/links.ts, staff, inside withTenant
 getGuardianZaloStatus(tx, studentId) -> { guardianId, state: "linked" | "unfollowed" | "none", since }[]
-createStaffLinkCode(tx, { studentId, guardianId }, request?) -> { codeId, code, expiresAt } | null   // null: not found
+createStaffLinkCode(tx, { studentId, guardianId }, request?) -> Result<{ codeId, code, expiresAt }>
+    // fails: not_found | zalo_links.guardian_shared_other_branch (only the owner may; show errors.<code>)
 getLinkCodeState(tx, codeId) -> "waiting" | "linked" | "already_linked" | "expired" | null   // own codes; null = expired
-removeZaloLinks(tx, { studentId, guardianId }, request?) -> { removed } | null
+removeZaloLinks(tx, { studentId, guardianId }, request?) -> Result<{ removed }>          // fails the same way
 // webhook, simulator and job, inside withSystemActor
 redeemLinkCode(tx, { code, zaloUserId }) -> { outcome: "linked", guardianId, isNew }
                                           | { outcome: "already_linked" | "expired" | "used" | "unknown" }
@@ -8441,7 +8446,7 @@ linkSharedPhone(tx, { phone, zaloUserId, proven }) -> { outcome: "linked", guard
 recordFollowEvent(tx, { zaloUserId, kind, at }) -> boolean          // false: not linked, or an older event
 listZaloInvitesDue(tx) -> { branchId, studentId, guardianId }[]
 isZaloInviteObsolete(tx, messageId) -> boolean                      // linked meanwhile: cancel at pickup
-createInviteLinkCode(tx, messageId) -> { code, expiresAt } | null
+createInviteLinkCode(tx, { messageId, phone }) -> { code, expiresAt } | null   // phone: the one the message goes to
 // page /zalo
 getZaloAccountId(tenantId, db?) -> string | null
 // src/lib/messaging/zalo-link/code.ts, pure
@@ -8449,7 +8454,8 @@ parseLinkCode(text), zaloLinkUrl(origin, code), redactLinkCodes(text), ZALO_LINK
 ```
 
 A phone change or merge that races with linking raises an error (`serialization_failure`, `guardian_merged_target`):
-let the webhook answer 500, Zalo delivers again.
+let the webhook answer 500, Zalo delivers again. `createInviteLinkCode` raises `serialization_failure` too when `phone` is no
+longer the parent's: the worker rolls back and starts again from reading the parent.
 
 Rollback refuses while an audit entry has a new action or a message, template or setting has the new type; codes go
 with the table. In tests `ROLLBACK_0187` / `REAPPLY_0187` are in `tests/db/rollback-0187.ts`; `ROLLBACK_0186` runs
