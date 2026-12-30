@@ -111,7 +111,7 @@ async function newEnrolment(tx: Tx, branchId: string, salesperson: string): Prom
 async function pay(tx: Tx, enrolmentId: string, amount: number, paidAt?: string): Promise<void> {
   await tx.execute(
     sql`select payment_id from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash',
-          ${paidAt ?? new Date(Date.now() - 3600_000).toISOString()}::timestamptz, ${paidAt ? "Thu muộn (mẫu)" : null}::text, true,
+          coalesce(${paidAt ?? null}::timestamptz, now()), ${paidAt ? "Thu muộn (mẫu)" : null}::text, true,
           ${crypto.randomUUID()}::uuid)`,
   );
 }

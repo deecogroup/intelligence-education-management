@@ -3,6 +3,7 @@ import { withTenant, withTenantSnapshotWrite } from "@/db";
 import { monthOf } from "@/features/finance-reports/params";
 import { financeBranchIds } from "@/features/finance-reports/service";
 import { compareDefaultBy, parseCompareParams } from "@/features/owner-overview/compare-params";
+import { zaloFigureEnabled } from "@/features/owner-overview/flag";
 import { buildComparisonFile } from "@/features/owner-overview/compare-service";
 import { makeCompareExportLabels } from "@/features/owner-overview/compare-labels";
 import { tenantTimeZone } from "@/features/teachers/timetable";
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
     authorize(session, "read", "finance_reports");
     const zone = await withTenant(session.ctx, (tx) => tenantTimeZone(tx, session.ctx.tenantId));
     // Someone with one branch compares courses by default (defaults row 463), as the page does.
-    const params = parseCompareParams(raw, monthOf(todayIn(zone)), compareDefaultBy(allowedBranchIdsFor(session, "read", "finance_reports").length));
+    const params = parseCompareParams(raw, monthOf(todayIn(zone)), compareDefaultBy(allowedBranchIdsFor(session, "read", "finance_reports").length), { zaloLinking: zaloFigureEnabled() });
     // A malformed branch is never read as "all my branches" (the file would hold more than asked).
     if (params.branchProblem) return errorResponse("validation.invalid");
     authorize(session, "read", "finance_reports", params.branchId);

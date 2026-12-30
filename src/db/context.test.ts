@@ -83,7 +83,7 @@ describe("contextSettings", () => {
     }
   });
 
-  it("represents the platform placeholder but refuses to run it", () => {
+  it("represents a platform support view but refuses to run it (ADR 0027 §13)", () => {
     const p: RequestContext = {
       actorType: "platform",
       tenantId: T,
@@ -91,9 +91,15 @@ describe("contextSettings", () => {
       role: null,
       branchIds: [],
       platformAdminId: U,
+      supportAccessId: T,
+      supportViewId: B1,
+      adminSessionHash: "a".repeat(64),
     };
     expect(requestContextSchema.safeParse(p).success).toBe(true);
     expect(() => contextSettings(p)).toThrow(/platform/);
+    for (const bad of [{ branchIds: [B1] }, { role: "owner" }, { supportViewId: undefined }, { adminSessionHash: "token" }]) {
+      expect(requestContextSchema.safeParse({ ...p, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    }
   });
 
   it("rejects a missing or malformed tenant id", () => {

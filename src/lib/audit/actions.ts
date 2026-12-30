@@ -967,6 +967,26 @@ export const AUDIT_ACTIONS = [
    * Next to it, each parent whose link ended has a `guardian.channel_unlinked` entry.
    */
   "message_channel.account_changed",
+  // Platform support access (#185, migration 0194, ADR 0027 §8). Entity = the `support_access`. Written only by the
+  // database functions of 0194. Never the written reason. The owner's alone (category `support`).
+  /** Support asked for access. */
+  "support.requested",
+  /** Support took the request back, or the support account was closed before the visit was opened. */
+  "support.withdrawn",
+  /** The owner approved the request. */
+  "support.approved",
+  /** The owner declined the request. */
+  "support.declined",
+  /** The owner took the approval back before the visit was opened. */
+  "support.approval_cancelled",
+  /** The visit started. */
+  "support.opened",
+  /** Support opened a screen; one entry per load. */
+  "support.viewed",
+  /** Support tried to use a visit that was over, or a screen that does not exist. */
+  "support.refused",
+  /** The visit ended before its time. Running out of time writes no entry. */
+  "support.ended",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -984,12 +1004,12 @@ export type MessageViewSource = (typeof MESSAGE_VIEW_SOURCES)[number];
 
 /**
  * Restricted families of ADR 0006 §2 (roles.md): tuition (prices, fees, payments), teacher pay
- * and sales commission; promotions (migration 0079: owner only, because a promotion's entry
+ * and sales commission; support access (migration 0194: the owner only); promotions (migration 0079: owner only, because a promotion's entry
  * has no branch and a draft's value is not for sales); and manual discount requests (migration
  * 0151: owner, branch manager and accountant, because sales read only their own enrolments' requests). An audit entry whose metadata carries a
  * figure of a family is readable only by the roles that read that family (issue #227).
  */
-export const AUDIT_RESTRICTED_CATEGORIES = ["tuition", "pay", "commission", "promotion", "discount"] as const;
+export const AUDIT_RESTRICTED_CATEGORIES = ["tuition", "pay", "commission", "promotion", "discount", "support"] as const;
 
 export type AuditRestrictedCategory = (typeof AUDIT_RESTRICTED_CATEGORIES)[number];
 
@@ -1112,6 +1132,16 @@ export const AUDIT_RESTRICTED_ACTIONS = {
   "discount_request.declined": "discount",
   "discount_request.withdrawn": "discount",
   "discount_request.closed": "discount",
+  // Platform support access (migration 0194): the owner only.
+  "support.requested": "support",
+  "support.withdrawn": "support",
+  "support.approved": "support",
+  "support.declined": "support",
+  "support.approval_cancelled": "support",
+  "support.opened": "support",
+  "support.viewed": "support",
+  "support.refused": "support",
+  "support.ended": "support",
 } as const satisfies Partial<Record<AuditAction, AuditRestrictedCategory>>;
 
 /** The restricted family of an audit action, or null when every staff role of the tenant reads it. */
@@ -1179,6 +1209,7 @@ export const AUDIT_ENTITY_TYPES = [
   "custom_field_definition",
   "inbound_message",
   "absence_conversation",
+  "support_access",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -1449,5 +1480,15 @@ export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
  * overview's portal sign-ins figure (#158) counts them per month; the partial index
  * `audit_log_tenant_portal_sign_in_idx` (migration 0156) is defined on exactly this list, so a
  * query must name the same values for the index to apply.
+ *
+ * Retention: any job that deletes audit entries keeps these two actions for at least 24 calendar months, the
+ * running one included. The overview offers the last 12 months and shows each with the 12 months before it, and
+ * the sign-in list (#514) opens for any of them. Deleted entries would read as "nobody signed in". Keeping them
+ * for less time means moving the figure to its own table first.
  */
 export const PORTAL_SIGN_IN_AUDIT_ACTIONS = ["portal.sign_in", "portal.link_sign_in"] as const satisfies readonly AuditAction[];
+
+/** Why a support screen was refused (`support.refused` metadata.refusal, migration 0194). */
+export const SUPPORT_REFUSALS = ["not_opened", "ended", "expired", "center_not_active", "unknown_view"] as const;
+
+export type SupportRefusal = (typeof SUPPORT_REFUSALS)[number];

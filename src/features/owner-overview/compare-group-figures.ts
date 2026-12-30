@@ -4,7 +4,7 @@
 // the branch registry entry of the same key, so a figure reads and is marked the same way in every view.
 import { earnedQuery } from "@/features/finance-reports/earned-chart";
 import { studentReportListQuery } from "@/features/student-reports/params";
-import { COMPARE_FIGURES, figureByKey, type CompareColumn, type CompareFigure } from "./compare-figures";
+import { figureByKey, figuresOn, type CompareColumn, type CompareFigure, type FigureFlags } from "./compare-figures";
 
 export type CompareBy = "branch" | "course" | "level";
 export const COMPARE_BY: readonly CompareBy[] = ["branch", "course", "level"];
@@ -47,6 +47,6 @@ function group(key: GroupFigureKey): GroupFigure {
 export const GROUP_FIGURES: readonly GroupFigure[] = GROUP_FIGURE_KEYS.map(group);
 
 /** The figures of a view: the whole registry for branches, the four for courses and levels. */
-export function figuresFor(by: CompareBy): readonly CompareColumn[] {
-  return by === "branch" ? COMPARE_FIGURES : GROUP_FIGURES;
+export function figuresFor(by: CompareBy, flags: FigureFlags = { zaloLinking: false }): readonly CompareColumn[] {
+  return by === "branch" ? figuresOn(flags) : GROUP_FIGURES;
 }

@@ -65,10 +65,12 @@ pnpm build
 set -a; . ./.env.local; set +a
 PORT=3000 APP_ROOT_DOMAIN=localhost:3000 TRUSTED_PROXY_HOPS=1 DEPLOY_ENV=test OTP_CHANNEL=fake \
   AUTH_EMAIL_HMAC_KEY=local-capture-only-email-hmac-key-not-secret FILE_STORAGE_DIR=/tmp/iem-capture-files \
-  FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_STUDENT_MOVE=on FEATURE_WAITING_LISTS=on FEATURE_NEXT_LEVEL=on FEATURE_MAKEUP_SCHEDULING=on FEATURE_PLACEMENT_TESTS=on FEATURE_VOUCHERS=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on FEATURE_CLOSURE_REPLAN=on FEATURE_WEEKLY_CALENDAR=on FEATURE_ABSENCE_MESSAGES=on pnpm start &
+  FEATURE_IMPORT_WIZARD=on FEATURE_PORTAL_CONSENT=on FEATURE_SESSION_CHANGES=on FEATURE_STUDENT_MOVE=on FEATURE_WAITING_LISTS=on FEATURE_NEXT_LEVEL=on FEATURE_MAKEUP_SCHEDULING=on FEATURE_PLACEMENT_TESTS=on FEATURE_VOUCHERS=on FEATURE_TEACHER_AVAILABILITY=on FEATURE_LEAVE_REQUESTS=on FEATURE_SUBSTITUTES=on FEATURE_CLOSURE_REPLAN=on FEATURE_WEEKLY_CALENDAR=on FEATURE_ZALO_LINKING=on FEATURE_ABSENCE_MESSAGES=on pnpm start &
 # In another terminal (same .env.local):
 NODE_OPTIONS=--conditions=react-server pnpm exec tsx --env-file-if-exists=.env.local scripts/design/demo-absence-review.mts   # rows for the absence queue
 pnpm exec tsx --env-file-if-exists=.env.local scripts/design/capture-screens.mts   # all screens
+#   (the owner teaching screen needs fake history and Zalo links first: demo-owner-overview.mts, then demo-zalo-portal.mts,
+#    each as NODE_OPTIONS=--conditions=react-server pnpm exec tsx --env-file-if-exists=.env.local scripts/design/<file>)
 #   (the usage screen needs counts: seed, then run the usage job for the last 12 months)
 #   add --only=public | owner | sales-dashboard | teacher | leave | closure | calendar | absences | portal for one group
 python3 scripts/design/compress-png.py   # or: pngquant --force --ext .png docs/design/screens/*.png
@@ -277,7 +279,7 @@ Reports lead with a summary and a chart; each chart has a table or list alternat
 </tr>
 </table>
 
-**Business performance, teaching and parents (third tab of "Hiệu quả kinh doanh", #158): eight teaching tiles (tỷ lệ lấp đầy, tỷ lệ sử dụng phòng, tỷ lệ chuyên cần, buổi học bị hủy, buổi học có giáo viên dạy thay, báo cáo buổi học trong ngày, lượt học bù chưa dùng và hết hạn) and two parent tiles (tài khoản đã đăng nhập cổng thông tin, đã có xác nhận đồng ý), each with change against last month and last year; rate bars per branch, 12-month trends of cancelled and substituted sessions and of make-up credits, branch comparison; every tile and bar opens its list; table folded below.**
+**Business performance, teaching and parents (third tab of "Hiệu quả kinh doanh", #158): eight teaching tiles (tỷ lệ lấp đầy, tỷ lệ sử dụng phòng, tỷ lệ chuyên cần, buổi học bị hủy, buổi học có giáo viên dạy thay, báo cáo buổi học trong ngày, lượt học bù chưa dùng và hết hạn) and three parent tiles (tài khoản đã đăng nhập cổng thông tin, đã có xác nhận đồng ý, gia đình đã liên kết Zalo). Each tile has a change against last month and last year, except the Zalo one, which is as of today and has none; rate bars per branch, 12-month trends of cancelled and substituted sessions and of make-up credits, branch comparison; every tile and bar opens its list; table folded below.**
 
 <table>
 <tr>

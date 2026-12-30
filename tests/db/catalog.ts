@@ -8,6 +8,9 @@ import type { Db, Tx } from "@/db/client";
 /** Platform tables that carry tenant_id but deliberately have no RLS (architecture.md). */
 export const NO_RLS_ALLOWLIST = ["tenant_domain"];
 
+/** Tenant tables on which the app role has no right at all: only definers of another login read them. */
+export const NO_APP_ACCESS = ["support_view"]; // 0194 (#185, ADR 0027): the support login's functions
+
 /**
  * Tables with a branch_id column whose rows every branch of the tenant may see, with the
  * reason. Any other table with branch_id must be branch-scoped (`tenant_branch_isolation`).

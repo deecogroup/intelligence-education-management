@@ -58,6 +58,7 @@ function build(opts: { branches: string[]; earned: Record<string, number>; activ
     parents: {
       portal: { cells: opts.branches.map((id) => ({ month: MONTH, branchId: id, accounts: t[id]?.accounts ?? 0, signIns: 0 })), combined: [] },
       consent: { cells: opts.branches.map((id) => ({ month: MONTH, branchId: id, active: t[id]?.active ?? 0, consentRecorded: t[id]?.consentRecorded ?? 0 })), combined: [] },
+      zalo: null,
     },
   });
   return { branches, money, students, teaching };
@@ -135,7 +136,8 @@ describe("teaching and parents figures (#158)", () => {
     expect(extremes.fillRate).toEqual({ best: [], worst: [] });
     expect(drills[A].fillRate).toContain("/staff/overview/teaching/list?kind=sessions&month=2026-11");
     expect(drills[A].cancelled).toContain("kind=cancelled");
-    expect(drills[A].portalSignIns).toBeNull();
+    expect(drills[A].portalSignIns).toBe(`/staff/overview/teaching/list?kind=signins&month=${MONTH}&branch=${A}`);
+    expect(drills[B].portalSignIns).toBeNull();
     expect(drills[B].fillRate).toBeNull();
   });
 });

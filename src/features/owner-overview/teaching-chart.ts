@@ -63,9 +63,9 @@ export const teachingBranchGroups = (o: OwnerTeachingOverview): ValueGroup[] =>
     return { key: b.id, values: Object.fromEntries(COMPARE_RATE_SERIES.map((s) => [s.key, f ? count(s.value(f)) : 0])) };
   });
 
-export type TeachingListQuery = { kind: "sessions" | "cancelled" | "substituted" | "rooms" | "makeup"; month: string; branchId: string | null; report?: "late"; status?: "outstanding" | "expired" };
+export type TeachingListQuery = { kind: "sessions" | "cancelled" | "substituted" | "rooms" | "makeup" | "signins"; month: string; branchId: string | null; report?: "late"; status?: "outstanding" | "expired"; /** `signins` only; page 1 is left out. */ page?: number };
 
-/** `?kind=&month=&branch=` plus `report=late` or `status=`; the branch is left out for the combined scope. */
+/** `?kind=&month=&branch=` plus `report=late`, `status=` or `page=`; the branch is left out for the combined scope. */
 export function teachingListQuery(p: TeachingListQuery): string {
   const s = new URLSearchParams();
   s.set("kind", p.kind);
@@ -73,12 +73,13 @@ export function teachingListQuery(p: TeachingListQuery): string {
   if (p.branchId) s.set("branch", p.branchId);
   if (p.kind === "sessions" && p.report) s.set("report", p.report);
   if (p.kind === "makeup" && p.status) s.set("status", p.status);
+  if (p.kind === "signins" && p.page && p.page > 1) s.set("page", String(p.page));
   return `?${s.toString()}`;
 }
 
 /**
  * Where a teaching or parents figure opens for `month` and `branchId` (null = combined: the branch is left out). null for a value of
- * 0 or none (an empty list is not worth a link) and for portal sign-ins (no list of portal accounts exists).
+ * 0 or none (an empty list is not worth a link) and for a figure with no list.
  */
 export function teachingDrillHref(drill: TeachingDrill | ParentsDrill | null, value: number | null, month: string, branchId: string | null): string | null {
   if (!drill || value === null || value <= 0) return null;
@@ -98,6 +99,8 @@ export function teachingDrillHref(drill: TeachingDrill | ParentsDrill | null, va
       return list({ kind: "makeup", month, branchId, status: "outstanding" });
     case "makeupExpired":
       return list({ kind: "makeup", month, branchId, status: "expired" });
+    case "signIns":
+      return list({ kind: "signins", month, branchId });
     case "consent":
       return `/staff/reports/students/list${studentReportListQuery({ kind: "active", month, consent: "missing", branchId, from: month, to: month })}`;
   }

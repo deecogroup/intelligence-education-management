@@ -98,7 +98,7 @@ const setting = (tx: Tx, key: string, value: unknown) =>
                  on conflict (tenant_id, key) do update set value = excluded.value`);
 const record = (enrolmentId: string, amount: number, paidAt?: string) =>
   sql`select payment_id from app_record_payment(${enrolmentId}::uuid, ${amount}::bigint, 'cash',
-        ${paidAt ?? new Date(Date.now() - 3600_000).toISOString()}::timestamptz, null::text, true, ${crypto.randomUUID()}::uuid)`;
+        coalesce(${paidAt ?? null}::timestamptz, now()), null::text, true, ${crypto.randomUUID()}::uuid)`;
 const accrue = (tx: Tx, limit = 100) =>
   rows<{ accrual_job_id: string; event: string; outcome: string }>(tx, sql`select * from app_commission_accrue_pending(${limit}::integer)`);
 type Line = { kind: string; sales_user_id: string; branch_id: string; base_vnd: string; amount_vnd: string; percent_bp: number | null; fixed_vnd: string | null; enrolment_kind: string };
@@ -1179,7 +1179,7 @@ describe("sales leaderboard (AC5, #164)", () => {
   const board = (tx: Tx, branches: string[] | null = null) =>
     rows<{ branch_id: string; sales_user_id: string; rank: number; revenue_vnd: string | null; is_me: boolean }>(
       tx,
-      sql`select * from app_sales_leaderboard(current_date, ${branches === null ? null : `{${branches.join(",")}}`}::uuid[])`,
+      sql`select * from app_sales_leaderboard((now() at time zone 'Asia/Ho_Chi_Minh')::date, ${branches === null ? null : `{${branches.join(",")}}`}::uuid[])`,
     );
 
   it("sales get ranks of everyone at their branches without amounts; managers get revenue; HR and teachers are refused", async () => {
@@ -1210,12 +1210,12 @@ describe("sales leaderboard (AC5, #164)", () => {
     ]);
     expect(r.bmBoard.map((x) => [x.branch_id, x.sales_user_id, x.rank])).toEqual([[B1, SALES, 1]]);
     for (const role of ["hr", "teacher"] as const) {
-      expect(await inRollback(ctx(role), (tx) => fails(tx, sql`select * from app_sales_leaderboard(current_date, null)`)), role).toMatchObject({
+      expect(await inRollback(ctx(role), (tx) => fails(tx, sql`select * from app_sales_leaderboard((now() at time zone 'Asia/Ho_Chi_Minh')::date, null)`)), role).toMatchObject({
         code: "42501",
         constraint: "sales_leaderboard_role",
       });
     }
-    expect(await inRollback(SYSTEM, (tx) => fails(tx, sql`select * from app_sales_leaderboard(current_date, null)`))).toMatchObject({ code: "42501" });
+    expect(await inRollback(SYSTEM, (tx) => fails(tx, sql`select * from app_sales_leaderboard((now() at time zone 'Asia/Ho_Chi_Minh')::date, null)`))).toMatchObject({ code: "42501" });
   });
 });
 

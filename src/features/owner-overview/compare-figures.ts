@@ -7,7 +7,7 @@ import type { MoneyFigures } from "./money-model";
 import { moneyDrillHref } from "./money-chart";
 import { avgStayMonths, conversionRate, renewalRate, revenuePerActive, salesProgress, type OverviewFigures } from "./students-model";
 import { leadsHref, salesHref, studentsDrillHref } from "./students-chart";
-import { attendanceRate, consentRate, fillRate, roomUsage, sameDayReportRate, type TeachingFigures } from "./teaching-model";
+import { attendanceRate, consentRate, fillRate, roomUsage, sameDayReportRate, zaloLinkRate, type TeachingFigures, type ZaloFigures } from "./teaching-model";
 import { teachingDrillHref } from "./teaching-chart";
 import type { ParentsDrill } from "./parents-series";
 import type { TeachingDrill } from "./teaching-series";
@@ -15,8 +15,8 @@ import type { TeachingDrill } from "./teaching-series";
 export type CompareSection = "money" | "students" | "growth" | "teaching" | "parents";
 export type CompareUnit = "vnd" | "count" | "percent" | "months";
 
-/** What one branch holds for the chosen month: the three overview figure sets, and the overdue amount as of today. */
-export type BranchFigures = { money: MoneyFigures; students: OverviewFigures; teaching: TeachingFigures; overdueVnd: number };
+/** What one branch holds for the chosen month: the three overview figure sets, and the overdue amount and Zalo links as of today. */
+export type BranchFigures = { money: MoneyFigures; students: OverviewFigures; teaching: TeachingFigures; overdueVnd: number; /** Families linked to Zalo as of now; null while FEATURE_ZALO_LINKING is off. */ zalo: ZaloFigures | null };
 
 export type CompareFigure = {
   /** Also the `figure=` and `sort=` value in the URL. */
@@ -142,11 +142,20 @@ export const COMPARE_FIGURES: readonly CompareFigure[] = [
   teaching("sameDayReports", "teaching", "percent", "higher", sameDayReportRate, "late"),
   teaching("makeupOutstanding", "teaching", "count", "lower", (f) => f.makeupOutstanding, "makeupOutstanding"),
   teaching("makeupExpired", "teaching", "count", "lower", (f) => f.makeupExpired, "makeupExpired"),
-  teaching("portalSignIns", "parents", "count", "higher", (f) => f.portalAccounts, null),
+  teaching("portalSignIns", "parents", "count", "higher", (f) => f.portalAccounts, "signIns"),
   teaching("consentRate", "parents", "percent", "higher", consentRate, "consent"),
+  // As of today like overdue, and no list behind it (#514, defaults rows 502-503).
+  { key: "zaloLinked", section: "parents", unit: "percent", better: "higher", resource: "finance_reports", labelKey: "zaloLinked", value: (f) => zaloLinkRate(f.zalo), drill: () => null },
 ];
 
 export const DEFAULT_FIGURE = "earnedVnd";
 export const figureByKey = (key: string | null | undefined): CompareFigure | undefined => COMPARE_FIGURES.find((f) => f.key === key);
+export type FigureFlags = { /** FEATURE_ZALO_LINKING. */ zaloLinking: boolean };
+
+/**
+ * The figures that exist: the one place the registry is filtered by a feature flag, so the table, the chart options, sorting,
+ * the URL and the Excel file agree. While Zalo linking is off "families linked to Zalo" does not exist (#514).
+ */
+export const figuresOn = (flags: FigureFlags): readonly CompareFigure[] => (flags.zaloLinking ? COMPARE_FIGURES : COMPARE_FIGURES.filter((f) => f.key !== "zaloLinked"));
 /** The figures a user may see: each entry's own resource (only `finance_reports` today). */
-export const visibleFigures = (can: (resource: CompareFigure["resource"]) => boolean): CompareFigure[] => COMPARE_FIGURES.filter((f) => can(f.resource));
+export const visibleFigures = (can: (resource: CompareFigure["resource"]) => boolean, flags: FigureFlags): CompareFigure[] => figuresOn(flags).filter((f) => can(f.resource));

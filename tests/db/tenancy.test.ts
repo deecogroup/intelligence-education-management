@@ -9,7 +9,7 @@ import type { RequestContext } from "@/db/context";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { seedTenants } from "../../scripts/db/seed-lib.mts";
 import { REAPPLY_0184, ROLLBACK_0184 } from "./rollback-0184";
-import { listTenantTables, NO_RLS_ALLOWLIST, tablesWithoutForcedRls, tenantTablesWithoutForcedRls } from "./catalog";
+import { listTenantTables, NO_APP_ACCESS, NO_RLS_ALLOWLIST, tablesWithoutForcedRls, tenantTablesWithoutForcedRls } from "./catalog";
 
 const [A, B] = SEED_TENANTS;
 
@@ -240,10 +240,12 @@ describe("no tenant context, no rows", () => {
     it(`returns zero rows from every tenant-owned table (${who} role)`, async () => {
       const db = who === "app" ? app.db : owner.db;
       for (const table of tenantTables) {
-        const [{ n }] = await rows<{ n: number }>(
-          db,
-          sql`select count(*)::int as n from ${sql.identifier(table)}`,
-        );
+        const query = sql`select count(*)::int as n from ${sql.identifier(table)}`;
+        if (who === "app" && NO_APP_ACCESS.includes(table)) {
+          expect(await pgError(db.execute(query)), table).toMatch(/permission denied/);
+          continue;
+        }
+        const [{ n }] = await rows<{ n: number }>(db, query);
         expect(n, table).toBe(0);
       }
     });
@@ -390,7 +392,7 @@ describe("cross-tenant isolation", () => {
     it(`${me.subdomain} sees its own rows and none of ${other.subdomain}'s in every table`, async () => {
       // Tables closed to signed-in users (sign-in data) are checked in a pre-sign-in context.
       const checks: [RequestContext, string[]][] = [
-        [ctxFor(me), tenantTables.filter((t) => !PRE_SIGN_IN_ONLY.includes(t) && !SYSTEM_ONLY.includes(t))],
+        [ctxFor(me), tenantTables.filter((t) => !PRE_SIGN_IN_ONLY.includes(t) && !SYSTEM_ONLY.includes(t) && !NO_APP_ACCESS.includes(t))],
         [{ actorType: "system", tenantId: me.id, userId: null, role: null, branchIds: [] }, SYSTEM_ONLY],
         [{ actorType: "anonymous", tenantId: me.id, userId: null, role: null, branchIds: [] }, PRE_SIGN_IN_ONLY],
       ];
@@ -406,7 +408,8 @@ describe("cross-tenant isolation", () => {
                     from ${sql.identifier(table)}`,
               );
               expect(r.others, table).toBe(0);
-              expect(r.mine, `${table} should have seed rows`).toBeGreaterThan(0);
+              // The seed has no support visit: only the support login makes one. Both centers' rows: support-access.test.ts.
+              if (table !== "support_access") expect(r.mine, `${table} should have seed rows`).toBeGreaterThan(0);
             }
           },
           app.db,
