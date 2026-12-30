@@ -7,6 +7,9 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ALLOWLIST = [
+  // 0187: `lead` as a student status only (children who are leads or enrolled); they read no lead row.
+  "app_absence_candidates",
+  "app_absence_conversation_record",
   "app_analyze_import_tables",
   "app_import_used_records",
   "app_lead_assign",
@@ -18,6 +21,8 @@ const ALLOWLIST = [
   "app_portal_consent_settings",
   "app_referral_reward_pending",
   "app_trial_sync_done",
+  // Reads `student.status` only, never the lead table; `system` actor, filters by the context tenant (0187).
+  "app_zalo_invites_due",
 ].sort();
 
 let pg: postgres.Sql;

@@ -32,6 +32,8 @@ import { PORTAL_LINK_PLACEHOLDER_TOKEN, portalLinkUrl, redactPortalLinkTokens } 
 import type { MessageSendResolvedOutcome } from "@/lib/audit/actions";
 import { writeAudit } from "@/lib/audit/write";
 import { env } from "@/lib/env";
+import { readZaloReply } from "@/features/absence-messages/reply";
+import type { ReplyButton } from "@/features/absence-messages/types";
 import { renewalOffer } from "@/features/renewals/offer";
 import { readRenewalOfferInputs, readRoundingRule } from "@/features/renewals/offer-read";
 import { maskPhone } from "@/lib/phone";
@@ -95,6 +97,9 @@ type Row = {
   rule_enabled: boolean | null;
   approval_decision: MessageApprovalDecision | null;
 };
+
+/** Message types that may answer a parent's Zalo message (#136). */
+const ANSWER_TYPES: ReadonlySet<MessageType> = new Set(["absence_follow_up", "absence_confirmation"]);
 
 type Template = {
   source: "tenant" | "default";
@@ -406,7 +411,8 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
   const { tenantId, messageId } = payload;
 
   // Phase 1: checks, fan-out, rules and rendering; `sending` committed before any channel call.
-  type Planned = { attempts: Attempt[]; attemptNo: number; phone: string };
+  type Reply = { zaloUserId: string | null; buttons: ReplyButton[] };
+  type Planned = { attempts: Attempt[]; attemptNo: number; phone: string; reply: Reply | null };
   let planned: Planned | DeliverOutcome;
   try {
     planned = await withSystemActor(
@@ -472,7 +478,11 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         if (!current) return "not_found";
         // The mode and switch filed with the message, not today's (0143, ADR 0011 §3i).
         const rules = filedRules(current, { ruleSendingMode: row.rule_sending_mode, ruleEnabled: row.rule_enabled });
-        const decision = decideRules(row.message_type, rules, recipient, row.approval_decision === "approved");
+        // An answer to a parent's own Zalo message (#136): to the user who wrote, at once while they are there.
+        const reply = ANSWER_TYPES.has(row.message_type)
+          ? await readZaloReply(tx, messageId, { now: at, rootDomain: deps.rootDomain })
+          : null;
+        const decision = decideRules(row.message_type, rules, recipient, row.approval_decision === "approved", reply?.fresh ?? false);
         switch (decision.kind) {
           case "skip":
             await setStatus(tx, messageId, decision.status);
@@ -482,7 +492,10 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
             return "failed";
         }
 
-        if (deps.channels.length === 0) {
+        // A question has no other way than Zalo to the user who wrote: an SMS has no buttons and no answer.
+        const channels =
+          row.message_type !== "absence_follow_up" ? deps.channels : reply?.zaloUserId ? deps.channels.filter((c) => c.route === "zalo") : [];
+        if (channels.length === 0) {
           await setFailed(tx, messageId, "channel_not_configured");
           return "failed";
         }
@@ -497,7 +510,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
           templateValues(values, { recipientKind: row.recipient_kind, timeZone: rules.timeZone, params: row.params, link });
         // A retry after a fallback goes on with SMS: the fallback happens once per message.
         const prev = row.last_error_code ? await previousRoute(tx, row) : null;
-        const { attempts, error } = await prepareAttempts(tx, row.message_type, deps.channels, prev, async (usesLink) => {
+        const { attempts, error } = await prepareAttempts(tx, row.message_type, channels, prev, async (usesLink) => {
           if (!usesLink) return valuesWith(null);
           const o = await readOrigin();
           return valuesWith(o ? portalLinkUrl(o, PORTAL_LINK_PLACEHOLDER_TOKEN) : null);
@@ -563,7 +576,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         }
         const attemptNo = row.attempts + 1;
         await setSending(tx, messageId, attempts[0], attemptNo, at, phone);
-        return { attempts, attemptNo, phone };
+        return { attempts, attemptNo, phone, reply };
       },
       deps.db,
     );
@@ -577,7 +590,7 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
   if (typeof planned === "string") return planned;
 
   // Phase 2: channel calls outside any transaction; each outcome in its own transaction.
-  const { attempts, attemptNo, phone } = planned;
+  const { attempts, attemptNo, phone, reply } = planned;
   for (let i = 0; i < attempts.length; i++) {
     const a = attempts[i];
     let result: QueueChannelResult;
@@ -589,7 +602,8 @@ export async function deliverMessage(job: DeliverPayload, deps: DeliverDeps): Pr
         text: a.text,
         zaloTemplateId: a.template.zalo_template_id,
         params: a.params,
-        zaloUserId: null,
+        zaloUserId: a.channel.route === "zalo" ? (reply?.zaloUserId ?? null) : null,
+        ...(a.channel.route === "zalo" && reply?.buttons.length ? { buttons: reply.buttons } : {}),
       });
     } catch {
       // Provider errors may echo the text: never keep or rethrow them.

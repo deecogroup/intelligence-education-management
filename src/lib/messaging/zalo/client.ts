@@ -8,6 +8,24 @@ export const ZALO_TOKEN_URL = "https://oauth.zaloapp.com/v4/oa/access_token";
 export const ZALO_TEMPLATE_URL = "https://business.openapi.zalo.me/message/template";
 export const ZALO_FOLLOWER_URL = "https://openapi.zalo.me/v3.0/oa/message/cs";
 
+/** A button title is at most this long (UNVERIFIED, ADR 0030 §6). */
+export const ZALO_BUTTON_TITLE_MAX = 100;
+
+/** A button of an OA message: `quick_reply` sends `payload` back as the follower's text (UNVERIFIED shapes). */
+export type ZaloButton = { kind: "quick_reply"; title: string; payload: string } | { kind: "link"; title: string; url: string };
+
+function buttonTemplate(buttons: readonly ZaloButton[]) {
+  return {
+    type: "template",
+    payload: {
+      buttons: buttons.map((b) => ({
+        title: Array.from(b.title).slice(0, ZALO_BUTTON_TITLE_MAX).join(""),
+        ...(b.kind === "quick_reply" ? { type: "oa.query.hide", payload: b.payload } : { type: "oa.open.url", payload: { url: b.url } }),
+      })),
+    },
+  };
+}
+
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
 export type RefreshResult =
@@ -128,8 +146,11 @@ export function createZaloClient(config: ZaloClientConfig) {
     },
 
     /** An OA message to a follower by Zalo user id. Has no development mode. */
-    sendFollowerText(v: { accessToken: string; userId: string; text: string }): Promise<SendResult> {
-      return send(ZALO_FOLLOWER_URL, v.accessToken, { recipient: { user_id: v.userId }, message: { text: v.text } });
+    sendFollowerText(v: { accessToken: string; userId: string; text: string; buttons?: readonly ZaloButton[] }): Promise<SendResult> {
+      return send(ZALO_FOLLOWER_URL, v.accessToken, {
+        recipient: { user_id: v.userId },
+        message: { text: v.text, ...(v.buttons?.length ? { attachment: buttonTemplate(v.buttons) } : {}) },
+      });
     },
   };
 }

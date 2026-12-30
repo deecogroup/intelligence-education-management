@@ -27,7 +27,9 @@ export function createZaloChannel(deps: ZaloChannelDeps): QueueChannel {
   type Sender = (accessToken: string) => Promise<SendResult>;
 
   function senderFor(m: QueueChannelMessage): Sender {
-    if (m.zaloUserId) return (accessToken) => deps.client.sendFollowerText({ accessToken, userId: m.zaloUserId!, text: m.text });
+    if (m.zaloUserId) {
+      return (accessToken) => deps.client.sendFollowerText({ accessToken, userId: m.zaloUserId!, text: m.text, buttons: m.buttons });
+    }
     return (accessToken) =>
       deps.client.sendTemplate({
         accessToken,

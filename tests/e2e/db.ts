@@ -10,6 +10,8 @@ import { anonymousContext } from "../../src/db/context";
 import { generatePortalLinkToken, hashPortalLinkToken } from "../../src/lib/auth/portal/link-contract";
 import { withTenant } from "../../src/db/tenant";
 import { rewardReferralsTenant } from "../../src/jobs/referral-reward";
+import { processInboundMessages } from "../../src/features/absence-messages/service";
+import { createFakeAbsenceAi } from "../../src/lib/ai/absence/fake";
 import { createFakeQueueChannel } from "../../src/lib/messaging/queue/channels";
 import { deliverMessage } from "../../src/lib/messaging/queue/deliver";
 import { enqueueMessage } from "../../src/lib/messaging/queue/enqueue";
@@ -3831,6 +3833,63 @@ export async function deliverMessagesOf(t: SeedCenter, studentIds: string[], now
   return outcomes;
 }
 
+// ===== Absence messages (issue #136) =============================================================
+
+/** The parent of a portal family fixture, with `messages` and `data_use` consent for both children. */
+export async function prepareAbsenceChat(t: SeedCenter, f: PortalFamilyFixture): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const [g] = (await tx.execute(sql`select id::text as id from guardian where phone = ${f.guardianPhone}`)) as unknown as { id: string }[];
+    for (const child of f.children) {
+      for (const scope of ["messages", "data_use"]) {
+        await tx.execute(sql`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, wording_version, recorded_by_user_id)
+                             values (${t.id}, ${child.id}, ${g.id}, ${scope}, 'granted', 'staff', 'test-136', ${seedUser(t, "owner").id})`);
+      }
+    }
+    return g.id;
+  });
+}
+
+/**
+ * What the worker does for one parent: reads the messages (fake AI) and delivers what was filed through the fake
+ * channels, portal addresses under `rootDomain`. The job the web app queued stays unworked: no worker runs here.
+ */
+export async function runAbsenceWorker(t: SeedCenter, guardianId: string, rootDomain: string): Promise<{ outcome: string; delivered: string[] }> {
+  const appUrl = process.env.DATABASE_URL;
+  if (!appUrl) throw new Error("DATABASE_URL is needed to read messages (see .env.example)");
+  const { db, close } = createDb(appUrl, { max: 1 });
+  const queued: string[] = [];
+  const jobs = { sendDeliver: async (_tx: unknown, p: { messageId: string }) => void queued.push(p.messageId), sendInboundProcess: async () => {} };
+  try {
+    const outcome = await processInboundMessages({ tenantId: t.id, guardianId }, { ai: createFakeAbsenceAi(), jobs, db });
+    const delivered: string[] = [];
+    for (const messageId of queued) {
+      delivered.push(
+        await deliverMessage(
+          { tenantId: t.id, messageId },
+          { channels: [createFakeQueueChannel("zalo"), createFakeQueueChannel("sms")], jobs, rootDomain: () => rootDomain, db },
+        ),
+      );
+    }
+    return { outcome, delivered };
+  } finally {
+    await close();
+  }
+}
+
+/** Removes what a chat wrote (the fixture itself goes with deletePortalFamilyFixture). */
+export async function deleteAbsenceChat(t: SeedCenter, f: PortalFamilyFixture, guardianId: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the chat's rows (see .env.example)");
+  await deleteAbsencesOf(t, f.studentIds);
+  await withRlsLifted(ownerUrl, ["absence_conversation", "audit_log", "consent_record", "guardian_channel_link", "inbound_message"], async (q) => {
+    await q`delete from inbound_message where tenant_id = ${t.id} and matched_guardian_id = ${guardianId}`;
+    await q`delete from absence_conversation where tenant_id = ${t.id} and guardian_id = ${guardianId}`;
+    await q`delete from guardian_channel_link where tenant_id = ${t.id} and guardian_id = ${guardianId}`;
+    await q`delete from audit_log where tenant_id = ${t.id} and action = 'guardian.channel_linked' and entity_id = ${guardianId}`;
+    await q`delete from consent_record where tenant_id = ${t.id} and student_id in ${q(f.studentIds)} and wording_version = 'test-136'`;
+  });
+}
+
 // ===== Payment reminders and overdue escalation (issue #119) =======================================
 
 const hcmDay = (offsetDays: number) => localDay(offsetDays);
@@ -4952,6 +5011,23 @@ export async function deleteStudentFields(t: SeedCenter): Promise<void> {
 }
 
 /**
+ * A link code of a parent for the Zalo simulator spec (#137), as the invitation makes them (no staff login). Returns
+ * the parent's phone number too, to share it. deleteSimulatorData removes the code.
+ */
+export async function createSimulatorLinkCode(t: SeedCenter, input: { guardianId: string; codeHash: string }): Promise<{ phone: string }> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to make the simulator's link code (see .env.example)");
+  let phone = "";
+  await withRlsLifted(ownerUrl, ["guardian", "guardian_link_code"], async (q) => {
+    await q`insert into guardian_link_code (tenant_id, channel, guardian_id, source, code_hash, expires_at)
+      values (${t.id}, 'zalo', ${input.guardianId}, 'invitation', ${input.codeHash}, now() + interval '1 day')`;
+    const [g] = await q`select phone from guardian where tenant_id = ${t.id} and id = ${input.guardianId}`;
+    phone = String(g.phone);
+  });
+  return { phone };
+}
+
+/**
  * Removes what the Zalo simulator spec (#135) made: its messages (no role may delete them), the parent's test link,
  * and the audit entry of linking (the 0186 rollback refuses while one exists).
  */
@@ -4959,9 +5035,10 @@ export async function deleteSimulatorData(t: SeedCenter, input: { guardianId?: s
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the simulator's rows (see .env.example)");
   const sender = input.guardianId ? `sim-${input.guardianId}` : "";
-  await withRlsLifted(ownerUrl, ["audit_log", "guardian_channel_link", "inbound_message"], async (q) => {
+  await withRlsLifted(ownerUrl, ["audit_log", "guardian_channel_link", "guardian_link_code", "inbound_message"], async (q) => {
     await q`delete from inbound_message where tenant_id = ${t.id} and (sender_zalo_user_id = ${sender} or body like ${`%${input.marker}%`})`;
     await q`delete from guardian_channel_link where tenant_id = ${t.id} and external_user_id = ${sender}`;
+    await q`delete from guardian_link_code where tenant_id = ${t.id} and guardian_id::text = ${input.guardianId ?? ""}`;
     await q`delete from audit_log where tenant_id = ${t.id} and action = 'guardian.channel_linked' and entity_id = ${input.guardianId ?? ""}`;
   });
 }

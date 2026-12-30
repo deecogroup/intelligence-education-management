@@ -287,6 +287,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `attendance` | Điểm danh | | Noun and verb. |
 | `absenceReport` | Báo vắng | Xin phép, đơn nghỉ | A parent reporting an absence in advance. |
 | `absentNotice` | Thông báo vắng mặt | | Automatic message when a student is marked absent without a report; "vắng mặt" is allowed in message text. |
+| `absenceFollowUp` | Hỏi thêm về báo vắng | | Message type: the question to a parent whose Zalo message about an absence is incomplete (#136). It asks for "học viên", "ngày vắng", "lý do" ("ngày nghỉ" is a center holiday). Reply buttons: the child's full name, "Nghỉ T5 07/01", the reason labels of the form, and "Mở đơn báo vắng". |
 | `reviewQueue` | Cần xử lý | Hàng đợi | Fallback queue for unclear reports. |
 | `makeUpCredit` | Lượt học bù | Credit, buổi bù | |
 | `makeUpSession` | Buổi học bù | | |
@@ -489,6 +490,8 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `portalLink` | Liên kết đăng nhập | Link, đường dẫn | The link in a Zalo or SMS message that opens the portal. Single use, expires. Say "liên kết". |
 | `passwordReset` | Đặt lại mật khẩu | Khôi phục mật khẩu, Lấy lại mật khẩu | Staff only (#179): sign-in link "Quên mật khẩu?" opens the page that emails a single-use link ("liên kết", valid 60 phút); the next page sets "mật khẩu mới". The page never says whether an email has an account. Portal users keep codes. |
 | `zaloOa` | Zalo OA | | Brand name, keep as is. |
+| `zaloFollow` | Theo dõi / Bỏ theo dõi | Follow, Quan tâm, Hủy quan tâm | A parent follows or unfollows the center's Zalo OA (#137). |
+| `zaloLinkCode` | Mã liên kết | Mã kết nối, Mã xác thực | The one-time code a parent sends to the Zalo OA to be linked (#137). Never "mã OTP": it is not the sign-in code. |
 | `message` | Tin nhắn | | |
 | `messageTemplate` | Mẫu tin nhắn | Template | |
 | `messageLog` | Lịch sử gửi tin | | The log of messages sent (issue #131); the menu item is "Tin nhắn". Owner and branch managers only. |

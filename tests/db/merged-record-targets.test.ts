@@ -283,9 +283,11 @@ describe("each insert path, outside the race", () => {
     ["portal_account", () => staff("owner"), (s) => accountSql(s)],
     ["absence_conversation (job)", system, (s, m) => conversationSql(m.keptParent, s)],
   ];
-  it.each(STUDENT_PATHS)("%s: refused for a merged student, written for the kept one", async (_n, ctx, q) => {
+  it.each(STUDENT_PATHS)("%s: refused for a merged student, written for the kept one", async (n, ctx, q) => {
     const out = await inRollback(staff("owner"), async (tx) => {
       const m = await merged(tx);
+      // The job names children of the parent only (0187).
+      if (n.startsWith("absence_conversation")) await tx.execute(linkSql(m.kept, m.keptParent));
       await setRequestContext(tx, ctx());
       return { merged: await attempt(tx, q(m.merged, m)), kept: await attempt(tx, q(m.kept, m)) };
     });
@@ -325,6 +327,7 @@ describe("each insert path, outside the race", () => {
       const [g1, g2] = [await newGuardian(tx), await newGuardian(tx)];
       const child = await newStudent(tx);
       for (const g of [g1, g2]) await tx.execute(linkSql(child, g));
+      await tx.execute(linkSql(s1, g1));
       for (const s of [s1, s2]) await tx.execute(accountSql(s));
       const conv = await (async () => {
         await setRequestContext(tx, system());
@@ -334,7 +337,7 @@ describe("each insert path, outside the race", () => {
       })();
       await tx.execute(mergeStudentsSql(s1, s2));
       await tx.execute(mergeParentsSql(g1, g2));
-      // The AI worker fills in the child (staff are held to the parent's children by another guard).
+      // The AI worker fills in the child (held to the parent's children, like staff).
       await setRequestContext(tx, system());
       const conversation = await attempt(tx, sql`update absence_conversation set student_id = ${s2} where id = ${conv}`);
       const conversationKept = await attempt(tx, sql`update absence_conversation set student_id = ${s1} where id = ${conv}`);
@@ -462,7 +465,7 @@ describe("rollback of 0159", () => {
         if (!(e instanceof Rollback)) throw e;
       });
     expect(out.before.fn).toEqual({ prosecdef: true, locks: true });
-    expect(out.before.triggers).toHaveLength(15); // 14 of 0159, 1 of 0186
+    expect(out.before.triggers).toHaveLength(16); // 14 of 0159, 1 of 0186, 1 of 0187
     expect(out.down.fn).toEqual({ prosecdef: false, locks: false });
     expect(out.down.triggers).toEqual(
       ["enrolment", "student_guardian"].map(

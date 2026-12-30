@@ -1177,6 +1177,34 @@ export const TENANT_SETTINGS = {
     default: null,
   },
 
+  // ----- Absence messages read by AI (#136, ADR 0030; support only, on no screen until a provider is chosen) -----
+  /** Defaults row 63: the center agrees that parents' absence messages are read by AI. Without it free text goes to staff. */
+  "absence.ai_enabled": {
+    kind: "boolean",
+    group: "support",
+    defaultsRow: 63,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [136],
+    db: null,
+    default: false,
+  },
+  /** Defaults row 63: questions a parent may get about one absence message before it goes to staff. */
+  "absence.max_follow_ups": {
+    kind: "integer",
+    unit: "count",
+    group: "support",
+    defaultsRow: 63,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [136],
+    db: null,
+    min: 0,
+    max: 2,
+    nullable: false,
+    default: 2,
+  },
+
   // ----- Heavy requests per signed-in user (#575, ADR 0021; support only, on no screen) ------------
   // Defaults row 417. Requests of one class per user and window; read by src/lib/auth/user-request-limit.ts.
   "limits.window_minutes": {

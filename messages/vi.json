@@ -1081,6 +1081,9 @@
       "consent_scope_required": "Vui lòng chọn ít nhất một nội dung.",
       "consent_note_required": "Vui lòng nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."
     },
+    "zalo_links": {
+      "guardian_shared_other_branch": "Phụ huynh này có học viên học ở chi nhánh khác. Chỉ chủ trung tâm được tạo mã hoặc gỡ liên kết Zalo của phụ huynh này."
+    },
     "consent": {
       "confirmation_required": "Vui lòng xác nhận trước khi rút lại đồng ý dùng cổng thông tin."
     },
@@ -1584,6 +1587,7 @@
     "types": {
       "absentNotice": "Thông báo vắng mặt",
       "absenceConfirmation": "Xác nhận báo vắng",
+      "absenceFollowUp": "Hỏi thêm về báo vắng",
       "lessonReportReady": "Thông báo báo cáo buổi học",
       "homeworkReminder": "Nhắc bài tập về nhà",
       "paymentReminder": "Nhắc đóng học phí",
@@ -1621,6 +1625,7 @@
     "emailEmpty": "Chưa có email nào trong một giờ qua.",
     "emailTo": "Người nhận",
     "emailSubject": "Tiêu đề",
+    "buttons": "Nút trả lời",
     "queueTitle": "Tin nhắn tự động",
     "queueDescription": "Tin nhắn gửi cho phụ huynh và học viên qua hàng đợi, kênh thử nghiệm ghi lại thay vì gửi (50 tin gần nhất).",
     "queueEmpty": "Chưa có tin nhắn tự động nào.",
@@ -1670,7 +1675,11 @@
       "stored": "Đã lưu tin nhắn.",
       "duplicate": "Tin này đã nhận trước đó, không lưu thêm.",
       "matched": "Khớp với phụ huynh.",
-      "unmatched": "Chưa khớp phụ huynh."
+      "unmatched": "Chưa khớp phụ huynh.",
+      "linked": "Đã liên kết. Không lưu tin nhắn.",
+      "already_linked": "Người gửi đã liên kết với phụ huynh khác. Không lưu tin nhắn.",
+      "updated": "Đã ghi nhận theo dõi hoặc bỏ theo dõi.",
+      "unchanged": "Không có gì thay đổi."
     },
     "messages": {
       "title": "Tin nhắn thử gần nhất",
@@ -1684,8 +1693,28 @@
         "processed": "Đã xử lý",
         "needs_review": "Cần xem lại",
         "dismissed": "Đã bỏ qua"
+      },
+      "linkCode": {
+        "expired": "Mã liên kết đã hết hạn",
+        "used": "Mã liên kết đã được người khác dùng",
+        "unknown": "Mã liên kết không đúng"
+      },
+      "contact": {
+        "no_match": "Chia sẻ số điện thoại: không có phụ huynh nào dùng số này",
+        "ambiguous": "Chia sẻ số điện thoại: nhiều phụ huynh dùng số này",
+        "already_linked": "Chia sẻ số điện thoại: người gửi đã liên kết với phụ huynh khác",
+        "unproven": "Chia sẻ số điện thoại: chưa xác minh được số",
+        "invalid_phone": "Chia sẻ số điện thoại: số không hợp lệ"
       }
-    }
+    },
+    "linkedUnfollowed": "Phụ huynh này đã liên kết với một người gửi thử, người đó đã bỏ theo dõi.",
+    "linkingTitle": "Liên kết Zalo",
+    "code": "Mã liên kết",
+    "sendCode": "Gửi mã liên kết",
+    "phone": "Số điện thoại",
+    "sharePhone": "Chia sẻ số điện thoại",
+    "follow": "Theo dõi",
+    "unfollow": "Bỏ theo dõi"
   },
   "portalForbidden": {
     "title": "Trang này dành cho nhân viên trung tâm",
@@ -3650,6 +3679,17 @@
       "title": "Chưa có thông tin học phí",
       "child": "Học phí, các đợt đóng và phiếu thu của học viên sẽ hiện ở đây sau khi trung tâm ghi danh. Phụ huynh có thể liên hệ trung tâm nếu cần hỏi thêm.",
       "self": "Học phí, các đợt đóng và phiếu thu của bạn sẽ hiện ở đây sau khi trung tâm ghi danh. Bạn có thể liên hệ trung tâm nếu cần hỏi thêm."
+    }
+  },
+  "absenceReply": {
+    "missing": {
+      "student": "học viên",
+      "dates": "ngày vắng",
+      "reason": "lý do"
+    },
+    "buttons": {
+      "date": "Nghỉ {date}",
+      "form": "Mở đơn báo vắng"
     }
   },
   "portalAbsence": {
@@ -7918,7 +7958,9 @@
       "schedule_change": "Thay đổi lịch học",
       "consent_request": "Xin đồng ý nhận tin",
       "trial_confirmation": "Xác nhận buổi học thử",
-      "class_change": "Chuyển lớp"
+      "class_change": "Chuyển lớp",
+      "zalo_follow_invite": "Mời theo dõi Zalo",
+      "absence_follow_up": "Hỏi thêm về báo vắng"
     },
     "channel": {
       "fake": "Thử nghiệm",
@@ -8085,6 +8127,7 @@
       "thoi_han_khoa": "Tình trạng khóa học hiện tại, ví dụ: còn lại 3 buổi",
       "han_uu_dai": "Thời hạn áp dụng mức học phí gia hạn",
       "khoang_ngay": "Tuần báo cáo (từ thứ Hai đến Chủ nhật)",
+      "thong_tin_thieu": "Phần còn thiếu trong tin nhắn báo vắng",
       "tien_da_thu": "Tiền đã thu trong tuần",
       "so_tien_qua_han": "Học phí quá hạn cuối tuần",
       "ty_le_chuyen_can": "Tỷ lệ chuyên cần của tuần",
@@ -8163,7 +8206,9 @@
       "schedule_change": "Thay đổi lịch học",
       "consent_request": "Xin đồng ý nhận tin",
       "trial_confirmation": "Xác nhận buổi học thử",
-      "class_change": "Chuyển lớp"
+      "class_change": "Chuyển lớp",
+      "zalo_follow_invite": "Mời theo dõi Zalo",
+      "absence_follow_up": "Hỏi thêm về báo vắng"
     },
     "button": {
       "approve": "Duyệt",
@@ -9265,7 +9310,9 @@
       "student_field_restored": "Khôi phục trường thông tin thêm của học viên",
       "inbound_message_list_viewed": "Xem danh sách tin nhắn chưa khớp phụ huynh",
       "inbound_message_reviewed": "Đổi trạng thái tin nhắn phụ huynh gửi đến",
-      "guardian_channel_linked": "Liên kết Zalo với phụ huynh"
+      "guardian_channel_linked": "Liên kết Zalo với phụ huynh",
+      "guardian_channel_unlinked": "Gỡ liên kết Zalo của phụ huynh",
+      "guardian_link_code_created": "Tạo mã liên kết Zalo cho phụ huynh"
     },
     "entity": {
       "tenant": "Trung tâm",

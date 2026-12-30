@@ -250,6 +250,13 @@ describe("other resources", () => {
     expect(can(ctx("branch_manager"), "write", "class_opening", Y)).toBe(false);
   });
 
+  it("zalo_links: the student-records roles see the state; the accountant cannot make a code or remove a link; HR and teachers get nothing (#137)", () => {
+    expect(allowed("zalo_links", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("zalo_links", "write")).toEqual(["owner", "branch_manager", "sales"]);
+    for (const role of ["branch_manager", "accountant", "sales"] as const) expect(can(ctx(role), "read", "zalo_links", Y)).toBe(false);
+    for (const role of ["branch_manager", "sales"] as const) expect(can(ctx(role), "write", "zalo_links", Y)).toBe(false);
+  });
+
   it("next_level: owner, branch managers and sales read; only the owner and branch managers confirm (#146)", () => {
     expect(allowed("next_level", "read")).toEqual(["owner", "branch_manager", "sales"]);
     expect(allowed("next_level", "write")).toEqual(["owner", "branch_manager"]);

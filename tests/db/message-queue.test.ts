@@ -678,8 +678,9 @@ describe("message: enqueue on behalf of staff (#80 AC1, AC6)", () => {
       const { studentId } = recipientIn(B1);
       for (const type of MESSAGE_TYPES) {
         for (const relatedType of MESSAGE_RELATED_TYPES.filter((r) => r !== MESSAGE_RELATED_TYPE_OF[type])) {
-          const q = sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id)
-                        values (${A.id}, ${B1}, ${type}, 'guardian', ${studentId}, ${recipientIn(B1).guardianId}, ${relatedType}, ${MADE_UP_ID})`;
+          const occasion = type === "absence_follow_up" ? "q1" : "";
+          const q = sql`insert into message (tenant_id, branch_id, message_type, recipient_kind, student_id, guardian_id, related_type, related_id, occasion)
+                        values (${A.id}, ${B1}, ${type}, 'guardian', ${studentId}, ${recipientIn(B1).guardianId}, ${relatedType}, ${MADE_UP_ID}, ${occasion})`;
           expect((await failsIn(system(), q)).message, `${type} ${relatedType}`).toMatch(/message_type_related_check/);
         }
       }
