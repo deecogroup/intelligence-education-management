@@ -1635,6 +1635,57 @@
       "student": "Học viên"
     }
   },
+  "devZaloInbound": {
+    "title": "Mô phỏng tin nhắn Zalo đến",
+    "description": "Gửi thử tin nhắn của phụ huynh tới trung tâm này, không qua Zalo. Trang dành cho chủ trung tâm khi kiểm thử; không tin nhắn nào được gửi ra ngoài.",
+    "back": "Về trang chính",
+    "parent": "Phụ huynh",
+    "choose": "Chọn",
+    "noParents": "Trung tâm chưa có phụ huynh nào.",
+    "linked": "Phụ huynh này đã được liên kết với một người gửi thử.",
+    "notLinked": "Phụ huynh này chưa được liên kết với người gửi thử.",
+    "link": "Liên kết",
+    "unlink": "Bỏ liên kết",
+    "sender": "Người gửi",
+    "senderParent": "Phụ huynh đang chọn",
+    "senderUnknown": "Người lạ",
+    "textTitle": "Tin nhắn chữ",
+    "text": "Nội dung",
+    "sampleText": "Hôm nay con nghỉ học vì bị sốt.",
+    "sendText": "Gửi tin nhắn",
+    "absenceTitle": "Nút trả lời nhanh: báo vắng",
+    "child": "Học viên",
+    "none": "Không chọn",
+    "fromDate": "Từ ngày",
+    "toDate": "Đến ngày",
+    "reason": "Lý do",
+    "sendAbsence": "Gửi báo vắng",
+    "otherTitle": "Trường hợp khác",
+    "sendBroken": "Gửi trả lời nhanh bị lỗi",
+    "sendPicture": "Gửi hình ảnh",
+    "sendAgain": "Gửi lại đúng tin vừa rồi",
+    "failed": "Không thực hiện được. Vui lòng kiểm tra thông tin rồi thử lại.",
+    "outcome": {
+      "stored": "Đã lưu tin nhắn.",
+      "duplicate": "Tin này đã nhận trước đó, không lưu thêm.",
+      "matched": "Khớp với phụ huynh.",
+      "unmatched": "Chưa khớp phụ huynh."
+    },
+    "messages": {
+      "title": "Tin nhắn thử gần nhất",
+      "empty": "Chưa có tin nhắn thử nào.",
+      "unmatched": "Chưa khớp phụ huynh",
+      "absence": "Báo vắng",
+      "unsupported": "Hình ảnh hoặc tệp (không lưu)",
+      "unknownChild": "Học viên không xác định",
+      "status": {
+        "received": "Đã nhận",
+        "processed": "Đã xử lý",
+        "needs_review": "Cần xem lại",
+        "dismissed": "Đã bỏ qua"
+      }
+    }
+  },
   "portalForbidden": {
     "title": "Trang này dành cho nhân viên trung tâm",
     "description": "Phụ huynh và học viên xem thông tin học tập trên cổng thông tin của trung tâm.",

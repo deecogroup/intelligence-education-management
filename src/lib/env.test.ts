@@ -253,6 +253,20 @@ describe("parseEnv", () => {
     });
   });
 
+  describe("ZALO_WEBHOOK_SECRET (#135, ADR 0027 §2)", () => {
+    const secret = "fake-webhook-secret-0001";
+
+    it("needs ZALO_APP_ID and nothing else of the Zalo group", () => {
+      expect(parseEnv({ ZALO_APP_ID: "fake-app", ZALO_WEBHOOK_SECRET: secret }).ZALO_WEBHOOK_SECRET).toBe(secret);
+      expect(parseEnv({ ZALO_APP_ID: "fake-app" }).ZALO_WEBHOOK_SECRET).toBeUndefined();
+      expect(() => parseEnv({ ZALO_WEBHOOK_SECRET: secret })).toThrow(/ZALO_APP_ID/);
+    });
+
+    it("must have at least 16 characters", () => {
+      expect(() => parseEnv({ ZALO_APP_ID: "fake-app", ZALO_WEBHOOK_SECRET: "x".repeat(15) })).toThrow(/ZALO_WEBHOOK_SECRET/);
+    });
+  });
+
   describe("MESSAGE_CHANNEL (#80)", () => {
     const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: HMAC_KEY };
 

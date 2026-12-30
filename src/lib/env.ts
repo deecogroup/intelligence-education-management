@@ -329,6 +329,9 @@ const schema = z
     // secrets (secret store) and never logged; the key goes to the worker and `pnpm zalo:connect` only.
     ZALO_APP_ID: z.string().trim().min(1).optional(),
     ZALO_APP_SECRET: z.string().trim().min(1).optional(),
+    // Incoming Zalo events (#135, ADR 0027): the key Zalo signs them with (web app only, secret store). Unset =
+    // the webhook answers 404. With it, ZALO_APP_ID is required too; never give the web app the two below.
+    ZALO_WEBHOOK_SECRET: z.string().trim().min(16, "ZALO_WEBHOOK_SECRET must be at least 16 characters").optional(),
     // 32 random bytes, base64: encrypts the stored provider tokens. _PREVIOUS only decrypts, during a key change.
     CHANNEL_CREDENTIAL_KEY: z.string().trim().min(1).optional(),
     CHANNEL_CREDENTIAL_KEY_PREVIOUS: z.string().trim().min(1).optional(),
@@ -537,6 +540,9 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     );
   }
   if (parsed.MESSAGE_CHANNEL === "zalo") validateZaloEnv(parsed);
+  if (parsed.ZALO_WEBHOOK_SECRET !== undefined && parsed.ZALO_APP_ID === undefined) {
+    throw new Error("ZALO_APP_ID is required when ZALO_WEBHOOK_SECRET is set");
+  }
   if (parsed.EMAIL_DRIVER === "fake" && parsed.DEPLOY_ENV === "production") {
     throw new Error(
       "EMAIL_DRIVER=fake is not allowed when DEPLOY_ENV=production: staff emails would never reach anyone. " +

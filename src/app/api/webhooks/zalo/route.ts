@@ -1,0 +1,92 @@
+// Incoming Zalo events (issue #135, ADR 0027): one address for every center, on the root domain only (proxy.ts).
+// No session and no Origin check: the signature protects it. Without ZALO_WEBHOOK_SECRET the address does not exist.
+// Logs hold the event name and outcome only: never the text, the sender, the Official Account id or an error
+// (a database error can carry the query's values).
+import { createHash } from "node:crypto";
+import { resolveTenantByChannelAccount, TenantNotActiveError } from "@/db";
+import { env } from "@/lib/env";
+import { storeInboundMessage } from "@/lib/messaging/inbound/store";
+import { parseZaloEvent } from "@/lib/messaging/inbound/zalo-event";
+import { verifyZaloSignature, ZALO_SIGNATURE_HEADER } from "@/lib/messaging/inbound/zalo-signature";
+
+const MAX_BODY_BYTES = 64 * 1024;
+
+const answer = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+
+/** The raw bytes, or null when there are more than the limit (the rest is not read). */
+async function readBody(request: Request): Promise<Buffer | null> {
+  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return null;
+  if (!request.body) return Buffer.alloc(0);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = request.body.getReader();
+  for (let next = await reader.read(); !next.done; next = await reader.read()) {
+    size += next.value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(next.value);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** `timestamp` and `app_id`, the only things read before the signature is checked. */
+function signedParts(raw: unknown): { appId: unknown; timestamp: string | null } {
+  if (typeof raw !== "object" || raw === null) return { appId: null, timestamp: null };
+  const { app_id: appId, timestamp } = raw as Record<string, unknown>;
+  return { appId, timestamp: typeof timestamp === "string" || typeof timestamp === "number" ? String(timestamp) : null };
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const { ZALO_WEBHOOK_SECRET: secret, ZALO_APP_ID: appId } = env();
+  if (!secret || !appId) return answer(404);
+
+  const rawBody = await readBody(request);
+  if (!rawBody) return answer(413);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(rawBody.toString("utf8"));
+  } catch {
+    raw = undefined;
+  }
+  const signed = signedParts(raw);
+  const header = request.headers.get(ZALO_SIGNATURE_HEADER);
+  if (signed.appId !== appId || signed.timestamp === null || !verifyZaloSignature({ appId, secret, rawBody, timestamp: signed.timestamp, header })) {
+    console.warn("zalo webhook: outcome=refused");
+    return answer(401);
+  }
+
+  const parsed = parseZaloEvent(raw);
+  if (parsed.kind === "invalid") {
+    console.warn("zalo webhook: outcome=invalid");
+    return answer(400);
+  }
+  if (parsed.kind === "ignored") {
+    console.info(`zalo webhook: event=${parsed.event} outcome=ignored`);
+    return answer(200);
+  }
+
+  const { message } = parsed;
+  const event = message.content.type === "text" ? "user_send_text" : message.content.event;
+  const log = (outcome: string) => console.info(`zalo webhook: event=${event} outcome=${outcome}`);
+  try {
+    const tenantId = await resolveTenantByChannelAccount("zalo", parsed.accountId);
+    if (!tenantId) {
+      log("no_center");
+      return answer(200);
+    }
+    const externalId = message.externalId ?? `sha256:${createHash("sha256").update(rawBody).digest("hex")}`;
+    const result = await storeInboundMessage(tenantId, { ...message, externalId });
+    log(result.outcome);
+    return answer(200);
+  } catch (error) {
+    // Suspended between the lookup and the transaction: the same as an unknown account.
+    if (error instanceof TenantNotActiveError) {
+      log("no_center");
+      return answer(200);
+    }
+    log("error");
+    return answer(500);
+  }
+}
