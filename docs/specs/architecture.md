@@ -50,6 +50,7 @@ Decision records:
 |---|---|---|
 | `iem_owner` | `pnpm db:migrate`, `db:rollback`, `db:seed`, platform provisioning | Owns the schema and all objects. **Not** superuser, **no** `BYPASSRLS`. Because RLS is *forced*, it also sees no tenant rows without context. |
 | `iem_app` | The web app, workers, `pnpm test:db` | Only the DML grants listed in each migration. No DDL, no `BYPASSRLS`, cannot `SET ROLE iem_owner`. |
+| `iem_support` | Nothing yet (platform support access, ADR `0027`) | No table, column or sequence rights; no memberships; `USAGE` on `public` only. Cannot log in unless the bootstrap got a password. |
 
 On `tenant` the app has `SELECT` and a column-level `UPDATE` on the center's profile and
 branding only (`name`, `time_zone`, `locale`, `logo_url`, `primary_color`, `updated_at`).

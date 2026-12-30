@@ -530,3 +530,5 @@ Static design pages with fake data (`DESIGN_ONLY_PAGES`, `/design/185/...`), at 
   notification writes and request limits, `attempt_id` rules, `ADMIN_HMAC_KEY`, built-in functions, lapse
   and cancel of an approved visit, what expiry records, the reason list. The isolation-level check and the
   large-object revoke were tried out on a local PostgreSQL 16.
+- 2026-12-30: PR 4 of §13 done: the `iem_support` role in bootstrap, CI and compose with the large-object
+  revoke and check, and the unused TOTP and secret encryption functions in `src/lib/auth/admin/`.

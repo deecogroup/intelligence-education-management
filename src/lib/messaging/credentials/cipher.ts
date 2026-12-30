@@ -48,11 +48,16 @@ export interface CredentialCipher {
   needsReencrypt(stored: string): boolean;
 }
 
-export function createCredentialCipher(keyBase64: string, previousKeyBase64?: string): CredentialCipher {
-  const current = parseCredentialKey(keyBase64);
+export function createCredentialCipher(
+  keyBase64: string,
+  previousKeyBase64?: string,
+  /** The variable the key comes from, for the error on a bad key. */
+  name = "CHANNEL_CREDENTIAL_KEY",
+): CredentialCipher {
+  const current = parseCredentialKey(keyBase64, name);
   const keys = new Map<string, Buffer>([[keyId(current), current]]);
   if (previousKeyBase64) {
-    const previous = parseCredentialKey(previousKeyBase64, "CHANNEL_CREDENTIAL_KEY_PREVIOUS");
+    const previous = parseCredentialKey(previousKeyBase64, `${name}_PREVIOUS`);
     keys.set(keyId(previous), previous);
   }
   const currentId = keyId(current);
