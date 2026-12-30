@@ -453,3 +453,45 @@ describe("deactivation (AC4)", () => {
     expect(choices.map((t) => t.id).sort()).toEqual([T1.id, T3.id].sort());
   });
 });
+
+describe("teacher phone and email (#177)", () => {
+  it("are read and edited by the owner, HR and the home branch manager; other roles see no contact; audit names fields only", async () => {
+    const o = owner();
+    const seen = await rolledBack(o, async (tx) => {
+      const before = await viewOf(tx, o, T2.id);
+      const set = await updateTeacher({ tx }, o, { ...asInput(before), phone: "0100 000 321", email: " GV.Mau@Example.TEST " });
+      const after = await viewOf(tx, o, T2.id);
+      // An absent phone and email leave the contact as it is; an empty one clears it.
+      const kept = await updateTeacher({ tx }, o, { ...asInput(after), fullName: "Giáo Viên Đổi Tên" });
+      const again = await viewOf(tx, o, T2.id);
+      const cleared = await updateTeacher({ tx }, o, { ...asInput(again), phone: "", email: null });
+      const gone = await viewOf(tx, o, T2.id);
+      const bad = await updateTeacher({ tx }, o, { ...asInput(gone), phone: "không phải số" });
+      return { before, set, after, kept, again, cleared, gone, bad, audits: await audits(tx, T2.id) };
+    });
+    expect(seen.before.contact).toEqual({ phone: null, email: null });
+    expect(seen.set).toMatchObject({ ok: true });
+    expect(seen.after.contact).toEqual({ phone: "0100000321", email: "gv.mau@example.test" });
+    expect(seen.again.contact).toEqual({ phone: "0100000321", email: "gv.mau@example.test" });
+    expect(seen.gone.contact).toEqual({ phone: null, email: null });
+    expect(seen.bad).toMatchObject({ ok: false });
+    expect(seen.audits.map((a) => a.data.fields)).toEqual([["phone", "email"], ["fullName"], ["phone", "email"]]);
+    expect(JSON.stringify(seen.audits)).not.toMatch(/0100000|example\.test/);
+  });
+
+  it("HR reads it; a branch manager of the teacher's branch reads it; the contact is null for a reader without the right", async () => {
+    const seen = await rolledBack(owner(), async (tx) => {
+      await tx.execute(sql`insert into teacher_contact (tenant_id, teacher_id, phone) values (${A.id}, ${T2.id}, '0100000322')`);
+      return { owner: (await viewOf(tx, owner(), T2.id)).contact };
+    });
+    expect(seen.owner).toEqual({ phone: "0100000322", email: null });
+    for (const c of [hr(), bmOne()]) {
+      const contact = await rolledBack(owner(), async (tx) => {
+        await tx.execute(sql`insert into teacher_contact (tenant_id, teacher_id, phone) values (${A.id}, ${T2.id}, '0100000322')`);
+        await tx.execute(sql`select set_config('app.user_id', ${c.userId}, true), set_config('app.role', ${c.role}, true), set_config('app.branch_ids', ${c.branchIds.join(",")}, true)`);
+        return (await viewOf(tx, c, T2.id)).contact;
+      });
+      expect(contact).toEqual({ phone: "0100000322", email: null });
+    }
+  });
+});

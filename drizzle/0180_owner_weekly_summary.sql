@@ -23,10 +23,10 @@ ALTER TABLE "staff_message" ADD CONSTRAINT "staff_message_message_type_check" CH
 --   3. app_owner_weekly_summary_measures(p_week_start): definer, system actor only.
 --
 -- Functions this migration replaces (a later migration that also replaces one must carry the
--- "0176" lines): app_staff_message_recipient(uuid).
+-- "0180" lines): app_staff_message_recipient(uuid).
 --
--- Numbering: journal idx 140 (`when` 1798960000000), after 0174_trial_confirmation_per_booking.
--- 0175 is left for #177. Rollback: drizzle/down/0176_owner_weekly_summary.sql (deletes the summary
+-- Numbering: journal idx 145 (`when` 1799360000000), after 0179_merge_keeps_custom_field_values (idx 144).
+-- Rollback: drizzle/down/0180_owner_weekly_summary.sql (deletes the summary
 -- rows: delivery facts only, no figure).
 
 -- ===== 1. pay_statement: the system actor in definers ==========================================
@@ -69,7 +69,7 @@ BEGIN
                  AND EXISTS (SELECT 1 FROM public.data_export e
                               WHERE e.tenant_id = m.tenant_id AND e.staff_message_id = m.id
                                 AND e.status = 'ready' AND e.expires_at > now()))
-             -- 0176 (#162): the weekly summary, to a login that is still an active owner.
+             -- 0180 (#162): the weekly summary, to a login that is still an active owner.
              OR (m.message_type = 'owner_weekly_summary' AND u.status = 'active' AND u.role = 'owner'),
            t.name
       FROM public.staff_message m

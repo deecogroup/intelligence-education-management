@@ -9,10 +9,11 @@
 // what it removed with what the job wrote and throws UndoConflict on a mismatch: the whole undo
 // rolls back instead of leaving half a job behind.
 import type { ImportKind } from "@/db/schema";
-import { IMPORT_FILLABLE_FIELDS, type ImportFillableField } from "@/lib/audit/actions";
-import type { PermissionContext } from "@/lib/permissions/map";
+import { IMPORT_FILLABLE_FIELDS } from "@/lib/audit/actions";
+import { isCustomTarget } from "./mapping";
+import { can, type PermissionContext } from "@/lib/permissions/map";
 import { authorizeImportAnywhere, authorizeImportKind, seesAllImportKinds } from "./rights";
-import type { ImportHistoryItem, LeadUndoData, PreviousStudentStatus, UndoCounts, UsedRecord } from "./repository";
+import type { FilledField, ImportHistoryItem, LeadUndoData, PreviousStudentStatus, UndoCounts, UsedRecord } from "./repository";
 import type { ImportDeps } from "./service";
 import { authorizeSyllabusCourse } from "./syllabus-import";
 
@@ -69,10 +70,11 @@ function leadUndo(undoData: Record<string, unknown> | null): LeadUndoData | null
   return l && typeof l.eventId === "string" && typeof l.fromStage === "string" ? { eventId: l.eventId, fromStage: l.fromStage, lostReason: l.lostReason ?? null } : null;
 }
 
-function filledFields(undoData: Record<string, unknown> | null): ImportFillableField[] {
+/** The columns and `custom:<key>` fields an import filled (undo_data.filled); anything else is ignored. */
+function filledFields(undoData: Record<string, unknown> | null): FilledField[] {
   const filled = undoData?.filled;
   if (!Array.isArray(filled)) return [];
-  return filled.filter((f): f is ImportFillableField => (IMPORT_FILLABLE_FIELDS as readonly string[]).includes(f as string));
+  return filled.filter((f): f is FilledField => isCustomTarget(f) || (IMPORT_FILLABLE_FIELDS as readonly string[]).includes(f as string));
 }
 
 /** Undoes a committed job (AC2, AC4, AC5). */
@@ -94,6 +96,26 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
     // a refused row without an error, so the count must match the rows the commit marked imported.
     counts.paymentsRemoved = await deps.repo.deleteJobPayments(ctx.tenantId, job.id);
     if (counts.paymentsRemoved !== rows.length) throw new UndoConflict();
+  } else if (job.kind === "rooms") {
+    counts.roomsRemoved = await deps.repo.undoRooms(job);
+    if (counts.roomsRemoved !== rows.filter((r) => r.undoData?.createdRoom === true).length) throw new UndoConflict();
+  } else if (job.kind === "teachers") {
+    // The links first (the database function takes back exactly the branch and contact values they added), then
+    // the teachers the job created. Every count is compared with the rows: a refused delete is skipped silently.
+    const done = await deps.repo.undoTeachers(job);
+    counts.matchesUndone = done.matchesUndone;
+    counts.profilesRemoved = done.removed;
+    if (done.removed !== rows.filter((r) => r.undoData?.createdTeacher === true).length) throw new UndoConflict();
+    if (done.matchesUndone !== rows.filter((r) => r.undoData?.linked === true).length) throw new UndoConflict();
+  } else if (job.kind === "classes") {
+    // The places the rows made first, then the classes the job created (patterns and sessions go with them).
+    // Every count is compared with the rows: a refused delete is skipped silently.
+    const done = await deps.repo.undoClasses(job, rows.flatMap((r) => (r.classEnrolmentId ? [r.classEnrolmentId] : [])));
+    if (done.placesRemoved !== rows.filter((r) => r.undoData?.placed === true).length) throw new UndoConflict();
+    if (done.classesRemoved !== rows.filter((r) => r.undoData?.createdClass === true).length) throw new UndoConflict();
+    counts.placesRemoved = done.placesRemoved;
+    counts.classesRemoved = done.classesRemoved;
+    counts.lessonsRemoved = done.lessonsRemoved;
   } else if (job.kind === "syllabus") {
     const expected = rows.filter((r) => r.undoData?.createdLesson === true).length;
     const done = await deps.repo.undoSyllabus(job);
@@ -141,18 +163,28 @@ export async function undoImport(deps: ImportDeps, ctx: PermissionContext, input
 
   if ((await deps.repo.markRowsUndone(ctx.tenantId, job.id)) !== rows.length) throw new UndoConflict();
   if (job.summary) await deps.repo.setUndoSummary(ctx.tenantId, job.id, { ...job.summary, undone: counts });
-  const { leadsRestored, leadsKept, ...auditCounts } = counts;
+  const { leadsRestored, leadsKept, profilesRemoved, matchesUndone, roomsRemoved, classesRemoved, placesRemoved, ...auditCounts } = counts;
+  const placeCounts = {
+    ...(classesRemoved !== undefined ? { classesCreated: classesRemoved, placedCount: placesRemoved ?? 0 } : {}),
+    ...(profilesRemoved !== undefined ? { profilesCreated: profilesRemoved, matchedCount: matchesUndone ?? 0 } : {}),
+    ...(roomsRemoved !== undefined ? { roomsCreated: roomsRemoved } : {}),
+  };
   const enquiries = leadsRestored === undefined ? {} : { enquiriesRestored: leadsRestored, enquiriesKept: leadsKept ?? 0 };
-  await deps.audit({ action: "import.undone", jobId: job.id, branchId: job.branchId, metadata: { kind: job.kind, ...auditCounts, ...enquiries, ...(job.courseId ? { courseId: job.courseId } : {}) } });
+  await deps.audit({ action: "import.undone", jobId: job.id, branchId: job.branchId, metadata: { kind: job.kind, ...auditCounts, ...placeCounts, ...enquiries, ...(job.courseId ? { courseId: job.courseId } : {}) } });
   return { ok: true, counts };
 }
 
 export const HISTORY_LIMIT = 50;
 
+/** The accountant sees payment imports, HR teacher imports (#177); the owner, managers and sales see every kind they may use. */
+function historyKinds(ctx: PermissionContext): readonly ImportKind[] {
+  return [...(can(ctx, "read", "tuition") ? (["payments"] as const) : []), ...(can(ctx, "read", "teachers") ? (["teachers"] as const) : [])];
+}
+
 /** Recent imports of the user's branches (AC1): newest first. */
 export async function importHistory(deps: ImportDeps, ctx: PermissionContext): Promise<ImportHistoryItem[]> {
   authorizeImportAnywhere(ctx, "read", { type: "import_job" });
   // Row-level security lets the accountant read jobs of every kind: they see payment imports only.
-  return deps.repo.listHistory(ctx.tenantId, { limit: HISTORY_LIMIT, ...(seesAllImportKinds(ctx) ? {} : { kinds: ["payments"] as const }) });
+  return deps.repo.listHistory(ctx.tenantId, { limit: HISTORY_LIMIT, ...(seesAllImportKinds(ctx) ? {} : { kinds: historyKinds(ctx) }) });
 }
 

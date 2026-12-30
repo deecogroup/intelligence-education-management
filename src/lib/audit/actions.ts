@@ -42,6 +42,12 @@ export const AUDIT_ACTIONS = [
    */
   "import.student_enrolled",
   /**
+   * A teacher import (#177) matched a row to an existing teacher and linked them to the job's
+   * branch. Entity = the teacher. Which branch, whether it and the login's access are new, and the
+   * names of the contact fields filled; never their values.
+   */
+  "import.teacher_linked",
+  /**
    * A committed import was undone as a whole (issue #31, defaults row 18): the records it
    * created were removed, filled fields cleared and changed statuses restored, in one
    * transaction with the job set to `undone`. Entity = the import job. Counts only.
@@ -923,6 +929,17 @@ export const AUDIT_ACTIONS = [
    * for a family (receipt PDFs, #591) actor = `anonymous` and entity = the `portal_account`.
    */
   "request.rate_limited",
+  /**
+   * The owner's own student fields (#172, 0178, ADR 0025). Entity = the `custom_field_definition`,
+   * no branch. Metadata: type, flags, counts and names of changed settings; never a label, an
+   * option's text or a student's value.
+   */
+  "student_field.created",
+  "student_field.updated",
+  /** The field was removed: hidden everywhere, its values kept. */
+  "student_field.archived",
+  /** A removed field was put back, with its values. */
+  "student_field.restored",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -1132,6 +1149,7 @@ export const AUDIT_ENTITY_TYPES = [
   "enrolment_gift",
   "referral",
   "discount_request",
+  "custom_field_definition",
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
@@ -1142,6 +1160,16 @@ export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
  * values; `phone` is the student's own phone.
  */
 export const IMPORT_FILLABLE_FIELDS = ["dateOfBirth", "school", "grade", "level", "learningGoal", "phone"] as const;
+
+/**
+ * What `import.student_filled` metadata.fields may name: the columns above, and `customFields` for any of the center's
+ * own student fields (#172; which ones is in the import's undo data). Not part of IMPORT_FILLABLE_FIELDS: that list is
+ * the student columns an import sets and an undo sets back to null.
+ */
+export const IMPORT_FILLED_AUDIT_FIELDS = [...IMPORT_FILLABLE_FIELDS, "customFields"] as const;
+
+/** Contact fields a teacher import may fill when empty (`import.teacher_linked` metadata.fields, #177). */
+export const IMPORT_TEACHER_FILLABLE_FIELDS = ["phone", "email"] as const;
 
 export type ImportFillableField = (typeof IMPORT_FILLABLE_FIELDS)[number];
 
@@ -1300,9 +1328,16 @@ export const STUDENT_AUDIT_FIELDS = [
   /** Leaving fields: names only, the note text is never stored. */
   "leavingReason",
   "leavingNote",
+  /** Any of the center's own fields (#172); which ones: metadata.customFieldIds. */
+  "customFields",
 ] as const;
 
 export type StudentAuditField = (typeof STUDENT_AUDIT_FIELDS)[number];
+
+/** Settings named in `student_field.updated` metadata.fields (#172). Names only. */
+export const STUDENT_FIELD_AUDIT_FIELDS = ["label", "options", "required", "visibleToTeachers", "visibleToHr", "sortOrder"] as const;
+
+export type StudentFieldAuditField = (typeof STUDENT_FIELD_AUDIT_FIELDS)[number];
 
 /** Guardian fields named in `guardian.updated` metadata.fields (issue #33). Names only. */
 export const GUARDIAN_AUDIT_FIELDS = ["fullName", "phone", "email"] as const;

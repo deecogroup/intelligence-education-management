@@ -76,11 +76,12 @@ type ConditionsRow = {
   sibling_student_id: string | null;
   current_enrolment_id: string | null;
   current_ends_on: string | null;
+  current_open_from: string | null;
 };
 
 /**
  * The student's conditions for sibling and early-renewal promotions (`app_promotion_conditions`,
- * 0138). The sibling's name is read under row security: null when the sibling studies at a branch
+ * 0138, 0176). The sibling's name is read under row security: null when the sibling studies at a branch
  * the caller cannot see. Callers have authorized the enrolment of this student.
  */
 async function readConditions(tx: Tx, studentId: string, today: string): Promise<QuoteConditions> {
@@ -98,7 +99,7 @@ async function readConditions(tx: Tx, studentId: string, today: string): Promise
       .where(eq(enrolment.id, r.sibling_enrolment_id));
     sibling = { enrolmentId: r.sibling_enrolment_id, studentId: r.sibling_student_id, studentName: n?.fullName ?? null };
   }
-  const current = r.current_enrolment_id && r.current_ends_on ? { enrolmentId: r.current_enrolment_id, endsOn: String(r.current_ends_on).slice(0, 10) } : null;
+  const current = r.current_enrolment_id && r.current_ends_on ? { enrolmentId: r.current_enrolment_id, endsOn: String(r.current_ends_on).slice(0, 10), openFrom: r.current_open_from ? String(r.current_open_from).slice(0, 10) : null } : null;
   return { today: String(r.as_of).slice(0, 10), sibling, current };
 }
 

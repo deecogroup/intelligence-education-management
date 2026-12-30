@@ -1,0 +1,8 @@
+/* Design-only pages for #638 (lessons-left field on Center rules). Extends consent.css, alerts-shell.css and owner-alerts.css; not part of the app. */
+.oa-tabs { overflow-x: auto; flex-wrap: nowrap; padding-bottom: .25rem; }
+.oa-tab { white-space: nowrap; }
+.ll-select { max-width: 20rem; }
+.ll-new { background: #eff6ff66; }
+.oa-row .field { padding-left: 0; }
+input:disabled, select:disabled { background: var(--muted); color: var(--foreground); opacity: 1; cursor: not-allowed; }
+.oa-switch input:disabled { opacity: .6; }

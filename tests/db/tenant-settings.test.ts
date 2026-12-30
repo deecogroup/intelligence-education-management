@@ -351,6 +351,11 @@ describe("registry and SQL readers agree (AC1)", () => {
     );
   });
 
+  it("pauses.extend_month_courses and promotions.early_renewal_sessions_left (0176)", async () => {
+    agree(await probe("pauses.extend_month_courses", [true, false, "true", 1, 0, null, [], {}], sql`select app_pause_extend_month_courses()`));
+    agree(await probe("promotions.early_renewal_sessions_left", [null, 1, 3, 50, 0, 51, -1, 2.5, "3", true, []], sql`select app_early_renewal_sessions_left()`));
+  });
+
   it("makeup.credit_for_excused, makeup.credit_valid_days and makeup.max_credits_held (0082)", async () => {
     agree(
       await probe(
@@ -450,6 +455,25 @@ describe("registry and SQL readers agree (AC1)", () => {
     // Default: the readers of each section (the commission one never names HR).
     expect(def("pay.report_people_roles").default).toEqual(["branch_manager", "accountant", "hr"]);
     expect(def("commission.report_people_roles").default).toEqual(["branch_manager", "accountant"]);
+  });
+
+  // 0177 (#159): who besides the owner sees the costs and the teaching margin; anything invalid closes it.
+  it("reports.teaching_margin_roles (0177): nobody by default; invalid reads as the default", async () => {
+    const key = "reports.teaching_margin_roles";
+    const values = [[], ["accountant"], ["accountant", "branch_manager"], ["hr"], ["owner"], ["accountant", "sales"], ["accountant", "accountant"], "accountant", null, [1], {}];
+    const r = await rolledBack(ownerCtx, async (tx) => {
+      const out: { value: unknown; got: string[]; want: string[] }[] = [];
+      for (const value of values) {
+        await put(tx, A.id, key, value);
+        const [row] = await rows<{ v: string[] }>(tx, sql`select app_teaching_margin_roles() as v`);
+        const parsed = parseSettingValue(key, value);
+        out.push({ value, got: [...row.v].sort(), want: [...((parsed.ok ? parsed.value : def(key).default) as readonly string[])].sort() });
+      }
+      return out;
+    });
+    expect(r.length).toBe(11);
+    for (const x of r) expect(x.got, JSON.stringify(x.value)).toEqual(x.want);
+    expect(def(key).default).toEqual([]);
   });
 
   // 0149 (#149): the reward job's readers, definer-internal like refund_reversal (read as the owner
@@ -709,8 +733,8 @@ describe("listCenterRules (AC2, AC6)", () => {
       "portal",
     ]);
     const all = view.groups.flatMap((g) => g.rules);
-    // The alert settings (#161) have their own screen, Settings → Cảnh báo.
-    expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].filter((k) => TENANT_SETTINGS[k].group !== "owner_alerts" && !isSupportSetting(k)).sort());
+    // The alert settings (#161) and the weekly summary (#162) have their own screens, Settings → Cảnh báo and Báo cáo tuần.
+    expect(all.map((r) => r.key).sort()).toEqual([...SETTING_KEYS].filter((k) => !["owner_alerts", "weekly_summary"].includes(TENANT_SETTINGS[k].group) && !isSupportSetting(k)).sort());
     const byKey = new Map(all.map((r) => [r.key, r]));
     // Seeded: the travel buffer equals its default (stored row), make-up credits changed.
     // The clash check (#100) uses the travel buffer.
@@ -900,6 +924,40 @@ describe("saveCenterRules (AC3, AC4, AC6)", () => {
         },
       },
     ]);
+  });
+
+  it("lessons left N (#638, criterion 9): each change of N writes one setting.changed entry; empty goes back to not set; a branch manager is refused", async () => {
+    const key = "promotions.early_renewal_sessions_left";
+    const r = await rolledBack(o, async (tx) => {
+      const set3 = await saveCenterRules({ tx }, o, { changes: [{ key, version: null, value: 3 }] });
+      const set5 = await saveCenterRules({ tx }, o, { changes: [{ key, version: 1, value: 5 }] });
+      const same = await saveCenterRules({ tx }, o, { changes: [{ key, version: 2, value: 5 }] });
+      const refused = [] as unknown[];
+      for (const value of [60, 0, 2.5, "3"])
+        refused.push(await saveCenterRules({ tx }, o, { changes: [{ key, version: 2, value }] }));
+      const cleared = await saveCenterRules({ tx }, o, { changes: [{ key, version: 2, value: null }] });
+      const left = await rows(tx, sql`select 1 from tenant_setting where key = ${key}`);
+      const audits = (await settingAudits(tx)).filter((a) => a.entity_id === key);
+      return { set3, set5, same, refused, cleared, left, audits };
+    });
+    expect(r.set3.ok && r.set5.ok && r.same.ok && r.cleared.ok).toBe(true);
+    for (const x of r.refused as { ok: boolean; error?: { fields?: Record<string, string> } }[]) {
+      expect(x.ok).toBe(false);
+      expect(Object.keys(x.error?.fields ?? {})).toEqual([key]);
+    }
+    expect(r.left).toEqual([]);
+    // 3 changes (null to 3, 3 to 5, 5 to not set); the unchanged save and the refused ones write nothing.
+    expect(r.audits).toHaveLength(3);
+    expect(r.audits.map((a) => [a.data.oldValue, a.data.newValue])).toEqual([[null, 3], [3, 5], [5, null]]);
+    expect(r.audits.every((a) => a.actor_user_id === o.userId)).toBe(true);
+    const m = ctx("branch_manager");
+    await expect(
+      rolledBack(m, (tx) => saveCenterRules({ tx }, m, { changes: [{ key, version: null, value: 3 }] })),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    // The manager sees it read-only; the screen lists it in the sales group.
+    const view = await rolledBack(m, (tx) => listCenterRules(tx, m));
+    const sales = view.groups.find((g) => g.group === "sales")!;
+    expect(sales.rules.map((x) => x.key)).toContain(key);
   });
 
   it("saves a group at once: lists, booleans, nullables; an unchanged value is neither written nor audited", async () => {

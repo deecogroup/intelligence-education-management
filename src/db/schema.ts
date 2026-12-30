@@ -606,9 +606,10 @@ export type ImportJobStatus = (typeof IMPORT_JOB_STATUSES)[number];
  * `enrolments` of existing students (#30), the lessons of one course's syllabus (#91,
  * import_job.course_id), or past `payments` of existing enrolments (#87, migration 0048; jobs,
  * rows and mappings of this kind are tuition-restricted). Fixed when the job is created: the app
- * has no UPDATE grant on import_job.kind (0016).
+ * has no UPDATE grant on import_job.kind (0016). Since 0175 (#177, ADR 0022) also `teachers`,
+ * `rooms` and `classes` (with rosters); who sees and writes each: app_can_use_import_kind().
  */
-export const IMPORT_KINDS = ["students", "enrolments", "syllabus", "payments"] as const;
+export const IMPORT_KINDS = ["students", "enrolments", "syllabus", "payments", "teachers", "rooms", "classes"] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 /**
  * How a syllabus import writes the course's lessons (#91 AC3): `append` numbers the file's
@@ -794,6 +795,77 @@ export const importMapping = pgTable(
   ],
 );
 
+/** What a custom field holds (#172). The type never changes: archive the field and add a new one. */
+export const CUSTOM_FIELD_TYPES = ["text", "number", "date", "list"] as const;
+export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
+/** Records that can have custom fields. Students only for now (#172 out of scope: other records). */
+export const CUSTOM_FIELD_ENTITIES = ["student"] as const;
+export type CustomFieldEntity = (typeof CUSTOM_FIELD_ENTITIES)[number];
+export const CUSTOM_FIELD_STATUSES = ["active", "archived"] as const;
+export type CustomFieldStatus = (typeof CUSTOM_FIELD_STATUSES)[number];
+/** Limits, the same in the CHECKs and guards of migration 0178. */
+export const CUSTOM_FIELD_LIMITS = {
+  activeFields: 20,
+  labelLength: 60,
+  options: 50,
+  textLength: 500,
+  numberAbs: 999_999_999_999,
+  numberDecimals: 4,
+  minYear: 1900,
+  maxYear: 2100,
+} as const;
+/** A choice of a `list` field. Values store `id`, so a label can be reworded. Never removed, only archived. */
+export type CustomFieldOption = { id: string; label: string; archived: boolean };
+/** Stored form: text; JSON number; `YYYY-MM-DD`; option id. */
+export type CustomFieldValue = string | number;
+export type CustomFieldValues = Record<string, CustomFieldValue>;
+
+/**
+ * The fields a center adds to its records (#172, ADR 0025). Tenant-level; written by the owner only,
+ * never deleted. Read: the owner all, the other student-records roles the active ones, teachers and
+ * HR only active ones marked visible to them.
+ */
+export const customFieldDefinition = pgTable(
+  "custom_field_definition",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    entityType: text("entity_type").$type<CustomFieldEntity>().notNull().default("student"),
+    /** Key in student.custom_fields. Generated here, not writable by the app. */
+    key: text("key")
+      .notNull()
+      .default(sql`'f_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)`),
+    label: text("label").notNull(),
+    fieldType: text("field_type").$type<CustomFieldType>().notNull(),
+    options: jsonb("options").$type<CustomFieldOption[]>().notNull().default(sql`'[]'::jsonb`),
+    required: boolean("required").notNull().default(false),
+    visibleToTeachers: boolean("visible_to_teachers").notNull().default(false),
+    visibleToHr: boolean("visible_to_hr").notNull().default(false),
+    sortOrder: smallint("sort_order").notNull().default(0),
+    status: text("status").$type<CustomFieldStatus>().notNull().default("active"),
+    /** Set and cleared by the guard with the status. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    version: version(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("custom_field_definition_tenant_entity_key_key").on(t.tenantId, t.entityType, t.key),
+    uniqueIndex("custom_field_definition_tenant_active_label_key")
+      .on(t.tenantId, t.entityType, sql`lower(${t.label})`)
+      .where(sql`${t.status} = 'active'`),
+    check("custom_field_definition_entity_type_check", sql`${t.entityType} in (${inList(CUSTOM_FIELD_ENTITIES)})`),
+    check("custom_field_definition_key_check", sql`${t.key} ~ '^f_[0-9a-f]{16}$'`),
+    check("custom_field_definition_label_check", sql`${t.label} = btrim(${t.label}) and char_length(${t.label}) between 1 and 60`),
+    check("custom_field_definition_field_type_check", sql`${t.fieldType} in (${inList(CUSTOM_FIELD_TYPES)})`),
+    check("custom_field_definition_sort_order_check", sql`${t.sortOrder} >= 0`),
+    check("custom_field_definition_status_check", sql`${t.status} in (${inList(CUSTOM_FIELD_STATUSES)})`),
+    check("custom_field_definition_archived_check", sql`(${t.status} = 'archived') = (${t.archivedAt} is not null)`),
+  ],
+);
+
 /**
  * A student, from first enquiry (status `lead`) to leaving. The hub of the records slice.
  * Branch-scoped: the branch is where the student is managed; enrolments carry their own branch.
@@ -823,8 +895,12 @@ export const student = pgTable(
     phone: text("phone"),
     portalAccess: boolean("portal_access").notNull().default(false),
     messageRecipient: text("message_recipient").$type<MessageRecipient>().notNull().default("parent"),
-    /** Tenant-defined fields (0005 "custom fields"), validated by slice A on every write. */
-    customFields: jsonb("custom_fields").notNull().default(sql`'{}'::jsonb`),
+    /**
+     * Values of the center's own fields (#172, 0178, ADR 0025): custom_field_definition.key -> value, a
+     * missing key = empty. Changed keys are checked by the trigger student_custom_fields_guard. Holds
+     * archived fields' values too: never send the raw column to a screen, export view or log.
+     */
+    customFields: jsonb("custom_fields").$type<CustomFieldValues>().notNull().default(sql`'{}'::jsonb`),
     importJobId: uuid("import_job_id"),
     /**
      * The student this duplicate was merged into (#171, 0153); set with status `merged` by
@@ -2685,6 +2761,23 @@ export const importRow = pgTable(
      * of the row's job; cleared when the import's undo deletes the payment.
      */
     paymentId: uuid("payment_id"),
+    /**
+     * Teacher imports (#177, 0175): before the commit, the existing teacher staff chose to link the
+     * row to (action `link`); after it, the teacher created or linked. Cleared with the teacher.
+     */
+    teacherId: uuid("teacher_id"),
+    /** Room imports (#177): the room this row created (commit only, a room of the row's job). */
+    roomId: uuid("room_id"),
+    /** Class imports (#177): the class of the row, created by the job or already there (commit only). */
+    classId: uuid("class_id"),
+    /** Class imports (#177): the roster place this row created (commit only); the undo removes it. */
+    classEnrolmentId: uuid("class_enrolment_id"),
+    /**
+     * What staff fixed by hand in the check step (#177), a JSON object, e.g. the weekly timetable of
+     * a schedule text that could not be read. Kept apart from `data` (which the check rewrites from
+     * the file); frozen once the job is committed (import_row_result_guard).
+     */
+    corrections: jsonb("corrections"),
     /** What undo must restore: created ids and previous values of filled fields. */
     undoData: jsonb("undo_data"),
     /**
@@ -2739,6 +2832,27 @@ export const importRow = pgTable(
       columns: [t.tenantId, t.paymentId],
       foreignColumns: [payment.tenantId, payment.id],
     }).onDelete("set null"),
+    // Migration 0175: ON DELETE SET NULL (<col>) for the four references below.
+    foreignKey({
+      name: "import_row_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "import_row_room_fk",
+      columns: [t.tenantId, t.roomId],
+      foreignColumns: [room.tenantId, room.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "import_row_class_fk",
+      columns: [t.tenantId, t.classId],
+      foreignColumns: [schoolClass.tenantId, schoolClass.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "import_row_class_enrolment_fk",
+      columns: [t.tenantId, t.classEnrolmentId],
+      foreignColumns: [classEnrolment.tenantId, classEnrolment.id],
+    }).onDelete("set null"),
     index("import_row_tenant_job_status_idx").on(t.tenantId, t.importJobId, t.status),
     index("import_row_tenant_branch_idx").on(t.tenantId, t.branchId),
     index("import_row_tenant_student_idx")
@@ -2756,6 +2870,19 @@ export const importRow = pgTable(
     index("import_row_tenant_payment_idx")
       .on(t.tenantId, t.paymentId)
       .where(sql`${t.paymentId} is not null`),
+    index("import_row_tenant_teacher_idx")
+      .on(t.tenantId, t.teacherId)
+      .where(sql`${t.teacherId} is not null`),
+    index("import_row_tenant_room_idx")
+      .on(t.tenantId, t.roomId)
+      .where(sql`${t.roomId} is not null`),
+    index("import_row_tenant_class_idx")
+      .on(t.tenantId, t.classId)
+      .where(sql`${t.classId} is not null`),
+    index("import_row_tenant_class_enrolment_idx")
+      .on(t.tenantId, t.classEnrolmentId)
+      .where(sql`${t.classEnrolmentId} is not null`),
+    check("import_row_corrections_check", sql`${t.corrections} is null or jsonb_typeof(${t.corrections}) = 'object'`),
     check("import_row_status_check", sql`${t.status} in (${inList(IMPORT_ROW_STATUSES)})`),
     check(
       "import_row_action_check",
@@ -3049,11 +3176,27 @@ export const room = pgTable(
     capacity: smallint("capacity").notNull(),
     equipmentNote: text("equipment_note"),
     isActive: boolean("is_active").notNull().default(true),
+    /**
+     * The rooms import that created this row (#177, 0175): set on INSERT only, by the transaction that
+     * commits that job (app_import_label_guard). Undo deletes only rows labelled with its job.
+     */
+    importJobId: uuid("import_job_id"),
+    /** Written-by transaction (trigger, 0175; import undo). */
+    lastWriteXact: lastWriteXact(),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    // Migration: ON DELETE SET NULL (import_job_id).
+    foreignKey({
+      name: "room_import_job_fk",
+      columns: [t.tenantId, t.importJobId],
+      foreignColumns: [importJob.tenantId, importJob.id],
+    }).onDelete("set null"),
+    index("room_tenant_import_job_idx")
+      .on(t.tenantId, t.importJobId)
+      .where(sql`${t.importJobId} is not null`),
     unique("room_tenant_id_id_key").on(t.tenantId, t.id),
     // Target for class and class_session, so a room is always used at its own branch.
     unique("room_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
@@ -3127,11 +3270,27 @@ export const teacher = pgTable(
     levels: text("levels").array().notNull().default(sql`'{}'::text[]`),
     employmentType: text("employment_type").$type<EmploymentType>(),
     isActive: boolean("is_active").notNull().default(true),
+    /**
+     * The teachers import that created this row (#177, 0175): set on INSERT only, by the transaction that
+     * commits that job (app_import_label_guard). Undo deletes only rows labelled with its job.
+     */
+    importJobId: uuid("import_job_id"),
+    /** Written-by transaction (trigger, 0175; import undo). */
+    lastWriteXact: lastWriteXact(),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    // Migration: ON DELETE SET NULL (import_job_id).
+    foreignKey({
+      name: "teacher_import_job_fk",
+      columns: [t.tenantId, t.importJobId],
+      foreignColumns: [importJob.tenantId, importJob.id],
+    }).onDelete("set null"),
+    index("teacher_tenant_import_job_idx")
+      .on(t.tenantId, t.importJobId)
+      .where(sql`${t.importJobId} is not null`),
     unique("teacher_tenant_id_id_key").on(t.tenantId, t.id),
     unique("teacher_tenant_app_user_key").on(t.tenantId, t.appUserId),
     // Migration: ON DELETE SET NULL (app_user_id); the profile outlives the login.
@@ -3155,6 +3314,47 @@ export const teacher = pgTable(
     check(
       "teacher_employment_type_check",
       sql`${t.employmentType} is null or ${t.employmentType} in (${inList(EMPLOYMENT_TYPES)})`,
+    ),
+  ],
+);
+
+/**
+ * A teacher's own phone and email (#177, migration 0175): the keys that match one teacher across
+ * branches' files. Apart from `teacher`, which every staff role reads, because contact details are
+ * for the people who manage teachers: read by the owner, HR and branch managers of a branch the
+ * teacher works at, written like the profile (home branch). At most one row per teacher; neither
+ * value is unique (two teachers may share one, and staff confirm every match).
+ */
+export const teacherContact = pgTable(
+  "teacher_contact",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    teacherId: uuid("teacher_id").notNull(),
+    /** Normalised (src/lib/phone.ts). */
+    phone: text("phone"),
+    /** Trimmed, lower case (like app_user.email). */
+    email: text("email"),
+    /** Written-by transaction (trigger, 0175; import undo). */
+    lastWriteXact: lastWriteXact(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: "teacher_contact_pkey", columns: [t.tenantId, t.teacherId] }),
+    // Same writers as the profile, so it goes with it.
+    foreignKey({
+      name: "teacher_contact_teacher_fk",
+      columns: [t.tenantId, t.teacherId],
+      foreignColumns: [teacher.tenantId, teacher.id],
+    }).onDelete("cascade"),
+    index("teacher_contact_tenant_phone_idx").on(t.tenantId, t.phone).where(sql`${t.phone} is not null`),
+    index("teacher_contact_tenant_email_idx").on(t.tenantId, t.email).where(sql`${t.email} is not null`),
+    phoneCheck("teacher_contact_phone_check", t.phone, true),
+    check(
+      "teacher_contact_email_check",
+      sql`${t.email} is null or (${t.email} = lower(btrim(${t.email})) and char_length(${t.email}) between 3 and 254)`,
     ),
   ],
 );
@@ -3219,11 +3419,35 @@ export const schoolClass = pgTable(
      */
     precedingClassId: uuid("preceding_class_id"),
     status: text("status").$type<ClassStatus>().notNull().default("planned"),
+    /**
+     * The classes import that created this row (#177, 0175): set on INSERT only, by the transaction that
+     * commits that job (app_import_label_guard). Undo deletes only rows labelled with its job.
+     */
+    importJobId: uuid("import_job_id"),
+    /** Written-by transaction (trigger, 0175; import undo). */
+    lastWriteXact: lastWriteXact(),
+    /**
+     * A class that was already running when it was imported (#177): the lessons held before it was
+     * entered (they are not in the system) and the first day the system plans. Sessions are numbered
+     * from prior_session_count + 1 and the syllabus starts at that lesson
+     * (app_relink_class_lessons). Set by the import only, never changed (app_import_label_guard).
+     */
+    priorSessionCount: smallint("prior_session_count").notNull().default(0),
+    sessionsFrom: date("sessions_from"),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    // Migration: ON DELETE SET NULL (import_job_id).
+    foreignKey({
+      name: "class_import_job_fk",
+      columns: [t.tenantId, t.importJobId],
+      foreignColumns: [importJob.tenantId, importJob.id],
+    }).onDelete("set null"),
+    index("class_tenant_import_job_idx")
+      .on(t.tenantId, t.importJobId)
+      .where(sql`${t.importJobId} is not null`),
     unique("class_tenant_id_id_key").on(t.tenantId, t.id),
     unique("class_tenant_id_id_branch_id_key").on(t.tenantId, t.id, t.branchId),
     unique("class_tenant_branch_code_key").on(t.tenantId, t.branchId, t.code),
@@ -3260,6 +3484,7 @@ export const schoolClass = pgTable(
     index("class_tenant_teacher_idx").on(t.tenantId, t.teacherId).where(sql`${t.teacherId} is not null`),
     index("class_tenant_room_idx").on(t.tenantId, t.roomId).where(sql`${t.roomId} is not null`),
     check("class_status_check", sql`${t.status} in (${inList(CLASS_STATUSES)})`),
+    check("class_prior_session_count_check", sql`${t.priorSessionCount} between 0 and 1000`),
     check("class_max_students_check", sql`${t.maxStudents} > 0`),
     check(
       "class_min_students_check",
@@ -3461,6 +3686,8 @@ export const classEnrolment = pgTable(
      * places made without a credit (their attendance counts as before).
      */
     makeupCreditId: uuid("makeup_credit_id"),
+    /** Written-by transaction (trigger, 0175; import undo). */
+    lastWriteXact: lastWriteXact(),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -5457,7 +5684,7 @@ export const messageChannelCredential = pgTable(
  * Emails to a staff login (ADR 0011 §9): the set-password link of an invitation (#77) and the
  * password reset link (#179); the data export link to the owner who asked for it (#181, 0152:
  * not a single-use link, the download still needs the signed-in owner); the weekly owner summary
- * (#162, 0176, ADR 0023: figures of one week, `period_start`, no link token).
+ * (#162, 0180, ADR 0023: figures of one week, `period_start`, no link token).
  * Not family messages: no student, guardian, branch, consent, quiet hours or fan-out, so they
  * live in `staff_message`, not `message`. Texts are in `messages/vi.json`
  * (`messageTemplates.staffEmail`), not in `message_template`.
@@ -5502,7 +5729,7 @@ export type StaffMessageError = (typeof STAFF_MESSAGE_ERRORS)[number];
  * Which login status may receive which type (app_staff_message_recipient.recipient_allowed): an
  * invitation only while the login is `invited`, a password reset only while it is `active`, a
  * data export link only while it is `active` and still an `owner` (0152), the weekly summary
- * likewise (0176).
+ * likewise (0180).
  */
 export const STAFF_MESSAGE_RECIPIENT_STATUS = {
   staff_invitation: "invited",

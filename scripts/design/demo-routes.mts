@@ -49,6 +49,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // Business performance > Money (#156, no flag) is /staff/overview/money, reached from the "Hiệu quả kinh doanh" menu entry (the hub /staff/overview redirects to it); listed as a seed too. The demo has no branch manager role: the owner's view (two branches, with the branch comparison) is what the crawl captures; the branch manager's single-branch view is covered by the Playwright test.
   // Business performance > Teaching and parents (#158, no flag) is /staff/overview/teaching, the third tab of the money page (and a seed). Its tiles and bars link to the lists behind them (/staff/overview/teaching/list with kind=sessions, cancelled, substituted, rooms or makeup, and /staff/reports/students/list?consent=missing), which the crawl follows; portal sign-ins have no list. The shared seed has class sessions, rooms and holidays for November and December, so the tiles are filled without the history step; the owner's two-branch view (rates per branch and the comparison) is what the crawl captures, the branch manager's one-branch view is covered by the Playwright test.
   // Business performance > Students and growth (#157, no flag) is /staff/overview/students, the second tab of the money page (and a seed). Its tiles and bars link to the lists behind them (/staff/reports/students/list, /staff/renewals?ended=, /staff/leads?created=, /staff/commission/dashboard), which the crawl follows. The shared seed has no history, so the workflow step "Add a year of students, renewals, leavers and leads" runs scripts/design/demo-owner-overview.mts (throwaway database only) before the crawl. Like the money page, the demo shows the owner's two-branch view; the branch manager's one-branch view is covered by the Playwright test.
+  // Business performance > Costs and margin (#159, no flag) is /staff/overview/costs, the fourth tab after Teaching and parents (shown only to the owner, and to a branch manager or accountant when Settings > Center rules > "Ai xem chi phí và lãi gộp giảng dạy" names the role; the demo has the owner only, and the refusal is covered by the Playwright test). The tiles, trends and bars have no list behind them. The demo workflow step "Add pay statements for the costs and margin page" (scripts/design/demo-costs-margin-data.mts, throwaway database only) adds last month's approved and this month's draft pay statements, so the margin, the "Tạm tính" notice and the amount not yet deducted show; message costs and referral rewards are 0 in the demo. The reviewed design pages are /design/159/* (below).
   // Business performance > Branch comparison (#160, no flag) is /staff/overview/compare, the fourth tab after Teaching and parents (shown only to someone with two or more finance branches). It ranks the branches on one figure of the last complete month (best and worst by pattern and word); its bars link to the lists behind the figures (/staff/reports/earned-outstanding, /staff/reports/students/list, /staff/leads, /staff/commission/dashboard), which the crawl follows, and the Excel button is /api/overview/compare/export. It uses the same year of history as the #157 page (scripts/design/demo-owner-overview.mts). The demo shows the owner's two-branch view; the branch manager's one-branch note is covered by the Playwright test.
   // Sibling and early-renewal discounts (#112, no flag): the promotion list /staff/promotions (menu "Ưu đãi"; listed as a seed) with the kind label on each row, and the enrol form /staff/students/:id/enrol (the "Ghi danh" button of the student page) are routes the crawl captures. The promotion form with its kind selector ("Loại ưu đãi", window days for early renewal) is a dialog, and the automatic discounts with their reason ("Tự động", "Anh/chị/em: ...", "Khóa hiện tại kết thúc ...; thanh toán trước ...") load in the browser after the course is chosen, so the crawl shows the pages; the PR screenshots show the dialog and the price section. The reason on the enrolment page (/staff/students/:id/enrolments/:id) is shown for lines that carry a condition; the shared seed has none (it has no sibling or early-renewal promotion), so the demo shows the standard price section.
   // Renewal reminders (#128, no flag): the "Xem tin nhắc" button and its preview dialog on /staff/renewals (/staff/renewals is already crawled) show only while the renewal reminder waits for staff approval (Settings → Center rules; the shared seed sends automatically, so the demo workflow runs scripts/design/demo-renewal-reminder.mts, demo database only, which sets staff approval) and the dialog opens on a click, so it is not a route: the PR screenshots show the dialog at 375 px and 1280 px.
@@ -58,7 +59,7 @@ export const ROLES: Record<Role, RoleRoutes> = {
   // The audit log (issue #180) is owner-only and shows only generated seed activity: listed as a seed so it is captured.
   // Settings → Users (#77) is owner-only too and lists the seeded fake logins (one is invited): listed as a seed.
   owner: {
-    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts"],
+    seeds: ["/staff", "/staff/overview/money", "/staff/overview/students", "/staff/overview/teaching", "/staff/overview/costs", "/staff/overview/compare", "/staff/reports/promotions", "/staff/payroll", "/staff/leave", "/staff/leave/cover", "/staff/schedule", "/staff/teachers/availability", "/staff/notifications", "/staff/promotions", "/staff/promotions/vouchers", "/staff/promotions/referrals", "/staff/approvals", "/staff/approvals/m", "/staff/settings/rules", "/staff/settings/audit-log", "/staff/settings/users", "/staff/settings/usage", "/staff/settings/data-export", "/staff/settings/messages", "/staff/messages/approval", "/staff/students/00000000-0000-4000-8003-0000000a0008", "/staff/students/00000000-0000-4000-8171-000000000001", "/staff/students/00000000-0000-4000-8171-000000000001/merge", "/staff/settings/alerts", "/staff/settings/student-fields", "/staff/students/import"],
     prefixes: ["/staff"],
   },
   // Office roles on /teacher/pay and /teacher/pay/[periodId] (#317, no flag): the not-a-teacher state links to /staff/payroll;
@@ -97,7 +98,7 @@ export const EXCLUDE: RegExp[] = [
   /\/(security|account|password|sessions-and-devices)(\/|$)/,
   /\/(sign-out|logout|signout)(\/|$)/,
   /\/(export|download|pdf)(\/|$)/,
-  /\/import(\/|$)/, // the import wizard uploads files: out of scope for a picture
+  /\/import\/./, // import API and job routes; only the wizard's own page /staff/students/import is captured (#177)
 ];
 
 /** The demo month (YYYY-MM, tenant time zone): the month the demo seed and scripts/design/demo-owner-overview.mts fill with students, leads and ended courses. */
@@ -148,8 +149,21 @@ export const QUERY_VARIANTS: { role: Role; path: string; query: string; slug: st
  *   The real settings page /staff/settings/weekly-summary is not captured while the flag is off.
  *   #317 `scripts/design/demo-pay-correction.mts`: the control that names the earlier approved line a pay correction fixes (dialog
  *   "Thêm thưởng / khấu trừ") and the "Lương của tôi" empty state for accountants and HR (link to Bảng lương). Demo only.
+ *   #177 `scripts/design/demo-import-schedule.mts`: the import wizard with the kinds teachers, rooms and classes (upload with the
+ *   order hint and HR's one kind, the teacher match choices, the unreadable schedule text fixed by hand, clash and "Xếp lịch sau", the
+ *   confirm step of running classes, an undo refused with the records named). The owner approved these pages and the real screens now
+ *   follow them (FEATURE_IMPORT_WIZARD; the real first step with its history is captured at /staff/students/import). A static crawl cannot
+ *   upload a file, so the later steps stay as these pages, which now say they are illustrations. Demo only.
+ *   #172 `scripts/design/demo-student-fields.mts`: Settings → Thông tin thêm của học viên (list with reorder, add and edit dialogs, "Gỡ trường" with the
+ *   keeps-values explanation, "Trường đã gỡ" with "Dùng lại trường"), "Thông tin thêm" on the student form and profile, the import mapping and
+ *   check with custom fields, the teacher's roster (phone) and the HR attendance list showing only the fields marked visible to them. The
+ *   owner approved these pages; the real screens exist behind FEATURE_STUDENT_FIELDS (the demo workflow turns it on): Settings →
+ *   "Thông tin thêm của học viên" /staff/settings/student-fields (listed as a seed; the seed has no fields, so it shows the empty state and the
+ *   add dialog), and the fields on the student form and profile, the import mapping and the attendance sheets once the owner adds a field. The
+ *   pages stay as the reference. Demo only.
  *   #188 `scripts/design/demo-copy-review.mts`: the copy review's before/after table (/design/188/), generated from
  *   docs/design/copy-review-188.overrides.json; the open style questions are shown with no change applied. Demo only. Round 2 (#616): proposed leftover rows in a clearly labelled section, not in the app yet (docs/design/copy-review-616.overrides.json).
+ *   #638 `scripts/design/demo-lessons-left.mts`: the new field "Ưu đãi gia hạn sớm cho khóa học theo buổi" on Settings → Quy định của trung tâm, group "Tư vấn và bán hàng" (before, after empty, after with 3, out-of-range error, branch manager read-only). Not in the app yet. Demo only.
  *   (#163 "Cần duyệt" had pages here until the real screens covered every kind, see FEATURE_OWNER_APPROVALS above;
  *   build-demo.mts leaves one redirect page at /design/163/inbox for old links.)
  */
@@ -180,6 +194,16 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 162, path: "/design/162/settings-off", role: "owner", viewport: "phone" },
   { issue: 162, path: "/design/162/email", role: "owner", viewport: "phone" },
   { issue: 162, path: "/design/162/email-short", role: "owner", viewport: "desktop" },
+  // #159 costs and teaching margin ("Chi phí và lãi gộp", ADR 0024): every page is responsive and meant to be looked at at 375 px and at 1280 px.
+  { issue: 159, path: "/design/159/owner", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/provisional", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/branch", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/negative", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/notes", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/empty", role: "owner", viewport: "desktop" },
+  { issue: 159, path: "/design/159/manager", role: "owner", viewport: "phone" },
+  { issue: 159, path: "/design/159/refused", role: "owner", viewport: "phone" },
+  { issue: 159, path: "/design/159/settings", role: "owner", viewport: "desktop" },
   // #414 pay and commission report, per-person panels: before, owner, owner with the table open, HR (pay only), branch manager.
   { issue: 414, path: "/design/414/before", role: "owner", viewport: "desktop" },
   { issue: 414, path: "/design/414/owner", role: "owner", viewport: "desktop" },
@@ -195,9 +219,46 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 317, path: "/design/317/adjust-error", role: "owner", viewport: "desktop" },
   { issue: 317, path: "/design/317/pay-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-after", role: "owner", viewport: "phone" },
+  // #638 lessons-left field on Center rules (responsive; look at 375 px and 1280 px). The real field is built: /staff/settings/rules (in `seeds`, owner edits, branch manager read-only) shows it in "Tư vấn và bán hàng"; the design pages below stay as the before/after reference.
+  { issue: 638, path: "/design/638/before", role: "owner", viewport: "desktop" },
+  { issue: 638, path: "/design/638/after", role: "owner", viewport: "desktop" },
+  { issue: 638, path: "/design/638/after-set", role: "owner", viewport: "desktop" },
+  { issue: 638, path: "/design/638/after-error", role: "owner", viewport: "desktop" },
+  { issue: 638, path: "/design/638/after-manager", role: "owner", viewport: "phone" },
   { issue: 188, path: "/design/188/", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-before", role: "owner", viewport: "phone" },
   { issue: 317, path: "/design/317/pay-rates-after", role: "owner", viewport: "phone" },
+  // #177 import of teachers, rooms and classes (ADR 0022): the steps of the wizard a crawl cannot reach (the real screens follow these pages).
+  { issue: 177, path: "/design/177/upload", role: "owner", viewport: "desktop" },
+  { issue: 177, path: "/design/177/upload-hr", role: "owner", viewport: "phone" },
+  { issue: 177, path: "/design/177/teachers-check", role: "owner", viewport: "desktop" },
+  { issue: 177, path: "/design/177/classes-schedule-fix", role: "owner", viewport: "phone" },
+  { issue: 177, path: "/design/177/classes-clash-owner", role: "owner", viewport: "desktop" },
+  { issue: 177, path: "/design/177/classes-clash-sales", role: "owner", viewport: "phone" },
+  { issue: 177, path: "/design/177/classes-confirm", role: "owner", viewport: "desktop" },
+  { issue: 177, path: "/design/177/undo-blocked", role: "owner", viewport: "phone" },
+  // #646 where staff find the import wizard (proposal; the real menu is unchanged until the owner OKs).
+  { issue: 646, path: "/design/646/menu-owner", role: "owner", viewport: "desktop" },
+  { issue: 646, path: "/design/646/menu-hr", role: "owner", viewport: "phone" },
+  { issue: 646, path: "/design/646/menu-sales", role: "owner", viewport: "phone" },
+  { issue: 646, path: "/design/646/menu-accountant", role: "owner", viewport: "phone" },
+  { issue: 646, path: "/design/646/teachers-hr", role: "owner", viewport: "desktop" },
+  { issue: 646, path: "/design/646/classes-sales", role: "owner", viewport: "phone" },
+  // #172 custom student fields: every page is responsive; the teacher roster is phone first, the rest desktop first.
+  { issue: 172, path: "/design/172/settings", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-add", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-add-error", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-edit", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-remove", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-removed", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/settings-restored", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/student-profile", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/student-form", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/student-form-error", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/import-mapping", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/import-check", role: "owner", viewport: "desktop" },
+  { issue: 172, path: "/design/172/teacher-roster", role: "owner", viewport: "phone" },
+  { issue: 172, path: "/design/172/hr-attendance", role: "owner", viewport: "desktop" },
 ];
 
 /** At most this many pages per route shape (ids replaced by `:id`), so lists do not explode. */

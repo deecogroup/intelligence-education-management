@@ -7,7 +7,7 @@
 import { readExercises, readMaterials, type Material, type PlannedExercise } from "@/features/syllabus/schema";
 import type { CheckedRow, CheckSummary, Problem, ProblemCode, ProblemLevel, RowData, SyllabusSummary } from "./check";
 import type { ImportFieldKey } from "./fields";
-import type { ColumnMapping } from "./mapping";
+import { isCustomTarget, type ColumnMapping } from "./mapping";
 import type { SheetRow } from "./parse";
 
 const LIMITS: Partial<Record<ImportFieldKey, number>> = {
@@ -95,7 +95,7 @@ export function syllabusValues(row: SheetRow, mapping: ColumnMapping): { data: R
   const raw: Partial<Record<ImportFieldKey, string>> = {};
   mapping.forEach((field, i) => {
     const v = row.cells[i]?.trim();
-    if (field && v) raw[field] = v;
+    if (field && !isCustomTarget(field) && v) raw[field] = v;
   });
   const data: RowData = {};
   const problems: Problem[] = [];

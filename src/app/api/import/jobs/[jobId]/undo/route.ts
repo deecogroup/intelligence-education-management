@@ -7,7 +7,9 @@ import { handleStaffRoute, isForbiddenError } from "@/lib/permissions";
 
 // Import undo (#31): GET says whether the job can be undone now and lists the records that block
 // it (used since the commit); POST undoes the whole job in one transaction, all or nothing.
-// Owner, branch manager and sales of the job's branch; others 403 (audited), hidden jobs 404.
+// Who may: the roles that may import the job's kind at its branch (ADR 0022 section 9): owner and branch
+// manager for every kind (payments: payments.record_roles too); sales for student, enrolment, syllabus and class files; HR for teacher files
+// only; the accountant for payment files. Any other role gets 403 (audited); a job of a kind the role may not use is hidden: 404.
 
 export function GET(request: Request, { params }: RouteContext<"/api/import/jobs/[jobId]/undo">) {
   return handleStaffRoute(request, async () => {
@@ -40,17 +42,21 @@ export function POST(request: Request, { params }: RouteContext<"/api/import/job
       if (isForbiddenError(e)) throw e;
       // Something changed under the undo (rolled back, nothing removed): look again.
       if (e instanceof UndoConflict) return errorResponse("import.undo_changed");
-      // Syllabus undo (#91): an imported lesson was taught or reported meanwhile (the foreign key
-      // refused its delete; rolled back). Looking again shows it as used.
-      if (isLessonInUse(e)) return errorResponse("import.undo_changed");
+      // A foreign key refused a delete: an imported lesson (#91), teacher, room or class (#177) was used
+      // meanwhile (rolled back). Looking again shows it as used. The constraint name only, no values.
+      const refusedBy = foreignKeyName(e);
+      if (refusedBy !== null) {
+        console.warn("import undo refused by a foreign key; staff look again", refusedBy);
+        return errorResponse("import.undo_changed");
+      }
       throw e;
     }
   });
 }
 
-function isLessonInUse(e: unknown): boolean {
+function foreignKeyName(e: unknown): string | null {
   const err = e as { code?: unknown; constraint_name?: unknown; cause?: { code?: unknown; constraint_name?: unknown } } | null;
   const code = err?.cause?.code ?? err?.code;
   const name = err?.cause?.constraint_name ?? err?.constraint_name;
-  return code === "23503" && (name === "class_session_syllabus_lesson_fk" || name === "lesson_report_syllabus_lesson_fk");
+  return code === "23503" ? String(name ?? "") : null;
 }

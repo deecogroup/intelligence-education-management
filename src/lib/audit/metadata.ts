@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  CUSTOM_FIELD_LIMITS,
+  CUSTOM_FIELD_TYPES,
   DATA_EXPORT_ERRORS,
   ABSENCE_REPORT_SOURCES,
   ATTENDANCE_STATUSES,
@@ -64,7 +66,9 @@ import {
   STUDENT_MERGE_FIELDS,
   USER_AUDIT_FIELDS,
   STUDENT_AUDIT_FIELDS,
-  IMPORT_FILLABLE_FIELDS,
+  STUDENT_FIELD_AUDIT_FIELDS,
+  IMPORT_FILLED_AUDIT_FIELDS,
+  IMPORT_TEACHER_FILLABLE_FIELDS,
   LESSON_REPORT_AUDIT_FIELDS,
   MESSAGE_SEND_RESOLVED_OUTCOMES,
   MESSAGE_VIEW_SOURCES,
@@ -171,6 +175,16 @@ const fieldList = <T extends readonly [string, ...string[]]>(fields: T) =>
     .min(1)
     .max(fields.length)
     .refine((xs) => new Set(xs).size === xs.length, "duplicate field");
+/**
+ * A custom student field as saved (#172). `visibleTo` lists the extra roles that see it: a key naming
+ * teachers would be dropped by the sanitiser.
+ */
+const STUDENT_FIELD_STATE = {
+  fieldType: z.enum(CUSTOM_FIELD_TYPES),
+  required: z.boolean(),
+  visibleTo: z.array(z.enum(["teacher", "hr"])).max(2),
+  optionCount: COUNT,
+};
 /** Whether a closure applies to the whole center or to one branch (the branch is the entry's branch_id). */
 const HOLIDAY_SCOPE = z.enum(["center", "branch"]);
 
@@ -313,20 +327,40 @@ export const AUDIT_METADATA_SCHEMAS = {
     upcomingUpdatedCount: COUNT,
     /** Payment imports (#87): payments created (also in `created`). A count, never an amount. */
     paymentsCreated: COUNT,
+    /**
+     * Teacher, room and class imports (#177, ADR 0022). Counts only. The architect's contract names
+     * `linkedCount` and `sessionsCreated`, but "link" and "session" are forbidden key parts
+     * (sanitize.ts): `matchedCount` and `lessonsPlanned` stand for them.
+     */
+    profilesCreated: COUNT,
+    matchedCount: COUNT,
+    roomsCreated: COUNT,
+    classesCreated: COUNT,
+    lessonsPlanned: COUNT,
+    placedCount: COUNT,
   },
   "import.student_filled": {
     importJobId: z.uuid(),
     /** Names of the filled fields, each at most once; never their values. */
     fields: z
-      .array(z.enum(IMPORT_FILLABLE_FIELDS))
+      .array(z.enum(IMPORT_FILLED_AUDIT_FIELDS))
       .min(1)
-      .max(IMPORT_FILLABLE_FIELDS.length)
+      .max(IMPORT_FILLED_AUDIT_FIELDS.length)
       .refine((xs) => new Set(xs).size === xs.length, "duplicate field"),
   },
   "import.student_enrolled": {
     importJobId: z.uuid(),
     /** Status before the import; `enrolled` students are not changed and not logged. */
     previousStatus: z.enum(["lead", "left"]),
+  },
+  "import.teacher_linked": {
+    importJobId: z.uuid(),
+    /** The teacher was not at the job's branch before. */
+    branchAdded: z.boolean(),
+    /** The teacher's login got access to the job's branch with it. */
+    loginBranchAdded: z.boolean(),
+    /** Contact fields filled because they were empty; names only. */
+    fields: z.array(z.enum(IMPORT_TEACHER_FILLABLE_FIELDS)).max(IMPORT_TEACHER_FILLABLE_FIELDS.length),
   },
   "import.undone": {
     /** What the job imported. */
@@ -353,6 +387,13 @@ export const AUDIT_METADATA_SCHEMAS = {
     upcomingUpdatedCount: COUNT,
     /** Payment imports (#87): imported payments that were deleted. A count, never an amount. */
     paymentsRemoved: COUNT,
+    /** Teacher, room and class imports (#177): what the job created and what the undo took back. Counts only. */
+    profilesCreated: COUNT,
+    matchedCount: COUNT,
+    roomsCreated: COUNT,
+    classesCreated: COUNT,
+    lessonsPlanned: COUNT,
+    placedCount: COUNT,
   },
   "course.created": { branchCount: COUNT },
   "course.updated": {
@@ -424,6 +465,9 @@ export const AUDIT_METADATA_SCHEMAS = {
       "employmentType",
       "isActive",
       "appUserId",
+      // Contact (#177): the names of the fields only, never the values.
+      "phone",
+      "email",
     ] as const),
     homeBranchId: z.uuid(),
     branchIds: z.array(z.uuid()).min(1).max(20),
@@ -535,6 +579,8 @@ export const AUDIT_METADATA_SCHEMAS = {
   "student.parent_looked_up": { matched: z.boolean(), matchCount: COUNT, hiddenCount: COUNT },
   "student.updated": {
     fields: fieldList(STUDENT_AUDIT_FIELDS),
+    /** The center's own fields that changed (#172): definition ids, never labels or values. */
+    customFieldIds: z.array(z.uuid()).min(1).max(CUSTOM_FIELD_LIMITS.activeFields),
     previousMasked: z.string().regex(MASKED_PHONE).nullable(),
     currentMasked: z.string().regex(MASKED_PHONE).nullable(),
     statusFrom: z.enum(STUDENT_STATUSES),
@@ -542,6 +588,10 @@ export const AUDIT_METADATA_SCHEMAS = {
     recipientFrom: z.enum(MESSAGE_RECIPIENTS),
     recipientTo: z.enum(MESSAGE_RECIPIENTS),
   },
+  "student_field.created": STUDENT_FIELD_STATE,
+  "student_field.updated": { ...STUDENT_FIELD_STATE, fields: fieldList(STUDENT_FIELD_AUDIT_FIELDS) },
+  "student_field.archived": {},
+  "student_field.restored": {},
   "student.guardian_linked": {
     guardianId: z.uuid(),
     relationship: z.enum(GUARDIAN_RELATIONSHIPS),

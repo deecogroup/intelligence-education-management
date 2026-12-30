@@ -13,6 +13,7 @@
 // Callers check the FEATURE_RECORD_MERGE flag (the actions and pages); the database part is always in place.
 import { sql } from "drizzle-orm";
 import type { Tx } from "@/db";
+import { studentFieldValues } from "@/features/student-fields/service";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { GUARDIAN_MERGE_FIELDS, STUDENT_MERGE_FIELDS, type GuardianMergeField, type StudentMergeField } from "@/lib/audit/actions";
 import { fail, ok, type Result } from "@/lib/errors";
@@ -104,11 +105,10 @@ type StudentRow = {
   phone: string | null;
   message_recipient: string;
   portal_access: boolean;
-  custom_fields: Record<string, unknown> | null;
 };
 
 const STUDENT_COLUMNS = sql`s.id::text, s.version::int, s.student_code, s.full_name, s.status, s.branch_id::text, s.date_of_birth::text,
-  s.school, s.grade, s.level, s.learning_goal, s.lead_source, s.phone, s.message_recipient, s.portal_access, s.custom_fields`;
+  s.school, s.grade, s.level, s.learning_goal, s.lead_source, s.phone, s.message_recipient, s.portal_access`;
 
 async function readStudents(tx: Tx, keptId: string, mergedId: string): Promise<{ kept: StudentRow; merged: StudentRow } | null> {
   const rows = (await tx.execute(sql`select ${STUDENT_COLUMNS} from student s where s.id in (${keptId}::uuid, ${mergedId}::uuid)`)) as unknown as StudentRow[];
@@ -117,23 +117,22 @@ async function readStudents(tx: Tx, keptId: string, mergedId: string): Promise<{
   return kept && merged ? { kept, merged } : null;
 }
 
-/** custom_fields as one line, "key: value; key: value", sorted by key; null when empty. */
-function customFieldsText(v: Record<string, unknown> | null): string | null {
-  const entries = Object.entries(v ?? {}).filter(([, x]) => x !== null && x !== "");
-  if (entries.length === 0) return null;
-  return entries
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, x]) => `${k}: ${typeof x === "object" ? JSON.stringify(x) : String(x)}`)
-    .join("; ");
+/**
+ * The student's own fields as one line, "label: value; label: value", in the fields' order; null when nothing is filled.
+ * Never the raw keys and never a removed field (#172): through studentFieldValues, which reads the fields in use.
+ */
+export async function customFieldsText(tx: Tx, studentId: string): Promise<string | null> {
+  const parts = (await studentFieldValues(tx, studentId)).filter((v) => v.value !== null && v.value !== "").map((v) => `${v.label}: ${v.value}`);
+  return parts.length > 0 ? parts.join("; ") : null;
 }
 
 /** The display value of a student field (dates as ISO, enums as keys, booleans as "true"/"false"). */
-function studentValue(r: StudentRow, field: StudentMergeField): string | null {
+function studentValue(r: StudentRow, field: StudentMergeField, customText: string | null): string | null {
   switch (field) {
     case "portal_access":
       return r.portal_access ? "true" : "false";
     case "custom_fields":
-      return customFieldsText(r.custom_fields);
+      return customText;
     default:
       return (r[field] as string | null) ?? null;
   }
@@ -174,9 +173,10 @@ export async function previewStudentMerge(deps: MergeDeps, ctx: PermissionContex
   if (!rows) throw forbid(ctx, "write", null, "student", keptId);
   for (const r of [rows.kept, rows.merged]) authorize(ctx, "write", "record_merge", r.branch_id, { entity: { type: "student", id: r.id } });
   const conflicts = toConflicts((await tx.execute(sql`select code, severity, ref_id::text from app_student_merge_conflicts(${keptId}::uuid, ${mergedId}::uuid)`)) as unknown as ConflictRow[]);
+  const customText = { kept: await customFieldsText(tx, rows.kept.id), merged: await customFieldsText(tx, rows.merged.id) };
   const fields: MergeFieldRow<StudentMergeField>[] = STUDENT_MERGE_FIELDS.map((field) => {
-    const kept = studentValue(rows.kept, field);
-    const merged = studentValue(rows.merged, field);
+    const kept = studentValue(rows.kept, field, customText.kept);
+    const merged = studentValue(rows.merged, field, customText.merged);
     return { field, kept, merged, same: kept === merged };
   });
   const side = (r: StudentRow) => ({ id: r.id, version: r.version, studentCode: r.student_code, fullName: r.full_name, status: r.status, branchId: r.branch_id });

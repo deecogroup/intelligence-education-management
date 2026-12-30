@@ -324,6 +324,57 @@ export async function deleteTeachersNamed(t: SeedCenter, names: string[]): Promi
   });
 }
 
+/** Sets the phone and email of a teacher profile made by insertTeacher (#177; teacher_contact, removed with the profile). */
+export async function insertTeacherContact(t: SeedCenter, fullName: string, contact: { phone?: string | null; email?: string | null }): Promise<void> {
+  await asOwner(t, (tx) =>
+    tx.execute(sql`insert into teacher_contact (tenant_id, teacher_id, phone, email)
+      select ${t.id}, id, ${contact.phone ?? null}, ${contact.email ?? null} from teacher where tenant_id = ${t.id} and full_name = ${fullName}`),
+  );
+}
+
+/** What is stored for a teacher by name: the contact and the names of the branches they teach at (#177). */
+export async function teacherRecordOf(t: SeedCenter, fullName: string): Promise<{ phone: string | null; email: string | null; branches: string[]; count: number }> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(
+      sql`select tc.phone, tc.email, coalesce(array_agg(b.name order by b.name) filter (where b.name is not null), '{}') as branches
+          from teacher te
+          left join teacher_contact tc on tc.tenant_id = te.tenant_id and tc.teacher_id = te.id
+          left join teacher_branch tb on tb.tenant_id = te.tenant_id and tb.teacher_id = te.id
+          left join branch b on b.tenant_id = tb.tenant_id and b.id = tb.branch_id
+          where te.tenant_id = ${t.id} and te.full_name = ${fullName}
+          group by te.id, tc.phone, tc.email`,
+    )) as unknown as { phone: string | null; email: string | null; branches: string[] }[];
+    return { phone: rows[0]?.phone ?? null, email: rows[0]?.email ?? null, branches: rows[0]?.branches ?? [], count: rows.length };
+  });
+}
+
+/** The id of the room with this exact name (fixture lookup). */
+export async function roomIdNamed(t: SeedCenter, name: string): Promise<string> {
+  return asOwner(t, async (tx) => {
+    const rows = (await tx.execute(sql`select id::text from room where tenant_id = ${t.id} and name = ${name}`)) as unknown as { id: string }[];
+    if (rows.length !== 1) throw new Error(`expected one room named ${name}, found ${rows.length}`);
+    return rows[0].id;
+  });
+}
+
+/** Books a room for an hour on the given day (fixture: "something used the room since the import"; remove with deleteRoomBookings). */
+export async function insertRoomBooking(t: SeedCenter, input: { roomId: string; branchId: string; startsAt: string }): Promise<void> {
+  await asOwner(t, (tx) =>
+    tx.execute(sql`insert into room_booking (tenant_id, branch_id, room_id, starts_at, ends_at, purpose, people_count, status)
+      values (${t.id}, ${input.branchId}, ${input.roomId}, ${input.startsAt}::timestamptz, ${input.startsAt}::timestamptz + interval '1 hour', 'meeting', 1, 'booked')`),
+  );
+}
+
+/** Removes the bookings of rooms with these exact names (fixture clean-up). */
+export async function deleteRoomBookings(t: SeedCenter, roomNames: string[]): Promise<void> {
+  if (roomNames.length === 0) return;
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove room bookings (see .env.example)");
+  await withRlsLifted(ownerUrl, ["room", "room_booking"], async (q) => {
+    for (const name of roomNames) await q`delete from room_booking where tenant_id = ${t.id} and room_id in (select id from room where tenant_id = ${t.id} and name = ${name})`;
+  });
+}
+
 /** Removes classes an end-to-end test created (exact codes; their patterns go with them). */
 export async function deleteClassesCoded(t: SeedCenter, codes: string[]): Promise<void> {
   if (codes.length === 0) return;
@@ -4726,6 +4777,19 @@ export async function setOpenAlertsAccountantVisible(t: SeedCenter, visible: boo
   });
 }
 
+/** One exclusive session lock around a test that reads or changes reports.teaching_margin_roles (#159): phone and desktop run in parallel. */
+export async function withTeachingMarginLock<T>(fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await s`select pg_advisory_lock(${159159})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}
+
 /** One exclusive session lock around a test that changes tenant-wide alert state (accountant access, an alert switch): phone and desktop run in parallel. */
 export async function withOwnerAlertsLock<T>(fn: () => Promise<T>): Promise<T> {
   const url = process.env.DATABASE_URL;
@@ -4814,5 +4878,70 @@ export async function deleteStudentsTagged(t: SeedCenter, tag: string): Promise<
     await tx.execute(sql`delete from student_guardian where student_id in ${ids}`);
     await tx.execute(sql`delete from student where tenant_id = ${t.id} and full_name like ${`%${tag}%`}`);
     for (const g of orphans) await tx.execute(sql`delete from guardian where id = ${g.id}`);
+  });
+}
+
+// ---- Custom student fields (#172) ----
+
+/**
+ * One exclusive session lock around a test that adds, changes or removes the center's own student fields: phone and desktop
+ * run in parallel, and the fields are tenant-wide, so the two projects must not see each other's.
+ */
+export async function withStudentFieldsLock<T>(fn: () => Promise<T>): Promise<T> {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is needed for end-to-end database checks (see .env.example)");
+  const s = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await s`select pg_advisory_lock(${172172})`;
+    return await fn();
+  } finally {
+    await s.end();
+  }
+}
+
+export type StudentFieldFixture = { id: string; key: string; label: string; options: { id: string; label: string; archived: boolean }[] };
+
+/** A student field of the center as the owner would add it (the database makes the key). Remove with deleteStudentFields. */
+export async function insertStudentField(
+  t: SeedCenter,
+  input: { label: string; type: "text" | "number" | "date" | "list"; options?: string[]; required?: boolean; teachers?: boolean; hr?: boolean },
+): Promise<StudentFieldFixture> {
+  const options = (input.options ?? []).map((label) => ({ id: randomUUID(), label, archived: false }));
+  return asOwner(t, async (tx) => {
+    const [{ next }] = (await tx.execute(
+      sql`select coalesce(max(sort_order) + 1, 0)::int as next from custom_field_definition where tenant_id = ${t.id}::uuid and entity_type = 'student'`,
+    )) as unknown as { next: number }[];
+    const [row] = (await tx.execute(sql`insert into custom_field_definition (tenant_id, label, field_type, options, required, visible_to_teachers, visible_to_hr, sort_order)
+      values (${t.id}::uuid, ${input.label}, ${input.type}, ${JSON.stringify(options)}::jsonb, ${input.required ?? false}, ${input.teachers ?? false}, ${input.hr ?? false}, ${next})
+      returning id::text as id, key`)) as unknown as { id: string; key: string }[];
+    return { id: row.id, key: row.key, label: input.label, options };
+  });
+}
+
+/** Sets a student's values by field key (a list: the option id), as the app role. */
+export async function setStudentFieldValues(t: SeedCenter, studentId: string, values: Record<string, string | number>): Promise<void> {
+  await asOwner(t, async (tx) => {
+    await tx.execute(sql`update student set custom_fields = custom_fields || ${JSON.stringify(values)}::jsonb, version = version + 1 where id = ${studentId}::uuid`);
+  });
+}
+
+/** A student's stored custom values by key, as the owner reads them. */
+export async function studentFieldValuesOf(t: SeedCenter, studentId: string): Promise<Record<string, unknown>> {
+  return asOwner(t, async (tx) => {
+    const [row] = (await tx.execute(sql`select custom_fields from student where id = ${studentId}::uuid`)) as unknown as { custom_fields: Record<string, unknown> }[];
+    return row?.custom_fields ?? {};
+  });
+}
+
+/**
+ * Removes every student field of the center and the student_field.* audit entries (the migration rollback test refuses
+ * while either exists). Delete the students that hold values first. Only tests under withStudentFieldsLock call it.
+ */
+export async function deleteStudentFields(t: SeedCenter): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove student fields (see .env.example)");
+  await withRlsLifted(ownerUrl, ["custom_field_definition", "audit_log"], async (q) => {
+    await q`delete from audit_log where tenant_id = ${t.id} and action like 'student_field.%'`;
+    await q`delete from custom_field_definition where tenant_id = ${t.id}`;
   });
 }

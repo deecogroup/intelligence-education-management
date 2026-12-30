@@ -8,17 +8,24 @@ import {
   summarize,
   type CheckedRow,
   type CheckSummary,
+  type ClassPlan,
   type ExistingMatch,
   type Problem,
   type RowAction,
   type RowResult,
+  type TeacherCandidate,
 } from "./check";
 import { summarizeEnrolments } from "./enrolment-check";
 import { NOT_SAVED_FIELDS, type ImportFieldKey } from "./fields";
-import { checkMapping, headerSignature, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
+import { checkMapping, customKeyOf, headerSignature, isCustomTarget, suggestMapping, type ColumnMapping, type MappingProblem } from "./mapping";
+import type { StudentFormField } from "@/features/student-fields/types";
 import { parseAllRows, parsePreview, ParseError, type ParseErrorCode, type Preview } from "./parse";
 import { runEnrolmentCheck } from "./enrolment-import";
 import { runPaymentCheck } from "./payment-import";
+import { chooseClassRow, runClassCheck } from "./class-import";
+import { classRowActions, summarizeClasses } from "./class-check";
+import { runPlaceCheck } from "./place-import";
+import { summarizePlaces } from "./place-check";
 import { summarizePayments } from "./payment-check";
 import { authorizeImportAnywhere, authorizeImportKind } from "./rights";
 import { authorizeSyllabusCourse, runSyllabusCheck, syllabusSummary } from "./syllabus-import";
@@ -65,6 +72,14 @@ export type ImportAuditEntry =
         upcomingUpdatedCount?: number;
         /** Payment imports (#87): a count, never an amount. */
         paymentsCreated?: number;
+        /** Teacher and room imports (#177): counts. */
+        profilesCreated?: number;
+        matchedCount?: number;
+        roomsCreated?: number;
+        /** Class imports (#177): counts. */
+        classesCreated?: number;
+        lessonsPlanned?: number;
+        placedCount?: number;
       };
     }
   | {
@@ -86,7 +101,21 @@ export type ImportAuditEntry =
         courseId?: string;
         upcomingUpdatedCount?: number;
         paymentsRemoved?: number;
+        profilesCreated?: number;
+        matchedCount?: number;
+        roomsCreated?: number;
+        classesCreated?: number;
+        lessonsPlanned?: number;
+        placedCount?: number;
       };
+    }
+  | {
+      /** Entity: the existing teacher a teachers import linked to the job's branch (#177). */
+      action: "import.teacher_linked";
+      jobId: string;
+      teacherId: string;
+      branchId: string;
+      metadata: { importJobId: string; branchAdded: boolean; loginBranchAdded: boolean; fields: ("phone" | "email")[] };
     }
   | {
       /** Entity: the existing student set to enrolled by an enrolment import (#30). */
@@ -102,10 +131,12 @@ export type ImportAuditEntry =
       jobId: string;
       studentId: string;
       branchId: string;
-      metadata: { importJobId: string; fields: ImportFillableField[] };
+      metadata: { importJobId: string; fields: (ImportFillableField | "customFields")[] };
     };
 
 export type ImportDeps = {
+  /** FEATURE_STUDENT_FIELDS (#172): students files offer and check the center's own fields. Off or missing: they do not. */
+  studentFields?: boolean;
   storage: FileStorage;
   repo: ImportRepository;
   newId: () => string;
@@ -116,8 +147,25 @@ export type ImportDeps = {
 // Permission checks (issue #6): authorize() throws ForbiddenError when the role may not import
 // or the branch is not one of the user's; the Route Handler answers 403 and audits it.
 
+/**
+ * The center's own student fields a students file can map columns to (#172, `custom:<key>`); [] for other kinds and
+ * while FEATURE_STUDENT_FIELDS is off. The row's role is already checked by the caller (import write).
+ */
+export async function importCustomFields(deps: ImportDeps, kind: ImportKind): Promise<StudentFormField[]> {
+  return deps.studentFields === true && kind === "students" ? deps.repo.studentFormFields() : [];
+}
+
 export type UploadResult =
-  | { ok: true; jobId: string; kind: ImportKind; preview: Preview; mapping: ColumnMapping; mappingSource: "saved" | "suggested" }
+  | {
+      ok: true;
+      jobId: string;
+      kind: ImportKind;
+      preview: Preview;
+      mapping: ColumnMapping;
+      mappingSource: "saved" | "suggested";
+      /** The fields a column can also be mapped to as `custom:<key>`, after the built-in ones. */
+      customFields: StudentFormField[];
+    }
   | { ok: false; status: 400; error: ParseErrorCode }
   /** Syllabus imports (#91): the course is missing or not visible. */
   | { ok: false; status: 404 };
@@ -170,9 +218,13 @@ export async function uploadImportFile(
     byteLength: input.bytes.byteLength,
   });
   await deps.audit({ action: "import.uploaded", jobId, branchId: input.branchId, metadata: { totalRows: preview.totalRows } });
-  return saved
-    ? { ok: true, jobId, kind, preview, mapping: saved.mapping, mappingSource: "saved" }
-    : { ok: true, jobId, kind, preview, mapping: suggestMapping(preview.headers, kind), mappingSource: "suggested" };
+  const customFields = await importCustomFields(deps, kind);
+  // A saved mapping may name a field removed since: that column is ignored.
+  const inUse = new Set(customFields.map((f) => f.key));
+  const savedMapping = saved?.mapping.map((m) => (isCustomTarget(m) && !inUse.has(customKeyOf(m)) ? null : m));
+  return savedMapping
+    ? { ok: true, jobId, kind, preview, mapping: savedMapping, mappingSource: "saved", customFields }
+    : { ok: true, jobId, kind, preview, mapping: suggestMapping(preview.headers, kind, customFields), mappingSource: "suggested", customFields };
 }
 
 export type SaveMappingResult =
@@ -200,7 +252,8 @@ export async function saveImportMapping(
   if (job.kind === "syllabus" && !(await authorizeSyllabusCourse(deps, ctx, job.courseId!))) return { ok: false, status: 404 };
   if (job.status !== "mapping" && job.status !== "validated") return { ok: false, status: 409 };
 
-  const problem = checkMapping(job.headers, input.mapping, job.kind);
+  const customKeys = new Set((await importCustomFields(deps, job.kind)).map((f) => f.key));
+  const problem = checkMapping(job.headers, input.mapping, job.kind, customKeys);
   if (problem) return { ok: false, status: 422, problem };
 
   // The job keeps the mapping it will be checked with (#27); a later file with the same
@@ -298,10 +351,13 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
   if (job.kind === "enrolments") return runEnrolmentCheck(deps, ctx, job, file.rows);
   if (job.kind === "syllabus") return runSyllabusCheck(deps, ctx, job, file.rows);
   if (job.kind === "payments") return runPaymentCheck(deps, ctx, job, file.rows);
+  if (job.kind === "teachers" || job.kind === "rooms") return runPlaceCheck(deps, ctx, job, file.rows);
+  if (job.kind === "classes") return runClassCheck(deps, ctx, job, file.rows);
 
   // Values first, to know which phones and codes to look up.
   const today = dateIn(await deps.repo.tenantTimeZone(ctx.tenantId), deps.now());
-  const values = file.rows.map((r) => checkValues(r, job.mapping!, today).data);
+  const customFields = await importCustomFields(deps, job.kind);
+  const values = file.rows.map((r) => checkValues(r, job.mapping!, today, customFields).data);
   const phones = [...new Set(values.flatMap((d) => (d.parentPhone ? [d.parentPhone] : [])))];
   const codes = [...new Set(values.flatMap((d) => (d.studentCode ? [d.studentCode] : [])))];
   const existing: ExistingMatch[] = [];
@@ -309,7 +365,7 @@ export async function runImportCheck(deps: ImportDeps, ctx: PermissionContext, i
   const taken = new Set<string>();
   for (const batch of chunks(codes, 1000)) for (const c of await deps.repo.codesTaken(batch)) taken.add(c);
 
-  const checked = checkRows(file.rows, job.mapping, { today, userBranchIds: ctx.branchIds, existing, takenCodes: taken });
+  const checked = checkRows(file.rows, job.mapping, { today, userBranchIds: ctx.branchIds, existing, takenCodes: taken, customFields });
   await deps.repo.replaceRows(job, checked.map(toStoredRow));
   const summary = summarize(checked, { userBranchIds: ctx.branchIds, existingGuardianPhones: existingGuardianPhones(existing) });
   if (!(await deps.repo.setJobChecked(ctx.tenantId, job.id, summary))) return { ok: false, status: 409, reason: "notEditable" };
@@ -337,6 +393,7 @@ export function toStoredRow(r: CheckedRow): StoredRow {
     problems: r.problems,
     action: r.action,
     fillStudentId: r.fillStudentId,
+    teacherId: r.teacherId ?? null,
   };
 }
 
@@ -358,6 +415,24 @@ export type RowView = {
   /** Payment imports (#87): the day and amount (VND) of the payment; only for tuition roles (the job is theirs). */
   paidOn?: string | null;
   amountVnd?: number | null;
+  /** Teacher imports (#177): the name as written, and the teachers the row may mean (never their phone or email). */
+  teacherFullName?: string | null;
+  candidates?: TeacherCandidate[];
+  /** Room imports (#177). */
+  roomName?: string | null;
+  roomCapacity?: number | null;
+  /** The teacher a "link" row names. */
+  teacherId?: string | null;
+  /** Class imports (#177): the class's code, name and schedule text as written, the teacher as written, and the plan the save follows. */
+  classCode?: string | null;
+  className?: string | null;
+  scheduleText?: string | null;
+  startDate?: string | null;
+  classPlan?: ClassPlan | null;
+  /** The student a row places in its class. */
+  roster?: { studentCode: string; studentFullName: string; classCode: string } | null;
+  /** Staff's fixes kept on the row (first row of a class). */
+  corrections?: Record<string, unknown> | null;
   problems: Problem[];
   actions: RowAction[];
   action: RowAction | null;
@@ -376,6 +451,53 @@ export function rowView(r: StoredRow, viewerBranchIds: readonly string[], kind: 
       lessonTitle: r.data.lessonTitle ?? null,
       problems: r.problems,
       actions: result === "error" ? ["skip"] : ["create", "skip"],
+      action: r.action,
+    };
+  }
+  if (kind === "classes") {
+    return {
+      rowNumber: r.rowNumber,
+      result,
+      studentFullName: r.data.roster?.studentFullName ?? r.data.studentFullName ?? null,
+      parentPhone: r.data.parentPhone ?? null,
+      studentCode: r.data.roster?.studentCode ?? r.data.studentCode ?? null,
+      courseName: r.data.courseName ?? null,
+      teacherFullName: r.data.teacherFullName ?? null,
+      candidates: r.data.teacherCandidates ?? [],
+      roomName: r.data.roomName ?? null,
+      classCode: r.data.classCode ?? null,
+      className: r.data.className ?? null,
+      scheduleText: r.data.scheduleText ?? null,
+      startDate: r.data.startDate ?? null,
+      classPlan: r.data.classPlan ?? null,
+      roster: r.data.roster ? { studentCode: r.data.roster.studentCode, studentFullName: r.data.roster.studentFullName, classCode: r.data.roster.classCode } : null,
+      corrections: r.corrections ?? null,
+      problems: r.problems,
+      actions: classRowActions(result, r.data, r.problems),
+      action: r.action,
+    };
+  }
+  if (kind === "rooms" || kind === "teachers") {
+    const codes = new Set(r.problems.map((p) => p.code));
+    const candidates = r.data.teacherCandidates ?? [];
+    const actions: RowAction[] =
+      result === "error" || codes.has("roomExists")
+        ? ["skip"]
+        : codes.has("likelyDuplicateRow")
+          ? ["skip", "create"]
+          : kind === "teachers" && candidates.some((c) => c.isActive)
+            ? ["link", "create", "skip"]
+            : ["create", "skip"];
+    return {
+      rowNumber: r.rowNumber,
+      result,
+      studentFullName: null,
+      parentPhone: null,
+      ...(kind === "teachers"
+        ? { teacherFullName: r.data.teacherFullName ?? null, candidates, teacherId: r.teacherId ?? null }
+        : { roomName: r.data.roomName ?? null, roomCapacity: r.data.roomCapacity ? Number(r.data.roomCapacity) : null }),
+      problems: r.problems,
+      actions,
       action: r.action,
     };
   }
@@ -466,21 +588,38 @@ export async function listImportRows(
 export type RowActionResult =
   | { ok: true; summary: CheckSummary }
   | CheckFailure
-  | { ok: false; status: 422; reason: "actionNotAllowed" };
+  | { ok: false; status: 422; reason: "actionNotAllowed" | "teacherNotCandidate" | "corrections" };
 
 /** Chooses what happens to one row at commit (skip, create, or fill an existing student's empty fields). */
 export async function chooseRowAction(
   deps: ImportDeps,
   ctx: PermissionContext,
-  input: { jobId: string; rowNumber: number; action: RowAction },
+  input: { jobId: string; rowNumber: number; action: RowAction; teacherId?: string; corrections?: Record<string, unknown> },
 ): Promise<RowActionResult> {
   const found = await jobForCheck(deps, ctx, input.jobId, { editable: true });
   if (!found.ok) return found;
   if (found.job.status !== "validated") return { ok: false, status: 409, reason: "checkFirst" };
   const row = await deps.repo.getRow(ctx.tenantId, input.jobId, input.rowNumber);
   if (!row) return { ok: false, status: 404 };
-  if (!rowView(row, ctx.branchIds, found.job.kind).actions.includes(input.action)) return { ok: false, status: 422, reason: "actionNotAllowed" };
-  await deps.repo.setRowAction(ctx.tenantId, input.jobId, input.rowNumber, input.action);
+  if (found.job.kind === "classes") {
+    // Staff's fixes may change what the row can do, so the class check decides the action (class-import.ts).
+    const done = await chooseClassRow(deps, ctx, found.job, row, input);
+    if (!done.ok) return done;
+  } else if (!rowView(row, ctx.branchIds, found.job.kind).actions.includes(input.action)) return { ok: false, status: 422, reason: "actionNotAllowed" };
+  else if (found.job.kind === "teachers") {
+    // The teacher must be one of the candidates the server computed for the row (never a client-chosen id), and active.
+    if (input.action === "link") {
+      const chosen = row.data.teacherCandidates?.find((c) => c.teacherId === input.teacherId);
+      if (!chosen || !chosen.isActive) return { ok: false, status: 422, reason: "teacherNotCandidate" };
+    } else if (input.teacherId !== undefined && !row.data.teacherCandidates?.some((c) => c.teacherId === input.teacherId)) {
+      return { ok: false, status: 422, reason: "teacherNotCandidate" };
+    }
+    await deps.repo.setRowChoice(ctx.tenantId, input.jobId, input.rowNumber, { action: input.action, teacherId: input.action === "link" ? input.teacherId! : null });
+  } else {
+    if (input.action === "link" || input.teacherId !== undefined) return { ok: false, status: 422, reason: "actionNotAllowed" };
+    if (input.corrections !== undefined) return { ok: false, status: 422, reason: "corrections" };
+    await deps.repo.setRowAction(ctx.tenantId, input.jobId, input.rowNumber, input.action);
+  }
   const summary = await recomputeSummary(deps, ctx, found.job);
   if (!summary) return { ok: false, status: 409, reason: "notEditable" };
   return { ok: true, summary };
@@ -506,6 +645,14 @@ async function recomputeSummary(deps: ImportDeps, ctx: PermissionContext, job: I
       job,
       rows.map((r) => ({ result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })),
     );
+    return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
+  }
+  if (job.kind === "classes") {
+    const summary = summarizeClasses(rows.map((r) => ({ data: r.data, result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })));
+    return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
+  }
+  if (job.kind === "rooms" || job.kind === "teachers") {
+    const summary = summarizePlaces(rows.map((r) => ({ result: rowView(r, ctx.branchIds, job.kind).result, problems: r.problems, action: r.action })));
     return (await deps.repo.setJobChecked(ctx.tenantId, job.id, summary)) ? summary : null;
   }
   if (job.kind === "payments") {
@@ -546,7 +693,7 @@ export async function getImportSummary(
   return { ok: true, summary: found.job.summary, notSaved: notSavedFields(found.job.mapping, found.job.kind) };
 }
 
-export type ErrorFileResult = { ok: true; headers: string[]; rows: { cells: string[]; problems: Problem[] }[] } | CheckFailure;
+export type ErrorFileResult = { ok: true; kind: ImportKind; headers: string[]; rows: { cells: string[]; problems: Problem[] }[] } | CheckFailure;
 
 /**
  * Rows for the error file (AC8): the original columns of every error and warning row, with
@@ -566,5 +713,5 @@ export async function errorFileRows(deps: ImportDeps, ctx: PermissionContext, in
     return problems.length ? [{ cells: [String(r.rowNumber), ...r.cells], problems }] : [];
   });
   await deps.audit({ action: "import.error_file_downloaded", jobId: job.id, branchId: job.branchId, metadata: { rows: rows.length } });
-  return { ok: true, headers: job.headers, rows };
+  return { ok: true, kind: job.kind, headers: job.headers, rows };
 }

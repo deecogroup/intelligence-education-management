@@ -89,11 +89,16 @@ type Common = {
 export type IntegerSetting = Common & {
   kind: "integer";
   /** `vnd`: a whole-đồng amount entered freely within min..max (ADR 0005: integers, never floats). */
-  unit: "minutes" | "hours" | "days" | "count" | "day_of_month" | "vnd" | "percent";
+  unit: "minutes" | "hours" | "days" | "count" | "lessons" | "day_of_month" | "vnd" | "percent";
   min: number;
   max: number;
   /** null allowed: "no limit" (shown as a checkbox next to the field). */
   nullable: boolean;
+  /**
+   * Only with `nullable`: null means "not set" and is entered by leaving the field empty (no checkbox,
+   * placeholder and error text in the key's own messages), as in the #638 demo.
+   */
+  blankIsUnset?: true;
   default: number | null;
 };
 /** Minutes after local midnight, 0 to 1439; shown and entered as HH:mm in the tenant's time zone. */
@@ -807,6 +812,25 @@ export const TENANT_SETTINGS = {
     default: ["branch_manager", "accountant", "hr"],
   },
 
+  /**
+   * Owner decision of 2026-12-27 (#159, defaults row 71): besides the owner (always), who sees the
+   * known costs and the teaching margin (Business performance → Costs and margin), at their own
+   * branches. Nobody by default. Read by app_teaching_cost_months and app_message_cost_months (0177),
+   * which refuse the others (42501 teaching_margin_role); an invalid stored value reads as the
+   * default. HR, sales and teachers are never options.
+   */
+  "reports.teaching_margin_roles": {
+    kind: "role_list",
+    group: "tuition",
+    defaultsRow: 71,
+    scope: "center",
+    managerVisible: false,
+    usedBy: [159],
+    db: "sql",
+    options: ["branch_manager", "accountant"],
+    default: [],
+  },
+
   // ----- Student care ---------------------------------------------------------------------------
   /** Defaults row 22: a teacher opens attendance this many minutes before the start. */
   "attendance.opens_minutes_before": {
@@ -926,8 +950,9 @@ export const TENANT_SETTINGS = {
    * Defaults row 137 (#123 AC2, rows 11, 117): a pause of a course sold by months moves its end
    * by the pause's length (paused days are not counted). Off: the course runs on its calendar
    * dates and paused days count as used. Courses sold by sessions are not affected (nothing is
-   * used while paused). Read by TypeScript only: the planned end date and the earned-tuition and
-   * refund rules (#124, #121), which must agree.
+   * used while paused). Read by TypeScript (the planned end date and the earned-tuition and refund
+   * rules, #124, #121) and by SQL (the early-renewal end date, app_pause_extend_month_courses, 0176,
+   * #638), which must agree.
    */
   "pauses.extend_month_courses": {
     kind: "boolean",
@@ -935,8 +960,8 @@ export const TENANT_SETTINGS = {
     defaultsRow: 137,
     scope: "center",
     managerVisible: true,
-    usedBy: [123],
-    db: null,
+    usedBy: [123, 638],
+    db: "sql",
     default: true,
   },
 
@@ -1126,6 +1151,29 @@ export const TENANT_SETTINGS = {
     max: 730,
     nullable: false,
     default: 180,
+  },
+
+  // ----- Early renewal by lessons left (#638) --------------------------------------------------------
+  /**
+   * Defaults row 337: a course sold by sessions gives early renewal once this many lessons or fewer are
+   * left (app_early_renewal_sessions_left, 0176); null (empty field) = no early renewal by lessons left.
+   * In the `sales` group: the owner sets it in Center rules (audited by saveCenterRules, setting.changed),
+   * branch managers see it read-only.
+   */
+  "promotions.early_renewal_sessions_left": {
+    kind: "integer",
+    unit: "lessons",
+    group: "sales",
+    defaultsRow: 337,
+    scope: "center",
+    managerVisible: true,
+    usedBy: [638],
+    db: "sql",
+    min: 1,
+    max: 50,
+    nullable: true,
+    blankIsUnset: true,
+    default: null,
   },
 
   // ----- Heavy requests per signed-in user (#575, ADR 0021; support only, on no screen) ------------

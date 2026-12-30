@@ -118,6 +118,7 @@
         "dataExport": "Xuất dữ liệu",
         "ownerAlerts": "Cảnh báo",
         "weeklySummary": "Báo cáo tuần",
+        "studentFields": "Thông tin thêm của học viên",
         "messageApproval": "Chờ duyệt",
         "messageSettings": "Mẫu tin nhắn",
         "reportsPromotions": "Ưu đãi và giới thiệu",
@@ -365,7 +366,7 @@
     }
   },
   "import": {
-    "title": "Nhập học viên từ Excel",
+    "title": "Nhập dữ liệu từ file",
     "steps": {
       "upload": "Bước 1: Tải file lên",
       "map": "Bước 2: Ghép cột",
@@ -384,13 +385,21 @@
         "students": "Học viên và phụ huynh",
         "enrolments": "Ghi danh (khóa học đang học và đã học)",
         "syllabus": "Chương trình học của khóa học (danh sách bài học)",
-        "payments": "Lịch sử thanh toán (các khoản đã đóng)"
+        "payments": "Lịch sử thanh toán (các khoản đã đóng)",
+        "rooms": "Phòng học",
+        "teachers": "Giáo viên",
+        "classes": "Lớp học và danh sách lớp"
       },
       "kindHint": "Với ghi danh, học viên phải có sẵn trong hệ thống (nhập học viên trước) và khóa học phải có trong danh mục Khóa học.",
       "course": "Khóa học",
       "courseHint": "Các bài học trong file sẽ được nhập vào chương trình học của khóa học này. Chỉ hiện các khóa học bạn được sửa chương trình học.",
       "noCourses": "Bạn chưa được sửa chương trình học của khóa học nào nên chưa thể nhập chương trình học.",
-      "paymentsHint": "Học viên và ghi danh phải có sẵn trong hệ thống (nhập học viên và ghi danh trước). Mỗi dòng trong file là một khoản thanh toán và được cộng vào số tiền đã đóng của ghi danh. Chỉ người có quyền ghi nhận thanh toán mới nhập được."
+      "paymentsHint": "Học viên và ghi danh phải có sẵn trong hệ thống (nhập học viên và ghi danh trước). Mỗi dòng trong file là một khoản thanh toán và được cộng vào số tiền đã đóng của ghi danh. Chỉ người có quyền ghi nhận thanh toán mới nhập được.",
+      "scheduleHint": "Thứ tự nên nhập cho trung tâm mới: học viên, ghi danh, phòng học, giáo viên, rồi lớp học. Lớp học cần có sẵn khóa học, giáo viên, phòng học và ghi danh đang học của học viên.",
+      "teachersOnlyNote": "Bạn là nhân sự: bạn chỉ nhập được file giáo viên.",
+      "roomsHint": "Mỗi dòng là một phòng học. Phòng đã có cùng tên ở chi nhánh được giữ nguyên.",
+      "teachersHint": "Mỗi dòng là một giáo viên. Hệ thống so khớp với giáo viên đã có (kể cả ở chi nhánh khác) theo số điện thoại, email và họ tên; dòng nào chưa chắc thì bạn chọn cách xử lý ở bước kiểm tra.",
+      "classesHint": "Mỗi dòng là một lớp, hoặc một lớp và một học viên (các dòng cùng mã lớp thuộc cùng một lớp). Lịch học ghi như “T2, T4 18:00-19:30”; lịch không đọc được thì bạn nhập lại ở bước kiểm tra."
     },
     "errors": {
       "forbidden": "Bạn không có quyền nhập dữ liệu cho chi nhánh này.",
@@ -418,7 +427,14 @@
       "startOver": "Tải file khác",
       "saveAndCheck": "Lưu và kiểm tra dữ liệu",
       "studentKeyHint": "Để tìm học viên, cần ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh.",
-      "paymentHint": "Mỗi khoản thanh toán được gắn với ghi danh theo học viên và khóa học. Nếu một học viên có hai ghi danh cùng khóa học, hãy ghép thêm cột Ngày bắt đầu khóa học (ghi danh)."
+      "paymentHint": "Mỗi khoản thanh toán được gắn với ghi danh theo học viên và khóa học. Nếu một học viên có hai ghi danh cùng khóa học, hãy ghép thêm cột Ngày bắt đầu khóa học (ghi danh).",
+      "teacherHint": "Họ và tên giáo viên là bắt buộc. Số điện thoại và email dùng để nhận ra giáo viên đã có ở chi nhánh khác; chỉ người nhập file giáo viên được so khớp theo hai trường này.",
+      "classHint": "Mỗi lớp cần mã lớp, khóa học, ngày bắt đầu và lịch học hằng tuần. Muốn xếp học viên vào lớp, ghép thêm Mã học viên (hoặc Họ và tên học viên và Số điện thoại phụ huynh).",
+      "groupBuiltin": "Thông tin học viên",
+      "groupCustom": "Thông tin thêm",
+      "customTag": "Thông tin thêm",
+      "listMatchHint": "Giá trị trong cột phải trùng tên một lựa chọn của danh sách. Giá trị khác sẽ để trống.",
+      "customIntro": "Thông tin thêm của trung tâm nằm trong nhóm riêng của danh sách."
     },
     "fields": {
       "studentCode": "Mã học viên",
@@ -454,7 +470,22 @@
       "amountVnd": "Số tiền đã đóng",
       "method": "Hình thức thanh toán",
       "receiptNumber": "Số phiếu thu trong file",
-      "note": "Ghi chú"
+      "note": "Ghi chú",
+      "teacherFullName": "Họ và tên giáo viên",
+      "teacherPhone": "Số điện thoại giáo viên",
+      "teacherEmail": "Email giáo viên",
+      "teacherDisplayName": "Tên hiển thị",
+      "teacherLevels": "Trình độ giảng dạy",
+      "employmentType": "Toàn thời gian / bán thời gian",
+      "roomName": "Tên phòng học",
+      "roomCapacity": "Sức chứa phòng",
+      "equipmentNote": "Thiết bị trong phòng",
+      "classCode": "Mã lớp",
+      "className": "Tên lớp",
+      "scheduleText": "Lịch học hằng tuần",
+      "maxStudents": "Sĩ số tối đa",
+      "minStudents": "Sĩ số tối thiểu",
+      "sessionsHeld": "Số buổi đã học"
     },
     "check": {
       "intro": "Hệ thống đã kiểm tra từng dòng trước khi nhập. Chưa có dữ liệu nào được lưu.",
@@ -485,7 +516,15 @@
         "paymentsTotal": "Tổng số tiền",
         "paymentsEnrolments": "Ghi danh có thanh toán mới",
         "paymentsUnknownMethod": "Chưa rõ hình thức (lưu là “Khác”)",
-        "paymentsOverpaid": "Khoản đóng vượt học phí áp dụng"
+        "paymentsOverpaid": "Khoản đóng vượt học phí áp dụng",
+        "teachersToCreate": "Giáo viên sẽ tạo mới",
+        "teachersToLink": "Giáo viên đã có, sẽ gắn vào chi nhánh",
+        "roomsToCreate": "Phòng học sẽ tạo mới",
+        "classesToCreate": "Lớp sẽ tạo mới",
+        "classesExisting": "Lớp đã có, chỉ thêm học viên",
+        "classesPlacements": "Học viên sẽ xếp lớp",
+        "classesLater": "Lớp xếp lịch sau",
+        "classesLessons": "Buổi học sẽ tạo"
       },
       "result": {
         "ready": "Sẵn sàng",
@@ -511,14 +550,19 @@
         "course": "Khóa học",
         "lessonNumber": "Số bài",
         "lessonTitle": "Tên bài",
-        "payment": "Thanh toán"
+        "payment": "Thanh toán",
+        "teacher": "Giáo viên",
+        "room": "Phòng học",
+        "capacity": "Sức chứa",
+        "equipment": "Thiết bị"
       },
       "action": {
         "label": "Xử lý dòng {row}",
         "create": "Tạo mới",
         "skip": "Bỏ qua",
         "fill": "Bổ sung ô trống cho hồ sơ đã có",
-        "none": "Cần sửa file hoặc bỏ qua"
+        "none": "Cần sửa file hoặc bỏ qua",
+        "link": "Gắn giáo viên đã có vào chi nhánh"
       },
       "downloadErrors": "Tải file lỗi (.xlsx)",
       "commit": "Nhập vào hệ thống",
@@ -532,6 +576,8 @@
         "required": "Thiếu {field}.",
         "invalidDate": "{field} không đọc được, sẽ để trống.",
         "futureDate": "{field} là ngày trong tương lai, sẽ để trống.",
+        "customFieldInvalid": "{field} có giá trị không hợp lệ, sẽ để trống.",
+        "customFieldRequired": "{field} là trường bắt buộc nhưng ô này để trống. Học viên vẫn được nhập, trường này để trống.",
         "dateMonthFirst": "{field} có vẻ được ghi theo thứ tự tháng/ngày/năm. Vui lòng kiểm tra lại.",
         "invalidPhone": "{field} không phải số điện thoại Việt Nam hợp lệ.",
         "invalidEmail": "{field} không hợp lệ, sẽ để trống.",
@@ -574,10 +620,137 @@
         "receiptNumberUsed": "Số phiếu thu “{value}” đã được dùng cho một khoản khác tại chi nhánh này.",
         "invalidPaymentDate": "Không đọc được {field}. Vui lòng ghi theo dd/MM/yyyy.",
         "futurePaymentDate": "{field} là ngày chưa đến. Vui lòng kiểm tra lại.",
-        "paymentDateTooOld": "{field} quá cũ (trước năm 2000). Vui lòng kiểm tra lại năm."
+        "paymentDateTooOld": "{field} quá cũ (trước năm 2000). Vui lòng kiểm tra lại năm.",
+        "invalidCapacity": "{field} phải là số nguyên từ 1 đến 500.",
+        "roomExists": "Phòng học “{value}” đã có ở chi nhánh này nên không thay đổi; dòng này được bỏ qua.",
+        "unknownEmploymentType": "Không nhận ra {field}, sẽ để trống.",
+        "teacherNoContact": "Dòng này không có số điện thoại và email, nên chỉ so khớp theo họ và tên.",
+        "possibleTeacher": "Có thể là giáo viên đã có trong trung tâm. Hãy chọn giáo viên đó, tạo giáo viên mới hoặc bỏ qua dòng.",
+        "scheduleUnreadable": "Không đọc được lịch học: {reason, select, empty {ô lịch học trống} noDay {không thấy ngày học (ví dụ T2, T4)} noTime {không thấy giờ học (ví dụ 18:00-19:30)} noEndTime {thiếu giờ kết thúc} dayRange {cách ghi như “T2-T4” hay “T2 đến T6” chưa rõ là từng ngày hay cả khoảng ngày} leftover {còn chữ không hiểu được trong ô lịch} invalidSlots {giờ học không hợp lệ hoặc hai buổi trùng giờ nhau} tooMany {có quá 14 buổi trong tuần} other {không hiểu được cách ghi}}.",
+        "courseUnknown": "Khóa học “{value}” không dùng được: chưa có trong danh mục, đã ngừng mở, hoặc chưa khai báo số buổi hay số tháng.",
+        "teacherUnknown": "Không tìm thấy giáo viên của lớp (“{value}”) đang dạy ở chi nhánh này. Nhập giáo viên trước, hoặc chọn “Xếp lịch sau”.",
+        "teacherAmbiguous": "Có nhiều giáo viên có thể khớp với “{value}”, hoặc chưa chắc là cùng một người. Hãy chọn giáo viên của lớp.",
+        "roomUnknown": "Không tìm thấy phòng học “{value}” ở chi nhánh này. Nhập phòng học trước, hoặc chọn “Xếp lịch sau”.",
+        "classFieldsDiffer": "{field} khác với dòng {row} của cùng lớp. Mỗi lớp chỉ có một giá trị.",
+        "classFinished": "Số buổi đã học đã bằng hoặc vượt số buổi của khóa học, nên không còn buổi nào để xếp. Vui lòng bỏ qua lớp này.",
+        "classExists": "Lớp “{value}” đã có ở chi nhánh này nên không thay đổi; chỉ thêm học viên vào lớp.",
+        "invalidNumber": "{field} chưa hợp lệ. Ghi số nguyên; sĩ số tối thiểu không lớn hơn sĩ số tối đa.",
+        "roomClash": "Phòng học đã có lớp khác vào giờ này{row, plural, =0 {} other { (lớp ở dòng #)}}. Không nhập được lớp này cho đến khi đổi phòng, xếp lịch sau hoặc bỏ qua lớp.",
+        "studentUnknown": "Không tìm thấy học viên này ở chi nhánh (theo mã học viên, hoặc họ tên và số điện thoại phụ huynh). Vui lòng nhập học viên và ghi danh trước.",
+        "noActiveEnrolment": "Học viên {code} chưa có ghi danh đang học khóa học của lớp này. Vui lòng nhập ghi danh trước.",
+        "onWaitingList": "Học viên {code} đang trong danh sách chờ của lớp này. Hãy xếp vào lớp từ danh sách chờ, không nhập từ file.",
+        "overRoomCapacity": "Số học viên vượt sức chứa của phòng học (học viên {code}). Không nhập được: bỏ qua dòng này hoặc đổi phòng.",
+        "teacherClash": "Giáo viên trùng lịch với một lớp khác{row, plural, =0 {} other { (lớp ở dòng #)}}. Chỉ vai trò được phép xếp lớp trùng (cài đặt của trung tâm) mới nhập tiếp được, kèm lý do ở bước xác nhận.",
+        "studentClash": "Học viên {code} trùng lịch học với lớp khác{row, plural, =0 {} other { (lớp ở dòng #)}}. Chỉ vai trò được phép xếp lớp trùng (cài đặt của trung tâm) mới nhập tiếp được, kèm lý do ở bước xác nhận.",
+        "overClassMax": "Lớp vượt sĩ số tối đa khi thêm học viên {code}. Chỉ chủ trung tâm hoặc quản lý chi nhánh nhập tiếp được, kèm lý do ở bước xác nhận.",
+        "classNotCreated": "Lớp của dòng này không nhập được (xem dòng đầu của lớp) nên học viên chưa xếp được.",
+        "invalidSchedule": "Lịch học có quá nhiều buổi hoặc buổi không hợp lệ. Vui lòng nhập lại các buổi trong tuần.",
+        "classClosed": "Lớp “{value}” đã kết thúc hoặc đã đóng nên không nhận thêm học viên.",
+        "teacherUnavailable": "Giáo viên không rảnh vào một số buổi của lớp (ngoài giờ rảnh hoặc nghỉ). Có thể xem lại ở màn hình Lớp học sau khi nhập.",
+        "closedDay": "Có buổi rơi vào ngày nghỉ của trung tâm: các buổi này được bỏ qua và lùi về cuối."
       },
       "commitReady": "Kiểm tra xong. Bấm “Nhập vào hệ thống” để xem lại lần cuối trước khi lưu.",
-      "nothingToImport": "Không có dòng nào để nhập: mọi dòng đều đang bỏ qua."
+      "nothingToImport": "Không có dòng nào để nhập: mọi dòng đều đang bỏ qua.",
+      "teachers": {
+        "pending": "Còn {count, plural, other {# dòng}} chờ bạn xử lý. Với dòng có thể là giáo viên đã có, chọn giáo viên đó, tạo giáo viên mới hoặc bỏ qua dòng.",
+        "possible": "Có thể là giáo viên đã có",
+        "ready": "Sẵn sàng",
+        "linkDefault": "Sẽ gắn giáo viên đã có vào chi nhánh này (cùng họ tên và số điện thoại hoặc email). Chỉ bổ sung số điện thoại hoặc email còn trống, không sửa thông tin đang có.",
+        "newTeacher": "Sẽ tạo giáo viên mới.",
+        "candidate": "Giáo viên đã có",
+        "branches": "Chi nhánh",
+        "why": "Trùng",
+        "matchPhone": "số điện thoại",
+        "matchEmail": "email",
+        "matchName": "họ và tên",
+        "inactive": "đã ngừng dạy, cần bật lại hồ sơ trước khi gắn",
+        "choose": "Chọn cách xử lý",
+        "choiceLink": "{name}, {branches}",
+        "choiceNew": "Tạo giáo viên mới",
+        "choiceSkip": "Bỏ qua dòng",
+        "choicePick": "Chọn cách xử lý",
+        "contactNever": "Số điện thoại và email của giáo viên đã có không hiện ở đây."
+      },
+      "classes": {
+        "inFile": "Trong file",
+        "course": "Khóa học",
+        "teacher": "Giáo viên",
+        "room": "Phòng học",
+        "startDate": "Ngày bắt đầu",
+        "maxStudents": "Sĩ số tối đa: {count}",
+        "priorSessions": "Số buổi đã học trước khi nhập: {count}",
+        "schedule": "Lịch học hằng tuần",
+        "scheduleRead": "Hệ thống đọc được",
+        "scheduleStaff": "Lịch bạn đã nhập",
+        "slot": "{day} {start}–{end}",
+        "notSet": "—",
+        "laterTag": "Xếp lịch sau: lớp và lịch hằng tuần được tạo, chưa tạo buổi học.",
+        "laterHint": "Lớp và lịch hằng tuần được tạo, chưa tạo buổi học. Mở lớp sau ở màn hình Lớp học.",
+        "unreadable": "Không đọc được lịch học",
+        "unreadableWhy": "Hệ thống không tự đoán lịch học. Hãy nhập các buổi trong tuần, hoặc bỏ qua lớp này, hoặc sửa file rồi tải lại.",
+        "typeSlots": "Nhập các buổi trong tuần",
+        "editSlots": "Sửa lịch học",
+        "weekday": "Thứ",
+        "start": "Bắt đầu",
+        "end": "Kết thúc",
+        "startHint": "Giờ:phút, ví dụ 18:00",
+        "addSlot": "Thêm buổi",
+        "removeSlot": "Bỏ buổi {n}",
+        "applySlots": "Dùng lịch này",
+        "slotInvalid": "Nhập giờ dạng 18:00 và giờ bắt đầu phải trước giờ kết thúc.",
+        "skipClass": "Bỏ qua lớp này",
+        "later": "Xếp lịch sau",
+        "notLater": "Không xếp lịch sau",
+        "teacherPick": "Chọn giáo viên của lớp",
+        "teacherPickHint": "Số điện thoại và email của giáo viên đã có không hiện ở đây.",
+        "teacherChoose": "Chọn giáo viên",
+        "student": "Học viên {code} {name}",
+        "studentIn": "Xếp vào lớp {code}",
+        "recheckTitle": "Bạn vừa bỏ qua một lớp. Cảnh báo trùng lịch giữa các lớp trong file chưa được tính lại.",
+        "recheckHint": "Bấm “Kiểm tra lại” để cập nhật trước khi nhập.",
+        "recheck": "Kiểm tra lại",
+        "pending": "Còn {count, plural, other {# dòng}} chờ bạn chọn hoặc cần sửa. Hãy sửa lịch học, chọn giáo viên, bỏ qua lớp hoặc chọn nhập tiếp cho các dòng này."
+      },
+      "weekdayShort": {
+        "1": "Hai",
+        "2": "Ba",
+        "3": "Tư",
+        "4": "Năm",
+        "5": "Sáu",
+        "6": "Bảy",
+        "7": "Chủ nhật"
+      },
+      "weekday": {
+        "1": "Thứ Hai",
+        "2": "Thứ Ba",
+        "3": "Thứ Tư",
+        "4": "Thứ Năm",
+        "5": "Thứ Sáu",
+        "6": "Thứ Bảy",
+        "7": "Chủ nhật"
+      },
+      "classAction": {
+        "create": "Nhập",
+        "skip": "Bỏ qua",
+        "none": "Chọn nhập tiếp hoặc bỏ qua"
+      },
+      "roomAction": {
+        "create": "Tạo mới",
+        "skip": "Bỏ qua",
+        "none": "Chọn cách xử lý"
+      },
+      "problemsByKind": {
+        "teachers": {
+          "likelyDuplicateRow": "Trùng với giáo viên ở dòng {row} của file (cùng họ tên và số điện thoại hoặc email); dòng này được bỏ qua."
+        },
+        "rooms": {
+          "likelyDuplicateRow": "Trùng tên phòng với dòng {row} của file; dòng này được bỏ qua."
+        },
+        "classes": {
+          "likelyDuplicateRow": "Học viên {code} đã có trong lớp này hoặc đã có ở dòng khác của file; dòng này được bỏ qua.",
+          "enrolmentAmbiguous": "Học viên {code} có nhiều ghi danh đang học khóa học của lớp này. Vui lòng kiểm tra lại ghi danh của học viên trước khi nhập."
+        }
+      }
     },
     "commit": {
       "intro": "Hệ thống sẽ lưu cùng lúc các học viên, phụ huynh và liên kết anh chị em dưới đây vào {branch}. Nếu có lỗi khi lưu, sẽ không có dữ liệu nào được lưu.",
@@ -609,7 +782,44 @@
       "willCreatePayments": "{count, plural, other {# khoản thanh toán}} cho {enrolments, plural, other {# ghi danh}}, tổng {total}",
       "willUnknownMethod": "{count, plural, other {# khoản}} chưa rõ hình thức thanh toán, sẽ lưu là “Khác”",
       "willOverpaid": "{count, plural, other {# khoản}} làm số đã đóng vượt học phí áp dụng (phần vượt được giữ lại)",
-      "paymentNote": "Khoản thanh toán nhập từ file không có phiếu thu của hệ thống; số phiếu thu trong file (nếu có) được giữ để tra cứu. Các khoản này không tính hoa hồng. Có thể hoàn tác trong mục Lịch sử nhập nếu chưa có khoản nào bị hủy hoặc sửa."
+      "paymentNote": "Khoản thanh toán nhập từ file không có phiếu thu của hệ thống; số phiếu thu trong file (nếu có) được giữ để tra cứu. Các khoản này không tính hoa hồng. Có thể hoàn tác trong mục Lịch sử nhập nếu chưa có khoản nào bị hủy hoặc sửa.",
+      "introTeachers": "Hệ thống sẽ lưu cùng lúc các giáo viên dưới đây vào {branch}. Nếu có lỗi khi lưu, sẽ không có dữ liệu nào được lưu.",
+      "willCreateTeachers": "{count, plural, other {# giáo viên mới}}",
+      "willLinkTeachers": "{count, plural, other {# giáo viên đã có được gắn thêm chi nhánh này}}",
+      "teacherNote": "Giáo viên đã có chỉ được gắn thêm chi nhánh, và chỉ được bổ sung số điện thoại hoặc email còn trống; thông tin đang có không bị sửa. Giáo viên mới chưa có đơn giá dạy: chủ trung tâm hoặc quản lý nhập sau.",
+      "introRooms": "Hệ thống sẽ lưu cùng lúc các phòng học dưới đây vào {branch}. Nếu có lỗi khi lưu, sẽ không có dữ liệu nào được lưu.",
+      "willCreateRooms": "{count, plural, other {# phòng học mới}}",
+      "roomNote": "Phòng học đã có cùng tên ở chi nhánh được giữ nguyên.",
+      "introClasses": "Hệ thống sẽ lưu cùng lúc các lớp học và danh sách lớp dưới đây vào {branch}. Nếu có lỗi khi lưu, sẽ không có dữ liệu nào được lưu.",
+      "willCreateClasses": "{count, plural, other {# lớp mới}}",
+      "willExistingClasses": "{count, plural, other {# lớp đã có, chỉ thêm học viên}}",
+      "willPlace": "{count, plural, other {# học viên}} được xếp lớp",
+      "willLater": "{count, plural, other {# lớp}} xếp lịch sau (chưa tạo buổi học)",
+      "willLessons": "Khoảng {count, plural, other {# buổi học}} sẽ được tạo",
+      "classRunning": "Lớp đang chạy (khai giảng trước hôm nay): chỉ tạo các buổi từ hôm nay trở đi. Số buổi đã học (lấy từ file, hoặc tính theo lịch trừ ngày nghỉ) được giữ để đánh số và gắn bài học tiếp theo. Buổi đã qua, điểm danh và lương của các buổi đó không được tạo.",
+      "classJoin": "Học viên vào lớp từ buổi đầu tiên được xếp, không lùi về trước.",
+      "classNote": "Lớp hoặc phòng đã có cùng mã hoặc tên ở chi nhánh không bị thay đổi; dòng của lớp đã có chỉ thêm học viên.",
+      "classLessonsNote": "Số buổi học là ước tính; hệ thống tính lại khi lưu.",
+      "reasonTitle": "Lý do vẫn nhập",
+      "clashReason": "Lý do vẫn nhập các lớp trùng giáo viên hoặc học viên",
+      "clashReasonHint": "Một lý do cho cả file. {count, plural, other {# dòng}} bị trùng lịch.",
+      "capacityReason": "Lý do vẫn nhập các lớp vượt sĩ số tối đa",
+      "capacityReasonHint": "Một lý do cho cả file. {count, plural, other {# dòng}} vượt sĩ số tối đa; chỉ chủ trung tâm hoặc quản lý chi nhánh được nhập.",
+      "chooseReason": "Chọn lý do",
+      "reasonRequired": "Vui lòng chọn lý do trước khi nhập.",
+      "overrideForbidden": "Vai trò của bạn không được nhập các lớp trùng lịch hoặc vượt sĩ số. Hãy bỏ qua các lớp đó ở bước kiểm tra, hoặc nhờ chủ trung tâm hoặc quản lý chi nhánh nhập.",
+      "clashReasons": {
+        "teacher_agreed": "Giáo viên đồng ý",
+        "family_agreed": "Phụ huynh đồng ý",
+        "temporary_arrangement": "Sắp xếp tạm thời",
+        "manager_decision": "Quyết định của quản lý",
+        "other": "Lý do khác"
+      },
+      "capacityReasons": {
+        "family_request": "Theo yêu cầu của gia đình",
+        "manager_decision": "Quyết định của quản lý",
+        "other": "Lý do khác"
+      }
     },
     "result": {
       "done": "Đã nhập xong. Các học viên dưới đây đã được lưu vào {branch}.",
@@ -645,7 +855,20 @@
       "lessonsRemoved": "Bài học cũ đã xóa",
       "openSyllabus": "Mở chương trình học",
       "donePayments": "Đã nhập xong. Các khoản thanh toán dưới đây đã được lưu vào {branch}.",
-      "paymentsCreated": "Khoản thanh toán đã tạo"
+      "paymentsCreated": "Khoản thanh toán đã tạo",
+      "doneTeachers": "Đã nhập xong. Các giáo viên đã được lưu vào {branch}.",
+      "doneRooms": "Đã nhập xong. Các phòng học đã được lưu vào {branch}.",
+      "doneClasses": "Đã nhập xong. Các lớp học và danh sách lớp đã được lưu vào {branch}.",
+      "profilesCreated": "Giáo viên đã tạo",
+      "matchedCount": "Giáo viên đã có, được gắn vào chi nhánh",
+      "roomsCreated": "Phòng học đã tạo",
+      "classesCreated": "Lớp đã tạo",
+      "lessonsPlanned": "Buổi học đã tạo",
+      "placedCount": "Học viên đã xếp lớp",
+      "openTeachers": "Mở danh sách giáo viên",
+      "openRooms": "Mở danh sách phòng học",
+      "openClasses": "Mở danh sách lớp học",
+      "undoHint": "Có thể hoàn tác cả file trong mục Lịch sử nhập bên dưới, khi chưa có dữ liệu nào được dùng."
     },
     "history": {
       "title": "Lịch sử nhập",
@@ -663,13 +886,19 @@
         "students": "Học viên",
         "enrolments": "Ghi danh",
         "syllabus": "Chương trình học",
-        "payments": "Thanh toán"
+        "payments": "Thanh toán",
+        "rooms": "Phòng học",
+        "teachers": "Giáo viên",
+        "classes": "Lớp học"
       },
       "createdCount": {
         "students": "{count, plural, other {# học viên}}",
         "enrolments": "{count, plural, other {# ghi danh}}",
         "syllabus": "{count, plural, other {# bài học}}",
-        "payments": "{count, plural, other {# khoản thanh toán}}"
+        "payments": "{count, plural, other {# khoản thanh toán}}",
+        "rooms": "{count, plural, other {# phòng học}}",
+        "teachers": "{count, plural, other {# giáo viên}}",
+        "classes": "{count, plural, other {# lớp học}}"
       },
       "status": {
         "committed": "Đã nhập",
@@ -690,14 +919,22 @@
           "students": "Hệ thống sẽ xóa {count, plural, other {# học viên}} do lần nhập này tạo ra, cùng các phụ huynh mới và liên kết anh chị em; các ô đã bổ sung cho hồ sơ có sẵn sẽ được để trống lại. Phụ huynh đã có từ trước được giữ nguyên. Không thể khôi phục sau khi hoàn tác.",
           "enrolments": "Hệ thống sẽ xóa {count, plural, other {# ghi danh}} do lần nhập này tạo ra, cùng học phí áp dụng của các ghi danh đó; học viên được trả lại trạng thái trước khi nhập. Không thể khôi phục sau khi hoàn tác.",
           "syllabus": "Hệ thống sẽ xóa {count, plural, other {# bài học}} do lần nhập này tạo ra; nếu lần nhập đã thay thế chương trình học, các bài học cũ được khôi phục. Không thể khôi phục sau khi hoàn tác.",
-          "payments": "Hệ thống sẽ xóa {count, plural, other {# khoản thanh toán}} do lần nhập này tạo ra; số đã đóng của các ghi danh được tính lại. Không thể khôi phục sau khi hoàn tác."
+          "payments": "Hệ thống sẽ xóa {count, plural, other {# khoản thanh toán}} do lần nhập này tạo ra; số đã đóng của các ghi danh được tính lại. Không thể khôi phục sau khi hoàn tác.",
+          "rooms": "Hệ thống sẽ xóa {count, plural, other {# phòng học}} do lần nhập này tạo ra. Phòng học đã có từ trước được giữ nguyên. Không thể khôi phục sau khi hoàn tác.",
+          "teachers": "Hệ thống sẽ xóa {count, plural, other {# giáo viên}} do lần nhập này tạo ra. Với giáo viên đã có được gắn thêm chi nhánh, chi nhánh và số điện thoại hoặc email do lần nhập bổ sung sẽ được gỡ lại. Không thể khôi phục sau khi hoàn tác.",
+          "classes": "Hệ thống sẽ xóa {count, plural, other {# lớp học}} do lần nhập này tạo ra, cùng lịch học hằng tuần, các buổi học đã tạo và danh sách lớp. Học viên được xếp vào lớp đã có từ trước được gỡ khỏi lớp. Không thể khôi phục sau khi hoàn tác."
         },
         "undo": "Hoàn tác lần nhập",
         "undoing": "Đang hoàn tác…",
         "close": "Đóng",
         "usedLesson": "Bài học do lần nhập tạo: {reason}",
         "usedSyllabus": "Chương trình học của khóa học: {reason}",
-        "usedCourse": "Khóa học: {reason}"
+        "usedCourse": "Khóa học: {reason}",
+        "usedTeacher": "Giáo viên {name}: {reason}",
+        "usedRoom": "Phòng học {name}: {reason}",
+        "usedClass": "Lớp {name}: {reason}",
+        "usedJob": "Lần nhập này: {reason}",
+        "usedPlace": "Học viên đã xếp lớp do lần nhập tạo: {reason}"
       },
       "reasons": {
         "class": "đã được xếp lớp",
@@ -713,7 +950,30 @@
         "waiting_list": "đã có trong danh sách chờ của một lớp",
         "payment": "ghi danh đã có khoản thanh toán",
         "voided": "khoản thanh toán đã bị hủy hoặc sửa",
-        "renewal": "đã có trong danh sách gia hạn"
+        "renewal": "đã có trong danh sách gia hạn",
+        "other_branch": "đã được gắn thêm chi nhánh khác",
+        "booking": "đã được đặt phòng",
+        "availability": "đã khai báo lịch rảnh",
+        "pay": "đã có đơn giá dạy hoặc bảng lương",
+        "leave": "đã có đơn xin nghỉ",
+        "schedule_changed": "lịch học đã được đổi sau khi nhập",
+        "absence": "đã có đơn báo vắng",
+        "student_added": "đã có học viên được thêm vào lớp sau khi nhập",
+        "assessment": "đã có bài kiểm tra của lớp",
+        "next_level": "đã có đề xuất lớp tiếp theo"
+      },
+      "reasonsByKind": {
+        "teacher": {
+          "class": "đã được xếp dạy một lớp khác",
+          "taught": "đã dạy buổi học"
+        },
+        "room": {
+          "class": "đã được xếp cho một lớp khác"
+        },
+        "class": {
+          "class": "đã được xếp lớp",
+          "taught": "đã có buổi học được dạy"
+        }
       }
     }
   },
@@ -761,6 +1021,9 @@
       "blocking": "Vẫn còn dòng lỗi chưa xử lý. Vui lòng sửa file hoặc chọn “Bỏ qua”.",
       "nothing_to_import": "Không có dòng nào để nhập: mọi dòng đều đang bỏ qua. Vui lòng chọn cách xử lý khác cho các dòng cần nhập.",
       "action_not_allowed": "Cách xử lý này không dùng được cho dòng đã chọn. Vui lòng tải lại trang rồi chọn lại.",
+      "teacher_not_candidate": "Giáo viên này không nằm trong các giáo viên có thể trùng với dòng đã chọn. Vui lòng tải lại trang rồi chọn lại.",
+      "corrections_invalid": "Lịch học đã sửa chưa hợp lệ. Vui lòng kiểm tra lại các buổi trong tuần.",
+      "reason_required": "Có lớp trùng lịch hoặc vượt sĩ số. Vui lòng chọn lý do trước khi nhập.",
       "commit_failed": "Chưa nhập được dữ liệu và chưa có gì được lưu. Vui lòng tải file lên lại để thử lần nữa.",
       "length_required": "File chưa được tải lên đầy đủ. Vui lòng kiểm tra mạng rồi tải file lên lại.",
       "missing_student_key": "Để tìm học viên, vui lòng ghép cột Mã học viên, hoặc cả Họ và tên học viên và Số điện thoại phụ huynh.",
@@ -783,6 +1046,14 @@
       "in_progress": "Đang có một bản xuất dữ liệu được tạo. Vui lòng chờ bản này hoàn tất rồi yêu cầu lại.",
       "not_ready": "Bản xuất dữ liệu này chưa sẵn sàng để tải về. Vui lòng thử lại sau.",
       "expired": "Bản xuất dữ liệu này đã hết hạn tải về. Vui lòng yêu cầu xuất dữ liệu mới."
+    },
+    "student_fields": {
+      "label_taken": "Đã có trường đang dùng với tên này. Vui lòng chọn tên khác.",
+      "limit_reached": "Mỗi trung tâm chỉ có tối đa 20 trường thông tin thêm đang dùng. Vui lòng gỡ một trường trước khi thêm trường mới.",
+      "options_required": "Trường dạng danh sách cần ít nhất một lựa chọn.",
+      "option_duplicate": "Hai lựa chọn không được trùng tên. Vui lòng sửa lại.",
+      "invalid_number": "Vui lòng nhập một số hợp lệ (tối đa 12 chữ số, 4 chữ số thập phân).",
+      "invalid_option": "Lựa chọn này không còn dùng được. Vui lòng chọn lại."
     },
     "rooms": {
       "name_taken": "Chi nhánh đã có phòng học với tên này. Vui lòng chọn tên khác.",
@@ -1870,7 +2141,9 @@
       "comingSoon": "Phần này sẽ có trong các bản cập nhật tới.",
       "edit": "Sửa hồ sơ",
       "enrol": "Ghi danh",
-      "paused": "Bảo lưu {range}"
+      "paused": "Bảo lưu {range}",
+      "extra": "Thông tin thêm",
+      "extraEdit": "Sửa"
     },
     "add": "Thêm học viên",
     "form": {
@@ -1904,7 +2177,11 @@
       "save": "Lưu",
       "saving": "Đang lưu…",
       "cancel": "Hủy",
-      "saved": "Đã lưu."
+      "saved": "Đã lưu.",
+      "extraSection": "Thông tin thêm",
+      "extraHint": "Các trường riêng của trung tâm. Trường có dấu * là bắt buộc.",
+      "extraChoose": "Chọn một lựa chọn",
+      "requiredMark": "bắt buộc"
     },
     "guardians": {
       "title": "Phụ huynh",
@@ -2155,7 +2432,11 @@
       "save": "Lưu",
       "saving": "Đang lưu…",
       "cancel": "Hủy",
-      "saved": "Đã lưu hồ sơ giáo viên."
+      "saved": "Đã lưu hồ sơ giáo viên.",
+      "phone": "Số điện thoại (không bắt buộc)",
+      "phoneHint": "Dùng để nhận ra giáo viên khi nhập file ở chi nhánh khác. Chỉ chủ trung tâm, nhân sự và quản lý chi nhánh của giáo viên thấy.",
+      "email": "Email (không bắt buộc)",
+      "emailHint": "Email liên hệ của giáo viên, không dùng để đăng nhập. Chỉ chủ trung tâm, nhân sự và quản lý chi nhánh của giáo viên thấy."
     },
     "readOnly": "Chỉ chi nhánh chính của giáo viên sửa được hồ sơ này.",
     "notSet": "—",
@@ -3068,7 +3349,11 @@
       "manager_decision": "Quản lý quyết định",
       "other": "Lý do khác"
     },
-    "reportLink": "Báo cáo buổi học"
+    "reportLink": "Báo cáo buổi học",
+    "extra": {
+      "label": "Thông tin thêm",
+      "none": "Chưa có"
+    }
   },
   "lessonReport": {
     "title": "Báo cáo buổi học",
@@ -3745,6 +4030,8 @@
     "storedInvalid": "Giá trị đã lưu không dùng được nên hệ thống đang dùng giá trị mặc định. Vui lòng nhập lại.",
     "currentDefault": "Mặc định: {value}",
     "noLimit": "Không giới hạn",
+    "notSet": "Chưa đặt",
+    "rangeWhole": "Số nguyên từ {min} đến {max}",
     "on": "Bật",
     "off": "Tắt",
     "useDefault": "Dùng mặc định",
@@ -3764,7 +4051,8 @@
       "hours": "giờ",
       "day_of_month": "ngày",
       "vnd": "₫",
-      "percent": "%"
+      "percent": "%",
+      "lessons": "buổi"
     },
     "days": {
       "limit": "Tối đa {maxItems} mốc, mỗi mốc từ {min} đến {max} ngày.",
@@ -3939,6 +4227,12 @@
         "help": "Báo cáo Lương và hoa hồng có phần Theo giáo viên, cho thấy lương của từng giáo viên. Chủ trung tâm luôn xem được. Chọn thêm những vai trò được xem phần này ở chi nhánh của mình. Mỗi lần xem được ghi vào nhật ký thao tác."
       }
     },
+    "reports": {
+      "teaching_margin_roles": {
+        "label": "Ai xem chi phí và lãi gộp giảng dạy",
+        "help": "Chủ trung tâm luôn xem được trang Chi phí và lãi gộp, nơi có lương giáo viên, hoa hồng, chi phí tin nhắn và lãi gộp giảng dạy. Chọn thêm vai trò được xem trang này ở chi nhánh của mình. Vai trò không được chọn sẽ không vào được trang, dù đã xem được lương hoặc hoa hồng ở nơi khác, vì các số đó cộng lại thành lãi gộp. Nhân sự, tư vấn viên và giáo viên không bao giờ xem được."
+      }
+    },
     "attendance": {
       "opens_minutes_before": {
         "label": "Mở điểm danh trước giờ học",
@@ -4098,6 +4392,14 @@
       "report_people_roles": {
         "label": "Ai xem hoa hồng theo từng tư vấn viên trong báo cáo",
         "help": "Báo cáo Lương và hoa hồng có phần Theo tư vấn viên, cho thấy hoa hồng của từng tư vấn viên. Chủ trung tâm luôn xem được. Chọn thêm những vai trò được xem phần này ở chi nhánh của mình. Nhân sự, tư vấn viên và giáo viên không bao giờ xem được. Mỗi lần xem được ghi vào nhật ký thao tác."
+      }
+    },
+    "promotions": {
+      "early_renewal_sessions_left": {
+        "label": "Ưu đãi gia hạn sớm cho khóa học theo buổi: khi còn từ số buổi này trở xuống",
+        "help": "Ví dụ 3: học viên còn 3 buổi hoặc ít hơn (và còn ít nhất 1 buổi) được ưu đãi gia hạn sớm. Để trống thì khóa học theo buổi không có ưu đãi gia hạn sớm theo số buổi còn lại. Thay đổi chỉ ảnh hưởng đến giá tính sau đó.",
+        "placeholder": "Chưa đặt",
+        "error": "Giá trị phải là số nguyên từ 1 đến 50, hoặc để trống."
       }
     },
     "referrals": {
@@ -8670,6 +8972,7 @@
       "import_committed": "Lưu dữ liệu nhập từ file",
       "import_student_filled": "Bổ sung thông tin học viên từ file nhập",
       "import_student_enrolled": "Chuyển học viên sang đang học từ file nhập",
+      "import_teacher_linked": "Gắn giáo viên đã có vào chi nhánh từ file nhập",
       "import_undone": "Hoàn tác lần nhập",
       "course_created": "Thêm khóa học",
       "course_updated": "Sửa khóa học",
@@ -8869,7 +9172,11 @@
       "data_export_requested": "Yêu cầu xuất dữ liệu",
       "data_export_completed": "Hoàn tất xuất dữ liệu",
       "data_export_failed": "Xuất dữ liệu không thành công",
-      "data_export_downloaded": "Tải về dữ liệu đã xuất"
+      "data_export_downloaded": "Tải về dữ liệu đã xuất",
+      "student_field_created": "Thêm trường thông tin thêm của học viên",
+      "student_field_updated": "Sửa trường thông tin thêm của học viên",
+      "student_field_archived": "Gỡ trường thông tin thêm của học viên",
+      "student_field_restored": "Khôi phục trường thông tin thêm của học viên"
     },
     "entity": {
       "tenant": "Trung tâm",
@@ -8923,7 +9230,8 @@
       "voucher": "Mã ưu đãi",
       "enrolment_gift": "Quà tặng",
       "referral": "Giới thiệu",
-      "discount_request": "Đề xuất giảm giá"
+      "discount_request": "Đề xuất giảm giá",
+      "custom_field_definition": "Thông tin thêm của học viên"
     }
   },
   "assessments": {
@@ -9118,6 +9426,148 @@
   },
   "ownerOverview": {
     "title": "Hiệu quả kinh doanh",
+    "costs": {
+      "subtitle": "Lãi gộp giảng dạy theo tháng, chi nhánh và khóa học",
+      "scope": "Chi nhánh bạn quản lý: {branch}",
+      "filters": {
+        "month": "Tháng",
+        "monthOption": "Tháng {month}/{year}",
+        "branchProblem": "Chi nhánh trong địa chỉ trang không hợp lệ nên đã được bỏ qua. Hãy chọn chi nhánh trong bộ lọc."
+      },
+      "forbiddenHint": "Liên hệ chủ trung tâm.",
+      "tiles": {
+        "margin": "Lãi gộp giảng dạy",
+        "revenue": "Doanh thu đã ghi nhận",
+        "pay": "Lương giáo viên",
+        "commission": "Hoa hồng",
+        "messages": "Chi phí tin nhắn"
+      },
+      "tileName": "{long}: {amount}",
+      "provisional": "Tạm tính",
+      "negative": "Âm",
+      "notDeducted": "Chưa trừ: {amount}",
+      "ofRevenue": "{percent}% doanh thu",
+      "excludes": "Không gồm thuê mặt bằng, lương văn phòng và quảng cáo.",
+      "monthOpen": "Tháng này chưa kết thúc",
+      "messageCount": "{count, number} tin nhắn",
+      "delta": {
+        "percent": "{sign}{percent}%",
+        "amount": "{sign}{amount}",
+        "previousZero": "Tháng trước: 0",
+        "srUp": "Tăng {amount} ({percent}%) so với tháng trước",
+        "srDown": "Giảm {amount} ({percent}%) so với tháng trước",
+        "srUpAmount": "Tăng {amount} so với tháng trước",
+        "srDownAmount": "Giảm {amount} so với tháng trước",
+        "srFlat": "Không đổi so với tháng trước",
+        "srPreviousZero": "Tháng trước: 0"
+      },
+      "provNotice": {
+        "title": "Tạm tính.",
+        "body": "Lãi gộp chỉ trừ lương và hoa hồng đã duyệt. Chưa trừ {amount}: {parts}. Khi các khoản này được duyệt, lãi gộp giảng dạy thay đổi theo.",
+        "bodyNone": "Lãi gộp chỉ trừ lương và hoa hồng đã duyệt. {reasons}.",
+        "pay": "lương bản nháp {amount}",
+        "commission": "hoa hồng chưa duyệt {amount}",
+        "monthOpen": "Tháng này chưa kết thúc",
+        "payMissing": "chưa có phiếu lương nào của tháng này",
+        "payMissingNote": "Chưa có phiếu lương",
+        "payNoAmount": "phiếu lương bản nháp chưa có số tiền",
+        "commissionNoAmount": "hoa hồng chưa duyệt chưa có số tiền"
+      },
+      "compact": {
+        "billion": "{value} tỷ",
+        "million": "{value} triệu",
+        "thousand": "{value} nghìn",
+        "unit": "{value} ₫"
+      },
+      "monthLabel": "Tháng {month}/{year}",
+      "monthTiny": "T{month}",
+      "panels": {
+        "trend": {
+          "title": "Diễn biến theo tháng",
+          "subtitle": "Doanh thu đã ghi nhận và lãi gộp giảng dạy, 12 tháng gần nhất",
+          "help": "Lãi gộp giảng dạy = doanh thu đã ghi nhận trừ lương giáo viên đã duyệt, hoa hồng đã duyệt và chi phí tin nhắn. Không gồm thuê mặt bằng, lương văn phòng và quảng cáo, nên đây chưa phải kết quả kinh doanh của cả trung tâm. Tháng có lãi gộp âm được vẽ ở mức 0; số thật nằm ở tên của tháng và trong bảng số liệu.",
+          "caption": "Doanh thu đã ghi nhận và lãi gộp giảng dạy của 12 tháng gần nhất. Điểm tròn rỗng là tháng chưa kết thúc, số tạm tính."
+        },
+        "costs": {
+          "title": "Chi phí theo tháng",
+          "subtitle": "Lương giáo viên và hoa hồng đã duyệt. Chi phí tin nhắn quá nhỏ để vẽ chung, xem ở ô riêng.",
+          "caption": "Lương giáo viên và hoa hồng đã duyệt của 12 tháng gần nhất. Điểm tròn rỗng là tháng chưa kết thúc, số tạm tính.",
+          "empty": "Chưa có lương hoặc hoa hồng đã duyệt trong 12 tháng này."
+        },
+        "branches": {
+          "title": "Lãi gộp theo chi nhánh",
+          "subtitle": "Xếp từ cao xuống thấp, kèm tỷ lệ trên doanh thu.",
+          "caption": "Lãi gộp giảng dạy của từng chi nhánh trong {month}/{year}."
+        },
+        "courses": {
+          "title": "Lãi gộp theo khóa học",
+          "subtitle": "Chi phí được tính cho khóa học khi biết khoản đó thuộc khóa nào.",
+          "caption": "Lãi gộp giảng dạy của từng khóa học trong {month}/{year}.",
+          "notSplit": "Chưa tách theo khóa học",
+          "notSplitOnly": "Chỉ có chi phí",
+          "helpLabel": "“Chưa tách theo khóa học” là gì?",
+          "help": "Khoản thuộc chi nhánh nhưng không thuộc khóa học nào: thưởng thêm trên phiếu lương, thưởng bậc hoa hồng, tin xin đồng ý. Hệ thống không chia các khoản này theo tỷ lệ.",
+          "sum": "Cộng các khóa học và dòng “Chưa tách theo khóa học” bằng lãi gộp của {scope}: {amount}.",
+          "sumNegative": "Cộng các khóa học và dòng “Chưa tách theo khóa học” bằng lãi gộp của {scope}: −{amount}."
+        },
+        "reference": {
+          "title": "Chỉ để xem, không trừ vào lãi gộp",
+          "subtitle": "Hai khoản này không cộng với nhau và không cộng vào chi phí.",
+          "discounts": "Giảm giá đã áp dụng",
+          "discountsNote": "{count, number} khoản. Đã được trừ khi tính doanh thu, nên không trừ thêm.",
+          "rewards": "Quà giới thiệu",
+          "rewardsNote": "{count, number} quà đã trao. Quà dạng mã giảm giá sẽ làm giảm doanh thu khi mã được dùng."
+        },
+        "notes": {
+          "title": "Cần biết khi đọc số liệu",
+          "badge": "{count, number} lưu ý",
+          "messages": "Tin nhắn chưa có chi phí: {count, number}",
+          "messagesBody": "Zalo chưa báo giá cho các tin này nên chi phí tin nhắn có thể thấp hơn thực tế. Số sẽ đúng khi trung tâm ghi giá mẫu tin.",
+          "gifts": "Quà tặng chưa ghi giá trị: {count, number}",
+          "giftsBody": "Các quà này được đếm nhưng chưa có số tiền trong quà giới thiệu.",
+          "noPrice": "Ghi danh chưa có học phí: {count, number}",
+          "noPriceBody": "Các ghi danh này chưa có doanh thu, nên chưa nằm trong lãi gộp."
+        }
+      },
+      "pointLabel": "{series}: {amount}",
+      "negativeWord": "âm",
+      "series": {
+        "earned": "Doanh thu đã ghi nhận",
+        "margin": "Lãi gộp giảng dạy",
+        "pay": "Lương giáo viên",
+        "commission": "Hoa hồng"
+      },
+      "bars": {
+        "label": "{name}: lãi gộp giảng dạy {amount}",
+        "ofRevenue": "{amount} · {percent}% doanh thu",
+        "ariaShare": ", {percent}% doanh thu",
+        "ariaRevenue": ", doanh thu {amount}",
+        "ariaNegative": ", âm",
+        "ariaProvisional": ". Tạm tính, chưa trừ {amount}"
+      },
+      "empty": {
+        "title": "Chưa có dữ liệu trong khoảng này",
+        "description": "Doanh thu, lương và hoa hồng hiện ở đây khi trung tâm đã có ghi danh và phiếu lương được duyệt.",
+        "action": "Xem {month}/{year}"
+      },
+      "table": {
+        "months": "Theo tháng",
+        "courses": "Theo khóa học, {month}/{year} · {scope}",
+        "scopeAll": "Tất cả chi nhánh",
+        "provisionalRow": "{month} ({provisional})",
+        "month": "Tháng",
+        "course": "Khóa học",
+        "revenue": "Doanh thu",
+        "pay": "Lương",
+        "commission": "Hoa hồng",
+        "messages": "Tin nhắn",
+        "margin": "Lãi gộp",
+        "pending": "Chưa trừ",
+        "total": "Cộng",
+        "discounts": "Giảm giá (không trừ)",
+        "rewards": "Thưởng giới thiệu (không trừ)"
+      }
+    },
     "money": {
       "subtitle": "Tiền và doanh thu theo tháng, so với tháng trước và cùng kỳ năm trước",
       "asOf": "Quá hạn tính đến hôm nay, {date}",
@@ -9233,7 +9683,8 @@
       "money": "Tiền và doanh thu",
       "students": "Học viên và tăng trưởng",
       "compare": "So sánh chi nhánh",
-      "teaching": "Giảng dạy và phụ huynh"
+      "teaching": "Giảng dạy và phụ huynh",
+      "costs": "Chi phí và lãi gộp"
     },
     "students": {
       "subtitle": "Học viên và tăng trưởng theo tháng, so với tháng trước và cùng kỳ năm trước",
@@ -10181,7 +10632,7 @@
       "phone": "Số điện thoại",
       "message_recipient": "Người nhận tin nhắn",
       "portal_access": "Cổng thông tin",
-      "custom_fields": "Trường tùy chỉnh",
+      "custom_fields": "Thông tin thêm",
       "status": "Trạng thái",
       "email": "Email"
     },
@@ -10476,5 +10927,70 @@
     "title": "Báo cáo tuần",
     "intro": "Mỗi tuần hệ thống gửi cho chủ trung tâm một email tóm tắt tuần vừa qua: tiền đã thu, ghi danh mới, ngừng học, tỷ lệ chuyên cần, học phí quá hạn, cảnh báo và việc chờ duyệt. Email không nêu tên học viên, phụ huynh hay nhân viên.",
     "hint": "Thay đổi có hiệu lực ngay. Mỗi tuần chỉ gửi một báo cáo, kể cả khi bạn đổi ngày gửi."
+  },
+  "studentFields": {
+    "title": "Thông tin thêm của học viên",
+    "intro": "Thêm thông tin riêng của trung tâm vào hồ sơ học viên, ví dụ ca học ở trường. Chủ trung tâm là người thêm và sửa trường.",
+    "inUse": "{n} / 20 trường đang dùng",
+    "noFields": "Chưa có trường nào",
+    "noFieldsHint": "Chọn “Thêm trường” để thêm thông tin riêng của trung tâm vào hồ sơ học viên.",
+    "add": "Thêm trường",
+    "required": "Bắt buộc",
+    "teachersSee": "Giáo viên xem được",
+    "hrSee": "Nhân sự xem được",
+    "officeOnly": "Chỉ văn phòng xem",
+    "edit": "Sửa",
+    "remove": "Gỡ trường",
+    "moveUp": "Chuyển lên",
+    "moveDown": "Chuyển xuống",
+    "types": {
+      "text": "Văn bản",
+      "number": "Số",
+      "date": "Ngày",
+      "list": "Danh sách lựa chọn",
+      "listShort": "Danh sách"
+    },
+    "removedTitle": "Trường đã gỡ",
+    "removedHint": "Trường đã gỡ bị ẩn ở mọi nơi: form, hồ sơ, danh sách lớp, file nhập. Giá trị đã nhập vẫn được giữ.",
+    "removedOn": "Gỡ ngày {date} · còn giá trị của {n} học viên",
+    "restore": "Dùng lại trường",
+    "dialog": {
+      "addTitle": "Thêm trường",
+      "editTitle": "Sửa trường",
+      "label": "Tên trường",
+      "labelHint": "Tối đa 60 ký tự. Ví dụ: Ca học ở trường.",
+      "type": "Loại",
+      "typeHint": "Không đổi được loại sau khi tạo. Muốn đổi, hãy gỡ trường rồi thêm trường mới.",
+      "options": "Các lựa chọn",
+      "optionsHint": "Tối đa 50 lựa chọn. Đổi tên một lựa chọn thì mọi học viên đã chọn sẽ thấy tên mới.",
+      "optionN": "Lựa chọn {n}",
+      "addOption": "Thêm lựa chọn",
+      "removeOption": "Gỡ lựa chọn",
+      "optionRemovedNote": "Học viên đã chọn lựa chọn này vẫn giữ giá trị. Lựa chọn không còn hiện khi nhập cho học viên khác.",
+      "optionRestore": "Dùng lại",
+      "optionRemovedChip": "Đã gỡ",
+      "requiredHint": "Form học viên sẽ yêu cầu nhập. Học viên đã có và file nhập vẫn được lưu khi để trống.",
+      "teachersHint": "Giáo viên thấy trường này trên danh sách lớp của mình.",
+      "hrHint": "Nhân sự thấy trường này trên danh sách điểm danh của chi nhánh.",
+      "visibleTitle": "Ai xem được",
+      "visibleHint": "Giáo viên và nhân sự chỉ thấy trường được bật ở đây. Văn phòng (chủ trung tâm, quản lý chi nhánh, kế toán, tư vấn viên) luôn thấy.",
+      "save": "Lưu",
+      "saving": "Đang lưu…",
+      "cancel": "Hủy",
+      "saved": "Đã lưu trường."
+    },
+    "removeDialog": {
+      "title": "Gỡ trường “{label}”?",
+      "items": [
+        "Trường ẩn khỏi form học viên, hồ sơ, danh sách lớp, file nhập và báo cáo.",
+        "Giá trị đã nhập ở {n} học viên được giữ lại, chỉ bị ẩn.",
+        "Giáo viên và nhân sự không còn thấy trường này.",
+        "Có thể dùng lại trường bất cứ lúc nào ở mục “Trường đã gỡ”, giá trị cũ hiện lại."
+      ],
+      "keep": "Giữ trường"
+    },
+    "removedToast": "Đã gỡ trường “{label}”. Giá trị của {n} học viên được giữ lại.",
+    "restoredToast": "Đã dùng lại trường “{label}” cùng giá trị cũ.",
+    "reordered": "Đã đổi thứ tự trường."
   }
 }

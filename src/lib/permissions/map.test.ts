@@ -281,6 +281,11 @@ describe("other resources", () => {
     expect(can(ctx("owner"), "write", "rooms", Y)).toBe(true);
   });
 
+  it("student_fields (#172): the student-records roles read which fields exist, only the owner changes them", () => {
+    expect(allowed("student_fields", "read")).toEqual(["owner", "branch_manager", "accountant", "sales"]);
+    expect(allowed("student_fields", "write")).toEqual(["owner"]);
+  });
+
   it("holidays (#35, defaults row 20): all staff read; center-wide closures owner only, branch closures also their branch manager", () => {
     expect(allowed("holidays", "read")).toEqual([...STAFF_ROLES]);
     expect(allowed("center_holidays", "read")).toEqual([...STAFF_ROLES]);
@@ -598,6 +603,7 @@ describe("other resources", () => {
       expect(() => authorize(ctx(role), "write", "owner_alerts", X)).toThrow(ForbiddenError);
     }
     expect(STAFF_SECTION_PERMISSIONS["settings/alerts"]).toEqual({ action: "write", resource: "owner_alerts" });
+    expect(STAFF_SECTION_PERMISSIONS["settings/student-fields"]).toEqual({ action: "write", resource: "student_fields" });
   });
 
   it("sales targets (issue #150, defaults rows 141, 186): owner and branch managers write, readers are owner, branch managers, accountants and own-row sales; HR and teachers 403", () => {
@@ -673,6 +679,19 @@ describe("other resources", () => {
     expect(() => authorize(ctx("hr"), "read", "commission_report", X)).toThrow(ForbiddenError);
     for (const role of ["branch_manager", "accountant", "hr"] as const) expect(can(ctx(role), "read", "pay_report", Y)).toBe(false);
     expect(can(ctx("owner"), "read", "commission_report", Y)).toBe(true);
+  });
+
+  it("teaching margin (issue #159): at most the owner, branch managers and accountants, who all read its parts; HR, sales and teachers 403", () => {
+    expect(allowed("teaching_margin", "read")).toEqual(["owner", "branch_manager", "accountant"]);
+    expect(allowed("teaching_margin", "write")).toEqual([]);
+    for (const role of STAFF_ROLES) {
+      for (const branch of [X, Y]) {
+        if (!can(ctx(role), "read", "teaching_margin", branch)) continue;
+        for (const part of ["finance_reports", "pay_report", "commission_report"] as const) expect(can(ctx(role), "read", part, branch)).toBe(true);
+      }
+    }
+    for (const role of ["hr", "sales", "teacher"] as const) expect(() => authorize(ctx(role), "read", "teaching_margin", X)).toThrow(ForbiddenError);
+    for (const role of ["branch_manager", "accountant"] as const) expect(can(ctx(role), "read", "teaching_margin", Y)).toBe(false);
   });
 
   it("branches: every role in its own branches only", () => {

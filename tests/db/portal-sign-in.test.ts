@@ -1260,6 +1260,9 @@ describe("SECURITY DEFINER inventory", () => {
       // who entered a result (a flag for the caller only).
       "app_class_assessment_sheet(p_class_assessment_id uuid)",
       "app_class_roster(p_class_id uuid, p_on date)",
+      // 0178 (#172): the center's own student fields marked visible to teachers or HR, for exactly the
+      // students of app_class_roster (custom_field_definition's policy decides the fields).
+      "app_class_student_custom_fields(p_class_id uuid, p_on date)",
       // 0055_commission_referrals (#117): the accrual job's entry point (system actor only); reads
       // payments, refunds and enrolment money through the tuition owner twins, writes commission
       // lines, returns ids and outcomes only.
@@ -1301,12 +1304,23 @@ describe("SECURITY DEFINER inventory", () => {
       // 0144 (#129 AC1, AC2): the homework reminders to file now (system actor only); ids, the due
       // date, the occasion and a count only, never exercise text or another student's data.
       "app_homework_reminders_due(p_at timestamp with time zone)",
+      // 0175 (#177): links a teacher of any branch to the import's branch inside the job's own commit
+      // (role and branch checked first; the row must say so); fills only empty contact fields; returns
+      // the teacher id, two flags and field names, never a contact value.
+      "app_import_link_teacher(p_job_id uuid, p_row_number integer, p_phone text, p_email text)",
       "app_import_match_students(p_phones text[])",
+      // 0175 (#177): which teachers of the center have one of the caller's own phones or emails, for who
+      // may import teachers at the branch; echoes only the values the caller sent.
+      "app_import_match_teachers(p_branch_id uuid, p_phones text[], p_emails text[])",
       // 0048_payment_import (#87): the writer of a payment-history import and its undo (the app has
       // no INSERT or DELETE on payment); bound by the tables' policies in the caller's context.
       "app_import_payment(p_import_row_id uuid, p_enrolment_id uuid, p_amount_vnd bigint, p_method text, p_paid_at timestamp with time zone, p_note text, p_external_receipt_number text)",
       "app_import_undo_payments(p_job_id uuid)",
+      // 0175 (#177): takes back exactly what app_import_link_teacher recorded, in the job's own undo.
+      "app_import_undo_teacher_links(p_job_id uuid)",
       "app_import_used_records(p_job_id uuid)",
+      // 0175 (#177): the teacher, room and class part of the function above; not callable by the app.
+      "app_import_used_schedule_records(p_tenant uuid, p_job_id uuid, p_kind text, p_branch uuid, p_xact xid8)",
       // 0051_leads_promotions (#75): the only writers of a lead's stage, salesperson, history and
       // round-robin pointer (the app has no UPDATE on those columns, no INSERT on the history or
       // pointer); bound by the tables' policies in the caller's context.
@@ -1356,6 +1370,9 @@ describe("SECURITY DEFINER inventory", () => {
       // role owner; context put back) and returns only a boolean, never an id, count or branch.
       "app_merge_rows_elsewhere(p_kind text, p_id uuid)",
       "app_merge_students(p_keep_id uuid, p_merge_id uuid, p_keep_version integer, p_merge_version integer, p_choices jsonb)",
+      // 0177 (#159): message costs per branch, course and month for the owner and the roles in
+      // reports.teaching_margin_roles (42501 otherwise); sums and counts only; read-only.
+      "app_message_cost_months(p_branch_ids uuid[], p_from date, p_to date)",
       // 0033_message_render: the worker's fan-out targets and render values (system actor only).
       "app_message_family_guardians(p_message_id uuid)",
       // 0030_message_queue: recipient resolution and the enqueue checks (architecture.md §4).
@@ -1380,7 +1397,7 @@ describe("SECURITY DEFINER inventory", () => {
       // 0155 (#161): the owner alerts job's per-branch measures (system actor only, 42501 otherwise);
       // aggregates to the job, never to a signed-in user; read-only.
       "app_owner_alert_measures(p_today date, p_class_days_ahead integer)",
-      // 0176 (#162): the weekly summary's center-wide aggregates (system actor only, 42501 otherwise); read-only.
+      // 0180 (#162): the weekly summary's center-wide aggregates (system actor only, 42501 otherwise); read-only.
       "app_owner_weekly_summary_measures(p_week_start date)",
       "app_password_reset_check(p_token_hash text)",
       "app_password_reset_cleanup()",
@@ -1488,6 +1505,8 @@ describe("SECURITY DEFINER inventory", () => {
       "app_schedule_notice_message_items(p_message_id uuid)",
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
+      // 0178 (#172): the same for the students of app_session_roster.
+      "app_session_student_custom_fields(p_class_session_id uuid)",
       // 0124 (#361, ADR 0017): the only paths to the platform table signed_out_ip_hit. Anonymous
       // actor of a center: count one signed-out request of a client IP key across all centers.
       // System without a tenant: delete ended windows.

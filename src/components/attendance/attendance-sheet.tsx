@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toaster";
+import type { SheetExtras } from "@/features/student-fields/types";
 import type { AttendanceSaved, AttendanceSheet, LocalMoment } from "@/features/attendance/service";
 import {
   ATTENDANCE_STATUSES,
@@ -75,8 +76,25 @@ const at = (m: LocalMoment | null) => ({ time: m?.time ?? "", date: m?.date ?? "
 // (mergeReloaded). The save bar sticks to the bottom (above the
 // teacher shell's bottom navigation). Read-only (AC7): the saved marks, with why it is read-only.
 // No tuition here.
-export function AttendanceSheetView({ sheet, aboveBottomNav = false }: { sheet: AttendanceSheet; aboveBottomNav?: boolean }) {
-  return sheet.canSave ? <EditableSheet sheet={sheet} aboveBottomNav={aboveBottomNav} /> : <ReadOnlySheet sheet={sheet} />;
+export function AttendanceSheetView({ sheet, aboveBottomNav = false, extras = null }: { sheet: AttendanceSheet; aboveBottomNav?: boolean; extras?: SheetExtras | null }) {
+  return sheet.canSave ? <EditableSheet sheet={sheet} aboveBottomNav={aboveBottomNav} extras={extras} /> : <ReadOnlySheet sheet={sheet} extras={extras} />;
+}
+
+/** The center's own student fields (#172) a student has a value for, as "Label: value" lines; only fields the reader may see are in `extras`. */
+function ExtraList({ extras, studentId, className }: { extras: SheetExtras | null; studentId: string; className?: string }) {
+  const t = useTranslations("attendance.extra");
+  if (!extras) return null;
+  const items = extras.columns.map((c) => ({ id: c.id, label: c.label, value: extras.values[studentId]?.[c.id] ?? "" })).filter((x) => x.value !== "");
+  if (items.length === 0) return null;
+  return (
+    <ul className={cn("flex flex-wrap gap-x-3 gap-y-0.5 text-sm sm:text-xs", className)} aria-label={t("label")} data-testid="attendance-extra">
+      {items.map((x) => (
+        <li key={x.id} className="break-words">
+          <span className="text-muted-foreground">{x.label}:</span> {x.value}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function useErrorMessage() {
@@ -84,7 +102,7 @@ function useErrorMessage() {
   return (error: AppError) => te(error.code as never, (error.meta ?? {}) as never);
 }
 
-function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; aboveBottomNav: boolean }) {
+function EditableSheet({ sheet, aboveBottomNav, extras }: { sheet: AttendanceSheet; aboveBottomNav: boolean; extras: SheetExtras | null }) {
   const t = useTranslations("attendance");
   const errorMessage = useErrorMessage();
   const router = useRouter();
@@ -297,6 +315,7 @@ function EditableSheet({ sheet, aboveBottomNav }: { sheet: AttendanceSheet; abov
                         )}
                       </span>
                       <span className="text-xs max-sm:text-sm text-muted-foreground tabular-nums">{r.studentCode}</span>
+                      <ExtraList extras={extras} studentId={r.studentId} className="mt-0.5" />
                       {missing && <span className="text-xs max-sm:text-sm font-medium text-destructive">{t("unmarkedRow")}</span>}
                       {blocked && (
                         <span className="text-xs max-sm:text-sm font-medium text-destructive" data-testid="attendance-makeup-blocked-row">
@@ -546,7 +565,7 @@ function ReasonDialog({
   );
 }
 
-function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
+function ReadOnlySheet({ sheet, extras }: { sheet: AttendanceSheet; extras: SheetExtras | null }) {
   const t = useTranslations("attendance");
   const reason = sheet.readOnlyReason;
   const anyRecorded = sheet.rows.some((r) => r.status);
@@ -591,6 +610,9 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                 <TableHead>{t("table.name")}</TableHead>
                 <TableHead>{t("table.code")}</TableHead>
                 <TableHead>{t("table.status")}</TableHead>
+                {extras?.columns.map((c) => (
+                  <TableHead key={c.id}>{c.label}</TableHead>
+                ))}
                 {sheet.notesVisible && <TableHead>{t("table.note")}</TableHead>}
               </TableRow>
             </TableHeader>
@@ -605,6 +627,11 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                   </TableCell>
                   <TableCell className="tabular-nums">{r.studentCode}</TableCell>
                   <TableCell>{r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}</TableCell>
+                  {extras?.columns.map((c) => (
+                    <TableCell key={c.id} className="break-words whitespace-normal" data-testid="attendance-extra-cell">
+                      {extras.values[r.studentId]?.[c.id] || <span className="text-muted-foreground">{t("extra.none")}</span>}
+                    </TableCell>
+                  ))}
                   {sheet.notesVisible && <TableCell className="break-words whitespace-normal">{r.note ?? ""}</TableCell>}
                 </TableRow>
               ))}
@@ -622,6 +649,7 @@ function ReadOnlySheet({ sheet }: { sheet: AttendanceSheet }) {
                   {r.status ? <Badge variant={BADGE[r.status]}>{t(`status.${r.status}`)}</Badge> : <span className="text-muted-foreground">{t("notRecorded")}</span>}
                 </div>
                 <span className="text-sm sm:text-xs text-muted-foreground tabular-nums">{r.studentCode}</span>
+                <ExtraList extras={extras} studentId={r.studentId} />
                 {r.note && <span className="break-words text-muted-foreground">{r.note}</span>}
               </li>
             ))}

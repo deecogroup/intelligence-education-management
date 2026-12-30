@@ -17,6 +17,7 @@ import { withTenant } from "@/db/tenant";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { dropAuditRowsOutside } from "./audit-rollback";
 import { endEnrolment } from "./end-enrolment";
+import { ROLLBACK_0175 } from "./rollback-0175";
 
 const [A] = SEED_TENANTS;
 const [B1, B2] = A.branches.map((b) => b.id);
@@ -590,7 +591,8 @@ describe("undo exception cannot be forged (enrolment_price stamps)", () => {
 describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
   const downSql = readFileSync(path.resolve(import.meta.dirname, "../../drizzle/down/0016_enrolment_import.sql"), "utf8");
   // 0048 (payment imports) has policies on import_job.kind and committed_xact, which 0016's down
-  // drops: roll it back first, as `pnpm db:rollback` would (newest first).
+  // drops: roll it back first, as `pnpm db:rollback` would (newest first). 0175 (#177) puts policies on
+  // import_job.kind too, so it goes before 0048.
   const down0048 = readFileSync(path.resolve(import.meta.dirname, "../../drizzle/down/0048_payment_import.sql"), "utf8");
 
   async function ownerRolledBack<T>(fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T | Error> {
@@ -649,6 +651,7 @@ describe("rollback of 0016 (drizzle/down/0016_enrolment_import.sql)", () => {
         DELETE FROM import_job WHERE kind = 'enrolments';
         DELETE FROM import_mapping WHERE kind = 'enrolments';
         UPDATE enrolment SET end_date = NULL WHERE end_date IS NOT NULL;`);
+      await tx.unsafe(ROLLBACK_0175);
       await tx.unsafe(down0048);
       await tx.unsafe(downSql);
       const [pk] = await tx<{ def: string }[]>`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'import_mapping_pkey'`;

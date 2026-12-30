@@ -5,7 +5,10 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ImportKind, SyllabusImportMode } from "@/db/schema";
+import { CLASH_OVERRIDE_REASON_CODES, type ClashOverrideReasonCode, type OverrideReasonCode } from "@/lib/audit/actions";
 import type { CheckSummary } from "@/features/import/check";
 import { commitErrorView } from "@/features/import/step-errors";
 import type { ImportFieldKey } from "@/features/import/fields";
@@ -59,6 +62,15 @@ export function ConfirmStep({
   const askMode = kind === "syllabus" && ((s?.existingLessons ?? 0) > 0 || modeRequired);
   const replaceAllowed = (s?.taughtLessons ?? 0) === 0;
   const [mode, setMode] = useState<SyllabusImportMode | null>(null);
+  // Class files (#177): one reason for the file's teacher and student clashes, one for classes past their maximum.
+  // Asked up front when the check found such rows, or after the server asked (reason_required).
+  const cls = summary.classes;
+  const [reasonAsked, setReasonAsked] = useState(false);
+  const askClash = kind === "classes" && ((cls?.clashRows ?? 0) > 0 || reasonAsked);
+  const askCapacity = kind === "classes" && ((cls?.overMaxRows ?? 0) > 0 || reasonAsked);
+  const [clashReason, setClashReason] = useState<ClashOverrideReasonCode | "">("");
+  const [capacityReason, setCapacityReason] = useState<OverrideReasonCode | "">("");
+  const missingReason = (askClash && !clashReason) || (askCapacity && !capacityReason);
 
   async function commit() {
     setSaving(true);
@@ -67,12 +79,21 @@ export function ConfirmStep({
       const res = await fetch(`/api/import/jobs/${encodeURIComponent(jobId)}/commit`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(askMode && mode ? { syllabusMode: mode } : {}),
+        body: JSON.stringify(
+          askMode && mode
+            ? { syllabusMode: mode }
+            : kind === "classes" && (askClash || askCapacity)
+              ? { classOverride: { ...(askClash && clashReason ? { clashReason } : {}), ...(askCapacity && capacityReason ? { capacityReason } : {}) } }
+              : {},
+        ),
       });
       const body = await res.json().catch(() => ({}));
       if (res.ok) return onDone((body as { counts: CommitCounts }).counts);
+      // Class files: a role that may not override clashes or class maximums is refused (403): say what to do instead.
+      if (res.status === 403 && kind === "classes") return setError({ message: t("commit.overrideForbidden"), recheck: false, final: false });
       // Each known code shows its own text (#70); import.commit_failed only for unknown or 5xx.
       const view = commitErrorView(res.status, body);
+      if (typeof view.text === "object" && view.text.code === "import.reason_required") setReasonAsked(true);
       if (typeof view.text === "object" && view.text.code === "import.mode_required") setModeRequired(true);
       setError({ message: errorText(view.text, commitFailed()), recheck: view.recheck, final: view.final });
     } catch {
@@ -87,7 +108,28 @@ export function ConfirmStep({
   const syllabus = kind === "syllabus";
   const e = summary.enrolments;
   const pay = summary.payments;
-  const items = payments
+  const teachers = kind === "teachers";
+  const rooms = kind === "rooms";
+  const classes = kind === "classes";
+  const places = summary.places;
+  const items = teachers
+    ? [
+        t("commit.willCreateTeachers", { count: places?.toCreate ?? 0 }),
+        t("commit.willLinkTeachers", { count: places?.toLink ?? 0 }),
+        t("commit.willSkip", { count: summary.skipped }),
+      ]
+    : rooms
+      ? [t("commit.willCreateRooms", { count: places?.toCreate ?? 0 }), t("commit.willSkip", { count: summary.skipped })]
+      : classes
+        ? [
+            t("commit.willCreateClasses", { count: cls?.toCreate ?? 0 }),
+            ...((cls?.existing ?? 0) > 0 ? [t("commit.willExistingClasses", { count: cls?.existing ?? 0 })] : []),
+            t("commit.willPlace", { count: cls?.placements ?? 0 }),
+            ...((cls?.scheduleLater ?? 0) > 0 ? [t("commit.willLater", { count: cls?.scheduleLater ?? 0 })] : []),
+            t("commit.willLessons", { count: cls?.lessons ?? 0 }),
+            t("commit.willSkip", { count: summary.skipped }),
+          ]
+        : payments
     ? [
         t("commit.willCreatePayments", { count: pay?.toCreate ?? 0, enrolments: pay?.enrolments ?? 0, total: formatVnd(pay?.totalVnd ?? 0) }),
         ...((pay?.unknownMethod ?? 0) > 0 ? [t("commit.willUnknownMethod", { count: pay?.unknownMethod ?? 0 })] : []),
@@ -116,7 +158,20 @@ export function ConfirmStep({
       <p className="text-sm">
         {syllabus
           ? t("commit.introSyllabus", { course: course?.name ?? "—" })
-          : t(payments ? "commit.introPayments" : enrolments ? "commit.introEnrolments" : "commit.intro", { branch: branchName })}
+          : t(
+              teachers
+                ? "commit.introTeachers"
+                : rooms
+                  ? "commit.introRooms"
+                  : classes
+                    ? "commit.introClasses"
+                    : payments
+                      ? "commit.introPayments"
+                      : enrolments
+                        ? "commit.introEnrolments"
+                        : "commit.intro",
+              { branch: branchName },
+            )}
       </p>
       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm" data-confirm-counts>
         {items.map((text) => (
@@ -161,7 +216,18 @@ export function ConfirmStep({
           )}
         </fieldset>
       )}
-      {syllabus ? (
+      {teachers ? (
+        <p className="text-sm text-muted-foreground">{t("commit.teacherNote")}</p>
+      ) : rooms ? (
+        <p className="text-sm text-muted-foreground">{t("commit.roomNote")}</p>
+      ) : classes ? (
+        <>
+          <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm" data-running-note>{t("commit.classRunning")}</p>
+          <p className="text-sm text-muted-foreground">{t("commit.classJoin")}</p>
+          <p className="text-sm text-muted-foreground">{t("commit.classNote")}</p>
+          <p className="text-sm text-muted-foreground">{t("commit.classLessonsNote")}</p>
+        </>
+      ) : syllabus ? (
         <p className="text-sm text-muted-foreground">{t("commit.syllabusNote")}</p>
       ) : payments ? (
         <p className="text-sm text-muted-foreground">{t("commit.paymentNote")}</p>
@@ -172,6 +238,48 @@ export function ConfirmStep({
           <p className="text-sm text-muted-foreground">{t("commit.statusNote")}</p>
           <p className="text-sm text-muted-foreground">{t("commit.consentNote")}</p>
         </>
+      )}
+      {(askClash || askCapacity) && (
+        <fieldset className="flex flex-col gap-3 rounded-md border p-3 text-sm" data-class-reasons>
+          <legend className="px-1 font-medium">{t("commit.reasonTitle")}</legend>
+          {askClash && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${ids}-clash`}>{t("commit.clashReason")}</Label>
+              <Select value={clashReason} onValueChange={(v) => setClashReason(v as ClashOverrideReasonCode)}>
+                <SelectTrigger id={`${ids}-clash`} className="md:w-80" aria-describedby={`${ids}-clash-hint`}>
+                  <SelectValue placeholder={t("commit.chooseReason")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {CLASH_OVERRIDE_REASON_CODES.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {t(`commit.clashReasons.${r}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p id={`${ids}-clash-hint`} className="text-muted-foreground">{t("commit.clashReasonHint", { count: cls?.clashRows ?? 0 })}</p>
+            </div>
+          )}
+          {askCapacity && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${ids}-capacity`}>{t("commit.capacityReason")}</Label>
+              <Select value={capacityReason} onValueChange={(v) => setCapacityReason(v as OverrideReasonCode)}>
+                <SelectTrigger id={`${ids}-capacity`} className="md:w-80" aria-describedby={`${ids}-capacity-hint`}>
+                  <SelectValue placeholder={t("commit.chooseReason")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(["family_request", "manager_decision", "other"] as const).map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {t(`commit.capacityReasons.${r}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p id={`${ids}-capacity-hint`} className="text-muted-foreground">{t("commit.capacityReasonHint", { count: cls?.overMaxRows ?? 0 })}</p>
+            </div>
+          )}
+          {missingReason && <p className="text-muted-foreground">{t("commit.reasonRequired")}</p>}
+        </fieldset>
       )}
       {notSaved.length > 0 && (
         <p className="text-sm text-muted-foreground">
@@ -186,7 +294,7 @@ export function ConfirmStep({
         </div>
       )}
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button type="button" size="lg" disabled={saving || error?.final === true || (askMode && mode === null)} onClick={() => void commit()}>
+        <Button type="button" size="lg" disabled={saving || error?.final === true || (askMode && mode === null) || missingReason} onClick={() => void commit()}>
           {t("commit.confirm")}
         </Button>
         <Button type="button" size="lg" variant="outline" disabled={saving} onClick={() => onBack(error?.recheck === true)}>
@@ -237,12 +345,47 @@ export function ResultStep({
   );
 
   const syllabus = kind === "syllabus";
+  // Teacher, room and class imports (#177) have no student rows to list: the counts and a link to the list say what was saved.
+  const placeKind = kind === "teachers" || kind === "rooms" || kind === "classes";
   useEffect(() => {
     // A syllabus import has no student rows to list: the syllabus page shows the lessons.
-    if (syllabus) return;
+    if (syllabus || placeKind) return;
     const started = setTimeout(() => void load(0), 0);
     return () => clearTimeout(started);
-  }, [load, syllabus]);
+  }, [load, syllabus, placeKind]);
+
+  if (placeKind) {
+    const keys =
+      kind === "teachers"
+        ? (["profilesCreated", "matchedCount", "skipped"] as const)
+        : kind === "rooms"
+          ? (["roomsCreated", "skipped"] as const)
+          : (["classesCreated", "lessonsPlanned", "placedCount", "skipped"] as const);
+    const open = kind === "teachers" ? { href: "/staff/teachers", label: "result.openTeachers" } : kind === "rooms" ? { href: "/staff/rooms", label: "result.openRooms" } : { href: "/staff/classes", label: "result.openClasses" };
+    return (
+      <section aria-labelledby={`${ids}-result`} className="flex flex-col gap-4">
+        <h2 id={`${ids}-result`} className="text-lg font-medium">{t("steps.result")}</h2>
+        <p role="status" className="text-sm">{t(kind === "teachers" ? "result.doneTeachers" : kind === "rooms" ? "result.doneRooms" : "result.doneClasses", { branch: branchName })}</p>
+        <dl aria-label={t("result.title")} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          {keys.map((key) => (
+            <div key={key} className="rounded-md border p-3" data-result={key}>
+              <dt className="text-xs text-muted-foreground">{t(`result.${key}`)}</dt>
+              <dd className="text-xl font-semibold tabular-nums">{counts[key] ?? 0}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-sm text-muted-foreground">{t("result.undoHint")}</p>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button asChild size="lg">
+            <Link href={open.href}>{t(open.label as never)}</Link>
+          </Button>
+          <Button type="button" size="lg" variant="outline" onClick={onAnother}>
+            {t("result.another")}
+          </Button>
+        </div>
+      </section>
+    );
+  }
 
   if (syllabus) {
     return (

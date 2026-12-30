@@ -41,6 +41,10 @@ const RESTRICTED: Record<string, Record<string, Family>> = {
   pay_rate: { restricted_pay_select: f("app_can_read_pay", "SELECT"), restricted_pay_insert: f("app_can_write_pay", "INSERT"), restricted_pay_update: f("app_can_write_pay", "UPDATE"), restricted_pay_delete: f("app_can_write_pay", "DELETE") },
   pay_statement: { restricted_pay_select: f("app_can_read_pay", "SELECT"), restricted_pay_insert: f("app_can_write_pay", "INSERT"), restricted_pay_update: f("app_can_write_pay", "UPDATE"), restricted_pay_delete: f("app_can_write_pay", "DELETE") },
   pay_statement_line: { restricted_pay_select: f("app_can_read_pay", "SELECT"), restricted_pay_insert: f("app_can_write_pay", "INSERT"), restricted_pay_delete: f("app_can_write_pay", "DELETE") },
+  // Teacher contact details (#177)
+  teacher_contact: { restricted_teacher_contact_select: f("app_can_read_teacher_contact", "SELECT"), restricted_teacher_contact_insert: f("app_can_write_teacher_contact", "INSERT"), restricted_teacher_contact_update: f("app_can_write_teacher_contact", "UPDATE") },
+  // The center's own student fields (#172)
+  custom_field_definition: { restricted_custom_field_select: f("app_can_read_custom_field", "SELECT"), restricted_custom_field_insert: f("app_current_role", "INSERT"), restricted_custom_field_update: f("app_current_role", "UPDATE") },
   // Commission and sales figures
   commission_line: { restricted_commission_select: f("app_can_read_commission", "SELECT"), restricted_commission_insert: f("app_can_write_commission", "INSERT"), restricted_commission_update: f("app_can_write_commission", "UPDATE") },
   commission_rule: { restricted_commission_select: f("app_can_read_commission_rule", "SELECT") },
@@ -55,9 +59,9 @@ const RESTRICTED: Record<string, Record<string, Family>> = {
   guardian: { restricted_student_records: f("app_can_see_student_records", "ALL") },
   student_guardian: { restricted_student_records: f("app_can_see_student_records", "ALL") },
   consent_record: { restricted_student_records: f("app_can_see_student_records", "ALL") },
-  import_job: { restricted_student_records: f("app_can_see_student_records", "ALL") },
-  import_mapping: { restricted_student_records: f("app_can_see_student_records", "ALL") },
-  import_row: { restricted_student_records: f("app_can_see_student_records", "ALL") },
+  import_job: { restricted_import_kind: f("app_can_use_import_kind", "ALL") },
+  import_mapping: { restricted_import_kind: f("app_can_use_import_kind", "ALL") },
+  import_row: { restricted_import_kind: f("app_can_use_import_kind", "ALL") },
   waiting_list_entry: { restricted_student_records: f("app_can_see_student_records", "SELECT") },
   enrolment: { restricted_student_records_insert: f("app_can_see_student_records", "INSERT"), restricted_student_records_update: f("app_can_see_student_records", "UPDATE"), restricted_student_records_delete: f("app_can_see_student_records", "DELETE") },
   // Identity
@@ -219,6 +223,10 @@ describe("restricted helpers refuse the roles roles.md denies (branch 1 of the f
       sql: (b) => sql`select app_can_read_commission(${b}::uuid, gen_random_uuid()) as ok`,
       allowed: ["owner", "branch_manager", "accountant"],
     },
+    // #177 (issue "Roles allowed / denied", defaults row 41).
+    "import teachers": { sql: (b) => sql`select app_can_use_import_kind('teachers', ${b}::uuid) as ok`, allowed: ["owner", "branch_manager", "hr"] },
+    "import rooms": { sql: (b) => sql`select app_can_use_import_kind('rooms', ${b}::uuid) as ok`, allowed: ["owner", "branch_manager"] },
+    "import classes": { sql: (b) => sql`select app_can_use_import_kind('classes', ${b}::uuid) as ok`, allowed: ["owner", "branch_manager", "sales"] },
     "read own commission": { sql: (b, u) => sql`select app_can_read_commission(${b}::uuid, ${u}::uuid) as ok`, allowed: ["owner", "branch_manager", "accountant", "sales"] },
   };
 
