@@ -17,6 +17,7 @@ import { formatVnPhone } from "@/lib/phone";
 import { listCourseOptions, listStudents, type StudentListItem } from "@/modules/records/students";
 import { parseStudentListParams, studentListQuery } from "@/modules/records/student-list-params";
 import { STUDENT_STATUSES } from "@/db/schema";
+import { ImportLinkButton } from "./import/import-link-button";
 import { STATUS_BADGE } from "./status-badge";
 import { nativeSelect } from "@/components/ui/native-select";
 
@@ -73,11 +74,14 @@ async function StudentsPageContent({ searchParams }: Pick<PageProps<"/staff/stud
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {heading}
-        {can(session, "write", "students") ? (
-          <Button asChild>
-            <Link href="/staff/students/new">{t("add")}</Link>
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <ImportLinkButton session={session} kind="students" />
+          {can(session, "write", "students") ? (
+            <Button asChild>
+              <Link href="/staff/students/new">{t("add")}</Link>
+            </Button>
+          ) : null}
+        </div>
       </div>
       <form method="get" action="/staff/students" role="search" className="grid gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr_auto] lg:items-end">
         <div className="flex flex-col gap-1.5">

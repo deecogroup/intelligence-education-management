@@ -1,9 +1,9 @@
 /**
  * Rolling back an older migration inside a test: 0179 (merging keeps custom field values, #645) is journal
- * idx 144, after 0177_teaching_margin_costs. 0180 (#162; tests/db/rollback-0180.ts) is newer: ROLLBACK_0179
- * runs ROLLBACK_0180 first and REAPPLY_0179 re-applies it last. Every older chain rolls 0179 back first, as
- * `pnpm db:rollback` would (newest first): ROLLBACK_0177 (tests/db/rollback-0177.ts) runs ROLLBACK_0179 first
- * and REAPPLY_0177 re-applies it last. Nothing to clear: it replaces one function and never refuses.
+ * idx 144, after 0177_teaching_margin_costs. 0180 (#653; tests/db/rollback-0180.ts) is newer: ROLLBACK_0179
+ * runs ROLLBACK_0180 first and REAPPLY_0179 re-applies it last; ROLLBACK_0177 (tests/db/rollback-0177.ts) runs
+ * ROLLBACK_0179 first and REAPPLY_0177 re-applies it last. Nothing to clear: it replaces one function and never
+ * refuses.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

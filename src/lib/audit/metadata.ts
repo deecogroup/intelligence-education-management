@@ -788,6 +788,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     rows: COUNT,
     /** A detail sheet (`cash_collected`: refunds, transfers or pauses) was cut at the export cap. */
     truncated: z.boolean(),
+    /** `owner_comparison` only (#505): what the rows are, branches (absent), courses or levels; `rows` is then the file's row count. */
+    by: z.enum(["course", "level"]),
     /** Branches the export covered; one entry per branch, the branch is the entry's entity. */
     branchCount: COUNT,
   },
@@ -1230,6 +1232,10 @@ export const AUDIT_METADATA_SCHEMAS = {
     leavingReason: z.enum([...LEAVING_REASONS, "none"]),
     /** Active students only (#158): the list was narrowed to those with no consent recorded before the month end. Absent = every active student. */
     consent: z.enum(["missing"]),
+    /** Opened from the course and level comparison (#505): the list was narrowed to one course or to the courses of one level (never the level text). */
+    narrowedBy: z.enum(["course", "level"]),
+    /** `narrowedBy: course`: the course. */
+    courseId: z.uuid(),
     /** Students shown on the page for this entry's branch. */
     rows: COUNT,
     /** Branches in the query (one entry is written per branch). */

@@ -14,6 +14,8 @@ import { ownerApprovalsEnabled } from "@/features/owner-approvals/flag";
 import { manualDiscountsEnabled } from "@/features/manual-discounts/flag";
 import { promotionReportsEnabled } from "@/features/promotion-reports/flag";
 import { salesMaySeeRules } from "@/features/commission-rules/access";
+import { IMPORT_NAV_SEGMENTS, importNavPlacement } from "@/features/import/link";
+import { importLinkKindsFor } from "@/features/import/runtime";
 import { requireStaff } from "@/lib/auth";
 import { NAV } from "@/components/shells/nav-config";
 import { can, getBranchScope, listAllowedBranches } from "@/lib/permissions";
@@ -71,6 +73,11 @@ async function ThemedShell({ children }: { children: ReactNode }) {
   // Commission rules (issue #151, defaults row 36): sales see the entry only when the center allows it.
   if (session.role === "sales" && !hiddenSegments.includes("settings/commission-rules") && !(await withTenant(session.ctx, (tx) => salesMaySeeRules(tx)))) {
     hiddenSegments.push("settings/commission-rules");
+  }
+  // Import entry (issue #646): one line, placed by role; hidden while FEATURE_IMPORT_WIZARD is off or when no kind may be imported.
+  const importPlacement = importNavPlacement(await importLinkKindsFor(session));
+  for (const [placement, seg] of Object.entries(IMPORT_NAV_SEGMENTS)) {
+    if (placement !== importPlacement && !hiddenSegments.includes(seg)) hiddenSegments.push(seg);
   }
   return (
     <StaffShell theme={theme} hiddenSegments={hiddenSegments} branchSwitcher={switcher} userMenu={

@@ -76,6 +76,9 @@ const teaching = (key: string, section: "teaching" | "parents", unit: "count" | 
   drill: (month, branchId, v) => teachingDrillHref(drill, v, month, branchId),
 });
 
+/** What a table column, a bar list and the Excel file need of a figure; the branch and the course and level views both have it. */
+export type CompareColumn = Pick<CompareFigure, "key" | "unit" | "better" | "labelKey">;
+
 export const COMPARE_FIGURES: readonly CompareFigure[] = [
   money("earnedVnd", "higher", (f) => f.earnedVnd, "earned"),
   money("collectedVnd", "higher", (f) => f.collectedVnd, "collected"),

@@ -1397,7 +1397,7 @@ describe("SECURITY DEFINER inventory", () => {
       // 0155 (#161): the owner alerts job's per-branch measures (system actor only, 42501 otherwise);
       // aggregates to the job, never to a signed-in user; read-only.
       "app_owner_alert_measures(p_today date, p_class_days_ahead integer)",
-      // 0180 (#162): the weekly summary's center-wide aggregates (system actor only, 42501 otherwise); read-only.
+      // 0182 (#162): the weekly summary's center-wide aggregates (system actor only, 42501 otherwise); read-only.
       "app_owner_weekly_summary_measures(p_week_start date)",
       "app_password_reset_check(p_token_hash text)",
       "app_password_reset_cleanup()",
@@ -1474,6 +1474,10 @@ describe("SECURITY DEFINER inventory", () => {
       // (sales see only their own tasks), through follow_up_task's owner-role twins that still need
       // a renewal writer of the task's branch. Not executable by the app.
       "app_renewal_close_tasks()",
+      // 0180 (#653): the last day of courses as renewals count it, after pauses (sales cannot read
+      // pause); dates only, for the student-records roles and the system (42501 otherwise), bound by
+      // the enrolment and pause policies in the caller's context.
+      "app_renewal_end_dates(p_enrolment_ids uuid[])",
       // 0139 (#128 AC1, AC3): the price inputs of a renewal (next course's list price at the
       // renewal's branch, promotions, early-renewal condition); system worker, or owner, branch
       // manager or sales of the branch (42501 otherwise); bound by renewal_select in the caller's

@@ -66,10 +66,10 @@ describe("checkClassRows", () => {
   });
 
   it("flags a schedule text it cannot read, shows the text, and takes staff's slots instead", () => {
-    const rows = sheet(row({ ...base, scheduleText: "T2 đến T6 18:00-19:30" }));
+    const rows = sheet(row({ ...base, scheduleText: "T6-T2 18:00-19:30" }));
     const [bad] = checkClassRows(rows, MAPPING, ctx());
     expect(bad).toMatchObject({ result: "error", action: null, actions: ["skip"] });
-    expect(bad.problems).toContainEqual({ field: "scheduleText", code: "scheduleUnreadable", level: "error", reason: "dayRange", value: "T2 đến T6 18:00-19:30" });
+    expect(bad.problems).toContainEqual({ field: "scheduleText", code: "scheduleUnreadable", level: "error", reason: "dayRange", value: "T6-T2 18:00-19:30" });
     expect(bad.data.classPlan).toBeUndefined();
     const fixed = checkClassRows(rows, MAPPING, ctx({ corrections: new Map([[2, { slots: [{ weekday: 2, startTime: "17:00", endTime: "18:30" }] }]]) }));
     expect(fixed[0].result).toBe("ready");

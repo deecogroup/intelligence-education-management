@@ -1021,7 +1021,14 @@
       "idx": 145,
       "version": "7",
       "when": 1799360000000,
-      "tag": "0180_owner_weekly_summary",
+      "tag": "0180_last_lesson_day_renewal_end",
+      "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1799520000000,
+      "tag": "0182_owner_weekly_summary",
       "breakpoints": true
     }
   ]

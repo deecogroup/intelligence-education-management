@@ -380,6 +380,7 @@ describe("finance report export metadata (issue #270, migration 0070)", () => {
       { report: "cash_collected", month: "2026-01", toMonth: "2026-03", rows: 0, truncated: true, branchCount: 1 },
       { report: "promotion_usage", part: "referrals", month: "2026-01", toMonth: "2026-03", rows: 3, truncated: false, branchCount: 2 },
       { report: "owner_comparison", month: "2026-11", rows: 1, truncated: false, branchCount: 2 },
+      { report: "owner_comparison", month: "2026-11", by: "level", rows: 4, truncated: false, branchCount: 2 },
     ] as const;
     for (const input of cases) {
       const v = validateAuditMetadata("finance_report.exported", input);
@@ -602,5 +603,13 @@ describe("owner overview list metadata (issue #158)", () => {
     const base = { kind: "active", month: "2026-02", rows: 4, branchCount: 1 };
     expect(validateAuditMetadata("student_report.list_viewed", { ...base, consent: "missing" })).toEqual({ data: { ...base, consent: "missing" }, dropped: [] });
     expect(validateAuditMetadata("student_report.list_viewed", { ...base, consent: "granted" }).dropped).toEqual(["consent"]);
+  });
+
+  it("student_report.list_viewed keeps how a list from the course and level comparison was narrowed, never the level text (#505)", () => {
+    const base = { kind: "left", month: "2026-02", rows: 4, branchCount: 1 };
+    const course = "3f2a1c4e-0000-4000-8000-0000000000c1";
+    expect(validateAuditMetadata("student_report.list_viewed", { ...base, narrowedBy: "course", courseId: course })).toEqual({ data: { ...base, narrowedBy: "course", courseId: course }, dropped: [] });
+    expect(validateAuditMetadata("student_report.list_viewed", { ...base, narrowedBy: "level" })).toEqual({ data: { ...base, narrowedBy: "level" }, dropped: [] });
+    expect(validateAuditMetadata("student_report.list_viewed", { ...base, narrowedBy: "level", level: "a1" }).dropped).toEqual(["level"]);
   });
 });

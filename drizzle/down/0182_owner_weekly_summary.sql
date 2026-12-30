@@ -1,4 +1,4 @@
--- Rollback of 0180_owner_weekly_summary (#162). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0182_owner_weekly_summary (#162). Applied by `pnpm db:rollback` as the owner role.
 -- Deletes the owner_weekly_summary staff messages, sent or waiting, instead of refusing: they hold
 -- delivery facts only, a center writes one per owner every week, and 0152's type list cannot hold
 -- them. After a re-apply on the sending day a summary of the same week may go out once more. Then

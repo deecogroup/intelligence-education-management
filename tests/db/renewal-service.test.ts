@@ -295,6 +295,16 @@ describe("listRenewals: who sees what, filters, paging (#127 AC3, AC5)", () => {
       const b = list.find((i) => i.id === rDerived.id)!;
       expect(a).toMatchObject({ billingUnit: "months", endOn: IN_100_DAYS, sessionsLeft: null, sessionsPurchased: null });
       expect(b.endOn).toBe(expectedDerived.d);
+
+      // #653: the end after a pause, also for sales, who cannot read pauses.
+      await act(tx, "owner");
+      await tx.execute(sql`insert into pause (tenant_id, branch_id, enrolment_id, starts_on, ends_on, reason)
+                           select tenant_id, branch_id, id, start_date + 1, start_date + 5, 'Việc gia đình (mẫu)' from enrolment where id = ${derived.enrolmentId}`);
+      const shifted = await one<{ d: string }>(tx, sql`select (${expectedDerived.d}::date + 5)::text as d`);
+      for (const role of ["owner", "sales"] as const) {
+        const again = (await listRenewals(tx, await act(tx, role), params({ branchId: B2 }))).items;
+        expect(again.find((i) => i.id === rDerived.id)!.endOn).toBe(shifted.d);
+      }
     });
   });
 

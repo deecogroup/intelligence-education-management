@@ -314,7 +314,7 @@ describe("courses sold by sessions: open when N lessons or fewer are left (AC4-A
     expect(r.excused).toEqual(NONE);
   });
 
-  it("no lesson left: over; fewer lessons planned than left: the last planned one; none planned: today; a stored end date is kept, and past it nothing", async () => {
+  it("no lesson left: open through today, the day of its last mark, then over (0180); fewer lessons planned than left: the last planned one; none planned: today; a stored end date is kept, and past it nothing", async () => {
     const r = await inRollback(async (tx) => {
       await setting(tx, N_KEY, 5);
       const t = await todayOf(tx);
@@ -324,9 +324,10 @@ describe("courses sold by sessions: open when N lessons or fewer are left (AC4-A
       const dated = await lessonsCourse(tx, { lessons: 6, past: 3, ahead: [4], end: plusDays(t, 40) });
       const past = await lessonsCourse(tx, { lessons: 6, past: 3, ahead: [4], end: plusDays(t, -1) });
       const at = (f: { studentId: string }) => currentOf(tx, f.studentId);
-      return { t, done: await at(done), few: await at(few), none: await at(none), dated: await at(dated), past: await at(past) };
+      return { t, done: await at(done), doneNext: await currentOf(tx, done.studentId, plusDays(t, 1)), few: await at(few), none: await at(none), dated: await at(dated), past: await at(past) };
     });
-    expect(r.done).toEqual(NONE);
+    expect(r.done).toMatchObject({ ends: r.t, open: r.t });
+    expect(r.doneNext).toEqual(NONE);
     expect(r.few).toMatchObject({ ends: plusDays(r.t, 4), open: r.t });
     expect(r.none).toMatchObject({ ends: r.t, open: r.t });
     expect(r.dated).toMatchObject({ ends: plusDays(r.t, 40), open: r.t });

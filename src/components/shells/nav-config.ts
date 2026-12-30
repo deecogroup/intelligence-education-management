@@ -8,6 +8,7 @@ import {
   MailCheckIcon,
   MessageSquareMoreIcon,
   FileSpreadsheetIcon,
+  FileUpIcon,
   BadgePercentIcon,
   BookOpenIcon,
   CalendarClockIcon,
@@ -57,6 +58,8 @@ import {
 export type NavItem = {
   /** Path segment under the shell's base path; "" is the shell's home. */
   segment: string;
+  /** Path segment the item opens when it differs from `segment` (the import entry sits at three places, one page). */
+  target?: string;
   /** i18n key under `shell.<shell>.nav`. */
   labelKey: string;
   icon: LucideIcon;
@@ -82,6 +85,8 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // Lead pipeline (issue #108): the student-records roles; HR and teachers never see it.
     { segment: "leads", labelKey: "leads", icon: UserPlusIcon, requires: { action: "read", resource: "leads" } },
     { segment: "students", labelKey: "students", icon: UsersIcon },
+    // Import wizard (issue #646): one entry, placed by role (under Students, under Teachers or next to Tuition); the layout shows only the one that applies, and none while FEATURE_IMPORT_WIZARD is off.
+    { segment: "students/import", labelKey: "import", icon: FileUpIcon },
     { segment: "enrolments", labelKey: "enrolments", icon: ClipboardListIcon },
     // Renewal list (issue #127): owner, branch managers, sales and the accountant; HR and teachers never see it.
     { segment: "renewals", labelKey: "renewals", icon: RefreshCwIcon, requires: { action: "read", resource: "renewals" } },
@@ -93,6 +98,7 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     { segment: "rooms/calendar", labelKey: "roomCalendar", icon: CalendarRangeIcon },
     { segment: "holidays", labelKey: "holidays", icon: CalendarOffIcon },
     { segment: "teachers", labelKey: "teachers", icon: BookOpenIcon },
+    { segment: "teachers/import", target: "students/import", labelKey: "import", icon: FileUpIcon },
     // Teacher availability grid (issue #103): every office role reads its branches; teachers have their own editor. Behind FEATURE_TEACHER_AVAILABILITY (the layout hides it while off).
     { segment: "teachers/availability", labelKey: "teacherAvailability", icon: CalendarClockIcon, requires: { action: "read", resource: "teacher_availability" } },
     // Leave inbox and the branch's "needs substitute" list (issue #105): owner, branch managers (HR reads the inbox only). Behind FEATURE_LEAVE_REQUESTS and hidden from teachers (their view is My leave) by the layout.
@@ -103,6 +109,7 @@ export const NAV: Record<ShellKind, NavItem[]> = {
     // Teacher pay rates (issue #306): the pay roles reach each teacher's rates without the teacher list (accountants cannot open it).
     { segment: "payroll/rates", labelKey: "payrollRates", icon: CoinsIcon, requires: { action: "read", resource: "teacher_pay" } },
     { segment: "tuition", labelKey: "tuition", icon: WalletIcon },
+    { segment: "tuition/import", target: "students/import", labelKey: "import", icon: FileUpIcon },
     // Under Tuition (issue #89): the ledger, for tuition readers only; HR and teachers never see it.
     { segment: "tuition/ledger", labelKey: "tuitionLedger", icon: ReceiptTextIcon, requires: { action: "read", resource: "tuition" } },
     // Overdue list and My tasks (issue #118): the same readers; sales see only their own tasks.

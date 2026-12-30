@@ -68,7 +68,7 @@ describe("buildComparison (one month)", () => {
     const { branches, money, students, teaching } = build({ branches: [A, B], earned: { [A]: 100, [B]: 300 }, active: { [A]: 10, [B]: 4 } });
     expect(money.months).toHaveLength(1);
     const { rows } = buildComparison({ branches, money, students, teaching, figures: COMPARE_FIGURES });
-    expect(rows.map((r) => r.branchId)).toEqual([A, B]);
+    expect(rows.map((r) => r.id)).toEqual([A, B]);
     expect(rows[0].values.earnedVnd).toBe(100);
     expect(rows[1].values.earnedVnd).toBe(300);
     expect(rows[0].values.active).toBe(10);
@@ -141,7 +141,7 @@ describe("teaching and parents figures (#158)", () => {
 });
 
 describe("sortRows", () => {
-  const row = (id: string, name: string, v: number | null): CompareRow => ({ branchId: id, name, values: { x: v } });
+  const row = (id: string, name: string, v: number | null): CompareRow => ({ id, name, values: { x: v } });
   const rows = [row("3", "Đông", 5), row("1", "Bắc", null), row("2", "Tây", 9), row("4", "Ân", 5)];
   it("sorts descending with nulls last, then by name in Vietnamese order", () => {
     expect(sortRows(rows, "x", "desc").map((r) => r.name)).toEqual(["Tây", "Ân", "Đông", "Bắc"]);
@@ -151,7 +151,7 @@ describe("sortRows", () => {
   });
   it("falls back to the id for equal names and does not change the input", () => {
     const same = [row("b", "X", 1), row("a", "X", 1)];
-    expect(sortRows(same, "x", "asc").map((r) => r.branchId)).toEqual(["a", "b"]);
-    expect(same[0].branchId).toBe("b");
+    expect(sortRows(same, "x", "asc").map((r) => r.id)).toEqual(["a", "b"]);
+    expect(same[0].id).toBe("b");
   });
 });
