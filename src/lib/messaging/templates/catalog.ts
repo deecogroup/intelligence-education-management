@@ -10,12 +10,22 @@
 // Wording rules: docs/content/copy-guidelines.md and glossary.md. Parameters: params.ts.
 // Changing a text here and deploying adds a new revision for every center that has not
 // overridden that type and channel: the owner reviews wording changes (issue #82).
-import { MESSAGE_TEMPLATE_CHANNELS, type MessageRelatedType, type MessageTemplateChannel, type MessageType } from "@/db/schema";
+import { MESSAGE_TEMPLATE_CHANNELS, MESSAGE_TYPES, type MessageRelatedType, type MessageTemplateChannel, type MessageType } from "@/db/schema";
 import type { TemplateParamName } from "./params";
 
 /** Types written as content only, not yet in the message_type CHECK list of 0030. */
 export const DRAFT_MESSAGE_TYPES = ["weekly_owner_summary"] as const;
 export type DraftMessageType = (typeof DRAFT_MESSAGE_TYPES)[number];
+
+/**
+ * Types in the message_type CHECK list whose text is not written yet, so they are not in the catalog, the
+ * settings or the sync: zalo_follow_invite (0187, ADR 0029 §7) gets a Zalo text without an SMS text.
+ */
+export const MESSAGE_TYPES_WITHOUT_TEXT = ["zalo_follow_invite"] as const satisfies readonly MessageType[];
+/** The types that have built-in texts. */
+export const TEXT_MESSAGE_TYPES = MESSAGE_TYPES.filter(
+  (t): t is Exclude<MessageType, (typeof MESSAGE_TYPES_WITHOUT_TEXT)[number]> => !(MESSAGE_TYPES_WITHOUT_TEXT as readonly MessageType[]).includes(t),
+);
 
 export type TemplateAudience = "guardian_or_student" | "guardian" | "owner";
 
@@ -360,6 +370,7 @@ export const MESSAGE_TEMPLATE_SOURCES = [
 export type TemplateChannel = MessageTemplateChannel;
 export const TEMPLATE_CHANNELS: readonly TemplateChannel[] = MESSAGE_TEMPLATE_CHANNELS;
 
-export function isSeededType(type: MessageTemplateSource["type"]): type is MessageType {
-  return !(DRAFT_MESSAGE_TYPES as readonly string[]).includes(type);
+/** Whether the type has built-in texts, and so settings: not a draft, not one of MESSAGE_TYPES_WITHOUT_TEXT. */
+export function isSeededType(type: MessageTemplateSource["type"]): type is (typeof TEXT_MESSAGE_TYPES)[number] {
+  return (TEXT_MESSAGE_TYPES as readonly string[]).includes(type);
 }

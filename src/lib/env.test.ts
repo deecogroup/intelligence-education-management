@@ -30,6 +30,11 @@ describe("parseEnv", () => {
     expect(parseEnv({ FEATURE_SCHEDULE_MESSAGES: "on" }).FEATURE_SCHEDULE_MESSAGES).toBe("on");
     expect(() => parseEnv({ FEATURE_SCHEDULE_MESSAGES: "yes" })).toThrow();
   });
+  it("Zalo linking (#137) is off unless FEATURE_ZALO_LINKING=on", () => {
+    expect(parseEnv({}).FEATURE_ZALO_LINKING).toBe("off");
+    expect(parseEnv({ FEATURE_ZALO_LINKING: "on" }).FEATURE_ZALO_LINKING).toBe("on");
+    expect(() => parseEnv({ FEATURE_ZALO_LINKING: "yes" })).toThrow();
+  });
 
   it("switches the student fields (#172) on or off, off by default", () => {
     expect(parseEnv({}).FEATURE_STUDENT_FIELDS).toBe("off");

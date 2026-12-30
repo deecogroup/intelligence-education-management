@@ -1080,6 +1080,9 @@
       "consent_scope_required": "Vui lòng chọn ít nhất một nội dung.",
       "consent_note_required": "Vui lòng nhập ghi chú: lý do rút lại đồng ý hoặc đồng ý lại."
     },
+    "zalo_links": {
+      "guardian_shared_other_branch": "Phụ huynh này có học viên học ở chi nhánh khác. Chỉ chủ trung tâm được tạo mã hoặc gỡ liên kết Zalo của phụ huynh này."
+    },
     "consent": {
       "confirmation_required": "Vui lòng xác nhận trước khi rút lại đồng ý dùng cổng thông tin."
     },
@@ -7917,7 +7920,8 @@
       "schedule_change": "Thay đổi lịch học",
       "consent_request": "Xin đồng ý nhận tin",
       "trial_confirmation": "Xác nhận buổi học thử",
-      "class_change": "Chuyển lớp"
+      "class_change": "Chuyển lớp",
+      "zalo_follow_invite": "Mời theo dõi Zalo"
     },
     "channel": {
       "fake": "Thử nghiệm",
@@ -8133,7 +8137,8 @@
       "schedule_change": "Thay đổi lịch học",
       "consent_request": "Xin đồng ý nhận tin",
       "trial_confirmation": "Xác nhận buổi học thử",
-      "class_change": "Chuyển lớp"
+      "class_change": "Chuyển lớp",
+      "zalo_follow_invite": "Mời theo dõi Zalo"
     },
     "button": {
       "approve": "Duyệt",
@@ -9235,7 +9240,9 @@
       "student_field_restored": "Khôi phục trường thông tin thêm của học viên",
       "inbound_message_list_viewed": "Xem danh sách tin nhắn chưa khớp phụ huynh",
       "inbound_message_reviewed": "Đổi trạng thái tin nhắn phụ huynh gửi đến",
-      "guardian_channel_linked": "Liên kết Zalo với phụ huynh"
+      "guardian_channel_linked": "Liên kết Zalo với phụ huynh",
+      "guardian_channel_unlinked": "Gỡ liên kết Zalo của phụ huynh",
+      "guardian_link_code_created": "Tạo mã liên kết Zalo cho phụ huynh"
     },
     "entity": {
       "tenant": "Trung tâm",

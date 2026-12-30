@@ -13,6 +13,7 @@ import { listMessages } from "@/features/message-log/service";
 import { tenantToday } from "@/lib/tenancy/today";
 import { auditRequestFromHeaders } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
+import { env } from "@/lib/env";
 import { formatVnd } from "@/lib/format/money";
 import { checkPageAccess, listAllowedBranches } from "@/lib/permissions";
 import { MessageCards, MessageTable } from "./message-list";
@@ -93,7 +94,7 @@ async function MessagesPageContent({ searchParams }: Pick<PageProps<"/staff/mess
           <summary className="flex min-h-touch cursor-pointer items-center text-sm font-medium md:min-h-8">{t("filters.type")}</summary>
           <fieldset className="flex flex-col gap-2 pt-2" data-testid="message-filter-types">
             <legend className="sr-only">{t("filters.type")}</legend>
-            {MESSAGE_TYPES.map((ty) => (
+            {MESSAGE_TYPES.filter((ty) => ty !== "zalo_follow_invite" || env().FEATURE_ZALO_LINKING === "on").map((ty) => (
               <label key={ty} className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="type" value={ty} defaultChecked={f.types.includes(ty)} className={checkbox} />
                 {t(`type.${ty}`)}
