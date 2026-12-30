@@ -96,6 +96,8 @@ lists that center's messages only (`getCurrentSite()`), is dynamic, calls `notFo
 Entries carry stable `data-testid`s for Playwright. One process only: tests and local runs use
 a single server.
 
+Amended by ADR `0027` §7 (#135, Proposed): `/dev/zalo-inbound` alone also opens on staging, for a signed-in owner.
+
 ### 5. Send log: table `message_send_log` (`drizzle/0007_message_send_log.sql`)
 
 `id bigint identity`, `tenant_id`, `channel` (`MESSAGE_CHANNELS`), `purpose`
