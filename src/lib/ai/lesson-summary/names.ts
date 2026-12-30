@@ -1,5 +1,5 @@
 // Takes the names of the session's students and of the teacher out of a text before it goes to an AI provider
-// (ADR 0031 §3). A filter, not a guarantee: it misses nicknames, a given name in lower case, a one-letter given name on its own, parents, children who are
+// (ADR 0031 §3). A filter, not a guarantee: it misses nicknames, a class in letters only after the name ("Trần Thị Mai-KET"), a given name in lower case, a one-letter given name on its own, parents, children who are
 // no longer on the roster and any description of a child; and it removes too much ("An apple" becomes "học viên apple"
 // when a student is called An). Pure: no I/O, no "server-only".
 
@@ -32,28 +32,51 @@ const AFTER = String.raw`(?![\p{L}\p{N}])`;
 type Span = { start: number; end: number };
 
 /**
- * Word lists of one stored name, in the text's NFC form. A stored name may carry a suffix: "Trần Thị Mai (Mẫu)" and
- * "Trần Thị Mai - 3A" are the name "Trần Thị Mai". The bracketed part is dropped, and so is anything after a separator
- * (" - ", a hyphen before a digit, a comma, a slash, a bar, a semicolon, a colon); the first part with words is the name,
- * and words without a letter or with a digit (a class code such as "3A") are dropped. A bracketed name such as
- * "(Tommy)" is a name of its own. A bracketed word without a letter or a marker such as "Mẫu" only costs a harmless
- * removal of that word.
+ * Word lists of one stored name, in the text's NFC form. A stored name may carry a suffix or a class label:
+ * "Trần Thị Mai (Mẫu)", "Trần Thị Mai - 3A", "Trần Thị Mai lớp 3A", "Lớp 3A - Trần Thị Mai", "Trần Thị Mai-A3" and
+ * "KET 3A - Trần Thị Mai" are all the name "Trần Thị Mai". The bracketed part is dropped. The rest is split at
+ * separators (" - ", a hyphen next to a class code on either side, a comma, slash, bar, semicolon or colon); a class
+ * word ("lớp", "class", compared with its accents, so the given name "Lợp" is not one) ends the name before it, or, at
+ * the start of a part, marks the part as the class when a later part holds a name. Words without a letter or with a
+ * digit (a class code such as "3A") are dropped. A stored name of only "Lớp 3A" removes nothing. "Anne-Marie" stays
+ * one name. A bracketed name such as "(Tommy)" is a name of its own; a marker such as "(Mẫu)" is not.
  */
 function wordsOf(name: string): string[][] {
   const nfc = name.normalize("NFC");
   const bracketed = [...nfc.matchAll(/[(\[{]([^)\]}]*)[)\]}]/g)].map((m) => m[1]!);
-  const words = (t: string) =>
-    t
-      .split(/\s+/)
-      .filter(Boolean)
-      .filter((w) => /\p{L}/u.test(w) && !/\d/.test(w));
+  const isName = (w: string) => /\p{L}/u.test(w) && !/\d/.test(w);
+  const words = (t: string) => t.split(/\s+/).filter(Boolean);
   const parts = nfc
     .replace(/[(\[{][^)\]}]*[)\]}]?/g, " ")
-    .split(/\s+[-–—]+(?:\s+|$)|\s*[-–—]+(?=\d)|[,;|/:]/);
-  const main = parts.find((p) => words(p).length > 0) ?? "";
-  const lists = [words(main), ...bracketed.map((b) => words(b.split(/[,;|/:]/)[0] ?? ""))];
+    .replace(LABEL_COLON, "$1 ")
+    .split(SEPARATOR)
+    .map(words);
+  const lists: string[][] = [];
+  for (const [i, part] of parts.entries()) {
+    const label = part.findIndex((w) => CLASS_WORDS.has(w.toLowerCase()));
+    let own = part;
+    // "Mai lớp 3A": the name ends at the class word. As the very last word it is a name ("Nguyễn Van Lop").
+    if (label > 0 && !(i === parts.length - 1 && label === part.length - 1)) own = part.slice(0, label);
+    if (label === 0) {
+      // "Lớp Mầm - Mai": the whole part is the class when a later part has a name.
+      if (!/\d/.test(part[1] ?? "") && parts.slice(i + 1).some((p) => p.some(isName))) continue;
+      own = part.length > 1 ? part.slice(1) : part;
+    }
+    const found = own.filter(isName);
+    if (found.length === 0) continue;
+    lists.push(found);
+    // A part that also held a class ("KET 3A - Mai") may not be the name: the next part counts too.
+    if (label < 0 && !part.some((w) => /\d/.test(w))) break;
+    if (lists.length === 2) break;
+  }
+  lists.push(...bracketed.map((b) => words(b.split(/[,;|/:]/)[0] ?? "").filter(isName)));
   return lists.filter((w) => w.length > 0 && !(w.length === 1 && MARKERS.has(fold(w[0]!))));
 }
+/** Words that announce a class; compared with their accents, so the given name "Lợp" is not one. */
+const CLASS_WORDS = new Set(["lớp", "lop", "class"]);
+const LABEL_COLON = /(?<![\p{L}\p{N}])(lớp|lop|class)\s*:\s*/giu;
+/** " - ", a hyphen next to a class code or class word on either side ("Mai-3A", "Mai- 3A", "Mai-A3", "Mai-lớp 3A", "3A-Trần"), a comma, slash, bar, colon. */
+const SEPARATOR = /\s+[-–—]+(?:\s+|$)|\s*[-–—]+\s*(?=\p{L}*\d|(?:lớp|lop|class)(?![\p{L}\p{N}]))|(?<=\d[\p{L}\p{N}]*)\s*[-–—]+\s*|[,;|/:]/iu;
 /** Words in brackets that label a record rather than name a person. */
 const MARKERS = new Set(["mau"]);
 

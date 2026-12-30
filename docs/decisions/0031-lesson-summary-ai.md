@@ -1,6 +1,6 @@
 # 0031 – AI lesson summary for parents
 
-**Status:** Proposed (architect, 2026-12-30, issue #138). Builds on ADR `0030` (AI adapter) and `0013` (settings).
+**Status:** Proposed (architect, 2026-12-30, issue #138; §3 and §8 updated for #692). Builds on ADR `0030` (AI adapter) and `0013` (settings).
 Business questions: `defaults.md` rows 50 and 63.
 
 > **No AI provider is chosen and none is connected.** Only a fake exists, and it cannot start in production.
@@ -89,9 +89,24 @@ letter alone would also hit every word starting a sentence), and any description
 student An, "An apple" becomes "học viên apple"; with a student Mai, "Các em Mai nhớ" becomes "Các em học viên nhớ" (a
 capital-letter name wins over the "các em" rule); with a student Ý, "em ý kiến" becomes "học viên kiến". The hint on the form stays, and the owner has to know this for row 63.
 
-**Known misses: some stored names that carry a class code.** With "Trần Thị Mai lớp 3A" or "Lớp 3A - Trần Thị Mai" neither
-the full name nor "Mai" is removed; with "Trần Thị Mai-A3" (hyphen before a letter) "Mai" stays. `namesRemoved` does not
-show this: it can be `true` because another word was replaced ("Lớp"). Harmless while only the fake exists; fix before a real provider.
+**Class words and codes in a stored name (issue #692).** Every stored name below is "Trần Thị Mai" to the filter:
+
+- A class word ("lớp", "lop", "class"; any case, with its accents, so the given name "Lợp" is not one) after the name ends
+  the name: "Trần Thị Mai lớp 3A", "Trần Thị Mai Lớp: 3A". As the very last word it is part of the name.
+- A part that starts with a class word is the class: "Lớp 3A - Trần Thị Mai", "Lớp Mầm - Trần Thị Mai", "Lớp 3A Trần Thị Mai".
+- A hyphen next to a code with a digit separates, on either side: "Trần Thị Mai-A3", "3A-Trần Thị Mai". "Anne-Marie" stays one name.
+- When the part taken as the name also held a code or a class word, the next part with words counts as a name too
+  ("KET 3A - Trần Thị Mai"). This may remove too much ("Trần Thị Mai 3A - Tiếng Anh" also removes "Anh"); that is the safe side.
+
+**Known misses that stay:** a class written with letters only and no class word ("Trần Thị Mai-KET", "Trần Thị Mai KET",
+"Starters - Trần Thị Mai"): nothing tells it from a name, and the given name "Mai" on its own is then not removed. `namesRemoved` does not show a miss: it can be
+`true` because another word was replaced. The owner has to know this for row 63.
+
+Also known misses, not blocking:
+
+- Unaccented `Nguyen Van Lop 3A`: "Lop" is read as the class word, so the given name "Lop" on its own is not removed
+  (the accented `Nguyễn Văn Lợp 3A` is handled).
+- `Lớp Mầm-Trần Thị Mai` and `Lớp Mầm Trần Thị Mai`: "Trần" stays in the text; "Thị Mai" and "Mai" are removed.
 
 If the names cannot be read, nothing is sent (`lesson_summary.unavailable`).
 
@@ -162,13 +177,33 @@ this report: the substitute if there is one, else the class teacher, inside the 
 - Time limit, thrown error, wrong shape, too long: 503, nothing logged. Setting off: no button, 409.
 - Playwright at 375 px: write, edit, accept, save; discard; error, then save.
 
+### 8. Limit per teacher and usage per center: later, with the provider
+
+Not built now (issue #692), and **no migration is written**. Until a provider is connected there is nothing to protect:
+production has no provider, the flag and the setting are off, no form calls the route, and the fake costs nothing. The
+numbers and the usage columns (calls, tokens or characters, cost) depend on the provider and its price. A new audit
+action or request class would also be a schema change that nothing uses.
+
+When row 63 is answered with yes, and before the provider's key exists, one migration with this outline:
+
+- **Limit:** a class `ai_summary` in `user_request_hit`, with the existing table, policies, cleanup and
+  `admitUserRequest()` (ADR `0021`): per login, 429 `rate_limited`, one `request.rate_limited` entry per window.
+  `limits.ai_summary_max` is a tenant setting in the `support` group and shares `limits.window_minutes`; its default is
+  set with the provider's price.
+  The count is taken in its own transaction after the permission, setting and name checks and just before the AI call, so
+  refusals are free and a failed or cancelled call counts. The route passes it in as a dependency of `draftLessonSummary`.
+- **Usage:** a tenant-owned table with one row per center, month (tenant time zone) and feature (`lesson_summary`,
+  `absence`): numbers only, no user, session or text. A per-center monthly ceiling, if the owner wants one, is checked there.
+- **Absence reading (#134, #136)** shares the usage table but not the limit: it runs in the worker as `system`, without a
+  login, so it needs a limit per conversation or center, decided with #678.
+
 ## Consequences
 
 - Parents cannot see that AI helped with a note, and we do not store it. If the owner wants a label, that needs a column.
 - Accepting replaces the teacher's own words in the form. Until saving, reloading brings back the saved note.
-- **Before a real provider is switched on:** the answer to row 63; a limit per teacher and a usage record per center
-  (one migration: a new class in `user_request_hit` and an audit action with ids only); a class next to the fake; its key in the
-  secret store of the **web app**, which until now needs no AI key; the class-code misses in §3 fixed; and a check of the texts with made-up lessons. Without the limit, one login
+- **Before a real provider is switched on:** the answer to row 63; the limit per teacher and the usage record per center
+  (§8, one migration); a class next to the fake; its key in the
+  secret store of the **web app**, which until now needs no AI key; and a check of the texts with made-up lessons. Without the limit, one login
   could cause unlimited cost.
 - `AI_PROVIDER` is one switch for both features. The flags and the settings keep them apart.
 - The fake says nothing about how good a real summary is.

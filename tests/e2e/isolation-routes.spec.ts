@@ -130,12 +130,13 @@ const OWNER_ONLY_ROUTES: Record<string, string> = {
 };
 
 /**
- * Routes only the class teacher of a covered session may use (owner and branch manager: 403 by design; 404 while the
- * feature flag is off, which is the e2e default). The owner and branch-manager positive controls and rejection checks
+ * Routes only the teacher who may write the lesson report may use: the substitute if there is one, else the class
+ * teacher (ADR 0031 section 5). The class teacher of a covered session, the owner and branch managers get 403 by design;
+ * 404 while the feature flag is off, which is the e2e default. The owner and branch-manager positive controls and rejection checks
  * skip them; the 401, cookie-replay, Origin and cross-tenant 404 loops still cover them. Own test below.
  */
 const TEACHER_ONLY_ROUTES: Record<string, string> = {
-  "/api/lesson-reports/[sessionId]/summary": "AI draft of a lesson report's parent summary (issue #138, ADR 0031 section 4)",
+  "/api/lesson-reports/[sessionId]/summary": "AI draft of a lesson report's parent summary (issue #138, ADR 0031 section 5)",
 };
 
 const ROUTES = discoverApiRoutes();
@@ -488,8 +489,8 @@ test.describe("owner-only routes: every other role is refused (issue #181 AC4)",
 });
 
 // Teacher-only routes (TEACHER_ONLY_ROUTES): the e2e server runs with FEATURE_LESSON_SUMMARY off (the default), so the
-// route answers 404 not_found to everyone, unaudited, before it looks at the session. The rest (class teacher reaches
-// the handler; owner and manager 403 audited; other teacher, branch and center 404; names removed; no text logged) is
+// route answers 404 not_found to everyone, unaudited, before it looks at the session. The rest (the writing teacher reaches
+// the handler; covered class teacher, owner and manager 403 audited; other teacher, branch and center 404; names removed; no text logged) is
 // covered against the database in tests/db/lesson-summary.test.ts.
 test.describe("teacher-only routes: feature flag off answers 404 (issue #138)", () => {
   for (const role of ["owner", "branch_manager", "teacher"] as const) {
