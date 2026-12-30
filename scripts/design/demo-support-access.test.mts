@@ -40,4 +40,31 @@ describe("support access design pages (#185)", () => {
   it("gives the same error for every failed sign-in", () => {
     expect(page("sign-in-error")).toContain("Email, mật khẩu hoặc mã xác nhận không đúng");
   });
+
+  it("the too-many-attempts notice does not say an account is locked", () => {
+    const notice = page("sign-in-locked").match(/<p class="notice[^>]*>([^<]*)<\/p>/)?.[1];
+    expect(notice).toContain("quá nhiều lần thử đăng nhập");
+    expect(notice).not.toMatch(/khóa|tài khoản/i);
+  });
+
+  it("taking back an approval is not shown as an ended visit", () => {
+    expect(page("owner-request-approved")).toContain(`/${SUPPORT_ACCESS_DEMO_DIR}/owner-access-cancelled"`);
+    const row = page("owner-access-cancelled").match(/<tbody><tr>(.*?)<\/tr>/)?.[1];
+    expect(row).toContain(">Đã hủy duyệt<");
+    expect(row).toContain('data-label="Màn hình đã xem">—<');
+    expect(page("owner-access-cancelled")).not.toContain("Đã kết thúc phiên hỗ trợ.");
+  });
+
+  it("the owner's history shows the written reason and the minutes asked for", () => {
+    const row = page("owner-access-ended").match(/<tbody><tr>(.*?)<\/tr>/)?.[1];
+    expect(row).toMatch(/data-label="Mô tả">Trung tâm báo tin nhắn/);
+    expect(row).toContain('data-label="Thời lượng">30 phút<');
+  });
+
+  it("the sample audit log has the refusal after the visit ended", () => {
+    const log = page("owner-audit-log");
+    // newest first
+    expect(log.indexOf("Bị từ chối xem màn hình hỗ trợ")).toBeLessThan(log.indexOf("Kết thúc phiên hỗ trợ"));
+    expect(log).toMatch(/09:32 30\/12\/2026[\s\S]*09:31 30\/12\/2026/);
+  });
 });

@@ -2,7 +2,8 @@
 // (ADR 0015). The owner approves the design here before anything is built. Plain static pages: no app code, no database,
 // no form and no request, so nothing here can sign in, ask for access or approve it. All fields are read-only and every
 // button is a link to the next design page. Only generated, obviously fake sample data. Text is in COPY below (the real
-// screens will move it to messages/vi.json); terms are in docs/content/glossary.md §10a.
+// screens will move it to messages/vi.json); terms are in docs/content/glossary.md,
+// section "Platform support access (#185, ADR 0027)".
 //
 // The answers to the open questions of ADR 0027 §10 are still the product owner's. Everything that depends on them is in
 // POLICY, so a different answer is a change there (and, for question 3, a new design: see the note on POLICY).
@@ -72,7 +73,7 @@ const COPY = {
     submit: "Đăng nhập",
     error: "Email, mật khẩu hoặc mã xác nhận không đúng. Vui lòng thử lại.",
     locked:
-      "Đăng nhập tạm thời bị chặn do thử sai quá nhiều lần. Vui lòng đợi 15 phút rồi thử lại. Nếu vẫn không được, liên hệ người vận hành hệ thống để mở khóa.",
+      "Có quá nhiều lần thử đăng nhập. Vui lòng đợi 15 phút rồi thử lại. Nếu vẫn không được, liên hệ người vận hành hệ thống.",
     noReset: "Quên mật khẩu hoặc mất điện thoại: liên hệ người vận hành hệ thống. Không có đặt lại qua email.",
   },
   setup: {
@@ -121,7 +122,7 @@ const COPY = {
     summary: "Chưa gửi được. Vui lòng sửa ô báo lỗi.",
     lapse: "Nếu chủ trung tâm không trả lời trong {h} giờ, yêu cầu hết hạn.",
   },
-  reasons: ["Kiểm tra gửi tin nhắn", "Kiểm tra nhập từ Excel", "Hỗ trợ thiết lập trung tâm", "Lỗi khác"],
+  reasons: ["Kiểm tra gửi tin nhắn", "Kiểm tra nhập từ Excel", "Hỗ trợ thiết lập trung tâm", "Việc khác"],
   openVisit: {
     title: "Mở phiên hỗ trợ",
     approved: "Chủ trung tâm đã duyệt lúc 09:12 30/12/2026.",
@@ -206,7 +207,7 @@ const COPY = {
     notSees: "Không xem được",
     approve: "Duyệt",
     decline: "Từ chối",
-    approveNote: "Đồng hồ chỉ bắt đầu khi nhân viên hỗ trợ mở phiên. Bạn có thể kết thúc bất cứ lúc nào.",
+    approveNote: "Đồng hồ chỉ bắt đầu khi nhân viên hỗ trợ mở phiên. Bạn có thể hủy duyệt trước khi phiên mở, hoặc kết thúc phiên đang mở bất cứ lúc nào.",
     approvedToast: "Đã duyệt yêu cầu truy cập.",
     declinedToast: "Đã từ chối yêu cầu truy cập.",
     approvedState: "Đã duyệt, chưa mở phiên",
@@ -218,9 +219,12 @@ const COPY = {
     endTitle: "Kết thúc phiên hỗ trợ ngay?",
     endBody: "Nhân viên hỗ trợ {code} sẽ không xem được thêm gì. Muốn xem lại phải xin bạn duyệt một yêu cầu mới.",
     endedToast: "Đã kết thúc phiên hỗ trợ.",
+    cancelApproval: "Hủy duyệt",
+    cancelledToast: "Đã hủy duyệt yêu cầu truy cập.",
+    cancelledState: "Đã hủy duyệt",
     keep: "Hủy",
     history: "Lịch sử",
-    historyCols: ["Ngày", "Mã hỗ trợ", "Lý do", "Trạng thái", "Màn hình đã xem"],
+    historyCols: ["Gửi lúc", "Mã hỗ trợ", "Lý do", "Mô tả", "Thời lượng", "Trạng thái", "Màn hình đã xem"],
     none: "Chưa có yêu cầu truy cập nào",
     noneBody: "Khi bộ phận hỗ trợ xin xem thông tin của trung tâm, yêu cầu sẽ hiện ở đây để bạn duyệt.",
     refused: "Bạn không có quyền xem trang này.",
@@ -572,18 +576,24 @@ ${card(A.sees, `${bullets(POLICY.visible)}<p class="label">${esc(A.notSees)}</p>
   );
 }
 
+/** One history line: when it was asked, by whom, the category and written reason, the minutes asked for, the outcome. */
+function historyRow(asked: string, code: string, reason: string, text: string, minutes: number, state: string, screens = "—"): string[] {
+  return [asked, code, reason, text, fmt(COPY.form.minutes, { n: minutes }), state, screens];
+}
+
 function historyRows(extra: string[][] = []): string[][] {
   return [
     ...extra,
-    ["12/12/2026", CODE, COPY.reasons[1], "Đã kết thúc", "Tổng quan, Nhập từ Excel"],
-    ["03/12/2026", "HT-02", COPY.reasons[3], "Đã từ chối", "—"],
-    ["25/11/2026", CODE, COPY.reasons[0], "Yêu cầu hết hạn", "—"],
+    historyRow("08:30 21/12/2026", CODE, COPY.reasons[2], "Trung tâm cần kiểm tra lại phần thiết lập chi nhánh mới.", 30, "Đã rút"),
+    historyRow("13:50 12/12/2026", CODE, COPY.reasons[1], "Trung tâm báo tệp Excel nhập chưa đủ số dòng.", 30, "Đã kết thúc", "Tổng quan, Nhập từ Excel"),
+    historyRow("15:10 03/12/2026", "HT-02", COPY.reasons[3], "Trung tâm hỏi vì sao một màn hình hiện chậm.", 60, "Đã từ chối"),
+    historyRow("10:40 25/11/2026", CODE, COPY.reasons[0], "Trung tâm báo tin nhắn vắng mặt đến muộn.", 15, "Yêu cầu hết hạn"),
   ];
 }
 
 const history = (extra: string[][] = []) => card(COPY.access.history, table(COPY.access.history, COPY.access.historyCols, historyRows(extra)));
 
-function ownerAccess(ctx: Ctx, state: "open" | "confirm" | "ended" | "approved" | "declined" | "empty"): string {
+function ownerAccess(ctx: Ctx, state: "open" | "confirm" | "ended" | "approved" | "cancelled" | "declined" | "empty"): string {
   const A = COPY.access;
   const head = `<h1>${esc(A.title)}</h1><p class="small muted">${esc(A.intro)} ${esc(POLICY.approvalRule)}</p>`;
   let body = "";
@@ -594,6 +604,7 @@ function ownerAccess(ctx: Ctx, state: "open" | "confirm" | "ended" | "approved" 
 ${facts([
   [A.who, fmt(A.whoValue, { code: CODE })],
   [A.reason, COPY.reasons[0]],
+  [A.length, fmt(COPY.form.minutes, { n: POLICY.defaultMinutes })],
   [A.opened, "09:15 30/12/2026"],
   [A.ends, "09:45 30/12/2026"],
   [A.screens, "Tổng quan (09:15), Gửi tin nhắn (09:17)"],
@@ -601,10 +612,15 @@ ${facts([
 <div>${btn(ctx, "owner-access-end", A.endNow, "btn-danger btn-block")}</div></div></section>${history()}`;
   } else if (state === "approved") {
     body = `<div class="notice notice-info" role="status">${esc(A.approvedToast)}</div>
-${card(A.approvedState, `${requestFacts()}<p class="small muted">${esc(A.approveNote)}</p><div>${btn(ctx, "owner-access-ended", A.endNow, "btn-outline-danger")}</div>`)}${history()}`;
+${card(A.approvedState, `${requestFacts()}<p class="small muted">${esc(A.approveNote)}</p><div>${btn(ctx, "owner-access-cancelled", A.cancelApproval, "btn-outline-danger")}</div>`)}${history()}`;
   } else {
-    const toast = state === "ended" ? A.endedToast : A.declinedToast;
-    const row = ["30/12/2026", CODE, COPY.reasons[0], state === "ended" ? "Đã kết thúc" : "Đã từ chối", state === "ended" ? "Tổng quan, Gửi tin nhắn" : "—"];
+    // Only a visit that was opened has "ended" and screens seen; an approval taken back before that has neither.
+    const [toast, outcome, screens] = {
+      ended: [A.endedToast, "Đã kết thúc", "Tổng quan, Gửi tin nhắn"],
+      cancelled: [A.cancelledToast, A.cancelledState, "—"],
+      declined: [A.declinedToast, "Đã từ chối", "—"],
+    }[state];
+    const row = historyRow("09:05 30/12/2026", CODE, COPY.reasons[0], COPY.form.textValue, POLICY.defaultMinutes, outcome, screens);
     body = `<div class="notice notice-info" role="status">${esc(toast)}</div>${history([row])}`;
   }
   const modal =
@@ -625,8 +641,9 @@ function auditLog(ctx: Ctx): string {
   const object = "Truy cập hỗ trợ";
   const row = (time: string, who: string, action: string) => [time, who, action, object, L.allCenter];
   const rows = [
+    // Newest first: the refusal is support trying to open a screen after the owner ended the visit.
+    row("09:32 30/12/2026", support, "Bị từ chối xem màn hình hỗ trợ"),
     row("09:31 30/12/2026", COPY.owner, "Kết thúc phiên hỗ trợ"),
-    row("09:30 30/12/2026", support, "Bị từ chối xem màn hình hỗ trợ"),
     row("09:17 30/12/2026", support, "Xem màn hình: Gửi tin nhắn"),
     row("09:15 30/12/2026", support, "Xem màn hình: Tổng quan"),
     row("09:15 30/12/2026", support, "Mở phiên hỗ trợ"),
@@ -651,7 +668,7 @@ ${table(L.title, L.cols, rows)}`,
 export const PAGES: PageDef[] = [
   { id: "sign-in", group: "admin", label: "1. Đăng nhập trang hỗ trợ", html: (c) => signIn(c, "plain") },
   { id: "sign-in-error", group: "admin", label: "1. Đăng nhập: sai thông tin", html: (c) => signIn(c, "error") },
-  { id: "sign-in-locked", group: "admin", label: "1. Đăng nhập: bị chặn do thử sai nhiều lần", html: (c) => signIn(c, "locked") },
+  { id: "sign-in-locked", group: "admin", label: "1. Đăng nhập: thử quá nhiều lần", html: (c) => signIn(c, "locked") },
   { id: "setup", group: "admin", label: "2. Thiết lập lần đầu", html: (c) => setup(c, "plain") },
   { id: "setup-code-error", group: "admin", label: "2. Thiết lập: sai mã xác nhận", html: (c) => setup(c, "code-error") },
   { id: "setup-expired", group: "admin", label: "2. Thiết lập: liên kết hết hạn", html: (c) => setup(c, "expired") },
@@ -673,6 +690,7 @@ export const PAGES: PageDef[] = [
   { id: "owner-notifications", group: "center", label: "9. Thông báo", html: notifications },
   { id: "owner-request", group: "center", label: "9. Duyệt hoặc từ chối yêu cầu", html: ownerRequest },
   { id: "owner-request-approved", group: "center", label: "9. Đã duyệt yêu cầu", html: (c) => ownerAccess(c, "approved") },
+  { id: "owner-access-cancelled", group: "center", label: "9. Đã hủy duyệt (chưa mở phiên)", html: (c) => ownerAccess(c, "cancelled") },
   { id: "owner-request-declined", group: "center", label: "9. Đã từ chối yêu cầu", html: (c) => ownerAccess(c, "declined") },
   { id: "owner-access-open", group: "center", label: "10. Truy cập hỗ trợ: đang có phiên", html: (c) => ownerAccess(c, "open") },
   { id: "owner-access-end", group: "center", label: "10. Xác nhận Kết thúc ngay", html: (c) => ownerAccess(c, "confirm") },

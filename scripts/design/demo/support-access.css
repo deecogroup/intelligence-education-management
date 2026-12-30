@@ -31,7 +31,7 @@
 .sa-decide .btn { min-height: 3.25rem; font-size: 1rem; }
 .sa-filter { display: flex; align-items: flex-end; gap: .5rem; }
 .sa-filter .select { width: 100%; min-height: var(--touch); }
-/* Tables become one card per row on a phone */
+/* Tables become one card per row on a phone; a written reason goes under its label */
 .sa-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .sa-table thead { display: none; }
 .sa-table, .sa-table tbody, .sa-table tr, .sa-table td { display: block; }
@@ -39,6 +39,7 @@
 .sa-table tr:last-child { margin-bottom: 0; }
 .sa-table td { display: flex; justify-content: space-between; gap: 1rem; padding: .125rem 0; text-align: right; overflow-wrap: anywhere; }
 .sa-table td::before { content: attr(data-label); color: var(--muted-fg); text-align: left; flex: none; }
+.sa-table td[data-label="Mô tả"] { flex-direction: column; gap: 0; text-align: left; }
 @media (min-width: 861px) {
   .sa-main { padding: 1.5rem 1.5rem 3rem; }
   .sa-main:not(.sa-narrow) { gap: 1.25rem; }
@@ -49,6 +50,7 @@
   .sa-table thead { display: table-header-group; }
   .sa-table tbody { display: table-row-group; }
   .sa-table tr { display: table-row; border: 0; }
+  .sa-table td[data-label="Mô tả"] { min-width: 12rem; }
   .sa-table th, .sa-table td { display: table-cell; text-align: left; padding: .5rem .625rem; border-bottom: 1px solid var(--border); vertical-align: top; }
   .sa-table th { color: var(--muted-fg); font-weight: 600; }
   .sa-table td::before { content: none; }

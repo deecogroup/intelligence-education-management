@@ -211,6 +211,7 @@ export const DESIGN_ONLY_PAGES: { issue: number; path: string; role: "parent" | 
   { issue: 185, path: "/design/185/owner-notifications", role: "owner", viewport: "phone" },
   { issue: 185, path: "/design/185/owner-request", role: "owner", viewport: "phone" },
   { issue: 185, path: "/design/185/owner-request-approved", role: "owner", viewport: "phone" },
+  { issue: 185, path: "/design/185/owner-access-cancelled", role: "owner", viewport: "phone" },
   { issue: 185, path: "/design/185/owner-request-declined", role: "owner", viewport: "phone" },
   { issue: 185, path: "/design/185/owner-access-open", role: "owner", viewport: "desktop" },
   { issue: 185, path: "/design/185/owner-access-end", role: "owner", viewport: "desktop" },
