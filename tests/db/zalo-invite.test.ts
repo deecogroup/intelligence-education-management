@@ -258,6 +258,26 @@ describe("delivering the invitation", () => {
       expect(race.calls).toBe(0);
     }));
 
+  it("is skipped, with no code made, when consent was withdrawn between filing and pickup, and not filed again after new consent", () =>
+    scenario(async (tx, as) => {
+      const { f, id } = await filed(tx, as);
+      // occurred_at is set: now() is the same instant for the whole test transaction.
+      const decide = async (decision: "granted" | "withdrawn", minutes: number) => {
+        await as(owner);
+        await tx.execute(sql`insert into consent_record (tenant_id, student_id, guardian_id, scope, decision, source, wording_version, recorded_by_user_id, note, occurred_at)
+          values (${A.id}, ${f.studentId}, ${f.guardianId}, 'messages', ${decision}, 'staff', ${decision === "granted" ? "mau-1" : null}, ${owner.userId}, 'Ghi chú mẫu (FAKE)', now() + make_interval(mins => ${minutes}))`);
+      };
+      await decide("withdrawn", 1);
+      const [zalo, sms] = [recording("zalo"), recording("sms")];
+      expect(await send(tx, id, deps(tx, [zalo, sms]))).toBe("skipped_no_consent");
+      expect([...zalo.got, ...sms.got]).toEqual([]);
+      expect(race.calls).toBe(0);
+      expect(await storedOnly(tx, as, f)).toMatchObject({ status: "skipped_no_consent", rendered_text: null });
+      await decide("granted", 2);
+      await file(tx, as);
+      expect(await invitesOf(tx, as, f)).toHaveLength(1);
+    }));
+
   it("starts again when the parent's number changed under it, and gives up into a retry if it keeps changing", () =>
     scenario(async (tx, as) => {
       const once = await filed(tx, as);

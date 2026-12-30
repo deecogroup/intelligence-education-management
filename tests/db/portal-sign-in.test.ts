@@ -1259,6 +1259,9 @@ describe("SECURITY DEFINER inventory", () => {
       // parent with name, consent and session times; and the only path that records their report and confirmation.
       "app_absence_candidates(p_guardian_id uuid, p_days integer)",
       "app_absence_conversation_record(p_conversation_id uuid, p_student_id uuid, p_from date, p_to date, p_reason text)",
+      // 0191 (#134, ADR 0030 §8): owner, branch managers and sales record an absence from the review queue, under their
+      // own row security on student; it opens or completes the parent's conversation. Returns ids and an outcome.
+      "app_absence_review_record(p_conversation_id uuid, p_version integer, p_guardian_id uuid, p_message_ids uuid[], p_student_id uuid, p_from date, p_to date, p_reason text)",
       "app_active_tenant_ids()",
       "app_analyze_import_tables()",
       "app_can_see_unlinked_guardian(p_guardian_id uuid)",
@@ -1524,6 +1527,8 @@ describe("SECURITY DEFINER inventory", () => {
       // only, read-only): class and room names, times and kinds; never a teacher, reason or note.
       "app_schedule_notice_collect(p_at timestamp with time zone)",
       "app_schedule_notice_message_items(p_message_id uuid)",
+      // 0191 (#134): the students of a session with an unclear absence report; ids only (teachers: their sessions).
+      "app_session_absence_flags(p_class_session_id uuid)",
       "app_session_absences(p_class_session_id uuid)",
       "app_session_roster(p_class_session_id uuid)",
       // 0178 (#172): the same for the students of app_session_roster.

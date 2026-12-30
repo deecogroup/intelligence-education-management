@@ -502,7 +502,7 @@ Owner: `ux-content`. Every user-facing string uses the term listed here for its 
 | `messageSettings` | Mẫu tin nhắn | Template, Cấu hình tin | Menu item (Settings, owner only, #130): the text of each message type for Zalo and SMS, "Mã mẫu Zalo", "Cách gửi" and Bật/Tắt. A saved text is a "phiên bản"; "Dùng mẫu có sẵn" goes back to the built-in text. |
 | `messageRetry` | Gửi lại | Thử lại | The one retry by hand of a failed message (`messageLog.retry`); not offered when it is unknown whether the message went out. |
 | `quietHours` | Giờ không gửi tin | | |
-| `sendingMode` | Cách gửi | | `automatic` Tự động · `staff_approval` Cần duyệt (#130). Set per message type in Settings → Mẫu tin nhắn; a change applies to messages created from then on. |
+| `sendingMode` | Cách gửi | | `automatic` Tự động · `staff_approval` Cần duyệt (#130). Set per message type in Settings → Mẫu tin nhắn; a change applies to messages created from then on. `absenceFollowUp` is always Tự động (#678): its page offers no choice, only on/off. |
 | `notification` | Thông báo | | The bell and the list of a user's own notices (#104). "Đánh dấu đã đọc tất cả" marks every notice read; unread ones carry the word "Chưa đọc". |
 | `reminder` | Nhắc nhở | | |
 | `alert` | Cảnh báo | | Owner alerts. |

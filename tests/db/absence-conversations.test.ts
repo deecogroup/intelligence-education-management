@@ -221,7 +221,7 @@ describe("absence_conversation rules (0188)", () => {
       expect(await attempt(tx, sql`update inbound_message set process_attempts = process_attempts + 1`)).toBeNull();
       await setRequestContext(tx, staff("owner"));
       expect(await set(sql`review_due_at = now()`)).toEqual(["42501", "absence_conversation_staff"]);
-      expect(await set(sql`state = 'cancelled'`)).toBeNull();
+      expect(await set(sql`state = 'cancelled', review_note = 'Đã gọi điện (mẫu)'`)).toBeNull(); // the note: 0191
     }));
 });
 

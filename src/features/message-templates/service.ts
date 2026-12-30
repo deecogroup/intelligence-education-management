@@ -13,7 +13,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant, type Tx } from "@/db";
-import { MESSAGE_SENDING_MODES, MESSAGE_TEMPLATE_CHANNELS, MESSAGE_TYPES, type MessageSendingMode, type MessageTemplateChannel, type MessageType } from "@/db/schema";
+import { AUTOMATIC_ONLY_MESSAGE_TYPES, MESSAGE_SENDING_MODES, MESSAGE_TEMPLATE_CHANNELS, MESSAGE_TYPES, type MessageSendingMode, type MessageTemplateChannel, type MessageType } from "@/db/schema";
 import { writeAudit, type AuditRequest } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
 import { MESSAGE_TEMPLATE_SOURCES, hasSmsText, isSeededType } from "@/lib/messaging/templates/catalog";
@@ -273,6 +273,8 @@ export async function saveMessageSetting(
   if (!parsed.success) return fail("validation.invalid");
   const { type, sendingMode, enabled, expectedVersion } = parsed.data;
   if (!isSeededType(type)) return fail("validation.invalid");
+  // 0191 (#678): an approved question would reach the parent too late (CHECK message_setting_automatic_only_check).
+  if (sendingMode !== "automatic" && (AUTOMATIC_ONLY_MESSAGE_TYPES as readonly MessageType[]).includes(type)) return fail("validation.invalid");
   const { tx } = deps;
   await lockMessageSettings(tx, ctx.tenantId);
   const [row] = await rows<{ sending_mode: MessageSendingMode; enabled: boolean; version: number }>(

@@ -19,11 +19,14 @@ export function SettingForm({
   sendingMode,
   enabled,
   version,
+  automaticOnly,
 }: {
   type: MessageType;
   sendingMode: MessageSendingMode;
   enabled: boolean;
   version: number | null;
+  /** A type the database never holds for approval (#678): no mode to choose. */
+  automaticOnly: boolean;
 }) {
   const t = useTranslations("messageSettings.setting");
   const te = useTranslations("errors");
@@ -57,19 +60,21 @@ export function SettingForm({
       data-testid={`setting-form-${type}`}
     >
       <div className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_auto] sm:items-end">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={modeId}>{t("mode")}</Label>
-          <select id={modeId} value={mode} onChange={(e) => setMode(e.target.value as MessageSendingMode)} className={nativeSelect} data-testid="setting-mode" disabled={pending}>
-            <option value="automatic">{t("automatic")}</option>
-            <option value="staff_approval">{t("staff_approval")}</option>
-          </select>
-        </div>
+        {automaticOnly ? null : (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={modeId}>{t("mode")}</Label>
+            <select id={modeId} value={mode} onChange={(e) => setMode(e.target.value as MessageSendingMode)} className={nativeSelect} data-testid="setting-mode" disabled={pending}>
+              <option value="automatic">{t("automatic")}</option>
+              <option value="staff_approval">{t("staff_approval")}</option>
+            </select>
+          </div>
+        )}
         <label className="flex min-h-touch items-center gap-3 text-sm md:min-h-10">
           <input type="checkbox" role="switch" className="size-5 accent-primary" checked={on} disabled={pending} onChange={(e) => setOn(e.target.checked)} data-testid="setting-enabled" />
           {on ? t("on") : t("off")}
         </label>
       </div>
-      <p className="text-sm text-muted-foreground">{t(mode === "staff_approval" ? "hintApproval" : "hintAutomatic")}</p>
+      <p className="text-sm text-muted-foreground">{t(automaticOnly ? "hintAutomaticOnly" : mode === "staff_approval" ? "hintApproval" : "hintAutomatic")}</p>
       <p className="text-sm text-muted-foreground">{t("appliesFromNow")}</p>
       {error ? (
         <p role="alert" className="text-sm text-destructive" data-testid="setting-error">

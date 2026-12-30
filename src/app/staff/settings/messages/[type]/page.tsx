@@ -7,7 +7,7 @@ import { ForbiddenState } from "@/components/shells/forbidden-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { withTenant } from "@/db";
-import { MESSAGE_TYPES } from "@/db/schema";
+import { AUTOMATIC_ONLY_MESSAGE_TYPES, MESSAGE_TYPES, type MessageType } from "@/db/schema";
 import { getMessageTypeSettings, listTemplateRevisions } from "@/features/message-templates/service";
 import { requireStaff } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format/date";
@@ -74,7 +74,7 @@ async function MessageTypeSettingsPageContent({ params }: Pick<PageProps<"/staff
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <SettingForm key={m.version ?? 0} type={m.type} sendingMode={m.sendingMode} enabled={m.enabled} version={m.version} />
+          <SettingForm key={m.version ?? 0} type={m.type} sendingMode={m.sendingMode} enabled={m.enabled} version={m.version} automaticOnly={(AUTOMATIC_ONLY_MESSAGE_TYPES as readonly MessageType[]).includes(m.type)} />
           {(TUITION_REMINDER_TYPES as readonly string[]).includes(m.type) ? <p className="mt-3 text-sm text-muted-foreground">{t("tuitionNote")}</p> : null}
         </CardContent>
       </Card>

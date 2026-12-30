@@ -1,7 +1,7 @@
 /**
  * Rolling back an older migration inside a test: 0192 (clean-up of Zalo link codes, #137) is the newest migration
- * (journal idx 155, after 0190_correction_day_counts), so every older chain rolls it back first: ROLLBACK_0190
- * (tests/db/rollback-0190.ts) runs ROLLBACK_0192 first and REAPPLY_0190 re-applies it last.
+ * (journal idx 156, after 0191_absence_review), so every older chain rolls it back first: ROLLBACK_0191
+ * (tests/db/rollback-0191.ts) runs ROLLBACK_0192 first and REAPPLY_0191 re-applies it last.
  * Deferred constraint checks run first: the down scripts alter tables with pending checks. Nothing to clear: the seed
  * writes no audit entry with the new action.
  */

@@ -682,6 +682,8 @@ export const AUDIT_METADATA_SCHEMAS = {
     source: z.enum(ABSENCE_REPORT_SOURCES),
     /** The portal account that sent a `portal` report (#97); the actor is anonymous. */
     portalAccountId: z.uuid(),
+    /** The conversation staff completed from the review queue (#134). */
+    conversationId: z.uuid(),
   },
   "absence.deleted": { studentId: z.uuid(), fromDate: DATE, toDate: DATE },
   "syllabus.changed": {
@@ -2031,6 +2033,19 @@ export const AUDIT_METADATA_SCHEMAS = {
   },
   "guardian.link_code_created": {
     channel: z.enum(CREDENTIAL_CHANNELS),
+  },
+  // The review queue of parents' messages (0191, #134): counts and codes only.
+  "absence_review.list_viewed": {
+    /** Items shown on the page. */
+    rows: COUNT,
+  },
+  "absence_review.viewed": {
+    /** Messages shown, later replies included. */
+    shownCount: COUNT,
+  },
+  "absence_review.dismissed": {
+    /** Later replies closed with it. */
+    laterCount: COUNT,
   },
   // Another Official Account (0192, #137). The account ids are the center's own and public (`https://zalo.me/<id>`),
   // never a person's; the old one is kept nowhere else.

@@ -8055,6 +8055,7 @@
       "off": "Tắt",
       "hintAutomatic": "Tin nhắn được gửi tự động khi đến giờ gửi (ngoài giờ không gửi tin).",
       "hintApproval": "Tin nhắn chờ nhân viên duyệt ở mục Chờ duyệt rồi mới được gửi.",
+      "hintAutomaticOnly": "Tin này luôn được gửi tự động, không qua duyệt, để phụ huynh nhận câu hỏi kịp thời. Nếu tắt, báo vắng còn thiếu thông tin sẽ được chuyển cho nhân viên xử lý.",
       "appliesFromNow": "Chỉ áp dụng cho tin nhắn được tạo từ bây giờ.",
       "save": "Lưu cách gửi",
       "saving": "Đang lưu…",
@@ -9291,6 +9292,9 @@
       "guardian_channel_linked": "Liên kết Zalo với phụ huynh",
       "guardian_channel_unlinked": "Gỡ liên kết Zalo của phụ huynh",
       "guardian_link_code_created": "Tạo mã liên kết Zalo cho phụ huynh",
+      "absence_review_list_viewed": "Xem danh sách báo vắng cần xử lý",
+      "absence_review_viewed": "Xem tin nhắn báo vắng cần xử lý",
+      "absence_review_dismissed": "Bỏ qua báo vắng cần xử lý",
       "message_channel_account_changed": "Đổi Zalo OA của trung tâm"
     },
     "entity": {
@@ -9347,7 +9351,8 @@
       "referral": "Giới thiệu",
       "discount_request": "Đề xuất giảm giá",
       "custom_field_definition": "Thông tin thêm của học viên",
-      "inbound_message": "Tin nhắn phụ huynh gửi đến"
+      "inbound_message": "Tin nhắn phụ huynh gửi đến",
+      "absence_conversation": "Trao đổi báo vắng với phụ huynh"
     }
   },
   "assessments": {

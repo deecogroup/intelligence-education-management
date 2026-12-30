@@ -408,6 +408,8 @@ describe("sending mode and switch (AC3)", () => {
         { type: "absent_notice", oldEnabled: true, newEnabled: true, oldMode: "automatic", newMode: "staff_approval" },
         { type: "absent_notice", oldEnabled: true, newEnabled: false, oldMode: "staff_approval", newMode: "staff_approval" },
       ]);
+      // The question about an absence is never held for approval (0191, #678).
+      expect(await saveMessageSetting({ tx }, owner, { type: "absence_follow_up", sendingMode: "staff_approval", enabled: true, expectedVersion: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
       expect(await saveMessageSetting({ tx }, owner, { type: "nope", sendingMode: "automatic", enabled: true, expectedVersion: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
       expect(await saveMessageSetting({ tx }, owner, { ...key, sendingMode: "sometimes", enabled: true, expectedVersion: 2 })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
     });

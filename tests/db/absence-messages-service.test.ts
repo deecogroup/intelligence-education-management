@@ -217,6 +217,63 @@ describe("questions", () => {
       expect(await reports(tx, f)).toEqual([]);
     }));
 
+  it.each([
+    ["from the start", "Cho con xin nghỉ ạ", null],
+    ["for a day without a class", null, "button"],
+  ])("switched off %s: staff at once, and nothing is filed (#678)", (_name, text, button) =>
+    scenario(async (tx) => {
+      const f = await setup(tx);
+      await setRequestContext(tx, staff("owner"));
+      await tx.execute(sql`insert into message_setting (tenant_id, message_type, sending_mode, enabled, updated_by)
+                           values (${A.id}, 'absence_follow_up', 'automatic', false, ${staff("owner").userId})
+                           on conflict (tenant_id, message_type) do update set enabled = false`);
+      await setRequestContext(tx, system());
+      const id = await incoming(tx, f, button ? { button: { fromDate: addDays(f.today, 2), reason: "sick" } } : { text: text! });
+      const d = deps(tx);
+      expect(await run(f, d)).toBe("review");
+      expect(await conversations(tx, f)).toMatchObject([{ state: "needs_review", reason: "questions_off", asked: 0 }]);
+      expect(await inbound(tx, id)).toMatchObject({ status: "needs_review" });
+      expect(await messages(tx, f)).toEqual([]);
+      expect(d.sent.deliver).toEqual([]);
+    }));
+
+  it.each([
+    ["is still waiting to be sent", "held_quiet_hours", "cancelled"],
+    ["was skipped at sending", "skipped_disabled", "skipped_disabled"],
+  ])("switched off while the question %s: staff as questions_off, not no_answer (#678)", (_name, before, after) =>
+    scenario(async (tx) => {
+      const f = await setup(tx);
+      const d = deps(tx);
+      await incoming(tx, f, { text: "Cho con xin nghỉ ạ" });
+      expect(await run(f, d)).toBe("asked");
+      await tx.execute(sql`update message set status = ${before} where guardian_id = ${f.guardian} and message_type = 'absence_follow_up'`);
+      await setRequestContext(tx, staff("owner"));
+      await tx.execute(sql`insert into message_setting (tenant_id, message_type, sending_mode, enabled, updated_by)
+                           values (${A.id}, 'absence_follow_up', 'automatic', false, ${staff("owner").userId})
+                           on conflict (tenant_id, message_type) do update set enabled = false`);
+      await setRequestContext(tx, system());
+      // Long after the answer was due: still not the parent's silence.
+      expect(await sweepAbsenceConversations(A.id, { ...d, now: () => new Date(Date.now() + 25 * HOUR) })).toEqual({ requeued: 0, toReview: 1 });
+      expect(await conversations(tx, f)).toMatchObject([{ state: "needs_review", reason: "questions_off" }]);
+      expect(await messages(tx, f)).toMatchObject([{ status: after }]);
+    }));
+
+  it("switched off after the question was sent: the wait goes on", () =>
+    scenario(async (tx) => {
+      const f = await setup(tx);
+      const d = deps(tx);
+      await incoming(tx, f, { text: "Cho con xin nghỉ ạ" });
+      await run(f, d);
+      await tx.execute(sql`update message set status = 'sent', sent_at = now(), channel = 'zalo', rendered_text = 'Mẫu', cost_vnd = 0 where guardian_id = ${f.guardian} and message_type = 'absence_follow_up'`);
+      await setRequestContext(tx, staff("owner"));
+      await tx.execute(sql`insert into message_setting (tenant_id, message_type, sending_mode, enabled, updated_by)
+                           values (${A.id}, 'absence_follow_up', 'automatic', false, ${staff("owner").userId})
+                           on conflict (tenant_id, message_type) do update set enabled = false`);
+      await setRequestContext(tx, system());
+      expect(await sweepAbsenceConversations(A.id, d)).toEqual({ requeued: 0, toReview: 0 });
+      expect(await conversations(tx, f)).toMatchObject([{ state: "awaiting_reply" }]);
+    }));
+
   it("the center can allow no question", () =>
     scenario(async (tx) => {
       const f = await setup(tx);
