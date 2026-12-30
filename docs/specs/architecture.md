@@ -4638,7 +4638,7 @@ deleted by a rollback) and restores verbatim `follow_up_task_guard` (0050),
 | `assessment` | branch (the student's at entry) | owner, branch manager, sales, accountant; teachers for students of their classes; from `0147` the teacher of a booked placement test for its result | INSERT: class teacher (class tests only), sales (placement only), owner, branch manager, the placement test's teacher (that test's result, `app_teacher_placement_writer`, `0147`); UPDATE/DELETE: owner, branch manager any, a teacher or salesperson only what they entered (`app_can_change_assessment`; the placement test's teacher while still on the booking) |
 | `placement_test` (`0147`, #165) | branch (the booking's = the lead's) | owner, branch manager, sales, accountant; the booking's teacher | INSERT: owner, branch manager, sales (`app_can_write_student_records`); never UPDATE/DELETE (cancel the booking) |
 | `inbound_message` | tenant (branch unknown before matching) | `app_can_see_family_message` | INSERT `system` only; UPDATE (match, status) by readers |
-| `absence_conversation` | tenant | same | INSERT `system` only, naming only the parent's own child (`0188`); staff resolve (state, student, report) |
+| `absence_conversation` | tenant | same | INSERT `system` only, naming only the parent's own child (`0188`), and staff through `app_absence_review_record()` (`0191`); staff resolve (state, student, report, note) |
 
 HR and teachers read no renewal, rule or credit (defaults rows 23, 42).
 
@@ -8363,10 +8363,80 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 `REAPPLY_0157` (= `UP_0157` + `REAPPLY_0158`) are in `tests/db/rollback-0157.ts`; `ROLLBACK_0156` now runs `ROLLBACK_0157` first and `REAPPLY_0156`
 (= `UP_0156` + `REAPPLY_0157`) re-applies it last, so every older chain does too.
 
+### Migrated: absence review queue (issue #134, `drizzle/0191_absence_review.sql`, ADR `0030` §8)
+
+Journal idx 155, tag `0191_absence_review` (`when` 1800240000000, after `0190_correction_day_counts`, idx 154); snapshot
+`0191_snapshot.json` chained after `0190_snapshot.json`. Number 0189 stays unused. Defaults rows 496-501. Owner: slice B.
+
+**Database (done).**
+- `review_note` (1 to 500 characters, trimmed) on `absence_conversation` and `inbound_message`. Staff cancel a conversation only with a
+  note (23514 `absence_conversation_dismiss_note`) and complete it only with a report (`absence_conversation_complete_report`). A note is
+  kept only from the staff write that closes the row; reopening a conversation clears it.
+- `app_absence_review_record(p_conversation_id, p_version, p_guardian_id, p_message_ids, p_student_id, p_from, p_to, p_reason)`
+  (definer; owner, branch manager, sales, else 42501): one row `ReviewRecordRow`. It writes the report, completes the conversation and closes the
+  messages. **It does not file the confirmation.** Takes the job's lock of the parent.
+- `app_session_absence_flags(p_class_session_id) -> student_id` (definer): owner, branch manager, sales, and the teacher of the session.
+- `inbound_message_tenant_review_idx` (parent, time; waiting, without a conversation). Review reason `questions_off`. Audit actions
+  `absence_review.list_viewed` (`rows`), `absence_review.viewed` (`shownCount`), `absence_review.dismissed` (`laterCount`); `absence.recorded` takes `conversationId`.
+- Policies: `absence_conversation_select` and `_insert` are now `TO iem_app`, unchanged; `iem_owner` gets twins that also admit a teacher's
+  read of waiting conversations and a staff insert. `student_guardian_owner_select` admits a teacher's own students. The app role reads nothing new.
+- #678: `absence_follow_up` is in `SYSTEM_ONLY_MESSAGE_TYPES` and `AUTOMATIC_ONLY_MESSAGE_TYPES`
+  (CHECK `message_setting_automatic_only_check`, and `saveMessageSetting` refuses it).
+
+**Contract (done):** `src/features/absence-review/types.ts`.
+
+**Builder (`fullstack-builder`, slice B, #134).** Everything behind `FEATURE_ABSENCE_MESSAGES` (`absenceMessagesEnabled()`): off = page not found,
+no menu item, no flag, actions answer `not_found`. Do not switch it on in any deployment file.
+
+1. **Permission** `absence_reviews`, read and write: owner `all`, branch manager and sales `branch`; accountant, HR, teacher none (403, audited).
+   `map.ts`, `map.test.ts`, `sections.ts` (`absences/review`), `nav-config.ts` (after Students), `roles.md`. A database test keeps map and policies in step.
+2. **Service** `src/features/absence-review/service.ts`:
+   - `ListReviewItems`: one statement, both kinds, oldest first, keyset. A `messages` item only where no `needs_review` conversation of that parent is
+     visible to the user (`not exists`, under the caller's row security). Audit `absence_review.list_viewed`.
+   - `GetReviewItem`: `replies` = the parent's messages in `needs_review` without a conversation, whether older or newer. `missing` from `extracted` and
+     `student_id`, parsed with suspicion (as `storedDraft` in `absence-messages/service.ts`; share it). Children through `student_guardian` as the caller. Never
+     select `sender_zalo_user_id`, and do not resolve a quick reply's child id. Over `ABSENCE_REVIEW_MAX_MESSAGES`: the oldest, and the screen says there are more.
+   - `RecordFromReview`: authorise, zod, reason by `composeReason`, call the function, then in the same transaction for both recorded outcomes
+     `enqueueMessage({ type: "absence_confirmation", branchId, studentId, recipient: { kind: "guardian", guardianId: guardian_id }, relatedId: absence_report_id })`
+     (a second call files nothing) and, for `recorded`, the audit `absence.recorded` (`source: "zalo"`, `conversationId`, `mergedCount: 0`).
+     `stale` -> `conflict.stale`; `not_found` -> `not_found`; the others are field errors on the dates.
+   - `DismissReviewItem`: take the parent's lock as the job does (export `lockParent`), then as the caller: the conversation to `cancelled` with the note (`where version`
+     and `needs_review`; 0 rows = `conflict.stale`), its messages and `messageIds` to `dismissed`. An ordinary item: `messageIds` only, each with
+     `inbound_message.reviewed`. Fewer rows than ids = `conflict.stale`, nothing kept.
+3. **Screens**, both with their two server actions in `src/app/staff/absences/review/actions.ts`:
+   - `/staff/absences/review`: parent, child, why it is here, first line of the newest message, waiting since. Phone: cards. Empty state.
+   - `/staff/absences/review/[kind]/[id]` (`conversation` or `messages`): the messages; "other messages from this parent" apart from them; what was read and what is missing; form (child, from, to,
+     reason, note) filled in; the child's classes in the chosen range; "Ghi nhận" and "Bỏ qua" (dialog with the note). Say so when there is no
+     consent for messages (no confirmation will go out), when attendance is already marked (`markedCount`, with a link to the sheet for managers), and for
+     `several_absences` link the student's absence page.
+4. **Roster flag:** `AttendanceRow.unclearAbsence: boolean` from `app_session_absence_flags()`, called after `loadSession`/`kindFor` as `announcedAbsentIds` is, also on a
+   read-only sheet. It marks nothing in advance. `attendance-sheet.tsx` shows a badge with text (not color alone). Owner, managers and sales get a link to the queue; teachers do not.
+5. **Text:** i18n namespace `absenceReview`, one label per `ABSENCE_REVIEW_REASONS` code; ask `ux-content` for the glossary terms (queue, unclear report, "Bỏ qua"). "Báo vắng", never "báo nghỉ".
+6. **Demo:** seeds `/staff/absences/review` for owner, branch manager and sales in `scripts/design/demo-routes.mts`; a script
+   `scripts/design/demo-absence-review.mts` (demo database only) that makes with the real storing function and the fake AI: one `follow_ups_used` with a later reply beside it, one
+   `no_answer`, one ordinary message, and one unclear report for today's class. `demo.yml` already sets the flag on.
+7. **Tests.** DB: the list for each kind; a reply beside its conversation and not as its own item; a branch manager who does not see the child gets the reply as an item; both
+   centers; HR, accountant, teacher refused by service and page; two people recording at once: one record, one `stale`; one confirmation; no consent: `skipped_no_consent`. Unit: missing
+   fields, malformed `extracted`. Playwright (both widths): simulator message -> flag on the teacher's sheet without a reason -> sales records it -> flag gone, "announced" shown, one confirmation
+   in the log -> dismiss another with a note; teacher, HR and accountant get 403; isolation pages list extended.
+
+**Not the same as PR 673** (`/staff/messages/unmatched`, #135): that page has only `matched_guardian_id is null`, this one only messages with a parent. Neither needs the other.
+Both turn a stored message into something to show; the second to merge moves that function to `src/lib/messaging/inbound/` and both use it. When a sender is linked later (#137),
+their earlier messages move from that page to this queue by themselves.
+
+**#678 (done, `integrations-ai`, with 0191; no further schema change).** In `absence-messages/service.ts`, `ask()` reads `app_message_rules('absence_follow_up')` and hands over with
+`questions_off` when the type is off. The sweep does the same, before its `no_answer` step, for a conversation in `awaiting_reply` whose newest question was skipped as
+switched off, or is still unsent while the type is off (the question is then cancelled). A question already sent keeps waiting. `setting-form.tsx` hides "needs
+approval" for `AUTOMATIC_ONLY_MESSAGE_TYPES`. `redact.ts` also removes digits separated by commas, asterisks, `:` `;` `|`, and single digits read out in a list.
+Linking the reply is not needed: the queue shows it beside the conversation.
+
+Rollback refuses while a note, a conversation with `questions_off` or one of the new audit entries exists. In tests `ROLLBACK_0191` / `REAPPLY_0191` are in
+`tests/db/rollback-0191.ts`; `ROLLBACK_0190` runs `ROLLBACK_0191` first and `REAPPLY_0190` re-applies it last. Tests: `tests/db/absence-review.test.ts`.
+
 ### Migrated: a corrected mark counts from the correction (issue #653, `drizzle/0190_correction_day_counts.sql`)
 
 Journal idx 154 (`when` 1800160000000), after `0188_absence_conversations`; snapshot `0190_snapshot.json` chained after
-`0188_snapshot.json` (one column). Number 0189 was held by another open pull request. Defaults row 337, decided by the
+`0188_snapshot.json` (one column). Number 0189 is unused. Defaults row 337, decided by the
 owner on 2026-12-30.
 
 - **`attendance.counted_at`** (new, nullable): when a mark saved as excused was corrected to present, late or absent,
@@ -8379,7 +8449,7 @@ owner on 2026-12-30.
 
 Marks corrected before the migration keep counting from the first marking: `updated_at` also moves on a note, and only the
 day of the correction is affected. Recorded prices are not touched. Rollback restores both bodies, drops the column and
-never refuses; chain: `tests/db/rollback-0190.ts`, run first by `ROLLBACK_0188`. Tests: `tests/db/last-lesson-day.test.ts`.
+never refuses; chain: `tests/db/rollback-0190.ts`, run first by `ROLLBACK_0188`; it runs `ROLLBACK_0191` first. Tests: `tests/db/last-lesson-day.test.ts`.
 
 ### Migrated: absence conversations (issue #136, `drizzle/0188_absence_conversations.sql`, ADR `0030`)
 
@@ -8464,7 +8534,7 @@ the sweep; quiet hours at 59 and 61 minutes; a question never reaches the SMS ro
 "which child?", press a button, one confirmation in the log, the absence on the student page; an ordinary message records nothing.
 
 Rollback refuses while a message, template or setting of the new type, or a conversation in `awaiting_reply`, exists. In tests `ROLLBACK_0188` /
-`REAPPLY_0188` are in `tests/db/rollback-0188.ts`; `ROLLBACK_0187` runs `ROLLBACK_0188` first and `REAPPLY_0187` re-applies it last.
+`REAPPLY_0188` are in `tests/db/rollback-0188.ts` (`0190` first); `ROLLBACK_0187` runs `ROLLBACK_0188` first and `REAPPLY_0187` re-applies it last.
 Tests: `tests/db/absence-conversations.test.ts`.
 
 ### Migrated: incoming Zalo messages (issue #135, `drizzle/0186_inbound_zalo.sql`, ADR `0028`)
@@ -8647,7 +8717,7 @@ Rollback restores 0044's function and drops the policy; it never refuses, and it
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0190, 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0191, 0190, 0188, 0187, 0186, 0185, 0184, 0183, 0182, 0181, 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 

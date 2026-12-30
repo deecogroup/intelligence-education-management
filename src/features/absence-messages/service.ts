@@ -257,6 +257,9 @@ async function ask(
   ids: readonly string[],
   now: Date,
 ): Promise<ProcessOutcome> {
+  // The center switched the question off (#678): it would be skipped at sending and the parent never asked.
+  const [rule] = await rows<{ enabled: boolean }>(tx, sql`select enabled from app_message_rules('absence_follow_up', ${now.toISOString()}::timestamptz)`);
+  if (!rule.enabled) return handOver(tx, job, ids, existing, "questions_off", now, draft);
   const asked = (existing?.followUpsAsked ?? 0) + 1;
   const about = candidates.find((c) => c.studentId === draft.studentId) ?? candidates.find((c) => c.messagesConsent)!;
   const conversationId = await saveConversation(
@@ -548,6 +551,24 @@ export const sweepAbsenceConversations: SweepAbsenceConversations = async (tenan
       await tx.update(inboundMessage).set(toStaff).where(unread);
       await tx.update(inboundMessage).set(toStaff).where(and(eq(inboundMessage.status, "received"), isNull(inboundMessage.matchedGuardianId)));
 
+      // The question was switched off after it was filed (#678): a parent who was never asked did not fail to answer.
+      // Before the overdue step, or such a wait would end as `no_answer`.
+      const [rule] = await rows<{ enabled: boolean }>(tx, sql`select enabled from app_message_rules('absence_follow_up', ${now.toISOString()}::timestamptz)`);
+      const unasked = await tx
+        .update(absenceConversation)
+        .set({ state: "needs_review", reviewReason: "questions_off", reviewDueAt: null, version: sql`${absenceConversation.version} + 1` })
+        .where(
+          and(
+            eq(absenceConversation.state, "awaiting_reply"),
+            sql`exists (select 1 from message m
+                         where m.message_type = 'absence_follow_up' and m.related_type = 'absence_conversation'
+                           and m.related_id = ${absenceConversation.id} and m.occasion = 'q' || ${absenceConversation.followUpsAsked}
+                           and (m.status = 'skipped_disabled' or (${!rule.enabled}::boolean and m.status in ('queued', 'held_quiet_hours'))))`,
+          ),
+        )
+        .returning({ id: absenceConversation.id });
+      for (const { id } of unasked) await cancelUnsentQuestions(tx, id);
+
       const overdue = await tx
         .update(absenceConversation)
         .set({ state: "needs_review", reviewReason: "no_answer", reviewDueAt: null, version: sql`${absenceConversation.version} + 1` })
@@ -559,7 +580,7 @@ export const sweepAbsenceConversations: SweepAbsenceConversations = async (tenan
         .from(inboundMessage)
         .where(and(eq(inboundMessage.status, "received"), lt(inboundMessage.createdAt, new Date(now.getTime() - LOST_JOB_MS))));
       for (const { guardianId } of lost) await deps.jobs.sendInboundProcess(tx, { tenantId, guardianId: guardianId! });
-      return { requeued: lost.length, toReview: overdue.length };
+      return { requeued: lost.length, toReview: unasked.length + overdue.length };
     },
     deps.db,
   );
