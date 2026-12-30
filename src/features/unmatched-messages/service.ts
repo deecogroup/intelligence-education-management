@@ -9,6 +9,7 @@ import type { InboundMessageStatus } from "@/db/schema";
 import { auditPageView, writeAudit, type AuditRequest, type PageViewRequest } from "@/lib/audit";
 import { fail, ok, type Result } from "@/lib/errors";
 import type { AbsenceQuickReplyPayload } from "@/lib/messaging/inbound/quick-reply";
+import type { ContactProblem, LinkCodeProblem } from "@/lib/messaging/inbound/store";
 import { authorize, type PermissionContext } from "@/lib/permissions/map";
 import { UNMATCHED_PAGE_SIZE, type UnmatchedContent, type UnmatchedCursor, type UnmatchedPage } from "./types";
 
@@ -23,11 +24,19 @@ type Db = {
   received_at_key: string;
   status: InboundMessageStatus;
   body: string | null;
-  payload: AbsenceQuickReplyPayload | { kind: "unsupported" } | null;
+  sender_phone: string | null;
+  payload:
+    | AbsenceQuickReplyPayload
+    | { kind: "unsupported" }
+    | { kind: "contact"; outcome: ContactProblem }
+    | { kind: "link_code"; outcome: LinkCodeProblem }
+    | null;
 };
 
 function contentOf(r: Db): UnmatchedContent {
   if (r.payload?.kind === "unsupported") return { kind: "unsupported", caption: r.body };
+  if (r.payload?.kind === "contact") return { kind: "contact", outcome: r.payload.outcome, phone: r.sender_phone };
+  if (r.payload?.kind === "link_code") return { kind: "linkCode", outcome: r.payload.outcome };
   if (r.payload?.kind === "absence") {
     // The student id of a quick reply is untrusted input and is not resolved for an unknown sender.
     const { fromDate = null, toDate = null, reason = null } = r.payload;
@@ -47,7 +56,7 @@ export async function listUnmatchedMessages(
   return run(ctx, deps, async (tx) => {
     const before = cursor ? sql` and (received_at, id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)` : sql``;
     const found = (await tx.execute(sql`
-      select id, status, body, payload,
+      select id, status, body, payload, sender_phone,
              to_char(received_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as received_at,
              to_char(received_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as received_at_key
         from inbound_message

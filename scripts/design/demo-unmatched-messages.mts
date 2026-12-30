@@ -7,7 +7,7 @@
 import { sql } from "drizzle-orm";
 import { createDb } from "../../src/db/client";
 import { withTenant } from "../../src/db/tenant";
-import { storeInboundMessage } from "../../src/lib/messaging/inbound/store";
+import { storeInboundMessage, storeSharedPhone } from "../../src/lib/messaging/inbound/store";
 import type { IncomingContent } from "../../src/lib/messaging/inbound/zalo-event";
 import { SEED_TENANTS } from "../db/seed-data.mts";
 import { CENTER } from "./lib.mts";
@@ -40,6 +40,14 @@ try {
     );
     if (result.outcome === "stored") stored += 1;
   }
+  // A shared phone number that matches no parent (fake 0100 range).
+  const shared = await storeSharedPhone(
+    tenant.id,
+    { externalId: "demo-unmatched-contact", senderId: "sim-demo-unmatched-contact", sentAt: hoursAgo(2), phone: "0100999001" },
+    { proven: false },
+    db,
+  );
+  if (shared.outcome === "stored") stored += 1;
   const owner = tenant.users.find((u) => u.role === "owner")!;
   const ctx = { tenantId: tenant.id, userId: owner.id, role: "owner" as const, branchIds: tenant.branches.map((b) => b.id) };
   await withTenant(

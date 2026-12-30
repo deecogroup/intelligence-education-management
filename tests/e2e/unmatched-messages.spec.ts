@@ -24,6 +24,8 @@ test.describe("as the owner", () => {
     const phone = info.project.name === "phone";
     ids.push(await addUnmatchedMessage(SEED.A, { body: `${marker} hỏi lịch học`, receivedAt: `${year}-03-04T02:30:00Z` }));
     ids.push(await addUnmatchedMessage(SEED.A, { body: null, payload: { kind: "unsupported", event: "user_send_image" }, receivedAt: `${year}-03-03T02:30:00Z` }));
+    ids.push(await addUnmatchedMessage(SEED.A, { body: null, payload: { kind: "contact", outcome: "no_match" }, senderPhone: "0100999001", receivedAt: `${year}-03-02T02:30:00Z` }));
+    ids.push(await addUnmatchedMessage(SEED.A, { body: null, payload: { kind: "link_code", outcome: "expired" }, receivedAt: `${year}-03-01T02:30:00Z` }));
     await signIn(page, baseURL, CENTER_A.label);
     const res = await page.goto(centerUrl(baseURL, CENTER_A.label, PATH));
     expect(res?.status()).toBe(200);
@@ -35,6 +37,10 @@ test.describe("as the owner", () => {
     await expect(mine).toContainText("09:30");
     await expect(mine).toContainText("Chưa xử lý");
     await expect(items.filter({ hasText: `03/03/${year}` })).toContainText("Hình ảnh hoặc tệp (không lưu)");
+    const contact = items.filter({ hasText: `02/03/${year}` });
+    await expect(contact).toContainText("Chia sẻ số điện thoại: không có phụ huynh nào dùng số này");
+    await expect(contact).toContainText("Số điện thoại: 0100 999 001");
+    await expect(items.filter({ hasText: `01/03/${year}` })).toContainText("Mã liên kết đã hết hạn");
     expect(await page.content()).not.toContain("sim-e2e");
 
     const button = mine.getByTestId("unmatched-dismiss");

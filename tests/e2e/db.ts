@@ -5046,15 +5046,15 @@ export async function deleteSimulatorData(t: SeedCenter, input: { guardianId?: s
 /** An incoming message linked to no parent (#135), with a made-up sender. Returns its id. */
 export async function addUnmatchedMessage(
   t: SeedCenter,
-  input: { body: string | null; payload?: Record<string, string>; receivedAt: string },
+  input: { body: string | null; payload?: Record<string, string>; senderPhone?: string; receivedAt: string },
 ): Promise<string> {
   const ownerUrl = process.env.DATABASE_OWNER_URL;
   if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to add an incoming message (see .env.example)");
   const external = `e2e-${randomUUID()}`;
   let id = "";
   await withRlsLifted(ownerUrl, ["inbound_message"], async (q) => {
-    const [row] = await q`insert into inbound_message (tenant_id, channel, external_id, sender_zalo_user_id, body, payload, received_at, status)
-      values (${t.id}, 'zalo', ${external}, ${`sim-${external}`}, ${input.body}, ${input.payload ? q.json(input.payload) : null}, ${input.receivedAt}, 'needs_review')
+    const [row] = await q`insert into inbound_message (tenant_id, channel, external_id, sender_zalo_user_id, sender_phone, body, payload, received_at, status)
+      values (${t.id}, 'zalo', ${external}, ${`sim-${external}`}, ${input.senderPhone ?? null}, ${input.body}, ${input.payload ? q.json(input.payload) : null}, ${input.receivedAt}, 'needs_review')
       returning id`;
     id = row.id as string;
   });

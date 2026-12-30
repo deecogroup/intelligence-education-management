@@ -75,6 +75,37 @@ describe("unmatched incoming messages (#135)", () => {
       expect(entries[0]).toMatchObject({ action: "inbound_message.list_viewed", metadata: { rows: 1 } });
     }));
 
+  it("returns a shared phone and a failed link code by outcome, with the number only for a shared phone", () =>
+    scenario(async (tx) => {
+      const rows = [
+        { kind: "contact", outcome: "no_match", phone: "0100999001" },
+        { kind: "contact", outcome: "ambiguous", phone: "0100999002" },
+        { kind: "contact", outcome: "already_linked", phone: "0100999003" },
+        { kind: "contact", outcome: "unproven", phone: "0100999004" },
+        { kind: "contact", outcome: "invalid_phone", phone: null },
+        { kind: "link_code", outcome: "expired", phone: null },
+        { kind: "link_code", outcome: "used", phone: null },
+        { kind: "link_code", outcome: "unknown", phone: null },
+      ];
+      await setRequestContext(tx, system(A));
+      for (const [i, r] of rows.entries()) {
+        const external = randomUUID();
+        await tx.execute(sql`
+          insert into inbound_message (tenant_id, channel, external_id, sender_zalo_user_id, sender_phone, payload, received_at, status)
+          values (${A.id}, 'zalo', ${external}, ${`sim-${external}`}, ${r.phone},
+                  ${JSON.stringify({ kind: r.kind, outcome: r.outcome })}::text::jsonb, ${`2095-01-01T0${i}:00:00Z`}, 'needs_review')`);
+      }
+      const ctx = staff("owner");
+      await as(tx, ctx);
+      const page = await listUnmatchedMessages(ctx, null, { tx }, rows.length);
+      expect(page.rows.map((r) => r.content).reverse()).toEqual(
+        rows.map((r) =>
+          r.kind === "contact" ? { kind: "contact", outcome: r.outcome, phone: r.phone } : { kind: "linkCode", outcome: r.outcome },
+        ),
+      );
+      expect(JSON.stringify(page.rows)).not.toContain("sim-");
+    }));
+
   it("lets the owner mark a message handled once, never a matched one or another center's", () =>
     scenario(async (tx) => {
       const mine = await store(tx, A, "2090-01-01T01:00:00Z");

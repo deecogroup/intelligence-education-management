@@ -14,13 +14,15 @@ import { beginPageView } from "@/lib/audit";
 import { requireStaff } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/format/date";
 import { checkPageAccess } from "@/lib/permissions";
+import { formatVnPhone } from "@/lib/phone";
 import { tenantToday } from "@/lib/tenancy/today";
 import { DismissButton } from "./dismiss-button";
 
 const PATH = "/staff/messages/unmatched";
 
 // Messages → Tin nhắn chưa khớp phụ huynh (issue #135, ADR 0028 §9): the owner only; everyone else: 403
-// (audited). Newest first, a page at a time (`?before=`). No sender id is shown or read.
+// (audited). Newest first, a page at a time (`?before=`). No sender id is shown or read; a shared phone number is
+// shown, so that the owner can correct the parent's profile (ADR 0029 §3).
 export default function UnmatchedMessagesPage({ searchParams }: PageProps<"/staff/messages/unmatched">) {
   return (
     <Suspense>
@@ -56,6 +58,15 @@ async function Content({ searchParams }: Pick<PageProps<"/staff/messages/unmatch
 
   const content = ({ content: c }: UnmatchedMessage) => {
     if (c.kind === "text") return c.text;
+    if (c.kind === "linkCode") return t(`linkCode.${c.outcome}`);
+    if (c.kind === "contact") {
+      return (
+        <>
+          {t(`contact.${c.outcome}`)}
+          {c.phone ? <span className="block tabular-nums">{t("phone", { phone: formatVnPhone(c.phone) })}</span> : null}
+        </>
+      );
+    }
     if (c.kind === "unsupported") {
       return (
         <>

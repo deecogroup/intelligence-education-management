@@ -8149,6 +8149,19 @@
     },
     "unsupported": "Hình ảnh hoặc tệp (không lưu)",
     "absence": "Báo vắng",
+    "contact": {
+      "no_match": "Chia sẻ số điện thoại: không có phụ huynh nào dùng số này",
+      "ambiguous": "Chia sẻ số điện thoại: nhiều phụ huynh dùng số này",
+      "already_linked": "Chia sẻ số điện thoại: người gửi đã liên kết với phụ huynh khác",
+      "unproven": "Chia sẻ số điện thoại: chưa xác minh được số",
+      "invalid_phone": "Chia sẻ số điện thoại: số không hợp lệ"
+    },
+    "phone": "Số điện thoại: {phone}",
+    "linkCode": {
+      "expired": "Mã liên kết đã hết hạn",
+      "used": "Mã liên kết đã được người khác dùng",
+      "unknown": "Mã liên kết không đúng"
+    },
     "dismiss": "Đã xử lý",
     "dismissLabel": "Đã xử lý tin nhận lúc {time}",
     "working": "Đang lưu…",
