@@ -4983,3 +4983,16 @@ export async function deleteSimulatorData(t: SeedCenter, input: { guardianId?: s
     await q`delete from audit_log where tenant_id = ${t.id} and action = 'guardian.channel_linked' and entity_id = ${input.guardianId ?? ""}`;
   });
 }
+
+/** Removes what the Zalo linking spec (#137) made for one parent: links, codes and their audit entries. */
+export async function deleteZaloLinkingData(t: SeedCenter, guardianId: string): Promise<void> {
+  const ownerUrl = process.env.DATABASE_OWNER_URL;
+  if (!ownerUrl) throw new Error("DATABASE_OWNER_URL is needed to remove the Zalo linking rows (see .env.example)");
+  await withRlsLifted(ownerUrl, ["audit_log", "guardian_channel_link", "guardian_link_code", "inbound_message"], async (q) => {
+    await q`delete from inbound_message where tenant_id = ${t.id} and sender_zalo_user_id = ${`sim-${guardianId}`}`;
+    await q`delete from guardian_channel_link where tenant_id = ${t.id} and guardian_id = ${guardianId}`;
+    await q`delete from guardian_link_code where tenant_id = ${t.id} and guardian_id = ${guardianId}`;
+    await q`delete from audit_log where tenant_id = ${t.id} and entity_id = ${guardianId}
+      and action in ('guardian.channel_linked', 'guardian.channel_unlinked', 'guardian.link_code_created')`;
+  });
+}
