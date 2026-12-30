@@ -12,7 +12,14 @@ import type {
   SignInBeginRow,
   SignInFinishOutcome,
   StepUpBeginRow,
+  RequestCreateRow,
+  SupportCenterRow,
+  SupportRequestRow,
+  SupportStepOutcome,
+  ViewOpenRow,
+  VisitOpenRow,
 } from "@/features/support-access/types";
+import type { SupportReasonCode, SupportViewCode, SupportVisitMinutes } from "./schema";
 import type { Db, Tx } from "./client";
 import { supportDbError } from "./support-error";
 import { getSupportDb, SUPPORT_STATEMENT_TIMEOUT_MS } from "./support-pool";
@@ -99,6 +106,78 @@ export async function adminSignOutSession(sessionHash: string, db: Db = getSuppo
 export async function adminStepUpBegin(sessionHash: string, ipKey: Buffer, db: Db = getSupportDb()): Promise<StepUpBeginRow> {
   return run("app_admin_step_up_begin", db, sessionHash, async (tx) => {
     const [row] = await rows<StepUpBeginRow>(tx, sql`select * from app_admin_step_up_begin(${ipKey})`);
+    return row!;
+  });
+}
+
+// ----- Requests and visits (ADR 0027 §11). The free text is a parameter only: SupportDbError carries none of it. -----
+
+export async function supportCenterFind(sessionHash: string, subdomain: string, db: Db = getSupportDb()): Promise<SupportCenterRow | null> {
+  return run("app_support_center_find", db, sessionHash, async (tx) => {
+    const [row] = await rows<SupportCenterRow>(tx, sql`select * from app_support_center_find(${subdomain})`);
+    return row ?? null;
+  });
+}
+
+export async function supportRequestCreate(
+  sessionHash: string,
+  input: { tenantId: string; reasonCode: SupportReasonCode; reason: string; minutes: SupportVisitMinutes },
+  db: Db = getSupportDb(),
+): Promise<RequestCreateRow> {
+  return run("app_support_request_create", db, sessionHash, async (tx) => {
+    const [row] = await rows<RequestCreateRow>(
+      tx,
+      sql`select * from app_support_request_create(${input.tenantId}, ${input.reasonCode}, ${input.reason}, ${input.minutes})`,
+    );
+    return row!;
+  });
+}
+
+const REQUEST_TIMES = ["created_at", "request_expires_at", "decided_at", "opened_at", "expires_at", "ended_at"] as const;
+
+export async function supportRequestList(sessionHash: string, db: Db = getSupportDb()): Promise<SupportRequestRow[]> {
+  return run("app_support_request_list", db, sessionHash, async (tx) => {
+    const list = await rows<Record<string, unknown>>(tx, sql`select * from app_support_request_list()`);
+    return list.map((row) => {
+      const out = { ...row };
+      for (const k of REQUEST_TIMES) out[k] = out[k] === null ? null : new Date(out[k] as string);
+      return out as unknown as SupportRequestRow;
+    });
+  });
+}
+
+export async function supportRequestWithdraw(sessionHash: string, id: string, db: Db = getSupportDb()): Promise<SupportStepOutcome> {
+  return run("app_support_request_withdraw", db, sessionHash, async (tx) => {
+    const [row] = await rows<{ r: SupportStepOutcome }>(tx, sql`select app_support_request_withdraw(${id}) as r`);
+    return row!.r;
+  });
+}
+
+export async function supportVisitOpen(
+  sessionHash: string,
+  input: { id: string; attemptId: string; verified: boolean; step: number | null },
+  db: Db = getSupportDb(),
+): Promise<VisitOpenRow["outcome"]> {
+  return run("app_support_visit_open", db, sessionHash, async (tx) => {
+    const [row] = await rows<VisitOpenRow>(
+      tx,
+      sql`select * from app_support_visit_open(${input.id}, ${input.attemptId}, ${input.verified}, ${input.step})`,
+    );
+    return row!.outcome;
+  });
+}
+
+export async function supportVisitEnd(sessionHash: string, id: string, db: Db = getSupportDb()): Promise<SupportStepOutcome> {
+  return run("app_support_visit_end", db, sessionHash, async (tx) => {
+    const [row] = await rows<{ r: SupportStepOutcome }>(tx, sql`select app_support_visit_end(${id}) as r`);
+    return row!.r;
+  });
+}
+
+/** Committed when it returns, as the read that follows requires (§6). */
+export async function supportViewOpen(sessionHash: string, id: string, view: SupportViewCode, db: Db = getSupportDb()): Promise<ViewOpenRow> {
+  return run("app_support_view_open", db, sessionHash, async (tx) => {
+    const [row] = await rows<ViewOpenRow>(tx, sql`select * from app_support_view_open(${id}, ${view})`);
     return row!;
   });
 }

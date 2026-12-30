@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const request = vi.hoisted(() => ({ origin: "http://mau-a.localhost:3000" }));
 const site = vi.hoisted(() => ({ kind: "tenant" as "tenant" | "apex" | "admin" | "not-found" }));
-const calls = vi.hoisted(() => ({ signIn: vi.fn(), setup: vi.fn(), signOut: vi.fn(), session: vi.fn(), setCookie: vi.fn(), staffSignIn: vi.fn() }));
+const calls = vi.hoisted(() => ({ visits: vi.fn(), signIn: vi.fn(), setup: vi.fn(), signOut: vi.fn(), session: vi.fn(), setCookie: vi.fn(), staffSignIn: vi.fn() }));
 
 vi.mock("@/lib/tenancy/current", () => ({ getCurrentSite: async () => ({ kind: site.kind }) }));
 vi.mock("next/headers", () => ({
@@ -24,9 +24,25 @@ vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) 
 vi.mock("@/features/support-access/admin/sign-in", () => ({ signInAdmin: calls.signIn }));
 vi.mock("@/features/support-access/admin/setup", () => ({ completeSetup: calls.setup }));
 vi.mock("@/features/support-access/admin/session", () => ({ adminSession: calls.session, endAdminSession: calls.signOut }));
+vi.mock("@/features/support-access/admin/visits", () => ({
+  findCenter: calls.visits,
+  createRequest: calls.visits,
+  withdrawRequest: calls.visits,
+  openVisit: calls.visits,
+  endVisit: calls.visits,
+  isSupportId: () => true,
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth/sign-in", () => ({ signInWithPassword: calls.staffSignIn }));
 
-import { adminSignOut } from "./actions";
+import {
+  adminSignOut,
+  endSupportVisit,
+  findSupportCenter,
+  openSupportVisit,
+  requestSupportAccess,
+  withdrawSupportRequest,
+} from "./actions";
 import { completeAdminSetup } from "./setup/[token]/actions";
 import { adminSignIn } from "./sign-in/actions";
 import { signIn } from "@/lib/auth/actions";
@@ -40,6 +56,14 @@ const form = () => {
   return f;
 };
 
+const signedInActions: ((f: FormData) => Promise<unknown>)[] = [
+  (f) => findSupportCenter(undefined, f),
+  (f) => requestSupportAccess(undefined, f),
+  withdrawSupportRequest,
+  (f) => openSupportVisit(undefined, f),
+  endSupportVisit,
+];
+
 describe("admin actions posted to another host", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -48,6 +72,7 @@ describe("admin actions posted to another host", () => {
     await expect(adminSignIn(undefined, form())).rejects.toThrow("NEXT_NOT_FOUND");
     await expect(completeAdminSetup({ expired: true }, form())).rejects.toThrow("NEXT_NOT_FOUND");
     await expect(adminSignOut()).rejects.toThrow("NEXT_NOT_FOUND");
+    for (const action of signedInActions) await expect(action(form())).rejects.toThrow("NEXT_NOT_FOUND");
     for (const [name, call] of Object.entries(calls)) expect(call, name).not.toHaveBeenCalled();
   });
 
@@ -71,6 +96,8 @@ describe("admin actions posted to another host", () => {
     calls.session.mockResolvedValue({ sessionHash: "a".repeat(64) });
     await adminSignOut();
     expect(calls.signOut).not.toHaveBeenCalled();
+    for (const action of signedInActions) await action(form());
+    expect(calls.visits).not.toHaveBeenCalled();
   });
 });
 

@@ -5149,3 +5149,40 @@ export async function deleteSupportFixtures(t: SeedCenter, adminId: string): Pro
     await q`delete from platform_admin where id = ${adminId}`;
   });
 }
+
+/** Moves a support request or visit into the past (#185), so that "24 hours later" and "time is up" can be shown. */
+export async function ageSupportAccess(t: SeedCenter, id: string, by: string): Promise<void> {
+  await withRlsLifted(process.env.DATABASE_OWNER_URL!, ["support_access"], async (q) => {
+    await q`select set_config('app.tenant_id', ${t.id}, true)`;
+    await q`alter table support_access disable trigger support_access_guard`;
+    await q`update support_access set created_at = created_at - ${by}::interval, request_expires_at = request_expires_at - ${by}::interval,
+        decided_at = decided_at - ${by}::interval, opened_at = opened_at - ${by}::interval, expires_at = expires_at - ${by}::interval,
+        ended_at = ended_at - ${by}::interval where id = ${id}`;
+    await q`set constraints all immediate`;
+    await q`alter table support_access enable trigger support_access_guard`;
+  });
+}
+
+/** How many screens of a visit were opened: one row per screen load (#185). */
+export async function supportViewCount(t: SeedCenter, id: string): Promise<number> {
+  return withRlsLifted(process.env.DATABASE_OWNER_URL!, ["support_view"], async (q) => {
+    await q`select set_config('app.tenant_id', ${t.id}, true)`;
+    const [row] = await q<{ n: number }[]>`select count(*)::int as n from support_view where support_access_id = ${id}`;
+    return row!.n;
+  });
+}
+
+/** The one support account with this code. */
+export async function supportAdminId(code: string): Promise<string> {
+  return withRlsLifted(process.env.DATABASE_OWNER_URL!, ["platform_admin"], async (q) => {
+    const [row] = await q<{ id: string }[]>`select id from platform_admin where support_code = ${code}`;
+    return row!.id;
+  });
+}
+
+/** Lets the current code step be used again: a test opens a visit within seconds of signing in. */
+export async function freshSupportCodeStep(adminId: string): Promise<void> {
+  await withRlsLifted(process.env.DATABASE_OWNER_URL!, ["platform_admin_credential"], async (q) => {
+    await q`update platform_admin_credential set last_totp_step = 0 where platform_admin_id = ${adminId}`;
+  });
+}

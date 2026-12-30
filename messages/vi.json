@@ -11389,7 +11389,173 @@
     },
     "home": {
       "title": "Yêu cầu truy cập",
-      "approvalRule": "Bộ phận hỗ trợ chỉ xem được dữ liệu sau khi chủ trung tâm duyệt. Mỗi phiên cần một yêu cầu riêng, không gia hạn được."
+      "approvalRule": "Bộ phận hỗ trợ chỉ xem được dữ liệu sau khi chủ trung tâm duyệt. Mỗi phiên cần một yêu cầu riêng, không gia hạn được.",
+      "find": "Tìm trung tâm",
+      "address": "Địa chỉ riêng",
+      "findHint": "Nhập đúng địa chỉ riêng của trung tâm. Không có danh sách tất cả trung tâm.",
+      "search": "Tìm",
+      "searching": "Đang tìm…",
+      "notFound": "Không tìm thấy trung tâm đang hoạt động với địa chỉ này.",
+      "active": "Đang hoạt động",
+      "request": "Gửi yêu cầu truy cập",
+      "mine": "Yêu cầu của tôi",
+      "none": "Chưa có yêu cầu nào.",
+      "withdraw": "Rút yêu cầu",
+      "open": "Mở phiên",
+      "resume": "Vào phiên",
+      "detail": "Xem chi tiết"
+    },
+    "form": {
+      "title": "Yêu cầu truy cập",
+      "reason": "Lý do",
+      "text": "Mô tả việc cần hỗ trợ",
+      "textHint": "Từ 10 đến 500 ký tự. Chủ trung tâm đọc được. Không ghi tên, số điện thoại hay thông tin của bất kỳ ai.",
+      "length": "Thời lượng",
+      "submit": "Gửi yêu cầu",
+      "submitting": "Đang gửi…",
+      "cancel": "Hủy",
+      "textError": "Mô tả phải có từ 10 đến 500 ký tự.",
+      "summary": "Chưa gửi được. Vui lòng sửa ô báo lỗi.",
+      "lapse": "Chủ trung tâm duyệt từng phiên. Nếu chủ trung tâm không trả lời trong 24 giờ, yêu cầu hết hạn.",
+      "alreadyOpen": "Bạn đang có một yêu cầu hoặc phiên chưa kết thúc với trung tâm này.",
+      "tooMany": "Trung tâm này đã nhận đủ số yêu cầu trong 24 giờ. Vui lòng thử lại sau.",
+      "notActive": "Trung tâm không còn hoạt động nên chưa gửi được yêu cầu.",
+      "invalid": "Thông tin chưa hợp lệ. Vui lòng tải lại trang rồi thử lại."
+    },
+    "openVisit": {
+      "title": "Mở phiên hỗ trợ",
+      "approvedAt": "Chủ trung tâm đã duyệt lúc {time}.",
+      "approved": "Đã duyệt",
+      "sees": "Bạn sẽ xem được",
+      "noPersonalData": "Chỉ xem số liệu và trạng thái. Không có tên, số điện thoại, hồ sơ học viên hay số tiền. Không sửa được gì.",
+      "logged": "Sẽ ghi vào nhật ký thao tác của trung tâm",
+      "loggedTimes": "Giờ mở và giờ kết thúc phiên",
+      "loggedViews": "Mỗi lần mở một màn hình",
+      "loggedCode": "Mã nhân viên hỗ trợ {code}",
+      "code": "Mã xác nhận",
+      "codeHint": "Nhập mã mới trong ứng dụng tạo mã. Mã đã dùng để đăng nhập không dùng lại được.",
+      "clock": "Đồng hồ {n} phút chạy từ khi bấm Mở phiên. Không gia hạn được.",
+      "submit": "Mở phiên",
+      "submitting": "Đang mở…",
+      "cancel": "Hủy",
+      "codeError": "Mã xác nhận không đúng hoặc đã được dùng. Vui lòng nhập mã mới.",
+      "tooMany": "Có quá nhiều lần nhập mã. Vui lòng đợi 15 phút rồi thử lại.",
+      "notActive": "Trung tâm không còn hoạt động nên không mở được phiên.",
+      "otherVisit": "Bạn đang có một phiên ở trung tâm khác. Kết thúc phiên đó trước."
+    },
+    "visit": {
+      "banner": "Phiên hỗ trợ: chỉ xem",
+      "left": "Còn {time}",
+      "until": "Kết thúc lúc {time}",
+      "end": "Kết thúc phiên",
+      "tabsLabel": "Màn hình trong phiên hỗ trợ",
+      "note": "Chỉ xem số liệu và trạng thái. Không có tên, số điện thoại, hồ sơ học viên hay số tiền. Không sửa được gì. Mỗi lần mở màn hình đều được ghi vào nhật ký của trung tâm.",
+      "unavailableTitle": "Không xem được lúc này",
+      "unavailableBody": "Trung tâm đang tạm ngừng hoạt động. Bạn có thể kết thúc phiên."
+    },
+    "overview": {
+      "info": "Thông tin trung tâm",
+      "name": "Tên trung tâm",
+      "address": "Địa chỉ riêng",
+      "status": "Trạng thái",
+      "active": "Đang hoạt động",
+      "zone": "Múi giờ",
+      "branches": "Chi nhánh",
+      "code": "Mã",
+      "branch": "Chi nhánh",
+      "branchClosed": "Đã đóng",
+      "classes": "Số lớp theo trạng thái",
+      "classCount": "Số lớp",
+      "staff": "Tài khoản nhân viên",
+      "role": "Vai trò",
+      "students": "Số học viên hoạt động trong tháng",
+      "empty": "Chưa có dữ liệu."
+    },
+    "delivery": {
+      "title": "Gửi tin nhắn, 7 ngày qua",
+      "oldest": "Tin đang chờ lâu nhất",
+      "noneWaiting": "Không có tin đang chờ",
+      "duration": "{hours} giờ {minutes} phút",
+      "family": "Tin gửi gia đình",
+      "staff": "Tin gửi nhân viên",
+      "type": "Loại tin",
+      "status": "Trạng thái",
+      "errorCode": "Mã lỗi",
+      "count": "Số tin",
+      "note": "Không có người nhận, số điện thoại, nội dung hay chi phí.",
+      "empty": "Không có tin nào trong 7 ngày qua.",
+      "staffType": {
+        "staff_invitation": "Lời mời nhân viên",
+        "password_reset": "Đặt lại mật khẩu",
+        "data_export_ready": "Dữ liệu xuất đã sẵn sàng",
+        "owner_weekly_summary": "Báo cáo tuần"
+      }
+    },
+    "imports": {
+      "title": "Nhập từ Excel, 30 ngày qua",
+      "kind": "Loại dữ liệu",
+      "branch": "Chi nhánh",
+      "status": "Trạng thái",
+      "started": "Bắt đầu",
+      "finished": "Kết thúc",
+      "rows": "Số dòng",
+      "note": "Không có tên file, nội dung dòng, file lỗi hay người thực hiện. Lần nhập lịch sử thanh toán không hiện ở đây.",
+      "empty": "Không có lần nhập nào trong 30 ngày qua.",
+      "state": {
+        "mapping": "Đang ghép cột",
+        "validated": "Đã kiểm tra",
+        "committed": "Đã nhập",
+        "undone": "Đã hoàn tác",
+        "failed": "Không thành công",
+        "cancelled": "Đã hủy"
+      }
+    },
+    "closed": {
+      "back": "Về danh sách yêu cầu",
+      "ended": {
+        "title": "Phiên hỗ trợ đã kết thúc",
+        "body": "Phiên kết thúc lúc {time}. Cần xem tiếp thì gửi yêu cầu mới để chủ trung tâm duyệt."
+      },
+      "byOwner": {
+        "title": "Chủ trung tâm đã kết thúc phiên",
+        "body": "Bạn không còn xem được dữ liệu của trung tâm này. Cần xem tiếp thì gửi yêu cầu mới."
+      },
+      "expired": {
+        "title": "Phiên đã hết giờ",
+        "body": "Hết {n} phút lúc {time}. Phiên không gia hạn được. Gửi yêu cầu mới nếu còn cần."
+      },
+      "neverOpened": {
+        "title": "Yêu cầu đã hết hạn",
+        "body": "Chủ trung tâm đã duyệt nhưng phiên không được mở trong 24 giờ. Gửi yêu cầu mới nếu còn cần."
+      },
+      "lapsed": {
+        "title": "Yêu cầu đã hết hạn",
+        "body": "Chủ trung tâm chưa trả lời trong 24 giờ. Gửi yêu cầu mới nếu còn cần."
+      },
+      "declined": {
+        "title": "Yêu cầu bị từ chối",
+        "body": "Chủ trung tâm đã từ chối yêu cầu. Liên hệ trung tâm qua kênh hỗ trợ trước khi gửi lại."
+      },
+      "withdrawn": {
+        "title": "Yêu cầu đã rút",
+        "body": "Yêu cầu này đã được rút. Gửi yêu cầu mới nếu còn cần."
+      },
+      "cancelled": {
+        "title": "Chủ trung tâm đã hủy duyệt",
+        "body": "Phiên chưa được mở và không mở được nữa. Liên hệ trung tâm trước khi gửi lại."
+      },
+      "requested": {
+        "title": "Đang chờ chủ trung tâm duyệt",
+        "body": "Yêu cầu hết hạn lúc {time} nếu chưa được duyệt và mở phiên."
+      },
+      "approved": {
+        "title": "Yêu cầu đã được duyệt",
+        "body": "Mở phiên trước {time}."
+      },
+      "open": {
+        "title": "Phiên đang mở",
+        "body": "Phiên tự kết thúc lúc {time}."
+      }
     }
   },
   "supportAccess": {
