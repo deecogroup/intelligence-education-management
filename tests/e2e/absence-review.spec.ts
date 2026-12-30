@@ -143,7 +143,7 @@ test("flag on the roster, recorded from the queue, one confirmation; another dis
   const dismiss = sales.getByTestId("review-dismiss");
   await expectHydrated(dismiss);
   await dismiss.click();
-  await sales.getByRole("dialog").getByLabel("Ghi chú").fill("Đã gọi lại (mẫu)");
+  await sales.getByRole("dialog").getByLabel("Ghi chú (không bắt buộc)").fill("Đã gọi lại (mẫu)");
   await sales.getByTestId("review-dismiss-confirm").click();
   await expect(sales).toHaveURL(centerUrl(baseURL, CENTER_A.label, QUEUE));
   await expect(entry()).toHaveCount(0);

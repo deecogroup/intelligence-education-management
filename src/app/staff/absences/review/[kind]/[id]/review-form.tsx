@@ -186,7 +186,7 @@ export function ReviewForm({
                 {fieldError("reason")}
               </div>
               <div className="flex flex-col gap-1.5 sm:col-span-2">
-                <Label htmlFor={`${ids}-note`}>{t("form.note")}</Label>
+                <Label htmlFor={`${ids}-note`}>{reason === "other" ? t("form.noteOther") : t("form.note")}</Label>
                 <Textarea id={`${ids}-note`} value={note} maxLength={REASON_NOTE_MAX} onChange={(e) => setNote(e.target.value)} aria-describedby={`${ids}-hint`} {...invalid("note")} />
                 <p id={`${ids}-hint`} className="text-xs text-muted-foreground">
                   {t("form.noteHint")}
@@ -244,7 +244,7 @@ export function ReviewForm({
             <DialogDescription>{target.ref.kind === "conversation" ? t("dismiss.conversation") : t("dismiss.messages")}</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${ids}-dismiss`}>{t("dismiss.note")}</Label>
+            <Label htmlFor={`${ids}-dismiss`}>{target.ref.kind === "conversation" ? t("dismiss.note") : t("dismiss.noteOptional")}</Label>
             <Textarea id={`${ids}-dismiss`} value={dismissNote} maxLength={DISMISS_NOTE_MAX} onChange={(e) => setDismissNote(e.target.value)} />
             {dismissError?.fields?.note && (
               <p role="alert" className="text-sm text-destructive">

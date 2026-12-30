@@ -14,6 +14,7 @@ import { requireStaff } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/format/date";
 import { absenceMessagesEnabled } from "@/lib/messaging/absence-messages-flag";
 import { checkPageAccess } from "@/lib/permissions";
+import { formatVnPhone } from "@/lib/phone";
 import { messageText } from "../../message-text";
 import { ReviewForm } from "./review-form";
 
@@ -81,7 +82,7 @@ async function Item({ params }: Pick<PageProps<"/staff/absences/review/[kind]/[i
           {t("detail.back")}
         </Link>
         <h1 className="text-xl font-semibold break-words lg:text-2xl">{item.guardian.fullName}</h1>
-        <p className="text-sm text-muted-foreground tabular-nums">{item.guardian.phone}</p>
+        {item.guardian.phone && <p className="text-sm text-muted-foreground tabular-nums">{formatVnPhone(item.guardian.phone)}</p>}
         <p className="text-sm font-medium">{item.reviewReason ? t(`reviewReason.${item.reviewReason}`) : t("ordinary")}</p>
         {item.followUpsAsked > 0 && <p className="text-sm text-muted-foreground">{t("detail.asked", { count: item.followUpsAsked })}</p>}
       </div>
