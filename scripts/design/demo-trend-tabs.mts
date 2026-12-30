@@ -1,8 +1,8 @@
 // Design-only pages for #642 (trend chart that draws negative values below zero) and #643 (overview section tabs: the active tab is
 // visible at 375 px and the strip shows it can scroll) in the clickable demo (ADR 0015). Per the owner's rule the design goes to the demo
-// first; the real components (src/components/charts/trend-line.tsx, src/app/staff/overview/overview-tabs.tsx) are NOT changed yet.
+// first; the real components (src/components/charts/trend-line.tsx, src/app/staff/overview/overview-tabs.tsx) now implement the AFTER design.
 // Static pages written under /design/642/ and /design/643/ by build-demo.mts: no app code, no database, only generated, obviously fake
-// figures (no center name, no price list). Every page shows the situation BEFORE (what the real component draws today) next to AFTER
+// figures (no center name, no price list). Every page shows the situation BEFORE (what the component drew before) next to AFTER
 // (the proposal), so the owner can compare them. Look at every page at 375 px and at 1280 px.
 //
 // The Vietnamese text is in COPY; it moves to messages/vi.json only if the real screen needs a new word (the proposal adds none).
@@ -19,7 +19,7 @@ const MINUS = "\u2212";
 
 const COPY = {
   strip:
-    "Bản thiết kế đề xuất (#642, #643), chưa có trong ứng dụng. Dữ liệu mẫu, không lưu.",
+    "Bản thiết kế (#642, #643). Dữ liệu mẫu, không lưu.",
   stripMenu: "Xem các màn hình khác",
   stripBack: "Về trang chọn vai trò",
   before: "Hiện tại",

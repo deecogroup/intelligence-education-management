@@ -12,7 +12,7 @@ import { OverviewTabsReveal } from "./overview-tabs-reveal";
 // for roles that may read it (the same check as the page and the nav item). Server component, plain links; a tiny client part scrolls the
 // strip so the active tab is inside it on a phone (#643), and a CSS-only shade shows on the side that still has tabs.
 const SCROLL_SHADOW =
-  "linear-gradient(to right, var(--background) 30%, transparent) left center / 2rem 100% no-repeat local, linear-gradient(to left, var(--background) 30%, transparent) right center / 2rem 100% no-repeat local, linear-gradient(to right, rgb(15 23 42 / .22), transparent) left center / .75rem 100% no-repeat scroll, linear-gradient(to left, rgb(15 23 42 / .22), transparent) right center / .75rem 100% no-repeat scroll";
+  "linear-gradient(to right, color-mix(in srgb, var(--muted) 40%, var(--background)) 30%, transparent) left center / 2rem 100% no-repeat local, linear-gradient(to left, color-mix(in srgb, var(--muted) 40%, var(--background)) 30%, transparent) right center / 2rem 100% no-repeat local, linear-gradient(to right, rgb(15 23 42 / .22), transparent) left center / .75rem 100% no-repeat scroll, linear-gradient(to left, rgb(15 23 42 / .22), transparent) right center / .75rem 100% no-repeat scroll";
 export const OVERVIEW_SECTIONS = [
   { key: "money", path: "/staff/overview/money", action: "read", resource: "finance_reports" },
   { key: "students", path: "/staff/overview/students", action: "read", resource: "finance_reports" },
