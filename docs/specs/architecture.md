@@ -8444,6 +8444,21 @@ Rollback `drizzle/down/0178_student_custom_fields.sql` refuses while a field or 
 exists; `student.custom_fields` stays. The seed has no fields. In tests: `tests/db/rollback-0178.ts`.
 Tests: `tests/db/student-custom-fields.test.ts`.
 
+### Migrated: the promotion check runs without JIT (issue #653, `drizzle/0182_promotion_conditions_jit_off.sql`)
+
+Journal idx 147 (`when` 1799520000000), after `0181_owner_alert_renewal_end`; snapshot `0182_snapshot.json` equals
+0181's (one function setting).
+
+`app_promotion_conditions_core` has `SET jit = off`. Since `0180` the estimated cost of its query is above
+PostgreSQL's JIT thresholds, so every call compiled it first, which took far longer than the query. Result,
+signature and grants stay.
+
+**`CREATE OR REPLACE FUNCTION` drops the setting silently.** A later migration replacing this function carries the
+"0180" lines and also sets `jit = off` (next to `SET search_path`, or with the `ALTER FUNCTION` of `0182`).
+Pinned by `tests/db/promotion-conditions-jit.test.ts` and the definer inventory in `tests/db/portal-sign-in.test.ts`.
+
+Rollback resets the setting and never refuses; chain: `tests/db/rollback-0182.ts`, run first by `ROLLBACK_0181`.
+
 ### Migrated: the month a course ended follows pauses (issue #653, `drizzle/0181_owner_alert_renewal_end.sql`)
 
 Journal idx 146 (`when` 1799440000000), after `0180_last_lesson_day_renewal_end`; snapshot `0181_snapshot.json`
@@ -8457,7 +8472,7 @@ equals 0180's (one function replaced). Defaults rows 137 and 380.
 - Each calls `app_renewal_end_dates` once per query, for the renewals in scope that are not closed.
 
 Past months can change where a course was paused. No data is written. Rollback restores 0155's body and never
-refuses; chain: `tests/db/rollback-0181.ts`, run first by `ROLLBACK_0180`. Tests:
+refuses; chain: `tests/db/rollback-0181.ts` (`0182` first), run first by `ROLLBACK_0180`. Tests:
 `tests/db/renewal-ended-month.test.ts`.
 
 ### Migrated: last lesson day and renewal dates after a pause (issue #653, `drizzle/0180_last_lesson_day_renewal_end.sql`)

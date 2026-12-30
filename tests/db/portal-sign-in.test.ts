@@ -1645,7 +1645,9 @@ describe("SECURITY DEFINER inventory", () => {
     for (const f of r) {
       expect(f.owner, f.name).toBe("iem_owner");
       expect(f.pub, `${f.name} is not executable by PUBLIC`).toBe(false);
-      expect([pinned, legacy], f.name).toContainEqual(f.config);
+      // 0182 (#653): this one also runs without JIT; CREATE OR REPLACE drops the setting, so set it again.
+      if (f.name.startsWith("app_promotion_conditions_core(")) expect(f.config, f.name).toEqual([...pinned, "jit=off"]);
+      else expect([pinned, legacy], f.name).toContainEqual(f.config);
     }
     const portal = r.filter((f) => f.name.startsWith("app_portal_"));
     expect(portal.map((f) => [f.name.split("(")[0], f.config, f.app, f.volatility])).toEqual([

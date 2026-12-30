@@ -1030,6 +1030,13 @@
       "when": 1799440000000,
       "tag": "0181_owner_alert_renewal_end",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1799520000000,
+      "tag": "0182_promotion_conditions_jit_off",
+      "breakpoints": true
     }
   ]
 }
