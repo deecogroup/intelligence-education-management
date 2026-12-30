@@ -51,15 +51,6 @@ const pgError = (e: unknown): PgError => {
 
 const uuidArray = (values: readonly string[]) => sql`array[${sql.join(values.map((v) => sql`${v}`), sql`, `)}]::uuid[]`;
 
-/**
- * The enrolment's end date, exactly the renewal sync's rule (app_renewal_sync step 3, migration
- * 0063): its own end date, else for a course sold by months its start plus the course's months
- * minus one day. Expects the aliases `e` (enrolment) and `c` (course). Never re-derive it in TS.
- */
-export const RENEWAL_END_DATE_SQL = sql.raw(
-  `coalesce(e.end_date, case when c.billing_unit = 'months' then (e.start_date + make_interval(months => c.month_count::integer))::date - 1 end)`,
-);
-
 // ----- the list (AC3) ---------------------------------------------------------------------------
 
 type DbRow = {
@@ -73,7 +64,6 @@ type DbRow = {
   course_id: string;
   course_name: string;
   billing_unit: "sessions" | "months";
-  end_on: string | null;
   due_on: string;
   due_reason: RenewalRow["dueReason"];
   status: RenewalStatus;
@@ -113,7 +103,8 @@ export type ListRenewalsParams = Pick<RenewalListParams, "branchId" | "status" |
  * One page of renewals under row security: oldest due first (keyset on `(due_on, id)`, 50 a page),
  * the newest renewal task joined (sales see only tasks assigned to them), sessions left from
  * app_enrolment_sessions_left for the page's enrolments (null for courses sold by months), the end
- * date from the sync's own rule. Writes `renewal.list_viewed` (one entry per load).
+ * date from the sync's own rule (app_renewal_end_dates, 0180: after pauses; never re-derive it in TS).
+ * Writes `renewal.list_viewed` (one entry per load).
  */
 export async function listRenewals(tx: Tx, ctx: PermissionContext, params: ListRenewalsParams, request?: PageViewRequest): Promise<RenewalList> {
   // HR and teachers are refused before anything is looked up.
@@ -138,6 +129,14 @@ export async function listRenewals(tx: Tx, ctx: PermissionContext, params: ListR
       sql`select enrolment_id, sessions_purchased, sessions_left from app_enrolment_sessions_left(${uuidArray(ids)})`,
     )) as unknown as { enrolment_id: string; sessions_purchased: number | null; sessions_left: number | null }[];
     for (const r of sl) left.set(r.enrolment_id, { bought: r.sessions_purchased, left: r.sessions_left });
+  }
+  const ends = new Map<string, string | null>();
+  if (ids.length > 0) {
+    const e = (await tx.execute(sql`select enrolment_id, ends_on::text as ends_on from app_renewal_end_dates(${uuidArray(ids)})`)) as unknown as {
+      enrolment_id: string;
+      ends_on: string | null;
+    }[];
+    for (const r of e) ends.set(r.enrolment_id, r.ends_on);
   }
   const openIds = page.filter((r) => r.status === "due" || r.status === "reminded").map((r) => r.id);
   const options = await linkOptionsFor(tx, openIds);
@@ -166,7 +165,7 @@ export async function listRenewals(tx: Tx, ctx: PermissionContext, params: ListR
       courseId: r.course_id,
       courseName: r.course_name,
       billingUnit: r.billing_unit,
-      endOn: r.end_on,
+      endOn: ends.get(r.enrolment_id) ?? null,
       sessionsLeft: r.billing_unit === "sessions" ? (sl?.left ?? null) : null,
       sessionsPurchased: r.billing_unit === "sessions" ? (sl?.bought ?? null) : null,
       dueOn: r.due_on,
@@ -221,7 +220,6 @@ async function queryRenewals(
   return (await tx.execute(sql`
     select r.id, r.version, r.branch_id, r.enrolment_id, r.student_id, s.student_code, s.full_name as student_name,
            e.course_id, c.name as course_name, c.billing_unit,
-           (${RENEWAL_END_DATE_SQL})::text as end_on,
            r.due_on::text as due_on, r.due_reason, r.status, r.reminders_sent::int as reminders_sent,
            r.next_course_id, nc.name as next_course_name,
            r.salesperson_user_id, sp.full_name as salesperson_name,

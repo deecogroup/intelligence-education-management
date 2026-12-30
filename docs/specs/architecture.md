@@ -3869,7 +3869,7 @@ during or after the pause exists but no such session is left. `no_class`: no suc
 42501 `pause_returns_role` (not a signed-in owner, branch manager or accountant), 22023
 `pause_returns_filter` (NULL date, from > to, window > 367 days, NULL branch id, > 1000 branches).
 
-**Month courses (AC2), TypeScript** (since `0176` also SQL, for early renewal). Setting `pauses.extend_month_courses` (boolean, true,
+**Month courses (AC2), TypeScript** (since `0176` also SQL, for early renewal; since `0180` for renewal tasks, reminders and the renewal list). Setting `pauses.extend_month_courses` (boolean, true,
 defaults row 137). Planned end of a month course = `start_date + month_count months - 1 day`, plus
 the paused days of active pauses when the setting is on. `enrolment.end_date` is not written by a
 pause (a stored end date from an import or a staff edit is shifted the same way for display).
@@ -4995,10 +4995,8 @@ Inputs are zod `strictObject`s; text is trimmed, NFC, whitespace collapsed, empt
   null for them: show "assigned to someone else" only when `taskVisible` is false and the renewal
   is open). `ORDER BY r.due_on, r.id`; keyset `(r.due_on, r.id) > (cursor)`; index
   `renewal_tenant_branch_status_idx (tenant_id, branch_id, status, due_on)`.
-- End date (month courses; shown for every course whose enrolment has one): exactly the sync's
-  rule, `coalesce(e.end_date, CASE WHEN c.billing_unit = 'months' THEN (e.start_date +
-  make_interval(months => c.month_count))::date - 1 END)`. Put it in one SQL fragment in
-  `service.ts` with a comment pointing at `app_renewal_sync` step 3; do not re-derive it in TS.
+- End date (month courses; shown for every course whose enrolment has one): exactly the sync's rule, from
+  `app_renewal_end_dates($ids)` (`0180`, after pauses), one call after the page query; do not re-derive it in TS.
 - Sessions left: after the page query, one call `select * from app_enrolment_sessions_left($ids)`
   for the page's enrolment ids (NULL for month courses). It raises 42501 `sessions_left_role` for
   any role but owner, branch manager, accountant, sales: never reached after `authorize()`.
@@ -8362,7 +8360,7 @@ In tests `ROLLBACK_0157` (`ROLLBACK_0158`, #487-#489, then `CLEAR_0157` and the 
 
 Decision: `docs/decisions/0025-custom-student-fields.md`. Journal idx 142 (`when` 1799120000000, after
 `0176_early_renewal_pause_lessons_left`), snapshot `0178_snapshot.json` chained after `0176_snapshot.json`. 0177 (#159)
-merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0179, 0177, 0178, 0176.
+merged later and is journalled after it (idx 143); the rollback chain in `tests/db` runs 0180, 0179, 0177, 0178, 0176.
 
 **Table `custom_field_definition`** (slice A, tenant-level, forced RLS).
 
@@ -8446,6 +8444,35 @@ Rollback `drizzle/down/0178_student_custom_fields.sql` refuses while a field or 
 exists; `student.custom_fields` stays. The seed has no fields. In tests: `tests/db/rollback-0178.ts`.
 Tests: `tests/db/student-custom-fields.test.ts`.
 
+### Migrated: last lesson day and renewal dates after a pause (issue #653, `drizzle/0180_last_lesson_day_renewal_end.sql`)
+
+Journal idx 145 (`when` 1799360000000), after `0179_merge_keeps_custom_field_values`; snapshot
+`0180_snapshot.json` equals 0179's (functions only). Defaults rows 337 and 137, decided by the owner on
+2026-12-30. A later replacement of a function below must carry the "0180" lines.
+
+- **`app_renewal_end_dates(p_enrolment_ids uuid[]) -> (enrolment_id, ends_on)`** (new, app EXECUTE): the one
+  definition of a course's last day for renewals. The stored end date, else for month courses start + months - 1
+  day; an active month course moves later by the days of its active pauses when `pauses.extend_month_courses` is on
+  (the rule of `plannedEndDate` and of the offer). NULL for a session course without a stored end date.
+  `SECURITY DEFINER` because sales read renewals but not `pause`; it returns dates only, under the caller's tenant
+  and branches, to the student-records roles and the system (else 42501 `renewal_end_dates_role`).
+- **Its readers:** `app_renewal_sync` step 3 (when a renewal and its task open), `app_renewal_reminder_ends_on` (the
+  14, 7 and 3 days) and `listRenewals` (the end date shown; one call per page, `RENEWAL_END_DATE_SQL` is gone).
+  Renewals, tasks and messages that exist are not touched; the "no later reminder day already filed" rule of
+  `app_renewal_reminders_due` keeps a sent reminder from being repeated after a pause.
+- **Session courses, reminders:** the estimated last day also skips lessons inside an active pause, as the offer
+  does since `0176`.
+- **Session courses, early renewal:** `app_promotion_conditions_core` keeps a course with N set and no lesson left
+  open (`current_open_from` = `as_of`) through the day its last lesson was used up: the local day of the n-th use,
+  n = lessons bought, over the marks (`recorded_at`) and make-up credits (`used_at`, `expired_at`) that
+  `app_enrolment_sessions_left` counts. That day is `current_ends_on` (the pay-by day), or a stored end date before
+  it; a later stored date no longer keeps a finished course open. A mark beyond the lessons bought moves nothing.
+  Correcting an excused mark keeps its first `recorded_at`. N not set: the stored end date alone, as before.
+
+Recorded prices and lines are not written. No decision record: the rules are in the defaults register and no
+pattern changes. Rollback restores the three bodies (0176, 0139, 0063), drops the new function and never refuses;
+chain: `tests/db/rollback-0180.ts`, run first by `ROLLBACK_0179`. Tests: `tests/db/last-lesson-day.test.ts`.
+
 ### Migrated: merging keeps custom field values (issue #645, `drizzle/0179_merge_keeps_custom_field_values.sql`)
 
 Journal idx 144 (`when` 1799280000000), after `0177_teaching_margin_costs`; snapshot `0179_snapshot.json` equals
@@ -8493,8 +8520,8 @@ no table change). Defaults row 337, answered by the owner on 2026-12-27.
   means not set; unreadable text such as `3-5` is refused, never read as empty. A recorded end date on a session course stays its last day: the lessons-left rule still opens early renewal before it, and after it nothing applies.
 - **Not the same as `renewal_rule.sessions_left_threshold`:** that starts the renewal task per course and
   branch; reusing it would switch the discount on wherever a renewal rule by lessons exists.
-- **Unchanged:** renewal tasks and reminder days still count from the end without pauses
-  (`RENEWAL_END_DATE_SQL`, `app_renewal_reminder_ends_on`). Recorded prices and lines are not written.
+- **Since `0180`** (#653, above): renewal tasks and reminder days count from the same end after pauses, and a
+  session course stays open through the day its last lesson is marked. Recorded prices and lines are not written.
 
 No decision record: the business rule is in the defaults register and no pattern changes. Rollback restores the
 four functions, drops the two readers and never refuses. In tests `ROLLBACK_0176` / `REAPPLY_0176` are in
@@ -13095,7 +13122,7 @@ the service, the two forms and the price-section reason.
     student's; renewals are per branch), not the one being priced, not paused on `as_of` (since
     `0173`), whose end date is known and
     `>= as_of`; the one ending first. End date = `coalesce(end_date, start_date + month_count
-    months - 1 day for month courses)`, exactly `app_renewal_sync`'s rule (`RENEWAL_END_DATE_SQL`).
+    months - 1 day for month courses)`, moved by pauses since `0176`; the renewal sync agrees since `0180`.
     A session course without `end_date` never qualifies.
 - `enrolment_discount_guard` (0084's body): the "standard only" refusal is replaced by a
   condition check, for every role (23514 `enrolment_discount_condition_not_met`, DETAIL
@@ -13268,7 +13295,7 @@ app_renewal_reminder_obsolete(p_enrolment_id uuid, p_today date) -> boolean
 mints links for `renewal_reminder`. Trigger `message_renewal_reminder_sent` keeps
 `renewal.reminders_sent` = distinct sent occasions (open renewals only; never blocks the send).
 
-**Rules** (in the function comments): last day = `RENEWAL_END_DATE_SQL`, or for a session course
+**Rules** (in the function comments): last day = `app_renewal_end_dates` (`0180`, after pauses), or for a session course
 without an end date the local day of the `sessions_left`-th unmarked, not cancelled session of the
 student's regular places (NULL when fewer are planned). A reminder day `d` is listed when
 `last day - d` is between `as_of - 2` and `as_of` (smallest such `d`), the last day is after
