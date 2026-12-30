@@ -4,9 +4,9 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import { MESSAGE_TYPES } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import type { RequestContext } from "@/db/context";
+import { TEXT_MESSAGE_TYPES } from "@/lib/messaging/templates/catalog";
 import { desiredDefaults } from "@/lib/messaging/templates/sync-plan";
 import { SEED_TENANTS } from "../../scripts/db/seed-data.mts";
 import { syncMessageTemplateDefaults } from "../../scripts/db/message-templates.mts";
@@ -51,7 +51,7 @@ async function rolledBack(fn: (tx: Tx) => Promise<void>): Promise<void> {
 describe("message template sync", () => {
   it("stores one active built-in text per message type and channel, equal to the catalog", async () => {
     const active = await rows(owner.db, sql`active`);
-    expect(active).toHaveLength(MESSAGE_TYPES.length * 2);
+    expect(active).toHaveLength(TEXT_MESSAGE_TYPES.length * 2);
     for (const d of desiredDefaults()) {
       const r = active.find((x) => x.message_type === d.messageType && x.channel === d.channel);
       expect(r, `${d.messageType}/${d.channel}`).toBeDefined();
@@ -99,6 +99,6 @@ describe("message template sync", () => {
 
   it("the app reads the built-in texts in a tenant context", async () => {
     const seen = await withTenant(system, (tx) => rows(tx, sql`active`), app.db);
-    expect(seen).toHaveLength(MESSAGE_TYPES.length * 2);
+    expect(seen).toHaveLength(TEXT_MESSAGE_TYPES.length * 2);
   });
 });

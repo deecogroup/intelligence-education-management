@@ -8,13 +8,14 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db, type Tx } from "@/db/client";
-import { MESSAGE_TYPES, STAFF_ROLES, type StaffRole } from "@/db/schema";
+import { STAFF_ROLES, type StaffRole } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
 import type { RequestContext } from "@/db/context";
 import { approveMessages, discardMessages, listWaitingMessages } from "@/features/message-approval/service";
 import { getMessageTypeSettings, listMessageTypeSettings, listTemplateRevisions, resetMessageTemplate, saveMessageSetting, saveMessageTemplate } from "@/features/message-templates/service";
 import { getMessage } from "@/features/message-log/service";
 import type { JobSender } from "@/lib/messaging/queue/jobs";
+import { TEXT_MESSAGE_TYPES } from "@/lib/messaging/templates/catalog";
 import type { DeliverPayload } from "@/lib/messaging/queue/queues";
 import { can, isForbiddenError, type PermissionContext } from "@/lib/permissions/map";
 import { setTuitionReminders } from "@/lib/settings/tuition-reminders";
@@ -210,8 +211,9 @@ describe("listing the types (AC1)", () => {
     await scenario(async (tx, as) => {
       await as(staff("owner"));
       const list = await listMessageTypeSettings(staff("owner"), { tx });
-      // The absence question is offered only with FEATURE_ABSENCE_MESSAGES on (#136); it is off here.
-      expect(list.map((t) => t.type).sort()).toEqual(MESSAGE_TYPES.filter((t) => t !== "absence_follow_up").sort());
+      // Not offered: a type without text yet (the Zalo invitation, #137), and the absence question while
+      // FEATURE_ABSENCE_MESSAGES is off, as here (#136).
+      expect(list.map((t) => t.type).sort()).toEqual(TEXT_MESSAGE_TYPES.filter((t) => t !== "absence_follow_up").sort());
       expect(list.map((t) => t.type)).not.toContain("weekly_owner_summary");
       const makeup = list.find((t) => t.type === "makeup_reminder")!;
       expect(makeup).toMatchObject({ sendingMode: "automatic", enabled: true, version: null });
@@ -391,6 +393,9 @@ describe("sending mode and switch (AC3)", () => {
         { type: "absent_notice", oldEnabled: true, newEnabled: true, oldMode: "automatic", newMode: "staff_approval" },
         { type: "absent_notice", oldEnabled: true, newEnabled: false, oldMode: "staff_approval", newMode: "staff_approval" },
       ]);
+      // A type without a text yet (0187) has no settings: a stored row would also stop the rollback.
+      expect(await saveMessageSetting({ tx }, owner, { type: "zalo_follow_invite", sendingMode: "automatic", enabled: false, expectedVersion: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
+      expect(await saveMessageTemplate({ tx }, owner, { type: "zalo_follow_invite", channel: "zalo", body: "Lời mời (mẫu)", expectedRevision: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
       expect(await saveMessageSetting({ tx }, owner, { type: "nope", sendingMode: "automatic", enabled: true, expectedVersion: null })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
       expect(await saveMessageSetting({ tx }, owner, { ...key, sendingMode: "sometimes", enabled: true, expectedVersion: 2 })).toMatchObject({ ok: false, error: { code: "validation.invalid" } });
     });

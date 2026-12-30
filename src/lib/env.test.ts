@@ -30,6 +30,11 @@ describe("parseEnv", () => {
     expect(parseEnv({ FEATURE_SCHEDULE_MESSAGES: "on" }).FEATURE_SCHEDULE_MESSAGES).toBe("on");
     expect(() => parseEnv({ FEATURE_SCHEDULE_MESSAGES: "yes" })).toThrow();
   });
+  it("Zalo linking (#137) is off unless FEATURE_ZALO_LINKING=on", () => {
+    expect(parseEnv({}).FEATURE_ZALO_LINKING).toBe("off");
+    expect(parseEnv({ FEATURE_ZALO_LINKING: "on" }).FEATURE_ZALO_LINKING).toBe("on");
+    expect(() => parseEnv({ FEATURE_ZALO_LINKING: "yes" })).toThrow();
+  });
 
   describe("absence messages and the AI provider (#136)", () => {
     const prod = { NODE_ENV: "production", APP_ROOT_DOMAIN: "yourapp.com", TRUSTED_PROXY_HOPS: "1", AUTH_EMAIL_HMAC_KEY: "x".repeat(32) };

@@ -1,7 +1,7 @@
--- Rollback of 0187_absence_conversations (#136). Applied by `pnpm db:rollback` as the owner role.
+-- Rollback of 0188_absence_conversations (#136). Applied by `pnpm db:rollback` as the owner role.
 -- Refuses while a message, template or setting of type absence_follow_up exists (history is never deleted by a
 -- rollback), or a conversation still waits for a parent's answer (nothing would end it). Deletes the built-in templates of the type
--- (written again by the template sync), restores the functions and policy of 0063, 0037 and 0135 and the CHECK
+-- (written again by the template sync), restores the functions and policy of 0063, 0037, 0135 and 0187 and the CHECK
 -- lists, and drops the rest. Conversations, reports and messages stay. Deploy the previous app first.
 -- FORCE RLS applies to the owner too; lifted for the checks and the delete only (same transaction).
 ALTER TABLE "message" NO FORCE ROW LEVEL SECURITY;
@@ -14,10 +14,10 @@ BEGIN
   IF EXISTS (SELECT 1 FROM "message" WHERE "message_type" = 'absence_follow_up')
      OR EXISTS (SELECT 1 FROM "message_template" WHERE "message_type" = 'absence_follow_up')
      OR EXISTS (SELECT 1 FROM "message_setting" WHERE "message_type" = 'absence_follow_up') THEN
-    RAISE EXCEPTION 'absence_follow_up messages, templates or settings exist; remove them by hand before rolling back 0187';
+    RAISE EXCEPTION 'absence_follow_up messages, templates or settings exist; remove them by hand before rolling back 0188';
   END IF;
   IF EXISTS (SELECT 1 FROM "absence_conversation" WHERE "state" = 'awaiting_reply') THEN
-    RAISE EXCEPTION 'absence conversations still wait for a parent; close them before rolling back 0187';
+    RAISE EXCEPTION 'absence conversations still wait for a parent; close them before rolling back 0188';
   END IF;
 END $$;
 DELETE FROM "message_template_default" WHERE "message_type" = 'absence_follow_up';
@@ -27,7 +27,7 @@ ALTER TABLE "message_setting" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "message_template" FORCE ROW LEVEL SECURITY;
 ALTER TABLE "message" FORCE ROW LEVEL SECURITY;
 
--- The functions and the policy as before 0187.
+-- The functions and the policy as before 0188.
 CREATE OR REPLACE FUNCTION app_message_rules(p_message_type text, p_at timestamp with time zone DEFAULT now())
  RETURNS TABLE(message_type text, sending_mode text, enabled boolean, quiet_hours_start time without time zone, quiet_hours_end time without time zone, time_zone text, quiet_until timestamp with time zone)
  LANGUAGE plpgsql
@@ -46,7 +46,8 @@ BEGIN
   IF p_message_type IS NULL OR NOT (p_message_type = ANY (ARRAY['absent_notice', 'absence_confirmation',
        'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder',
        'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change',
-       'consent_request', 'trial_confirmation', 'class_change'])) THEN
+       'consent_request', 'trial_confirmation', 'class_change',
+       'zalo_follow_invite'])) THEN -- 0187
     RAISE EXCEPTION 'unknown message type %', p_message_type USING ERRCODE = 'invalid_parameter_value';
   END IF;
   IF v_tenant IS NULL OR p_at IS NULL THEN
@@ -98,7 +99,8 @@ AS $function$ SELECT coalesce(public.app_current_tenant_id() IS NOT NULL
                'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment',
                'renewal_reminder:enrolment', 'makeup_confirmation:class_session',
                'makeup_reminder:class_session', 'schedule_change:schedule_notice', 'consent_request:student',
-               'trial_confirmation:class_session', 'class_change:class_enrolment')
+               'trial_confirmation:class_session', 'class_change:class_enrolment',
+               'zalo_follow_invite:student') -- 0187
          AND CASE p_related_type
            WHEN 'student' THEN p_related_id = p_student_id
            WHEN 'enrolment' THEN EXISTS (
@@ -341,14 +343,14 @@ ALTER TABLE "message" DROP CONSTRAINT "message_absence_follow_up_check";
 ALTER TABLE "absence_conversation" DROP CONSTRAINT "absence_conversation_review_reason_check";
 ALTER TABLE "absence_conversation" ADD CONSTRAINT "absence_conversation_review_reason_check" CHECK ("absence_conversation"."review_reason" is null or ("absence_conversation"."review_reason" = btrim("absence_conversation"."review_reason") and char_length("absence_conversation"."review_reason") between 1 and 500));
 ALTER TABLE "message" DROP CONSTRAINT "message_message_type_check";
-ALTER TABLE "message" ADD CONSTRAINT "message_message_type_check" CHECK ("message"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change'));
+ALTER TABLE "message" ADD CONSTRAINT "message_message_type_check" CHECK ("message"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite'));
 ALTER TABLE "message" DROP CONSTRAINT "message_related_type_check";
 ALTER TABLE "message" ADD CONSTRAINT "message_related_type_check" CHECK ("message"."related_type" in ('student', 'enrolment', 'class_session', 'lesson_report', 'exercise', 'absence_report', 'schedule_notice', 'class_enrolment'));
 ALTER TABLE "message" DROP CONSTRAINT "message_type_related_check";
-ALTER TABLE "message" ADD CONSTRAINT "message_type_related_check" CHECK (("message"."message_type" || ':' || "message"."related_type") in ('absent_notice:class_session', 'absence_confirmation:absence_report', 'lesson_report_ready:lesson_report', 'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment', 'renewal_reminder:enrolment', 'makeup_confirmation:class_session', 'makeup_reminder:class_session', 'schedule_change:schedule_notice', 'consent_request:student', 'trial_confirmation:class_session', 'class_change:class_enrolment'));
+ALTER TABLE "message" ADD CONSTRAINT "message_type_related_check" CHECK (("message"."message_type" || ':' || "message"."related_type") in ('absent_notice:class_session', 'absence_confirmation:absence_report', 'lesson_report_ready:lesson_report', 'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment', 'renewal_reminder:enrolment', 'makeup_confirmation:class_session', 'makeup_reminder:class_session', 'schedule_change:schedule_notice', 'consent_request:student', 'trial_confirmation:class_session', 'class_change:class_enrolment', 'zalo_follow_invite:student'));
 ALTER TABLE "message_setting" DROP CONSTRAINT "message_setting_message_type_check";
-ALTER TABLE "message_setting" ADD CONSTRAINT "message_setting_message_type_check" CHECK ("message_setting"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change'));
+ALTER TABLE "message_setting" ADD CONSTRAINT "message_setting_message_type_check" CHECK ("message_setting"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite'));
 ALTER TABLE "message_template" DROP CONSTRAINT "message_template_message_type_check";
-ALTER TABLE "message_template" ADD CONSTRAINT "message_template_message_type_check" CHECK ("message_template"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change'));
+ALTER TABLE "message_template" ADD CONSTRAINT "message_template_message_type_check" CHECK ("message_template"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite'));
 ALTER TABLE "message_template_default" DROP CONSTRAINT "message_template_default_message_type_check";
-ALTER TABLE "message_template_default" ADD CONSTRAINT "message_template_default_message_type_check" CHECK ("message_template_default"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change'));
+ALTER TABLE "message_template_default" ADD CONSTRAINT "message_template_default_message_type_check" CHECK ("message_template_default"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite'));

@@ -1,9 +1,10 @@
 /**
  * Rolling back an older migration inside a test: 0186 (incoming Zalo messages, #135) is journal idx 151,
  * after 0185_platform_actor_closed. 0187 (tests/db/rollback-0187.ts) is newer: ROLLBACK_0186 runs ROLLBACK_0187
- * first and REAPPLY_0186 re-applies it last. ROLLBACK_0185 (tests/db/rollback-0185.ts) runs ROLLBACK_0186 first.
- * Deferred constraint checks run first (in ROLLBACK_0187): the down scripts alter tables. Nothing to clear:
- * the seed writes no audit entry with the new actions; its links go with the table.
+ * first and REAPPLY_0186 re-applies it last. ROLLBACK_0185 (tests/db/rollback-0185.ts) runs ROLLBACK_0186 first
+ * and REAPPLY_0185 re-applies it last.
+ * Deferred constraint checks run first (in ROLLBACK_0187): the down scripts alter audit_log and guardian. Nothing
+ * to clear: the seed writes no audit entry with the new actions; its links go with the table.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";

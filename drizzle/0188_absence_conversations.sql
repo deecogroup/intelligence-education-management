@@ -1,5 +1,5 @@
 -- Absence reports read from parents' Zalo messages (issue #136; ADR 0030).
--- Journal idx 152 (`when` 1799920000000), tag 0187_absence_conversations, after 0186_inbound_zalo.
+-- Journal idx 153 (`when` 1800000000000), tag 0188_absence_conversations, after 0187_zalo_linking.
 -- absence_conversation and inbound_message are 0063's.
 --
 -- Generated part (drizzle-kit, from src/db/schema.ts):
@@ -14,8 +14,8 @@
 --   3. app_absence_candidates(): the parent's children, for the job;
 --   4. app_absence_conversation_record(): the report and its confirmation; absence_report_owner_insert;
 --   5. the queue's functions know the new type; an answer goes to the parent who wrote.
--- Restated functions are the live versions (0135, 0037, 0063) with the lines marked 0187.
--- Rollback: drizzle/down/0187_absence_conversations.sql (refuses while a message, template or setting of the new
+-- Restated functions are the live versions (0187, 0135, 0037, 0063) with the lines marked 0188.
+-- Rollback: drizzle/down/0188_absence_conversations.sql (refuses while a message, template or setting of the new
 -- type, or a conversation in awaiting_reply, exists).
 
 ALTER TABLE "absence_conversation" DROP CONSTRAINT "absence_conversation_review_reason_check";--> statement-breakpoint
@@ -33,12 +33,12 @@ ALTER TABLE "absence_conversation" ADD CONSTRAINT "absence_conversation_review_r
           and ("absence_conversation"."state" <> 'needs_review' or "absence_conversation"."review_reason" is not null));--> statement-breakpoint
 ALTER TABLE "inbound_message" ADD CONSTRAINT "inbound_message_process_attempts_check" CHECK ("inbound_message"."process_attempts" between 0 and 20);--> statement-breakpoint
 ALTER TABLE "message" ADD CONSTRAINT "message_absence_follow_up_check" CHECK ("message"."message_type" <> 'absence_follow_up' or ("message"."recipient_kind" = 'guardian' and "message"."occasion" ~ '^q[1-9]$'));--> statement-breakpoint
-ALTER TABLE "message" ADD CONSTRAINT "message_message_type_check" CHECK ("message"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'absence_follow_up'));--> statement-breakpoint
+ALTER TABLE "message" ADD CONSTRAINT "message_message_type_check" CHECK ("message"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite', 'absence_follow_up'));--> statement-breakpoint
 ALTER TABLE "message" ADD CONSTRAINT "message_related_type_check" CHECK ("message"."related_type" in ('student', 'enrolment', 'class_session', 'lesson_report', 'exercise', 'absence_report', 'schedule_notice', 'class_enrolment', 'absence_conversation'));--> statement-breakpoint
-ALTER TABLE "message" ADD CONSTRAINT "message_type_related_check" CHECK (("message"."message_type" || ':' || "message"."related_type") in ('absent_notice:class_session', 'absence_confirmation:absence_report', 'lesson_report_ready:lesson_report', 'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment', 'renewal_reminder:enrolment', 'makeup_confirmation:class_session', 'makeup_reminder:class_session', 'schedule_change:schedule_notice', 'consent_request:student', 'trial_confirmation:class_session', 'class_change:class_enrolment', 'absence_follow_up:absence_conversation'));--> statement-breakpoint
-ALTER TABLE "message_setting" ADD CONSTRAINT "message_setting_message_type_check" CHECK ("message_setting"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'absence_follow_up'));--> statement-breakpoint
-ALTER TABLE "message_template" ADD CONSTRAINT "message_template_message_type_check" CHECK ("message_template"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'absence_follow_up'));--> statement-breakpoint
-ALTER TABLE "message_template_default" ADD CONSTRAINT "message_template_default_message_type_check" CHECK ("message_template_default"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'absence_follow_up'));
+ALTER TABLE "message" ADD CONSTRAINT "message_type_related_check" CHECK (("message"."message_type" || ':' || "message"."related_type") in ('absent_notice:class_session', 'absence_confirmation:absence_report', 'lesson_report_ready:lesson_report', 'homework_reminder:exercise', 'payment_reminder:enrolment', 'overdue_reminder:enrolment', 'renewal_reminder:enrolment', 'makeup_confirmation:class_session', 'makeup_reminder:class_session', 'schedule_change:schedule_notice', 'consent_request:student', 'trial_confirmation:class_session', 'class_change:class_enrolment', 'zalo_follow_invite:student', 'absence_follow_up:absence_conversation'));--> statement-breakpoint
+ALTER TABLE "message_setting" ADD CONSTRAINT "message_setting_message_type_check" CHECK ("message_setting"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite', 'absence_follow_up'));--> statement-breakpoint
+ALTER TABLE "message_template" ADD CONSTRAINT "message_template_message_type_check" CHECK ("message_template"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite', 'absence_follow_up'));--> statement-breakpoint
+ALTER TABLE "message_template_default" ADD CONSTRAINT "message_template_default_message_type_check" CHECK ("message_template_default"."message_type" in ('absent_notice', 'absence_confirmation', 'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder', 'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change', 'consent_request', 'trial_confirmation', 'class_change', 'zalo_follow_invite', 'absence_follow_up'));
 --> statement-breakpoint
 
 -- ===== #136 hand-written part ==================================================================
@@ -192,7 +192,7 @@ ALTER POLICY absence_report_owner_insert ON absence_report
                                          AND absence_report.student_id IN (
                                                SELECT e.id FROM app_portal_eligible_students(
                                                  pa.kind, coalesce(pa.guardian_id, pa.student_id)) e(id))), false)
-              -- 0187 (#136): app_absence_conversation_record, for the open conversation of a parent of the child
+              -- 0188 (#136): app_absence_conversation_record, for the open conversation of a parent of the child
               OR coalesce(app_current_actor_type() = 'system'
                           AND source = 'zalo' AND status = 'recorded' AND class_session_id IS NULL
                           AND original_message IS NULL AND recorded_by IS NULL AND portal_account_id IS NULL
@@ -332,7 +332,8 @@ BEGIN
   IF p_message_type IS NULL OR NOT (p_message_type = ANY (ARRAY['absent_notice', 'absence_confirmation',
        'lesson_report_ready', 'homework_reminder', 'payment_reminder', 'overdue_reminder',
        'renewal_reminder', 'makeup_confirmation', 'makeup_reminder', 'schedule_change',
-       'consent_request', 'trial_confirmation', 'class_change', 'absence_follow_up'])) THEN
+       'consent_request', 'trial_confirmation', 'class_change',
+       'zalo_follow_invite', 'absence_follow_up'])) THEN
     RAISE EXCEPTION 'unknown message type %', p_message_type USING ERRCODE = 'invalid_parameter_value';
   END IF;
   IF v_tenant IS NULL OR p_at IS NULL THEN
@@ -386,7 +387,7 @@ AS $function$ SELECT coalesce(public.app_current_tenant_id() IS NOT NULL
                'renewal_reminder:enrolment', 'makeup_confirmation:class_session',
                'makeup_reminder:class_session', 'schedule_change:schedule_notice', 'consent_request:student',
                'trial_confirmation:class_session', 'class_change:class_enrolment',
-               'absence_follow_up:absence_conversation')
+               'zalo_follow_invite:student', 'absence_follow_up:absence_conversation')
          AND CASE p_related_type
            WHEN 'student' THEN p_related_id = p_student_id
            WHEN 'enrolment' THEN EXISTS (
@@ -438,7 +439,7 @@ AS $function$ SELECT coalesce(public.app_current_tenant_id() IS NOT NULL
               WHERE ce.tenant_id = public.app_current_tenant_id() AND ce.id = p_related_id
                 AND ce.student_id = p_student_id AND ce.branch_id = p_branch_id
                 AND ce.moved_from_id IS NOT NULL)
-           WHEN 'absence_conversation' THEN EXISTS ( -- 0187: a child of the parent who wrote, at the child's own branch
+           WHEN 'absence_conversation' THEN EXISTS ( -- 0188: a child of the parent who wrote, at the child's own branch
              SELECT 1 FROM public.absence_conversation c
                JOIN public.student_guardian sg
                  ON sg.tenant_id = c.tenant_id AND sg.guardian_id = c.guardian_id AND sg.student_id = p_student_id
@@ -472,7 +473,7 @@ AS $function$ SELECT coalesce(p_message_type = 'absence_confirmation' AND p_rela
                                       AND (s.date_of_birth IS NULL
                                            OR s.date_of_birth + interval '18 years'
                                               > (a.created_at AT TIME ZONE t.time_zone)::date))))), false)
-         -- 0187 (#136): an answer to the parent who wrote on Zalo: the question about their conversation, and the
+         -- 0188 (#136): an answer to the parent who wrote on Zalo: the question about their conversation, and the
          -- confirmation of the report that conversation led to (also a report recorded earlier or by staff).
          OR coalesce(p_recipient_kind = 'guardian' AND EXISTS (
            SELECT 1 FROM public.absence_conversation c
@@ -527,7 +528,7 @@ BEGIN
     SELECT g.phone INTO v_phone FROM public.guardian g WHERE g.tenant_id = v_tenant AND g.id = v_guardian;
     linked := EXISTS (SELECT 1 FROM public.student_guardian sg
                       WHERE sg.tenant_id = v_tenant AND sg.student_id = v_student AND sg.guardian_id = v_guardian);
-    recipient_allowed := CASE WHEN v_type = 'absence_follow_up' THEN v_reply -- 0187: only the parent who wrote
+    recipient_allowed := CASE WHEN v_type = 'absence_follow_up' THEN v_reply -- 0188: only the parent who wrote
                               ELSE v_type = 'consent_request' OR message_recipient IN ('parent', 'both') OR v_reply END;
   ELSE
     linked := true;
@@ -577,7 +578,7 @@ AS $function$ SELECT CASE
            EXISTS (SELECT 1 FROM public.class_enrolment x
                     WHERE x.tenant_id = public.app_current_tenant_id() AND x.moved_from_id = p_related_id)
            OR NOT EXISTS (SELECT 1 FROM public.app_class_change_first_session(p_related_id, now()))
-           -- 0187: a question answered or handed to staff meanwhile
+           -- 0188: a question answered or handed to staff meanwhile
            WHEN p_message_type = 'absence_follow_up' AND p_related_type = 'absence_conversation' THEN
            NOT EXISTS (SELECT 1 FROM public.absence_conversation c
                         WHERE c.tenant_id = public.app_current_tenant_id() AND c.id = p_related_id

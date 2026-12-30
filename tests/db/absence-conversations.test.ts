@@ -1,4 +1,4 @@
-// Absence reports from Zalo messages (issue #136, migration 0187, ADR 0030) as the APP role: the parent's children,
+// Absence reports from Zalo messages (issue #136, migration 0188, ADR 0030) as the APP role: the parent's children,
 // recording a report with its confirmation, the refusals, tenant isolation, who a question and a confirmation go to,
 // when they are no longer due, and the rollback. Every case is rolled back.
 import { randomUUID } from "node:crypto";
@@ -9,9 +9,9 @@ import { anonymousContext } from "@/db/context";
 import { STAFF_ROLES } from "@/db/schema";
 import { setRequestContext } from "@/db/tenant";
 import { A, B, addDays, family, rows, staff, system, type Family } from "./absence-family";
-import { REAPPLY_0187, ROLLBACK_0187 } from "./rollback-0187";
+import { REAPPLY_0188, ROLLBACK_0188 } from "./rollback-0188";
 
-const MADE_UP = "00000000-0000-4000-8000-0000000f0187";
+const MADE_UP = "00000000-0000-4000-8000-0000000f0188";
 
 let app: { db: Db; close: () => Promise<void> };
 let owner: { db: Db; close: () => Promise<void> };
@@ -73,7 +73,7 @@ async function worker(tx: Tx, message: string) {
   return { ok: v.related_ok, cancelled: v.cancelled, allowed: r.allowed, phone: r.phone !== null };
 }
 
-describe("app_absence_candidates (0187)", () => {
+describe("app_absence_candidates (0188)", () => {
   it("lists the parent's enrolled children with their sessions from today and only granted consent", () =>
     scenario(async (tx) => {
       const f = await family(tx);
@@ -113,7 +113,7 @@ describe("app_absence_candidates (0187)", () => {
     }));
 });
 
-describe("app_absence_conversation_record (0187)", () => {
+describe("app_absence_conversation_record (0188)", () => {
   it("records a Zalo report, closes the conversation and files one confirmation to the parent who wrote", () =>
     scenario(async (tx) => {
       const f = await family(tx);
@@ -192,7 +192,7 @@ describe("app_absence_conversation_record (0187)", () => {
     }));
 });
 
-describe("absence_conversation rules (0187)", () => {
+describe("absence_conversation rules (0188)", () => {
   it("the job cannot name another family's child, nor another child's report", () =>
     scenario(async (tx) => {
       const f = await family(tx);
@@ -225,7 +225,7 @@ describe("absence_conversation rules (0187)", () => {
     }));
 });
 
-describe("absence_follow_up messages (0187)", () => {
+describe("absence_follow_up messages (0188)", () => {
   it("go to the parent who wrote only, about a child of theirs, while the question is open", () =>
     scenario(async (tx) => {
       const f = await family(tx);
@@ -256,7 +256,7 @@ describe("absence_follow_up messages (0187)", () => {
     }));
 });
 
-describe("rollback of 0187", () => {
+describe("rollback of 0188", () => {
   it("rolls back and re-applies, and refuses while a question exists or waits for an answer", () =>
     scenario(async (tx) => {
       const state = async () => ({
@@ -268,12 +268,12 @@ describe("rollback of 0187", () => {
         policy: await rows(tx, sql`select pg_get_expr(polwithcheck, polrelid) as p from pg_policy where polname = 'absence_report_owner_insert'`),
       });
       const before = await state();
-      await tx.execute(sql.raw(ROLLBACK_0187));
+      await tx.execute(sql.raw(ROLLBACK_0188));
       expect(await rows(tx, sql`select to_regprocedure('app_absence_candidates(uuid, integer)')::text as f`)).toEqual([{ f: null }]);
       expect(await state()).not.toEqual(before);
-      await tx.execute(sql.raw(REAPPLY_0187));
+      await tx.execute(sql.raw(REAPPLY_0188));
       expect(await state()).toEqual(before);
-      const refused = (text: RegExp) => expect(tx.transaction((sp) => sp.execute(sql.raw(ROLLBACK_0187)))).rejects.toMatchObject({ cause: { message: expect.stringMatching(text) } });
+      const refused = (text: RegExp) => expect(tx.transaction((sp) => sp.execute(sql.raw(ROLLBACK_0188)))).rejects.toMatchObject({ cause: { message: expect.stringMatching(text) } });
       const f = await family(tx);
       const conv = await conversation(tx, f.guardian, "awaiting_reply");
       await refused(/wait for a parent/);

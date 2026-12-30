@@ -91,6 +91,8 @@ export const DATA_EXPORT_TABLES = {
   guardian: exportAll,
   // #135 (0186): provider ids that mean something only to this app.
   guardian_channel_link: { kind: "exclude", reason: "internal" },
+  // #137 (0187): hashes of single-use link codes.
+  guardian_link_code: { kind: "exclude", reason: "secret" },
   holiday: exportAll,
   import_job: { kind: "export", files: ["file_key", "error_file_key"] },
   import_mapping: exportAll,

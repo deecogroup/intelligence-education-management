@@ -299,9 +299,18 @@ const schema = z
       .optional()
       .transform((v) => v ?? "off")
       .pipe(z.enum(["off", "on"], { error: "FEATURE_SCHEDULE_MESSAGES must be on or off" })),
+    // Linking families to the center's Zalo account (#137, ADR 0029): "on" shows the badge, the QR dialog and
+    // the page /zalo, sends the invitation, and lets the webhook read codes, follow events and shared phones.
+    // Off by default; the database objects are always in place.
+    FEATURE_ZALO_LINKING: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => v ?? "off")
+      .pipe(z.enum(["off", "on"], { error: "FEATURE_ZALO_LINKING must be on or off" })),
     // Absence reports read from parents' Zalo messages (#136, ADR 0030): "on" lets the webhook queue the reading
     // job and the worker answer the parent. Off by default, and off in production until staff have the list of
-    // unclear messages (#134); the database part (migration 0187) is always in place.
+    // unclear messages (#134); the database part (migration 0188) is always in place.
     FEATURE_ABSENCE_MESSAGES: z
       .string()
       .trim()

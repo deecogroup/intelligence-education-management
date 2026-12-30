@@ -193,7 +193,9 @@ const NEEDED: Record<MessageType, string[]> = {
   // 0135 (#378): about a moved roster place (class_enrolment), values from the new class's first
   // session to come and the old class; tested in class-change-message.test.ts.
   class_change: [],
-  // 0187 (#136): about an absence_conversation; tested in absence-conversations.test.ts.
+  // 0187 (#137): the text names the center only; the link is made by the worker (app_zalo_invite_code_create).
+  zalo_follow_invite: ["center_name", "student_name"],
+  // 0188 (#136): about an absence_conversation; tested in absence-conversations.test.ts.
   absence_follow_up: [],
 };
 const RENDERED_HERE = MESSAGE_TYPES.filter((t) => NEEDED[t].length > 0);
@@ -346,9 +348,9 @@ describe("app_message_render_values (system actor only)", () => {
         ];
         if (elsewhere.n > 0) cases.push(["other branch", { ...p, branch_id: otherBranch }, "guardian"]);
         for (const [how, q, kind] of cases) {
-          // consent_request about a student is always the student themselves; "other student"
-          // needs a guardian recipient there (CHECK), so it is covered by the made-up id.
-          if (type === "consent_request" && kind === "student") continue;
+          // consent_request and zalo_follow_invite about a student are always the student themselves; "other
+          // student" needs a guardian recipient there (CHECK), so it is covered by the made-up id.
+          if ((type === "consent_request" || type === "zalo_follow_invite") && kind === "student") continue;
           const id = msgId(++n);
           await tx.execute(insertMessage(id, type, q, kind));
           out.push({ type, how, got: await values(tx, id) });
@@ -357,7 +359,8 @@ describe("app_message_render_values (system actor only)", () => {
       }
       return out;
     });
-    expect(r.length).toBeGreaterThanOrEqual(RENDERED_HERE.length * 2 - 1);
+    // consent_request and zalo_follow_invite have a guardian case only.
+    expect(r.length).toBeGreaterThanOrEqual(RENDERED_HERE.length * 2 - 2);
     for (const { type, how, got } of r) {
       expect(got.length, `${type}: ${how}`).toBe(1);
       expect(got[0].related_ok, `${type}: ${how}`).toBe(false);
