@@ -13,12 +13,12 @@ export function SideNav({ onNavigate, hiddenSegments = [] }: { onNavigate?: () =
   return (
     <nav aria-label={t("mainNav")}>
       <ul className="flex flex-col gap-0.5">
-        {NAV.staff.filter((i) => !hiddenSegments.includes(i.segment)).map(({ segment, labelKey, icon: Icon }) => {
-          const active = isActive(pathname, "staff", segment);
+        {NAV.staff.filter((i) => !hiddenSegments.includes(i.segment)).map(({ segment, target, labelKey, icon: Icon }) => {
+          const active = isActive(pathname, "staff", target ?? segment);
           return (
             <li key={labelKey}>
               <Link
-                href={navHref("staff", segment)}
+                href={navHref("staff", target ?? segment)}
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(

@@ -6,6 +6,7 @@ import { branch, withTenant } from "@/db";
 import { listLinkableUsers, listTeachers } from "@/features/teachers/service";
 import { requireStaff } from "@/lib/auth";
 import { allowedBranchIdsFor, can, checkPageAccess, getBranchScope } from "@/lib/permissions";
+import { ImportLinkButton } from "../students/import/import-link-button";
 import { TeachersView } from "./teachers-view";
 
 // Teacher profiles (issue #36). Office staff screen, desktop-first, usable at 375 px. The
@@ -48,7 +49,10 @@ async function TeachersPageContent() {
   }));
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      {heading}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {heading}
+        <ImportLinkButton session={session} kind="teachers" />
+      </div>
       <p className="text-sm text-muted-foreground">{t("intro")}</p>
       <TeachersView
         teachers={teachers}
