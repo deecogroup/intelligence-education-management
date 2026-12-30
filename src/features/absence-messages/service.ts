@@ -35,6 +35,7 @@ import { enqueueMessage } from "@/lib/messaging/queue/enqueue";
 import { deliverPayload } from "@/lib/messaging/queue/queues";
 import { getTenantSettings } from "@/lib/settings/read";
 import { tenantToday } from "@/lib/tenancy/today";
+import { readCandidates } from "./candidates";
 import { decideNextStep, type DecisionFacts } from "./decide";
 import { missingFieldsText, reasonText } from "./texts";
 import {
@@ -116,30 +117,6 @@ async function lockReceived(tx: Tx, guardianId: string): Promise<(Batch & { proc
     .where(and(eq(inboundMessage.matchedGuardianId, guardianId), eq(inboundMessage.status, "received")))
     .orderBy(asc(inboundMessage.receivedAt), asc(inboundMessage.createdAt), asc(inboundMessage.id))
     .for("update");
-}
-
-async function readCandidates(tx: Tx, guardianId: string): Promise<AbsenceCandidate[]> {
-  const found = await rows<{
-    student_id: string;
-    branch_id: string;
-    full_name: string;
-    messages_consent: boolean;
-    data_use_consent: boolean;
-    session_starts: (string | Date)[];
-  }>(
-    tx,
-    sql`select student_id, branch_id, full_name, messages_consent, data_use_consent,
-               array(select to_char(s at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from unnest(session_starts) s order by s) as session_starts
-          from app_absence_candidates(${guardianId})`,
-  );
-  return found.map((r) => ({
-    studentId: r.student_id,
-    branchId: r.branch_id,
-    fullName: r.full_name,
-    messagesConsent: r.messages_consent,
-    dataUseConsent: r.data_use_consent,
-    sessionStarts: r.session_starts.map((s) => new Date(s)),
-  }));
 }
 
 /** The conversation this parent is in: an open one, else one staff got within the last day. */

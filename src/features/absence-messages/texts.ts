@@ -14,3 +14,10 @@ export const reasonText: ReasonText = {
 export function missingFieldsText(fields: readonly AbsenceField[]): string {
   return new Intl.ListFormat("vi", { type: "conjunction" }).format(fields.map((f) => vi.absenceReply.missing[f]));
 }
+
+const DAY = new Intl.DateTimeFormat("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" });
+
+/** A button that picks one class day (`YYYY-MM-DD`): "Nghỉ Th 5, 07/01". */
+export const dateButtonTitle = (day: string): string => vi.absenceReply.buttons.date.replace("{date}", DAY.format(new Date(`${day}T00:00:00Z`)));
+
+export const formButtonTitle = (): string => vi.absenceReply.buttons.form;

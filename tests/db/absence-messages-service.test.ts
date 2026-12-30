@@ -12,6 +12,8 @@ import { createFakeAbsenceAi } from "@/lib/ai/absence/fake";
 import type { AbsenceAiInput, AbsenceAiProvider } from "@/lib/ai/absence/types";
 import { buildAbsenceQuickReply } from "@/lib/messaging/inbound/quick-reply";
 import { storeInboundMessage } from "@/lib/messaging/inbound/store";
+import type { QueueChannel, QueueChannelMessage, QueueChannelResult } from "@/lib/messaging/queue/channels";
+import { deliverMessage } from "@/lib/messaging/queue/deliver";
 import { A, B, addDays, family, rows, staff, system, type Family, type SeedTenant } from "./absence-family";
 
 let app: { db: Db; close: () => Promise<void> };
@@ -445,5 +447,114 @@ describe("storing a message queues its reading", () => {
       const d = deps(tx);
       expect(await sweepAbsenceConversations(A.id, { ...d, now: () => new Date(Date.now() + 5 * 60_000) })).toEqual({ requeued: 1, toReview: 0 });
       expect(d.sent.process).toEqual([f.guardian]);
+    }));
+});
+
+describe("sending the answers (ADR 0030 §6)", () => {
+  /** 10:00 or 23:00 at the center, the day after tomorrow: always more than an hour away. */
+  const at = (hourUtc: number) => {
+    const d = new Date(Date.now() + 48 * HOUR);
+    d.setUTCHours(hourUtc, 0, 0, 0);
+    return d;
+  };
+  const night = () => at(16);
+  const day = () => at(3);
+
+  function channels(zalo: QueueChannelResult = { ok: true, providerMessageId: "fake-z", costVnd: 0 }) {
+    const got: (QueueChannelMessage & { route: string })[] = [];
+    const channel = (route: "zalo" | "sms", result: QueueChannelResult): QueueChannel => ({
+      name: "fake",
+      route,
+      send: async (m) => (got.push({ ...m, route }), result),
+    });
+    return { got, list: [channel("zalo", zalo), channel("sms", { ok: true, providerMessageId: "fake-s", costVnd: 0 })] };
+  }
+
+  async function deliver(tx: Tx, messageId: string, c: ReturnType<typeof channels>, now: Date) {
+    const outcome = await deliverMessage(
+      { tenantId: A.id, messageId },
+      { channels: c.list, jobs: { sendDeliver: async () => {} }, now: () => now, rootDomain: () => "example.test", db: tx as unknown as Db },
+    );
+    await setRequestContext(tx, system());
+    const [m] = await rows<{ status: string; error: string | null }>(tx, sql`select status, last_error_code as error from message where id = ${messageId}`);
+    return { outcome, ...m };
+  }
+
+  /** A linked parent with one open question; `childName` adds a second child, so it asks which one. */
+  async function question(tx: Tx, text = "Cho con xin nghỉ ạ", second = false) {
+    const f = await setup(tx);
+    if (second) await consent(tx, A, await sibling(tx, f), f.guardian, ["messages", "data_use"]);
+    await tx.execute(sql`insert into guardian_channel_link (tenant_id, channel, external_user_id, guardian_id) values (${A.id}, 'zalo', 'fake-zalo-test', ${f.guardian})`);
+    await incoming(tx, f, { text });
+    expect(await run(f, deps(tx))).toBe("asked");
+    const [m] = await messages(tx, f);
+    return { f, id: m.id };
+  }
+
+  it.each([
+    [59, "sent", 1],
+    [61, "held_quiet_hours", 0],
+  ])("at night, %i minutes after the parent's last message: %s", (minutes, outcome, calls) =>
+    scenario(async (tx) => {
+      const { f, id } = await question(tx);
+      const now = night();
+      await incoming(tx, f, { text: "alo" }, A, Math.round((Date.now() - (now.getTime() - minutes * 60_000)) / 1000));
+      const c = channels();
+      expect((await deliver(tx, id, c, now)).outcome).toBe(outcome);
+      expect(c.got).toHaveLength(calls);
+    }));
+
+  it("sends the question to the Zalo user who wrote, with a button per child and the form", () =>
+    scenario(async (tx) => {
+      const { f, id } = await question(tx, "Mai con nghỉ vì ốm", true);
+      const c = channels();
+      expect((await deliver(tx, id, c, day())).outcome).toBe("sent");
+      expect(c.got).toMatchObject([{ route: "zalo", zaloUserId: "fake-zalo-test" }]);
+      expect(c.got[0].text).not.toContain("Nguyễn");
+      expect(c.got[0].buttons).toEqual([
+        { kind: "quick_reply", title: "Nguyễn Thị Dung (Mẫu)", payload: expect.stringMatching(/^#iem\/absence\/1\?student=/) },
+        { kind: "quick_reply", title: "Nguyễn Văn An (Mẫu)", payload: `#iem/absence/1?student=${f.an}` },
+        { kind: "link", title: "Mở đơn báo vắng", url: expect.stringMatching(/^https?:\/\/[a-z0-9-]+\.example\.test\/portal\/absence$/) },
+      ]);
+    }));
+
+  it("offers the next class days, then nothing for an older question", () =>
+    scenario(async (tx) => {
+      const { f, id } = await question(tx);
+      const c = channels();
+      await deliver(tx, id, c, new Date());
+      // Both missing: the dates come first.
+      expect(c.got[0]?.buttons?.map((b) => b.kind === "quick_reply" && b.payload)).toEqual([
+        `#iem/absence/1?from=${addDays(f.today, 1)}&to=${addDays(f.today, 1)}`,
+        `#iem/absence/1?from=${addDays(f.today, 3)}&to=${addDays(f.today, 3)}`,
+        false,
+      ]);
+    }));
+
+  it.each([
+    ["the Zalo user is not linked any more", true, undefined, "channel_not_configured", 0],
+    ["Zalo refuses it", false, { ok: false as const, error: "rejected" as const }, "rejected", 1],
+  ])("a question never goes by SMS: %s", (_name, unlink, result, error, calls) =>
+    scenario(async (tx) => {
+      const { id } = await question(tx);
+      if (unlink) await tx.execute(sql`delete from guardian_channel_link where external_user_id = 'fake-zalo-test'`);
+      const c = channels(result);
+      expect(await deliver(tx, id, c, day())).toMatchObject({ status: "failed", error });
+      expect(c.got.map((m) => m.route)).toEqual(Array(calls).fill("zalo"));
+    }));
+
+  it("the confirmation goes to the same Zalo user, and by SMS when Zalo refuses it", () =>
+    scenario(async (tx) => {
+      const f = await setup(tx);
+      await tx.execute(sql`insert into guardian_channel_link (tenant_id, channel, external_user_id, guardian_id) values (${A.id}, 'zalo', 'fake-zalo-test', ${f.guardian})`);
+      await incoming(tx, f, { text: "Mai con nghỉ vì ốm" });
+      await run(f, deps(tx));
+      const [m] = await messages(tx, f);
+      const c = channels({ ok: false, error: "rejected" });
+      expect((await deliver(tx, m.id, c, day())).status).toBe("sent");
+      expect(c.got.map((x) => [x.route, x.zaloUserId, x.buttons])).toEqual([
+        ["zalo", "fake-zalo-test", undefined],
+        ["sms", null, undefined],
+      ]);
     }));
 });

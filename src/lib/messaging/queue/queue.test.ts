@@ -52,6 +52,13 @@ describe("sending rules (#80 AC2–AC4)", () => {
   it("holds inside quiet hours until they end", () => {
     expect(decideRules("absent_notice", { ...rules, quietUntil: until }, ok)).toEqual({ kind: "hold", until });
   });
+  it("an answer to a parent who just wrote is not held (#136); every other rule still applies", () => {
+    const quiet = { ...rules, quietUntil: until };
+    expect(decideRules("absence_follow_up", quiet, ok, false, true)).toEqual({ kind: "deliver" });
+    expect(decideRules("absence_follow_up", quiet, ok, false, false)).toEqual({ kind: "hold", until });
+    expect(decideRules("absence_follow_up", quiet, { ...ok, messagesConsent: "withdrawn" }, false, true)).toEqual({ kind: "skip", status: "skipped_no_consent" });
+    expect(decideRules("absence_confirmation", { ...quiet, sendingMode: "staff_approval" }, ok, false, true)).toEqual({ kind: "approval" });
+  });
   it("skips without consent, also when withdrawn; the consent request is exempt", () => {
     expect(decideRules("absent_notice", rules, { ...ok, messagesConsent: null })).toEqual({ kind: "skip", status: "skipped_no_consent" });
     expect(decideRules("lesson_report_ready", rules, { ...ok, messagesConsent: "withdrawn" })).toEqual({

@@ -1621,6 +1621,7 @@
     "emailEmpty": "Chưa có email nào trong một giờ qua.",
     "emailTo": "Người nhận",
     "emailSubject": "Tiêu đề",
+    "buttons": "Nút trả lời",
     "queueTitle": "Tin nhắn tự động",
     "queueDescription": "Tin nhắn gửi cho phụ huynh và học viên qua hàng đợi, kênh thử nghiệm ghi lại thay vì gửi (50 tin gần nhất).",
     "queueEmpty": "Chưa có tin nhắn tự động nào.",
